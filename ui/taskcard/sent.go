@@ -53,7 +53,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(7).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(theme.RadiusCard).Role(ui.RoleGroup)
 	if !open && !failed && !busy && expanded != nil && root.Hovered() {
 		switch o.Style {
 		case card.ToolCallQuiet:

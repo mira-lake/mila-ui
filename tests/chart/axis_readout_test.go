@@ -41,6 +41,9 @@ func TestLineChartReadoutSurface(t *testing.T) {
 			img := tt.Image()
 			y := int(v.Y + v.H/2)
 			bg, edge := tok.Surface.Overlay, tok.Border.Floating
+			if opts.Mode == theme.AppearanceBlack {
+				edge = tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+			}
 			background := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
 			foundFill := img.RGBAAt(int(v.X)-4, y) == background
 			foundEdge := false

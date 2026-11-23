@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	composerCardRadius             float32 = 16
+	composerCardRadius             float32 = theme.RadiusPanel
 	composerCardGap                float32 = 8
 	composerNarrowThreshold        float32 = 420
 	composerDefaultMinLines                = 2
@@ -14,7 +14,7 @@ const (
 	composerDefaultExpanded        float32 = 280
 	composerExpandBadgeSize        float32 = 22
 	composerExpandBadgeIconSize    float32 = 12
-	composerExpandBadgeRadius      float32 = 6
+	composerExpandBadgeRadius      float32 = theme.RadiusControl
 	composerExpandBadgeRestOpacity float32 = 0.62
 )
 

@@ -379,8 +379,13 @@ func TestToolCallIndexKeepsContextReceiptsOutsideGroups(t *testing.T) {
 		}
 	}
 	text := func(key string) string { return galleryText("zh-Hans", key) }
-	indexGroup := text("callFamilySemantic") + " " + galleryText("zh-Hans", "callIndexCount", map[string]any{"count": 9})
+	indexGroup := text("callFamilySemantic") + " " + galleryText("zh-Hans", "callIndexCount", map[string]any{"count": 8})
 	mustClick(t, tt, indexGroup)
+	ask := inventoryMaterials["callHeadAsk"]
+	askHead := text("callHeadAskName") + " " + ask.headerSummary("zh-Hans") + " " + text(inventoryStatus(ask))
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, askHead); !ok {
+		t.Fatal("closing the semantic index group should leave the standalone question visible")
+	}
 	compact := inventoryMaterials["callHeadCompact"]
 	recap := inventoryMaterials["callHeadRecap"]
 	recapHead := text("callHeadRecapName") + " " + recap.recap.Summary + " " + text("callDone")
@@ -748,6 +753,26 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 						t.Fatalf("the receipts must be peers immediately below the group: group=%+v compact=%+v recap=%+v",
 							group.Bounds, compact.Bounds, recapHeader.Bounds)
 					}
+					decisionsLabel := text("callSectionDecisions") + " " + galleryText(locale, "callIndexCount", map[string]any{"count": 2})
+					decisionsGroup, ok := tt.AccessByRole(ui.RoleDisclosure, decisionsLabel)
+					if !ok || !decisionsGroup.Expanded {
+						t.Fatal("missing the decisions and input group")
+					}
+					mustClick(t, tt, decisionsLabel)
+					tt.Advance(350 * time.Millisecond)
+					if folded, ok := tt.AccessByRole(ui.RoleDisclosure, decisionsLabel); !ok || folded.Expanded {
+						t.Fatal("the decisions group should be folded")
+					}
+					askHeader, askFound := tt.AccessByRole(ui.RoleDisclosure, label("callHeadAsk"))
+					if !askFound || askHeader.Expanded {
+						t.Fatal("the decisions group must fold independently of the standalone question cards")
+					}
+					if askHeader.Bounds.X != decisionsGroup.Bounds.X || askHeader.Bounds.Y <= decisionsGroup.Bounds.Y {
+						t.Fatalf("standalone question must be a top-level peer below decisions group: group=%+v ask=%+v",
+							decisionsGroup.Bounds, askHeader.Bounds)
+					}
+					mustClick(t, tt, decisionsLabel)
+					tt.Advance(350 * time.Millisecond)
 					for key, receipt := range map[string]string{
 						"callHeadNotify":      `Menu keyboard checks finished`,
 						"callHeadServerError": "Selected model is at capacity. Please try a different model.",
@@ -762,10 +787,13 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					if !tt.HasText("HTTP 503") {
 						t.Fatal("missing server error code")
 					}
-					for _, source := range []string{"Legacy provider", "Chart service"} {
+					for _, source := range []string{"Editor", "Chart service"} {
 						if !tt.HasText(source) {
 							t.Fatal("missing expanded event source", source)
 						}
+					}
+					if tt.HasText("Legacy provider") {
+						t.Fatal("stale Legacy provider provider label remained visible")
 					}
 					shot(t, tt, "expanded-events-"+locale)
 					mustClick(t, tt, label("callHeadNotify"))

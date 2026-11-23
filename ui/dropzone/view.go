@@ -836,7 +836,7 @@ func renderFileRow(
 		c.Key("card")
 		card := ui.Row(c).FillWidth().MinWidth(0).MinHeight(58).
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
-			Radius(8).Background(rowFill).Border(1, rowEdge)
+			Radius(theme.RadiusCard).Background(rowFill).Border(1, rowEdge)
 
 		if item.shakeSeq > 0 && !reduced {
 			dx := card.Keyframes("row-shake", shakeKeyframes, ui.KeyframeOptions{Run: item.shakeSeq})
@@ -863,7 +863,7 @@ func renderFileRow(
 			if !hideLeading {
 				c.Key("leading")
 				if item.Thumbnail != nil {
-					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(10).Clip().Background(tok.Surface.Inset)
+					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(theme.RadiusCard).Clip().Background(tok.Surface.Inset)
 					thumbBox.Children(func() {
 						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})

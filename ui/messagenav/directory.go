@@ -199,7 +199,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				if e.Reverted {
 					description += " · " + i18n.Text(c, "messageNavReverted", nil)
 				}
-				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(7).TabStop(false).KeepFocus().Label(e.Label).Description(description)
+				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(theme.RadiusControl).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 				if o.Numbered {
 					minHeight := float32(38)
 					if c.Preferences().Pointer == ui.PointerCoarse {

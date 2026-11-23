@@ -564,6 +564,64 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 			t.Fatal("reclassification to Failed kept stale check animation running")
 		}
 	})
+
+	t.Run("queued question card spins with visible status pill and settles cleanly on delivery", func(t *testing.T) {
+		busy := true
+		succeeded := false
+		status := "Next turn"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
+				o := card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Question",
+					NameWidth:          76,
+					Icon:               icons.MessageCircle(),
+					Summary:            "Send the report after review",
+					Status:             status,
+					Busy:               busy,
+					Succeeded:          succeeded,
+					ActivityMarkerOnly: true,
+				}
+				if busy {
+					o.StatusColor = c.Theme().Focus
+				}
+				card.ToolCall(c.Key("queued-question"), nil, o)
+			})
+		}, 460, 72)
+
+		if !tt.FramePending() || !tt.HasText("Next turn") {
+			t.Fatal("queued question card must spin continuously with its visible status pill")
+		}
+		headRect, ok := tt.Find("Question Send the report after review Next turn")
+		if !ok {
+			t.Fatal("missing queued question header")
+		}
+		slotSpin1 := regionPixels(tt, int(headRect.X+headRect.W)-44, int(headRect.Y)+2, int(headRect.X+headRect.W)-22, int(headRect.Y+headRect.H)-2)
+		tt.Advance(180 * time.Millisecond)
+		slotSpin2 := regionPixels(tt, int(headRect.X+headRect.W)-44, int(headRect.Y)+2, int(headRect.X+headRect.W)-22, int(headRect.Y+headRect.H)-2)
+		if bytes.Equal(slotSpin1, slotSpin2) {
+			t.Fatal("queued question status slot did not animate its spinner")
+		}
+
+		// Delivery confirmed at start of Turn 2: spinner stops and runs Transition check -> idle dot handoff.
+		busy = false
+		succeeded = true
+		status = "Replied later"
+		tt.Frame()
+		tt.Advance(260 * time.Millisecond)
+		settledRect, ok := tt.Find("Question Send the report after review Replied later")
+		if !ok {
+			t.Fatal("missing delivered question header")
+		}
+		if greens := countDominantGreenPixels(tt.Image(), int(settledRect.X+settledRect.W)-46, int(settledRect.Y)+2, int(settledRect.X+settledRect.W)-18, int(settledRect.Y+settledRect.H)-2); greens == 0 {
+			t.Fatal("delivered question did not display green check handoff beat")
+		}
+		tt.Advance(650 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("delivered question did not settle to zero pending frames")
+		}
+	})
 }
 
 func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {

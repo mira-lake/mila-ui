@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type recordedQuestion struct {
@@ -287,7 +288,24 @@ func (r *questionReplay) receiveQueued(err error) {
 	r.phase, r.receipt = questionDelivered, "callAskNext"
 }
 
-func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
+func (r *questionReplay) submittedSummary(q *recordedQuestion) string {
+	prompts := q.steps()
+	if len(prompts) == 0 {
+		return ""
+	}
+	if len(prompts) == 1 {
+		return strings.Join(strings.Fields(r.submitted[prompts[0].id].summary(prompts[0])), " ")
+	}
+	var parts []string
+	for _, p := range prompts {
+		if s := strings.Join(strings.Fields(r.submitted[p.id].summary(p)), " "); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) ui.Element {
 	q := m.question
 	now := frame.now
 	if (r.phase == questionPending || r.phase == questionParked) && r.canQueue(q, now) {
@@ -307,6 +325,11 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	switch r.phase {
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
+		if q.Status == "resolved" && q.Answer != "" {
+			o.Succeeded = true
+		} else if q.Status == "declined" {
+			o.StatusIcon = icons.CircleSlash()
+		}
 	case questionPending:
 		o.Attention = !r.failed
 		o.Failed = r.failed
@@ -321,13 +344,19 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 			status = "callAskWait"
 		}
 	case questionParked:
-		status = "callAskParked"
+		status, o.StatusIcon = "callAskParked", icons.CirclePause()
 	case questionSkipped:
-		status = "callAskSkipped"
+		status, o.StatusIcon = "callAskSkipped", icons.CircleSlash()
 	case questionQueued:
-		status, o.StatusIcon = "callAskQueued", icons.Circle()
+		// A queued cross-turn reply collapses to a single-line summary and keeps
+		// the default arc spinner turning until the next turn delivers it.
+		o.Busy = true
+		o.ActivityMarkerOnly = true
+		o.StatusColor = c.Theme().Focus
+		status = "callAskQueued"
 	case questionDelivered:
 		status = r.receipt
+		o.Succeeded = true
 	}
 	if len(prompts) > 1 {
 		o.Name = m.Summary
@@ -360,5 +389,64 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 		o.Status = text(status)
 	}
 	o.Detail = func() { r.detail(c, q, prompts, now) }
-	card.ToolCall(c.Key(m.Event), &r.open, o)
+	return card.ToolCall(c.Key(m.Event), &r.open, o)
+}
+
+// questionTurnReceipt renders the compact single-line receipt card dropped at
+// the opening of the next turn when a queued cross-turn answer is dispatched.
+// It separates the two assistant turns without turning the answer into a user
+// speech bubble, and expands on demand to inspect the original question and
+// delivered response.
+type questionTurnReceipt struct {
+	key        string
+	topic      string
+	question   string
+	answer     string
+	askedTurn  int
+	answerTurn int
+	open       bool
+}
+
+func (r *questionTurnReceipt) render(c *ui.Context, width float32, prefs *toolCallIconSettings) ui.Element {
+	text := func(key string) string { return galleryText(c.Locale(), key) }
+	answer := strings.Join(strings.Fields(r.answer), " ")
+	summary := answer
+	if r.topic != "" {
+		if summary != "" {
+			summary += " · " + r.topic
+		} else {
+			summary = r.topic
+		}
+	}
+	turnReceipt := galleryText(c.Locale(), "callAskTurnReceipt", map[string]any{
+		"asked":    r.askedTurn,
+		"answered": r.answerTurn,
+	})
+	o := card.ToolCallOptions{
+		Style:     prefs.selectedCardStyle(),
+		NameWidth: width,
+		Name:      text("callAskReceiptName"),
+		Summary:   summary,
+		Icon:      icons.CornerDownRight(),
+		IconColor: prefs.colorForCategory(c.Theme(), "interaction"),
+		Status:    turnReceipt,
+		Succeeded: true,
+		Detail: func() {
+			t := c.Theme()
+			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+				if r.question != "" {
+					ui.Text(c, r.question).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.45).TextColor(t.TextMuted)
+				}
+				if answer != "" {
+					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
+						ui.Icon(c, icons.Check()).Size(14, 14).Shrink(0).Margin(3, 0, 0, 0).TextColor(t.TextMuted).AccessHidden(true)
+						ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.45)
+					})
+				}
+				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.44)).AccessHidden(true)
+				ui.Text(c, turnReceipt+" · "+text("callAskReceiptDeliveredHint")).FillWidth().MinWidth(0).FontSize(12).LineHeight(1.4).TextColor(t.TextMuted)
+			})
+		},
+	}
+	return card.ToolCall(c.Key(r.key), &r.open, o)
 }

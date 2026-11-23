@@ -27,7 +27,7 @@ const (
 type SectionSurface uint8
 
 const (
-	// SurfaceGrouped wraps rows inside a quiet rounded card with 1px inset
+	// SurfaceGrouped wraps rows inside a quiet rounded card with full-width
 	// hairlines between rows (the default presentation).
 	SurfaceGrouped SectionSurface = iota
 	// SurfaceFlat places rows directly on the parent surface separated by
@@ -152,7 +152,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 			if o.Tone != ToneNeutral {
 				container.Background(theme.Composite(tone.Surface, tok.Surface.Base)).Border(theme.BorderWidthBase, tone.Border)
 			}
-			container.Radius(theme.RadiusPanel).Clip()
+			container.Clip()
 			if tok.Mode == theme.AppearanceLight {
 				tok.Shadow.Subtle.Apply(container)
 			}
@@ -177,24 +177,10 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	}
 	showDivider := s.count > 0
 	s.count++
-	surface := s.surface
-	nested := s.nested
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
 			edge := theme.TokensFor(c.Theme()).Border.Hairline
-			rule := ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true)
-			if surface == SurfaceGrouped && !nested {
-				// Paint symmetric 18-DIP horizontal insets directly so LTR and RTL
-				// both leave equal breathing room on both card edges.
-				rule.Draw(func(p *ui.Painter, r ui.Rect) {
-					w := max(float32(0), r.W-36)
-					if w > 0 {
-						p.Fill(ui.Rect{X: r.X + 18, Y: r.Y, W: w, H: r.H}, edge, 0)
-					}
-				})
-			} else {
-				rule.Background(edge)
-			}
+			ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true).Background(edge)
 		}
 		render()
 	})

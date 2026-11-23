@@ -238,7 +238,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("compaction should settle to one folded line")
 			}
 
-			// 5. The question gate pauses inside its execution group.
+			// 5. The question gate pauses as a standalone top-level card (never wrapped in a ToolGroup).
 			advanceStory(t, tt, &story, script.events[script.question].At)
 			tt.Advance(350 * time.Millisecond) // let the reveal animation settle
 			if story.playing || !story.question.open || story.answered {
@@ -248,15 +248,19 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("a pending question must not keep FramePending spinning")
 			}
 			qGroupHead := text("callGroupName") + " " + galleryText(tc.locale, "callGroupRequests", map[string]any{"count": 1}) + " " + text("callWaiting")
-			qGroup, ok := tt.AccessByRole(ui.RoleDisclosure, qGroupHead)
-			if !ok || !qGroup.Expanded {
-				t.Fatalf("the question must hold its group open: ok=%v expanded=%v", ok, qGroup.Expanded)
+			if _, wrapped := tt.AccessByRole(ui.RoleDisclosure, qGroupHead); wrapped {
+				t.Fatal("top-level question must not be wrapped inside an execution group")
+			}
+			qPendingHead := text("callHeadAskName") + " " + text("callStoryQuestionTopic") + " " + text("callAskWait")
+			qCard, ok := tt.AccessByRole(ui.RoleDisclosure, qPendingHead)
+			if !ok || !qCard.Expanded {
+				t.Fatalf("missing expanded standalone question card %q: ok=%v expanded=%v", qPendingHead, ok, qCard.Expanded)
+			}
+			if qCard.Bounds.X != compaction.Bounds.X {
+				t.Fatalf("standalone question must align with top-level compaction card: question=%+v compaction=%+v", qCard.Bounds, compaction.Bounds)
 			}
 			if !tt.HasText(script.events[script.question].Question) || !tt.HasText(text("callAskWait")) {
 				t.Fatal("pending question card missing its recorded question")
-			}
-			if !tt.HasText(text("callGroupFilter_question") + " 1") {
-				t.Fatal("question group should classify the question under the question filter")
 			}
 			mustClick(t, tt, compactHeader)
 			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
@@ -273,21 +277,18 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !tt.HasText(script.events[script.question].Options[0]) {
 				t.Fatal("the submitted option left the settled card")
 			}
-			// The question group folds once the next prose begins.
+			// The standalone settled question remains directly visible across following prose.
 			advanceStory(t, tt, &story, script.events[script.question].At+1400)
-			qGroupDoneHead := text("callGroupName") + " " + galleryText(tc.locale, "callGroupRequests", map[string]any{"count": 1}) + " " + text("callDone")
-			qGroup, ok = tt.AccessByRole(ui.RoleDisclosure, qGroupDoneHead)
-			if !ok || qGroup.Expanded {
-				t.Fatalf("the question group stayed open across the following prose: ok=%v expanded=%v", ok, qGroup.Expanded)
-			}
 			compaction, ok = tt.AccessByRole(ui.RoleDisclosure, compactHeader)
 			if !ok || !compaction.Expanded || !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
 				t.Fatal("following prose closed the compaction card")
 			}
-			mustClick(t, tt, qGroupDoneHead)
-			tt.Advance(360 * time.Millisecond)
 			choice := script.events[script.question].Options[0]
 			questionHeader := text("callHeadAskName") + " " + choice + " · " + text("callStoryQuestionTopic") + " " + text("callAskOriginal")
+			qSettled, ok := tt.AccessByRole(ui.RoleDisclosure, questionHeader)
+			if !ok || qSettled.Expanded {
+				t.Fatalf("standalone settled question should remain folded and directly visible: ok=%v expanded=%v", ok, qSettled.Expanded)
+			}
 			mustClick(t, tt, questionHeader)
 			selected, ok := tt.AccessByRole(ui.RoleRadio, choice)
 			if !ok || !selected.Disabled || !selected.Checked || !story.question.open {
@@ -581,12 +582,10 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 			t.Fatalf("skip to end missing %q", want)
 		}
 	}
-	// The settled question keeps its recorded answer under its disclosure.
-	qHead := text("callGroupName") + " " + galleryText("zh-Hans", "callGroupRequests", map[string]any{"count": 1}) + " " + text("callDone")
-	if q, ok := tt.AccessByRole(ui.RoleDisclosure, qHead); !ok {
-		t.Fatal("skip to end lost the question's stage")
-	} else {
-		tt.ClickAt(q.Bounds.X+q.Bounds.W/2, q.Bounds.Y+q.Bounds.H/2)
+	// The settled standalone question keeps its recorded answer directly on the timeline.
+	qHead := text("callHeadAskName") + " " + text("callStoryQuestionTopic") + " · " + script.events[script.question].Answer + " " + text("callAskOriginal")
+	if q, ok := tt.AccessByRole(ui.RoleDisclosure, qHead); !ok || q.Expanded {
+		t.Fatalf("skip to end lost the standalone settled question %q: ok=%v expanded=%v", qHead, ok, q.Expanded)
 	}
 	if !tt.HasText(script.events[script.question].Answer) {
 		t.Fatal("skip to end lost the question's recorded answer")
@@ -687,7 +686,7 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 
 	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallOutlined ||
 		s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupContained {
-		t.Fatal("unexpected initial ToolCall-06 preferences")
+		t.Fatal("unexpected initial ToolCall-07 preferences")
 	}
 	beforePix := bytes.Clone(tt.Image().Pix)
 
@@ -805,6 +804,6 @@ func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
 	s.toolCall.iconSettings.ensureInit()
 	s.toolCall.iconSettings.cardStyle = "quiet"
 	if bytes.Equal(defaultPix, renderPreview()) {
-		t.Fatal("ToolCall-04 catalog preview did not reflect ToolCall-06 cardStyle change")
+		t.Fatal("ToolCall-04 catalog preview did not reflect ToolCall-07 cardStyle change")
 	}
 }

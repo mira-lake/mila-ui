@@ -250,12 +250,28 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if bounded {
 				card.MinHeight(0)
 			}
-			card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
-			tok.Shadow.Card.Apply(card)
-			if focused && !o.Disabled {
-				card.BorderColor(tok.Focus.Ring)
-				if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-					card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+			if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
+				brState := theme.CornerBracketRest
+				if focused && !o.Disabled {
+					brState = theme.CornerBracketFocus
+				} else if card.Hovered() && !o.Disabled {
+					brState = theme.CornerBracketHover
+				}
+				spec := tok.OLEDCornerSpec(true, brState)
+				theme.ApplyCornerBrackets(card, composerCardRadius, spec)
+				if focused && !o.Disabled && tok.HighContrast {
+					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+						card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+					}
+				}
+			} else {
+				card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
+				tok.Shadow.Card.Apply(card)
+				if focused && !o.Disabled {
+					card.BorderColor(tok.Focus.Ring)
+					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+						card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+					}
 				}
 			}
 			if o.Disabled {
@@ -267,6 +283,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				state.dragActive = dragging
 				if dragging {
 					card.Border(1, palette.dropVeilBorder)
+					if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
+						card.DrawOver(nil)
+					}
 				}
 				if dropped := card.DroppedFiles(); len(dropped) > 0 {
 					files.EnqueuePaths(svc, dropped)

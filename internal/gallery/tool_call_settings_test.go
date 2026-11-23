@@ -134,11 +134,11 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 
 	// Live preview is pinned by default and releases into scroll flow in one click without altering persisted defaults.
 	if !s.previewPinned {
-		t.Fatal("expected ToolCall-06 preview stage to start pinned")
+		t.Fatal("expected ToolCall-07 preview stage to start pinned")
 	}
 	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
 	if !ok {
-		t.Fatal("missing Unpin preview toggle on ToolCall-06 PinnedStage")
+		t.Fatal("missing Unpin preview toggle on ToolCall-07 PinnedStage")
 	}
 	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
 	if s.previewPinned {
@@ -331,7 +331,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 		t.Fatal("Compaction card did not update when switching card style to quiet")
 	}
 	if string(renderEffects(&prefs)) == string(effectsDefault) {
-		t.Fatal("ToolCall-05 effects did not update when switching card style to quiet")
+		t.Fatal("ToolCall-06 effects did not update when switching card style to quiet")
 	}
 
 	prefs.cardStyle = defaultToolCardStyle

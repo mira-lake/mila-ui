@@ -86,13 +86,19 @@ func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearan
 
 func stylePopover(c *ui.Context, panel ui.Element, appearance []*theme.Appearance, edge, border float32) ui.Element {
 	tok := overlayTokens(c, appearance)
+	styled := styleFloating(panel, tok, appearance).Column().MinWidth(0).
+		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel)
+	if tok.Mode == theme.AppearanceBlack {
+		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+		return styled.Border(border, spec.MidBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			theme.PaintCornerBrackets(p, r, theme.RadiusPanel, spec)
+		})
+	}
 	borderColor := tok.Border.Floating
 	if tok.HighContrast {
 		borderColor = tok.Border.Base
 	}
-	return styleFloating(panel, tok, appearance).Column().MinWidth(0).
-		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel).
-		Border(border, borderColor)
+	return styled.Border(border, borderColor)
 }
 
 func popoverMargin(w, h float32) float32 {
@@ -241,7 +247,7 @@ const (
 	CardQuestion
 )
 
-// Card creates a themed column with padding for kind and a shared panel radius.
+// Card creates a themed column with padding for kind and a shared card radius.
 // Question cards omit the border; the caller adds content to this build's element.
 func Card(c *ui.Context, kind CardKind) ui.Element {
 	padding := theme.SpaceControl
@@ -252,10 +258,14 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 		padding = 20
 	}
 	tok := theme.TokensFor(c.Theme())
-	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(theme.RadiusPanel).Background(tok.Surface.Base)
+	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(theme.RadiusCard).Background(tok.Surface.Base)
 	if kind != CardQuestion {
+		if tok.Mode == theme.AppearanceBlack {
+			spec := tok.OLEDCornerSpec(false, theme.CornerBracketRest)
+			return theme.ApplyCornerBrackets(e, theme.RadiusCard, spec)
+		}
 		edge := tok.Border.Subtle
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if tok.HighContrast {
 			edge = tok.Border.Base
 		}
 		e.Border(theme.BorderWidthBase, edge)

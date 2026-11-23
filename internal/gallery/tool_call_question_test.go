@@ -75,6 +75,9 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if r.open || !tt.HasText(queuedHeader) || r.phase != questionQueued || r.receipt != "" {
 				t.Fatal("accepted queue did not collapse to a pending-delivery summary")
 			}
+			if !tt.FramePending() {
+				t.Fatal("queued question card did not keep the default arc spinner running while awaiting next turn")
+			}
 			shot(t, tt, "question-queue-"+tc.locale)
 			mustClick(t, tt, queuedHeader)
 			frozen, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel"))

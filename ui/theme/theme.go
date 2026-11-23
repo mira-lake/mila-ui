@@ -77,7 +77,7 @@ func Theme(dark bool) *ui.Theme {
 	t.FocusRingOffset = 2
 	t.Selection = t.Focus.Alpha(.25)
 	t.Spacing = 4
-	t.Radius = 6
+	t.Radius = RadiusControl
 	t.FontSize = 14
 	t.Scrollbar = t.Text.Alpha(.16)
 	t.ScrollbarWidth = 4
@@ -91,7 +91,7 @@ const (
 	SpaceControl float32 = 12
 	SpaceSection float32 = 24
 	SpacePage    float32 = 32
-	RadiusPanel  float32 = 12
+	RadiusPanel  float32 = 6
 	FontCaption  float32 = 12
 	FontBody     float32 = 14
 	FontSection  float32 = 18

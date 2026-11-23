@@ -1437,10 +1437,10 @@ func renderCompletionRow(
 	var row ui.Element
 	if stackVariants {
 		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(5, 8).Radius(8).Gap(4).KeepFocus()
+			Padding(5, 8).Radius(theme.RadiusControl).Gap(4).KeepFocus()
 	} else {
 		row = ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(4, 8).Radius(8).AlignItems(ui.Center).Gap(6).KeepFocus()
+			Padding(4, 8).Radius(theme.RadiusControl).AlignItems(ui.Center).Gap(6).KeepFocus()
 	}
 
 	rowHovered := row.Hovered()
@@ -1453,7 +1453,7 @@ func renderCompletionRow(
 	if tok.Mode == theme.AppearanceBlack {
 		oledControl(tok, row, false, isActive)
 	} else {
-		tok.ApplyInteractive(row, isActive, rowHovered, row.Pressed()).Radius(8)
+		tok.ApplyInteractive(row, isActive, rowHovered, row.Pressed()).Radius(theme.RadiusControl)
 	}
 	if isActive && state.scrollToActive {
 		row.ScrollIntoView()

@@ -305,7 +305,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 				if toast.Action != "" {
 					c.Key("action")
 					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(7).FontSize(13).FontWeight(500).Label(toast.Action)
+						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(theme.RadiusControl).FontSize(13).FontWeight(500).Label(toast.Action)
 					tok.ConfigureFocusRing(b, false)
 					if utf8.RuneCountInString(toast.Action) > 20 {
 						b.Tooltip(toast.Action)
@@ -371,7 +371,7 @@ func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificati
 
 func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 	well := ui.Box(c).Size(26, 26).Shrink(0).Center().AccessHidden(true)
-	theme.ApplyToneSurface(well, tone, false).Radius(7).Children(func() {
+	theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusControl).Children(func() {
 		ui.Icon(c, icon).Size(15, 15).TextColor(tone.Mark)
 	})
 }

@@ -132,6 +132,14 @@ func isContextReceipt(key string) bool {
 	return key == "callHeadCompact" || key == "callHeadRecap"
 }
 
+func isStandaloneQuestionCard(key string) bool {
+	return key == "callHeadAsk"
+}
+
+func isTopLevelToolCard(key string) bool {
+	return isContextReceipt(key) || isStandaloneQuestionCard(key)
+}
+
 //go:embed recordings/inventory.json
 var inventoryJSON []byte
 
@@ -533,7 +541,7 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 		for _, family := range toolCallFamilies {
 			count := 0
 			for _, h := range recordedToolHeads {
-				if h.family() == family.id && !isContextReceipt(h.key) {
+				if h.family() == family.id && !isTopLevelToolCard(h.key) {
 					count++
 				}
 			}
@@ -546,17 +554,31 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 					ui.Text(c.Key(spec.title), galleryText(c.Locale(), spec.title)).Role(ui.RoleHeading).
 						Padding(8, 0, 4).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted)
 					for _, h := range recordedToolHeads {
-						if int(h.section) == section && !isContextReceipt(h.key) {
+						if int(h.section) == section && !isTopLevelToolCard(h.key) {
 							d.renderMaterial(c, h, width, false, toolReplayFrame{})
 						}
 					}
 				}
 			})
+			if family.id == toolCatalogSections[humanEvents].family {
+				d.renderStandaloneQuestions(c, width, false, toolReplayFrame{})
+			}
 			if family.id == toolCatalogSections[sessionEvents].family {
 				d.renderContextReceipts(c, width, false, toolReplayFrame{})
 			}
 		}
 	})
+}
+
+func (d *toolCallDemo) renderStandaloneQuestions(c *ui.Context, width float32, interactive bool, frame toolReplayFrame) {
+	for _, h := range recordedToolHeads {
+		if isStandaloneQuestionCard(h.key) {
+			d.renderMaterial(c, h, width, interactive, frame)
+		}
+	}
+	if interactive {
+		d.renderQuestionSeries(c, width, frame)
+	}
 }
 
 func (d *toolCallDemo) renderContextReceipts(c *ui.Context, width float32, interactive bool, frame toolReplayFrame) {

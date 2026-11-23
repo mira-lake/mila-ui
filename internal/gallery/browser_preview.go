@@ -660,6 +660,36 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 			})
 		})
 		return
+	case "tool-call-question-story":
+		t := c.Theme()
+		locale := c.Locale()
+		cardStyle := prefs.selectedCardStyle()
+		nameWidth := s.toolCall.questionStory.measureNameWidth(c)
+		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+			card.ToolCall(c.Key("qstory-prev-ask"), nil, card.ToolCallOptions{
+				Style:          cardStyle,
+				NameWidth:      nameWidth,
+				Name:           galleryText(locale, "callHeadAskName"),
+				Icon:           icons.MessageCircle(),
+				IconColor:      prefs.colorForCategory(t, "interaction"),
+				Summary:        galleryText(locale, "callQuestionStoryBlockingTopic"),
+				Status:         galleryText(locale, "callAskOriginal"),
+				Succeeded:      true,
+				HideStatusText: true,
+			})
+			card.ToolCall(c.Key("qstory-prev-receipt"), nil, card.ToolCallOptions{
+				Style:          cardStyle,
+				NameWidth:      nameWidth,
+				Name:           galleryText(locale, "callAskReceiptName"),
+				Icon:           icons.CornerDownRight(),
+				IconColor:      prefs.colorForCategory(t, "interaction"),
+				Summary:        galleryText(locale, "callQuestionStoryQueueOpt1"),
+				Status:         galleryText(locale, "callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2}),
+				Succeeded:      true,
+				HideStatusText: true,
+			})
+		})
+		return
 	}
 	if e.ID == "spinner-arc" {
 		ui.Row(c).FillWidth().Center().Gap(24).Children(func() {

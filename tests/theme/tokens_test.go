@@ -555,17 +555,17 @@ func TestShadowAndDisabledContracts(t *testing.T) {
 }
 
 func TestNestedRadiusConcentricFormula(t *testing.T) {
-	if got := theme.NestedRadius(theme.RadiusPanel, theme.SpaceMicro); got != theme.RadiusCard {
-		t.Errorf("NestedRadius(12, 4) = %v, want 8", got)
+	if got := theme.NestedRadius(theme.RadiusPanel, theme.SpaceMicro); got != theme.RadiusMicro {
+		t.Errorf("NestedRadius(6, 4) = %v, want 2", got)
 	}
-	if got := theme.NestedRadius(theme.RadiusCard, theme.SpaceMicro); got != theme.RadiusSmall {
-		t.Errorf("NestedRadius(8, 4) = %v, want 4", got)
+	if got := theme.NestedRadius(theme.RadiusCard, theme.SpaceHairline); got != theme.RadiusSmall {
+		t.Errorf("NestedRadius(5, 2) = %v, want 3", got)
 	}
 	if got := theme.NestedRadius(theme.RadiusSmall, theme.SpaceControl); got != 0 {
-		t.Errorf("NestedRadius(4, 12) = %v, want 0 (strict concentric)", got)
+		t.Errorf("NestedRadius(3, 12) = %v, want 0 (strict concentric)", got)
 	}
 	if got := theme.NestedRadius(theme.RadiusCard, theme.RadiusCard); got != 0 {
-		t.Errorf("NestedRadius(8, 8) = %v, want 0", got)
+		t.Errorf("NestedRadius(5, 5) = %v, want 0", got)
 	}
 	if got := theme.NestedRadius(theme.RadiusPill, theme.SpaceMicro); got != theme.RadiusPill {
 		t.Errorf("NestedRadius(Pill, 4) = %v, want Pill", got)

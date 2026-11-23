@@ -74,7 +74,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		width = 560
 	}
 	root := ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(0).Role(ui.RoleGroup)
-	tok.ApplyPanel(root).Radius(theme.RadiusPanel)
+	tok.ApplyPanel(root)
 	if o.Side == Received {
 		root.MaxWidthPercent(90).AlignSelf(ui.End)
 	} else {

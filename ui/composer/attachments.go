@@ -607,7 +607,7 @@ func renderPastedSnippetChip(
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
 				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
-					Padding(10, 12).Radius(8).
+					Padding(10, 12).Radius(theme.RadiusCard).
 					Background(neutralFace(tok, codeBg)).
 					Border(1, tok.Border.Subtle).
 					Children(func() {

@@ -710,7 +710,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 			W: r.W,
 			H: rowH,
 		}
-		const lensRadius = 10
+		const lensRadius = theme.RadiusControl
 		if shadow.Color.A > 0 {
 			painter.Shadow(lens, lensRadius, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
 		}

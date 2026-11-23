@@ -253,15 +253,15 @@ func TestToolCallSettingsLivePreviewFileDrawer(t *testing.T) {
 	shot(t, tt, "settings-preview-dark-zh")
 
 	if !tt.HasText("+18") || !tt.HasText("−4") {
-		t.Fatal("ToolCall-06 live preview edit row missing +18 −4 diff stats")
+		t.Fatal("ToolCall-07 live preview edit row missing +18 −4 diff stats")
 	}
 	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · ui/card/tool_call.go")
 	if !ok {
-		t.Fatal("ToolCall-06 live preview edit row missing permanent trailing diff button")
+		t.Fatal("ToolCall-07 live preview edit row missing permanent trailing diff button")
 	}
 	tt.ClickAt(diffBtn.Bounds.X+diffBtn.Bounds.W/2, diffBtn.Bounds.Y+diffBtn.Bounds.H/2)
 	tt.Advance(time.Second)
 	if !cfg.fileDrawer.open || cfg.fileDrawer.target.Path != "ui/card/tool_call.go" || cfg.fileDrawer.mode != string(toolCallFileViewDiff) {
-		t.Fatalf("ToolCall-06 trailing diff button failed: open=%v path=%q mode=%q", cfg.fileDrawer.open, cfg.fileDrawer.target.Path, cfg.fileDrawer.mode)
+		t.Fatalf("ToolCall-07 trailing diff button failed: open=%v path=%q mode=%q", cfg.fileDrawer.open, cfg.fileDrawer.target.Path, cfg.fileDrawer.mode)
 	}
 }

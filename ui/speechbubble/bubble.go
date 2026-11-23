@@ -85,12 +85,19 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 			background := ui.Transparent
 			if !o.Unframed {
 				background = tok.Surface.Raised
-				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).Border(1, tok.Border.Subtle)
-				tok.Shadow.Card.Apply(body)
+				border := tok.Border.Subtle
+				if tok.Mode == theme.AppearanceBlack {
+					background = tok.Surface.Base
+					border = tok.OLEDCornerSpec(false, theme.CornerBracketRest).MidBorder
+				}
+				body.Padding(theme.SpaceControl, 16).Radius(theme.RadiusPanel).Background(background).Border(1, border)
+				if tok.Mode != theme.AppearanceBlack {
+					tok.Shadow.Card.Apply(body)
+				}
 				if o.Alignment == Start {
-					body.Radius(22, 22, 22, 8)
+					body.Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro)
 				} else if o.Alignment != Center {
-					body.Radius(22, 22, 8, 22)
+					body.Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro, theme.RadiusPanel)
 				}
 			}
 			body.Children(func() {

@@ -119,7 +119,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	} else {
 		m.dockedRoots = nil
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(8).Clip().Gap(0)
+	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Clip().Gap(0)
 	hidden := c.WindowHidden()
 	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
 	if hidden || actions.model != m || actions.embedded != o.HideHeader ||

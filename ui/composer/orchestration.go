@@ -697,9 +697,9 @@ func renderOrchestrationRail(
 				Background(tok.Surface.Inset).
 				Border(orchRailBorder, tok.Border.Subtle)
 		} else if o.TopTray != nil {
-			rail.Padding(0, 8, 0, 8).Radius(8)
+			rail.Padding(0, 8, 0, 8).Radius(theme.RadiusCard)
 		} else {
-			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(8)
+			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(theme.RadiusCard)
 		}
 
 		awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
@@ -1352,7 +1352,7 @@ func renderOrchHoverPreviewOverlay(
 		c.Key(pv)
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
 			Width(panelW).Padding(10, 12).Gap(6).Clip()
-		tok.ApplyFloating(panel, o.Appearance).Radius(12)
+		tok.ApplyFloating(panel, o.Appearance)
 
 		// Fade + gentle 3px rise on enter/exit
 		targetAlpha := float32(0)
@@ -1560,7 +1560,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 			c.Key("orch-pop-row-" + blkID)
 			if isBarrier {
 				barrierLabel := blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
-				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
 					AlignItems(ui.Center).Border(1, ui.Transparent).Label(barrierLabel).Disabled(true)
 				row.Children(func() {
 					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
@@ -1572,7 +1572,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 
 			shortText := blk.ShortLabel(28)
 			rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
-			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(7).Gap(7).
+			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
 				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(isCheckedOut).KeepFocus()
 			if checked {
 				row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
@@ -1831,7 +1831,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, narrow bool) {
 	saveFullTip := checkoutCommitLabel(c, o.SubmitShortcut, false)
 
 	c.Key("orch-checkout-banner")
-	banner := ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(8).Gap(6).
+	banner := ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(theme.RadiusControl).Gap(6).
 		Background(tok.Selection.Surface).Border(1, tok.Selection.Border).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if narrow && state.HasStashedDraft() {

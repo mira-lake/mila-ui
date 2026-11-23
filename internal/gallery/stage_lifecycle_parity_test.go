@@ -22,7 +22,7 @@ import (
 var reducedMotionTesterOptions = ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 
 func TestGalleryHiddenDetailPlayback(t *testing.T) {
-	for _, detail := range []string{"ToolCall-02", "ToolCall-03", "ToolCall-04", "AIInlineEdit-03"} {
+	for _, detail := range []string{"ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "AIInlineEdit-03"} {
 		for _, destination := range []string{"#components?q=unmatched-component", "#components/module/badge"} {
 			t.Run(detail+"/"+destination, func(t *testing.T) {
 				s := New()
@@ -52,6 +52,7 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				tt.Advance(150 * time.Millisecond) // Drain the previously requested frame and route layout.
 				before := builds
 				storyElapsed := s.toolCall.story.elapsed
+				qStoryElapsed := s.toolCall.questionStory.elapsed
 				var inlineStep int
 				if detail == "AIInlineEdit-03" {
 					d := s.InlineEdits.Forms[2]
@@ -67,6 +68,9 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if s.toolCall.story.elapsed != storyElapsed {
 					t.Error("hidden narrative advanced")
 				}
+				if s.toolCall.questionStory.elapsed != qStoryElapsed {
+					t.Error("hidden question narrative advanced")
+				}
 				if detail == "AIInlineEdit-03" {
 					if p := s.InlineEdits.Forms[2].Pending; p == nil || p.Step != inlineStep {
 						t.Error("hidden inline reply advanced")
@@ -77,9 +81,15 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if s.toolCall.story.elapsed != storyElapsed {
 					t.Error("narrative clock caught up across the hidden interval")
 				}
+				if s.toolCall.questionStory.elapsed != qStoryElapsed {
+					t.Error("question narrative clock caught up across the hidden interval")
+				}
 				tt.Advance(time.Second)
 				if detail == "ToolCall-04" && s.toolCall.story.elapsed <= storyElapsed {
 					t.Fatal("the visible narrative did not resume")
+				}
+				if detail == "ToolCall-05" && s.toolCall.questionStory.elapsed <= qStoryElapsed {
+					t.Fatal("the visible question narrative did not resume")
 				}
 			})
 		}
@@ -97,6 +107,15 @@ func TestGalleryModuleOwners(t *testing.T) {
 			return func() {
 				if !s.toolCall.story.paused || s.toolCall.story.elapsed == narrativePlayback().endAt {
 					t.Error("module narrative changed the original playback")
+				}
+			}
+		}},
+		{"tool-call-question-story", func(t *testing.T, s *State, tt *ui.Tester) func() {
+			s.toolCall.questionStory.paused = true
+			mustClick(t, tt, galleryText("zh-Hans", "callQuestionStoryInteractive"))
+			return func() {
+				if !s.toolCall.questionStory.paused || s.toolCall.questionStory.mode == qStoryModeInteractive {
+					t.Error("module question narrative changed the original playback")
 				}
 			}
 		}},

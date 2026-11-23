@@ -173,11 +173,11 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 	renderStageCard := func(elevated bool) {
 		card := ui.Column(c.Key("stage-card")).Bind(stageHandle).FillWidth().MinWidth(0).Shrink(0).
 			Padding(12, 16, 14).Gap(10)
-		tok.ApplyPanel(card).Radius(theme.RadiusPanel)
+		tok.ApplyPanel(card)
 		if bounded && isPinned {
 			observeStageHeight(c, card, cardH)
 		}
-		if elevated {
+		if elevated && tok.Mode != theme.AppearanceBlack {
 			card.Background(tok.Surface.Raised).BorderColor(tok.Border.Base)
 			tok.Shadow.Floating.Apply(card)
 		}
