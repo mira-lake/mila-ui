@@ -37,11 +37,12 @@ func compactionShort(count int) string {
 }
 
 type compactionReplay struct {
+	reading compactionDisclosure
 	start   time.Time
 	restart bool
 }
 
-func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, row *sessionRowState, prefs *toolCallIconSettings, frame toolReplayFrame) {
+func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	const speed = 8
 	record := m.Compaction
 	duration := time.Duration(record.CompletedAtMs-record.StartedAtMs) * time.Millisecond
@@ -60,20 +61,37 @@ func (r *compactionReplay) render(c *ui.Context, width float32, m inventoryMater
 		}
 	}
 	running := !r.start.IsZero()
+	o := compactionOptions(c, width, record.Before, record.After, elapsed, running, prefs, func() { r.restart = true })
+	r.reading.render(c.Key(m.Event), o)
+}
+
+// Compaction settles to its header once per run. Reading a completed card
+// is a separate disclosure choice.
+type compactionDisclosure struct {
+	open, running bool
+}
+
+func (d *compactionDisclosure) render(c *ui.Context, o card.ToolCallOptions) {
+	if d.running && o.Succeeded {
+		d.open = false
+	}
+	d.running = o.Busy
+	card.ToolCall(c, &d.open, o)
+}
+
+func compactionOptions(c *ui.Context, width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) card.ToolCallOptions {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: width, Name: text("callHeadCompactName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
-		Summary: compactionShort(record.Before) + " → " + compactionShort(record.After), Status: text("callDone"), Succeeded: !running,
+		Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadCompactName"),
+		Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), CompactionField: true,
+		Summary: compactionShort(before) + " → " + compactionShort(after), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}
 	if running {
 		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
 	}
-	o.Detail = func() {
-		renderCompactionReading(c, record.Before, record.After, running, func() { r.restart = true })
-	}
-	card.ToolCall(c.Key(m.Event), &row.open, o)
+	o.Detail = func() { renderCompactionReading(c, before, after, running, onReplay) }
+	return o
 }
 
 func renderCompactionReading(c *ui.Context, before, after int, running bool, onReplay func()) {

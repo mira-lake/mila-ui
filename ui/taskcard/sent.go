@@ -78,12 +78,13 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		row.Children(func() {
 			heading := card.ToolCallOptions{
-				Name:      o.ToolName,
-				NameWidth: o.NameWidth,
-				Summary:   o.Attempt.Title,
-				Icon:      icons.Send(),
-				IconColor: o.IconColor,
-				Status:    phaseLabel(o.Observation, l),
+				Name:         o.ToolName,
+				NameWidth:    o.NameWidth,
+				Summary:      o.Attempt.Title,
+				Icon:         icons.Send(),
+				IconColor:    o.IconColor,
+				Status:       phaseLabel(o.Observation, l),
+				ReduceMotion: reduced,
 			}
 			if o.Attempt.Target != "" {
 				heading.ExpandedSummary = l.To + " " + o.Attempt.Target

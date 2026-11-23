@@ -128,6 +128,10 @@ func (h recordedToolHead) categoryID() string {
 	}
 }
 
+func isContextReceipt(key string) bool {
+	return key == "callHeadCompact" || key == "callHeadRecap"
+}
+
 //go:embed recordings/inventory.json
 var inventoryJSON []byte
 
@@ -351,7 +355,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		return
 	}
 	if m.Compaction != nil && classified {
-		d.compaction.render(c, nameWidth, m, state, prefs, frame)
+		d.compaction.render(c, nameWidth, m, prefs, frame)
 		return
 	}
 	if head.key == "callHeadSecret" && classified {
@@ -504,6 +508,11 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			}
 		}
 	}
+	if m.recap != nil {
+		o.ExpandedSummary = m.Provider
+		card.Recap(c.Key(head.key), &d.indexRecap, o)
+		return
+	}
 	card.ToolCall(c.Key(head.key), &state.open, o)
 }
 
@@ -524,12 +533,12 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 		for _, family := range toolCallFamilies {
 			count := 0
 			for _, h := range recordedToolHeads {
-				if h.family() == family.id {
+				if h.family() == family.id && !isContextReceipt(h.key) {
 					count++
 				}
 			}
+			width := toolCatalogNameWidth(c, family.id)
 			d.renderCatalogGroup(c, "index/"+family.id, family.title, count, func() {
-				width := toolCatalogNameWidth(c, family.id)
 				for section, spec := range toolCatalogSections {
 					if spec.family != family.id {
 						continue
@@ -537,12 +546,23 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 					ui.Text(c.Key(spec.title), galleryText(c.Locale(), spec.title)).Role(ui.RoleHeading).
 						Padding(8, 0, 4).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted)
 					for _, h := range recordedToolHeads {
-						if int(h.section) == section {
+						if int(h.section) == section && !isContextReceipt(h.key) {
 							d.renderMaterial(c, h, width, false, toolReplayFrame{})
 						}
 					}
 				}
 			})
+			if family.id == toolCatalogSections[sessionEvents].family {
+				d.renderContextReceipts(c, width, false, toolReplayFrame{})
+			}
 		}
 	})
+}
+
+func (d *toolCallDemo) renderContextReceipts(c *ui.Context, width float32, interactive bool, frame toolReplayFrame) {
+	for _, h := range recordedToolHeads {
+		if isContextReceipt(h.key) {
+			d.renderMaterial(c, h, width, interactive, frame)
+		}
+	}
 }

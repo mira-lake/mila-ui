@@ -293,12 +293,11 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 	}
 	renderCompaction := func(prefs *toolCallIconSettings) []byte {
 		var r compactionReplay
-		var row sessionRowState
 		m := inventoryMaterials["callHeadCompact"]
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(dark)
 			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-				r.render(c, 88, m, &row, prefs, toolReplayFrame{c.Now(), !c.WindowHidden()})
+				r.render(c, 88, m, prefs, toolReplayFrame{c.Now(), !c.WindowHidden()})
 			})
 		}, 680, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")

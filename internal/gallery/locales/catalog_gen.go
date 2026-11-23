@@ -46703,3 +46703,293 @@ func TableValueBarStagger() string { return In(i18n.Locale()).TableValueBarStagg
 func (msgs Messages) TableValueBarStagger() string {
 	return Catalog.Format(msgs.locale, "tableValueBarStagger", nil)
 }
+
+// CallAskNextStep returns a localized message.
+func CallAskNextStep() string { return In(i18n.Locale()).CallAskNextStep() }
+
+// CallAskNextStep returns a localized message.
+func (msgs Messages) CallAskNextStep() string {
+	return Catalog.Format(msgs.locale, "callAskNextStep", nil)
+}
+
+// CallAskPrevious returns a localized message.
+func CallAskPrevious() string { return In(i18n.Locale()).CallAskPrevious() }
+
+// CallAskPrevious returns a localized message.
+func (msgs Messages) CallAskPrevious() string {
+	return Catalog.Format(msgs.locale, "callAskPrevious", nil)
+}
+
+// CallAskProgress returns a localized message.
+func CallAskProgress(answered string, total string) string {
+	return In(i18n.Locale()).CallAskProgress(answered, total)
+}
+
+// CallAskProgress returns a localized message.
+func (msgs Messages) CallAskProgress(answered string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskProgress", map[string]any{"answered": answered, "total": total})
+}
+
+// CallAskRetry returns a localized message.
+func CallAskRetry() string { return In(i18n.Locale()).CallAskRetry() }
+
+// CallAskRetry returns a localized message.
+func (msgs Messages) CallAskRetry() string {
+	return Catalog.Format(msgs.locale, "callAskRetry", nil)
+}
+
+// CallAskSendFailed returns a localized message.
+func CallAskSendFailed() string { return In(i18n.Locale()).CallAskSendFailed() }
+
+// CallAskSendFailed returns a localized message.
+func (msgs Messages) CallAskSendFailed() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailed", nil)
+}
+
+// CallAskSendFailedHint returns a localized message.
+func CallAskSendFailedHint() string { return In(i18n.Locale()).CallAskSendFailedHint() }
+
+// CallAskSendFailedHint returns a localized message.
+func (msgs Messages) CallAskSendFailedHint() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailedHint", nil)
+}
+
+// CallAskSeriesAudience returns a localized message.
+func CallAskSeriesAudience() string { return In(i18n.Locale()).CallAskSeriesAudience() }
+
+// CallAskSeriesAudience returns a localized message.
+func (msgs Messages) CallAskSeriesAudience() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesAudience", nil)
+}
+
+// CallAskSeriesCustomers returns a localized message.
+func CallAskSeriesCustomers() string { return In(i18n.Locale()).CallAskSeriesCustomers() }
+
+// CallAskSeriesCustomers returns a localized message.
+func (msgs Messages) CallAskSeriesCustomers() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomers", nil)
+}
+
+// CallAskSeriesCustomersDetail returns a localized message.
+func CallAskSeriesCustomersDetail() string { return In(i18n.Locale()).CallAskSeriesCustomersDetail() }
+
+// CallAskSeriesCustomersDetail returns a localized message.
+func (msgs Messages) CallAskSeriesCustomersDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomersDetail", nil)
+}
+
+// CallAskSeriesFeatures returns a localized message.
+func CallAskSeriesFeatures() string { return In(i18n.Locale()).CallAskSeriesFeatures() }
+
+// CallAskSeriesFeatures returns a localized message.
+func (msgs Messages) CallAskSeriesFeatures() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeatures", nil)
+}
+
+// CallAskSeriesFeaturesDetail returns a localized message.
+func CallAskSeriesFeaturesDetail() string { return In(i18n.Locale()).CallAskSeriesFeaturesDetail() }
+
+// CallAskSeriesFeaturesDetail returns a localized message.
+func (msgs Messages) CallAskSeriesFeaturesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeaturesDetail", nil)
+}
+
+// CallAskSeriesFixes returns a localized message.
+func CallAskSeriesFixes() string { return In(i18n.Locale()).CallAskSeriesFixes() }
+
+// CallAskSeriesFixes returns a localized message.
+func (msgs Messages) CallAskSeriesFixes() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixes", nil)
+}
+
+// CallAskSeriesFixesDetail returns a localized message.
+func CallAskSeriesFixesDetail() string { return In(i18n.Locale()).CallAskSeriesFixesDetail() }
+
+// CallAskSeriesFixesDetail returns a localized message.
+func (msgs Messages) CallAskSeriesFixesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixesDetail", nil)
+}
+
+// CallAskSeriesName returns a localized message.
+func CallAskSeriesName() string { return In(i18n.Locale()).CallAskSeriesName() }
+
+// CallAskSeriesName returns a localized message.
+func (msgs Messages) CallAskSeriesName() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesName", nil)
+}
+
+// CallAskSeriesNote returns a localized message.
+func CallAskSeriesNote() string { return In(i18n.Locale()).CallAskSeriesNote() }
+
+// CallAskSeriesNote returns a localized message.
+func (msgs Messages) CallAskSeriesNote() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesNote", nil)
+}
+
+// CallAskSeriesSections returns a localized message.
+func CallAskSeriesSections() string { return In(i18n.Locale()).CallAskSeriesSections() }
+
+// CallAskSeriesSections returns a localized message.
+func (msgs Messages) CallAskSeriesSections() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesSections", nil)
+}
+
+// CallAskSeriesTeam returns a localized message.
+func CallAskSeriesTeam() string { return In(i18n.Locale()).CallAskSeriesTeam() }
+
+// CallAskSeriesTeam returns a localized message.
+func (msgs Messages) CallAskSeriesTeam() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeam", nil)
+}
+
+// CallAskSeriesTeamDetail returns a localized message.
+func CallAskSeriesTeamDetail() string { return In(i18n.Locale()).CallAskSeriesTeamDetail() }
+
+// CallAskSeriesTeamDetail returns a localized message.
+func (msgs Messages) CallAskSeriesTeamDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeamDetail", nil)
+}
+
+// CallAskSeriesUpgrade returns a localized message.
+func CallAskSeriesUpgrade() string { return In(i18n.Locale()).CallAskSeriesUpgrade() }
+
+// CallAskSeriesUpgrade returns a localized message.
+func (msgs Messages) CallAskSeriesUpgrade() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgrade", nil)
+}
+
+// CallAskSeriesUpgradeDetail returns a localized message.
+func CallAskSeriesUpgradeDetail() string { return In(i18n.Locale()).CallAskSeriesUpgradeDetail() }
+
+// CallAskSeriesUpgradeDetail returns a localized message.
+func (msgs Messages) CallAskSeriesUpgradeDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgradeDetail", nil)
+}
+
+// CallAskStep returns a localized message.
+func CallAskStep(step string, total string) string { return In(i18n.Locale()).CallAskStep(step, total) }
+
+// CallAskStep returns a localized message.
+func (msgs Messages) CallAskStep(step string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskStep", map[string]any{"step": step, "total": total})
+}
+
+// CallAskSubmit returns a localized message.
+func CallAskSubmit() string { return In(i18n.Locale()).CallAskSubmit() }
+
+// CallAskSubmit returns a localized message.
+func (msgs Messages) CallAskSubmit() string {
+	return Catalog.Format(msgs.locale, "callAskSubmit", nil)
+}
+
+// CallRecapNext returns a localized message.
+func CallRecapNext() string { return In(i18n.Locale()).CallRecapNext() }
+
+// CallRecapNext returns a localized message.
+func (msgs Messages) CallRecapNext() string {
+	return Catalog.Format(msgs.locale, "callRecapNext", nil)
+}
+
+// CallEffectMarkerOnly returns a localized message.
+func CallEffectMarkerOnly() string { return In(i18n.Locale()).CallEffectMarkerOnly() }
+
+// CallEffectMarkerOnly returns a localized message.
+func (msgs Messages) CallEffectMarkerOnly() string {
+	return Catalog.Format(msgs.locale, "callEffectMarkerOnly", nil)
+}
+
+// CallEffectTransitionGroup returns a localized message.
+func CallEffectTransitionGroup() string { return In(i18n.Locale()).CallEffectTransitionGroup() }
+
+// CallEffectTransitionGroup returns a localized message.
+func (msgs Messages) CallEffectTransitionGroup() string {
+	return Catalog.Format(msgs.locale, "callEffectTransitionGroup", nil)
+}
+
+// CallEffectReplayAll returns a localized message.
+func CallEffectReplayAll() string { return In(i18n.Locale()).CallEffectReplayAll() }
+
+// CallEffectReplayAll returns a localized message.
+func (msgs Messages) CallEffectReplayAll() string {
+	return Catalog.Format(msgs.locale, "callEffectReplayAll", nil)
+}
+
+// CallEffectReplayRow returns a localized message.
+func CallEffectReplayRow(name string) string { return In(i18n.Locale()).CallEffectReplayRow(name) }
+
+// CallEffectReplayRow returns a localized message.
+func (msgs Messages) CallEffectReplayRow(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectReplayRow", map[string]any{"name": name})
+}
+
+// CallEffectRunTests returns a localized message.
+func CallEffectRunTests() string { return In(i18n.Locale()).CallEffectRunTests() }
+
+// CallEffectRunTests returns a localized message.
+func (msgs Messages) CallEffectRunTests() string {
+	return Catalog.Format(msgs.locale, "callEffectRunTests", nil)
+}
+
+// CallEffectTestsPassed returns a localized message.
+func CallEffectTestsPassed() string { return In(i18n.Locale()).CallEffectTestsPassed() }
+
+// CallEffectTestsPassed returns a localized message.
+func (msgs Messages) CallEffectTestsPassed() string {
+	return Catalog.Format(msgs.locale, "callEffectTestsPassed", nil)
+}
+
+// CallEffectSameSummary returns a localized message.
+func CallEffectSameSummary() string { return In(i18n.Locale()).CallEffectSameSummary() }
+
+// CallEffectSameSummary returns a localized message.
+func (msgs Messages) CallEffectSameSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectSameSummary", nil)
+}
+
+// CallEffectCheckFixtures returns a localized message.
+func CallEffectCheckFixtures() string { return In(i18n.Locale()).CallEffectCheckFixtures() }
+
+// CallEffectCheckFixtures returns a localized message.
+func (msgs Messages) CallEffectCheckFixtures() string {
+	return Catalog.Format(msgs.locale, "callEffectCheckFixtures", nil)
+}
+
+// CallEffectFixturesFailed returns a localized message.
+func CallEffectFixturesFailed() string { return In(i18n.Locale()).CallEffectFixturesFailed() }
+
+// CallEffectFixturesFailed returns a localized message.
+func (msgs Messages) CallEffectFixturesFailed() string {
+	return Catalog.Format(msgs.locale, "callEffectFixturesFailed", nil)
+}
+
+// CallEffectIndexWorkspace returns a localized message.
+func CallEffectIndexWorkspace() string { return In(i18n.Locale()).CallEffectIndexWorkspace() }
+
+// CallEffectIndexWorkspace returns a localized message.
+func (msgs Messages) CallEffectIndexWorkspace() string {
+	return Catalog.Format(msgs.locale, "callEffectIndexWorkspace", nil)
+}
+
+// CallEffectCanceledSummary returns a localized message.
+func CallEffectCanceledSummary() string { return In(i18n.Locale()).CallEffectCanceledSummary() }
+
+// CallEffectCanceledSummary returns a localized message.
+func (msgs Messages) CallEffectCanceledSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectCanceledSummary", nil)
+}
+
+// CallEffectNarrowRunning returns a localized message.
+func CallEffectNarrowRunning() string { return In(i18n.Locale()).CallEffectNarrowRunning() }
+
+// CallEffectNarrowRunning returns a localized message.
+func (msgs Messages) CallEffectNarrowRunning() string {
+	return Catalog.Format(msgs.locale, "callEffectNarrowRunning", nil)
+}
+
+// CallEffectNarrowInterrupted returns a localized message.
+func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectNarrowInterrupted() }
+
+// CallEffectNarrowInterrupted returns a localized message.
+func (msgs Messages) CallEffectNarrowInterrupted() string {
+	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
+}
