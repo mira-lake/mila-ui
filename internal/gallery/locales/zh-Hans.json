@@ -9450,8 +9450,6 @@
   "callAskStep": "第 {step}/{total} 题",
   "callAskSubmit": "提交回答",
   "callRecapNext": "下一步",
-  "spinnerDotMatrix": "点阵（3×3）",
-  "spinnerDotMatrixStatic": "减少动态下保持静态点阵，不调度额外帧",
   "callEffectMarkerOnly": "仅保留状态槽标记（ActivityMarkerOnly）",
   "callEffectTransitionGroup": "运行到完成过渡",
   "callEffectReplayAll": "重播全部过渡",
@@ -9464,6 +9462,5 @@
   "callEffectIndexWorkspace": "正在索引工作区符号",
   "callEffectCanceledSummary": "已取消符号索引",
   "callEffectNarrowRunning": "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go",
-  "callEffectNarrowInterrupted": "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断",
-  "spinnerDotMatrixPlay": "预览点阵动效"
+  "callEffectNarrowInterrupted": "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
 }

@@ -98,7 +98,7 @@ var transitionScenarios = [5]transitionScenario{
 var transitionStreamLines = []string{
 	"$ go test -v ./tests/card ./tests/spinner",
 	"=== RUN   TestToolCallTransitionStatusHandoffAndSummaryRoll",
-	"=== RUN   TestSpinnerDotMatrixMotionReducedStaticAndWindowRest",
+	"=== RUN   TestToolCallTransitionReceiptIntegrityAndReclassification",
 	"--- PASS: TestToolCallTransitionStatusHandoffAndSummaryRoll (0.42s)",
 }
 

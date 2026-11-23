@@ -46890,22 +46890,6 @@ func (msgs Messages) CallRecapNext() string {
 	return Catalog.Format(msgs.locale, "callRecapNext", nil)
 }
 
-// SpinnerDotMatrix returns a localized message.
-func SpinnerDotMatrix() string { return In(i18n.Locale()).SpinnerDotMatrix() }
-
-// SpinnerDotMatrix returns a localized message.
-func (msgs Messages) SpinnerDotMatrix() string {
-	return Catalog.Format(msgs.locale, "spinnerDotMatrix", nil)
-}
-
-// SpinnerDotMatrixStatic returns a localized message.
-func SpinnerDotMatrixStatic() string { return In(i18n.Locale()).SpinnerDotMatrixStatic() }
-
-// SpinnerDotMatrixStatic returns a localized message.
-func (msgs Messages) SpinnerDotMatrixStatic() string {
-	return Catalog.Format(msgs.locale, "spinnerDotMatrixStatic", nil)
-}
-
 // CallEffectMarkerOnly returns a localized message.
 func CallEffectMarkerOnly() string { return In(i18n.Locale()).CallEffectMarkerOnly() }
 
@@ -47008,12 +46992,4 @@ func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectN
 // CallEffectNarrowInterrupted returns a localized message.
 func (msgs Messages) CallEffectNarrowInterrupted() string {
 	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
-}
-
-// SpinnerDotMatrixPlay returns a localized message.
-func SpinnerDotMatrixPlay() string { return In(i18n.Locale()).SpinnerDotMatrixPlay() }
-
-// SpinnerDotMatrixPlay returns a localized message.
-func (msgs Messages) SpinnerDotMatrixPlay() string {
-	return Catalog.Format(msgs.locale, "spinnerDotMatrixPlay", nil)
 }

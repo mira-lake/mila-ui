@@ -13,26 +13,24 @@ import (
 )
 
 func TestSpinnerSizesAndIndeterminateSemantics(t *testing.T) {
-	for _, variant := range []spinner.Variant{spinner.Arc, spinner.DotMatrix} {
-		for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge, 0, 255} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				spinner.Spinner(c, spinner.Options{Size: size, Variant: variant, Label: "Saving"})
-			}, 100, 100)
-			n, ok := tt.AccessByRole(ui.RoleProgress, "Saving")
-			want := float32(size)
-			if size == 0 || size == 255 {
-				want = 20
-			}
-			if !ok || n.Bounds.W != want || n.Bounds.H != want {
-				t.Fatalf("variant %d size %d: bounds=%v", variant, size, n.Bounds)
-			}
-			if n.Min != 0 || n.Max != 1 || n.Now != -1 || n.Focusable {
-				t.Fatalf("variant %d size %d: expected an indeterminate, nonfocusable progress indicator, got %+v", variant, size, n)
-			}
-			tt.Key(0, ui.KeyTab)
-			if tt.Focused("Saving") {
-				t.Fatal("a loading indicator became a keyboard action")
-			}
+	for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge, 0, 255} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			spinner.Spinner(c, spinner.Options{Size: size, Label: "Saving"})
+		}, 100, 100)
+		n, ok := tt.AccessByRole(ui.RoleProgress, "Saving")
+		want := float32(size)
+		if size == 0 || size == 255 {
+			want = 20
+		}
+		if !ok || n.Bounds.W != want || n.Bounds.H != want {
+			t.Fatalf("size %d: bounds=%v", size, n.Bounds)
+		}
+		if n.Min != 0 || n.Max != 1 || n.Now != -1 || n.Focusable {
+			t.Fatalf("size %d: expected an indeterminate, nonfocusable progress indicator, got %+v", size, n)
+		}
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Saving") {
+			t.Fatal("a loading indicator became a keyboard action")
 		}
 	}
 }
@@ -82,80 +80,6 @@ func TestSpinnerPaintMotionAndWindowRest(t *testing.T) {
 	}
 }
 
-func TestSpinnerDotMatrixMotionReducedStaticAndWindowRest(t *testing.T) {
-	for _, mode := range []struct {
-		name             string
-		instance, system bool
-	}{
-		{"regular", false, false},
-		{"instance reduced", true, false},
-		{"system reduced", false, true},
-	} {
-		t.Run(mode.name, func(t *testing.T) {
-			builds := 0
-			reduced := mode.instance || mode.system
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(true))
-				ui.Box(c).Fill().Center().Background(c.Theme().Background).Children(func() {
-					spinner.Spinner(c, spinner.Options{
-						Size:         spinner.Small,
-						Variant:      spinner.DotMatrix,
-						Color:        c.Theme().Accent,
-						ReduceMotion: mode.instance,
-					})
-				})
-			}, 72, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
-			first := bytes.Clone(tt.Image().Pix)
-			// Confirm the 3x3 matrix actually painted visible non-background pixels.
-			bg := tt.Image().RGBAAt(2, 2)
-			painted := false
-			for y := 24; y < 48 && !painted; y++ {
-				for x := 24; x < 48; x++ {
-					if tt.Image().RGBAAt(x, y) != bg {
-						painted = true
-						break
-					}
-				}
-			}
-			if !painted {
-				t.Fatal("dot matrix painted no visible dots")
-			}
-
-			before := builds
-			tt.Advance(250 * time.Millisecond)
-			if builds != before {
-				t.Fatalf("dot matrix paint frames rebuilt the view: %d -> %d", before, builds)
-			}
-			if reduced {
-				if tt.FramePending() || !bytes.Equal(first, tt.Image().Pix) {
-					t.Fatalf("reduced-motion dot matrix must remain static without scheduled frames (pending=%v)", tt.FramePending())
-				}
-				return
-			}
-			if bytes.Equal(first, tt.Image().Pix) || !tt.FramePending() {
-				t.Fatalf("regular dot matrix did not animate via paint scheduling (pending=%v)", tt.FramePending())
-			}
-			for _, pause := range []func(){func() { tt.SetWindowActive(false) }, func() { tt.SetWindowHidden(true) }} {
-				pause()
-				tt.Advance(500 * time.Millisecond)
-				still := bytes.Clone(tt.Image().Pix)
-				tt.Advance(500 * time.Millisecond)
-				if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-					t.Fatal("hidden/inactive dot matrix kept scheduling frames")
-				}
-				tt.SetWindowActive(true)
-				tt.SetWindowHidden(false)
-				still = bytes.Clone(tt.Image().Pix)
-				tt.Advance(250 * time.Millisecond)
-				if bytes.Equal(still, tt.Image().Pix) || !tt.FramePending() {
-					t.Fatal("restored window did not resume dot matrix motion")
-				}
-			}
-		})
-	}
-}
-
 func TestSpinnerReducedMotionAlongsideRegularMotion(t *testing.T) {
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -195,51 +119,47 @@ func TestSpinnerReducedMotionAlongsideRegularMotion(t *testing.T) {
 }
 
 func TestSpinnerClippingHidingAndRemount(t *testing.T) {
-	for _, variant := range []spinner.Variant{spinner.Arc, spinner.DotMatrix} {
-		t.Run(fmt.Sprintf("variant=%d", variant), func(t *testing.T) {
-			mounted, hidden, left := true, false, float32(0)
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Box(c).Size(40, 40).Clip().Hidden(hidden).Children(func() {
-					if mounted {
-						c.Key("loading")
-						spinner.Spinner(c, spinner.Options{Size: spinner.XLarge, Variant: variant}).Absolute().Left(left).Top(0)
-					}
-				})
-			}, 100, 100)
-			tt.SetLocale("en")
-			for _, phase := range []struct {
-				name            string
-				mounted, hidden bool
-				left            float32
-			}{
-				{"visible", true, false, 0},
-				{"partly clipped", true, false, 24},
-				{"fully clipped", true, false, 41},
-				{"visible again", true, false, 0},
-				{"hidden by parent", true, true, 0},
-				{"shown by parent", true, false, 0},
-				{"unmounted", false, false, 0},
-				{"remounted", true, false, 0},
-			} {
-				t.Run(phase.name, func(t *testing.T) {
-					mounted, hidden, left = phase.mounted, phase.hidden, phase.left
-					tt.Frame()
-					still, before := bytes.Clone(tt.Image().Pix), builds
-					tt.Advance(300 * time.Millisecond)
-					wantMotion := mounted && !hidden && left < 40
-					if moved := !bytes.Equal(still, tt.Image().Pix); moved != wantMotion || tt.FramePending() != wantMotion || builds != before {
-						t.Fatalf("want paint-only motion=%v, pixels moved=%v, pending=%v, builds %d -> %d", wantMotion, moved, tt.FramePending(), before, builds)
-					}
-					n, ok := tt.AccessByRole(ui.RoleProgress, "Loading")
-					if mounted && !hidden && left == 0 && (!ok || n.Now != -1) {
-						t.Fatalf("visible spinner lost localized indeterminate semantics: %+v", n)
-					}
-					if (!mounted || hidden) && ok {
-						t.Fatal("hidden or unmounted spinner remained accessible")
-					}
-				})
+	mounted, hidden, left := true, false, float32(0)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Box(c).Size(40, 40).Clip().Hidden(hidden).Children(func() {
+			if mounted {
+				c.Key("loading")
+				spinner.Spinner(c, spinner.Options{Size: spinner.XLarge}).Absolute().Left(left).Top(0)
+			}
+		})
+	}, 100, 100)
+	tt.SetLocale("en")
+	for _, phase := range []struct {
+		name            string
+		mounted, hidden bool
+		left            float32
+	}{
+		{"visible", true, false, 0},
+		{"partly clipped", true, false, 24},
+		{"fully clipped", true, false, 41},
+		{"visible again", true, false, 0},
+		{"hidden by parent", true, true, 0},
+		{"shown by parent", true, false, 0},
+		{"unmounted", false, false, 0},
+		{"remounted", true, false, 0},
+	} {
+		t.Run(phase.name, func(t *testing.T) {
+			mounted, hidden, left = phase.mounted, phase.hidden, phase.left
+			tt.Frame()
+			still, before := bytes.Clone(tt.Image().Pix), builds
+			tt.Advance(300 * time.Millisecond)
+			wantMotion := mounted && !hidden && left < 40
+			if moved := !bytes.Equal(still, tt.Image().Pix); moved != wantMotion || tt.FramePending() != wantMotion || builds != before {
+				t.Fatalf("want paint-only motion=%v, pixels moved=%v, pending=%v, builds %d -> %d", wantMotion, moved, tt.FramePending(), before, builds)
+			}
+			n, ok := tt.AccessByRole(ui.RoleProgress, "Loading")
+			if mounted && !hidden && left == 0 && (!ok || n.Now != -1) {
+				t.Fatalf("visible spinner lost localized indeterminate semantics: %+v", n)
+			}
+			if (!mounted || hidden) && ok {
+				t.Fatal("hidden or unmounted spinner remained accessible")
 			}
 		})
 	}
@@ -298,72 +218,5 @@ func TestSpinnerTrackUsesAppearanceBorder(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestSpinnerDotMatrixRendersNineSeparatedDots(t *testing.T) {
-	for _, sz := range []spinner.Size{spinner.XSmall, spinner.Small} {
-		t.Run(fmt.Sprintf("size=%d", sz), func(t *testing.T) {
-			hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(hc.Theme)
-				ui.Box(c).Fill().Center().Background(ui.Hex("#000000")).Children(func() {
-					spinner.Spinner(c, spinner.Options{
-						Size:         sz,
-						Variant:      spinner.DotMatrix,
-						Color:        ui.Hex("#ffffff"),
-						ReduceMotion: true,
-					})
-				})
-			}, 72, 72)
-
-			im := tt.Image()
-			diameter := float64(sz)
-			origin := 36.0 - diameter/2
-			grid := diameter * 0.75
-			dot := grid * 0.235
-			gap := (grid - 3*dot) / 2
-			pitch := dot + gap
-			start := origin + (diameter-grid)/2
-
-			luma := func(x, y float64) int {
-				px := im.RGBAAt(int(x), int(y))
-				return int(px.R) + int(px.G) + int(px.B)
-			}
-
-			var centers [3][3]int
-			for row := range 3 {
-				for col := range 3 {
-					cx := start + float64(col)*pitch + dot/2
-					cy := start + float64(row)*pitch + dot/2
-					centers[row][col] = luma(cx, cy)
-					if centers[row][col] < 80 {
-						t.Fatalf("dot (%d,%d) center at (%.1f,%.1f) not visibly lit: luma=%d", row, col, cx, cy, centers[row][col])
-					}
-				}
-			}
-			for row := range 3 {
-				for col := range 2 {
-					gx := start + float64(col)*pitch + dot + gap/2
-					gy := start + float64(row)*pitch + dot/2
-					gl := luma(gx, gy)
-					if gl >= min(centers[row][col], centers[row][col+1]) {
-						t.Fatalf("horizontal gap (%d,%d-%d) at (%.1f,%.1f) not darker than adjacent dots: gap=%d dots=(%d,%d)",
-							row, col, col+1, gx, gy, gl, centers[row][col], centers[row][col+1])
-					}
-				}
-			}
-			for row := range 2 {
-				for col := range 3 {
-					gx := start + float64(col)*pitch + dot/2
-					gy := start + float64(row)*pitch + dot + gap/2
-					gl := luma(gx, gy)
-					if gl >= min(centers[row][col], centers[row+1][col]) {
-						t.Fatalf("vertical gap (%d-%d,%d) at (%.1f,%.1f) not darker than adjacent dots: gap=%d dots=(%d,%d)",
-							row, row+1, col, gx, gy, gl, centers[row][col], centers[row+1][col])
-					}
-				}
-			}
-		})
 	}
 }

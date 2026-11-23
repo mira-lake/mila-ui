@@ -5775,8 +5775,6 @@
   "callAskStep": "Q {step}/{total}",
   "callAskSubmit": "Submit answers",
   "callRecapNext": "Next",
-  "spinnerDotMatrix": "Dot Matrix (3×3)",
-  "spinnerDotMatrixStatic": "Static dot matrix under reduced motion with no scheduled frames",
   "callEffectMarkerOnly": "Marker only (ActivityMarkerOnly)",
   "callEffectTransitionGroup": "Running-to-settled transitions",
   "callEffectReplayAll": "Replay all",
@@ -5789,6 +5787,5 @@
   "callEffectIndexWorkspace": "Indexing workspace symbols",
   "callEffectCanceledSummary": "Canceled workspace indexing",
   "callEffectNarrowRunning": "Updating internal/gallery/tool_call_effects_narrow_summary_preview.go",
-  "callEffectNarrowInterrupted": "Interrupted while writing internal/gallery/tool_call_effects_narrow_summary_preview.go",
-  "spinnerDotMatrixPlay": "Preview dot-matrix motion"
+  "callEffectNarrowInterrupted": "Interrupted while writing internal/gallery/tool_call_effects_narrow_summary_preview.go"
 }

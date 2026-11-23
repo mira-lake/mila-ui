@@ -138,34 +138,3 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	}
 }
 
-func TestSpinnerDotMatrixSectionRestsStaticUntilToggled(t *testing.T) {
-	s := New()
-	s.locale = "en"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			for _, sec := range s.spinnerSections() {
-				if sec.ID == "dot-matrix" {
-					sec.Body(c, 680)
-				}
-			}
-		})
-	}, 720, 420)
-	tt.SetLocale("en")
-	tt.Frame()
-
-	// Retained DotMatrix showcase must schedule zero frames until explicitly played.
-	if tt.FramePending() {
-		t.Fatal("Spinner-01 dot-matrix section scheduled frames at rest before preview motion was enabled")
-	}
-	still := bytes.Clone(tt.Image().Pix)
-	tt.Advance(400 * time.Millisecond)
-	if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-		t.Fatal("Spinner-01 dot-matrix section animated without explicit opt-in")
-	}
-
-	mustClick(t, tt, galleryText("en", "spinnerDotMatrixPlay"))
-	if !s.Spinner.dotMatrixPlaying || !tt.FramePending() {
-		t.Fatalf("enabling DotMatrix preview motion did not start paint animation (playing=%v pending=%v)", s.Spinner.dotMatrixPlaying, tt.FramePending())
-	}
-}
