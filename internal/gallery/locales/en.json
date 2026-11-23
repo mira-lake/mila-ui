@@ -5898,5 +5898,7 @@
   "callEffectIconAskSummary": "Confirm 14 DIP icon motion",
   "callEffectIconWebSummary": "Native icon motion recipes",
   "callEffectIconMcpSummary": "mila-ui-mcp · get_component_api",
-  "callEffectIconRecapSummary": "Session summary · 14 tool calls"
+  "callEffectIconRecapSummary": "Session summary · 14 tool calls",
+  "callIconBusyAccentTitle": "Use running accent while busy",
+  "callIconBusyAccentDesc": "Switch running tool icons to the active blue accent; when off, running icons keep their category tint."
 }

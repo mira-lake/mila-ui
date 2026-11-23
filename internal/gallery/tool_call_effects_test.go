@@ -152,11 +152,12 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 	}
 
 	var d executionEffectsDemo
+	var prefs toolCallIconSettings
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		tok := theme.TokensFor(c.Theme())
 		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Children(func() {
-			d.render(c, nil, true)
+			d.render(c, &prefs, true)
 		})
 	}, 780, 1800)
 
@@ -174,6 +175,16 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 	tt.Advance(450 * time.Millisecond)
 	if !tt.HasText(galleryText("en", "callEffectIconsStopAll")) {
 		t.Fatal("toggle button did not switch to Stop all while icons are running")
+	}
+
+	// Toggle running icon accent checkbox and verify it syncs into ToolCall-07 preferences.
+	mustClick(t, tt, galleryText("en", "callIconBusyAccentTitle"))
+	if !prefs.busyIconAccentEnabled() {
+		t.Fatal("ToolCall-06 busy-icon-accent checkbox did not sync to toolCallIconSettings")
+	}
+	mustClick(t, tt, galleryText("en", "callIconBusyAccentTitle"))
+	if prefs.busyIconAccentEnabled() {
+		t.Fatal("ToolCall-06 busy-icon-accent checkbox did not toggle back off")
 	}
 
 	// Stop all rows and verify every icon + completion handoff settles cleanly to 0 pending frames.

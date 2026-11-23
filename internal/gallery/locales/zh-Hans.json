@@ -9573,5 +9573,7 @@
   "callEffectIconAskSummary": "确认 14 DIP 图标微动",
   "callEffectIconWebSummary": "原生图标动效配方",
   "callEffectIconMcpSummary": "mila-ui-mcp · get_component_api",
-  "callEffectIconRecapSummary": "会话摘要 · 14 次工具调用"
+  "callEffectIconRecapSummary": "会话摘要 · 14 次工具调用",
+  "callIconBusyAccentTitle": "运行时切为执行色",
+  "callIconBusyAccentDesc": "开启后，运行中的工具图标统一切换为执行蓝；关闭时保留各工具分类原色。"
 }

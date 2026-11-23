@@ -14,14 +14,15 @@ import (
 )
 
 type executionEffectsDemo struct {
-	clock      stageClock
-	active     string
-	until      time.Time
-	markerOnly bool
-	transitionPending [5]bool
-	transitionStarts  [5]time.Time
-	transitionOpen    [5]bool
-	iconBusy   [14]bool
+	clock          stageClock
+	active         string
+	until          time.Time
+	markerOnly     bool
+	transitionPending     [5]bool
+	transitionStarts      [5]time.Time
+	transitionOpen        [5]bool
+	iconBusy       [14]bool
+	busyIconAccent bool
 }
 
 type semanticIconRow struct {
@@ -177,6 +178,12 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 	group := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
 	transitionGroup := ui.Local(owner, "transition-group", func() card.ToolGroupState { return card.ToolGroupState{} })
 	iconGroup := ui.Local(owner, "icon-group", func() card.ToolGroupState { return card.ToolGroupState{} })
+	busyIconAccentPtr := &d.busyIconAccent
+	if prefs != nil {
+		prefs.ensureInit()
+		busyIconAccentPtr = &prefs.busyIconAccent
+	}
+	busyIconAccent := *busyIconAccentPtr
 
 	owner.Children(func() {
 		// 1. Existing execution effects index (context receipts sit outside the execution group; all ToolCalls use default Arc spinner).
@@ -209,7 +216,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 								Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
 							return
 						}
-						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category), Summary: galleryText(c.Locale(), effect.caption),
+						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category), BusyIconAccent: busyIconAccent, Summary: galleryText(c.Locale(), effect.caption),
 							Status: galleryText(c.Locale(), status), Busy: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
 							RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
 					})
@@ -271,6 +278,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							Name:               galleryText(c.Locale(), scenario.toolKey),
 							Icon:               scenario.icon(),
 							IconColor:          prefs.colorForCategory(c.Theme(), scenario.category),
+							BusyIconAccent:     busyIconAccent,
 							Elapsed:            toolCallElapsed(elapsed),
 							ActivityMarkerOnly: d.markerOnly,
 						}
@@ -342,6 +350,12 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 						d.iconBusy[i] = next
 					}
 				})
+				cb := checkbox.Checkbox(c.Key("busy-icon-accent"), busyIconAccentPtr, checkbox.Options{
+					Label: galleryText(c.Locale(), "callIconBusyAccentTitle"),
+				})
+				if prefs != nil {
+					cb.OnChange(func() { prefs.savePersisted() })
+				}
 				ui.Text(c, galleryText(c.Locale(), "callEffectIconsHint")).FontSize(12).TextColor(tok.Text.Muted)
 			})
 			card.ToolGroup(c.Key("semantic-icons-group"), iconGroup, card.ToolGroupOptions{
@@ -349,6 +363,8 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 				Header: card.ToolCallOptions{
 					Name:           galleryText(c.Locale(), "callEffectIconGroup"),
 					Icon:           icons.Layers(),
+					IconColor:      prefs.colorForCategory(c.Theme(), "system"),
+					BusyIconAccent: busyIconAccent,
 					Busy:           iconRunningCount > 0,
 					Succeeded:      iconRunningCount == 0,
 					HideStatusText: true,
@@ -370,6 +386,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 									Name:               name,
 									Icon:               row.icon(),
 									IconColor:          prefs.colorForCategory(c.Theme(), row.category),
+									BusyIconAccent:     busyIconAccent,
 									Summary:            galleryText(c.Locale(), row.summaryKey),
 									Status:             galleryText(c.Locale(), statusKey),
 									Busy:               busy,

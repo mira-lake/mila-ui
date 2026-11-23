@@ -69,11 +69,12 @@ func toolSemanticCategoryIndex(id string) int {
 }
 
 type toolCallPrefsSnapshot struct {
-	GlobalEnabled *bool             `json:"globalEnabled,omitempty"`
-	Intensity     *float64          `json:"intensity,omitempty"`
-	CardStyle     string            `json:"cardStyle,omitempty"`
-	GroupStyle    string            `json:"groupStyle,omitempty"`
-	Tones         map[string]string `json:"tones,omitempty"`
+	GlobalEnabled  *bool             `json:"globalEnabled,omitempty"`
+	BusyIconAccent *bool             `json:"busyIconAccent,omitempty"`
+	Intensity      *float64          `json:"intensity,omitempty"`
+	CardStyle      string            `json:"cardStyle,omitempty"`
+	GroupStyle     string            `json:"groupStyle,omitempty"`
+	Tones          map[string]string `json:"tones,omitempty"`
 }
 
 func toolIconToneID(tone card.ToolIconTone) string {
@@ -125,21 +126,23 @@ func parseToolIconToneID(id string) (card.ToolIconTone, bool) {
 }
 
 type toolCallIconSettings struct {
-	initialized   bool
-	globalEnabled bool
-	intensityEdit settings.SliderEdit
-	intensity     float64 // 20..100 percentage scaling via card.ToolIconTint (master switch turns off)
-	cardStyle     string  // "quiet" | "soft" | "outlined"
-	groupStyle    string  // "contained" | "separated"
-	previewPinned bool
-	previewGroup  card.ToolGroupState
-	fileDrawer    toolCallFileDrawer
-	tones         [len(toolSemanticCategories)]card.ToolIconTone
+	initialized    bool
+	globalEnabled  bool
+	busyIconAccent bool
+	intensityEdit  settings.SliderEdit
+	intensity      float64 // 20..100 percentage scaling via card.ToolIconTint (master switch turns off)
+	cardStyle      string  // "quiet" | "soft" | "outlined"
+	groupStyle     string  // "contained" | "separated"
+	previewPinned  bool
+	previewGroup   card.ToolGroupState
+	fileDrawer     toolCallFileDrawer
+	tones          [len(toolSemanticCategories)]card.ToolIconTone
 }
 
 func (s *toolCallIconSettings) resetState() {
 	s.initialized = true
 	s.globalEnabled = true
+	s.busyIconAccent = false
 	s.intensity = defaultToolIconIntensity
 	s.cardStyle = defaultToolCardStyle
 	s.groupStyle = defaultToolGroupStyle
@@ -186,6 +189,9 @@ func (s *toolCallIconSettings) tintingModifiedCount() int {
 	if !s.globalEnabled {
 		n++
 	}
+	if s.busyIconAccent {
+		n++
+	}
 	if math.Round(s.intensity) != defaultToolIconIntensity {
 		n++
 	}
@@ -194,6 +200,7 @@ func (s *toolCallIconSettings) tintingModifiedCount() int {
 
 func (s *toolCallIconSettings) resetTinting() {
 	s.globalEnabled = true
+	s.busyIconAccent = false
 	s.intensity = defaultToolIconIntensity
 	s.savePersisted()
 }
@@ -220,17 +227,19 @@ func (s *toolCallIconSettings) resetSection(section toolSemanticSection) {
 func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
 	s.ensureInit()
 	enabled := s.globalEnabled
+	busyAccent := s.busyIconAccent
 	intensity := math.Round(s.intensity)
 	tones := make(map[string]string, len(toolSemanticCategories))
 	for i, cat := range toolSemanticCategories {
 		tones[cat.id] = toolIconToneID(s.tones[i])
 	}
 	return json.Marshal(toolCallPrefsSnapshot{
-		GlobalEnabled: &enabled,
-		Intensity:     &intensity,
-		CardStyle:     s.cardStyle,
-		GroupStyle:    s.groupStyle,
-		Tones:         tones,
+		GlobalEnabled:  &enabled,
+		BusyIconAccent: &busyAccent,
+		Intensity:      &intensity,
+		CardStyle:      s.cardStyle,
+		GroupStyle:     s.groupStyle,
+		Tones:          tones,
 	})
 }
 
@@ -244,6 +253,9 @@ func (s *toolCallIconSettings) applySnapshot(data []byte) bool {
 	}
 	if snap.GlobalEnabled != nil {
 		s.globalEnabled = *snap.GlobalEnabled
+	}
+	if snap.BusyIconAccent != nil {
+		s.busyIconAccent = *snap.BusyIconAccent
 	}
 	if snap.Intensity != nil && !math.IsNaN(*snap.Intensity) && !math.IsInf(*snap.Intensity, 0) {
 		v := math.Round(*snap.Intensity)
@@ -286,7 +298,7 @@ func (s *toolCallIconSettings) isDefault() bool {
 	if !s.initialized {
 		return true
 	}
-	if !s.globalEnabled || math.Round(s.intensity) != defaultToolIconIntensity ||
+	if !s.globalEnabled || s.busyIconAccent || math.Round(s.intensity) != defaultToolIconIntensity ||
 		s.cardStyle != defaultToolCardStyle || s.groupStyle != defaultToolGroupStyle {
 		return false
 	}
@@ -322,6 +334,14 @@ func (s *toolCallIconSettings) selectedGroupStyle() card.ToolGroupStyle {
 		return card.ToolGroupSeparated
 	}
 	return card.ToolGroupContained
+}
+
+func (s *toolCallIconSettings) busyIconAccentEnabled() bool {
+	if s == nil {
+		return false
+	}
+	s.ensureInit()
+	return s.busyIconAccent
 }
 
 func (s *toolCallIconSettings) effectiveIntensity() float32 {
@@ -538,6 +558,22 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						ui.Text(c, text("callIconIntensityStandard")+" 60%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 						ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 					})
+				})
+
+				sc.Row(c.Key("busy-accent"), settings.RowOptions{
+					Title:       text("callIconBusyAccentTitle"),
+					Description: text("callIconBusyAccentDesc"),
+					Modified:    s.busyIconAccent,
+					Disabled:    !s.globalEnabled,
+					OnReset: func() {
+						s.busyIconAccent = false
+						s.savePersisted()
+					},
+				}, func() {
+					toggle.Switch(c.Key("busy-accent-switch"), &s.busyIconAccent, toggle.SwitchOptions{
+						Label:    text("callIconBusyAccentTitle"),
+						Disabled: !s.globalEnabled,
+					}).OnChange(func() { s.savePersisted() })
 				})
 			})
 

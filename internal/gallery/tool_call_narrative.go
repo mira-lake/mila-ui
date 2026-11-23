@@ -1021,6 +1021,7 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 		Name:            galleryText(locale, "callGroupName"),
 		Icon:            icons.Layers(),
 		IconColor:       prefs.colorForCategory(c.Theme(), "system"),
+		BusyIconAccent:  prefs.busyIconAccentEnabled(),
 		Summary:         summary,
 		ExpandedSummary: summary,
 		Status:          galleryText(locale, status),
@@ -1116,14 +1117,15 @@ func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript,
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	row := d.row(narrativeRowID(script, idx))
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: nameWidth,
-		Name:      text("callHeadFetchName"),
-		Icon:      icons.Link(),
-		IconColor: prefs.colorForCategory(t, "web"),
-		Summary:   galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)}),
-		Status:    text("callDone"),
-		Succeeded: !busy,
+		Style:          prefs.selectedCardStyle(),
+		NameWidth:      nameWidth,
+		Name:           text("callHeadFetchName"),
+		Icon:           icons.Link(),
+		IconColor:      prefs.colorForCategory(t, "web"),
+		BusyIconAccent: prefs.busyIconAccentEnabled(),
+		Summary:        galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)}),
+		Status:         text("callDone"),
+		Succeeded:      !busy,
 	}
 	if busy {
 		o.Busy, o.HideStatusText = true, true
@@ -1177,6 +1179,7 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 		Name:           text("callPlanName"),
 		Icon:           icons.ListTodo(),
 		IconColor:      prefs.colorForCategory(t, "plan"),
+		BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary:        steps.summary(c.Locale(), previous),
 		Status:         ternaryStr(busy, text("callBusy"), text("callPlanRecorded")),
 		HideStatusText: busy,
@@ -1251,11 +1254,12 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		}
 	}
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: nameWidth,
-		Name:      text("callHeadRecapName"),
-		Icon:      icons.BookOpenText(),
-		IconColor: prefs.colorForCategory(c.Theme(), "system"),
+		Style:          prefs.selectedCardStyle(),
+		NameWidth:      nameWidth,
+		Name:           text("callHeadRecapName"),
+		Icon:           icons.BookOpenText(),
+		IconColor:      prefs.colorForCategory(c.Theme(), "system"),
+		BusyIconAccent: prefs.busyIconAccentEnabled(),
 	}
 	if running {
 		o.Busy, o.HideStatusText = true, true

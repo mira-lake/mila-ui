@@ -595,7 +595,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	case "tool-call-effects":
 		renderToolCallTileGroup(c, prefs, func() {
-			card.ToolCall(c.Key("outline"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"),
+			card.ToolCall(c.Key("outline"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"), BusyIconAccent: prefs.busyIconAccentEnabled(),
 				Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		})
 		return

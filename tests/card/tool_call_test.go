@@ -230,18 +230,28 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if bytes.Equal(plain, tinted) {
 		t.Fatal("resting IconColor did not change rendered icon pixels")
 	}
+	// Running cards preserve a supplied IconColor by default and switch to the
+	// info running accent when BusyIconAccent is enabled (or IconColor is zero).
+	busyPlain := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true})
+	busyPreserved := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Busy: true})
+	if bytes.Equal(busyPlain, busyPreserved) {
+		t.Fatal("running card with IconColor should preserve its category tint by default")
+	}
+	busyAccent := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Busy: true, BusyIconAccent: true})
+	if !bytes.Equal(busyPlain, busyAccent) {
+		t.Fatal("BusyIconAccent should override IconColor with the info running accent")
+	}
 	for _, tc := range []struct {
 		name string
 		o    card.ToolCallOptions
 	}{
-		{"busy", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true}},
 		{"attention", card.ToolCallOptions{Name: "Permission", Summary: "notes.md", Icon: icons.Shield(), Attention: true}},
 		{"failed", card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}},
 	} {
 		withTint := tc.o
 		withTint.IconColor = tint
 		if !bytes.Equal(render(tc.o), render(withTint)) {
-			t.Fatalf("%s state should override resting IconColor", tc.name)
+			t.Fatalf("%s state should override IconColor", tc.name)
 		}
 	}
 }

@@ -492,6 +492,7 @@ func (entry *sessionEntry) renderRowWithFileOpener(c *ui.Context, row *sessionRo
 	o.Style = prefs.selectedCardStyle()
 	o.NameWidth = width
 	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	o.BusyIconAccent = prefs.busyIconAccentEnabled()
 	if openFile != nil {
 		switch i.Type {
 		case "CommandExecution":

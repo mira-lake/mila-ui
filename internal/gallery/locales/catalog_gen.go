@@ -47833,3 +47833,19 @@ func CallEffectIconRecapSummary() string { return In(i18n.Locale()).CallEffectIc
 func (msgs Messages) CallEffectIconRecapSummary() string {
 	return Catalog.Format(msgs.locale, "callEffectIconRecapSummary", nil)
 }
+
+// CallIconBusyAccentTitle returns a localized message.
+func CallIconBusyAccentTitle() string { return In(i18n.Locale()).CallIconBusyAccentTitle() }
+
+// CallIconBusyAccentTitle returns a localized message.
+func (msgs Messages) CallIconBusyAccentTitle() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentTitle", nil)
+}
+
+// CallIconBusyAccentDesc returns a localized message.
+func CallIconBusyAccentDesc() string { return In(i18n.Locale()).CallIconBusyAccentDesc() }
+
+// CallIconBusyAccentDesc returns a localized message.
+func (msgs Messages) CallIconBusyAccentDesc() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentDesc", nil)
+}

@@ -95,12 +95,13 @@ var toolCallStateGroups = []struct {
 func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: nameWidth,
-		Name:      text(r.tool),
-		Icon:      r.icon(),
-		IconColor: prefs.colorForCategory(c.Theme(), r.category),
-		Summary:   r.summary,
+		Style:          prefs.selectedCardStyle(),
+		NameWidth:      nameWidth,
+		Name:           text(r.tool),
+		Icon:           r.icon(),
+		IconColor:      prefs.colorForCategory(c.Theme(), r.category),
+		BusyIconAccent: prefs.busyIconAccentEnabled(),
+		Summary:        r.summary,
 	}
 	if r.status != "" {
 		o.Status = text(r.status)
@@ -112,6 +113,7 @@ func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCall
 				head.Style = prefs.selectedCardStyle()
 				head.NameWidth = nameWidth
 				head.IconColor = entry.iconColor(c.Theme(), prefs)
+				head.BusyIconAccent = prefs.busyIconAccentEnabled()
 				card.ToolCall(c, nil, head)
 				return
 			}

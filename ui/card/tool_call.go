@@ -170,8 +170,9 @@ const (
 // invocation, such as a segmented plan-progress ring.
 // StatusIcon optionally overrides the symbol for a non-successful idle call.
 // The default dots use the session idle, waiting and error appearances.
-// IconColor optionally tints the leading tool icon on resting cards.
-// Running, attention and failure states retain their theme colors.
+// IconColor optionally tints the leading tool icon on resting and running cards.
+// Set BusyIconAccent to switch running icons to the info accent instead;
+// attention and failure states always retain their theme colors.
 // StatusColor optionally tints the status text and idle mark, for example
 // for an explicit approval or denial.
 // Attention and failure retain their theme colors.
@@ -195,10 +196,16 @@ type ToolCallOptions struct {
 	// TrailingAction optionally mounts a permanent compact icon button at the
 	// trailing edge of the header behind a subtle divider, without shifting
 	// layout on hover.
-	TrailingAction                     *ToolCallAction
-	NameWidth                          float32
-	Icon, StatusIcon                   *ui.SVG
-	IconColor, StatusColor             ui.Color
+	TrailingAction         *ToolCallAction
+	NameWidth              float32
+	Icon, StatusIcon       *ui.SVG
+	IconColor, StatusColor ui.Color
+	// BusyIconAccent switches the leading tool icon to the info running accent
+	// while Busy is true, overriding IconColor. When false (the default), a
+	// non-zero IconColor keeps its category tint while running, while monochrome
+	// icons (zero IconColor) still use the info accent. Attention and Failed
+	// always retain their status tints.
+	BusyIconAccent                     bool
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
@@ -533,7 +540,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	}
 	if o.IconColor.A != 0 && !(visualBusy && retry) {
 		iconInk = o.IconColor
-		if hovered || showingDetail {
+		if hovered || showingDetail || visualBusy {
 			iconInk = iconInk.Mix(tok.Text.Primary, .14)
 		}
 	}
@@ -542,7 +549,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		iconInk = tok.Status.Warning.Mark
 	case o.Failed:
 		iconInk = tok.Status.Danger.Mark
-	case visualBusy && !retry:
+	case visualBusy && !retry && (o.BusyIconAccent || o.IconColor.A == 0):
 		iconInk = tok.Status.Info.Mark
 	}
 	summaryInk := tok.Text.Tertiary
