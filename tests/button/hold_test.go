@@ -3,6 +3,7 @@ package button_test
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -66,6 +67,84 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 				t.Fatal("host reset did not rearm")
 			}
 		})
+	}
+}
+
+func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tok := theme.TokensForAppearance(a)
+		for _, pointer := range []bool{false, true} {
+			input := "keyboard"
+			if pointer {
+				input = "pointer"
+			}
+			t.Run(fmt.Sprintf("%s/%s", mode, input), func(t *testing.T) {
+				confirmed := false
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(a.Theme)
+					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+						button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+							Duration:  time.Second,
+							Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
+							OnConfirm: func() { t.Fatal("confirmed early") },
+						})
+					})
+				}, 400, 140)
+				r, ok := tt.Find("Hold to delete")
+				if !ok {
+					t.Fatal("missing hold button")
+				}
+				if pointer {
+					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.Key(0, ui.KeyTab)
+					tt.KeyDown(ui.KeySpace)
+				}
+				tt.Advance(400 * time.Millisecond)
+				img := tt.Image()
+				sampleAt := func(x, y int) ui.Color {
+					p := img.RGBAAt(x, y)
+					return ui.RGB(p.R, p.G, p.B)
+				}
+				topY := int(r.Y + 4)
+				filled := sampleAt(int(r.X+r.W*.12), topY)
+				unfilled := sampleAt(int(r.X+r.W-10), topY)
+				edge := sampleAt(int(r.X+r.W*.40-1), topY)
+				if filled == unfilled {
+					t.Fatalf("filled region matches unfilled face %v", unfilled)
+				}
+				if ratio := theme.ContrastRatio(edge, unfilled); ratio < theme.ContrastNonText {
+					t.Fatalf("edge contrast vs unfilled = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
+				}
+				if ratio := theme.ContrastRatio(edge, filled); ratio < theme.ContrastNonText {
+					t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
+				}
+				if ratio := theme.ContrastRatio(tok.Action.DangerText, filled); ratio < theme.ContrastNormalText {
+					t.Fatalf("DangerText contrast on filled = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, filled)
+				}
+				if mode == theme.AppearanceBlack {
+					if filled != tok.Action.DangerSurfacePressed {
+						t.Fatalf("OLED danger hold fill = %v, want DangerSurfacePressed %v", filled, tok.Action.DangerSurfacePressed)
+					}
+					wantBorder := color.RGBA{R: tok.Action.DangerBorder.R, G: tok.Action.DangerBorder.G, B: tok.Action.DangerBorder.B, A: 255}
+					borderHits := 0
+					for x := int(r.X) + 8; x < int(r.X+r.W*.35); x++ {
+						if img.RGBAAt(x, int(r.Y)) == wantBorder || img.RGBAAt(x, int(r.Y)+1) == wantBorder {
+							borderHits++
+						}
+					}
+					if borderHits < 4 {
+						t.Fatalf("OLED danger border covered by hold fill: hits=%d want >= 4", borderHits)
+					}
+				}
+				if pointer {
+					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+				} else {
+					tt.KeyUp(ui.KeySpace)
+				}
+			})
+		}
 	}
 }
 

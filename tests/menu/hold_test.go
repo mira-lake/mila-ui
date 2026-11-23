@@ -79,8 +79,18 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 						if filledTop == unfilledColor {
 							t.Fatalf("filled region matches unfilled face %v", unfilledColor)
 						}
-						if row.danger && filledTop != tok.Status.Danger.FillPressed {
-							t.Fatalf("danger hold fill = %v, want Danger.FillPressed %v", filledTop, tok.Status.Danger.FillPressed)
+						if row.danger {
+							wantDangerFill := theme.Composite(tok.Status.Danger.SurfaceHover, unfilledColor)
+							if mode == theme.AppearanceBlack {
+								wantDangerFill = tok.Status.Danger.SurfacePressed
+							}
+							if !rgbaNear(
+								color.RGBA{R: filledTop.R, G: filledTop.G, B: filledTop.B, A: 255},
+								color.RGBA{R: wantDangerFill.R, G: wantDangerFill.G, B: wantDangerFill.B, A: 255},
+								1,
+							) {
+								t.Fatalf("danger hold fill = %v, want restrained danger fill %v", filledTop, wantDangerFill)
+							}
 						}
 						if sampleAt(int(r.X+r.W*.5), topY) != unfilledColor || sampleAt(int(r.X+r.W*.5), botY) != unfilledColor {
 							t.Fatalf("unfilled half at 25%% changed unexpectedly")
@@ -102,12 +112,10 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 						// and that the leading edge never equals the label ink (which would swallow strokes).
 						labelInk := tok.Text.Primary
 						switch {
-						case mode == theme.AppearanceBlack && row.danger:
-							labelInk = tok.Action.DangerText
 						case mode != theme.AppearanceBlack && row.highlight != nil:
 							labelInk = row.highlight.Text
-						case mode != theme.AppearanceBlack && row.danger:
-							labelInk = tok.Action.OnDangerFill
+						case row.danger:
+							labelInk = tok.Action.DangerText
 						}
 						if edgeTop == labelInk {
 							t.Fatalf("leading edge %v matches label ink %v and would swallow strokes", edgeTop, labelInk)

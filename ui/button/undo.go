@@ -223,9 +223,13 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		}
 		b.Description(i18n.Text(c, "undoHint", map[string]any{"seconds": duration.Seconds()}))
 	} else if phase == UndoSucceeded {
-		// Keep activation blocked (Disabled) while painting the check/label in
-		// readable semantic success ink rather than muted disabled ink.
-		b.DimDisabled(false).TextColor(tok.Status.Success.Text)
+		// Keep activation blocked (Disabled) while clearing the disabled face
+		// so the restrained success wash, hairline border and semantic ink
+		// paint cleanly on both icon-only and text UndoButtons.
+		b.DimDisabled(false).
+			Background(ui.Transparent).
+			Border(theme.BorderWidthBase, ui.Transparent).
+			TextColor(tok.Status.Success.Text)
 	}
 	if m.phase != phase {
 		c.Announce(shown)
@@ -274,7 +278,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 	case s.phase == UndoSucceeded:
 		color = tok.Status.Success.Surface
 		if tok.Mode == theme.AppearanceBlack {
-			color = tok.Status.Success.SurfacePressed
+			color = tok.Status.Success.SurfaceHover
 		}
 	case style.Variant == Primary:
 		color = tok.Action.PrimaryPressed
@@ -286,10 +290,13 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 	}
 	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
 	// and success fills would otherwise paint over the border, so re-stroke the
-	// active OLED boundary after the fill.
-	oledBorder := ui.Transparent
+	// active OLED boundary after the fill. In Light/Dark, UndoSucceeded also
+	// frames its restrained translucent wash with the semantic success border.
+	strokeBorder := ui.Transparent
 	if tok.Mode == theme.AppearanceBlack {
-		oledBorder = undoOLEDActiveBorder(tok, style, s.phase, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+		strokeBorder = undoOLEDActiveBorder(tok, style, s.phase, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
+	} else if s.phase == UndoSucceeded {
+		strokeBorder = tok.Status.Success.Border
 	}
 	start, duration, phase := s.start, s.duration, s.phase
 	radius, reduced := c.Theme().Radius, style.ReduceMotion || c.Preferences().ReduceMotion
@@ -317,8 +324,8 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, m *undoButt
 			path.LineTo(bounds.X+bounds.W, bounds.Y+bounds.H).Close()
 			p.FillPath(path, color)
 		})
-		if oledBorder.A > 0 {
-			p.Stroke(bounds, oledBorder, radius, theme.BorderWidthBase)
+		if strokeBorder.A > 0 {
+			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
 		if phase == UndoPending && fraction < 1 {
 			p.AnimationFrameRate(30)

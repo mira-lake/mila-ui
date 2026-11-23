@@ -95,10 +95,18 @@ func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallba
 func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, edgeBack ui.Color) {
 	if tok.Mode == theme.AppearanceBlack {
 		if a.Danger {
-			// Keep Danger.Mark in both normal and High Contrast OLED so the
-			// leading edge stays distinct from Danger.Text while holding >= 3:1
-			// against both pure black and Danger.FillPressed.
-			return tok.Status.Danger.FillPressed, tok.Status.Danger.Mark, ui.Color{}
+			// Restrained dark-rose tint over pure black with Danger.Mark as the
+			// advancing edge, keeping >= 3:1 edge separation and >= 4.5:1 text.
+			fill = tok.Status.Danger.SurfacePressed
+			edge = tok.Status.Danger.Mark
+			if theme.ContrastRatio(edge, tok.Surface.Canvas) < theme.ContrastNonText ||
+				theme.ContrastRatio(edge, fill) < theme.ContrastNonText ||
+				edgeMatchesLabel(tok.Action.DangerText, tok.Surface.Canvas, fill, edge) {
+				whitePole := tok.Status.Danger.OnFill
+				darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
+				edge = holdEdgeColor(tok, tok.Surface.Canvas, fill, tok.Action.DangerText, whitePole, darkPole)
+			}
+			return fill, edge, ui.Color{}
 		}
 		edge = tok.Focus.Ring
 		if edge == tok.Text.Primary {
@@ -119,8 +127,8 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		}
 		fallbackFg := tok.Text.Primary
 		if a.Danger {
-			fallbackBg = tok.Action.DangerFill
-			fallbackFg = tok.Action.OnDangerFill
+			fallbackBg = tok.Action.DangerSurfaceHover
+			fallbackFg = tok.Action.DangerText
 		}
 		bg, fg := resolveMenuHighlight(tok, a.Highlight, fallbackBg, fallbackFg)
 		if bg.A < 255 && tok.Surface.Overlay.A < 255 {
@@ -143,12 +151,21 @@ func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, e
 		return fill, edge, ui.Color{}
 	}
 	if a.Danger {
-		// The highlighted row uses a solid danger fill. Fill the full row with
-		// the pressed danger shade and mark its advancing edge with a rose-white
-		// mix that stays >= 3:1 against both danger fills without matching the
-		// white label ink.
-		edge = tok.Status.Danger.Fill.Mix(tok.Status.Danger.OnFill, .60)
-		return tok.Status.Danger.FillPressed, edge, ui.Color{}
+		// The highlighted danger row uses a translucent tinted surface. Layer
+		// a matching danger wash over the filled span and mark its advancing
+		// front with Danger.Mark so progress feels airy and restrained while
+		// holding >= 3:1 edge visibility and >= 4.5:1 label legibility.
+		unfilled := theme.Composite(tok.Action.DangerSurfaceHover, panelBg)
+		fill = tok.Status.Danger.SurfaceHover
+		filledBg := theme.Composite(fill, unfilled)
+		edge = tok.Status.Danger.Mark
+		if theme.ContrastRatio(edge, unfilled) < theme.ContrastNonText ||
+			theme.ContrastRatio(edge, filledBg) < theme.ContrastNonText ||
+			edgeMatchesLabel(tok.Action.DangerText, unfilled, filledBg, edge) ||
+			edgeLabelContrast(tok.Action.DangerText, unfilled, filledBg, edge) < 1.30 {
+			edge = holdEdgeColor(tok, unfilled, filledBg, tok.Action.DangerText, whitePole, darkPole)
+		}
+		return fill, edge, ui.Color{}
 	}
 	unfilled := tok.Surface.Hover
 	if pressed {

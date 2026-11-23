@@ -155,10 +155,31 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				if minX <= int(r.X)+int(r.W*.18) || maxX < int(r.X)+int(r.W*.50) {
 					t.Fatalf("hold progress boundary did not advance rightward across row: diff x=%d..%d in [%.0f..%.0f]", minX, maxX, r.X, r.X+r.W)
 				}
-				// Verify the filled band uses Danger.FillPressed (danger red, not blue).
+				// Verify the filled band uses the restrained tinted danger fill
+				// (not heavy solid crimson, not blue) and keeps DangerText >= 4.5:1.
+				unfilledSample := img340.RGBAAt(int(r.X+r.W-12), int(r.Y+4))
+				unfilledColor := ui.RGB(unfilledSample.R, unfilledSample.G, unfilledSample.B)
 				fillSample := img340.RGBAAt(int(r.X+r.W*.35), int(r.Y+4))
-				if got := ui.RGB(fillSample.R, fillSample.G, fillSample.B); got != tok.Status.Danger.FillPressed {
-					t.Fatalf("filled band color = %v, want Danger.FillPressed %v", got, tok.Status.Danger.FillPressed)
+				got := ui.RGB(fillSample.R, fillSample.G, fillSample.B)
+				wantFill := theme.Composite(tok.Status.Danger.SurfaceHover, unfilledColor)
+				if mode == theme.AppearanceBlack {
+					wantFill = tok.Status.Danger.SurfacePressed
+				}
+				diff := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				if diff(got.R, wantFill.R) > 1 || diff(got.G, wantFill.G) > 1 || diff(got.B, wantFill.B) > 1 {
+					t.Fatalf("filled band color = %v, want restrained danger fill %v", got, wantFill)
+				}
+				if ratio := theme.ContrastRatio(tok.Action.DangerText, got); ratio < theme.ContrastNormalText {
+					t.Fatalf("DangerText contrast on filled band = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, got)
+				}
+				if shotDir != "" {
+					tt.Advance(200 * time.Millisecond)
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-540ms.png", entry.id, mode))
 				}
 
 				// Early release must cancel without deleting.

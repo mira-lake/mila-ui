@@ -1,12 +1,13 @@
 package button
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // HoldButtonOptions configures a deliberate, continuous press. Duration defaults
@@ -70,12 +71,24 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
 func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style) {
 	tok := theme.TokensFor(c.Theme())
+	radius := c.Theme().Radius
 	color := tok.Selection.SurfacePressed
+	edge := ui.Color{}
 	switch style.Variant {
 	case Danger:
+		// Keep pointer and keyboard danger holds on the same calm unfilled base
+		// (DangerSurface) and advance a restrained danger wash + Danger.Mark edge.
+		b.Background(tok.Action.DangerSurface)
 		color = tok.Action.DangerSurfaceHover
+		if tok.Mode == theme.AppearanceBlack {
+			color = tok.Action.DangerSurfacePressed
+			b.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
+				p.Stroke(bounds, tok.Action.DangerBorder, radius, theme.BorderWidthBase)
+			})
+		}
+		edge = tok.Status.Danger.Mark
 	case Primary:
 		color = tok.Action.PrimaryHover
 	}
-	hold.Fill(b, start, duration, c.Theme().Radius, color)
+	hold.FillWithEdge(b, start, duration, radius, color, edge)
 }

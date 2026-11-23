@@ -429,7 +429,7 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 
 					img := tt.Image()
 					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
-					wantFill := color.RGBA{R: tok.Status.Success.SurfacePressed.R, G: tok.Status.Success.SurfacePressed.G, B: tok.Status.Success.SurfacePressed.B, A: 255}
+					wantFill := color.RGBA{R: tok.Status.Success.SurfaceHover.R, G: tok.Status.Success.SurfaceHover.G, B: tok.Status.Success.SurfaceHover.B, A: 255}
 					borderHits := 0
 					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
 						if img.RGBAAt(x, int(r.Y)) == wantBorder || img.RGBAAt(x, int(r.Y)+1) == wantBorder {
@@ -441,22 +441,96 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 							borderHits, wantBorder, img.RGBAAt(int(r.X+r.W/2), int(r.Y)))
 					}
 					if px := img.RGBAAt(int(r.X)+3, int(r.Y)+3); px != wantFill {
-						t.Fatalf("OLED success interior = %v, want Status.Success.SurfacePressed %v", px, wantFill)
+						t.Fatalf("OLED success interior = %v, want Status.Success.SurfaceHover %v", px, wantFill)
 					}
 					// Verify the check glyph / label paints in readable success ink
-					// (>= 4.5:1 against Status.Success.SurfacePressed) rather than muted Disabled.Icon.
+					// (>= 4.5:1 against Status.Success.SurfaceHover) rather than muted Disabled.Icon.
 					maxContrast := 1.0
 					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
 						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
 							p := img.RGBAAt(x, y)
 							c := ui.RGB(p.R, p.G, p.B)
-							if ratio := theme.ContrastRatio(c, tok.Status.Success.SurfacePressed); ratio > maxContrast {
+							if ratio := theme.ContrastRatio(c, tok.Status.Success.SurfaceHover); ratio > maxContrast {
 								maxContrast = ratio
 							}
 						}
 					}
 					if maxContrast < theme.ContrastNormalText {
 						t.Fatalf("OLED success foreground peak contrast = %.2f, want >= 4.5:1", maxContrast)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, highContrast := range []bool{false, true} {
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+			tok := theme.TokensForAppearance(a)
+			for _, iconOnly := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/hc=%t/iconOnly=%t", mode, highContrast, iconOnly), func(t *testing.T) {
+					var state button.UndoButtonState
+					var ticket uint64
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(a.Theme)
+						ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+							button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+								Style: button.Style{
+									Variant:      button.Neutral,
+									Size:         button.Small,
+									IconOnly:     iconOnly,
+									ReduceMotion: true,
+								},
+								Icon:     icons.Archive(),
+								OnCommit: func(id uint64) { ticket = id },
+							})
+						})
+					}, 320, 120)
+					tt.SetLocale("en")
+					r, ok := tt.Find("Archive")
+					if !ok {
+						t.Fatal("missing undo button")
+					}
+					if err := tt.Click("Archive"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Advance(2500 * time.Millisecond)
+					if !state.Complete(ticket, nil) {
+						t.Fatal("success receipt rejected")
+					}
+					tt.Frame()
+					img := tt.Image()
+					interior := img.RGBAAt(int(r.X)+3, int(r.Y)+3)
+					wantFill := theme.Composite(tok.Status.Success.Surface, tok.Surface.Canvas)
+					diff := func(x, y uint8) int {
+						if x > y {
+							return int(x - y)
+						}
+						return int(y - x)
+					}
+					if diff(interior.R, wantFill.R) > 1 || diff(interior.G, wantFill.G) > 1 || diff(interior.B, wantFill.B) > 1 {
+						t.Fatalf("%s success interior = %v, want clean tinted Status.Success.Surface over canvas %v", mode, interior, wantFill)
+					}
+					// Top border should differ from both canvas and interior (delicate success hairline).
+					topPx := img.RGBAAt(int(r.X+r.W/2), int(r.Y))
+					if topPx == interior {
+						t.Fatalf("%s success border missing on top edge (%v)", mode, topPx)
+					}
+					// Checkmark / label must keep >= 4.5:1 AA contrast against the tinted success interior.
+					interiorColor := ui.RGB(interior.R, interior.G, interior.B)
+					maxContrast := 1.0
+					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+							p := img.RGBAAt(x, y)
+							if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), interiorColor); cr > maxContrast {
+								maxContrast = cr
+							}
+						}
+					}
+					if maxContrast < theme.ContrastNormalText {
+						t.Fatalf("%s success foreground peak contrast = %.2f, want >= 4.5:1", mode, maxContrast)
 					}
 				})
 			}
