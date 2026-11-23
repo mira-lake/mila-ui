@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -215,4 +216,128 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 	if !tt.HasText(galleryText("zh-Hans", "callEffectIconGroup")) {
 		t.Fatal("Chinese locale missing semantic tool icons group heading")
 	}
+}
+
+func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
+	iconSlice := func(tt *ui.Tester) []byte {
+		img := tt.Image()
+		// Leading 14-DIP icon sits at Padding(12) + header PaddingStart(10).
+		x0, y0, x1, y1 := 14, 14, 42, 46
+		var buf []byte
+		for y := max(0, y0); y < min(img.Bounds().Max.Y, y1); y++ {
+			i := img.PixOffset(max(0, x0), y)
+			j := img.PixOffset(min(img.Bounds().Max.X, x1), y)
+			buf = append(buf, img.Pix[i:j]...)
+		}
+		return buf
+	}
+
+	initPrefs := func(prefs *toolCallIconSettings, accent bool) {
+		prefs.ensureInit()
+		for i := range prefs.tones {
+			prefs.tones[i] = card.ToolIconExecute
+		}
+		prefs.busyIconAccent = accent
+	}
+
+	renderRunning := func(t *testing.T, accent bool, draw func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame)) []byte {
+		t.Helper()
+		var prefs toolCallIconSettings
+		initPrefs(&prefs, accent)
+		var clock stageClock
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			tok := theme.TokensFor(c.Theme())
+			frame := clock.toolFrame(c, true)
+			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
+				draw(c, &prefs, frame)
+			})
+		}, 540, 120)
+		tt.SetLocale("en")
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("expected running ToolCall-02 card to be in Busy state")
+		}
+		return iconSlice(tt)
+	}
+
+	t.Run("commandOutputReplay", func(t *testing.T) {
+		render := func(accent bool) []byte {
+			r := commandOutputReplay{restart: true}
+			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(c, 92, prefs, frame)
+			})
+		}
+		if bytes.Equal(render(false), render(true)) {
+			t.Fatal("commandOutputReplay running icon did not respond to BusyIconAccent")
+		}
+	})
+
+	t.Run("summaryReplay", func(t *testing.T) {
+		render := func(accent bool) []byte {
+			r := summaryReplay{restart: true}
+			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(c, 92, prefs, frame)
+			})
+		}
+		if bytes.Equal(render(false), render(true)) {
+			t.Fatal("summaryReplay running icon did not respond to BusyIconAccent")
+		}
+	})
+
+	t.Run("recapReplay", func(t *testing.T) {
+		recapMat := inventoryMaterials["callHeadRecap"]
+		render := func(accent bool) []byte {
+			r := recapReplay{event: recapMat.Event, session: recapMat.Session, restart: true}
+			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(c, 92, recapMat, prefs, frame)
+			})
+		}
+		if bytes.Equal(render(false), render(true)) {
+			t.Fatal("recapReplay running icon did not respond to BusyIconAccent")
+		}
+	})
+
+	t.Run("inventoryRunningMaterial", func(t *testing.T) {
+		orig := inventoryMaterials["callTraceRead"]
+		runningMat := orig
+		runningMat.Status = "running"
+		inventoryMaterials["callTraceRead"] = runningMat
+		defer func() { inventoryMaterials["callTraceRead"] = orig }()
+
+		var head recordedToolHead
+		found := false
+		for _, h := range recordedToolHeads {
+			if h.key == "callTraceRead" {
+				head = h
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatal("missing callTraceRead recordedToolHead")
+		}
+		render := func(accent bool) []byte {
+			var demo toolCallDemo
+			initPrefs(&demo.iconSettings, accent)
+			var clock stageClock
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				tok := theme.TokensFor(c.Theme())
+				frame := clock.toolFrame(c, true)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
+					demo.renderMaterial(c, head, 92, true, frame)
+				})
+			}, 540, 120)
+			tt.SetLocale("en")
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("expected generic inventory Read card to be in Busy state")
+			}
+			return iconSlice(tt)
+		}
+		if bytes.Equal(render(false), render(true)) {
+			t.Fatal("generic ToolCall-02 inventory running card did not respond to BusyIconAccent")
+		}
+	})
 }

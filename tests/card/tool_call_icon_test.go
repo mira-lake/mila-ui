@@ -358,3 +358,144 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		}
 	})
 }
+
+func TestToolCallAnimatedIconRetiresStateAcrossStaticOrNilFallback(t *testing.T) {
+	t.Run("animated running -> static fallback idle -> animated idle has no stale settle", func(t *testing.T) {
+		icon := icons.Terminal()
+		busy := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				card.ToolCall(c.Key("swap"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					Icon:               icon,
+					Summary:            "go test",
+					Status:             "Running",
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          !busy,
+					ActivityMarkerOnly: true,
+				})
+			})
+		}, 460, 100)
+
+		if !tt.FramePending() {
+			t.Fatal("initial running Terminal card did not schedule frames")
+		}
+		tt.Advance(420 * time.Millisecond)
+
+		// Swap to non-animated icon and end busy; let Transition handoff finish cleanly.
+		icon = icons.Box()
+		busy = false
+		tt.Frame()
+		tt.Advance(800 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("settled static Box fallback still had pending frames")
+		}
+
+		// Swap back to Terminal while still idle: must NOT replay a stale settle.
+		icon = icons.Terminal()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("returning from static fallback to idle Terminal scheduled a stale settle animation")
+		}
+	})
+
+	t.Run("animated running -> nil fallback -> animated running starts fresh phase", func(t *testing.T) {
+		icon := icons.Terminal()
+		busy := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				card.ToolCall(c.Key("nil-swap"), nil, card.ToolCallOptions{
+					Style:              card.ToolCallOutlined,
+					Name:               "Command",
+					Icon:               icon,
+					Summary:            "go test",
+					Status:             "Running",
+					HideStatusText:     true,
+					Busy:               busy,
+					Succeeded:          !busy,
+					ActivityMarkerOnly: true,
+				})
+			})
+		}, 460, 100)
+
+		tt.Advance(450 * time.Millisecond)
+		icon = nil
+		busy = false
+		tt.Frame()
+		tt.Advance(800 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("settled nil fallback still had pending frames")
+		}
+
+		// Returning to idle Terminal must stay idle with zero frames.
+		icon = icons.Terminal()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("returning from nil fallback to idle Terminal scheduled stale frames")
+		}
+
+		// Re-entering running must start cleanly and advance.
+		busy = true
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("re-entering running after nil fallback did not schedule frames")
+		}
+	})
+
+	t.Run("hovering -> static fallback while hovered -> back to animated does not double-fire", func(t *testing.T) {
+		icon := icons.Terminal()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				card.ToolCall(c.Key("hover-swap"), nil, card.ToolCallOptions{
+					Style:          card.ToolCallOutlined,
+					Name:           "Command",
+					Icon:           icon,
+					Summary:        "go test",
+					Status:         "Done",
+					HideStatusText: true,
+					Succeeded:      true,
+				})
+			})
+		}, 460, 100)
+
+		head, ok := tt.Find("Command go test Done")
+		if !ok {
+			t.Fatal("missing card header")
+		}
+		tt.Move(head.X+head.W/2, head.Y+head.H/2)
+		if !tt.FramePending() {
+			t.Fatal("initial hover did not trigger pulse")
+		}
+
+		// Swap to Box mid-hover while pointer remains over the header.
+		icon = icons.Box()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("static Box fallback scheduled frames while hovered")
+		}
+
+		// Swap back to Terminal while pointer is still parked on header: must not re-fire.
+		icon = icons.Terminal()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("swapping back to Terminal while already hovered erroneously re-fired hover pulse")
+		}
+
+		// Leaving and re-entering must trigger one fresh pulse cleanly.
+		tt.Move(2, 2)
+		tt.Frame()
+		tt.Move(head.X+head.W/2, head.Y+head.H/2)
+		if !tt.FramePending() {
+			t.Fatal("re-entering hover after fallback swap did not trigger fresh pulse")
+		}
+		tt.Advance(500 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("hover pulse did not stop cleanly")
+		}
+	})
+}

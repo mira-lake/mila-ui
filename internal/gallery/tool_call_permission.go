@@ -36,7 +36,7 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	view.Status = outcome
 	o := card.ToolCallOptions{
 		Style:     prefs.selectedCardStyle(),
-		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"),
+		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(view)),
 		Detail: func() {
 			description := m.approval.Reason
@@ -81,6 +81,7 @@ func (r *commandApprovalReplay) renderExecution(c *ui.Context, width float32, m 
 	exec := entry.header(c.Locale())
 	exec.Style = prefs.selectedCardStyle()
 	exec.IconColor = entry.iconColor(c.Theme(), prefs)
+	exec.BusyIconAccent = prefs.busyIconAccentEnabled()
 	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
 	exec.Detail = func() { entry.Item.detail(c, &r.execution) }
 	card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)

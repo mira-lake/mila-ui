@@ -38,18 +38,7 @@ func renderToolCallIcon(
 	ink ui.Color,
 	running, hovered, splitLayer, reduceMotion, windowLive bool,
 ) {
-	if icon == nil {
-		ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
-		return
-	}
-	anim, hasMotion := icons.AnimatedFor(icon)
-	if !hasMotion {
-		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
-		return
-	}
-
 	st := ui.Local(stateOwner, "tool-call-icon-motion", func() toolCallIconMotion { return toolCallIconMotion{} })
-	now := c.Now()
 	if st.initialized && st.icon != icon {
 		st.mode = toolIconIdle
 		st.settleFrom = 0
@@ -57,6 +46,23 @@ func renderToolCallIcon(
 	}
 	st.icon = icon
 
+	if icon == nil {
+		st.initialized = true
+		st.wasHovered = hovered
+		st.mode = toolIconIdle
+		ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
+		return
+	}
+	anim, hasMotion := icons.AnimatedFor(icon)
+	if !hasMotion {
+		st.initialized = true
+		st.wasHovered = hovered
+		st.mode = toolIconIdle
+		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
+		return
+	}
+
+	now := c.Now()
 	if reduceMotion {
 		st.initialized = true
 		st.wasHovered = hovered

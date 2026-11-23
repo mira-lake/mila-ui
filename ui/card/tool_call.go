@@ -171,8 +171,10 @@ const (
 // StatusIcon optionally overrides the symbol for a non-successful idle call.
 // The default dots use the session idle, waiting and error appearances.
 // IconColor optionally tints the leading tool icon on resting and running cards.
-// Set BusyIconAccent to switch running icons to the info accent instead;
-// attention and failure states always retain their theme colors.
+// Set BusyIconAccent to switch active running icons to the info accent instead;
+// attention and failure states retain their status colors, RetryField keeps its
+// neutral wait treatment, and expanded ToolGroup headers yield running visuals
+// to their visible child rows.
 // StatusColor optionally tints the status text and idle mark, for example
 // for an explicit approval or denial.
 // Attention and failure retain their theme colors.
@@ -201,10 +203,12 @@ type ToolCallOptions struct {
 	Icon, StatusIcon       *ui.SVG
 	IconColor, StatusColor ui.Color
 	// BusyIconAccent switches the leading tool icon to the info running accent
-	// while Busy is true, overriding IconColor. When false (the default), a
-	// non-zero IconColor keeps its category tint while running, while monochrome
-	// icons (zero IconColor) still use the info accent. Attention and Failed
-	// always retain their status tints.
+	// whenever the header renders active running visuals (Busy is true, excluding
+	// RetryField's neutral wait treatment and expanded ToolGroup headers whose
+	// visible child rows own running chrome), overriding IconColor. When false
+	// (the default), a non-zero IconColor keeps its category tint while running,
+	// while monochrome icons (zero IconColor) still use the info accent.
+	// Attention and Failed always retain their status tints.
 	BusyIconAccent                     bool
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool

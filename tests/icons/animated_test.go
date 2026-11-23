@@ -163,9 +163,9 @@ func TestAnimatedRestParityMotionAndSettleAt14DIP(t *testing.T) {
 
 			// 4. PaintSettle must start seamlessly at fromPhase (progress=0) and
 			// land identically on rest (progress=1).
-			fromPhase := float32(0.42)
+			fromPhase := float32(0.25)
 			if anim.SettleDuration(fromPhase) <= 0 {
-				t.Errorf("%s SettleDuration(0.42) <= 0", name)
+				t.Errorf("%s SettleDuration(0.25) <= 0", name)
 			}
 			if anim.SettleDuration(0) != 0 {
 				t.Errorf("%s SettleDuration(0) = %v, want 0", name, anim.SettleDuration(0))
@@ -212,5 +212,71 @@ func TestAnimatedConcurrentLookupSafe(t *testing.T) {
 	wg.Wait()
 	if !slices.Contains(names, "layers") || !slices.Contains(names, "terminal") {
 		t.Fatalf("missing core ToolCall animated recipes in %v", names)
+	}
+}
+
+func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
+	ink := ui.RGB(0x2B, 0x6C, 0xB0)
+	for _, name := range []string{"rotate-cw", "refresh-cw"} {
+		t.Run(name, func(t *testing.T) {
+			anim, ok := icons.AnimatedByName(name)
+			if !ok {
+				t.Fatalf("missing spin recipe %q", name)
+			}
+			period := anim.LoopPeriod()
+			if period <= 0 {
+				t.Fatalf("%s invalid loop period %v", name, period)
+			}
+
+			// Genuine rest phases skip settle; 0.02 and 0.98 (up to 7.2 deg off rest)
+			// must NOT skip settle.
+			for _, restPhase := range []float32{0, 1, 0.0001, 0.9999} {
+				if dur := anim.SettleDuration(restPhase); dur != 0 {
+					t.Errorf("%s SettleDuration(%v) = %v, want 0", name, restPhase, dur)
+				}
+			}
+			for _, fromPhase := range []float32{0.02, 0.42, 0.75, 0.98} {
+				dur := anim.SettleDuration(fromPhase)
+				if dur <= 0 {
+					t.Fatalf("%s SettleDuration(%v) = %v, want > 0", name, fromPhase, dur)
+				}
+				// Seamless start & end.
+				fromImg := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+					anim.Paint(p, r, ink, fromPhase, false)
+				})
+				settleStart := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+					anim.PaintSettle(p, r, ink, fromPhase, 0)
+				})
+				if !bytes.Equal(fromImg.Pix, settleStart.Pix) {
+					t.Errorf("%s fromPhase=%v: PaintSettle(0) != Paint(fromPhase)", name, fromPhase)
+				}
+				restImg := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+					anim.Paint(p, r, ink, 0, false)
+				})
+				settleEnd := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+					anim.PaintSettle(p, r, ink, fromPhase, 1)
+				})
+				if !bytes.Equal(restImg.Pix, settleEnd.Pix) {
+					t.Errorf("%s fromPhase=%v: PaintSettle(1) != Paint(0)", name, fromPhase)
+				}
+
+				// Velocity continuity at t=0: advancing one short step (12ms) along
+				// PaintSettle must closely match advancing 12ms in continuous Paint
+				// (catching 10x velocity-whip discontinuities).
+				dt := min(12*time.Millisecond, dur/3)
+				if dt > 0 {
+					runNext := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+						anim.Paint(p, r, ink, fromPhase+float32(dt)/float32(period), false)
+					})
+					settleNext := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+						anim.PaintSettle(p, r, ink, fromPhase, float32(dt)/float32(dur))
+					})
+					_, _, meanDelta := pixelDiffStats(runNext, settleNext)
+					if meanDelta > 4.0 {
+						t.Errorf("%s fromPhase=%v: initial settle velocity diverged from loop (12ms step meanDelta=%.2f > 4.0)", name, fromPhase, meanDelta)
+					}
+				}
+			}
+		})
 	}
 }

@@ -254,6 +254,67 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 			t.Fatalf("%s state should override IconColor", tc.name)
 		}
 	}
+
+	// RetryField preserves its dedicated neutral wait icon treatment regardless
+	// of IconColor or BusyIconAccent.
+	retryNeutral := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), Busy: true, RetryField: true})
+	retryTinted := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), IconColor: tint, Busy: true, RetryField: true})
+	retryAccent := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), IconColor: tint, Busy: true, RetryField: true, BusyIconAccent: true})
+	if !bytes.Equal(retryNeutral, retryTinted) || !bytes.Equal(retryNeutral, retryAccent) {
+		t.Fatal("RetryField should keep its dedicated neutral icon treatment regardless of IconColor or BusyIconAccent")
+	}
+
+	// Collapsed busy ToolGroup headers honor IconColor by default and switch to
+	// the info accent with BusyIconAccent; expanded ToolGroup headers yield
+	// running visuals to their visible child rows.
+	renderGroupIcon := func(openGroup, accent bool, color ui.Color) []byte {
+		state := card.ToolGroupState{}
+		var out []byte
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(ui.LightTheme())
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+					FollowingText: !openGroup,
+					Header: card.ToolCallOptions{
+						Name:           "Tools",
+						Summary:        "1 call",
+						Icon:           icons.Layers(),
+						IconColor:      color,
+						Busy:           true,
+						BusyIconAccent: accent,
+						HideStatusText: true,
+					},
+					Rows: func() {
+						card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+							Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true,
+						})
+					},
+				})
+			})
+		}, 280, 140)
+		head, ok := tt.Find("Tools 1 call")
+		if !ok {
+			t.Fatal("missing ToolGroup header")
+		}
+		left := int(head.X) + 8
+		top := int(head.Y + (head.H-14)/2 - 1)
+		out = regionPixels(tt, left, top, left+18, top+16)
+		return out
+	}
+	groupCollapsedMono := renderGroupIcon(false, false, ui.Color{})
+	groupCollapsedTinted := renderGroupIcon(false, false, tint)
+	groupCollapsedAccent := renderGroupIcon(false, true, tint)
+	if bytes.Equal(groupCollapsedMono, groupCollapsedTinted) {
+		t.Fatal("collapsed busy ToolGroup header should preserve IconColor by default")
+	}
+	if !bytes.Equal(groupCollapsedMono, groupCollapsedAccent) {
+		t.Fatal("collapsed busy ToolGroup header should switch to info accent when BusyIconAccent is true")
+	}
+	groupOpenTinted := renderGroupIcon(true, false, tint)
+	groupOpenAccent := renderGroupIcon(true, true, tint)
+	if !bytes.Equal(groupOpenTinted, groupOpenAccent) {
+		t.Fatal("expanded ToolGroup header should suppress running icon override while child rows own active chrome")
+	}
 }
 
 func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {

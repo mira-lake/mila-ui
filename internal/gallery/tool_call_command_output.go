@@ -79,6 +79,7 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCa
 	o := entry.header(c.Locale())
 	o.Style = prefs.selectedCardStyle()
 	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	o.BusyIconAccent = prefs.busyIconAccentEnabled()
 	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
 	o.Detail = func() {
 		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.Options{

@@ -14,6 +14,7 @@ const (
 	animatedViewBox       = float32(24)
 	animatedStrokeWidth   = float32(2)
 	animatedSettleDefault = 210 * time.Millisecond
+	animatedSpinSettleMax = 750 * time.Millisecond
 )
 
 type easeKind uint8
@@ -169,21 +170,26 @@ func (a *Animated) HoverDuration() time.Duration {
 
 // SettleDuration returns a smooth return-to-rest duration for an icon leaving
 // continuous running motion at fromPhase in [0, 1]. A zero duration indicates
-// the icon is already aligned with its static rest frame.
+// the icon pose is already indistinguishable from its static rest frame.
 func (a *Animated) SettleDuration(fromPhase float32) time.Duration {
-	if a == nil {
+	if a == nil || a.isAtRest(fromPhase) {
 		return 0
 	}
 	p := wrapPhase(fromPhase)
-	if a.spinMod > 0 {
+	if a.spinMod > 0 && a.loopPeriod > 0 {
 		rem := 1 - p
-		if p < .02 || rem < .02 {
-			return 0
+		// Constant-deceleration stop matching running angular velocity
+		// ω0 = spinMod / loopPeriod takes T_quad = 2 * rem * loopPeriod.
+		// Cap at animatedSpinSettleMax while PaintSettle's cubic Hermite
+		// curve preserves exact initial angular velocity ω0 at progress = 0.
+		dur := time.Duration(math.Round(2 * float64(rem) * float64(a.loopPeriod)))
+		if dur > animatedSpinSettleMax {
+			dur = animatedSpinSettleMax
 		}
-		return time.Duration(float32(260*time.Millisecond) * (.45 + .55*rem))
-	}
-	if p < .02 || p > .98 {
-		return 0
+		if dur < time.Millisecond {
+			dur = time.Millisecond
+		}
+		return dur
 	}
 	return animatedSettleDefault
 }
@@ -214,20 +220,78 @@ func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c ui.Color, fromPhase, 
 		return
 	}
 	rest := restPose()
-	if progress >= .999 {
+	t := clamp01(progress)
+	if t >= .999 {
 		a.paintWith(p, r, c, func(*animatedLayer) layerPose { return rest })
 		return
 	}
-	u := easeOutCubic(clamp01(progress))
 	from := wrapPhase(fromPhase)
+	u := easeOutCubic(t)
+	var spinU float32
+	useSpinCurve := false
+	if a.spinMod > 0 && a.loopPeriod > 0 {
+		if dur := a.SettleDuration(from); dur > 0 {
+			rem := 1 - from
+			if rem > 0 {
+				// Initial Hermite slope m = T / (rem * loopPeriod) guarantees
+				// d(rot)/dt|_{t=0} == spinMod / loopPeriod and d(rot)/dt|_{t=T} == 0,
+				// with monotonic forward rotation for all m in (0, 2].
+				m := float32(float64(dur) / (float64(rem) * float64(a.loopPeriod)))
+				if m > 2 {
+					m = 2
+				}
+				spinU = spinSettleCurve(t, m)
+				useSpinCurve = true
+			}
+		}
+	}
 	a.paintWith(p, r, c, func(layer *animatedLayer) layerPose {
 		start := evalKeys(layer.keys, from)
 		target := rest
-		if a.spinMod > 0 && start.rot > 1 {
+		if layer.kind == layerMeridian && start.param > .5 {
+			target.param = 1
+		}
+		if useSpinCurve {
 			target.rot = a.spinMod
+			pose := lerpPose(start, target, u)
+			pose.rot = lerp32(start.rot, target.rot, spinU)
+			return pose
 		}
 		return lerpPose(start, target, u)
 	})
+}
+
+func (a *Animated) isAtRest(phase float32) bool {
+	p := wrapPhase(phase)
+	rest := restPose()
+	for i := range a.layers {
+		layer := &a.layers[i]
+		if !poseAtRest(evalKeys(layer.keys, p), rest, layer.kind, a.spinMod) {
+			return false
+		}
+	}
+	return true
+}
+
+func poseAtRest(pose, rest layerPose, kind layerKind, spinMod float32) bool {
+	rotDist := abs32(pose.rot - rest.rot)
+	if spinMod > 0 {
+		mod := float32(math.Mod(math.Abs(float64(pose.rot)), float64(spinMod)))
+		rotDist = min(mod, spinMod-mod)
+	}
+	paramDist := abs32(pose.param - rest.param)
+	if kind == layerMeridian {
+		paramDist = min(abs32(pose.param), abs32(1-pose.param))
+	}
+	return abs32(pose.tx-rest.tx) <= .05 &&
+		abs32(pose.ty-rest.ty) <= .05 &&
+		rotDist <= .25 &&
+		abs32(pose.sx-rest.sx) <= .005 &&
+		abs32(pose.sy-rest.sy) <= .005 &&
+		abs32(pose.alpha-rest.alpha) <= .01 &&
+		abs32(pose.trimStart-rest.trimStart) <= .01 &&
+		abs32(pose.trimEnd-rest.trimEnd) <= .01 &&
+		paramDist <= .01
 }
 
 // paintWith transforms vector geometry directly into native DIP coordinates so
@@ -388,6 +452,13 @@ func lerp32(a, b, t float32) float32 {
 	return a + (b-a)*t
 }
 
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 func applyEase(t float32, kind easeKind) float32 {
 	t = clamp01(t)
 	switch kind {
@@ -403,6 +474,14 @@ func applyEase(t float32, kind easeKind) float32 {
 func easeOutCubic(t float32) float32 {
 	u := 1 - clamp01(t)
 	return 1 - u*u*u
+}
+
+// spinSettleCurve evaluates the cubic Hermite polynomial h(0)=0, h(1)=1,
+// h'(0)=m, h'(1)=0. For m in (0, 2], h'(t) >= 0 on [0, 1] so spin rotation
+// stays strictly forward without overshoot or reversal.
+func spinSettleCurve(t, m float32) float32 {
+	t = clamp01(t)
+	return t * (m + t*((3-2*m)+t*(m-2)))
 }
 
 func clamp01(v float32) float32 {
