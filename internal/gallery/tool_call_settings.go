@@ -127,6 +127,7 @@ func parseToolIconToneID(id string) (card.ToolIconTone, bool) {
 type toolCallIconSettings struct {
 	initialized   bool
 	globalEnabled bool
+	intensityEdit settings.SliderEdit
 	intensity     float64 // 20..100 percentage scaling via card.ToolIconTint (master switch turns off)
 	cardStyle     string  // "quiet" | "soft" | "outlined"
 	groupStyle    string  // "contained" | "separated"
@@ -328,13 +329,14 @@ func (s *toolCallIconSettings) effectiveIntensity() float32 {
 		return float32(defaultToolIconIntensity / 100.0)
 	}
 	s.ensureInit()
-	if !s.globalEnabled || s.intensity <= 0 {
+	intensity := s.intensityEdit.Preview(s.intensity)
+	if !s.globalEnabled || intensity <= 0 {
 		return 0
 	}
-	if s.intensity >= 100 {
+	if intensity >= 100 {
 		return 1
 	}
-	return float32(s.intensity / 100.0)
+	return float32(intensity / 100.0)
 }
 
 func (s *toolCallIconSettings) tintedCount() int {
@@ -402,12 +404,13 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
+	pct := int(math.Round(s.intensityEdit.Preview(s.intensity)))
 	statusText := galleryText(locale, "callIconPreviewStateOff")
 	if s.effectiveIntensity() > 0 {
 		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
 			"tinted":    s.tintedCount(),
 			"total":     len(toolSemanticCategories),
-			"intensity": int(math.Round(s.intensity)),
+			"intensity": pct,
 		})
 	}
 	_, winH := c.Size()
@@ -490,7 +493,6 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			})
 
 			// Section 2: Global icon tinting master toggle + ElasticSlider (20%..100%).
-			pct := int(math.Round(s.intensity))
 			settings.Section(c.Key("tinting"), settings.SectionOptions{
 				Title:         text("callIconSectionTinting"),
 				ModifiedCount: s.tintingModifiedCount(),
@@ -520,12 +522,12 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						s.savePersisted()
 					},
 				}, func() {
-					slider.ElasticSlider(c.Key("intensity-slider"), &s.intensity, minToolIconIntensity, 100, slider.ElasticSliderOptions{
+					s.intensityEdit.ElasticSlider(c.Key("intensity-slider"), &s.intensity, minToolIconIntensity, 100, slider.ElasticSliderOptions{
 						Label:    text("callIconIntensityLabel"),
 						Step:     5,
 						Slim:     true,
 						Disabled: !s.globalEnabled,
-						OnChange: func() { s.savePersisted() },
+						OnCommit: s.savePersisted,
 					})
 					scaleInk := t.TextMuted.Alpha(.78)
 					if !s.globalEnabled {
