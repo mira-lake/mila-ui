@@ -81,6 +81,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	status := normalizeStatus(o.Status)
+	if status != StatusStreaming && !state.lastEscapeStopAt.IsZero() {
+		state.lastEscapeStopAt = time.Time{}
+	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
@@ -99,7 +102,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	// Reconcile tracked references against any external text edits before building the editor.
 	if state.Text != state.lastText {
-		state.reconcileRefsWithCaret(-1)
+		reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, -1)
 	}
 
 	// Exit prompt-history traversal if the draft diverged or history shrank.
@@ -267,11 +270,16 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				}
 				if dropped := card.DroppedFiles(); len(dropped) > 0 {
 					files.EnqueuePaths(svc, dropped)
+					if o.Attachments.InlineAnchors {
+						queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
+					}
 				}
 				if !c.FocusTakesText() && (card.Hovered() || card.FocusWithin()) &&
 					c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() &&
 					files.HasClipboardAttachment(svc, false) {
-					files.PasteClipboard(svc, false)
+					if files.PasteClipboard(svc, false) && o.Attachments.InlineAnchors {
+						queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
+					}
 				}
 			} else {
 				state.dragActive = false
@@ -351,11 +359,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							if selStart == selEnd {
 								caret = selEnd
 							}
-							beforeRefs := composercore.CloneTrackedRefs(state.refs)
-							state.reconcileRefsWithCaret(caret)
-							if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
-								removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
-							}
+							reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, caret)
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}
@@ -388,11 +392,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
-							beforeRefs := composercore.CloneTrackedRefs(state.refs)
-							state.reconcileRefsWithCaret(-1)
-							if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
-								removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
-							}
+							reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, -1)
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}

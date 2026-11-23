@@ -93,8 +93,8 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	start = min(max(0, start), total)
 	end = min(max(start, end), total)
 
-	bStart := runeIndexToByte(s.Text, start)
-	bEnd := runeIndexToByte(s.Text, end)
+	bStart := runeByteOffset(s.Text, start)
+	bEnd := runeByteOffset(s.Text, end)
 	oldText := s.Text
 	newText := oldText[:bStart] + token + oldText[bEnd:]
 
@@ -228,7 +228,13 @@ func syncInlineAttachmentAnchors(
 	if state == nil || !o.Attachments.Enabled {
 		return
 	}
-	if o.Attachments.InlineAnchors && len(state.pendingTextAnchors) > 0 {
+	if !o.Attachments.InlineAnchors {
+		state.pendingTextAnchors = nil
+		state.pendingFileAnchors = nil
+		if len(state.attachmentAnchors) == 0 {
+			return
+		}
+	} else if len(state.pendingTextAnchors) > 0 {
 		queued := state.pendingTextAnchors
 		state.pendingTextAnchors = nil
 		for _, req := range queued {
@@ -243,29 +249,58 @@ func syncInlineAttachmentAnchors(
 	if files == nil {
 		return
 	}
-	summaries := files.Summaries()
-	if state.knownFileIDs == nil {
-		state.knownFileIDs = make(map[string]struct{}, len(summaries))
-		for _, item := range summaries {
-			state.knownFileIDs[item.ID] = struct{}{}
+	fileCount := files.Len()
+	if !state.knownFilesSynced {
+		state.knownFilesSynced = true
+		if fileCount > 0 && len(state.pendingFileAnchors) == 0 {
+			state.knownFileIDs = make(map[string]struct{}, fileCount)
+			files.ForEach(func(item dropzone.ItemSummary) bool {
+				state.knownFileIDs[item.ID] = struct{}{}
+				return true
+			})
 		}
 		if len(state.pendingFileAnchors) == 0 {
 			return
 		}
 	}
+	if fileCount == 0 && len(state.knownFileIDs) == 0 && len(state.pendingFileAnchors) == 0 {
+		return
+	}
 
 	var added []dropzone.ItemSummary
-	current := make(map[string]struct{}, len(summaries))
-	for _, item := range summaries {
-		current[item.ID] = struct{}{}
-		if _, known := state.knownFileIDs[item.ID]; !known {
+	seenKnown := 0
+	files.ForEach(func(item dropzone.ItemSummary) bool {
+		if _, known := state.knownFileIDs[item.ID]; known {
+			seenKnown++
+		} else {
 			added = append(added, item)
 		}
+		return true
+	})
+
+	// Fast steady-state path: no files added or removed -> zero map allocations.
+	if len(added) == 0 && seenKnown == len(state.knownFileIDs) {
+		if !files.PendingAsync() && len(state.pendingFileAnchors) > 0 {
+			state.pendingFileAnchors = nil
+		}
+		return
 	}
-	for prevID := range state.knownFileIDs {
-		if _, stillPresent := current[prevID]; !stillPresent {
-			if anchor, ok := state.attachmentAnchors[prevID]; ok && anchor.Category != "paste" {
-				removeAttachmentAnchorsForID(state, prevID)
+
+	// Files changed: rebuild known set and prune any anchors whose backing file vanished.
+	var current map[string]struct{}
+	if fileCount > 0 {
+		current = make(map[string]struct{}, fileCount)
+		files.ForEach(func(item dropzone.ItemSummary) bool {
+			current[item.ID] = struct{}{}
+			return true
+		})
+	}
+	if seenKnown < len(state.knownFileIDs) {
+		for prevID := range state.knownFileIDs {
+			if _, stillPresent := current[prevID]; !stillPresent {
+				if anchor, ok := state.attachmentAnchors[prevID]; ok && anchor.Category != "paste" {
+					removeAttachmentAnchorsForID(state, prevID)
+				}
 			}
 		}
 	}
@@ -294,6 +329,82 @@ func syncInlineAttachmentAnchors(
 		// (for example rejected MIME/size or canceled paste).
 		state.pendingFileAnchors = nil
 	}
+}
+
+func reconcileTextAndPruneDroppedAnchors(
+	state *State,
+	files *dropzone.State,
+	viewer *imageviewer.State,
+	o Options,
+	caret int,
+) {
+	if state == nil {
+		return
+	}
+	hasAttachments := false
+	for _, ref := range state.refs {
+		if ref.Trigger == composercore.TriggerAttachment {
+			hasAttachments = true
+			break
+		}
+	}
+	if !hasAttachments {
+		state.reconcileRefsWithCaret(caret)
+		return
+	}
+	beforeRefs := composercore.CloneTrackedRefs(state.refs)
+	state.reconcileRefsWithCaret(caret)
+	if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
+		removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+	}
+}
+
+func reconcileAttachmentAnchorsFromRefs(state *State) {
+	if state == nil {
+		return
+	}
+	var rebuilt map[string]attachmentAnchor
+	for _, ref := range state.refs {
+		if ref.Trigger != composercore.TriggerAttachment || ref.ID == "" || ref.Token == "" {
+			continue
+		}
+		if rebuilt == nil {
+			rebuilt = make(map[string]attachmentAnchor)
+		}
+		cat := ref.Category
+		if cat == "" {
+			cat = ref.Meta["anchor_kind"]
+		}
+		if cat == "" {
+			cat = "file"
+		}
+		seq := 0
+		if raw := ref.Meta["anchor_seq"]; raw != "" {
+			seq, _ = strconv.Atoi(raw)
+		}
+		badge := strings.TrimSuffix(strings.TrimPrefix(ref.Token, "["), "]")
+		rebuilt[ref.ID] = attachmentAnchor{
+			Token:    ref.Token,
+			Badge:    badge,
+			Category: cat,
+			Seq:      seq,
+		}
+		switch cat {
+		case "image":
+			if seq > state.nextImageAnchorSeq {
+				state.nextImageAnchorSeq = seq
+			}
+		case "paste":
+			if seq > state.nextPasteAnchorSeq {
+				state.nextPasteAnchorSeq = seq
+			}
+		default:
+			if seq > state.nextFileAnchorSeq {
+				state.nextFileAnchorSeq = seq
+			}
+		}
+	}
+	state.attachmentAnchors = rebuilt
 }
 
 func removeAllAttachmentAnchors(state *State) {
@@ -394,18 +505,4 @@ func removeBackingAttachmentsForDroppedAnchors(
 	if changed && o.Attachments.OnAttachmentsChange != nil {
 		o.Attachments.OnAttachmentsChange()
 	}
-}
-
-func runeIndexToByte(s string, runeIdx int) int {
-	if runeIdx <= 0 {
-		return 0
-	}
-	n := 0
-	for i := range s {
-		if n == runeIdx {
-			return i
-		}
-		n++
-	}
-	return len(s)
 }

@@ -94,6 +94,9 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 	s.Text = snap.Text
 	s.lastText = snap.Text
 	s.refs = composercore.ValidateRefs(snap.Text, composercore.CloneTrackedRefs(snap.References))
+	reconcileAttachmentAnchorsFromRefs(s)
+	s.knownFileIDs = nil
+	s.knownFilesSynced = false
 	s.selectedCommand = nil
 	s.draftAttachments = nil
 	s.pastedSnippets = nil

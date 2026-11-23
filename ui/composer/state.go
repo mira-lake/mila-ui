@@ -215,6 +215,7 @@ type State struct {
 	viewerEpoch         uint64
 	attachmentAnchors   map[string]attachmentAnchor
 	knownFileIDs        map[string]struct{}
+	knownFilesSynced    bool
 	pendingFileAnchors  []pendingFileAnchor
 	pendingTextAnchors  []pendingTextAnchor
 	nextImageAnchorSeq  int
@@ -304,6 +305,15 @@ func (s *State) Close() {
 	}
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
+	s.attachmentAnchors = nil
+	s.knownFileIDs = nil
+	s.knownFilesSynced = false
+	s.pendingFileAnchors = nil
+	s.pendingTextAnchors = nil
+	s.nextImageAnchorSeq = 0
+	s.nextFileAnchorSeq = 0
+	s.nextPasteAnchorSeq = 0
+	s.lastEscapeStopAt = time.Time{}
 	s.dragActive = false
 	s.pendingFocusID = ""
 	s.pendingFocusEditor = false
@@ -498,17 +508,28 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	if s.expandedSnippetID == id {
 		s.expandedSnippetID = ""
 	}
-	oldText := s.Text
+	if s.Text != s.lastText {
+		s.reconcileRefsWithCaret(-1)
+	}
 	delete(s.attachmentAnchors, id)
 	anchorIdx := -1
 	for i, ref := range s.refs {
 		if ref.Trigger == composercore.TriggerAttachment && ref.ID == id &&
-			ref.ByteStart >= 0 && ref.ByteEnd <= len(oldText) &&
-			oldText[ref.ByteStart:ref.ByteEnd] == ref.Token {
+			ref.ByteStart >= 0 && ref.ByteEnd <= len(s.Text) &&
+			s.Text[ref.ByteStart:ref.ByteEnd] == ref.Token {
 			anchorIdx = i
 			break
 		}
 	}
+	if anchorIdx >= 0 {
+		// Strip any duplicate anchors for the same snippet so restoring never leaves dangling tokens.
+		for i := len(s.refs) - 1; i > anchorIdx; i-- {
+			if s.refs[i].Trigger == composercore.TriggerAttachment && s.refs[i].ID == id {
+				removeTrackedReferenceAt(s, i)
+			}
+		}
+	}
+	oldText := s.Text
 	caretPos := 0
 	if anchorIdx >= 0 {
 		ref := s.refs[anchorIdx]
@@ -564,6 +585,7 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 		s.expandedSnippetID = ""
 		s.attachmentAnchors = nil
 		s.knownFileIDs = nil
+	s.knownFilesSynced = false
 		s.pendingFileAnchors = nil
 		s.pendingTextAnchors = nil
 		s.nextImageAnchorSeq = 0
@@ -672,6 +694,7 @@ func (s *State) ClearDraft() {
 	s.expandedSnippetID = ""
 	s.attachmentAnchors = nil
 	s.knownFileIDs = nil
+	s.knownFilesSynced = false
 	s.pendingFileAnchors = nil
 	s.pendingTextAnchors = nil
 	s.nextImageAnchorSeq = 0
@@ -698,6 +721,7 @@ func (s *State) ReplaceDraft(text string) {
 	s.Text = text
 	s.lastText = text
 	s.refs = nil
+	s.attachmentAnchors = nil
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
@@ -717,6 +741,7 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 	s.Text = text
 	s.lastText = text
 	s.refs = restoreTrackedReferences(text, refs)
+	reconcileAttachmentAnchorsFromRefs(s)
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()

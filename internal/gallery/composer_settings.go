@@ -56,6 +56,19 @@ type composerInputPreferences struct {
 	RecentRanks             map[string]int
 	LastPicked              string
 	Seeded                  bool
+
+	cachedItemsKey   composerItemsCacheKey
+	cachedItemsValid bool
+	cachedItems      []composer.CompletionItem
+}
+
+type composerItemsCacheKey struct {
+	locale          string
+	baseLen         int
+	includeHidden   bool
+	includeSibling  bool
+	prioritizeRec   bool
+	recentSeq       int
 }
 
 func composerSettingsCopy(language, key string) string {
@@ -217,6 +230,17 @@ func (d *composerInputPreferences) categories(locale string) []composer.Completi
 }
 
 func (d *composerInputPreferences) items(locale string, base []composer.CompletionItem) []composer.CompletionItem {
+	key := composerItemsCacheKey{
+		locale:         locale,
+		baseLen:        len(base),
+		includeHidden:  d.IncludeHidden,
+		includeSibling: d.IncludeSiblingWorkspace,
+		prioritizeRec:  d.PrioritizeRecent,
+		recentSeq:      d.RecentSeq,
+	}
+	if d.cachedItemsValid && d.cachedItemsKey == key {
+		return d.cachedItems
+	}
 	items := make([]composer.CompletionItem, 0, len(base)+4)
 	for _, item := range base {
 		if item.Trigger == composer.TriggerMention && !d.IncludeSiblingWorkspace && strings.HasPrefix(item.ShortToken, "../") {
@@ -245,6 +269,9 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 			items = append(items, item)
 		}
 	}
+	d.cachedItemsKey = key
+	d.cachedItemsValid = true
+	d.cachedItems = items
 	return items
 }
 
@@ -307,10 +334,9 @@ func renderSettingsRowIcon(c *ui.Context, icon *ui.SVG) func() {
 	}
 }
 
-func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, showOrchestration bool) {
+func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, rows []composer.ShortcutRow) {
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
-	rows := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration, d.escapeStop())
 
 	c.Key("shortcuts-info-trigger")
 	btn := button.Button(c, composerSettingsCopy(locale, "ShortcutsButton"), button.Options{
@@ -352,9 +378,9 @@ func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, show
 func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferences, showOrchestration bool) {
 	d.seed()
 	locale := c.Locale()
-	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), true, d.escapeStop())
+	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration, d.escapeStop())
 	overrideKeys := "Ctrl+Enter"
-	if len(guide) > 2 {
+	if showOrchestration && len(guide) > 2 {
 		overrideKeys = guide[2].Keys
 	}
 	followUpDesc := galleryText(locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": overrideKeys})
@@ -370,7 +396,7 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 		ResetLabel:    composerSettingsCopy(locale, "Reset"),
 		OnReset:       d.resetInputDefaults,
 		Actions: func() {
-			renderShortcutGuidePopover(c, d, showOrchestration)
+			renderShortcutGuidePopover(c, d, guide)
 		},
 	}, func(s *settings.Scope) {
 		if showOrchestration {
@@ -669,9 +695,10 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				c.Key("reset-all-settings")
 				button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
 					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault()},
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
 				}).FontSize(theme.FontCaption).OnClick(func() {
 					d.resetDefaults()
+					d.tray.resetWorkingDefaults()
 					d.tray.reset(locale)
 				})
 			},

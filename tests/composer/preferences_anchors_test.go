@@ -453,3 +453,89 @@ func TestComposerClearAttachmentsAndDirectRemovalStripInlineAnchors(t *testing.T
 		t.Fatalf("direct files.Clear() left orphan [截图1] in Text: %q", st.Text)
 	}
 }
+
+func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testing.T) {
+	st := composer.NewState()
+	files := dropzone.NewState()
+	t.Cleanup(func() {
+		st.Close()
+		files.Close()
+	})
+	st.Text = "check "
+	status := composer.StatusStreaming
+	stops := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, st, composer.Options{
+			Status:     status,
+			EscapeStop: composer.EscapeStopDouble,
+			OnStop:     func() { stops++ },
+			Attachments: composer.AttachmentOptions{
+				Enabled:       true,
+				Files:         files,
+				InlineAnchors: true,
+			},
+		})
+	}, 760, 340)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 1. Direct external mutation removing [Image 1] before build must remove backing file.
+	png1 := makeTestPNG(t, 16, 16, color.RGBA{R: 120, G: 180, B: 240, A: 255})
+	item, ok := files.AddPNGBytes("shot.png", png1)
+	if !ok {
+		t.Fatal("AddPNGBytes shot.png failed")
+	}
+	st.QueueAttachmentAnchor(item.ID, "image", item.Name)
+	tt.Frame()
+	if !strings.Contains(st.Text, "[Image 1]") || files.Len() != 1 {
+		t.Fatalf("expected [Image 1] and 1 file, got text=%q files=%d", st.Text, files.Len())
+	}
+	st.Text = "check "
+	tt.Frame()
+	if files.Len() != 0 {
+		t.Fatalf("external text edit removing [Image 1] left backing file behind: files=%d", files.Len())
+	}
+
+	// 2. RestorePastedSnippet after external prefix edit + duplicate anchor strips extra anchor cleanly.
+	sn := st.AddPastedSnippet("first line\nsecond line")
+	st.Text = "a "
+	tt.Frame()
+	st.InsertAttachmentAnchor(sn.ID, "paste", sn.Preview, "[Paste 1]", "Paste 1", -1, -1)
+	st.Text += " and "
+	st.InsertAttachmentAnchor(sn.ID, "paste", sn.Preview, "[Paste 1]", "Paste 1", -1, -1)
+	st.Text = "prefix " + st.Text
+	if !st.RestorePastedSnippet(sn.ID) {
+		t.Fatal("RestorePastedSnippet returned false")
+	}
+	if strings.Contains(st.Text, "[Paste 1]") {
+		t.Fatalf("RestorePastedSnippet left dangling [Paste 1]: %q", st.Text)
+	}
+	if !strings.Contains(st.Text, "first line\nsecond line") {
+		t.Fatalf("RestorePastedSnippet did not restore content: %q", st.Text)
+	}
+
+	// 3. EscapeStopDouble armed state resets across StatusStreaming -> StatusIdle -> StatusStreaming.
+	st.ClearDraft()
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("click editor: %v", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !st.EscapeStopArmed(time.Now()) {
+		t.Fatal("expected EscapeStopArmed after first Esc")
+	}
+	status = composer.StatusIdle
+	tt.Frame()
+	if st.EscapeStopArmed(time.Now()) {
+		t.Fatal("expected EscapeStopArmed cleared once streaming stopped")
+	}
+	status = composer.StatusStreaming
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if stops != 0 {
+		t.Fatalf("first Esc in new streaming turn should only arm, not stop; stops=%d", stops)
+	}
+}

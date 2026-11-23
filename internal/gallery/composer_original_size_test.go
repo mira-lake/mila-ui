@@ -94,15 +94,16 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 				t.Fatalf("editor should grow upward and give up conversation space: before %+v after %+v", before, after)
 			}
 			draft := d.Composer.Text
+			beforeSnippets := len(d.Composer.PastedSnippets())
 			tt.SetClipboard(strings.Repeat("retry interval\n", 6))
 			tt.Key(ui.Cmd, ui.KeyV)
-			if len(d.Composer.PastedSnippets()) != 2 || !strings.HasPrefix(d.Composer.Text, draft) || !strings.Contains(d.Composer.Text, "[Paste ") {
-				t.Fatalf("paste should add one card and insert an inline anchor: text=%q snippets=%d", d.Composer.Text, len(d.Composer.PastedSnippets()))
+			if len(d.Composer.PastedSnippets()) != beforeSnippets+1 || !strings.HasPrefix(d.Composer.Text, draft) || !strings.Contains(d.Composer.Text, "[Paste ") {
+				t.Fatalf("paste should add one card and insert an inline anchor: text=%q snippets=%d want=%d", d.Composer.Text, len(d.Composer.PastedSnippets()), beforeSnippets+1)
 			}
 			afterPasteDraft := d.Composer.Text
 			clickOriginalSize(t, tt, "Back to details")
 			if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY ||
-				d.Composer.Text != afterPasteDraft || len(d.Composer.PastedSnippets()) != 2 {
+				d.Composer.Text != afterPasteDraft || len(d.Composer.PastedSnippets()) != beforeSnippets+1 {
 				t.Fatalf("return lost focus, scroll or draft state: focus=%t scroll=%v want=%v", tt.Focused("Original-size preview"), doc.Scroll.Y, detailY)
 			}
 		})

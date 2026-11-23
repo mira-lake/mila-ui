@@ -53,6 +53,30 @@ func newComposerWorkingSettings() *composerWorkingSettings {
 	return d
 }
 
+var defaultComposerWorkingSnapshot = newComposerWorkingSettings()
+
+func (d *composerWorkingSettings) isDefault() bool {
+	if d == nil {
+		return true
+	}
+	def := defaultComposerWorkingSnapshot
+	if d.data.Activity != def.data.Activity || d.data.Reduced != def.data.Reduced {
+		return false
+	}
+	if !slices.Equal(d.inline.rows, def.inline.rows) {
+		return false
+	}
+	if len(d.details) != len(def.details) {
+		return false
+	}
+	for i := range d.details {
+		if d.details[i].key != def.details[i].key || !slices.Equal(d.details[i].readings.rows, def.details[i].readings.rows) {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *composerWorkingSettings) snapshot(locale string) working.MetricsSnapshot {
 	snapshot := d.data.options(5, locale).Snapshot
 	snapshot.Metrics = slices.Clone(snapshot.Metrics)
