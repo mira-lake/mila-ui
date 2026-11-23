@@ -9515,5 +9515,6 @@
   "composerSettingsSummarySteer": "立即发送",
   "composerSettingsSummaryAnchorsOn": "行内锚点开",
   "composerSettingsSummaryAnchorsOff": "行内锚点关",
-  "composerAttachmentsSeedDraft": "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 重试耗尽的原因。"
+  "composerAttachmentsSeedDraft": "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 重试耗尽的原因。",
+  "composerAttachmentsClearAll": "清空全部"
 }

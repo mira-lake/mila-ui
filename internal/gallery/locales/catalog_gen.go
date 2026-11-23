@@ -47353,3 +47353,11 @@ func ComposerAttachmentsSeedDraft(image string, file string, paste string) strin
 func (msgs Messages) ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsSeedDraft", map[string]any{"image": image, "file": file, "paste": paste})
 }
+
+// ComposerAttachmentsClearAll returns a localized message.
+func ComposerAttachmentsClearAll() string { return In(i18n.Locale()).ComposerAttachmentsClearAll() }
+
+// ComposerAttachmentsClearAll returns a localized message.
+func (msgs Messages) ComposerAttachmentsClearAll() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsClearAll", nil)
+}

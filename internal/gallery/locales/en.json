@@ -5840,5 +5840,6 @@
   "composerSettingsSummarySteer": "Steer",
   "composerSettingsSummaryAnchorsOn": "Anchors on",
   "composerSettingsSummaryAnchorsOff": "Anchors off",
-  "composerAttachmentsSeedDraft": "Compare the latency spike in {image} against the backoff logic in {file}, and use {paste} to find why retries exhausted on 503."
+  "composerAttachmentsSeedDraft": "Compare the latency spike in {image} against the backoff logic in {file}, and use {paste} to find why retries exhausted on 503.",
+  "composerAttachmentsClearAll": "Clear all"
 }

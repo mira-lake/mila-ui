@@ -457,6 +457,16 @@ func (s *State) composerAttachmentsSections() []documentSection {
 								d.Composer.ClearAttachments(d.Files)
 								d.CaptureCount = 0
 							})
+
+							c.Key("clear-all")
+							button.Button(c, composerAttachmentsCopy(locale, "ClearAll"), button.Options{
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							}).OnClick(func() {
+								d.LastAction = ""
+								d.Composer.ClearDraft()
+								d.Files.Clear()
+								d.CaptureCount = 0
+							})
 						})
 					})
 

@@ -341,6 +341,19 @@ func TestComposerAttachmentsInlineAnchorsAndResetSync(t *testing.T) {
 			t.Fatalf("Clear attachments left orphan anchor %q in %q", orphan, d.Composer.Text)
 		}
 	}
+
+	// Clear all empties both draft text and all attachments so user can start blank.
+	if err := tt.Click("Reset attachments"); err != nil {
+		t.Fatalf("click Reset attachments before Clear all: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Clear all"); err != nil {
+		t.Fatalf("click Clear all: %v", err)
+	}
+	tt.Frame()
+	if d.Composer.Text != "" || d.Files.Len() != 0 || len(d.Composer.PastedSnippets()) != 0 {
+		t.Fatalf("Clear all left state behind: text=%q files=%d snippets=%d", d.Composer.Text, d.Files.Len(), len(d.Composer.PastedSnippets()))
+	}
 }
 
 func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
