@@ -65,11 +65,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// at its edge and would lose the rubber-band feedback.
 	button, heldByPointer := e.PressedButton()
 	pressed := heldByPointer && button == 0
-	if o.OnCommit != nil {
-		bindElasticCommit(c, scope, e, value, pressed, cut, o)
-	} else {
-		e.OnChange(o.OnChange)
-	}
+	bindElasticCommit(c, scope, e, value, pressed, cut, o)
 	x, _, inside := e.PointerPosition()
 	// PointerPosition checks geometry. Native hover also respects which
 	// control has the pointer, including while another control is pressed.

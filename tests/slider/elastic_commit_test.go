@@ -94,3 +94,30 @@ func TestElasticSliderDiscardsInterruptedPreview(t *testing.T) {
 		})
 	}
 }
+
+func TestElasticSliderDoesNotCommitAWithdrawnCallback(t *testing.T) {
+	value := 50.0
+	enabled, commits := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		opts := slider.ElasticSliderOptions{Label: "Level", Step: 5, ReduceMotion: true}
+		if enabled {
+			opts.OnCommit = func() { commits++ }
+		}
+		slider.ElasticSlider(c, &value, 0, 100, opts)
+	}, 400, 100)
+	r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+	x, y := r.X+r.W*.8, r.Y+r.H/2
+	tt.Press(x, y)
+	enabled = false
+	tt.Frame()
+	tt.Release(x, y)
+	enabled = true
+	tt.Frame()
+	if commits != 0 {
+		t.Fatalf("reinstalling the callback committed an old gesture: %d", commits)
+	}
+	tt.ClickAt(r.X+r.W*.3, y)
+	if value != 30 || commits != 1 {
+		t.Fatalf("new click after reinstall: value=%v, commits=%d", value, commits)
+	}
+}

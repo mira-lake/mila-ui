@@ -22,6 +22,13 @@ func bindElasticCommit(c *ui.Context, scope, control ui.Element, value *float64,
 	edit := ui.Local(scope, "elastic-commit", func() elasticCommit {
 		return elasticCommit{services: c.Services()}
 	})
+	if o.OnCommit == nil {
+		// The binding resumes live-only edits. Retire the pending commit so
+		// reinstalling a callback can only observe subsequent gestures.
+		edit.value = nil
+		control.OnChange(o.OnChange)
+		return
+	}
 	if cut || control.PressCanceled() || edit.value != nil && edit.value != value {
 		edit.Close()
 	}
