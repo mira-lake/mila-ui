@@ -212,7 +212,7 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
     build_env = dict(env, GOOS='js', GOARCH='wasm')
-    subprocess.run(['python3', str(source/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
+    subprocess.run(['python3', str(source/'enhancements/mygo-v0.10.0/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     # Store gzip to keep the app within Pages' per-file size limit.
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)

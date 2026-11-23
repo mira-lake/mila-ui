@@ -65,7 +65,7 @@ def main():
             print(f"Compile {path.relative_to(ROOT)}{fence}", flush=True)
         command = ["go"]
         if sdk == "enhanced":
-            command = [sys.executable, str(ROOT / "enhancements/mygo-v0.8.3/build.py")]
+            command = [sys.executable, str(ROOT / "enhancements/mygo-v0.10.0/build.py")]
         result = subprocess.run(
             [*command, "test", "-count=1", "-timeout=5m", "-mod=mod", "./..."], cwd=work,
             env=dict(os.environ, CGO_ENABLED="0", GOWORK="off"),

@@ -11,7 +11,7 @@ case "${1:-quick}" in
     exec python3 scripts/verify.py --check-head
     ;;
   official) check_go=(go) ;;
-  enhanced) check_go=(python3 enhancements/mygo-v0.8.3/build.py) ;;
+  enhanced) check_go=(python3 enhancements/mygo-v0.10.0/build.py) ;;
   *) echo 'usage: scripts/check.sh [quick [go test arguments]|pre-push|official|enhanced]' >&2; exit 2 ;;
 esac
 if ! python3 scripts/build_job.py --is-active; then
