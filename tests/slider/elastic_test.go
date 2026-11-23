@@ -629,7 +629,7 @@ func TestElasticSliderDisabledHierarchyMonotonic(t *testing.T) {
 	}
 }
 
-func TestElasticSliderHoverLeaveFadesInPlace(t *testing.T) {
+func TestElasticSliderWaveFollowsAndFadesInPlace(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		t.Run(fmt.Sprintf("slim=%t", slim), func(t *testing.T) {
 			value := 15.0
@@ -674,11 +674,22 @@ func TestElasticSliderHoverLeaveFadesInPlace(t *testing.T) {
 			if hoverPeakH <= midRestH+10 {
 				t.Fatalf("hover crest did not rise at 88%%: hover=%d midRest=%d", hoverPeakH, midRestH)
 			}
-			tt.Move(hoverX, r.Y+r.H+40)
+			tt.Move(midX, y)
+			if from, to := colHeight(hoverX), colHeight(midX); from < hoverPeakH-2 || to > midRestH+2 {
+				t.Fatalf("crest jumped on pointer move: from=%d to=%d", from, to)
+			}
+			tt.Advance(300 * time.Millisecond)
+			if from, to := colHeight(hoverX), colHeight(midX); from >= to || to <= midRestH+10 {
+				t.Fatalf("crest failed to follow: from=%d to=%d", from, to)
+			}
+			tt.Move(hoverX, y)
+			tt.Advance(300 * time.Millisecond)
+			tt.Move(midX, y)
+			tt.Move(midX, r.Y+r.H+40)
 			for _, dt := range []time.Duration{40 * time.Millisecond, 40 * time.Millisecond, 40 * time.Millisecond} {
 				tt.Advance(dt)
 				if midH := colHeight(midX); midH > midRestH+1 {
-					t.Fatalf("leaving from 88%% swept hover crest across midpoint 50%%: midH=%d want<=%d", midH, midRestH+1)
+					t.Fatalf("wave moved toward the pending pointer after exit: midH=%d want<=%d", midH, midRestH+1)
 				}
 			}
 			tt.Advance(1 * time.Second)

@@ -27,8 +27,9 @@ type ElasticSliderOptions struct {
 }
 
 var (
-	elasticWaveFollow = ui.Animation{Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: .06, Precision: .005}}
-	elasticWaveRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0, Precision: .005}}
+	elasticWaveFollow = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .06, Precision: .005}}
+	elasticWaveRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0, Precision: .005}}
+	elasticWaveTravel = ui.Animation{Spring: ui.SpringOptions{Duration: 120 * time.Millisecond, Bounce: 0, Precision: .001}}
 	elasticPullSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: .18, Precision: .05}}
 )
 
@@ -78,8 +79,10 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		at = 1 - at
 	}
 	lastPointer := ui.Local(e, "elastic-last-pointer", func() float32 { return at })
-	if width > 0 && (over || pressed) {
-		*lastPointer = max(0, min(1, x/width))
+	followPointer := over || pressed
+	waveTarget := *lastPointer
+	if width > 0 && followPointer {
+		waveTarget = max(0, min(1, x/width))
 	}
 	pull := float32(0)
 	if pressed && !reduced && width > 0 {
@@ -89,7 +92,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		pull = float32(math.Copysign(12*(1-48/(48+math.Abs(outside))), outside))
 	}
 	waveAnim := elasticWaveRest
-	if over || pressed {
+	if followPointer {
 		waveAnim = elasticWaveFollow
 	}
 	animate := func(key string, target float32, direct bool, anim ui.Animation) float32 {
@@ -99,7 +102,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		return e.AnimateTo(key, target, anim)
 	}
 	amount := float32(0)
-	if pressed || over {
+	if followPointer {
 		amount = 1
 	}
 	held := float32(0)
@@ -112,12 +115,14 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if reduced {
 		bloom, hold, pull = 0, 0, 0
 	}
-	// Keep the hover wave fading out in place at the last pointer position
-	// rather than sweeping horizontally back to the active value.
-	if bloom <= 0.001 && !over && !pressed {
-		*lastPointer = at
+	// Fade from the wave's last painted position when the pointer leaves.
+	if bloom <= .001 && !followPointer {
+		waveTarget = at
 	}
-	pointer := *lastPointer
+	// A fully faded wave can start directly at the pointer. Only the wave
+	// follows a spring. The value marker is drawn at the current value.
+	pointer := max(0, min(1, animate("elastic-wave-position", waveTarget, !followPointer || bloom <= .001, elasticWaveTravel)))
+	*lastPointer = pointer
 
 	tok := theme.TokensFor(c.Theme())
 	quietInk := elasticQuietColor(&tok)
@@ -126,7 +131,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if active == (ui.Color{}) {
 		active = tok.Text.Primary
 	}
-	filledBase := quietInk.Mix(active, .94)
+	filledBase := quietInk.Mix(active, .88)
 	if disabled {
 		active = tok.Disabled.Icon
 		// Derive the disabled ramp monotonically from canvas toward Disabled.Icon
@@ -191,12 +196,13 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 			restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
 			hDist := float64(float32(i) - pointerIdx)
 			hoverWave := bloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
+			glow := float32(math.Pow(float64(max(0, min(1, hoverWave))), 1.3))
 
 			baseH := emptyH
-			ink := quietInk.Mix(neighborInk, .3*restCrest+.55*hoverWave)
+			ink := quietInk.Mix(neighborInk, min(1, .3*restCrest+glow))
 			if (cx < markerX) != rtl {
 				baseH = filledH
-				ink = filledBase.Mix(active, max(restCrest*.75, hoverWave))
+				ink = filledBase.Mix(active, restCrest*.75).Mix(active, glow)
 			}
 			restH := baseH + cursorBoost*restCrest
 			targetH := restH + (peakH-restH)*hoverWave + pressBoost*hold
