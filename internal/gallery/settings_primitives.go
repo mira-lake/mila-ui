@@ -617,11 +617,13 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	status := fmt.Sprintf("%s · %d%%", d.densityMode, int(math.Round(d.fontScale)))
+	fontScale := d.fontScaleEdit.Preview(d.fontScale)
+	fontScalePct := int(math.Round(fontScale))
+	status := fmt.Sprintf("%s · %d%%", d.densityMode, fontScalePct)
 	if d.densityMode == "compact" {
-		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityCompact"), int(math.Round(d.fontScale)))
+		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityCompact"), fontScalePct)
 	} else {
-		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityComfortable"), int(math.Round(d.fontScale)))
+		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityComfortable"), fontScalePct)
 	}
 
 	stageViewport := float32(456)
@@ -640,7 +642,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 		if d.densityMode == "compact" {
 			padV = 7
 		}
-		fontSize := float32(13 * (d.fontScale / 100.0))
+		fontSize := float32(13 * (fontScale / 100.0))
 		black := theme.ModeOf(t) == theme.AppearanceBlack
 		cardBg := ui.Hex("#ffffff").Mix(t.Background, .12)
 		if t.Dark {
@@ -676,7 +678,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 					scaleChipPadH = 0
 				}
 				ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(5).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(d.fontScale)))).
+					ui.Text(c, fmt.Sprintf("%d%%", fontScalePct)).
 						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 				})
 			})
@@ -710,7 +712,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 
 			sc.StackedRow(c.Key("scale"), settings.StackedRowOptions{
 				Title:    text("settingsDemoFontScale"),
-				Value:    fmt.Sprintf("%d%%", int(math.Round(d.fontScaleEdit.Preview(d.fontScale)))),
+				Value:    fmt.Sprintf("%d%%", fontScalePct),
 				Modified: math.Round(d.fontScale) != 100,
 				OnReset:  func() { d.fontScale = 100 },
 			}, func() {

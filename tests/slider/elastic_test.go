@@ -170,7 +170,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
 			pulled := elasticInk(tt, dark)
-			if pulled.Max.X <= base.Max.X+4 || pulled.Dy() < base.Dy() || value != 100 {
+			if pulled.Max.X <= base.Max.X+4 || pulled.Dy() < base.Dy()+2 || value != 100 {
 				t.Fatalf("no spring deformation base %+v pulled %+v value %g", base, pulled, value)
 			}
 			saveElastic(t, tt, fmt.Sprintf("slim-%t-dark-%t-pull", slim, dark))
@@ -774,5 +774,53 @@ func TestElasticSliderUnfilledHoverGlowAndMarkerBreath(t *testing.T) {
 				t.Fatalf("value marker did not return to rest: got=%d rest=%d pending=%t", got, restMarkerH, tt.FramePending())
 			}
 		})
+	}
+}
+
+func TestElasticSliderUltraNarrowBounds(t *testing.T) {
+	for _, width := range []float32{0, 1, 4, 6, 8, 12} {
+		for _, slim := range []bool{false, true} {
+			for _, val := range []float64{0, 50, 100} {
+				t.Run(fmt.Sprintf("w=%g/slim=%t/v=%g", width, slim, val), func(t *testing.T) {
+					v := val
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(false))
+						ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+							slider.ElasticSlider(c, &v, 0, 100, slider.ElasticSliderOptions{
+								Label: "Tiny", Slim: slim,
+							}).Width(width)
+						})
+					}, 120, 100)
+					r := sliderAccess(t, tt, ui.RoleSlider, "Tiny").Bounds
+					img := tt.Image()
+					bg := img.RGBAAt(2, 2)
+					y := int(r.Y + r.H/2)
+					for x := 0; x < img.Bounds().Dx(); x++ {
+						if img.RGBAAt(x, y) == bg {
+							continue
+						}
+						if width == 0 {
+							t.Fatalf("zero-width slider painted pixel at x=%d", x)
+						}
+						if float32(x) < r.X-1 || float32(x) > r.X+r.W+1 {
+							t.Fatalf("ultra-narrow slider painted outside bounds %+v at x=%d", r, x)
+						}
+					}
+					if width >= 12 {
+						bars, inside := 0, false
+						for x := int(r.X); x < int(r.X+r.W); x++ {
+							hit := img.RGBAAt(x, y) != bg
+							if hit && !inside {
+								bars++
+							}
+							inside = hit
+						}
+						if bars < 2 {
+							t.Fatalf("width=%g slim=%t v=%g collapsed ticks into %d blob(s)", width, slim, val, bars)
+						}
+					}
+				})
+			}
+		}
 	}
 }

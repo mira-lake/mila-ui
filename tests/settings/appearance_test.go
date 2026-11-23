@@ -43,7 +43,7 @@ func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 			if rule == img.RGBAAt(center, y-1) {
 				t.Fatalf("missing divider at y=%d: %v", y, rule)
 			}
-			for _, x := range []int{int(bounds.X) + 4, int(bounds.X+bounds.W) - 5} {
+			for _, x := range []int{int(bounds.X), int(bounds.X+bounds.W) - 1} {
 				if pixel := img.RGBAAt(x, y); pixel != rule {
 					t.Errorf("divider at (%d,%d) = %v, center = %v", x, y, pixel, rule)
 				}

@@ -169,6 +169,31 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	}
 	shot(t, tt, "settings02-dark-pinned-appearance")
 
+	// Dragging the Font scale slider previews live in PinnedStage without
+	// mutating committed state or modified counts until release.
+	scaleSlider, ok := tt.AccessByRole(ui.RoleSlider, "Preview font scale")
+	if !ok {
+		t.Fatal("missing Font scale slider on Settings-02 Appearance")
+	}
+	sy := scaleSlider.Bounds.Y + scaleSlider.Bounds.H/2
+	startX := scaleSlider.Bounds.X + scaleSlider.Bounds.W*0.375
+	dragX := scaleSlider.Bounds.X + scaleSlider.Bounds.W*0.75
+	tt.Press(startX, sy)
+	tt.Move(dragX, sy)
+	if d.fontScale != 100 || d.appearanceModifiedCount() != 0 {
+		t.Fatalf("dragging Font scale committed early: committed=%g modified=%d", d.fontScale, d.appearanceModifiedCount())
+	}
+	if !tt.HasText("Comfortable · 115%") {
+		t.Fatalf("PinnedStage preview did not update live during Font scale drag: texts=%v", tt.Texts())
+	}
+	tt.Release(dragX, sy)
+	if math.Round(d.fontScale) != 115 || d.appearanceModifiedCount() != 1 {
+		t.Fatalf("releasing Font scale did not commit: committed=%g modified=%d", d.fontScale, d.appearanceModifiedCount())
+	}
+	// Reset back to default before continuing the layout checks.
+	d.resetAppearance()
+	tt.Frame()
+
 	// Release pinned preview with one click.
 	unpin, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
 	if !ok {

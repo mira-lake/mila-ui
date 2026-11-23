@@ -165,15 +165,18 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Paint only: no retained Element, timer, state write or view rebuild.
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
 		drawSegments := segments
-		if r.W > 0 && r.W < float32(segments)*minPitch {
-			drawSegments = max(6, int(r.W/minPitch))
+		if r.W < float32(segments)*minPitch {
+			drawSegments = max(1, int(r.W/minPitch))
 		}
 		count := float32(drawSegments)
 		restPitch := r.W / count
 		barW := min(maxBarW, max(minBarW, restPitch*widthRatio))
-		if maxAllowed := restPitch - 1; maxAllowed > 0 && barW > maxAllowed {
-			barW = max(1, maxAllowed)
+		if maxAllowed := restPitch - 1; maxAllowed < barW {
+			barW = max(0, maxAllowed)
 		}
 		rounding := barW / 2
 		// Pull stretches toward the active edge while anchoring the opposite
@@ -197,50 +200,52 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		fullGap := min(float32(1.2), max(float32(.2), (pitch-markerW-barW)*.45))
 		hideGap := float32(-.5)
 
-		for i := range drawSegments {
-			cx := trackX + (float32(i)+.5)*pitch
-			if snapCenter {
-				cx = float32(math.Round(float64(cx)))
-			}
-			edgeGap := max(cx-markerX, markerX-cx) - touchDist
-			if edgeGap <= hideGap {
-				continue
-			}
-			vis := float32(1)
-			if edgeGap < fullGap {
-				t := (edgeGap - hideGap) / (fullGap - hideGap)
-				vis = t * t * (3 - 2*t)
-			}
-			cDist := float64(float32(i) - cursorIdx)
-			restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
-			hDist := float64(float32(i) - pointerIdx)
-			hoverWave := bloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
-			glow := float32(0)
-			if hoverWave > 0 && !disabled {
-				glow = float32(math.Pow(float64(max(0, min(1, hoverWave))), 1.3))
-			}
+		if barW > 0 {
+			for i := range drawSegments {
+				cx := trackX + (float32(i)+.5)*pitch
+				if snapCenter {
+					cx = float32(math.Round(float64(cx)))
+				}
+				edgeGap := max(cx-markerX, markerX-cx) - touchDist
+				if edgeGap <= hideGap {
+					continue
+				}
+				vis := float32(1)
+				if edgeGap < fullGap {
+					t := (edgeGap - hideGap) / (fullGap - hideGap)
+					vis = t * t * (3 - 2*t)
+				}
+				cDist := float64(float32(i) - cursorIdx)
+				restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
+				hDist := float64(float32(i) - pointerIdx)
+				hoverWave := bloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
+				glow := float32(0)
+				if hoverWave > 0 && !disabled {
+					glow = float32(math.Pow(float64(max(0, min(1, hoverWave))), 1.3))
+				}
 
-			baseH := emptyH
-			ink := quietInk.Mix(neighborInk, .30*restCrest)
-			if glow > 0 {
-				ink = ink.Mix(waveHighlight, glow*.70)
+				baseH := emptyH
+				ink := quietInk.Mix(neighborInk, .30*restCrest)
+				if glow > 0 {
+					ink = ink.Mix(waveHighlight, glow*.70)
+				}
+				if (cx < markerX) != rtl {
+					baseH = filledH
+					ink = filledBase.Mix(active, min(1, restCrest*.65+glow))
+				}
+				if vis < 1 {
+					ink = ink.Alpha(vis)
+				}
+				restH := baseH + cursorBoost*restCrest
+				targetH := restH + (peakH-restH)*hoverWave + pressBoost*hold
+				bar := ui.Rect{
+					X: cx - barW/2,
+					Y: midY - targetH/2,
+					W: barW,
+					H: targetH,
+				}
+				p.Fill(bar, ink, rounding)
 			}
-			if (cx < markerX) != rtl {
-				baseH = filledH
-				ink = filledBase.Mix(active, min(1, restCrest*.65+glow))
-			}
-			if vis < 1 {
-				ink = ink.Alpha(vis)
-			}
-			restH := baseH + cursorBoost*restCrest
-			targetH := restH + (peakH-restH)*hoverWave + pressBoost*hold
-			bar := ui.Rect{
-				X: cx - barW/2,
-				Y: midY - targetH/2,
-				W: barW,
-				H: targetH,
-			}
-			p.Fill(bar, ink, rounding)
 		}
 		mDist := float64(cursorIdx - pointerIdx)
 		markerWave := bloom * float32(math.Exp(-mDist*mDist/scaledHoverSigma2))
