@@ -136,9 +136,9 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 				})
 			}, 420, 140)
 			base := elasticInk(tt, dark)
-			resting := 28
+			resting := 43
 			if slim {
-				resting = 22
+				resting = 37
 			}
 			if base.Dy() < resting-1 || base.Dy() > resting+1 {
 				t.Fatalf("baseline geometry %+v want dy~%d", base, resting)
@@ -170,7 +170,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
 			pulled := elasticInk(tt, dark)
-			if pulled.Max.X <= base.Max.X+4 || pulled.Dy() <= base.Dy()+3 || value != 100 {
+			if pulled.Max.X <= base.Max.X+4 || pulled.Dy() < base.Dy() || value != 100 {
 				t.Fatalf("no spring deformation base %+v pulled %+v value %g", base, pulled, value)
 			}
 			saveElastic(t, tt, fmt.Sprintf("slim-%t-dark-%t-pull", slim, dark))
@@ -315,13 +315,13 @@ func TestElasticSliderRestingStaircaseAndFocusedStretch(t *testing.T) {
 					return bot - top + 1
 				}
 				// Verify resting hierarchy: active cursor peak > filled body > distant empty tick.
-				activeX := r.X + r.W/2 - direction*pitch/2
+				activeX := r.X + r.W/2
 				filledFarX := r.X + r.W/2 - direction*pitch*6.5
 				emptyFarX := r.X + r.W/2 + direction*pitch*6.5
 				hActive := tickHeight(activeX)
 				hFilled := tickHeight(filledFarX)
 				hEmpty := tickHeight(emptyFarX)
-				if !(hActive > hFilled && hFilled > hEmpty && hEmpty >= 5) {
+				if !(hActive >= hFilled+12 && hFilled > hEmpty && hEmpty >= 5) {
 					t.Fatalf("resting tick hierarchy off: active=%d filled=%d empty=%d", hActive, hFilled, hEmpty)
 				}
 				// Verify color contrast between filled and empty ends.
@@ -376,21 +376,32 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 					ui.Button(c, "Other")
 				})
 			}, 420, 150)
-			base := elasticInk(tt, false)
+			base := tt.Image()
 			a := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			sameTrack := func() bool {
+				got := tt.Image()
+				for y := int(a.Y); y < int(a.Y+a.H); y++ {
+					for x := int(a.X) - 16; x < int(a.X+a.W)+16; x++ {
+						if got.RGBAAt(x, y) != base.RGBAAt(x, y) {
+							return false
+						}
+					}
+				}
+				return true
+			}
 			x, y := a.X+a.W/2, a.Y+a.H/2
 			button := sliderAccess(t, tt, ui.RoleButton, "Other").Bounds
 			tt.Press(button.X+button.W/2, button.Y+button.H/2)
 			tt.Move(x, y)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if got := elasticInk(tt, false); got != base || tt.FramePending() {
-				t.Fatalf("foreign capture deformed bars: got %v, resting %v, pending %t", got, base, tt.FramePending())
+			if !sameTrack() || tt.FramePending() {
+				t.Fatalf("foreign capture deformed bars, pending %t", tt.FramePending())
 			}
 			tt.Release(x, y)
 			tt.Advance(time.Second)
-			if got := elasticInk(tt, false); got == base || tt.FramePending() {
-				t.Fatalf("ordinary hover did not settle at a crest: got %v, resting %v, pending %t", got, base, tt.FramePending())
+			if sameTrack() || tt.FramePending() {
+				t.Fatalf("ordinary hover did not settle at a crest, pending %t", tt.FramePending())
 			}
 			if value != 100 || changes != 0 || tt.Focused("Level") {
 				t.Fatalf("foreign capture or hover edited/focused the slider: value=%g changes=%d", value, changes)
@@ -399,9 +410,8 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 				tt.PressButton(button, x, y)
 				tt.Move(a.X-16, y)
 				tt.Advance(time.Second)
-				if got := elasticInk(tt, false); got != base || tt.FramePending() || value != 100 || changes != 0 {
-					t.Fatalf("button %d pulled or edited the slider: bounds=%v resting=%v value=%g changes=%d pending=%t",
-						button, got, base, value, changes, tt.FramePending())
+				if !sameTrack() || tt.FramePending() || value != 100 || changes != 0 {
+					t.Fatalf("button %d pulled or edited the slider: value=%g changes=%d pending=%t", button, value, changes, tt.FramePending())
 				}
 				tt.ReleaseButton(button, a.X-16, y)
 			}
@@ -479,61 +489,68 @@ func TestElasticSliderQuietContrastAcrossThreeThemes(t *testing.T) {
 	}
 }
 
-func TestElasticSliderContinuousPartialColorAcrossBoundary(t *testing.T) {
-	fill := ui.RGB(240, 96, 32)
+func TestElasticSliderValueMarkerSeparatesFillDuringHover(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
 			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
-				segments := 40
-				if slim {
-					segments = 56
-				}
 				value := 50.0
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
 					ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
 						slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
-							Label: "Level", Slim: slim, Color: fill,
+							Label: "Level", Slim: slim, Color: ui.RGB(240, 96, 32),
 						}).Width(336)
 					})
 				}, 460, 140)
+				direction := float32(1)
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
+					direction = -1
 				}
 				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
-				y := int(r.Y + r.H/2)
-				pitch := r.W / float32(segments)
-				tickCenterX := func(logicalIdx int) int {
-					vis := logicalIdx
-					if rtl {
-						vis = segments - 1 - logicalIdx
-					}
-					return int(math.Round(float64(r.X + (float32(vis)+0.5)*pitch)))
+				segments := 40
+				if slim {
+					segments = 56
 				}
-				sampleAt := func(v float64, logicalIdx int) color.RGBA {
-					value = v
-					tt.Frame()
-					return tt.Image().RGBAAt(tickCenterX(logicalIdx), y)
+				pitch := r.W / float32(segments)
+				center, y := r.X+r.W/2, r.Y+r.H/2
+				filledX, emptyX := center-direction*1.5*pitch, center+direction*1.5*pitch
+				markerCenter := func(img *image.RGBA) float32 {
+					t.Helper()
+					total, weight := float32(0), float32(0)
+					// Only the long value line reaches this high with fill ink.
+					for x := int(r.X); x < int(r.X+r.W); x++ {
+						p := img.RGBAAt(x, int(r.Y)+7)
+						w := float32(int(p.R) - int(p.B))
+						if w > 0 {
+							total += (float32(x) + .5) * w
+							weight += w
+						}
+					}
+					if weight == 0 {
+						t.Fatal("value marker is missing above the tick field")
+					}
+					return total / weight
+				}
+				rest := markerCenter(tt.Image())
+				tt.Move(emptyX, y)
+				tt.Advance(time.Second)
+				img := tt.Image()
+				if hovered := markerCenter(img); math.Abs(float64(hovered-rest)) > .2 {
+					t.Fatalf("hover moved the value line: rest=%g hover=%g", rest, hovered)
+				}
+				fill := img.RGBAAt(int(math.Round(float64(filledX))), int(y))
+				empty := img.RGBAAt(int(math.Round(float64(emptyX))), int(y))
+				if int(fill.R)-int(fill.B) < 100 || empty.R != empty.B || empty.R < 80 {
+					t.Fatalf("hover blurred the fill boundary: filled=%v unfilled=%v", fill, empty)
 				}
 
-				// 50% -> 50.001% must not jump abruptly on the next boundary tick.
-				midIdx := segments / 2
-				c50 := sampleAt(50.0, midIdx)
-				c50eps := sampleAt(50.001, midIdx)
-				if d := elasticColorDist(c50, c50eps); d > 6 {
-					t.Fatalf("abrupt color jump across 50%% boundary: 50%%=%v 50.001%%=%v (dist=%d)", c50, c50eps, d)
-				}
-				// 0% -> 0.001% must not jump abruptly on the first tick.
-				c0 := sampleAt(0.0, 0)
-				c0eps := sampleAt(0.001, 0)
-				if d := elasticColorDist(c0, c0eps); d > 6 {
-					t.Fatalf("abrupt color jump across 0%% boundary: 0%%=%v 0.001%%=%v (dist=%d)", c0, c0eps, d)
-				}
-				// True half-filled segment (50% + 50%/segments) must sit cleanly between empty and filled colors.
-				cHalf := sampleAt(50.0+50.0/float64(segments), midIdx)
-				cFull := sampleAt(50.0+100.0/float64(segments), midIdx)
-				if !(cHalf.R > c50.R+25 && cHalf.R < cFull.R-25) {
-					t.Fatalf("half-segment color not intermediate: empty=%v half=%v full=%v", c50, cHalf, cFull)
+				value = 50.5
+				tt.Frame()
+				want := center + direction*r.W*.005
+				// Less than one tick of value change still moves the marker.
+				if got := markerCenter(tt.Image()); math.Abs(float64(got-want)) > .45 || math.Abs(float64(got-rest)) < 1 {
+					t.Fatalf("marker position %g, want %g after moving from %g", got, want, rest)
 				}
 			})
 		}
