@@ -251,9 +251,6 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if highContrast {
 				card.BorderColor(tok.Border.Base)
 			}
-			if tok.Mode == theme.AppearanceDark {
-				card.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
-			}
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()

@@ -5,7 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"testing"
 	"time"
 )
@@ -206,5 +208,30 @@ func BenchmarkExpandableCardRebuild(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
+	open := true
+	items := []checklist.TodoItem{
+		{ID: "run", Title: "Running step", Status: checklist.TodoInProgress},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		card.ExpandableCard(c.Key("plan"), &open, card.ExpandableCardOptions{Title: "Plan"}, func() {
+			checklist.TodoList(c, checklist.TodoOptions{Title: "Steps", Items: items})
+		})
+	}, 360, 220)
+	if !tt.FramePending() {
+		t.Fatal("open card with running TodoList did not schedule spinner frames")
+	}
+	open = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("folded card retained running body spinner while task stayed in progress")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleList, "Steps"); ok {
+		t.Fatal("folded card still mounted TodoList rows")
 	}
 }

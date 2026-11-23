@@ -340,7 +340,7 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	movingLeft, moving := mark()
 	tt.Advance(240 * time.Millisecond)
 	peakLeft, peak := mark()
-	if rest < 8 || rest > 12 || moving <= rest || peak < moving || peak > 28 {
+	if rest < 3 || rest > 5 || moving <= rest || peak < moving || peak > 28 {
 		t.Fatalf("wave widths rest=%d moving=%d peak=%d", rest, moving, peak)
 	}
 	tt.Move(350, 220)

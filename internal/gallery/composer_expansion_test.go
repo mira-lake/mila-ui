@@ -370,8 +370,10 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 				}
 				face, border := tok.Surface.Raised, tok.Border.Control
 				if plan {
-					face = theme.Composite(tok.Accent.Purple.Surface, tok.Surface.Canvas)
-					border = tok.Accent.Purple.Border
+					if mode != theme.AppearanceDark {
+						face = theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
+					}
+					border = tok.Accent.Green.Border
 				}
 				if focused {
 					border = tok.Focus.Ring
@@ -397,7 +399,7 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 					b := planButton.Bounds
 					for y := int(b.Y) + 4; y < int(b.Y+b.H)-4; y++ {
 						for x := int(b.X) + 5; x < int(b.X+b.W)-5; x++ {
-							planInk = planInk || composerPixelNear(img.RGBAAt(x, y), tok.Accent.Purple.Text)
+							planInk = planInk || composerPixelNear(img.RGBAAt(x, y), tok.Accent.Green.Text)
 						}
 					}
 					if !planInk {
@@ -453,7 +455,10 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 			tt.Move(20, 240)
 			r := originalSizeBounds(t, tt, conversationDraftLabel)
 			img := tt.Image()
-			planFace := theme.Composite(tok.Accent.Purple.Surface, tok.Surface.Canvas)
+			planFace := tok.Surface.Raised
+			if mode != theme.AppearanceDark {
+				planFace = theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
+			}
 			// Long message bubbles extend underneath the trailing card pad.
 			for y := int(r.Y) + 18; y < int(r.Y+r.H)-10; y++ {
 				if px := img.RGBAAt(int(r.X+r.W)+40, y); !composerPixelNear(px, planFace) {

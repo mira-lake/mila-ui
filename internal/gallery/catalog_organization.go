@@ -48,7 +48,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},
 	{"基础控件", "列表与时间线", "lists-timelines", strings.Fields("List-01 List-02 List-03 Timeline-01")},
 	{"基础控件", "拖拽排序列表", "reorderable-list", strings.Fields("ReorderableList-01 ReorderableList-02 ReorderableList-03 ReorderableList-04 ReorderableList-05")},
-	{"基础控件", "表格", "table", strings.Fields("Table-01 Table-02 TreeTable-01 TreeTable-02 TreeTable-03")},
+	{"基础控件", "表格", "table", strings.Fields("Table-01 Table-02 Table-03 TreeTable-01 TreeTable-02 TreeTable-03")},
 	{"基础控件", "多选操作条", "selection-toolbar", strings.Fields("SelectionToolbar-01")},
 	{"基础控件", "分页", "pagination", strings.Fields("Pagination-01 Pagination-02")},
 	{"基础控件", "分隔线", "divider", strings.Fields("Divider-01 Divider-02 Divider-03 Divider-04 Divider-05 Divider-06")},
@@ -117,7 +117,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11")},
 	{"AI 组件", "上下文", "context", strings.Fields("Context-01 Context-02 Context-03")},
 	{"AI 组件", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04 Composer-05 Composer-06 Composer-07 Composer-08")},
-	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02")},
+	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02 ModelSelector-03")},
 	{"AI 组件", "订阅水池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
 }
 

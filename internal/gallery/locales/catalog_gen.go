@@ -2850,14 +2850,6 @@ func (msgs Messages) CallAskNext() string {
 	return Catalog.Format(msgs.locale, "callAskNext", nil)
 }
 
-// CallAskNextStep returns a localized message.
-func CallAskNextStep() string { return In(i18n.Locale()).CallAskNextStep() }
-
-// CallAskNextStep returns a localized message.
-func (msgs Messages) CallAskNextStep() string {
-	return Catalog.Format(msgs.locale, "callAskNextStep", nil)
-}
-
 // CallAskOriginal returns a localized message.
 func CallAskOriginal() string { return In(i18n.Locale()).CallAskOriginal() }
 
@@ -2880,24 +2872,6 @@ func CallAskParkedHint() string { return In(i18n.Locale()).CallAskParkedHint() }
 // CallAskParkedHint returns a localized message.
 func (msgs Messages) CallAskParkedHint() string {
 	return Catalog.Format(msgs.locale, "callAskParkedHint", nil)
-}
-
-// CallAskPrevious returns a localized message.
-func CallAskPrevious() string { return In(i18n.Locale()).CallAskPrevious() }
-
-// CallAskPrevious returns a localized message.
-func (msgs Messages) CallAskPrevious() string {
-	return Catalog.Format(msgs.locale, "callAskPrevious", nil)
-}
-
-// CallAskProgress returns a localized message.
-func CallAskProgress(answered string, total string) string {
-	return In(i18n.Locale()).CallAskProgress(answered, total)
-}
-
-// CallAskProgress returns a localized message.
-func (msgs Messages) CallAskProgress(answered string, total string) string {
-	return Catalog.Format(msgs.locale, "callAskProgress", map[string]any{"answered": answered, "total": total})
 }
 
 // CallAskQueue returns a localized message.
@@ -2956,148 +2930,12 @@ func (msgs Messages) CallAskResume() string {
 	return Catalog.Format(msgs.locale, "callAskResume", nil)
 }
 
-// CallAskRetry returns a localized message.
-func CallAskRetry() string { return In(i18n.Locale()).CallAskRetry() }
-
-// CallAskRetry returns a localized message.
-func (msgs Messages) CallAskRetry() string {
-	return Catalog.Format(msgs.locale, "callAskRetry", nil)
-}
-
 // CallAskSend returns a localized message.
 func CallAskSend() string { return In(i18n.Locale()).CallAskSend() }
 
 // CallAskSend returns a localized message.
 func (msgs Messages) CallAskSend() string {
 	return Catalog.Format(msgs.locale, "callAskSend", nil)
-}
-
-// CallAskSendFailed returns a localized message.
-func CallAskSendFailed() string { return In(i18n.Locale()).CallAskSendFailed() }
-
-// CallAskSendFailed returns a localized message.
-func (msgs Messages) CallAskSendFailed() string {
-	return Catalog.Format(msgs.locale, "callAskSendFailed", nil)
-}
-
-// CallAskSendFailedHint returns a localized message.
-func CallAskSendFailedHint() string { return In(i18n.Locale()).CallAskSendFailedHint() }
-
-// CallAskSendFailedHint returns a localized message.
-func (msgs Messages) CallAskSendFailedHint() string {
-	return Catalog.Format(msgs.locale, "callAskSendFailedHint", nil)
-}
-
-// CallAskSeriesAudience returns a localized message.
-func CallAskSeriesAudience() string { return In(i18n.Locale()).CallAskSeriesAudience() }
-
-// CallAskSeriesAudience returns a localized message.
-func (msgs Messages) CallAskSeriesAudience() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesAudience", nil)
-}
-
-// CallAskSeriesCustomers returns a localized message.
-func CallAskSeriesCustomers() string { return In(i18n.Locale()).CallAskSeriesCustomers() }
-
-// CallAskSeriesCustomers returns a localized message.
-func (msgs Messages) CallAskSeriesCustomers() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesCustomers", nil)
-}
-
-// CallAskSeriesCustomersDetail returns a localized message.
-func CallAskSeriesCustomersDetail() string { return In(i18n.Locale()).CallAskSeriesCustomersDetail() }
-
-// CallAskSeriesCustomersDetail returns a localized message.
-func (msgs Messages) CallAskSeriesCustomersDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesCustomersDetail", nil)
-}
-
-// CallAskSeriesFeatures returns a localized message.
-func CallAskSeriesFeatures() string { return In(i18n.Locale()).CallAskSeriesFeatures() }
-
-// CallAskSeriesFeatures returns a localized message.
-func (msgs Messages) CallAskSeriesFeatures() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFeatures", nil)
-}
-
-// CallAskSeriesFeaturesDetail returns a localized message.
-func CallAskSeriesFeaturesDetail() string { return In(i18n.Locale()).CallAskSeriesFeaturesDetail() }
-
-// CallAskSeriesFeaturesDetail returns a localized message.
-func (msgs Messages) CallAskSeriesFeaturesDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFeaturesDetail", nil)
-}
-
-// CallAskSeriesFixes returns a localized message.
-func CallAskSeriesFixes() string { return In(i18n.Locale()).CallAskSeriesFixes() }
-
-// CallAskSeriesFixes returns a localized message.
-func (msgs Messages) CallAskSeriesFixes() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFixes", nil)
-}
-
-// CallAskSeriesFixesDetail returns a localized message.
-func CallAskSeriesFixesDetail() string { return In(i18n.Locale()).CallAskSeriesFixesDetail() }
-
-// CallAskSeriesFixesDetail returns a localized message.
-func (msgs Messages) CallAskSeriesFixesDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFixesDetail", nil)
-}
-
-// CallAskSeriesName returns a localized message.
-func CallAskSeriesName() string { return In(i18n.Locale()).CallAskSeriesName() }
-
-// CallAskSeriesName returns a localized message.
-func (msgs Messages) CallAskSeriesName() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesName", nil)
-}
-
-// CallAskSeriesNote returns a localized message.
-func CallAskSeriesNote() string { return In(i18n.Locale()).CallAskSeriesNote() }
-
-// CallAskSeriesNote returns a localized message.
-func (msgs Messages) CallAskSeriesNote() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesNote", nil)
-}
-
-// CallAskSeriesSections returns a localized message.
-func CallAskSeriesSections() string { return In(i18n.Locale()).CallAskSeriesSections() }
-
-// CallAskSeriesSections returns a localized message.
-func (msgs Messages) CallAskSeriesSections() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesSections", nil)
-}
-
-// CallAskSeriesTeam returns a localized message.
-func CallAskSeriesTeam() string { return In(i18n.Locale()).CallAskSeriesTeam() }
-
-// CallAskSeriesTeam returns a localized message.
-func (msgs Messages) CallAskSeriesTeam() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesTeam", nil)
-}
-
-// CallAskSeriesTeamDetail returns a localized message.
-func CallAskSeriesTeamDetail() string { return In(i18n.Locale()).CallAskSeriesTeamDetail() }
-
-// CallAskSeriesTeamDetail returns a localized message.
-func (msgs Messages) CallAskSeriesTeamDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesTeamDetail", nil)
-}
-
-// CallAskSeriesUpgrade returns a localized message.
-func CallAskSeriesUpgrade() string { return In(i18n.Locale()).CallAskSeriesUpgrade() }
-
-// CallAskSeriesUpgrade returns a localized message.
-func (msgs Messages) CallAskSeriesUpgrade() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesUpgrade", nil)
-}
-
-// CallAskSeriesUpgradeDetail returns a localized message.
-func CallAskSeriesUpgradeDetail() string { return In(i18n.Locale()).CallAskSeriesUpgradeDetail() }
-
-// CallAskSeriesUpgradeDetail returns a localized message.
-func (msgs Messages) CallAskSeriesUpgradeDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesUpgradeDetail", nil)
 }
 
 // CallAskSkip returns a localized message.
@@ -3122,22 +2960,6 @@ func CallAskSkippedHint() string { return In(i18n.Locale()).CallAskSkippedHint()
 // CallAskSkippedHint returns a localized message.
 func (msgs Messages) CallAskSkippedHint() string {
 	return Catalog.Format(msgs.locale, "callAskSkippedHint", nil)
-}
-
-// CallAskStep returns a localized message.
-func CallAskStep(step string, total string) string { return In(i18n.Locale()).CallAskStep(step, total) }
-
-// CallAskStep returns a localized message.
-func (msgs Messages) CallAskStep(step string, total string) string {
-	return Catalog.Format(msgs.locale, "callAskStep", map[string]any{"step": step, "total": total})
-}
-
-// CallAskSubmit returns a localized message.
-func CallAskSubmit() string { return In(i18n.Locale()).CallAskSubmit() }
-
-// CallAskSubmit returns a localized message.
-func (msgs Messages) CallAskSubmit() string {
-	return Catalog.Format(msgs.locale, "callAskSubmit", nil)
 }
 
 // CallAskTurnReceipt returns a localized message.
@@ -5514,14 +5336,6 @@ func CallRecapMissing() string { return In(i18n.Locale()).CallRecapMissing() }
 // CallRecapMissing returns a localized message.
 func (msgs Messages) CallRecapMissing() string {
 	return Catalog.Format(msgs.locale, "callRecapMissing", nil)
-}
-
-// CallRecapNext returns a localized message.
-func CallRecapNext() string { return In(i18n.Locale()).CallRecapNext() }
-
-// CallRecapNext returns a localized message.
-func (msgs Messages) CallRecapNext() string {
-	return Catalog.Format(msgs.locale, "callRecapNext", nil)
 }
 
 // CallRecapReplay returns a localized message.
@@ -29220,6 +29034,160 @@ func (msgs Messages) MetadataUsage() string {
 	return Catalog.Format(msgs.locale, "metadataUsage", nil)
 }
 
+// ModelSelectorBasicContract returns a localized message.
+func ModelSelectorBasicContract() string { return In(i18n.Locale()).ModelSelectorBasicContract() }
+
+// ModelSelectorBasicContract returns a localized message.
+func (msgs Messages) ModelSelectorBasicContract() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicContract", nil)
+}
+
+// ModelSelectorBasicContractTitle returns a localized message.
+func ModelSelectorBasicContractTitle() string {
+	return In(i18n.Locale()).ModelSelectorBasicContractTitle()
+}
+
+// ModelSelectorBasicContractTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicContractTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicContractTitle", nil)
+}
+
+// ModelSelectorBasicDesc returns a localized message.
+func ModelSelectorBasicDesc() string { return In(i18n.Locale()).ModelSelectorBasicDesc() }
+
+// ModelSelectorBasicDesc returns a localized message.
+func (msgs Messages) ModelSelectorBasicDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicDesc", nil)
+}
+
+// ModelSelectorBasicFeedback returns a localized message.
+func ModelSelectorBasicFeedback(effort string, count int) string {
+	return In(i18n.Locale()).ModelSelectorBasicFeedback(effort, count)
+}
+
+// ModelSelectorBasicFeedback returns a localized message.
+func (msgs Messages) ModelSelectorBasicFeedback(effort string, count int) string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicFeedback", map[string]any{"effort": effort, "count": count})
+}
+
+// ModelSelectorBasicMatrixDense returns a localized message.
+func ModelSelectorBasicMatrixDense() string { return In(i18n.Locale()).ModelSelectorBasicMatrixDense() }
+
+// ModelSelectorBasicMatrixDense returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixDense() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixDense", nil)
+}
+
+// ModelSelectorBasicMatrixDesc returns a localized message.
+func ModelSelectorBasicMatrixDesc() string { return In(i18n.Locale()).ModelSelectorBasicMatrixDesc() }
+
+// ModelSelectorBasicMatrixDesc returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixDesc", nil)
+}
+
+// ModelSelectorBasicMatrixLong returns a localized message.
+func ModelSelectorBasicMatrixLong() string { return In(i18n.Locale()).ModelSelectorBasicMatrixLong() }
+
+// ModelSelectorBasicMatrixLong returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixLong() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixLong", nil)
+}
+
+// ModelSelectorBasicMatrixNarrow returns a localized message.
+func ModelSelectorBasicMatrixNarrow() string {
+	return In(i18n.Locale()).ModelSelectorBasicMatrixNarrow()
+}
+
+// ModelSelectorBasicMatrixNarrow returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixNarrow() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixNarrow", nil)
+}
+
+// ModelSelectorBasicMatrixStandard returns a localized message.
+func ModelSelectorBasicMatrixStandard() string {
+	return In(i18n.Locale()).ModelSelectorBasicMatrixStandard()
+}
+
+// ModelSelectorBasicMatrixStandard returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixStandard() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixStandard", nil)
+}
+
+// ModelSelectorBasicMatrixTitle returns a localized message.
+func ModelSelectorBasicMatrixTitle() string { return In(i18n.Locale()).ModelSelectorBasicMatrixTitle() }
+
+// ModelSelectorBasicMatrixTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicMatrixTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicMatrixTitle", nil)
+}
+
+// ModelSelectorBasicPreset3 returns a localized message.
+func ModelSelectorBasicPreset3() string { return In(i18n.Locale()).ModelSelectorBasicPreset3() }
+
+// ModelSelectorBasicPreset3 returns a localized message.
+func (msgs Messages) ModelSelectorBasicPreset3() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPreset3", nil)
+}
+
+// ModelSelectorBasicPreset4 returns a localized message.
+func ModelSelectorBasicPreset4() string { return In(i18n.Locale()).ModelSelectorBasicPreset4() }
+
+// ModelSelectorBasicPreset4 returns a localized message.
+func (msgs Messages) ModelSelectorBasicPreset4() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPreset4", nil)
+}
+
+// ModelSelectorBasicPresetDense returns a localized message.
+func ModelSelectorBasicPresetDense() string { return In(i18n.Locale()).ModelSelectorBasicPresetDense() }
+
+// ModelSelectorBasicPresetDense returns a localized message.
+func (msgs Messages) ModelSelectorBasicPresetDense() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPresetDense", nil)
+}
+
+// ModelSelectorBasicPresetLong returns a localized message.
+func ModelSelectorBasicPresetLong() string { return In(i18n.Locale()).ModelSelectorBasicPresetLong() }
+
+// ModelSelectorBasicPresetLong returns a localized message.
+func (msgs Messages) ModelSelectorBasicPresetLong() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPresetLong", nil)
+}
+
+// ModelSelectorBasicPurpose returns a localized message.
+func ModelSelectorBasicPurpose() string { return In(i18n.Locale()).ModelSelectorBasicPurpose() }
+
+// ModelSelectorBasicPurpose returns a localized message.
+func (msgs Messages) ModelSelectorBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicPurpose", nil)
+}
+
+// ModelSelectorBasicTitle returns a localized message.
+func ModelSelectorBasicTitle() string { return In(i18n.Locale()).ModelSelectorBasicTitle() }
+
+// ModelSelectorBasicTitle returns a localized message.
+func (msgs Messages) ModelSelectorBasicTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicTitle", nil)
+}
+
+// ModelSelectorBasicWidthNarrow returns a localized message.
+func ModelSelectorBasicWidthNarrow() string { return In(i18n.Locale()).ModelSelectorBasicWidthNarrow() }
+
+// ModelSelectorBasicWidthNarrow returns a localized message.
+func (msgs Messages) ModelSelectorBasicWidthNarrow() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicWidthNarrow", nil)
+}
+
+// ModelSelectorBasicWidthRegular returns a localized message.
+func ModelSelectorBasicWidthRegular() string {
+	return In(i18n.Locale()).ModelSelectorBasicWidthRegular()
+}
+
+// ModelSelectorBasicWidthRegular returns a localized message.
+func (msgs Messages) ModelSelectorBasicWidthRegular() string {
+	return Catalog.Format(msgs.locale, "modelSelectorBasicWidthRegular", nil)
+}
+
 // ModelSelectorCodexContract returns a localized message.
 func ModelSelectorCodexContract() string { return In(i18n.Locale()).ModelSelectorCodexContract() }
 
@@ -46630,6 +46598,296 @@ func UsageContextReuseStrip() string { return In(i18n.Locale()).UsageContextReus
 // UsageContextReuseStrip returns a localized message.
 func (msgs Messages) UsageContextReuseStrip() string {
 	return Catalog.Format(msgs.locale, "usageContextReuseStrip", nil)
+}
+
+// CatalogTableValueBarsName returns a localized message.
+func CatalogTableValueBarsName() string { return In(i18n.Locale()).CatalogTableValueBarsName() }
+
+// CatalogTableValueBarsName returns a localized message.
+func (msgs Messages) CatalogTableValueBarsName() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_name", nil)
+}
+
+// CatalogTableValueBarsPurpose returns a localized message.
+func CatalogTableValueBarsPurpose() string { return In(i18n.Locale()).CatalogTableValueBarsPurpose() }
+
+// CatalogTableValueBarsPurpose returns a localized message.
+func (msgs Messages) CatalogTableValueBarsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_purpose", nil)
+}
+
+// TableValueBarCaption returns a localized message.
+func TableValueBarCaption() string { return In(i18n.Locale()).TableValueBarCaption() }
+
+// TableValueBarCaption returns a localized message.
+func (msgs Messages) TableValueBarCaption() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCaption", nil)
+}
+
+// TableValueBarModel returns a localized message.
+func TableValueBarModel() string { return In(i18n.Locale()).TableValueBarModel() }
+
+// TableValueBarModel returns a localized message.
+func (msgs Messages) TableValueBarModel() string {
+	return Catalog.Format(msgs.locale, "tableValueBarModel", nil)
+}
+
+// TableValueBarHours returns a localized message.
+func TableValueBarHours() string { return In(i18n.Locale()).TableValueBarHours() }
+
+// TableValueBarHours returns a localized message.
+func (msgs Messages) TableValueBarHours() string {
+	return Catalog.Format(msgs.locale, "tableValueBarHours", nil)
+}
+
+// TableValueBarTokens returns a localized message.
+func TableValueBarTokens() string { return In(i18n.Locale()).TableValueBarTokens() }
+
+// TableValueBarTokens returns a localized message.
+func (msgs Messages) TableValueBarTokens() string {
+	return Catalog.Format(msgs.locale, "tableValueBarTokens", nil)
+}
+
+// TableValueBarCost returns a localized message.
+func TableValueBarCost() string { return In(i18n.Locale()).TableValueBarCost() }
+
+// TableValueBarCost returns a localized message.
+func (msgs Messages) TableValueBarCost() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCost", nil)
+}
+
+// TableValueBarReplay returns a localized message.
+func TableValueBarReplay() string { return In(i18n.Locale()).TableValueBarReplay() }
+
+// TableValueBarReplay returns a localized message.
+func (msgs Messages) TableValueBarReplay() string {
+	return Catalog.Format(msgs.locale, "tableValueBarReplay", nil)
+}
+
+// TableValueBarDefaultOrder returns a localized message.
+func TableValueBarDefaultOrder() string { return In(i18n.Locale()).TableValueBarDefaultOrder() }
+
+// TableValueBarDefaultOrder returns a localized message.
+func (msgs Messages) TableValueBarDefaultOrder() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDefaultOrder", nil)
+}
+
+// TableValueBarUsage returns a localized message.
+func TableValueBarUsage() string { return In(i18n.Locale()).TableValueBarUsage() }
+
+// TableValueBarUsage returns a localized message.
+func (msgs Messages) TableValueBarUsage() string {
+	return Catalog.Format(msgs.locale, "tableValueBarUsage", nil)
+}
+
+// TableValueBarContract returns a localized message.
+func TableValueBarContract() string { return In(i18n.Locale()).TableValueBarContract() }
+
+// TableValueBarContract returns a localized message.
+func (msgs Messages) TableValueBarContract() string {
+	return Catalog.Format(msgs.locale, "tableValueBarContract", nil)
+}
+
+// TableValueBarDuration returns a localized message.
+func TableValueBarDuration() string { return In(i18n.Locale()).TableValueBarDuration() }
+
+// TableValueBarDuration returns a localized message.
+func (msgs Messages) TableValueBarDuration() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDuration", nil)
+}
+
+// TableValueBarStagger returns a localized message.
+func TableValueBarStagger() string { return In(i18n.Locale()).TableValueBarStagger() }
+
+// TableValueBarStagger returns a localized message.
+func (msgs Messages) TableValueBarStagger() string {
+	return Catalog.Format(msgs.locale, "tableValueBarStagger", nil)
+}
+
+// CallAskNextStep returns a localized message.
+func CallAskNextStep() string { return In(i18n.Locale()).CallAskNextStep() }
+
+// CallAskNextStep returns a localized message.
+func (msgs Messages) CallAskNextStep() string {
+	return Catalog.Format(msgs.locale, "callAskNextStep", nil)
+}
+
+// CallAskPrevious returns a localized message.
+func CallAskPrevious() string { return In(i18n.Locale()).CallAskPrevious() }
+
+// CallAskPrevious returns a localized message.
+func (msgs Messages) CallAskPrevious() string {
+	return Catalog.Format(msgs.locale, "callAskPrevious", nil)
+}
+
+// CallAskProgress returns a localized message.
+func CallAskProgress(answered string, total string) string {
+	return In(i18n.Locale()).CallAskProgress(answered, total)
+}
+
+// CallAskProgress returns a localized message.
+func (msgs Messages) CallAskProgress(answered string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskProgress", map[string]any{"answered": answered, "total": total})
+}
+
+// CallAskRetry returns a localized message.
+func CallAskRetry() string { return In(i18n.Locale()).CallAskRetry() }
+
+// CallAskRetry returns a localized message.
+func (msgs Messages) CallAskRetry() string {
+	return Catalog.Format(msgs.locale, "callAskRetry", nil)
+}
+
+// CallAskSendFailed returns a localized message.
+func CallAskSendFailed() string { return In(i18n.Locale()).CallAskSendFailed() }
+
+// CallAskSendFailed returns a localized message.
+func (msgs Messages) CallAskSendFailed() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailed", nil)
+}
+
+// CallAskSendFailedHint returns a localized message.
+func CallAskSendFailedHint() string { return In(i18n.Locale()).CallAskSendFailedHint() }
+
+// CallAskSendFailedHint returns a localized message.
+func (msgs Messages) CallAskSendFailedHint() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailedHint", nil)
+}
+
+// CallAskSeriesAudience returns a localized message.
+func CallAskSeriesAudience() string { return In(i18n.Locale()).CallAskSeriesAudience() }
+
+// CallAskSeriesAudience returns a localized message.
+func (msgs Messages) CallAskSeriesAudience() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesAudience", nil)
+}
+
+// CallAskSeriesCustomers returns a localized message.
+func CallAskSeriesCustomers() string { return In(i18n.Locale()).CallAskSeriesCustomers() }
+
+// CallAskSeriesCustomers returns a localized message.
+func (msgs Messages) CallAskSeriesCustomers() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomers", nil)
+}
+
+// CallAskSeriesCustomersDetail returns a localized message.
+func CallAskSeriesCustomersDetail() string { return In(i18n.Locale()).CallAskSeriesCustomersDetail() }
+
+// CallAskSeriesCustomersDetail returns a localized message.
+func (msgs Messages) CallAskSeriesCustomersDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomersDetail", nil)
+}
+
+// CallAskSeriesFeatures returns a localized message.
+func CallAskSeriesFeatures() string { return In(i18n.Locale()).CallAskSeriesFeatures() }
+
+// CallAskSeriesFeatures returns a localized message.
+func (msgs Messages) CallAskSeriesFeatures() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeatures", nil)
+}
+
+// CallAskSeriesFeaturesDetail returns a localized message.
+func CallAskSeriesFeaturesDetail() string { return In(i18n.Locale()).CallAskSeriesFeaturesDetail() }
+
+// CallAskSeriesFeaturesDetail returns a localized message.
+func (msgs Messages) CallAskSeriesFeaturesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeaturesDetail", nil)
+}
+
+// CallAskSeriesFixes returns a localized message.
+func CallAskSeriesFixes() string { return In(i18n.Locale()).CallAskSeriesFixes() }
+
+// CallAskSeriesFixes returns a localized message.
+func (msgs Messages) CallAskSeriesFixes() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixes", nil)
+}
+
+// CallAskSeriesFixesDetail returns a localized message.
+func CallAskSeriesFixesDetail() string { return In(i18n.Locale()).CallAskSeriesFixesDetail() }
+
+// CallAskSeriesFixesDetail returns a localized message.
+func (msgs Messages) CallAskSeriesFixesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixesDetail", nil)
+}
+
+// CallAskSeriesName returns a localized message.
+func CallAskSeriesName() string { return In(i18n.Locale()).CallAskSeriesName() }
+
+// CallAskSeriesName returns a localized message.
+func (msgs Messages) CallAskSeriesName() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesName", nil)
+}
+
+// CallAskSeriesNote returns a localized message.
+func CallAskSeriesNote() string { return In(i18n.Locale()).CallAskSeriesNote() }
+
+// CallAskSeriesNote returns a localized message.
+func (msgs Messages) CallAskSeriesNote() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesNote", nil)
+}
+
+// CallAskSeriesSections returns a localized message.
+func CallAskSeriesSections() string { return In(i18n.Locale()).CallAskSeriesSections() }
+
+// CallAskSeriesSections returns a localized message.
+func (msgs Messages) CallAskSeriesSections() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesSections", nil)
+}
+
+// CallAskSeriesTeam returns a localized message.
+func CallAskSeriesTeam() string { return In(i18n.Locale()).CallAskSeriesTeam() }
+
+// CallAskSeriesTeam returns a localized message.
+func (msgs Messages) CallAskSeriesTeam() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeam", nil)
+}
+
+// CallAskSeriesTeamDetail returns a localized message.
+func CallAskSeriesTeamDetail() string { return In(i18n.Locale()).CallAskSeriesTeamDetail() }
+
+// CallAskSeriesTeamDetail returns a localized message.
+func (msgs Messages) CallAskSeriesTeamDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeamDetail", nil)
+}
+
+// CallAskSeriesUpgrade returns a localized message.
+func CallAskSeriesUpgrade() string { return In(i18n.Locale()).CallAskSeriesUpgrade() }
+
+// CallAskSeriesUpgrade returns a localized message.
+func (msgs Messages) CallAskSeriesUpgrade() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgrade", nil)
+}
+
+// CallAskSeriesUpgradeDetail returns a localized message.
+func CallAskSeriesUpgradeDetail() string { return In(i18n.Locale()).CallAskSeriesUpgradeDetail() }
+
+// CallAskSeriesUpgradeDetail returns a localized message.
+func (msgs Messages) CallAskSeriesUpgradeDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgradeDetail", nil)
+}
+
+// CallAskStep returns a localized message.
+func CallAskStep(step string, total string) string { return In(i18n.Locale()).CallAskStep(step, total) }
+
+// CallAskStep returns a localized message.
+func (msgs Messages) CallAskStep(step string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskStep", map[string]any{"step": step, "total": total})
+}
+
+// CallAskSubmit returns a localized message.
+func CallAskSubmit() string { return In(i18n.Locale()).CallAskSubmit() }
+
+// CallAskSubmit returns a localized message.
+func (msgs Messages) CallAskSubmit() string {
+	return Catalog.Format(msgs.locale, "callAskSubmit", nil)
+}
+
+// CallRecapNext returns a localized message.
+func CallRecapNext() string { return In(i18n.Locale()).CallRecapNext() }
+
+// CallRecapNext returns a localized message.
+func (msgs Messages) CallRecapNext() string {
+	return Catalog.Format(msgs.locale, "callRecapNext", nil)
 }
 
 // SpinnerDotMatrix returns a localized message.

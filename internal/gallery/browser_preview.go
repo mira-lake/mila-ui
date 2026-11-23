@@ -33,7 +33,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
-	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID || e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
+	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID || e.ID == modelSelectorSessionID || e.ID == modelSelectorBasicID || e.ID == modelSelectorCodexID {
 		return true
 	}
 	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
@@ -195,6 +195,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
 		return
 	}
+	if e.ID == modelSelectorBasicID {
+		renderBasicReasoningBar(c, &s.ModelSelectors.BasicPreview, true)
+		return
+	}
 	if e.ID == modelSelectorCodexID {
 		renderCodexUltraBar(c, &s.ModelSelectors.CodexPreview, true)
 		return
@@ -231,6 +235,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := treeTableIndex(e.ID); index >= 0 {
 		renderTreeTable(c, index, s.TreeTables.demo(index, true, false), true)
+		return
+	}
+	if e.ID == "table-value-bars" {
+		renderValueBarTable(c, s.Tables.valueBarsDemo(true, false), true)
 		return
 	}
 	if e.ID == "table-columns" {

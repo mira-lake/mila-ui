@@ -45,7 +45,7 @@ func TestHoverOpenDelayAndEarlyLeaveCancel(t *testing.T) {
 
 	// Leaving before DefaultOpenDelay cancels opening and leaves no pending frame loop.
 	tt.Move(cx, cy)
-	tt.Advance(200 * time.Millisecond)
+	tt.Advance(hovercard.DefaultOpenDelay / 2)
 	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
 		t.Fatal("hover card opened before DefaultOpenDelay")
 	}
@@ -577,9 +577,15 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 		t.Fatalf("mid-close grace reversal dropped alpha card: active=%q", scope.ActiveID())
 	}
 
-	// Rapid switch to sibling uses warm handoff (60ms), immediately removes the prior card without double-card overlap, and settles cleanly.
+	// Rapid switch to sibling uses immediate warm handoff (0ms), removes the prior card without double-card overlap, and settles cleanly.
 	tt.Move(bx, by)
-	tt.Advance(hovercard.DefaultWarmDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
+		t.Fatalf("immediate warm handoff failed to switch to beta on Move: active=%q", scope.ActiveID())
+	}
+	if tt.HasText("Preview alpha") {
+		t.Fatal("immediate warm handoff left prior card text visible concurrently (double-card ghosting)")
+	}
+	tt.Advance(10 * time.Millisecond)
 	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
 		t.Fatalf("warm handoff failed to switch to beta: active=%q", scope.ActiveID())
 	}
@@ -877,6 +883,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 							hovercard.HoverCard(c, bB, hovercard.Options{
 								ID:           "b",
 								Scope:        &scope,
+								WarmDelay:    60 * time.Millisecond,
 								Disabled:     cancelB && mode == "disabled",
 								ReduceMotion: true,
 								OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
@@ -903,10 +910,11 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 				}
 
 				// Move pointer to B to arm warm pending handoff, then cancel B right before maturity.
+				const warmDelay = 60 * time.Millisecond
 				tt.Move(btnB.Bounds.X+btnB.Bounds.W/2, btnB.Bounds.Y+btnB.Bounds.H/2)
-				tt.Advance(hovercard.DefaultWarmDelay / 2)
+				tt.Advance(warmDelay / 2)
 				cancelB = true
-				tt.Advance(hovercard.DefaultWarmDelay)
+				tt.Advance(warmDelay)
 
 				_, hasTip := tt.AccessByRole(ui.RoleTooltip, "")
 				if hasTip != scope.IsOpen() {
@@ -1209,5 +1217,282 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 				t.Fatalf("mounted exit: face=%v fading=%v page=%v", face, fading, page)
 			}
 		})
+	}
+}
+
+func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(app)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Base).Padding(24).Children(func() {
+					anchor := ui.Button(c.Key("ref"), "router.go")
+					hovercard.HoverCard(c, anchor, hovercard.Options{
+						OpenDelay:    -1,
+						ReduceMotion: true,
+						Appearance:   app,
+						Label:        "Router preview",
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{
+							Icon:      icons.Must("file-code"),
+							IconColor: tok.Brand.Primary,
+							Title:     "HTTP Router",
+							Subtitle:  "internal/http/router.go",
+							Monospace: true,
+							Body:      "Routes requests across middleware groups.",
+						})
+					})
+				})
+			}, 520, 360)
+			moveToHoverTrigger(t, tt, "router.go")
+			tt.Advance(time.Second)
+
+			panel, ok := tt.AccessByRole(ui.RoleTooltip, "Router preview")
+			if !ok {
+				t.Fatal("missing preview panel")
+			}
+			img := tt.Image()
+			b := panel.Bounds
+			topEdge := img.RGBAAt(int(b.X+b.W/2), int(b.Y))
+			topSheen := img.RGBAAt(int(b.X+b.W/2), int(b.Y+1))
+			// Icon well sits at padX=16, padY=16 inside the 1-DIP border -> (b.X+17, b.Y+17) size 36x36.
+			wellTopEdge := img.RGBAAt(int(b.X+17+18), int(b.Y+17))
+			wellFill := img.RGBAAt(int(b.X+17+18), int(b.Y+17+4))
+
+			switch mode {
+			case theme.AppearanceDark:
+				wantEdge := color.RGBA{R: 0x50, G: 0x50, B: 0x4b, A: 255}
+				if topEdge != wantEdge {
+					t.Errorf("dark top border = #%02x%02x%02x, want #%02x%02x%02x", topEdge.R, topEdge.G, topEdge.B, wantEdge.R, wantEdge.G, wantEdge.B)
+				}
+				// 1-DIP top inner highlight must sit visibly brighter than #2a2a27 face.
+				if topSheen.R <= 0x2a || topSheen.G <= 0x2a || topSheen.B <= 0x27 {
+					t.Errorf("dark top inner highlight = #%02x%02x%02x, want brighter than #2a2a27 face", topSheen.R, topSheen.G, topSheen.B)
+				}
+				if wellFill.R <= wellFill.B+8 {
+					t.Errorf("dark icon well lost warm brand tint: #%02x%02x%02x", wellFill.R, wellFill.G, wellFill.B)
+				}
+			case theme.AppearanceBlack:
+				wantEdge := color.RGBA{R: 0x6b, G: 0x6b, B: 0x6b, A: 255}
+				if topEdge != wantEdge {
+					t.Errorf("OLED top border = #%02x%02x%02x, want #%02x%02x%02x", topEdge.R, topEdge.G, topEdge.B, wantEdge.R, wantEdge.G, wantEdge.B)
+				}
+				// OLED icon well must keep subtle warm clay fill (#23130e) and quiet rim (#4a291e),
+				// never pure black interior with glaring bright #dd8568 stroke.
+				if wellFill.R < 20 || wellFill.R > 55 || wellFill.R <= wellFill.B {
+					t.Errorf("OLED icon well fill = #%02x%02x%02x, want subtle warm dark tint near #23130e", wellFill.R, wellFill.G, wellFill.B)
+				}
+				if wellTopEdge.R > 110 || wellTopEdge.R <= wellFill.R {
+					t.Errorf("OLED icon well border = #%02x%02x%02x, want restrained dark clay rim near #4a291e (not bright neon)", wellTopEdge.R, wellTopEdge.G, wellTopEdge.B)
+				}
+			default:
+				// Light mode: floating card casts shadow below its bottom edge and keeps warm icon well tint.
+				below := img.RGBAAt(int(b.X+b.W/2), int(b.Y+b.H+6))
+				basePx := color.RGBA{R: tok.Surface.Base.R, G: tok.Surface.Base.G, B: tok.Surface.Base.B, A: 255}
+				if below == basePx {
+					t.Error("light floating preview did not cast elevation shadow over Base backdrop")
+				}
+				if wellFill.R <= wellFill.B {
+					t.Errorf("light icon well lost warm brand tint: #%02x%02x%02x", wellFill.R, wellFill.G, wellFill.B)
+				}
+			}
+		})
+	}
+}
+
+func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
+	if hovercard.DefaultOpenDelay != 160*time.Millisecond {
+		t.Fatalf("DefaultOpenDelay = %v, want 160ms", hovercard.DefaultOpenDelay)
+	}
+	if hovercard.DefaultCloseDelay != 100*time.Millisecond {
+		t.Fatalf("DefaultCloseDelay = %v, want 100ms", hovercard.DefaultCloseDelay)
+	}
+	if hovercard.DefaultWarmDelay != 0 {
+		t.Fatalf("DefaultWarmDelay = %v, want 0 (immediate warm switch)", hovercard.DefaultWarmDelay)
+	}
+
+	// Verify immediate warm handoff in both forward and reverse build orders with normal motion enabled.
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
+			for _, name := range []string{"first", "second"} {
+				c.Key(name)
+				b := button.Button(c, name, button.Options{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:    name,
+					Scope: &scope,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card " + name})
+				})
+			}
+		})
+	}, 520, 320)
+
+	moveToHoverTrigger(t, tt, "first")
+	tt.Advance(hovercard.DefaultOpenDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "first" || !tt.HasText("Card first") {
+		t.Fatalf("expected first open after 160ms, got active=%q", scope.ActiveID())
+	}
+
+	// Forward immediate switch (first -> second) with zero extra Advance.
+	moveToHoverTrigger(t, tt, "second")
+	if scope.ActiveID() != "second" || !tt.HasText("Card second") || tt.HasText("Card first") {
+		t.Fatalf("forward immediate switch failed: active=%q hasFirst=%v hasSecond=%v", scope.ActiveID(), tt.HasText("Card first"), tt.HasText("Card second"))
+	}
+
+	// Reverse immediate switch (second -> first, earlier sibling in build order) with zero extra Advance.
+	moveToHoverTrigger(t, tt, "first")
+	if scope.ActiveID() != "first" || !tt.HasText("Card first") || tt.HasText("Card second") {
+		t.Fatalf("reverse immediate switch failed: active=%q hasFirst=%v hasSecond=%v", scope.ActiveID(), tt.HasText("Card first"), tt.HasText("Card second"))
+	}
+
+	// Leaving trigger starts 100ms leave grace followed by 110ms fade-out, settling with zero pending frames.
+	tt.Move(480, 290)
+	tt.Advance(hovercard.DefaultCloseDelay + 150*time.Millisecond)
+	if scope.IsOpen() || tt.FramePending() {
+		t.Fatalf("expected closed idle state after close grace + exit fade, got open=%v pending=%v", scope.IsOpen(), tt.FramePending())
+	}
+}
+
+func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
+	for _, reverseOrder := range []bool{false, true} {
+		for _, afterClose := range []time.Duration{16 * time.Millisecond, 55 * time.Millisecond} {
+			name := fmt.Sprintf("reverse=%v/afterClose=%dms", reverseOrder, afterClose/time.Millisecond)
+			t.Run(name, func(t *testing.T) {
+				var scope hovercard.Scope
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					buildA := func() {
+						c.Key("a")
+						b := button.Button(c, "item-a", button.Options{})
+						hovercard.HoverCard(c, b, hovercard.Options{
+							ID:         "a",
+							Scope:      &scope,
+							Width:      180,
+							Appearance: app,
+						}, func() {
+							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview A", Body: "First card body"})
+						})
+					}
+					buildB := func() {
+						c.Key("b")
+						b := button.Button(c, "item-b", button.Options{})
+						hovercard.HoverCard(c, b, hovercard.Options{
+							ID:         "b",
+							Scope:      &scope,
+							Width:      180,
+							Appearance: app,
+						}, func() {
+							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview B", Body: "Second card body"})
+						})
+					}
+					ui.Row(c).Fill().Padding(24).Gap(220).AlignItems(ui.Start).Background(app.Theme.Background).Children(func() {
+						if reverseOrder {
+							buildB()
+							buildA()
+						} else {
+							buildA()
+							buildB()
+						}
+					})
+				}, 680, 360)
+
+				baseImg := tt.Image()
+				btnA, _ := tt.AccessByRole(ui.RoleButton, "item-a")
+				btnB, _ := tt.AccessByRole(ui.RoleButton, "item-b")
+
+				// Open A and settle so we capture A's exact panel geometry.
+				tt.Move(btnA.Bounds.X+btnA.Bounds.W/2, btnA.Bounds.Y+btnA.Bounds.H/2)
+				tt.Advance(hovercard.DefaultOpenDelay + 200*time.Millisecond)
+				tipA, ok := tt.AccessByRole(ui.RoleTooltip, "")
+				if !ok || scope.ActiveID() != "a" {
+					t.Fatalf("setup: expected card A open, ok=%v active=%q", ok, scope.ActiveID())
+				}
+				probeX := int(tipA.Bounds.X + tipA.Bounds.W/2)
+				probeY := int(tipA.Bounds.Y + tipA.Bounds.H/2)
+				bgPix := color.NRGBAModel.Convert(baseImg.At(probeX, probeY)).(color.NRGBA)
+				openPix := color.NRGBAModel.Convert(tt.Image().At(probeX, probeY)).(color.NRGBA)
+				if openPix == bgPix {
+					t.Fatalf("setup: probe pixel (%d,%d) inside card A did not change from background %+v", probeX, probeY, bgPix)
+				}
+
+				// Leave A so close grace expires and A enters its 110ms exit fade.
+				tt.Move(640, 330)
+				tt.Advance(hovercard.DefaultCloseDelay + afterClose)
+				if scope.IsOpen() {
+					t.Fatalf("setup: expected A closed after leave grace, active=%q", scope.ActiveID())
+				}
+
+				// Enter B while A is still mid-exit fade: B opens immediately and A's exit layer must vanish with zero ghosting.
+				tt.Move(btnB.Bounds.X+btnB.Bounds.W/2, btnB.Bounds.Y+btnB.Bounds.H/2)
+				tt.Frame()
+				if scope.ActiveID() != "b" {
+					t.Fatalf("expected immediate warm open of B, got active=%q", scope.ActiveID())
+				}
+				img := tt.Image()
+				gotA := color.NRGBAModel.Convert(img.At(probeX, probeY)).(color.NRGBA)
+				if gotA != bgPix {
+					t.Fatalf("card A ghosted at (%d,%d) after B opened: got %+v, want background %+v", probeX, probeY, gotA, bgPix)
+				}
+			})
+		}
+	}
+}
+
+func TestWarmHandoffNormalExitUsesFull110msFade(t *testing.T) {
+	var scope hovercard.Scope
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Row(c).Fill().Padding(24).Gap(220).AlignItems(ui.Start).Background(app.Theme.Background).Children(func() {
+			for _, name := range []string{"first", "second"} {
+				c.Key(name)
+				b := button.Button(c, name, button.Options{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:         name,
+					Scope:      &scope,
+					Width:      180,
+					Appearance: app,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card " + name, Body: "Exit timing probe"})
+				})
+			}
+		})
+	}, 680, 360)
+
+	baseImg := tt.Image()
+	moveToHoverTrigger(t, tt, "first")
+	tt.Advance(hovercard.DefaultOpenDelay + 200*time.Millisecond)
+	moveToHoverTrigger(t, tt, "second")
+	tt.Advance(140 * time.Millisecond)
+
+	tipB, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || scope.ActiveID() != "second" {
+		t.Fatalf("setup: expected second card open, ok=%v active=%q", ok, scope.ActiveID())
+	}
+	probeX := int(tipB.Bounds.X + tipB.Bounds.W/2)
+	probeY := int(tipB.Bounds.Y + tipB.Bounds.H/2)
+	bgPix := color.NRGBAModel.Convert(baseImg.At(probeX, probeY)).(color.NRGBA)
+
+	// Leave card B: after 100ms close grace + 95ms fade (past old 90ms warmExit, before 110ms), B must still be fading.
+	tt.Move(640, 330)
+	tt.Advance(hovercard.DefaultCloseDelay + 95*time.Millisecond)
+	midPix := color.NRGBAModel.Convert(tt.Image().At(probeX, probeY)).(color.NRGBA)
+	if midPix == bgPix {
+		t.Fatalf("warm-switched card finished exiting before 110ms (already background %+v at +95ms)", bgPix)
+	}
+
+	// Past 110ms fade, background must be restored with zero pending frames.
+	tt.Advance(40 * time.Millisecond)
+	endPix := color.NRGBAModel.Convert(tt.Image().At(probeX, probeY)).(color.NRGBA)
+	if endPix != bgPix {
+		t.Fatalf("warm-switched card did not finish exiting after 110ms: got %+v, want %+v", endPix, bgPix)
+	}
+	if tt.FramePending() {
+		t.Fatal("warm-switched card left pending frames after 110ms exit fade")
 	}
 }

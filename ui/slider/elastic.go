@@ -14,19 +14,36 @@ type ElasticSliderOptions struct {
 	Label string
 	Step  float64
 	Color ui.Color
-	// Slim uses shorter, more closely spaced bars without shrinking the hit area.
+	// Slim uses finer, more closely spaced ticks without shrinking the hit area.
 	Slim         bool
 	Disabled     bool
 	ReduceMotion bool
 	OnChange     func()
 }
 
-var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: .18}}
+var (
+	elasticWaveFollow = ui.Animation{Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: .06, Precision: .005}}
+	elasticWaveRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0, Precision: .005}}
+	elasticPullSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: .18, Precision: .05}}
+)
+
+func elasticQuietColor(tok *theme.Tokens) ui.Color {
+	if tok.HighContrast {
+		return tok.Border.Control
+	}
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
+	default:
+		return tok.Border.Control
+	}
+}
 
 // ElasticSlider sets a caller-owned value using native SliderBase input, focus
-// and accessibility. Its bars swell under the pointer and resist beyond either
-// endpoint; this decoration never extends the actual numeric range. Key the
-// original instance before calling. The returned element is the native slider.
+// and accessibility. Its fine ticks taper around the active value at rest,
+// swell and brighten under the pointer along a sculpted wave, and resist beyond
+// either endpoint; this decoration never extends the actual numeric range. Key
+// the original instance before calling. The returned element is the native slider.
 func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSliderOptions) ui.Element {
 	checkSliderBounds(lo, hi, Options{Step: o.Step})
 	// Consume the caller's key without wrapping the control, which is
@@ -48,13 +65,15 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// control has the pointer, including while another control is pressed.
 	over := inside && e.Hovered()
 	width := e.LayoutBounds().W
-	at := float32((*value - lo) / (hi - lo))
-	if c.Direction() == ui.RightToLeft {
+	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
+	rtl := c.Direction() == ui.RightToLeft
+	at := fraction
+	if rtl {
 		at = 1 - at
 	}
-	pointer := at
+	lastPointer := ui.Local(e, "elastic-last-pointer", func() float32 { return at })
 	if width > 0 && (over || pressed) {
-		pointer = x / width
+		*lastPointer = max(0, min(1, x/width))
 	}
 	pull := float32(0)
 	if pressed && !reduced && width > 0 {
@@ -63,11 +82,15 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		// under a scale transform. The limiting stretch is still 12 DIP.
 		pull = float32(math.Copysign(12*(1-48/(48+math.Abs(outside))), outside))
 	}
-	animate := func(key string, target float32, direct bool) float32 {
+	waveAnim := elasticWaveRest
+	if over || pressed {
+		waveAnim = elasticWaveFollow
+	}
+	animate := func(key string, target float32, direct bool, anim ui.Animation) float32 {
 		if reduced || direct {
 			return e.Jump(key, target)
 		}
-		return e.AnimateTo(key, target, elasticSliderSpring)
+		return e.AnimateTo(key, target, anim)
 	}
 	amount := float32(0)
 	if pressed || over {
@@ -77,78 +100,125 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	if pressed {
 		held = 1
 	}
-	bloom := animate("elastic-bloom", amount, false)
-	hold := animate("elastic-hold", held, false)
-	pull = animate("elastic-pull", pull, pressed)
-	pointer = animate("elastic-pointer", max(0, min(1, pointer)), pressed || over)
+	bloom := animate("elastic-bloom", amount, false, waveAnim)
+	hold := animate("elastic-hold", held, false, waveAnim)
+	pull = animate("elastic-pull", pull, pressed, elasticPullSpring)
 	if reduced {
 		bloom, hold, pull = 0, 0, 0
 	}
-	tok := theme.TokensFor(c.Theme())
-	active, inactive := o.Color, tok.Border.Subtle
-	if tok.HighContrast {
-		inactive = tok.Border.Control
+	// Keep the hover wave fading out in place at the last pointer position
+	// rather than sweeping horizontally back to the active value.
+	if bloom <= 0.001 && !over && !pressed {
+		*lastPointer = at
 	}
-	if active == (ui.Color{}) {
+	pointer := *lastPointer
+
+	tok := theme.TokensFor(c.Theme())
+	quietInk := elasticQuietColor(&tok)
+	neighborInk := quietInk.Mix(tok.Text.Primary, .34)
+	customColor := o.Color != (ui.Color{})
+	active := o.Color
+	if !customColor {
 		active = tok.Text.Primary
+	}
+	filledBase := quietInk.Mix(active, .68)
+	if customColor {
+		filledBase = quietInk.Mix(active, .78)
 	}
 	if disabled {
 		active = tok.Disabled.Icon
+		// Derive the disabled ramp monotonically from canvas toward Disabled.Icon
+		// so empty neighbors never appear brighter than filled ticks on any theme.
+		quietInk = tok.Surface.Canvas.Mix(active, .38)
+		neighborInk = quietInk.Mix(active, .28)
+		filledBase = quietInk.Mix(active, .72)
 	}
-	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
-	rtl := c.Direction() == ui.RightToLeft
-	segments := 28
-	restingHeight, pressHeight, waveHeight, radius := float32(30), float32(4), float32(6), float32(2)
+
+	segments := 40
+	emptyH, filledH, cursorBoost := float32(11), float32(17), float32(11)
+	peakH, pressBoost := float32(34), float32(3)
+	maxBarW, minBarW, widthRatio, minPitch := float32(3.2), float32(1.5), float32(.38), float32(3.2)
+	cursorSigma2, hoverSigma2 := 4.2, 10.5
 	if o.Slim {
-		segments = 48
-		restingHeight, pressHeight, waveHeight, radius = 14, 2, 4, 1
+		segments = 56
+		emptyH, filledH, cursorBoost = 9, 14, 8
+		peakH, pressBoost = 26, 2
+		maxBarW, minBarW, widthRatio, minPitch = 2.2, 1, .36, 2.8
+		cursorSigma2, hoverSigma2 = 5.2, 17.0
 	}
-	count := float32(segments)
+
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Paint only: no retained Element, timer, state write or view rebuild.
+		drawSegments := segments
+		if r.W > 0 && r.W < float32(segments)*minPitch {
+			drawSegments = max(6, int(r.W/minPitch))
+		}
+		count := float32(drawSegments)
 		pitch := r.W / count
-		gap := min(3, pitch*.28)
-		for i := range segments {
-			position := (float32(i) + .5) / count
+		barW := min(maxBarW, max(minBarW, pitch*widthRatio))
+		if maxAllowed := pitch - 1; maxAllowed > 0 && barW > maxAllowed {
+			barW = max(1, maxAllowed)
+		}
+		rounding := barW / 2
+		midY := r.Y + float32(math.Floor(float64(r.H/2)))
+		densityScale := float64(drawSegments) / float64(segments)
+		scaledCursorSigma2 := max(1.0, cursorSigma2*densityScale*densityScale)
+		scaledHoverSigma2 := max(1.5, hoverSigma2*densityScale*densityScale)
+		cursorIdx := at * float32(drawSegments-1)
+		pointerIdx := pointer * float32(drawSegments-1)
+		snapCenter := pull == 0 && pitch >= barW+1.5
+
+		for i := range drawSegments {
 			logical := i
 			if rtl {
-				logical = segments - 1 - i
-			}
-			distance := float64((position - pointer) / .12)
-			height := restingHeight + pressHeight*hold + waveHeight*bloom*float32(math.Exp(-distance*distance/2))
-			// Pull stretches toward the active edge while the opposite edge stays
-			// anchored; spring return leaves the hit box and values untouched.
-			start := r.X + float32(i)*pitch
-			barWidth := pitch - gap
-			if pull < 0 {
-				start += pull * (1 - float32(i)/count)
-				barWidth -= pull / count
-			} else {
-				start += pull * float32(i) / count
-				barWidth += pull / count
+				logical = drawSegments - 1 - i
 			}
 			coverage := max(0, min(1, fraction*count-float32(logical)))
-			bar := ui.Rect{X: start + gap/2, Y: r.Y + (r.H-height)/2, W: barWidth, H: height}
-			rounding := min(radius, barWidth/2)
-			switch coverage {
-			case 0:
-				p.Fill(bar, inactive, rounding)
-			case 1:
-				p.Fill(bar, active, rounding)
-			default:
-				fill, empty := bar, bar
-				fill.W *= coverage
-				empty.W -= fill.W
-				if rtl {
-					fill.X += empty.W
-				} else {
-					empty.X += fill.W
-				}
-				p.Clip(bar, rounding, func() {
-					p.Fill(fill, active, 0)
-					p.Fill(empty, inactive, 0)
-				})
+			cDist := float64(float32(i) - cursorIdx)
+			restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
+			hDist := float64(float32(i) - pointerIdx)
+			hoverWave := bloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
+
+			baseH := emptyH + (filledH-emptyH)*coverage
+			restH := baseH + cursorBoost*restCrest
+			targetH := restH + (peakH-restH)*hoverWave + pressBoost*hold
+
+			// Compute continuous empty and filled colors independently, then
+			// blend by fractional coverage so tiny value crossings never jump.
+			emptyInk := quietInk.Mix(neighborInk, restCrest)
+			fullInk := filledBase.Mix(active, min(1, restCrest*.95))
+			ink := emptyInk.Mix(fullInk, coverage)
+			if hoverWave > 0 && !disabled {
+				glow := float32(math.Pow(float64(hoverWave), 1.3))
+				glowWeight := float32(.75) + .25*coverage
+				ink = ink.Mix(active, glow*glowWeight)
 			}
+
+			// Pull stretches toward the active edge while the opposite edge stays
+			// anchored; spring return leaves the hit box and values untouched.
+			cellStart := r.X + float32(i)*pitch
+			if pull < 0 {
+				cellStart += pull * (1 - float32(i)/count)
+			} else {
+				cellStart += pull * float32(i) / count
+			}
+			cellW := pitch
+			if pull < 0 {
+				cellW -= pull / count
+			} else {
+				cellW += pull / count
+			}
+			cx := cellStart + cellW/2
+			if snapCenter {
+				cx = float32(math.Round(float64(cx)))
+			}
+			bar := ui.Rect{
+				X: cx - barW/2,
+				Y: midY - targetH/2,
+				W: barW,
+				H: targetH,
+			}
+			p.Fill(bar, ink, rounding)
 		}
 		if focused {
 			r.X += min(0, pull)

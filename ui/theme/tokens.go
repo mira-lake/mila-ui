@@ -134,8 +134,8 @@ type StatusTokens struct {
 }
 
 // AccentTokens hold eight non-status categorical/role families (Brand clay,
-// Blue, Indigo, Purple for AI/planning, Teal for streaming/tools, Green for
-// execution/runs, Amber for highlights/pending markers, and Rose for special
+// Blue, Indigo, Purple for AI/reasoning, Teal for streaming/tools, Green for
+// planning/execution, Amber for highlights/pending markers, and Rose for special
 // callouts) so tags, badges, tool cards, session indicators and composers share
 // one verified vocabulary without borrowing status or chart roles.
 type AccentTokens struct {
@@ -174,14 +174,15 @@ type SelectionTokens struct {
 	Track          ui.Color
 }
 
-// ProgressTokens define unfilled, active, and completed progress arcs.
-// Active and Complete clear 3:1 on Canvas, Base, and Inset in the standard
-// appearances. High Contrast strengthens the track while keeping both arcs
-// visually prominent.
+// ProgressTokens define unfilled, active, breathing-trough, and completed
+// progress arcs. Active, ActiveDim, and Complete maintain strict prominence
+// (Active > ActiveDim > Complete >= 3:1) on Canvas, Base, Inset, and Raised;
+// High Contrast strengthens Track while keeping all three tones >= 3:1 against Track.
 type ProgressTokens struct {
-	Track    ui.Color
-	Active   ui.Color
-	Complete ui.Color
+	Track     ui.Color
+	Active    ui.Color
+	ActiveDim ui.Color
+	Complete  ui.Color
 }
 
 // ChartTokens define structural data-visualization ink and an eight-color
@@ -554,6 +555,7 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		border.Subtle = t.Border.Alpha(.65)
 		border.Control = ui.Hex("#727068")
 		border.Strong = ui.Hex("#85837a")
+		border.Floating = t.Border.Mix(white, .08)
 		if highContrast {
 			border.Hairline = t.Border.Alpha(.72)
 			border.Subtle = t.Border
@@ -565,6 +567,7 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 		border.Subtle = t.Border.Alpha(.72)
 		border.Control = ui.Hex("#8c877c")
 		border.Strong = ui.Hex("#736f65")
+		border.Floating = t.Border.Alpha(.82)
 		if highContrast {
 			border.Hairline = t.Border.Alpha(.75)
 			border.Subtle = t.Border
@@ -829,19 +832,19 @@ func buildProgressTokens(mode AppearanceMode, highContrast bool) ProgressTokens 
 	switch mode {
 	case AppearanceBlack:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#abd0f8"), Complete: ui.Hex("#a7edbb")}
+			return ProgressTokens{Track: ui.Hex("#515151"), Active: ui.Hex("#fafafa"), ActiveDim: ui.Hex("#d4d4d4"), Complete: ui.Hex("#a6a6a6")}
 		}
-		return ProgressTokens{Track: ui.Hex("#343434"), Active: ui.Hex("#88b9f0"), Complete: ui.Hex("#7bd99a")}
+		return ProgressTokens{Track: ui.Hex("#2b2b2b"), Active: ui.Hex("#e0e0e0"), ActiveDim: ui.Hex("#a3a3a3"), Complete: ui.Hex("#6b6b6b")}
 	case AppearanceDark:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#a3caf5"), Complete: ui.Hex("#a4e2b7")}
+			return ProgressTokens{Track: ui.Hex("#605e56"), Active: ui.Hex("#faf8f3"), ActiveDim: ui.Hex("#dad7ce"), Complete: ui.Hex("#b8b5ab")}
 		}
-		return ProgressTokens{Track: ui.Hex("#41413b"), Active: ui.Hex("#76ace6"), Complete: ui.Hex("#79c397")}
+		return ProgressTokens{Track: ui.Hex("#3c3c37"), Active: ui.Hex("#e6e3db"), ActiveDim: ui.Hex("#aea9a0"), Complete: ui.Hex("#7d7b74")}
 	default:
 		if highContrast {
-			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#174678"), Complete: ui.Hex("#205237")}
+			return ProgressTokens{Track: ui.Hex("#aaa499"), Active: ui.Hex("#141311"), ActiveDim: ui.Hex("#34322e"), Complete: ui.Hex("#524f49")}
 		}
-		return ProgressTokens{Track: ui.Hex("#d5d1c7"), Active: ui.Hex("#2867a8"), Complete: ui.Hex("#367653")}
+		return ProgressTokens{Track: ui.Hex("#dcd8ce"), Active: ui.Hex("#262522"), ActiveDim: ui.Hex("#5e5b53"), Complete: ui.Hex("#87847b")}
 	}
 }
 

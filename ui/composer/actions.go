@@ -415,7 +415,11 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	if border.A > 0 {
 		b.Border(1, border)
 	}
-	oledControl(tok, b, active, false)
+	if a.IsPlanMode && active {
+		oledToneControl(tok, b, palette.plan)
+	} else {
+		oledControl(tok, b, active, false)
+	}
 	if disabled {
 		b.Opacity(.5)
 	}
