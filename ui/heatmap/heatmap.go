@@ -57,6 +57,24 @@ type heatmapMotion struct {
 	readoutBlocked     bool
 	pointerKnown       bool
 	pointerX, pointerY float32
+	readoutOwner       *ActivityHeatmapState
+	graceDate          string
+	leaveGrace         overlay.LeaveGrace
+	readoutShowing     bool
+	exitUntil          time.Time
+}
+
+func (m *heatmapMotion) resetReadoutMotion() {
+	m.graceDate = ""
+	m.leaveGrace.Reset()
+	m.readoutShowing = false
+	m.exitUntil = time.Time{}
+}
+
+type heatmapReadoutKey struct {
+	id      uint64
+	state   *ActivityHeatmapState
+	reduced bool
 }
 
 func heatmapScale(s *ActivityHeatmapState, requested [3]float64) [3]float64 {
@@ -146,6 +164,15 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	disabled := root.IsDisabled() || o.Disabled || o.Loading || o.Error != ""
 	windowHidden := c.WindowHidden()
 	readoutAvailable := !windowHidden && !disabled && root.InView()
+	if motion.readoutOwner != s {
+		motion.readoutOwner = s
+		motion.dismissed = ""
+		motion.lastReadout = ""
+		motion.resetReadoutMotion()
+	}
+	if !readoutAvailable || len(s.days) == 0 {
+		motion.resetReadoutMotion()
+	}
 	if !readoutAvailable && motion.pointerKnown {
 		motion.readoutBlocked = true
 		motion.keyboardReadout = false
@@ -306,7 +333,10 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								})
 								cell.OnShortcut(0, ui.KeyLeft, func() { motion.handles[max(0, i-7)].Focus(c) })
 								cell.OnShortcut(0, ui.KeyRight, func() { motion.handles[min(len(s.days)-1, i+7)].Focus(c) })
-								cell.OnShortcut(0, ui.KeyEscape, func() { motion.dismissed = day.Date })
+								cell.OnShortcut(0, ui.KeyEscape, func() {
+									motion.dismissed = day.Date
+									motion.resetReadoutMotion()
+								})
 								hovered, focused, pressed := cell.Hovered(), cell.Focused(), cell.Pressed()
 								if focused {
 									focusedDay = i
@@ -356,8 +386,32 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								})
 							})
 						}
+						now := c.Now()
+						if active >= 0 {
+							motion.graceDate = s.days[active].Date
+							motion.leaveGrace.Reset()
+						}
 						if focusedDay >= 0 && (motion.keyboardReadout || active < 0) {
 							active = focusedDay
+							motion.graceDate = ""
+							motion.leaveGrace.Reset()
+						} else if active < 0 && readoutAvailable && !motion.readoutBlocked && motion.graceDate != "" && motion.dismissed != motion.graceDate {
+							graceIdx := -1
+							for i, day := range s.days {
+								if day.Date == motion.graceDate {
+									graceIdx = i
+									break
+								}
+							}
+							if graceIdx >= 0 && motion.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
+								active = graceIdx
+							} else {
+								motion.graceDate = ""
+								motion.leaveGrace.Reset()
+							}
+						} else if active < 0 {
+							motion.graceDate = ""
+							motion.leaveGrace.Reset()
 						}
 						activeDate := ""
 						if active >= 0 {
@@ -367,7 +421,19 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							motion.dismissed = ""
 							motion.lastReadout = activeDate
 						}
-						if readoutAvailable && !motion.readoutBlocked && active >= 0 && motion.dismissed != s.days[active].Date {
+						showReadout := readoutAvailable && !motion.readoutBlocked && active >= 0 && motion.dismissed != s.days[active].Date
+						if showReadout {
+							motion.readoutShowing = true
+							motion.exitUntil = time.Time{}
+						} else if motion.readoutShowing {
+							motion.readoutShowing = false
+							if !reduced && readoutAvailable && !motion.readoutBlocked && motion.dismissed == "" {
+								motion.exitUntil = now.Add(overlay.ExitDuration)
+							} else {
+								motion.exitUntil = time.Time{}
+							}
+						}
+						if showReadout {
 							day := s.days[active]
 							col := (offset + active) / 7
 							// Float above the months, outside the scroller's clip and all seven rows.
@@ -377,14 +443,34 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							}
 							left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*pitch-tooltipWidth/2))
 							anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(0)
-							ui.Overlay(c, func() {
-								readout := ui.Text(c.Key(overlay.AnchorKey(anchor.ID())), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(theme.SpaceInline, theme.SpaceControl).Radius(t.Radius).Border(1, t.Border).PassThrough()
+							ownerKey := heatmapReadoutKey{id: root.ID(), state: s, reduced: reduced}
+							layer := overlay.Owner(c, ownerKey)
+							layer.Children(func() {
+								readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(theme.SpaceInline, theme.SpaceControl).Radius(t.Radius).Border(1, t.Border).PassThrough()
 								readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 18+2*theme.SpaceInline, 0)
 								if !reduced {
 									readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
-									readout.Transition(ui.ElementTransition{Position: true, Duration: 180 * time.Millisecond})
+									readout.Transition(ui.ElementTransition{
+										Position:     true,
+										Duration:     180 * time.Millisecond,
+										ExitDuration: overlay.ExitDuration,
+										ExitEase:     ui.EaseIn,
+										Exit:         &ui.Motion{Opacity: 0},
+									})
+								} else {
+									readout.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
+								}
+								if readout.OverlayShortcut(0, ui.KeyEscape) {
+									motion.dismissed = day.Date
+									motion.resetReadoutMotion()
+									c.After(0)
 								}
 							})
+						} else if !reduced && readoutAvailable && !motion.readoutBlocked && now.Before(motion.exitUntil) {
+							overlay.Owner(c, heatmapReadoutKey{id: root.ID(), state: s, reduced: reduced})
+							c.After(motion.exitUntil.Sub(now))
+						} else {
+							motion.exitUntil = time.Time{}
 						}
 					}).Width(width).Height(7 * pitch)
 				})

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
@@ -44,6 +45,8 @@ type State struct {
 	hoverSince     time.Time
 	lastPreviewAt  time.Time
 	previewShowing bool
+	previewEntry   Entry
+	leaveGrace     overlay.LeaveGrace
 	directory      directoryProjection
 }
 
@@ -62,6 +65,8 @@ func (s *State) resetPreview() {
 	s.preview, s.previewShowing = false, false
 	s.dismissedHover, s.hoveredID = "", ""
 	s.hoverSince, s.lastPreviewAt = time.Time{}, time.Time{}
+	s.previewEntry = Entry{}
+	s.leaveGrace.Reset()
 }
 
 func (s *State) inspect(entries []Entry, active string) {

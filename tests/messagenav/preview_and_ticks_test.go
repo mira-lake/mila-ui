@@ -159,9 +159,9 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 			t.Fatalf("settled preview not beside target tick: row=%+v tip=%+v", row, settled)
 		}
 
-		// Leave rail completely, let exit finish, then re-hover within warm window and after cold window.
+		// Leave rail completely, let 80ms leave grace + 110ms exit finish, then re-hover within 320ms warm window.
 		tt.Move(winW-20, winH-20)
-		tt.Advance(140 * time.Millisecond) // past 100ms exit, still inside 350ms warm window
+		tt.Advance(210 * time.Millisecond) // past 80ms leave grace + 110ms exit, still inside 320ms warm window
 		row2, _ := tt.Find(entries[14].Label)
 		tt.Move(row2.X+row2.W/2, row2.Y+row2.H/2)
 		assertContinuousEntrance(t, tt, "rehover-after-exit-warm", bg, 0)
@@ -594,9 +594,9 @@ func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
 		if !hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {
 			t.Fatal("preview did not paint before state swap")
 		}
-		// Leave the rail and let exit start (20ms into 100ms exit).
+		// Leave the rail and let exit start (20ms into 110ms exit after 80ms leave grace).
 		tt.Move(420, 250)
-		tt.Advance(20 * time.Millisecond)
+		tt.Advance(100 * time.Millisecond)
 		// Swap to a fresh NavigatorState in the same slot; old exit ghost must disappear on frame 1.
 		activeNav = &navB
 		tt.Frame()
@@ -624,7 +624,7 @@ func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
 			t.Fatal("preview did not paint before hide")
 		}
 		tt.Move(420, 250)
-		tt.Advance(20 * time.Millisecond)
+		tt.Advance(100 * time.Millisecond)
 		hide = true
 		tt.Frame()
 		if hasPaintedOverlayPixels(tt, 60, 460, 0, 300, bg) {

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,7 +22,7 @@ const (
 	maxMorphShiftX     float32 = 18
 	maxMorphShiftY     float32 = 12
 	backdropBlurRadius float32 = 3
-	exitMotionDuration         = 115 * time.Millisecond
+	exitMotionDuration         = overlay.ExitDuration
 )
 
 // TriggerOptions configures a Trigger button for a floating panel.

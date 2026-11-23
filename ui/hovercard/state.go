@@ -5,15 +5,16 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 const (
 	// DefaultOpenDelay is the hover rest duration before a cold preview opens.
-	DefaultOpenDelay = 160 * time.Millisecond
+	DefaultOpenDelay = overlay.HoverOpenDelay
 	// DefaultCloseDelay is the pointer grace window allowing transit between trigger and card.
-	DefaultCloseDelay = 100 * time.Millisecond
+	DefaultCloseDelay = overlay.HoverPanelCloseDelay
 	// DefaultWarmWindow is how long after closing a scoped card sibling triggers stay warm.
-	DefaultWarmWindow = 320 * time.Millisecond
+	DefaultWarmWindow = overlay.HoverWarmWindow
 	// DefaultWarmDelay is the hover intent delay used during a warm handoff (0 switches immediately).
 	DefaultWarmDelay time.Duration = 0
 )

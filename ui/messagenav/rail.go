@@ -23,8 +23,9 @@ var (
 
 const (
 	previewOpenDelay  = 70 * time.Millisecond
-	previewWarmWindow = 350 * time.Millisecond
-	previewExitTime   = 100 * time.Millisecond
+	previewCloseDelay = overlay.HoverPreviewCloseDelay
+	previewWarmWindow = overlay.HoverWarmWindow
+	previewExitTime   = overlay.ExitDuration
 	waveSigma2        = 2.2
 )
 
@@ -97,8 +98,8 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		canHover = false
 		s.resetPreview()
 	}
-	var hoveredEntry, kbEntry Entry
-	var hoveredAnchor, kbAnchor ui.Element
+	var hoveredEntry, kbEntry, graceEntry Entry
+	var hoveredAnchor, kbAnchor, graceAnchor ui.Element
 	var over, keyboardActive bool
 	root.Children(func() {
 		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
@@ -114,9 +115,13 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			s.preview = false
 			if hoveredEntry.ID != "" {
 				s.dismissedHover = hoveredEntry.ID
+			} else if s.previewEntry.ID != "" {
+				s.dismissedHover = s.previewEntry.ID
 			} else if s.hoveredID != "" {
 				s.dismissedHover = s.hoveredID
 			}
+			s.previewEntry = Entry{}
+			s.leaveGrace.Reset()
 			if dismiss != nil {
 				dismiss()
 			}
@@ -143,6 +148,8 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			b.OnClick(func() {
 				s.preview = false
 				s.dismissedHover = entry.ID
+				s.previewEntry = Entry{}
+				s.leaveGrace.Reset()
 				s.cursor = row.Index
 				choose()
 				s.list.Focus(c)
@@ -161,6 +168,10 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			if keyboard && row.Selected() {
 				kbEntry = entry
 				kbAnchor = b
+			}
+			if s.previewShowing && s.previewEntry.ID != "" && entry.ID == s.previewEntry.ID {
+				graceEntry = entry
+				graceAnchor = b
 			}
 
 			distance := math.Abs(float64((y - pitch/2) / pitch))
@@ -284,14 +295,19 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			s.lastPreviewAt = now
 		}
 		s.hoverSince = time.Time{}
+		s.previewEntry = Entry{}
+		s.leaveGrace.Reset()
 		return root
 	}
 	var previewAnchor ui.Element
 	var previewEntry Entry
 	switch {
 	case keyboardActive && kbAnchor.Valid():
+		s.leaveGrace.Reset()
+		s.previewEntry = Entry{}
 		previewAnchor, previewEntry = kbAnchor, kbEntry
 	case !keyboardActive && hoveredAnchor.Valid() && hoveredEntry.ID != s.dismissedHover:
+		s.leaveGrace.Reset()
 		warm := s.previewShowing || (!s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewWarmWindow)
 		if s.hoverSince.IsZero() {
 			s.hoverSince = now
@@ -300,7 +316,18 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			c.After(wait)
 		} else {
 			previewAnchor, previewEntry = hoveredAnchor, hoveredEntry
+			s.previewEntry = hoveredEntry
 		}
+	case !keyboardActive && s.previewShowing && s.previewEntry.ID != "" && s.previewEntry.ID != s.dismissedHover && graceAnchor.Valid():
+		if s.leaveGrace.Hold(c, now, previewCloseDelay) {
+			previewAnchor, previewEntry = graceAnchor, graceEntry
+			s.previewEntry = graceEntry
+		} else {
+			s.previewEntry = Entry{}
+		}
+	default:
+		s.leaveGrace.Reset()
+		s.previewEntry = Entry{}
 	}
 	if previewAnchor.Valid() {
 		s.previewShowing = true
@@ -315,7 +342,9 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	layer.Children(func() {
 		if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
 			s.preview = false
-			s.dismissedHover = hoveredEntry.ID
+			s.dismissedHover = previewEntry.ID
+			s.previewEntry = Entry{}
+			s.leaveGrace.Reset()
 		}
 	})
 	return root
