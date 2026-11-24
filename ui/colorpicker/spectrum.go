@@ -69,14 +69,15 @@ func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.Appe
 	}
 }
 
-func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
+func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 	satPct := math.Round(state.hsv.S * 100)
 	valPct := math.Round(state.hsv.V * 100)
 
+	const spectrumRadius = theme.RadiusCard
 	c.Key("sv-spectrum")
-	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(theme.RadiusCard).
+	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(spectrumRadius).
 		Role(ui.RoleSlider).
 		Label(i18n.Text(c, "colorPickerSVLabel", nil)).
 		Range(0, 100, satPct).Step(1).
@@ -93,7 +94,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 	dragging := primary || (editable && over && sq.Clicked())
 	if dragging {
 		b := sq.Bounds()
-		if b.W > 0 && b.H > 0 {
+		if b.W > 0 && b.H > 0 && canEdit() {
 			u := colorcore.Clamp01(float64(px) / float64(b.W))
 			if rtl {
 				u = 1 - u
@@ -123,6 +124,9 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 			incKey, decKey = ui.KeyLeft, ui.KeyRight
 		}
 		stepSV := func(ds, dv float64) {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.S = colorcore.Clamp01(next.S + ds)
 			next.V = colorcore.Clamp01(next.V + dv)
@@ -137,11 +141,17 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 		sq.OnShortcut(ui.Shift, ui.KeyUp, func() { stepSV(0, 0.10) })
 		sq.OnShortcut(ui.Shift, ui.KeyDown, func() { stepSV(0, -0.10) })
 		sq.OnShortcut(0, ui.KeyHome, func() {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.S = 0
 			state.applyHSV(next, color, o.OnChange)
 		})
 		sq.OnShortcut(0, ui.KeyEnd, func() {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.S = 1
 			next.V = 1
@@ -171,7 +181,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 	focusVis := sq.FocusVisible()
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, 8, func() {
+		p.Clip(r, spectrumRadius, func() {
 			p.FillGradient(r, ui.LinearGradient{
 				From:  spectrumWhite,
 				To:    pureHue,
@@ -179,7 +189,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 			}, 0)
 			p.FillGradient(r, valueGradient, 0)
 		})
-		p.Stroke(r, tok.Border.Control, 8, 1)
+		p.Stroke(r, tok.Border.Control, spectrumRadius, 1)
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
@@ -188,7 +198,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 	return sq
 }
 
-func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
+func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
@@ -207,6 +217,9 @@ func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced 
 	previous := input.sync(hue, editable && held && btn == 0)
 	if editable {
 		s.OnChange(func() {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.H = input.value
 			state.applyHSV(next, color, o.OnChange)
@@ -216,6 +229,9 @@ func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced 
 			incKey, decKey = ui.KeyLeft, ui.KeyRight
 		}
 		stepHue := func(dh float64) {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.H = max(0, min(360, next.H+dh))
 			state.applyHSV(next, color, o.OnChange)
@@ -227,7 +243,7 @@ func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced 
 	}
 
 	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
-		if b := s.Bounds(); b.W > 2*thumbRadius {
+		if b := s.Bounds(); b.W > 2*thumbRadius && canEdit() {
 			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
 			if rtl {
 				f = 1 - f
@@ -275,7 +291,7 @@ func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced 
 	return s
 }
 
-func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) ui.Element {
+func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
 	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
@@ -294,6 +310,9 @@ func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, redu
 	previous := input.sync(alphaPct, editable && held && btn == 0)
 	if editable {
 		s.OnChange(func() {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.A = colorcore.Clamp01(input.value / 100)
 			state.applyHSV(next, color, o.OnChange)
@@ -303,6 +322,9 @@ func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, redu
 			incKey, decKey = ui.KeyLeft, ui.KeyRight
 		}
 		stepAlpha := func(da float64) {
+			if !canEdit() {
+				return
+			}
 			next := state.hsv
 			next.A = colorcore.Clamp01(next.A + da)
 			state.applyHSV(next, color, o.OnChange)
@@ -314,7 +336,7 @@ func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, redu
 	}
 
 	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
-		if b := s.Bounds(); b.W > 2*thumbRadius {
+		if b := s.Bounds(); b.W > 2*thumbRadius && canEdit() {
 			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
 			if rtl {
 				f = 1 - f

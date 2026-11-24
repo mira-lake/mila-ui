@@ -938,3 +938,203 @@ func TestWaveSliderControlSwitchCancelsDrag(t *testing.T) {
 		t.Fatalf("single slider's press moved the new range: low=%g high=%g", low, high)
 	}
 }
+
+func TestSliderExternalAssignmentSupersedesHeldDrag(t *testing.T) {
+	for _, control := range []string{"single", "single-stepped", "range", "range-stepped"} {
+		for _, mode := range []string{"host-frame", "host-frame-outside", "onchange-override"} {
+			t.Run(control+"/"+mode, func(t *testing.T) {
+				v, low, high := 50.0, 20.0, 80.0
+				changes := 0
+				override := false
+				step := 0.0
+				if strings.HasSuffix(control, "-stepped") {
+					step = 5
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Width(280).Padding(16).Children(func() {
+						c.Key("slider")
+						o := slider.Options{
+							Label: "Level",
+							Step:  step,
+							OnChange: func() {
+								changes++
+								if override {
+									if strings.HasPrefix(control, "range") {
+										low = 15
+									} else {
+										v = 15
+									}
+								}
+							},
+						}
+						if strings.HasPrefix(control, "range") {
+							slider.RangeSlider(c, &low, &high, 0, 100, o)
+						} else {
+							slider.Slider(c, &v, 0, 100, o)
+						}
+					})
+				}, 320, 160)
+
+				role := ui.RoleSlider
+				if strings.HasPrefix(control, "range") {
+					role = ui.RoleGroup
+				}
+				track := sliderAccess(t, tt, role, "Level")
+				startX, midY := sliderPoint(track, .30)
+				endX, _ := sliderPoint(track, .90)
+
+				if mode == "onchange-override" {
+					override = true
+					tt.Press(startX, midY)
+					override = false
+				} else {
+					tt.Press(startX, midY)
+					if mode == "host-frame-outside" {
+						// Move vertically outside the track while still holding primary capture.
+						tt.Move(startX+15, midY+60)
+					}
+					if strings.HasPrefix(control, "range") {
+						low = 15
+					} else {
+						v = 15
+					}
+					tt.Frame()
+				}
+
+				wantChanges := changes
+				if strings.HasPrefix(control, "range") {
+					if low != 15 {
+						t.Fatalf("host assignment did not hold on frame: low=%g high=%g", low, high)
+					}
+				} else {
+					if v != 15 {
+						t.Fatalf("host assignment did not hold on frame: v=%g", v)
+					}
+				}
+
+				// Residual drag motion and release from the old pointer press must not overwrite the host value.
+				tt.Move(endX, midY)
+				tt.Frame()
+				tt.Release(endX, midY)
+				tt.Frame()
+				if strings.HasPrefix(control, "range") {
+					if low != 15 || high != 80 || changes != wantChanges {
+						t.Fatalf("stale range drag overwrote host value: low=%g high=%g changes=%d/%d", low, high, changes, wantChanges)
+					}
+				} else {
+					if v != 15 || changes != wantChanges {
+						t.Fatalf("stale single drag overwrote host value: v=%g changes=%d/%d", v, changes, wantChanges)
+					}
+				}
+
+				// A fresh click/drag afterwards must work normally.
+				freshX, _ := sliderPoint(track, .40)
+				tt.ClickAt(freshX, midY)
+				if changes <= wantChanges {
+					t.Fatalf("fresh click after retired drag did not update slider: changes=%d/%d", changes, wantChanges)
+				}
+				if strings.HasPrefix(control, "range") {
+					if math.Abs(low-40) > 1 {
+						t.Fatalf("fresh range click got low=%g, want ~40", low)
+					}
+				} else {
+					if math.Abs(v-40) > 1 {
+						t.Fatalf("fresh single click got v=%g, want ~40", v)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSliderKeyboardStepWhilePointerHeldRetiresDragAndKeepsFocus(t *testing.T) {
+	for _, step := range []float64{10, 0} {
+		t.Run(fmt.Sprintf("step=%g", step), func(t *testing.T) {
+			v := 50.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(280).Padding(16).Children(func() {
+					c.Key("slider")
+					slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: step})
+				})
+			}, 320, 140)
+
+			track := sliderAccess(t, tt, ui.RoleSlider, "Level")
+			midX, midY := sliderPoint(track, .50)
+			leftX, _ := sliderPoint(track, .20)
+
+			tt.Press(midX, midY)
+			if math.Abs(v-50) > 1 {
+				t.Fatalf("initial press got v=%g, want ~50", v)
+			}
+			// Step with keyboard while primary pointer is still held.
+			tt.Key(0, ui.KeyRight)
+			stepped := v
+			if stepped <= 50 {
+				t.Fatalf("KeyRight while held did not advance value: v=%g", v)
+			}
+			// Subsequent frame, pointer move, and release must not pull value back.
+			tt.Frame()
+			tt.Move(leftX, midY)
+			tt.Frame()
+			tt.Release(leftX, midY)
+			tt.Frame()
+			if v != stepped {
+				t.Fatalf("held pointer pulled keyboard-stepped value back: got %g, want %g", v, stepped)
+			}
+			// Keyboard focus must remain on the slider for continued stepping.
+			if !tt.Focused("Level") {
+				t.Fatal("slider lost focus after keyboard step retired held drag")
+			}
+			tt.Key(0, ui.KeyRight)
+			if v <= stepped {
+				t.Fatalf("follow-up KeyRight failed after drag retirement: got %g, want > %g", v, stepped)
+			}
+		})
+	}
+}
+
+func TestSliderExternalWriteWhileNotPressedPreservesFocus(t *testing.T) {
+	v, low, high := 40.0, 20.0, 80.0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(280).Padding(16).Gap(12).Children(func() {
+			c.Key("single")
+			slider.Slider(c, &v, 0, 100, slider.Options{Label: "Single", Step: 10})
+			c.Key("range")
+			slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Range", Step: 10})
+		})
+	}, 320, 200)
+
+	// Single slider keeps focus across external assignment when idle.
+	sTrack := sliderAccess(t, tt, ui.RoleSlider, "Single")
+	sx, sy := sliderPoint(sTrack, .4)
+	tt.ClickAt(sx, sy)
+	if !tt.Focused("Single") {
+		t.Fatal("single slider did not focus")
+	}
+	v = 70
+	tt.Frame()
+	if !tt.Focused("Single") {
+		t.Fatal("idle external write dropped single slider focus")
+	}
+	tt.Key(0, ui.KeyRight)
+	if v != 80 {
+		t.Fatalf("single slider arrow after idle write got %g, want 80", v)
+	}
+
+	// Range slider keeps thumb focus across external assignment when idle.
+	rTrack := sliderAccess(t, tt, ui.RoleGroup, "Range")
+	rx, ry := sliderPoint(rTrack, .2)
+	tt.ClickAt(rx, ry)
+	if !sliderAccess(t, tt, ui.RoleSlider, "Range minimum").Focused {
+		t.Fatal("range minimum thumb did not focus")
+	}
+	low = 40
+	tt.Frame()
+	if !sliderAccess(t, tt, ui.RoleSlider, "Range minimum").Focused {
+		t.Fatal("idle external write dropped range thumb focus")
+	}
+	tt.Key(0, ui.KeyRight)
+	if low != 50 {
+		t.Fatalf("range thumb arrow after idle write got %g, want 50", low)
+	}
+}

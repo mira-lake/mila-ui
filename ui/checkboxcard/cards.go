@@ -1,6 +1,7 @@
 package checkboxcard
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ type Options struct {
 func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	minWidth := o.MinCardWidth
-	if minWidth <= 0 {
+	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
 	}
 	group := ui.Column(c).Role(ui.RoleGroup).Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
@@ -80,7 +81,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				Description(strings.Join(details(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(disabled).IgnoreInput(disabled).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusPanel)
+				Radius(theme.RadiusCard)
 			tok.ConfigureFocusRing(card, false)
 			if o.Layout == List {
 				card.FillWidth()

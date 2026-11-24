@@ -35,13 +35,14 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 	checkSliderBounds(min, max, o)
 	var control ui.Element
 	sliderLayout(c, min, max, o, func(track ui.Element) {
-		keySliderControl(c, track, value, o.Disabled)
+		state := keySliderSingleControl(c, track, value, o.Disabled)
 		if o.Step > 0 {
 			control = ui.StepSlider(c, value, min, max, o.Step)
 		} else {
 			control = ui.Slider(c, value, min, max)
 		}
 		control.FillWidth().MinWidth(0).Shrink(1).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
+		recordSliderSingleControl(c, track, control, state, value)
 	})
 	return control
 }
@@ -60,9 +61,10 @@ func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o Options)
 	*high = math.Max(min, math.Min(max, *high))
 	var control ui.Element
 	sliderLayout(c, min, max, o, func(track ui.Element) {
-		keySliderControl(c, track, [2]*float64{low, high}, o.Disabled)
+		state := keySliderRangeControl(c, track, low, high, o.Disabled)
 		control = ui.RangeSlider(c, low, high, min, max, o.Step).
 			FillWidth().MinWidth(0).Shrink(1).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
+		recordSliderRangeControl(track, control, state, low, high)
 	})
 	return control
 }
@@ -91,29 +93,157 @@ func sliderLayout(c *ui.Context, min, max float64, o Options, build func(ui.Elem
 }
 
 type sliderControlState[T comparable] struct {
-	source T
-	key    *sliderControlKey
-	seen   bool
-	cut    bool
+	source         T
+	key            *sliderControlKey
+	seen           bool
+	cut            bool
+	pressed        bool
+	hasValue       bool
+	lastValue      float64
+	hasPair        bool
+	lastLow        float64
+	lastHigh       float64
+	pendingKeyStep bool
+	retireNext     bool
+	restoreFocus   bool
+	observeKey     func(ui.InputEvent)
+	observeRange   func(ui.InputEvent)
 }
 
 type sliderControlKey struct{ _ byte }
 
-func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) bool {
+func sameSliderFloat(a, b float64) bool {
+	return a == b || (math.IsNaN(a) && math.IsNaN(b))
+}
+
+func isSliderStepKey(ev ui.InputEvent) bool {
+	if ev.Kind != ui.InputKeyDown || ev.Mods != 0 {
+		return false
+	}
+	switch ev.Key {
+	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd:
+		return true
+	}
+	return false
+}
+
+func keySliderControlState[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) (*sliderControlState[T], bool, bool) {
 	s := ui.Local(scope, "slider-control", func() sliderControlState[T] {
 		return sliderControlState[T]{source: source, key: new(sliderControlKey)}
 	})
 	visible := scope.InView()
 	s.seen = s.seen || visible
 	cut := c.WindowHidden() || disabled || scope.IsDisabled() || s.seen && !visible
-	if (cut && !s.cut) || source != s.source {
+	rebound := source != s.source
+	rotated := false
+	if (cut && !s.cut) || rebound {
 		// Native pointer capture belongs to the old control (or range thumb).
 		// Retiring its key ends capture even if the platform sends no release.
 		s.key = new(sliderControlKey)
+		s.pressed = false
+		s.pendingKeyStep = false
+		s.retireNext = false
+		s.restoreFocus = false
+		if rebound {
+			s.hasValue = false
+			s.hasPair = false
+		}
+		rotated = true
 	}
 	s.source, s.cut = source, cut
+	return s, cut, rotated
+}
+
+func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) bool {
+	s, cut, _ := keySliderControlState(c, scope, source, disabled)
 	c.Key(s.key)
 	return cut
+}
+
+func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, disabled bool) *sliderControlState[*float64] {
+	s, _, rotated := keySliderControlState(c, scope, value, disabled)
+	if !rotated {
+		externalWrite := s.hasValue && !sameSliderFloat(*value, s.lastValue)
+		switch {
+		case s.retireNext:
+			s.key = new(sliderControlKey)
+			s.pressed = false
+			s.pendingKeyStep = false
+			s.retireNext = false
+			s.restoreFocus = true
+		case s.pressed && externalWrite:
+			// An external host assignment while primary pointer capture is held
+			// supersedes the in-flight drag; rotate key before native input runs.
+			s.key = new(sliderControlKey)
+			s.pressed = false
+			s.pendingKeyStep = false
+			s.retireNext = false
+			s.restoreFocus = false
+		}
+	}
+	c.Key(s.key)
+	return s
+}
+
+func recordSliderSingleControl(c *ui.Context, scope, control ui.Element, s *sliderControlState[*float64], value *float64) {
+	if s.restoreFocus && !control.IsDisabled() && !c.WindowHidden() {
+		control.Focus()
+	}
+	s.restoreFocus = false
+	s.hasValue, s.lastValue = true, *value
+	btn, held := control.PressedButton()
+	s.pressed = held && btn == 0 && !control.IsDisabled()
+	if s.pendingKeyStep {
+		s.pendingKeyStep = false
+		if s.pressed {
+			s.retireNext = true
+		}
+	}
+	if s.pressed {
+		if s.observeKey == nil {
+			s.observeKey = func(ev ui.InputEvent) {
+				if s.pressed && isSliderStepKey(ev) {
+					s.pendingKeyStep = true
+				}
+			}
+		}
+		scope.ObserveInput(s.observeKey)
+	}
+}
+
+func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, disabled bool) *sliderControlState[[2]*float64] {
+	s, _, rotated := keySliderControlState(c, scope, [2]*float64{low, high}, disabled)
+	if !rotated {
+		externalWrite := s.hasPair && (!sameSliderFloat(*low, s.lastLow) || !sameSliderFloat(*high, s.lastHigh))
+		if s.pressed && externalWrite {
+			s.key = new(sliderControlKey)
+			s.pressed = false
+		}
+	}
+	c.Key(s.key)
+	return s
+}
+
+func recordSliderRangeControl(scope, control ui.Element, s *sliderControlState[[2]*float64], low, high *float64) {
+	s.hasPair, s.lastLow, s.lastHigh = true, *low, *high
+	if control.IsDisabled() || s.cut {
+		s.pressed = false
+		return
+	}
+	if s.observeRange == nil {
+		s.observeRange = func(ev ui.InputEvent) {
+			if ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				s.pressed = true
+			case ui.InputPointerUp:
+				s.pressed = false
+			}
+		}
+	}
+	scope.ObserveInput(s.observeRange)
 }
 
 func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {

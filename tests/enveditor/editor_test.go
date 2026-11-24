@@ -2,11 +2,13 @@ package enveditor_test
 
 import (
 	"fmt"
+	"image/color"
 	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -342,5 +344,106 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		if registered != want {
 			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
 		}
+	}
+}
+
+func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+	for _, ao := range appearances {
+		name := string(ao.Mode)
+		if ao.HighContrast {
+			name += "-hc"
+		}
+		t.Run(name, func(t *testing.T) {
+			app := theme.NewAppearance(ao)
+			tok := theme.TokensForAppearance(app)
+			var state enveditor.State
+			values := []enveditor.Variable{{ID: "a", Key: "APP", Value: "bad\x00"}}
+			refVal := "bad"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("ref-input")
+					input.Input(c, &refVal, input.Options{Label: "Reference invalid", Invalid: true})
+					c.Key("env")
+					enveditor.Editor(c, &state, values, enveditor.Options{
+						Title:       "Environment variables",
+						Environment: true,
+						OnChange:    func(next []enveditor.Variable) { values = next },
+					})
+				})
+			}, 640, 560)
+			tt.SetLocale("en")
+
+			refBox, ok := tt.AccessByRole(ui.RoleTextField, "Reference invalid")
+			if !ok {
+				t.Fatal("missing reference invalid input")
+			}
+			valBox, ok := tt.AccessByRole(ui.RoleTextField, "Variable value 1")
+			if !ok {
+				t.Fatal("missing env value editor")
+			}
+			img := tt.Image()
+			// input.Input returns its inner TextInputBase inside a 1-DIP bordered frame.
+			refBorder := img.RGBAAt(int(refBox.Bounds.X+refBox.Bounds.W/2), int(refBox.Bounds.Y)-1)
+			valBorder := img.RGBAAt(int(valBox.Bounds.X+valBox.Bounds.W/2), int(valBox.Bounds.Y))
+			wantMark := color.RGBA{R: tok.Status.Danger.Mark.R, G: tok.Status.Danger.Mark.G, B: tok.Status.Danger.Mark.B, A: tok.Status.Danger.Mark.A}
+			if valBorder != refBorder || valBorder != wantMark {
+				t.Fatalf("invalid value border = %v, reference input = %v, want Status.Danger.Mark %v", valBorder, refBorder, wantMark)
+			}
+
+			// Verify alert message text uses semantic Status.Danger.Text.
+			checkDangerText := func(label string, bounds ui.Rect) {
+				t.Helper()
+				frame := tt.Image()
+				wantText := tok.Status.Danger.Text
+				bestDist := 1 << 30
+				for y := int(bounds.Y); y < int(bounds.Y+bounds.H); y++ {
+					for x := int(bounds.X); x < int(bounds.X+bounds.W); x++ {
+						p := frame.RGBAAt(x, y)
+						dr := int(p.R) - int(wantText.R)
+						dg := int(p.G) - int(wantText.G)
+						db := int(p.B) - int(wantText.B)
+						if d := dr*dr + dg*dg + db*db; d < bestDist {
+							bestDist = d
+						}
+					}
+				}
+				if bestDist > 120 {
+					t.Errorf("%s did not render with Status.Danger.Text %v (min RGB^2 dist=%d)", label, wantText, bestDist)
+				}
+			}
+
+			alert, ok := tt.Find("Unsupported control character or invalid text.")
+			if !ok {
+				t.Fatal("missing row problem alert")
+			}
+			checkDangerText("row problem alert", alert)
+
+			// Trigger import error text and verify it also uses Status.Danger.Text.
+			click(t, tt, "Paste .env")
+			tt.Type("BROKEN")
+			click(t, tt, "Import variables")
+			errNode, ok := tt.AccessByRole(ui.RoleAlert, "")
+			if !ok {
+				t.Fatal("missing import error alert")
+			}
+			checkDangerText("import error alert", errNode.Bounds)
+
+			// Trigger duplicate ID banner and verify semantic danger text.
+			click(t, tt, "Cancel")
+			values = []enveditor.Variable{{ID: "dup", Key: "A", Value: "1"}, {ID: "dup", Key: "B", Value: "2"}}
+			tt.Frame()
+			idErr, ok := tt.AccessByRole(ui.RoleAlert, "")
+			if !ok {
+				t.Fatal("missing duplicate ID alert")
+			}
+			checkDangerText("duplicate ID alert", idErr.Bounds)
+		})
 	}
 }

@@ -629,3 +629,103 @@ func TestDisabledTagInputWithoutStateKeepsWindowHandlesBounded(t *testing.T) {
 		t.Fatal("disabled input hid the host's tag")
 	}
 }
+
+func TestTagInputSuggestionsPopupRetiresOnUnavailableOwner(t *testing.T) {
+	for _, mode := range []string{"ancestor-disabled", "ancestor-disabled-click", "late-ancestor-disabled", "route-hidden", "window-hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state taginput.State
+			values := []string{"existing"}
+			directory := []string{"release", "design"}
+			unavailable := false
+			changes, builds := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				route := ui.Column(c).Width(280).
+					Hidden(unavailable && mode == "route-hidden").
+					Disabled(unavailable && (mode == "ancestor-disabled" || mode == "ancestor-disabled-click"))
+				route.Children(func() {
+					c.Key("tags")
+					taginput.Input(c, &state, &values, taginput.Options{
+						Label:        "Tags",
+						Suggestions:  directory,
+						ReduceMotion: true,
+						OnChange:     func([]string) { changes++ },
+					})
+				})
+				if mode == "late-ancestor-disabled" {
+					route.Disabled(unavailable)
+				}
+			}, 360, 320)
+			tt.SetLocale("en")
+
+			if err := tt.Click("Tags"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("rel")
+			opt, ok := tt.AccessByRole(ui.RoleOption, "release")
+			if !ok {
+				t.Fatal("suggestion option did not open")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+				t.Fatal("suggestion listbox not mounted")
+			}
+
+			unavailable = true
+			switch mode {
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+				tt.Frame()
+			case "ancestor-disabled-click":
+				tt.ClickAt(opt.Bounds.X+opt.Bounds.W/2, opt.Bounds.Y+opt.Bounds.H/2)
+				tt.Frame()
+			default:
+				tt.Frame()
+			}
+
+			if _, ok := tt.AccessByRole(ui.RoleListBox, ""); ok {
+				t.Fatalf("%s: suggestions popup remained mounted after owner became unavailable", mode)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !slices.Equal(values, []string{"existing"}) || changes != 0 {
+				t.Fatalf("%s: unavailable input adopted suggestion: values=%v changes=%d", mode, values, changes)
+			}
+			if tt.FramePending() {
+				t.Fatalf("%s: retired taginput left frame pending", mode)
+			}
+			if mode == "route-hidden" || mode == "window-hidden" {
+				idle := builds
+				tt.Advance(time.Second)
+				if builds != idle {
+					t.Fatalf("%s: retired taginput triggered %d idle builds", mode, builds-idle)
+				}
+			} else {
+				// MyGo's native TextInput caret blinks for 30s if still focused while an
+				// ancestor disables it; past that timeout the retired field must be quiet.
+				tt.Advance(31 * time.Second)
+				idle := builds
+				tt.Advance(time.Second)
+				if builds != idle {
+					t.Fatalf("%s: retired taginput triggered %d idle builds after caret timeout", mode, builds-idle)
+				}
+			}
+
+			// Restore availability: popup must not silently resurrect; fresh interaction works.
+			unavailable = false
+			if mode == "window-hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleListBox, ""); ok {
+				t.Fatalf("%s: suggestions popup resurrected on restore", mode)
+			}
+			if err := tt.Click("Tags"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if !slices.Equal(values, []string{"existing", "release"}) || changes != 1 {
+				t.Fatalf("%s: fresh adoption after restore failed: values=%v changes=%d", mode, values, changes)
+			}
+		})
+	}
+}
