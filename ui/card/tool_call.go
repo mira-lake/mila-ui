@@ -627,7 +627,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			nameWidth = 92
 		}
 		renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
-		name := ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(13).FontWeight(600).TextColor(nameInk).
+		name := ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(theme.FontLabel).FontWeight(600).TextColor(nameInk).
 			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
 		hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
@@ -635,7 +635,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if !isGroup && filters == nil {
 			if !interactiveSummary && !hasDiffStats && !showFailure {
 				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).FontSize(12.5).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+					return ui.Text(c, text).FontSize(theme.FontCaption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			} else {
 				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
@@ -666,7 +666,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 							}
 							btn.Children(func() {
 								renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, ink, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-									txt := ui.Text(c, text).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+									txt := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 									if !ghost && (btn.Hovered() || btn.FocusVisible()) {
 										txt.Underline()
 									}
@@ -675,27 +675,27 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 							})
 						} else {
 							renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(12.5).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(theme.FontCaption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 							})
 						}
 					}
 					if hasDiffStats {
 						ui.Row(c.Key("diff-stats")).IgnoreInput(splitLayer).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
 							if o.DiffStats.Added > 0 {
-								ui.Text(c, "+"+strconv.Itoa(o.DiffStats.Added)).FontSize(12).FontWeight(500).FontFeatures("tnum").
+								ui.Text(c, "+"+strconv.Itoa(o.DiffStats.Added)).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
 									TextColor(tok.Diff.AddedText).Shrink(0).SingleLine()
 							}
 							if o.DiffStats.Deleted > 0 {
-								ui.Text(c, "−"+strconv.Itoa(o.DiffStats.Deleted)).FontSize(12).FontWeight(500).FontFeatures("tnum").
+								ui.Text(c, "−"+strconv.Itoa(o.DiffStats.Deleted)).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
 									TextColor(tok.Diff.DeletedText).Shrink(0).SingleLine()
 							}
 						})
 					}
 					if showFailure {
 						if summary != "" || hasDiffStats {
-							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(12.5).TextColor(tok.Text.Muted).Shrink(0)
+							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0)
 						}
-						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(12.5).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(theme.FontCaption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
 					}
 				})
 			}
@@ -729,13 +729,13 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				}
 				count.MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
 					if summary != "" {
-						ui.Text(c, summary).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
+						ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(summaryInk).MinWidth(0).SingleLine().Ellipsis("…")
 					}
 					if showFailure {
 						if summary != "" {
-							ui.Text(c, "·").FontSize(11).TextColor(tok.Text.Muted).Shrink(0)
+							ui.Text(c, "·").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Shrink(0)
 						}
-						ui.Text(c, failureText).FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(dangerInk).Shrink(0).SingleLine()
+						ui.Text(c, failureText).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(dangerInk).Shrink(0).SingleLine()
 					}
 				})
 			}
@@ -753,14 +753,14 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 			pill.MaxWidthPercent(28).MinWidth(0).AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
 				renderToolCallRollText(c.Key("status-roll"), statusRoll, o.Status, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).FontSize(11).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+					return ui.Text(c, text).FontSize(theme.FontMicro).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			})
 		}
 		if o.Elapsed != "" {
 			// Reserve space for typical sub-minute clocks ("12.8 s") while
 			// right-aligning longer values against the fixed trailing icons.
-			ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).
+			ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).
 				MinWidth(42).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 		}
 		renderSettledMark := func() {

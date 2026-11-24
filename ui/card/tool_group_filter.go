@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -28,14 +29,14 @@ func (s *ToolGroupState) Includes(id, category string) bool {
 }
 
 func toolGroupNameWidth(c *ui.Context, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: 13, Weight: 600})
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: theme.FontLabel, Weight: 600})
 	return float32(math.Ceil(float64(w))) + 2
 }
 
 func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
 	t := c.Theme()
 	quiet := *t
-	quiet.FontSize = 12
+	quiet.FontSize = theme.FontCaption
 	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(6).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
 		items := make([]toolbar.Item, 0, len(o.Filters))
