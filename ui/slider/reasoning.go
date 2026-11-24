@@ -1,7 +1,9 @@
 package slider
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -122,6 +124,25 @@ type reasoningLocalState struct {
 	lastTick    time.Time
 }
 
+type reasoningControlSource struct {
+	selected *string
+	levelKey string
+}
+
+func reasoningLevelSignature(levels []ReasoningLevel) string {
+	if len(levels) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, lvl := range levels {
+		if i > 0 {
+			b.WriteByte(0)
+		}
+		b.WriteString(lvl.ID)
+	}
+	return b.String()
+}
+
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
 // native SliderBase input, keyboard navigation (ArrowLeft/ArrowRightWorkspace),
 // and accessibility semantics. Keep selected non-nil on host state and key the
@@ -155,7 +176,12 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		return reasoningLocalState{}
 	})
 	root.Children(func() {
-		keySliderControl(c, root, selected, o.Disabled)
+		// Include the ordered stop ID signature so swapping levels mid-drag
+		// cleanly retires stale pointer capture while label-only edits keep it.
+		keySliderControl(c, root, reasoningControlSource{
+			selected: selected,
+			levelKey: reasoningLevelSignature(levels),
+		}, o.Disabled)
 		maxVal := float64(max(1, len(levels)-1))
 		if hasSelection {
 			local.numeric = float64(selectedIdx)
@@ -549,80 +575,208 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			}
 		})
 
-		// 7. Clickable stop labels aligned to the exact 16-DIP inset centers.
-		slotW := float32(52)
-		labelFont := float32(11)
-		if len(levels) == 5 {
-			slotW = 42
-		} else if len(levels) >= 6 {
-			slotW = 38
-			labelFont = 10.5
-		}
-		const edgePull float32 = 12
-		c.Key("reasoning-slider-labels")
-		ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).PaddingX(reasoningInset).Children(func() {
-			ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).Children(func() {
-				for i, lvl := range levels {
-					c.Key(lvl.ID)
-					at := float32(0)
-					if len(levels) == 1 {
-						at = 0.5
-					} else {
-						at = float32(i) / float32(len(levels)-1)
-					}
-					text := lvl.ShortLabel
-					if text == "" {
-						text = lvl.Label
-					}
-					active := i == selectedIdx
-					color := tok.Text.Muted
-					weight := 400
-					if active {
-						weight = 600
-						if lvl.Ultra {
-							color = purple.Text
-						} else {
-							color = tok.Text.Primary
-						}
-					}
-					accName := lvl.Label
-					if accName == "" {
-						accName = text
-					}
-					btn := ui.ButtonBase(c).Absolute().Top(0).StartPercent(at * 100).
-						Width(slotW).Height(18).MarginStart(-slotW / 2).
-						TabStop(false).Disabled(o.Disabled).
-						Label(accName).AlignItems(ui.Center).Justify(ui.Center)
-					textAlign := ui.Center
-					if len(levels) > 1 {
-						if i == 0 {
-							btn.MarginStart(-edgePull).Justify(ui.Start)
-							textAlign = ui.Start
-						} else if i == len(levels)-1 {
-							btn.MarginStart(-slotW + edgePull).Justify(ui.End)
-							textAlign = ui.End
-						}
-					}
-					if !o.Disabled {
-						btn.Cursor(ui.CursorPointer)
-						levelID := lvl.ID
-						btn.OnClick(func() {
-							if *selected == levelID {
-								return
-							}
-							*selected = levelID
-							if o.OnChange != nil {
-								o.OnChange(levelID)
-							}
-						})
-					}
-					btn.Children(func() {
-						ui.Text(c, text).FontSize(labelFont).FontWeight(weight).TextColor(color).
-							SingleLine().TextAlign(textAlign).AccessHidden(true)
-					})
-				}
-			})
-		})
+		// 7. Adaptive clickable stop labels / compact active readout below the track.
+		renderReasoningLabels(c, reasoningLabelStyle{
+			key:         "reasoning-slider-labels",
+			inset:       reasoningInset,
+			edgePull:    12,
+			ultraAccent: true,
+		}, levels, selected, selectedIdx, hasSelection, e.LayoutBounds().W, disabled, tok, o.OnChange)
 	})
 	return control
+}
+
+type reasoningLabelStyle struct {
+	key         string
+	inset       float32
+	edgePull    float32
+	ultraAccent bool
+}
+
+const (
+	reasoningLabelGap      float32 = 2
+	reasoningFallbackWidth float32 = 280
+)
+
+func reasoningStopDisplayText(lvl ReasoningLevel) string {
+	if lvl.ShortLabel != "" {
+		return lvl.ShortLabel
+	}
+	return lvl.Label
+}
+
+func reasoningStopFullText(lvl ReasoningLevel) string {
+	if lvl.Label != "" {
+		return lvl.Label
+	}
+	return lvl.ShortLabel
+}
+
+func reasoningStopSlotWidth(textW float32) float32 {
+	return max(float32(28), textW+8)
+}
+
+func reasoningLabelsFit(c *ui.Context, levels []ReasoningLevel, trackW, labelFont, trackInset, edgePull float32) (bool, []float32) {
+	n := len(levels)
+	widths := make([]float32, n)
+	font := c.Theme().Font
+	for i, lvl := range levels {
+		w, _ := c.MeasureText(0, ui.Span{
+			Text:   reasoningStopDisplayText(lvl),
+			Font:   font,
+			Size:   labelFont,
+			Weight: 600,
+		})
+		widths[i] = w
+	}
+	if n <= 1 {
+		return true, widths
+	}
+	measureW := trackW
+	if measureW <= 0 {
+		measureW = reasoningFallbackWidth
+	}
+	inset := min(trackInset, measureW/2)
+	span := max(0, measureW-2*inset)
+	var prevRight float32
+	for i := range n {
+		// Check actual clickable button hit bounds (slotW >= 28 DIP) rather than
+		// raw text width so adjacent stop buttons can never overlap or steal clicks.
+		slotW := reasoningStopSlotWidth(widths[i])
+		var left, right float32
+		switch i {
+		case 0:
+			left = inset - edgePull
+			right = left + slotW
+		case n - 1:
+			right = measureW - inset + edgePull
+			left = right - slotW
+		default:
+			cx := inset + span*float32(i)/float32(n-1)
+			left = cx - slotW/2
+			right = cx + slotW/2
+		}
+		if left < -1 || right > measureW+1 {
+			return false, widths
+		}
+		if i > 0 && prevRight+reasoningLabelGap > left {
+			return false, widths
+		}
+		prevRight = right
+	}
+	return true, widths
+}
+
+func renderReasoningLabels(
+	c *ui.Context,
+	style reasoningLabelStyle,
+	levels []ReasoningLevel,
+	selected *string,
+	selectedIdx int,
+	hasSelection bool,
+	trackW float32,
+	disabled bool,
+	tok theme.Tokens,
+	onChange func(string),
+) {
+	labelFont := float32(11)
+	if len(levels) >= 6 {
+		labelFont = 10.5
+	}
+	fits, measured := reasoningLabelsFit(c, levels, trackW, labelFont, style.inset, style.edgePull)
+
+	c.Key(style.key)
+	if !fits {
+		activeText := "—"
+		stepText := fmt.Sprintf("0 / %d", len(levels))
+		primaryColor := tok.Text.Primary
+		if hasSelection {
+			activeText = reasoningStopFullText(levels[selectedIdx])
+			stepText = fmt.Sprintf("%d / %d", selectedIdx+1, len(levels))
+			if style.ultraAccent && levels[selectedIdx].Ultra {
+				primaryColor = tok.Accent.Purple.Text
+			}
+		}
+		mutedColor := tok.Text.Muted
+		if disabled {
+			primaryColor = tok.Disabled.Text
+			mutedColor = tok.Disabled.Text
+		}
+		ui.Row(c).FillWidth().MinWidth(0).Height(ReasoningBarLabelHeight).PaddingX(2).
+			AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).
+			Children(func() {
+				ui.Text(c, activeText).
+					Grow(1).MinWidth(0).FontSize(11.5).FontWeight(600).
+					TextColor(primaryColor).SingleLine().Ellipsis("…")
+				ui.Text(c, stepText).
+					Shrink(0).FontSize(11).FontWeight(500).
+					TextColor(mutedColor).SingleLine()
+			})
+		return
+	}
+
+	ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).PaddingX(style.inset).Children(func() {
+		ui.Box(c).FillWidth().Height(ReasoningBarLabelHeight).Children(func() {
+			for i, lvl := range levels {
+				c.Key(lvl.ID)
+				at := float32(0)
+				if len(levels) == 1 {
+					at = 0.5
+				} else {
+					at = float32(i) / float32(len(levels)-1)
+				}
+				text := reasoningStopDisplayText(lvl)
+				accName := reasoningStopFullText(lvl)
+				slotW := reasoningStopSlotWidth(measured[i])
+				active := i == selectedIdx
+				color := tok.Text.Muted
+				weight := 400
+				if active {
+					weight = 600
+					if style.ultraAccent && lvl.Ultra {
+						color = tok.Accent.Purple.Text
+					} else {
+						color = tok.Text.Primary
+					}
+				}
+				if disabled {
+					color = tok.Disabled.Text
+				}
+				btn := ui.ButtonBase(c).Absolute().Top(0).StartPercent(at * 100).
+					Width(slotW).Height(ReasoningBarLabelHeight).MarginStart(-slotW / 2).
+					TabStop(false).Disabled(disabled).
+					Label(accName).AlignItems(ui.Center).Justify(ui.Center)
+				if lvl.Label != "" && lvl.Label != text {
+					btn.Tooltip(lvl.Label)
+				}
+				textAlign := ui.Center
+				if len(levels) > 1 {
+					if i == 0 {
+						btn.MarginStart(-style.edgePull).Justify(ui.Start)
+						textAlign = ui.Start
+					} else if i == len(levels)-1 {
+						btn.MarginStart(-slotW + style.edgePull).Justify(ui.End)
+						textAlign = ui.End
+					}
+				}
+				if !disabled {
+					btn.Cursor(ui.CursorPointer)
+					levelID := lvl.ID
+					btn.OnClick(func() {
+						if *selected == levelID {
+							return
+						}
+						*selected = levelID
+						if onChange != nil {
+							onChange(levelID)
+						}
+					})
+				}
+				btn.Children(func() {
+					ui.Text(c, text).FontSize(labelFont).FontWeight(weight).TextColor(color).
+						SingleLine().TextAlign(textAlign).AccessHidden(true)
+				})
+			}
+		})
+	})
 }

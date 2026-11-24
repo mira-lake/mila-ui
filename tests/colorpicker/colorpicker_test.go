@@ -1,6 +1,7 @@
 package colorpicker_test
 
 import (
+	"image/color"
 	"math"
 	"slices"
 	"testing"
@@ -825,5 +826,248 @@ func TestColorPickerUnmountImmediatelyRemovesPaintedPopup(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().RGBAAt(x, y); got != canvas {
 		t.Fatalf("unmounted picker left its exit popup painted: got %v, want %v", got, canvas)
+	}
+}
+
+func TestColorPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T) {
+	for _, mode := range []string{"ancestor-disabled", "late-ancestor-disabled", "late-action-swatch", "route-hidden", "window-hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state colorpicker.State
+			initial := ui.Hex("#2f6bff")
+			picked := initial
+			alt := ui.Hex("#ff3300")
+			unavailable := false
+			changes, builds := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(false))
+				route := ui.Column(c).FillWidth().Padding(16).
+					Hidden(unavailable && mode == "route-hidden").
+					Disabled(unavailable && mode == "ancestor-disabled")
+				route.Children(func() {
+					c.Key("picker")
+					colorpicker.ColorPicker(c, &state, &picked, colorpicker.Options{
+						Label:    "Accent",
+						Swatches: []ui.Color{initial, alt},
+						OnChange: func(ui.Color) { changes++ },
+					})
+				})
+				if mode == "late-ancestor-disabled" || mode == "late-action-swatch" {
+					route.Disabled(unavailable)
+				}
+			}, 440, 560)
+			tt.SetLocale("en")
+
+			if err := tt.Click("Accent"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if !state.Open {
+				t.Fatal("color picker did not open")
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Accent"); !ok {
+				t.Fatal("color picker popup missing")
+			}
+			swatchBtn, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #FF3300")
+			if !ok {
+				t.Fatal("alt swatch missing")
+			}
+
+			unavailable = true
+			switch mode {
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+				tt.Frame()
+			case "late-action-swatch":
+				tt.ClickAt(swatchBtn.Bounds.X+swatchBtn.Bounds.W/2, swatchBtn.Bounds.Y+swatchBtn.Bounds.H/2)
+				tt.Frame()
+			default:
+				tt.Frame()
+			}
+
+			if state.Open || picked != initial || changes != 0 {
+				t.Fatalf("%s: open=%t color=%+v changes=%d, want closed/initial/0", mode, state.Open, picked, changes)
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Accent"); ok {
+				t.Fatalf("%s: popup stayed mounted after becoming unavailable", mode)
+			}
+			if tt.FramePending() {
+				t.Fatalf("%s: retired picker left animation frame pending", mode)
+			}
+			idle := builds
+			tt.Advance(time.Second)
+			if builds != idle {
+				t.Fatalf("%s: retired picker caused %d idle builds", mode, builds-idle)
+			}
+
+			// Restoring availability keeps the popup closed until user clicks again.
+			unavailable = false
+			if mode == "window-hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if state.Open {
+				t.Fatalf("%s: popup resurrected on restore", mode)
+			}
+			if err := tt.Click("Accent"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if err := tt.Click("Select swatch #FF3300"); err != nil {
+				t.Fatal(err)
+			}
+			if picked != alt || changes != 1 {
+				t.Fatalf("%s: fresh adoption after restore failed: color=%+v changes=%d", mode, picked, changes)
+			}
+		})
+	}
+}
+
+func TestColorPickerWellSwatchAndBadgeRadiiAcrossAppearances(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+	}
+	for _, ao := range appearances {
+		t.Run(string(ao.Mode), func(t *testing.T) {
+			app := theme.NewAppearance(ao)
+			tok := theme.TokensForAppearance(app)
+			var state colorpicker.State
+			picked := ui.Hex("#2f6bff")
+			bg := ui.Hex("#ffffff")
+			swatches := []ui.Color{picked, ui.Hex("#d97757")}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("picker")
+					colorpicker.ColorPicker(c, &state, &picked, colorpicker.Options{
+						Label:            "Accent",
+						Background:       &bg,
+						ShowContrast:     true,
+						Swatches:         swatches,
+						ReduceMotion:     true,
+						OnSwatchesChange: func(next []ui.Color) { swatches = next },
+					})
+				})
+			}, 440, 580)
+			tt.SetLocale("en")
+
+			isBlueFill := func(p color.RGBA) bool {
+				return int(p.B) > int(p.R)+90 && int(p.B) > int(p.G)+60
+			}
+
+			// 1. Trigger leading well (32x32 at trigger + (6,6), unified RadiusControl = 4).
+			well, ok := tt.AccessByRole(ui.RoleColorWell, "Accent")
+			if !ok {
+				t.Fatal("trigger missing")
+			}
+			imgClosed := tt.Image()
+			wx0, wy0 := int(well.Bounds.X)+6, int(well.Bounds.Y)+6
+			wx1, wy1 := wx0+31, wy0+31
+			for _, pt := range [][2]int{
+				{wx0 + 4, wy0 + 1},
+				{wx1 - 4, wy0 + 1},
+				{wx0 + 4, wy1 - 1},
+				{wx1 - 4, wy1 - 1},
+			} {
+				if p := imgClosed.RGBAAt(pt[0], pt[1]); !isBlueFill(p) {
+					t.Errorf("trigger well corner (%d,%d) = %v, expected RadiusControl(4) blue fill", pt[0], pt[1], p)
+				}
+			}
+
+			// 2. Open panel: verify header well, selected+focused swatch, and context menu.
+			if err := tt.Click("Accent"); err != nil {
+				t.Fatal(err)
+			}
+			hdr, ok := tt.AccessByRole(ui.RoleButton, "Collapse color picker")
+			if !ok {
+				t.Fatal("header missing")
+			}
+			swatchBtn, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #2F6BFF")
+			if !ok {
+				t.Fatal("selected swatch missing")
+			}
+			// Move keyboard focus onto the selected swatch so FocusVisible renders its focus ring.
+			if err := tt.Click("Color value"); err != nil {
+				t.Fatal(err)
+			}
+			for range 6 {
+				if tt.Focused("Select swatch #2F6BFF") {
+					break
+				}
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused("Select swatch #2F6BFF") {
+				t.Fatal("could not focus selected swatch via Tab")
+			}
+			imgOpen := tt.Image()
+
+			// Header leading well (32x32 at header + (5,5), unified RadiusControl = 4).
+			hx0, hy0 := int(hdr.Bounds.X)+5, int(hdr.Bounds.Y)+5
+			hx1, hy1 := hx0+31, hy0+31
+			for _, pt := range [][2]int{
+				{hx0 + 4, hy0 + 1},
+				{hx1 - 4, hy0 + 1},
+				{hx0 + 4, hy1 - 1},
+				{hx1 - 4, hy1 - 1},
+			} {
+				if p := imgOpen.RGBAAt(pt[0], pt[1]); !isBlueFill(p) {
+					t.Errorf("header well corner (%d,%d) = %v, expected RadiusControl(4) blue fill", pt[0], pt[1], p)
+				}
+			}
+
+			// Saved swatch (28x28, unified RadiusControl = 4): (dx=3, dy=1) lies inside
+			// radius-4 well (dist 3.16 < 4), whereas legacy radius-7 left it outside (dist 7.21 > 7).
+			sb := swatchBtn.Bounds
+			sx0, sy0 := int(sb.X), int(sb.Y)
+			sx1, sy1 := int(sb.X+sb.W)-1, int(sb.Y+sb.H)-1
+			for _, pt := range [][2]int{
+				{sx0 + 3, sy0 + 1},
+				{sx1 - 3, sy0 + 1},
+				{sx0 + 3, sy1 - 1},
+				{sx1 - 3, sy1 - 1},
+			} {
+				if p := imgOpen.RGBAAt(pt[0], pt[1]); !isBlueFill(p) {
+					t.Errorf("saved swatch corner (%d,%d) = %v, expected RadiusControl(4) blue fill", pt[0], pt[1], p)
+				}
+			}
+			// Selected inner ring (selectInset = 3) renders bright white inset stroke on all 4 sides.
+			midX, midY := (sx0+sx1)/2, (sy0+sy1)/2
+			for _, pt := range [][2]int{
+				{midX, sy0 + 3},
+				{midX, sy1 - 3},
+				{sx0 + 3, midY},
+				{sx1 - 3, midY},
+			} {
+				p := imgOpen.RGBAAt(pt[0], pt[1])
+				if p.R < 170 || p.G < 170 || p.B < 200 {
+					t.Errorf("selected swatch inner ring missing at (%d,%d): got %v", pt[0], pt[1], p)
+				}
+			}
+			// Focus ring around focused swatch renders Focus.Ring outside its perimeter.
+			wantFocus := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: tok.Focus.Ring.A}
+			foundFocus := false
+			for dy := 1; dy <= 5; dy++ {
+				p := imgOpen.RGBAAt(midX, sy0-dy)
+				dr, dg, db := int(p.R)-int(wantFocus.R), int(p.G)-int(wantFocus.G), int(p.B)-int(wantFocus.B)
+				if dr*dr+dg*dg+db*db <= 200 {
+					foundFocus = true
+					break
+				}
+			}
+			if !foundFocus {
+				t.Errorf("focused swatch missing Focus.Ring %v above top edge", wantFocus)
+			}
+
+			// Contrast grade badge and swatch context menu render cleanly.
+			if !tt.HasText("AA") && !tt.HasText("AAA") && !tt.HasText("AA Large") && !tt.HasText("Fail") {
+				t.Fatal("contrast badge missing")
+			}
+			tt.RightClickAt(sb.X+sb.W/2, sb.Y+sb.H/2)
+			if !tt.HasText("Remove") {
+				t.Fatal("swatch context menu did not open")
+			}
+		})
 	}
 }

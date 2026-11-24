@@ -613,3 +613,99 @@ func TestTwoOpenPickersKeepIndependentPopupIdentities(t *testing.T) {
 		t.Fatal("second popup missing")
 	}
 }
+
+func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T) {
+	for _, mode := range []string{"ancestor-disabled", "late-ancestor-disabled", "late-action-adopt", "late-action-clear", "route-hidden", "window-hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var s iconpicker.State
+			value := "folder"
+			unavailable := false
+			changes, builds := 0, 0
+			cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
+				{Name: "folder", Categories: []string{"files"}},
+				{Name: "heart", Categories: []string{"favorites"}},
+			}, []iconpicker.Category{
+				{ID: "files", Label: "Files"},
+				{ID: "favorites", Label: "Favorites"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				route := ui.Column(c).Width(260).
+					Hidden(unavailable && mode == "route-hidden").
+					Disabled(unavailable && mode == "ancestor-disabled")
+				route.Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+						Label:     "Project",
+						Catalog:   cat,
+						Clearable: true,
+						OnChange:  func(string) { changes++ },
+					})
+				})
+				if mode == "late-ancestor-disabled" || mode == "late-action-adopt" || mode == "late-action-clear" {
+					route.Disabled(unavailable)
+				}
+			}, 400, 480)
+			tt.SetLocale("en")
+
+			click(t, tt, ui.RolePopUpButton, "Project")
+			if !s.Open {
+				t.Fatal("icon picker did not open")
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Project"); !ok {
+				t.Fatal("icon picker popup not mounted")
+			}
+
+			heartTile, _ := tt.AccessByRole(ui.RoleButton, "heart")
+			clearBtn, _ := tt.AccessByRole(ui.RoleButton, "Clear icon")
+			unavailable = true
+			switch mode {
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+				tt.Frame()
+			case "late-action-adopt":
+				// Attempt immediate tile adoption on the same frame the ancestor becomes disabled late.
+				tt.ClickAt(heartTile.Bounds.X+heartTile.Bounds.W/2, heartTile.Bounds.Y+heartTile.Bounds.H/2)
+				tt.Frame()
+			case "late-action-clear":
+				tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
+				tt.Frame()
+			default:
+				tt.Frame()
+			}
+
+			if s.Open || value != "folder" || changes != 0 {
+				t.Fatalf("%s: open=%t value=%q changes=%d, want closed/folder/0", mode, s.Open, value, changes)
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Project"); ok {
+				t.Fatalf("%s: popup remained mounted after becoming unavailable", mode)
+			}
+			if tt.FramePending() {
+				t.Fatalf("%s: retired icon picker left frame pending", mode)
+			}
+			idle := builds
+			tt.Advance(time.Second)
+			if builds != idle {
+				t.Fatalf("%s: retired icon picker triggered %d idle builds", mode, builds-idle)
+			}
+
+			// Restoring availability keeps the popup closed until user explicitly opens it again.
+			unavailable = false
+			if mode == "window-hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if s.Open {
+				t.Fatalf("%s: popup resurrected on restore", mode)
+			}
+			click(t, tt, ui.RolePopUpButton, "Project")
+			click(t, tt, ui.RoleButton, "heart")
+			if value != "heart" || changes != 1 || s.Open {
+				t.Fatalf("%s: fresh adoption after restore failed: value=%q changes=%d open=%t", mode, value, changes, s.Open)
+			}
+		})
+	}
+}

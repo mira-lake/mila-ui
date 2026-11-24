@@ -230,3 +230,169 @@ func TestRecorderReservedNoticeFollowsOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) {
+	for _, mode := range []string{"inline-hidden", "standalone-banner-hidden", "standalone-banner-unmount", "detached-banner-hidden", "detached-banner-unmount"} {
+		t.Run(mode, func(t *testing.T) {
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			bound := initial
+			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			var state shortcut.RecorderState
+			hideRoute := false
+			mountBanner := true
+
+			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" {
+				// Populate a real conflict in state via a separate window, then mount only
+				// ConflictBanner in its own window with no Recorder present.
+				seedBound := initial
+				seedTT := ui.NewTester(func(c *ui.Context) {
+					c.Key("seed-recorder")
+					shortcut.Recorder(c, &seedBound, &state, shortcut.RecorderOptions{
+						Label:              "Palette",
+						Platform:           shortcut.PlatformStandard,
+						HideConflictBanner: true,
+						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+					})
+				}, 480, 160)
+				seedTT.SetLocale("en")
+				state.Start()
+				seedTT.Frame()
+				seedTT.Key(candidate.Modifiers, candidate.Key)
+				if !state.HasConflict() {
+					t.Fatal("seed conflict did not enter pending state")
+				}
+
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Hidden(hideRoute).Children(func() {
+						if mountBanner {
+							c.Key("banner")
+							shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+								Label:    "Palette",
+								Platform: shortcut.PlatformStandard,
+							})
+						}
+					})
+				}, 480, 200)
+				tt.SetLocale("en")
+				if !state.HasConflict() || !tt.HasText("Use anyway") {
+					t.Fatalf("%s: detached ConflictBanner did not render conflict", mode)
+				}
+				if mode == "detached-banner-unmount" {
+					mountBanner = false
+				} else {
+					hideRoute = true
+				}
+				tt.Frame()
+				tt.Frame()
+				if state.HasConflict() || tt.FramePending() {
+					t.Fatalf("%s: detached conflict survived hide/unmount: conflict=%t pending=%t", mode, state.HasConflict(), tt.FramePending())
+				}
+				hideRoute, mountBanner = false, true
+				tt.Frame()
+				if state.HasConflict() || tt.HasText("Use anyway") || !bound.Equal(initial) {
+					t.Fatalf("%s: detached conflict returned on restore", mode)
+				}
+				return
+			}
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Gap(8).Children(func() {
+					if mode == "inline-hidden" {
+						ui.Column(c).Hidden(hideRoute).Children(func() {
+							c.Key("recorder")
+							shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+								Label:    "Palette",
+								Platform: shortcut.PlatformStandard,
+								Bindings: []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+							})
+						})
+						return
+					}
+					c.Key("recorder")
+					shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+						Label:              "Palette",
+						Platform:           shortcut.PlatformStandard,
+						HideConflictBanner: true,
+						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+					})
+					ui.Column(c).Hidden(hideRoute).Children(func() {
+						if mountBanner {
+							c.Key("banner")
+							shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+								Label:    "Palette",
+								Platform: shortcut.PlatformStandard,
+							})
+						}
+					})
+				})
+			}, 480, 260)
+			tt.SetLocale("en")
+
+			state.Start()
+			tt.Frame()
+			tt.Key(candidate.Modifiers, candidate.Key)
+			if !state.HasConflict() || !tt.HasText("Use anyway") {
+				t.Fatalf("conflict did not enter pending state: hasConflict=%t", state.HasConflict())
+			}
+
+			if mode == "standalone-banner-unmount" {
+				mountBanner = false
+			} else {
+				hideRoute = true
+			}
+			tt.Frame()
+			tt.Frame()
+			if state.HasConflict() {
+				t.Fatalf("%s: pending conflict survived route hide/unmount", mode)
+			}
+			if tt.FramePending() {
+				t.Fatalf("%s: hidden/unmounted conflict left frame pending", mode)
+			}
+
+			// Restoring visibility must not resurrect the discarded conflict.
+			hideRoute = false
+			mountBanner = true
+			tt.Frame()
+			if state.HasConflict() || tt.HasText("Use anyway") || !bound.Equal(initial) {
+				t.Fatalf("%s: conflict returned on restore: hasConflict=%t bound=%v", mode, state.HasConflict(), bound)
+			}
+		})
+	}
+
+	// Normal resolution on a visible standalone ConflictBanner still works and returns trigger focus.
+	t.Run("standalone-banner-normal-resolution-keeps-focus", func(t *testing.T) {
+		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+		bound := initial
+		candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+		var state shortcut.RecorderState
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Gap(8).Children(func() {
+				c.Key("recorder")
+				shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+					Label:              "Palette",
+					Platform:           shortcut.PlatformStandard,
+					HideConflictBanner: true,
+					Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+				})
+				c.Key("banner")
+				shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+					Label:    "Palette",
+					Platform: shortcut.PlatformStandard,
+				})
+			})
+		}, 480, 260)
+		tt.SetLocale("en")
+		state.Start()
+		tt.Frame()
+		tt.Key(candidate.Modifiers, candidate.Key)
+		if !state.HasConflict() {
+			t.Fatal("missing conflict")
+		}
+		if err := tt.Click("Use anyway"); err != nil {
+			t.Fatal(err)
+		}
+		if state.HasConflict() || !bound.Equal(candidate) || !tt.Focused("Palette: Control + P") {
+			t.Fatalf("Use anyway failed: conflict=%t bound=%v focused=%t", state.HasConflict(), bound, tt.Focused("Palette: Control + P"))
+		}
+	})
+}

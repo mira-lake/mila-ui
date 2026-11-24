@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -511,39 +512,135 @@ func TestTextAreaFillHeightFillsContainerAndScrollsInternally(t *testing.T) {
 }
 
 func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		value := "draft"
-		invalid := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(300).Padding(16).Background(c.Theme().Background).Children(func() {
-				c.Key("notes")
-				textarea.TextArea(c, &value, textarea.Options{
-					Label:   "Notes",
-					Invalid: invalid,
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+	for _, ao := range appearances {
+		name := string(ao.Mode)
+		if ao.HighContrast {
+			name += "-hc"
+		}
+		t.Run(name, func(t *testing.T) {
+			app := theme.NewAppearance(ao)
+			tok := theme.TokensForAppearance(app)
+			value := "draft"
+			refVal := "draft"
+			invalid := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Width(300).Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("ref")
+					input.Input(c, &refVal, input.Options{
+						Label:   "Reference",
+						Invalid: true,
+					})
+					c.Key("notes")
+					textarea.TextArea(c, &value, textarea.Options{
+						Label:   "Notes",
+						Invalid: invalid,
+					})
 				})
-			})
-		}, 340, 200)
+			}, 340, 260)
 
-		box, ok := tt.Find("Notes")
-		if !ok {
-			t.Fatal("standalone textarea not found")
-		}
-		th := theme.Theme(dark)
-		danger := color.RGBA{R: th.Danger.R, G: th.Danger.G, B: th.Danger.B, A: 255}
-		borderX, borderY := int(box.X+box.W/2), int(box.Y)
-		if got := tt.Image().RGBAAt(borderX, borderY); got == danger {
-			t.Fatalf("dark=%v: valid textarea unexpectedly painted danger border %v", dark, got)
-		}
+			refBox, ok := tt.Find("Reference")
+			if !ok {
+				t.Fatal("reference invalid input not found")
+			}
+			box, ok := tt.Find("Notes")
+			if !ok {
+				t.Fatal("standalone textarea not found")
+			}
+			wantMark := color.RGBA{R: tok.Status.Danger.Mark.R, G: tok.Status.Danger.Mark.G, B: tok.Status.Danger.Mark.B, A: tok.Status.Danger.Mark.A}
+			borderX, borderY := int(box.X+box.W/2), int(box.Y)
+			if got := tt.Image().RGBAAt(borderX, borderY); got == wantMark {
+				t.Fatalf("valid textarea unexpectedly painted danger mark border %v", got)
+			}
 
-		invalid = true
-		tt.Frame()
-		info, _ := tt.Access("Notes")
-		if !info.Invalid {
-			t.Fatalf("dark=%v: invalid semantics missing", dark)
+			invalid = true
+			tt.Frame()
+			info, _ := tt.Access("Notes")
+			if !info.Invalid {
+				t.Fatal("invalid semantics missing")
+			}
+			img := tt.Image()
+			// input.Input returns its inner TextInputBase inside a 1-DIP bordered frame.
+			refBorder := img.RGBAAt(int(refBox.X+refBox.W/2), int(refBox.Y)-1)
+			gotBorder := img.RGBAAt(borderX, borderY)
+			if gotBorder != wantMark || gotBorder != refBorder {
+				t.Fatalf("invalid textarea border = %v, reference input = %v, want Status.Danger.Mark %v", gotBorder, refBorder, wantMark)
+			}
+		})
+	}
+}
+
+func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+	for _, ao := range appearances {
+		name := string(ao.Mode)
+		if ao.HighContrast {
+			name += "-hc"
 		}
-		if got := tt.Image().RGBAAt(borderX, borderY); got != danger {
-			t.Fatalf("dark=%v: invalid standalone border = %v, want danger %v", dark, got, danger)
-		}
+		t.Run(name, func(t *testing.T) {
+			app := theme.NewAppearance(ao)
+			tok := theme.TokensForAppearance(app)
+			explicitVal, inheritedVal, refVal := "", "", ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Width(300).Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("ref-disabled")
+					input.Input(c, &refVal, input.Options{Label: "Disabled Input", Disabled: true})
+					c.Key("explicit-disabled")
+					textarea.TextArea(c, &explicitVal, textarea.Options{Label: "Explicit Disabled", Disabled: true, Invalid: true})
+					ui.Column(c).FillWidth().Disabled(true).DimDisabled(false).Children(func() {
+						c.Key("inherited-disabled")
+						textarea.TextArea(c, &inheritedVal, textarea.Options{Label: "Inherited Disabled", Invalid: true})
+					})
+				})
+			}, 340, 380)
+
+			refBox, okRef := tt.Find("Disabled Input")
+			expBox, okExp := tt.Find("Explicit Disabled")
+			inhBox, okInh := tt.Find("Inherited Disabled")
+			if !okRef || !okExp || !okInh {
+				t.Fatalf("missing controls: ref=%t exp=%t inh=%t", okRef, okExp, okInh)
+			}
+
+			img := tt.Image()
+			wantSurface := color.RGBA{R: tok.Disabled.Surface.R, G: tok.Disabled.Surface.G, B: tok.Disabled.Surface.B, A: tok.Disabled.Surface.A}
+			refBorder := img.RGBAAt(int(refBox.X+refBox.W/2), int(refBox.Y)-1)
+			refFace := img.RGBAAt(int(refBox.X+refBox.W/2), int(refBox.Y+refBox.H/2))
+			wantDangerMark := color.RGBA{R: tok.Status.Danger.Mark.R, G: tok.Status.Danger.Mark.G, B: tok.Status.Danger.Mark.B, A: tok.Status.Danger.Mark.A}
+
+			for _, tc := range []struct {
+				label string
+				box   ui.Rect
+			}{
+				{"explicit", expBox},
+				{"inherited", inhBox},
+			} {
+				midX := int(tc.box.X + tc.box.W/2)
+				borderPx := img.RGBAAt(midX, int(tc.box.Y))
+				topMaskPx := img.RGBAAt(midX, int(tc.box.Y)+4)
+				bodyPx := img.RGBAAt(midX, int(tc.box.Y+tc.box.H/2))
+				bottomMaskPx := img.RGBAAt(midX, int(tc.box.Y+tc.box.H)-4)
+				if borderPx != refBorder || borderPx == wantDangerMark {
+					t.Errorf("%s disabled border = %v, want shared disabled input border %v (not danger %v)", tc.label, borderPx, refBorder, wantDangerMark)
+				}
+				if bodyPx != wantSurface || bodyPx != refFace {
+					t.Errorf("%s disabled face = %v, ref = %v, want Disabled.Surface %v", tc.label, bodyPx, refFace, wantSurface)
+				}
+				if topMaskPx != wantSurface || bottomMaskPx != wantSurface {
+					t.Errorf("%s disabled spill mask = (top=%v, bottom=%v), want Disabled.Surface %v", tc.label, topMaskPx, bottomMaskPx, wantSurface)
+				}
+			}
+		})
 	}
 }

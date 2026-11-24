@@ -2,6 +2,7 @@ package button_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestToggleGroupMultipleSelectionKeyboardAndStableIdentity(t *testing.T) {
 		t.Fatal("Tab did not enter first enabled item of ToggleGroup")
 	}
 
-	// ArrowWorkspace move focus only, skipping disabled items, never mutating values.
+	// Arrow/Home/End move focus only, skipping disabled items, never mutating values.
 	tt.Key(0, ui.KeyRight)
 	if !tt.Focused("Italic") || bold || italic || underline || len(events) != 0 {
 		t.Fatalf("KeyRight mutated state or missed Italic: bold=%v italic=%v events=%+v", bold, italic, events)
@@ -690,6 +691,71 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 	db := int(seamDuringFocus.B) - int(seamBeforeFocus.B)
 	if dr*dr+dg*dg+db*db > 900 {
 		t.Fatalf("focus ring sliced shared active seam vertically: before=%+v during=%+v", seamBeforeFocus, seamDuringFocus)
+	}
+}
+
+func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
+	var b, i bool
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(app)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+			c.Key("tg")
+			button.ToggleGroup(c, []button.ToggleItem{
+				{ID: "b", Label: "Bold", Icon: icons.Bold(), On: &b},
+				{ID: "i", Label: "Italic", Icon: icons.Italic(), On: &i},
+			}, button.ToggleGroupOptions{
+				Label:        "Formatting",
+				IconOnly:     true,
+				ReduceMotion: true,
+			})
+		})
+	}, 320, 120)
+
+	// Tab onto unselected Bold so keyboard FocusVisible is active.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Bold") {
+		t.Fatal("Tab did not focus Bold")
+	}
+	bold, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold")
+	if !ok {
+		t.Fatal("missing Bold toggle")
+	}
+	r := bold.Bounds
+	outerX, outerY := int(r.X+r.W/2), int(r.Y)
+	focusX, focusY := int(r.X+r.W/2), int(r.Y+2)
+
+	focusOnlyOuter := tt.Image().RGBAAt(outerX, outerY)
+	focusOnlyInner := tt.Image().RGBAAt(focusX, focusY)
+	wantHover := color.RGBA{R: tok.Action.GhostBorderHover.R, G: tok.Action.GhostBorderHover.G, B: tok.Action.GhostBorderHover.B, A: tok.Action.GhostBorderHover.A}
+	wantFocus := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: tok.Focus.Ring.A}
+
+	closeColor := func(a, b color.RGBA) bool {
+		dr, dg, db := int(a.R)-int(b.R), int(a.G)-int(b.G), int(a.B)-int(b.B)
+		return dr*dr+dg*dg+db*db <= 12
+	}
+	if !closeColor(focusOnlyInner, wantFocus) {
+		t.Fatalf("focus-only inner ring = %v, want Focus.Ring %v", focusOnlyInner, wantFocus)
+	}
+	if closeColor(focusOnlyOuter, wantHover) {
+		t.Fatalf("unhovered outer border already painted hover color %v", focusOnlyOuter)
+	}
+
+	// Now hover Bold while keeping keyboard FocusVisible active: both OLED
+	// 1-DIP hover border (outer edge) and 2-DIP focus ring (inset 1.5 DIP) must paint.
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	if !tt.Focused("Bold") {
+		t.Fatal("hovering dropped keyboard focus from Bold")
+	}
+	bothOuter := tt.Image().RGBAAt(outerX, outerY)
+	bothInner := tt.Image().RGBAAt(focusX, focusY)
+	if !closeColor(bothOuter, wantHover) {
+		t.Fatalf("hovered+focused OLED outer border = %v, want GhostBorderHover %v (hover DrawOver was overwritten)", bothOuter, wantHover)
+	}
+	if !closeColor(bothInner, wantFocus) {
+		t.Fatalf("hovered+focused OLED inner focus ring = %v, want Focus.Ring %v", bothInner, wantFocus)
 	}
 }
 

@@ -243,3 +243,57 @@ func TestRadioCardsListRingInterpolatesUnequalHeights(t *testing.T) {
 		t.Fatal("list motion never settles")
 	}
 }
+
+func TestRadioCardsSettledSelectionRingMatchesCardRadius(t *testing.T) {
+	selected := "a"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			c.Key("cards")
+			radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+				{ID: "a", Label: "Alpha", Description: "First"},
+				{ID: "b", Label: "Beta", Description: "Second"},
+			}, radiocard.RadioCardsOptions{Label: "Radius check"})
+		})
+	}, 480, 200)
+	if err := tt.Click("Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("selection ring failed to settle")
+	}
+	card := radioMotionBounds(t, tt, "Beta")
+	img := tt.Image()
+	isRing := func(x, y int) bool {
+		p := img.RGBAAt(x, y)
+		return int(p.B) > int(p.R)+40 && int(p.B) > int(p.G)+25
+	}
+	// Verify all four sides carry the settled ring at card bounds.
+	midX, midY := int(card.X+card.W/2), int(card.Y+card.H/2)
+	for _, pt := range [][2]int{
+		{midX, int(card.Y)},
+		{midX, int(card.Y+card.H) - 1},
+		{int(card.X), midY},
+		{int(card.X+card.W) - 1, midY},
+	} {
+		if !isRing(pt[0], pt[1]) {
+			t.Fatalf("missing settled ring on card perimeter at (%d,%d): %v (card=%+v)", pt[0], pt[1], img.RGBAAt(pt[0], pt[1]), card)
+		}
+	}
+	// With RadiusCard (5 DIP) matched between card and moving ring, the stroke
+	// reaches (dx=4, dy=0) at each corner, whereas an unmigrated RadiusPanel (8)
+	// ring bends away before dx=4 and leaves the outer corner unpainted.
+	x0, y0 := int(card.X), int(card.Y)
+	x1, y1 := int(card.X+card.W)-1, int(card.Y+card.H)-1
+	for _, pt := range [][2]int{
+		{x0 + 4, y0},
+		{x1 - 4, y0},
+		{x0 + 4, y1},
+		{x1 - 4, y1},
+	} {
+		if !isRing(pt[0], pt[1]) {
+			t.Errorf("corner (%d,%d) misses RadiusCard ring alignment: got %v (card=%+v)", pt[0], pt[1], img.RGBAAt(pt[0], pt[1]), card)
+		}
+	}
+}

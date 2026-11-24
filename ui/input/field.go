@@ -61,10 +61,10 @@ func SettingsGroup(c *ui.Context, title, description string, build func()) ui.El
 		if description != "" {
 			ui.Text(c, description).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
-		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusPanel).Background(tok.Surface.Base)
+		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusCard).Background(tok.Surface.Base)
 		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
 			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, tok.Border.Base, theme.RadiusPanel, theme.BorderWidthBase)
+				p.Stroke(r, tok.Border.Base, theme.RadiusCard, theme.BorderWidthBase)
 			})
 		}
 		panel.Children(build)

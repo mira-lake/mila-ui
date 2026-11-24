@@ -157,6 +157,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			}
 			btn.TextColor(ink)
 			focusVisible := enabled && btn.FocusVisible()
+			oledHoverBorder := false
 			if enabled {
 				btn.TabStop(false)
 				if !first.Valid() {
@@ -177,9 +178,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 				if !on && btn.Hovered() {
 					if black {
-						btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-							p.Stroke(r, tok.Action.GhostBorderHover, innerRadius, theme.BorderWidthBase)
-						})
+						oledHoverBorder = true
 					} else {
 						btn.Background(tok.Action.GhostHover)
 					}
@@ -193,7 +192,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				})
 			}
 
-			if focusVisible {
+			if oledHoverBorder || focusVisible {
 				joinedRun := on && (tgt.prevOn || tgt.nextOn)
 				focusColor := tok.Focus.Ring
 				focusWidth := tok.Focus.Width
@@ -202,6 +201,12 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 				ringRadius := max(innerRadius-1, 2)
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if oledHoverBorder {
+						p.Stroke(r, tok.Action.GhostBorderHover, innerRadius, theme.BorderWidthBase)
+					}
+					if !focusVisible {
+						return
+					}
 					if joinedRun && !black {
 						barW := max(float32(12), min(r.W-12, 24))
 						p.Fill(ui.Rect{

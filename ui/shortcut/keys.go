@@ -40,10 +40,7 @@ func (s CapSize) padX() float32 {
 }
 
 func (s CapSize) radius() float32 {
-	if s == CapSmall {
-		return 3
-	}
-	return 6
+	return theme.RadiusSmall
 }
 
 func (s CapSize) fontSize() float32 {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -146,7 +147,10 @@ func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o Recorde
 		state.Cancel()
 	}
 	if !state.HasConflict() {
-		return ui.Box(c).Size(0, 0).AccessHidden(true)
+		empty := ui.Box(c).Size(0, 0).AccessHidden(true)
+		*ui.Local(empty, "mila-shortcut-banner-visible", func() bool { return false }) = false
+		mount.Bind(c, empty, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
+		return empty
 	}
 	return renderConflictBanner(c, value, state, o)
 }
@@ -175,10 +179,25 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		Border(1, tok.Status.Warning.Border).
 		Role(ui.RoleAlert)
 
-	if banner.IsDisabled() {
+	shown := ui.Local(banner, "mila-shortcut-banner-visible", func() bool { return false })
+	hasBounds := banner.Bounds().W > 0 && banner.Bounds().H > 0
+	hiddenRoute := *shown && !hasBounds
+	if hiddenRoute {
+		*shown = false
+	} else if hasBounds {
+		*shown = true
+	}
+	if banner.IsDisabled() || hiddenRoute {
 		state.Cancel()
+		*shown = false
+		mount.Bind(c, banner, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
 		return banner.Hidden(true)
 	}
+	mount.Bind(c, banner, "mila-shortcut-conflict-banner", state, func(s *RecorderState) {
+		if s.HasConflict() {
+			s.Cancel()
+		}
+	})
 	if banner.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		state.cancelWithEscape(true)
 	}
@@ -271,9 +290,18 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		state = &fallbackState
 	}
 
+	shown := ui.Local(outer, "mila-shortcut-visible", func() bool { return false })
+	hasBounds := outer.Bounds().W > 0 && outer.Bounds().H > 0
+	hiddenRoute := *shown && !hasBounds
+	if hiddenRoute {
+		*shown = false
+	} else if hasBounds {
+		*shown = true
+	}
+
 	o.Disabled = outer.IsDisabled()
 	windowHidden := c.WindowHidden()
-	if o.Disabled || windowHidden {
+	if o.Disabled || windowHidden || hiddenRoute {
 		state.Cancel()
 	}
 	if state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser {
