@@ -2143,3 +2143,33 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
+	var state composer.ExecutionState
+	disabled, changes := false, 0
+	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+		parent := ui.Column(c).Fill().Justify(ui.End)
+		parent.Children(func() {
+			composer.ExecutionPicker(c, &state, composer.ExecutionOptions{
+				Models: sampleExecutionModels(), ModelID: "gpt-5.4",
+				Permissions: sampleExecutionPermissions(), ReduceMotion: true,
+				OnPermissionChange: func(string) { changes++ },
+			})
+		})
+		parent.Disabled(disabled)
+	})
+	click(t, tt, "GPT-5.4")
+	tile, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
+	if !state.Open || !ok {
+		t.Fatal("execution picker did not expose the Read-only permission")
+	}
+	r := tile.Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	tt.Frame()
+	if changes != 0 || state.Open {
+		t.Fatalf("disabled execution picker left permission changes=%d, open=%t", changes, state.Open)
+	}
+}

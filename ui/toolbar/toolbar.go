@@ -396,12 +396,18 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			}
 		} else if hasMore {
 			*moreOpenPtr = moreOpenLocal
-			if moreOpenLocal && overlay.WatchAnchor(c, moreParts.Trigger, moreOpenPtr, nil) != nil {
+			// MyGo may close the menu before dispatching the selected item.
+			// Keep the guard independent of that normal close.
+			var popupGuard func() bool
+			if moreOpenLocal {
+				popupGuard = overlay.WatchAnchor(c, moreParts.Trigger, nil, func() { *moreOpenPtr = false })
+			}
+			if popupGuard != nil {
 				if !prevMoreOpen && prevInlineID != "" {
 					moreParts.Trigger.Focus()
 					c.After(time.Nanosecond)
 				}
-				built := buildOverflowPopup(c, moreParts, overflowGroups, o)
+				built := buildOverflowPopup(c, moreParts, overflowGroups, o, popupGuard)
 				*moreOpenPtr = moreOpenLocal && built
 			}
 		} else {

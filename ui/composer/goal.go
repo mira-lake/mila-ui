@@ -156,7 +156,8 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			state.Open = !state.Open
 		}
 	})
-	if overlay.WatchAnchor(c, trigger, &state.Open, state.Close) == nil {
+	guard := overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
+	if guard == nil {
 		trigger.Expanded(false)
 		return trigger
 	}
@@ -174,11 +175,13 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}, func() {
 		root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
-		if root.Shortcut(0, ui.KeyEscape) {
-			state.Open = false
-			state.trigger.Focus(c)
-			c.Invalidate()
-		}
+		root.OnShortcut(0, ui.KeyEscape, func() {
+			if guard() {
+				state.Open = false
+				state.trigger.Focus(c)
+				c.Invalidate()
+			}
+		})
 		root.Children(func() {
 			// Header: icon + Goal + status pill + close
 			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
@@ -196,6 +199,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
 				}).Size(24, 24).OnClick(func() {
+					if !guard() {
+						return
+					}
 					state.Open = false
 					state.trigger.Focus(c)
 				})
@@ -269,6 +275,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								o.OnPause()
 							})
 						}
@@ -282,6 +291,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnCancel()
 							})
@@ -297,6 +309,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								o.OnResume()
 							})
 						}
@@ -310,6 +325,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnCancel()
 							})
@@ -324,6 +342,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnClear()
 							})

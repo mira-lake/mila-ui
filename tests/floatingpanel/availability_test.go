@@ -77,3 +77,53 @@ func TestPanelNonFiniteWidthUsesDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelDismissalChecksLateAncestorDisable(t *testing.T) {
+	for _, action := range []string{"close button", "backdrop", "Escape"} {
+		t.Run(action, func(t *testing.T) {
+			for _, lateDisabled := range []bool{false, true} {
+				var state floatingpanel.State
+				var fallback ui.Handle
+				disabled, closes := false, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Button(c.Key("fallback"), "Fallback").Bind(&fallback)
+					parent := ui.Column(c).Size(400, 200)
+					parent.Children(func() {
+						floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+							Title: "Editor", ShowCloseButton: true, ReduceMotion: true,
+							FallbackFocus: &fallback, OnClose: func() { closes++ },
+						}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
+					})
+					parent.Disabled(disabled)
+				}, 640, 400)
+				tt.SetLocale("en")
+				state.Open(nil)
+				tt.Frame()
+				if !tt.Focused("Inside") {
+					t.Fatal("panel did not take focus")
+				}
+				if action == "Escape" {
+					disabled = lateDisabled
+					tt.Key(0, ui.KeyEscape)
+				} else {
+					x, y := float32(5), float32(395)
+					if action == "close button" {
+						r, ok := tt.Find("Close panel")
+						if !ok {
+							t.Fatal("missing panel close button")
+						}
+						x, y = r.X+r.W/2, r.Y+r.H/2
+					}
+					tt.Press(x, y)
+					disabled = lateDisabled
+					tt.Release(x, y)
+				}
+				tt.Frame()
+				if state.IsOpen() || closes != 1 || tt.Focused("Fallback") == lateDisabled {
+					t.Errorf("late disabled=%t: open=%t, close callbacks=%d, fallback focused=%t",
+						lateDisabled, state.IsOpen(), closes, tt.Focused("Fallback"))
+				}
+			}
+		})
+	}
+}

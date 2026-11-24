@@ -132,11 +132,13 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	}
 
 	now := c.Now()
+	var guard func() bool
 	if state.open || now.Before(state.closingUntil) || state.returnFocus {
-		if overlay.WatchAnchor(c, owner, nil, func() {
+		guard = overlay.WatchAnchor(c, owner, nil, func() {
 			state.Close()
 			suspendPanel(c, state)
-		}) == nil {
+		})
+		if guard == nil {
 			return ui.Element{}
 		}
 	}
@@ -227,23 +229,22 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		gen   uint64
 	}
 
+	dismiss := func() {
+		if state.open && guard() {
+			state.Close()
+		}
+	}
+
 	var dlg ui.Element
 	ui.Overlay(c, func() {
 		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
-			dismissed := back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape)
-			if dismissed {
-				state.Close()
-				beginClose(c, state, o, reduceMotion, now)
-				if !now.Before(state.closingUntil) {
-					back.IgnoreInput(true).AccessHidden(true)
-					c.Invalidate()
-					return
-				}
-				c.After(state.closingUntil.Sub(now))
-			} else {
-				back.Modal()
+			back.Modal().OnClick(dismiss)
+			// Keep Escape's overlay priority, but read its owner's disabled
+			// state after the host has finished building the route.
+			if back.OverlayShortcut(0, ui.KeyEscape) {
+				back.SetChanged().OnChange(dismiss)
 			}
 		}
 
@@ -346,7 +347,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	return dlg.Children(func() {
 		hasHeader := o.Title != "" || o.Subtitle != "" || o.Icon != nil || o.ShowCloseButton
 		if hasHeader {
-			renderHeader(c, state, o, tok, divider)
+			renderHeader(c, state, o, tok, divider, dismiss)
 		}
 		if body != nil {
 			topPad := float32(16)
@@ -438,7 +439,7 @@ func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	return theme.TokensFor(t)
 }
 
-func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color) {
+func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, dismiss func()) {
 	hasSubtitle := o.Subtitle != ""
 	align := ui.Center
 	if hasSubtitle {
@@ -479,9 +480,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
-			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(func() {
-				state.Close()
-			})
+			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(dismiss)
 		}
 	})
 }

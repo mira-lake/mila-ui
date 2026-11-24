@@ -217,3 +217,30 @@ func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
 		t.Fatal("goal popup reopened when the route returned")
 	}
 }
+
+func TestGoalPopoverBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
+	var state composer.GoalState
+	disabled, pauses := false, 0
+	tt := newStep4Tester(640, 480, false, func(c *ui.Context) {
+		parent := ui.Column(c).Fill().Justify(ui.End)
+		parent.Children(func() {
+			composer.GoalPopover(c, &state, composer.GoalOptions{
+				Status: composer.GoalActive, ReduceMotion: true, OnPause: func() { pauses++ },
+			})
+		})
+		parent.Disabled(disabled)
+	})
+	click(t, tt, "Goal")
+	r, ok := tt.Find("Pause")
+	if !state.Open || !ok {
+		t.Fatal("goal popup did not expose Pause")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	tt.Frame()
+	if pauses != 0 || state.Open {
+		t.Fatalf("disabled goal popup left pauses=%d, open=%t", pauses, state.Open)
+	}
+}

@@ -337,7 +337,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	if trigger.IsDisabled() {
 		state.Close()
 	}
-	overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
+	guard := overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
 	trigger.Expanded(state.Open)
 	if !state.Open && tooltip != "" {
 		trigger.Tooltip(tooltip)
@@ -515,11 +515,31 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
+		// Copy the callbacks for this build so both built-in controls and
+		// custom level renderers check the picker owner before dispatch.
+		o.OnProviderChange = guardExecutionAction(guard, o.OnProviderChange)
+		o.OnModelChange = guardExecutionAction(guard, o.OnModelChange)
+		o.OnToggleFavorite = guardExecutionAction(guard, o.OnToggleFavorite)
+		o.OnEffortChange = guardExecutionAction(guard, o.OnEffortChange)
+		o.OnSpeedChange = guardExecutionAction(guard, o.OnSpeedChange)
+		o.OnFastChange = guardExecutionAction(guard, o.OnFastChange)
+		o.OnPermissionChange = guardExecutionAction(guard, o.OnPermissionChange)
 		renderExecutionPanelContent(c, state, o, narrow, true)
 	})
 
 	state.wasOpen = state.Open
 	return trigger
+}
+
+func guardExecutionAction[T any](guard func() bool, action func(T)) func(T) {
+	if action == nil {
+		return nil
+	}
+	return func(value T) {
+		if guard != nil && guard() {
+			action(value)
+		}
+	}
 }
 
 // ExecutionPanel renders the unified Session Execution control panel directly
@@ -714,9 +734,12 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 				moveHighlight(1)
 			} else if container.Shortcut(0, ui.KeyUp) {
 				moveHighlight(-1)
-			} else if container.Shortcut(0, ui.KeyEnter) && state.highlightID != "" {
-				selectModel(state.highlightID)
 			}
+			container.OnShortcut(0, ui.KeyEnter, func() {
+				if state.highlightID != "" {
+					selectModel(state.highlightID)
+				}
+			})
 		}
 	}
 
@@ -1219,11 +1242,11 @@ func renderExecutionModelHeader(
 			}
 			suppress := state.suppressSubmit
 			state.suppressSubmit = false
-			if inp.Submitted() && !suppress && !composing && !o.Disabled {
-				if state.highlightID != "" {
+			inp.OnSubmit(func() {
+				if !suppress && !composing && !o.Disabled && state.highlightID != "" {
 					selectModel(state.highlightID)
 				}
-			}
+			})
 			if !o.Disabled {
 				c.Key("exec-search-clear")
 				clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).

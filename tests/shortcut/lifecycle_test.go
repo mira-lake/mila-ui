@@ -232,16 +232,16 @@ func TestRecorderReservedNoticeFollowsOptions(t *testing.T) {
 }
 
 func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) {
-	for _, mode := range []string{"inline-hidden", "standalone-banner-hidden", "standalone-banner-unmount", "detached-banner-hidden", "detached-banner-unmount"} {
+	for _, mode := range []string{"inline-hidden", "standalone-banner-hidden", "standalone-banner-unmount", "detached-banner-hidden", "detached-banner-unmount", "detached-banner-initially-hidden"} {
 		t.Run(mode, func(t *testing.T) {
 			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 			bound := initial
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			var state shortcut.RecorderState
-			hideRoute := false
+			hideRoute := mode == "detached-banner-initially-hidden"
 			mountBanner := true
 
-			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" {
+			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" || hideRoute {
 				// Populate a real conflict in state via a separate window, then mount only
 				// ConflictBanner in its own window with no Recorder present.
 				seedBound := initial
@@ -274,7 +274,7 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 					})
 				}, 480, 200)
 				tt.SetLocale("en")
-				if !state.HasConflict() || !tt.HasText("Use anyway") {
+				if !hideRoute && (!state.HasConflict() || !tt.HasText("Use anyway")) {
 					t.Fatalf("%s: detached ConflictBanner did not render conflict", mode)
 				}
 				if mode == "detached-banner-unmount" {

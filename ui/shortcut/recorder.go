@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -148,7 +149,6 @@ func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o Recorde
 	}
 	if !state.HasConflict() {
 		empty := ui.Box(c).Size(0, 0).AccessHidden(true)
-		*ui.Local(empty, "mila-shortcut-banner-visible", func() bool { return false }) = false
 		mount.Bind(c, empty, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
 		return empty
 	}
@@ -179,17 +179,8 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		Border(1, tok.Status.Warning.Border).
 		Role(ui.RoleAlert)
 
-	shown := ui.Local(banner, "mila-shortcut-banner-visible", func() bool { return false })
-	hasBounds := banner.Bounds().W > 0 && banner.Bounds().H > 0
-	hiddenRoute := *shown && !hasBounds
-	if hiddenRoute {
-		*shown = false
-	} else if hasBounds {
-		*shown = true
-	}
-	if banner.IsDisabled() || hiddenRoute {
-		state.Cancel()
-		*shown = false
+	guard := overlay.WatchAnchor(c, banner, nil, state.Cancel)
+	if guard == nil {
 		mount.Bind(c, banner, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
 		return banner.Hidden(true)
 	}
@@ -216,6 +207,9 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 			button.Button(c, useLabel, button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: o.ReduceMotion},
 			}).OnClick(func() {
+				if !guard() {
+					return
+				}
 				conflictCopy := conf
 				commitRecorderChange(c, value, state, o, cand, ChangeUseAnyway, &conflictCopy)
 				state.focusTrigger = true
