@@ -237,7 +237,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, palette, false, reduced)
+				renderOrchestrationRail(c, state, o, tok, palette, false, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -313,9 +313,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			armedRefIdx := -1
 			card.Children(func() {
 				if o.Orchestration.Placement == OrchestrationInsideCardTop {
-					renderOrchestrationRail(c, state, o, palette, true, reduced)
+					renderOrchestrationRail(c, state, o, tok, palette, true, reduced)
 				}
-				renderCheckoutBanner(c, state, o, narrow)
+				renderCheckoutBanner(c, state, o, tok, narrow)
 
 				if o.Header != nil {
 					c.Key("header")
@@ -324,7 +324,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					})
 				}
 
-				renderAttachmentErrorRow(c, state, files, o)
+				renderAttachmentErrorRow(c, state, files, o, tok)
 
 				c.Key("editor-region")
 				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
@@ -463,7 +463,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
 					}
 					if !o.DisableExpand {
-						renderExpandButton(c, state, o, palette, regionHovered)
+						renderExpandButton(c, state, o, tok, palette, regionHovered)
 					}
 				})
 
@@ -472,9 +472,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				preparing := composerAttachmentsPreparing(o, files)
 				draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
-				renderLeadingCommandHint(c, state, o, session, palette)
+				renderLeadingCommandHint(c, state, o, session, tok, palette)
 
-				buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
+				buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, tok, palette, narrow, reduced, func() {
 					submitText(state.Text, nil)
 				})
 
@@ -484,11 +484,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						state.editorHandle.Focus(c)
 					}
 				}
-				renderCardDropVeil(c, state, o, palette, reduced)
+				renderCardDropVeil(c, state, o, tok, palette, reduced)
 			})
 		})
 
-		renderCompletionPopup(c, shell, state, o, session, palette)
+		renderCompletionPopup(c, shell, state, o, session, tok, palette)
 
 		if !o.Disabled && state.ownsViewer(viewer) {
 			c.Key("attachment-image-viewer")
@@ -518,6 +518,7 @@ func renderExpandButton(
 	c *ui.Context,
 	state *State,
 	o Options,
+	tok theme.Tokens,
 	palette composerPalette,
 	regionHovered bool,
 ) {
@@ -527,7 +528,6 @@ func renderExpandButton(
 		icon = icons.Minimize2()
 		tip = i18n.Text(c, "composerCollapse", nil)
 	}
-	tok := composerTokens(c, o.Appearance)
 
 	c.Key("expand-toggle")
 	b := ui.ButtonBase(c).
