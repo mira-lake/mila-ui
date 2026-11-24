@@ -756,7 +756,7 @@ func renderOrchestrationRail(
 			}
 			scrollView.Children(func() {
 				c.Key("orch-track")
-				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset)
+				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset).Disabled(o.Disabled)
 				trackEl = track
 				if anchor.offset > 0 {
 					// Clamping the offset after a removal can put the preceding
@@ -770,7 +770,7 @@ func renderOrchestrationRail(
 					for i, blk := range blocks {
 						if i > 0 {
 							c.Key(fmt.Sprintf("orch-sep-%d", i))
-							ui.Icon(c, icons.ChevronRight()).Size(orchSeparatorWidth, orchSeparatorWidth).
+							ui.Icon(c, forwardChevron(c.Direction())).Size(orchSeparatorWidth, orchSeparatorWidth).
 								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
@@ -807,21 +807,10 @@ func renderOrchestrationRail(
 
 				// Draw vertical accent insertion indicator during drag reorder
 				if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
-					insertIdx := d.insertIndex
-					slots := slices.Clone(d.slots)
 					accent := tok.Action.InlineText
+					x := orchInsertionX(d.slots, d.insertIndex, c.Direction() == ui.RightToLeft)
 					track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						var lineX float32
-						if insertIdx <= 0 {
-							lineX = r.X + slots[0].x - 3
-						} else if insertIdx >= len(slots) {
-							last := slots[len(slots)-1]
-							lineX = r.X + last.x + last.w + 2
-						} else {
-							prev := slots[insertIdx-1]
-							next := slots[insertIdx]
-							lineX = r.X + (prev.x+prev.w+next.x)/2
-						}
+						lineX := r.X + x
 						p.Fill(ui.Rect{X: lineX - 1, Y: r.Y + 3, W: 2, H: r.H - 6}, accent, 1)
 					})
 				}
@@ -907,11 +896,15 @@ func renderOrchBlockPill(
 				o.Orchestration.OnChange()
 			}
 		}
+		previous, next := ui.KeyLeft, ui.KeyRight
+		if c.Direction() == ui.RightToLeft {
+			previous, next = next, previous
+		}
 		if blockIdx > 0 {
-			pill.OnShortcut(ui.Alt, ui.KeyLeft, func() { move(blockIdx - 1) })
+			pill.OnShortcut(ui.Alt, previous, func() { move(blockIdx - 1) })
 		}
 		if blockIdx+1 < totalBlocks {
-			pill.OnShortcut(ui.Alt, ui.KeyRight, func() { move(blockIdx + 2) })
+			pill.OnShortcut(ui.Alt, next, func() { move(blockIdx + 2) })
 		}
 	}
 	focusWithin := pill.FocusWithin()
@@ -1320,8 +1313,8 @@ func renderOrchHoverPreviewOverlay(
 		}
 	})
 
-	ui.Overlay(c, func() {
-		c.Key(pv)
+	overlay.Owner(c, pv).Children(func() {
+		c.Key("orch-preview-panel")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
 			Width(panelW).Padding(10, 12).Gap(6).Clip()
 		tok.ApplyFloating(panel, o.Appearance)
@@ -1473,11 +1466,16 @@ func renderOrchPreviewAttachmentPill(c *ui.Context, att composercore.QueuedAttac
 
 func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette composerPalette) {
 	tok := composerTokens(c, o.Appearance)
+	if o.Disabled || o.ReadOnly {
+		state.orchMoreOpen = false
+		state.orchSelectedIDs = nil
+	}
 	c.Key("orch-more-btn")
 	tip := i18n.Text(c, "composerOrchMore", nil)
 	btn := ui.ButtonBase(c).Height(orchPillHeight).Padding(0, 6).Radius(7).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.orchMoreOpen).
+		Disabled(o.Disabled || o.ReadOnly).
 		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
 	if btn.Hovered() || state.orchMoreOpen {
 		btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
@@ -1486,11 +1484,18 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 	btn.Children(func() {
 		ui.Icon(c, icons.Ellipsis()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
+	available := func() bool {
+		return !o.Disabled && !o.ReadOnly && !btn.IsDisabled() && btn.InView() && !c.WindowHidden()
+	}
 	btn.OnClick(func() {
-		state.orchMoreOpen = !state.orchMoreOpen
+		if available() {
+			state.orchMoreOpen = !state.orchMoreOpen
+		}
 	})
 
-	if !state.orchMoreOpen {
+	act := overlay.WatchAnchor(c, btn, &state.orchMoreOpen, nil)
+	if act == nil {
+		btn.Expanded(false)
 		return
 	}
 
@@ -1547,7 +1552,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 			shortText := blk.ShortLabel(28)
 			rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
 			row := ui.CheckboxBase(c, &checked).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
-				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(isCheckedOut).KeepFocus()
+				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(!available() || isCheckedOut).KeepFocus()
 			if checked {
 				row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 			} else if row.Hovered() && !isCheckedOut {
@@ -1586,7 +1591,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				})
 			})
 			row.OnClick(func() {
-				if isCheckedOut {
+				if !available() || !act() || state.orchestration.IsCheckedOut(blkID) {
 					return
 				}
 				if state.orchSelectedIDs[blkID] {
@@ -1602,7 +1607,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 			c.Key("orch-clear-all")
 			clr := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(6).
-				Border(1, tok.Border.Base).AlignItems(ui.Center).KeepFocus()
+				Border(1, tok.Border.Base).AlignItems(ui.Center).Disabled(!available()).KeepFocus()
 			if clr.Hovered() {
 				clr.Background(tok.Action.DangerSurfaceHover).Border(1, tok.Action.DangerBorder)
 			}
@@ -1611,6 +1616,9 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(11).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 			clr.OnClick(func() {
+				if !available() || !act() {
+					return
+				}
 				state.ClearOrchestration()
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
@@ -1619,7 +1627,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 
 			c.Key("orch-merge-sel")
 			mergeBtn := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(6).
-				Background(tok.Action.Primary).AlignItems(ui.Center).Disabled(selectedCount < 2).KeepFocus()
+				Background(tok.Action.Primary).AlignItems(ui.Center).Disabled(!available() || selectedCount < 2).KeepFocus()
 			if selectedCount < 2 {
 				mergeBtn.Opacity(.45)
 			}
@@ -1629,11 +1637,17 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 					FontSize(11).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 			})
 			mergeBtn.OnClick(func() {
+				if !available() || !act() {
+					return
+				}
 				var ids []string
 				for _, blk := range state.orchestration.Blocks {
 					if state.orchSelectedIDs[blk.ID] {
 						ids = append(ids, blk.ID)
 					}
+				}
+				if len(ids) < 2 {
+					return
 				}
 				if state.MergeBlockRange(ids) {
 					state.orchMoreOpen = false
@@ -1648,6 +1662,33 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, palette compos
 	})
 }
 
+func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
+	start := func(slot orchSlotRect) float32 {
+		if rtl {
+			return slot.x + slot.w
+		}
+		return slot.x
+	}
+	end := func(slot orchSlotRect) float32 {
+		if rtl {
+			return slot.x
+		}
+		return slot.x + slot.w
+	}
+	direction := float32(1)
+	if rtl {
+		direction = -1
+	}
+	switch {
+	case index == 0:
+		return start(slots[0]) - 3*direction
+	case index == len(slots):
+		return end(slots[index-1]) + 2*direction
+	default:
+		return (end(slots[index-1]) + start(slots[index])) / 2
+	}
+}
+
 // stepOrchDrag drives native MyGo horizontal pointer drag for block-to-gap
 // reordering and block-on-block merging.
 func stepOrchDrag(
@@ -1660,19 +1701,27 @@ func stepOrchDrag(
 	reduced bool,
 ) {
 	d := &state.orchDrag
-	if o.Disabled || o.ReadOnly || len(blocks) < 2 || !track.Valid() {
+	if o.Disabled || o.ReadOnly || len(blocks) < 2 || !track.Valid() || track.IsDisabled() || !track.InView() {
 		if d.pressID != "" || d.lifted {
 			d.resetActive()
 		}
 		return
 	}
 
+	rtl := c.Direction() == ui.RightToLeft
 	captureSlots := func() []orchSlotRect {
-		tr := track.Bounds()
+		// Use the same local coordinate space as PointerPosition and DrawOver.
 		out := make([]orchSlotRect, len(blocks))
 		for i, blk := range blocks {
-			br := pills[i].Bounds()
-			out[i] = orchSlotRect{id: blk.ID, x: br.X - tr.X, w: br.W}
+			br := pills[i].LayoutBounds()
+			left, y := pills[i].LocalToWindow(0, br.H/2)
+			right, rightY := pills[i].LocalToWindow(br.W, br.H/2)
+			x1, _, ok1 := track.WindowToLocal(left, y)
+			x2, _, ok2 := track.WindowToLocal(right, rightY)
+			if !ok1 || !ok2 || !(x2 > x1) {
+				return nil
+			}
+			out[i] = orchSlotRect{id: blk.ID, x: x1, w: x2 - x1}
 		}
 		return out
 	}
@@ -1700,7 +1749,8 @@ func stepOrchDrag(
 		// 2. Otherwise find the nearest insertion boundary -> REORDER
 		insert := len(d.slots)
 		for i, sl := range d.slots {
-			if ptrRelX < sl.x+sl.w*0.5 {
+			midpoint := sl.x + sl.w/2
+			if (!rtl && ptrRelX < midpoint) || (rtl && ptrRelX > midpoint) {
 				insert = i
 				break
 			}
@@ -1780,7 +1830,6 @@ func stepOrchDrag(
 		d.rawDX = dx
 		d.lifted = false
 		d.canceled = false
-		d.slots = captureSlots()
 		break
 	}
 }

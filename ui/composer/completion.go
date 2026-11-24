@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -1610,7 +1609,7 @@ func renderCompletionRow(
 				if isActive {
 					ui.Text(c, "Tab").FontSize(11).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
 				}
-				ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(color).AccessHidden(true)
+				ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
 			})
 			drill.OnClick(func() {
 				if state.Text == session.buildText {
@@ -1769,7 +1768,6 @@ func handleAtomicRefDeleteKey(
 	k ui.TextKey,
 	state *State,
 	files *dropzone.State,
-	viewer *imageviewer.State,
 	o Options,
 	selStart, selEnd int,
 ) bool {
@@ -1801,7 +1799,7 @@ func handleAtomicRefDeleteKey(
 		before := composercore.CloneTrackedRefs(state.refs)
 		removeTrackedReferenceAt(state, idx)
 		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
-			removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
 		}
 		if state.historyActive && state.Text != state.historyRecalled {
 			state.ResetHistoryNavigation()
@@ -1974,4 +1972,11 @@ func defaultCompletionIcon(kind composercore.TriggerKind, category string) *ui.S
 	default:
 		return icons.Hash()
 	}
+}
+
+func forwardChevron(direction ui.Direction) *ui.SVG {
+	if direction == ui.RightToLeft {
+		return icons.ChevronLeft()
+	}
+	return icons.ChevronRight()
 }

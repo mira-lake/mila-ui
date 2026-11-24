@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -106,7 +107,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		Size:         button.Small,
 		ReduceMotion: o.ReduceMotion,
 	}).Bind(&state.trigger).Size(24, 24).MinHeight(24).Padding(0).
-		Label(goalLabel).Description(desc).Tooltip(tooltip)
+		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden())
 
 	if o.Status != GoalInactive {
 		trigger.HasPopup(ui.PopupDialog).Expanded(state.Open)
@@ -144,17 +145,19 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		}
 	})
 
+	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
 	if o.Status == GoalInactive {
-		state.Open = false
+		state.Close()
 		return trigger
 	}
 
-	trigger.OnClick(func() { state.Open = !state.Open })
-	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
-	if trigger.IsDisabled() || c.WindowHidden() {
-		state.Open = false
-	}
-	if !state.Open {
+	trigger.OnClick(func() {
+		if !trigger.IsDisabled() && trigger.InView() && !c.WindowHidden() {
+			state.Open = !state.Open
+		}
+	})
+	if overlay.WatchAnchor(c, trigger, &state.Open, state.Close) == nil {
+		trigger.Expanded(false)
 		return trigger
 	}
 

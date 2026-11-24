@@ -3,6 +3,7 @@ package composer_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -2060,5 +2061,85 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 				}
 			}
 		})
+	}
+}
+
+func TestExecutionPickerRetiresSearchWithItsMountedOwner(t *testing.T) {
+	for _, mode := range []string{"empty catalog", "replace state", "unmount", "disabled", "disabled ancestor", "hidden route", "window hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var first, second composer.ExecutionState
+			owner := &first
+			models := sampleExecutionModels()
+			unavailable := false
+			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+				ui.Column(c).Fill().Justify(ui.End).
+					Disabled(unavailable && mode == "disabled ancestor").
+					Hidden(unavailable && mode == "hidden route").Children(func() {
+					if unavailable && mode == "unmount" {
+						return
+					}
+					catalog := models
+					if unavailable && mode == "empty catalog" {
+						catalog = nil
+					}
+					composer.ExecutionPicker(c.Key("execution"), owner, composer.ExecutionOptions{
+						Models: catalog, ModelID: "gpt-5.4", Disabled: unavailable && mode == "disabled",
+					})
+				})
+			})
+			click(t, tt, "GPT-5.4")
+			tt.Type("claude")
+			if !first.Open || first.Query != "claude" {
+				t.Fatalf("expected an open picker with an active query, open=%v query=%q", first.Open, first.Query)
+			}
+
+			unavailable = true
+			if mode == "replace state" {
+				owner = &second
+			}
+			if mode == "window hidden" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			if first.Open || first.Query != "" {
+				t.Fatalf("unavailable execution state retained open=%v query=%q", first.Open, first.Query)
+			}
+			unavailable = false
+			owner = &first
+			if mode == "window hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if first.Open {
+				t.Fatal("execution picker unexpectedly reopened")
+			}
+			click(t, tt, "GPT-5.4")
+			if !first.Open || first.Query != "" {
+				t.Fatalf("expected a fresh opening, open=%v query=%q", first.Open, first.Query)
+			}
+		})
+	}
+}
+
+func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
+	width := float32(0)
+	var state composer.ExecutionState
+	var panel ui.Rect
+	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+		panel = composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
+			Models: sampleExecutionModels(), ModelID: "gpt-5.4",
+		}, width).Bounds()
+	})
+	tt.Frame()
+	want := panel
+	if want.W <= 0 || want.H <= 0 {
+		t.Fatalf("default panel has unusable bounds %v", want)
+	}
+	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), -5, 0} {
+		tt.Frame()
+		tt.Frame()
+		if panel != want {
+			t.Errorf("width %v produced bounds %v, want %v", width, panel, want)
+		}
 	}
 }

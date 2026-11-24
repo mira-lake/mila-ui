@@ -2,12 +2,15 @@ package composer
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -279,9 +282,12 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		panic("mila: ExecutionPicker requires a non-nil *ExecutionState")
 	}
 	if len(o.Models) == 0 && len(o.Permissions) == 0 {
+		state.Close()
+		ui.Box(c).Hidden(true) // Consume the caller's key.
 		return ui.Element{}
 	}
-	if o.Disabled && state.Open {
+	o.Disabled = o.Disabled || c.WindowHidden()
+	if o.Disabled {
 		state.Close()
 	}
 	if !state.Open && state.wasOpen {
@@ -324,8 +330,13 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		Shrink(0).
 		Disabled(o.Disabled).
 		Label(accLabel).
-		HasPopup(ui.PopupDialog).
-		Expanded(state.Open)
+		HasPopup(ui.PopupDialog)
+	mount.Bind(c, trigger, "execution-picker-mount", state, (*ExecutionState).Close)
+	if trigger.IsDisabled() {
+		state.Close()
+	}
+	overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
+	trigger.Expanded(state.Open)
 	if !state.Open && tooltip != "" {
 		trigger.Tooltip(tooltip)
 	}
@@ -356,7 +367,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	oledControl(tok, trigger, true, state.Open)
 
 	toggleOpen := func() {
-		if o.Disabled {
+		if trigger.IsDisabled() || !trigger.InView() || c.WindowHidden() {
 			return
 		}
 		state.Open = !state.Open
@@ -525,7 +536,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 		defaultW = execPopoverWithProviderWidth
 	}
 	panelW := width
-	if panelW <= 0 {
+	if !(panelW > 0) || math.IsInf(float64(panelW), 0) {
 		panelW = defaultW
 	}
 	tok := composerTokens(c, o.Appearance)

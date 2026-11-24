@@ -84,3 +84,40 @@ func TestOrchestrationPreviewLeaveGraceReducedMotion(t *testing.T) {
 		t.Fatal("reduced-motion preview left pending fade frames")
 	}
 }
+
+func TestQueuePreviewUnmountDuringExit(t *testing.T) {
+	var state composer.State
+	state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
+	mounted := true
+	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+		if mounted {
+			composer.Composer(c, &state, composer.Options{
+				Orchestration: composer.OrchestrationOptions{Enabled: true},
+			})
+		}
+	})
+	pill, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+	if !ok {
+		t.Fatal("queue pill missing")
+	}
+	r := pill.Bounds
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("alpha.pdf") {
+		t.Fatal("queue preview did not open")
+	}
+	tt.Move(5, 460)
+	tt.Advance(95 * time.Millisecond)
+	if !tt.HasText("alpha.pdf") {
+		t.Fatal("queue preview should still be exiting")
+	}
+	mounted = false
+	tt.Frame()
+	if tt.HasText("alpha.pdf") {
+		t.Fatal("preview outlived the unmounted rail")
+	}
+	tt.Advance(250 * time.Millisecond)
+	if tt.HasText("alpha.pdf") || tt.FramePending() {
+		t.Fatal("unmounted queue preview left an exit copy or pending frame")
+	}
+}

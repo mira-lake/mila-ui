@@ -194,3 +194,26 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 		t.Fatal("the replacement owner stayed open after unmount")
 	}
 }
+
+func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
+	state := composer.GoalState{Open: true}
+	hidden := false
+	tt := newStep4Tester(640, 480, false, func(c *ui.Context) {
+		ui.Column(c).Fill().Justify(ui.End).Hidden(hidden).Children(func() {
+			composer.GoalPopover(c, &state, composer.GoalOptions{Status: composer.GoalActive})
+		})
+	})
+	if !state.Open {
+		t.Fatal("goal popup did not open")
+	}
+	hidden = true
+	tt.Frame()
+	if state.Open {
+		t.Fatal("hidden route retained the goal popup")
+	}
+	hidden = false
+	tt.Frame()
+	if state.Open {
+		t.Fatal("goal popup reopened when the route returned")
+	}
+}
