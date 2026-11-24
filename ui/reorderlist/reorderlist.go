@@ -395,7 +395,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				if !reduced {
 					row.Transition(ui.ElementTransition{
 						Colors:    true,
-						Animation: &ui.Animation{Duration: 120 * time.Millisecond},
+						Animation: &ui.Animation{Duration: theme.DurationFast},
 					})
 				}
 				rows[i] = row

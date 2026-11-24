@@ -94,7 +94,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 			font, chipHeight := theme.FontBody, float32(28)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
-				font, chipHeight = 13, 24
+				font, chipHeight = theme.FontLabel, 24
 			}
 			if removable && multiple != nil {
 				vertical := float32(4)
@@ -127,7 +127,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary).Tooltip(summary).
 						Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
 					if o.Variant == SelectMinimal {
-						trigger.FontSize(13)
+						trigger.FontSize(theme.FontLabel)
 					}
 					trigger.OnClick(func() {
 						if st.open {
@@ -148,7 +148,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				c.Key("trigger")
 				trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open)
 				if o.Variant == SelectMinimal {
-					trigger.FontSize(13)
+					trigger.FontSize(theme.FontLabel)
 				}
 				var glyph *ui.SVG
 				if single != nil {
@@ -251,7 +251,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 						c.Key(query)
 						searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
-							MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(13).
+							MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.FontLabel).
 							Placeholder(placeholder).Label(placeholder).FocusRing(false)
 						composing = searchInput.Composing()
 						searchInput.OnTextKey(func(k ui.TextKey) bool {

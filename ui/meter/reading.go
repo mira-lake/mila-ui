@@ -99,7 +99,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 					if reduced {
 						hl.Opacity(1 - fade)
 					} else {
-						hl.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+						hl.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: theme.DurationFast})
 					}
 				})
 			})
@@ -169,7 +169,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 		if reduced {
 			bg.Opacity(1 - fade)
 		} else {
-			bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+			bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: theme.DurationFast})
 		}
 		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(fontSize).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
 		// Keep the track visible when the text columns need to truncate.

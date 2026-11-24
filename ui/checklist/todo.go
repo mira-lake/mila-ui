@@ -271,7 +271,7 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 			if reduced {
 				segment.Jump("rail-t", 1)
 			} else {
-				progress = segment.AnimateTo("rail-t", 1, ui.Animation{Duration: 180 * time.Millisecond})
+				progress = segment.AnimateTo("rail-t", 1, ui.Animation{Duration: theme.DurationNormal})
 			}
 			if item.Status == TodoInProgress && breathing {
 				from, active, activeDim := st.from, tok.Progress.Active, tok.Progress.ActiveDim

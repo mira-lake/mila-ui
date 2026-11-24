@@ -50,7 +50,7 @@ func (s *State) findBar(c *ui.Context) {
 	tok := theme.TokensFor(c.Theme())
 	codechrome.FindSurface(c, ui.Column(c.Key("find-bar"))).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			field := input.StyleInput(c, ui.TextInputBase(c.Key("find-query"), &s.find.query)).Bind(&s.find.input).AutoFocus().Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0).Label(i18n.Text(c, "codeBlockQuery", nil))
+			field := input.StyleInput(c, ui.TextInputBase(c.Key("find-query"), &s.find.query)).Bind(&s.find.input).AutoFocus().Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Label(i18n.Text(c, "codeBlockQuery", nil))
 			// Observe the input method through the event, never a retained Element.
 			field.OnTextKey(func(k ui.TextKey) bool {
 				if findComposing(k) {

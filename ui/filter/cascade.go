@@ -1,8 +1,6 @@
 package filter
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -20,7 +18,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 		if !c.Preferences().ReduceMotion {
 			// Native menu panels own their keyboard and pointer hierarchy at
 			// the overlay root. Keep the entrance without an unowned exit copy.
-			panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
+			panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
 		}
 	}
 	m.Popup(func(panel ui.Element) {
@@ -47,7 +45,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 				// two floating cards separate cleanly without breaking horizontal entry.
 				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-7, 0, 0, 0).MarginStart(11)
 				if len(f.Options) == 0 {
-					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(tok.Text.Muted).Padding(8)
+					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Padding(8)
 				}
 				current, _ := fieldCondition(conditions, f.ID)
 				for _, v := range f.Options {

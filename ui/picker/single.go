@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Select edits a single caller-owned ID. Without Query it uses SelectBase;
@@ -33,7 +34,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(6), float32(16)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
-				sel.Trigger.FontSize(13)
+				sel.Trigger.FontSize(theme.FontLabel)
 			}
 			sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).
 				Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).

@@ -108,7 +108,7 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
+			f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
 			if f.CanReplace() {
 				buttonpkg.IconButton(c.Key("replace-mode"), i18n.Text(c, "codeEditorReplace", nil), icons.Replace(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().OnClick(func() { f.SetReplacing(!f.Replacing()) })
 			}
@@ -131,7 +131,7 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			buttonpkg.IconButton(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().OnClick(f.Next)
 		})
 		if f.Replacing() {
-			f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(13).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
+			f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
 			ui.Row(c).Gap(6).Children(func() {
 				buttonpkg.Button(c.Key("replace-one"), i18n.Text(c, "codeEditorReplaceOne", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(24).KeepFocus().OnClick(f.Replace)
 				buttonpkg.Button(c.Key("replace-all"), i18n.Text(c, "codeEditorReplaceAll", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(24).KeepFocus().OnClick(f.ReplaceAll)
@@ -145,7 +145,7 @@ func GoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 	bar.Column().Left(6).Right(6).MaxWidth(360).MinWidth(0).Padding(6).Gap(4).Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			g.Input(input.StyleInput(c, ui.TextInputBase(c.Key("line"), g.Text())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorGoToLine", nil))
+			g.Input(input.StyleInput(c, ui.TextInputBase(c.Key("line"), g.Text())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorGoToLine", nil))
 			buttonpkg.IconButton(c, i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().OnClick(g.Close)
 		})
 		ui.Text(c, i18n.Text(c, "codeEditorLineCount", map[string]any{"count": g.LineCount()})).FontSize(theme.FontCaption).TextColor(t.TextMuted)

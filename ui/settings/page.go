@@ -67,7 +67,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontSize(20).FontWeight(600).LineHeight(theme.LineHeightHeading).
+					theme.TypeHeading.Apply(ui.Text(c, o.Title)).
 						TextColor(tok.Text.Primary)
 				}
 				if o.Context != "" {
@@ -86,7 +86,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			}
 		})
 		if o.Description != "" {
-			ui.Text(c.Key("desc"), o.Description).FontSize(13).TextColor(tok.Text.Tertiary).LineHeight(1.5)
+			ui.Text(c.Key("desc"), o.Description).FontSize(theme.FontLabel).TextColor(tok.Text.Tertiary).LineHeight(1.5)
 		}
 	})
 }
@@ -193,11 +193,11 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 					}
 					meta.Children(func() {
 						if o.Title != "" {
-							ui.Text(c, o.Title).FontSize(12).FontWeight(600).TextColor(tok.Text.Secondary).
+							ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).
 								Shrink(1).MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").Tooltip(o.Title)
 						}
 						if o.Title != "" && o.Status != "" {
-							ui.Text(c, "·").FontSize(12).TextColor(tok.Text.Muted).
+							ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).
 								Shrink(0).SingleLine().AccessHidden(true)
 						}
 						if o.Status != "" {

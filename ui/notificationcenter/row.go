@@ -22,7 +22,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 
 	transition := ui.ElementTransition{
 		Position:     true,
-		Duration:     180 * time.Millisecond,
+		Duration:     theme.DurationNormal,
 		Enter:        &ui.Motion{Y: 4, Opacity: 0},
 		Exit:         &ui.Motion{Opacity: 0},
 		ExitDuration: 100 * time.Millisecond,
@@ -77,7 +77,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 							weight = 600
 							titleColor = tok.Text.Primary
 						}
-						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(13).FontWeight(weight).TextColor(titleColor)
+						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(theme.FontLabel).FontWeight(weight).TextColor(titleColor)
 						if !r.expanded {
 							title.SingleLine()
 						}
@@ -90,7 +90,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 						if !item.Read {
 							previewColor = tok.Text.Secondary
 						}
-						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(12).TextColor(previewColor)
+						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(theme.FontCaption).TextColor(previewColor)
 					}
 				})
 				if r.expanded {
@@ -149,7 +149,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		if o.ReduceMotion || c.Preferences().ReduceMotion {
 			progress = b.Jump("detail-open", target)
 		} else {
-			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: 180 * time.Millisecond})
+			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: theme.DurationNormal})
 		}
 		moving = progress != target
 		if item.Detail != "" && (r.expanded || progress > 0) {
@@ -161,7 +161,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 4, 2, 44).Children(func() {
 					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0, 1, 10).
 						BorderWidth(0, 0, 0, 2).BorderColor(tone.Border).Children(func() {
-						ui.Text(c, item.Detail).FontSize(12).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
+						ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
 					})
 				})
 			})

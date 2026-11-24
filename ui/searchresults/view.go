@@ -308,7 +308,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(iconColor).AccessHidden(true)
 							rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(13.5).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
+							ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 						})
 						ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
 							rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(11.5).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
@@ -352,7 +352,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						}
 					})
 					if ok {
-						ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font("monospace").FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
+						ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
 					}
 					for _, step := range []int{-1, 1} {
 						label, glyph := text("Next"), icons.ChevronDown()

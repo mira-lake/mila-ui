@@ -2,7 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
-	"time"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ExpandingIconButton is a native action which reveals its visible label on
@@ -30,7 +30,7 @@ func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidt
 	}
 	amount := target
 	if !style.ReduceMotion && !c.Preferences().ReduceMotion {
-		amount = b.AnimateTo("mila-expand-label", target, ui.Animation{Duration: 180 * time.Millisecond})
+		amount = b.AnimateTo("mila-expand-label", target, ui.Animation{Duration: theme.DurationNormal})
 	}
 	// The fixed leading slot keeps the glyph still while the trailing label
 	// grows. Start anchoring also preserves this relationship in RTL layouts.

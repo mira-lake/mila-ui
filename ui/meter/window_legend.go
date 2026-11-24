@@ -51,7 +51,7 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 			trigger.Background(tok.Action.GhostHover)
 		}
 		if !reduced {
-			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
 		}
 		c.Key("list")
 		clip := ui.Column(c).Bind(s.categoryPanel).FillWidth().MinWidth(0).Shrink(0).ClipY().

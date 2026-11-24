@@ -164,7 +164,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		panel.Transition(transition)
 		panel.Children(func() {
 			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
 				if o.OnRefresh != nil {
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
@@ -219,7 +219,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				}
 				latest.Children(func() {
 					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
-					ui.Text(c, text("Latest")).FontSize(13).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, text("Latest")).FontSize(theme.FontLabel).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					arrow := icons.ArrowRight()
 					if c.Direction() == ui.RightToLeft {
 						arrow = icons.ArrowLeft()

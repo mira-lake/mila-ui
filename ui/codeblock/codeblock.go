@@ -318,7 +318,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 
 func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 	if !o.Collapsible {
-		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
+		ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		return
 	}
 	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
@@ -338,6 +338,6 @@ func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 			glyph = icons.ChevronRight()
 		}
 		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, o.Title).FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
 	})
 }

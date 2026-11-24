@@ -49,10 +49,10 @@ type Options struct {
 }
 
 const (
-	enterDuration        = 260 * time.Millisecond
+	enterDuration        = theme.DurationSlow
 	reducedEnterDuration = 160 * time.Millisecond
 	exitDuration         = 140 * time.Millisecond
-	reducedExitDuration  = 120 * time.Millisecond
+	reducedExitDuration  = theme.DurationFast
 	countSlotMinDigits   = 2
 	nounSlotMaxWidth     = float32(160)
 	actionMaxWidth       = float32(200)
