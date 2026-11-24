@@ -229,7 +229,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			})
 		})
 		if progress < 1 {
-			clip.Height(progress * inner.Bounds().H)
+			clip.Height(progress * inner.LayoutBounds().H)
 		}
 		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
 		c.Key("footer")

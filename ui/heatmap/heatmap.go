@@ -201,7 +201,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			motion.readoutBlocked = false
 		}
 	})
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
 	colors := heatmapPalette(c, o.Color)
 	thresholds := heatmapScale(s, o.Thresholds)
 	week := o.WeekStartsOn

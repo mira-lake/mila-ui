@@ -228,17 +228,18 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			o.Layout(overview, breakdown)
 		}
 		active := state.active(items, hovered, focused)
+		reduced := c.Preferences().ReduceMotion
 		usageInspectionHeadline(c, headline, o, items, active, state)
 		for i, cell := range cells {
-			usageHighlight(cell, active >= 0 && i != active)
+			usageHighlight(cell, active >= 0 && i != active, reduced)
 		}
 		for i, legend := range legends {
-			usageHighlight(legend, active >= 0 && i != active)
+			usageHighlight(legend, active >= 0 && i != active, reduced)
 			fade := float32(1)
 			if i == active {
 				fade = 0
 			}
-			backgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+			usageFade(backgrounds[i], fade, reduced)
 		}
 	})
 }

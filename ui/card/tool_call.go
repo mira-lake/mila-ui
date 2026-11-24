@@ -117,7 +117,7 @@ func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 // from Theme.TextMuted toward ToolIconColor(t, tone). Values <= 0 return the
 // zero monochrome color; values >= 1 return ToolIconColor(t, tone).
 func ToolIconTint(t *ui.Theme, tone ToolIconTone, intensity float32) ui.Color {
-	if t == nil || intensity <= 0 {
+	if t == nil || !(intensity > 0) {
 		return ui.Color{}
 	}
 	base := ToolIconColor(t, tone)
@@ -448,6 +448,11 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		box = head
 	}
 	if disclose {
+		openTarget := float32(0)
+		if *expanded {
+			openTarget = 1
+		}
+		head.Jump("open", openTarget)
 		head.Cursor(ui.CursorPointer)
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
@@ -604,7 +609,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 
 	face.Children(func() {
 		nameWidth := o.NameWidth
-		if nameWidth <= 0 {
+		if !expandableCardWidth(nameWidth) {
 			nameWidth = 92
 		}
 		renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
@@ -687,7 +692,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				maxNamePct = 23
 			}
 			measuredName := toolGroupNameWidth(c, o.Name)
-			if o.NameWidth > 0 {
+			if expandableCardWidth(o.NameWidth) {
 				measuredName = min(o.NameWidth, measuredName)
 			}
 			name.Width(measuredName).MaxWidthPercent(maxNamePct)

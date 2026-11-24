@@ -280,16 +280,25 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 	return elements, backgrounds
 }
 
-func usageHighlight(e ui.Element, dim bool) {
-	fade := float32(0)
-	if dim {
-		fade = .72
+func usageFade(e ui.Element, fade float32, reduced bool) {
+	if reduced {
+		e.Opacity(1 - fade)
+		return
 	}
 	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
 }
 
+func usageHighlight(e ui.Element, dim, reduced bool) {
+	fade := float32(0)
+	if dim {
+		fade = .72
+	}
+	usageFade(e, fade, reduced)
+}
+
 func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, s *usageInspection) {
 	tok := theme.TokensFor(c.Theme())
+	reduced := c.Preferences().ReduceMotion
 	value := o.Used
 	caption := i18n.Text(c, "usageTotalCaption", map[string]any{"limit": usageQuantity(o.Limit, o.Unit), "percent": fmt.Sprintf("%.1f%%", o.Used/o.Limit*100)})
 	if active >= 0 {
@@ -303,12 +312,16 @@ func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions
 		s.hasPrevious = true
 	}
 	slot.Children(func() {
-		ui.Text(c, usageNumber(value)).FontSize(theme.FontSection).FontWeight(600).FontFeatures("tnum").Shrink(0).SingleLine().
-			ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
+		num := ui.Text(c, usageNumber(value)).FontSize(theme.FontSection).FontWeight(600).FontFeatures("tnum").Shrink(0).SingleLine()
+		if !reduced {
+			num.ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
+		}
 		if o.Unit != "" {
 			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Shrink(0)
 		}
-		ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
-			ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
+		capText := ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		if !reduced {
+			capText.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
+		}
 	})
 }

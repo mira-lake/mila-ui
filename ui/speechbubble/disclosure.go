@@ -77,7 +77,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		changed := state.width != bounds.W || state.height != full
 		// When a host update removes disclosure, reveal the complete body
 		// immediately so its actions become available with the new geometry.
-		if !overflow || changed || c.Preferences().ReduceMotion || !root.InView() {
+		if !overflow || changed || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView() {
 			clip.Jump("height", target)
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut})

@@ -44,7 +44,7 @@ const (
 
 func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigure) ui.Element {
 	size := o.Size
-	if size <= 0 {
+	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
 		size = 144
 	}
 	root := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)

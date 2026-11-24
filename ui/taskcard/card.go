@@ -97,7 +97,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			trigger = ui.ButtonBase(c).Expanded(open).Cursor(ui.CursorPointer)
 		}
 		trigger.FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).
-			Gap(9).AlignItems(ui.Center).Radius(theme.RadiusPanel).
+			Gap(9).AlignItems(ui.Center).Radius(theme.NestedRadius(theme.RadiusCard, theme.BorderWidthBase)).
 			Label(o.Attempt.Title).Description(description)
 		if state != nil {
 			tok.ConfigureFocusRing(trigger, false).Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })

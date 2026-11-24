@@ -375,6 +375,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	label := i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})
 	comp := contextCapacityCompaction(o)
 	running := comp.Phase == ContextCompactionRunning
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 
 	root := ui.Row(c).Shrink(0).AlignItems(ui.Center)
 	local := ui.Local(root, "context-capacity", func() contextCapacityLocal { return contextCapacityLocal{} })
@@ -388,7 +389,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 
 	return root.Children(func() {
 		c.Key("trigger")
-		style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact}
+		style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact, ReduceMotion: reduced}
 		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
 			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
 		if s.open && !b.IsDisabled() {
@@ -406,7 +407,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 		b.Children(func() {
 			contextRingRender(c, v, running, o.ReduceMotion)
 			if !o.Compact {
-				ContextPercent(c, v)
+				contextPercent(c, v, !reduced)
 			}
 		}).OnClick(func() { s.open = !s.open })
 
@@ -448,7 +449,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 	c.Key("hero")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
+		contextPercent(c, v, !reduced).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
 		switch {
 		case running:
 			ui.Box(c).Padding(1, 6).Radius(99).Background(tok.Status.Info.Surface).Shrink(0).Children(func() {
@@ -666,15 +667,15 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	}
 
 	for i, cell := range cells {
-		contextUsageDim(cell, active >= 0 && i != active)
+		contextUsageDim(cell, active >= 0 && i != active, reduced)
 	}
 	for i, index := range rowIndices {
-		contextUsageDim(rowMarks[i], active >= 0 && active != index)
+		contextUsageDim(rowMarks[i], active >= 0 && active != index, reduced)
 		fade := float32(1)
 		if active == index {
 			fade = 0
 		}
-		rowBackgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+		usageFade(rowBackgrounds[i], fade, reduced)
 	}
 
 	// Footer action strip: 28-DIP tooltip icon buttons (details + full context) on left,
@@ -868,19 +869,18 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)
 
 		if compacting {
-			now := p.Now()
-			if !paused {
-				if reduced {
-					const step = 120 * time.Millisecond
-					sample := now.Truncate(step)
-					p.After(sample.Add(step).Sub(now))
-					now = sample
-				} else {
+			pulse := 0.55
+			head := -math.Pi / 2
+			if !reduced {
+				now := p.Now()
+				if !paused {
 					p.AnimationFrameRate(60)
 				}
+				sec := float64(now.UnixNano()) / 1e9
+				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.6)
+				const orbitPeriod = 1.45
+				head = -math.Pi/2 + (sec/orbitPeriod)*2*math.Pi
 			}
-			sec := float64(now.UnixNano()) / 1e9
-			pulse := 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.6)
 
 			// Soft breathing halo around the ring while compaction runs.
 			haloR := rad + 0.4
@@ -898,12 +898,8 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 				}
 			}
 
-			// Orbiting luminous sweep indicating active compaction progress.
-			orbitPeriod := 1.45
-			if reduced {
-				orbitPeriod = 4.5
-			}
-			head := -math.Pi/2 + (sec/orbitPeriod)*2*math.Pi
+			// Orbiting luminous sweep indicating active compaction progress;
+			// stays fixed at twelve o'clock under reduced motion with zero frames.
 			const pieces = 18
 			const sweep = 0.78 * math.Pi
 			cx, cy, fr := float64(x), float64(y), float64(rad)

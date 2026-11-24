@@ -56,14 +56,14 @@ type contextPercentLocal struct {
 // neutral dash and overflow remains above 100%. FontSize and FontWeight can be
 // adjusted on the returned native element to express local visual hierarchy.
 func ContextPercent(c *ui.Context, v ContextSnapshot) ui.Element {
-	return contextPercent(c, v, true)
+	return contextPercent(c, v, !c.Preferences().ReduceMotion)
 }
 
 func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
 	ratio, known := contextPercentRatio(v)
 	e := ui.Text(c, contextPercentText(c, v, ratio, known)).FontSize(theme.FontBody).FontWeight(500).
 		FontFeatures("tnum").TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
-	if !animate {
+	if !animate || c.Preferences().ReduceMotion {
 		return e
 	}
 	s := ui.Local(e, "context-percent", func() contextPercentLocal { return contextPercentLocal{} })
