@@ -2,6 +2,7 @@ package searchresults
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -58,10 +59,13 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	tok := theme.TokensFor(t)
 	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
 	height := o.Height
-	if height <= 0 {
+	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 460
 	}
-	width := max(0, o.Width)
+	width := o.Width
+	if !(width > 0 && width <= math.MaxFloat32) {
+		width = 0
+	}
 	narrow := width < 700
 	footerHeight := float32(32)
 	if width < 400 {

@@ -1047,3 +1047,85 @@ func TestReleaseOutsideWindowCancelsDrag(t *testing.T) {
 		t.Fatalf("releasing outside the window did not cancel: moves=%v dragging=%v", moves, state.Dragging())
 	}
 }
+
+func TestAncestorDisableCancelsCapturedReorder(t *testing.T) {
+	for _, wholeRow := range []bool{false, true} {
+		for _, reenable := range []bool{false, true} {
+			for _, outside := range []bool{false, true} {
+				t.Run(fmt.Sprintf("row=%t/reenable=%t/outside=%t", wholeRow, reenable, outside), func(t *testing.T) {
+					var state reorderlist.State
+					disabled, moves := false, 0
+					items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+					o := reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) { moves++ }}
+					if wholeRow {
+						o.DragHandle = reorderlist.HandleRow
+					}
+					tt := ui.NewTester(func(c *ui.Context) {
+						ui.Column(c).Fill().Disabled(disabled).Children(func() {
+							reorderlist.List(c, &state, items, o)
+						})
+					}, 600, 440)
+					tt.SetLocale("en")
+					x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+					_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
+					_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
+					if wholeRow {
+						label, _ := tt.Find("Alpha")
+						x = label.X + 5
+					}
+					tt.Press(x, y)
+					tt.Move(x, middle)
+					if !state.Dragging() {
+						t.Fatal("drag did not lift")
+					}
+					disabled = true
+					tt.Frame()
+					if reenable {
+						disabled = false
+						tt.Frame()
+					}
+					tt.Move(x, bottom)
+					if state.Dragging() || state.ActiveID() != "" {
+						t.Error("ancestor disable left the captured gesture active")
+					}
+					if outside {
+						x = -20
+						tt.Move(x, bottom)
+					}
+					tt.Release(x, bottom)
+					if moves != 0 {
+						t.Fatalf("canceled press emitted %d moves", moves)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
+	for _, tc := range []struct {
+		width, scale float32
+		stacked      bool
+	}{{430, 1.2, true}, {480, .85, false}} {
+		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
+			var state reorderlist.State
+			scale := float32(1)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(tc.width).TransformOrigin(0, 0).Scale(scale, scale).Children(func() {
+					reorderlist.List(c, &state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func(c *ui.Context) {
+						ui.Text(c, "Accessory")
+					}}}, reorderlist.Options{ReduceMotion: true})
+				})
+			}, 650, 440)
+			for _, scale = range []float32{1, tc.scale} {
+				tt.Frame()
+				tt.Frame()
+				title, titleOK := tt.Find("Alpha")
+				accessory, accessoryOK := tt.Find("Accessory")
+				if !titleOK || !accessoryOK || (accessory.Y > title.Y+title.H) != tc.stacked {
+					t.Fatalf("width %v at scale %v: title=%+v accessory=%+v, want stacked=%t", tc.width, scale, title, accessory, tc.stacked)
+				}
+			}
+		})
+	}
+}

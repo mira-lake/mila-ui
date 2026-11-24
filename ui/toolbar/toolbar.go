@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -395,7 +396,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			}
 		} else if hasMore {
 			*moreOpenPtr = moreOpenLocal
-			if moreOpenLocal {
+			if moreOpenLocal && overlay.WatchAnchor(c, moreParts.Trigger, moreOpenPtr, nil) != nil {
 				if !prevMoreOpen && prevInlineID != "" {
 					moreParts.Trigger.Focus()
 					c.After(time.Nanosecond)
@@ -424,9 +425,9 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		}
 
 		guard.wasMoreOpen = *moreOpenPtr
-		// Hidden ancestors retain Local state. While a popup is open, give
+		// Hidden ancestors retain Local state. While an inline popup is open, give
 		// each build burst one chance to observe the newly committed bounds.
-		guard.popupProbe = !guard.popupProbe && (guard.wasMoreOpen || guard.inlineOpenID != "")
+		guard.popupProbe = !guard.popupProbe && guard.inlineOpenID != ""
 		if guard.popupProbe {
 			c.After(0)
 		}

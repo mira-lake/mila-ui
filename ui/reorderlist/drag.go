@@ -462,7 +462,7 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 
 func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element, items []Item, idsValid, reduced bool, o Options, config listConfig) {
 	d := &state.drag
-	if d.pressID != "" || d.awaitCommitID != "" || reduced || o.Disabled || !idsValid ||
+	if d.pressID != "" || d.awaitCommitID != "" || reduced || list.IsDisabled() || !idsValid ||
 		len(state.lastIDs) != len(items) || len(items) <= 1 ||
 		equalIDs(state.lastIDs, items) || !sameIDSet(state.lastIDs, items) {
 		return
@@ -611,7 +611,7 @@ func stepReorderDrag(
 		if wasLifted {
 			c.Invalidate()
 		}
-		if o.Disabled || reduced {
+		if root.IsDisabled() || reduced {
 			clear(d.settles)
 			d.settleDeclined = false
 			d.skipNeighborPose = false

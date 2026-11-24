@@ -218,7 +218,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			}
 			addLabel := ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
 			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
-			if o.CountWidth > 0 {
+			if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
 				addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
 				deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
 			}

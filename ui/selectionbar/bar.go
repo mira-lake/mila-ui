@@ -134,12 +134,12 @@ func Bar(c *ui.Context, o Options) ui.Element {
 	}
 
 	root.Children(func() {
-		buildBar(c, st, draw, st.countDown)
+		buildBar(c, root, st, draw, st.countDown)
 	})
 	return root
 }
 
-func buildBar(c *ui.Context, st *barState, o Options, down bool) {
+func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool) {
 	t := c.Theme()
 	bar := ui.Row(c).MinHeight(40).Shrink(0).MaxWidthPercent(100).MinWidth(0).
 		Padding(6, 8).Gap(theme.SpaceInline).AlignItems(ui.Center).Wrap().
@@ -169,28 +169,32 @@ func buildBar(c *ui.Context, st *barState, o Options, down bool) {
 		clearButton(c, o)
 	})
 
-	pose := ui.Pose{}
-	anim := ui.Animation{Spring: ui.SpringOptions{Duration: enterDuration, Bounce: .14}}
+	travel, fade := ui.Pose{}, ui.Pose{}
+	still := reduced(c, o)
+	travelAnim := ui.Animation{Spring: ui.SpringOptions{Duration: enterDuration, Bounce: .14}}
+	fadeAnim := travelAnim
+	if still {
+		fadeAnim = ui.Animation{Duration: reducedEnterDuration, Ease: ui.EaseOut, NonMotion: true}
+	}
 	switch {
 	case st.exiting:
-		pose = ui.Pose{Y: 6, Scale: .985, Fade: 1}
-		if reduced(c, o) {
-			pose = ui.Pose{Fade: 1}
-		}
-		anim = ui.Animation{Duration: exitAnimationDuration(c, o), Ease: ui.EaseOut}
+		travel = ui.Pose{Y: 6, Scale: .985}
+		fade.Fade = 1
+		travelAnim = ui.Animation{Duration: exitAnimationDuration(c, o), Ease: ui.EaseOut}
+		fadeAnim = travelAnim
 	case st.entering:
-		if reduced(c, o) {
-			pose = ui.Pose{Fade: 1}
-			anim = ui.Animation{Duration: reducedEnterDuration, Ease: ui.EaseOut, NonMotion: true}
-		} else {
-			pose = ui.Pose{Y: 8, Scale: .96, Fade: 1}
-		}
+		travel = ui.Pose{Y: 8, Scale: .96}
+		fade.Fade = 1
 		st.entering = false
-		// A pose applies at once on its first frame. One more build lets the
-		// next frame show the rest pose, which AnimatePose then animates to.
+		// Seed the poses before animating to rest on the next build.
 		c.Invalidate()
 	}
-	bar.AnimatePose(pose, anim)
+	// Dropping the wrapper's spatial pose settles it immediately. The bar
+	// retains its own fade channel and native focus identity.
+	if !still {
+		root.AnimatePose(travel, travelAnim)
+	}
+	bar.AnimatePose(fade, fadeAnim)
 }
 
 func countBlock(c *ui.Context, o Options, down bool) {

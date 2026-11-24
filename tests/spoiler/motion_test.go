@@ -2,6 +2,8 @@ package spoiler_test
 
 import (
 	"bytes"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -171,5 +173,29 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 				t.Fatal("stale reveal animation resumed")
 			}
 		})
+	}
+}
+
+func TestPixelCoverSubmitsOnlyVisibleCells(t *testing.T) {
+	var state spoiler.State
+	secret := strings.Repeat("Concealed material for a long document.\n", 450)
+	ops := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.ScrollBoth(c).Size(260, 120).Children(func() {
+			ui.Column(c).Width(1400).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				// Count scene submissions, including offscreen fills. Read
+				// the public Painter's native scene without changing it.
+				ops = reflect.ValueOf(p).Elem().FieldByName("s").Elem().FieldByName("Ops").Len()
+			}).Children(func() {
+				spoiler.Text(c, &state, secret, spoiler.Options{Label: "Field", Width: 1400, Variant: spoiler.Pixel})
+			})
+		})
+	}, 270, 130)
+	tt.Advance(240 * time.Millisecond)
+	if ops < 100 || ops > 1500 {
+		t.Fatalf("clip of 260×120 submitted %d draw operations, want only visible cells", ops)
+	}
+	if tt.HasText(secret) || state.Revealed || !tt.FramePending() {
+		t.Fatal("the large value did not stay concealed with ambient paint enabled")
 	}
 }

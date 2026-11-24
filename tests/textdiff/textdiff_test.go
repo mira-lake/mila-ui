@@ -3,6 +3,7 @@ package textdiff_test
 import (
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -165,6 +166,28 @@ func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 			if closeErr != nil {
 				t.Fatal(closeErr)
 			}
+		}
+	}
+}
+
+func TestViewInvalidTypographyUsesDefaults(t *testing.T) {
+	cmp, err := textdiff.Compare("old text", "new text", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var size float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		textdiff.View(c, cmp, textdiff.Options{FontSize: size, LineHeight: size}).Label("Prose comparison")
+	}, 340, 140)
+	baseline, ok := tt.Find("Prose comparison")
+	if !ok {
+		t.Fatal("default text diff missing")
+	}
+	for _, size = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		tt.Frame()
+		got, ok := tt.Find("Prose comparison")
+		if !ok || got != baseline {
+			t.Fatalf("measurement %v produced %+v, default bounds %+v", size, got, baseline)
 		}
 	}
 }

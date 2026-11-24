@@ -2,6 +2,7 @@ package annotation_test
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -723,5 +724,66 @@ func TestReviewHiddenRouteFinishesInlineEditing(t *testing.T) {
 	}
 	if got := state.Notes()[0].Comment; got == "Original comment" {
 		t.Fatal("retiring the edit lost committed text")
+	}
+}
+
+func TestFloatingDraftSuspendsWhileReaderIsUnavailable(t *testing.T) {
+	for _, hide := range []bool{false, true} {
+		d := document(t, "v1")
+		var s annotation.State
+		unavailable := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(360).Disabled(unavailable && !hide).Hidden(unavailable && hide).Children(func() {
+				annotation.Reader(c, &s, d, annotation.ReaderOptions{ReduceMotion: true})
+			})
+		}, 400, 400)
+		tt.SetLocale("en")
+		if err := s.Select(d, selected("first", 0, 9)); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("Annotation comment"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("Retain my draft")
+		unavailable = true
+		tt.Frame()
+		if _, ok := tt.Find("Annotation comment"); ok {
+			t.Fatalf("unavailable reader kept an interactive floating editor (hidden=%v)", hide)
+		}
+		tt.Type("Discard this keystroke")
+		tt.Key(ui.Ctrl, ui.KeyEnter)
+		if len(s.Notes()) != 0 || s.Draft != "Retain my draft" {
+			t.Fatalf("unavailable reader changed annotations: draft=%q notes=%v", s.Draft, s.Notes())
+		}
+		unavailable = false
+		tt.Frame()
+		if err := tt.Click("Annotation comment"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyEnter)
+		if notes := s.Notes(); len(notes) != 1 || notes[0].Comment != "Retain my draft" {
+			t.Fatalf("restored draft could not be collected: %v", notes)
+		}
+	}
+}
+
+func TestAnnotationInvalidTypographyUsesDefaults(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	var size float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, d, annotation.ReaderOptions{FontSize: size, LineHeight: size})
+	}, 400, 400)
+	baseline, ok := tt.Find("Same text.")
+	if !ok {
+		t.Fatal("default source text missing")
+	}
+	for _, size = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		tt.Frame()
+		got, ok := tt.Find("Same text.")
+		if !ok || got != baseline {
+			t.Fatalf("measurement %v produced %+v, default bounds %+v", size, got, baseline)
+		}
 	}
 }

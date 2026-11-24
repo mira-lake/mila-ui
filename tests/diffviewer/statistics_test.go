@@ -540,3 +540,24 @@ func TestStatisticsClosesWhenDisabledOrWindowHidden(t *testing.T) {
 		}
 	}
 }
+
+func TestStatisticsInvalidCountWidthUsesNaturalWidth(t *testing.T) {
+	var width float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Children(func() {
+			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 5, Deleted: 10, Status: diffviewer.StatsComplete, CountWidth: width})
+			ui.Text(c, "Next")
+		})
+	}, 440, 160)
+	baseline, ok := tt.Find("Next")
+	if !ok {
+		t.Fatal("sibling of default statistics missing")
+	}
+	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		tt.Frame()
+		got, ok := tt.Find("Next")
+		if !ok || got != baseline {
+			t.Fatalf("count width %v placed sibling at %+v, want %+v", width, got, baseline)
+		}
+	}
+}

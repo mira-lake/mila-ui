@@ -194,3 +194,50 @@ func TestFileTreeSourceSwitchClearsRetainedCursor(t *testing.T) {
 		t.Fatalf("new source could not select its original file: %v", activated)
 	}
 }
+
+func TestFileTreeSelectionRevalidatesFileAfterReplace(t *testing.T) {
+	for _, change := range []string{"remove", "reorder", "source", "directory"} {
+		t.Run(change, func(t *testing.T) {
+			a := &filetree.FileNode{ID: "a", Name: "a.go", Path: "/a.go"}
+			b := &filetree.FileNode{ID: "b", Name: "b.go", Path: "/b.go"}
+			s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{a, b}}
+			original := s.Item(a)
+			var selections int
+			var activated []filetree.Item
+			tt := ui.NewTester(func(c *ui.Context) {
+				filetree.FileTree(c, &s, filetree.Options{
+					OnSelection: func(items []filetree.Item) {
+						if !slices.Equal(items, []filetree.Item{original}) {
+							return
+						}
+						selections++
+						switch change {
+						case "remove":
+							s.Replace([]*filetree.FileNode{b})
+						case "reorder":
+							s.Replace([]*filetree.FileNode{b, a})
+						case "source":
+							s.Ref.Source = "another-source"
+							s.Replace([]*filetree.FileNode{a, b})
+						case "directory":
+							next := *a
+							next.Directory = true
+							s.Replace([]*filetree.FileNode{&next, b})
+						}
+					},
+					Activate: func(item filetree.Item, _ bool) { activated = append(activated, item) },
+				})
+			}, 500, 400)
+			if err := tt.Click("a.go"); err != nil {
+				t.Fatal(err)
+			}
+			var want []filetree.Item
+			if change == "reorder" {
+				want = []filetree.Item{original}
+			}
+			if selections == 0 || !slices.Equal(activated, want) {
+				t.Fatalf("selection callbacks=%d, activated %v, want %v", selections, activated, want)
+			}
+		})
+	}
+}
