@@ -72,6 +72,9 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, "LeadingIcon: icons.Trash2()") || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
 						}
+						if !strings.Contains(source, "Radius(theme.RadiusCard)") || strings.Contains(source, "Radius(10)") {
+							t.Fatal("session menu avatar usage snippet must use theme.RadiusCard")
+						}
 					})
 				}
 			}

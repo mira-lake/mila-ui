@@ -41,6 +41,7 @@ type browserState struct {
 	HasDocOverride                                          bool
 	DocOverridePage                                         int
 	ModuleStageOnly, ModuleStageHidden                      bool
+	CatalogPreviewHidden                                    bool
 	deferringCode                                           bool
 	deferredCode                                            []deferredCodeEntry
 	captureExampleCode                                      func(string)
@@ -1041,6 +1042,9 @@ func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
 	hdl := s.Browser.cardHandles(e.Index)
 	c.Key(e.Index)
 	ui.Column(c).Bind(&hdl.card).Hidden(true).Children(func() {
+		prevHidden := s.Browser.CatalogPreviewHidden
+		s.Browser.CatalogPreviewHidden = true
+		defer func() { s.Browser.CatalogPreviewHidden = prevHidden }()
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).Children(func() { s.browserPreview(c, e) })
 	})

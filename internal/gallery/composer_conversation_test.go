@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -533,5 +534,173 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 			save("focus-recording")
 			s.Close()
 		}
+	}
+}
+
+func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testing.T) {
+	for _, mode := range []string{"route-away", "window-hidden", "module-offscreen"} {
+		t.Run(mode, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			var d *composerToolbarDemo
+			if mode == "module-offscreen" {
+				s.RestoreBrowserLocation("#components/module/composer")
+				d = &s.Composers.ToolbarModule
+			} else {
+				s.RestoreBrowserLocation("#components/Composer-04")
+				d = &s.Composers.ToolbarForm
+			}
+			start := false
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				if start {
+					start = false
+					d.startCompaction(c, "en")
+				}
+				s.View(c)
+			}, 1280, 620, reducedMotionTesterOptions)
+			tt.SetLocale("en")
+			if mode == "module-offscreen" {
+				s.activeContentsState().Pending = composerToolbarID
+				tt.Frame()
+			}
+			start = true
+			tt.Frame()
+			if d.Compaction.Phase != meter.ContextCompactionRunning {
+				t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
+			}
+			tt.Advance(time.Second)
+
+			switch mode {
+			case "route-away":
+				s.RestoreBrowserLocation("#components?q=unmatched-component")
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+			case "module-offscreen":
+				doc := s.activeContentsState()
+				doc.Scroll.Y = doc.Scroll.MaxY
+				tt.Frame()
+				// Confirm Composer-04 left the visible module viewport.
+				if tt.HasText("Composer-04") {
+					doc.Scroll.Y = 0
+					tt.Frame()
+				}
+				if tt.HasText("Composer-04") {
+					t.Fatal("failed to scroll Composer-04 out of module viewport")
+				}
+			}
+			tt.Frame()
+			tt.Advance(100 * time.Millisecond)
+			before := builds
+			tt.Advance(contextPercentCompactDelay + 500*time.Millisecond)
+			if mode != "module-offscreen" && (builds != before || tt.FramePending()) {
+				t.Fatalf("hidden compaction woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+			}
+			if d.Compaction.Phase != meter.ContextCompactionRunning {
+				t.Fatalf("hidden compaction advanced off-stage: phase=%v", d.Compaction.Phase)
+			}
+			// An unrelated rebuild while still hidden must keep compaction frozen.
+			tt.Frame()
+			if d.Compaction.Phase != meter.ContextCompactionRunning {
+				t.Fatalf("unrelated hidden frame advanced compaction: phase=%v", d.Compaction.Phase)
+			}
+
+			switch mode {
+			case "route-away":
+				s.RestoreBrowserLocation("#components/Composer-04")
+			case "window-hidden":
+				tt.SetWindowHidden(false)
+			case "module-offscreen":
+				s.activeContentsState().Pending = composerToolbarID
+			}
+			tt.Frame()
+			if d.Compaction.Phase != meter.ContextCompactionRunning {
+				t.Fatalf("compaction caught up across hidden interval: phase=%v", d.Compaction.Phase)
+			}
+			tt.Advance(contextPercentCompactDelay)
+			tt.Frame()
+			if d.Compaction.Phase != meter.ContextCompactionDone {
+				t.Fatalf("compaction did not finish after returning visible: phase=%v", d.Compaction.Phase)
+			}
+		})
+	}
+}
+
+func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) {
+	for _, mode := range []string{"route-away", "window-hidden", "original-size-window-hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-07")
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				s.View(c)
+			}, 1280, 900, reducedMotionTesterOptions)
+			tt.SetLocale("en")
+			tt.Frame()
+			if mode == "original-size-window-hidden" {
+				clickOriginalSize(t, tt, "Original-size preview")
+			}
+
+			d := &s.Composers.ConversationForm
+			state := &d.toolbar.Composer
+			clickTarget := func(label string) {
+				t.Helper()
+				if mode == "original-size-window-hidden" {
+					clickOriginalSize(t, tt, label)
+				} else {
+					mustClick(t, tt, label)
+				}
+			}
+			clickTarget("Message composer")
+			tt.Type("/compact")
+			tt.Key(ui.Ctrl, ui.KeyEnter)
+			tt.Frame()
+			tt.Type("Send after hidden")
+			tt.Key(0, ui.KeyEnter)
+			clickTarget("Complete Turn")
+			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
+				t.Fatalf("barrier compaction did not start cleanly: phase=%v msgs=%d turns=%d", d.toolbar.Compaction.Phase, len(d.messages), state.OrchestrationTurnCount())
+			}
+
+			if mode == "route-away" {
+				s.RestoreBrowserLocation("#components?q=unmatched-component")
+			} else {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond) // Drain click and route-transition frames well before compaction due.
+			before := builds
+			tt.Advance(contextPercentCompactDelay + 500*time.Millisecond)
+			if builds != before || tt.FramePending() {
+				t.Fatalf("hidden Composer-07 woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+			}
+			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
+				t.Fatalf("hidden Composer-07 completed compaction or dispatched queued turn: phase=%v msgs=%+v turns=%d", d.toolbar.Compaction.Phase, d.messages, state.OrchestrationTurnCount())
+			}
+			tt.Frame()
+			if len(d.messages) != 0 || d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+				t.Fatalf("unrelated hidden rebuild dispatched queued turn: phase=%v msgs=%+v", d.toolbar.Compaction.Phase, d.messages)
+			}
+
+			if mode == "route-away" {
+				s.RestoreBrowserLocation("#components/Composer-07")
+			} else {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 {
+				t.Fatalf("return immediately dispatched across hidden interval: phase=%v msgs=%+v", d.toolbar.Compaction.Phase, d.messages)
+			}
+			tt.Advance(contextPercentCompactDelay)
+			tt.Frame()
+			if d.toolbar.Compaction.Phase != meter.ContextCompactionDone || len(d.messages) != 1 || d.messages[0].text != "Send after hidden" || state.OrchestrationTurnCount() != 0 {
+				t.Fatalf("visible return did not complete compaction and dispatch queued turn: phase=%v msgs=%+v turns=%d", d.toolbar.Compaction.Phase, d.messages, state.OrchestrationTurnCount())
+			}
+		})
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 //go:embed recordings/narrative-session.json
@@ -798,7 +799,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 		// Compact live comparison & playback control bar synchronized with
 		// ToolCall-07 & localStorage: card and group framing on the left,
 		// speed and transport on the right.
-		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(10).
+		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.RadiusPanel).
 			Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.52)).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("styles")).MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {

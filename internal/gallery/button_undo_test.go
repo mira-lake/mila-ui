@@ -348,3 +348,88 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 		})
 	}
 }
+
+func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
+	for _, mode := range []string{"route-away", "window-hidden"} {
+		for _, fail := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/fail=%v", mode, fail), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				const route = "#components/Button-16"
+				s.RestoreBrowserLocation(route)
+				builds := 0
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					builds++
+					s.View(c)
+				}, 1280, 900, reducedMotionTesterOptions)
+				tt.SetLocale("zh-Hans")
+
+				d := buttonExampleState(&s.ButtonFamily.Examples, "button-undo-icon")
+				d.UndoFast = true
+				d.UndoFail = fail
+				tt.Frame()
+
+				archiveLabel := galleryText("zh-Hans", "undoArchive")
+				mustClick(t, tt, archiveLabel)
+				tt.Advance(2100 * time.Millisecond)
+				if d.UndoTicket == 0 || d.Undo.Phase() != button.UndoCommitting {
+					t.Fatalf("undo did not commit: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
+				}
+				ticket, due := d.UndoTicket, d.UndoAt
+
+				if mode == "route-away" {
+					s.RestoreBrowserLocation("#components?q=unmatched-component")
+				} else {
+					tt.SetWindowHidden(true)
+				}
+				tt.Frame()
+				tt.Advance(100 * time.Millisecond)
+				before := builds
+				tt.Advance(500 * time.Millisecond)
+				if builds != before || tt.FramePending() {
+					t.Fatalf("hidden undo receipt woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+				}
+				if d.UndoTicket != ticket || d.UndoAt != due || d.Undo.Phase() != button.UndoCommitting {
+					t.Fatalf("hidden undo receipt advanced off-stage: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
+				}
+				// Even an unrelated rebuild while still hidden must retain the ticket.
+				tt.Frame()
+				if d.UndoTicket != ticket || d.Undo.Phase() != button.UndoCommitting {
+					t.Fatalf("unrelated hidden frame completed undo receipt: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
+				}
+
+				if mode == "route-away" {
+					s.RestoreBrowserLocation(route)
+				} else {
+					tt.SetWindowHidden(false)
+				}
+				tt.Frame()
+				wantPhase := button.UndoSucceeded
+				if fail {
+					wantPhase = button.UndoFailed
+				}
+				if d.UndoTicket != 0 || !d.UndoAt.IsZero() || d.Undo.Phase() != wantPhase {
+					t.Fatalf("visible return did not reconcile receipt: ticket=%d phase=%v want=%v", d.UndoTicket, d.Undo.Phase(), wantPhase)
+				}
+				if !fail {
+					tt.Advance(900 * time.Millisecond)
+					if !d.Undo.Settled() {
+						t.Fatal("reconciled success receipt did not settle after visible feedback")
+					}
+				}
+
+				// Reset and replay on the visible stage to confirm clean reuse.
+				mustClick(t, tt, galleryText("zh-Hans", "undoReset"))
+				if d.Undo.Phase() != button.UndoIdle || d.UndoTicket != 0 || !d.UndoAt.IsZero() {
+					t.Fatalf("reset left stale undo state: phase=%v ticket=%d", d.Undo.Phase(), d.UndoTicket)
+				}
+				mustClick(t, tt, archiveLabel)
+				tt.Advance(2450 * time.Millisecond)
+				if d.Undo.Phase() != wantPhase || d.UndoTicket != 0 {
+					t.Fatalf("replayed undo did not complete cleanly: phase=%v want=%v ticket=%d", d.Undo.Phase(), wantPhase, d.UndoTicket)
+				}
+			})
+		}
+	}
+}

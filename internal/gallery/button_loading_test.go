@@ -26,7 +26,7 @@ func TestLoadingButtonDemoCompletesAndReplays(t *testing.T) {
 						if form != "text" {
 							icon = icons.Download()
 						}
-						ui.Column(c).Fill().Children(func() { renderLoadingButton(c, d, icon, form == "icon") })
+						ui.Column(c).Fill().Children(func() { renderLoadingButton(c, d, icon, form == "icon", true) })
 					}, 390, 240)
 					tt.SetLocale(language)
 					label, done := galleryText(language, "loadingSpec01"), galleryText(language, "loadingSpecDone")
@@ -136,5 +136,82 @@ func TestLoadingButtonCodeTracksConfiguration(t *testing.T) {
 	allocations := testing.AllocsPerRun(10, func() { loadingButtonCode("loading-icon", d, "zh-Hans") })
 	if allocations != 0 {
 		t.Fatalf("unchanged source regenerated: %g allocations", allocations)
+	}
+}
+
+func TestLoadingButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	const route = "#components/Button-08"
+	s.RestoreBrowserLocation(route)
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1280, 900, reducedMotionTesterOptions)
+	tt.SetLocale("zh-Hans")
+
+	startLabel := galleryText("zh-Hans", "loadingSpec01")
+	doneLabel := galleryText("zh-Hans", "loadingSpecDone")
+	mustClick(t, tt, startLabel)
+	d := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-text")
+	if d.Loading.Due.IsZero() {
+		t.Fatal("loading did not start")
+	}
+	due := d.Loading.Due
+
+	// Leaving the route before the deadline must not schedule hidden wakes and
+	// must preserve the original deadline on return.
+	s.RestoreBrowserLocation("#components?q=unmatched-component")
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	before := builds
+	tt.Advance(400 * time.Millisecond)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("hidden Button-08 rebuilt before deadline: %d -> %d pending=%v", before, builds, tt.FramePending())
+	}
+	s.RestoreBrowserLocation(route)
+	tt.Frame()
+	if busy, ok := tt.AccessByRole(ui.RoleButton, startLabel); !ok || !busy.Busy || d.Loading.Due != due {
+		t.Fatalf("return lost busy state or deadline: %+v found=%v", busy, ok)
+	}
+
+	// Leaving the route across the deadline must stay idle while hidden and
+	// reconcile to completed immediately on visible return.
+	s.RestoreBrowserLocation("#components?q=unmatched-component")
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	before = builds
+	tt.Advance(1300 * time.Millisecond)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("hidden Button-08 woke past deadline: %d -> %d pending=%v", before, builds, tt.FramePending())
+	}
+	if d.Loading.Due != due {
+		t.Fatal("hidden route mutated preserved Loading.Due")
+	}
+	s.RestoreBrowserLocation(route)
+	tt.Frame()
+	if done, ok := tt.AccessByRole(ui.RoleButton, doneLabel); !ok || done.Busy || done.Disabled {
+		t.Fatalf("route return did not reconcile elapsed loading deadline: %+v found=%v", done, ok)
+	}
+
+	// Window-hidden on the active route must also suppress wakes and reconcile on unhide.
+	mustClick(t, tt, doneLabel)
+	if !tt.Now().Before(d.Loading.Due) {
+		t.Fatal("completed loading action did not restart")
+	}
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	before = builds
+	tt.Advance(1300 * time.Millisecond)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("window-hidden Button-08 woke past deadline: %d -> %d pending=%v", before, builds, tt.FramePending())
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if done, ok := tt.AccessByRole(ui.RoleButton, doneLabel); !ok || done.Busy || done.Disabled {
+		t.Fatalf("window unhide did not reconcile elapsed loading deadline: %+v found=%v", done, ok)
 	}
 }
