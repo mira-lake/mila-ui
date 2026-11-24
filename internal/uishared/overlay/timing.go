@@ -42,7 +42,8 @@ const (
 	ExitDuration = 110 * time.Millisecond
 
 	// ActionRevealDuration is the calm opacity transition for hover/focus-revealed
-	// row and header actions (ExpandableCard, List Row). Matches theme.DurationFast.
+	// row and header actions (ExpandableCard, List Row, TaskMonitor, NotificationCenter).
+	// Matches theme.DurationFast.
 	ActionRevealDuration = 120 * time.Millisecond
 )
 

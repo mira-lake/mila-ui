@@ -51,20 +51,27 @@ func BindWhen[T comparable](c *ui.Context, b ui.Element, source T, text func() s
 	if a != nil && a.source != source {
 		a, *active = nil, nil
 	}
-	// Claim Enter before an enclosing list can submit its selected row.
-	enter := b.Shortcut(0, ui.KeyEnter)
-	if (b.Clicked() || enter) && !b.IsDisabled() && (a == nil || a.status != Pending) && (allow == nil || allow()) {
-		a = &attempt{source: source, status: Pending}
-		*active = a
+	started := false
+	start := func() {
+		if started || b.IsDisabled() || (*active != nil && (*active).status == Pending) || (allow != nil && !allow()) {
+			return
+		}
+		started = true
+		next := &attempt{source: source, status: Pending}
+		*active = next
 		// Each callback holds only its own attempt, even after a replacement.
 		c.WriteClipboardThen(text(), func(err error) {
 			if err != nil {
-				a.status = Failed
+				next.status = Failed
 			} else {
-				a.status = Succeeded
+				next.status = Succeeded
 			}
 		})
 	}
+	// Defer activation to post-build actions so chained or late ancestor
+	// Disabled(true) calls can block the write before it runs, while keeping
+	// Enter priority ahead of enclosing lists.
+	b.OnClick(start).OnShortcut(0, ui.KeyEnter, start)
 	if a == nil {
 		return Idle
 	}

@@ -11,8 +11,12 @@ import (
 )
 
 const (
-	browserPhonePreviewWidth    float32 = 390
-	browserPhonePreviewMinWidth float32 = 600
+	browserPhonePreviewWidth      float32 = 390
+	browserPhonePreviewBorder     float32 = 1
+	browserPhonePreviewBodyPad    float32 = 16
+	browserPhonePreviewInnerWidth float32 = browserPhonePreviewWidth - 2*browserPhonePreviewBorder - 2*browserPhonePreviewBodyPad
+	browserPhonePreviewMinWidth   float32 = 600
+	browserPhonePreviewDimension          = "390 DIP"
 )
 
 func (s *State) phonePreviewActive(width float32) bool {

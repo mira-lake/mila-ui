@@ -108,3 +108,19 @@ func TestWatchAnchorOptionalArguments(t *testing.T) {
 		}
 	})
 }
+
+func TestWatchAnchorLayoutSnapshotsBoundsByValue(t *testing.T) {
+	var lastBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Box(c).Size(60, 24)
+		lastBounds = anchor.Bounds()
+		WatchAnchorLayout(c, anchor, anchor, &lastBounds)
+		// Mutate caller's variable later in the same build; DrawOver must compare
+		// against the snapshotted rect rather than looping on the mutated pointer.
+		lastBounds = ui.Rect{}
+	}, 200, 100)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("WatchAnchorLayout kept invalidating after caller mutated bounds pointer")
+	}
+}

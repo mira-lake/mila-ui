@@ -89,41 +89,60 @@ func TestBrowserPhonePreviewFramesCustomDocumentPages(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
-	tt := ui.NewTester(s.View, 1440, 900)
+	var tt *ui.Tester
+	var paintCounts []int
+	capture := false
+	tt = ui.NewTester(func(c *ui.Context) {
+		root := ui.Column(c).Fill()
+		root.Children(func() { s.View(c) })
+		root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			if !capture {
+				return
+			}
+			n := 0
+			for _, txt := range tt.Texts() {
+				if txt == browserPhonePreviewDimension {
+					n++
+				}
+			}
+			paintCounts = append(paintCounts, n)
+		})
+	}, 1440, 900)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
 	// Toggle 390px phone preview on a custom-section page (no documentExample).
 	mustClick(t, tt, galleryText("zh-Hans", "shellPhonePreview"))
 	tt.Frame()
-	if !s.Browser.PhonePreview || s.documentState().hasExample {
-		t.Fatalf("expected custom-section phone preview active on ToolCall-01: phone=%v hasExample=%v",
-			s.Browser.PhonePreview, s.documentState().hasExample)
+	if !s.Browser.PhonePreview || !catalogEntry(s.Page).customPhoneFrame {
+		t.Fatalf("expected custom-section phone preview active on ToolCall-01: phone=%v custom=%v",
+			s.Browser.PhonePreview, catalogEntry(s.Page).customPhoneFrame)
 	}
-	header, ok := tt.Find("390 DIP")
+	header, ok := tt.Find(browserPhonePreviewDimension)
 	if !ok {
 		t.Fatal("custom-section page did not render 390 DIP phone preview frame")
 	}
-	if header.X < 400 || header.W <= 0 || header.W > 390 {
+	if header.X < 400 || header.W <= 0 || header.W > browserPhonePreviewWidth {
 		t.Fatalf("expected centered 390 DIP header inside phone frame, got %+v", header)
 	}
 
-	// Navigating with phone preview already active to a documentExample page must
-	// settle cleanly onto documentExample's own frames without adding an outer
-	// document-level wrapper (Button-01 has 3 documentExample sections, not 4).
+	// Cold-navigating with phone preview already active to a documentExample page
+	// must paint its specimen-owned frames immediately on the very first paint
+	// with zero outer-frame flash.
 	s.RestoreBrowserLocation("#components/Button-01")
+	capture = true
 	tt.Frame()
-	if !s.documentState().hasExample {
-		t.Fatal("Button-01 did not settle onto documentExample-owned phone frames")
+	capture = false
+	if catalogEntry(s.Page).customPhoneFrame {
+		t.Fatal("Button-01 unexpectedly flagged as customPhoneFrame")
 	}
-	count := 0
-	for _, txt := range tt.Texts() {
-		if txt == "390 DIP" {
-			count++
+	if len(paintCounts) == 0 {
+		t.Fatal("expected at least one paint after cold navigation to Button-01")
+	}
+	for i, n := range paintCounts {
+		if n != 3 {
+			t.Fatalf("paint %d of Button-01 had %d phone frame headers (flash or double frame), want 3", i, n)
 		}
-	}
-	if count != 3 {
-		t.Fatalf("expected 3 documentExample 390 DIP frames (no outer duplicate) on Button-01, got %d", count)
 	}
 }
 

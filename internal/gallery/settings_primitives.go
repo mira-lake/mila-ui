@@ -862,6 +862,7 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		Doc:              "docs/components/settings.md",
 		Measure:          measure,
 		LivePreview:      true,
+		customPhoneFrame: true,
 		frame:            scrollFrame,
 		sections: func(s *State) []documentSection {
 			return []documentSection{{

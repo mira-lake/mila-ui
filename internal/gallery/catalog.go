@@ -23,6 +23,7 @@ type CatalogEntry struct {
 	Measure                                 MeasureKind
 	LivePreview                             bool
 	Legacy                                  bool
+	customPhoneFrame                        bool
 	frame                                   exampleFrame
 	render                                  func(*State, *ui.Context, demoSize)
 	sections                                func(*State) []documentSection

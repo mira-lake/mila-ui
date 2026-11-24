@@ -15,7 +15,7 @@ func fileTypeCatalogEntry() CatalogEntry {
 		Index: 760, ID: id, Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", "catalog_file_tree_icons_purpose"),
 		NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织",
-		Doc: "docs/components/file-tree.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Doc: "docs/components/file-tree.md", Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
 		render: func(_ *State, c *ui.Context, _ demoSize) { renderFileTypeIcons(c) },
 		sections: func(s *State) []documentSection {
 			return []documentSection{{

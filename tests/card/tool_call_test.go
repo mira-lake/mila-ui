@@ -750,6 +750,45 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 			if d := mid(grpSummary) - mid(grpFail); d < -1 || d > 1 {
 				t.Errorf("group badge baseline drifted: summary=%.2f failure=%.2f", mid(grpSummary), mid(grpFail))
 			}
+
+			// Verify summary typography matches theme.FontCaption (12 DIP) and truncates
+			// cleanly with an independent summary click target on narrow widths.
+			summaryClicks := 0
+			narrowTT := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(6).Children(func() {
+					ui.Text(c, "caption-ref").FontSize(theme.FontCaption).SingleLine()
+					card.ToolCall(c.Key("narrow-edit"), &open, card.ToolCallOptions{
+						Style:            card.ToolCallOutlined,
+						Name:             "Edit",
+						NameWidth:        56,
+						Summary:          "internal/gallery/very/long/path/tool_call_narrow_summary_truncation.go",
+						OpenSummaryLabel: "Open long path",
+						OnOpenSummary:    func() { summaryClicks++ },
+						DiffStats:        &card.ToolCallDiffStats{Added: 12, Deleted: 4},
+						Icon:             icons.FilePenLine(),
+						Elapsed:          "0.8 s",
+					})
+				})
+			}, 300, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			capRef, okCap := narrowTT.Find("caption-ref")
+			narrowAdd, okNA := narrowTT.Find("+12")
+			narrowBtn, okNB := narrowTT.AccessByRole(ui.RoleButton, "Open long path")
+			if !okCap || !okNA || !okNB {
+				t.Fatalf("missing narrow elements: cap=%v add=%v btn=%v", okCap, okNA, okNB)
+			}
+			if narrowAdd.H != capRef.H {
+				t.Errorf("summary/diff height %.2f != FontCaption reference %.2f", narrowAdd.H, capRef.H)
+			}
+			if narrowBtn.Bounds.X+narrowBtn.Bounds.W > narrowAdd.X+0.5 {
+				t.Errorf("truncated summary button %+v overlapped diff stats %+v", narrowBtn.Bounds, narrowAdd)
+			}
+			if err := narrowTT.Click("Open long path"); err != nil {
+				t.Fatalf("clicking truncated summary target failed: %v", err)
+			}
+			if summaryClicks != 1 || open {
+				t.Fatalf("narrow summary click leaked card toggle: clicks=%d open=%v", summaryClicks, open)
+			}
 		})
 	}
 }
