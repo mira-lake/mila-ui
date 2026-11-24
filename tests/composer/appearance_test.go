@@ -626,11 +626,18 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			mr := merged.Bounds
 			sr := single.Bounds
 
-			// Merged pill 1-DIP gap channel immediately outside bottom & right edges must be pure #000000 (zero gray shadow/fill).
-			gapBottom := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H))
-			gapRight := pxColor(img, int(mr.X+mr.W), int(mr.Y+mr.H/2))
-			if gapBottom != black || gapRight != black {
-				t.Fatalf("%s: expected pure black 1-DIP channel outside merged pill, got bottom=%v right=%v", tc.name, gapBottom, gapRight)
+			// Merged pill 1-DIP gap channel immediately outside the ENTIRE bottom &
+			// trailing edges (including near the upper-right and lower-left rounded
+			// corners) must stay pure #000000 so the back outline never joins the front border.
+			for y := int(mr.Y); y <= int(mr.Y+mr.H); y++ {
+				if gap := pxColor(img, int(mr.X+mr.W), y); gap != black {
+					t.Fatalf("%s: expected pure black 1-DIP trailing gap at (%d,%d), got %v", tc.name, int(mr.X+mr.W), y, gap)
+				}
+			}
+			for x := int(mr.X); x <= int(mr.X+mr.W); x++ {
+				if gap := pxColor(img, x, int(mr.Y+mr.H)); gap != black {
+					t.Fatalf("%s: expected pure black 1-DIP bottom gap at (%d,%d), got %v", tc.name, x, int(mr.Y+mr.H), gap)
+				}
 			}
 
 			// 2-DIP offset stroke on bottom and right edges must match tok.Border.Subtle.
@@ -689,6 +696,18 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		}
 		img := tt.Image()
 		mr := merged.Bounds
+		// Entire visual-left (logical trailing) 1-DIP gap including upper-left corner
+		// and bottom 1-DIP gap must remain pure #000000 in RTL.
+		for y := int(mr.Y); y <= int(mr.Y+mr.H); y++ {
+			if gap := pxColor(img, int(mr.X-1), y); gap != black {
+				t.Fatalf("RTL merged pill 1-DIP trailing gap at (%d,%d) = %v, want pure black", int(mr.X-1), y, gap)
+			}
+		}
+		for x := int(mr.X - 1); x < int(mr.X+mr.W); x++ {
+			if gap := pxColor(img, x, int(mr.Y+mr.H)); gap != black {
+				t.Fatalf("RTL merged pill 1-DIP bottom gap at (%d,%d) = %v, want pure black", x, int(mr.Y+mr.H), gap)
+			}
+		}
 		leftStroke := pxColor(img, int(mr.X-2), int(mr.Y+mr.H/2))
 		rightOutside := pxColor(img, int(mr.X+mr.W+1), int(mr.Y+mr.H/2))
 		if !approxEqual(leftStroke, tok.Border.Subtle, 3) {

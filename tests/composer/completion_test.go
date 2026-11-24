@@ -1673,3 +1673,98 @@ func TestCompletionVariantStackingUsesMeasuredWidth(t *testing.T) {
 		t.Fatalf("expected wide 4-rune CJK variants to stack below label using MeasureText: label=%+v var=%+v", cjkLabel, cjkVar)
 	}
 }
+
+func TestCompletionArgHintDoesNotOverlapVariants(t *testing.T) {
+	rectsOverlap := func(a, b ui.Rect) bool {
+		return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
+	}
+
+	for _, tc := range []struct {
+		name string
+		dir  ui.Direction
+	}{
+		{"LTR", ui.LeftToRight},
+		{"RTL", ui.RightToLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := composer.NewState()
+			longHint := "<workspace/path/to/target-module.go:120-185>"
+			extraLongHint := "<extremely/long/workspace/path/for/stacked/main-row/truncation/check.go:100-999>"
+			items := []composer.CompletionItem{
+				{
+					ID:             "narrow-with-hint",
+					Trigger:        composer.TriggerEntity,
+					Category:       "model",
+					Label:          "model-with-hint",
+					ShortToken:     "model-with-hint",
+					ArgHint:        longHint,
+					Variants:       []string{"iiii", "llll", "1111", "tttt"},
+					DefaultVariant: "iiii",
+				},
+				{
+					ID:             "stacked-overflow-hint",
+					Trigger:        composer.TriggerEntity,
+					Category:       "model",
+					Label:          "stacked-model",
+					ShortToken:     "stacked-model",
+					ArgHint:        extraLongHint,
+					Variants:       []string{"快速模式", "深度思考", "代码审查", "架构分析"},
+					DefaultVariant: "快速模式",
+				},
+			}
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Completion: composer.CompletionOptions{Items: items},
+					})
+				})
+			}, 460, 520)
+			tt.SetDirection(tc.dir)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			click(t, tt, "Message composer")
+			tt.Type("#")
+
+			// 1. Narrow variants + long ArgHint must stack instead of overlapping ArgHint.
+			rowBtn, ok := tt.AccessByRole(ui.RoleButton, "model-with-hint")
+			if !ok {
+				t.Fatal("missing model-with-hint row button")
+			}
+			hintRect, ok := tt.Find(longHint)
+			if !ok {
+				t.Fatal("missing long ArgHint text")
+			}
+			for _, v := range []string{"iiii", "llll", "1111", "tttt"} {
+				varRect, ok := tt.Find(v)
+				if !ok {
+					t.Fatalf("missing variant capsule %q", v)
+				}
+				if rectsOverlap(hintRect, varRect) {
+					t.Fatalf("%s: ArgHint %+v overlaps variant %q %+v", tc.name, hintRect, v, varRect)
+				}
+				if varRect.Y < rowBtn.Bounds.Y+rowBtn.Bounds.H-1 {
+					t.Fatalf("%s: expected variant %q to stack below main row when long ArgHint consumes inline budget: main=%+v var=%+v", tc.name, v, rowBtn.Bounds, varRect)
+				}
+			}
+			if hintRect.X < rowBtn.Bounds.X-1 || hintRect.X+hintRect.W > rowBtn.Bounds.X+rowBtn.Bounds.W+1 {
+				t.Fatalf("%s: ArgHint %+v overflows main button %+v", tc.name, hintRect, rowBtn.Bounds)
+			}
+
+			// 2. Extra-long ArgHint in the stacked path must shrink/ellipsize within main button bounds.
+			tt.Key(0, ui.KeyDown)
+			stackedBtn, ok := tt.AccessByRole(ui.RoleButton, "stacked-model")
+			if !ok {
+				t.Fatal("missing stacked-model row button")
+			}
+			stackedHint, ok := tt.Find(extraLongHint)
+			if !ok {
+				t.Fatal("missing extra-long stacked ArgHint")
+			}
+			if stackedHint.X < stackedBtn.Bounds.X-1 || stackedHint.X+stackedHint.W > stackedBtn.Bounds.X+stackedBtn.Bounds.W+1 {
+				t.Fatalf("%s: stacked ArgHint %+v overflows main button %+v", tc.name, stackedHint, stackedBtn.Bounds)
+			}
+		})
+	}
+}

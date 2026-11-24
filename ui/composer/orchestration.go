@@ -28,7 +28,7 @@ const (
 	orchTrackInset        float32 = 4
 	orchTrackGap          float32 = 4
 	orchSeparatorWidth    float32 = 10
-	orchSummaryWidth      float32 = 72
+	orchSummaryWidth      float32 = 84
 	orchMicroBtnSize      float32 = 18
 	orchMicroBtnGap       float32 = 2
 	orchDragThreshold     float32 = 5
@@ -1447,14 +1447,21 @@ func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge 
 		return
 	}
 	const offset float32 = 2
+	// On OLED Pure Black, exclude a 1-DIP strip along the logical trailing and
+	// bottom edges of the front pill so the back outline's rounded corners
+	// never bridge across the 1-DIP true-black separating channel.
+	gap := float32(0)
+	if tok.Mode == theme.AppearanceBlack {
+		gap = 1
+	}
 	dx := offset
-	trailClip := ui.Rect{X: r.X + r.W, Y: r.Y, W: offset + 1, H: r.H + offset + 1}
+	trailClip := ui.Rect{X: r.X + r.W + gap, Y: r.Y, W: offset + 1 - gap, H: r.H + offset + 1}
+	bottomClip := ui.Rect{X: r.X, Y: r.Y + r.H + gap, W: r.W + gap, H: offset + 1 - gap}
 	if rtl {
 		dx = -offset
-		trailClip = ui.Rect{X: r.X - offset - 1, Y: r.Y, W: offset + 1, H: r.H + offset + 1}
+		trailClip = ui.Rect{X: r.X - offset - 1, Y: r.Y, W: offset + 1 - gap, H: r.H + offset + 1}
+		bottomClip = ui.Rect{X: r.X - gap, Y: r.Y + r.H + gap, W: r.W + gap, H: offset + 1 - gap}
 	}
-	// Disjoint from trailClip so translucent strokes never double-blend at the corner.
-	bottomClip := ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: offset + 1}
 	back := ui.Rect{X: r.X + dx, Y: r.Y + offset, W: r.W, H: r.H}
 	paint := func() {
 		if tok.Mode != theme.AppearanceBlack {
