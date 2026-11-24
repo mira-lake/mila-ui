@@ -1,7 +1,9 @@
 package card_test
 
 import (
+	"bytes"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -35,5 +37,86 @@ func TestFlatHeaderRevealedActionKeepsLayoutAndIndependentKeyboardIntent(t *test
 	tt.Key(0, ui.KeyEnter)
 	if calls != 2 || open {
 		t.Fatal("keyboard could not activate the revealed action independently")
+	}
+}
+
+func TestRevealActionsKeyboardReachableWithoutDisclosureAndDisabledSafe(t *testing.T) {
+	disabled := false
+	calls := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			ui.Button(c, "Before")
+			ui.Column(c).FillWidth().Disabled(disabled).Children(func() {
+				card.ExpandableCard(c, nil, card.ExpandableCardOptions{
+					Title: "Artifacts", Flat: true, RevealActions: true,
+					Actions: func() {
+						button.Button(c, "Filter", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() { calls++ })
+					},
+				}, nil).Width(300)
+			})
+			ui.Button(c, "After")
+		})
+	}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	actionPixels := func() ([]byte, ui.Rect) {
+		t.Helper()
+		node, ok := tt.AccessByRole(ui.RoleButton, "Filter")
+		if !ok {
+			t.Fatal("missing revealed action button")
+		}
+		b := node.Bounds
+		img := tt.Image()
+		var pix []byte
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+		}
+		return pix, b
+	}
+
+	restPix, restBounds := actionPixels()
+	if tt.FramePending() {
+		t.Fatal("resting non-disclosable card left frames pending")
+	}
+
+	// Tab enters the non-disclosable card's hidden action directly and reveals it.
+	tt.Key(0, ui.KeyTab) // Before
+	tt.Key(0, ui.KeyTab) // Filter
+	if !tt.Focused("Filter") {
+		t.Fatal("Tab skipped resting revealed action on non-disclosable card")
+	}
+	focusedPix, focusedBounds := actionPixels()
+	if bytes.Equal(restPix, focusedPix) || focusedBounds != restBounds || tt.FramePending() {
+		t.Fatalf("focused revealed action did not become visible without layout shift under ReduceMotion: bounds %+v -> %+v pending=%v",
+			restBounds, focusedBounds, tt.FramePending())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("Enter did not activate focused action: calls=%d", calls)
+	}
+
+	// Tabbing away restores resting opacity; Shift+Tab re-enters cleanly.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("Tab did not leave revealed action")
+	}
+	afterPix, _ := actionPixels()
+	if !bytes.Equal(restPix, afterPix) {
+		t.Fatal("action did not return to resting hidden appearance")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Filter") {
+		t.Fatal("Shift+Tab skipped revealed action")
+	}
+	tt.Key(0, ui.KeyTab)
+
+	// Disabled ancestor suppresses hover reveal cleanly.
+	disabled = true
+	tt.Frame()
+	disabledRest, _ := actionPixels()
+	tt.Move(restBounds.X+restBounds.W/2, restBounds.Y+restBounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	disabledHovered, _ := actionPixels()
+	if !bytes.Equal(disabledRest, disabledHovered) || tt.FramePending() {
+		t.Fatal("hovering a disabled card revealed its hidden actions")
 	}
 }

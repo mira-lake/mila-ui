@@ -341,3 +341,44 @@ func TestForcedSubNavRailLeavesRoomForNarrowPanel(t *testing.T) {
 		t.Fatalf("forced rail squeezed the panel outside its container: %+v", panel)
 	}
 }
+
+func TestSubNavReduceMotionSnapsPillImmediately(t *testing.T) {
+	items := []settings.SubNavItem{
+		{ID: "models", Label: "Models"},
+		{ID: "appearance", Label: "Appearance"},
+		{ID: "account", Label: "Account"},
+	}
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(appearance)
+	outline := color.RGBA{tok.Selection.Border.R, tok.Selection.Border.G, tok.Selection.Border.B, tok.Selection.Border.A}
+	active := items[0].ID
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(appearance.Theme)
+		ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+			settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+				Orientation: settings.SubNavHorizontal,
+			}, nil)
+		})
+	}, 520, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	active = items[2].ID
+	tt.Frame()
+	dest, ok := tt.AccessByRole(ui.RoleTab, "Account")
+	if !ok {
+		t.Fatal("missing Account tab")
+	}
+	if got := tt.Image().RGBAAt(int(dest.Bounds.X+dest.Bounds.W/2), int(dest.Bounds.Y)); got != outline || tt.FramePending() {
+		t.Fatalf("ReduceMotion did not snap selection pill immediately: pixel=%v want=%v pending=%v", got, outline, tt.FramePending())
+	}
+
+	// Toggling ReduceMotion on mid-flight also settles immediately.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	active = items[0].ID
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	first, _ := tt.AccessByRole(ui.RoleTab, "Models")
+	if got := tt.Image().RGBAAt(int(first.Bounds.X+first.Bounds.W/2), int(first.Bounds.Y)); got != outline || tt.FramePending() {
+		t.Fatalf("mid-flight ReduceMotion toggle did not settle pill: pixel=%v want=%v pending=%v", got, outline, tt.FramePending())
+	}
+}

@@ -264,12 +264,16 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 		}
 		if face.collapsible {
 			fade := float32(0)
-			duration := 150 * time.Millisecond
+			duration := theme.DurationFast
 			if face.tucked {
 				fade = 1
-				duration = 70 * time.Millisecond
+				duration = theme.DurationPress
 			}
-			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
+			if c.Preferences().ReduceMotion {
+				row.Opacity(1 - fade)
+			} else {
+				row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
+			}
 		}
 		row.Children(func() {
 			const closeSize, closeGap = 24, 8

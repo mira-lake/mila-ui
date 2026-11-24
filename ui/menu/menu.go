@@ -1,8 +1,6 @@
 package menu
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -450,7 +448,7 @@ func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
 
 type menuHoverState struct {
 	over, session, suppressed bool
-	enter                     time.Time
+	dwell                     overlay.HoverDwell
 	leaveGrace                overlay.LeaveGrace
 }
 
@@ -459,22 +457,19 @@ func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) b
 		*s = menuHoverState{suppressed: s.suppressed || s.over}
 		return false
 	}
-	if over && !s.over && !*open {
-		s.enter = c.Now().Add(overlay.HoverOpenDelay)
-	}
+	entered := over && !s.over
 	s.over = over
 	if !over || *open {
-		s.enter = time.Time{}
+		s.dwell.Reset()
+		return false
 	}
-	if !s.enter.IsZero() {
-		if !c.Now().Before(s.enter) {
-			*open = true
-			s.session = true
-			s.enter = time.Time{}
-			return true
-		} else {
-			c.After(s.enter.Sub(c.Now()))
-		}
+	if !entered && !s.dwell.Active() {
+		return false
+	}
+	if s.dwell.Ready(c, c.Now(), overlay.HoverOpenDelay) {
+		*open = true
+		s.session = true
+		return true
 	}
 	return false
 }

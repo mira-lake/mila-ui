@@ -1,7 +1,9 @@
 package list_test
 
 import (
+	"bytes"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -47,5 +49,52 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 	tt.Key(0, ui.KeySpace)
 	if calls != 2 {
 		t.Fatalf("native Tab/Space could not activate the row action: calls=%d button=%+v row=%+v", calls, action, row)
+	}
+}
+
+func TestRevealActionsDisabledRowDoesNotRevealOnHoverAndSnapsUnderReduceMotion(t *testing.T) {
+	var state list.State
+	itemDisabled := true
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		list.List(c, &state, []list.Item{{
+			ID: "commit", Title: "Disabled row", Disabled: itemDisabled,
+			Actions: func(c *ui.Context) {
+				button.Button(c, "Copy", button.Options{Style: button.Style{ReduceMotion: true}}).Size(44, 24)
+			},
+		}}, list.Options{
+			Label: "Commits", RevealActions: true, ActionsWidth: 44,
+		}).Width(300)
+	}, 360, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	actionPixels := func() ([]byte, ui.Rect) {
+		t.Helper()
+		action, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+		if !ok {
+			t.Fatal("missing Copy action")
+		}
+		b := action.Bounds
+		img := tt.Image()
+		var pix []byte
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+		}
+		return pix, b
+	}
+
+	disabledRest, bounds := actionPixels()
+	tt.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	disabledHover, _ := actionPixels()
+	if !bytes.Equal(disabledRest, disabledHover) || tt.FramePending() {
+		t.Fatal("hovering a disabled list row revealed hidden actions")
+	}
+
+	// Re-enabling row under ReduceMotion snaps the hovered action visible immediately.
+	itemDisabled = false
+	tt.Frame()
+	enabledHover, afterBounds := actionPixels()
+	if bytes.Equal(disabledRest, enabledHover) || afterBounds != bounds || tt.FramePending() {
+		t.Fatalf("ReduceMotion hover reveal failed or shifted layout: bounds %+v -> %+v pending=%v",
+			bounds, afterBounds, tt.FramePending())
 	}
 }

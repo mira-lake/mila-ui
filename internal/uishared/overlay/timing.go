@@ -15,6 +15,14 @@ const (
 	// overlay closes so subsequent hovers switch without repeating cold dwell.
 	HoverWarmWindow = 320 * time.Millisecond
 
+	// HoverWarmEnterDuration is the entrance fade duration when opening a
+	// hover overlay inside an active warm window.
+	HoverWarmEnterDuration = 110 * time.Millisecond
+
+	// HoverSwapDuration is the rapid cross-handoff duration when switching
+	// directly between two active sibling hover overlays.
+	HoverSwapDuration = 85 * time.Millisecond
+
 	// HoverPanelCloseDelay is the pointer-leave grace for hover overlays whose
 	// floating panel can receive the pointer across a trigger-to-panel gap
 	// (HoverCard, QuotaPool DetailCard, hover-triggered Menu).
@@ -29,9 +37,113 @@ const (
 
 	// ExitDuration is the shared dismissal transition duration for floating
 	// overlays (HoverCard, QuotaPool, MessageNavigation, Composer preview,
-	// FloatingPanel, Filter, ColorPicker, ActivityHeatmap readout).
+	// FloatingPanel, Filter, ColorPicker, ActivityHeatmap readout, Notification).
 	ExitDuration = 110 * time.Millisecond
+
+	// ActionRevealDuration is the calm opacity transition for hover/focus-revealed
+	// row and header actions (ExpandableCard, List Row). Matches theme.DurationFast.
+	ActionRevealDuration = 120 * time.Millisecond
 )
+
+// EnterEase is the shared deceleration curve for floating overlay and toast
+// entrances (HoverCard, Notification). It starts responsive on the first frame
+// and settles calmly without overshoot.
+var EnterEase = ui.CubicBezier(0.22, 1, 0.36, 1)
+
+// HoverDwell tracks a bounded cold-open pointer dwell countdown so hover
+// overlays share one deadline scheduling and expiration rule while keeping
+// warm-window, dismissal, and keyboard-claim policy in each caller. The zero
+// value is inactive and ready to use.
+type HoverDwell struct {
+	since time.Time
+}
+
+// Active reports whether a hover-open dwell countdown is currently running.
+func (d *HoverDwell) Active() bool {
+	return d != nil && !d.since.IsZero()
+}
+
+// Reset cancels any pending hover-open dwell countdown.
+func (d *HoverDwell) Reset() {
+	if d != nil {
+		d.since = time.Time{}
+	}
+}
+
+// Ready starts or advances a dwell countdown of duration delay at now.
+// It returns true once delay has elapsed (or delay <= 0), resetting the
+// countdown so the caller can open cleanly. While waiting, it schedules a
+// wakeup via c.After for the remaining duration and returns false.
+func (d *HoverDwell) Ready(c *ui.Context, now time.Time, delay time.Duration) bool {
+	if d == nil || delay <= 0 {
+		d.Reset()
+		return true
+	}
+	if d.since.IsZero() {
+		d.since = now
+	}
+	if wait := delay - now.Sub(d.since); wait > 0 {
+		if c != nil {
+			c.After(wait)
+		}
+		return false
+	}
+	d.since = time.Time{}
+	return true
+}
+
+type actionRevealKey struct{}
+
+// ActionRevealOptions configures calm opacity-based reveal of a retained action
+// slot on host hover or keyboard focus without shifting layout geometry.
+type ActionRevealOptions struct {
+	// Revealed forces the action slot visible (for example, when a roving
+	// parent list highlights the row for keyboard access).
+	Revealed bool
+	// IgnoreInputWhenHidden makes concealed actions inert to pointer and Tab
+	// input until revealed (used when an enclosing roving list owns keyboard
+	// entry and reveals only the active row's actions). Leave false when the
+	// actions themselves must remain directly reachable via Tab/Shift+Tab.
+	IgnoreInputWhenHidden bool
+	// ReduceMotion disables the opacity fade in addition to the system
+	// ReduceMotion preference.
+	ReduceMotion bool
+}
+
+// ApplyActionReveal reveals actions with a calm opacity fade while host is
+// hovered (and enabled), has keyboard focus within, or opts.Revealed is true.
+// It preserves the action slot's layout geometry across hidden and revealed
+// states, suppresses hover reveal under disabled ancestors, and snaps
+// immediately when ReduceMotion or WindowHidden is active.
+func ApplyActionReveal(c *ui.Context, host, actions ui.Element, opts ActionRevealOptions) bool {
+	if !actions.Valid() {
+		return false
+	}
+	disabled := (host.Valid() && host.IsDisabled()) || actions.IsDisabled()
+	hovered := !disabled && host.Valid() && host.Hovered()
+	focused := !disabled && ((host.Valid() && host.FocusWithin()) || actions.FocusWithin())
+	visible := !disabled && (opts.Revealed || hovered || focused)
+
+	target := float32(0)
+	if visible {
+		target = 1
+	}
+	reduced := opts.ReduceMotion || disabled || (c != nil && (c.Preferences().ReduceMotion || c.WindowHidden()))
+	opacity := target
+	if reduced {
+		actions.Jump(actionRevealKey{}, target)
+	} else {
+		opacity = actions.AnimateTo(actionRevealKey{}, target, ui.Animation{
+			Duration: ActionRevealDuration,
+			Ease:     ui.EaseOut,
+		})
+	}
+	actions.Opacity(opacity)
+	if opts.IgnoreInputWhenHidden {
+		actions.IgnoreInput(!visible)
+	}
+	return visible
+}
 
 // LeaveGrace tracks a bounded pointer-leave grace period so floating hover
 // overlays share one deadline scheduling and expiration rule. The zero value

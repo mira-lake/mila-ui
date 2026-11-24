@@ -2,6 +2,7 @@ package taginput_test
 
 import (
 	"fmt"
+	"image/color"
 	"reflect"
 	"slices"
 	"testing"
@@ -725,6 +726,71 @@ func TestTagInputSuggestionsPopupRetiresOnUnavailableOwner(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			if !slices.Equal(values, []string{"existing", "release"}) || changes != 1 {
 				t.Fatalf("%s: fresh adoption after restore failed: values=%v changes=%d", mode, values, changes)
+			}
+		})
+	}
+}
+
+func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(app)
+			var state taginput.State
+			values := []string{"release"}
+			invalid := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(24).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("tags")
+					taginput.Input(c, &state, &values, taginput.Options{
+						Label:        "Tags",
+						Invalid:      invalid,
+						ReduceMotion: true,
+					})
+				})
+			}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+
+			editor, ok := tt.AccessByRole(ui.RoleTextField, "Tags")
+			if !ok {
+				t.Fatal("missing Tags field")
+			}
+			// Frame wraps editor with 6 DIP padding + 1 DIP border.
+			frameTop := int(editor.Bounds.Y) - 7
+			cx := int(editor.Bounds.X + editor.Bounds.W/2)
+			canvas := color.RGBA{tok.Surface.Canvas.R, tok.Surface.Canvas.G, tok.Surface.Canvas.B, 255}
+
+			if err := tt.Click("Tags"); err != nil {
+				t.Fatal(err)
+			}
+			img := tt.Image()
+			ringY := frameTop - int(tok.Focus.Offset+tok.Focus.Width/2)
+			ringPix := img.RGBAAt(cx, ringY)
+			if ringPix == canvas {
+				t.Fatalf("focused tag input did not paint outer focus ring at y=%d (got canvas %v)", ringY, ringPix)
+			}
+			haloY := frameTop - int(tok.Focus.Offset+tok.Focus.Width) - 1
+			haloPix := img.RGBAAt(cx, haloY)
+			if opts.Mode == theme.AppearanceBlack {
+				if haloPix != canvas {
+					t.Fatalf("OLED Pure Black must suppress focus halo outside ring at y=%d: got %v, want canvas %v", haloY, haloPix, canvas)
+				}
+			} else if haloPix == canvas {
+				t.Fatalf("expected outer focus halo at y=%d in %s", haloY, opts.Mode)
+			}
+
+			// Invalid state switches the outer focus ring color cleanly.
+			invalid = true
+			tt.Frame()
+			invalidPix := tt.Image().RGBAAt(cx, ringY)
+			if invalidPix == ringPix || invalidPix == canvas {
+				t.Fatalf("invalid focus ring did not switch from normal ring: normal=%v invalid=%v", ringPix, invalidPix)
 			}
 		})
 	}

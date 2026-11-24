@@ -8,15 +8,17 @@ import (
 
 const (
 	gridHeaderHeight = 28
-	gridRowHeight    = 42
+	gridRowHeight    = 46
+	gridRingInset    = 6
 )
 
 // groupedGrid keeps headers and icon rows in one native virtual list. A header
 // is not an icon candidate; only visible rows and native overscan build SVGs.
 func groupedGrid(c *ui.Context, s *State, value string, width float32, label string, tok theme.Tokens, confirm func(string)) {
 	const cell = 36
-	const gap = 6
-	columns := max(1, int((width+gap)/(cell+gap)))
+	const gap = 8
+	usable := max(float32(cell), width-2*gridRingInset)
+	columns := max(1, int((usable+gap)/(cell+gap)))
 	s.layout(columns)
 	cat := s.catalog
 	t := c.Theme()
@@ -35,11 +37,11 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 		r := s.rows[i]
 		if r.header {
 			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, 4).FontSize(theme.FontCaption).FontWeight(600).
+				FillWidth().Height(gridHeaderHeight).Padding(5, gridRingInset).FontSize(theme.FontCaption).FontWeight(600).
 				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return
 		}
-		ui.Row(c).FillWidth().Height(gridRowHeight).Gap(gap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(gridRowHeight).Padding(0, gridRingInset).Gap(gap).AlignItems(ui.Center).Children(func() {
 			for j := r.from; j < r.to; j++ {
 				name := cat.entries[s.results[j]].Name
 				c.Key(name)
@@ -51,15 +53,16 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				if name == value {
 					tile.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
 				} else if tile.Hovered() {
-					tile.Background(tok.Action.GhostHover)
+					if tok.Mode == theme.AppearanceBlack {
+						tile.Background(tok.Surface.Base).Border(1, tok.Action.GhostBorderHover)
+					} else {
+						tile.Background(tok.Action.GhostHover)
+					}
 				}
 				if j == s.cursor {
 					active = tile
 					if s.list.Focused(c) {
-						tile.Border(max(2, tok.Focus.Width), tok.Focus.Ring)
-						if tok.Mode != theme.AppearanceBlack {
-							tile.Shadow(0, 0, 0, 2, tok.Focus.Halo)
-						}
+						tok.ApplyFocusRingRadius(tile, t.Radius, false)
 					}
 				}
 				tile.Children(func() {

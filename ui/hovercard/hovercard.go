@@ -97,7 +97,7 @@ type cardLocal struct {
 	dismissed       bool
 	dismissedFocus  bool
 	panelWasHovered bool
-	hoverSince      time.Time
+	hoverDwell      overlay.HoverDwell
 	leaveGrace      overlay.LeaveGrace
 	exitUntil       time.Time
 	openAnchor      ui.Rect
@@ -133,7 +133,7 @@ func (l *cardLocal) resetPreview() {
 	l.open = false
 	l.openedByFocus = false
 	l.panelWasHovered = false
-	l.hoverSince = time.Time{}
+	l.hoverDwell.Reset()
 	l.leaveGrace.Reset()
 }
 
@@ -213,8 +213,6 @@ func previewLayer(c *ui.Context, st *cardLocal, build func()) {
 	layer.Children(build)
 }
 
-var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)
-
 // HoverCard attaches a read-only rich preview overlay to anchor.
 //
 // Call HoverCard immediately after building a keyed trigger element. Hovering
@@ -261,7 +259,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		// active card is dropped after a long idle period.
 		o.Scope.lastNow = now
 		scopeDismissed = st.scope == o.Scope && st.scopeCloseEpoch != o.Scope.closeEpoch &&
-			(st.open || !st.hoverSince.IsZero())
+			(st.open || st.hoverDwell.Active())
 		st.scopeCloseEpoch = o.Scope.closeEpoch
 	}
 	st.scope = o.Scope
@@ -271,7 +269,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
 	setOpen := func(next bool, clearWarm bool) {
-		st.hoverSince = time.Time{}
+		st.hoverDwell.Reset()
 		if !next {
 			o.Scope.release(st.token, now, warmWindow, clearWarm)
 		}
@@ -320,7 +318,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				o.Scope.clearExiting(st.token)
 			}
 		}
-		pending := st.scope != nil && !st.hoverSince.IsZero()
+		pending := st.scope != nil && st.hoverDwell.Active()
 		if !panel.Valid() && (pending || (!reduced && now.Before(st.exitUntil))) {
 			previewLayer(c, st, nil)
 		}
@@ -416,29 +414,25 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 	if !st.open {
 		if st.dismissed {
-			st.hoverSince = time.Time{}
+			st.hoverDwell.Reset()
 			return ui.Element{}
 		}
 		switch {
 		case effectiveFocusVis:
 		case anchorHovered:
-			if st.hoverSince.IsZero() {
-				st.hoverSince = now
-			}
 			delay := openDelay
 			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			if wait := st.hoverSince.Add(delay).Sub(now); wait > 0 {
+			if !st.hoverDwell.Ready(c, now, delay) {
 				if o.Scope.armPending(st.token, st.services) {
 					// Let the current panel prepare its exit while the successor waits.
 					c.Invalidate()
 				}
-				c.After(wait)
 				return ui.Element{}
 			}
 		default:
-			st.hoverSince = time.Time{}
+			st.hoverDwell.Reset()
 			return ui.Element{}
 		}
 
@@ -585,8 +579,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		} else if st.instantSwap {
 			panel.Transition(ui.ElementTransition{
-				Duration:     85 * time.Millisecond,
-				Ease:         enterBezier,
+				Duration:     overlay.HoverSwapDuration,
+				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
@@ -594,8 +588,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			})
 		} else if st.warmEntered {
 			panel.Transition(ui.ElementTransition{
-				Duration:     110 * time.Millisecond,
-				Ease:         enterBezier,
+				Duration:     overlay.HoverWarmEnterDuration,
+				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
@@ -603,8 +597,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			})
 		} else {
 			panel.Transition(ui.ElementTransition{
-				Duration:     170 * time.Millisecond,
-				Ease:         enterBezier,
+				Duration:     theme.DurationNormal,
+				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.97, X: dx, Y: dy, Flip: true},

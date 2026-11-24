@@ -2,6 +2,7 @@ package iconpicker_test
 
 import (
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -705,6 +706,83 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 			click(t, tt, ui.RoleButton, "heart")
 			if value != "heart" || changes != 1 || s.Open {
 				t.Fatalf("%s: fresh adoption after restore failed: value=%q changes=%d open=%t", mode, value, changes, s.Open)
+			}
+		})
+	}
+}
+
+func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
+	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
+		{Name: "folder", Categories: []string{"files"}},
+		{Name: "file", Categories: []string{"files"}},
+		{Name: "heart", Categories: []string{"files"}},
+	}, []iconpicker.Category{{ID: "files", Label: "Files"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(app)
+			var s iconpicker.State
+			value := "folder"
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+						Label:      "Icon",
+						Catalog:    cat,
+						Appearance: app,
+					})
+				})
+			}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			click(t, tt, ui.RolePopUpButton, "Icon")
+			tt.Key(0, ui.KeyDown) // focus grid on first-column selected tile "folder"
+			tile, ok := tt.AccessByRole(ui.RoleButton, "folder")
+			if !ok {
+				t.Fatal("missing selected folder tile")
+			}
+			grid, ok := tt.AccessByRole(ui.RoleList, "Icon")
+			if !ok {
+				t.Fatal("missing icon grid")
+			}
+			// Leading tile must leave room for the outer focus ring inside the grid clip.
+			if tile.Bounds.X-grid.Bounds.X < 5 {
+				t.Fatalf("first-column tile leaves insufficient room for outer focus ring: tile=%+v grid=%+v", tile.Bounds, grid.Bounds)
+			}
+			img := tt.Image()
+			overlay := color.RGBA{tok.Surface.Overlay.R, tok.Surface.Overlay.G, tok.Surface.Overlay.B, 255}
+			if opts.Mode == theme.AppearanceBlack {
+				overlay = color.RGBA{0, 0, 0, 255}
+			}
+			// Verify outer focus ring paints to the left and above the first-column tile.
+			midY := int(tile.Bounds.Y + tile.Bounds.H/2)
+			midX := int(tile.Bounds.X + tile.Bounds.W/2)
+			ringOffset := int(tok.Focus.Offset + tok.Focus.Width/2)
+			leftRing := img.RGBAAt(int(tile.Bounds.X)-ringOffset, midY)
+			topRing := img.RGBAAt(midX, int(tile.Bounds.Y)-ringOffset)
+			if leftRing == overlay || topRing == overlay {
+				t.Fatalf("outer focus ring clipped on leading tile: left=%v top=%v overlay=%v", leftRing, topRing, overlay)
+			}
+			// Verify selection border on tile edge still coexists cleanly with outer focus ring.
+			edgePix := img.RGBAAt(midX, int(tile.Bounds.Y))
+			selBorder := color.RGBA{tok.Selection.Border.R, tok.Selection.Border.G, tok.Selection.Border.B, 255}
+			if edgePix != selBorder {
+				t.Fatalf("selected tile edge overwritten by focus ring: got %v, want selection border %v", edgePix, selBorder)
+			}
+			// OLED Pure Black suppresses outer halo beyond the focus ring.
+			if opts.Mode == theme.AppearanceBlack {
+				haloX := int(tile.Bounds.X) - int(tok.Focus.Offset+tok.Focus.Width) - 1
+				if got := img.RGBAAt(haloX, midY); got != overlay {
+					t.Fatalf("OLED Pure Black leaked focus halo at x=%d: got %v, want %v", haloX, got, overlay)
+				}
 			}
 		})
 	}

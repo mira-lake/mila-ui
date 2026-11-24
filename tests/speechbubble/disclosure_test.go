@@ -1,6 +1,8 @@
 package speechbubble_test
 
 import (
+	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.T) {
@@ -202,5 +205,72 @@ func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("complete message did not settle")
+	}
+}
+
+func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
+	body := strings.Repeat("Keep this original line.\n", 9)
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			expanded := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(theme.TokensForAppearance(app).Surface.Canvas).Children(func() {
+					c.Key("message")
+					speechbubble.Bubble(c, speechbubble.Options{
+						Text: body, Expanded: &expanded,
+						Attachments: func() {
+							speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
+						},
+					})
+				})
+			}, 390, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+
+			sample := func() ([]byte, ui.Rect) {
+				t.Helper()
+				btn, ok := tt.AccessByRole(ui.RoleButton, "Show all")
+				if !ok {
+					t.Fatal("missing disclosure toggle")
+				}
+				b := btn.Bounds
+				img := tt.Image()
+				var pix []byte
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+				}
+				return pix, b
+			}
+
+			restPix, restBounds := sample()
+			cx, cy := restBounds.X+restBounds.W/2, restBounds.Y+restBounds.H/2
+			tt.Move(cx, cy)
+			hoverPix, hoverBounds := sample()
+			if hoverBounds != restBounds {
+				t.Fatalf("hover shifted disclosure bounds: %+v -> %+v", restBounds, hoverBounds)
+			}
+			if bytes.Equal(restPix, hoverPix) {
+				t.Fatal("hover produced no visual feedback on disclosure toggle")
+			}
+			tt.Press(cx, cy)
+			pressPix, pressBounds := sample()
+			if pressBounds != restBounds {
+				t.Fatalf("press shifted disclosure bounds: %+v -> %+v", restBounds, pressBounds)
+			}
+			if bytes.Equal(hoverPix, pressPix) {
+				t.Fatal("press produced no distinct visual feedback on disclosure toggle")
+			}
+			tt.Release(cx, cy)
+			if !expanded {
+				t.Fatal("releasing toggle did not expand message")
+			}
+		})
 	}
 }

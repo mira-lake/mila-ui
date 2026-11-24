@@ -2,6 +2,7 @@ package list
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -180,8 +181,11 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 			c.Key("actions")
 			actions := ui.Row(c).Width(width).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).
 				Children(func() { item.Actions(c) })
-			if o.RevealActions && !o.ActionsRevealed && !row.Hovered() && !row.FocusWithin() {
-				actions.Opacity(0).IgnoreInput(true)
+			if o.RevealActions {
+				overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{
+					Revealed:              o.ActionsRevealed,
+					IgnoreInputWhenHidden: true,
+				})
 			}
 		}
 	})
