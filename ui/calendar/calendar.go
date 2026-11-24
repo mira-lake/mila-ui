@@ -158,7 +158,7 @@ func Calendar(c *ui.Context, s *State, o Options) ui.Element {
 									s.focus = false
 								}
 								cell.OnClick(func() { s.cursor = day; pick(day) })
-								calendarKeys(cell, s, day, o, first)
+								calendarKeys(cell, s, day, o, first, horizontalStep(c))
 							}
 						})
 					}
@@ -226,6 +226,13 @@ func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, 
 			delta := 1
 			if back {
 				key, label, icon, delta = "previous", calendarText(c, "Previous"), icons.ChevronLeft(), -1
+			}
+			if c.Direction() == ui.RightToLeft {
+				if back {
+					icon = icons.ChevronRight()
+				} else {
+					icon = icons.ChevronLeft()
+				}
 			}
 			c.Key(key)
 			button.Button(c, label, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Disabled(o.Disabled).OnClick(func() {
@@ -343,7 +350,14 @@ func calendarAllows(o Options, first time.Weekday, day time.Time) bool {
 	return true
 }
 
-func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.Weekday) {
+func horizontalStep(c *ui.Context) int {
+	if c.Direction() == ui.RightToLeft {
+		return -1
+	}
+	return 1
+}
+
+func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.Weekday, right int) {
 	move := func(d time.Time) {
 		// Disabled buttons cannot receive focus. Find a valid nearby day in the
 		// direction of travel, bounded to a year; an empty window leaves focus put.
@@ -364,7 +378,7 @@ func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.W
 	for _, k := range []struct {
 		key ui.Key
 		n   int
-	}{{ui.KeyLeft, -1}, {ui.KeyRight, 1}, {ui.KeyUp, -7}, {ui.KeyDown, 7}} {
+	}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -7}, {ui.KeyDown, 7}} {
 		b.OnShortcut(0, k.key, func() { move(addCivilDays(day, k.n)) })
 	}
 	b.OnShortcut(0, ui.KeyHome, func() { move(addCivilDays(day, -weekOffset(day, first))) })
@@ -379,6 +393,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month time.Time, pick fun
 		s.unitFocus = true
 		s.focus = false
 	}
+	right := horizontalStep(c)
 	count, columns := 12, 3
 	if o.Mode == CalendarQuarter {
 		count, columns = 4, 2
@@ -443,7 +458,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month time.Time, pick fun
 				for _, key := range []struct {
 					k     ui.Key
 					delta int
-				}{{ui.KeyLeft, -1}, {ui.KeyRight, 1}, {ui.KeyUp, -columns}, {ui.KeyDown, columns}} {
+				}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -columns}, {ui.KeyDown, columns}} {
 					b.OnShortcut(0, key.k, func() {
 						for tries := 1; tries <= count; tries++ {
 							at := (n + key.delta*tries + count*12) % count

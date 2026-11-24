@@ -104,11 +104,11 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 
 			// Sibling quick-action pill, never nested inside the disclosure button.
 			c.Key("actions")
-			rightOffset := float32(4)
+			endOffset := float32(4)
 			if item.Time != "" {
-				rightOffset = 56
+				endOffset = 56
 			}
-			toolbar := ui.Row(c).Absolute().Right(rightOffset).TopPercent(50).TranslatePercent(0, -50).
+			toolbar := ui.Row(c).Absolute().End(endOffset).TopPercent(50).TranslatePercent(0, -50).
 				Gap(2).Padding(2).Radius(theme.RadiusControl).AlignItems(ui.Center).
 				Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
 			if showActions {
@@ -202,7 +202,7 @@ func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG,
 		Size:         button.Small,
 		Disabled:     disabled,
 		ReduceMotion: reduced,
-	}).Size(24, 24).Radius(5).Padding(0).OnClick(fn)
+	}).Size(24, 24).Radius(theme.RadiusControl).Padding(0).OnClick(fn)
 	focused := b.Focused()
 	if !b.IsDisabled() && !b.Hovered() && !focused {
 		b.TextColor(tok.Text.Muted)

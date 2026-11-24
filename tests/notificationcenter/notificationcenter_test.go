@@ -696,3 +696,55 @@ func assertCenterPixel(t *testing.T, img *image.RGBA, x, y int, want ui.Color, r
 		}
 	}
 }
+
+func TestNotificationCenterTrailingOverlaysMirrorInRTL(t *testing.T) {
+	for _, stamp := range []string{"", "8:15 AM"} {
+		t.Run(fmt.Sprintf("timestamp=%q", stamp), func(t *testing.T) {
+			s := notificationcenter.State{Open: true}
+			if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Update", Time: stamp, Detail: "Details", Action: "View update"}}); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(20).Children(func() {
+					notificationcenter.Center(c, &s, notificationcenter.Options{
+						ReduceMotion: true, OnAction: func(string) {}, OnIntent: func(notificationcenter.Intent) {},
+					})
+				})
+			}, 720, 650)
+			tt.SetLocale("en")
+			for _, rtl := range []bool{false, true} {
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				trigger, found := tt.AccessByRole(ui.RoleButton, "Notifications, 1 Unread")
+				count, countOK := tt.Find("1")
+				if !found || !countOK || (count.X+count.W/2 < trigger.Bounds.X+trigger.Bounds.W/2) != rtl {
+					t.Fatalf("rtl=%v: unread count is not at the trailing corner: %+v trigger=%+v", rtl, count, trigger.Bounds)
+				}
+				for _, expanded := range []bool{false, true} {
+					if expanded {
+						click(t, tt, "Update")
+					}
+					row, ok := tt.AccessByRole(ui.RoleButton, "Update")
+					if !ok {
+						t.Fatal("missing disclosure row")
+					}
+					r := row.Bounds
+					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					action, ok := tt.AccessByRole(ui.RoleButton, "View update")
+					if !ok || (action.Bounds.X+action.Bounds.W/2 < r.X+r.W/2) != rtl {
+						t.Fatalf("rtl=%v expanded=%v: action is not on the trailing half: %+v row=%+v", rtl, expanded, action.Bounds, r)
+					}
+					if stamp != "" {
+						timeBox, ok := tt.Find(stamp)
+						a := action.Bounds
+						if !ok || (!rtl && timeBox.X < a.X+a.W) || (rtl && timeBox.X+timeBox.W > a.X) {
+							t.Fatalf("timestamp overlaps the action at rtl=%v: stamp=%+v action=%+v", rtl, timeBox, a)
+						}
+					}
+				}
+				click(t, tt, "Update")
+			}
+		})
+	}
+}

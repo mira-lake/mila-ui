@@ -1,6 +1,7 @@
 package badge
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -456,7 +457,8 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 	}
 	var scale float32
 	const scaleKey = "mila-badge-scale"
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || wrap.IsDisabled() || c.WindowHidden() ||
+		!wrap.InView()
 	if reduceMotion {
 		scale = wrap.Jump(scaleKey, targetScale)
 	} else {
@@ -532,12 +534,20 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 		if scale < .999 || scale > 1.001 {
 			ind.Scale(scale, scale)
 		}
-		if renderOpts.Offset != ([2]float32{}) {
-			ind.Translate(renderOpts.Offset[0], renderOpts.Offset[1])
+		x, y := badgeOffset(renderOpts.Offset[0]), badgeOffset(renderOpts.Offset[1])
+		if x != 0 || y != 0 {
+			ind.Translate(x, y)
 		}
 		ind.TranslatePercent(tx, ty)
 	})
 	return wrap
+}
+
+func badgeOffset(v float32) float32 {
+	if v >= -math.MaxFloat32 && v <= math.MaxFloat32 {
+		return v
+	}
+	return 0
 }
 
 func avatarInitials(name string) string {
@@ -557,7 +567,7 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 
 	size := o.Size
-	if size <= 0 {
+	if !(size > 0 && size <= math.MaxFloat32) {
 		size = 36
 	}
 	radius := size / 2

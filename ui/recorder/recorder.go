@@ -217,6 +217,7 @@ func metricsFor(size Size) recorderMetrics {
 }
 
 type recorderMotion struct {
+	committedDisabled    bool
 	phase                Phase
 	exitPhase            Phase
 	exitElapsed          time.Duration
@@ -273,6 +274,10 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	anchorHandle := handlepool.Local(c, root, "recorder-anchor-handle")
 	cancelHandle := handlepool.Local(c, root, "recorder-cancel-handle")
 	root.Bind(scopeHandle)
+	bounds := root.LayoutBounds()
+	disabled := root.IsDisabled() || m.committedDisabled
+	unavailable := disabled || c.WindowHidden()
+	paused = paused || unavailable
 	phaseChanged := phase != m.phase
 	moveFocus := phaseChanged && scopeHandle.FocusWithin(c)
 	if phase == Processing && m.phase != Processing {
@@ -282,7 +287,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	if active {
 		amount = 1
 	}
-	if reduced {
+	if reduced || unavailable {
 		// Keep the spring in sync while its motion is suppressed.
 		root.Jump("recorder-expand", amount)
 	} else {
@@ -319,6 +324,24 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	} else {
 		root.Width(span).MaxWidth(width)
 	}
+	signalWidth := width
+	if !sliding && bounds.W > 0 {
+		signalWidth = min(width, bounds.W)
+	}
+	services := c.Services()
+	root.Draw(func(_ *ui.Painter, r ui.Rect) {
+		current := c.Resolve(*scopeHandle)
+		disabledChanged := current.Valid() && m.committedDisabled != current.IsDisabled()
+		if disabledChanged {
+			m.committedDisabled = current.IsDisabled()
+		}
+		crossedWidth := !sliding && showStrip &&
+			((signalWidth >= metrics.hideTimeWidth) != (r.W >= metrics.hideTimeWidth) ||
+				(signalWidth >= metrics.hideSignalWidth) != (r.W >= metrics.hideSignalWidth))
+		if disabledChanged || crossedWidth {
+			services.Invalidate()
+		}
+	})
 	tok := theme.TokensFor(c.Theme())
 	fill, edge := tok.Surface.Base, tok.Border.Subtle
 	if o.Appearance == Soft {
@@ -352,7 +375,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 		shadow.Color = shadow.Color.Alpha(amount)
 		shadow.Apply(pane)
 		pane.Children(func() {
-			if active && !o.Disabled && o.OnCancel != nil {
+			if active && !unavailable && o.OnCancel != nil {
 				c.OnShortcut(0, ui.KeyEscape, o.OnCancel)
 			}
 			if showStrip {
@@ -376,7 +399,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 						}
 					}
 					signal := func() {
-						if width < metrics.hideSignalWidth || visiblePhase == Processing && width < metrics.hideTimeWidth {
+						if signalWidth < metrics.hideSignalWidth || visiblePhase == Processing && signalWidth < metrics.hideTimeWidth {
 							return
 						}
 						c.Key("signal")
@@ -393,7 +416,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 						root.Value(reading)
 					}
 					timeLabel := func() {
-						if width >= metrics.hideTimeWidth {
+						if signalWidth >= metrics.hideTimeWidth {
 							ui.Text(c, reading).FontFeatures("tnum").FontSize(metrics.timeFontSize).TextColor(tok.Text.Muted).
 								MinWidth(metrics.timeMinWidth).MaxWidth(metrics.timeMaxWidth).Shrink(0).TextAlign(ui.End).
 								SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)

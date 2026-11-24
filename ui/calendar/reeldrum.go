@@ -737,7 +737,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 				elem := ui.Box(c).
 					Size(specCopy.width, stageH).
 					Shrink(0).
-					Radius(8).
+					Radius(theme.RadiusControl).
 					Focusable().
 					FocusRing(true).
 					FocusRingColor(tok.Focus.Ring).

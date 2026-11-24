@@ -3,6 +3,7 @@ package hovercard_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -1494,5 +1495,28 @@ func TestWarmHandoffNormalExitUsesFull110msFade(t *testing.T) {
 	}
 	if tt.FramePending() {
 		t.Fatal("warm-switched card left pending frames after 110ms exit fade")
+	}
+}
+
+func TestHoverCardNonFiniteOptionsUseDefaults(t *testing.T) {
+	var value float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		anchor := ui.Button(c, "Reference").Absolute().Top(40).Left(60).Size(90, 28)
+		hovercard.HoverCard(c, anchor, hovercard.Options{
+			Label: "Preview", Width: value, MaxHeight: value, Offset: value, ReduceMotion: true,
+		}, func() { ui.Box(c).Height(640) })
+	}, 700, 650)
+	tt.Key(0, ui.KeyTab)
+	want, ok := tt.AccessByRole(ui.RoleTooltip, "Preview")
+	if !ok || want.Bounds.W != 320 {
+		t.Fatalf("default preview did not open at 320 DIP: %+v", want)
+	}
+	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		value = float32(invalid)
+		tt.Frame()
+		got, ok := tt.AccessByRole(ui.RoleTooltip, "Preview")
+		if !ok || got.Bounds != want.Bounds {
+			t.Fatalf("options %v: got %+v, want %+v", value, got.Bounds, want.Bounds)
+		}
 	}
 }

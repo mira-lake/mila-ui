@@ -662,7 +662,9 @@ func (r *localReel) Close() error {
 
 func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions, fixedWidth *float32, popupAction func() bool) ui.Element {
 	inPopover := popupAction != nil
-	root := ui.Column(c)
+	root := ui.Column(c).Disabled(o.Disabled)
+	bounds := root.LayoutBounds()
+	unavailable := root.IsDisabled() || c.WindowHidden() || !root.InView()
 	if s == nil {
 		local := ui.Local(root, "date-reel-state", func() localReel {
 			r := localReel{pool: handlepool.For(c)}
@@ -679,12 +681,12 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	tok := theme.TokensFor(c.Theme())
 	step := normalizeMinuteStep(o.MinuteStep)
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || unavailable
 	refNow := reelReferenceNow(c, *value, o.Today)
 	todayCivil := civil(refNow)
 	minDay, maxDay := reelBounds(refNow, o.Layout, o.Constraints)
 
-	if c.WindowHidden() || o.Disabled || o.ReadOnly {
+	if unavailable || o.ReadOnly {
 		s.abortDrag(todayCivil, minDay, maxDay, o.Constraints, o.Layout, twentyFour, step)
 	}
 
@@ -714,7 +716,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		}
 	}
 
-	if o.Disabled {
+	if unavailable {
 		s.halt()
 	}
 
@@ -736,7 +738,16 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	if fixedWidth != nil && *fixedWidth > 0 {
 		cardMaxW = *fixedWidth
 	}
-	estW := min(cardMaxW, max(260, vw-24))
+	estW := min(cardMaxW, max(1, vw-24))
+	if bounds.W > 0 {
+		estW = min(cardMaxW, bounds.W)
+	}
+	services := c.Services()
+	root.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if math.Abs(float64(r.W-bounds.W)) > 0.25 {
+			services.Invalidate()
+		}
+	})
 	compact := estW < 440
 	shortViewport := vh > 0 && vh < 480
 
@@ -810,7 +821,6 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 	root.Role(ui.RoleGroup).
 		Label(groupLabel).
-		Disabled(o.Disabled).
 		FillWidth().
 		MaxWidth(cardMaxW).
 		MinWidth(0).
@@ -858,7 +868,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 		// Cylindrical reel stage + full-width glass lens.
 		c.Key("stage")
-		contentW := max(220, estW-2*pad)
+		contentW := max(1, estW-2*pad)
 		anyMoving := renderReelStage(c, s, reelStageParams{
 			today:          todayCivil,
 			minDay:         minDay,

@@ -73,13 +73,14 @@ type Options struct {
 }
 
 type rowHandles struct {
-	retry     ui.Handle
-	remove    ui.Handle
-	hasRetry  bool
-	entered   bool
-	filled100 bool
-	seenPhase Status
-	attempt   uint64
+	retry        ui.Handle
+	remove       ui.Handle
+	hasRetry     bool
+	entered      bool
+	skippedShake uint64
+	filled100    bool
+	seenPhase    Status
+	attempt      uint64
 }
 
 type fileRowKey struct {
@@ -101,6 +102,7 @@ type viewLocal struct {
 	focusInside     bool
 	pointerNorm     [2]float32
 	seenAnnounceSeq uint64
+	skippedShake    uint64
 }
 
 // Close returns view and row handles when the dropzone unmounts.
@@ -126,6 +128,7 @@ func (l *viewLocal) syncRows(s *State) {
 		l.resetRows()
 		l.owner = s
 		l.seenAnnounceSeq = 0
+		l.skippedShake = 0
 	}
 	if l.itemsGen == s.itemsGen {
 		return
@@ -226,7 +229,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			accent = tok.Action.InlineText
 		}
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	rtl := c.Direction() == ui.RightToLeft
 
 	label := o.Label
@@ -262,6 +264,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	}
 
 	root.Label(label).Disabled(o.Disabled).DimDisabled(false)
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || root.IsDisabled() || c.WindowHidden() ||
+		!root.InView()
 
 	wasFocusInside := local.focusInside || root.FocusWithin()
 	wasHovered := local.hovered
@@ -297,13 +301,12 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if compact {
 			targetRadius = theme.RadiusPanel
 		}
-		zoneRadius := targetRadius
-		if !reduced {
-			zoneRadius = zone.AnimateTo("zone-radius", targetRadius, smoothSpring)
-		}
+		zoneRadius := dropzoneMotion(zone, "zone-radius", targetRadius, smoothSpring, reduced)
 		zone.Radius(zoneRadius)
 
-		if s.shakeSeq > 0 && !reduced {
+		if reduced {
+			local.skippedShake = s.shakeSeq
+		} else if s.shakeSeq != local.skippedShake && s.shakeSeq > 0 {
 			dx := zone.Keyframes("zone-shake", shakeKeyframes, ui.KeyframeOptions{Run: s.shakeSeq})
 			if rtl {
 				dx = -dx
@@ -327,16 +330,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if dragging {
 			dragGlowTarget = 1
 		}
-		dragGlow := dragGlowTarget
-		if !reduced {
-			dragGlow = zone.AnimateTo("drag-glow", dragGlowTarget, smoothSpring)
-		}
-		glowX := local.pointerNorm[0]
-		glowY := local.pointerNorm[1]
-		if !reduced {
-			glowX = zone.AnimateTo("glow-x", local.pointerNorm[0], smoothSpring)
-			glowY = zone.AnimateTo("glow-y", local.pointerNorm[1], smoothSpring)
-		}
+		dragGlow := dropzoneMotion(zone, "drag-glow", dragGlowTarget, smoothSpring, reduced)
+		glowX := dropzoneMotion(zone, "glow-x", local.pointerNorm[0], smoothSpring, reduced)
+		glowY := dropzoneMotion(zone, "glow-y", local.pointerNorm[1], smoothSpring, reduced)
 
 		var promptHover bool
 		zone.Children(func() {
@@ -364,11 +360,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}
 			btn.Bind(&local.trigger)
 
-			padTop, padBot := padTopTarget, padBotTarget
-			if !reduced {
-				padTop = btn.AnimateTo("pad-top", padTopTarget, smoothSpring)
-				padBot = btn.AnimateTo("pad-bot", padBotTarget, smoothSpring)
-			}
+			padTop := dropzoneMotion(btn, "pad-top", padTopTarget, smoothSpring, reduced)
+			padBot := dropzoneMotion(btn, "pad-bot", padBotTarget, smoothSpring, reduced)
 			btn.Padding(padTop, 20, padBot, 20)
 
 			promptHover = !o.Disabled && btn.Hovered()
@@ -422,12 +415,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				if compact {
 					noteOpenTarget = 0
 				}
-				noteOpen := noteOpenTarget
 				c.Key("note-slot")
 				noteSlot := ui.Column(c).AlignItems(ui.Center).MaxWidthPercent(100).Clip()
-				if !reduced {
-					noteOpen = noteSlot.AnimateTo("note-open", noteOpenTarget, smoothSpring)
-				}
+				noteOpen := dropzoneMotion(noteSlot, "note-open", noteOpenTarget, smoothSpring, reduced)
 				if noteOpen > 0.01 {
 					noteSlot.Height(22 * noteOpen).Opacity(clamp01(noteOpen * 1.25)).AccessHidden(compact)
 					noteSlot.Children(func() {
@@ -607,10 +597,7 @@ func renderPromptIllustration(
 	}
 	c.Key("illustration-slot")
 	slot := ui.Column(c).AlignItems(ui.Center).Clip()
-	open := openTarget
-	if !reduced {
-		open = slot.AnimateTo("ill-open", openTarget, smoothSpring)
-	}
+	open := dropzoneMotion(slot, "ill-open", openTarget, smoothSpring, reduced)
 	if open <= 0.01 {
 		return
 	}
@@ -650,12 +637,9 @@ func renderPromptIllustration(
 					Radius(7).Background(sheetFill).Border(1, sheetEdge).
 					TransformOrigin(0.5, 1.0)
 				tok.Shadow.Subtle.Apply(card)
-				rot, tx, ty := targetRot, targetX, targetY
-				if !reduced {
-					rot = card.AnimateTo("rot", targetRot, snappySpring)
-					tx = card.AnimateTo("tx", targetX, snappySpring)
-					ty = card.AnimateTo("ty", targetY, snappySpring)
-				}
+				rot := dropzoneMotion(card, "rot", targetRot, snappySpring, reduced)
+				tx := dropzoneMotion(card, "tx", targetX, snappySpring, reduced)
+				ty := dropzoneMotion(card, "ty", targetY, snappySpring, reduced)
 				card.Translate(tx*dirSign, ty).Rotate(rot * dirSign)
 				ruleColor := tok.Border.Control
 				card.Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -677,10 +661,7 @@ func renderPromptIllustration(
 					card.AlignItems(ui.Center).Justify(ui.End).Padding(0, 0, 6, 0).Children(func() {
 						c.Key("arrow")
 						arrowBox := ui.Box(c).Size(14, 14).Center()
-						ay := arrowLift
-						if !reduced {
-							ay = arrowBox.AnimateTo("ay", arrowLift, snappySpring)
-						}
+						ay := dropzoneMotion(arrowBox, "ay", arrowLift, snappySpring, reduced)
 						if ay != 0 {
 							arrowBox.Translate(0, ay)
 						}
@@ -814,6 +795,9 @@ func renderFileRow(
 			item.fresh = false
 		}
 	} else {
+		if reduced {
+			outer.Jump("row-enter", 1)
+		}
 		item.fresh = false
 		rh.entered = true
 	}
@@ -838,7 +822,9 @@ func renderFileRow(
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
 			Radius(theme.RadiusCard).Background(rowFill).Border(1, rowEdge)
 
-		if item.shakeSeq > 0 && !reduced {
+		if reduced {
+			rh.skippedShake = item.shakeSeq
+		} else if item.shakeSeq != rh.skippedShake && item.shakeSeq > 0 {
 			dx := card.Keyframes("row-shake", shakeKeyframes, ui.KeyframeOptions{Run: item.shakeSeq})
 			if rtl {
 				dx = -dx
@@ -868,7 +854,7 @@ func renderFileRow(
 						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, 9.5, 1)
+						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, theme.NestedRadius(theme.RadiusCard, 0.5), 1)
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {
@@ -882,14 +868,11 @@ func renderFileRow(
 			fileCopy := ui.Column(c.Key(fileCopyKey{item.attemptSeq})).Grow(1).MinWidth(0).Gap(2)
 			phase := item.Status
 			shownPct := clampPercent(item.Progress)
-			if phase == StatusUploading && !reduced {
-				shownPct = fileCopy.AnimateTo("progress", shownPct, smoothSpring)
+			if phase == StatusUploading {
+				shownPct = dropzoneMotion(fileCopy, "progress", shownPct, smoothSpring, reduced)
 			}
 			if phase == StatusUploaded && !rh.filled100 {
-				shownPct = 100
-				if !reduced {
-					shownPct = fileCopy.AnimateTo("progress", shownPct, smoothSpring)
-				}
+				shownPct = dropzoneMotion(fileCopy, "progress", 100, smoothSpring, reduced)
 				rh.filled100 = shownPct >= 99.5
 				if !rh.filled100 {
 					phase = StatusUploading
@@ -1042,6 +1025,13 @@ func tryClipboardPaste(c *ui.Context, s *State) {
 		return
 	}
 	s.PasteClipboard(c.Services(), true)
+}
+
+func dropzoneMotion(e ui.Element, key string, target float32, animation ui.Animation, reduced bool) float32 {
+	if reduced {
+		return e.Jump(key, target)
+	}
+	return e.AnimateTo(key, target, animation)
 }
 
 func clamp01(v float32) float32 {

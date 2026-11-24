@@ -1,12 +1,14 @@
 package floatingpanel
 
 import (
+	"math"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -109,24 +111,35 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 // immediately while the visual copy glides out inertly via paint-only
 // AnimatePose without rebuilding the surrounding window tree.
 func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.Element {
+	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
+	mount.Bind(c, owner, "floating-panel", state, func(old *State) {
+		old.Close()
+		suspendPanel(c, old)
+		deliverCloses(c, old, o.OnClose)
+	})
 	if state == nil {
 		return ui.Element{}
 	}
-	defer func() {
-		// A host may close and reopen between builds. Deliver each close
-		// after constructing this generation's controls and callbacks.
-		n := state.pendingCloses
-		if n == 0 {
-			return
+	// A host can close and reopen between builds. Deliver each close after
+	// constructing the current generation's controls.
+	defer deliverCloses(c, state, o.OnClose)
+
+	// Window hiding suspends native presentation while preserving the draft.
+	if c.WindowHidden() {
+		suspendPanel(c, state)
+		state.enteredGen = state.openGeneration
+		return ui.Element{}
+	}
+
+	now := c.Now()
+	if state.open || now.Before(state.closingUntil) || state.returnFocus {
+		if overlay.WatchAnchor(c, owner, nil, func() {
+			state.Close()
+			suspendPanel(c, state)
+		}) == nil {
+			return ui.Element{}
 		}
-		state.pendingCloses = 0
-		if o.OnClose != nil {
-			for range n {
-				o.OnClose()
-			}
-		}
-		c.Invalidate()
-	}()
+	}
 
 	if state.cancelFocus != nil {
 		state.cancelFocus.CancelFocus(c)
@@ -143,9 +156,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		}
 	}
 
-	hidden := c.WindowHidden()
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || hidden
-	now := c.Now()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	if state.returnFocus {
 		beginClose(c, state, o, reduceMotion, now)
 	}
@@ -177,7 +188,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	maxAvailH := winH - 2*edgeMarginY
 
 	panelW := o.Width
-	if panelW <= 0 {
+	if !(panelW > 0 && panelW <= math.MaxFloat32) {
 		panelW = defaultPanelWidth
 	}
 	panelW = min(max(panelW, minPanelWidth), maxAvailW)
@@ -255,16 +266,13 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
-				if !hidden {
-					// Placement uses committed geometry. Follow a size or anchor
-					// change discovered during layout, including reduced-motion builds.
-					services := c.Services()
-					card.Draw(func(_ *ui.Painter, r ui.Rect) {
-						if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
-							services.Invalidate()
-						}
-					})
-				}
+				// Follow size or anchor changes discovered during layout.
+				services := c.Services()
+				card.Draw(func(_ *ui.Painter, r ui.Rect) {
+					if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
+						services.Invalidate()
+					}
+				})
 			}
 			return card
 		}
@@ -363,6 +371,30 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 				Background(tok.Surface.Subtle).Children(footer)
 		}
 	})
+}
+
+func suspendPanel(c *ui.Context, state *State) {
+	for _, handle := range [...]*ui.Handle{state.cancelFocus, state.pendingFocus, &state.inputHandle} {
+		if handle != nil {
+			handle.CancelFocus(c)
+		}
+	}
+	state.cancelFocus, state.pendingFocus = nil, nil
+	state.returnFocus = false
+	state.closingUntil = time.Time{}
+}
+
+func deliverCloses(c *ui.Context, state *State, onClose func()) {
+	n := state.pendingCloses
+	state.pendingCloses = 0
+	if onClose != nil {
+		for range n {
+			onClose()
+		}
+	}
+	if n > 0 {
+		c.Invalidate()
+	}
 }
 
 func beginClose(c *ui.Context, state *State, o PanelOptions, reduceMotion bool, now time.Time) {

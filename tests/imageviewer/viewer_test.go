@@ -1014,3 +1014,68 @@ func TestUnmountViewerDropsPaintedFlightAndModal(t *testing.T) {
 		t.Fatal("unmounted viewer retained its dialog")
 	}
 }
+
+func TestViewerReducedMotionIsInstant(t *testing.T) {
+	for _, cause := range []string{"option", "system", "disabled", "window"} {
+		t.Run(cause, func(t *testing.T) {
+			var state imageviewer.State
+			disabled := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Box(c).Fill().Disabled(disabled).Children(func() {
+					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: cause == "option"})
+				})
+			}, 640, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: cause == "system"}})
+			state.Open(imageviewer.Item{Image: solidBitmap(1000, 700)})
+			tt.Frame()
+			if cause == "disabled" || cause == "window" {
+				tt.Advance(time.Second)
+				state.ZoomIn()
+				tt.Frame()
+				if !tt.FramePending() {
+					t.Fatal("zoom did not start")
+				}
+				disabled = cause == "disabled"
+				if cause == "window" {
+					tt.SetWindowHidden(true)
+				}
+				tt.Frame()
+			}
+			if !state.IsOpen() || tt.FramePending() {
+				t.Fatal("viewer retained motion while open")
+			}
+			if disabled {
+				disabled = false
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatal("enabling the owner resumed obsolete zoom")
+				}
+				return
+			}
+			state.Close()
+			tt.Frame()
+			if cause == "window" {
+				tt.SetWindowHidden(false)
+			}
+			if state.IsOpen() || tt.FramePending() {
+				t.Fatal("viewer retained a timed reduced-motion exit")
+			}
+		})
+	}
+}
+
+func TestThumbnailNonFiniteDimensionsUseDefaults(t *testing.T) {
+	var value float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		imageviewer.Thumbnail(c, new(imageviewer.State), imageviewer.Item{}, imageviewer.ThumbnailOptions{
+			Label: "Inspect", Width: value, Height: value, Radius: value,
+		})
+	}, 480, 320)
+	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		value = float32(invalid)
+		tt.Frame()
+		got, ok := tt.Find("Inspect")
+		if !ok || got.W != 240 || got.H != 156 {
+			t.Fatalf("invalid dimensions %v: %+v", value, got)
+		}
+	}
+}

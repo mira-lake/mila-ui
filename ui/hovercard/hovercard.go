@@ -477,20 +477,20 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	gap := o.Offset
-	if gap <= 0 {
+	if !(gap > 0 && gap <= math.MaxFloat32) {
 		gap = 6
 	}
 	placement := o.Placement
 	_, _, _, _, sidePlaced := placementSpec(placement)
 	cardW := o.Width
-	if cardW <= 0 {
+	if !(cardW > 0 && cardW <= math.MaxFloat32) {
 		cardW = 320
 	}
 	edge := min(12, max(0, (min(winW, winH)-4)/2))
 	sideMinimum := min(180, cardW)
 	cardW = min(cardW, max(1, winW-2*edge))
 	maxH := o.MaxHeight
-	if maxH <= 0 {
+	if !(maxH > 0 && maxH <= math.MaxFloat32) {
 		maxH = 340
 	}
 	// Choose the axis and width. Native attachment resolves the actual side

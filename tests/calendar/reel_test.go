@@ -1344,3 +1344,93 @@ func TestDateReelWindowHideCancelsDrag(t *testing.T) {
 		t.Fatalf("a press from before the window hid still edited the draft: got %v, want %v", got, initial)
 	}
 }
+
+func TestInlineReelFitsCommittedParent(t *testing.T) {
+	for _, tc := range []struct {
+		layout  calendar.DateReelLayout
+		columns []string
+	}{
+		{calendar.DateReelRelative, []string{"Day", "Hour", "Minute", "AM or PM"}},
+		{calendar.DateReelCalendar, []string{"Month", "Day", "Year", "Hour", "Minute", "AM or PM"}},
+		{calendar.DateReelTime, []string{"Hour", "Minute", "AM or PM"}},
+	} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("layout=%d/rtl=%t", tc.layout, rtl), func(t *testing.T) {
+				width := float32(450)
+				value := calDay(2026, 11, 12)
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Row(c).Width(width).Children(func() {
+						calendar.DateReel(c, nil, &value, calendar.DateReelOptions{
+							Label: "Reel", Clock: calendar.DateReelClock12, Layout: tc.layout, Today: value,
+							ReduceMotion: true, ConfirmLabel: "Schedule", ShowCancel: true,
+							Presets: []calendar.DateReelPreset{{Label: "This afternoon", Time: value.Add(14 * time.Hour)}},
+						})
+					})
+				}, 980, 600)
+				tt.SetLocale("en")
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				width = 200
+				tt.Frame()
+				root, ok := tt.AccessByRole(ui.RoleGroup, "Reel")
+				if !ok || root.Bounds.W > width || tt.FramePending() {
+					t.Fatalf("narrow reel did not settle at 200 DIP: %+v", root)
+				}
+				check := func(role ui.Role, label string) {
+					t.Helper()
+					node, found := tt.AccessByRole(role, label)
+					r := node.Bounds
+					if !found || r.W <= 0 || r.X < root.Bounds.X+.5 || r.X+r.W > root.Bounds.X+root.Bounds.W-.5 {
+						t.Errorf("%q is clipped inside the reel: node=%+v root=%+v", label, r, root.Bounds)
+					}
+				}
+				for _, label := range tc.columns {
+					check(ui.RoleStepper, label)
+				}
+				check(ui.RoleButton, "This afternoon")
+				check(ui.RoleButton, "Schedule")
+			})
+		}
+	}
+}
+
+func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
+	for _, cause := range []string{"disabled", "window", "route"} {
+		t.Run(cause, func(t *testing.T) {
+			today := calDay(2026, 11, 12)
+			value := today
+			var state calendar.DateReelState
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Disabled(unavailable && cause == "disabled").
+					Hidden(unavailable && cause == "route").Children(func() {
+					calendar.DateReel(c, &state, &value, calendar.DateReelOptions{Today: today})
+				})
+			}, 620, 600)
+			tt.SetLocale("en")
+			// A host value change moves the drum without focus/style animations.
+			value = today.AddDate(0, 0, 1)
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("reel had no pending spring")
+			}
+			unavailable = true
+			if cause == "window" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("unavailable reel retained animation work")
+			}
+			unavailable = false
+			if cause == "window" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if !state.Draft().Equal(value) || tt.FramePending() {
+				t.Fatalf("restored reel did not show its settled target: %v", state.Draft())
+			}
+		})
+	}
+}
