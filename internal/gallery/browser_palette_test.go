@@ -84,6 +84,49 @@ func TestBrowserPhonePreviewPreservesLocalSpecimenState(t *testing.T) {
 	}
 }
 
+func TestBrowserPhonePreviewFramesCustomDocumentPages(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ToolCall-01")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Toggle 390px phone preview on a custom-section page (no documentExample).
+	mustClick(t, tt, galleryText("zh-Hans", "shellPhonePreview"))
+	tt.Frame()
+	if !s.Browser.PhonePreview || s.documentState().hasExample {
+		t.Fatalf("expected custom-section phone preview active on ToolCall-01: phone=%v hasExample=%v",
+			s.Browser.PhonePreview, s.documentState().hasExample)
+	}
+	header, ok := tt.Find("390 DIP")
+	if !ok {
+		t.Fatal("custom-section page did not render 390 DIP phone preview frame")
+	}
+	if header.X < 400 || header.W <= 0 || header.W > 390 {
+		t.Fatalf("expected centered 390 DIP header inside phone frame, got %+v", header)
+	}
+
+	// Navigating with phone preview already active to a documentExample page must
+	// settle cleanly onto documentExample's own frames without adding an outer
+	// document-level wrapper (Button-01 has 3 documentExample sections, not 4).
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	if !s.documentState().hasExample {
+		t.Fatal("Button-01 did not settle onto documentExample-owned phone frames")
+	}
+	count := 0
+	for _, txt := range tt.Texts() {
+		if txt == "390 DIP" {
+			count++
+		}
+	}
+	if count != 3 {
+		t.Fatalf("expected 3 documentExample 390 DIP frames (no outer duplicate) on Button-01, got %d", count)
+	}
+}
+
 func TestBrowserPaletteFallbackAndSpecimenPrecedence(t *testing.T) {
 	s := New()
 	defer s.Close()
