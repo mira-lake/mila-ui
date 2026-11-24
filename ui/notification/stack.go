@@ -3,10 +3,10 @@ package notification
 import (
 	"math"
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,12 +56,9 @@ const (
 	compactCardWidth     = float32(180)
 )
 
-var (
-	collapsibleStackSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 260 * time.Millisecond},
-	}
-	expandedCardEase = ui.CubicBezier(0.22, 1, 0.36, 1)
-)
+var collapsibleStackSpring = ui.Animation{
+	Spring: ui.SpringOptions{Duration: theme.DurationSlow},
+}
 
 func notificationScroll(c *ui.Context, s *State, margin NotificationInsets) (ui.Element, bool) {
 	w, h := c.Size()
@@ -138,7 +135,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 				// Animate that scroll container's inert copy at its old size.
 				scroll.Transition(ui.ElementTransition{
 					Position: true, Duration: -1,
-					ExitDuration: 130 * time.Millisecond, ExitEase: ui.EaseIn, Exit: &exit,
+					ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Exit: &exit,
 				})
 			}
 			tok := notificationTokens(c, o.Appearance)
@@ -151,9 +148,9 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 				if !reduced {
 					root.Transition(ui.ElementTransition{
 						Position:     true,
-						Duration:     190 * time.Millisecond,
-						Ease:         expandedCardEase,
-						ExitDuration: 130 * time.Millisecond,
+						Duration:     theme.DurationNormal,
+						Ease:         overlay.EnterEase,
+						ExitDuration: overlay.ExitDuration,
 						ExitEase:     ui.EaseIn,
 						Enter:        &ui.Motion{Y: enterY, Scale: .97, Opacity: 0},
 						Exit:         &exit,
@@ -214,11 +211,16 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 		} else {
 			scroll.Padding(scrollShadowPadding)
 		}
+		reduced := c.Preferences().ReduceMotion
 		if bottom {
-			scroll.Transition(ui.ElementTransition{
-				Position:  true,
-				Animation: &collapsibleStackSpring,
-			})
+			if reduced {
+				scroll.Transition(ui.ElementTransition{Position: true, Duration: -1})
+			} else {
+				scroll.Transition(ui.ElementTransition{
+					Position:  true,
+					Animation: &collapsibleStackSpring,
+				})
+			}
 		}
 
 		expanded := len(active) > 1 && (hovered || focused)
@@ -279,17 +281,22 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 					if tucked {
 						scale = max(.85, 1-collapsibleScaleStep*float32(depth))
 					}
-					root.AnimatePose(ui.Pose{Scale: scale}, collapsibleStackSpring)
-					root.Transition(ui.ElementTransition{
-						Position:     true,
-						Height:       true,
-						Colors:       true,
-						Shadows:      true,
-						Animation:    &collapsibleStackSpring,
-						ExitDuration: theme.DurationNormal,
-						Enter:        &ui.Motion{Y: enterY, Opacity: 1, Scale: .97},
-						Exit:         &ui.Motion{Y: exitY, Opacity: 0, Scale: .95},
-					})
+					if reduced {
+						root.Scale(scale, scale)
+						root.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
+					} else {
+						root.AnimatePose(ui.Pose{Scale: scale}, collapsibleStackSpring)
+						root.Transition(ui.ElementTransition{
+							Position:     true,
+							Height:       true,
+							Colors:       true,
+							Shadows:      true,
+							Animation:    &collapsibleStackSpring,
+							ExitDuration: theme.DurationNormal,
+							Enter:        &ui.Motion{Y: enterY, Opacity: 1, Scale: .97},
+							Exit:         &ui.Motion{Y: exitY, Opacity: 0, Scale: .95},
+						})
+					}
 				}
 			})
 		})

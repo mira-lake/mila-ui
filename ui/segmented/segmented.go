@@ -1,8 +1,6 @@
 package segmented
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -169,7 +167,7 @@ func segmentedContent(c *ui.Context, option SegmentOption, o Options) ui.Element
 type segmentedMotionOwner struct{ marker byte }
 type segmentedThumbMatch struct{ owner *segmentedMotionOwner }
 
-var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: .08}}
+var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
 
 func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, reduced bool, tok theme.Tokens) {
 	// The moving thumb is opaque so its face stays legible over the track.

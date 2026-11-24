@@ -2,6 +2,7 @@ package list
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,6 +53,10 @@ type RowOptions struct {
 // Action controls retain their slots. RevealActions optionally hides their ink
 // until row hover or focus; the default keeps them visible.
 func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
+	return renderRow(c, item, o, false)
+}
+
+func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	detail := item.Context
@@ -180,8 +185,11 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 			c.Key("actions")
 			actions := ui.Row(c).Width(width).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).
 				Children(func() { item.Actions(c) })
-			if o.RevealActions && !o.ActionsRevealed && !row.Hovered() && !row.FocusWithin() {
-				actions.Opacity(0).IgnoreInput(true)
+			if o.RevealActions {
+				overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{
+					Revealed:              o.ActionsRevealed,
+					IgnoreInputWhenHidden: hostOwnsKeyboard,
+				})
 			}
 		}
 	})

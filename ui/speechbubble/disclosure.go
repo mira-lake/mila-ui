@@ -1,8 +1,6 @@
 package speechbubble
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -80,7 +78,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		if !overflow || changed || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView() {
 			clip.Jump("height", target)
 		} else {
-			height = clip.AnimateTo("height", target, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut})
+			height = clip.AnimateTo("height", target, ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut})
 		}
 		state.width, state.height = bounds.W, full
 		if full > 0 {
@@ -135,21 +133,47 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		c.Key("disclosure")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			c.Key("toggle")
+			radius := c.Theme().Radius
 			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
 				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(toggleHandle).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(b, false)
 			ink := tok.Text.Muted
-			if b.Pressed() {
-				ink = tok.Text.Primary
-				b.Background(tok.Action.GhostPressed)
-			} else if b.Hovered() {
-				ink = tok.Text.Primary
-				b.Background(tok.Action.GhostHover)
+			var perimeter ui.Color
+			if !b.IsDisabled() {
+				if tok.Mode == theme.AppearanceBlack {
+					switch {
+					case b.Pressed():
+						ink = tok.Text.Primary
+						b.Background(tok.Surface.Base)
+						perimeter = tok.Action.GhostBorderPressed
+					case b.Hovered():
+						ink = tok.Text.Primary
+						b.Background(tok.Surface.Base)
+						perimeter = tok.Action.GhostBorderHover
+					case b.Focused():
+						ink = tok.Text.Primary
+						b.Background(tok.Surface.Base)
+						perimeter = tok.Border.Control
+					}
+				} else {
+					switch {
+					case b.Pressed():
+						ink = tok.Text.Primary
+						b.Background(tok.Action.GhostPressed)
+					case b.Hovered():
+						ink = tok.Text.Primary
+						b.Background(tok.Action.GhostHover)
+					case b.Focused():
+						ink = tok.Text.Primary
+					}
+				}
 			}
-			if tok.Mode == theme.AppearanceBlack && (b.Hovered() || b.Focused() || b.Pressed()) {
-				b.Background(tok.Surface.Base).InsetShadow(0, 0, 0, 1, tok.Border.Control)
+			if perimeter.A != 0 {
+				b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Stroke(r, perimeter, radius, theme.BorderWidthBase)
+				})
 			}
-			b.Radius(c.Theme().Radius).Children(func() {
+			b.Radius(radius).Children(func() {
 				ui.Text(c, label).FontSize(theme.FontLabel).TextColor(ink)
 				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
 			})

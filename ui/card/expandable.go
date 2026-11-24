@@ -2,10 +2,10 @@ package card
 
 import (
 	"math"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -78,8 +78,13 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	if expandableCardWidth(width) {
 		root.Width(width).MaxWidthPercent(100)
 	}
+	reduced := c.Preferences().ReduceMotion
 	if !o.Flat && expandableCardWidth(o.Width) && expandableCardWidth(o.ExpandedWidth) && o.ExpandedWidth != o.Width {
-		root.Transition(ui.ElementTransition{Width: true, Animation: &ui.Animation{Duration: 200 * time.Millisecond}})
+		if reduced {
+			root.Transition(ui.ElementTransition{Width: true, Duration: -1})
+		} else {
+			root.Transition(ui.ElementTransition{Width: true, Animation: &ui.Animation{Duration: theme.DurationNormal}})
+		}
 	}
 	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
 	return root.Children(func() {
@@ -125,7 +130,11 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					trigger.PaddingEnd(6)
 				}
 			}
-			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
+			if reduced {
+				trigger.Transition(ui.ElementTransition{Colors: true, Duration: -1})
+			} else {
+				trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
+			}
 			trigger.Children(func() {
 				if o.Flat && o.LeadingDisclosure {
 					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o, tok.Text)
@@ -180,8 +189,10 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					o.Actions()
 				}
 			})
-			if o.RevealActions && !header.Hovered() && !header.FocusWithin() {
-				actions.Opacity(0).IgnoreInput(true)
+			if o.RevealActions {
+				overlay.ApplyActionReveal(c, header, actions, overlay.ActionRevealOptions{
+					ReduceMotion: reduced,
+				})
 			}
 		})
 		if disclosable && *expanded {
