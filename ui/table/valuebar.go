@@ -344,7 +344,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	}
 
 	minH := o.MinHeight
-	if !finiteWidth(minH) || minH <= 0 {
+	if !(minH > 0 && minH <= math.MaxFloat32) {
 		minH = valueBarDefaultMinHeight
 	}
 

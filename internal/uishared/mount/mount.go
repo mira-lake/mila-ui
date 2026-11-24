@@ -16,8 +16,12 @@ type binding[T comparable] struct {
 // per owner in a window.
 func Bind[T comparable](c *ui.Context, e ui.Element, key any, owner T, retire func(T)) {
 	b := ui.Local(e, key, func() binding[T] { return binding[T]{} })
-	if b.retire != nil && b.owner != owner {
+	if b.active != nil && b.owner != owner {
 		b.Close()
+		// Retirement can install a newer binding on the same element.
+		if b.active != nil {
+			return
+		}
 	}
 	var zero T
 	if owner == zero {
@@ -31,12 +35,15 @@ func Bind[T comparable](c *ui.Context, e ui.Element, key any, owner T, retire fu
 }
 
 func (b *binding[T]) Close() error {
-	// An exiting element's Local may close after its owner has been remounted.
-	if b.active[b.owner] == b {
-		delete(b.active, b.owner)
-		b.retire(b.owner)
-	}
+	owner, retire, active := b.owner, b.retire, b.active
 	var zero T
 	b.owner, b.retire, b.active = zero, nil, nil
+	// An exiting element's Local may close after its owner has been remounted.
+	if active != nil && active[owner] == b {
+		delete(active, owner)
+		if retire != nil {
+			retire(owner)
+		}
+	}
 	return nil
 }

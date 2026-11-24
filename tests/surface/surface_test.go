@@ -686,3 +686,43 @@ func TestPopoverReopenWithChangingAnchors(t *testing.T) {
 		tt.Frame()
 	}
 }
+
+type sentinelMaterial struct{}
+
+func (sentinelMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	p.FillRadii(box, radii, ui.Hex("#f00080"))
+}
+
+func TestOpaqueOverlaySurfaceReplacesPriorMaterial(t *testing.T) {
+	styles := []struct {
+		name  string
+		apply func(*ui.Context, ui.Element, ...*theme.Appearance) ui.Element
+	}{
+		{"floating", func(c *ui.Context, panel ui.Element, apps ...*theme.Appearance) ui.Element {
+			return surface.StyleFloating(c, panel, apps)
+		}},
+		{"popover", surface.StylePopover},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, style := range styles {
+			t.Run(string(mode)+"/"+style.name, func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: 1})
+				face := app.Overlay
+				if mode == theme.AppearanceBlack {
+					face = theme.TokensForAppearance(app).Surface.Canvas
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Center().Children(func() {
+						panel := ui.Box(c).Material(sentinelMaterial{})
+						style.apply(c, panel, app).Size(80, 80)
+					})
+				}, 160, 160)
+				want := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
+				if got := tt.Image().RGBAAt(80, 80); got != want {
+					t.Errorf("overlay face = %v, want solid %v", got, want)
+				}
+			})
+		}
+	}
+}

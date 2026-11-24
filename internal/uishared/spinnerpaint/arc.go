@@ -30,19 +30,25 @@ func ArcHead(at time.Time, reduced bool) float64 {
 // head angle (radians) without scheduling any frames. Callers own frame pacing.
 func PaintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
 	diameter := min(r.W, r.H)
-	if diameter <= 0 {
+	if diameter <= 0 || !finite(r.W) || !finite(r.H) ||
+		!finite(r.X) || !finite(r.Y) || !finite(r.X+r.W) || !finite(r.Y+r.H) ||
+		math.IsNaN(head) || math.IsInf(head, 0) {
 		return
 	}
 	stroke := max(1.1, diameter*.075)
 	radius := float64((diameter - stroke*3.4) / 2)
+	inset := stroke * 1.2
+	trackSize := diameter - 2*inset
+	if radius <= 0 || trackSize <= 0 {
+		return
+	}
 	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
 	if track.A != 0 {
-		inset := stroke * 1.2
 		circle := ui.Rect{
-			X: float32(cx) - diameter/2 + inset,
-			Y: float32(cy) - diameter/2 + inset,
-			W: diameter - 2*inset,
-			H: diameter - 2*inset,
+			X: float32(cx - float64(trackSize)/2),
+			Y: float32(cy - float64(trackSize)/2),
+			W: trackSize,
+			H: trackSize,
 		}
 		p.Stroke(circle, track, circle.W/2, stroke)
 	}
@@ -74,4 +80,8 @@ func PaintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
 			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))
 		}
 	}
+}
+
+func finite(value float32) bool {
+	return value >= -math.MaxFloat32 && value <= math.MaxFloat32
 }

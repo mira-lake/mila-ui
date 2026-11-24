@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	sharedi18n "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -586,7 +587,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			return
 		}
-		act := watchDatePopupAnchor(c, anchor, &s.Open, s.discardPopup)
+		act := overlay.WatchAnchor(c, anchor, &s.Open, s.discardPopup)
 		if act == nil {
 			return
 		}

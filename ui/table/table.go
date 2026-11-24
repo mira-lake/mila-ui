@@ -1,12 +1,9 @@
 package table
 
 import (
-	"maps"
-	"math"
-	"slices"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -48,7 +45,7 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 			})
 		}
 	}
-	table := ApplyStyle(c, ui.Table(c, state, usableTableColumns(state, columns), max(count, 0), wrappedCell), o.Label)
+	table := ApplyStyle(c, ui.Table(c, state, tablecolumns.Sanitize(state, columns), max(count, 0), wrappedCell), o.Label)
 	if count <= 0 {
 		EmptyState(c, table, o.EmptyMessage)
 	}
@@ -70,52 +67,6 @@ func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) boo
 		return false
 	}
 	return motion.SetTableSelectionColors(state, tok.Selection.Surface, tok.Selection.Text)
-}
-
-func usableTableColumns(state *ui.ListState, columns []ui.TableColumn) []ui.TableColumn {
-	var clean []ui.TableColumn
-	var widths map[string]float32
-	for i, column := range columns {
-		if !finiteWidth(column.Width) || !finiteWidth(column.MinWidth) || !finiteWidth(column.MaxWidth) {
-			if clean == nil {
-				clean = slices.Clone(columns)
-			}
-			clean[i].Width = finiteWidthOrDefault(column.Width)
-			clean[i].MinWidth = finiteWidthOrDefault(column.MinWidth)
-			clean[i].MaxWidth = finiteWidthOrDefault(column.MaxWidth)
-		}
-		if state == nil || column.Fixed {
-			continue
-		}
-		id := column.ID
-		if id == "" {
-			id = column.Title
-		}
-		if !finiteWidth(state.Columns.Widths[id]) {
-			if widths == nil {
-				widths = maps.Clone(state.Columns.Widths)
-			}
-			delete(widths, id)
-		}
-	}
-	if widths != nil {
-		state.Columns.Widths = widths
-	}
-	if clean != nil {
-		return clean
-	}
-	return columns
-}
-
-func finiteWidth(width float32) bool {
-	return width >= -math.MaxFloat32 && width <= math.MaxFloat32
-}
-
-func finiteWidthOrDefault(width float32) float32 {
-	if finiteWidth(width) {
-		return width
-	}
-	return 0
 }
 
 // EmptyState adds a centered status overlay inside this build's table.
