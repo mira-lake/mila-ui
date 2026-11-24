@@ -720,3 +720,65 @@ func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
 		}
 	}
 }
+
+func TestBadgeBoxSettlesMidExitWhenUnavailable(t *testing.T) {
+	for _, cause := range []string{"disabled", "window", "route"} {
+		t.Run(cause, func(t *testing.T) {
+			count := 42
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Padding(24).Disabled(unavailable && cause == "disabled").
+					Hidden(unavailable && cause == "route").Children(func() {
+					badge.BadgeBox(c, badge.Options{Count: count}, func() { ui.Box(c).Size(32, 32) })
+				})
+			}, 240, 90)
+			count = 0
+			tt.Frame()
+			if !tt.HasText("42") || !tt.FramePending() {
+				t.Fatal("badge exit did not start")
+			}
+			unavailable = true
+			if cause == "window" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			if cause == "disabled" && tt.HasText("42") {
+				t.Fatal("disabled badge retained the exiting indicator")
+			}
+			unavailable = false
+			if cause == "window" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if tt.HasText("42") || tt.FramePending() {
+				t.Fatal("badge resumed an obsolete exit")
+			}
+		})
+	}
+}
+
+func TestBadgeNonFiniteGeometryUsesDefaults(t *testing.T) {
+	var value float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(20).Gap(35).Children(func() {
+			badge.BadgeBox(c, badge.Options{Count: 42, Offset: [2]float32{value, value}}, func() {
+				ui.Box(c).Size(36, 36)
+			})
+			badge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: "Avatar", Size: value, Shape: badge.AvatarTile})
+		})
+	}, 240, 100)
+	bounds, ok := tt.Find("42")
+	avatar, avatarOK := tt.Find("Avatar")
+	if !ok || !avatarOK || avatar.W != 36 {
+		t.Fatalf("missing default indicator or 36 DIP avatar: %+v, %+v", bounds, avatar)
+	}
+	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		value = float32(invalid)
+		tt.Frame()
+		got, ok := tt.Find("42")
+		gotAvatar, avatarOK := tt.Find("Avatar")
+		if !ok || !avatarOK || got != bounds || gotAvatar != avatar {
+			t.Fatalf("invalid geometry %v moved badge or avatar: %+v, %+v", value, got, gotAvatar)
+		}
+	}
+}

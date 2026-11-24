@@ -64,6 +64,7 @@ func buildToolbar(
 	mode SendMode,
 	draftEmpty bool,
 	preparing bool,
+	tok theme.Tokens,
 	palette composerPalette,
 	narrow bool,
 	reduced bool,
@@ -81,16 +82,16 @@ func buildToolbar(
 		c.Key("leading-group")
 		leading := ui.Row(c).MinWidth(0).Grow(1).Shrink(1).AlignItems(ui.Center).Gap(gap)
 		leading.Children(func() {
-			renderPlusMenu(c, state, o, palette, reduced)
-			renderPinnedActions(c, state, o, palette, narrow, reduced)
+			renderPlusMenu(c, state, o, tok, palette, reduced)
+			renderPinnedActions(c, state, o, tok, palette, narrow, reduced)
 			if o.LeadingToolbar != nil {
 				c.Key("leading-slot")
 				o.LeadingToolbar(c)
 			}
 			if state.PlanMode && !planPinned {
-				renderPlanModePill(c, state, o, palette, narrow, reduced)
+				renderPlanModePill(c, state, o, tok, palette, narrow, reduced)
 			}
-			renderCompactToolbarDock(c, state, files, viewer, o, palette, armedRefIdx, preparing, reduced)
+			renderCompactToolbarDock(c, state, files, viewer, o, tok, palette, armedRefIdx, preparing, reduced)
 		})
 
 		c.Key("trailing-group")
@@ -115,7 +116,7 @@ func buildToolbar(
 				state.execState.Close()
 			}
 			renderContextCapacity(c, o)
-			if status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
+			if !o.Disabled && status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
 				if now := time.Now(); state.EscapeStopArmed(now) {
 					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
 					if remaining < time.Millisecond {
@@ -125,11 +126,11 @@ func buildToolbar(
 					c.Key("escape-stop-armed-hint")
 					ui.Text(c, i18n.Text(c, "composerEscapeStopArmedHint", nil)).
 						Role(ui.RoleStatus).FontSize(theme.FontCaption).
-						TextColor(theme.TokensFor(c.Theme()).Accent.Amber.Text).SingleLine()
+						TextColor(tok.Accent.Amber.Text).SingleLine()
 				}
 			}
 			if showSendModeSelector(o.SendModeVisibility, status) {
-				renderSendModeMenu(c, state, o, mode, narrow, reduced)
+				renderSendModeMenu(c, state, o, tok, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
 				renderVoiceButton(c, o, reduced)
@@ -164,11 +165,11 @@ func renderContextCapacity(c *ui.Context, o Options) {
 	})
 }
 
-func renderPlanModePill(c *ui.Context, state *State, o Options, palette composerPalette, narrow, reduced bool) {
+func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
 	c.Key("plan-mode")
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
-	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(toolbarControlHeight / 2).
+	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(theme.RadiusPill).
 		AlignItems(ui.Center).Justify(ui.Center).Gap(5).
 		Label(activeLabel).Tooltip(tip).Disabled(o.Disabled || o.ReadOnly)
 	if narrow {
@@ -185,7 +186,7 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, palette composer
 		}
 	}
 	b.Background(bg).Border(1, palette.plan.Border).TextColor(palette.plan.Text)
-	oledToneControl(composerTokens(c, o.Appearance), b, palette.plan)
+	oledToneControl(tok, b, palette.plan)
 	b.Children(func() {
 		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
 		if !narrow {
@@ -215,7 +216,7 @@ func showSendModeSelector(vis SendModeVisibility, status Status) bool {
 	}
 }
 
-func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, narrow, reduced bool) {
+func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, mode SendMode, narrow, reduced bool) {
 	if o.Disabled || o.ReadOnly {
 		state.sendMenuOpen = false
 	}
@@ -278,10 +279,10 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, mode SendMode, n
 			}
 		},
 	})
-	oledControl(composerTokens(c, o.Appearance), trigger, false, state.sendMenuOpen)
+	oledControl(tok, trigger, false, state.sendMenuOpen)
 	trigger.FontSize(theme.FontCaption)
 	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
-		trigger.TextColor(composerTokens(c, o.Appearance).Text.Muted)
+		trigger.TextColor(tok.Text.Muted)
 	}
 	if !narrow {
 		trigger.Tooltip(i18n.Text(c, "composerSendModeLabel", nil) + ": " + activeLabel)
@@ -333,7 +334,7 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 			IconOnly:     true,
 			Disabled:     disabled,
 			ReduceMotion: reduced,
-		}).Size(toolbarControlHeight, toolbarControlHeight).Radius(toolbarControlHeight / 2).
+		}).Size(toolbarControlHeight, toolbarControlHeight).Radius(theme.RadiusPill).
 			Tooltip(commitLabel)
 		if !disabled && submit != nil {
 			b.OnClick(submit)

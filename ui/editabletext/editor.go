@@ -118,7 +118,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
 		if !s.editing && row.Hovered() && writable {
-			row.Background(tok.Action.GhostHover).Radius(6)
+			row.Background(tok.Action.GhostHover).Radius(theme.RadiusControl)
 		}
 		row.Children(func() {
 			c.Key(struct {
@@ -146,7 +146,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			}
 			composing := editor.Composing()
 			editor.Grow(1).MinWidth(0).MinHeight(30).Padding(4, 6).FontSize(fontSize).FontWeight(weight).LineHeight(1.5).
-				Label(o.Label).Placeholder(o.Placeholder).ReadOnly(!s.editing).FocusRing(false).Radius(5).
+				Label(o.Label).Placeholder(o.Placeholder).ReadOnly(!s.editing).FocusRing(false).Radius(theme.RadiusControl).
 				Border(1, ui.Transparent).Bind(&s.editor).Invalid(s.errorText != "").
 				OnClick(begin).OnChange(func() {
 				if current() {
@@ -182,7 +182,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				editor.BorderColor(tok.Focus.Ring)
 			}
 			if s.editing {
-				tok.ApplyControl(editor).Radius(5).BorderColor(tok.Focus.Ring)
+				tok.ApplyControl(editor).Radius(theme.RadiusControl).BorderColor(tok.Focus.Ring)
 			}
 			if s.errorText != "" {
 				editor.BorderColor(tok.Focus.InvalidRing)

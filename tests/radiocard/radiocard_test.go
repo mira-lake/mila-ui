@@ -3,6 +3,7 @@ package radiocard_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -190,5 +191,56 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 		if face := tt.Image().RGBAAt(x, y); face != (color.RGBA{A: 255}) {
 			t.Errorf("option %q has a tinted interior: %v", label, face)
 		}
+	}
+}
+
+func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
+	measure := func(minWidth, descSize float32) (ui.Rect, ui.Rect) {
+		selected := "a"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(420).Padding(16).Children(func() {
+				radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+					{ID: "a", Label: "Alpha", Description: "First description line"},
+					{ID: "b", Label: "Beta", Description: "Second description line"},
+				}, radiocard.RadioCardsOptions{
+					Label:           "Choices",
+					MinCardWidth:    minWidth,
+					DescriptionSize: descSize,
+					ReduceMotion:    true,
+				})
+			})
+		}, 460, 260)
+		a, okA := tt.AccessByRole(ui.RoleRadio, "Alpha")
+		b, okB := tt.AccessByRole(ui.RoleRadio, "Beta")
+		if !okA || !okB {
+			t.Fatalf("missing radio cards: okA=%t okB=%t", okA, okB)
+		}
+		return a.Bounds, b.Bounds
+	}
+	wantA, wantB := measure(0, 0)
+	if wantA.W <= 0 || wantA.H <= 0 || wantB.W <= 0 || wantB.H <= 0 {
+		t.Fatalf("degenerate default bounds: %+v %+v", wantA, wantB)
+	}
+	badVals := []float32{
+		float32(math.NaN()),
+		float32(math.Inf(1)),
+		float32(math.Inf(-1)),
+		0,
+		-10,
+	}
+	for _, bad := range badVals {
+		t.Run(fmt.Sprintf("MinCardWidth=%v", bad), func(t *testing.T) {
+			gotA, gotB := measure(bad, 0)
+			if gotA != wantA || gotB != wantB {
+				t.Fatalf("MinCardWidth=%v produced (%+v, %+v), want default (%+v, %+v)", bad, gotA, gotB, wantA, wantB)
+			}
+		})
+		t.Run(fmt.Sprintf("DescriptionSize=%v", bad), func(t *testing.T) {
+			gotA, gotB := measure(0, bad)
+			if gotA != wantA || gotB != wantB {
+				t.Fatalf("DescriptionSize=%v produced (%+v, %+v), want default (%+v, %+v)", bad, gotA, gotB, wantA, wantB)
+			}
+		})
 	}
 }

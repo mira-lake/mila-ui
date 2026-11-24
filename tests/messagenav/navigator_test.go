@@ -427,3 +427,54 @@ func TestNavigatorHostCloseReturnsFocusFromDirectory(t *testing.T) {
 		t.Fatal("closing the directory left focus on its exit copy")
 	}
 }
+
+func TestNavigatorLatestArrowFollowsReadingDirection(t *testing.T) {
+	state := messagenav.NavigatorState{Open: true, Pinned: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(ui.LightTheme())
+		ui.Column(c).Padding(20).Children(func() {
+			messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "first", Round: 1, Label: "Opening"}}, messagenav.NavigatorOptions{
+				Options: messagenav.Options{ReduceMotion: true}, OnLatest: func() {},
+			})
+		})
+	}, 640, 600)
+	tt.SetLocale("en")
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		tt.SetDirection(dir)
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Return to latest")
+		if !ok {
+			t.Fatal("Latest action missing")
+		}
+		img := tt.Image()
+		// The 14-DIP arrow sits at inline-end with the row's 6-DIP
+		// padding. Away from the middle shaft, ink favors the arrowhead.
+		left := int(btn.Bounds.X + btn.Bounds.W - 6 - 14)
+		if dir == ui.RightToLeft {
+			left = int(btn.Bounds.X + 6)
+		}
+		top := int(btn.Bounds.Y + (btn.Bounds.H-14)/2)
+		background := int(img.RGBAAt(left, top).R)
+		minX, maxX := 14, -1
+		for y := range 14 {
+			for x := range 14 {
+				if int(img.RGBAAt(left+x, top+y).R) < background-20 {
+					minX, maxX = min(minX, x), max(maxX, x)
+				}
+			}
+		}
+		ink, moment := 0, 0
+		for y := range 14 {
+			if y >= 5 && y <= 8 {
+				continue
+			}
+			for x := range 14 {
+				weight := max(0, background-int(img.RGBAAt(left+x, top+y).R))
+				moment += weight * (2*x - minX - maxX)
+				ink += weight
+			}
+		}
+		if ink < 100 || (moment > 0) != (dir == ui.LeftToRight) {
+			t.Fatalf("%v: latest glyph ink=%d, arrowhead moment=%d, bounds=%+v", dir, ink, moment, btn.Bounds)
+		}
+	}
+}

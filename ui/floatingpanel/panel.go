@@ -1,12 +1,14 @@
 package floatingpanel
 
 import (
+	"math"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -109,24 +111,37 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 // immediately while the visual copy glides out inertly via paint-only
 // AnimatePose without rebuilding the surrounding window tree.
 func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.Element {
+	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
+	mount.Bind(c, owner, "floating-panel", state, func(old *State) {
+		old.Close()
+		suspendPanel(c, old)
+		deliverCloses(c, old, o.OnClose)
+	})
 	if state == nil {
 		return ui.Element{}
 	}
-	defer func() {
-		// A host may close and reopen between builds. Deliver each close
-		// after constructing this generation's controls and callbacks.
-		n := state.pendingCloses
-		if n == 0 {
-			return
+	// A host can close and reopen between builds. Deliver each close after
+	// constructing the current generation's controls.
+	defer deliverCloses(c, state, o.OnClose)
+
+	// Window hiding suspends native presentation while preserving the draft.
+	if c.WindowHidden() {
+		suspendPanel(c, state)
+		state.enteredGen = state.openGeneration
+		return ui.Element{}
+	}
+
+	now := c.Now()
+	var guard func() bool
+	if state.open || now.Before(state.closingUntil) || state.returnFocus {
+		guard = overlay.WatchAnchor(c, owner, nil, func() {
+			state.Close()
+			suspendPanel(c, state)
+		})
+		if guard == nil {
+			return ui.Element{}
 		}
-		state.pendingCloses = 0
-		if o.OnClose != nil {
-			for range n {
-				o.OnClose()
-			}
-		}
-		c.Invalidate()
-	}()
+	}
 
 	if state.cancelFocus != nil {
 		state.cancelFocus.CancelFocus(c)
@@ -143,9 +158,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		}
 	}
 
-	hidden := c.WindowHidden()
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || hidden
-	now := c.Now()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	if state.returnFocus {
 		beginClose(c, state, o, reduceMotion, now)
 	}
@@ -177,7 +190,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	maxAvailH := winH - 2*edgeMarginY
 
 	panelW := o.Width
-	if panelW <= 0 {
+	if !(panelW > 0 && panelW <= math.MaxFloat32) {
 		panelW = defaultPanelWidth
 	}
 	panelW = min(max(panelW, minPanelWidth), maxAvailW)
@@ -216,23 +229,22 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		gen   uint64
 	}
 
+	dismiss := func() {
+		if state.open && guard() {
+			state.Close()
+		}
+	}
+
 	var dlg ui.Element
 	ui.Overlay(c, func() {
 		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
-			dismissed := back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape)
-			if dismissed {
-				state.Close()
-				beginClose(c, state, o, reduceMotion, now)
-				if !now.Before(state.closingUntil) {
-					back.IgnoreInput(true).AccessHidden(true)
-					c.Invalidate()
-					return
-				}
-				c.After(state.closingUntil.Sub(now))
-			} else {
-				back.Modal()
+			back.Modal().OnClick(dismiss)
+			// Keep Escape's overlay priority, but read its owner's disabled
+			// state after the host has finished building the route.
+			if back.OverlayShortcut(0, ui.KeyEscape) {
+				back.SetChanged().OnChange(dismiss)
 			}
 		}
 
@@ -255,16 +267,13 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
-				if !hidden {
-					// Placement uses committed geometry. Follow a size or anchor
-					// change discovered during layout, including reduced-motion builds.
-					services := c.Services()
-					card.Draw(func(_ *ui.Painter, r ui.Rect) {
-						if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
-							services.Invalidate()
-						}
-					})
-				}
+				// Follow size or anchor changes discovered during layout.
+				services := c.Services()
+				card.Draw(func(_ *ui.Painter, r ui.Rect) {
+					if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
+						services.Invalidate()
+					}
+				})
 			}
 			return card
 		}
@@ -338,7 +347,7 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 	return dlg.Children(func() {
 		hasHeader := o.Title != "" || o.Subtitle != "" || o.Icon != nil || o.ShowCloseButton
 		if hasHeader {
-			renderHeader(c, state, o, tok, divider)
+			renderHeader(c, state, o, tok, divider, dismiss)
 		}
 		if body != nil {
 			topPad := float32(16)
@@ -363,6 +372,30 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 				Background(tok.Surface.Subtle).Children(footer)
 		}
 	})
+}
+
+func suspendPanel(c *ui.Context, state *State) {
+	for _, handle := range [...]*ui.Handle{state.cancelFocus, state.pendingFocus, &state.inputHandle} {
+		if handle != nil {
+			handle.CancelFocus(c)
+		}
+	}
+	state.cancelFocus, state.pendingFocus = nil, nil
+	state.returnFocus = false
+	state.closingUntil = time.Time{}
+}
+
+func deliverCloses(c *ui.Context, state *State, onClose func()) {
+	n := state.pendingCloses
+	state.pendingCloses = 0
+	if onClose != nil {
+		for range n {
+			onClose()
+		}
+	}
+	if n > 0 {
+		c.Invalidate()
+	}
 }
 
 func beginClose(c *ui.Context, state *State, o PanelOptions, reduceMotion bool, now time.Time) {
@@ -406,7 +439,7 @@ func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	return theme.TokensFor(t)
 }
 
-func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color) {
+func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, dismiss func()) {
 	hasSubtitle := o.Subtitle != ""
 	align := ui.Center
 	if hasSubtitle {
@@ -447,9 +480,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
-			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(func() {
-				state.Close()
-			})
+			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(dismiss)
 		}
 	})
 }

@@ -983,3 +983,12 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 		t.Fatal("Composer-05 browserPreview did not render Goal trigger")
 	}
 }
+
+func TestComposerOrchestrationChineseActionsAvoidDemoWording(t *testing.T) {
+	if got := galleryText("zh-Hans", "composerOrchBtnDispatch"); got != "完成本轮" {
+		t.Fatalf("composerOrchBtnDispatch(zh-Hans) = %q, want %q", got, "完成本轮")
+	}
+	if got := galleryText("zh-Hans", "composerOrchBtnReset"); got != "重置" {
+		t.Fatalf("composerOrchBtnReset(zh-Hans) = %q, want %q", got, "重置")
+	}
+}

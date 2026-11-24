@@ -107,7 +107,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	showHeader := !o.Inline && (o.Label != "" || showReadout)
 
 	plotH := o.Height
-	if plotH <= 0 {
+	if !chartFinitePositive(plotH) {
 		switch {
 		case o.Inline:
 			plotH = 24
@@ -118,8 +118,16 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		}
 	}
 	plotW := o.Width
-	if o.Inline && plotW <= 0 {
-		plotW = 88
+	if !chartFinitePositive(plotW) {
+		if o.Inline {
+			plotW = 88
+		} else {
+			plotW = 0
+		}
+	}
+	readoutW := o.ReadoutWidth
+	if !chartFinitePositive(readoutW) {
+		readoutW = 0
 	}
 
 	invalidRange := o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8)
@@ -147,6 +155,8 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 	buildPlot := func(area ui.Element) {
 		area.Disabled(o.Disabled)
+		plotDisabled := o.Disabled || area.IsDisabled()
+		plotReduced := reduced || plotDisabled
 		if invalidRange {
 			s.selected = -1
 			area.Children(func() {
@@ -161,7 +171,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			paint.owner = s
 		}
 		xs, yScale, base, hasDiverging := paint.geometry(s, o)
-		interactive := !o.Static && !o.Disabled && len(s.points) > 0
+		interactive := !o.Static && !plotDisabled && len(s.points) > 0
 		a11yLabel := o.Label
 		if a11yLabel == "" {
 			a11yLabel = "Sparkline"
@@ -182,19 +192,19 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			area.Role(ui.RoleImage).Label(summary).Description(o.Description)
 		}
 
-		paint.prepare(c.Now(), s, xs, yScale, base, o.Kind, curve, reduced)
+		paint.prepare(c.Now(), s, xs, yScale, base, o.Kind, curve, plotReduced)
 		selected := s.selected
 		if selected >= len(s.points) {
 			selected = -1
 		}
-		paint.syncCursor(c.Now(), selected, reduced)
+		paint.syncCursor(c.Now(), selected, plotReduced)
 		if len(s.points) == 0 && !o.Inline && plotH >= 32 {
 			area.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(11.5).TextColor(t.Text.Muted).SingleLine()
 			})
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, reduced, t)
+			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced, t)
 		})
 	}
 
@@ -202,31 +212,33 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	switch {
 	case o.Inline && showReadout:
 		readoutTrack := ui.FitContent()
-		if o.ReadoutWidth > 0 {
-			readoutTrack = ui.Fixed(o.ReadoutWidth)
+		if readoutW > 0 {
+			readoutTrack = ui.Fixed(readoutW)
 		}
 		root = ui.Grid(c).ColumnTracks(ui.Fixed(plotW), readoutTrack).RowTracks(ui.FitContent()).GapX(8).AlignItems(ui.Center).Disabled(o.Disabled)
 		initState(root)
 		if o.Label != "" {
 			root.Label(o.Label)
 		}
+		rootDisabled := o.Disabled || root.IsDisabled()
+		readoutReduced := reduced || rootDisabled
 		root.Children(func() {
 			c.Key("sparkline-plot")
 			area := ui.Box(c).ColumnStart(1).RowStart(1).Width(plotW).Height(plotH)
 			buildPlot(area)
 			c.Key("sparkline-readout")
 			readoutRow := ui.Row(c).ColumnStart(2).RowStart(1).AlignItems(ui.Baseline).Justify(ui.End).Gap(5)
-			if o.ReadoutWidth > 0 {
+			if readoutW > 0 {
 				readoutRow.FillWidth().MinWidth(0)
 			} else {
 				minW := float32(64)
-				if (!o.Static && !o.Disabled) || o.Change != "" {
+				if (!o.Static && !rootDisabled) || o.Change != "" {
 					minW = 96
 				}
 				readoutRow.MinWidth(minW)
 			}
 			readoutRow.Children(func() {
-				sparklineRenderReadout(c, s, o, format, primaryColor, reduced, true, t)
+				sparklineRenderReadout(c, s, o, format, primaryColor, readoutReduced, true, t)
 			})
 		})
 
@@ -244,6 +256,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		} else {
 			grid.FillWidth().MinWidth(0).ColumnTracks(ui.Fr(1))
 		}
+		readoutReduced := reduced || o.Disabled || grid.IsDisabled()
 		grid.Children(func() {
 			// Create header before plot so accessibility tree order matches visual
 			// top-to-bottom order, then populate header children after buildPlot
@@ -261,7 +274,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				}
 				if showReadout || o.Label != "" || len(s.points) > 0 {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
-						sparklineRenderReadout(c, s, o, format, primaryColor, reduced, false, t)
+						sparklineRenderReadout(c, s, o, format, primaryColor, readoutReduced, false, t)
 					})
 				}
 			})

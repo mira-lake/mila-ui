@@ -1,13 +1,17 @@
 package markdown_test
 
 import (
+	"bytes"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"testing"
 )
 
 func TestJSONLexicalPreservation(t *testing.T) {
@@ -99,5 +103,36 @@ func TestRawAppendObservation(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyC)
 	if got := tt.Clipboard(); got != before {
 		t.Fatalf("raw append selection changed: %q -> %q", before, got)
+	}
+}
+
+func TestRawBlockDimensionsAndRadiusIgnoreInvalidHostMeasurements(t *testing.T) {
+	var scroll ui.ScrollState
+	parent := *theme.Theme(false)
+	height := float32(100)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(&parent)
+		ui.Column(c).Padding(12).Children(func() {
+			markdownui.RawBlock(c, "source", &scroll, height).Label("Raw source")
+		})
+	}, 260, 150)
+	before := slices.Clone(tt.Image().Pix)
+	parent.Radius = 28
+	tt.Frame()
+	if !bytes.Equal(before, tt.Image().Pix) {
+		t.Error("custom host radius changed the raw inset geometry")
+	}
+	height = 0
+	tt.Frame()
+	baseline, ok := tt.Find("Raw source")
+	if !ok {
+		t.Fatal("raw block missing at zero height")
+	}
+	for _, height = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		tt.Frame()
+		got, ok := tt.Find("Raw source")
+		if !ok || got != baseline {
+			t.Fatalf("height %v laid out at %+v, zero height at %+v", height, got, baseline)
+		}
 	}
 }

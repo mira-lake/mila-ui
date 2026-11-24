@@ -164,10 +164,10 @@ func (d *composerConversationDemo) dispatch(c *ui.Context, block composer.TurnBl
 	d.tray.LastDetail = galleryText(c.Locale(), "composerConversationSent")
 }
 
-func (d *composerConversationDemo) advance(c *ui.Context) {
+func (d *composerConversationDemo) advance(c *ui.Context, active bool) {
 	if d.toolbar.Compaction.Phase == meter.ContextCompactionRunning {
-		d.toolbar.advanceCompaction(c, c.Locale())
-		if d.toolbar.Compaction.Phase == meter.ContextCompactionDone {
+		d.toolbar.advanceCompaction(c, c.Locale(), active)
+		if active && !c.WindowHidden() && d.toolbar.Compaction.Phase == meter.ContextCompactionDone {
 			d.tray.WorkingExecKey = "completed"
 			d.tray.LastDetail = d.toolbar.LastDetail
 			d.dispatchNext(c)
@@ -276,7 +276,11 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 	d.seed(locale)
 	d.tray.WorkingSettings.model = d.toolbar.Model
 	d.tray.WorkingSettings.effort = d.toolbar.Effort
-	d.advance(c)
+	active := s.stageActive(c)
+	if compact {
+		active = s.previewStageActive(c)
+	}
+	d.advance(c, active)
 	d.composing = false
 	stage.Children(func() {
 		if compact {

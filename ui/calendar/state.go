@@ -151,13 +151,18 @@ func orderedRange(a, b time.Time) DateRange {
 
 // AllowsRange reports whether both inclusive civil endpoints and every day
 // between them satisfy the constraints. Predicates receive normalized local days.
+// When DisabledDate is set, spans longer than 3660 days fail closed to bound
+// the number of predicate calls during rendering.
 func (l DateConstraints) AllowsRange(r DateRange) bool {
 	r = DateRange{civil(r.Start), civil(r.End)}
 	if !l.allows(r.Start) || !l.allows(r.End) || dateNumber(r.End) < dateNumber(r.Start) {
 		return false
 	}
-	if l.MaxDays > 0 && dateDays(r.Start, r.End) > l.MaxDays {
-		return false
+	if l.MaxDays > 0 || l.DisabledDate != nil {
+		days := dateDays(r.Start, r.End)
+		if l.MaxDays > 0 && days > l.MaxDays || l.DisabledDate != nil && days > 3660 {
+			return false
+		}
 	}
 	if l.DisabledDate != nil {
 		for d := addCivilDays(r.Start, 1); dateNumber(d) < dateNumber(r.End); {

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -82,6 +83,9 @@ var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * tim
 // its active tab in keyed local state. If activeID is empty or points to a
 // missing/disabled item, the first enabled item is presented.
 func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavOptions, content func(activeID string)) ui.Element {
+	// OnChange can edit the caller's slice while the selected tab and panel
+	// are being linked. Use the same items for building and resolving tabs.
+	items = slices.Clone(items)
 	tok := theme.TokensFor(c.Theme())
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := c.Preferences().ReduceMotion
@@ -412,6 +416,7 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 		tab.Cursor(ui.CursorPointer)
 	}
 
+	var perimeter ui.Color
 	if !item.Disabled {
 		if black {
 			// On OLED black, horizontal active tabs keep their selection border,
@@ -419,13 +424,9 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 			// a crisp perimeter on hover/press.
 			if vertical || !active {
 				if tab.Pressed() {
-					tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						p.Stroke(r, tok.Action.GhostBorderPressed, theme.RadiusCard, theme.BorderWidthBase)
-					})
+					perimeter = tok.Action.GhostBorderPressed
 				} else if tab.Hovered() {
-					tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						p.Stroke(r, tok.Action.GhostBorderHover, theme.RadiusCard, theme.BorderWidthBase)
-					})
+					perimeter = tok.Action.GhostBorderHover
 				}
 			}
 		} else if !active {
@@ -439,17 +440,23 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 
 	// In horizontal mode, paint the modified indicator via DrawOver so toggling
 	// modified state never shifts neighboring tabs horizontally.
-	if item.Modified && !vertical {
-		dotInk := tok.Selection.Mark
-		if item.Disabled {
-			dotInk = tok.Disabled.Icon
-		}
+	dot := item.Modified && !vertical
+	dotInk := tok.Selection.Mark
+	if item.Disabled {
+		dotInk = tok.Disabled.Icon
+	}
+	if perimeter.A != 0 || dot {
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + r.W - 8
-			if rtl {
-				x = r.X + 3
+			if perimeter.A != 0 {
+				p.Stroke(r, perimeter, theme.RadiusCard, theme.BorderWidthBase)
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 5, H: 5}, dotInk, 2.5)
+			if dot {
+				x := r.X + r.W - 8
+				if rtl {
+					x = r.X + 3
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 5, H: 5}, dotInk, 2.5)
+			}
 		})
 	}
 

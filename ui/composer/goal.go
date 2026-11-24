@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -106,14 +107,14 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		Size:         button.Small,
 		ReduceMotion: o.ReduceMotion,
 	}).Bind(&state.trigger).Size(24, 24).MinHeight(24).Padding(0).
-		Label(goalLabel).Description(desc).Tooltip(tooltip)
+		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden())
 
 	if o.Status != GoalInactive {
 		trigger.HasPopup(ui.PopupDialog).Expanded(state.Open)
 	}
 
 	if o.Status == GoalActive {
-		theme.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed()).Radius(theme.RadiusSmall)
+		theme.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed())
 	} else if o.Status == GoalPaused {
 		// Calm neutral gray for paused goals (avoid dark/muddy amber).
 		trigger.Border(1, tok.Border.Control).Background(tok.Surface.Subtle)
@@ -144,17 +145,20 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		}
 	})
 
+	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
 	if o.Status == GoalInactive {
-		state.Open = false
+		state.Close()
 		return trigger
 	}
 
-	trigger.OnClick(func() { state.Open = !state.Open })
-	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
-	if trigger.IsDisabled() || c.WindowHidden() {
-		state.Open = false
-	}
-	if !state.Open {
+	trigger.OnClick(func() {
+		if !trigger.IsDisabled() && trigger.InView() && !c.WindowHidden() {
+			state.Open = !state.Open
+		}
+	})
+	guard := overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
+	if guard == nil {
+		trigger.Expanded(false)
 		return trigger
 	}
 
@@ -171,18 +175,20 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}, func() {
 		root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
-		if root.Shortcut(0, ui.KeyEscape) {
-			state.Open = false
-			state.trigger.Focus(c)
-			c.Invalidate()
-		}
+		root.OnShortcut(0, ui.KeyEscape, func() {
+			if guard() {
+				state.Open = false
+				state.trigger.Focus(c)
+				c.Invalidate()
+			}
+		})
 		root.Children(func() {
 			// Header: icon + Goal + status pill + close
 			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
 				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).Children(func() {
 				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
 				ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
-				ui.Row(c).Height(20).Padding(0, 7).Radius(999).AlignItems(ui.Center).Shrink(0).
+				ui.Row(c).Height(20).Padding(0, 7).Radius(theme.RadiusPill).AlignItems(ui.Center).Shrink(0).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
 					ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
 				})
@@ -193,6 +199,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
 				}).Size(24, 24).OnClick(func() {
+					if !guard() {
+						return
+					}
 					state.Open = false
 					state.trigger.Focus(c)
 				})
@@ -213,13 +222,13 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 				if hasMetrics {
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).Children(func() {
 						if o.Elapsed != "" {
-							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricElapsed", nil), o.Elapsed)
+							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricElapsed", nil), o.Elapsed)
 						}
 						if o.Rounds != "" {
-							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricRounds", nil), o.Rounds)
+							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricRounds", nil), o.Rounds)
 						}
 						if o.Usage != "" {
-							renderGoalMetric(c, i18n.Text(c, "composerGoalMetricUsage", nil), o.Usage)
+							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricUsage", nil), o.Usage)
 						}
 					})
 				}
@@ -239,8 +248,8 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
 								FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 						})
-						ui.Box(c).FillWidth().Height(4).Radius(2).Background(tok.Border.Subtle).Children(func() {
-							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(2).Background(barCol)
+						ui.Box(c).FillWidth().Height(4).Radius(theme.RadiusMicro).Background(tok.Border.Subtle).Children(func() {
+							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(theme.RadiusMicro).Background(barCol)
 						})
 					})
 				}
@@ -266,6 +275,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								o.OnPause()
 							})
 						}
@@ -279,6 +291,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnCancel()
 							})
@@ -294,6 +309,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								o.OnResume()
 							})
 						}
@@ -307,6 +325,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnCancel()
 							})
@@ -321,6 +342,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 									ReduceMotion: o.ReduceMotion,
 								},
 							}).OnClick(func() {
+								if !guard() {
+									return
+								}
 								state.Open = false
 								o.OnClear()
 							})
@@ -340,8 +364,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	return trigger
 }
 
-func renderGoalMetric(c *ui.Context, label, value string) {
-	tok := theme.TokensFor(c.Theme())
+func renderGoalMetric(c *ui.Context, tok theme.Tokens, label, value string) {
 	ui.Column(c).Gap(2).Shrink(0).Children(func() {
 		ui.Text(c, label).FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
 		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).

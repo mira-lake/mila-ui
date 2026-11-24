@@ -225,7 +225,7 @@ func groupUsesLeadingSlot(g Group) bool {
 	return false
 }
 
-func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options) bool {
+func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options, guard func() bool) bool {
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
@@ -284,14 +284,14 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 						c.Key(toolbarFallbackKey{id: "ovf-item:" + entry.ID, dup: dupCount})
 					}
 
-					renderOverflowEntry(c, parts, entry, nil, leadSlot, winW, winH, o)
+					renderOverflowEntry(c, parts, entry, nil, leadSlot, winW, winH, o, guard)
 				}
 			})
 		}
 	}).Valid()
 }
 
-func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options) {
+func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options, guard func() bool) {
 	tok := theme.TokensFor(c.Theme())
 	hasSubmenu, isSwitch := entry.hasSubmenu(), entry.isSwitch()
 	isToggle := entry.Checked != nil && !isSwitch && !hasSubmenu
@@ -450,13 +450,13 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 				MaxHeight(min(maxH, max(float32(0), winH-24))).
 				Width(subW).MinWidth(min(120, subW)).MaxWidth(subW)
 			subPanel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(subW)
-			buildCascadingMenuGroups(c, parts, entry.Children, winW, winH, o)
+			buildCascadingMenuGroups(c, parts, entry.Children, winW, winH, o, guard)
 		})
 		return
 	}
 
 	row.OnClick(func() {
-		if disabled {
+		if disabled || (guard != nil && !guard()) {
 			return
 		}
 		if entry.Checked != nil {
@@ -466,7 +466,7 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected
 	})
 }
 
-func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.MenuGroup, winW, winH float32, o Options) {
+func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.MenuGroup, winW, winH float32, o Options, guard func() bool) {
 	shown := false
 	for _, grp := range groups {
 		if len(grp.Items) == 0 {
@@ -501,7 +501,7 @@ func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 					Checked:     me.Checked,
 					Children:    me.Children,
 				}
-				renderOverflowEntry(c, parts, converted, me.Selected, true, winW, winH, o)
+				renderOverflowEntry(c, parts, converted, me.Selected, true, winW, winH, o, guard)
 			}
 		})
 	}

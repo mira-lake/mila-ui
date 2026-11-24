@@ -181,6 +181,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	windowHidden := c.WindowHidden()
+	disabled := root.IsDisabled()
 	idsValid := validUniqueIDs(items)
 	state.pruneItems(pool, items)
 	pool = handlepool.For(c)
@@ -211,7 +212,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1 && idsValid
+	canReorder := o.OnReorder != nil && !disabled && !windowHidden && len(items) > 1 && idsValid
 	fixedH := finitePositive(o.Height)
 	maxH := finitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
@@ -226,7 +227,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		narrowEnterWidth = 440
 		narrowExitWidth  = 468
 	)
-	availW := root.Bounds().W
+	availW := root.LayoutBounds().W
 	if availW <= 0 {
 		winW, _ := c.Size()
 		availW = max(float32(0), winW-32)
@@ -675,7 +676,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				needSurface := o.DragHandle == HandleRow || o.OnSelect != nil
 				attachSurfaceBehavior := func(el ui.Element) {
 					surfaces[i] = el
-					if o.Disabled {
+					if disabled {
 						return
 					}
 					if o.DragHandle == HandleRow && rowReorderable {
@@ -769,7 +770,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				}
 			}
 
-			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
+			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced || windowHidden, o, config)
 
 			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced || windowHidden, o, config)
 
@@ -917,6 +918,9 @@ func renderGroupHeaderRow(
 					glyph := icons.ChevronDown()
 					if hdr.collapsed {
 						glyph = icons.ChevronRight()
+						if c.Direction() == ui.RightToLeft {
+							glyph = icons.ChevronLeft()
+						}
 					}
 					ui.Icon(c, glyph).Size(12, 12).AccessHidden(true)
 				})

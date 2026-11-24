@@ -46,7 +46,14 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 			FocusRing(false).FontSize(theme.FontBody).LineHeight(1.5)
 	} else {
 		const gutter, inlinePadding = 8, 12
-		editor = input.StyleFace(c, ui.TextArea(c, value)).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
+		tok := theme.TokensFor(c.Theme())
+		base := ui.TextAreaBase(c, value).Disabled(o.Disabled)
+		disabled := base.IsDisabled()
+		mask := tok.Surface.Inset
+		if disabled {
+			mask = tok.Disabled.Surface
+		}
+		editor = input.StyleFace(c, base).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
 			DrawOver(func(p *ui.Painter, r ui.Rect) {
 				// MyGo paints scrolled text through the padding up to the border.
 				// Cover that spill while keeping its editor, edge and scrollbar.
@@ -55,12 +62,11 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 				if width <= 0 || height <= 0 {
 					return
 				}
-				inset := theme.PaletteFor(p.Theme()).Inset
-				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, inset, 0)
-				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, inset, 0)
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
 			})
-		if o.Invalid {
-			editor.BorderColor(c.Theme().Danger)
+		if o.Invalid && !disabled {
+			editor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
 		}
 	}
 	editor.Lines(minLines, maxLines).Label(o.Label).Placeholder(o.Placeholder).

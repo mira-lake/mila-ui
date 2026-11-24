@@ -1,7 +1,9 @@
 package checkboxcard_test
 
 import (
+	"fmt"
 	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -371,6 +373,40 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 			tt.Release(r.X+r.W/2, r.Y+8)
 			if checked || other {
 				t.Fatal("activation did not toggle only the pressed card")
+			}
+		})
+	}
+}
+
+func TestCheckboxCardsRejectsNonFiniteMinCardWidth(t *testing.T) {
+	measure := func(minWidth float32) (ui.Rect, ui.Rect) {
+		a, b := true, false
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(420).Padding(16).Children(func() {
+				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
+					{ID: "a", Label: "Alpha", Description: "First option", Checked: &a},
+					{ID: "b", Label: "Beta", Description: "Second option", Checked: &b},
+				}, checkboxcard.Options{Label: "Channels", MinCardWidth: minWidth, ReduceMotion: true})
+			})
+		}, 460, 260)
+		return access(t, tt, "Alpha").Bounds, access(t, tt, "Beta").Bounds
+	}
+	wantA, wantB := measure(0)
+	if wantA.W <= 0 || wantA.H <= 0 || wantB.W <= 0 || wantB.H <= 0 {
+		t.Fatalf("degenerate default bounds: %+v %+v", wantA, wantB)
+	}
+	for _, bad := range []float32{
+		float32(math.NaN()),
+		float32(math.Inf(1)),
+		float32(math.Inf(-1)),
+		0,
+		-10,
+	} {
+		t.Run(fmt.Sprintf("%v", bad), func(t *testing.T) {
+			gotA, gotB := measure(bad)
+			if gotA != wantA || gotB != wantB {
+				t.Fatalf("MinCardWidth=%v produced (%+v, %+v), want default (%+v, %+v)", bad, gotA, gotB, wantA, wantB)
 			}
 		})
 	}

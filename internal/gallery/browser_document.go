@@ -136,6 +136,20 @@ func (s *State) documentStageActive() bool {
 	return s.Mode == ""
 }
 
+func (s *State) stageActive(c *ui.Context) bool {
+	return s.documentStageActive() && !c.WindowHidden()
+}
+
+func (s *State) previewStageActive(c *ui.Context) bool {
+	if c.WindowHidden() {
+		return false
+	}
+	if s.Browser.ModuleStageOnly {
+		return s.Mode == "module" && !s.Browser.ModuleStageHidden
+	}
+	return s.Mode == "catalog" && !s.Browser.CatalogPreviewHidden
+}
+
 // stageClock removes time spent outside a replay's visible stage.
 type stageClock struct {
 	pausedAt time.Time
@@ -612,6 +626,12 @@ func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
 		if d := s.MarkdownReaders.Modules[i]; d != nil && d.Running && d.PausedAt.IsZero() {
 			d.PausedAt = now
 		}
+	}
+	switch entry.ID {
+	case composerToolbarID:
+		s.Composers.ToolbarModule.pauseCompaction(now)
+	case composerConversationID:
+		s.Composers.ConversationModule.toolbar.pauseCompaction(now)
 	}
 }
 

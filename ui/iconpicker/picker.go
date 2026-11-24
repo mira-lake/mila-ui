@@ -53,9 +53,6 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	label := text(o.Label, "Icon")
 	t := c.Theme()
 	tok := theme.TokensFor(t)
-	if o.Disabled {
-		s.Open = false
-	}
 	c.Key("trigger")
 	b := ui.ButtonBase(c).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
@@ -65,6 +62,9 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !b.Pressed() {
 		s.Open = false
 	}
+	act := overlay.WatchAnchor(c, b, &s.Open, func() {
+		s.shown, s.hadFocus = false, false
+	})
 	tok.ConfigureFocusRing(b, false).Expanded(s.Open)
 	if o.IconOnly {
 		b.Width(36).Padding(0).Center()
@@ -75,8 +75,16 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			b.Tooltip(label)
 		}
 	}
-	b.OnClick(func() { s.Open = !wasOpen }).OnShortcut(0, ui.KeyDown, func() { s.Open = true })
-	if b.Hovered() {
+	b.OnClick(func() {
+		if !c.WindowHidden() {
+			s.Open = !wasOpen
+		}
+	}).OnShortcut(0, ui.KeyDown, func() {
+		if !c.WindowHidden() {
+			s.Open = true
+		}
+	})
+	if b.Hovered() && !b.IsDisabled() {
 		b.Background(tok.Action.SecondaryHover)
 	}
 	b.Children(func() {
@@ -98,7 +106,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		}
 	})
 	confirm := func(name string) {
-		if o.Disabled {
+		if o.Disabled || act == nil || !act() {
 			return
 		}
 		if name != "" {
@@ -124,110 +132,117 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			}
 		}
 	}
-	if s.Open {
+	var p ui.Element
+	if act != nil {
 		c.Key(overlay.AnchorKey(b.ID()))
-	}
-	p := ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
-		s.reconcile(cat)
-		const (
-			edgeMargin     = 12
-			panelPadding   = 8
-			panelBorder    = 1
-			panelGap       = 8
-			panelMaxHeight = 380
-			searchHeight   = 32
-			footerHeight   = 28
-			noticeSize     = 11
-			emptyHeight    = 112
-		)
-		w, h := c.Size()
-		width := max(0, min(344, w-2*edgeMargin))
-		innerWidth := max(0, width-2*(panelPadding+panelBorder))
-		chromeHeight := float32(2*(panelPadding+panelBorder) + 2*panelGap + searchHeight + footerHeight)
-		var notice string
-		var noticeHeight float32
-		if _, ok := cat.index[*value]; *value != "" && !ok {
-			notice = text(o.UnavailableText, "Current icon is outside this set")
-			_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: noticeSize})
-			chromeHeight += panelGap
-		}
-		bounds := s.trigger.Bounds(c)
-		room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
-		height := min(panelMaxHeight, room)
-		minBody := float32(gridHeaderHeight + gridRowHeight)
-		if len(s.results) == 0 {
-			minBody = 42
-		}
-		if room < min(panelMaxHeight, max(160, chromeHeight+noticeHeight+minBody)) {
-			height = min(panelMaxHeight, h-2*edgeMargin)
-			panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
-		}
-		height = max(0, height)
-		if len(s.results) == 0 {
-			height = min(height, chromeHeight+noticeHeight+emptyHeight)
-		}
-		border := tok.Border.Floating
-		if tok.HighContrast {
-			border = tok.Border.Base
-		}
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
-			Size(width, height).Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
-			Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
-		c.Key("search-frame")
-		ui.Row(c).FillWidth().Height(searchHeight).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
-			c.Key("search")
-			edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(searchHeight).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
-			composing := edit.Composing()
-			edit.OnTextKey(func(k ui.TextKey) bool {
-				// Keep preedit Escape out of the popover's dismissal shortcut.
-				return composing && k.Mods == 0 && k.Key == ui.KeyEscape
+		p = ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
+			s.reconcile(cat)
+			const (
+				edgeMargin     = 12
+				panelPadding   = 8
+				panelBorder    = 1
+				panelGap       = 8
+				panelMaxHeight = 380
+				searchHeight   = 32
+				footerHeight   = 28
+				noticeSize     = 11
+				emptyHeight    = 112
+			)
+			w, h := c.Size()
+			width := max(0, min(344, w-2*edgeMargin))
+			innerWidth := max(0, width-2*(panelPadding+panelBorder))
+			chromeHeight := float32(2*(panelPadding+panelBorder) + 2*panelGap + searchHeight + footerHeight)
+			var notice string
+			var noticeHeight float32
+			if _, ok := cat.index[*value]; *value != "" && !ok {
+				notice = text(o.UnavailableText, "Current icon is outside this set")
+				_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: noticeSize})
+				chromeHeight += panelGap
+			}
+			bounds := s.trigger.Bounds(c)
+			room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
+			height := min(panelMaxHeight, room)
+			minBody := float32(gridHeaderHeight + gridRowHeight)
+			if len(s.results) == 0 {
+				minBody = 42
+			}
+			if room < min(panelMaxHeight, max(160, chromeHeight+noticeHeight+minBody)) {
+				height = min(panelMaxHeight, h-2*edgeMargin)
+				panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
+			}
+			height = max(0, height)
+			if len(s.results) == 0 {
+				height = min(height, chromeHeight+noticeHeight+emptyHeight)
+			}
+			border := tok.Border.Floating
+			if tok.HighContrast {
+				border = tok.Border.Base
+			}
+			surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
+				Size(width, height).Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
+				Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
+			c.Key("search-frame")
+			ui.Row(c).FillWidth().Height(searchHeight).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				c.Key("search")
+				edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(searchHeight).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
+				composing := edit.Composing()
+				edit.OnTextKey(func(k ui.TextKey) bool {
+					// Keep preedit Escape out of the popover's dismissal shortcut.
+					return composing && k.Mods == 0 && k.Key == ui.KeyEscape
+				})
+				edit.OnShortcut(0, ui.KeyDown, func() {
+					if !composing && len(s.results) > 0 && act() {
+						s.highlight(c, max(0, s.cursor))
+					}
+				})
+				c.Key("clear-query")
+				clear := text(o.ClearSearchLabel, "Clear search")
+				ui.ButtonBase(c).Size(28, 28).Center().Radius(t.Radius).Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() {
+					if act() {
+						s.Query = ""
+						s.search.Focus(c)
+					}
+				}).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
 			})
-			edit.OnShortcut(0, ui.KeyDown, func() {
-				if !composing && len(s.results) > 0 {
-					s.highlight(c, max(0, s.cursor))
+			if notice != "" {
+				c.Key("unavailable")
+				renderNotice := func() {
+					ui.Text(c, notice).FillWidth().FontSize(noticeSize).TextColor(tok.Text.Muted)
+				}
+				// Keep a row reachable even when the notice is taller than the available space.
+				available := max(0, height-chromeHeight-minBody)
+				if noticeHeight > available {
+					ui.Scroll(c).FillWidth().Height(available).MinHeight(0).Shrink(0).Children(renderNotice)
+				} else {
+					renderNotice()
+				}
+			}
+			if len(s.results) == 0 {
+				if s.grid.FocusWithin(c) {
+					s.search.Focus(c)
+				}
+				c.Key("empty")
+				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
+					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(tok.Text.Muted)
+				})
+			} else {
+				groupedGrid(c, s, *value, innerWidth, label, tok, confirm)
+			}
+			c.Key("footer")
+			ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				reading := fmt.Sprintf("%d %s", len(s.results), text(o.CountText, "icons"))
+				if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
+					reading = cat.entries[s.results[s.cursor]].Name
+				}
+				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
+				if o.Clearable && *value != "" {
+					clear := text(o.ClearLabel, "Clear icon")
+					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(11).SingleLine() })
 				}
 			})
-			c.Key("clear-query")
-			clear := text(o.ClearSearchLabel, "Clear search")
-			ui.ButtonBase(c).Size(28, 28).Center().Radius(t.Radius).Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() { s.Query = ""; s.search.Focus(c) }).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
 		})
-		if notice != "" {
-			c.Key("unavailable")
-			renderNotice := func() {
-				ui.Text(c, notice).FillWidth().FontSize(noticeSize).TextColor(tok.Text.Muted)
-			}
-			// Keep a row reachable even when the notice is taller than the available space.
-			available := max(0, height-chromeHeight-minBody)
-			if noticeHeight > available {
-				ui.Scroll(c).FillWidth().Height(available).MinHeight(0).Shrink(0).Children(renderNotice)
-			} else {
-				renderNotice()
-			}
-		}
-		if len(s.results) == 0 {
-			if s.grid.FocusWithin(c) {
-				s.search.Focus(c)
-			}
-			c.Key("empty")
-			ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
-				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(tok.Text.Muted)
-			})
-		} else {
-			groupedGrid(c, s, *value, innerWidth, label, tok, confirm)
-		}
-		c.Key("footer")
-		ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			reading := fmt.Sprintf("%d %s", len(s.results), text(o.CountText, "icons"))
-			if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
-				reading = cat.entries[s.results[s.cursor]].Name
-			}
-			ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
-			if o.Clearable && *value != "" {
-				clear := text(o.ClearLabel, "Clear icon")
-				ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(11).SingleLine() })
-			}
-		})
-	})
+	}
+	b.Expanded(s.Open)
 	if s.Open && !s.shown {
 		if s.active == "" {
 			s.active = *value
@@ -241,7 +256,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		}
 		s.search.Focus(c)
 	}
-	if p.Valid() && p.Dismissed() && !p.PressedOutside() {
+	if p.Valid() && p.Dismissed() && !p.PressedOutside() && !b.IsDisabled() && !c.WindowHidden() {
 		s.trigger.Focus(c)
 	}
 	s.hadFocus = s.Open && s.panel.FocusWithin(c)

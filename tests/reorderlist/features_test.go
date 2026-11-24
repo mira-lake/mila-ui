@@ -910,3 +910,57 @@ func TestFlatSurfaceDragKeepsSelectionMark(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupDisclosureGlyphFollowsReadingDirection(t *testing.T) {
+	var state reorderlist.State
+	group := reorderlist.Group{ID: "work", Title: "Work", Collapsed: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		reorderlist.Groups(c, &state, []reorderlist.Group{group}, reorderlist.GroupOptions{
+			List: reorderlist.Options{ReduceMotion: true}, OnToggleCollapse: func(string, bool) {},
+		})
+	}, 460, 160)
+	tt.SetLocale("en")
+	glyph := func(label string) [12][12]int {
+		t.Helper()
+		btn, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		img := tt.Image()
+		x0, y0 := int(btn.Bounds.X+(btn.Bounds.W-12)/2), int(btn.Bounds.Y+(btn.Bounds.H-12)/2)
+		background := int(img.RGBAAt(x0, y0).R)
+		var ink [12][12]int
+		for y := range ink {
+			for x := range ink[y] {
+				ink[y][x] = max(0, background-int(img.RGBAAt(x0+x, y0+y).R))
+			}
+		}
+		return ink
+	}
+	for _, collapsed := range []bool{true, false} {
+		group.Collapsed = collapsed
+		label := "Collapse group Work"
+		if collapsed {
+			label = "Expand group Work"
+		}
+		tt.SetDirection(ui.LeftToRight)
+		tt.Frame()
+		ltr := glyph(label)
+		tt.SetDirection(ui.RightToLeft)
+		rtl := glyph(label)
+		var difference, mirroredDifference, total int
+		for y := range ltr {
+			for x, ink := range ltr[y] {
+				total += ink
+				d := ink - rtl[y][x]
+				difference += max(d, -d)
+				d = ink - rtl[y][len(ltr[y])-1-x]
+				mirroredDifference += max(d, -d)
+			}
+		}
+		if total < 100 || collapsed && !(mirroredDifference < difference/2) || !collapsed && difference > total/4 {
+			t.Fatalf("collapsed=%t: glyph ink=%d, same direction delta=%d, reflected delta=%d", collapsed, total, difference, mirroredDifference)
+		}
+	}
+}

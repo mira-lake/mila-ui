@@ -576,3 +576,196 @@ func TestReasoningSliderAmbientGlowsMirrorInRTL(t *testing.T) {
 		}
 	}
 }
+
+func TestReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
+	levels := sampleReasoningLevels()
+	selected := "low"
+	var changes []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(288).Padding(16).Children(func() {
+			c.Key("reasoning-level-swap")
+			slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+				Label:        "Reasoning effort",
+				ReduceMotion: true,
+				OnChange: func(id string) {
+					changes = append(changes, id)
+				},
+			})
+		})
+	}, 340, 140)
+	tt.Frame()
+
+	track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+	r := track.Bounds
+	midY := r.Y + r.H/2
+	rightX := r.X + r.W - 16
+
+	// Start dragging at the right end.
+	tt.Press(rightX, midY)
+	tt.Frame()
+	if selected != "xhigh" {
+		t.Fatalf("press right end: got %q want xhigh", selected)
+	}
+
+	// Updating only labels keeps active capture alive.
+	levels = []slider.ReasoningLevel{
+		{ID: "low", Label: "Low Renamed", ShortLabel: "lo"},
+		{ID: "medium", Label: "Medium Renamed", ShortLabel: "md"},
+		{ID: "high", Label: "High Renamed", ShortLabel: "hi"},
+		{ID: "xhigh", Label: "Extra High Renamed", ShortLabel: "xh", Ultra: true},
+	}
+	tt.Frame()
+	tt.Move(r.X+16, midY)
+	tt.Frame()
+	if selected != "low" {
+		t.Fatalf("label-only update should preserve active drag capture: got %q want low", selected)
+	}
+	tt.Move(rightX, midY)
+	tt.Frame()
+
+	// Swapping the ordered stop IDs must retire the old capture so residual
+	// pointer moves and release cannot overwrite the replacement set.
+	changes = nil
+	levels = []slider.ReasoningLevel{
+		{ID: "fast", Label: "Fast"},
+		{ID: "balanced", Label: "Balanced"},
+		{ID: "deep", Label: "Deep"},
+	}
+	selected = "fast"
+	tt.Frame()
+	tt.Move(rightX-2, midY)
+	tt.Frame()
+	tt.Release(rightX-2, midY)
+	tt.Frame()
+	if selected != "fast" || len(changes) != 0 {
+		t.Fatalf("stale drag capture mutated swapped levels: selected=%q changes=%v", selected, changes)
+	}
+
+	// Fresh click on the replacement set still adopts normally.
+	tt.ClickAt(rightX, midY)
+	tt.Frame()
+	if selected != "deep" || !slices.Equal(changes, []string{"deep"}) {
+		t.Fatalf("fresh click after level swap failed: selected=%q changes=%v", selected, changes)
+	}
+}
+
+func TestReasoningSliderNarrowAndLongLabelsCompactFallbackLTRAndRTL(t *testing.T) {
+	sixStops := []slider.ReasoningLevel{
+		{ID: "low", Label: "Low", ShortLabel: "low"},
+		{ID: "medium", Label: "Medium", ShortLabel: "med"},
+		{ID: "high", Label: "High", ShortLabel: "high"},
+		{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
+		{ID: "max", Label: "Max", ShortLabel: "max"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true},
+	}
+	longStops := []slider.ReasoningLevel{
+		{ID: "minimal", Label: "Minimal"},
+		{ID: "balanced", Label: "Balanced"},
+		{ID: "deep", Label: "Deep Thinking"},
+		{ID: "extended", Label: "Extended Reasoning"},
+		{ID: "max", Label: "Maximum Budget", Ultra: true},
+	}
+
+	for _, rtl := range []bool{false, true} {
+		dirName := "LTR"
+		if rtl {
+			dirName = "RTL"
+		}
+		for _, width := range []float32{200, 160, 120} {
+			t.Run(fmt.Sprintf("%s/six-stops-w%.0f", dirName, width), func(t *testing.T) {
+				selected := "high"
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Width(width).Padding(0).Children(func() {
+						c.Key("narrow-six")
+						slider.ReasoningSlider(c, &selected, sixStops, slider.ReasoningSliderOptions{
+							Label:        "Reasoning effort",
+							ReduceMotion: true,
+						})
+					})
+				}, int(width)+40, 120)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				tt.Frame()
+
+				if _, ok := tt.AccessByRole(ui.RoleButton, "High"); ok {
+					t.Fatalf("%s width=%.0f: expected overlapping 6-stop buttons to collapse to compact readout", dirName, width)
+				}
+				if !tt.HasText("High") || !tt.HasText("3 / 6") {
+					t.Fatalf("%s width=%.0f: expected compact active readout High + 3 / 6, texts=%q", dirName, width, tt.Texts())
+				}
+				track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+				tt.ClickAt(track.Bounds.X+track.Bounds.W/2, track.Bounds.Y+track.Bounds.H/2)
+				tt.Key(0, ui.KeyEnd)
+				if selected != "ultra" || !tt.HasText("Ultra") || !tt.HasText("6 / 6") {
+					t.Fatalf("%s width=%.0f: End key in compact mode gave selected=%q texts=%q", dirName, width, selected, tt.Texts())
+				}
+			})
+		}
+
+		t.Run(dirName+"/long-labels-w220", func(t *testing.T) {
+			selected := "extended"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Width(220).Padding(8).Children(func() {
+					c.Key("narrow-long")
+					slider.ReasoningSlider(c, &selected, longStops, slider.ReasoningSliderOptions{
+						Label:        "Reasoning effort",
+						ReduceMotion: true,
+					})
+				})
+			}, 260, 120)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Deep Thinking"); ok {
+				t.Fatalf("%s: expected crowded long stop labels to collapse into compact readout", dirName)
+			}
+			if !tt.HasText("Extended Reasoning") || !tt.HasText("4 / 5") {
+				t.Fatalf("%s: expected compact readout Extended Reasoning + 4 / 5, texts=%q", dirName, tt.Texts())
+			}
+		})
+
+		t.Run(dirName+"/wide-six-stops-disjoint", func(t *testing.T) {
+			selected := "medium"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Width(320).Padding(0).Children(func() {
+					c.Key("wide-six")
+					slider.ReasoningSlider(c, &selected, sixStops, slider.ReasoningSliderOptions{
+						Label:        "Reasoning effort",
+						ReduceMotion: true,
+					})
+				})
+			}, 360, 120)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Frame()
+
+			var boxes []ui.Rect
+			for _, lvl := range sixStops {
+				btn := sliderAccess(t, tt, ui.RoleButton, lvl.Label)
+				if btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
+					t.Fatalf("%s stop %q degenerate bounds %+v", dirName, lvl.ID, btn.Bounds)
+				}
+				boxes = append(boxes, btn.Bounds)
+			}
+			for i := 1; i < len(boxes); i++ {
+				if rtl {
+					if boxes[i].X+boxes[i].W > boxes[i-1].X+0.5 {
+						t.Fatalf("RTL stops %d and %d overlap: prev=%+v curr=%+v", i-1, i, boxes[i-1], boxes[i])
+					}
+				} else {
+					if boxes[i].X < boxes[i-1].X+boxes[i-1].W-0.5 {
+						t.Fatalf("LTR stops %d and %d overlap: prev=%+v curr=%+v", i-1, i, boxes[i-1], boxes[i])
+					}
+				}
+			}
+		})
+	}
+}

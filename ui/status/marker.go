@@ -38,7 +38,7 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 		if *previous != StatusDone {
 			marker.Jump("check", 0)
 		}
-		if reduced {
+		if skipRevealMotion(c, marker, reduced) {
 			marker.Jump("check", 1)
 		} else {
 			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: 180 * time.Millisecond})

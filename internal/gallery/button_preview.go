@@ -15,8 +15,9 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 		return
 	}
 	d := buttonExampleState(&s.ButtonFamily.Previews, id)
+	active := s.previewStageActive(c)
 	if isUndoButton(id) {
-		renderUndoButton(c, id, d)
+		renderUndoButton(c, id, d, active)
 		return
 	}
 	if isActionButton(id) {
@@ -47,7 +48,7 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 			action.OnClick(func() { d.Last = "buttonFamilyPreview09" })
 			s.buttonMenu(c, menu, d)
 		case "button-loading":
-			renderLoadingButton(c, d, icons.Download(), false)
+			renderLoadingButton(c, d, icons.Download(), false, active)
 		case "button-motion":
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 		}

@@ -77,7 +77,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	if o.Environment {
 		content, exportErr = Format(pairs(current))
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	tok := theme.TokensFor(c.Theme())
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
 	root.Children(func() {
 		c.Key("header")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16).Children(func() {
@@ -97,7 +98,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		c.Key("rows")
 		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 			if !idsOK {
-				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 				return
 			}
 			for i, v := range values {
@@ -125,8 +126,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
 								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
 								OnChange(func() { emit(s.snapshot(values)) })
-							if valueInvalid {
-								valueEditor.BorderColor(c.Theme().Danger)
+							if valueInvalid && !valueEditor.IsDisabled() {
+								valueEditor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
 							}
 						})
 						c.Key("remove")
@@ -142,7 +143,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					})
 					if invalid {
 						c.Key("problem")
-						message := ui.Text(c, text(problemLabel(p.Code))).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+						message := ui.Text(c, text(problemLabel(p.Code))).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 						target := r.keyHandle
 						if valueInvalid {
 							target = r.valueHandle
@@ -154,7 +155,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		})
 		if showImport {
 			c.Key("import")
-			importPanel(c, s, values, emit)
+			importPanel(c, s, values, tok, emit)
 		}
 		c.Key("footer")
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
@@ -206,7 +207,7 @@ func problemLabel(code string) string {
 		return "SyntaxError"
 	}
 }
-func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variable)) {
+func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, emit func([]Variable)) {
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
 	close := func() {
 		s.importing = false
@@ -231,7 +232,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variabl
 		})
 		if s.importError != "" {
 			c.Key("import-error")
-			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		c.Key("import-actions")
 		ui.Row(c).Wrap().Gap(8).Justify(ui.End).Children(func() {

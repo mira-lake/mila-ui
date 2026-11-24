@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -41,19 +42,20 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	s.labels(c)
 
 	size, height := o.FontSize, o.LineHeight
-	if size <= 0 {
+	if !(size > 0 && size <= math.MaxFloat32) {
 		size = 16
 	}
-	if height <= 0 {
+	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 1.7
 	}
 	tok := theme.TokensFor(c.Theme())
+	available := current && !o.ReadOnly && !root.IsDisabled() && !c.WindowHidden()
 	root.Children(func() {
 		if !current {
 			sourceChangedNotice(c)
 		}
 		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
-		if current && !o.ReadOnly {
+		if available {
 			capture := func() { s.capture = true }
 			scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 			// Observe the selection region so a drag can end in the space
@@ -75,7 +77,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		if s.capture {
 			s.capture = false
 			parts := scope.SelectedTexts()
-			if current && !o.ReadOnly && len(parts) > 0 {
+			if available && len(parts) > 0 {
 				valid, last := true, -1
 				for _, part := range parts {
 					id, found := s.ids[part.ID]
@@ -92,20 +94,32 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				}
 			}
 		}
+		var anchor ui.Element
+		editorAvailable := func() bool {
+			return available && !root.IsDisabled() && (o.Embedded || anchor.Valid() && anchor.InView())
+		}
 		var enterInput func()
-		if current && s.selection != nil && s.open && !o.ReadOnly {
-			enterInput = func() { s.editor.Focus(c) }
+		if available && s.selection != nil && s.open {
+			enterInput = func() {
+				if editorAvailable() {
+					s.editor.Focus(c)
+				}
+			}
 			if s.reader.Focused(c) {
 				scope.OnShortcut(0, ui.KeyTab, enterInput)
 			}
-			scope.OnShortcut(0, ui.KeyEscape, func() { s.Cancel(); s.reader.Focus(c) })
+			scope.OnShortcut(0, ui.KeyEscape, func() {
+				if editorAvailable() {
+					s.Cancel()
+					s.reader.Focus(c)
+				}
+			})
 		}
 		if s.ids == nil {
 			s.ids = make(map[uint64]string, len(d.paragraphs))
 		} else {
 			clear(s.ids)
 		}
-		var anchor ui.Element
 		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
 			size: size, lineHeight: height, options: o, onTab: enterInput}
 		scope.Children(func() {
@@ -115,17 +129,15 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				}
 			}
 		})
-		if !current {
+		if s.selection == nil || !s.open || !editorAvailable() {
+			s.editor.CancelFocus()
 			return
 		}
-		if s.selection == nil || !s.open || o.ReadOnly {
-			return
-		}
-		bar := func() { selectionInput(c, s, o) }
+		bar := func() { selectionInput(c, s, o, editorAvailable) }
 		if o.Embedded {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
 				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Children(bar)
-		} else if anchor.Valid() {
+		} else {
 			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
 				width := readerWidth(c, root, 24)
 				surface.StylePopover(c, panel).Width(min(360, width)).Padding(12).Gap(8)
@@ -133,12 +145,12 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
 				}
 				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
-				if panel.OverlayShortcut(0, ui.KeyEscape) {
+				if panel.OverlayShortcut(0, ui.KeyEscape) && editorAvailable() {
 					s.Cancel()
 					s.reader.Focus(c)
 				}
 			})
-			if panel.Dismissed() {
+			if panel.Dismissed() && editorAvailable() {
 				s.Cancel()
 			}
 		}

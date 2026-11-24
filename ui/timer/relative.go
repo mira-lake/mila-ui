@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -112,6 +113,7 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	root := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
 		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(description)
 	open := ui.Local(root, "relative-time-detail", func() bool { return false })
+	act := overlay.WatchAnchor(c, root, open, nil)
 	if !*open {
 		root.Tooltip(description)
 	}
@@ -124,9 +126,13 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	root.Children(func() {
 		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
 	})
-	toggle := func() { *open = !*open }
+	toggle := func() {
+		if !root.IsDisabled() {
+			*open = !*open
+		}
+	}
 	root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	if !*open {
+	if act == nil {
 		return root
 	}
 	dismiss := func() { *open = false }
@@ -149,7 +155,11 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		}
 		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
-			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
+			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() {
+			if act() {
+				services.WriteClipboard(date)
+			}
+		})
 	})
 	return root
 }

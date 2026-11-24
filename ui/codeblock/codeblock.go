@@ -133,10 +133,10 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	}
 	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusCard).Clip()
 	if o.Compact {
-		root.Radius(5).BorderColor(tok.Border.Subtle)
+		root.BorderColor(tok.Border.Subtle)
 	}
 	if o.Embedded {
-		root.Radius(6).BorderColor(tok.Border.Hairline)
+		root.Radius(theme.RadiusPanel).BorderColor(tok.Border.Hairline)
 	}
 	focused := root.FocusWithin()
 	effectiveSyntax := syntax
@@ -322,7 +322,7 @@ func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 		return
 	}
 	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
-		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(3).
+		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(theme.RadiusSmall).
 		Cursor(ui.CursorPointer).OnClick(func() { s.Collapsed = !s.Collapsed })
 	tok.ConfigureFocusRing(trigger, false)
 	if !trigger.IsDisabled() {

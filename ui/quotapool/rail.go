@@ -320,6 +320,8 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 						if math.Abs(float64(tx)) > 0.04 {
 							btn.Translate(tx, 0)
 						}
+					} else {
+						btn.Jump("qp-rail-x", 0)
 					}
 					if state.restoreFocusID == id {
 						if !itemDisabled {

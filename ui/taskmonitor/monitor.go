@@ -195,7 +195,9 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 	if row.Hovered() || row.FocusWithin() {
 		row.Background(tok.Surface.Hover)
 	}
-	row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+	if !reduced {
+		row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+	}
 
 	row.Children(func() {
 		c.Key("status")

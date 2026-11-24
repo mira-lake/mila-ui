@@ -109,7 +109,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			duration = 240 * time.Millisecond
 		}
 		height := target
-		if reduceMotion || changed || !root.InView() {
+		if reduceMotion || changed || c.WindowHidden() || !root.InView() {
 			clip.Jump("height", target)
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: duration, Ease: o.Ease})

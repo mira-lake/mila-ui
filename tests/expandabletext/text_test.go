@@ -452,3 +452,28 @@ func TestDisclosureMountingPreservesSiblingFocus(t *testing.T) {
 		t.Fatal("short text kept disclosure subtree")
 	}
 }
+
+func TestWindowHideSettlesDisclosureHeight(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		open := initial
+		value := strings.Repeat("A long line of native text. ", 20)
+		tt := ui.NewTester(func(c *ui.Context) {
+			expandabletext.Text(c, &open, value, expandabletext.Options{Duration: 5 * time.Second}).Width(300)
+			ui.Text(c, "Below disclosure")
+		}, 420, 900)
+		before, _ := tt.Find("Below disclosure")
+		open = !initial
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatal("height did not start moving")
+		}
+		tt.SetWindowHidden(true)
+		tt.SetWindowHidden(false)
+		tt.Advance(100 * time.Millisecond)
+		now, ok := tt.Find("Below disclosure")
+		if !ok || (now.Y > before.Y) != open || tt.FramePending() {
+			t.Fatalf("opening=%v: quick hide/show did not settle, before=%+v now=%+v pending=%v", open, before, now, tt.FramePending())
+		}
+	}
+}

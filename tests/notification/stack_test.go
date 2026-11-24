@@ -1,6 +1,7 @@
 package notification_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -488,5 +489,121 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
+	for _, mode := range []notification.NotificationStackMode{notification.NotificationStackExpanded, notification.NotificationStackCollapsible} {
+		var a, b notification.State
+		state := &a
+		closedA, closedB, actions := 0, 0, 0
+		seed := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			if seed {
+				seed = false
+				state.Show(c, notification.Options{
+					Title: "Old notice", Duration: time.Second, Action: "Old action",
+					OnAction: func() { actions++ }, OnClose: func() { closedA++ },
+				})
+			}
+			ui.Button(c, "Start new timer").OnClick(func() {
+				b.Show(c, notification.Options{Title: "New notice", Duration: 600 * time.Millisecond, NoPauseOnHover: true, OnClose: func() { closedB++ }})
+			})
+			notification.NotificationViewportWithOptions(c, state, notification.NotificationViewportOptions{Stack: mode})
+		}, 640, 400)
+		state = &b
+		tt.Frame()
+		if closedA != 1 || tt.HasText("Old notice") || tt.HasText("Old action") {
+			t.Fatalf("mode %v: old owner was not retired: closes=%d, texts=%v", mode, closedA, tt.Texts())
+		}
+		if err := tt.Click("Start new timer"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(350 * time.Millisecond)
+		if !tt.HasText("New notice") || closedB != 0 {
+			t.Fatal("new countdown expired too early")
+		}
+		tt.Advance(600 * time.Millisecond)
+		if tt.HasText("New notice") || closedA != 1 || closedB != 1 || actions != 0 {
+			t.Fatalf("countdowns crossed owners: old closes=%d, new closes=%d, actions=%d", closedA, closedB, actions)
+		}
+	}
+}
+
+func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
+	var state notification.State
+	var margin float32
+	show := true
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		if show {
+			show = false
+			state.Show(c, notification.Options{Title: "Notice", Duration: -1})
+		}
+		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+			Margin: notification.NotificationInsets{Top: margin, Right: margin, Bottom: margin, Left: margin},
+		})
+	}, 640, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	want, ok := tt.Find("Notice")
+	if !ok {
+		t.Fatal("missing initial notice")
+	}
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		margin = float32(v)
+		tt.Frame()
+		got, ok := tt.Find("Notice")
+		if !ok || got != want {
+			t.Fatalf("margin %v moved the notice: got %+v want %+v", v, got, want)
+		}
+	}
+}
+
+func TestCountdownDoesNotRepaintOutsideScrollClip(t *testing.T) {
+	var state notification.State
+	var bottom float32
+	paints := 0
+	seed := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, _ ui.Rect) {
+			paints++
+			// Keep this callback in MyGo's partial-paint list without
+			// scheduling a repaint during the assertion interval.
+			p.After(time.Hour)
+		})
+		if seed {
+			seed = false
+			state.Show(c, notification.Options{
+				Title: "Clipped countdown", Duration: 5 * time.Second, ShowProgress: true, NoPauseOnHover: true,
+			})
+		}
+		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+			Margin: notification.NotificationInsets{Bottom: bottom},
+		})
+	}, 640, 400)
+	tt.Advance(400 * time.Millisecond)
+	card, ok := tt.AccessByRole(ui.RoleStatus, "")
+	if !ok {
+		t.Fatal("missing countdown card")
+	}
+	// The 2.5 DIP strip ends at the card's 1 DIP border. Put the
+	// viewport bottom one DIP above the top of the strip.
+	barTop := card.Bounds.Y + card.Bounds.H - 1 - 2.5
+	bottom = 400 - 2 - (barTop - 1)
+	tt.Frame()
+	if !tt.HasText("Clipped countdown") {
+		t.Fatal("clip fixture hid the whole card")
+	}
+	// Allow the last already-scheduled paint to run.
+	tt.Advance(70 * time.Millisecond)
+	before := paints
+	tt.Advance(150 * time.Millisecond)
+	if paints != before {
+		t.Fatalf("off-clip countdown requested %d extra paints", paints-before)
+	}
+	bottom -= 2
+	tt.Frame()
+	before = paints
+	tt.Advance(150 * time.Millisecond)
+	if paints == before {
+		t.Fatal("partially visible countdown failed to repaint")
 	}
 }

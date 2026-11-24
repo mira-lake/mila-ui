@@ -15,12 +15,12 @@ type loadingButtonDemo struct {
 	Due time.Time
 }
 
-func renderLoadingButton(c *ui.Context, d *buttonExample, icon *ui.SVG, iconOnly bool) {
+func renderLoadingButton(c *ui.Context, d *buttonExample, icon *ui.SVG, iconOnly, active bool) {
 	// Only the gallery simulates work; LoadingButton never completes a host job.
 	now := c.Now()
 	busy := !d.Loading.Due.IsZero() && now.Before(d.Loading.Due)
 	done := !d.Loading.Due.IsZero() && !busy
-	if busy {
+	if busy && active && !c.WindowHidden() {
 		c.After(d.Loading.Due.Sub(now))
 	}
 	label := galleryText(c.Locale(), "loadingSpec01")

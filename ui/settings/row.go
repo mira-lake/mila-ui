@@ -249,7 +249,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 							valBg = ui.Transparent
 							padH = 0
 						}
-						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(6).AlignItems(ui.Center).
+						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 							Background(valBg).Children(func() {
 							ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(600).
 								FontFeatures("tnum").TextColor(valInk).MinWidth(0).SingleLine().Ellipsis("…")
@@ -635,7 +635,7 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	// Quiet tinted ghost micro-action built on ui.ButtonBase: restrained chip
 	// at rest, deepening gently on row hover and brightening crisply on direct
 	// hover/focus/press.
-	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(3.5).Radius(5).
+	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(3.5).Radius(theme.RadiusControl).
 		Shrink(0).AlignItems(ui.Center).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled).DimDisabled(false)
 	tok.ConfigureFocusRing(btn, false)

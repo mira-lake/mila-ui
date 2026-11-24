@@ -75,6 +75,8 @@ type State struct {
 	eligibleTotal                       int
 	all                                 ui.CheckState
 	leafIDs, pendingIDs                 []string
+	hasDisabled                         bool
+	disabledOpen                        []treeTableKey
 	closed                              bool
 }
 
@@ -253,9 +255,13 @@ func (s *State) recheck() {
 	clear(s.pendingIDs)
 	s.pendingIDs = s.pendingIDs[:0]
 	s.eligibleTotal = 0
+	s.hasDisabled = false
 	var walk func(string) ui.CheckState
 	walk = func(id string) ui.CheckState {
 		n := s.nodes[id]
+		if n.disabled {
+			s.hasDisabled = true
+		}
 		states := make([]ui.CheckState, 0, len(n.children)+1)
 		eligible := 0
 		for _, kid := range n.children {
@@ -481,7 +487,7 @@ func (s *State) prepareRows(compare func(column, a, b string) int) int {
 	if orderChanged {
 		s.prepareOrder(compare)
 	}
-	s.openCount = openCount
+	s.openCount = s.outline.Open.Len()
 	if key, ok := s.currentKey(); ok {
 		// Native list selection searches near the old index. Resolve the key
 		// against the new visible rows so a large move keeps the same row.
@@ -501,38 +507,82 @@ func (s *State) prepareRows(compare func(column, a, b string) int) int {
 	return -1
 }
 
+const maxPrepareOrderAttempts = 4
+
 func (s *State) prepareOrder(compare func(column, a, b string) int) {
-	s.order = make(map[string][]treeTableKey, len(s.nodes))
-	order := func(ids []string) []treeTableKey {
-		keys := make([]treeTableKey, len(ids))
-		for i, id := range ids {
-			keys[i] = treeTableKey{id: id}
+	buildOrder := func(allowCompare bool) (bool, []treeTableKey, map[string][]treeTableKey, ui.SortOrder, uint64) {
+		rev := s.revision
+		sortOrder := s.Sort
+		roots := s.roots
+		nodes := s.nodes
+		stale := func() bool {
+			return s.revision != rev || s.Sort != sortOrder || s.closed
 		}
-		if compare != nil && s.Sort.Column != "" {
-			slices.SortStableFunc(keys, func(a, b treeTableKey) int {
-				n := compare(s.Sort.Column, a.id, b.id)
-				if s.Sort.Descending {
-					if n < 0 {
-						return 1
+		useCompare := allowCompare && compare != nil && sortOrder.Column != "" && !s.closed
+		order := func(ids []string) ([]treeTableKey, bool) {
+			keys := make([]treeTableKey, len(ids))
+			for i, id := range ids {
+				keys[i] = treeTableKey{id: id}
+			}
+			if useCompare && len(keys) > 1 {
+				slices.SortStableFunc(keys, func(a, b treeTableKey) int {
+					if stale() {
+						return 0
 					}
-					if n > 0 {
-						return -1
+					n := compare(sortOrder.Column, a.id, b.id)
+					if stale() {
+						return 0
 					}
-				}
-				return n
-			})
+					if sortOrder.Descending {
+						if n < 0 {
+							return 1
+						}
+						if n > 0 {
+							return -1
+						}
+					}
+					return n
+				})
+			}
+			return keys, !allowCompare || !stale()
 		}
-		return keys
-	}
-	s.rootOrder = order(s.roots)
-	for id, n := range s.nodes {
-		keys := order(n.children)
-		if n.status != TreeTableReady {
-			keys = append(keys, treeTableKey{id: id, notice: true})
+		rootOrder, ok := order(roots)
+		if !ok {
+			return false, nil, nil, ui.SortOrder{}, 0
 		}
-		s.order[id] = keys
+		childOrder := make(map[string][]treeTableKey, len(nodes))
+		for id, n := range nodes {
+			if allowCompare && stale() {
+				return false, nil, nil, ui.SortOrder{}, 0
+			}
+			keys, ok := order(n.children)
+			if !ok {
+				return false, nil, nil, ui.SortOrder{}, 0
+			}
+			if n.status != TreeTableReady {
+				keys = append(keys, treeTableKey{id: id, notice: true})
+			}
+			childOrder[id] = keys
+		}
+		if allowCompare && stale() {
+			return false, nil, nil, ui.SortOrder{}, 0
+		}
+		return true, rootOrder, childOrder, sortOrder, rev
 	}
-	s.sorted, s.orderedRevision = s.Sort, s.revision
+
+	for range maxPrepareOrderAttempts {
+		if ok, rootOrder, childOrder, sortOrder, rev := buildOrder(true); ok {
+			s.rootOrder, s.order = rootOrder, childOrder
+			s.sorted, s.orderedRevision = sortOrder, rev
+			return
+		}
+	}
+	// A comparator that mutates the tree on every pass cannot settle a sorted
+	// order. Publish an unsorted order from the latest snapshot so keys and
+	// nodes remain consistent without risking unbounded reentrancy.
+	_, rootOrder, childOrder, sortOrder, rev := buildOrder(false)
+	s.rootOrder, s.order = rootOrder, childOrder
+	s.sorted, s.orderedRevision = sortOrder, rev
 }
 
 func (s *State) visibleIndex(target treeTableKey) int {

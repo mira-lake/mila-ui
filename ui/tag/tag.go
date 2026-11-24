@@ -11,7 +11,7 @@ import (
 
 const (
 	tagHeight        float32 = 24
-	tagRadius        float32 = 5
+	tagRadius        float32 = theme.RadiusSmall
 	tagCloseSize     float32 = 18
 	tagCloseRadius   float32 = 3
 	tagIconSize      float32 = 13
@@ -192,6 +192,10 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 	// Paint-driven rotation advances only while visible on screen and never
 	// triggers a view rebuild or blocks idle settlement.
 	ui.Box(c).Size(tagIconSize, tagIconSize).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		clip := p.Visible()
+		if r.X >= clip.X+clip.W || r.X+r.W <= clip.X || r.Y >= clip.Y+clip.H || r.Y+r.H <= clip.Y {
+			return
+		}
 		const steps, turn = 24, 1200
 		ms := int(p.Now().UnixMilli() % turn)
 		if ms < 0 {

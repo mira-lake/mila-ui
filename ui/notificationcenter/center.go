@@ -70,11 +70,6 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if l.ReadCount == "" {
 		l.ReadCount = "{count} read"
 	}
-	hidden := c.WindowHidden()
-	if o.Disabled || hidden {
-		s.Open = false
-	}
-
 	var tok theme.Tokens
 	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
 		tok = theme.TokensForAppearance(o.Appearance)
@@ -106,18 +101,37 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			anchor.BorderColor(tok.Border.Control)
 		}
 		tok.ConfigureFocusRing(anchor, false)
-		anchor.OnClick(func() { s.Open = !s.Open })
+		anchor.OnClick(func() {
+			if !c.WindowHidden() && anchor.InView() {
+				s.Open = !s.Open
+			}
+		})
 		unreadBadge(c, &tok, s.UnreadCount(), o.ReduceMotion)
 	})
 	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
-	if !s.Open {
-		if s.wasOpen && !o.Disabled && !hidden {
+	available := overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
+	if available == nil {
+		if s.wasOpen && !anchor.IsDisabled() && !c.WindowHidden() && anchor.InView() {
 			s.trigger.Focus(c)
 		}
 		s.resetPresentation()
 		return wrap
 	}
 
+	if onIntent := o.OnIntent; onIntent != nil {
+		o.OnIntent = func(intent Intent) {
+			if available() {
+				onIntent(intent)
+			}
+		}
+	}
+	if onAction := o.OnAction; onAction != nil {
+		o.OnAction = func(id string) {
+			if available() {
+				onAction(id)
+			}
+		}
+	}
 	s.rowPool = handlepool.For(c)
 	markDisabled := len(s.unread) == 0 || o.OnIntent == nil
 	clearDisabled := len(s.readIDs) == 0 || o.OnIntent == nil
@@ -156,7 +170,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
-				}).Size(26, 26).Radius(6).TextColor(tok.Text.Muted).OnClick(func() {
+				}).Size(26, 26).Radius(theme.RadiusControl).TextColor(tok.Text.Muted).OnClick(func() {
 					s.Open = false
 					s.trigger.Focus(c)
 				})
@@ -273,7 +287,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: reduced,
-	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(6).
+	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(theme.RadiusControl).
 		AlignItems(ui.Center).Justify(ui.Center).Label(name).AccessSelected(selected)
 
 	weight := 500

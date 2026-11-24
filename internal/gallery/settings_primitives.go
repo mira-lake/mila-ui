@@ -658,7 +658,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 				borderColor = t.Focus
 			}
 		}
-		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(8).
+		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(theme.RadiusCard).
 			Background(cardBg).Border(1, borderColor)
 		if !t.Dark {
 			card.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04))

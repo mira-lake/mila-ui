@@ -1,9 +1,15 @@
 package descriptions
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func descriptionsFinitePositive(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
+}
 
 // DescriptionItem is one read-only field. ID must be stable and unique within
 // the list. Value is caller-formatted, including units or missing-value wording;
@@ -39,26 +45,35 @@ type Options struct {
 // It owns no data, selection model, clock or actions. Text remains selectable;
 // optional Content retains the native behavior of its supplied controls.
 func Descriptions(c *ui.Context, o Options) ui.Element {
+	tok := theme.TokensFor(c.Theme())
+	divider := tok.Border.Subtle
+	if tok.HighContrast {
+		divider = tok.Border.Base
+	}
+	minColWidth := o.MinColumnWidth
+	if !descriptionsFinitePositive(minColWidth) {
+		minColWidth = 0
+	}
 	withIcons := false
 	for _, item := range o.Items {
 		withIcons = withIcons || item.Icon != nil
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(o.Label)
-	if o.MinColumnWidth > 0 {
+	if minColWidth > 0 {
 		root.Row().Wrap().AlignItems(ui.Stretch).Gap(20)
 	}
 	if o.Bordered {
-		root.Border(1, c.Theme().Border).Radius(theme.RadiusCard).Clip()
-		if o.MinColumnWidth > 0 {
-			root.Gap(1).Background(c.Theme().Border)
+		tok.ApplyPanel(root).Clip()
+		if minColWidth > 0 {
+			root.Gap(1).Background(divider)
 		}
 	}
 	return root.Children(func() {
 		for i, item := range o.Items {
 			c.Key(item.ID)
 			field := ui.Row(c).MinWidth(0).AlignItems(ui.Stretch).Role(ui.RoleListItem).Label(item.Label)
-			if o.MinColumnWidth > 0 {
-				field.Basis(o.MinColumnWidth).Grow(1)
+			if minColWidth > 0 {
+				field.Basis(minColWidth).Grow(1)
 				if item.FullWidth {
 					field.BasisPercent(100)
 				}
@@ -69,17 +84,17 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 				field.Column().Gap(theme.SpaceMicro)
 			}
 			if o.Bordered {
-				field.Background(c.Theme().Background)
-				if o.MinColumnWidth <= 0 && i < len(o.Items)-1 {
-					field.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border)
+				field.Background(tok.Surface.Canvas)
+				if minColWidth <= 0 && i < len(o.Items)-1 {
+					field.BorderWidth(0, 0, 1, 0).BorderColor(divider)
 				}
 			}
-			field.Children(func() { descriptionField(c, item, o, withIcons) })
+			field.Children(func() { descriptionField(c, item, o, withIcons, tok) })
 		}
 	})
 }
 
-func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool) {
+func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool, tok theme.Tokens) {
 	padding, font := float32(10), theme.FontBody
 	if o.Compact {
 		padding, font = 5, 13
@@ -89,7 +104,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 		padding = 4
 	}
 	labelWidth := o.LabelWidth
-	if labelWidth <= 0 {
+	if !descriptionsFinitePositive(labelWidth) {
 		labelWidth = 112
 	}
 	label := ui.Column(c).MinWidth(0).Padding(padding, 0)
@@ -100,7 +115,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 		}
 	}
 	if o.Bordered {
-		label.Padding(padding, theme.SpaceControl).Background(c.Theme().Surface)
+		label.Padding(padding, theme.SpaceControl).Background(tok.Surface.Base)
 	}
 	if compactLine {
 		label.MinHeight(32)

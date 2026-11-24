@@ -54,7 +54,7 @@ func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContras
 		palette = appearanceCardTokens[1]
 	}
 	tok := palette[mode]
-	ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
+	ui.Row(c).FillWidth().Height(88).Radius(theme.RadiusCard).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
 		sidebar := ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(tok.Surface.Base)
 		if mode == theme.AppearanceBlack {
 			sidebar.Border(1, tok.Border.Subtle).BorderWidth(0, 1, 0, 0)

@@ -117,7 +117,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	}
 
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || box.IsDisabled()
 	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
 	if o.Center != state.lastCenter {
 		state.lastCenter = o.Center

@@ -137,3 +137,93 @@ func TestNavigationHoverAndPressUseSemanticSurfaces(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigationRetiresHandlesOnUnmountAndStateReplacement(t *testing.T) {
+	for _, unmount := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unmount=%t", unmount), func(t *testing.T) {
+			state := new(tableofcontents.State)
+			mounted := true
+			items := []tableofcontents.Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}}
+			var registered int
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					tableofcontents.Navigation(c, state, items, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
+				}
+				registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+			}, 500, 260)
+			// One viewport, one origin and one handle per row, with room for the
+			// previous frame's handles during a same-slot replacement.
+			bound := 2 * (len(items) + 2)
+			for range 12 {
+				if unmount {
+					mounted = false
+					tt.Frame()
+				}
+				state = new(tableofcontents.State)
+				mounted = true
+				tt.Frame()
+				if !tt.HasText("Third") || registered > bound {
+					t.Fatalf("registered %d handles after turnover, bound %d", registered, bound)
+				}
+			}
+		})
+	}
+}
+
+func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
+	items := []tableofcontents.Item{{ID: "first", Label: "Chapter", Level: 1}, {ID: "nested", Label: "Section", Level: 3, Position: 80}, {ID: "end", Label: "End", Level: 2, Position: 160}}
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(fmt.Sprint(dir), func(t *testing.T) {
+			var state tableofcontents.State
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Y: 115, Max: 180, Height: 30}, tableofcontents.Options{Height: 120, ReduceMotion: true})
+			}, 156, 180)
+			tt.SetDirection(dir)
+			tt.Frame()
+			img := tt.Image()
+			inkInset := func(label string, laneClearance int) int {
+				t.Helper()
+				btn, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok {
+					t.Fatalf("heading %q missing", label)
+				}
+				for x := laneClearance; x < int(btn.Bounds.W); x++ {
+					at := int(btn.Bounds.X) + x
+					if dir == ui.RightToLeft {
+						at = int(btn.Bounds.X+btn.Bounds.W) - 1 - x
+					}
+					for y := int(btn.Bounds.Y) + 6; y < int(btn.Bounds.Y+btn.Bounds.H)-5; y++ {
+						pixel := img.RGBAAt(at, y)
+						if pixel.R < 175 && pixel.G < 175 && pixel.B < 175 {
+							return x
+						}
+					}
+				}
+				t.Fatalf("heading %q did not paint", label)
+				return 0
+			}
+			if p, q := inkInset("Chapter", 16), inkInset("Section", 36); p < 24 || p > 27 || q < 48 || q > 51 {
+				t.Fatalf("logical start ink insets are %v and %v, want close to 24 and 48", p, q)
+			}
+			accent := theme.TokensForAppearance(appearance).Selection.Mark
+			want := color.RGBA{accent.R, accent.G, accent.B, accent.A}
+			pixels := 0
+			for y := 25; y < 135; y++ {
+				for x := 0; x < 40; x++ {
+					at := x
+					if dir == ui.RightToLeft {
+						at = img.Bounds().Dx() - 1 - x
+					}
+					if img.RGBAAt(at, y) == want {
+						pixels++
+					}
+				}
+			}
+			if pixels < 10 {
+				t.Fatalf("missing mirrored reading accent and marker, found %d pixels", pixels)
+			}
+		})
+	}
+}

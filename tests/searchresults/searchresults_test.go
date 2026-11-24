@@ -2,6 +2,7 @@ package searchresults_test
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -674,5 +675,25 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 	hovBar := img.RGBAAt(int(second.X+5), int(second.Y+20))
 	if selBar == hovBar {
 		t.Fatalf("OLED selected indicator did not distinguish from hovered row: %+v", selBar)
+	}
+}
+
+func TestPanelInvalidDimensionsUseDefaults(t *testing.T) {
+	var s searchresults.State
+	var width, height float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{Width: width, Height: height}).Label("Search panel")
+	}, 680, 540)
+	baseline, ok := tt.Find("Search panel")
+	if !ok {
+		t.Fatal("default search panel missing")
+	}
+	for _, invalid := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		width, height = invalid, invalid
+		tt.Frame()
+		got, ok := tt.Find("Search panel")
+		if !ok || got != baseline {
+			t.Fatalf("dimension %v produced %+v, default bounds %+v", invalid, got, baseline)
+		}
 	}
 }

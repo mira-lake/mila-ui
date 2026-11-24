@@ -117,7 +117,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	if state.open {
 		target, motion = 1, groupOpenMotion
 	}
-	instant := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView()
+	instant := o.Header.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView()
 	var progress float32
 	if instant {
 		progress = root.Jump("disclosure", target)

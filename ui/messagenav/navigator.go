@@ -220,7 +220,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				latest.Children(func() {
 					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
 					ui.Text(c, text("Latest")).FontSize(13).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					ui.Icon(c, icons.ArrowRight()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
+					arrow := icons.ArrowRight()
+					if c.Direction() == ui.RightToLeft {
+						arrow = icons.ArrowLeft()
+					}
+					ui.Icon(c, arrow).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
 				})
 				latest.OnClick(func() {
 					if o.OnLatest != nil {

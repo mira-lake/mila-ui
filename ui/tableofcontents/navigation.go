@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,7 +20,7 @@ type State struct {
 	value         float32
 	stamp         time.Time
 	manualUntil   time.Time
-	origin        ui.Handle
+	origin        *ui.Handle
 	geometry      map[string]ui.Rect
 	lane          laneGeometry
 	viewportSize  ui.Rect
@@ -83,6 +84,14 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleNavigation).Label(label)
 	pool := handlepool.For(c)
+	mount.Bind(c, root, "table-of-contents", s, func(s *State) {
+		for _, handle := range s.rows {
+			pool.Put(*handle)
+		}
+		pool.Put(s.scroll.Handle)
+		*s = State{}
+	})
+	rtl := c.Direction() == ui.RightToLeft
 	live := make(map[string]bool, len(items))
 	for _, item := range items {
 		live[item.ID] = true
@@ -97,6 +106,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	tok := theme.TokensFor(c.Theme())
 	root.Children(func() {
 		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
+		if s.scroll.Handle == (ui.Handle{}) {
+			s.scroll.Handle = pool.Take()
+		}
 		viewport := ui.Scroll(c.Key("headings")).TrackScroll(&s.scroll).FillWidth().MinWidth(0)
 		if o.Height > 0 {
 			viewport.Height(o.Height)
@@ -119,7 +131,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			return false
 		})
 		viewport.Children(func() {
-			column := ui.Column(c).FillWidth().MinWidth(0).Padding(6, 0).Bind(&s.origin)
+			column := ui.Column(c).FillWidth().MinWidth(0).Padding(6, 0)
+			s.origin = handlepool.Local(c, column, "lane-origin")
+			column.Bind(s.origin)
 			origin := s.origin.Bounds(c)
 			points := make([]ui.Rect, len(items))
 			for i, h := range items {
@@ -156,7 +170,11 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			s.lane.prepare(items, points)
 			lane := &s.lane
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
-				p.Transform(ui.Translation(box.X, box.Y), 0, 0, func() { drawLane(p, lane, s.value, base, accent) })
+				transform := ui.Translation(box.X, box.Y)
+				if rtl {
+					transform = ui.Scaling(-1, 1).Then(ui.Translation(box.X+box.W, box.Y))
+				}
+				p.Transform(transform, 0, 0, func() { drawLane(p, lane, s.value, base, accent) })
 			})
 			column.Children(func() {
 				for i, item := range items {
@@ -176,8 +194,8 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					if i == active {
 						color = tok.Text.Primary
 					}
-					b := ui.ButtonBase(c.Key(h.ID)).Bind(handle).FillWidth().MinWidth(0).MinHeight(28).Padding(5, 8, 5, 24+float32(min(2, max(0, h.Level-1)))*12).Radius(4).TextColor(color).Label(h.Label)
-					tok.ApplyInteractive(b, false, b.Hovered(), b.Pressed()).Border(0, ui.Transparent).Radius(theme.RadiusSmall)
+					b := ui.ButtonBase(c.Key(h.ID)).Bind(handle).FillWidth().MinWidth(0).MinHeight(28).Padding(5, 0).PaddingEnd(8).PaddingStart(24 + float32(min(2, max(0, h.Level-1)))*12).TextColor(color).Label(h.Label)
+					tok.ApplyInteractive(b, false, b.Hovered(), b.Pressed()).Border(0, ui.Transparent)
 					tok.ConfigureFocusRing(b, false)
 					if i == active {
 						b.Current(ui.CurrentLocation)

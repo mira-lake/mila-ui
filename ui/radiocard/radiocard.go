@@ -1,6 +1,7 @@
 package radiocard
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -51,11 +52,11 @@ type RadioCardsOptions struct {
 func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption, o RadioCardsOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	minWidth := o.MinCardWidth
-	if minWidth <= 0 {
+	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
 	}
 	descriptionSize := o.DescriptionSize
-	if descriptionSize <= 0 {
+	if !(descriptionSize > 0) || math.IsInf(float64(descriptionSize), 1) {
 		descriptionSize = theme.FontCaption
 	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
@@ -78,7 +79,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(unavailable).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusPanel)
+				Radius(theme.RadiusCard)
 			tok.ConfigureFocusRing(card, false)
 			if o.Layout == RadioCardsList {
 				card.FillWidth()
@@ -175,7 +176,7 @@ func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.
 	// Absolute children fill the padding box; include the card's one-DIP
 	// border so the settled ring exactly replaces its accepted static edge.
 	ring := ui.Box(c).Absolute().Top(-1).Right(-1).Bottom(-1).Left(-1).
-		Radius(theme.RadiusPanel).Border(1, tone).AccessHidden(true).
+		Radius(theme.RadiusCard).Border(1, tone).AccessHidden(true).
 		ZIndex(1).HitTest(radioCardDecorationHitTest)
 	transition := ui.ElementTransition{Match: radioCardRingMatch{owner}, Animation: &radioCardSpring}
 	if reduced {

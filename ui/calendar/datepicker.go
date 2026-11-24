@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -150,7 +151,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			s.dismiss()
 			return
 		}
-		act := watchDatePopupAnchor(c, anchor, &s.Open, s.dismiss)
+		act := overlay.WatchAnchor(c, anchor, &s.Open, s.dismiss)
 		if act == nil {
 			return
 		}

@@ -52,6 +52,43 @@ func TestActionsStayBesideFirstConditionRow(t *testing.T) {
 	check()
 }
 
+func TestFilterRespondsToParentLayoutWidth(t *testing.T) {
+	var state filter.State
+	width, scale := float32(480), float32(1)
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Width(width).Scale(scale, scale).Children(func() {
+			filter.Editor(c, &state, nil, fields(), filter.Options{
+				Labels: filter.Labels{Add: "Add condition", Empty: "No conditions"},
+			})
+		})
+	}, 900, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	check := func(stacked bool) {
+		t.Helper()
+		empty := access(t, tt, ui.RoleText, "No conditions").Bounds
+		add := access(t, tt, ui.RoleButton, "Add condition").Bounds
+		if got := add.Y >= empty.Y+empty.H; got != stacked {
+			t.Errorf("width %v at scale %v: stacked = %t, want %t (empty %+v, add %+v)", width, scale, got, stacked, empty, add)
+		}
+		before := builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("settled filter requested another frame at width %v and scale %v", width, scale)
+		}
+	}
+	check(true)
+	width = 560
+	tt.Frame()
+	check(false)
+	scale = .75
+	tt.Frame()
+	check(false)
+	width = 480
+	tt.Frame()
+	check(true)
+}
+
 func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 	for _, test := range []struct{ locale, unavailable string }{
 		{"en", "Value unavailable"},

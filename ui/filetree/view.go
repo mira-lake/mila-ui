@@ -251,6 +251,8 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 			}
 			if o.OnSelection != nil {
 				o.OnSelection(s.Selection())
+				// The host can replace the snapshot during the selection callback.
+				s.prepare(o.Compact)
 			}
 			s.fileActivate(key, false, o)
 		}).OnSubmit(func() {

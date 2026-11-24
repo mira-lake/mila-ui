@@ -692,20 +692,27 @@ func TestCascadeKeyboardContinuesAfterFieldRemoval(t *testing.T) {
 }
 
 func TestClickMenuClosesWhenDisabled(t *testing.T) {
-	for _, change := range []string{"disabled", "no fields"} {
+	for _, change := range []string{"disabled", "ancestor disabled", "no fields"} {
 		t.Run(change, func(t *testing.T) {
 			var state filter.State
 			fs := fields()
 			disabled := false
+			ancestorDisabled := false
 			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, nil, fs, filter.Options{Disabled: disabled, OnChange: func([]filter.Condition) { t.Fatal("dismissal emitted a selection") }})
+				ui.Column(c).FillWidth().Disabled(ancestorDisabled).Children(func() {
+					filter.Editor(c, &state, nil, fs, filter.Options{Disabled: disabled, OnChange: func([]filter.Condition) { t.Fatal("dismissal emitted a selection") }})
+				})
 			}, 900, 800)
 			tt.SetLocale("en")
 			click(t, tt, ui.RoleButton, "Add filter")
 			click(t, tt, ui.RoleMenuItem, "Project")
-			if change == "disabled" {
+			value := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
+			switch change {
+			case "disabled":
 				disabled = true
-			} else {
+			case "ancestor disabled":
+				ancestorDisabled = true
+			default:
 				fs = nil
 			}
 			tt.Frame()
@@ -715,7 +722,10 @@ func TestClickMenuClosesWhenDisabled(t *testing.T) {
 				t.Fatalf("unavailable trigger reports disabled=%t expanded=%t", add.Disabled, add.Expanded)
 			}
 			absent(t, tt, ui.RoleDialog, "Add filter")
-			disabled, fs = false, fields()
+			tt.ClickAt(value.X+value.W/2, value.Y+value.H/2)
+			tt.Key(0, ui.KeyEnter)
+			absent(t, tt, ui.RoleDialog, "Add filter")
+			disabled, ancestorDisabled, fs = false, false, fields()
 			tt.Frame()
 			absent(t, tt, ui.RoleDialog, "Add filter")
 		})

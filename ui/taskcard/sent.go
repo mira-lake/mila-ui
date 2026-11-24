@@ -68,7 +68,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if open {
 		tok.Shadow.Subtle.Apply(root)
 	}
-	if o.MaxWidth > 0 {
+	if o.MaxWidth > 0 && !math.IsNaN(float64(o.MaxWidth)) && !math.IsInf(float64(o.MaxWidth), 0) {
 		root.MaxWidth(o.MaxWidth)
 	}
 	return root.Children(func() {
@@ -143,7 +143,8 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 		})
-		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(tok.Surface.Inset).Radius(0, 0, 6, 6).
+		innerRadius := theme.NestedRadius(theme.RadiusCard, theme.BorderWidthBase)
+		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(tok.Surface.Inset).Radius(0, 0, innerRadius, innerRadius).
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Padding(10, 12, 10).Gap(8).Children(func() {
 			if o.Attempt.Title != "" {
 				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)

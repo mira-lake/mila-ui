@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -62,8 +63,10 @@ func (l *localComposer) Close() error {
 // Elements.
 func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0)
-	if o.MaxWidth > 0 {
+	if o.MaxWidth > 0 && !math.IsInf(float64(o.MaxWidth), 0) {
 		root.MaxWidth(o.MaxWidth)
+	} else {
+		o.MaxWidth = 0
 	}
 	bounded := o.MaxHeight > 0 && !math.IsInf(float64(o.MaxHeight), 0)
 	if bounded {
@@ -80,18 +83,21 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		state = &local.state
 	}
 
+	mount.Bind(c, root, "composer-mount", state, (*State).retireTransientUI)
+	// InView follows committed layout and requests a rebuild on visibility
+	// changes, including routes whose Hidden children still build.
+	inView := root.InView()
+	o.Disabled = o.Disabled || c.WindowHidden() || root.IsDisabled() || !inView
+	if o.Disabled {
+		state.retireTransientUI()
+	}
 	status := normalizeStatus(o.Status)
 	if status != StatusStreaming && !state.lastEscapeStopAt.IsZero() {
 		state.lastEscapeStopAt = time.Time{}
 	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	if (state.orchScrollAnchor.offset > 0 || !state.orchRemoval.started.IsZero()) &&
-		(c.WindowHidden() || root.IsDisabled() || !root.InView()) {
-		state.orchRemoval = orchRemovalMotion{}
-		state.orchScrollAnchor = orchScrollAnchor{}
-	}
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
@@ -102,7 +108,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	// Reconcile tracked references against any external text edits before building the editor.
 	if state.Text != state.lastText {
-		reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, -1)
+		reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 	}
 
 	// Exit prompt-history traversal if the draft diverged or history shrank.
@@ -231,7 +237,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, palette, false, reduced)
+				renderOrchestrationRail(c, state, o, tok, palette, false, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -307,9 +313,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			armedRefIdx := -1
 			card.Children(func() {
 				if o.Orchestration.Placement == OrchestrationInsideCardTop {
-					renderOrchestrationRail(c, state, o, palette, true, reduced)
+					renderOrchestrationRail(c, state, o, tok, palette, true, reduced)
 				}
-				renderCheckoutBanner(c, state, o, narrow)
+				renderCheckoutBanner(c, state, o, tok, narrow)
 
 				if o.Header != nil {
 					c.Key("header")
@@ -318,7 +324,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					})
 				}
 
-				renderAttachmentErrorRow(c, state, files, o)
+				renderAttachmentErrorRow(c, state, files, o, tok)
 
 				c.Key("editor-region")
 				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
@@ -359,7 +365,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							MinLines:    minLines,
 							MaxLines:    maxLines,
 							Disabled:    o.Disabled,
-							ReadOnly:    o.ReadOnly,
+							ReadOnly:    o.ReadOnly || o.Disabled,
 							Borderless:  true,
 							FillHeight:  extent > 0 || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
@@ -378,7 +384,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							if selStart == selEnd {
 								caret = selEnd
 							}
-							reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, caret)
+							reconcileTextAndPruneDroppedAnchors(state, files, o, caret)
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}
@@ -411,7 +417,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
-							reconcileTextAndPruneDroppedAnchors(state, files, viewer, o, -1)
+							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 							if state.historyActive && state.Text != state.historyRecalled {
 								state.ResetHistoryNavigation()
 							}
@@ -429,7 +435,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							if handleCompletionKey(k, state, o, session) {
 								return true
 							}
-							if handleAtomicRefDeleteKey(k, state, files, viewer, o, selStart, selEnd) {
+							if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {
 								return true
 							}
 							return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
@@ -457,7 +463,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
 					}
 					if !o.DisableExpand {
-						renderExpandButton(c, state, o, palette, regionHovered)
+						renderExpandButton(c, state, o, tok, palette, regionHovered)
 					}
 				})
 
@@ -466,9 +472,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				preparing := composerAttachmentsPreparing(o, files)
 				draftEmpty := composerDraftEmpty(state, state.Text, o, files)
 
-				renderLeadingCommandHint(c, state, o, session, palette)
+				renderLeadingCommandHint(c, state, o, session, tok, palette)
 
-				buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
+				buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, tok, palette, narrow, reduced, func() {
 					submitText(state.Text, nil)
 				})
 
@@ -478,13 +484,13 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						state.editorHandle.Focus(c)
 					}
 				}
-				renderCardDropVeil(c, state, o, palette, reduced)
+				renderCardDropVeil(c, state, o, tok, palette, reduced)
 			})
 		})
 
-		renderCompletionPopup(c, shell, state, o, session, palette)
+		renderCompletionPopup(c, shell, state, o, session, tok, palette)
 
-		if o.Attachments.Enabled && viewer != nil && viewer.IsOpen() {
+		if !o.Disabled && state.ownsViewer(viewer) {
 			c.Key("attachment-image-viewer")
 			imageviewer.Viewer(c, viewer, imageviewer.Options{
 				Appearance:   o.Appearance,
@@ -512,6 +518,7 @@ func renderExpandButton(
 	c *ui.Context,
 	state *State,
 	o Options,
+	tok theme.Tokens,
 	palette composerPalette,
 	regionHovered bool,
 ) {
@@ -521,7 +528,6 @@ func renderExpandButton(
 		icon = icons.Minimize2()
 		tip = i18n.Text(c, "composerCollapse", nil)
 	}
-	tok := composerTokens(c, o.Appearance)
 
 	c.Key("expand-toggle")
 	b := ui.ButtonBase(c).

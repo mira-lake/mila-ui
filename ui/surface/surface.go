@@ -440,12 +440,12 @@ func (m tintedBlur) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) 
 
 func styleOverlaySurface(panel ui.Element, tok theme.Tokens, color ui.Color) ui.Element {
 	if tok.Mode == theme.AppearanceBlack {
-		return panel.Background(tok.Surface.Canvas)
+		return panel.LinearGradient(ui.LinearGradient{}).Background(tok.Surface.Canvas)
 	}
 	if color.A < 255 {
 		return panel.Material(tintedBlur{radius: 12, tint: color})
 	}
-	return panel.Background(color)
+	return panel.LinearGradient(ui.LinearGradient{}).Background(color)
 }
 
 // StyleFloating applies shared floating material and elevation to this build's

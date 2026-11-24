@@ -75,7 +75,7 @@ func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction
 	}
 }
 
-func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPalette, reduced bool) {
+func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
 	if len(o.Toolbar.Actions) == 0 {
 		state.plusMenuOpen = false
 		return
@@ -97,9 +97,9 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		plusBtn.Tooltip(label)
 	}
 	if state.plusMenuOpen && !plusBtn.IsDisabled() {
-		plusBtn.Background(composerTokens(c, o.Appearance).Surface.Pressed)
+		plusBtn.Background(tok.Surface.Pressed)
 	}
-	oledControl(composerTokens(c, o.Appearance), plusBtn, false, state.plusMenuOpen)
+	oledControl(tok, plusBtn, false, state.plusMenuOpen)
 	if !disabled {
 		plusBtn.OnClick(func() {
 			state.plusMenuOpen = !state.plusMenuOpen
@@ -118,7 +118,6 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
-		tok := composerTokens(c, o.Appearance)
 		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
 			return a.Pinnable && a.ID != ""
 		})
@@ -148,20 +147,19 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, palette composerPale
 					rowKey = fmt.Sprintf("%s-%d", rowKey, seenKeys[rowKey])
 				}
 				c.Key("plus-row-" + rowKey)
-				renderPlusMenuRow(c, state, o, a, hasPinnable, palette)
+				renderPlusMenuRow(c, state, o, a, hasPinnable, tok, palette)
 			}
 		})
 	})
 }
 
-func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, palette composerPalette) {
-	tok := composerTokens(c, o.Appearance)
+func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, tok theme.Tokens, palette composerPalette) {
 	black := tok.Mode == theme.AppearanceBlack
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(6).Padding(2, 5, 2, 4).
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(theme.RadiusControl).Padding(2, 5, 2, 4).
 		AlignItems(ui.Center).Gap(4)
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
 	secondary, accent := popupRowInk(tok, rowHovered)
@@ -181,7 +179,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	var mainFocus, pinTarget bool
 	row.Children(func() {
 		c.Key("action")
-		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(5).
+		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(theme.RadiusSmall).
 			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
 		tok.ConfigureFocusRing(mainBtn, false)
@@ -250,7 +248,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				pinLabel = i18n.Text(c, "composerUnpinAction", map[string]any{"label": a.Label})
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
-			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(5).
+			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(theme.RadiusSmall).
 				Background(ui.Transparent).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(pinLabel).Tooltip(pinLabel).AccessSelected(pinned).Disabled(pinDisabled)
@@ -313,7 +311,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	}
 }
 
-func renderPinnedActions(c *ui.Context, state *State, o Options, palette composerPalette, narrow, reduced bool) {
+func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
 	if len(state.PinnedActions) == 0 || len(o.Toolbar.Actions) == 0 {
 		return
 	}
@@ -336,12 +334,11 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, palette compose
 		}
 		seen[id] = true
 		c.Key("pinned-" + id)
-		renderPinnedActionButton(c, state, o, a, palette, narrow, reduced)
+		renderPinnedActionButton(c, state, o, a, tok, palette, narrow, reduced)
 	}
 }
 
-func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, palette composerPalette, narrow, reduced bool) {
-	tok := composerTokens(c, o.Appearance)
+func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
 	disabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 
@@ -355,9 +352,9 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	}
 	iconOnly := narrow && a.Icon != nil
 
-	radius := c.Theme().Radius
+	radius := theme.RadiusControl
 	if active {
-		radius = toolbarControlHeight / 2
+		radius = theme.RadiusPill
 	}
 	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(radius).
 		AlignItems(ui.Center).Justify(ui.Center).Gap(4).

@@ -1,6 +1,7 @@
 package textdiff
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -35,10 +36,10 @@ type Options struct {
 // Replacement for exact-source exports. A nil comparison renders empty text.
 func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	size, lineHeight := o.FontSize, o.LineHeight
-	if size <= 0 {
+	if !(size > 0 && size <= math.MaxFloat32) {
 		size = 14
 	}
-	if lineHeight <= 0 {
+	if !(lineHeight > 0 && lineHeight <= math.MaxFloat32) {
 		lineHeight = 1.7
 	}
 	var source string

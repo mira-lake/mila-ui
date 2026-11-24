@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -63,6 +65,9 @@ type markdownStyleKey struct {
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOptions) ui.Element {
+	if !(o.Height > 0 && o.Height <= math.MaxFloat32) {
+		o.Height = 0
+	}
 	windowHidden := c.WindowHidden()
 	s.presentation(c.Theme(), o)
 	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
@@ -211,12 +216,12 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 
 func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 	body := o.BodySize
-	if body <= 0 {
+	if !(body > 0 && body <= math.MaxFloat32) {
 		body = theme.FontBody
 	}
 	key := markdownStyleKey{window: *parent, style: codeblock.ResolveStyle(o.Style), mode: o.ColorMode, body: body}
 	if o.Theme != nil {
-		key.custom, key.hasCustom = *o.Theme, true
+		key.custom, key.hasCustom = finiteMarkdownTheme(*o.Theme), true
 	}
 	if s.theme != nil && key == s.key {
 		return
@@ -227,12 +232,12 @@ func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 	th := markdown.DefaultTheme(face)
 	applyReadingTypography(th, body)
 	codeEdge := theme.TokensFor(codeFace).Border.Base
-	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeEdge, 8, 12/theme.FontBody
+	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeEdge, theme.RadiusCard, 12/theme.FontBody
 	th.CodeColors = syntax
 	th.CodeBackground = tok.Surface.Inset
 	th.TableHeader = tok.Surface.Base
-	if o.Theme != nil {
-		*th = *o.Theme
+	if key.hasCustom {
+		*th = key.custom
 		if th.FontSize <= 0 {
 			th.FontSize = body
 		}
@@ -253,6 +258,30 @@ func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 	}
 	s.key, s.face, s.theme = key, face, th
 }
+
+// finiteMarkdownTheme keeps invalid overrides out of both native typography
+// and the comparable appearance key. Zero lets the native theme fill defaults.
+func finiteMarkdownTheme(th markdown.Theme) markdown.Theme {
+	normalize := func(values ...*float32) {
+		for _, value := range values {
+			if !(*value >= -math.MaxFloat32 && *value <= math.MaxFloat32) {
+				*value = 0
+			}
+		}
+	}
+	normalize(
+		&th.FontSize, &th.LineHeight, &th.CodeLineHeight, &th.CodeSize,
+		&th.BlockSpacing, &th.ItemSpacing, &th.ListIndent, &th.QuoteBarWidth,
+		&th.CodeBlockRadius, &th.CodeBlockPadding, &th.TableCellPadding[0],
+		&th.TableCellPadding[1], &th.TableMaxColumn,
+	)
+	for i := range th.Headings {
+		heading := &th.Headings[i]
+		normalize(&heading.Size, &heading.Top, &heading.Bottom)
+	}
+	return th
+}
+
 func codeFaceForMarkdown(parent *ui.Theme, dark bool) *ui.Theme {
 	face := codeblock.ApplyFace(parent, codeblock.CodeStyleMila, dark)
 	canvas := parent

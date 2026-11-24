@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -56,6 +57,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	tok := theme.TokensFor(t)
 	disabled := o.Disabled || state == nil || values == nil
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
+	disabled = root.IsDisabled()
 	if state == nil {
 		state = ui.Local(root, "disabled-state", func() State { return State{} })
 	}
@@ -94,17 +96,24 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			state.tags[value] = &handle
 		}
 	}
-	if disabled || o.ReadOnly || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
+	if disabled || o.ReadOnly || c.WindowHidden() || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
 		state.duplicate = ""
 	}
-	editable := !disabled && !o.ReadOnly
+	editable := !disabled && !o.ReadOnly && !c.WindowHidden()
+	canEdit := func() bool {
+		if !editable || c.WindowHidden() {
+			return false
+		}
+		target := c.Resolve(state.field)
+		return target.Valid() && !target.IsDisabled()
+	}
 	notify := func() {
 		if o.OnChange != nil {
 			o.OnChange(slices.Clone(*values))
 		}
 	}
 	remove := func(index int) {
-		if !editable || index >= len(*values) {
+		if !canEdit() || index >= len(*values) {
 			return
 		}
 		next := slices.Clone(*values)
@@ -114,7 +123,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		notify()
 	}
 	commit := func(comma bool) {
-		if !editable {
+		if !canEdit() {
 			return
 		}
 		draft := state.Draft
@@ -163,7 +172,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				chip := ui.ButtonBase(c).Bind(h).Label(name).
 					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
-					Radius(5).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
+					Radius(theme.RadiusSmall).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
 				edge := tok.Border.Control
 				if state.duplicate == value {
 					edge = tok.Text.Muted
@@ -285,8 +294,18 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		if !editable || state.composing {
 			cb.SetOpen(false)
 		}
+		var popupGuard func() bool
+		if cb.Open() {
+			popupGuard = overlay.WatchAnchor(c, field, nil, func() {
+				cb.SetOpen(false)
+				state.composing = false
+			})
+			if popupGuard == nil && cb.Open() {
+				cb.SetOpen(false)
+			}
+		}
 		suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
-		if choice, chosen := cb.Chosen(); chosen && editable && !state.composing {
+		if choice, chosen := cb.Chosen(); chosen && editable && !state.composing && (popupGuard == nil || popupGuard()) {
 			value, valid := suggestionChoice(choice, o.Suggestions, *values, state.Draft)
 			if !valid {
 				return root

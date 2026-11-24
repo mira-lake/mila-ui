@@ -723,3 +723,50 @@ func TestBarCompactHostContainsLongNounAndActions(t *testing.T) {
 		})
 	}
 }
+
+func TestBarLiveReductionSettlesSpatialEntranceAndKeepsFocus(t *testing.T) {
+	visible, reduce := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		count := 0
+		if visible {
+			count = 2
+		}
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			selectionbar.Bar(c, selectionbar.Options{Count: count, ReduceMotion: reduce,
+				Actions: []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() {}}},
+			})
+		})
+	}, 400, 160)
+	tt.SetLocale("en")
+	visible = true
+	tt.Frame()
+	tt.Advance(40 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	toolbar := func() ui.Rect {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("selection bar missing")
+		}
+		return info.Bounds
+	}
+	moving := toolbar()
+	if moving.Y <= 20 || !tt.Focused("Archive") {
+		t.Fatalf("expected moving, focused entrance, bounds=%+v", moving)
+	}
+	reduce = true
+	tt.Frame()
+	rest := toolbar()
+	if rest.Y != 20 || !tt.Focused("Archive") {
+		t.Fatalf("reduction did not settle travel or preserve focus, bounds=%+v", rest)
+	}
+	reduce = false
+	tt.Frame()
+	if got := toolbar(); got != rest {
+		t.Fatalf("disabling reduction restarted travel: %+v, want %+v", got, rest)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() || !tt.Focused("Archive") {
+		t.Fatal("bar kept animating or lost focus after settling")
+	}
+}

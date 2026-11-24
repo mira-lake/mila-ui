@@ -50,9 +50,6 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		panic("mila: colorpicker requires non-nil state and color")
 	}
 	state.sync(*color)
-	if o.Disabled && state.Open {
-		state.Open = false
-	}
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	tok := theme.TokensFor(c.Theme())
@@ -79,33 +76,37 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		Label(label).
 		Value(formatted).
 		HasPopup(ui.PopupDialog).
-		Expanded(state.Open).
+		Expanded(false).
 		Disabled(o.Disabled).DimDisabled(false)
 
 	tok.ConfigureFocusRing(trigger, false)
 	if tok.Mode == theme.AppearanceLight {
 		tok.Shadow.Subtle.Apply(trigger)
 	}
+	disabled := trigger.IsDisabled()
 	labelInk, valueInk := tok.Text.Primary, tok.Text.Muted
-	if trigger.IsDisabled() {
+	if disabled {
 		trigger.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
 		labelInk, valueInk = tok.Disabled.Text, tok.Disabled.Text
 	}
-	if !o.Disabled {
+	if !disabled {
 		if trigger.Pressed() {
 			trigger.Background(tok.Action.SecondaryPressed)
 		} else if trigger.Hovered() {
 			trigger.Background(tok.Action.SecondaryHover)
 		}
 		trigger.OnClick(func() {
-			state.Open = !state.Open
+			if !c.WindowHidden() {
+				state.Open = !state.Open
+			}
 		})
 	}
 
 	trigger.Children(func() {
 		c.Key("well")
-		ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
+		const wellRadius = theme.RadiusControl
+		ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
 		})
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
@@ -113,6 +114,28 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
 		})
 	})
+
+	clearGesture := func() {
+		state.editorFocused = false
+		state.spectrumPress = spectrumPress{}
+		state.hueInput = railInput{}
+		state.opacityInput = railInput{}
+		state.dragSwatchTo = 0
+		state.swatchFocus = nil
+	}
+	retired := ui.Local(trigger, "mila-cp-retired", func() bool { return false })
+	var act func() bool
+	if state.Open {
+		act = overlay.WatchAnchor(c, trigger, &state.Open, func() {
+			*retired = true
+			clearGesture()
+		})
+		if act != nil {
+			*retired = false
+		}
+	}
+	canAct := func() bool { return !disabled && act != nil && act() }
+	canEdit := func() bool { return !disabled && !o.ReadOnly && act != nil && act() }
 
 	buildPanel := func(panel ui.Element) {
 		const edgeMargin float32 = 12
@@ -176,8 +199,11 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 				hdr.Background(tok.Action.GhostHover).Tooltip(collapseLabel)
 			}
 			hdr.OnClick(func() {
+				focusTrigger := act != nil && act()
 				state.Open = false
-				trigger.Focus()
+				if focusTrigger {
+					trigger.Focus()
+				}
 			})
 			chevron := icons.ChevronUp()
 			if openUp {
@@ -185,8 +211,9 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 			hdr.Children(func() {
 				c.Key("hdr-well")
-				ui.Box(c).Size(32, 32).Shrink(0).Radius(theme.RadiusControl).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintColorWell(p, r, 8, current, tok.Mode, tok.Border.Subtle)
+				const wellRadius = theme.RadiusControl
+				ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
 				})
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
@@ -207,17 +234,17 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
 				c.Key("body")
 				ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, 10, padBottom, 10).Gap(10).Children(func() {
-					spectrumCanvas(c, state, color, o, reduced, &tok)
+					spectrumCanvas(c, state, color, o, reduced, &tok, canEdit)
 
 					c.Key("sliders")
 					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-						hueSlider(c, state, color, o, reduced, &tok)
-						opacitySlider(c, state, color, o, reduced, &tok)
+						hueSlider(c, state, color, o, reduced, &tok, canEdit)
+						opacitySlider(c, state, color, o, reduced, &tok, canEdit)
 					})
 
-					formatAndInputSection(c, state, color, o, reduced, &tok)
+					formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
 					contrastSection(c, *color, o, &tok)
-					swatchesStrip(c, state, color, o, reduced, &tok)
+					swatchesStrip(c, state, color, o, reduced, &tok, canEdit)
 				})
 			})
 		}
@@ -231,35 +258,34 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		}
 	}
 
-	layer := overlay.Owner(c, pickerOverlayKey(trigger.ID()))
-	if !state.Open {
-		if state.wasOpen && !o.Disabled && layer.FocusWithin() {
-			trigger.Focus()
-		}
-	} else {
-		layer.Children(func() {
-			panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
-			_ = panel.Clicked() // Presses on the panel stay inside it.
-			panel.Children(func() { buildPanel(panel) })
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				state.Open = false
-				if !panel.PressedOutside() {
-					trigger.Focus()
-				}
-			} else if panel.PressedOutside() {
-				state.Open = false
+	if !*retired && !disabled && !c.WindowHidden() {
+		layer := overlay.Owner(c, pickerOverlayKey(trigger.ID()))
+		if !state.Open {
+			if state.wasOpen && layer.FocusWithin() {
+				trigger.Focus()
 			}
-		})
+		} else {
+			layer.Children(func() {
+				panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
+				_ = panel.Clicked() // Presses on the panel stay inside it.
+				panel.Children(func() { buildPanel(panel) })
+				if panel.OverlayShortcut(0, ui.KeyEscape) {
+					focusTrigger := !panel.PressedOutside() && act != nil && act()
+					state.Open = false
+					if focusTrigger {
+						trigger.Focus()
+					}
+				} else if panel.PressedOutside() {
+					state.Open = false
+				}
+			})
+		}
 	}
+	trigger.Expanded(state.Open)
 	if state.Open != state.wasOpen {
 		if !state.Open {
-			state.editorFocused = false
-			state.spectrumPress = spectrumPress{}
-			state.hueInput = railInput{}
-			state.opacityInput = railInput{}
-			state.dragSwatchTo = 0
-			state.swatchFocus = nil
-			if !o.Disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
+			clearGesture()
+			if !*retired && !disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
 				state.normalizeDraft(*color)
 			}
 		}
@@ -279,7 +305,7 @@ func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.App
 	return panel
 }
 
-func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) {
+func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canAct, canEdit func() bool) {
 	radius := c.Theme().Radius
 	editable := !o.Disabled && !o.ReadOnly
 
@@ -305,6 +331,9 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 					fmtBtn.Background(tok.Action.SecondaryHover)
 				}
 				fmtBtn.OnClick(func() {
+					if !canAct() {
+						return
+					}
 					next := state.Format.Next()
 					state.Format = next
 					state.lastFormat = next
@@ -366,6 +395,9 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 
 				if editable {
 					editor.OnChange(func() {
+						if !canEdit() {
+							return
+						}
 						state.manualDraft = true
 						parsed, err := colorcore.Parse(state.draft)
 						if err != nil {
@@ -392,6 +424,9 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 						state.adoptColor(color, fromCoreRGBA(parsed.RGBA), o.OnChange)
 					})
 					editor.OnSubmit(func() {
+						if !canEdit() {
+							return
+						}
 						if !state.invalid {
 							state.normalizeDraft(*color)
 						}
@@ -439,12 +474,13 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 				if reading.Grade != ContrastUnknown && o.Background != nil {
 					bg := o.Background.SRGB()
 					comp := reading.Composited
-					ui.Box(c).Size(14, 14).Shrink(0).Radius(4).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-						p.Clip(r, 4, func() {
+					const wellRadius = theme.RadiusControl
+					ui.Box(c).Size(14, 14).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Clip(r, wellRadius, func() {
 							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
 							p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
 						})
-						p.Stroke(r, tok.Border.Subtle, 4, 1)
+						p.Stroke(r, tok.Border.Subtle, wellRadius, 1)
 					})
 				}
 				ui.Text(c, i18n.Text(c, "colorPickerContrastLabel", nil)).
@@ -462,7 +498,7 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%.2f:1", displayRatio)).
 					FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
-				ui.Row(c).Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).
+				ui.Row(c).Height(20).Padding(0, 6).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
 					ui.Text(c, gradeText).FontSize(11).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})

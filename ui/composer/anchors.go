@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
-	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
 type attachmentAnchor struct {
@@ -334,7 +333,6 @@ func syncInlineAttachmentAnchors(
 func reconcileTextAndPruneDroppedAnchors(
 	state *State,
 	files *dropzone.State,
-	viewer *imageviewer.State,
 	o Options,
 	caret int,
 ) {
@@ -355,7 +353,7 @@ func reconcileTextAndPruneDroppedAnchors(
 	beforeRefs := composercore.CloneTrackedRefs(state.refs)
 	state.reconcileRefsWithCaret(caret)
 	if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
-		removeBackingAttachmentsForDroppedAnchors(state, files, viewer, o, dropped)
+		removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
 	}
 }
 
@@ -468,7 +466,6 @@ func collectDroppedAttachmentRefs(before, after []composercore.TrackedRef) []com
 func removeBackingAttachmentsForDroppedAnchors(
 	state *State,
 	files *dropzone.State,
-	viewer *imageviewer.State,
 	o Options,
 	dropped []composercore.TrackedRef,
 ) {
@@ -490,11 +487,8 @@ func removeBackingAttachmentsForDroppedAnchors(
 			continue
 		}
 		if files != nil {
-			if viewer != nil {
-				viewer.Invalidate(imageviewer.Origin{Source: composerImageViewerSource, Item: ref.ID})
-			}
-			if state.viewerItemID == ref.ID {
-				clearViewerTracking(state)
+			if state.viewerFiles == files && state.viewerRequest.Origin.Item == ref.ID {
+				state.invalidateAttachmentViewer()
 			}
 			if files.Remove(ref.ID) {
 				delete(state.knownFileIDs, ref.ID)

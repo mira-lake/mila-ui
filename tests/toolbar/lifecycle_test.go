@@ -321,3 +321,51 @@ func TestToolbarClosedMoreReturnsFocusToTrailingActionWhenItDisappears(t *testin
 		t.Fatal("focus did not return to the trailing action after More disappeared")
 	}
 }
+
+func TestToolbarInitiallyHiddenRetiresOpenOverflow(t *testing.T) {
+	state := toolbar.State{MoreOpen: true}
+	hidden := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			toolbar.Toolbar(c, &state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+				{ID: "run", Label: "Run a long operation", OnClick: func() {}},
+			}}}, toolbar.Options{Width: 56, ReduceMotion: true})
+		})
+	}, 340, 240)
+	tt.Advance(time.Second)
+	if state.MoreOpen || tt.FramePending() {
+		t.Fatal("first hidden mount retained the overflow or an idle frame")
+	}
+	hidden = false
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenuItem, "Run a long operation"); open {
+		t.Fatal("showing the toolbar reopened the retired overflow")
+	}
+	mustClick(t, tt, "More actions")
+	mustAccess(t, tt, ui.RoleMenuItem, "Run a long operation")
+}
+
+func TestToolbarBlocksOverflowReleaseAfterLateAncestorDisable(t *testing.T) {
+	var state toolbar.State
+	disabled, actions := false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		parent := ui.Column(c)
+		parent.Children(func() {
+			toolbar.Toolbar(c, &state, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "run", Label: "Run a long operation", OnClick: func() { actions++ }},
+			}}}, toolbar.Options{Width: 56, MoreLabel: "More", ReduceMotion: true})
+		})
+		parent.Disabled(disabled)
+	}, 360, 240)
+	mustClick(t, tt, "More")
+	r := mustAccess(t, tt, ui.RoleMenuItem, "Run a long operation").Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	tt.Frame()
+	if actions != 0 || state.MoreOpen {
+		t.Fatalf("disabled toolbar left overflow actions=%d, open=%t", actions, state.MoreOpen)
+	}
+}

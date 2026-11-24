@@ -34,8 +34,9 @@ func undoButtonCatalogEntry(index int, id string) CatalogEntry {
 
 // The simulated receipt belongs to each demo, not the public button. No work
 // starts during catalogue construction; only OnCommit schedules this receipt.
-func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
-	if d.UndoTicket != 0 {
+func renderUndoButton(c *ui.Context, id string, d *buttonExample, active bool) {
+	visible := active && !c.WindowHidden()
+	if d.UndoTicket != 0 && visible {
 		if c.Now().Before(d.UndoAt) {
 			c.After(d.UndoAt.Sub(c.Now()))
 		} else {
@@ -43,8 +44,13 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 			if d.UndoFail {
 				err = errors.New("simulated archive failure")
 			}
-			d.Undo.Complete(d.UndoTicket, err)
+			if d.Undo.Complete(d.UndoTicket, err) {
+				// Re-enter once after layout so UndoButton sees b.InView()==true
+				// when reconciling a deferred receipt on route return or unhide.
+				c.After(0)
+			}
 			d.UndoTicket = 0
+			d.UndoAt = time.Time{}
 		}
 	}
 	style := buttonStyle(d)
@@ -67,7 +73,9 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample) {
 			SuccessLabel: galleryText(c.Locale(), "undoArchived"), FailureLabel: galleryText(c.Locale(), "undoFailed"),
 			OnCommit: func(ticket uint64) {
 				d.UndoTicket, d.UndoAt = ticket, c.Now().Add(400*time.Millisecond)
-				c.After(400 * time.Millisecond)
+				if visible {
+					c.After(400 * time.Millisecond)
+				}
 			},
 		})
 	}
@@ -128,7 +136,7 @@ func (s *State) undoButtonSections(id string) []documentSection {
 				code = d.undoCode(id, c.Locale())
 			}
 			s.documentExample(c, documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "undo"+kind+"Title"), Code: code,
-				Preview: func() { renderUndoButton(c, id, d) },
+				Preview: func() { renderUndoButton(c, id, d, s.stageActive(c)) },
 				Settings: func() {
 					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
@@ -138,6 +146,7 @@ func (s *State) undoButtonSections(id string) []documentSection {
 						button.Button(c, galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
 							d.Undo.Reset()
 							d.UndoTicket = 0
+							d.UndoAt = time.Time{}
 						})
 					})
 				},

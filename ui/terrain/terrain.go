@@ -157,7 +157,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 		m.Camera = m.Target
 		// Commit container measurements before a person can act on a layout
 		// whose plot/summary arrangement still uses zero initial bounds.
-		if !windowHidden {
+		if !windowHidden && !unavailable {
 			c.AnimationFrame()
 		}
 	}
@@ -191,7 +191,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 			}
 		}
 	}
-	if reduced {
+	if reduced || unavailable {
 		m.from, m.Started = m.To, c.Now().Add(-time.Second)
 	}
 	if !unavailable {
@@ -358,7 +358,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		case ev.Kind == ui.InputZoom && ev.Scale > 0 && !math.IsInf(float64(ev.Scale), 0):
 			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*ev.Scale))
 			return true
-		case ev.Kind == ui.InputScroll && (!ev.Precise || ev.Mods&ui.Ctrl != 0):
+		case ev.Kind == ui.InputScroll && (!ev.Precise || ev.Mods&ui.Ctrl != 0) && !math.IsNaN(float64(ev.DY)) && !math.IsInf(float64(ev.DY), 0):
 			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*float32(math.Exp(float64(-ev.DY)*.003))))
 			return true
 		}
@@ -373,7 +373,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	if width <= 0 {
 		width = 640
 	}
-	scene := m.scene(width, height, c.Now(), reduced)
+	scene := m.scene(width, height, c.Now(), reduced || unavailable)
 
 	x, y, over := stage.PointerPosition()
 	wx, wy := stage.LocalToWindow(x, y)
@@ -487,7 +487,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 
 func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, tok *theme.Tokens) {
 	font := p.Theme().Font
-	scene := m.scene(r.W, r.H, p.Now(), reduced)
+	scene := m.scene(r.W, r.H, p.Now(), reduced || unavailable)
 	if p.Accelerated() {
 		scene.prepareNative()
 	}
@@ -582,7 +582,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 		}
 	}
-	if !reduced && p.Now().Sub(m.Started) < 800*time.Millisecond {
+	if !reduced && !unavailable && p.Now().Sub(m.Started) < 800*time.Millisecond {
 		p.AnimationFrameRate(60)
 	}
 }
@@ -612,7 +612,7 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 				}
 				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 				total := ui.Text(c, value).FontSize(26).FontWeight(600).NoWrap().TextColor(tok.Text.Primary)
-				if !reduced {
+				if !reduced && !unavailable {
 					total.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 350 * time.Millisecond}})
 				}
 				ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)

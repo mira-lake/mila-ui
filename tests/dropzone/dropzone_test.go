@@ -888,3 +888,43 @@ func TestPickerAcceptWildcardOverridesOtherRules(t *testing.T) {
 		})
 	}
 }
+
+func TestDropzoneStopsRefusalMotionWhenUnavailable(t *testing.T) {
+	for _, cause := range []string{"disabled", "window", "route"} {
+		t.Run(cause, func(t *testing.T) {
+			state := dropzone.NewState()
+			defer state.Close()
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Disabled(unavailable && cause == "disabled").
+					Hidden(unavailable && cause == "route").Children(func() {
+					dropzone.View(c, state, dropzone.Options{Label: "Choose files"})
+				})
+			}, 500, 400)
+			if err := tt.Click("Choose files"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(499, 399)
+			tt.Advance(40 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("refusal shake did not start")
+			}
+			unavailable = true
+			if cause == "window" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("unavailable dropzone still requested motion frames")
+			}
+			unavailable = false
+			if cause == "window" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("dropzone resumed obsolete motion")
+			}
+		})
+	}
+}

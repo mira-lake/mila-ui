@@ -140,10 +140,10 @@ type ReadingRowOptions struct {
 func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	lw, vw := o.LabelWidth, o.ValueWidth
-	if lw <= 0 {
+	if !contextFinite(float64(lw)) || lw <= 0 {
 		lw = 96
 	}
-	if vw <= 0 {
+	if !contextFinite(float64(vw)) || vw <= 0 {
 		vw = 104
 		if o.Bar.Size == CapacityBarCompact {
 			vw = 88

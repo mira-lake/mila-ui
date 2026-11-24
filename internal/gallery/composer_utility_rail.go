@@ -563,7 +563,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 										icon = icons.History()
 									}
 									c.Key("rail-overflow-" + cmdID)
-									row := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(6).
+									row := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(theme.RadiusControl).
 										AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer).Label(label)
 									if row.Hovered() || row.Focused() {
 										row.Background(t.SurfaceHover)

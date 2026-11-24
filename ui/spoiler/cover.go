@@ -27,6 +27,12 @@ func noise(n int) float32 {
 	return float32(x&65535) / 65535
 }
 
+const (
+	coverBandTop    = 7
+	coverBandHeight = 14
+	coverBandStep   = 20
+)
+
 // Bands depend on the measured box, never the concealed glyphs. Their ragged
 // silhouette suggests redacted lines without painting the original value.
 func coverBand(r ui.Rect, index, lines int, rtl bool) ui.Rect {
@@ -46,10 +52,10 @@ func coverBand(r ui.Rect, index, lines int, rtl bool) ui.Rect {
 	if rtl {
 		x = r.X + r.W - 8 - width
 	}
-	return ui.Rect{X: x, Y: r.Y + 7 + float32(index)*20, W: width, H: 14}
+	return ui.Rect{X: x, Y: r.Y + coverBandTop + float32(index)*coverBandStep, W: width, H: coverBandHeight}
 }
 
-func coverLines(r ui.Rect) int { return max(1, int((r.H-8)/20+.5)) }
+func coverLines(r ui.Rect) int { return max(1, int((r.H-8)/coverBandStep+.5)) }
 
 func (s coverStyle) seconds(p *ui.Painter) float32 {
 	if !s.animate {
@@ -108,6 +114,10 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 	origin, far := s.wave(r)
 	t := s.seconds(p)
 	p.Clip(r, 4, func() {
+		if s.variant == Pixel {
+			s.paintPixel(p, r, lines, origin, amount, t)
+			return
+		}
 		area := float32(0)
 		for i := range lines {
 			band := coverBand(r, i, lines, s.rtl)
@@ -147,10 +157,6 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 			}
 		}
 		if s.variant == Veil {
-			return
-		}
-		if s.variant == Pixel {
-			s.paintPixel(p, r, lines, origin, far, amount, t)
 			return
 		}
 		count := min(800, max(72, int(area/4.2)))
@@ -214,7 +220,7 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 	})
 }
 
-func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Point, far, amount, t float32) {
+func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Point, amount, t float32) {
 	const (
 		pitch      = float32(4)
 		cellSize   = float32(3)
@@ -222,8 +228,17 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 	)
 	px, py := r.X+s.pointer.X, r.Y+s.pointer.Y
 	diamondFar := max(1, max(origin.X-r.X, r.X+r.W-origin.X)+max(origin.Y-r.Y, r.Y+r.H-origin.Y))
-	for i := range lines {
+	visible := p.Visible()
+	// Skip entire bands outside the clip before doing any cell work.
+	bandTop := r.Y + coverBandTop
+	first := max(0, int(math.Floor(float64((visible.Y-bandTop-coverBandHeight)/coverBandStep)))+1)
+	last := min(lines, int(math.Ceil(float64((visible.Y+visible.H-bandTop)/coverBandStep))))
+	for i := first; i < last; i++ {
 		band := coverBand(r, i, lines, s.rtl)
+		if s.hovered {
+			hoverFade := (1 - amount) * (1 - amount)
+			p.Fill(band, s.ink.Alpha(.032*hoverFade), band.H/2)
+		}
 		cols := int(band.W / pitch)
 		rows := max(1, int((band.H+1)/pitch))
 		offsetX := band.X + (band.W-float32(cols)*pitch+1)/2
@@ -232,9 +247,14 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 		if s.rtl {
 			sweepX = band.X + band.W - float32(math.Mod(float64(t/3.6), 1))*band.W
 		}
+		firstCol := max(0, int(math.Floor(float64((visible.X-offsetX-cellSize)/pitch)))+1)
+		lastCol := min(cols, int(math.Ceil(float64((visible.X+visible.W-offsetX)/pitch))))
 		for row := range rows {
 			y := offsetY + float32(row)*pitch
-			for col := range cols {
+			if y+cellSize <= visible.Y || y >= visible.Y+visible.H {
+				continue
+			}
+			for col := firstCol; col < lastCol; col++ {
 				x := offsetX + float32(col)*pitch
 				cx, cy := x+cellSize/2, y+cellSize/2
 				idx := i*4096 + row*512 + col

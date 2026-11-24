@@ -44,7 +44,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		s.ready = true
 		s.selected = -1
 	}
-	if o.Height <= 0 {
+	if !chartFinitePositive(o.Height) {
 		o.Height = 250
 	}
 	if o.Mode == BarNormalized {
@@ -106,6 +106,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		var dockReadout *chartReadout
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
+			reduced := reduceMotion || o.Disabled || area.IsDisabled()
 			reading := func(i int) string {
 				text := compositionReading(c, s, g, i, format, o.Unit)
 				if target, ok := state.targets[s.data.Points[i].ID]; ok {
@@ -205,7 +206,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 							}
 						}
 					}
-					if !reduceMotion {
+					if !reduced {
 						mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
 					}
 					if hi == lo && series.Values[i] == 0 {
@@ -237,7 +238,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(1.25)
 				}
 				mark.Background(t.Chart.Threshold).Label(barTargetLabel(c, target) + ": " + format(target.Value))
-				if !reduceMotion {
+				if !reduced {
 					mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
 				}
 			}

@@ -2,14 +2,16 @@ package markdown_test
 
 import (
 	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"testing"
-	"time"
 )
 
 func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
@@ -205,5 +207,50 @@ func BenchmarkMarkdownReaderCached(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestMarkdownReaderNormalizesInvalidMeasurementsBeforeCaching(t *testing.T) {
+	for _, invalid := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		var state markdownui.State
+		custom := markdown.Theme{FontSize: invalid, LineHeight: invalid, CodeLineHeight: invalid, CodeBlockPadding: invalid}
+		custom.Headings[0].Size = invalid
+		source := "# Heading\n\nBody text.\n\n~~~text\ncode block\n~~~"
+		tt := ui.NewTester(func(c *ui.Context) {
+			markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Height: invalid, BodySize: invalid, Theme: &custom})
+		}, 400, 400)
+		resolved := state.Native.Theme
+		tt.Frame()
+		bounds, ok := tt.Find("Body text.")
+		if !ok || !(bounds.H > 0 && bounds.H < 100) || state.Native.Theme != resolved ||
+			resolved.FontSize != theme.FontBody || resolved.LineHeight != 0 ||
+			resolved.CodeLineHeight != 0 || resolved.CodeBlockPadding != 0 || resolved.Headings[0].Size != 0 {
+			t.Fatalf("input %v produced invalid or uncached typography: bounds=%+v theme=%+v", invalid, bounds, resolved)
+		}
+	}
+}
+
+func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		var state markdownui.State
+		var custom *markdown.Theme
+		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(appearance.Theme)
+			markdownui.MarkdownReader(c, &state, "~~~text\ncode block\n~~~", markdownui.MarkdownReaderOptions{Theme: custom})
+		}, 360, 160)
+		if got := state.Native.Theme.CodeBlockRadius; got != theme.RadiusCard {
+			t.Fatalf("%s unset theme radius=%v, want %v", mode, got, theme.RadiusCard)
+		}
+		custom = &markdown.Theme{}
+		tt.Frame()
+		if got := state.Native.Theme.CodeBlockRadius; got != theme.RadiusCard {
+			t.Fatalf("%s empty theme radius=%v, want %v", mode, got, theme.RadiusCard)
+		}
+		custom = &markdown.Theme{CodeBlockRadius: 12}
+		tt.Frame()
+		if got := state.Native.Theme.CodeBlockRadius; got != 12 {
+			t.Fatalf("%s explicit theme radius=%v, want 12", mode, got)
+		}
 	}
 }

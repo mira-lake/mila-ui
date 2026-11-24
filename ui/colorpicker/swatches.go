@@ -29,7 +29,7 @@ var swatchItemSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.08},
 }
 
-func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens) {
+func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) {
 	focus := state.swatchFocus
 	state.swatchFocus = nil
 	canMutate := !o.Disabled && !o.ReadOnly && o.OnSwatchesChange != nil
@@ -48,6 +48,9 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 	editable := !o.Disabled && !o.ReadOnly
 	current := color.SRGB()
 	propose := func(next []ui.Color, focusIndex int) {
+		if !canEdit() {
+			return
+		}
 		// Move focus on the next build only if the host adopts this order.
 		state.swatchFocus = &swatchFocus{order: slices.Clone(next), index: focusIndex}
 		o.OnSwatchesChange(next)
@@ -66,6 +69,7 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 		anyHeld := false
 		const swatchSize float32 = 28
 		const swatchPitch float32 = 34 // 28 + 6 gap
+		const swatchRadius = theme.RadiusControl
 
 		ordinals := make(map[ui.Color]int, len(o.Swatches))
 		for i, sw := range o.Swatches {
@@ -76,7 +80,7 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 			hexName := FormatColor(projected, FormatHex)
 			selected := projected == current
 
-			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(theme.RadiusControl).
+			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(swatchRadius).
 				Label(i18n.Text(c, "colorPickerSwatchSelect", map[string]any{"color": hexName})).
 				Selected(selected).
 				Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled).FocusRing(false)
@@ -101,6 +105,9 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 
 			if editable {
 				btn.OnClick(func() {
+					if !canEdit() {
+						return
+					}
 					hsv := colorcore.FromRGBA8WithFallback(toCoreRGBA(projected), state.hsv.H, state.hsv.S)
 					state.applyHSV(hsv, color, o.OnChange)
 				})
@@ -195,17 +202,18 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 
 			focusVis := btn.FocusVisible()
 			btn.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintColorWell(p, r, 7, projected, tok.Mode, tok.Border.Subtle)
+				paintColorWell(p, r, swatchRadius, projected, tok.Mode, tok.Border.Subtle)
 				if selected {
 					ring := sampleLightInk
 					if projected.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(projected)) > 0.45 {
 						ring = sampleDarkInk
 					}
-					inset := ui.Rect{X: r.X + 3.5, Y: r.Y + 3.5, W: r.W - 7, H: r.H - 7}
-					p.Stroke(inset, ring, 4, 1.75)
+					const selectInset float32 = 3
+					inset := ui.Rect{X: r.X + selectInset, Y: r.Y + selectInset, W: r.W - 2*selectInset, H: r.H - 2*selectInset}
+					p.Stroke(inset, ring, theme.NestedRadius(swatchRadius, selectInset), 1.75)
 				}
 				if focusVis {
-					paintSampleFocus(p, r, 7, tok.Focus)
+					paintSampleFocus(p, r, swatchRadius, tok.Focus)
 				}
 			})
 		}
@@ -217,7 +225,7 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 		if o.OnSwatchesChange != nil && len(o.Swatches) < maxSwatches {
 			c.Key("swatch-add")
 			addLabel := i18n.Text(c, "colorPickerSwatchAdd", nil)
-			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(theme.RadiusControl).
+			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(swatchRadius).
 				Center().Label(addLabel).
 				Disabled(!canMutate).DimDisabled(o.Disabled)
 			tok.ConfigureFocusRing(tok.ApplyControl(addBtn), false)
@@ -231,6 +239,9 @@ func swatchesStrip(c *ui.Context, state *State, color *ui.Color, o Options, redu
 					addBtn.Background(tok.Action.SecondaryHover).Tooltip(addLabel)
 				}
 				addBtn.OnClick(func() {
+					if !canEdit() {
+						return
+					}
 					next := append(slices.Clone(o.Swatches), *color)
 					o.OnSwatchesChange(next)
 				})
@@ -251,7 +262,7 @@ func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, 
 	if danger {
 		fg = tok.Action.DangerText
 	}
-	item.Row().FillWidth().MinHeight(30).Padding(0, 8).Gap(8).Radius(6).AlignItems(ui.Center).
+	item.Row().FillWidth().MinHeight(30).Padding(0, 8).Gap(8).Radius(theme.RadiusControl).AlignItems(ui.Center).
 		Label(label).Disabled(disabled).TextColor(fg)
 	if item.Highlighted() && !item.IsDisabled() {
 		if danger {
