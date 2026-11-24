@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"time"
@@ -31,8 +32,6 @@ type usageTrackItem struct {
 type usageInspection struct {
 	pinned, lastFocus                  usageItemKey
 	hasPinned, hadFocus, suppressFocus bool
-	previous                           float64
-	hasPrevious, down                  bool
 }
 
 func (s *usageInspection) reconcile(items []usageTrackItem) {
@@ -306,16 +305,10 @@ func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions
 		value = item.value
 		caption = i18n.Text(c, "usageCategoryCaption", map[string]any{"label": item.label, "percent": fmt.Sprintf("%.1f%%", value/o.Limit*100)})
 	}
-	if !s.hasPrevious || s.previous != value {
-		s.down = s.hasPrevious && value < s.previous
-		s.previous = value
-		s.hasPrevious = true
-	}
 	slot.Children(func() {
-		num := ui.Text(c, usageNumber(value)).FontSize(theme.FontSection).FontWeight(600).FontFeatures("tnum").Shrink(0).SingleLine()
-		if !reduced {
-			num.ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
-		}
+		motion.NumericText(c, usageNumber(value), value, motion.NumericOptions{
+			Tempo: motion.NumericMetric,
+		}).FontSize(theme.FontSection).FontWeight(600).Shrink(0).SingleLine()
 		if o.Unit != "" {
 			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Shrink(0)
 		}

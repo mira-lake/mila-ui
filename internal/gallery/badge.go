@@ -197,7 +197,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 					c.Key("pill-queue")
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 10).Radius(6).Background(t.SurfaceHover.Alpha(.5)).Border(1, t.Border).Children(func() {
 						ui.Text(c, badgeCopy(locale, "InlineQueue")).FontSize(theme.FontCaption)
-						badge.Badge(c, badge.Options{Count: d.LiveCount, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, Disabled: d.Disabled})
+						badge.Badge(c, badge.Options{Count: d.LiveCount, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, Disabled: d.Disabled, ReduceMotion: d.Reduced})
 					})
 				})
 			}
@@ -520,7 +520,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 					ID:    "mail",
 					Label: badgeCopy(locale, "NavMenuMail"),
 					Icon:  icons.Mail(),
-					Badge: &badge.Options{Count: d.InboxUnread, Tone: badge.BadgeAccent},
+					Badge: &badge.Options{Count: d.InboxUnread, Tone: badge.BadgeAccent, ReduceMotion: d.Reduced},
 					Groups: []menu.MenuGroup{{
 						ID: "folders",
 						Items: []menu.Entry{
@@ -528,7 +528,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 								ID:        "menu-inbox",
 								Label:     badgeCopy(locale, "NavItemInbox"),
 								Icon:      icons.Inbox(),
-								IconBadge: &badge.Options{Count: d.InboxUnread, Tone: badge.BadgeAccent},
+								IconBadge: &badge.Options{Count: d.InboxUnread, Tone: badge.BadgeAccent, ReduceMotion: d.Reduced},
 								Shortcut:  &menu.MenuShortcut{Hint: "Ctrl+1", Modifiers: ui.Ctrl, Key: ui.Key1},
 							},
 							{
@@ -656,8 +656,8 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 		switch index {
 		case 0:
 			return fmt.Sprintf(
-				"badge.BadgeBox(c, badge.Options{\n    Count: state.Unread, Max: 99, Tone: badge.BadgeBrand,\n    Size: %s, NoCutout: %t, Disabled: %t,\n}, func() {\n    ui.Icon(c, icons.Mail()).Size(20, 20)\n})\nbadge.Badge(c, badge.Options{Text: %q, Tone: badge.BadgeAccent})",
-				sz, d.NoCutout, d.Disabled, badgeCopy(language, "InlineRelease"),
+				"badge.BadgeBox(c, badge.Options{\n    Count: state.Unread, Max: 99, Tone: badge.BadgeBrand,\n    Size: %s, NoCutout: %t, Disabled: %t, ReduceMotion: %t,\n}, func() {\n    ui.Icon(c, icons.Mail()).Size(20, 20)\n})\nbadge.Badge(c, badge.Options{Text: %q, Tone: badge.BadgeAccent})",
+				sz, d.NoCutout, d.Disabled, d.Reduced, badgeCopy(language, "InlineRelease"),
 			)
 		case 1:
 			return fmt.Sprintf(
@@ -685,8 +685,8 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 				field = "TrailingBadge"
 			}
 			return fmt.Sprintf(
-				"menubar.MenuBarMenu{\n    ID: \"mail\", Label: %q, Icon: icons.Mail(),\n    Badge: &badge.Options{Count: state.Unread, Tone: badge.BadgeAccent},\n}\nsidebar.SidebarNode{\n    ID: \"inbox\", Label: \"Inbox\", Icon: icons.Inbox(),\n    %s: &badge.Options{Count: state.Unread, Tone: badge.BadgeAccent, NoCutout: %t},\n}\n// Disabled: %t",
-				badgeCopy(language, "NavMenuMail"), field, d.NoCutout, d.Disabled,
+				"menubar.MenuBarMenu{\n    ID: \"mail\", Label: %q, Icon: icons.Mail(),\n    Badge: &badge.Options{Count: state.Unread, Tone: badge.BadgeAccent, ReduceMotion: %t},\n}\nsidebar.SidebarNode{\n    ID: \"inbox\", Label: \"Inbox\", Icon: icons.Inbox(),\n    %s: &badge.Options{Count: state.Unread, Tone: badge.BadgeAccent, NoCutout: %t, ReduceMotion: %t},\n}\n// Disabled: %t",
+				badgeCopy(language, "NavMenuMail"), d.Reduced, field, d.NoCutout, d.Reduced, d.Disabled,
 			)
 		}
 	})
@@ -724,7 +724,7 @@ func (s *State) badgeSections(index int) []documentSection {
 								checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: badgeCopy(locale, "OptSmall")})
 								checkbox.Checkbox(c, &d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
 							}
-							if index == 1 || index == 2 || index == 4 {
+							if index != 3 {
 								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: badgeCopy(locale, "OptReduceMotion")})
 							}
 							if index == 5 {

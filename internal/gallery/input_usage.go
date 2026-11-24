@@ -107,6 +107,11 @@ input.CodeInput(c, code, input.CodeInputOptions{
 })
 // code.Complete() checks slots; code.Value() reads current text.
 // Completion does not perform verification or submit automatically.`, label, id == "code-uppercase", d.Disabled, d.ReadOnly)
+	case "rolling":
+		return prefix + fmt.Sprintf(`input.NumberInput(c, &value, input.NumberOptions{
+    Label: %q, Prefix: "$", Min: "0.00", Max: "500.00", Step: "1.00",
+    Scrub: true, Disabled: %t, ReadOnly: %t, ReduceMotion: %t,
+})`, galleryText(language, "inputSpecRollingLabel"), d.Disabled, d.ReadOnly, d.Reduced)
 	case "number", "decimal":
 		lo, hi, step, label := "0", "10", "1", galleryText(language, "renderInputExample23")
 		if id == "decimal" {

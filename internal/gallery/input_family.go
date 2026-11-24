@@ -17,6 +17,7 @@ import (
 type inputExample struct {
 	Value, Second, Choice, ChoiceLocale, Last, Sent string
 	Disabled, ReadOnly, Invalid, Reveal, Busy       bool
+	Reduced                                         bool
 	Code                                            *input.CodeInputState
 }
 type inputFamilyDemo struct {
@@ -36,6 +37,8 @@ func inputExampleState(states *map[string]*inputExample, id string) *inputExampl
 			d.Value, d.Second = "0571", "26888888"
 		case "number":
 			d.Value = "5"
+		case "rolling":
+			d.Value = "24.00"
 		case "decimal":
 			d.Value = "12.50"
 		case "affixes":
@@ -86,7 +89,11 @@ func inputSpecs(kind string, lang ...string) []inputSpec {
 	case "input-code":
 		return []inputSpec{{"code-digits", galleryText(language, "inputSpecCodeDigitsTitle"), galleryText(language, "inputSpecCodeDigitsDescription")}, {"code-uppercase", galleryText(language, "inputSpecCodeUppercaseTitle"), galleryText(language, "inputSpecCodeUppercaseDescription")}}
 	case "input-number":
-		return []inputSpec{{"number", galleryText(language, "inputSpecNumberTitle"), galleryText(language, "inputSpecNumberDescription")}, {"decimal", galleryText(language, "inputSpecDecimalTitle"), galleryText(language, "inputSpecDecimalDescription")}}
+		return []inputSpec{
+			{"number", galleryText(language, "inputSpecNumberTitle"), galleryText(language, "inputSpecNumberDescription")},
+			{"rolling", galleryText(language, "inputSpecRollingTitle"), galleryText(language, "inputSpecRollingDescription")},
+			{"decimal", galleryText(language, "inputSpecDecimalTitle"), galleryText(language, "inputSpecDecimalDescription")},
+		}
 	}
 	return nil
 }
@@ -160,8 +167,11 @@ func (s *State) inputSections(kind string) []documentSection {
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "inputSections01")})
-					if kind != "input-number" {
+					if kind != "input-number" || spec.ID == "rolling" {
 						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: galleryText(c.Locale(), "inputSections02")})
+					}
+					if spec.ID == "rolling" {
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: badgeCopy(c.Locale(), "OptReduceMotion")})
 					}
 					if kind == "input-loading" {
 						checkbox.Checkbox(c, &d.Busy, checkbox.Options{Label: galleryText(c.Locale(), "inputSections03")})
@@ -278,6 +288,20 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		if d.Code.Complete() {
 			ui.Text(c, galleryText(c.Locale(), "renderInputExample22")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}
+	case "rolling":
+		ui.Column(c).MaxWidth(240).MaxWidthPercent(100).AlignItems(ui.Center).Children(func() {
+			input.NumberInput(c, &d.Value, input.NumberOptions{
+				Label:        galleryText(c.Locale(), "inputSpecRollingLabel"),
+				Prefix:       "$",
+				Min:          "0.00",
+				Max:          "500.00",
+				Step:         "1.00",
+				Scrub:        true,
+				Disabled:     d.Disabled,
+				ReadOnly:     d.ReadOnly,
+				ReduceMotion: d.Reduced,
+			})
+		})
 	case "number", "decimal":
 		lo, hi, step, label := "0", "10", "1", galleryText(c.Locale(), "renderInputExample23")
 		if id == "decimal" {
@@ -345,7 +369,13 @@ func inputAPI(kind string, lang ...string) []string {
 		return []string{"CodeInput(c, *CodeInputState, CodeInputOptions) → ui.Element", galleryText(language, "inputAPI01"), galleryText(language, "inputAPI02")}
 	}
 	if kind == "input-number" {
-		return []string{"DecimalInput(c, value *string, DecimalInputOptions) → ui.Element", galleryText(language, "inputAPI03"), galleryText(language, "inputAPI04")}
+		return []string{
+			"DecimalInput(c, value *string, DecimalInputOptions) → ui.Element",
+			galleryText(language, "inputAPI03"),
+			galleryText(language, "inputAPI04"),
+			"NumberInput(c, value *string, NumberOptions) → ui.Element",
+			galleryText(language, "inputAPI10"),
+		}
 	}
 	signature := galleryText(language, "inputAPI05")
 	switch kind {

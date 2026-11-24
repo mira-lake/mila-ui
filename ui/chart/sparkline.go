@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,11 +75,6 @@ type SparklineOptions struct {
 	FormatValue        func(float64) string
 	OnInspect          func(pointID string)
 	OnActivate         func(pointID string)
-}
-
-type sparklineNumericMemory struct {
-	value float64
-	valid bool
 }
 
 type sparklineInputState struct {
@@ -313,21 +309,14 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	}
 
 	if primaryText != "" {
-		valEl := ui.Text(c.Key("sparkline-value"), primaryText).FontSize(valSize).FontWeight(600).FontFeatures("tnum").NoWrap()
+		valEl := motion.NumericText(c.Key("sparkline-value"), primaryText, numericVal, motion.NumericOptions{
+			Tempo:        motion.NumericMetric,
+			ReduceMotion: reduced,
+		}).FontSize(valSize).FontWeight(600).NoWrap()
 		if isMissing {
 			valEl.TextColor(t.Text.Secondary)
 		} else {
 			valEl.TextColor(t.Text.Primary)
-		}
-		mem := ui.Local(valEl, "mila.sparkline.num", func() sparklineNumericMemory { return sparklineNumericMemory{} })
-		if !reduced && !math.IsNaN(numericVal) {
-			down := mem.valid && numericVal < mem.value
-			valEl.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
-		}
-		if !math.IsNaN(numericVal) {
-			mem.value, mem.valid = numericVal, true
-		} else {
-			mem.valid = false
 		}
 	}
 

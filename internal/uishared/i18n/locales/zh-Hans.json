@@ -1701,5 +1701,33 @@
   "composerShortcutCollapse": "收起展开输入框",
   "composerShortcutStopDouble": "空草稿下双击停止当前生成",
   "composerShortcutStopSingle": "空草稿下停止当前生成",
-  "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成"
+  "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成",
+  "numberInputDecrease": "减少",
+  "numberInputIncrease": "增加",
+  "numberInputInvalid": "请输入有效数字",
+  "numberInputWhole": "请输入整数",
+  "numberInputPlaces": "最多保留 {places} 位小数",
+  "@numberInputPlaces": {
+    "placeholders": {
+      "places": {
+        "type": "int"
+      }
+    }
+  },
+  "numberInputBelow": "请输入不小于 {min} 的数",
+  "@numberInputBelow": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "numberInputAbove": "请输入不大于 {max} 的数",
+  "@numberInputAbove": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  }
 }

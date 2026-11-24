@@ -89,6 +89,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/messagenav":                   {"ui/surface": true},
 	"ui/floatingpanel":                {"ui/surface": true},
 	"internal/uishared/overlay":       {"internal/uishared/handlepool": true},
+	"ui/motion":                       {"internal/uishared/handlepool": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},
 	"ui/input":                        {"ui/button": true},

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,9 +58,6 @@ type Options struct {
 type ringState struct {
 	lastSegmentCount  int
 	lastDone, lastEnd float32
-	lastCompleted     int
-	lastCenter        string
-	centerDown        bool
 	lastWave          float32
 }
 
@@ -119,11 +117,6 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || box.IsDisabled()
 	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
-	if o.Center != state.lastCenter {
-		state.lastCenter = o.Center
-		state.centerDown = completed < state.lastCompleted
-	}
-	state.lastCompleted = completed
 
 	gap := segmentGap(total, maxSegments, diameter, stroke)
 	var doneTarget, endTarget float32
@@ -248,13 +241,11 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		fontSize := max(10, min(16, diameter*.41))
 		textColor := tok.Text.Primary
 		box.Children(func() {
-			txt := ui.Text(c, o.Center).FontSize(fontSize).FontWeight(600).FontFeatures("tnum").
+			motion.NumericText(c, o.Center, float64(completed), motion.NumericOptions{
+				Animation:    &centerAnimation,
+				ReduceMotion: reduced,
+			}).FontSize(fontSize).FontWeight(600).
 				TextColor(textColor).SingleLine().AccessHidden(true)
-			if !reduced {
-				txt.ContentTransition(ui.ContentTransition{
-					Numeric: true, Down: state.centerDown, Animation: &centerAnimation,
-				})
-			}
 		})
 	}
 	return box

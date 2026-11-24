@@ -1559,5 +1559,33 @@
   "composerShortcutCollapse": "Collapse expanded editor",
   "composerShortcutStopDouble": "Double-press to stop generating (empty draft)",
   "composerShortcutStopSingle": "Stop generating (empty draft)",
-  "composerEscapeStopArmedHint": "Press Esc again to stop generating"
+  "composerEscapeStopArmedHint": "Press Esc again to stop generating",
+  "numberInputDecrease": "Decrease",
+  "numberInputIncrease": "Increase",
+  "numberInputInvalid": "Enter a number",
+  "numberInputWhole": "Enter a whole number",
+  "numberInputPlaces": "Use at most {places} decimal places",
+  "@numberInputPlaces": {
+    "placeholders": {
+      "places": {
+        "type": "int"
+      }
+    }
+  },
+  "numberInputBelow": "Enter {min} or more",
+  "@numberInputBelow": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "numberInputAbove": "Enter {max} or less",
+  "@numberInputAbove": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  }
 }

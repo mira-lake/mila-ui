@@ -907,6 +907,7 @@
   ],
   "NumberInput-01": [
     "// value and flags belong to the retained host model.\nc.Key(\"number\")\ninput.DecimalInput(c, &value, input.DecimalInputOptions{\n    Label: \"Quantity\", Min: \"0\", Max: \"10\", Step: \"1\", Disabled: false,\n})",
+    "// value and flags belong to the retained host model.\nc.Key(\"rolling\")\ninput.NumberInput(c, &value, input.NumberOptions{\n    Label: \"Monthly budget\", Prefix: \"$\", Min: \"0.00\", Max: \"500.00\", Step: \"1.00\",\n    Scrub: true, Disabled: false, ReadOnly: false, ReduceMotion: false,\n})",
     "// value and flags belong to the retained host model.\nc.Key(\"decimal\")\ninput.DecimalInput(c, &value, input.DecimalInputOptions{\n    Label: \"Exact amount\", Min: \"0.00\", Max: \"100.00\", Step: \"0.05\", Disabled: false,\n})"
   ],
   "PageTransition-01": [
