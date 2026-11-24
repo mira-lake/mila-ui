@@ -44,6 +44,8 @@ type browserState struct {
 	CatalogPreviewHidden                                    bool
 	deferringCode                                           bool
 	deferredCode                                            []deferredCodeEntry
+	documentUsedExample                                     bool
+	inDocumentPhoneFrame                                    bool
 	captureExampleCode                                      func(string)
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string

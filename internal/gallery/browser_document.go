@@ -34,6 +34,7 @@ type documentState struct {
 	Pending                  string
 	Active                   string
 	LastY, Width             float32
+	hasExample               bool
 	moduleHeader             ui.Handle
 	moduleSections           []moduleSectionState
 	moduleLocale, moduleFont string
@@ -345,12 +346,16 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
 		s.Browser.deferringCode = true
 		s.Browser.deferredCode = s.Browser.deferredCode[:0]
+		s.Browser.documentUsedExample = false
+		s.Browser.inDocumentPhoneFrame = false
 		defer func() {
 			s.Browser.deferringCode = false
+			s.Browser.inDocumentPhoneFrame = false
 			clear(s.Browser.deferredCode)
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
 		}()
-		ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36).Children(func() {
+		docCol := ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
+		docCol.Children(func() {
 			if !entry.Legacy {
 				titleSize := float32(32)
 				if width < 720 {
@@ -362,38 +367,74 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 					ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(15).LineHeight(1.6).TextColor(theme.PaletteFor(c.Theme()).Secondary).MaxWidth(680)
 				})
 			}
-			for _, section := range sections {
-				c.Key(section.ID)
-				container := ui.Column(c).FillWidth().Gap(16)
-				container.Children(func() {
-					heading := container
-					if !section.HeadingInBody {
-						heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(theme.PaletteFor(c.Theme()).Secondary).Role(ui.RoleHeading)
+			phone := s.phonePreviewActive(width)
+			frameSections := phone && !d.hasExample
+			// Keep identical keyed ancestry above sections so ui.Local state survives toggling 390px phone preview.
+			stage := ui.Column(c.Key("document-sections-stage")).FillWidth().AlignItems(ui.Center)
+			stage.Children(func() {
+				frame := ui.Column(c.Key("document-sections-frame")).MinWidth(0)
+				if frameSections {
+					s.Browser.inDocumentPhoneFrame = true
+					frame.Width(browserPhonePreviewWidth).MaxWidthPercent(100).
+						Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(theme.RadiusPanel).Clip()
+				} else {
+					frame.FillWidth()
+				}
+				frame.Children(func() {
+					if frameSections {
+						ui.Row(c.Key("document-phone-header")).FillWidth().Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.6)).
+							AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+							ui.Text(c, "390 DIP").Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+							ui.Text(c, galleryText(c.Locale(), "shellPhonePreview")).FontSize(11).TextColor(c.Theme().TextMuted)
+						})
 					}
-					heading.Bind(d.heading(section.ID))
-					if d.Pending == section.ID {
-						heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-						d.Pending = ""
+					body := ui.Column(c.Key("document-sections-body")).FillWidth().MinWidth(0).Gap(36)
+					if frameSections {
+						body.Padding(16)
 					}
-					sectionWidth := contentWidth
-					if s.phonePreviewActive(width) {
-						sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
-					}
-					if documentStageProbe != nil {
-						secBox := ui.Column(c.Key("sec-probe")).FillWidth()
-						h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
-						secBox.Bind(h)
-						secBox.Children(func() { section.Body(c, sectionWidth) })
-						if r := h.Bounds(c); r.W > 0 && r.H > 0 {
-							documentStageProbe("section:"+section.ID, r)
+					body.Children(func() {
+						for _, section := range sections {
+							c.Key(section.ID)
+							container := ui.Column(c).FillWidth().Gap(16)
+							container.Children(func() {
+								heading := container
+								if !section.HeadingInBody {
+									heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(theme.PaletteFor(c.Theme()).Secondary).Role(ui.RoleHeading)
+								}
+								heading.Bind(d.heading(section.ID))
+								if d.Pending == section.ID {
+									heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+									d.Pending = ""
+								}
+								sectionWidth := contentWidth
+								if phone {
+									sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
+								}
+								if documentStageProbe != nil {
+									secBox := ui.Column(c.Key("sec-probe")).FillWidth()
+									h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
+									secBox.Bind(h)
+									secBox.Children(func() { section.Body(c, sectionWidth) })
+									if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+										documentStageProbe("section:"+section.ID, r)
+									}
+								} else {
+									section.Body(c, sectionWidth)
+								}
+								if len(section.Reuse) > 0 {
+									s.documentReuse(c, section.Reuse)
+								}
+							})
 						}
-					} else {
-						section.Body(c, sectionWidth)
-					}
-					if len(section.Reuse) > 0 {
-						s.documentReuse(c, section.Reuse)
-					}
+					})
 				})
+				s.Browser.inDocumentPhoneFrame = false
+			})
+			if d.hasExample != s.Browser.documentUsedExample {
+				d.hasExample = s.Browser.documentUsedExample
+				if phone {
+					c.Invalidate()
+				}
 			}
 			if len(s.Browser.deferredCode) > 0 {
 				c.Key("document-code-footer")
@@ -812,6 +853,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(o.Preview)
 		return
 	}
+	s.Browser.documentUsedExample = true
 	inset := o.Inset
 	if inset <= 0 {
 		inset = documentExampleInset
@@ -820,7 +862,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	ui.Column(c).FillWidth().Gap(20).Children(func() {
 		c.Key("preview")
 		w, _ := c.Size()
-		phone := s.phonePreviewActive(w)
+		phone := s.phonePreviewActive(w) && !s.Browser.inDocumentPhoneFrame
 		stageBox := ui.Column(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center)
 		if documentStageProbe != nil {
 			h := ui.Local(stageBox, "stage-probe", func() ui.Handle { return ui.Handle{} })
