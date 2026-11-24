@@ -3,7 +3,6 @@ package radiocard
 import (
 	"math"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -169,7 +168,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 type radioCardMotionOwner struct{ marker byte }
 type radioCardRingMatch struct{ owner *radioCardMotionOwner }
 
-var radioCardSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: .12}}
+var radioCardSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: .10}}
 
 func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.Color, reduced bool) {
 	c.Key("selection-ring")

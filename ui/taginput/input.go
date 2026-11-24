@@ -270,14 +270,12 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			})
 		})
 		if state.editor.Focused(c) && !disabled {
-			ring, halo := tok.Focus.Ring, tok.Focus.Halo
+			ring := tok.Focus.Ring
 			if o.Invalid {
-				ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
+				ring = tok.Focus.InvalidRing
 			}
 			frame.BorderColor(ring)
-			if tok.Mode != theme.AppearanceBlack {
-				frame.Shadow(0, 0, 0, 2, halo)
-			}
+			tok.ApplyFocusRingRadius(frame, t.Radius, o.Invalid)
 		}
 		if o.Invalid {
 			frame.BorderColor(tok.Focus.InvalidRing)

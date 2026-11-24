@@ -379,7 +379,7 @@ func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette comp
 		Radius(theme.RadiusControl).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
 		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-		ui.Text(c, label).FontSize(11).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 	})
 }
 
@@ -583,7 +583,7 @@ func renderPastedSnippetChip(
 					ui.Text(c, i18n.Text(c, "composerPastedDetails", map[string]any{
 						"lines": lineStr,
 						"chars": charStr,
-					})).FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					})).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				})
 
 			c.Key("paste-popover-body")

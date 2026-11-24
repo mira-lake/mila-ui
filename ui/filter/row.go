@@ -27,10 +27,10 @@ func facetRowChildren(c *ui.Context, tok theme.Tokens, label, hint string, icon 
 	if hint != "" {
 		if activeBranch && tok.Mode != theme.AppearanceBlack {
 			ui.Box(c).Padding(1, 6).Radius(4).Background(tok.Surface.Raised).Border(1, tok.Border.Subtle).Shrink(0).Children(func() {
-				ui.Text(c, hint).FontSize(11.5).TextColor(tok.Text.Secondary).MaxWidth(96).MinWidth(0).SingleLine()
+				ui.Text(c, hint).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).MaxWidth(96).MinWidth(0).SingleLine()
 			})
 		} else {
-			ui.Text(c, hint).FontSize(11.5).TextColor(tok.Text.Muted).MaxWidth(104).MinWidth(0).SingleLine()
+			ui.Text(c, hint).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).MaxWidth(104).MinWidth(0).SingleLine()
 		}
 	}
 	switch {

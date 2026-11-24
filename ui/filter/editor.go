@@ -274,7 +274,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(12.5)
+				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(theme.FontCaption)
 				if clearBtn.Hovered() && !clearBtn.IsDisabled() {
 					clearBtn.TextColor(tok.Text.Primary)
 				} else {
@@ -581,7 +581,7 @@ func valueRow(v Option, current Condition, disabled bool) facetRow {
 
 func facetMenuHeader(c *ui.Context, tok theme.Tokens, text string) {
 	ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine()
+		ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine()
 	})
 }
 

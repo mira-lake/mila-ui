@@ -420,7 +420,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		if o.Disabled {
 			labelColor = tok.Text.Muted
 		}
-		ui.Text(c, modelText).FontSize(12.5).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
+		ui.Text(c, modelText).FontSize(theme.FontLabel).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
 
 		// Active effort tag (quiet, or soft violet on Ultra).
 		if hasEffort && !o.CompactTrigger {
@@ -472,7 +472,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 					if pt == "" {
 						pt = activePerm.Label
 					}
-					ui.Text(c, pt).FontSize(11.5).TextColor(permColor).SingleLine().AccessHidden(true)
+					ui.Text(c, pt).FontSize(theme.FontCaption).TextColor(permColor).SingleLine().AccessHidden(true)
 				}
 			})
 		}
@@ -1213,7 +1213,7 @@ func renderExecutionModelHeader(
 				Bind(&state.searchInput).
 				Grow(1).MinWidth(0).Height(28).
 				Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-				FontSize(12.5).
+				FontSize(theme.FontLabel).
 				TextColor(tok.Text.Primary).
 				Padding(0).
 				FocusRing(false).
@@ -1286,7 +1286,7 @@ func renderExecutionModelHeader(
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
 			ui.Text(c, title).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 			if count > 0 {
-				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		})
 		if !o.Disabled {
@@ -1451,13 +1451,13 @@ func renderExecutionModelList(
 						txtColor = tok.Text.Muted
 					}
 					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
-						ui.Text(c, model.Label).MinWidth(0).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+						ui.Text(c, model.Label).MinWidth(0).FontSize(theme.FontLabel).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						if showFavDot {
 							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
 						}
 					})
 					if displayMeta != "" {
-						ui.Text(c, displayMeta).FontSize(10.5).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -1529,9 +1529,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 				if activeModel.Icon != nil {
 					ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)
 				}
-				ui.Text(c, activeModel.Label).MinWidth(0).FontSize(14.5).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+				ui.Text(c, activeModel.Label).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 				if heroMeta != "" {
-					ui.Text(c, heroMeta).FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					ui.Text(c, heroMeta).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				}
 			})
 			if hasEffort {
@@ -1549,7 +1549,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					badge.Border(1, tone.Border)
 				}
 				badge.Children(func() {
-					ui.Text(c, effortName).FontSize(11.5).FontWeight(600).TextColor(tone.Text).SingleLine()
+					ui.Text(c, effortName).FontSize(theme.FontCaption).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})
 			}
 		})
@@ -1796,7 +1796,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				if active {
 					weight = 600
 				}
-				ui.Text(c, lbl).FontSize(11.5).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+				ui.Text(c, lbl).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 			})
 		}
 	})
@@ -1998,7 +1998,7 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 		if fastVal {
 			weight = 600
 		}
-		ui.Text(c, fastLabel).FontSize(11.5).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+		ui.Text(c, fastLabel).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 	})
 }
 

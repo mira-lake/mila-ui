@@ -157,10 +157,10 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 					ui.Text(c, title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
 						FontSize(theme.FontBody).FontWeight(600).LineHeight(1.25)
 					if badge := shortBadgeText(pool.Badge); badge != "" {
-						ui.Box(c).Height(16).Shrink(0).Padding(0, 5).Radius(4).Center().
+						ui.Box(c).Height(18).Shrink(0).Padding(0, 5).Radius(4).Center().
 							Background(tok.Status.Neutral.Surface).
 							Children(func() {
-								ui.Text(c, badge).FontSize(10).FontWeight(650).TextColor(t.TextMuted).SingleLine()
+								ui.Text(c, badge).FontSize(theme.FontMicro).FontWeight(650).LineHeight(1).TextColor(t.TextMuted).SingleLine()
 							})
 					}
 				})

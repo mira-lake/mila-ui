@@ -124,10 +124,10 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 						}
 					}
 					ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-						Row(r.Context, item, RowOptions{Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
+						renderRow(r.Context, item, RowOptions{Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
 							ReserveLeading: leading, Flush: o.Flush, Selected: chosen, RevealActions: o.RevealActions,
 							ActionsRevealed: chosen && r.ListFocused(),
-							TrailingWidth:   o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
+							TrailingWidth:   o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate}, true)
 					})
 				})
 				native.OnChange(func() {

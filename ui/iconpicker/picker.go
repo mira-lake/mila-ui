@@ -162,7 +162,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			bounds := s.trigger.Bounds(c)
 			room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
 			height := min(panelMaxHeight, room)
-			minBody := float32(gridHeaderHeight + gridRowHeight)
+			minBody := float32(gridHeaderHeight) + gridRowHeightFor(tok)
 			if len(s.results) == 0 {
 				minBody = 42
 			}

@@ -2,7 +2,6 @@ package settings
 
 import (
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -74,11 +73,11 @@ type subNavLocal struct {
 	pillAnchor  ui.Handle
 }
 
-var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: .06}}
+var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .06}}
 
 // SubNavLayout composes in-page secondary navigation (horizontal tabs or a
 // vertical rail) with the active content panel using native MyGo TabsBase for
-// roving keyboard focus, arrowWorkspace navigation, and tab-to-panel ARIA
+// roving keyboard focus, arrow/Home/End navigation, and tab-to-panel ARIA
 // linkage. The caller owns activeID; when activeID is nil, SubNavLayout retains
 // its active tab in keyed local state. If activeID is empty or points to a
 // missing/disabled item, the first enabled item is presented.
@@ -227,7 +226,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					}
 				})
 
-				// Flush native tab input (pointer clicks + arrowWorkspace keys) so
+				// Flush native tab input (pointer clicks + arrow/Home/End keys) so
 				// activeID, OnChange, the spring pill underlay, and the panel all
 				// reflect the new selection in the same build pass.
 				changed := list.Changed()

@@ -1203,7 +1203,7 @@ func renderCompletionHeader(
 					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
 					Children(func() {
 						ui.Text(c, queryText).
-							Font("monospace").FontSize(11).FontWeight(500).
+							Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
 							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 					})
 			} else if len(session.matches) > 0 {
@@ -1218,7 +1218,7 @@ func renderCompletionHeader(
 				}
 				if hint != "" {
 					ui.Text(c, i18n.Text(c, hint, nil)).
-						FontSize(11).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 				}
 			}
 		})
@@ -1243,7 +1243,7 @@ func renderChooserFilterInput(
 			Bind(&state.chooserFilterInput).
 			Grow(1).MinWidth(0).Height(22).
 			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(11.5).
+			FontSize(theme.FontCaption).
 			TextColor(tok.Text.Primary).
 			Padding(0).
 			FocusRing(false).
@@ -1310,7 +1310,7 @@ func renderCategoryTab(
 		if selected {
 			weight = 600
 		}
-		ui.Text(c, label).FontSize(11).FontWeight(weight).SingleLine()
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
 		selectCompletionCategory(state, session, catID, nil)
@@ -1332,7 +1332,13 @@ func renderCompletionList(
 	tok theme.Tokens,
 ) {
 	c.Key("completion-list")
-	ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(2).Children(func() {
+	list := ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(2)
+	measureCache := ui.Local(list, "measure-cache", func() completionMeasureCache { return completionMeasureCache{} })
+	baseFont := ""
+	if o.Appearance != nil && o.Appearance.Theme != nil {
+		baseFont = o.Appearance.Theme.Font
+	}
+	list.Children(func() {
 		if o.Completion.Loading && len(session.matches) == 0 {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
@@ -1362,7 +1368,7 @@ func renderCompletionList(
 					renderGroupCaption(c, catKey, session.categories, i > 0, tok)
 				}
 			}
-			if renderCompletionRow(c, state, o, session, i, m, palette, popupWidth, tok) {
+			if renderCompletionRow(c, state, o, session, i, m, palette, popupWidth, tok, measureCache, baseFont) {
 				hoveredID = m.rowKey
 			}
 		}
@@ -1382,33 +1388,105 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	}
 	c.Key("group-" + catKey)
 	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
-		ui.Text(c, title).FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 	})
 }
 
-func shouldStackVariants(popupWidth float32, item CompletionItem) bool {
+const completionMeasureCacheCap = 256
+
+type completionMeasureKey struct {
+	text     string
+	font     string
+	size     float32
+	weight   int
+	features string
+	locale   string
+}
+
+type completionMeasureCache struct {
+	widths map[completionMeasureKey]float32
+}
+
+func (cache *completionMeasureCache) measure(c *ui.Context, key completionMeasureKey, spanFont string) float32 {
+	if cache != nil {
+		if cache.widths == nil {
+			cache.widths = make(map[completionMeasureKey]float32, 32)
+		} else if w, ok := cache.widths[key]; ok {
+			return w
+		}
+		if len(cache.widths) >= completionMeasureCacheCap {
+			clear(cache.widths)
+		}
+	}
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:     key.text,
+		Font:     spanFont,
+		Size:     key.size,
+		Weight:   key.weight,
+		Features: key.features,
+	})
+	if cache != nil {
+		cache.widths[key] = w
+	}
+	return w
+}
+
+func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont string, popupWidth float32, item CompletionItem) bool {
 	variants := item.Variants
 	if len(variants) == 0 {
 		return false
 	}
+	// Check narrow forced stacking before shaping text so narrow popups skip
+	// unnecessary MeasureText calls.
+	if popupWidth > 0 && popupWidth <= composerNarrowThreshold && len(variants) >= 2 {
+		return true
+	}
+	locale := c.Locale()
 	var capW float32
 	for i, v := range variants {
 		if i > 0 {
 			capW += 3
 		}
-		capW += float32(utf8.RuneCountInString(v))*6.5 + 16
+		// Measure with the selected weight (600) matching renderVariantCapsules
+		// so proportional Latin and CJK variants pack accurately without
+		// shifting rows when moving variant selection.
+		w := cache.measure(c, completionMeasureKey{
+			text:   v,
+			font:   baseFont,
+			size:   theme.FontMicro,
+			weight: 600,
+			locale: locale,
+		}, "")
+		capW += w + 16
 	}
 	badgeW := float32(0)
 	if item.Badge != "" {
-		badgeW = float32(utf8.RuneCountInString(item.Badge))*6.5 + 18
+		// Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
+		w := cache.measure(c, completionMeasureKey{
+			text:     item.Badge,
+			font:     baseFont,
+			size:     theme.FontMicro,
+			weight:   500,
+			features: "tnum",
+			locale:   locale,
+		}, "")
+		badgeW = w + 20
+	}
+	argHintW := float32(0)
+	if item.ArgHint != "" {
+		// Monospace ArgHint + Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
+		w := cache.measure(c, completionMeasureKey{
+			text:   item.ArgHint,
+			font:   "monospace",
+			size:   theme.FontMicro,
+			locale: locale,
+		}, "monospace")
+		argHintW = w + 20
 	}
 	const minMainWidth float32 = 160
 	if popupWidth > 0 {
-		avail := popupWidth - 36 - badgeW
+		avail := popupWidth - 36 - badgeW - argHintW
 		if avail-capW < minMainWidth {
-			return true
-		}
-		if popupWidth <= composerNarrowThreshold && len(variants) >= 2 {
 			return true
 		}
 	}
@@ -1425,12 +1503,14 @@ func renderCompletionRow(
 	palette composerPalette,
 	popupWidth float32,
 	tok theme.Tokens,
+	measureCache *completionMeasureCache,
+	baseFont string,
 ) bool {
 	isActive := index == state.activeIndex
 	item := m.item
 	folder := isFolderMention(item)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := hasVariants && shouldStackVariants(popupWidth, item)
+	stackVariants := hasVariants && shouldStackVariants(c, measureCache, baseFont, popupWidth, item)
 
 	c.Key("item-" + m.rowKey)
 	var row ui.Element
@@ -1488,9 +1568,10 @@ func renderCompletionRow(
 				if isActive {
 					argBg = tok.Surface.Base
 				}
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
+				ui.Row(c).MinWidth(0).Shrink(1).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
 					ui.Text(c, item.ArgHint).
-						Font("monospace").FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+						Font("monospace").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).
+						MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 				})
 			}
 
@@ -1508,7 +1589,7 @@ func renderCompletionRow(
 					badgeBg = tok.Surface.Base
 				}
 				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
-					ui.Text(c, item.Badge).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, item.Badge).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		})
@@ -1572,7 +1653,7 @@ func renderCompletionRow(
 					if selected {
 						weight = 600
 					}
-					label := ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
+					label := ui.Text(c, variant).FontSize(theme.FontMicro).FontWeight(weight).SingleLine()
 					if stackVariants {
 						label.MinWidth(0).Shrink(1).Ellipsis("…")
 					}
@@ -1608,7 +1689,7 @@ func renderCompletionRow(
 			oledControl(tok, drill, isActive, false)
 			drill.Children(func() {
 				if isActive {
-					ui.Text(c, "Tab").FontSize(11).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
+					ui.Text(c, "Tab").FontSize(theme.FontMicro).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
 				}
 				ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
 			})
@@ -1629,7 +1710,7 @@ func renderCompletionRow(
 			} else if m.selectedVariant != "" {
 				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
 					ui.Text(c, m.selectedVariant).
-						FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		}

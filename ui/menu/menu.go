@@ -1,8 +1,6 @@
 package menu
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -108,7 +106,7 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o Options) ui.E
 			_, _, hover.suppressed = anchor.PointerPosition()
 			over = over && !hover.suppressed
 		}
-		openedByHover := hover.before(c, open, hoverEnabled, over)
+		openedByHover := hover.before(c, anchor, open, hoverEnabled, over)
 		inside := false
 		anchor.Children(func() {
 			var m ui.MenuParts
@@ -449,32 +447,40 @@ func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
 }
 
 type menuHoverState struct {
-	over, session, suppressed bool
-	enter                     time.Time
-	leaveGrace                overlay.LeaveGrace
+	over, session, suppressed, outsideFocus bool
+	dwell                                   overlay.HoverDwell
+	leaveGrace                              overlay.LeaveGrace
 }
 
-func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) bool {
+func (s *menuHoverState) before(c *ui.Context, anchor ui.Element, open *bool, enabled, over bool) bool {
 	if !enabled {
 		*s = menuHoverState{suppressed: s.suppressed || s.over}
 		return false
 	}
-	if over && !s.over && !*open {
-		s.enter = c.Now().Add(overlay.HoverOpenDelay)
-	}
+	outsideFocused := c.Root().FocusWithin() && !anchor.FocusWithin()
+	entered := over && !s.over
 	s.over = over
 	if !over || *open {
-		s.enter = time.Time{}
+		s.dwell.Reset()
+		s.outsideFocus = outsideFocused
+		return false
 	}
-	if !s.enter.IsZero() {
-		if !c.Now().Before(s.enter) {
-			*open = true
-			s.session = true
-			s.enter = time.Time{}
-			return true
-		} else {
-			c.After(s.enter.Sub(c.Now()))
-		}
+	if s.dwell.Active() && outsideFocused && (!s.outsideFocus || len(c.KeysDown()) > 0) {
+		s.dwell.Reset()
+		s.suppressed = true
+		s.outsideFocus = outsideFocused
+		return false
+	}
+	if entered {
+		s.outsideFocus = outsideFocused
+	}
+	if !entered && !s.dwell.Active() {
+		return false
+	}
+	if s.dwell.Ready(c, c.Now(), overlay.HoverOpenDelay) && s.dwell.ConfirmAnchor(c, anchor) {
+		*open = true
+		s.session = true
+		return true
 	}
 	return false
 }

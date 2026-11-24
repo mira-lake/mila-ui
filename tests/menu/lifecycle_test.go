@@ -379,3 +379,80 @@ func TestActionMenuRetiresOriginalOpening(t *testing.T) {
 		})
 	}
 }
+
+func TestDropdownMenuSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
+	open, hidden := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Hidden(hidden).Children(func() {
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
+				{ID: "copy", Label: "Copy"},
+			}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+		})
+	}, 500, 320)
+
+	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.Advance(150 * time.Millisecond)
+	if open {
+		t.Fatal("menu opened early before dwell deadline")
+	}
+
+	// Hide route right before the 160ms deadline matures.
+	hidden = true
+	tt.Advance(30 * time.Millisecond)
+	if open || tt.HasText("Copy") || tt.FramePending() {
+		t.Fatalf("same-build route hide at deadline opened menu: open=%v panel=%v pending=%v",
+			open, tt.HasText("Copy"), tt.FramePending())
+	}
+}
+
+func TestHoverMenuDwellSuppressedWhenKeyboardFocusMovesOutside(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(20).Gap(16).Children(func() {
+			ui.Button(c, "Before")
+			ui.Button(c, "Middle")
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
+				{ID: "copy", Label: "Copy"},
+			}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+		})
+	}, 520, 320)
+
+	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+	tx, ty := trigger.X+trigger.W/2, trigger.Y+trigger.H/2
+
+	// Case 1: Nothing focused initially -> hover trigger -> Tab to "Before" at 100ms.
+	tt.Move(tx, ty)
+	tt.Advance(100 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Before") {
+		t.Fatal("Tab did not focus preceding button")
+	}
+	tt.Advance(150 * time.Millisecond)
+	if open || !tt.Focused("Before") {
+		t.Fatalf("pending hover menu stole focus from outside keyboard navigation: open=%v beforeFocused=%v",
+			open, tt.Focused("Before"))
+	}
+
+	// Case 2: Outside button already focused -> fresh hover -> Tab to "Middle" at 100ms.
+	tt.Move(500, 300)
+	tt.Move(tx, ty)
+	tt.Advance(100 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Middle") {
+		t.Fatal("Tab did not move focus to Middle button")
+	}
+	tt.Advance(150 * time.Millisecond)
+	if open || !tt.Focused("Middle") {
+		t.Fatalf("pending hover menu stole focus after outside Tab switch: open=%v middleFocused=%v",
+			open, tt.Focused("Middle"))
+	}
+
+	// Fresh pointer entry without keyboard interruption still opens normally.
+	tt.Move(500, 300)
+	tt.Move(tx, ty)
+	tt.Advance(161 * time.Millisecond)
+	if !open {
+		t.Fatal("fresh pointer entry after suppression did not open hover menu")
+	}
+}

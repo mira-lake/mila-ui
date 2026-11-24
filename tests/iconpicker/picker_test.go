@@ -2,6 +2,7 @@ package iconpicker_test
 
 import (
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -705,6 +706,239 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 			click(t, tt, ui.RoleButton, "heart")
 			if value != "heart" || changes != 1 || s.Open {
 				t.Fatalf("%s: fresh adoption after restore failed: value=%q changes=%d open=%t", mode, value, changes, s.Open)
+			}
+		})
+	}
+}
+
+func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
+	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
+		{Name: "folder", Categories: []string{"files"}},
+		{Name: "file", Categories: []string{"files"}},
+		{Name: "heart", Categories: []string{"files"}},
+	}, []iconpicker.Category{{ID: "files", Label: "Files"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(app)
+			var s iconpicker.State
+			value := "folder"
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+						Label:      "Icon",
+						Catalog:    cat,
+						Appearance: app,
+					})
+				})
+			}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			click(t, tt, ui.RolePopUpButton, "Icon")
+			tt.Key(0, ui.KeyDown) // focus grid on first-column selected tile "folder"
+			tile, ok := tt.AccessByRole(ui.RoleButton, "folder")
+			if !ok {
+				t.Fatal("missing selected folder tile")
+			}
+			grid, ok := tt.AccessByRole(ui.RoleList, "Icon")
+			if !ok {
+				t.Fatal("missing icon grid")
+			}
+			// Leading tile must leave room for the outer focus ring inside the grid clip.
+			if tile.Bounds.X-grid.Bounds.X < 5 {
+				t.Fatalf("first-column tile leaves insufficient room for outer focus ring: tile=%+v grid=%+v", tile.Bounds, grid.Bounds)
+			}
+			img := tt.Image()
+			overlay := color.RGBA{tok.Surface.Overlay.R, tok.Surface.Overlay.G, tok.Surface.Overlay.B, 255}
+			if opts.Mode == theme.AppearanceBlack {
+				overlay = color.RGBA{0, 0, 0, 255}
+			}
+			// Verify outer focus ring paints to the left and above the first-column tile.
+			midY := int(tile.Bounds.Y + tile.Bounds.H/2)
+			midX := int(tile.Bounds.X + tile.Bounds.W/2)
+			ringOffset := int(tok.Focus.Offset + tok.Focus.Width/2)
+			leftRing := img.RGBAAt(int(tile.Bounds.X)-ringOffset, midY)
+			topRing := img.RGBAAt(midX, int(tile.Bounds.Y)-ringOffset)
+			if leftRing == overlay || topRing == overlay {
+				t.Fatalf("outer focus ring clipped on leading tile: left=%v top=%v overlay=%v", leftRing, topRing, overlay)
+			}
+			// Verify selection border on tile edge still coexists cleanly with outer focus ring.
+			edgePix := img.RGBAAt(midX, int(tile.Bounds.Y))
+			selBorder := color.RGBA{tok.Selection.Border.R, tok.Selection.Border.G, tok.Selection.Border.B, 255}
+			if edgePix != selBorder {
+				t.Fatalf("selected tile edge overwritten by focus ring: got %v, want selection border %v", edgePix, selBorder)
+			}
+			// OLED Pure Black suppresses outer halo beyond the focus ring.
+			if opts.Mode == theme.AppearanceBlack {
+				haloX := int(tile.Bounds.X) - int(tok.Focus.Offset+tok.Focus.Width) - 1
+				if got := img.RGBAAt(haloX, midY); got != overlay {
+					t.Fatalf("OLED Pure Black leaked focus halo at x=%d: got %v, want %v", haloX, got, overlay)
+				}
+			}
+		})
+	}
+}
+
+func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensForAppearance(app)
+	var s iconpicker.State
+	value := "folder"
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+			c.Key("picker")
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{
+				Label:      "Icon",
+				Appearance: app,
+			})
+		})
+	}, 400, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	target, ok := tt.AccessByRole(ui.RoleButton, "folders")
+	if !ok {
+		t.Fatal("missing unselected tile")
+	}
+	neighbor, ok := tt.AccessByRole(ui.RoleButton, "folder")
+	if !ok {
+		t.Fatal("missing neighbor tile")
+	}
+	beforeTarget, beforeNeighbor := target.Bounds, neighbor.Bounds
+
+	// Hovering an unselected OLED tile must not shift its own or its neighbor's bounds.
+	tt.Move(beforeTarget.X+beforeTarget.W/2, beforeTarget.Y+beforeTarget.H/2)
+	afterTarget, _ := tt.AccessByRole(ui.RoleButton, "folders")
+	afterNeighbor, _ := tt.AccessByRole(ui.RoleButton, "folder")
+	if afterTarget.Bounds != beforeTarget || afterNeighbor.Bounds != beforeNeighbor {
+		t.Fatalf("OLED hover shifted tile geometry: target %+v -> %+v, neighbor %+v -> %+v",
+			beforeTarget, afterTarget.Bounds, beforeNeighbor, afterNeighbor.Bounds)
+	}
+
+	// Hovering AND keyboard-focusing the same tile paints both inside hover stroke and outer focus ring.
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight) // focuses "folders" while pointer stays hovered on it
+	img := tt.Image()
+	black := color.RGBA{0, 0, 0, 255}
+	midX := int(beforeTarget.X + beforeTarget.W/2)
+	insideHover := img.RGBAAt(midX, int(beforeTarget.Y))
+	outerFocus := img.RGBAAt(midX, int(beforeTarget.Y)-int(tok.Focus.Offset+tok.Focus.Width/2))
+	if insideHover == black || outerFocus == black {
+		t.Fatalf("OLED hover+focus overwrote decoration: insideHover=%v outerFocus=%v", insideHover, outerFocus)
+	}
+}
+
+func TestIconPickerHighContrastFocusRingUnclippedAtScrollEdges(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight, HighContrast: true},
+		{Mode: theme.AppearanceDark, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(app)
+			var s iconpicker.State
+			value := "folder"
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+						Label:      "Icon",
+						Appearance: app,
+					})
+				})
+			}, 400, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			click(t, tt, ui.RolePopUpButton, "Icon")
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyHome) // first-column top tile right below sticky heading
+			grid, ok := tt.AccessByRole(ui.RoleList, "Icon")
+			if !ok {
+				t.Fatal("missing grid")
+			}
+			// Read the exact focused first-row icon name from the footer status readout.
+			var firstName string
+			for _, e := range iconpicker.DefaultCatalog().Entries() {
+				if _, ok := tt.AccessByRole(ui.RoleStatus, e.Name); ok {
+					firstName = e.Name
+					break
+				}
+			}
+			if firstName == "" {
+				t.Fatal("missing keyboard-focused first tile status")
+			}
+			firstTile, ok := tt.AccessByRole(ui.RoleButton, firstName)
+			if !ok {
+				t.Fatalf("missing focused first tile %q", firstName)
+			}
+			// Full High Contrast extent is 7 DIP (offset 2 + stroke 3 + halo 2).
+			if firstTile.Bounds.X-grid.Bounds.X < 6.9 {
+				t.Fatalf("HC leading column lacks 7-DIP headroom: tile=%+v grid=%+v", firstTile.Bounds, grid.Bounds)
+			}
+			overlay := color.RGBA{tok.Surface.Overlay.R, tok.Surface.Overlay.G, tok.Surface.Overlay.B, 255}
+			img := tt.Image()
+			midY := int(firstTile.Bounds.Y + firstTile.Bounds.H/2)
+			midX := int(firstTile.Bounds.X + firstTile.Bounds.W/2)
+			// Check full 7-DIP outer halo pixel at left and top edges (not clipped to overlay).
+			leftHalo := img.RGBAAt(int(firstTile.Bounds.X)-7, midY)
+			topHalo := img.RGBAAt(midX, int(firstTile.Bounds.Y)-7)
+			if leftHalo == overlay || topHalo == overlay {
+				t.Fatalf("HC outer halo clipped at top/left scroll edge: leftHalo=%v topHalo=%v overlay=%v", leftHalo, topHalo, overlay)
+			}
+
+			// Step right to the trailing column of the first row and verify right halo is unclipped.
+			var rightTile ui.AccessInfo
+			for range 12 {
+				tt.Key(0, ui.KeyRight)
+				var cur string
+				for _, e := range iconpicker.DefaultCatalog().Entries() {
+					if _, ok := tt.AccessByRole(ui.RoleStatus, e.Name); ok {
+						cur = e.Name
+						break
+					}
+				}
+				if cur == "" {
+					break
+				}
+				tile, ok := tt.AccessByRole(ui.RoleButton, cur)
+				if !ok || tile.Bounds.Y != firstTile.Bounds.Y {
+					break
+				}
+				rightTile = tile
+			}
+			if rightTile.Bounds.W <= 0 || (grid.Bounds.X+grid.Bounds.W)-(rightTile.Bounds.X+rightTile.Bounds.W) < 6.9 {
+				t.Fatalf("HC trailing column lacks 7-DIP headroom: tile=%+v grid=%+v", rightTile.Bounds, grid.Bounds)
+			}
+			// Re-focus trailing column tile if loop stepped onto row 2.
+			tt.Key(0, ui.KeyLeft)
+			img = tt.Image()
+			rightHalo := img.RGBAAt(int(rightTile.Bounds.X+rightTile.Bounds.W)+6, int(rightTile.Bounds.Y+rightTile.Bounds.H/2))
+			if rightHalo == overlay {
+				t.Fatalf("HC outer halo clipped at right edge: rightHalo=%v overlay=%v", rightHalo, overlay)
+			}
+
+			// Jump to the very last row at the bottom scroll edge and verify bottom halo is unclipped.
+			tt.Key(0, ui.KeyEnd)
+			lastTile, ok := tt.AccessByRole(ui.RoleButton, "waves-vertical")
+			if !ok {
+				t.Fatal("missing last icon after End")
+			}
+			if (grid.Bounds.Y+grid.Bounds.H)-(lastTile.Bounds.Y+lastTile.Bounds.H) < 6.9 {
+				t.Fatalf("HC bottom scroll edge lacks 7-DIP headroom: tile=%+v grid=%+v", lastTile.Bounds, grid.Bounds)
+			}
+			img = tt.Image()
+			bottomHalo := img.RGBAAt(int(lastTile.Bounds.X+lastTile.Bounds.W/2), int(lastTile.Bounds.Y+lastTile.Bounds.H)+6)
+			if bottomHalo == overlay {
+				t.Fatalf("HC outer halo clipped at bottom scroll edge: bottomHalo=%v overlay=%v", bottomHalo, overlay)
 			}
 		})
 	}
