@@ -294,7 +294,7 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 			code = loadingButtonCode(codeID, d, c.Locale())
 		}
 		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: code, Preview: func() {
-			renderLoadingButton(c, d, icon, iconOnly)
+			renderLoadingButton(c, d, icon, iconOnly, s.stageActive(c))
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})

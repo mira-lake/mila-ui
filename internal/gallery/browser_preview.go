@@ -629,7 +629,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).Children(func() {
-				ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(12, 12, 4, 12).
+				ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro, theme.RadiusPanel).
 					Background(bubbleBg).Border(1, bubbleEdge).Children(func() {
 					ui.Text(c, galleryText(locale, "callStoryPreviewPrompt")).FontSize(11.5).LineHeight(1.35).
 						MinWidth(0).SingleLine().Ellipsis("\u2026")

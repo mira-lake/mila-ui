@@ -830,3 +830,67 @@ func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
 		t.Fatal("ToolCall-04 catalog preview did not reflect ToolCall-07 cardStyle change")
 	}
 }
+
+func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	s := New()
+	t.Cleanup(s.Close)
+	entry, ok := LookupCatalogCode("ToolCall-04")
+	if !ok {
+		t.Fatal("missing ToolCall-04 catalog entry")
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		palette := theme.Theme(true)
+		palette.Font = galleryfont.Family
+		c.SetTheme(palette)
+		ui.Column(c).Fill().Background(palette.Background).Padding(12).Children(func() {
+			s.browserPreview(c, entry)
+		})
+	}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+
+	promptRect, ok := tt.Find(galleryText("zh-Hans", "callStoryPreviewPrompt"))
+	if !ok {
+		t.Fatal("missing ToolCall-04 preview prompt")
+	}
+	img := tt.Image()
+	bgPx := img.RGBAAt(0, 0)
+	midX := int(promptRect.X + promptRect.W/2)
+	midY := int(promptRect.Y + promptRect.H/2)
+	top, bot := midY, midY
+	for top > 0 && img.RGBAAt(midX, top-1) != bgPx {
+		top--
+	}
+	for bot+1 < img.Bounds().Dy() && img.RGBAAt(midX, bot+1) != bgPx {
+		bot++
+	}
+	left, right := midX, midX
+	for left > 0 && img.RGBAAt(left-1, midY) != bgPx {
+		left--
+	}
+	for right+1 < img.Bounds().Dx() && img.RGBAAt(right+1, midY) != bgPx {
+		right++
+	}
+	// Outer corners use theme.RadiusPanel (6): extreme corners are rounded off
+	// symmetrically, while (2,2) inset sits strictly inside r=6 (fails on previous r=12).
+	if img.RGBAAt(left, top) != bgPx || img.RGBAAt(right, top) != bgPx || img.RGBAAt(left, bot) != bgPx {
+		t.Fatalf("outer bubble corners are not rounded to RadiusPanel: tl=%v tr=%v bl=%v bg=%v",
+			img.RGBAAt(left, top), img.RGBAAt(right, top), img.RGBAAt(left, bot), bgPx)
+	}
+	if img.RGBAAt(right-2, top+2) == bgPx || img.RGBAAt(left+2, bot-2) == bgPx {
+		t.Fatalf("outer bubble inset is background; radius exceeds Theme RadiusPanel: tr=%v bl=%v bg=%v",
+			img.RGBAAt(right-2, top+2), img.RGBAAt(left+2, bot-2), bgPx)
+	}
+	if img.RGBAAt(left+1, bot-1) != img.RGBAAt(left+1, top+1) {
+		t.Fatalf("bottom-left and top-left RadiusPanel corners disagree: bl=%v tl=%v",
+			img.RGBAAt(left+1, bot-1), img.RGBAAt(left+1, top+1))
+	}
+	// Bottom-right tail corner uses theme.RadiusMicro (2), matching ui/speechbubble:
+	// tighter than bottom-left RadiusPanel and filled at (right-1, bot) (background on previous r=4).
+	if img.RGBAAt(right, bot) == bgPx || img.RGBAAt(right-1, bot) == bgPx {
+		t.Fatalf("bottom-right tail corner is too round for Theme RadiusMicro: corner=%v edge=%v bg=%v",
+			img.RGBAAt(right, bot), img.RGBAAt(right-1, bot), bgPx)
+	}
+}

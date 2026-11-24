@@ -32,6 +32,7 @@ type composerToolbarDemo struct {
 	Compaction      meter.ContextCompaction
 	CompactRequest  int
 	CompactDue      time.Time
+	compactClock    stageClock
 	CompactFrom     string
 	CompactTo       string
 	CompactReleased float64
@@ -156,7 +157,7 @@ func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvid
 }
 
 func composerToolbarExecutionModels(locale string, favs map[string]bool) []composer.ExecutionModel {
-	// Authentic vendor effort levels for the available providers.
+	// Vendor effort levels matching the configured providers' supported stops.
 	// Only genuine ultra / ultrathink stops set Ultra: true.
 	codexLevels := []slider.ReasoningLevel{
 		{ID: "low", Label: "low", ShortLabel: "low"},
@@ -503,7 +504,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 		t := c.Theme()
 		if len(ctx.Levels) == 0 {
-			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(10).
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.RadiusCard).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
 				Children(func() {
@@ -725,18 +726,30 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 	})
 }
 
-func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string) {
+func (d *composerToolbarDemo) pauseCompaction(now time.Time) {
+	if d.Compaction.Phase == meter.ContextCompactionRunning {
+		d.compactClock.now(now, false)
+	}
+}
+
+func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string, active bool) {
 	if d.Compaction.Phase != meter.ContextCompactionRunning {
 		return
 	}
-	if d.CompactDue.IsZero() {
-		d.CompactDue = c.Now().Add(contextPercentCompactDelay)
+	active = active && !c.WindowHidden()
+	now := d.compactClock.now(c.Now(), active)
+	if !active {
+		return
 	}
-	if remaining := d.CompactDue.Sub(c.Now()); remaining > 0 {
+	if d.CompactDue.IsZero() {
+		d.CompactDue = now.Add(contextPercentCompactDelay)
+	}
+	if remaining := d.CompactDue.Sub(now); remaining > 0 {
 		c.After(remaining)
 		return
 	}
 	d.CompactDue = time.Time{}
+	d.compactClock = stageClock{}
 	if d.Context != nil {
 		snap := d.Context.Snapshot()
 		d.Context.Update(snap.Ref, d.CompactNext)
@@ -808,6 +821,7 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
 		SummaryCategoryID: "summary",
 	}
+	d.compactClock = stageClock{}
 	d.CompactDue = c.Now().Add(contextPercentCompactDelay)
 	d.CompactFrom = from
 	d.CompactTo = nextPct
@@ -815,13 +829,19 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 	d.CompactNext = next
 	d.LastAction = "context-compacting"
 	d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
-	c.After(contextPercentCompactDelay)
+	if !c.WindowHidden() {
+		c.After(contextPercentCompactDelay)
+	}
 }
 
 func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
-	d.advanceCompaction(c, locale)
+	active := s.stageActive(c)
+	if compactPreview {
+		active = s.previewStageActive(c)
+	}
+	d.advanceCompaction(c, locale, active)
 	onPlanChange := func(on bool) {
 		d.LastAction = "plan"
 		stateWord := composerCopy(locale, "PlanOff")
