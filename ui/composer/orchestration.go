@@ -40,10 +40,7 @@ const (
 	orchRemovalDuration      = 150 * time.Millisecond
 )
 
-var (
-	orchSnappyEase   = ui.CubicBezier(.22, 1, .36, 1)
-	orchCheckoutIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h10.5a5.5 5.5 0 0 0 0-11H11"/></svg>`))
-)
+var orchCheckoutIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h10.5a5.5 5.5 0 0 0 0-11H11"/></svg>`))
 
 type orchScrollAnchor struct {
 	offset, viewportWidth float32
@@ -975,7 +972,7 @@ func renderOrchBlockPill(
 	}
 	expandT := openTarget
 	if !reduced && !(replacement && hovered) {
-		expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: orchSnappyEase})
+		expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: overlay.EnterEase})
 	} else {
 		pill.Jump("orch-act-open", openTarget)
 	}
@@ -1315,7 +1312,7 @@ func renderOrchHoverPreviewOverlay(
 		if reduced || pv.prevContentID == "" {
 			anchor.Jump("orch-pv-x", glidedX)
 		} else {
-			glidedX = anchor.AnimateTo("orch-pv-x", glidedX, ui.Animation{Duration: 165 * time.Millisecond, Ease: orchSnappyEase})
+			glidedX = anchor.AnimateTo("orch-pv-x", glidedX, ui.Animation{Duration: 165 * time.Millisecond, Ease: overlay.EnterEase})
 		}
 		x, _, ok := rail.WindowToLocal(glidedX, rail.Bounds().Y)
 		if ok {

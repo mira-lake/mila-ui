@@ -164,7 +164,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 	}
 	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
-		e.InsetShadow(0, 0, 0, width, edge)
+		insideStroke(e, width, edge)
 	}
 }
 
@@ -190,7 +190,7 @@ func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
 	}
 	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
-		e.InsetShadow(0, 0, 0, width, edge)
+		insideStroke(e, width, edge)
 	}
 }
 
@@ -199,4 +199,9 @@ func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color
 		return tok.Text.Primary, tok.Text.Primary
 	}
 	return tok.Text.Muted, tok.Action.InlineText
+}
+
+// insideStroke paints a perimeter without changing layout or replacing DrawOver.
+func insideStroke(e ui.Element, width float32, color ui.Color) {
+	e.InsetShadow(0, 0, 0, width, color)
 }

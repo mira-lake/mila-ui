@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -124,13 +125,14 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 		x, y, _ := bar.PointerPosition()
 		x, y = bar.LocalToWindow(x, y)
 		pointer := [2]float32{x, y}
-		if pointer != interaction.pointer {
+		moved := overlay.PointerMoved(x, y, interaction.pointer[0], interaction.pointer[1], 0)
+		if moved {
 			interaction.quietPointer = false
 		}
 		if active >= 0 && c.Preferences().Hover() {
 			// Scrolling or reordering can move a different trigger beneath a
 			// stationary pointer. Only actual pointer entry takes over from keys.
-			if previous != "" && hovered != "" && hovered != interaction.id && pointer != interaction.pointer {
+			if previous != "" && hovered != "" && hovered != interaction.id && moved {
 				for i, menu := range menus {
 					if menu.ID == hovered {
 						active = i

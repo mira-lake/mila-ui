@@ -1,11 +1,11 @@
 package status
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -142,17 +142,13 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		ink := color
 		if !reduced && (tone == SessionRunning || tone == SessionInterrupting) {
 			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
-			clip := p.Visible()
 			// MyGo can call Draw just beyond the clip. Schedule only when
 			// some of the animated ink intersects the visible area.
-			if clip.W <= 0 || clip.H <= 0 ||
-				halo.X >= clip.X+clip.W || halo.X+halo.W <= clip.X ||
-				halo.Y >= clip.Y+clip.H || halo.Y+halo.H <= clip.Y {
+			if !paintutil.VisibleOverlap(halo, p.Visible()) {
 				return
 			}
 			const period = 2200 * time.Millisecond
-			phase := float64(p.Now().UnixNano()%int64(period)) / float64(period)
-			wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
+			wave := paintutil.CosinePulse(p.Now(), period)
 			ink = color.Alpha(.72 + .28*wave)
 			p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 			p.AnimationFrameRate(30)

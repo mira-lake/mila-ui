@@ -1,15 +1,12 @@
 package notificationcenter
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var unreadPillTransition = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: .14}}
 
 func unreadBadge(c *ui.Context, tok *theme.Tokens, count int, reduced bool) {
 	c.Key("unread-badge")
@@ -20,7 +17,7 @@ func unreadBadge(c *ui.Context, tok *theme.Tokens, count int, reduced bool) {
 		Background(tok.Text.Primary).Clip().Center().Hidden(count == 0)
 	still := reduced || c.Preferences().ReduceMotion || pill.IsDisabled() || c.WindowHidden() || count == 0
 	if !still {
-		pill.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &unreadPillTransition})
+		pill.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &overlay.NumericPillTransition})
 	}
 	pill.Children(func() {
 		c.Key("count")

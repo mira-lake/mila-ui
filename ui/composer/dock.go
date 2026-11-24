@@ -208,7 +208,7 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 				if body.Focused() {
 					chip.BorderColor(tok.Focus.Ring)
 					if body.FocusVisible() && compactFocusWidth(tok) > 1 {
-						chip.InsetShadow(0, 0, 0, compactFocusWidth(tok)-1, tok.Focus.Ring)
+						insideStroke(chip, compactFocusWidth(tok)-1, tok.Focus.Ring)
 					}
 				} else if body.Hovered() {
 					chip.BorderColor(tok.Text.Muted)

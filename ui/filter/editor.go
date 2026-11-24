@@ -400,7 +400,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			// Keep the list in place as the keyboard target even when empty.
 		}
 		x, y, inside := c.Root().PointerPosition()
-		moved := inside && (!s.pointerKnown || x != s.pointerX || y != s.pointerY)
+		moved := inside && (!s.pointerKnown || overlay.PointerMoved(x, y, s.pointerX, s.pointerY, 0))
 		s.pointerX, s.pointerY, s.pointerKnown = x, y, inside
 		if moved {
 			s.keyboard = false

@@ -53,6 +53,7 @@ var responsibilityLayer = map[string]int{
 	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
 	"internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0,
+	"internal/uishared/draggeom": 0, "internal/uishared/paintutil": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0,
 	"internal/uikernel/colorcore":    0,
 	"internal/uikernel/composercore": 0,

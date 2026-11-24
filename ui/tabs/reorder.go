@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -223,7 +224,7 @@ func advanceTabDrag(
 	ptrX, _, _ := list.PointerPosition()
 	minX, maxRight := tabSlotsSpan(d.slots)
 	d.dragVisualX = max(minX-6, min(ptrX-d.grabOffsetX, maxRight-d.slots[from].w+6))
-	d.toIndex = nearestLandingSlot(d.slots, from, d.dragVisualX, rtl)
+	d.toIndex, _ = draggeom.Nearest(d.slots, from, d.dragVisualX, rtl, tabAxis)
 }
 
 func applyTabPoses(
@@ -385,52 +386,19 @@ func tabSlotsSpan(slots []tabSlot) (minX, maxRight float32) {
 	return minX, maxRight
 }
 
-func slotLandingX(slots []tabSlot, from, to int, rtl bool) float32 {
-	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
-		return 0
-	}
-	if to == from {
-		return slots[from].x
-	}
-	if to > from {
-		if rtl {
-			return slots[to].x
-		}
-		return slots[to].x + slots[to].w - slots[from].w
-	}
-	if rtl {
-		return slots[to].x + slots[to].w - slots[from].w
-	}
-	return slots[to].x
+func tabAxis(slot tabSlot) (start, extent float32) {
+	return slot.x, slot.w
 }
 
-func nearestLandingSlot(slots []tabSlot, from int, dragLeft float32, rtl bool) int {
-	best := from
-	bestDist := abs32(dragLeft - slotLandingX(slots, from, from, rtl))
-	for cand := range slots {
-		dist := abs32(dragLeft - slotLandingX(slots, from, cand, rtl))
-		if dist < bestDist {
-			bestDist = dist
-			best = cand
-		}
-	}
-	return best
+func slotLandingX(slots []tabSlot, from, to int, rtl bool) float32 {
+	return draggeom.Landing(slots, from, to, rtl, tabAxis)
 }
 
 func neighborShiftX(i, from, to int, step float32, rtl bool) float32 {
-	if to > from && i > from && i <= to {
-		if rtl {
-			return step
-		}
-		return -step
+	if rtl {
+		step = -step
 	}
-	if to < from && i >= to && i < from {
-		if rtl {
-			return -step
-		}
-		return step
-	}
-	return 0
+	return draggeom.NeighborShift(i, from, to, step)
 }
 
 func autoScrollStripOnDrag(c *ui.Context, strip *ui.ScrollState, viewport ui.Element, d *tabDragState, rtl bool) {

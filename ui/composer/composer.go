@@ -267,7 +267,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				theme.ApplyCornerBrackets(card, composerCardRadius, spec)
 				if focused && !o.Disabled && tok.HighContrast {
 					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-						card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+						insideStroke(card, width, tok.Focus.Ring)
 					}
 				}
 			} else {
@@ -276,7 +276,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				if focused && !o.Disabled {
 					card.BorderColor(tok.Focus.Ring)
 					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-						card.InsetShadow(0, 0, 0, width, tok.Focus.Ring)
+						insideStroke(card, width, tok.Focus.Ring)
 					}
 				}
 			}
@@ -567,7 +567,7 @@ func renderExpandButton(
 	if tok.Mode == theme.AppearanceBlack {
 		b.FocusRing(false)
 		if enabled && b.FocusVisible() {
-			b.Border(0, ui.Transparent).InsetShadow(0, 0, 0, compactFocusWidth(tok), tok.Focus.Ring)
+			insideStroke(b.Border(0, ui.Transparent), compactFocusWidth(tok), tok.Focus.Ring)
 		}
 	}
 

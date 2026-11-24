@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -189,7 +188,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
 		}
 		if enabledFind {
-			button.IconButton(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
+			codechrome.QuietTool(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.open).OnClick(func() {
 				if s.find.open {
 					s.find.close(c, true)
 				} else {
@@ -198,7 +197,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			})
 		}
 		if o.Controls {
-			b := button.IconButton(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.Native.WrapCode)
+			b := codechrome.QuietTool(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText()).Checked(s.Native.WrapCode)
 			if s.Native.WrapCode && !b.IsDisabled() {
 				b.Background(tok.Selection.Surface).TextColor(tok.Action.InlineText)
 				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {

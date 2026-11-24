@@ -1,6 +1,7 @@
 package timer_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -13,6 +14,36 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
+
+func TestRelativeTimeCopyReceiptFollowsDateSnapshot(t *testing.T) {
+	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTester(func(c *ui.Context) {
+		timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: event, Label: "Updated"})
+	}, 360, 200)
+	tt.SetLocale("en")
+	tt.SetClipboard("previous")
+	tt.FailClipboard(errors.New("write refused"))
+	for _, label := range []string{"Updated", "Copy full date"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "Copy failed" || tt.Clipboard() != "previous" {
+		t.Fatalf("refused copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	}
+	tt.FailClipboard(nil)
+	if err := tt.Click("Copy full date"); err != nil {
+		t.Fatal(err)
+	}
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "Copied" || tt.Clipboard() != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("retried copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	}
+	event = event.Add(time.Second)
+	tt.Frame()
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "" {
+		t.Fatalf("changed date inherited the previous receipt: %+v", copy)
+	}
+}
 
 func TestRelativeTimeBoundaries(t *testing.T) {
 	now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)

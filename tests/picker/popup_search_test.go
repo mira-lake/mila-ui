@@ -572,3 +572,35 @@ func TestWavePickerDraftRetirement(t *testing.T) {
 		}
 	}
 }
+
+func TestPopupSearchMovingAnchorKeepsKeyboardHighlight(t *testing.T) {
+	selected, query := "alpha", ""
+	inset := float32(12)
+	choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12, inset).Children(func() {
+			picker.Select(c, &selected, choices, picker.SelectOptions{
+				Label: "Model", Query: &query, PopupSearch: true, PopupWidth: 200,
+			})
+		})
+	}, 480, 320)
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	tt.Frame()
+	alpha, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	tt.Move(alpha.Bounds.X+alpha.Bounds.W/2, alpha.Bounds.Y+alpha.Bounds.H/2)
+	tt.Key(0, ui.KeyDown)
+	inset += 8
+	tt.Frame()
+	tt.Frame()
+	moved, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+	if !ok || moved.Bounds.X == alpha.Bounds.X {
+		t.Fatal("popup did not follow the moving anchor")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected != "beta" {
+		t.Fatalf("moving the anchor displaced keyboard selection: got %q", selected)
+	}
+}

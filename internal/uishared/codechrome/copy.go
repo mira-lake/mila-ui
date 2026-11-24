@@ -7,15 +7,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 // CopyTool builds the reading toolbar's compact action. Each caller supplies
 // its payload and labels. The suffix identifies named tools in compact blocks.
 func CopyTool[T comparable](c *ui.Context, source T, text func() string, idleKey, copiedKey, suffix string) (ui.Element, clipboard.Status) {
-	style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}
-	b := button.StyleButton(c, ui.ButtonBase(c), style).Size(24, 24).KeepFocus()
+	b := quietIconBase(c)
 	status := clipboard.Bind(c, b, source, text, 2*time.Second)
 	key, glyph := idleKey, icons.Copy()
 	switch status {
@@ -25,8 +23,7 @@ func CopyTool[T comparable](c *ui.Context, source T, text func() string, idleKey
 		key, glyph = "copyFailed", icons.TriangleAlert()
 	}
 	label := i18n.Text(c, key, nil) + suffix
-	b.Label(label).Tooltip(label)
-	button.RenderContent(c, b, label, button.Options{Style: style, Icon: glyph})
+	renderQuietIcon(c, b, label, glyph)
 	return b, status
 }
 

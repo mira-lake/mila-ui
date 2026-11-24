@@ -182,13 +182,13 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				Size(width, height).Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
 				Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
 			c.Key("search-frame")
-			ui.Row(c).FillWidth().Height(searchHeight).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+			overlay.SearchRow(c, searchHeight, 6).FillWidth().Shrink(0).Children(func() {
 				c.Key("search")
 				edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(searchHeight).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
 				composing := edit.Composing()
 				edit.OnTextKey(func(k ui.TextKey) bool {
 					// Keep preedit Escape out of the popover's dismissal shortcut.
-					return composing && k.Mods == 0 && k.Key == ui.KeyEscape
+					return overlay.Preedit(composing).Escape(k)
 				})
 				edit.OnShortcut(0, ui.KeyDown, func() {
 					if !composing && len(s.results) > 0 && act() {
