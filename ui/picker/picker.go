@@ -3,6 +3,7 @@ package picker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -347,8 +348,7 @@ func selectPopupRoom(h float32, r ui.Rect, o SelectOptions) float32 {
 	if r.W <= 0 && r.H <= 0 {
 		panelAvail = maxPanel
 	} else {
-		up := r.Y - selectPopupEdge - selectPopupGap
-		down := h - r.Y - r.H - selectPopupEdge - selectPopupGap
+		up, down := overlay.VerticalRoom(h, r, selectPopupEdge, selectPopupGap)
 		switch o.Placement {
 		case SelectAboveStart, SelectAboveEnd:
 			if up >= 80 || up >= down {
@@ -365,7 +365,7 @@ func selectPopupRoom(h float32, r ui.Rect, o SelectOptions) float32 {
 		default:
 			panelAvail = max(up, down)
 		}
-		panelAvail = max(float32(0), min(maxPanel, panelAvail))
+		panelAvail = min(maxPanel, panelAvail)
 	}
 	return max(float32(1), min(limit, max(float32(0), panelAvail-chrome)))
 }
