@@ -216,6 +216,50 @@ func TestHoverDwellConfirmAnchorCancelsOnSameBuildRouteHide(t *testing.T) {
 	}
 }
 
+func TestHoverDwellConfirmAnchorOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		paintRep bool
+	}{
+		{name: "view-animation", paintRep: false},
+		{name: "paint-animation", paintRep: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dwell HoverDwell
+			hovered := false
+			opened := 0
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Children(func() {
+					if tc.paintRep {
+						ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, _ ui.Rect) {
+							p.AnimationFrame()
+						})
+					} else {
+						c.AnimationFrame()
+					}
+					anchor := ui.Button(c, "Anchor")
+					if !hovered {
+						dwell.Reset()
+						return
+					}
+					if dwell.Ready(c, c.Now(), HoverOpenDelay) && dwell.ConfirmAnchor(c, anchor) {
+						opened++
+					}
+				})
+			}, 240, 120)
+
+			hovered = true
+			tt.Frame()
+			tt.Advance(HoverOpenDelay + time.Millisecond)
+			if opened != 1 || dwell.Active() {
+				t.Fatalf("confirm delayed past HoverOpenDelay+1ms during concurrent %s: opened=%d active=%v",
+					tc.name, opened, dwell.Active())
+			}
+		})
+	}
+}
+
 func TestHoverDwellZeroAndNegativeDelay(t *testing.T) {
 	now := time.Unix(200, 0)
 	var d HoverDwell
