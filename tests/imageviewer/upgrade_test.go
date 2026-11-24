@@ -297,3 +297,14 @@ func TestPanClampingUsesLiveImageSizeAfterApply(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestRejectsAnotherViewer(t *testing.T) {
+	var first, second imageviewer.State
+	item := imageviewer.Item{Origin: imageviewer.Origin{Item: "shared"}}
+	foreign := first.Open(item)
+	own := second.Open(item)
+	item.Caption = "updated"
+	if second.Apply(foreign, item) || second.Current().Caption != "" || !second.Apply(own, item) {
+		t.Fatal("request crossed viewer ownership")
+	}
+}

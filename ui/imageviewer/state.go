@@ -2,6 +2,7 @@ package imageviewer
 
 import (
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -12,6 +13,8 @@ const (
 	maxManualScale = float32(8.0)
 	zoomStepFactor = float32(1.5)
 )
+
+var requestGeneration atomic.Uint64
 
 // Origin identifies one original image occurrence in a specific window
 // incarnation. Callers must distinguish repeated appearances of the same asset
@@ -92,7 +95,7 @@ type State struct {
 // Open freezes item's occurrence identity, increments the request generation,
 // resets zoom and pan to the initial fitted view, and opens the viewer.
 func (s *State) Open(item Item) Request {
-	s.req.Generation++
+	s.req.Generation = requestGeneration.Add(1)
 	s.req.Origin = item.Origin
 	s.item = item
 	s.open = true
@@ -107,7 +110,7 @@ func (s *State) Open(item Item) Request {
 // fail, and releases references to the opened item and trigger handle.
 func (s *State) Close() {
 	s.open = false
-	s.req.Generation++
+	s.req.Generation = requestGeneration.Add(1)
 	s.item = Item{}
 	s.resetGesture()
 	s.pending = nil

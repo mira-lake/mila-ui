@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"image"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -1201,5 +1202,52 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 				t.Fatalf("stale drag committed after the Composer returned: blocks=%v changes=%d", state.OrchestrationBlocks(), changes)
 			}
 		})
+	}
+}
+
+func TestInstanceReducedQueueTracksPointer(t *testing.T) {
+	reduced := true
+	var state composer.State
+	state.EnqueueBlock("alpha", nil, nil)
+	state.EnqueueBlock("beta", nil, nil)
+	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+		composer.Composer(c, &state, composer.Options{ReduceMotion: reduced, Orchestration: composer.OrchestrationOptions{Enabled: true}})
+	})
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	bounds := func() ui.Rect {
+		e, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+		if !ok {
+			t.Fatal("missing dragged pill")
+		}
+		return e.Bounds
+	}
+	b := bounds()
+	x, y := b.X+b.W/2, b.Y+b.H/2
+	for _, end := range []string{"escape", "cancel", "release", "toggle"} {
+		reduced = end != "toggle"
+		tt.Frame()
+		tt.Press(x, y)
+		for _, dx := range []float32{12, 30, 18} {
+			tt.Move(x+dx, y)
+			if !reduced {
+				reduced = true
+				tt.Frame()
+			}
+			if got := bounds().X - b.X; math.Abs(float64(got-dx)) > 1 {
+				t.Fatalf("%s: pointer moved %.1f DIP, pill moved %.1f", end, dx, got)
+			}
+		}
+		switch end {
+		case "escape":
+			tt.Key(0, ui.KeyEscape)
+			tt.Release(x+18, y)
+		case "cancel":
+			tt.CancelPress()
+		default:
+			tt.Release(x+18, y)
+		}
+		if bounds().X != b.X {
+			t.Fatalf("%s retained translation", end)
+		}
 	}
 }

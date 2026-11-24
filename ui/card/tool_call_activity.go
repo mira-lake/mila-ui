@@ -10,8 +10,8 @@ import (
 
 // toolCallActivity paints only the running outline. The fill stays transparent
 // so the reader's attention can return to the adjacent conversation.
-func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool) {
-	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader, reduceMotion bool) {
+	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 		return
 	}
 	ink := tok.Status.Info.Mark
@@ -82,8 +82,8 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 
 // toolCallRecapBeam leaves the reading surface untouched. A short band of
 // light crosses the bottom edge and fades as it clears each rounded corner.
-func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens) {
-	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, reduceMotion bool) {
+	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 		return
 	}
 	cool, warm := tok.Accent.Blue.Mark, tok.Accent.Teal.Mark

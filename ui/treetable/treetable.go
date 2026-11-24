@@ -73,15 +73,16 @@ func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) 
 	if depth == 0 {
 		return
 	}
+	arrowWidth := c.Theme().Space(4)
 	rtl := c.Direction() == ui.RightToLeft
 	body.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Draw into the native first-cell indentation; its cell clip keeps
 		// guides inside the name column when columns move or scroll.
-		left := r.X - theme.SpaceInline - 16 - float32(depth)*20 + 8
+		left := r.X - theme.SpaceInline - arrowWidth/2 - float32(depth)*20
 		for level := range depth {
 			x := left + float32(level)*20
 			if rtl {
-				x = r.X + r.W + theme.SpaceInline + 16 + float32(depth-level)*20 - 8
+				x = r.X + r.W + theme.SpaceInline + arrowWidth/2 + float32(depth-level)*20
 			}
 			p.Line(x, r.Y-6, x, r.Y+r.H+6, 1, color)
 		}
@@ -136,7 +137,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	s.outline.List.Sort = &s.Sort
 	s.outline.List.KeepOffset = true
 	s.outline.Indent = 20
-	headerStart := c.Theme().Space(2.5) + 16 + theme.SpaceInline
+	headerStart := c.Theme().Space(2.5) + c.Theme().Space(4) + theme.SpaceInline
 	if o.Selectable {
 		headerStart += 28 + 8
 	}

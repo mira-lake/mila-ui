@@ -255,7 +255,7 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 				}
 			})
 			if !row.Hovered() && !row.FocusWithin() {
-				actions.Opacity(0).IgnoreInput(true)
+				actions.Opacity(0)
 			}
 		}
 	})
