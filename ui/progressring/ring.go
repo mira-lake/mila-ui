@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -180,13 +181,9 @@ func Ring(c *ui.Context, o Options) ui.Element {
 
 		activePaint := active
 		if breathing && inProgress > 0 {
-			clip := p.Visible()
 			// Schedule paint-only breathing only while the ring intersects the visible clip.
-			if clip.W > 0 && clip.H > 0 &&
-				r.X < clip.X+clip.W && r.X+r.W > clip.X &&
-				r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
-				phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
-				wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
+			if paintutil.VisibleOverlap(r, p.Visible()) {
+				wave := paintutil.CosinePulse(p.Now(), breathPeriod)
 				state.lastWave = wave
 				activePaint = active.Mix(activeDim, wave)
 				p.AnimationFrameRate(30)

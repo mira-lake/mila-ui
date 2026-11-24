@@ -1,0 +1,46 @@
+// Package draggeom computes drag landing positions along one axis.
+package draggeom
+
+import "math"
+
+// Landing returns the moving item's leading coordinate in its new slot.
+// The axis function returns a physical minimum coordinate and extent.
+// Set reversed when item indices increase toward smaller coordinates.
+func Landing[S any](slots []S, from, to int, reversed bool, axis func(S) (start, extent float32)) float32 {
+	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
+		return 0
+	}
+	start, extent := axis(slots[to])
+	if (!reversed && to > from) || (reversed && to < from) {
+		_, movingExtent := axis(slots[from])
+		return start + extent - movingExtent
+	}
+	return start
+}
+
+// Nearest returns the closest landing slot and distance. Ties favor the
+// starting slot, then the first candidate in index order.
+func Nearest[S any](slots []S, from int, position float32, reversed bool, axis func(S) (start, extent float32)) (index int, distance float32) {
+	distanceTo := func(to int) float32 {
+		return float32(math.Abs(float64(position - Landing(slots, from, to, reversed, axis))))
+	}
+	index, distance = from, distanceTo(from)
+	for candidate := range slots {
+		if d := distanceTo(candidate); d < distance {
+			index, distance = candidate, d
+		}
+	}
+	return index, distance
+}
+
+// NeighborShift returns the displacement of a slot crossed by a move.
+// step is the moving extent plus gap in the direction of increasing indices.
+func NeighborShift(i, from, to int, step float32) float32 {
+	if to > from && i > from && i <= to {
+		return -step
+	}
+	if to < from && i >= to && i < from {
+		return step
+	}
+	return 0
+}

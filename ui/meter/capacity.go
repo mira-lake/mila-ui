@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -847,9 +848,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 	settleAt, settleColor := rl.settleAt, rl.settleColor
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		visible := p.Visible()
-		if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) ||
-			max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		const k float32 = .55228475

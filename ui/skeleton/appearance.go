@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,7 +48,7 @@ func (paint placeholderPaint) frame(p *ui.Painter) placeholderFrame {
 	// goroutines or a view rebuild. Resolve it once for all lines in a Draw.
 	phase := float32(p.Now().UnixMilli()%cycle.Milliseconds()) / float32(cycle.Milliseconds())
 	if paint.animation == Pulse {
-		strength := float32((1 - math.Cos(float64(phase)*2*math.Pi)) / 2)
+		strength := paintutil.CosineAtPhase(float64(phase))
 		frame.color = paint.base.Mix(paint.shine, strength)
 	} else {
 		center := phase*1.6 - .3
@@ -77,9 +78,7 @@ func (frame placeholderFrame) fill(p *ui.Painter, r ui.Rect, radius float32) {
 // MyGo can call Draw just outside the clip to allow for visual overflow.
 // Placeholder fills stay inside their boxes, so only visible fills move.
 func overlaps(r, clip ui.Rect) bool {
-	return r.W > 0 && r.H > 0 && clip.W > 0 && clip.H > 0 &&
-		r.X < clip.X+clip.W && clip.X < r.X+r.W &&
-		r.Y < clip.Y+clip.H && clip.Y < r.Y+r.H
+	return paintutil.VisibleOverlap(r, clip)
 }
 
 func positive(value, fallback float32) float32 {

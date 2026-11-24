@@ -208,7 +208,7 @@ func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {
 func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, copyNew bool, muted ui.Color) (find, line ui.Element) {
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
-			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
+			b := codechrome.QuietTool(c.Key(key), i18n.Text(c, label, nil), glyph).Disabled(disabled).Checked(on)
 			if on {
 				codechrome.StyleActiveTool(c, b, .1)
 			}
