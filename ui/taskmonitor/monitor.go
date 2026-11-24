@@ -254,9 +254,8 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 					}).Size(22, 22).OnClick(func() { opts.OnDismiss(task.ID) })
 				}
 			})
-			if !row.Hovered() && !row.FocusWithin() {
-				actions.Opacity(0)
-			}
+			// Task actions have always appeared immediately on pointer or keyboard entry.
+			overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{ReduceMotion: true})
 		}
 	})
 }

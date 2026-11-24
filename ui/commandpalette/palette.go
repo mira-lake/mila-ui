@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -116,12 +117,11 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	// Build descendants after DialogBase saves its return-focus target.
 	return panel.Children(func() {
 		var editor ui.Element
-		ui.Row(c).Shrink(0).Height(52).Padding(0, 16).Gap(12).AlignItems(ui.Center).
+		overlay.SearchRow(c, 52, 12).Shrink(0).Padding(0, 16).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(tok.Text.Muted).AccessHidden(true)
 			c.Key("query")
-			suppressSubmit := s.compositionEnter
-			s.compositionEnter = false
+			suppressSubmit := overlay.TakePreeditSubmit(&s.compositionEnter)
 			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(theme.FontBody).
 				Label(title).Placeholder(text(o.Placeholder, "palettePlaceholder")).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
@@ -132,7 +132,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				})
 			composing := editor.Composing()
 			editor.OnTextKey(func(k ui.TextKey) bool {
-				s.compositionEnter = composing && k.Key == ui.KeyEnter
+				s.compositionEnter = overlay.Preedit(composing).Enter(k)
 				return false
 			})
 			keycap(c, "Esc")

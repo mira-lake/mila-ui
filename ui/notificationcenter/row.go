@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -110,12 +111,12 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 			}
 			toolbar := ui.Row(c).Absolute().End(endOffset).TopPercent(50).TranslatePercent(0, -50).
 				Gap(2).Padding(2).Radius(theme.RadiusControl).AlignItems(ui.Center).
-				Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
-			if showActions {
+				DimDisabled(false)
+			visible := overlay.ApplyActionReveal(c, root, toolbar, overlay.ActionRevealOptions{IgnoreInputWhenHidden: true, ReduceMotion: true})
+			toolbar.Disabled(!visible).AccessHidden(!visible)
+			if visible {
 				toolbar.Background(tok.Surface.Raised).Border(1, tok.Border.Subtle)
 				tok.Shadow.Card.Apply(toolbar)
-			} else {
-				toolbar.Opacity(0)
 			}
 			toolbar.Children(func() {
 				label := l.MarkRead

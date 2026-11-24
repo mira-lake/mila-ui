@@ -34,7 +34,7 @@ type customPatternBudget struct {
 // alongside updating this table.
 var customPatternBudgets = map[string]customPatternBudget{
 	"annotation":         {directShadow: 0, numericFontSize: 5, rawMillis: 0},
-	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 4},
+	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 3},
 	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 22},
 	"calendar":           {directShadow: 1, numericFontSize: 2, rawMillis: 3},
 	"card":               {directShadow: 0, numericFontSize: 13, rawMillis: 9},
@@ -42,7 +42,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"colorpicker":        {directShadow: 1, numericFontSize: 6, rawMillis: 6},
-	"composer":           {directShadow: 7, numericFontSize: 1, rawMillis: 11},
+	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 11},
 	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 8},
 	"expandabletext":     {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"filetree":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
@@ -57,7 +57,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"messagenav":         {directShadow: 0, numericFontSize: 0, rawMillis: 11},
 	"meter":              {directShadow: 0, numericFontSize: 13, rawMillis: 10},
 	"notification":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"notificationcenter": {directShadow: 0, numericFontSize: 0, rawMillis: 2},
+	"notificationcenter": {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"pagetransition":     {directShadow: 0, numericFontSize: 0, rawMillis: 6},
 	"progressring":       {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"quotapool":          {directShadow: 0, numericFontSize: 0, rawMillis: 4},

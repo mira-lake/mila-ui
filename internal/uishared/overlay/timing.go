@@ -51,6 +51,9 @@ const (
 // and settles calmly without overshoot.
 var EnterEase = ui.CubicBezier(0.22, 1, 0.36, 1)
 
+// NumericPillTransition animates the width and position of compact numeric badges.
+var NumericPillTransition = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: .14}}
+
 type dwellConfirmKey uint64
 
 // HoverDwell tracks a bounded cold-open pointer dwell countdown so hover

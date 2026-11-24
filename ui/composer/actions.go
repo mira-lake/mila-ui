@@ -307,7 +307,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		if mainFocus {
 			edge, width = tok.Focus.Ring, compactFocusWidth(tok)
 		}
-		row.InsetShadow(0, 0, 0, width, edge)
+		insideStroke(row, width, edge)
 	}
 }
 
