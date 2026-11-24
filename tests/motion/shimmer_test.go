@@ -1,0 +1,469 @@
+package motion_test
+
+import (
+	"bytes"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestTextShimmerAnimatesWithoutRebuildAcrossModesAndCJK(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"oled", theme.AppearanceBlack},
+	}
+	phrases := []struct {
+		name string
+		text string
+		dir  ui.Direction
+	}{
+		{"en", "Thinking…", ui.LeftToRight},
+		{"zh-short", "思考中…", ui.LeftToRight},
+		{"zh-2char", "处理", ui.LeftToRight},
+		{"zh-transcribe", "转写中…", ui.LeftToRight},
+		{"rtl", "جاري المعالجة…", ui.RightToLeft},
+	}
+
+	for _, m := range modes {
+		for _, ph := range phrases {
+			t.Run(m.name+"/"+ph.name, func(t *testing.T) {
+				builds := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
+					c.SetTheme(app.Theme)
+					tok := theme.TokensForAppearance(app)
+					ui.Row(c).Fill().Direction(ph.dir).Background(tok.Surface.Canvas).Padding(16).AlignItems(ui.Center).Children(func() {
+						c.Key("shimmer")
+						motion.TextShimmer(c, ph.text, motion.TextShimmerOptions{
+							Active:         true,
+							Period:         motion.ShimmerPeriodFast,
+							BaseColor:      tok.Text.Muted,
+							HighlightColor: tok.Text.Primary,
+							FontSize:       14,
+							FontWeight:     500,
+							SingleLine:     true,
+						}).Role(ui.RoleStatus).Busy(true)
+					})
+				}, 240, 64)
+
+				status, ok := tt.AccessByRole(ui.RoleStatus, ph.text)
+				if !ok || !status.Busy {
+					t.Fatalf("missing busy accessible status %q", ph.text)
+				}
+				if !tt.FramePending() {
+					t.Fatal("active TextShimmer did not schedule repaint frames")
+				}
+
+				buildsBefore := builds
+				seenDistinct := false
+				prev := slices.Clone(tt.Image().Pix)
+				for step := 1; step <= 4; step++ {
+					tt.Advance(220 * time.Millisecond)
+					if step == 2 {
+						saveInspectPNG(t, tt, "shimmer-"+m.name+"-"+ph.name)
+					}
+					if !bytes.Equal(prev, tt.Image().Pix) {
+						seenDistinct = true
+					}
+					prev = slices.Clone(tt.Image().Pix)
+				}
+				if !seenDistinct {
+					t.Fatalf("%s/%s: TextShimmer pixels never changed across sweep cycle", m.name, ph.name)
+				}
+				if builds != buildsBefore {
+					t.Fatalf("TextShimmer rebuilt view %d times during paint-only sweep", builds-buildsBefore)
+				}
+			})
+		}
+	}
+}
+
+func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
+	t.Run("inactive-and-reduce-motion", func(t *testing.T) {
+		active := false
+		optReduce := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Row(c).Fill().Background(c.Theme().Background).Padding(16).Children(func() {
+				c.Key("s")
+				motion.TextShimmer(c, "Thinking…", motion.TextShimmerOptions{
+					Active:       active,
+					ReduceMotion: optReduce,
+					FontSize:     14,
+				})
+			})
+		}, 240, 64)
+
+		if tt.FramePending() {
+			t.Fatal("inactive TextShimmer scheduled animation frames")
+		}
+		active = true
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("activating TextShimmer did not schedule frames")
+		}
+
+		// Mid-flight instance ReduceMotion stops immediately.
+		optReduce = true
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("instance ReduceMotion did not stop TextShimmer")
+		}
+		optReduce = false
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("clearing instance ReduceMotion did not resume TextShimmer")
+		}
+
+		// System ReduceMotion stops immediately.
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("system ReduceMotion did not stop TextShimmer")
+		}
+		tt.SetPreferences(ui.Preferences{})
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("clearing system ReduceMotion did not resume TextShimmer")
+		}
+	})
+
+	t.Run("hidden-inactive-route-offscreen-and-late-disabled", func(t *testing.T) {
+		routeHidden := false
+		lateDisabled := false
+		var sv ui.ScrollState
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			root := ui.Scroll(c.Key("sc")).Fill().TrackScroll(&sv).Hidden(routeHidden)
+			root.Children(func() {
+				ui.Column(c).FillWidth().Padding(16).Children(func() {
+					c.Key("shimmer")
+					motion.TextShimmer(c, "转写中…", motion.TextShimmerOptions{
+						Active:     true,
+						FontSize:   14,
+						SingleLine: true,
+					})
+					ui.Box(c).FillWidth().Height(400)
+				})
+			})
+			root.Disabled(lateDisabled)
+		}, 240, 80)
+
+		if !tt.FramePending() {
+			t.Fatal("visible active TextShimmer did not schedule frames")
+		}
+
+		// Window hidden stops ticks.
+		tt.SetWindowHidden(true)
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("hidden window kept TextShimmer ticking")
+		}
+		tt.SetWindowHidden(false)
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("restoring window did not resume TextShimmer")
+		}
+
+		// Window inactive stops ticks.
+		tt.SetWindowActive(false)
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("inactive window kept TextShimmer ticking")
+		}
+		tt.SetWindowActive(true)
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("activating window did not resume TextShimmer")
+		}
+
+		// Hidden(true) route stops ticks.
+		routeHidden = true
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("Hidden(true) route kept TextShimmer ticking")
+		}
+		routeHidden = false
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("showing route did not resume TextShimmer")
+		}
+
+		// Scrolling offscreen stops ticks.
+		sv.Y = 260
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("offscreen clipped TextShimmer kept scheduling frames")
+		}
+		sv.Y = 0
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("scrolling TextShimmer back into view did not resume")
+		}
+
+		// Late parent Disabled after Children settles cleanly.
+		lateDisabled = true
+		tt.Frame()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("late parent Disabled did not stop TextShimmer")
+		}
+		lateDisabled = false
+		tt.Frame()
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("clearing late parent Disabled did not resume TextShimmer")
+		}
+	})
+}
+
+func TestTextShimmerNonFiniteAndZeroDefaults(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(12).Children(func() {
+			motion.TextShimmer(c, "Loading…", motion.TextShimmerOptions{
+				Active:   true,
+				Period:   -time.Second,
+				FontSize: float32(math.NaN()),
+				Spread:   float32(math.Inf(1)),
+			})
+		})
+	}, 240, 64)
+
+	if !tt.HasText("Loading…") || !tt.FramePending() {
+		t.Fatal("TextShimmer with non-finite options did not fall back cleanly")
+	}
+}
+
+func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.T) {
+	cases := []struct {
+		name     string
+		text     string
+		width    float32
+		dir      ui.Direction
+		ellipsis string
+		align    ui.Align
+	}{
+		{"narrow-ltr", "Thinking carefully about this", 55, ui.LeftToRight, "", ui.Start},
+		{"narrow-rtl", "جاري المعالجة والتحقق الآن", 65, ui.RightToLeft, "", ui.Start},
+		{"explicit-newline", "First line\nSecond line", 220, ui.LeftToRight, "", ui.Start},
+		{"custom-ellipsis", "Compiling workspace modules", 60, ui.LeftToRight, "...", ui.Start},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			active := false
+			reduced := false
+			boxW := tc.width
+			tt := ui.NewTester(func(c *ui.Context) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+				c.SetTheme(app.Theme)
+				tok := theme.TokensForAppearance(app)
+				ui.Row(c).Fill().Direction(tc.dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
+					c.Key("shimmer")
+					motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
+						Active:         active,
+						BaseColor:      tok.Text.Primary,
+						HighlightColor: tok.Text.Primary,
+						FontSize:       14,
+						SingleLine:     true,
+						Ellipsis:       tc.ellipsis,
+						TextAlign:      tc.align,
+						Spread:         0.01,
+						ReduceMotion:   reduced,
+					}).Width(boxW)
+				})
+			}, 260, 64)
+
+			pausedPix := slices.Clone(tt.Image().Pix)
+
+			active = true
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			activePix := slices.Clone(tt.Image().Pix)
+			if !bytes.Equal(pausedPix, activePix) {
+				t.Fatalf("%s: active single-line TextShimmer pixels diverged from paused native text", tc.name)
+			}
+
+			reduced = true
+			tt.Frame()
+			reducedPix := slices.Clone(tt.Image().Pix)
+			if !bytes.Equal(pausedPix, reducedPix) {
+				t.Fatalf("%s: ReduceMotion TextShimmer pixels diverged from paused native text", tc.name)
+			}
+
+			// Widening narrow LTR past text width resumes active shimmer cleanly.
+			if tc.name == "narrow-ltr" {
+				reduced = false
+				boxW = 240
+				tt.Frame()
+				if !tt.FramePending() {
+					t.Fatal("widening single-line TextShimmer did not resume shimmer")
+				}
+			}
+		})
+	}
+}
+
+func TestTextShimmerPaddingAndBorderContentInsetParity(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		dir  ui.Direction
+		pad  func(ui.Element, ui.Color)
+	}{
+		{
+			name: "ltr-padded-bordered",
+			text: "Thinking…",
+			dir:  ui.LeftToRight,
+			pad:  func(e ui.Element, border ui.Color) { e.Width(150).Padding(10).Border(1, border) },
+		},
+		{
+			name: "rtl-asymmetric-padded-bordered",
+			text: "جاري المعالجة…",
+			dir:  ui.RightToLeft,
+			pad: func(e ui.Element, border ui.Color) {
+				e.Width(150).PaddingStart(16).PaddingEnd(6).PaddingY(8).Border(1, border)
+			},
+		},
+		{
+			name: "cjk-centered-padded",
+			text: "思考中…",
+			dir:  ui.LeftToRight,
+			pad:  func(e ui.Element, _ ui.Color) { e.Width(160).Padding(12, 18, 6, 8) },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			active := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+				c.SetTheme(app.Theme)
+				tok := theme.TokensForAppearance(app)
+				ui.Row(c).Fill().Direction(tc.dir).Background(tok.Surface.Canvas).Padding(8).Children(func() {
+					c.Key("padded")
+					el := motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
+						Active:         active,
+						BaseColor:      tok.Text.Primary,
+						HighlightColor: tok.Text.Primary,
+						FontSize:       14,
+						TextAlign:      ui.Start,
+						SingleLine:     true,
+						Spread:         0.01,
+					})
+					tc.pad(el, tok.Border.Base)
+				})
+			}, 220, 72)
+
+			pausedPix := slices.Clone(tt.Image().Pix)
+			active = true
+			tt.Frame()
+			tt.Advance(180 * time.Millisecond)
+			if !bytes.Equal(pausedPix, tt.Image().Pix) {
+				t.Fatalf("%s: active TextShimmer shifted relative to paused native text inside padding/border", tc.name)
+			}
+		})
+	}
+}
+
+func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
+	t.Run("sub-dip-width-updates-alignment-and-wrap", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			text       string
+			align      ui.Align
+			singleLine bool
+			widths     []float32
+		}{
+			{"aligned-end-subdip", "Thinking…", ui.End, true, []float32{120.0, 120.25, 120.45, 119.6, 119.3}},
+			{"wrap-threshold-subdip", "Alpha beta gamma", ui.Start, false, []float32{82.0, 82.25, 82.45, 81.75, 81.5}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				active := false
+				width := tc.widths[0]
+				tt := ui.NewTester(func(c *ui.Context) {
+					app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+					c.SetTheme(app.Theme)
+					tok := theme.TokensForAppearance(app)
+					ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(8).Children(func() {
+						c.Key("subdip")
+						motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
+							Active:         active,
+							BaseColor:      tok.Text.Primary,
+							HighlightColor: tok.Text.Primary,
+							FontSize:       14,
+							TextAlign:      tc.align,
+							SingleLine:     tc.singleLine,
+							Spread:         0.01,
+						}).Width(width)
+					})
+				}, 200, 90)
+
+				for _, w := range tc.widths {
+					width = w
+					active = false
+					tt.Frame()
+					pausedPix := slices.Clone(tt.Image().Pix)
+
+					active = true
+					tt.Frame()
+					if !bytes.Equal(pausedPix, tt.Image().Pix) {
+						t.Fatalf("%s width=%.2f: active shimmer diverged from native text across sub-DIP resize", tc.name, w)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("transformed-continuous-loop-paint-only", func(t *testing.T) {
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			c.SetTheme(app.Theme)
+			tok := theme.TokensForAppearance(app)
+			ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+				ui.Box(c).Translate(12, 4).Scale(1.05, 1.05).Children(func() {
+					c.Key("xform")
+					motion.TextShimmer(c, "思考中…", motion.TextShimmerOptions{
+						Active:         true,
+						Period:         motion.ShimmerPeriodFast,
+						BaseColor:      tok.Text.Muted,
+						HighlightColor: tok.Text.Primary,
+						FontSize:       14,
+						SingleLine:     true,
+					})
+				})
+			})
+		}, 240, 80)
+
+		buildsBefore := builds
+		prev := slices.Clone(tt.Image().Pix)
+		changed := false
+		for range 8 {
+			tt.Advance(150 * time.Millisecond)
+			if !bytes.Equal(prev, tt.Image().Pix) {
+				changed = true
+			}
+			prev = slices.Clone(tt.Image().Pix)
+		}
+		if !changed {
+			t.Fatal("transformed TextShimmer did not animate")
+		}
+		if builds != buildsBefore {
+			t.Fatalf("transformed TextShimmer rebuilt view %d times during sweep", builds-buildsBefore)
+		}
+	})
+}

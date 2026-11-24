@@ -6,14 +6,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
 	toolCallCheckHandoffDuration  = 680 * time.Millisecond
 	toolCallDirectHandoffDuration = 220 * time.Millisecond
-	toolCallTextRollDuration      = 220 * time.Millisecond
-	toolCallTextRollShift         = float32(7)
 )
 
 type toolCallOutcome uint8
@@ -56,26 +55,6 @@ type toolCallStatusHandoff struct {
 	fromInk       ui.Color
 	frozenAt      time.Time
 	busyInk       ui.Color
-}
-
-type toolCallTextRoll struct {
-	initialized bool
-	lastText    string
-	lastColor   ui.Color
-	lastVisible bool
-	oldText     string
-	oldColor    ui.Color
-	fadeInOnly  bool
-	rolling     bool
-}
-
-type toolCallTextRollFrame struct {
-	rolling   bool
-	progress  float32
-	oldText   string
-	oldColor  ui.Color
-	shift     float32
-	fadeInNew bool
 }
 
 func clamp01(v float32) float32 {
@@ -192,71 +171,17 @@ func (st *toolCallStatusHandoff) step(
 	return true, progress, completedNow, false
 }
 
-func (st *toolCallTextRoll) step(owner ui.Element, key string, text string, color ui.Color, visible, suppress, allowEnterFromHidden, cancel bool) toolCallTextRollFrame {
-	if !st.initialized {
-		st.initialized = true
-		st.lastText = text
-		st.lastColor = color
-		st.lastVisible = visible
-		owner.Jump(key, 1)
-		return toolCallTextRollFrame{}
-	}
-	if cancel || !visible {
-		st.lastText = text
-		st.lastColor = color
-		st.lastVisible = visible
-		st.rolling = false
-		st.fadeInOnly = false
-		owner.Jump(key, 1)
-		return toolCallTextRollFrame{}
-	}
-	changed := false
-	if !suppress {
-		if st.lastVisible && text != st.lastText && st.lastText != "" && text != "" {
-			st.oldText = st.lastText
-			st.oldColor = st.lastColor
-			st.fadeInOnly = false
-			changed = true
-		} else if !st.lastVisible && allowEnterFromHidden && text != "" {
-			st.oldText = ""
-			st.oldColor = color
-			st.fadeInOnly = true
-			changed = true
-		}
-	}
-	st.lastText = text
-	st.lastColor = color
-	st.lastVisible = visible
-	if changed {
-		st.rolling = true
-		owner.Jump(key, 0)
-	}
-	if !st.rolling {
-		return toolCallTextRollFrame{}
-	}
-	progress := owner.AnimateTo(key, 1, ui.Animation{Duration: toolCallTextRollDuration, Ease: ui.Linear})
-	if progress >= 1 && owner.Settled(key) {
-		st.rolling = false
-		st.fadeInOnly = false
-		return toolCallTextRollFrame{}
-	}
-	return toolCallTextRollFrame{
-		rolling:   true,
-		progress:  progress,
-		oldText:   st.oldText,
-		oldColor:  st.oldColor,
-		shift:     toolCallTextRollShift,
-		fadeInNew: st.fadeInOnly,
-	}
-}
-
-// renderToolCallRollText renders single-line summary or status text inside a
-// consistent clipped 1-column grid so visual rolling never churns element
-// hierarchy or clips outgoing text to a narrower incoming width. Because the
-// enclosing header disclosure/group or summary button already owns the single
-// accessible label, visual text layers stay AccessHidden(true).
-func renderToolCallRollText(c *ui.Context, frame toolCallTextRollFrame, current string, color ui.Color, grow bool, tooltip string, build func(text string, ink ui.Color, ghost bool) ui.Element) ui.Element {
-	wrap := ui.Grid(c).Columns(1).Clip().MinWidth(0).AccessHidden(true)
+// renderToolCallRollText renders single-line summary or status text via
+// motion.RenderTextSwap inside a clipped 1-column grid so visual rolling never
+// churns element hierarchy or clips outgoing text to a narrower incoming width.
+// Because the enclosing header disclosure/group or summary button already owns
+// the single accessible label, visual text layers stay AccessHidden(true).
+func renderToolCallRollText(c *ui.Context, frame motion.TextSwapFrame, current string, color ui.Color, grow bool, tooltip string, build func(text string, ink ui.Color, ghost bool) ui.Element) ui.Element {
+	wrap := motion.RenderTextSwap(c, frame, current, motion.TextSwapOptions{
+		Color:        color,
+		AccessHidden: true,
+		Build:        build,
+	})
 	if grow {
 		wrap.Basis(0).Grow(1)
 	} else {
@@ -265,33 +190,7 @@ func renderToolCallRollText(c *ui.Context, frame toolCallTextRollFrame, current 
 	if tooltip != "" {
 		wrap.Tooltip(tooltip)
 	}
-	return wrap.Children(func() {
-		incoming := build(current, color, false)
-		incoming.ColumnStart(1).RowStart(1).AccessHidden(true)
-		if !frame.rolling {
-			return
-		}
-		enterT := easeOutCubic(frame.progress)
-		enterAlpha := easeOutCubic(clamp01(frame.progress / .82))
-		shift := frame.shift
-		if frame.fadeInNew {
-			shift = 5
-		}
-		enterY := shift * (1 - enterT)
-		incoming.Translate(0, enterY).Opacity(enterAlpha)
-
-		exitT := easeOutCubic(clamp01(frame.progress / .68))
-		exitY := -shift * exitT
-		exitAlpha := 1 - exitT
-		// Keep the outgoing layer mounted through the entire roll (even once
-		// exitAlpha hits 0 in the second half) so the 1-column Grid keeps a
-		// stable max(old, new) width and clickable target geometry until settle.
-		if frame.oldText != "" {
-			outgoing := build(frame.oldText, frame.oldColor, true)
-			outgoing.ColumnStart(1).RowStart(1).PassThrough().AccessHidden(true).
-				Translate(0, exitY).Opacity(exitAlpha)
-		}
-	})
+	return wrap
 }
 
 // renderToolCallStatusSlot keeps renderSettled permanently mounted under the

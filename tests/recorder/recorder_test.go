@@ -1463,3 +1463,49 @@ func TestCenteredRecorderUsesCommittedParentWidth(t *testing.T) {
 		t.Fatal("widening did not restore and settle feedback")
 	}
 }
+
+func TestRecorderProcessingShimmerShortCJKAndRTL(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		label string
+		dir   ui.Direction
+		mode  theme.AppearanceMode
+	}{
+		{"zh-dark", "转写中…", ui.LeftToRight, theme.AppearanceDark},
+		{"zh-short-light", "处理", ui.LeftToRight, theme.AppearanceLight},
+		{"zh-oled", "思考中…", ui.LeftToRight, theme.AppearanceBlack},
+		{"rtl-dark", "جاري التفريغ…", ui.RightToLeft, theme.AppearanceDark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+				c.SetTheme(app.Theme)
+				ui.Row(c).Fill().Direction(tc.dir).Background(app.Theme.Background).Center().Children(func() {
+					recorder.Recorder(c, recorder.Options{
+						Phase:     recorder.Processing,
+						Elapsed:   4 * time.Second,
+						BusyLabel: tc.label,
+						OnCancel:  func() {},
+					})
+				})
+			}, 360, 88)
+
+			status, ok := tt.AccessByRole(ui.RoleStatus, tc.label)
+			if !ok || !status.Busy {
+				t.Fatalf("missing busy status label %q", tc.label)
+			}
+			tt.Advance(450 * time.Millisecond)
+			buildsBefore := builds
+			before := bytes.Clone(tt.Image().Pix)
+			tt.Advance(220 * time.Millisecond)
+			if builds != buildsBefore {
+				t.Fatalf("processing shimmer rebuilt view %d times", builds-buildsBefore)
+			}
+			if bytes.Equal(before, tt.Image().Pix) {
+				t.Fatalf("processing shimmer for %q did not animate", tc.label)
+			}
+		})
+	}
+}

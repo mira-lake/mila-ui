@@ -277,6 +277,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderPageTransition(c, &s.PageTransitions.Previews[0], true)
 		return
 	}
+	if e.ID == textMotionID {
+		renderTextMotionPreview(c, &s.TextMotions.Previews[0])
+		return
+	}
 	if index := floatingPanelIndex(e.ID); index >= 0 {
 		renderFloatingPanel(c, index, &s.FloatingPanels.Previews[index], true, s.Appearance)
 		return

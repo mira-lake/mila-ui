@@ -113,6 +113,7 @@ notices.Show(c, notification.Options{
 	"docs/components/selection-toolbar.md": `selectionbar.Bar(c, selectionbar.Options{Count: selection.Len(), Total: len(rows), Actions: actions, OnClear: selection.Clear, ReturnFocus: &tableFocus})`,
 	"docs/components/stepper.md":           `stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID})`,
 	"docs/components/page-transition.md":   `pagetransition.Region(c, model.Page, pagetransition.Options{Effect: pagetransition.Slide, Direction: pagetransition.Forward}, pageBody).Grow(1).MinHeight(0)`,
+	"docs/components/text-motion.md":       `motion.BlurOutUp(c.Key("headline"), headline, motion.BlurOutUpOptions{Key: replayCount})`,
 	"docs/components/floating-panel.md":    `floatingpanel.TextPanel(c, &model.Rename, model.Source, floatingpanel.TextPanelOptions{PanelOptions: floatingpanel.PanelOptions{Title: "Rename session"}, OnConfirm: model.Confirm})`,
 	"docs/components/tabs.md":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.Options{Label: "Content tabs"})`,
 	"docs/components/breadcrumb.md":        `breadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: "Page path"})`,

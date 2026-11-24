@@ -54,6 +54,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),
 	catalogIdentity("Sidebar-01", "Grouped Sidebar", sidebarCatalogEntry(0)),
 	catalogIdentity("PageTransition-01", "Page Transition", pageTransitionCatalogEntry()),
+	catalogIdentity("TextMotion-01", "Text Motion", textMotionCatalogEntry()),
 	catalogIdentity("Divider-01", "Single Line Divider", dividerCatalogEntry(0)),
 	catalogIdentity("Divider-02", "Double Line Divider", dividerCatalogEntry(1)),
 	catalogIdentity("Divider-03", "Filled Divider", dividerCatalogEntry(2)),
