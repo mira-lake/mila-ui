@@ -381,7 +381,9 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 				if phase == taskcard.Failed && opts.Mode != theme.AppearanceBlack {
 					want = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
 				}
-				got := tt.Image().RGBAAt(200, 26)
+				// Sample the card's clear top resting face (inside Y=[13..43], above the
+				// centered single-line text band) so glyph kerning never collides with it.
+				got := tt.Image().RGBAAt(240, 16)
 				if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 					t.Fatalf("phase %v resting face = %v, want opaque %v", phase, got, want)
 				}
