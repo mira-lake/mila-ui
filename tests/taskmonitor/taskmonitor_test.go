@@ -1,6 +1,7 @@
 package taskmonitor_test
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 	"time"
@@ -434,5 +435,62 @@ func TestDelayedExitCloserCannotCloseRemountedState(t *testing.T) {
 	tt.Advance(time.Second)
 	if !state.Open {
 		t.Fatal("the previous owner's exit closer closed the new trigger")
+	}
+}
+
+func TestRestingTaskActionsReachableByTab(t *testing.T) {
+	var state taskmonitor.State
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			ui.Button(c, "Before")
+			taskmonitor.Panel(c, &state, taskmonitor.Options{Tasks: sampleTasks()[:1], ReduceMotion: true, OnOpen: func(string) { calls++ }})
+			ui.Button(c, "After")
+		})
+	}, 540, 320)
+	tt.SetLocale("en")
+	const action = "View output: Format workspace"
+	actionPixels := func() []byte {
+		node, ok := tt.AccessByRole(ui.RoleButton, action)
+		if !ok {
+			t.Fatal("missing action")
+		}
+		b := node.Bounds
+		img := tt.Image()
+		var pix []byte
+		for y := int(b.Y); y < int(b.Y+b.H); y++ {
+			pix = append(pix, img.Pix[img.PixOffset(int(b.X), y):img.PixOffset(int(b.X+b.W), y)]...)
+		}
+		return pix
+	}
+	rest := actionPixels()
+	for i := 0; i < 5 && !tt.Focused(action); i++ {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("After") {
+			break
+		}
+	}
+	if !tt.Focused(action) {
+		t.Fatal("Tab skipped resting row action")
+	}
+	if bytes.Equal(rest, actionPixels()) {
+		t.Fatal("focused action is still hidden")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatal("focused action did not activate")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("Tab failed to leave row")
+	}
+	if !bytes.Equal(rest, actionPixels()) {
+		t.Fatal("action did not return to resting appearance")
+	}
+	for i := 0; i < 2 && !tt.Focused(action); i++ {
+		tt.Key(ui.Shift, ui.KeyTab)
+	}
+	if !tt.Focused(action) {
+		t.Fatal("reverse Tab skipped resting row action")
 	}
 }

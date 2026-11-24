@@ -246,9 +246,14 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				if current {
 					b.Current(ui.CurrentLocation)
 					marker := tok.Selection.Mark
+					rtl := c.Direction() == ui.RightToLeft
 					b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 						h := min(float32(16), max(float32(12), r.H-20))
-						p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
+						x := r.X + 3
+						if rtl {
+							x = r.X + r.W - 3 - 2.5
+						}
+						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
 					})
 				}
 				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {

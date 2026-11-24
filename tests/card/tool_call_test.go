@@ -2,6 +2,7 @@ package card_test
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 	"time"
 
@@ -624,5 +625,48 @@ func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing
 	}
 	if fileClicks != 1 || diffClicks != 1 {
 		t.Fatalf("non-expandable callbacks failed: file=%d diff=%d", fileClicks, diffClicks)
+	}
+}
+
+func TestInstanceReducedBusyFields(t *testing.T) {
+	for _, field := range []string{"outline", "recap", "retry", "compaction"} {
+		for _, grouped := range []bool{false, true} {
+			for _, open := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/group=%t/open=%t", field, grouped, open), func(t *testing.T) {
+					var group card.ToolGroupState
+					tt := ui.NewTesterWith(func(c *ui.Context) {
+						render := func() {
+							card.ToolCall(c.Key("call"), &open, card.ToolCallOptions{
+								Name: "Call", Busy: true, ReduceMotion: true,
+								RecapBeam: field == "recap", RetryField: field == "retry", CompactionField: field == "compaction",
+								Detail: func() { ui.Text(c, "Output") },
+							})
+						}
+						if grouped {
+							card.ToolGroup(c, &group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group"}, Rows: render})
+						} else {
+							render()
+						}
+					}, 450, 210, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+					if !tt.HasText("Call") {
+						t.Fatal("missing call")
+					}
+					before := bytes.Clone(tt.Image().Pix)
+					tt.Advance(time.Second)
+					img := tt.Image()
+					// The trailing status spinner advances in discrete reduced-motion steps.
+					// The rest of the header includes the outline, recap beam and pixel fields.
+					for y := range img.Bounds().Dy() {
+						i, j := img.PixOffset(0, y), img.PixOffset(img.Bounds().Dx()/2, y)
+						if !bytes.Equal(before[i:j], img.Pix[i:j]) {
+							t.Fatalf("busy field moved at y=%d", y)
+						}
+					}
+					if tt.FramePending() {
+						t.Fatal("busy field requested continuous frames")
+					}
+				})
+			}
+		}
 	}
 }

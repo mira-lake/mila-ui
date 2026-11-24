@@ -1787,7 +1787,7 @@ func stepOrchDrag(
 					evaluateDropTarget(cur, ptrX)
 					shift := d.visualX - d.slots[cur].x
 					if reduced {
-						pills[cur].AnimatePose(ui.Pose{X: shift}, ui.Animation{})
+						pills[cur].Translate(shift, 0)
 					} else {
 						pills[cur].AnimatePose(ui.Pose{X: shift, Scale: 1.03}, ui.Animation{Duration: 40 * time.Millisecond})
 					}

@@ -12,12 +12,17 @@ import (
 // Attach it while a retry is pending. It preserves input and layout, and holds
 // still when motion is reduced or the window is inactive.
 func RetryField(c *ui.Context, target ui.Element) {
+	RetryFieldWithMotion(c, target, false)
+}
+
+// RetryFieldWithMotion paints the same field as RetryField and also honors an instance-level reduced-motion preference.
+func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 	const lap = 4 * time.Second
 	f := ui.Local(target, "retry-field", func() pixelField { return pixelField{} })
 	t := c.Theme()
 	f.base = theme.TokensFor(t).Text.Tertiary
 	f.lit, f.radius = f.base, t.Radius
-	still := c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	still := reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
 	target.Draw(func(p *ui.Painter, r ui.Rect) {
 		v := p.Visible()
 		if r.W <= 0 || r.H <= 0 || math.IsInf(float64(r.W+r.H), 0) ||

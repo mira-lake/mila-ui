@@ -73,7 +73,12 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 // control. Running folds the cells while the host retains its own input,
 // content and accessibility. Reduced motion keeps the texture still.
 func SummaryField(c *ui.Context, target ui.Element, running bool) {
-	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running, Variant: Neutral}}, c.Preferences().ReduceMotion || target.IsDisabled())
+	SummaryFieldWithMotion(c, target, running, false)
+}
+
+// SummaryFieldWithMotion paints the same field as SummaryField and also honors an instance-level reduced-motion preference.
+func SummaryFieldWithMotion(c *ui.Context, target ui.Element, running, reduceMotion bool) {
+	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running, Variant: Neutral}}, reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled())
 }
 
 func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool) {

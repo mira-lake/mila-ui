@@ -590,6 +590,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					bg = tok.Selection.Surface
 				}
 				trigger.Background(bg).BorderColor(edge)
+				if triggerFocused && !o.Disabled {
+					tok.ApplyFocusRingRadius(trigger, t.Radius, false)
+				}
 			}
 			if !o.Disabled {
 				trigger.Cursor(ui.CursorPointer)
@@ -698,6 +701,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				bg = tok.Selection.Surface
 			}
 			bar.Background(bg).BorderColor(edge)
+			if triggerFocused && !o.Disabled {
+				tok.ApplyFocusRingRadius(bar, t.Radius, false)
+			}
 		}
 
 		// The group owns Escape while any of its controls has focus. A detached

@@ -749,3 +749,28 @@ func TestRailUnmountImmediatelyRemovesPaintedPreview(t *testing.T) {
 		t.Fatalf("unmounted rail left its exit preview painted: got %v, want %v", got, canvas)
 	}
 }
+
+func TestDirectoryRTLLeadingMark(t *testing.T) {
+	var s messagenav.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		messagenav.Directory(c, &s, []messagenav.Entry{{ID: "a", Label: "Alpha"}}, messagenav.DirectoryOptions{Options: messagenav.Options{ActiveID: "a", ReduceMotion: true}})
+	}, 340, 200)
+	marker := theme.TokensFor(theme.Theme(false)).Selection.Mark
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		tt.SetDirection(dir)
+		row, ok := tt.AccessByRole(ui.RoleButton, "Alpha")
+		if !ok {
+			t.Fatal("missing row")
+		}
+		b := row.Bounds
+		x := int(b.X) + 4
+		if dir == ui.RightToLeft {
+			x = int(b.X+b.W) - 5
+		}
+		got := tt.Image().RGBAAt(x, int(b.Y+b.H/2))
+		if got.R != marker.R || got.G != marker.G || got.B != marker.B {
+			t.Fatalf("direction %v leading mark=%v, want %v", dir, got, marker)
+		}
+	}
+}

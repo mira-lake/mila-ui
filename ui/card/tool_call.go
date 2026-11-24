@@ -282,7 +282,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
-		toolCallActivity(c, root, tok, false)
+		toolCallActivity(c, root, tok, false, o.ReduceMotion)
 	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !o.Attention && !o.Failed {
 		state := theme.CornerBracketRest
 		if showingDetail && !root.IsDisabled() {
@@ -373,7 +373,7 @@ func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *
 		stateOwner = row
 	}
 	if visualBusy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
-		toolCallActivity(c, row, tok, true)
+		toolCallActivity(c, row, tok, true, o.ReduceMotion)
 	}
 	var trigger ui.Element
 	row.Children(func() {
@@ -535,13 +535,13 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	retry := o.RetryField || o.PixelOutline
 	switch {
 	case o.RecapBeam && visualBusy:
-		toolCallRecapBeam(c, head, tok)
+		toolCallRecapBeam(c, head, tok, o.ReduceMotion)
 	case retry && visualBusy:
-		button.RetryField(c, head)
+		button.RetryFieldWithMotion(c, head, o.ReduceMotion)
 	case o.CompactionField && !retry:
-		button.SummaryField(c, head, visualBusy)
+		button.SummaryFieldWithMotion(c, head, visualBusy, o.ReduceMotion)
 	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing && !activityOnParent:
-		toolCallActivity(c, head, tok, true)
+		toolCallActivity(c, head, tok, true, o.ReduceMotion)
 	}
 	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
 	if hovered || showingDetail {
@@ -772,7 +772,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 		ui.Box(c.Key("status-slot")).Size(16, 16).IgnoreInput(splitLayer).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			if visualBusy {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk}).AccessHidden(true)
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk, ReduceMotion: reduceMotion}).AccessHidden(true)
 				return
 			}
 			renderToolCallStatusSlot(c, statusHandoff, handoffActive, handoffProgress, tok, renderSettledMark)

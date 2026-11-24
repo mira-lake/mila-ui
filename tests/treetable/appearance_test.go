@@ -3,6 +3,7 @@ package treetable_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -76,5 +77,22 @@ func assertTreeSelectionPixel(t *testing.T, part string, got color.RGBA, want ui
 		int(max(got.G, expected.G))-int(min(got.G, expected.G)) > 1 ||
 		int(max(got.B, expected.B))-int(min(got.B, expected.B)) > 1 {
 		t.Errorf("%s = %v, want %v", part, got, expected)
+	}
+}
+
+func TestHeaderTracksNativeDisclosureSpacing(t *testing.T) {
+	s := treeState(t)
+	for _, spacing := range []float32{4, 7} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := *theme.Theme(false)
+			th.Spacing = spacing
+			c.SetTheme(&th)
+			treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 300}}, func(id string, col int) { ui.Text(c, "Cell "+id) }, treetable.Options{ReduceMotion: true}).Fill()
+		}, 430, 260)
+		header, ok := tt.Find("Name")
+		label, found := tt.Find("Cell platform")
+		if !ok || !found || math.Abs(float64(header.X-label.X)) > 1 {
+			t.Fatalf("spacing %v header=%+v label=%+v", spacing, header, label)
+		}
 	}
 }

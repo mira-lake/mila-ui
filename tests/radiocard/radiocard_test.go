@@ -244,3 +244,22 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuedReleaseAfterGroupDisabled(t *testing.T) {
+	selected, disabled, changes := "a", false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.RadioCardsOptions{Disabled: disabled, OnChange: func(string) { changes++ }})
+	}, 500, 200)
+	beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
+	b := beta.Bounds
+	x, y := b.X+b.W/2, b.Y+b.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	if selected != "a" || changes != 0 {
+		t.Fatalf("disabled release selected %q, callbacks %d", selected, changes)
+	}
+}
