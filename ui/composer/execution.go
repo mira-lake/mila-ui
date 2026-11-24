@@ -1524,7 +1524,9 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	if hasModel {
 		c.Key("exec-stage-header")
 		heroMeta := formatExecutionCompactMeta(activeModel.Meta)
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+		// Lock header height to 24 DIP so models with and without an effort
+		// badge keep the reasoning and permission sections at the exact same Y.
+		ui.Row(c).FillWidth().MinWidth(0).Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(7).Children(func() {
 				if activeModel.Icon != nil {
 					ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)

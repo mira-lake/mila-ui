@@ -61,6 +61,7 @@ type HoverDwell struct {
 	since      time.Time
 	confirming bool
 	confirmed  bool
+	suppressed bool
 }
 
 // Active reports whether a hover-open dwell countdown or committed-anchor
@@ -75,6 +76,7 @@ func (d *HoverDwell) Reset() {
 		d.since = time.Time{}
 		d.confirming = false
 		d.confirmed = false
+		d.suppressed = false
 	}
 }
 
@@ -85,6 +87,9 @@ func (d *HoverDwell) Reset() {
 func (d *HoverDwell) Ready(c *ui.Context, now time.Time, delay time.Duration) bool {
 	if d == nil {
 		return true
+	}
+	if d.suppressed {
+		return false
 	}
 	if d.confirmed || d.confirming {
 		return true
@@ -111,12 +116,15 @@ func (d *HoverDwell) Ready(c *ui.Context, now time.Time, delay time.Duration) bo
 // claim to open an overlay. On the first build where a dwell matures, it arms
 // a paint-time probe in a window overlay and returns false so same-build
 // Hidden(true) route hides or late ancestor disables never emit open state.
-// Once committed layout confirms availability, the probe triggers an immediate
-// follow-up build on which ConfirmAnchor returns true; if the anchor vanished,
-// it cancels silently with zero pending frames.
+// Once committed layout confirms availability, the probe triggers a follow-up
+// build on which ConfirmAnchor returns true; if the anchor vanished, it
+// suppresses further openings until Reset with zero ongoing pending frames.
 func (d *HoverDwell) ConfirmAnchor(c *ui.Context, anchor ui.Element) bool {
 	if d == nil || c == nil || !anchor.Valid() || anchor.IsDisabled() || c.WindowHidden() {
 		d.Reset()
+		return false
+	}
+	if d.suppressed {
 		return false
 	}
 	if d.confirmed {
@@ -125,23 +133,27 @@ func (d *HoverDwell) ConfirmAnchor(c *ui.Context, anchor ui.Element) bool {
 		return true
 	}
 	d.confirming = true
+	// Schedule a 1ms build timer independent of Painter.After so concurrent
+	// animations or repaints elsewhere in the window cannot defer confirmation
+	// past the next display refresh.
+	c.After(time.Millisecond)
 	ref := handlepool.Local(c, anchor, dwellConfirmKey(0))
 	anchor.Bind(ref)
 	probe := Owner(c, dwellConfirmKey(anchor.ID())).AccessHidden(true)
 	services := c.Services()
-	probe.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		if !d.confirming {
 			return
 		}
 		target := c.Resolve(*ref)
 		if target.Valid() && !target.IsDisabled() && target.InView() && !c.WindowHidden() {
 			d.confirmed = true
-			p.After(0)
 			services.Invalidate()
 			return
 		}
 		d.confirming = false
 		d.confirmed = false
+		d.suppressed = true
 	})
 	return false
 }
