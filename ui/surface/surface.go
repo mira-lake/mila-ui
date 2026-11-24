@@ -2,7 +2,6 @@ package surface
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -133,38 +132,8 @@ func modalOwner(c *ui.Context) ui.Element {
 	return ui.Box(c).Absolute().Top(0).Left(0).Size(1, 0).PassThrough().AccessHidden(true)
 }
 
-type anchorWatchKey uint64
-
 func modalAvailable(c *ui.Context, owner ui.Element) bool {
-	return !owner.IsDisabled() && watchAnchor(c, owner, owner, ui.Rect{}, false)
-}
-
-// watchAnchor follows committed layout without retaining an Element. A
-// window-layer probe runs even when the source is hidden or clipped, so a
-// suspended overlay can return without polling or drawing over its source.
-func watchAnchor(c *ui.Context, owner, source ui.Element, bounds ui.Rect, trackBounds bool) bool {
-	probe := overlay.Owner(c, anchorWatchKey(owner.ID())).AccessHidden(true)
-	anchor := handlepool.Local(c, probe, "overlay-anchor")
-	source.Bind(anchor)
-	ready := ui.Local(probe, "overlay-visible", func() bool { return true })
-	services := c.Services()
-	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		target := c.Resolve(*anchor)
-		if !target.Valid() {
-			return
-		}
-		layout := target.LayoutBounds()
-		available := (layout.W > 0 || layout.H > 0) && !target.IsDisabled()
-		if *ready != available {
-			*ready = available
-			services.Invalidate()
-		} else if available && trackBounds && target.Bounds() != bounds {
-			// Match the visual anchor used by native AttachTo, including
-			// changes to its transform with the same layout rectangle.
-			services.Invalidate()
-		}
-	})
-	return *ready
+	return !owner.IsDisabled() && overlay.WatchAnchorLayout(c, owner, owner, nil)
 }
 
 func ownedDialog(c *ui.Context, owner ui.Element, binding, present *bool, style func(back, panel ui.Element)) ui.Element {
@@ -328,7 +297,7 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 		return ui.Element{}
 	}
 	r := anchor.Bounds()
-	if !watchAnchor(c, identity, anchor, r, true) {
+	if !overlay.WatchAnchorLayout(c, identity, anchor, &r) {
 		return ui.Element{}
 	}
 	w, h := c.Size()
@@ -377,20 +346,23 @@ func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight, ed
 	if r.W <= 0 && r.H <= 0 {
 		return limit
 	}
-	up, down := r.Y, h-r.Y-r.H
-	side, gap := max(up, down), float32(popoverGap)
+	gap := float32(popoverGap)
+	if placement == PopoverAboveStart || placement == PopoverAboveEnd {
+		gap = popoverAboveGap
+	}
+	up, down := overlay.VerticalRoom(h, r, edge, gap)
+	room := max(up, down)
 	switch placement {
 	case PopoverAboveStart, PopoverAboveEnd:
-		gap = popoverAboveGap
-		if up-edge-gap >= 80 {
-			side = up
+		if up >= 80 {
+			room = up
 		}
 	case PopoverBelowStart, PopoverBelowEnd:
-		if down-edge-gap >= 80 {
-			side = down
+		if down >= 80 {
+			room = down
 		}
 	}
-	return max(0, min(limit, side-edge-gap))
+	return min(limit, room)
 }
 
 func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 {

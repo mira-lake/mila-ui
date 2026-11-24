@@ -284,8 +284,9 @@ type menuPopupTrack struct {
 }
 
 func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, placement MenuPlacement, requested float32) float32 {
+	const edge, gap float32 = 12, 4
 	w, h := c.Size()
-	maxPanel := max(float32(0), h-24)
+	maxPanel := max(0, h-2*edge)
 	if !button || placement == MenuAfter || placement == MenuBefore {
 		return min(requested, maxPanel)
 	}
@@ -299,9 +300,7 @@ func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, p
 	if r.W <= 0 && r.H <= 0 {
 		return min(requested, maxPanel)
 	}
-	const edge, gap float32 = 12, 4
-	up := r.Y - edge - gap
-	down := h - r.Y - r.H - edge - gap
+	up, down := overlay.VerticalRoom(h, r, edge, gap)
 	var avail float32
 	switch placement {
 	case MenuAboveStart, MenuAboveEnd:
@@ -317,8 +316,7 @@ func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, p
 			avail = up
 		}
 	}
-	avail = max(float32(0), min(maxPanel, avail))
-	return min(requested, avail)
+	return min(requested, maxPanel, avail)
 }
 
 func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {

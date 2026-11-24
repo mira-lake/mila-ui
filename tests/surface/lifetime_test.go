@@ -126,6 +126,11 @@ func TestPopoverWithUnavailableAnchor(t *testing.T) {
 			if !open {
 				t.Fatal("unavailable popover still owned Escape")
 			}
+			unavailable = false
+			tt.Frame()
+			if !open || !tt.HasText("Popup draft") {
+				t.Fatal("restoring the anchor did not restore the host-controlled popover")
+			}
 		})
 	}
 }

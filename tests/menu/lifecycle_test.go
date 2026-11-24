@@ -141,6 +141,16 @@ func TestActionMenuSubmenuFitsOverlappingWindow(t *testing.T) {
 	}
 }
 
+func TestDropdownMenuCanStartOpen(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions"})
+	}, 500, 320)
+	if !open || !tt.HasText("Open") {
+		t.Fatal("dropdown closed before the trigger's first layout")
+	}
+}
+
 func TestDropdownMenuRetiresOpenOnUnavailableAnchor(t *testing.T) {
 	for _, interrupt := range []string{"window", "route", "disabled", "unmount", "owner"} {
 		t.Run(interrupt, func(t *testing.T) {

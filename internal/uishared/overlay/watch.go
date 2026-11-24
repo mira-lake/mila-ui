@@ -44,26 +44,63 @@ func WatchAnchor(c *ui.Context, anchor ui.Element, open *bool, discard func()) f
 		retire()
 		return nil
 	}
-	available := func() bool {
-		target := c.Resolve(*ref)
-		return target.Valid() && !target.IsDisabled() && target.InView() && !c.WindowHidden()
-	}
 	isOpen := func() bool { return !retired && (open == nil || *open) }
-	services := c.Services()
-	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		if isOpen() && !*unavailable && !available() {
+	observeAnchor(c, probe, ref, func(target ui.Element) bool {
+		if isOpen() && !*unavailable && !anchorInView(c, target) {
 			*unavailable = true
-			services.Invalidate()
+			return true
 		}
+		return false
 	})
 	return func() bool {
 		if !isOpen() {
 			return false
 		}
-		if !available() {
+		if !anchorInView(c, c.Resolve(*ref)) {
 			retire()
 			return false
 		}
 		return true
 	}
+}
+
+func anchorInView(c *ui.Context, target ui.Element) bool {
+	return target.Valid() && !target.IsDisabled() && target.InView() && !c.WindowHidden()
+}
+
+type anchorLayoutKey uint64
+
+// WatchAnchorLayout reports whether the source has committed layout and is
+// enabled. The owner identifies the watch, which starts ready and keeps
+// observing while suspended. If bounds is supplied, changes to the source's
+// visual bounds also request a rebuild so the caller can size its attachment.
+func WatchAnchorLayout(c *ui.Context, owner, source ui.Element, bounds *ui.Rect) bool {
+	probe := Owner(c, anchorLayoutKey(owner.ID())).AccessHidden(true)
+	ref := handlepool.Local(c, probe, anchorLayoutKey(0))
+	source.Bind(ref)
+	ready := ui.Local(probe, "anchor-ready", func() bool { return true })
+	observeAnchor(c, probe, ref, func(target ui.Element) bool {
+		if !target.Valid() {
+			return false
+		}
+		layout := target.LayoutBounds()
+		available := (layout.W > 0 || layout.H > 0) && !target.IsDisabled()
+		if *ready != available {
+			*ready = available
+			return true
+		}
+		return available && bounds != nil && target.Bounds() != *bounds
+	})
+	return *ready
+}
+
+// The probe lives in the window layer and can observe even a hidden source.
+// Resolve the current build's element only when committed layout is available.
+func observeAnchor(c *ui.Context, probe ui.Element, ref *ui.Handle, changed func(ui.Element) bool) {
+	services := c.Services()
+	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		if changed(c.Resolve(*ref)) {
+			services.Invalidate()
+		}
+	})
 }
