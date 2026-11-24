@@ -1357,6 +1357,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ListOrdered()
 	case "页面过渡":
 		return icons.ArrowLeftRight()
+	case "文本动效":
+		return icons.Type()
 	case "浮动面板":
 		return icons.Must("square-pen")
 	case "侧边栏":

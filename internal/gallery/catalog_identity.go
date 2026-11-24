@@ -99,6 +99,7 @@ var navigationEnglishNames = map[string]string{
 	"标签页":          "Tabs",
 	"步骤条":          "Stepper",
 	"页面过渡":         "Page Transition",
+	"文本动效":         "Text Motion",
 	"浮动面板":         "Floating Panel",
 	"侧边栏":          "Sidebar",
 	"标签":           "Tag",

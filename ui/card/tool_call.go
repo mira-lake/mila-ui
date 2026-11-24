@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -599,13 +600,26 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	if interactiveSummary {
 		summaryRollInk = tok.Action.InlineText
 	}
-	summaryRollState := ui.Local(stateOwner, "tool-call-summary-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
-	var summaryRoll toolCallTextRollFrame
+	summaryRollState := ui.Local(stateOwner, "tool-call-summary-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
+	var summaryRoll motion.TextSwapFrame
 	if !isGroup && filters == nil {
-		summaryRoll = summaryRollState.step(stateOwner, "summary-roll", summary, summaryRollInk, summary != "", suppressSummaryRoll, false, instantMotion || o.Busy || expandSummaryChanged || reclassified)
+		summaryRoll = summaryRollState.Step(c, stateOwner, "summary-roll", summary, motion.TextSwapStepOptions{
+			Color:        summaryRollInk,
+			Visible:      summary != "",
+			Suppress:     suppressSummaryRoll,
+			Cancel:       instantMotion || o.Busy || expandSummaryChanged || reclassified,
+			ReduceMotion: reduceMotion,
+		})
 	}
-	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() toolCallTextRoll { return toolCallTextRoll{} })
-	statusRoll := statusRollState.step(stateOwner, "status-roll", o.Status, tone.Text, showStatusPill, !completedNow, completedNow, instantMotion || o.Busy || reclassified)
+	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
+	statusRoll := statusRollState.Step(c, stateOwner, "status-roll", o.Status, motion.TextSwapStepOptions{
+		Color:                tone.Text,
+		Visible:              showStatusPill,
+		Suppress:             !completedNow,
+		AllowEnterFromHidden: completedNow,
+		Cancel:               instantMotion || o.Busy || reclassified,
+		ReduceMotion:         reduceMotion,
+	})
 
 	face.Children(func() {
 		nameWidth := o.NameWidth

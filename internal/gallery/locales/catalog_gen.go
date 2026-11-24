@@ -47881,3 +47881,279 @@ func CallIconBusyAccentDesc() string { return In(i18n.Locale()).CallIconBusyAcce
 func (msgs Messages) CallIconBusyAccentDesc() string {
 	return Catalog.Format(msgs.locale, "callIconBusyAccentDesc", nil)
 }
+
+// NavTextMotion returns a localized message.
+func NavTextMotion() string { return In(i18n.Locale()).NavTextMotion() }
+
+// NavTextMotion returns a localized message.
+func (msgs Messages) NavTextMotion() string {
+	return Catalog.Format(msgs.locale, "navTextMotion", nil)
+}
+
+// CatalogTextMotionName returns a localized message.
+func CatalogTextMotionName() string { return In(i18n.Locale()).CatalogTextMotionName() }
+
+// CatalogTextMotionName returns a localized message.
+func (msgs Messages) CatalogTextMotionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_motion_name", nil)
+}
+
+// CatalogTextMotionPurpose returns a localized message.
+func CatalogTextMotionPurpose() string { return In(i18n.Locale()).CatalogTextMotionPurpose() }
+
+// CatalogTextMotionPurpose returns a localized message.
+func (msgs Messages) CatalogTextMotionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_motion_purpose", nil)
+}
+
+// TextMotionUsage returns a localized message.
+func TextMotionUsage() string { return In(i18n.Locale()).TextMotionUsage() }
+
+// TextMotionUsage returns a localized message.
+func (msgs Messages) TextMotionUsage() string {
+	return Catalog.Format(msgs.locale, "textMotionUsage", nil)
+}
+
+// TextMotionDescription returns a localized message.
+func TextMotionDescription() string { return In(i18n.Locale()).TextMotionDescription() }
+
+// TextMotionDescription returns a localized message.
+func (msgs Messages) TextMotionDescription() string {
+	return Catalog.Format(msgs.locale, "textMotionDescription", nil)
+}
+
+// TextMotionReduceMotion returns a localized message.
+func TextMotionReduceMotion() string { return In(i18n.Locale()).TextMotionReduceMotion() }
+
+// TextMotionReduceMotion returns a localized message.
+func (msgs Messages) TextMotionReduceMotion() string {
+	return Catalog.Format(msgs.locale, "textMotionReduceMotion", nil)
+}
+
+// TextMotionReplay returns a localized message.
+func TextMotionReplay() string { return In(i18n.Locale()).TextMotionReplay() }
+
+// TextMotionReplay returns a localized message.
+func (msgs Messages) TextMotionReplay() string {
+	return Catalog.Format(msgs.locale, "textMotionReplay", nil)
+}
+
+// TextMotionBlurHint returns a localized message.
+func TextMotionBlurHint() string { return In(i18n.Locale()).TextMotionBlurHint() }
+
+// TextMotionBlurHint returns a localized message.
+func (msgs Messages) TextMotionBlurHint() string {
+	return Catalog.Format(msgs.locale, "textMotionBlurHint", nil)
+}
+
+// TextMotionPhraseLabel returns a localized message.
+func TextMotionPhraseLabel() string { return In(i18n.Locale()).TextMotionPhraseLabel() }
+
+// TextMotionPhraseLabel returns a localized message.
+func (msgs Messages) TextMotionPhraseLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseLabel", nil)
+}
+
+// TextMotionPhraseZH returns a localized message.
+func TextMotionPhraseZH() string { return In(i18n.Locale()).TextMotionPhraseZH() }
+
+// TextMotionPhraseZH returns a localized message.
+func (msgs Messages) TextMotionPhraseZH() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseZH", nil)
+}
+
+// TextMotionPhraseEN returns a localized message.
+func TextMotionPhraseEN() string { return In(i18n.Locale()).TextMotionPhraseEN() }
+
+// TextMotionPhraseEN returns a localized message.
+func (msgs Messages) TextMotionPhraseEN() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseEN", nil)
+}
+
+// TextMotionPhraseMixed returns a localized message.
+func TextMotionPhraseMixed() string { return In(i18n.Locale()).TextMotionPhraseMixed() }
+
+// TextMotionPhraseMixed returns a localized message.
+func (msgs Messages) TextMotionPhraseMixed() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseMixed", nil)
+}
+
+// TextMotionModeLabel returns a localized message.
+func TextMotionModeLabel() string { return In(i18n.Locale()).TextMotionModeLabel() }
+
+// TextMotionModeLabel returns a localized message.
+func (msgs Messages) TextMotionModeLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionModeLabel", nil)
+}
+
+// TextMotionModeStaggered returns a localized message.
+func TextMotionModeStaggered() string { return In(i18n.Locale()).TextMotionModeStaggered() }
+
+// TextMotionModeStaggered returns a localized message.
+func (msgs Messages) TextMotionModeStaggered() string {
+	return Catalog.Format(msgs.locale, "textMotionModeStaggered", nil)
+}
+
+// TextMotionModeGrapheme returns a localized message.
+func TextMotionModeGrapheme() string { return In(i18n.Locale()).TextMotionModeGrapheme() }
+
+// TextMotionModeGrapheme returns a localized message.
+func (msgs Messages) TextMotionModeGrapheme() string {
+	return Catalog.Format(msgs.locale, "textMotionModeGrapheme", nil)
+}
+
+// TextMotionModeWhole returns a localized message.
+func TextMotionModeWhole() string { return In(i18n.Locale()).TextMotionModeWhole() }
+
+// TextMotionModeWhole returns a localized message.
+func (msgs Messages) TextMotionModeWhole() string {
+	return Catalog.Format(msgs.locale, "textMotionModeWhole", nil)
+}
+
+// TextMotionShimmerHint returns a localized message.
+func TextMotionShimmerHint() string { return In(i18n.Locale()).TextMotionShimmerHint() }
+
+// TextMotionShimmerHint returns a localized message.
+func (msgs Messages) TextMotionShimmerHint() string {
+	return Catalog.Format(msgs.locale, "textMotionShimmerHint", nil)
+}
+
+// TextMotionShimmerActive returns a localized message.
+func TextMotionShimmerActive() string { return In(i18n.Locale()).TextMotionShimmerActive() }
+
+// TextMotionShimmerActive returns a localized message.
+func (msgs Messages) TextMotionShimmerActive() string {
+	return Catalog.Format(msgs.locale, "textMotionShimmerActive", nil)
+}
+
+// TextMotionCadenceLabel returns a localized message.
+func TextMotionCadenceLabel() string { return In(i18n.Locale()).TextMotionCadenceLabel() }
+
+// TextMotionCadenceLabel returns a localized message.
+func (msgs Messages) TextMotionCadenceLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionCadenceLabel", nil)
+}
+
+// TextMotionSwapHint returns a localized message.
+func TextMotionSwapHint() string { return In(i18n.Locale()).TextMotionSwapHint() }
+
+// TextMotionSwapHint returns a localized message.
+func (msgs Messages) TextMotionSwapHint() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapHint", nil)
+}
+
+// TextMotionSwapNext returns a localized message.
+func TextMotionSwapNext() string { return In(i18n.Locale()).TextMotionSwapNext() }
+
+// TextMotionSwapNext returns a localized message.
+func (msgs Messages) TextMotionSwapNext() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapNext", nil)
+}
+
+// TextMotionSwapToggle returns a localized message.
+func TextMotionSwapToggle() string { return In(i18n.Locale()).TextMotionSwapToggle() }
+
+// TextMotionSwapToggle returns a localized message.
+func (msgs Messages) TextMotionSwapToggle() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapToggle", nil)
+}
+
+// TextMotionDirLabel returns a localized message.
+func TextMotionDirLabel() string { return In(i18n.Locale()).TextMotionDirLabel() }
+
+// TextMotionDirLabel returns a localized message.
+func (msgs Messages) TextMotionDirLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionDirLabel", nil)
+}
+
+// TextMotionDirUp returns a localized message.
+func TextMotionDirUp() string { return In(i18n.Locale()).TextMotionDirUp() }
+
+// TextMotionDirUp returns a localized message.
+func (msgs Messages) TextMotionDirUp() string {
+	return Catalog.Format(msgs.locale, "textMotionDirUp", nil)
+}
+
+// TextMotionDirDown returns a localized message.
+func TextMotionDirDown() string { return In(i18n.Locale()).TextMotionDirDown() }
+
+// TextMotionDirDown returns a localized message.
+func (msgs Messages) TextMotionDirDown() string {
+	return Catalog.Format(msgs.locale, "textMotionDirDown", nil)
+}
+
+// TextMotionSwapStatusConnecting returns a localized message.
+func TextMotionSwapStatusConnecting() string {
+	return In(i18n.Locale()).TextMotionSwapStatusConnecting()
+}
+
+// TextMotionSwapStatusConnecting returns a localized message.
+func (msgs Messages) TextMotionSwapStatusConnecting() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusConnecting", nil)
+}
+
+// TextMotionSwapSummaryConnecting returns a localized message.
+func TextMotionSwapSummaryConnecting() string {
+	return In(i18n.Locale()).TextMotionSwapSummaryConnecting()
+}
+
+// TextMotionSwapSummaryConnecting returns a localized message.
+func (msgs Messages) TextMotionSwapSummaryConnecting() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryConnecting", nil)
+}
+
+// TextMotionSwapStatusIndexing returns a localized message.
+func TextMotionSwapStatusIndexing() string { return In(i18n.Locale()).TextMotionSwapStatusIndexing() }
+
+// TextMotionSwapStatusIndexing returns a localized message.
+func (msgs Messages) TextMotionSwapStatusIndexing() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusIndexing", nil)
+}
+
+// TextMotionSwapSummaryIndexing returns a localized message.
+func TextMotionSwapSummaryIndexing() string { return In(i18n.Locale()).TextMotionSwapSummaryIndexing() }
+
+// TextMotionSwapSummaryIndexing returns a localized message.
+func (msgs Messages) TextMotionSwapSummaryIndexing() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryIndexing", nil)
+}
+
+// TextMotionSwapStatusReady returns a localized message.
+func TextMotionSwapStatusReady() string { return In(i18n.Locale()).TextMotionSwapStatusReady() }
+
+// TextMotionSwapStatusReady returns a localized message.
+func (msgs Messages) TextMotionSwapStatusReady() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusReady", nil)
+}
+
+// TextMotionSwapSummaryReady returns a localized message.
+func TextMotionSwapSummaryReady() string { return In(i18n.Locale()).TextMotionSwapSummaryReady() }
+
+// TextMotionSwapSummaryReady returns a localized message.
+func (msgs Messages) TextMotionSwapSummaryReady() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryReady", nil)
+}
+
+// TextMotionNumericHint returns a localized message.
+func TextMotionNumericHint() string { return In(i18n.Locale()).TextMotionNumericHint() }
+
+// TextMotionNumericHint returns a localized message.
+func (msgs Messages) TextMotionNumericHint() string {
+	return Catalog.Format(msgs.locale, "textMotionNumericHint", nil)
+}
+
+// TextMotionContractTitle returns a localized message.
+func TextMotionContractTitle() string { return In(i18n.Locale()).TextMotionContractTitle() }
+
+// TextMotionContractTitle returns a localized message.
+func (msgs Messages) TextMotionContractTitle() string {
+	return Catalog.Format(msgs.locale, "textMotionContractTitle", nil)
+}
+
+// TextMotionContract returns a localized message.
+func TextMotionContract() string { return In(i18n.Locale()).TextMotionContract() }
+
+// TextMotionContract returns a localized message.
+func (msgs Messages) TextMotionContract() string {
+	return Catalog.Format(msgs.locale, "textMotionContract", nil)
+}

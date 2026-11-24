@@ -202,6 +202,7 @@ var catalogDiscoveryAliases = map[string][]string{
 	"Select-10":     {"compact combobox", "紧凑组合框"},
 	"CodeEditor-08": {"code autocomplete", "代码补全", "代码自动补全"},
 	"Composer-02":   {"mention autocomplete", "slash command autocomplete", "提及自动补全", "命令自动补全"},
+	"TextMotion-01": {"text motion", "blur out up", "text shimmer", "text swap", "numeric rolling", "文本动效", "柔焦上浮", "文字微光", "数字滚动"},
 }
 
 func prepareCatalogNavigation() {
