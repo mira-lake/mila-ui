@@ -190,7 +190,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 				ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
 				ui.Row(c).Height(20).Padding(0, 7).Radius(theme.RadiusPill).AlignItems(ui.Center).Shrink(0).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
-					ui.Text(c, statusText).FontSize(11).FontWeight(500).TextColor(accentCol).SingleLine()
+					ui.Text(c, statusText).FontSize(theme.FontMicro).FontWeight(500).TextColor(accentCol).SingleLine()
 				})
 				ui.Spacer(c).MinWidth(4)
 				c.Key("goal-close")
@@ -244,9 +244,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
-								FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+								FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
-								FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+								FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 						})
 						ui.Box(c).FillWidth().Height(4).Radius(theme.RadiusMicro).Background(tok.Border.Subtle).Children(func() {
 							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(theme.RadiusMicro).Background(barCol)
@@ -366,7 +366,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 
 func renderGoalMetric(c *ui.Context, tok theme.Tokens, label, value string) {
 	ui.Column(c).Gap(2).Shrink(0).Children(func() {
-		ui.Text(c, label).FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, label).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).
 			FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 	})

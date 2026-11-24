@@ -159,7 +159,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, l.Title).FontSize(15).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+					ui.Text(c, l.Title).FontSize(theme.FontSubheading).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 					summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
 					if s.UnreadCount() == 0 {
 						summary = l.CaughtUp
@@ -221,7 +221,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 							topPad = 4
 						}
 						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, item.Group).FontSize(11).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
+							ui.Text(c, item.Group).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
 							ui.Box(c).Grow(1).Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 						})
 					}
@@ -320,7 +320,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 				tone = tok.Status.Info
 			}
 			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
-				FontSize(10).FontWeight(600).LineHeight(1).
+				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 				Padding(2, 5).Radius(99).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
 		}
 	})

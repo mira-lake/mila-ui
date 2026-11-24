@@ -66,7 +66,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 			motion.NumericText(c, fmt.Sprint(counts.total), float64(counts.total), motion.NumericOptions{
 				Tempo:        motion.NumericCompact,
 				ReduceMotion: opts.ReduceMotion,
-			}).FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+			}).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 		default:
 			c.Key("trigger-empty")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
@@ -210,7 +210,7 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens) {
 		renderKindTag(c, task.Kind, tok)
 
 		c.Key("title")
-		titleText := ui.Text(c, task.Title).FontSize(12.5).SingleLine().Ellipsis("…").
+		titleText := ui.Text(c, task.Title).FontSize(theme.FontLabel).SingleLine().Ellipsis("…").
 			Grow(1).MinWidth(0).AccessHidden(true)
 		switch task.Status {
 		case TaskRunning, TaskWaiting, TaskFailed:
@@ -319,7 +319,7 @@ func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color, reduced bool) {
 		motion.NumericText(c, fmt.Sprint(count), float64(count), motion.NumericOptions{
 			Tempo:        motion.NumericCompact,
 			ReduceMotion: reduced,
-		}).FontSize(10).FontWeight(600).TextColor(fg).SingleLine()
+		}).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).TextColor(fg).SingleLine()
 	})
 }
 
@@ -333,7 +333,7 @@ func renderKindTag(c *ui.Context, kind TaskKind, tok theme.Tokens) {
 	}
 	ui.Row(c).Height(18).Padding(0, 5).Radius(4).Shrink(0).
 		AlignItems(ui.Center).Background(bg).AccessHidden(true).Children(func() {
-		ui.Text(c, kindLabel(c, kind)).FontSize(10).FontWeight(500).
+		ui.Text(c, kindLabel(c, kind)).FontSize(theme.FontMicro).FontWeight(500).
 			TextColor(fg).SingleLine()
 	})
 }

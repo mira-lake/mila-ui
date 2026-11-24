@@ -195,7 +195,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			}
 			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
-				e.FontSize(10).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(3)
+				e.FontSize(theme.FontMicro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(3)
 			}
 			return
 		}

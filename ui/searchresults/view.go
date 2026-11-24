@@ -43,7 +43,7 @@ type Options struct {
 }
 
 // Panel builds a query editor, native virtual list and retained preview slot.
-// Use one State and stable key per original window. Native list arrowsWorkspace
+// Use one State and stable key per original window. Native list arrows/Home/End
 // choose without opening; Enter enters preview; Alt+Enter explicitly opens.
 // Escape in results returns to input; Escape in preview returns to results.
 // Shortcuts are scoped to their region and do not capture other editors' keys.
@@ -307,11 +307,11 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						}
 						ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(iconColor).AccessHidden(true)
-							rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(13.5).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(theme.FontLabel).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 						})
 						ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-							rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(11.5).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
+							rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
 						})
 
 						ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
@@ -320,7 +320,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 								strip.Border(1, tok.Border.Hairline)
 							}
 							strip.Children(func() {
-								rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font("monospace").FontSize(11.5).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
+								rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font("monospace").FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
 							})
 						})
 					})
@@ -420,7 +420,7 @@ func keyHint(c *ui.Context, label string, keys ...string) {
 		for i, key := range keys {
 			shortcut.Kbd(c.Key(i), key, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 		}
-		ui.Text(c, label).MinWidth(0).FontSize(11).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, label).MinWidth(0).FontSize(theme.FontMicro).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 }
 

@@ -1203,7 +1203,7 @@ func renderCompletionHeader(
 					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
 					Children(func() {
 						ui.Text(c, queryText).
-							Font("monospace").FontSize(11).FontWeight(500).
+							Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
 							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 					})
 			} else if len(session.matches) > 0 {
@@ -1218,7 +1218,7 @@ func renderCompletionHeader(
 				}
 				if hint != "" {
 					ui.Text(c, i18n.Text(c, hint, nil)).
-						FontSize(11).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 				}
 			}
 		})
@@ -1243,7 +1243,7 @@ func renderChooserFilterInput(
 			Bind(&state.chooserFilterInput).
 			Grow(1).MinWidth(0).Height(22).
 			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(11.5).
+			FontSize(theme.FontCaption).
 			TextColor(tok.Text.Primary).
 			Padding(0).
 			FocusRing(false).
@@ -1310,7 +1310,7 @@ func renderCategoryTab(
 		if selected {
 			weight = 600
 		}
-		ui.Text(c, label).FontSize(11).FontWeight(weight).SingleLine()
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
 		selectCompletionCategory(state, session, catID, nil)
@@ -1382,11 +1382,11 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	}
 	c.Key("group-" + catKey)
 	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
-		ui.Text(c, title).FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 	})
 }
 
-func shouldStackVariants(popupWidth float32, item CompletionItem) bool {
+func shouldStackVariants(c *ui.Context, popupWidth float32, item CompletionItem) bool {
 	variants := item.Variants
 	if len(variants) == 0 {
 		return false
@@ -1396,11 +1396,16 @@ func shouldStackVariants(popupWidth float32, item CompletionItem) bool {
 		if i > 0 {
 			capW += 3
 		}
-		capW += float32(utf8.RuneCountInString(v))*6.5 + 16
+		// Measure with the selected weight (600) matching renderVariantCapsules
+		// so proportional Latin and CJK variants pack accurately without
+		// shifting rows when moving variant selection.
+		w, _ := c.MeasureText(0, ui.Span{Text: v, Size: theme.FontMicro, Weight: 600})
+		capW += w + 16
 	}
 	badgeW := float32(0)
 	if item.Badge != "" {
-		badgeW = float32(utf8.RuneCountInString(item.Badge))*6.5 + 18
+		w, _ := c.MeasureText(0, ui.Span{Text: item.Badge, Size: theme.FontMicro, Weight: 500, Features: "tnum"})
+		badgeW = w + 18
 	}
 	const minMainWidth float32 = 160
 	if popupWidth > 0 {
@@ -1430,7 +1435,7 @@ func renderCompletionRow(
 	item := m.item
 	folder := isFolderMention(item)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := hasVariants && shouldStackVariants(popupWidth, item)
+	stackVariants := hasVariants && shouldStackVariants(c, popupWidth, item)
 
 	c.Key("item-" + m.rowKey)
 	var row ui.Element
@@ -1490,7 +1495,7 @@ func renderCompletionRow(
 				}
 				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
 					ui.Text(c, item.ArgHint).
-						Font("monospace").FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+						Font("monospace").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 
@@ -1508,7 +1513,7 @@ func renderCompletionRow(
 					badgeBg = tok.Surface.Base
 				}
 				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
-					ui.Text(c, item.Badge).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, item.Badge).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		})
@@ -1572,7 +1577,7 @@ func renderCompletionRow(
 					if selected {
 						weight = 600
 					}
-					label := ui.Text(c, variant).FontSize(11).FontWeight(weight).SingleLine()
+					label := ui.Text(c, variant).FontSize(theme.FontMicro).FontWeight(weight).SingleLine()
 					if stackVariants {
 						label.MinWidth(0).Shrink(1).Ellipsis("…")
 					}
@@ -1608,7 +1613,7 @@ func renderCompletionRow(
 			oledControl(tok, drill, isActive, false)
 			drill.Children(func() {
 				if isActive {
-					ui.Text(c, "Tab").FontSize(11).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
+					ui.Text(c, "Tab").FontSize(theme.FontMicro).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
 				}
 				ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
 			})
@@ -1629,7 +1634,7 @@ func renderCompletionRow(
 			} else if m.selectedVariant != "" {
 				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
 					ui.Text(c, m.selectedVariant).
-						FontSize(11).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		}

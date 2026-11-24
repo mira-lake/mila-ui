@@ -1607,3 +1607,69 @@ func TestExplicitFolderDrillKeepsTypingInFilter(t *testing.T) {
 		t.Fatalf("typing after folder drill altered draft: %q, filter focused %v", state.Text, tt.Focused("Filter…"))
 	}
 }
+
+func TestCompletionVariantStackingUsesMeasuredWidth(t *testing.T) {
+	state := composer.NewState()
+	// Both items have 4 variants of exactly 4 runes each. Proportional narrow
+	// Latin glyphs fit comfortably inline at 460 DIP, while 4-rune CJK variants
+	// require nearly 2x the pixel width and must stack below the main label.
+	items := []composer.CompletionItem{
+		{
+			ID:             "narrow-latin",
+			Trigger:        composer.TriggerEntity,
+			Category:       "model",
+			Label:          "latin-model",
+			ShortToken:     "latin-model",
+			Variants:       []string{"iiii", "llll", "1111", "tttt"},
+			DefaultVariant: "iiii",
+		},
+		{
+			ID:             "wide-cjk",
+			Trigger:        composer.TriggerEntity,
+			Category:       "model",
+			Label:          "cjk-model",
+			ShortToken:     "cjk-model",
+			Variants:       []string{"快速模式", "深度思考", "代码审查", "架构分析"},
+			DefaultVariant: "快速模式",
+		},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
+			composer.Composer(c, state, composer.Options{
+				Completion: composer.CompletionOptions{Items: items},
+			})
+		})
+	}, 460, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	click(t, tt, "Message composer")
+	tt.Type("#")
+
+	latinLabel, ok := tt.Find("latin-model")
+	if !ok {
+		t.Fatal("missing latin-model row")
+	}
+	latinVar, ok := tt.Find("iiii")
+	if !ok {
+		t.Fatal("missing inline latin variant capsule")
+	}
+	if latinVar.Y >= latinLabel.Y+latinLabel.H {
+		t.Fatalf("expected narrow Latin variants to stay inline beside label: label=%+v var=%+v", latinLabel, latinVar)
+	}
+
+	// Move selection to the CJK item so all of its variant capsules become active.
+	tt.Key(0, ui.KeyDown)
+	cjkLabel, ok := tt.Find("cjk-model")
+	if !ok {
+		t.Fatal("missing cjk-model row")
+	}
+	cjkVar, ok := tt.Find("深度思考")
+	if !ok {
+		t.Fatal("missing stacked CJK variant capsule")
+	}
+	if cjkVar.Y < cjkLabel.Y+cjkLabel.H-1 {
+		t.Fatalf("expected wide 4-rune CJK variants to stack below label using MeasureText: label=%+v var=%+v", cjkLabel, cjkVar)
+	}
+}

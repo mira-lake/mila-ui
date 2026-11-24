@@ -182,13 +182,13 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 	chip.Children(func() {
 		content := func() {
 			spec.glyph()
-			ui.Text(c, spec.text).FontSize(11).FontWeight(500).TextColor(fg).
+			ui.Text(c, spec.text).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(spec.bodyAction != nil)
 			if spec.failed {
 				ui.Icon(c, icons.CircleAlert()).Size(12, 12).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 			}
 			if spec.status != "" {
-				ui.Text(c, spec.status).FontSize(10).FontFeatures("tnum").
+				ui.Text(c, spec.status).FontSize(theme.FontMicro).FontFeatures("tnum").
 					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		}
@@ -408,11 +408,11 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 	btn.Children(func() {
 		if includedCount < len(draftAtts) {
 			ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-				FontSize(10).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
+				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Action.InlineText).SingleLine()
 		} else if scrollCollapsed {
 			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, fmt.Sprintf("%d", len(draftAtts))).
-				FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 		}
 		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
@@ -432,9 +432,9 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 		}, func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerDockScopeTitle", nil)).
-					FontSize(11.5).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 				ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-					FontSize(11).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
+					FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Action.InlineText).SingleLine()
 			})
 
 			for _, att := range draftAtts {
@@ -463,7 +463,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 					ui.Text(c, att.Name).FontSize(theme.FontCaption).TextColor(tok.Text.Primary).
 						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if att.Subtitle != "" {
-						ui.Text(c, att.Subtitle).FontSize(10.5).TextColor(tok.Text.Muted).Shrink(0)
+						ui.Text(c, att.Subtitle).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Shrink(0)
 					}
 				})
 				row.OnClick(func() {
@@ -481,7 +481,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				}
 				oledControl(tok, tog, true, false)
 				tog.Children(func() {
-					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(11).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
+					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				tog.OnClick(func() {
 					allIncluded := includedCount == len(draftAtts)
@@ -503,7 +503,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				oledControl(tok, done, true, false)
 				done.Children(func() {
 					ui.Text(c, i18n.Text(c, "composerDockDone", nil)).
-						FontSize(11).FontWeight(600).TextColor(actionText(tok)).SingleLine()
+						FontSize(theme.FontCaption).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 				})
 				done.OnClick(func() {
 					state.dockScopeOpen = false

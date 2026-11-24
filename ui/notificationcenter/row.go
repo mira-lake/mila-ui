@@ -98,7 +98,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 					ui.Box(c).Size(84, 24).Shrink(0).AccessHidden(true)
 				}
 				if item.Time != "" {
-					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(11).TextAlign(ui.End).TextColor(tok.Text.Muted)
+					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(theme.FontMicro).TextAlign(ui.End).TextColor(tok.Text.Muted)
 				}
 			})
 
