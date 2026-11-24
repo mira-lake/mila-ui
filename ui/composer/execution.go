@@ -125,6 +125,8 @@ type ExecutionLevelContext struct {
 	OnSelect        func(id string)
 	OnSpeedChange   func(id string)
 	OnFastChange    func(fast bool)
+
+	appearance *theme.Appearance
 }
 
 // ExecutionLevelRenderer builds the replaceable level control inside the
@@ -325,7 +327,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		Height(execTriggerHeight).
 		Padding(0, 7, 0, 9).
 		Gap(5).
-		Radius(execTriggerHeight / 2).
+		Radius(theme.RadiusPill).
 		AlignItems(ui.Center).
 		Shrink(0).
 		Disabled(o.Disabled).
@@ -1001,7 +1003,7 @@ func renderExecutionProviderRail(
 			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
 			if badge != "" {
 				badgeBg := tok.Surface.Canvas
-				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(4).
+				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(theme.RadiusSmall).
 					Background(badgeBg).Border(1, tok.Border.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
 					Children(func() {
@@ -1012,10 +1014,10 @@ func renderExecutionProviderRail(
 			// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
 			if active {
 				if narrow {
-					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(1.5).
+					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(theme.RadiusMicro).
 						Background(tok.Selection.Mark).AccessHidden(true)
 				} else {
-					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(1.5).
+					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(theme.RadiusMicro).
 						Background(tok.Selection.Mark).AccessHidden(true)
 				}
 			}
@@ -1117,7 +1119,7 @@ func renderExecutionProviderRail(
 			// Hover micro-nudge chevrons when providers overflow vertically.
 			if railHovered && hasAbove {
 				c.Key("exec-provider-nudge-up")
-				up := ui.ButtonBase(c).Absolute().Top(3).Start(9).Size(26, 14).Radius(7).
+				up := ui.ButtonBase(c).Absolute().Top(3).Start(9).Size(26, 14).Radius(theme.RadiusPill).
 					Background(tok.Surface.Raised).Border(1, tok.Border.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
@@ -1138,7 +1140,7 @@ func renderExecutionProviderRail(
 			}
 			if railHovered && hasBelow {
 				c.Key("exec-provider-nudge-down")
-				down := ui.ButtonBase(c).Absolute().Bottom(3).Start(9).Size(26, 14).Radius(7).
+				down := ui.ButtonBase(c).Absolute().Bottom(3).Start(9).Size(26, 14).Radius(theme.RadiusPill).
 					Background(tok.Surface.Raised).Border(1, tok.Border.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
@@ -1224,7 +1226,7 @@ func renderExecutionModelHeader(
 			}
 			if !o.Disabled {
 				c.Key("exec-search-clear")
-				clr := ui.ButtonBase(c).Size(22, 22).Radius(6).
+				clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 					Label(i18n.Text(c, "selectClear", nil))
@@ -1266,7 +1268,7 @@ func renderExecutionModelHeader(
 		})
 		if !o.Disabled {
 			c.Key("exec-search-trigger")
-			btn := ui.ButtonBase(c).Size(26, 26).Radius(6).Shrink(0).
+			btn := ui.ButtonBase(c).Size(26, 26).Radius(theme.RadiusControl).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Cursor(ui.CursorPointer).
 				Label(placeholder)
@@ -1428,7 +1430,7 @@ func renderExecutionModelList(
 					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 						ui.Text(c, model.Label).MinWidth(0).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						if showFavDot {
-							ui.Box(c).Size(4.5, 4.5).Radius(2.25).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
+							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
 						}
 					})
 					if displayMeta != "" {
@@ -1443,7 +1445,7 @@ func renderExecutionModelList(
 					if model.Favorite {
 						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
-					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(5).Shrink(0).
+					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(theme.RadiusSmall).Shrink(0).
 						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Cursor(ui.CursorPointer).KeepFocus().
@@ -1519,7 +1521,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					tone = executionSpeedTone(tok, activeSpeed.Speed, isUltra)
 				}
 				c.Key("exec-effort-badge")
-				badge := ui.Box(c).Padding(2, 8).Radius(10).Background(tone.Surface).Shrink(0)
+				badge := ui.Box(c).Padding(2, 8).Radius(theme.RadiusPill).Background(tone.Surface).Shrink(0)
 				if tok.Mode == theme.AppearanceBlack {
 					badge.Border(1, tone.Border)
 				}
@@ -1567,6 +1569,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					o.OnFastChange(on)
 				}
 			},
+			appearance: o.Appearance,
 		}
 
 		c.Key("exec-level-slot")
@@ -1594,7 +1597,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					c.Key("exec-custom-level")
 					renderer(c, lvlCtx)
 				} else {
-					renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle)
+					renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle, tok)
 				}
 			})
 		})
@@ -1618,7 +1621,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 // during dragging.
 func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
 	if len(ctx.Levels) == 0 {
-		renderExecutionEffortUnsupported(c)
+		renderExecutionEffortUnsupported(c, composerTokens(c, ctx.appearance))
 		return
 	}
 	label := ctx.Label
@@ -1641,7 +1644,7 @@ func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
 	})
 }
 
-func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string) {
+func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string, tok theme.Tokens) {
 	if len(ctx.Levels) > 0 {
 		// The host owns the effort value. Keep the binding address stable so
 		// rebuilding the slot during a drag preserves native pointer capture.
@@ -1657,11 +1660,10 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 		})
 		return
 	}
-	renderExecutionEffortUnsupported(c)
+	renderExecutionEffortUnsupported(c, tok)
 }
 
-func renderExecutionEffortUnsupported(c *ui.Context) {
-	tok := theme.TokensFor(c.Theme())
+func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
 	c.Key("exec-reasoning-unsupported")
 	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.RadiusCard).
 		AlignItems(ui.Center).Justify(ui.Center).
@@ -1719,7 +1721,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				Height(24).
 				Padding(0, 8).
 				Gap(4).
-				Radius(12).
+				Radius(theme.RadiusPill).
 				AlignItems(ui.Center).
 				Justify(ui.Center).
 				Shrink(0).
@@ -1942,7 +1944,7 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 		Height(24).
 		Padding(0, 8).
 		Gap(4).
-		Radius(12).
+		Radius(theme.RadiusPill).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Shrink(0).

@@ -334,7 +334,7 @@ func handleEditorPaste(
 	return false
 }
 
-func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State, o Options) {
+func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State, o Options, tok theme.Tokens) {
 	if !o.Attachments.Enabled || files == nil {
 		return
 	}
@@ -342,7 +342,6 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	if errMsg == "" {
 		return
 	}
-	tok := composerTokens(c, o.Appearance)
 	c.Key("attachment-error")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
@@ -351,7 +350,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 			FontSize(theme.FontCaption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 		c.Key("dismiss-error")
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
-		btn := ui.ButtonBase(c).Size(20, 20).Radius(10).Shrink(0).
+		btn := ui.ButtonBase(c).Size(20, 20).Radius(theme.RadiusPill).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).
 			Label(dismissLabel).Tooltip(dismissLabel).Disabled(o.Disabled)
 		if btn.Focused() {
@@ -374,12 +373,11 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	})
 }
 
-func renderPreparingAttachmentChip(c *ui.Context, palette composerPalette) {
-	tok := theme.TokensFor(c.Theme())
+func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette composerPalette) {
 	label := i18n.Text(c, "composerAttachmentPreparing", nil)
 	c.Key("att-preparing")
 	ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
-		Radius(6).Background(palette.chipBg).Border(1, palette.chipBorder).
+		Radius(theme.RadiusControl).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
 		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		ui.Text(c, label).FontSize(11).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
@@ -391,7 +389,7 @@ func renderDockImageGlyph(c *ui.Context, thumb *ui.Bitmap, iconColor ui.Color) {
 		ui.Icon(c, icons.Image()).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		return
 	}
-	ui.Image(c, thumb).Size(16, 16).Radius(3).Clip().Fit(ui.Cover).Shrink(0).AccessHidden(true)
+	ui.Image(c, thumb).Size(16, 16).Radius(theme.RadiusSmall).Clip().Fit(ui.Cover).Shrink(0).AccessHidden(true)
 }
 
 func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, handle *ui.Handle, draftID string) {
@@ -416,8 +414,7 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
-func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, palette composerPalette) {
-	tok := composerTokens(c, o.Appearance)
+func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, tok theme.Tokens, palette composerPalette) {
 	chipText := item.Name
 	chipTip := item.Name
 	if anchor := state.attachmentAnchors[item.ID]; anchor.Badge != "" {
@@ -486,7 +483,7 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			files.Remove(item.ID)
 		}
 	}
-	renderDockChip(c, state, "file-"+item.ID, palette, spec)
+	renderDockChip(c, state, "file-"+item.ID, tok, palette, spec)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
@@ -505,10 +502,10 @@ func renderPastedSnippetChip(
 	chipIndex int,
 	armed bool,
 	o Options,
+	tok theme.Tokens,
 	palette composerPalette,
 	reduced bool,
 ) {
-	tok := composerTokens(c, o.Appearance)
 	sn := snip
 	isOpen := state.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
@@ -562,7 +559,7 @@ func renderPastedSnippetChip(
 		spec.removeLabel = i18n.Text(c, "composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(c, state, "paste-"+sn.ID, palette, spec)
+	chip := renderDockChip(c, state, "paste-"+sn.ID, tok, palette, spec)
 	open := state.expandedSnippetID == sn.ID
 	wasOpen := open
 	c.Key("paste-popover-" + sn.ID)
@@ -656,11 +653,10 @@ func renderPastedSnippetChip(
 	}
 }
 
-func renderCardDropVeil(c *ui.Context, state *State, o Options, palette composerPalette, reduced bool) {
+func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
 	if !o.Attachments.Enabled || !state.dragActive {
 		return
 	}
-	tok := composerTokens(c, o.Appearance)
 	dropLabel := o.Attachments.DropLabel
 	if dropLabel == "" {
 		dropLabel = i18n.Text(c, "composerDropFiles", nil)
@@ -683,11 +679,11 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, palette composer
 			return
 		}
 		inset := ui.Rect{X: r.X + 5, Y: r.Y + 5, W: r.W - 10, H: r.H - 10}
-		rad := max(float32(0), min(composerCardRadius-5, min(inset.W, inset.H)/2))
+		rad := min(theme.NestedRadius(composerCardRadius, 5), min(inset.W, inset.H)/2)
 		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, palette.dropVeilBorder)
 	})
 	veil.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(999).
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(theme.RadiusPill).
 			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
 			Children(func() {
 				ui.Icon(c, icons.Upload()).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)

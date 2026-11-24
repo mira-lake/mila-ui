@@ -1119,6 +1119,7 @@ func renderCompletionPopup(
 	state *State,
 	o Options,
 	session completionSession,
+	tok theme.Tokens,
 	palette composerPalette,
 ) {
 	if !session.open {
@@ -1145,7 +1146,6 @@ func renderCompletionPopup(
 		}
 	}
 
-	tok := composerTokens(c, o.Appearance)
 	c.Key("completion-popover")
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
 		Placement:        surface.PopoverAboveStart,
@@ -1199,7 +1199,7 @@ func renderCompletionHeader(
 				renderChooserFilterInput(c, state, o, session, tok)
 			} else if session.trigger.RawQuery != "" {
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
-				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(5).
+				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(theme.RadiusSmall).
 					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
 					Children(func() {
 						ui.Text(c, queryText).
@@ -1233,9 +1233,9 @@ func renderChooserFilterInput(
 ) {
 	placeholder := i18n.Text(c, "composerCompletionFilterPlaceholder", nil)
 	c.Key("chooser-filter-wrap")
-	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).Height(24).Padding(0, 6).Gap(4).Radius(6).
+	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).Height(24).Padding(0, 6).Gap(4).
 		AlignItems(ui.Center)
-	tok.ApplyControl(box).Radius(6)
+	tok.ApplyControl(box)
 	box.Children(func() {
 		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("chooser-filter-input")
@@ -1286,7 +1286,7 @@ func renderCategoryTab(
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
-	tab := ui.ButtonBase(c).Height(24).Radius(6).Shrink(0).
+	tab := ui.ButtonBase(c).Height(24).Radius(theme.RadiusControl).Shrink(0).
 		AlignItems(ui.Center).
 		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
 	if icon != nil {
@@ -1436,10 +1436,10 @@ func renderCompletionRow(
 	var row ui.Element
 	if stackVariants {
 		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(5, 8).Radius(theme.RadiusControl).Gap(4).KeepFocus()
+			Padding(5, 8).Gap(4).KeepFocus()
 	} else {
 		row = ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(4, 8).Radius(theme.RadiusControl).AlignItems(ui.Center).Gap(6).KeepFocus()
+			Padding(4, 8).AlignItems(ui.Center).Gap(6).KeepFocus()
 	}
 
 	rowHovered := row.Hovered()
@@ -1450,9 +1450,10 @@ func renderCompletionRow(
 	}
 
 	if tok.Mode == theme.AppearanceBlack {
+		row.Radius(theme.RadiusControl)
 		oledControl(tok, row, false, isActive)
 	} else {
-		tok.ApplyInteractive(row, isActive, rowHovered, row.Pressed()).Radius(theme.RadiusControl)
+		tok.ApplyInteractive(row, isActive, rowHovered, row.Pressed())
 	}
 	if isActive && state.scrollToActive {
 		row.ScrollIntoView()
@@ -1487,7 +1488,7 @@ func renderCompletionRow(
 				if isActive {
 					argBg = tok.Surface.Base
 				}
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
 					ui.Text(c, item.ArgHint).
 						Font("monospace").FontSize(11).TextColor(tok.Text.Muted).SingleLine()
 				})
@@ -1506,7 +1507,7 @@ func renderCompletionRow(
 				if isActive {
 					badgeBg = tok.Surface.Base
 				}
-				ui.Row(c).Shrink(0).Padding(1, 5).Radius(4).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
+				ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
 					ui.Text(c, item.Badge).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
@@ -1530,7 +1531,7 @@ func renderCompletionRow(
 				variant := v
 				selected := strings.EqualFold(variant, m.selectedVariant)
 				c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
-				capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(11).Shrink(0).
+				capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(theme.RadiusPill).Shrink(0).
 					AlignItems(ui.Center).Justify(ui.Center).BorderWidth(1)
 				if stackVariants {
 					capBtn.MinWidth(0).MaxWidthPercent(100)
@@ -1585,7 +1586,7 @@ func renderCompletionRow(
 		if folder && !o.Completion.DisableFolderDrillDown {
 			c.Key("open-folder")
 			label := i18n.Text(c, "composerCompletionOpenFolder", nil)
-			drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(6).
+			drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(theme.RadiusSmall).
 				AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
 				Label(label).KeepFocus().TabStop(false)
 			if isActive {
@@ -1642,6 +1643,7 @@ func renderLeadingCommandHint(
 	state *State,
 	o Options,
 	session completionSession,
+	tok theme.Tokens,
 	palette composerPalette,
 ) {
 	if session.open || state.Text == "" || !completionConfigured(o.Completion) {
@@ -1691,10 +1693,9 @@ func renderLeadingCommandHint(
 		return
 	}
 
-	tok := composerTokens(c, o.Appearance)
 	c.Key("command-hint")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(3, 8).Radius(6).Background(neutralFace(tok, tok.Surface.Hover)).
+		Padding(3, 8).Radius(theme.RadiusControl).Background(neutralFace(tok, tok.Surface.Hover)).
 		Children(func() {
 			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.command.Text).Shrink(0).AccessHidden(true)
 			ui.Text(c, cmd.Token).FontSize(theme.FontCaption).FontWeight(600).
