@@ -70,7 +70,7 @@ type tabsLocal struct {
 // an enabled neighbor at the previous position, then to its right, then left;
 // no enabled pages clears the ID. Reordering/renaming preserves existing IDs.
 // Programmatic selection and attention never explicitly move keyboard focus.
-// Native arrowsWorkspace switch pages; Delete requests close for a focused tab;
+// Native arrows/Home/End switch pages; Delete requests close for a focused tab;
 // when OnReorder is set, horizontal pointer drag and Alt+Shift+Left/Right emit
 // reorder intents without replacing page state or accidentally switching selection.
 func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Element {
@@ -298,50 +298,19 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 				_ = list.Changed()
 			})
 			if o.Variant == TabsDeck {
-				railFill := tok.Surface.Inset
-				railRadius := max(float32(0), c.Theme().Radius+2)
-				hasAdd := o.OnAdd != nil
-				scrollView.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= 24 || r.H <= 4 {
-						return
+				radius := max(float32(0), c.Theme().Radius+2)
+				leftRadius, rightRadius := radius, radius
+				if o.OnAdd != nil {
+					if rtl {
+						leftRadius = 0
+					} else {
+						rightRadius = 0
 					}
-					lb := listEl.Bounds()
-					if lb.W <= r.W+1 {
-						return
-					}
-					fadeW := min(float32(18), r.W*.18)
-					if lb.X < r.X-1 {
-						leftR := railRadius
-						if rtl && hasAdd {
-							leftR = 0
-						}
-						box := ui.Rect{X: r.X, Y: r.Y + 1, W: fadeW, H: r.H - 2}
-						p.Clip(box, leftR, func() {
-							p.FillGradient(box, ui.LinearGradient{
-								From:  railFill,
-								To:    ui.Transparent,
-								Angle: 90,
-							}, 0)
-						})
-					}
-					if lb.X+lb.W > r.X+r.W+1 {
-						rightR := railRadius
-						if !rtl && hasAdd {
-							rightR = 0
-						}
-						box := ui.Rect{X: r.X + r.W - fadeW, Y: r.Y + 1, W: fadeW, H: r.H - 2}
-						p.Clip(box, rightR, func() {
-							p.FillGradient(box, ui.LinearGradient{
-								From:  railFill,
-								To:    ui.Transparent,
-								Angle: 270,
-							}, 0)
-						})
-					}
-				})
+				}
+				drawTabOverflow(scrollView, listEl, tok.Surface.Inset, true, leftRadius, rightRadius)
 			}
 			if o.Variant != TabsDeck {
-				drawTabOverflow(scrollView, listEl, tok.Surface.Canvas)
+				drawTabOverflow(scrollView, listEl, tok.Surface.Canvas, false, 0, 0)
 				if showNavigation {
 					tabScrollButton(c, local, true, rtl)
 				}

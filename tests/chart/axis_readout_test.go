@@ -1,6 +1,7 @@
 package chart_test
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
@@ -55,6 +56,11 @@ func TestLineChartReadoutSurface(t *testing.T) {
 			}
 			if !foundFill || (opts.Mode == theme.AppearanceBlack && !foundEdge) {
 				t.Fatalf("readout at %v: theme fill %v present=%t, perimeter %v present=%t", v, bg, foundFill, edge, foundEdge)
+			}
+			before := bytes.Clone(img.Pix)
+			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+			if !bytes.Equal(before, tt.Image().Pix) {
+				t.Error("ReduceTransparency changed the opaque chart readout")
 			}
 		})
 	}

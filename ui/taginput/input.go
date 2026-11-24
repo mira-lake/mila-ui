@@ -1,10 +1,6 @@
 package taginput
 
 import (
-	"slices"
-	"strings"
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -12,6 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"slices"
+	"strings"
 )
 
 // State retains the current draft and native focus identities for one instance.
@@ -182,7 +180,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					edge = tok.Focus.Ring
 				}
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: 120 * time.Millisecond})
+					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: theme.DurationFast})
 				}
 				chip.BorderColor(edge)
 				closeColor := tok.Text.Muted

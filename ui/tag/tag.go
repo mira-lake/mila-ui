@@ -171,10 +171,10 @@ func tagPressMotion(c *ui.Context, e ui.Element, reduceMotion bool) {
 		return
 	}
 	target := float32(1)
-	anim := ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: .12}}
+	anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
 	if e.Pressed() && !e.IsDisabled() {
 		target = .975
-		anim = ui.Animation{Duration: 60 * time.Millisecond}
+		anim = ui.Animation{Duration: theme.DurationPress}
 	}
 	scale := e.AnimateTo("mila-tag-press", target, anim)
 	e.Scale(scale, scale)

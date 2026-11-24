@@ -1,8 +1,6 @@
 package status
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -41,7 +39,7 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 		if skipRevealMotion(c, marker, reduced) {
 			marker.Jump("check", 1)
 		} else {
-			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: 180 * time.Millisecond})
+			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: theme.DurationNormal})
 		}
 		marker.Background(ink)
 		paper := tok.Surface.Overlay

@@ -178,12 +178,12 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		b.Radius(t.Radius)
 
 		b.Children(func() {
-			mw, _ := c.MeasureText(0, ui.Span{Text: more, Size: 13})
-			lw, _ := c.MeasureText(0, ui.Span{Text: less, Size: 13})
+			mw, _ := c.MeasureText(0, ui.Span{Text: more, Size: theme.FontLabel})
+			lw, _ := c.MeasureText(0, ui.Span{Text: less, Size: theme.FontLabel})
 			ui.Box(c).Width(max(mw, lw)).Children(func() {
 				// Reserve the wider label; only the button exposes a name.
-				ui.Text(c, more).FontSize(13).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
-				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(13).TextColor(ink).Opacity(progress).AccessHidden(true)
+				ui.Text(c, more).FontSize(theme.FontLabel).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
+				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(theme.FontLabel).TextColor(ink).Opacity(progress).AccessHidden(true)
 			})
 			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(ink).Rotate(180 * progress)
 		})

@@ -125,7 +125,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					trigger.PaddingEnd(6)
 				}
 			}
-			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
 			trigger.Children(func() {
 				if o.Flat && o.LeadingDisclosure {
 					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o, tok.Text)
@@ -150,7 +150,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					if o.Flat {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, o.Title).FontSize(13).FontWeight(600).MinWidth(0).SingleLine()
+							ui.Text(c, o.Title).FontSize(theme.FontLabel).FontWeight(600).MinWidth(0).SingleLine()
 							c.Key("summary")
 							expandableCardSummary(c, o, tok.Text.Muted)
 						})

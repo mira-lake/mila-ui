@@ -110,7 +110,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		})
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-			ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
+			ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
 			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
 		})
 	})
@@ -217,7 +217,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 				})
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-					ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
+					ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
 					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 				})
 				ui.Icon(c, chevron).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
@@ -344,7 +344,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				})
 			}
 			fmtBtn.Children(func() {
-				txt := ui.Text(c, fmtName).FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
+				txt := ui.Text(c, fmtName).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
 				if !reduced {
 					txt.ContentTransition(ui.ContentTransition{Morph: true})
 				}
@@ -359,7 +359,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				frame.Background(ui.Transparent)
 			}
 
-			inputFontSize := float32(12)
+			inputFontSize := theme.FontCaption
 			if state.Format == FormatOKLCH {
 				inputFontSize = 11.5
 			}
@@ -484,12 +484,12 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 					})
 				}
 				ui.Text(c, i18n.Text(c, "colorPickerContrastLabel", nil)).
-					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 			})
 
 			if reading.Grade == ContrastUnknown {
 				ui.Text(c, i18n.Text(c, "colorPickerContrastUnknown", nil)).
-					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 				return
 			}
 
@@ -497,7 +497,7 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 			displayRatio := math.Floor(reading.Ratio*100+1e-9) / 100
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%.2f:1", displayRatio)).
-					FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
+					FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 				ui.Row(c).Height(20).Padding(0, 6).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
 					ui.Text(c, gradeText).FontSize(11).FontWeight(600).TextColor(tone.Text).SingleLine()

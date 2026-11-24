@@ -66,18 +66,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		} else if o.Label != "" || o.Unit != "" {
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
-		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
-		}
-		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
-		}
+		chartStatus(c, t, o.Loading, o.Error)
 		if !hasData {
-			if !o.Loading && o.Error == "" {
-				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
-				})
-			}
+			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Min >= o.Range.Max || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {

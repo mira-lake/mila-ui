@@ -214,7 +214,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					if active {
 						labelWeight = 500
 					}
-					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(13).FontWeight(labelWeight).
+					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(theme.FontLabel).FontWeight(labelWeight).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
 						ui.Text(c, a.Shortcut).FontSize(11).TextColor(secondary).

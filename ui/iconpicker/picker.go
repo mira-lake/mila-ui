@@ -223,7 +223,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				}
 				c.Key("empty")
 				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
-					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(tok.Text.Muted)
+					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 				})
 			} else {
 				groupedGrid(c, s, *value, innerWidth, label, tok, confirm)

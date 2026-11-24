@@ -82,7 +82,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			panel.Role(ui.RoleAlertDialog).TabStop(false)
 		}
 		back.Background(tok.Surface.Scrim)
-		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Overlay, appearance)).
+		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Overlay, appearance)).
 			Column().Width(width).MaxHeight(height).MinWidth(0).
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
 			Border(border, borderColor).

@@ -25,7 +25,7 @@ const (
 const defaultMaxSegments = 8
 
 const (
-	segmentDuration    = 180 * time.Millisecond
+	segmentDuration    = theme.DurationNormal
 	arcDuration        = 200 * time.Millisecond
 	breathPeriod       = 1500 * time.Millisecond
 	activeLevel        = .42

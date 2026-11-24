@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -298,7 +299,7 @@ func sendGlyphSize(size Size) float32 {
 	}
 }
 
-// sendArc keeps the composer's arc/glow paint local to the button package.
+// sendArc owns the submitting arc's visibility and frame pacing.
 func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color, disabled bool) {
 	paused := disabled || c.WindowHidden() || !c.WindowActive()
 	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -309,48 +310,13 @@ func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color, disabled
 			max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
 			return
 		}
-		const period = 1200 * time.Millisecond
 		head := -math.Pi / 2
 		if !paused {
-			head += float64(p.Now().UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
+			head = spinnerpaint.ArcHead(p.Now(), false)
 			p.AnimationFrameRate(60)
 		}
-		sendArcPaint(p, r, ink, trackColor, head)
+		spinnerpaint.PaintArcWithInsetTrack(p, r, ink, trackColor, head)
 	})
-}
-
-func sendArcPaint(p *ui.Painter, r ui.Rect, ink, trackColor ui.Color, head float64) {
-	diameter := min(r.W, r.H)
-	if diameter <= 0 {
-		return
-	}
-	stroke := max(1.1, diameter*.075)
-	radius := float64((diameter - stroke*3.4) / 2)
-	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
-	inset := stroke * 1.2
-	track := ui.Rect{X: float32(cx) - diameter/2 + inset, Y: float32(cy) - diameter/2 + inset, W: diameter - 2*inset, H: diameter - 2*inset}
-	p.Stroke(track, trackColor, track.W/2, stroke)
-	const pieces = 32
-	const sweep = 1.35 * math.Pi
-	for _, layer := range [...]struct {
-		width, alpha float32
-		lag          float64
-	}{
-		{stroke * 3.4, .045, .18},
-		{stroke * 2, .15, .09},
-		{stroke, 1, 0},
-	} {
-		for i := range pieces {
-			t := float64(i+1) / pieces
-			a := head - layer.lag - sweep*(1-float64(i)/pieces)
-			b := head - layer.lag - sweep*(1-t)
-			points := [2][2]float32{
-				{float32(cx + radius*math.Cos(a)), float32(cy + radius*math.Sin(a))},
-				{float32(cx + radius*math.Cos(b)), float32(cy + radius*math.Sin(b))},
-			}
-			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))
-		}
-	}
 }
 
 func sendStopSize(size Size) float32 {

@@ -15,7 +15,9 @@ type floatingBlurMaterial struct {
 // ReduceTransparency.
 func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if p.Preferences().ReduceTransparency {
-		p.FillRadii(box, radii, ui.RGB(m.tint.R, m.tint.G, m.tint.B))
+		opaque := m.tint
+		opaque.A = 255
+		p.FillRadii(box, radii, opaque)
 		return
 	}
 	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
@@ -97,18 +99,23 @@ func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.El
 // use a ReduceTransparency-aware blur. OLED Black uses opaque #000000 and
 // clears stale shadows.
 func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearance) ui.Element {
-	bg := OverlayColor(tok.Surface.Overlay, appearances)
+	tok.ApplyFloatingFill(el, OverlayColor(tok.Surface.Overlay, appearances))
+	return tok.ApplyFloatingElevation(el)
+}
+
+// ApplyFloatingFill applies the caller's fill color with a ReduceTransparency-aware
+// blur when translucent. OLED Black always uses opaque black. The caller owns
+// elevation, borders, and corner geometry.
+func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
 	if tok.Mode == AppearanceBlack {
 		bg = ui.Hex("#000000")
 	}
 	if bg.A < 255 {
-		el.Background(ui.Color{}).Material(floatingBlurMaterial{radius: 12, tint: bg})
-	} else {
-		// MyGo's Background replaces gradients but leaves an attached material
-		// active. Set the fill kind through LinearGradient before the solid fill.
-		el.LinearGradient(ui.LinearGradient{}).Background(bg)
+		return el.Material(floatingBlurMaterial{radius: 12, tint: bg})
 	}
-	return tok.ApplyFloatingElevation(el)
+	// MyGo's Background replaces gradients but leaves an attached material
+	// active. Set the fill kind through LinearGradient before the solid fill.
+	return el.LinearGradient(ui.LinearGradient{}).Background(bg)
 }
 
 // ApplyFloatingElevation applies layered floating elevation to el without

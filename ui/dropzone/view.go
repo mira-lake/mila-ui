@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -152,7 +153,6 @@ func (l *viewLocal) syncRows(s *State) {
 
 const (
 	dashPeriodDIP = 7.0
-	circleKappa   = 0.55228475
 )
 
 var (
@@ -546,36 +546,10 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 // perimeter so corners and seams never produce runt or double dashes, and smoothly closes
 // the gaps into a solid line as dragGlow approaches 1.
 func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGlow float32, color ui.Color) {
-	w, h := r.W, r.H
-	rad = max(0, min(rad, min(w, h)/2))
-	perim := float64(2*(w+h)-8*rad) + 2*math.Pi*float64(rad)
-	if perim <= 0 {
+	seg := dashpath.RoundedRect(path, r, rad, dashPeriodDIP, ui.ButtCap)
+	if seg <= 0 {
 		return
 	}
-	periods := math.Max(8, math.Round(perim/dashPeriodDIP))
-	seg := float32(perim / (2.0 * periods))
-
-	path.Reset().Cap(ui.ButtCap).Join(ui.RoundJoin)
-	x, y := r.X, r.Y
-	c := rad * circleKappa
-	path.MoveTo(x+rad, y)
-	path.LineTo(x+w-rad, y)
-	if rad > 0 {
-		path.CubeTo(x+w-rad+c, y, x+w, y+rad-c, x+w, y+rad)
-	}
-	path.LineTo(x+w, y+h-rad)
-	if rad > 0 {
-		path.CubeTo(x+w, y+h-rad+c, x+w-rad+c, y+h, x+w-rad, y+h)
-	}
-	path.LineTo(x+rad, y+h)
-	if rad > 0 {
-		path.CubeTo(x+rad-c, y+h, x, y+h-rad+c, x, y+h-rad)
-	}
-	path.LineTo(x, y+rad)
-	if rad > 0 {
-		path.CubeTo(x, y+rad-c, x+rad-c, y, x+rad, y)
-	}
-	path.Close()
 
 	glow := clamp01(dragGlow)
 	onLen := seg * (1 + glow)

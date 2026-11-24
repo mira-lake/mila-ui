@@ -1481,7 +1481,7 @@ func renderCompletionRow(
 			renderCompletionIcon(c, session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
 
 			ui.Text(c, item.Label).
-				FontSize(13).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+				FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 
 			if item.ArgHint != "" {
 				argBg := tok.Surface.Hover

@@ -1,10 +1,6 @@
 package filter
 
 import (
-	"slices"
-	"strings"
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -13,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"slices"
+	"strings"
 )
 
 // Labels localizes toolbar actions. Empty labels use library locale defaults.
@@ -150,7 +148,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			if len(conditions) == 0 {
 				ui.Row(c).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
 					ui.Icon(c, icons.ListFilter()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, l.Empty).FontSize(13).TextColor(tok.Text.Muted)
+					ui.Text(c, l.Empty).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
 				})
 			}
 			seen := map[string]int{}
@@ -182,7 +180,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					tok.Shadow.Subtle.Apply(chip)
 				}
 				if !c.Preferences().ReduceMotion {
-					chip.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
+					chip.Transition(ui.ElementTransition{Duration: theme.DurationNormal, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 				}
 				if invalid {
 					chip.Background(tok.Status.Danger.Surface).BorderColor(tok.Status.Danger.Border)
@@ -195,7 +193,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					} else if f.Icon != nil {
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					}
-					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.3)
+					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(theme.FontLabel).MinWidth(0).Shrink(1).LineHeight(1.3)
 					removeBtn := ui.ButtonBase(c.Key("remove")).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || o.OnChange == nil)
 					if key == s.focusRemove {
 						focusRemove = removeBtn
@@ -264,7 +262,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					plusInk = tok.Text.Primary
 				}
 				ui.Icon(c, icons.Plus()).Size(13, 13).TextColor(plusInk).AccessHidden(true)
-				ui.Text(c, l.Add).FontSize(13).FontWeight(500)
+				ui.Text(c, l.Add).FontSize(theme.FontLabel).FontWeight(500)
 			})
 			if !cascade {
 				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
@@ -331,7 +329,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			}
 		}
 		if !c.Preferences().ReduceMotion {
-			panel.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
+			panel.Transition(ui.ElementTransition{Duration: theme.DurationNormal, ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
 		} else {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		}
@@ -368,7 +366,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					if f.Icon != nil {
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 					}
-					ui.Text(c, f.Label).FontSize(13).FontWeight(500)
+					ui.Text(c, f.Label).FontSize(theme.FontLabel).FontWeight(500)
 				}).OnClick(s.back)
 			})
 			_, disabled := fieldHint(c, f, conditions)
@@ -398,7 +396,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			s.lastItem = false
 		}
 		if len(rows) == 0 {
-			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(tok.Text.Muted).Padding(8)
+			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Padding(8)
 			// Keep the list in place as the keyboard target even when empty.
 		}
 		x, y, inside := c.Root().PointerPosition()

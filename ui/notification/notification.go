@@ -300,12 +300,12 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 					ui.Text(c, toast.Title).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.35).TextColor(tok.Text.Primary)
 				})
 				if toast.Description != "" {
-					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(tok.Text.Secondary)
+					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(theme.FontLabel).LineHeight(1.5).TextColor(tok.Text.Secondary)
 				}
 				if toast.Action != "" {
 					c.Key("action")
 					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(theme.RadiusControl).FontSize(13).FontWeight(500).Label(toast.Action)
+						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(theme.RadiusControl).FontSize(theme.FontLabel).FontWeight(500).Label(toast.Action)
 					tok.ConfigureFocusRing(b, false)
 					if utf8.RuneCountInString(toast.Action) > 20 {
 						b.Tooltip(toast.Action)

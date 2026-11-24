@@ -105,7 +105,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	pool = handlepool.For(c)
 	tok := theme.TokensFor(c.Theme())
 	root.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
 		if s.scroll.Handle == (ui.Handle{}) {
 			s.scroll.Handle = pool.Take()
 		}
@@ -201,7 +201,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 						b.Current(ui.CurrentLocation)
 					}
 					b.Children(func() {
-						t := ui.Text(c, h.Label).FontSize(12).FillWidth().MinWidth(0)
+						t := ui.Text(c, h.Label).FontSize(theme.FontCaption).FillWidth().MinWidth(0)
 						if index == active {
 							t.FontWeight(600)
 						}

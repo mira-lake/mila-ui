@@ -16,7 +16,7 @@ var (
 	thickRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0, Precision: .01}}
 	alphaFollow = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0, Precision: .005}}
 	alphaRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0, Precision: .005}}
-	pressAnim   = ui.Animation{Duration: 60 * time.Millisecond, Ease: ui.EaseOut}
+	pressAnim   = ui.Animation{Duration: theme.DurationPress, Ease: ui.EaseOut}
 	inkAnim     = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut, Oklab: true}
 	previewAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: 0, Precision: .1}}
 )
@@ -402,9 +402,9 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 				ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		}
-		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+		ui.Text(c, entry.Label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
 		if entry.Detail != "" {
-			ui.Text(c, entry.Detail).FontSize(12).LineHeight(1.5).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
+			ui.Text(c, entry.Detail).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
 		}
 	})
 	return tip.OverlayShortcut(0, ui.KeyEscape)

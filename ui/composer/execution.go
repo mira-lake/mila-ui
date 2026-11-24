@@ -430,7 +430,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			}
 			if effortText != "" {
 				c.Key("dot")
-				ui.Text(c, "·").FontSize(12).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+				ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 				c.Key("effort-label")
 				effortColor := tok.Text.Muted
 				effortWeight := 400
@@ -438,7 +438,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 					effortWeight = 500
 					effortColor = tok.Accent.Purple.Text
 				}
-				ui.Text(c, effortText).FontSize(12).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
+				ui.Text(c, effortText).FontSize(theme.FontCaption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
 			}
 		}
 
@@ -972,7 +972,7 @@ func renderExecutionProviderRail(
 			tipText := label
 			ui.TooltipBase(c, btn, func(tip ui.Element) {
 				tok.ApplyFloating(tip).MaxWidth(220).Padding(4, 9).Children(func() {
-					ui.Text(c, tipText).FontSize(12).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
+					ui.Text(c, tipText).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				if narrow {
 					tip.AttachTo(btn, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 6, 0)
@@ -1284,7 +1284,7 @@ func renderExecutionModelHeader(
 	c.Key("exec-scope-header")
 	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
-			ui.Text(c, title).MinWidth(0).FontSize(12).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+			ui.Text(c, title).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 			if count > 0 {
 				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
@@ -1343,7 +1343,7 @@ func renderExecutionModelList(
 			c.Key("exec-model-empty")
 			ui.Row(c).FillWidth().Padding(16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
-					FontSize(12).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 			})
 			return
 		}
@@ -1602,7 +1602,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 			// keep the reasoning bar at the exact same vertical position.
 			ui.Row(c).FillWidth().Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, levelTitle).
-					FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 				if hasSpeedModes {
 					renderExecutionSpeedToggles(c, speedModes, activeSpeed.ID, isUltra, o)
@@ -1694,7 +1694,7 @@ func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
 		Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
-				FontSize(12).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 		})
 }
 
@@ -1809,7 +1809,7 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 	c.Key("exec-perm-section")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
 		ui.Text(c, permLabel).
-			FontSize(12).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+			FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if len(o.Permissions) <= 3 && !narrow {
@@ -1930,7 +1930,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		if p.Icon != nil {
 			ui.Icon(c, p.Icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
 		if active {
 			checkColor := iconColor
 			if p.Tone == PermissionToneMuted {

@@ -286,7 +286,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 						Colors:       true,
 						Shadows:      true,
 						Animation:    &collapsibleStackSpring,
-						ExitDuration: 180 * time.Millisecond,
+						ExitDuration: theme.DurationNormal,
 						Enter:        &ui.Motion{Y: enterY, Opacity: 1, Scale: .97},
 						Exit:         &ui.Motion{Y: exitY, Opacity: 0, Scale: .95},
 					})

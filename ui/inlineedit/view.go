@@ -168,7 +168,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			if s.conflict {
 				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 			} else if !o.ReadOnly {
-				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(12).TextColor(tok.Text.Muted)
+				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 			}
 			return
 		}
@@ -299,9 +299,9 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		// Incomplete prefixes are new text, not deletions of the unseen tail.
 		ui.Scroll(c.Key("stream")).FillWidth().Height(64).Children(func() {
 			if s.preview != nil {
-				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: 13, LineHeight: 1.6})
+				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: theme.FontLabel, LineHeight: 1.6})
 			} else {
-				ui.Text(c, s.pending.Instruction).FontSize(13).TextColor(tok.Text.Muted).LineHeight(1.6)
+				ui.Text(c, s.pending.Instruction).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).LineHeight(1.6)
 			}
 		})
 		return
@@ -317,7 +317,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			if message == "" {
 				message = label(o.Labels.Failure, "Failure")
 			}
-			ui.Text(c.Key("error"), message).FontSize(13).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+			ui.Text(c.Key("error"), message).FontSize(theme.FontLabel).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		var submit func(string)
 		if o.OnRequest != nil && strings.TrimSpace(s.Instruction) != "" {
@@ -353,13 +353,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		})
 	} else {
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(tok.Text.Muted)
+			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
 			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
 		if s.proposal.Original() == s.proposal.Replacement() {
-			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
 			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)

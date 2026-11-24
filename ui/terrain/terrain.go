@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -455,7 +456,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
-	if acceptInput && (over || focused) && !reduced && c.Now().Sub(m.Started) < 800*time.Millisecond {
+	if acceptInput && (over || focused) && !reduced && c.Now().Sub(m.Started) < terrainWaveDuration {
 		c.AnimationFrame()
 	}
 	stage.Children(func() {
@@ -582,7 +583,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 		}
 	}
-	if !reduced && !unavailable && p.Now().Sub(m.Started) < 800*time.Millisecond {
+	if !reduced && !unavailable && p.Now().Sub(m.Started) < terrainWaveDuration {
 		p.AnimationFrameRate(60)
 	}
 }
@@ -603,18 +604,22 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 				block.Grow(1)
 			}
 			block.Children(func() {
-				key, value := "terrainTotal", terrainValue(o, s.summary.Total)
+				amount := s.summary.Total
+				key, value := "terrainTotal", terrainValue(o, amount)
 				if s.summary.KnownHours < 168 {
 					key = "terrainKnownTotal"
 				}
 				if s.summary.KnownHours == 0 {
-					value = "—"
+					value, amount = "—", math.NaN()
 				}
 				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-				total := ui.Text(c, value).FontSize(26).FontWeight(600).NoWrap().TextColor(tok.Text.Primary)
-				if !reduced && !unavailable {
-					total.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 350 * time.Millisecond}})
-				}
+				motion.NumericText(c, value, amount, motion.NumericOptions{
+					Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
+					InheritFontFeatures:  true,
+					AnimateFormatChanges: true,
+					RollUpOnly:           true,
+					ReduceMotion:         reduced || unavailable,
+				}).FontSize(26).FontWeight(600).NoWrap().TextColor(tok.Text.Primary)
 				ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 			})
 		}

@@ -29,6 +29,16 @@ func ArcHead(at time.Time, reduced bool) float64 {
 // PaintArc draws the 32-segment, three-layer glow Arc indicator at the given
 // head angle (radians) without scheduling any frames. Callers own frame pacing.
 func PaintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
+	paintArc(p, r, ink, track, head, false)
+}
+
+// PaintArcWithInsetTrack uses an inset from the arc box for track placement.
+// This retains the original pixel snapping of Send at fractional DIP scales.
+func PaintArcWithInsetTrack(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
+	paintArc(p, r, ink, track, head, true)
+}
+
+func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, insetTrack bool) {
 	diameter := min(r.W, r.H)
 	if diameter <= 0 || !finite(r.W) || !finite(r.H) ||
 		!finite(r.X) || !finite(r.Y) || !finite(r.X+r.W) || !finite(r.Y+r.H) ||
@@ -49,6 +59,10 @@ func PaintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
 			Y: float32(cy - float64(trackSize)/2),
 			W: trackSize,
 			H: trackSize,
+		}
+		if insetTrack {
+			circle.X = float32(cx) - diameter/2 + inset
+			circle.Y = float32(cy) - diameter/2 + inset
 		}
 		p.Stroke(circle, track, circle.W/2, stroke)
 	}

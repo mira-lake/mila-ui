@@ -206,3 +206,40 @@ func TestNumericTextSettlesOnLateParentDisabled(t *testing.T) {
 		t.Fatal("late parent Disabled after Children did not settle numeric transition")
 	}
 }
+
+func TestNumericTextCanPreserveExistingNumericTransition(t *testing.T) {
+	render := func(shared bool) [][]byte {
+		text, value := "42", 42.0
+		animation := ui.Animation{Duration: 350 * time.Millisecond}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Row(c).Padding(20).FontFeatures("pnum").Children(func() {
+				if shared {
+					motion.NumericText(c, text, value, motion.NumericOptions{
+						Animation:            &animation,
+						InheritFontFeatures:  true,
+						RollUpOnly:           true,
+						AnimateFormatChanges: true,
+					})
+				} else {
+					ui.Text(c, text).ContentTransition(ui.ContentTransition{Numeric: true, Animation: &animation})
+				}
+			})
+		}, 200, 80)
+		frames := [][]byte{bytes.Clone(tt.Image().Pix)}
+		text, value = "31", 31
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		frames = append(frames, bytes.Clone(tt.Image().Pix))
+		tt.Advance(600 * time.Millisecond)
+		text = "31.0"
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		return append(frames, bytes.Clone(tt.Image().Pix))
+	}
+	native, shared := render(false), render(true)
+	for i := range native {
+		if !bytes.Equal(native[i], shared[i]) {
+			t.Errorf("shared numeric transition differs from native at frame %d", i)
+		}
+	}
+}

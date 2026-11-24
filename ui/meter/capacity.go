@@ -504,15 +504,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 						}
 						box.W *= float32(amount / item.value)
 					}
-					if reduced {
-						p.Stroke(box, outline, 1, 1/p.Scale())
-						return
-					}
-					if paused {
-						return
-					}
-					p.Fill(box, item.color.Mix(surfaceCol, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
-					p.AnimationFrameRate(30)
+					paintCompactionStrip(p, box, item.color, surfaceCol, outline, epoch, reduced, paused)
 				}
 			}
 			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, trackOpts)

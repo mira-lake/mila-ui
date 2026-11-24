@@ -287,7 +287,7 @@ func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled
 	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, label).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
 	})
 }
 

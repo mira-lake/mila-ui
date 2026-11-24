@@ -164,7 +164,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					if s.UnreadCount() == 0 {
 						summary = l.CaughtUp
 					}
-					ui.Text(c, summary).FontSize(12).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 				})
 				button.IconButton(c, l.Close, icons.X(), button.Style{
 					Variant:      button.Quiet,
@@ -192,7 +192,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						Disabled:     markDisabled,
 						ReduceMotion: o.ReduceMotion,
 					},
-				}).Bind(&s.markAll).FontSize(12).Radius(theme.RadiusControl).OnClick(func() {
+				}).Bind(&s.markAll).FontSize(theme.FontCaption).Radius(theme.RadiusControl).OnClick(func() {
 					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
 				})
 				if !markAll.IsDisabled() {
@@ -249,7 +249,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
-				FontSize(12).TextColor(tok.Text.Muted).SingleLine().Grow(1)
+				FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Grow(1)
 			clear := button.Button(c, l.Clear, button.Options{
 				Style: button.Style{
 					Variant:      button.Quiet,
@@ -257,7 +257,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					Disabled:     clearDisabled,
 					ReduceMotion: o.ReduceMotion,
 				},
-			}).Bind(&s.clear).FontSize(12).Radius(theme.RadiusControl).OnClick(func() {
+			}).Bind(&s.clear).FontSize(theme.FontCaption).Radius(theme.RadiusControl).OnClick(func() {
 				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
 			})
 			if !clear.IsDisabled() {
@@ -313,7 +313,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 		b.Bind(&s.filter)
 	}
 	b.Children(func() {
-		ui.Text(c, name).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
+		ui.Text(c, name).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine()
 		if unread && s.UnreadCount() > 0 {
 			tone := tok.Status.Neutral
 			if selected {
@@ -347,6 +347,6 @@ func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
 		theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusCard).Children(func() {
 			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
 		})
-		ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
+		ui.Text(c, text).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
 	})
 }

@@ -513,7 +513,7 @@ func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
 
 func rowTitleSize(nested bool) float32 {
 	if nested {
-		return 13
+		return theme.FontLabel
 	}
 	return 13.5
 }

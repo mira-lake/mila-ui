@@ -479,7 +479,7 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 	if item.Icon != nil {
 		ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
 	}
-	labelEl := ui.Text(c, item.Label).FontSize(13).FontWeight(weight).TextColor(ink).
+	labelEl := ui.Text(c, item.Label).FontSize(theme.FontLabel).FontWeight(weight).TextColor(ink).
 		MinWidth(0).SingleLine().Ellipsis("…")
 	if vertical {
 		labelEl.Grow(1)

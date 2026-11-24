@@ -129,7 +129,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		}
 		// Keep content-sized messages at the same width across the label swap;
 		// otherwise geometry changes would jump the height transition to its end.
-		font.Size = 13
+		font.Size = theme.FontLabel
 		moreWidth, _ := ui.ShapeText(more, font, 0).Size()
 		lessWidth, _ := ui.ShapeText(less, font, 0).Size()
 		c.Key("disclosure")
@@ -150,14 +150,14 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 				b.Background(tok.Surface.Base).InsetShadow(0, 0, 0, 1, tok.Border.Control)
 			}
 			b.Radius(c.Theme().Radius).Children(func() {
-				ui.Text(c, label).FontSize(13).TextColor(ink)
+				ui.Text(c, label).FontSize(theme.FontLabel).TextColor(ink)
 				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
 			})
 			b.OnClick(func() { *expanded = !*expanded })
 			if o.AttachmentCount > 0 {
 				c.Key("attachment-count")
 				ui.Text(c, i18n.Text(c, "speechBubbleAttachments", map[string]any{"count": o.AttachmentCount})).
-					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(13).TextColor(tok.Text.Muted)
+					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
 			}
 		})
 	})

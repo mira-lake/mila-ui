@@ -33,7 +33,7 @@ var (
 	// Use a bounded ease-out duration rather than a velocity-carrying spring so
 	// fast flick-and-release drags snap smoothly without flinging the handle
 	// outside the track bounds.
-	basicReasoningGlideAnim  = ui.Animation{Duration: 180 * time.Millisecond}
+	basicReasoningGlideAnim  = ui.Animation{Duration: theme.DurationNormal}
 	basicReasoningHandleAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.28}}
 )
 

@@ -460,7 +460,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(checkInk).AccessHidden(true)
 						}
 					})
-					ui.Text(c, att.Name).FontSize(12).TextColor(tok.Text.Primary).
+					ui.Text(c, att.Name).FontSize(theme.FontCaption).TextColor(tok.Text.Primary).
 						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if att.Subtitle != "" {
 						ui.Text(c, att.Subtitle).FontSize(10.5).TextColor(tok.Text.Muted).Shrink(0)

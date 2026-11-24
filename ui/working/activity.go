@@ -47,7 +47,11 @@ type WorkingActivityOptions struct {
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
-	return workingActivityInBar(c, o, tok.Status.Info.Mark.Mix(tok.Text.Primary, .65), nil, workingWavePeriod, tok)
+	return workingActivityInBar(c, o, workingActiveInk(tok), nil, workingWavePeriod, tok)
+}
+
+func workingActiveInk(tok theme.Tokens) ui.Color {
+	return tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
 }
 
 func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {

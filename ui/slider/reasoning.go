@@ -91,8 +91,8 @@ const (
 )
 
 var (
-	reasoningSlideAnim = ui.Animation{Duration: 260 * time.Millisecond}
-	reasoningThumbAnim = ui.Animation{Duration: 180 * time.Millisecond}
+	reasoningSlideAnim = ui.Animation{Duration: theme.DurationSlow}
+	reasoningThumbAnim = ui.Animation{Duration: theme.DurationNormal}
 	reasoningFadeAnim  = ui.Animation{Duration: 220 * time.Millisecond}
 	reasoningParticles = buildReasoningParticles()
 )

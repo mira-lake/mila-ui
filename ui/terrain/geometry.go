@@ -38,7 +38,7 @@ type terrainSceneCache struct {
 // never projects/sorts the grid again; a moving frame computes it only once.
 func (m *terrainMotion) scene(width, height float32, now time.Time, reduced bool) *terrainSceneCache {
 	c := &m.render
-	settled := reduced || now.Sub(m.Started) >= 800*time.Millisecond
+	settled := reduced || now.Sub(m.Started) >= terrainWaveDuration
 	if c.valid && c.reduced == reduced && c.Camera == m.Camera && c.Width == width && c.Height == height && c.Revision == m.Revision && ((settled && c.settled) || c.At.Equal(now)) {
 		return c
 	}
@@ -76,6 +76,8 @@ func terrainPlane(view ui.Transform, side int, x, y, z, width, height float32) u
 func terrainFloorPoints(p terrainProjection, near, far float64) [4]terrainPoint {
 	return [4]terrainPoint{p.Point(terrainVec{X: -12, Y: 0, Z: near}), p.Point(terrainVec{X: 12, Y: 0, Z: near}), p.Point(terrainVec{X: 12, Y: 0, Z: far}), p.Point(terrainVec{X: -12, Y: 0, Z: far})}
 }
+
+const terrainWaveDuration = 800 * time.Millisecond
 
 func terrainWave(now, started time.Time, cell int, reduced bool) float32 {
 	if reduced {

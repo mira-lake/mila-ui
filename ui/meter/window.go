@@ -198,15 +198,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 							return
 						}
 						box.W *= float32(amount / item.value)
-						if reduced {
-							p.Stroke(box, outline, 1, 1/p.Scale())
-							return
-						}
-						if paused {
-							return
-						}
-						p.Fill(box, item.color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
-						p.AnimationFrameRate(30)
+						paintCompactionStrip(p, box, item.color, surface, outline, epoch, reduced, paused)
 					}
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)

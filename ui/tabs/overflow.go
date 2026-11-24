@@ -65,22 +65,34 @@ func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
 	})
 }
 
-func drawTabOverflow(viewport, list ui.Element, fill ui.Color) {
+func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRadius, rightRadius float32) {
 	viewport.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		cap, tolerance, inset := float32(24), float32(.5), float32(0)
+		if deck {
+			if r.W <= 24 || r.H <= 4 {
+				return
+			}
+			cap, tolerance, inset = 18, 1, 1
+		}
 		bounds := list.Bounds()
-		if r.W <= 0 || bounds.W <= r.W+.5 {
+		if r.W <= 0 || bounds.W <= r.W+tolerance {
 			return
 		}
-		width := min(float32(24), r.W*.18)
-		if bounds.X < r.X-.5 {
-			p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, ui.LinearGradient{
-				From: fill, To: ui.Transparent, Angle: 90,
-			}, 0)
+		width := min(cap, r.W*.18)
+		paint := func(x, angle, radius float32) {
+			box := ui.Rect{X: x, Y: r.Y + inset, W: width, H: r.H - 2*inset}
+			gradient := ui.LinearGradient{From: fill, To: ui.Transparent, Angle: angle}
+			if deck {
+				p.Clip(box, radius, func() { p.FillGradient(box, gradient, 0) })
+			} else {
+				p.FillGradient(box, gradient, 0)
+			}
 		}
-		if bounds.X+bounds.W > r.X+r.W+.5 {
-			p.FillGradient(ui.Rect{X: r.X + r.W - width, Y: r.Y, W: width, H: r.H}, ui.LinearGradient{
-				From: fill, To: ui.Transparent, Angle: 270,
-			}, 0)
+		if bounds.X < r.X-tolerance {
+			paint(r.X, 90, leftRadius)
+		}
+		if bounds.X+bounds.W > r.X+r.W+tolerance {
+			paint(r.X+r.W-width, 270, rightRadius)
 		}
 	})
 }

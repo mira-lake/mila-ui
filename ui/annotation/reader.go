@@ -1,15 +1,13 @@
 package annotation
 
 import (
-	"math"
-	"strconv"
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"math"
+	"strconv"
 )
 
 // ReaderOptions controls annotation reading and collection. Embedded keeps the
@@ -142,7 +140,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				width := readerWidth(c, root, 24)
 				surface.StylePopover(c, panel).Width(min(360, width)).Padding(12).Gap(8)
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
+					panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
 				}
 				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
 				if panel.OverlayShortcut(0, ui.KeyEscape) && editorAvailable() {
