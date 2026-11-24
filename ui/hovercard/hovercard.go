@@ -249,9 +249,12 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		id = st.defaultID
 	}
 
-	scopeSwitched := st.scope != nil && st.scope != o.Scope
+	scopeSwitched := st.scope != o.Scope
 	if scopeSwitched {
-		st.scope.release(st.token, now, st.warmWindow, false)
+		if st.scope != nil {
+			st.scope.release(st.token, now, st.warmWindow, false)
+		}
+		st.hoverDwell.Reset()
 	}
 	scopeDismissed := false
 	if o.Scope != nil {
@@ -424,7 +427,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			if !st.hoverDwell.Ready(c, now, delay) {
+			if !st.hoverDwell.Ready(c, now, delay) || !st.hoverDwell.ConfirmAnchor(c, anchor) {
 				if o.Scope.armPending(st.token, st.services) {
 					// Let the current panel prepare its exit while the successor waits.
 					c.Invalidate()

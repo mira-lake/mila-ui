@@ -8,17 +8,36 @@ import (
 
 const (
 	gridHeaderHeight = 28
-	gridRowHeight    = 46
-	gridRingInset    = 6
+	gridCellSize     = 36
+	gridCellGap      = 8
 )
+
+// gridRingExtent returns the full outer focus paint extent (offset + stroke +
+// optional halo) around an icon tile so grid rows reserve unclipped headroom
+// along both axes, including High Contrast Light/Dark (7 DIP).
+func gridRingExtent(tok theme.Tokens) float32 {
+	width := tok.Focus.Width
+	if width <= 0 {
+		width = theme.BorderWidthStrong
+	}
+	extent := tok.Focus.Offset + width
+	if tok.Mode != theme.AppearanceBlack && tok.Focus.Halo.A > 0 {
+		extent += 2
+	}
+	return max(float32(6), extent)
+}
+
+func gridRowHeightFor(tok theme.Tokens) float32 {
+	return gridCellSize + 2*gridRingExtent(tok)
+}
 
 // groupedGrid keeps headers and icon rows in one native virtual list. A header
 // is not an icon candidate; only visible rows and native overscan build SVGs.
 func groupedGrid(c *ui.Context, s *State, value string, width float32, label string, tok theme.Tokens, confirm func(string)) {
-	const cell = 36
-	const gap = 8
-	usable := max(float32(cell), width-2*gridRingInset)
-	columns := max(1, int((usable+gap)/(cell+gap)))
+	ringInset := gridRingExtent(tok)
+	rowHeight := gridRowHeightFor(tok)
+	usable := max(float32(gridCellSize), width-2*ringInset)
+	columns := max(1, int((usable+gridCellGap)/(gridCellSize+gridCellGap)))
 	s.layout(columns)
 	cat := s.catalog
 	t := c.Theme()
@@ -37,33 +56,46 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 		r := s.rows[i]
 		if r.header {
 			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, gridRingInset).FontSize(theme.FontCaption).FontWeight(600).
+				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(theme.FontCaption).FontWeight(600).
 				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return
 		}
-		ui.Row(c).FillWidth().Height(gridRowHeight).Padding(0, gridRingInset).Gap(gap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(rowHeight).Padding(0, ringInset).Gap(gridCellGap).AlignItems(ui.Center).Children(func() {
 			for j := r.from; j < r.to; j++ {
 				name := cat.entries[s.results[j]].Name
 				c.Key(name)
-				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(cell).Center().Radius(t.Radius).
+				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(gridCellSize).Center().Radius(t.Radius).
 					TabStop(false).Label(name).AccessSelected(name == value).OnClick(func() { confirm(name) })
 				if !s.list.Focused(c) {
 					tile.Tooltip(name)
 				}
-				if name == value {
+				selected := name == value
+				hovered := !selected && tile.Hovered()
+				focused := j == s.cursor && s.list.Focused(c)
+				if j == s.cursor {
+					active = tile
+				}
+				var oledHoverStroke ui.Color
+				if selected {
 					tile.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
-				} else if tile.Hovered() {
+				} else if hovered {
 					if tok.Mode == theme.AppearanceBlack {
-						tile.Background(tok.Surface.Base).Border(1, tok.Action.GhostBorderHover)
+						tile.Background(tok.Surface.Base)
+						oledHoverStroke = tok.Action.GhostBorderHover
 					} else {
 						tile.Background(tok.Action.GhostHover)
 					}
 				}
-				if j == s.cursor {
-					active = tile
-					if s.list.Focused(c) {
-						tok.ApplyFocusRingRadius(tile, t.Radius, false)
-					}
+				if oledHoverStroke.A != 0 || focused {
+					radius := t.Radius
+					tile.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						if oledHoverStroke.A != 0 {
+							p.Stroke(r, oledHoverStroke, radius, theme.BorderWidthBase)
+						}
+						if focused {
+							tok.PaintFocusRing(p, r, radius, false)
+						}
+					})
 				}
 				tile.Children(func() {
 					glyph, _ := icons.ByName(name)

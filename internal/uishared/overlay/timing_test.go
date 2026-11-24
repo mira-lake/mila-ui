@@ -114,8 +114,10 @@ func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
 	var dwell HoverDwell
 	hovered := false
 	open := false
+	builds := 0
 
 	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
 		if open {
 			return
 		}
@@ -143,11 +145,17 @@ func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
 		t.Fatalf("opened early before HoverOpenDelay: active=%v open=%v", dwell.Active(), open)
 	}
 
-	// Leaving cancels the dwell and stops scheduling frames.
+	// Leaving cancels the dwell and produces zero spurious wakeups past the old deadline.
 	hovered = false
 	tt.Frame()
 	if open || dwell.Active() || tt.FramePending() {
 		t.Fatalf("leave did not reset dwell cleanly: active=%v open=%v pending=%v", dwell.Active(), open, tt.FramePending())
+	}
+	afterLeave := builds
+	tt.Advance(HoverOpenDelay + 50*time.Millisecond)
+	if builds != afterLeave || open || dwell.Active() || tt.FramePending() {
+		t.Fatalf("cancelled dwell fired spurious wakeups: builds %d -> %d open=%v active=%v pending=%v",
+			afterLeave, builds, open, dwell.Active(), tt.FramePending())
 	}
 
 	// Re-entering and waiting the full HoverOpenDelay opens cleanly with zero pending frames.
@@ -160,6 +168,51 @@ func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
 	tt.Advance(2 * time.Millisecond)
 	if !open || dwell.Active() || tt.FramePending() {
 		t.Fatalf("did not open cleanly at deadline: active=%v open=%v pending=%v", dwell.Active(), open, tt.FramePending())
+	}
+}
+
+func TestHoverDwellConfirmAnchorCancelsOnSameBuildRouteHide(t *testing.T) {
+	var dwell HoverDwell
+	hovered := false
+	hidden := false
+	opened := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			anchor := ui.Button(c, "Anchor")
+			if !hovered {
+				dwell.Reset()
+				return
+			}
+			if dwell.Ready(c, c.Now(), HoverOpenDelay) && dwell.ConfirmAnchor(c, anchor) {
+				opened++
+			}
+		})
+	}, 240, 120)
+
+	hovered = true
+	tt.Frame()
+	tt.Advance(HoverOpenDelay - 10*time.Millisecond)
+	if opened != 0 {
+		t.Fatalf("opened early: %d", opened)
+	}
+	// Hide the route before the deadline matures; ConfirmAnchor must cancel silently.
+	hidden = true
+	tt.Advance(30 * time.Millisecond)
+	if opened != 0 || dwell.Active() || tt.FramePending() {
+		t.Fatalf("same-build route hide still committed open: opened=%d active=%v pending=%v",
+			opened, dwell.Active(), tt.FramePending())
+	}
+
+	// Restoring visibility allows a fresh dwell to confirm and open cleanly.
+	hidden = false
+	hovered = false
+	tt.Frame()
+	hovered = true
+	tt.Frame()
+	tt.Advance(HoverOpenDelay + time.Millisecond)
+	if opened != 1 || dwell.Active() {
+		t.Fatalf("visible anchor did not confirm and open: opened=%d active=%v", opened, dwell.Active())
 	}
 }
 

@@ -98,3 +98,69 @@ func TestRevealActionsDisabledRowDoesNotRevealOnHoverAndSnapsUnderReduceMotion(t
 			bounds, afterBounds, tt.FramePending())
 	}
 }
+
+func TestStandaloneRowRevealBlocksDirectPressAndAllowsTabAndShiftTab(t *testing.T) {
+	calls := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			ui.Button(c, "Before")
+			c.Key("standalone")
+			list.Row(c, list.Item{
+				ID: "item-1", Title: "Standalone item",
+				Actions: func(c *ui.Context) {
+					button.Button(c, "Remove", button.Options{Style: button.Style{ReduceMotion: true}}).Size(56, 24).OnClick(func() { calls++ })
+				},
+			}, list.RowOptions{RevealActions: true, ActionsWidth: 56})
+			ui.Button(c, "After")
+		})
+	}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	action, ok := tt.AccessByRole(ui.RoleButton, "Remove")
+	if !ok {
+		t.Fatal("missing standalone row action")
+	}
+	b := action.Bounds
+	cx, cy := b.X+b.W/2, b.Y+b.H/2
+
+	// Direct unhovered press on the concealed action slot must not fire OnClick.
+	tt.Press(cx, cy)
+	tt.Release(cx, cy)
+	if calls != 0 {
+		t.Fatalf("direct unhovered press fired concealed standalone row action: calls=%d", calls)
+	}
+	// Moving pointer away restores resting concealed state; Tab enters forward.
+	tt.Move(350, 170)
+	tt.Key(0, ui.KeyTab) // Before
+	tt.Key(0, ui.KeyTab) // Remove
+	if !tt.Focused("Remove") {
+		t.Fatal("forward Tab skipped standalone row action")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("forward Tab + Enter did not activate standalone row action: calls=%d", calls)
+	}
+
+	// Tab to After, then Shift+Tab reaches Remove again.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("Tab did not leave standalone row action")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove") {
+		t.Fatal("Shift+Tab skipped standalone row action")
+	}
+	tt.Key(0, ui.KeySpace)
+	if calls != 2 {
+		t.Fatalf("Shift+Tab + Space did not activate standalone row action: calls=%d", calls)
+	}
+
+	// Hovering first reveals the action so subsequent click activates it cleanly.
+	tt.Key(0, ui.KeyTab) // After (clears focus within row)
+	tt.Move(cx, cy)
+	if err := tt.Click("Remove"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 3 {
+		t.Fatalf("hovered click did not activate standalone row action: calls=%d", calls)
+	}
+}

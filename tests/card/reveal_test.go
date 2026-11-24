@@ -78,6 +78,16 @@ func TestRevealActionsKeyboardReachableWithoutDisclosureAndDisabledSafe(t *testi
 		t.Fatal("resting non-disclosable card left frames pending")
 	}
 
+	// Direct unhovered pointer press on the concealed action slot must NOT activate it.
+	cx, cy := restBounds.X+restBounds.W/2, restBounds.Y+restBounds.H/2
+	tt.Press(cx, cy)
+	tt.Release(cx, cy)
+	if calls != 0 {
+		t.Fatalf("direct unhovered press activated concealed card action: calls=%d", calls)
+	}
+	// Move pointer away to restore resting state before testing keyboard entry.
+	tt.Move(350, 170)
+
 	// Tab enters the non-disclosable card's hidden action directly and reveals it.
 	tt.Key(0, ui.KeyTab) // Before
 	tt.Key(0, ui.KeyTab) // Filter

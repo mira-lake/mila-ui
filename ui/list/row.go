@@ -53,6 +53,10 @@ type RowOptions struct {
 // Action controls retain their slots. RevealActions optionally hides their ink
 // until row hover or focus; the default keeps them visible.
 func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
+	return renderRow(c, item, o, false)
+}
+
+func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	detail := item.Context
@@ -184,7 +188,7 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 			if o.RevealActions {
 				overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{
 					Revealed:              o.ActionsRevealed,
-					IgnoreInputWhenHidden: true,
+					IgnoreInputWhenHidden: hostOwnsKeyboard,
 				})
 			}
 		}
