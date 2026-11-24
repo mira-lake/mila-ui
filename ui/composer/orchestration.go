@@ -28,7 +28,7 @@ const (
 	orchTrackInset        float32 = 4
 	orchTrackGap          float32 = 4
 	orchSeparatorWidth    float32 = 10
-	orchSummaryWidth      float32 = 72
+	orchSummaryWidth      float32 = 84
 	orchMicroBtnSize      float32 = 18
 	orchMicroBtnGap       float32 = 2
 	orchDragThreshold     float32 = 5
@@ -728,16 +728,16 @@ func renderOrchestrationRail(
 			c.Key("orch-label")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, 6, 0, 0).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerOrchLabel", nil)).
-					FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 
 				summary := i18n.Text(c, "composerOrchSummary", map[string]any{
 					"turns":    state.orchestration.TurnCount(),
 					"messages": state.orchestration.MessageCount(),
 				})
 				// Count changes must leave the start of the scroll track in place.
-				ui.Row(c).Size(orchSummaryWidth, 16).Padding(0, 5).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).
+				ui.Row(c).Size(orchSummaryWidth, 18).Padding(0, 5).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).
 					Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-					ui.Text(c, summary).FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).
+					ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).
 						MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 				})
 			})
@@ -953,10 +953,19 @@ func renderOrchBlockPill(
 
 	pill.Background(neutralFace(tok, bg)).Border(orchPillBorder, borderCol)
 
-	// Subtle neutral stacked-card offset cue for merged multi-message turns
+	// Crisp stacked-card offset cue for merged multi-message turns. Uses an
+	// explicit clipped offset perimeter instead of .Shadow() so OLED Pure Black
+	// stays strictly zero-shadow and zero gray elevation fill while remaining
+	// crisp across Light, Dark, OLED, High Contrast, and RTL.
 	if isMerged && !isDraggingSelf {
-		// A hard offset edge denotes an additional card even in OLED.
-		pill.Shadow(2, 2, 0, 0, tok.Border.Subtle)
+		stackEdge := tok.Border.Subtle
+		if isCheckedOut || (d.lifted && d.mergeTarget == blk.ID) {
+			stackEdge = borderCol
+		}
+		rtl := c.Direction() == ui.RightToLeft
+		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			paintOrchMergedStack(p, r, tok, stackEdge, rtl)
+		})
 	}
 
 	canAct := !o.Disabled && !o.ReadOnly
@@ -976,31 +985,31 @@ func renderOrchBlockPill(
 			case isCheckedOut:
 				ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
 				label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
-				ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(textCol).
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(600).TextColor(textCol).
 					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			case isBarrier:
 				ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				ui.Text(c, blk.ShortLabel(0)).
-					FontSize(11).FontWeight(600).TextColor(textCol).
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(textCol).
 					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			default:
 				// Neutral turn number badge
 				ui.Row(c).Size(16, 16).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
 				})
 
 				label := blk.ShortLabel(0)
 				if label == "" {
 					label = "…"
 				}
-				ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(textCol).
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
 					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 
 				if attCount > 0 {
 					ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
 						ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-						ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+						ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 					})
 				}
 
@@ -1008,7 +1017,7 @@ func renderOrchBlockPill(
 					ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
 						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-							FontSize(10).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+							FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
 					})
 				}
 			}
@@ -1378,7 +1387,7 @@ func renderOrchHoverPreviewOverlay(
 					footerTitle = i18n.Text(c, "composerOrchBarrierTitle", nil)
 					defaultBadge = i18n.Text(c, "composerOrchBarrierBadge", nil)
 					desc := i18n.Text(c, "composerOrchBarrierDesc", map[string]any{"label": blk.Label})
-					ui.Text(c, desc).FontSize(12).LineHeight(1.45).TextColor(tok.Text.Primary).FillWidth().MinWidth(0)
+					ui.Text(c, desc).FontSize(theme.FontCaption).LineHeight(1.45).TextColor(tok.Text.Primary).FillWidth().MinWidth(0)
 				} else {
 					footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": turnIdx})
 					if len(blk.Messages) > 1 {
@@ -1394,13 +1403,13 @@ func renderOrchHoverPreviewOverlay(
 								ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
 									ui.Icon(c, icons.Link2()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 									ui.Text(c, i18n.Text(c, "composerOrchMergedSeam", nil)).
-										FontSize(10).TextColor(tok.Text.Muted).SingleLine()
+										FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 								})
 								ui.Box(c).Grow(1).Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 							})
 						}
 						if strings.TrimSpace(msg.Text) != "" {
-							ui.Text(c, msg.Text).FontSize(12.5).LineHeight(1.45).TextColor(tok.Text.Primary).
+							ui.Text(c, msg.Text).FontSize(theme.FontLabel).LineHeight(1.45).TextColor(tok.Text.Primary).
 								FillWidth().MinWidth(0).MaxLines(4).Ellipsis("…")
 						}
 						if len(msg.Attachments) > 0 {
@@ -1421,11 +1430,11 @@ func renderOrchHoverPreviewOverlay(
 					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 					ui.Text(c, footerTitle).
-						FontSize(11).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+						FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
 					if actionHint.label != "" {
-						renderOrchActionBadge(c, actionHint.icon, actionHint.label, actionHint.tone)
+						renderOrchBadge(c, actionHint.icon, actionHint.label, actionHint.tone)
 					} else {
-						renderOrchBadge(c, defaultBadge, tok.Status.Neutral)
+						renderOrchBadge(c, nil, defaultBadge, tok.Status.Neutral)
 					}
 				})
 			})
@@ -1433,20 +1442,48 @@ func renderOrchHoverPreviewOverlay(
 	})
 }
 
-func renderOrchBadge(c *ui.Context, text string, tone theme.Tone) {
-	ui.Row(c).Height(18).Padding(0, 7).Radius(theme.RadiusPill).Background(tone.Surface).
-		AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tone.Text).SingleLine()
-	})
+func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge ui.Color, rtl bool) {
+	if p == nil || r.W <= 0 || r.H <= 0 || stackEdge.A == 0 {
+		return
+	}
+	const offset float32 = 2
+	// On OLED Pure Black, exclude a 1-DIP strip along the logical trailing and
+	// bottom edges of the front pill so the back outline's rounded corners
+	// never bridge across the 1-DIP true-black separating channel.
+	gap := float32(0)
+	if tok.Mode == theme.AppearanceBlack {
+		gap = 1
+	}
+	dx := offset
+	trailClip := ui.Rect{X: r.X + r.W + gap, Y: r.Y, W: offset + 1 - gap, H: r.H + offset + 1}
+	bottomClip := ui.Rect{X: r.X, Y: r.Y + r.H + gap, W: r.W + gap, H: offset + 1 - gap}
+	if rtl {
+		dx = -offset
+		trailClip = ui.Rect{X: r.X - offset - 1, Y: r.Y, W: offset + 1 - gap, H: r.H + offset + 1}
+		bottomClip = ui.Rect{X: r.X - gap, Y: r.Y + r.H + gap, W: r.W + gap, H: offset + 1 - gap}
+	}
+	back := ui.Rect{X: r.X + dx, Y: r.Y + offset, W: r.W, H: r.H}
+	paint := func() {
+		if tok.Mode != theme.AppearanceBlack {
+			p.Fill(back, tok.Surface.Base, theme.RadiusControl)
+		}
+		p.Stroke(back, stackEdge, theme.RadiusControl, orchPillBorder)
+	}
+	p.Clip(trailClip, 0, paint)
+	p.Clip(bottomClip, 0, paint)
 }
 
-func renderOrchActionBadge(c *ui.Context, icon *ui.SVG, text string, tone theme.Tone) {
-	ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(theme.RadiusPill).Background(tone.Surface).
-		AlignItems(ui.Center).Shrink(0).Children(func() {
+func renderOrchBadge(c *ui.Context, icon *ui.SVG, text string, tone theme.Tone) {
+	row := ui.Row(c).Height(18).Padding(0, 7).Radius(theme.RadiusPill).Background(tone.Surface).
+		AlignItems(ui.Center).Shrink(0)
+	if icon != nil {
+		row.Gap(4)
+	}
+	row.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).Size(10, 10).TextColor(tone.Text).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, text).FontSize(10).FontWeight(600).TextColor(tone.Text).SingleLine()
+		ui.Text(c, text).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).TextColor(tone.Text).SingleLine()
 	})
 }
 
@@ -1460,7 +1497,7 @@ func renderOrchPreviewAttachmentPill(c *ui.Context, tok theme.Tokens, att compos
 	ui.Row(c).Height(20).Padding(0, 6).Gap(4).Radius(theme.RadiusSmall).
 		Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Icon(c, icon).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, att.Name).FontSize(10.5).TextColor(tok.Text.Primary).SingleLine()
+		ui.Text(c, att.Name).FontSize(theme.FontMicro).TextColor(tok.Text.Primary).SingleLine()
 	})
 }
 
@@ -1519,9 +1556,9 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, i18n.Text(c, "composerOrchOverviewTitle", nil)).
-				FontSize(11.5).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 			ui.Text(c, i18n.Text(c, "composerOrchSelectedCount", map[string]any{"count": selectedCount})).
-				FontSize(11).FontWeight(600).TextColor(tok.Action.InlineText).SingleLine()
+				FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Action.InlineText).SingleLine()
 		})
 
 		turnIdx := 0
@@ -1543,7 +1580,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 				row.Children(func() {
 					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ui.Text(c, barrierLabel).
-						FontSize(11.5).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 				continue
 			}
@@ -1572,19 +1609,19 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 					}
 				})
 
-				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(10.5).FontWeight(700).TextColor(tok.Text.Muted).Shrink(0)
+				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(theme.FontMicro).FontWeight(700).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 				ui.Text(c, shortText).
-					FontSize(12).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					FontSize(theme.FontCaption).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
 				atts := blockAttachmentCount(blk)
 				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
 					ui.Text(c, i18n.Text(c, "composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
-						FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 					if atts > 0 {
-						ui.Text(c, "·").FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
+						ui.Text(c, "·").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 						ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
 							ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-							ui.Text(c, fmt.Sprintf("%d", atts)).FontSize(10.5).TextColor(tok.Text.Muted).SingleLine()
+							ui.Text(c, fmt.Sprintf("%d", atts)).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 						})
 					}
 				})
@@ -1612,7 +1649,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 			}
 			oledControl(tok, clr, true, false)
 			clr.Children(func() {
-				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(11).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
+				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 			clr.OnClick(func() {
 				if !available() || !act() {
@@ -1633,7 +1670,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 			oledControl(tok, mergeBtn, true, false)
 			mergeBtn.Children(func() {
 				ui.Text(c, i18n.Text(c, "composerOrchMergeSelected", nil)).
-					FontSize(11).FontWeight(600).TextColor(actionText(tok)).SingleLine()
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 			})
 			mergeBtn.OnClick(func() {
 				if !available() || !act() {
@@ -1861,12 +1898,12 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 	banner.Children(func() {
 		ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, icons.Pencil()).Size(12, 12).TextColor(titleCol).Shrink(0).AccessHidden(true)
-			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(titleCol).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+			ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).TextColor(titleCol).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			if state.HasStashedDraft() && !narrow {
 				ui.Row(c).Height(18).Padding(0, 6).Radius(theme.RadiusPill).Background(tok.Surface.Base).
 					Border(1, tok.Selection.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, stashedHint).
-						FontSize(10).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(theme.FontMicro).FontWeight(500).LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		})
@@ -1885,7 +1922,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 			oledControl(tok, cancelBtn, true, false)
 			cancelBtn.Children(func() {
 				ui.Text(c, cancelText).
-					FontSize(10.5).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 			})
 			cancelBtn.OnClick(func() {
 				if state.CancelCheckout() && o.Orchestration.OnChange != nil {
@@ -1906,7 +1943,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 			oledControl(tok, saveBtn, true, false)
 			saveBtn.Children(func() {
 				ui.Text(c, saveText).
-					FontSize(10.5).FontWeight(600).TextColor(titleCol).SingleLine()
+					FontSize(theme.FontMicro).FontWeight(600).TextColor(titleCol).SingleLine()
 			})
 			saveBtn.OnClick(func() {
 				if state.CommitCheckout() && o.Orchestration.OnChange != nil {

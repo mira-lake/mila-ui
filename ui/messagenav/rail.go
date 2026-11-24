@@ -399,7 +399,7 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 				} else if entry.ID == activeID {
 					ui.Box(c).Size(4, 4).Radius(2).Background(tok.Selection.Mark).Shrink(0)
 				}
-				ui.Text(c, entry.Meta).FontSize(11).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, entry.Meta).FontSize(theme.FontMicro).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		}
 		ui.Text(c, entry.Label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")

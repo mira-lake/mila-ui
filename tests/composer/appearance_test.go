@@ -550,3 +550,280 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 		})
 	}
 }
+
+func TestOrchestrationMergedPillSilhouette(t *testing.T) {
+	newMergedState := func() *composer.State {
+		state := composer.NewState()
+		b1 := state.EnqueueBlock("Merged alpha", nil, nil)
+		b2 := state.EnqueueBlock("Merged beta", nil, nil)
+		if !state.MergeBlocks(b2.ID, b1.ID) {
+			t.Fatal("failed to merge first two blocks")
+		}
+		state.EnqueueBlock("Single turn", nil, nil)
+		return state
+	}
+
+	pxColor := func(img *image.RGBA, x, y int) ui.Color {
+		p := img.RGBAAt(x, y)
+		return ui.Color{R: p.R, G: p.G, B: p.B, A: p.A}
+	}
+	approxEqual := func(a, b ui.Color, tol int) bool {
+		diff := func(u, v uint8) int {
+			d := int(u) - int(v)
+			if d < 0 {
+				return -d
+			}
+			return d
+		}
+		return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol
+	}
+
+	black := ui.RGB(0, 0, 0)
+
+	// 1. OLED Pure Black (standard & High Contrast): zero gray elevation fill,
+	// 1-DIP true-black gap channel, crisp 1-DIP offset stroke on merged pill only.
+	var standardOLEDStroke uint8
+	for _, tc := range []struct {
+		name string
+		hc   bool
+	}{
+		{"OLEDStandard", false},
+		{"OLEDHighContrast", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{
+				Mode:         theme.AppearanceBlack,
+				HighContrast: tc.hc,
+			})
+			tok := theme.TokensForAppearance(appearance)
+			state := newMergedState()
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						ReduceMotion: true,
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:   true,
+							Placement: composer.OrchestrationInsideCardTop,
+						},
+					})
+				})
+			}, 760, 320)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			merged, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
+			if !ok {
+				t.Fatal("missing merged pill #1")
+			}
+			single, ok := tt.AccessByRole(ui.RoleGroup, "#2 Single turn")
+			if !ok {
+				t.Fatal("missing single pill #2")
+			}
+			img := tt.Image()
+			mr := merged.Bounds
+			sr := single.Bounds
+
+			// Merged pill 1-DIP gap channel immediately outside the ENTIRE bottom &
+			// trailing edges (including near the upper-right and lower-left rounded
+			// corners) must stay pure #000000 so the back outline never joins the front border.
+			for y := int(mr.Y); y <= int(mr.Y+mr.H); y++ {
+				if gap := pxColor(img, int(mr.X+mr.W), y); gap != black {
+					t.Fatalf("%s: expected pure black 1-DIP trailing gap at (%d,%d), got %v", tc.name, int(mr.X+mr.W), y, gap)
+				}
+			}
+			for x := int(mr.X); x <= int(mr.X+mr.W); x++ {
+				if gap := pxColor(img, x, int(mr.Y+mr.H)); gap != black {
+					t.Fatalf("%s: expected pure black 1-DIP bottom gap at (%d,%d), got %v", tc.name, x, int(mr.Y+mr.H), gap)
+				}
+			}
+
+			// 2-DIP offset stroke on bottom and right edges must match tok.Border.Subtle.
+			strokeBottom := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H+1))
+			strokeRight := pxColor(img, int(mr.X+mr.W+1), int(mr.Y+mr.H/2))
+			if !approxEqual(strokeBottom, tok.Border.Subtle, 3) || !approxEqual(strokeRight, tok.Border.Subtle, 3) {
+				t.Fatalf("%s: merged offset stroke bottom=%v right=%v, want ~%v", tc.name, strokeBottom, strokeRight, tok.Border.Subtle)
+			}
+
+			// Single pill must NOT paint any offset stroke at the same coordinates.
+			singleBottom := pxColor(img, int(sr.X+sr.W/2), int(sr.Y+sr.H+1))
+			singleRight := pxColor(img, int(sr.X+sr.W+1), int(sr.Y+sr.H/2))
+			if singleBottom != black || singleRight != black {
+				t.Fatalf("%s: single pill unexpectedly painted offset pixels bottom=%v right=%v", tc.name, singleBottom, singleRight)
+			}
+
+			if !tc.hc {
+				standardOLEDStroke = strokeBottom.R
+			} else {
+				if strokeBottom.R <= standardOLEDStroke {
+					t.Fatalf("OLED High Contrast stroke R=%d should exceed standard OLED R=%d", strokeBottom.R, standardOLEDStroke)
+				}
+				if ratio := theme.ContrastRatio(strokeBottom, black); ratio < 3.0 {
+					t.Fatalf("OLED High Contrast merged-pill stroke contrast = %.2f, want >= 3.0", ratio)
+				}
+			}
+		})
+	}
+
+	// 2. OLED RTL: offset stroke mirrors to visual left (-2 DIP) instead of right.
+	t.Run("OLEDRTL", func(t *testing.T) {
+		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+		tok := theme.TokensForAppearance(appearance)
+		state := newMergedState()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(appearance.Theme)
+			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
+				composer.Composer(c, state, composer.Options{
+					Appearance:   appearance,
+					ReduceMotion: true,
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:   true,
+						Placement: composer.OrchestrationInsideCardTop,
+					},
+				})
+			})
+		}, 760, 320)
+		tt.SetDirection(ui.RightToLeft)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		merged, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
+		if !ok {
+			t.Fatal("missing RTL merged pill #1")
+		}
+		img := tt.Image()
+		mr := merged.Bounds
+		// Entire visual-left (logical trailing) 1-DIP gap including upper-left corner
+		// and bottom 1-DIP gap must remain pure #000000 in RTL.
+		for y := int(mr.Y); y <= int(mr.Y+mr.H); y++ {
+			if gap := pxColor(img, int(mr.X-1), y); gap != black {
+				t.Fatalf("RTL merged pill 1-DIP trailing gap at (%d,%d) = %v, want pure black", int(mr.X-1), y, gap)
+			}
+		}
+		for x := int(mr.X - 1); x < int(mr.X+mr.W); x++ {
+			if gap := pxColor(img, x, int(mr.Y+mr.H)); gap != black {
+				t.Fatalf("RTL merged pill 1-DIP bottom gap at (%d,%d) = %v, want pure black", x, int(mr.Y+mr.H), gap)
+			}
+		}
+		leftStroke := pxColor(img, int(mr.X-2), int(mr.Y+mr.H/2))
+		rightOutside := pxColor(img, int(mr.X+mr.W+1), int(mr.Y+mr.H/2))
+		if !approxEqual(leftStroke, tok.Border.Subtle, 3) {
+			t.Fatalf("RTL merged pill visual-left stroke = %v, want ~%v", leftStroke, tok.Border.Subtle)
+		}
+		if rightOutside != black {
+			t.Fatalf("RTL merged pill should not paint visual-right offset stroke, got %v", rightOutside)
+		}
+	})
+
+	// 2b. OLED Ghost Rail (28 DIP tall): verify the +2 DIP bottom stroke fits
+	// cleanly inside the 28-DIP ghost rail without vertical clipping, and hides
+	// while the merged pill is lifted for dragging.
+	t.Run("OLEDGhostRailAndDrag", func(t *testing.T) {
+		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+		tok := theme.TokensForAppearance(appearance)
+		state := newMergedState()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(appearance.Theme)
+			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
+				composer.Composer(c, state, composer.Options{
+					Appearance:   appearance,
+					ReduceMotion: true,
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:   true,
+						Placement: composer.OrchestrationAboveTopTray,
+					},
+				})
+			})
+		}, 760, 320)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		merged, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
+		if !ok {
+			t.Fatal("missing ghost-rail merged pill #1")
+		}
+		mr := merged.Bounds
+		img := tt.Image()
+		if gap := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H)); gap != black {
+			t.Fatalf("ghost-rail 1-DIP gap channel = %v, want pure black", gap)
+		}
+		// Ghost rail rests at 0.92 opacity over the OLED canvas; both bottom and
+		// trailing offset strokes must render without clipping at the 28-DIP rail edge.
+		wantGhostEdge := theme.Composite(tok.Border.Subtle.Alpha(0.92), black)
+		if edge := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H+1)); !approxEqual(edge, wantGhostEdge, 3) {
+			t.Fatalf("ghost-rail bottom offset stroke = %v, want ~%v (must not clip at 28 DIP rail bottom)", edge, wantGhostEdge)
+		}
+		if edge := pxColor(img, int(mr.X+mr.W+1), int(mr.Y+mr.H/2)); !approxEqual(edge, wantGhostEdge, 3) {
+			t.Fatalf("ghost-rail right offset stroke = %v, want ~%v", edge, wantGhostEdge)
+		}
+
+		// Lift the merged pill horizontally past orchDragThreshold (2 moves:
+		// press capture + lift): while lifted, the trailing stacked stroke hides.
+		cx, cy := mr.X+mr.W/2, mr.Y+mr.H/2
+		tt.Press(cx, cy)
+		tt.Move(cx+4, cy)
+		tt.Move(cx+18, cy)
+		tt.Frame()
+		lifted, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
+		if !ok {
+			t.Fatal("missing lifted merged pill #1")
+		}
+		lr := lifted.Bounds
+		dragRight := pxColor(tt.Image(), int(lr.X+lr.W+1), int(lr.Y+lr.H/2))
+		if dragRight != black {
+			t.Fatalf("lifted dragged pill should hide stacked back-card stroke, got right=%v", dragRight)
+		}
+		tt.Release(cx+18, cy)
+	})
+
+	// 3. Moon Light & Moon Dark: merged pill clearly distinguishes from single pill
+	// with layered offset card geometry without relying on Element.Shadow.
+	for _, tc := range []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"MoonLight", theme.AppearanceLight},
+		{"MoonDark", theme.AppearanceDark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			state := newMergedState()
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						ReduceMotion: true,
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:   true,
+							Placement: composer.OrchestrationInsideCardTop,
+						},
+					})
+				})
+			}, 760, 320)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			merged, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
+			if !ok {
+				t.Fatal("missing merged pill #1")
+			}
+			single, ok := tt.AccessByRole(ui.RoleGroup, "#2 Single turn")
+			if !ok {
+				t.Fatal("missing single pill #2")
+			}
+			img := tt.Image()
+			mr, sr := merged.Bounds, single.Bounds
+			mergedEdge := pxColor(img, int(mr.X+mr.W/2), int(mr.Y+mr.H+1))
+			singleEdge := pxColor(img, int(sr.X+sr.W/2), int(sr.Y+sr.H+1))
+			if mergedEdge == singleEdge {
+				t.Fatalf("%s: merged pill bottom offset edge (%v) indistinguishable from single pill (%v)", tc.name, mergedEdge, singleEdge)
+			}
+		})
+	}
+}

@@ -134,7 +134,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 						}
 						c.Key(fmt.Sprintf("plus-group-%d", i))
 						ui.Text(c, group).
-							FontSize(11).FontWeight(600).TextColor(tok.Text.Muted).
+							FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).
 							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
@@ -217,12 +217,12 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(theme.FontLabel).FontWeight(labelWeight).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
-						ui.Text(c, a.Shortcut).FontSize(11).TextColor(secondary).
+						ui.Text(c, a.Shortcut).FontSize(theme.FontMicro).TextColor(secondary).
 							SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 				if a.Description != "" {
-					ui.Text(c, a.Description).FontSize(11).TextColor(secondary).
+					ui.Text(c, a.Description).FontSize(theme.FontCaption).TextColor(secondary).
 						SingleLine().Ellipsis("…").AccessHidden(true)
 				}
 			})

@@ -1251,3 +1251,70 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 		}
 	}
 }
+
+func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		want   string
+	}{
+		{"en", "100t · 101m"},
+		{"zh-Hans", "100轮·101条"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			state := composer.NewState()
+			b1 := state.EnqueueBlock("first turn", nil, nil)
+			var measured float32
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				measured, _ = c.MeasureText(0, ui.Span{
+					Text:     tc.want,
+					Size:     theme.FontMicro,
+					Weight:   500,
+					Features: "tnum",
+				})
+				composer.Composer(c, state, composer.Options{
+					ReduceMotion: true,
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:   true,
+						Placement: composer.OrchestrationInsideCardTop,
+					},
+				})
+			}, 760, 320)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			firstBefore, ok := tt.AccessByRole(ui.RoleGroup, "#1 first turn")
+			if !ok {
+				t.Fatal("missing initial pill #1")
+			}
+
+			// Grow queue to 100 turns / 101 messages (first turn merged with 2 messages, plus 99 single turns).
+			bExtra := state.EnqueueBlock("merged second", nil, nil)
+			if !state.MergeBlocks(bExtra.ID, b1.ID) {
+				t.Fatal("failed to merge extra message into first block")
+			}
+			for i := 2; i <= 100; i++ {
+				state.EnqueueBlock("turn item", nil, nil)
+			}
+			tt.Frame()
+			tt.Frame()
+
+			firstAfter, ok := tt.AccessByRole(ui.RoleGroup, "#1 first turn")
+			if !ok {
+				t.Fatal("missing pill #1 after growing to 100 turns")
+			}
+			if firstAfter.Bounds.X != firstBefore.Bounds.X {
+				t.Fatalf("%s: scroll track start shifted from X=%g to X=%g when counts grew to 3 digits", tc.locale, firstBefore.Bounds.X, firstAfter.Bounds.X)
+			}
+
+			summaryRect, ok := tt.Find(tc.want)
+			if !ok {
+				t.Fatalf("%s: missing summary text %q", tc.locale, tc.want)
+			}
+			if summaryRect.W+0.5 < measured {
+				t.Fatalf("%s: summary %q clipped/ellipsized: rendered W=%.1f < natural measured W=%.1f", tc.locale, tc.want, summaryRect.W, measured)
+			}
+		})
+	}
+}

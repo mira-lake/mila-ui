@@ -115,10 +115,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		}
 		if o.Summary != "" {
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.Summary).FontSize(11).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
+				ui.Text(c, o.Summary).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
 					ui.Box(c).Padding(1, 6).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
+						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
 					})
 				}
 			})
@@ -127,7 +127,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if o.Incomplete {
 				key = "messageNavPartial"
 			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(11).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
 		}
 		if len(visible) == 0 {
 			key := "messageNavEmpty"
@@ -135,7 +135,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				key = "messageNavNoMatches"
 			}
 			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 				if query != "" {
 					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
 						s.Query = ""
@@ -207,7 +207,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					}
 					b.MinHeight(minHeight).Padding(8, 10, 8, 9)
 				} else {
-					b.Height(76).Padding(9, 10)
+					b.Height(76).Padding(8, 10)
 				}
 				hovered := b.Hovered()
 				pressed := b.Pressed()
@@ -266,15 +266,15 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 						sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &tok)
 						return
 					}
-					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
+					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
 						ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							if e.Kind == Chapter {
 								ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
 							}
-							highlight(row.Context, e.Meta, query, &tok).FontSize(10).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							highlight(row.Context, e.Meta, query, &tok).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 						})
-						highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(13).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-						highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(11).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(theme.FontLabel).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 					})
 				})
 			})
@@ -322,7 +322,7 @@ func turnNumberWidth(c *ui.Context, root ui.Element, maxRound int) float32 {
 	m := ui.Local(root, "turn-number-measure", func() turnNumberMeasure { return turnNumberMeasure{} })
 	if m.digits != digits {
 		m.digits = digits
-		sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: 11}
+		sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: theme.FontMicro}
 		regular, _ := c.MeasureText(0, sample)
 		sample.Weight = 600
 		bold, _ := c.MeasureText(0, sample)
@@ -346,7 +346,7 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 				numColor = chapterInk
 			}
 		}
-		ui.Text(c, number).Font("monospace").FontSize(11).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
+		ui.Text(c, number).Font("monospace").FontSize(theme.FontMicro).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
 		ink := tok.Text.Primary
 		weight := 400
 		if current {
@@ -367,10 +367,10 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
 			source = e.Detail
 		}
-		highlight(c, excerpt(source, query), query, tok).FontSize(13).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		highlight(c, excerpt(source, query), query, tok).FontSize(theme.FontLabel).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 		if e.Reverted {
 			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(tok.Text.Muted).SingleLine()
+				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
 	})
