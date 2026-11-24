@@ -670,3 +670,86 @@ func TestInstanceReducedBusyFields(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(appearance)
+			open := false
+			var groupState card.ToolGroupState
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(8).Children(func() {
+					card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+						Style: card.ToolCallOutlined, Name: "Read", NameWidth: 80, Summary: "export/order.go",
+						Icon: icons.FileText(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
+					})
+					card.ToolCall(c.Key("diff"), &open, card.ToolCallOptions{
+						Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 80,
+						Summary:          "ui/card/tool_call.go",
+						OpenSummaryLabel: "Open tool_call.go",
+						OnOpenSummary:    func() {},
+						DiffStats:        &card.ToolCallDiffStats{Added: 14, Deleted: 13},
+						Icon:             icons.FilePenLine(), Status: "Failed", Elapsed: "1.4 s", Failed: true,
+						Detail: func() { ui.Text(c, "Details") },
+					})
+					card.ToolGroup(c.Key("grp"), &groupState, card.ToolGroupOptions{
+						FollowingText: true,
+						FailureText:   "1 failed",
+						Header: card.ToolCallOptions{
+							Name: "Checks", Summary: "4 calls", Icon: icons.Layers(),
+							Status: "Failed", Elapsed: "2.1 s",
+						},
+						Rows: func() {
+							card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+								Name: "Command", Summary: "go test ./tests/card", Icon: icons.Terminal(), Failed: true,
+							})
+						},
+					})
+				})
+			}, 460, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			nameRect, okName := tt.Find("Edit")
+			linkBtn, okLink := tt.AccessByRole(ui.RoleButton, "Open tool_call.go")
+			addedRect, okAdd := tt.Find("+14")
+			delRect, okDel := tt.Find("−13")
+			statusRect, okStatus := tt.Find("Failed")
+			elapsedRect, okElapsed := tt.Find("1.4 s")
+			if !okName || !okLink || !okAdd || !okDel || !okStatus || !okElapsed {
+				t.Fatalf("missing row elements: name=%v link=%v add=%v del=%v status=%v elapsed=%v",
+					okName, okLink, okAdd, okDel, okStatus, okElapsed)
+			}
+
+			// Verify vertical optical centering across FontLabel name, FontCaption summary/diff,
+			// and FontMicro status/elapsed within the single-line header.
+			mid := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+			diffCenter := mid(addedRect)
+			for label, r := range map[string]ui.Rect{
+				"name":    nameRect,
+				"link":    linkBtn.Bounds,
+				"deleted": delRect,
+				"status":  statusRect,
+				"elapsed": elapsedRect,
+			} {
+				if d := mid(r) - diffCenter; d < -2 || d > 2 {
+					t.Errorf("%s vertical center %.2f drifted from +14 center %.2f (delta=%.2f)", label, mid(r), diffCenter, d)
+				}
+			}
+			// Diff stats share identical FontCaption height.
+			if addedRect.H != delRect.H {
+				t.Errorf("diff stats heights diverged: +14=%.2f −13=%.2f", addedRect.H, delRect.H)
+			}
+
+			// Collapsed group header badge keeps summary, separator and failure text aligned.
+			grpSummary, okGS := tt.Find("4 calls")
+			grpFail, okGF := tt.Find("1 failed")
+			if !okGS || !okGF {
+				t.Fatalf("missing group count elements: summary=%v failure=%v", okGS, okGF)
+			}
+			if d := mid(grpSummary) - mid(grpFail); d < -1 || d > 1 {
+				t.Errorf("group badge baseline drifted: summary=%.2f failure=%.2f", mid(grpSummary), mid(grpFail))
+			}
+		})
+	}
+}

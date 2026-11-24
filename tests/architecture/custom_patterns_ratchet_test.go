@@ -37,7 +37,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 3},
 	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 22},
 	"calendar":           {directShadow: 1, numericFontSize: 2, rawMillis: 3},
-	"card":               {directShadow: 0, numericFontSize: 13, rawMillis: 9},
+	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 9},
 	"chart":              {directShadow: 0, numericFontSize: 9, rawMillis: 5},
 	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
