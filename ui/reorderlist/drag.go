@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -878,7 +879,7 @@ func applyRowPoses(
 			if i == activeIdx {
 				continue
 			}
-			shift := neighborShiftY(i, activeIdx, targetIdx, step)
+			shift := draggeom.NeighborShift(i, activeIdx, targetIdx, step)
 			if reduced {
 				if shift != 0 {
 					rows[i].Translate(0, shift)
@@ -1119,32 +1120,16 @@ func rowSlotsSpan(slots []rowSlot) (minY, maxBottom float32) {
 	return minY, maxBottom
 }
 
+func rowAxis(slot rowSlot) (start, extent float32) {
+	return slot.y, slot.h
+}
+
 func slotLandingY(slots []rowSlot, from, to int) float32 {
-	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
-		return 0
-	}
-	if to == from {
-		return slots[from].y
-	}
-	if to > from {
-		return slots[to].y + slots[to].h - slots[from].h
-	}
-	return slots[to].y
+	return draggeom.Landing(slots, from, to, false, rowAxis)
 }
 
 func nearestLandingSlotY(slots []rowSlot, from, currentTo int, dragTop float32) int {
-	if len(slots) == 0 {
-		return from
-	}
-	nearest := from
-	nearestDist := abs32(dragTop - slotLandingY(slots, from, from))
-	for cand := range slots {
-		dist := abs32(dragTop - slotLandingY(slots, from, cand))
-		if dist < nearestDist {
-			nearestDist = dist
-			nearest = cand
-		}
-	}
+	nearest, nearestDist := draggeom.Nearest(slots, from, dragTop, false, rowAxis)
 	if currentTo >= 0 && currentTo < len(slots) && currentTo != nearest {
 		curDist := abs32(dragTop - slotLandingY(slots, from, currentTo))
 		hysteresis := min(float32(5), slots[currentTo].h*.12)
@@ -1153,16 +1138,6 @@ func nearestLandingSlotY(slots []rowSlot, from, currentTo int, dragTop float32) 
 		}
 	}
 	return nearest
-}
-
-func neighborShiftY(i, from, to int, step float32) float32 {
-	if to > from && i > from && i <= to {
-		return -step
-	}
-	if to < from && i >= to && i < from {
-		return step
-	}
-	return 0
 }
 
 func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Element, d *dragState) {

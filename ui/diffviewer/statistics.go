@@ -4,8 +4,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -140,7 +142,6 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		value = "+" + added + " −" + deleted
 		detail += ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": added, "deleted": deleted})
 	}
-	services := c.Services()
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineStatsLabel", nil)
@@ -253,8 +254,12 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Status == StatsPartial {
 				copied = "≥ " + value
 			}
-			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
-				Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(copied) })
+			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
+				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
+			status := clipboard.Bind(c, copy, copied, func() string { return copied }, 2*time.Second)
+			if key := status.FeedbackKey(); key != "" {
+				copy.Description(i18n.Text(c, key, nil))
+			}
 		})
 	}
 	return root

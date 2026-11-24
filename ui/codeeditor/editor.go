@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -145,7 +144,7 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
 			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions(c) })
 		}
 		if o.Save != nil {
-			buttonpkg.IconButton(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save(), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(!canSave).OnClick(o.Save)
+			codechrome.QuietTool(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save()).Disabled(!canSave).OnClick(o.Save)
 		}
 	})
 }
@@ -153,7 +152,7 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
 func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) (find, replace, line ui.Element) {
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(2).Wrap().AlignItems(ui.Center).Children(func() {
 		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
-			b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled)
+			b := codechrome.QuietTool(c.Key(key), label, glyph).Disabled(disabled)
 			if on {
 				codechrome.StyleActiveTool(c, b, .1)
 			}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -138,7 +139,6 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	dismiss := func() { *open = false }
 	root.OnShortcut(0, ui.KeyEscape, dismiss)
 	c.Key(open)
-	services := c.Services()
 	ui.PopoverBase(c, root, open, func(panel ui.Element) {
 		// Focused details take Escape before another open overlay can claim it.
 		panel.OnShortcut(0, ui.KeyEscape, dismiss)
@@ -154,12 +154,12 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		if note != "" {
 			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		}
-		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
-			Margin(2, 0, 0, 0).AlignSelf(ui.Start).OnClick(func() {
-			if act() {
-				services.WriteClipboard(date)
-			}
-		})
+		copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
+			Margin(2, 0, 0, 0).AlignSelf(ui.Start)
+		status := clipboard.BindWhen(c, copy, date, func() string { return date }, 2*time.Second, act)
+		if key := status.FeedbackKey(); key != "" {
+			copy.Description(i18n.Text(c, key, nil))
+		}
 	})
 	return root
 }

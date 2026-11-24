@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,9 +70,7 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// MyGo allows an extra paint margin around element bounds.
 			// The spinner has no ink outside its box that needs a frame.
-			visible := p.Visible()
-			if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) ||
-				max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
 			head := -math.Pi / 2

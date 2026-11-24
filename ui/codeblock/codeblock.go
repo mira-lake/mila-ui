@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -253,7 +252,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				if o.Compact && o.Title != "" {
 					label += " · " + o.Title
 				}
-				b := buttonpkg.IconButton(c.Key(key), label, glyph, buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus()
+				b := codechrome.QuietTool(c.Key(key), label, glyph)
 				if on {
 					codechrome.StyleActiveTool(c, b, .1)
 				} else if quietToolbar && !b.IsDisabled() {

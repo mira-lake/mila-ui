@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion, phase Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
@@ -61,9 +62,7 @@ func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion
 }
 
 func rectVisible(p *ui.Painter, r ui.Rect) bool {
-	visible := p.Visible()
-	return max(r.X, visible.X) < min(r.X+r.W, visible.X+visible.W) &&
-		max(r.Y, visible.Y) < min(r.Y+r.H, visible.Y+visible.H)
+	return paintutil.VisibleOverlap(r, p.Visible())
 }
 
 func finite(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }

@@ -1,6 +1,7 @@
 package diffviewer_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -12,6 +13,39 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestStatisticsCopyReceiptFollowsCountSnapshot(t *testing.T) {
+	options := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 3, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact}
+	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c, options) }, 360, 180)
+	tt.SetLocale("en")
+	for _, label := range []string{"Changes", "Copy exact counts"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "Copied" || tt.Clipboard() != "+12 −3" {
+		t.Fatalf("initial copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	}
+	options.Status = diffviewer.StatsPartial
+	tt.Frame()
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "" {
+		t.Fatalf("changed snapshot inherited the previous receipt: %+v", copy)
+	}
+	tt.FailClipboard(errors.New("write refused"))
+	if err := tt.Click("Copy exact counts"); err != nil {
+		t.Fatal(err)
+	}
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "Copy failed" || tt.Clipboard() != "+12 −3" {
+		t.Fatalf("refused copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	}
+	tt.FailClipboard(nil)
+	if err := tt.Click("Copy exact counts"); err != nil {
+		t.Fatal(err)
+	}
+	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "Copied" || tt.Clipboard() != "≥ +12 −3" {
+		t.Fatalf("retried copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	}
+}
 
 func TestStandaloneStatisticsFactsAndIdle(t *testing.T) {
 	for _, tc := range []struct {

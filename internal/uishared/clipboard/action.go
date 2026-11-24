@@ -17,12 +17,30 @@ const (
 	Failed
 )
 
+// FeedbackKey returns the generic localization key for a completed receipt.
+func (s Status) FeedbackKey() string {
+	switch s {
+	case Succeeded:
+		return "copyCopied"
+	case Failed:
+		return "copyFailed"
+	default:
+		return ""
+	}
+}
+
 // Bind handles native activation on a current-build button and returns its
 // feedback state. Use a comparable identity for the source snapshot, including
 // the buffer and version for editable text. It calls text only on activation.
 // A new source, a new attempt or removing the button retires the old receipt.
 // Feedback lasts for duration after delivery.
 func Bind[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration) Status {
+	return BindWhen(c, b, source, text, duration, nil)
+}
+
+// BindWhen runs a copy action only if its optional activation guard allows it.
+// The guard is evaluated at activation, before retrieving the text.
+func BindWhen[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration, allow func() bool) Status {
 	type attempt struct {
 		source T
 		status Status
@@ -35,7 +53,7 @@ func Bind[T comparable](c *ui.Context, b ui.Element, source T, text func() strin
 	}
 	// Claim Enter before an enclosing list can submit its selected row.
 	enter := b.Shortcut(0, ui.KeyEnter)
-	if (b.Clicked() || enter) && !b.IsDisabled() && (a == nil || a.status != Pending) {
+	if (b.Clicked() || enter) && !b.IsDisabled() && (a == nil || a.status != Pending) && (allow == nil || allow()) {
 		a = &attempt{source: source, status: Pending}
 		*active = a
 		// Each callback holds only its own attempt, even after a replacement.
