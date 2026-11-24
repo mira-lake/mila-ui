@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	motionui "github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,8 +46,6 @@ type heatmapMotion struct {
 	thresholds         [3]float64
 	started            time.Time
 	from, to           [366]ui.Color
-	total              float64
-	totalDown          bool
 	initial            bool
 	handles            [366]ui.Handle
 	highlight          int // 0 means no emphasis; 1–5 name the five legend levels.
@@ -132,8 +131,6 @@ func (m *heatmapMotion) adopt(s *ActivityHeatmapState, first *time.Time, offset,
 		to[i] = colors[heatmapLevel(day.Value, thresholds)]
 	}
 	m.from, m.to = from, to
-	m.totalDown = s.summary.Total < m.total
-	m.total = s.summary.Total
 	m.initial = m.first == nil
 	m.first, m.count, m.offset, m.columns = first, len(s.days), offset, columns
 	m.started, m.colors, m.thresholds = now, colors, thresholds
@@ -230,10 +227,12 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 				if format == nil {
 					format = func(value float64) string { return fmt.Sprintf("%g", value) }
 				}
-				total := ui.Text(c, format(s.summary.Total)).NoWrap().FontSize(theme.FontSection).FontWeight(600).TextColor(t.Text)
-				if !reduced {
-					total.ContentTransition(ui.ContentTransition{Numeric: true, Down: motion.totalDown, Animation: &ui.Animation{Duration: 350 * time.Millisecond}})
-				}
+				motionui.NumericText(c, format(s.summary.Total), s.summary.Total, motionui.NumericOptions{
+					Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
+					InheritFontFeatures:  true,
+					AnimateFormatChanges: true,
+					ReduceMotion:         reduced,
+				}).NoWrap().FontSize(theme.FontSection).FontWeight(600).TextColor(t.Text)
 				ui.Text(c, o.Unit).FontSize(theme.FontBody).TextColor(t.TextMuted)
 			})
 		}
@@ -452,7 +451,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 									readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
 									readout.Transition(ui.ElementTransition{
 										Position:     true,
-										Duration:     180 * time.Millisecond,
+										Duration:     theme.DurationNormal,
 										ExitDuration: overlay.ExitDuration,
 										ExitEase:     ui.EaseIn,
 										Exit:         &ui.Motion{Opacity: 0},

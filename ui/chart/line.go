@@ -65,22 +65,13 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		} else if o.Label != "" || o.Unit != "" {
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
-		if o.Loading {
-			ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
-		}
-		if o.Error != "" {
-			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
-		}
+		chartStatus(c, t, o.Loading, o.Error)
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text)
 			return
 		}
 		if !hasData {
-			if !o.Loading && o.Error == "" {
-				ui.Box(c).FillWidth().Height(o.Height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
-				})
-			}
+			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
 		xs := lineXPositions(s.data.Points)

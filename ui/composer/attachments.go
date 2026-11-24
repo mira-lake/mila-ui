@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -25,7 +25,6 @@ const (
 	pastedPreviewMaxRunes         = 44
 	composerImageViewerSource     = "composer-attachment"
 	dropVeilDashPeriod            = 8.0
-	dropVeilCircleKappa           = 0.55228475
 )
 
 // PastedSnippet describes a collapsed long-paste text block attached to a
@@ -598,7 +597,7 @@ func renderPastedSnippetChip(
 					Background(neutralFace(tok, codeBg)).
 					Border(1, tok.Border.Subtle).
 					Children(func() {
-						ui.Text(c, sn.Text).Font("monospace").FontSize(12).LineHeight(1.5).
+						ui.Text(c, sn.Text).Font("monospace").FontSize(theme.FontCaption).LineHeight(1.5).
 							TextColor(tok.Text.Primary).Selectable()
 					})
 			})
@@ -668,7 +667,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 		Center().IgnoreInput(true).AccessHidden(true)
 	if !reduced {
 		veil.Transition(ui.ElementTransition{
-			Duration: 120 * time.Millisecond,
+			Duration: theme.DurationFast,
 			Ease:     ui.EaseOut,
 			Enter:    &ui.Motion{Opacity: 0},
 		})
@@ -687,44 +686,15 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
 			Children(func() {
 				ui.Icon(c, icons.Upload()).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
-				ui.Text(c, dropLabel).FontSize(13).FontWeight(600).
+				ui.Text(c, dropLabel).FontSize(theme.FontLabel).FontWeight(600).
 					TextColor(tok.Text.Primary).SingleLine()
 			})
 	})
 }
 
 func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width float32, color ui.Color) {
-	w, h := r.W, r.H
-	rad = max(0, min(rad, min(w, h)/2))
-	perim := float64(2*(w+h)-8*rad) + 2*math.Pi*float64(rad)
-	if perim <= 0 {
-		return
+	if seg := dashpath.RoundedRect(path, r, rad, dropVeilDashPeriod, ui.RoundCap); seg > 0 {
+		path.Dash(0, seg, seg)
+		pt.StrokePath(path, width, color)
 	}
-	periods := math.Max(8, math.Round(perim/dropVeilDashPeriod))
-	seg := float32(perim / (2.0 * periods))
-
-	path.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
-	x, y := r.X, r.Y
-	k := rad * dropVeilCircleKappa
-	path.MoveTo(x+rad, y)
-	path.LineTo(x+w-rad, y)
-	if rad > 0 {
-		path.CubeTo(x+w-rad+k, y, x+w, y+rad-k, x+w, y+rad)
-	}
-	path.LineTo(x+w, y+h-rad)
-	if rad > 0 {
-		path.CubeTo(x+w, y+h-rad+k, x+w-rad+k, y+h, x+w-rad, y+h)
-	}
-	path.LineTo(x+rad, y+h)
-	if rad > 0 {
-		path.CubeTo(x+rad-k, y+h, x, y+h-rad+k, x, y+h-rad)
-	}
-	path.LineTo(x, y+rad)
-	if rad > 0 {
-		path.CubeTo(x, y+rad-k, x+rad-k, y, x+rad, y)
-	}
-	path.Close()
-
-	path.Dash(0, seg, seg)
-	pt.StrokePath(path, width, color)
 }

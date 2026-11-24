@@ -707,6 +707,8 @@ func TestOpaqueOverlaySurfaceReplacesPriorMaterial(t *testing.T) {
 		for _, style := range styles {
 			t.Run(string(mode)+"/"+style.name, func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: 1})
+				translucent := *app
+				translucent.Overlay = ui.Hex("#f00080").Alpha(.5)
 				face := app.Overlay
 				if mode == theme.AppearanceBlack {
 					face = theme.TokensForAppearance(app).Surface.Canvas
@@ -715,6 +717,7 @@ func TestOpaqueOverlaySurfaceReplacesPriorMaterial(t *testing.T) {
 					c.SetTheme(app.Theme)
 					ui.Box(c).Fill().Center().Children(func() {
 						panel := ui.Box(c).Material(sentinelMaterial{})
+						style.apply(c, panel, &translucent)
 						style.apply(c, panel, app).Size(80, 80)
 					})
 				}, 160, 160)

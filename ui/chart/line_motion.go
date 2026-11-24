@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const lineDimAmount = .75
+
 type linePaintPoint struct {
 	x, y, base float32
 	outside    *wideOrdinates
@@ -221,7 +223,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if highlight == v.id {
 					strokeW = 2.6
 				} else {
-					color = color.Mix(t.Surface.Canvas, .75)
+					color = color.Mix(t.Surface.Canvas, lineDimAmount)
 					strokeW = 1.75
 				}
 			}
@@ -258,7 +260,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			}
 			color := v.color
 			if highlight != "" && highlight != v.id {
-				color = color.Mix(t.Surface.Canvas, .75)
+				color = color.Mix(t.Surface.Canvas, lineDimAmount)
 			}
 			for i := range v.xs {
 				if math.IsNaN(float64(v.ys[i])) || v.ys[i] < 0 || v.ys[i] > 1 {

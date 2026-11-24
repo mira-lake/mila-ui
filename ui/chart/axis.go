@@ -182,11 +182,10 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeomet
 
 func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 	t := theme.TokensFor(c.Theme())
-	if t.Mode == theme.AppearanceBlack {
-		theme.ApplyCornerBrackets(panel, theme.RadiusPanel, t.OLEDCornerSpec(true, theme.CornerBracketRest))
-	} else {
+	t.ApplyFloating(panel)
+	if t.Mode != theme.AppearanceBlack {
+		// Keep the chart's existing shadow around the clipped readout.
 		t.Shadow.Floating.Apply(panel)
-		panel.Radius(theme.RadiusPanel).Background(t.Surface.Overlay).Border(1, t.Border.Floating)
 	}
 	panel.
 		Clip().

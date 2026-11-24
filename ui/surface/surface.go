@@ -1,7 +1,6 @@
 package surface
 
 import (
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -204,7 +203,7 @@ func Surface(c *ui.Context, open *bool, o Options, header, body, footer func(), 
 		if full {
 			pw, ph = w, h
 		}
-		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Canvas, appearance)).
+		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Canvas, appearance)).
 			Column().Size(pw, ph).MinWidth(0).Label(o.Label).
 			Border(min(theme.BorderWidthBase, pw/2, ph/2), tok.Border.Base).Radius(theme.RadiusPanel)
 		tok.Shadow.None.Apply(panel)
@@ -419,35 +418,6 @@ func overlayTokens(c *ui.Context, appearances []*theme.Appearance) theme.Tokens 
 	return theme.TokensFor(t)
 }
 
-type tintedBlur struct {
-	radius float32
-	tint   ui.Color
-}
-
-// PaintMaterial paints the backdrop blur and composites tint over box.
-func (m tintedBlur) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
-	if p.Preferences().ReduceTransparency {
-		opaque := m.tint
-		opaque.A = 255
-		p.FillRadii(box, radii, opaque)
-		return
-	}
-	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
-	if m.tint.A > 0 {
-		p.FillRadii(box, radii, m.tint)
-	}
-}
-
-func styleOverlaySurface(panel ui.Element, tok theme.Tokens, color ui.Color) ui.Element {
-	if tok.Mode == theme.AppearanceBlack {
-		return panel.LinearGradient(ui.LinearGradient{}).Background(tok.Surface.Canvas)
-	}
-	if color.A < 255 {
-		return panel.Material(tintedBlur{radius: 12, tint: color})
-	}
-	return panel.LinearGradient(ui.LinearGradient{}).Background(color)
-}
-
 // StyleFloating applies shared floating material and elevation to this build's
 // panel. Light mode layers a contact and ambient drop shadow; dark mode adds a
 // 1-DIP top inner highlight above a directional drop shadow; OLED black stays
@@ -458,6 +428,5 @@ func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearan
 }
 
 func styleFloating(panel ui.Element, tok theme.Tokens, appearance []*theme.Appearance) ui.Element {
-	styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Overlay, appearance))
-	return tok.ApplyFloatingElevation(panel)
+	return tok.ApplyFloatingMaterial(panel, appearance...)
 }

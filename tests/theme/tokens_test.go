@@ -804,6 +804,22 @@ func TestApplyFloatingMaterialReduceTransparency(t *testing.T) {
 	}
 }
 
+func TestFloatingFillReplacesTranslucentMaterialOnSameElement(t *testing.T) {
+	tok := theme.TokensFor(theme.Theme(false))
+	solid := ui.Hex("#236ca3")
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#cc4800")).Center().Children(func() {
+			el := ui.Box(c).Size(80, 80)
+			tok.ApplyFloatingFill(el, ui.Hex("#fc8414").Alpha(.5))
+			tok.ApplyFloatingFill(el, solid)
+		})
+	}, 120, 120)
+	want := color.RGBA{R: solid.R, G: solid.G, B: solid.B, A: 255}
+	if got := tt.Image().RGBAAt(60, 60); got != want {
+		t.Errorf("floating fill = %v, want opaque caller color %v", got, want)
+	}
+}
+
 func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
 		for _, invalid := range []bool{false, true} {

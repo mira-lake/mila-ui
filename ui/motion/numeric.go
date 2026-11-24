@@ -42,6 +42,13 @@ type NumericOptions struct {
 	// ReduceMotion suppresses rolling for this instance, converging with the
 	// system ReduceMotion preference.
 	ReduceMotion bool
+	// InheritFontFeatures keeps the surrounding text's OpenType features
+	// instead of assigning "tnum" for this readout.
+	InheritFontFeatures bool
+	// RollUpOnly keeps the upward roll on both increases and decreases.
+	RollUpOnly bool
+	// AnimateFormatChanges rolls when only the displayed text changes.
+	AnimateFormatChanges bool
 }
 
 type numericRollKey struct{}
@@ -84,11 +91,11 @@ func numericAnimation(o NumericOptions) *ui.Animation {
 }
 
 // NumericText creates a native ui.Text element displaying text with tabular
-// numerals ("tnum") and direction-aware per-digit rolling when value changes.
+// numerals ("tnum") and direction-aware per-digit rolling by default.
 // Increasing values roll upward; decreasing values roll downward. Non-finite
 // values (NaN or Inf) render without directional rolling and clear the stored
 // direction baseline. Formatting-only text changes that keep the same finite
-// value synchronize immediately without spurious rolling. The returned element
+// value synchronize immediately unless AnimateFormatChanges is set. The returned element
 // is the native ui.Text node so callers chain typography, color and
 // accessibility modifiers directly on it.
 func NumericText(c *ui.Context, text string, value float64, o NumericOptions) ui.Element {
@@ -96,7 +103,7 @@ func NumericText(c *ui.Context, text string, value float64, o NumericOptions) ui
 }
 
 // ApplyNumeric attaches tabular numerals ("tnum") and direction-aware per-digit
-// rolling to an existing ui.Text element, returning el for chaining.
+// rolling to an existing ui.Text element by default, returning el for chaining.
 // When ReduceMotion (instance or system), disabled or hidden-window conditions
 // hold, rolling is suppressed and any in-flight transition settles immediately
 // without replaying once motion resumes.
@@ -105,7 +112,9 @@ func ApplyNumeric(c *ui.Context, el ui.Element, value float64, o NumericOptions)
 }
 
 func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value float64, o NumericOptions) ui.Element {
-	el.FontFeatures("tnum")
+	if !o.InheritFontFeatures {
+		el.FontFeatures("tnum")
+	}
 	st := ui.Local(el, numericRollKey{}, func() numericRollState { return numericRollState{} })
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		st.valid = false
@@ -133,7 +142,7 @@ func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value
 	}
 	now := c.Now()
 	suppressed := o.ReduceMotion || c.Preferences().ReduceMotion || disabledNow || st.lateDisabled || c.WindowHidden()
-	if valueChanged && !suppressed {
+	if (valueChanged || formatOnly && o.AnimateFormatChanges) && !suppressed {
 		st.animUntil = now.Add(numericSettleWindow(o))
 	} else if suppressed {
 		st.animUntil = time.Time{}
@@ -161,18 +170,18 @@ func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value
 	if suppressed {
 		return el
 	}
-	if formatOnly {
+	if formatOnly && !o.AnimateFormatChanges {
 		// Synchronize MyGo's content record immediately without animating, so
 		// the next genuine value change still rolls cleanly from the new text.
 		return el.ContentTransition(ui.ContentTransition{
 			Numeric:   true,
-			Down:      st.down,
+			Down:      st.down && !o.RollUpOnly,
 			Animation: &numericInstantAnim,
 		})
 	}
 	return el.ContentTransition(ui.ContentTransition{
 		Numeric:   true,
-		Down:      st.down,
+		Down:      st.down && !o.RollUpOnly,
 		Animation: numericAnimation(o),
 	})
 }

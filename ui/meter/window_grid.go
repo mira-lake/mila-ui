@@ -1,10 +1,12 @@
 package meter
 
 import (
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 const (
@@ -112,6 +114,18 @@ func contextWindowTarget(item usageTrackItem, targets []ContextCompactionTarget)
 		}
 	}
 	return amount
+}
+
+func paintCompactionStrip(p *ui.Painter, box ui.Rect, color, surface, outline ui.Color, epoch time.Time, reduced, paused bool) {
+	if reduced {
+		p.Stroke(box, outline, 1, 1/p.Scale())
+		return
+	}
+	if paused {
+		return
+	}
+	p.Fill(box, color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
+	p.AnimationFrameRate(30)
 }
 
 func contextWindowPulse(seconds float64) float32 {

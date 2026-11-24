@@ -58,3 +58,40 @@ func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
 		})
 	}
 }
+
+func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
+	box := ui.Rect{X: 15.4, Y: 15.4, W: 20, H: 20}
+	track := ui.Hex("#ff0000")
+	render := func(draw func(*ui.Painter)) []byte {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) { draw(p) })
+		}, 48, 48)
+		tt.SetScale(1.25)
+		return tt.Image().Pix
+	}
+	want := render(func(p *ui.Painter) {
+		diameter := box.W
+		stroke := diameter * .075
+		inset := stroke * 1.2
+		cx, cy := box.X+box.W/2, box.Y+box.H/2
+		rect := ui.Rect{
+			X: cx - diameter/2 + inset,
+			Y: cy - diameter/2 + inset,
+			W: diameter - 2*inset,
+			H: diameter - 2*inset,
+		}
+		p.Stroke(rect, track, rect.W/2, stroke)
+	})
+	got := render(func(p *ui.Painter) {
+		PaintArcWithInsetTrack(p, box, ui.Transparent, track, 0)
+	})
+	if !bytes.Equal(got, want) {
+		t.Fatal("inset track differs from the reference at 1.25x scale")
+	}
+	centered := render(func(p *ui.Painter) {
+		PaintArc(p, box, ui.Transparent, track, 0)
+	})
+	if bytes.Equal(centered, want) {
+		t.Fatal("test box does not distinguish centered from inset track pixel snapping")
+	}
+}

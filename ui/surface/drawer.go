@@ -94,7 +94,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	present := true
 	panel := ownedDialog(c, anchor, open, &present, func(back, panel ui.Element) {
 		back.Background(tok.Surface.Scrim.Alpha(progress)).Justify(ui.Start).AlignItems(align)
-		styleOverlaySurface(panel, tok, theme.OverlayColor(tok.Surface.Canvas, appearance)).
+		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Canvas, appearance)).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
 		tok.Shadow.None.Apply(panel)

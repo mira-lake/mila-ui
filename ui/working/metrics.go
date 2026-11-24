@@ -377,7 +377,7 @@ func workingFacePaletteFor(tok themepkg.Tokens, kind workingFaceKind) workingFac
 	switch kind {
 	case workingFaceActive:
 		face.border = tok.Status.Info.Border
-		face.codexInk = tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
+		face.codexInk = workingActiveInk(tok)
 		face.sheen = 1
 	case workingFaceWaiting:
 		face.border = tok.Selection.Border
