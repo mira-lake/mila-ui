@@ -1,6 +1,7 @@
 package motion
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,6 +12,7 @@ const (
 	textSwapDefaultDuration = 220 * time.Millisecond
 	textSwapDefaultShift    = float32(7)
 	textSwapFadeInOnlyShift = float32(5)
+	textSwapMaxReservations = 4
 )
 
 // TextSwapDirection selects the vertical travel direction for TextSwap.
@@ -44,8 +46,9 @@ type TextSwapOptions struct {
 	// technology when an enclosing control already owns the accessible label.
 	AccessHidden bool
 	// Build optionally constructs each visual text layer (incoming with
-	// ghost=false, outgoing with ghost=true). When nil, a default single-line
-	// ui.Text is rendered with Color applied when non-zero.
+	// ghost=false, outgoing or invisible width reservations with ghost=true).
+	// When nil, a default single-line ui.Text is rendered with Color applied
+	// when non-zero.
 	Build func(text string, color ui.Color, ghost bool) ui.Element
 }
 
@@ -61,8 +64,9 @@ type TextSwapStepOptions struct {
 	Shift float32
 	// Color supplies the current label color stored for the outgoing ghost.
 	Color ui.Color
-	// Visible reports whether the label slot is currently shown. Hiding the
-	// slot cancels any in-flight swap immediately.
+	// Visible reports whether the logical label slot is currently shown. Hiding
+	// the slot cancels any in-flight swap immediately. Host/route visibility is
+	// tracked independently via owner.InView().
 	Visible bool
 	// Suppress updates the tracked baseline without starting a new swap.
 	Suppress bool
@@ -79,19 +83,23 @@ type TextSwapStepOptions struct {
 // TextSwapFrame is an immutable per-frame pose returned by TextSwapState.Step
 // and consumed by RenderTextSwap.
 type TextSwapFrame struct {
-	rolling   bool
-	progress  float32
-	oldText   string
-	oldColor  ui.Color
-	shift     float32
-	direction TextSwapDirection
-	fadeInNew bool
+	rolling           bool
+	progress          float32
+	oldText           string
+	oldColor          ui.Color
+	reserve           []string
+	shift             float32
+	direction         TextSwapDirection
+	fadeInNew         bool
+	state             *TextSwapState
+	ownerRef          *ui.Handle
+	probeLateDisabled bool
 }
 
 // Active reports whether a directional text swap is currently animating.
 func (f TextSwapFrame) Active() bool { return f.rolling }
 
-// TextSwapState retains the previous label and in-flight animation flag for
+// TextSwapState retains the previous label and in-flight animation state for
 // owner-scoped swaps stepped through TextSwapState.Step. Store it via ui.Local
 // on the stable parent element that survives child branch changes; it holds no
 // external resources and requires no Close call.
@@ -102,6 +110,7 @@ type TextSwapState struct {
 	lastVisible  bool
 	oldText      string
 	oldColor     ui.Color
+	reserve      []string
 	fadeInOnly   bool
 	rolling      bool
 	lateDisabled bool
@@ -121,11 +130,45 @@ func swapShift(s float32) float32 {
 	return textSwapDefaultShift
 }
 
+func (st *TextSwapState) retainWidthReservation(label string) {
+	if label == "" || slices.Contains(st.reserve, label) {
+		return
+	}
+	if len(st.reserve) < textSwapMaxReservations {
+		st.reserve = append(st.reserve, label)
+		return
+	}
+	// Keep the widest byte-length candidates when a caller rapidly cycles more
+	// than textSwapMaxReservations distinct labels within a single 220ms window.
+	shortest := 0
+	for i := 1; i < len(st.reserve); i++ {
+		if len(st.reserve[i]) < len(st.reserve[shortest]) {
+			shortest = i
+		}
+	}
+	if len(label) > len(st.reserve[shortest]) {
+		st.reserve[shortest] = label
+	}
+}
+
+type textSwapStateKey struct{}
+type textSwapHandleKey struct{}
+type textSwapOwnerHandleKey struct{}
+
 // Step advances an owner-scoped text swap on owner under channel key and
-// returns the current frame pose for RenderTextSwap. Rapid text updates
-// mid-flight smoothly transition from the previously displayed label to the
-// latest one without overlapping ghosts or layout shifts.
+// returns the current frame pose for RenderTextSwap. It gates automatically on
+// owner's committed visibility (owner.InView()), window liveness, ReduceMotion,
+// and disabled ancestors (including late Disabled(true) applied after Children)
+// while keeping logical slot Visible and AllowEnterFromHidden independent from
+// host visibility. Rapid interruptions preserve the maximum occupied width
+// across the active handoff chain until final settlement while painting at most
+// one outgoing ghost.
 func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text string, o TextSwapStepOptions) TextSwapFrame {
+	inView := owner.InView()
+	disabledNow := owner.IsDisabled()
+	if disabledNow {
+		st.lateDisabled = true
+	}
 	if !st.initialized {
 		st.initialized = true
 		st.lastText = text
@@ -134,20 +177,42 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		owner.Jump(key, 1)
 		return TextSwapFrame{}
 	}
+
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	unavailable := o.Cancel || !o.Visible || reduced || c.WindowHidden() || !c.WindowActive() || owner.IsDisabled() || st.lateDisabled
+	ownerHidden := !inView
+	unavailable := o.Cancel || !o.Visible || ownerHidden || reduced || c.WindowHidden() || !c.WindowActive() || disabledNow || st.lateDisabled
+
+	var ownerRef *ui.Handle
+	probeLate := st.lateDisabled && !disabledNow
 	if unavailable {
 		st.lastText = text
 		st.lastColor = o.Color
 		st.lastVisible = o.Visible
 		st.rolling = false
 		st.fadeInOnly = false
+		st.oldText = ""
+		st.reserve = st.reserve[:0]
 		owner.Jump(key, 1)
+		if probeLate {
+			ownerRef = handlepool.Local(c, owner, textSwapOwnerHandleKey{})
+			owner.Bind(ownerRef)
+			return TextSwapFrame{
+				state:             st,
+				ownerRef:          ownerRef,
+				probeLateDisabled: true,
+			}
+		}
 		return TextSwapFrame{}
 	}
+
 	changed := false
 	if !o.Suppress {
 		if st.lastVisible && text != st.lastText && st.lastText != "" && text != "" {
+			if st.rolling && st.oldText != "" {
+				// Preserve the displaced outgoing label's width across rapid
+				// mid-flight interruptions until the entire chain settles.
+				st.retainWidthReservation(st.oldText)
+			}
 			st.oldText = st.lastText
 			st.oldColor = st.lastColor
 			st.fadeInOnly = false
@@ -155,6 +220,7 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		} else if !st.lastVisible && o.AllowEnterFromHidden && text != "" {
 			st.oldText = ""
 			st.oldColor = o.Color
+			st.reserve = st.reserve[:0]
 			st.fadeInOnly = true
 			changed = true
 		}
@@ -173,27 +239,32 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 	if progress >= 1 && owner.Settled(key) {
 		st.rolling = false
 		st.fadeInOnly = false
+		st.oldText = ""
+		st.reserve = st.reserve[:0]
 		return TextSwapFrame{}
 	}
+	ownerRef = handlepool.Local(c, owner, textSwapOwnerHandleKey{})
+	owner.Bind(ownerRef)
 	return TextSwapFrame{
 		rolling:   true,
 		progress:  progress,
 		oldText:   st.oldText,
 		oldColor:  st.oldColor,
+		reserve:   st.reserve,
 		shift:     swapShift(o.Shift),
 		direction: o.Direction,
 		fadeInNew: st.fadeInOnly,
+		state:     st,
+		ownerRef:  ownerRef,
 	}
 }
 
-type textSwapStateKey struct{}
-type textSwapHandleKey struct{}
-
 // TextSwap renders a clipped 1-column grid that smoothly hands off short
 // single-line labels while preserving a stable max(old, new) width throughout
-// the transition. Outgoing ghost layers are pass-through and hidden from
-// assistive technology so only the current label remains accessible (or all
-// layers stay hidden when AccessHidden is set). Reduced motion, disabled
+// the transition (including across rapid mid-flight interruptions). Outgoing
+// ghost layers are input-inert, unselectable and hidden from assistive
+// technology so only the current label remains accessible and selectable (or
+// all layers stay hidden when AccessHidden is set). Reduced motion, disabled
 // ancestors, hidden or inactive windows, and offscreen instances swap
 // immediately with zero pending frames.
 func TextSwap(c *ui.Context, text string, o TextSwapOptions) ui.Element {
@@ -202,45 +273,20 @@ func TextSwap(c *ui.Context, text string, o TextSwapOptions) ui.Element {
 		wrap.AccessHidden(true)
 	}
 	st := ui.Local(wrap, textSwapStateKey{}, func() TextSwapState { return TextSwapState{} })
-	disabledNow := wrap.IsDisabled()
-	if disabledNow {
-		st.lateDisabled = true
-	}
-	inView := wrap.InView()
-	// On frame 1 st.initialized is false so Step initializes quietly; on frame 2+
-	// !inView suppresses transitions for offscreen or hidden-route instances.
-	cancel := st.initialized && !inView
 	frame := st.Step(c, wrap, "text-swap", text, TextSwapStepOptions{
 		Direction:    o.Direction,
 		Duration:     o.Duration,
 		Shift:        o.Shift,
 		Color:        o.Color,
 		Visible:      text != "",
-		Cancel:       cancel,
 		ReduceMotion: o.ReduceMotion,
 	})
-	if frame.rolling || (st.lateDisabled && !disabledNow) {
-		ref := handlepool.Local(c, wrap, textSwapHandleKey{})
-		wrap.Bind(ref)
-		services := c.Services()
-		wrap.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if target := c.Resolve(*ref); target.Valid() {
-				if d := target.IsDisabled(); d != st.lateDisabled {
-					st.lateDisabled = d
-					if d {
-						st.rolling = false
-					}
-					services.Invalidate()
-				}
-			}
-		})
-	}
 	return populateTextSwap(c, wrap, frame, text, o)
 }
 
 // RenderTextSwap renders an owner-scoped TextSwapFrame produced by
 // TextSwapState.Step inside a clipped 1-column grid with stable max(old, new)
-// width and pass-through, accessibility-hidden outgoing layers.
+// width and input-inert, unselectable, accessibility-hidden outgoing layers.
 func RenderTextSwap(c *ui.Context, frame TextSwapFrame, text string, o TextSwapOptions) ui.Element {
 	wrap := ui.Grid(c).Columns(1).Clip().MinWidth(0)
 	if o.AccessHidden {
@@ -250,6 +296,38 @@ func RenderTextSwap(c *ui.Context, frame TextSwapFrame, text string, o TextSwapO
 }
 
 func populateTextSwap(c *ui.Context, wrap ui.Element, frame TextSwapFrame, current string, o TextSwapOptions) ui.Element {
+	if frame.state != nil && (frame.rolling || frame.probeLateDisabled) {
+		st := frame.state
+		ownerRef := frame.ownerRef
+		wrapRef := handlepool.Local(c, wrap, textSwapHandleKey{})
+		wrap.Bind(wrapRef)
+		services := c.Services()
+		wrap.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			d := false
+			hasTarget := false
+			if target := c.Resolve(*wrapRef); target.Valid() {
+				hasTarget = true
+				d = d || target.IsDisabled()
+			}
+			if ownerRef != nil {
+				if target := c.Resolve(*ownerRef); target.Valid() {
+					hasTarget = true
+					d = d || target.IsDisabled()
+				}
+			}
+			if hasTarget && d != st.lateDisabled {
+				st.lateDisabled = d
+				if d {
+					st.rolling = false
+					st.fadeInOnly = false
+					st.oldText = ""
+					st.reserve = st.reserve[:0]
+				}
+				services.Invalidate()
+			}
+		})
+	}
+
 	build := o.Build
 	if build == nil {
 		build = func(label string, ink ui.Color, _ bool) ui.Element {
@@ -290,8 +368,18 @@ func populateTextSwap(c *ui.Context, wrap ui.Element, frame TextSwapFrame, curre
 		// stable max(old, new) width and clickable target geometry until settle.
 		if frame.oldText != "" {
 			outgoing := build(frame.oldText, frame.oldColor, true)
-			outgoing.ColumnStart(1).RowStart(1).PassThrough().AccessHidden(true).
+			outgoing.ColumnStart(1).RowStart(1).PassThrough().IgnoreInput(true).Unselectable().AccessHidden(true).
 				Translate(0, exitY).Opacity(exitAlpha)
+		}
+		// Hold invisible noninteractive width reservations for earlier labels
+		// displaced mid-flight so interrupted handoff chains never collapse
+		// sibling geometry while still painting at most one outgoing ghost.
+		for _, rtext := range frame.reserve {
+			if rtext == "" || rtext == current || rtext == frame.oldText {
+				continue
+			}
+			res := build(rtext, ui.Color{}, true)
+			res.ColumnStart(1).RowStart(1).Invisible().PassThrough().IgnoreInput(true).Unselectable().AccessHidden(true)
 		}
 	})
 }

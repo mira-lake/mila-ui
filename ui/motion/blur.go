@@ -41,7 +41,8 @@ const (
 type BlurOutUpOptions struct {
 	// Key identifies the current presentation revision. Changing Key (for
 	// example incrementing a replay counter) replays the reveal even when text
-	// is unchanged. Key must be comparable.
+	// is unchanged. Key must be comparable and reflexive; non-reflexive values
+	// such as NaN normalize to a single stable sentinel.
 	Key any
 	// Mode selects staggered word/CJK, per-grapheme, or whole-label motion.
 	Mode BlurOutUpMode
@@ -70,10 +71,11 @@ type BlurOutUpOptions struct {
 // or optional mount reveals. Under the enhanced SDK, staggered modes animate
 // shaped clusters on a single native RichText element without breaking shaping,
 // bidi/RTL ordering, text selection or screen-reader semantics; official SDK
-// builds and BlurOutUpWhole animate the complete label through native
-// ElementTransition. Typography and color modifiers chain on the returned
-// element. Reduced motion, disabled ancestors, hidden windows and clipped
-// offscreen routes settle immediately with zero pending frames.
+// builds and BlurOutUpWhole animate the complete label on a single stable Text
+// element so native selection survives same-text replays. Typography and color
+// modifiers chain on the returned element. Reduced motion, disabled ancestors,
+// hidden windows and clipped offscreen routes settle immediately with zero
+// pending frames.
 func BlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element {
 	return renderBlurOutUp(c, text, o)
 }
@@ -109,13 +111,14 @@ func blurSigma(o BlurOutUpOptions) float32 {
 type blurWholeKey struct{}
 type blurHandleKey struct{}
 
+const blurWholeChannel = "blur-out-up"
+
 type blurWholeState struct {
 	initialized  bool
 	lastText     string
 	lastKey      any
-	gen          uint64
 	pendingMount bool
-	animUntil    time.Time
+	active       bool
 	lateDisabled bool
 }
 
@@ -123,103 +126,100 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 	dur := blurDuration(o)
 	dist := blurDistance(o)
 	blur := blurSigma(o)
+	key := normalizeReplayKey(o.Key)
 
-	host := ui.Box(c).MinWidth(0)
-	st := ui.Local(host, blurWholeKey{}, func() blurWholeState { return blurWholeState{} })
-	disabledNow := host.IsDisabled()
+	el := ui.Text(c, text).MinWidth(0)
+	if o.SingleLine {
+		el.SingleLine()
+		if o.Ellipsis != "" {
+			el.Ellipsis(o.Ellipsis)
+		}
+	}
+
+	st := ui.Local(el, blurWholeKey{}, func() blurWholeState { return blurWholeState{} })
+	disabledNow := el.IsDisabled()
 	if disabledNow {
 		st.lateDisabled = true
 	}
+	inView := el.InView()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	unavailable := reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive()
-	now := c.Now()
 
 	if !st.initialized {
 		st.initialized = true
 		st.lastText = text
-		st.lastKey = o.Key
+		st.lastKey = key
 		if o.RevealOnMount && !unavailable && text != "" {
 			st.pendingMount = true
-		}
-	} else if text != st.lastText || o.Key != st.lastKey {
-		st.lastText = text
-		st.lastKey = o.Key
-		st.pendingMount = false
-		if !unavailable && text != "" {
-			st.gen++
-			st.animUntil = now.Add(dur + 100*time.Millisecond)
+			el.Jump(blurWholeChannel, 0)
 		} else {
-			// Increment generation if a previous transition could still be in flight
-			// so the new instant child starts cleanly at rest.
-			if !st.animUntil.IsZero() {
-				st.gen++
-			}
-			st.animUntil = time.Time{}
+			el.Jump(blurWholeChannel, 1)
 		}
-	}
-
-	if unavailable || text == "" {
+	} else if text != st.lastText || key != st.lastKey {
+		st.lastText = text
+		st.lastKey = key
 		st.pendingMount = false
-		if !st.animUntil.IsZero() {
-			// Drop any in-flight native ElementTransition immediately on
-			// mid-flight ReduceMotion, disable, or window hide.
-			st.gen++
-			st.animUntil = time.Time{}
+		if !unavailable && inView && text != "" {
+			st.active = true
+			el.Jump(blurWholeChannel, 0)
+		} else {
+			st.active = false
+			el.Jump(blurWholeChannel, 1)
+		}
+	} else if st.pendingMount {
+		if unavailable || text == "" {
+			st.pendingMount = false
+			st.active = false
+			el.Jump(blurWholeChannel, 1)
+		} else if inView {
+			st.pendingMount = false
+			st.active = true
+			el.Jump(blurWholeChannel, 0)
 		}
 	}
 
-	needProbe := st.pendingMount || (!st.animUntil.IsZero() && now.Before(st.animUntil)) || (st.lateDisabled && !disabledNow)
-	if needProbe {
-		ref := handlepool.Local(c, host, blurHandleKey{})
-		host.Bind(ref)
+	if st.active && (unavailable || !inView || text == "") {
+		st.active = false
+		el.Jump(blurWholeChannel, 1)
+	}
+
+	if st.pendingMount {
+		// Reserve exact final layout bounds on frame 1 until InView confirms visibility.
+		el.Opacity(0)
+	} else if st.active {
+		progress := el.AnimateTo(blurWholeChannel, 1, ui.Animation{
+			Duration: dur,
+			Ease:     blurOutUpEase,
+		})
+		if progress >= 1 && el.Settled(blurWholeChannel) {
+			st.active = false
+		} else {
+			eased := clamp01(progress)
+			inv := 1 - eased
+			// Floor active alpha just above MyGo's 0.001 paint-skip threshold
+			// (rounds to 0/255 in 8-bit sRGB) so frame-0 Draw still catches
+			// late ancestor Disabled(true) without showing visible ink.
+			alpha := max(eased, float32(0.0015))
+			el.Translate(0, dist*inv).Opacity(alpha).Blur(blur * inv)
+		}
+	}
+
+	if st.active || (st.lateDisabled && !disabledNow) {
+		ref := handlepool.Local(c, el, blurHandleKey{})
+		el.Bind(ref)
 		services := c.Services()
-		host.Draw(func(p *ui.Painter, r ui.Rect) {
+		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			if target := c.Resolve(*ref); target.Valid() {
-				d := target.IsDisabled()
-				if d != st.lateDisabled {
+				if d := target.IsDisabled(); d != st.lateDisabled {
 					st.lateDisabled = d
 					if d {
 						st.pendingMount = false
-						if !st.animUntil.IsZero() {
-							st.gen++
-							st.animUntil = time.Time{}
-						}
+						st.active = false
 					}
 					services.Invalidate()
-					return
 				}
-			}
-			if st.pendingMount && rectVisible(p, r) {
-				st.pendingMount = false
-				st.gen++
-				st.animUntil = p.Now().Add(dur + 100*time.Millisecond)
-				services.Invalidate()
 			}
 		})
 	}
-
-	host.Children(func() {
-		child := ui.Text(c.Key(st.gen), text)
-		if o.SingleLine {
-			child.SingleLine()
-			if o.Ellipsis != "" {
-				child.Ellipsis(o.Ellipsis)
-			}
-		}
-		if st.pendingMount {
-			// Reserve exact final layout bounds on frame 1 until Draw confirms visibility.
-			child.Opacity(0)
-			return
-		}
-		if !unavailable && text != "" {
-			child.Transition(ui.ElementTransition{
-				Duration: dur,
-				Ease:     blurOutUpEase,
-				Enter:    &ui.Motion{Y: dist, Opacity: 0, Blur: blur},
-			})
-		} else {
-			child.Transition(ui.ElementTransition{Duration: -1})
-		}
-	})
-	return host
+	return el
 }

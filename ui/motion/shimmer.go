@@ -21,7 +21,8 @@ const (
 // text. Its zero value is safe and renders statically in the theme's muted
 // text color until Active is true. Set typography and color fields here so
 // layout measurement and painted shimmer match on both official and enhanced
-// SDKs; layout and accessibility modifiers chain on the returned ui.Element.
+// SDKs; layout, padding, border and accessibility modifiers chain on the
+// returned ui.Element.
 type TextShimmerOptions struct {
 	// Active enables the traveling highlight sweep. When false, text renders
 	// statically in BaseColor with zero scheduled animation frames.
@@ -64,29 +65,73 @@ type shimmerState struct {
 	started      time.Time
 	lateDisabled bool
 
-	layout        *ui.TextLayout
-	layoutAligned bool
-	layoutText    string
-	layoutFont    ui.Font
-	layoutW       float32
-	layoutDir     ui.Direction
-	layoutAln     ui.Align
-	layoutSL      bool
-	layoutEll     string
+	// Fallback latched when official SDK single-line shaping cannot reproduce
+	// native ellipsis truncation at the current content width.
+	fallbackActive bool
+	fallbackW      float32
+	fallbackText   string
+	fallbackFont   ui.Font
+	fallbackDir    ui.Direction
+	fallbackAln    ui.Align
+	fallbackSL     bool
+	fallbackEll    string
+
+	// Cached layout and precomputed ink extents (zero per-frame Lines() allocs).
+	layoutReady    bool
+	layout         *ui.TextLayout
+	layoutAligned  bool
+	layoutFallback bool
+	layoutSizeW    float32
+	layoutSizeH    float32
+	hasBounds      bool
+	minX, maxX     float32
+	minY, maxY     float32
+
+	layoutText string
+	layoutFont ui.Font
+	layoutW    float32
+	layoutDir  ui.Direction
+	layoutAln  ui.Align
+	layoutSL   bool
+	layoutEll  string
 }
 
-func (st *shimmerState) ensureLayout(text string, font ui.Font, width float32, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) (*ui.TextLayout, bool) {
-	if st.layout != nil &&
+func (st *shimmerState) matchesFallbackParams(text string, font ui.Font, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) bool {
+	return st.fallbackText == text &&
+		st.fallbackFont == font &&
+		st.fallbackDir == dir &&
+		st.fallbackAln == align &&
+		st.fallbackSL == singleLine &&
+		st.fallbackEll == ellipsis
+}
+
+func (st *shimmerState) setFallback(width float32, text string, font ui.Font, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) {
+	st.fallbackActive = true
+	st.fallbackW = width
+	st.fallbackText = text
+	st.fallbackFont = font
+	st.fallbackDir = dir
+	st.fallbackAln = align
+	st.fallbackSL = singleLine
+	st.fallbackEll = ellipsis
+}
+
+func (st *shimmerState) ensureLayout(text string, font ui.Font, width float32, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) (*ui.TextLayout, bool, bool) {
+	if st.layoutReady &&
 		st.layoutText == text &&
 		st.layoutFont == font &&
-		abs32(st.layoutW-width) <= 0.5 &&
+		st.layoutW == width &&
 		st.layoutDir == dir &&
 		st.layoutAln == align &&
 		st.layoutSL == singleLine &&
 		st.layoutEll == ellipsis {
-		return st.layout, st.layoutAligned
+		return st.layout, st.layoutAligned, st.layoutFallback
 	}
-	st.layout, st.layoutAligned = shapeShimmerLayout(text, font, width, align, dir, singleLine, ellipsis)
+	layout, aligned, fallback := shapeShimmerLayout(text, font, width, align, dir, singleLine, ellipsis)
+	st.layoutReady = true
+	st.layout = layout
+	st.layoutAligned = aligned
+	st.layoutFallback = fallback
 	st.layoutText = text
 	st.layoutFont = font
 	st.layoutW = width
@@ -94,52 +139,70 @@ func (st *shimmerState) ensureLayout(text string, font ui.Font, width float32, a
 	st.layoutAln = align
 	st.layoutSL = singleLine
 	st.layoutEll = ellipsis
-	return st.layout, st.layoutAligned
+	st.layoutSizeW, st.layoutSizeH = 0, 0
+	st.hasBounds = false
+	st.minX, st.maxX, st.minY, st.maxY = 0, 0, 0, 0
+	if layout != nil {
+		st.layoutSizeW, st.layoutSizeH = layout.Size()
+		lines := layout.Lines()
+		if len(lines) > 0 {
+			st.hasBounds = true
+			st.minX = lines[0].Rect.X
+			st.maxX = lines[0].Rect.X + lines[0].Rect.W
+			st.minY = lines[0].Rect.Y
+			st.maxY = lines[0].Rect.Y + lines[0].Rect.H
+			for _, ln := range lines[1:] {
+				if ln.Rect.X < st.minX {
+					st.minX = ln.Rect.X
+				}
+				if end := ln.Rect.X + ln.Rect.W; end > st.maxX {
+					st.maxX = end
+				}
+				if ln.Rect.Y < st.minY {
+					st.minY = ln.Rect.Y
+				}
+				if end := ln.Rect.Y + ln.Rect.H; end > st.maxY {
+					st.maxY = end
+				}
+			}
+		}
+	}
+	return st.layout, st.layoutAligned, st.layoutFallback
 }
 
-func shimmerDrawOrigin(layout *ui.TextLayout, alignedInBox bool, r ui.Rect, align ui.Align, dir ui.Direction, singleLine bool) (drawX, drawY, spanX, spanW float32) {
-	lw, lh := layout.Size()
+func (st *shimmerState) drawGeometry(r ui.Rect, align ui.Align, dir ui.Direction) (drawX, drawY, spanX, spanW, inkTop, inkBottom float32) {
 	drawX = r.X
-	if !alignedInBox && lw < r.W {
+	if !st.layoutAligned && st.layoutSizeW < r.W {
 		switch align {
 		case ui.Center:
-			drawX = r.X + (r.W-lw)/2
+			drawX = r.X + (r.W-st.layoutSizeW)/2
 		case ui.End:
 			if dir == ui.RightToLeft {
 				drawX = r.X
 			} else {
-				drawX = r.X + r.W - lw
+				drawX = r.X + r.W - st.layoutSizeW
 			}
 		default:
 			if dir == ui.RightToLeft {
-				drawX = r.X + r.W - lw
+				drawX = r.X + r.W - st.layoutSizeW
 			}
 		}
 	}
 	drawY = r.Y
-	if singleLine {
-		drawY = r.Y + (r.H-lh)/2
+	if !st.hasBounds {
+		return drawX, drawY, r.X, max(r.W, 1), r.Y, r.Y + r.H
 	}
-	lines := layout.Lines()
-	if len(lines) == 0 {
-		return drawX, drawY, r.X, max(r.W, 1)
-	}
-	minX := lines[0].Rect.X
-	maxX := lines[0].Rect.X + lines[0].Rect.W
-	for _, ln := range lines[1:] {
-		if ln.Rect.X < minX {
-			minX = ln.Rect.X
-		}
-		if end := ln.Rect.X + ln.Rect.W; end > maxX {
-			maxX = end
-		}
-	}
-	spanLeft := max(r.X, drawX+minX)
-	spanRight := min(r.X+r.W, drawX+maxX)
+	spanLeft := max(r.X, drawX+st.minX)
+	spanRight := min(r.X+r.W, drawX+st.maxX)
+	inkTop = max(r.Y, drawY+st.minY)
+	inkBottom = min(r.Y+r.H, drawY+st.maxY)
 	if spanRight <= spanLeft {
-		return drawX, drawY, r.X, max(r.W, 1)
+		return drawX, drawY, r.X, max(r.W, 1), r.Y, r.Y + r.H
 	}
-	return drawX, drawY, spanLeft, spanRight - spanLeft
+	if inkBottom <= inkTop {
+		inkTop, inkBottom = r.Y, r.Y+r.H
+	}
+	return drawX, drawY, spanLeft, spanRight - spanLeft, inkTop, inkBottom
 }
 
 // TextShimmer renders native text with a restrained, smooth raised-cosine
@@ -148,7 +211,9 @@ func shimmerDrawOrigin(layout *ui.TextLayout, alignedInBox bool, r ui.Rect, alig
 // sweep direction, keeps a single plain accessible text node, paints without
 // view rebuilds, and pauses automatically with zero pending frames under
 // ReduceMotion, inactive or hidden windows, disabled ancestors, or offscreen
-// clipping.
+// clipping. On official SDK builds where bounded single-line ellipsis cannot be
+// matched in custom painting, TextShimmer retains native static text so
+// truncation stays identical across Active and ReduceMotion toggles.
 func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	t := c.Theme()
 	period := o.Period
@@ -182,27 +247,28 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 		ellipsis = "…"
 	}
 
-	el := ui.Text(c, text).Font(fontFamily).FontSize(fontSize)
-	if o.FontWeight > 0 {
-		el.FontWeight(o.FontWeight)
-	}
-	if o.TextAlign != 0 {
-		el.TextAlign(o.TextAlign)
-	}
-	if o.SingleLine {
-		el.SingleLine()
-		if ellipsis != "" {
-			el.Ellipsis(ellipsis)
-		}
+	font := ui.Font{Family: fontFamily, Size: fontSize, Weight: o.FontWeight, Lang: c.Locale()}
+	dir := c.Direction()
+	align := o.TextAlign
+	singleLine := o.SingleLine
+	spreadOpt := o.Spread
+
+	// Isolate the text leaf inside a wrapper box so external Padding/Border/
+	// Width modifiers chained on the returned element automatically inset the
+	// leaf to the exact content rect shared by both static and active paint.
+	host := ui.Box(c).MinWidth(0)
+	st := ui.Local(host, shimmerStateKey{}, func() shimmerState { return shimmerState{} })
+	if st.fallbackActive && !st.matchesFallbackParams(text, font, align, dir, singleLine, ellipsis) {
+		st.fallbackActive = false
 	}
 
-	st := ui.Local(el, shimmerStateKey{}, func() shimmerState { return shimmerState{} })
-	disabledNow := el.IsDisabled()
+	disabledNow := host.IsDisabled()
 	if disabledNow {
 		st.lateDisabled = true
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	paused := !o.Active || reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive() || text == ""
+	buildFallback := shimmerNeedsBuildFallback(text, singleLine)
+	paused := !o.Active || reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive() || text == "" || buildFallback || st.fallbackActive
 
 	started := o.Started
 	if !paused {
@@ -217,74 +283,134 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 		st.active = false
 	}
 
-	if paused {
-		el.TextColor(base)
-		if st.lateDisabled && !disabledNow {
-			ref := handlepool.Local(c, el, shimmerHandleKey{})
-			el.Bind(ref)
-			services := c.Services()
-			el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-				if target := c.Resolve(*ref); target.Valid() {
-					if d := target.IsDisabled(); d != st.lateDisabled {
-						st.lateDisabled = d
-						services.Invalidate()
-					}
-				}
-			})
+	host.Children(func() {
+		leaf := ui.Text(c, text).MinWidth(0).Font(fontFamily).FontSize(fontSize)
+		if o.FontWeight > 0 {
+			leaf.FontWeight(o.FontWeight)
 		}
-		return el
-	}
-
-	font := ui.Font{Family: fontFamily, Size: fontSize, Weight: o.FontWeight, Lang: c.Locale()}
-	dir := c.Direction()
-	align := o.TextAlign
-	singleLine := o.SingleLine
-	spreadOpt := o.Spread
-
-	el.TextColor(ui.Transparent)
-	ref := handlepool.Local(c, el, shimmerHandleKey{})
-	el.Bind(ref)
-	services := c.Services()
-	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		if target := c.Resolve(*ref); target.Valid() {
-			if d := target.IsDisabled(); d != st.lateDisabled {
-				st.lateDisabled = d
-				services.Invalidate()
-				if d {
-					if rectVisible(p, r) {
-						layout, alignedInBox := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
-						drawX, drawY, _, _ := shimmerDrawOrigin(layout, alignedInBox, r, align, dir, singleLine)
-						p.Clip(r, 0, func() { p.TextLayout(layout, drawX, drawY, base) })
-					}
-					return
-				}
+		if align != 0 {
+			leaf.TextAlign(align)
+		}
+		if singleLine {
+			leaf.SingleLine()
+			if ellipsis != "" {
+				leaf.Ellipsis(ellipsis)
 			}
 		}
-		if !rectVisible(p, r) {
+
+		if paused {
+			leaf.TextColor(base)
+			needLateWatch := st.lateDisabled && !disabledNow
+			needWidthWatch := st.fallbackActive && o.Active && !reduced && !disabledNow && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && !buildFallback && text != ""
+			if needLateWatch || needWidthWatch {
+				ref := handlepool.Local(c, leaf, shimmerHandleKey{})
+				leaf.Bind(ref)
+				services := c.Services()
+				leaf.Draw(func(_ *ui.Painter, r ui.Rect) {
+					if needLateWatch {
+						if target := c.Resolve(*ref); target.Valid() {
+							if d := target.IsDisabled(); d != st.lateDisabled {
+								st.lateDisabled = d
+								services.Invalidate()
+								return
+							}
+						}
+					}
+					if needWidthWatch && r.W != st.fallbackW {
+						st.fallbackActive = false
+						services.Invalidate()
+					}
+				})
+			}
 			return
 		}
-		layout, alignedInBox := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
-		drawX, drawY, spanX, spanW := shimmerDrawOrigin(layout, alignedInBox, r, align, dir, singleLine)
 
-		elapsed := max(time.Duration(0), p.Now().Sub(started))
-		phase := float32(elapsed%period) / float32(period)
-		spread := spreadOpt
-		if !finitePositive(spread) {
-			spread = min(max(spanW*0.38, 22), 56)
-		}
-		startEdge := -spread * 0.65
-		endEdge := spanW + spread*1.20
-		travel := startEdge + phase*(endEdge-startEdge)
-		beamX := spanX + travel
-		if dir == ui.RightToLeft {
-			beamX = spanX + spanW - travel
-		}
+		leaf.TextColor(ui.Transparent)
+		ref := handlepool.Local(c, leaf, shimmerHandleKey{})
+		leaf.Bind(ref)
+		services := c.Services()
+		leaf.Draw(func(p *ui.Painter, r ui.Rect) {
+			if target := c.Resolve(*ref); target.Valid() {
+				if d := target.IsDisabled(); d != st.lateDisabled {
+					st.lateDisabled = d
+					services.Invalidate()
+					if d {
+						if rectVisible(p, r) {
+							layout, _, fallback := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
+							if !fallback && layout != nil {
+								drawX, drawY, _, _, _, _ := st.drawGeometry(r, align, dir)
+								p.TextLayout(layout, drawX, drawY, base)
+							}
+						}
+						return
+					}
+				}
+			}
+			vis := intersectRect(r, p.Visible())
+			if vis.W <= 0 || vis.H <= 0 {
+				return
+			}
+			layout, _, fallback := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
+			if fallback || layout == nil {
+				st.setFallback(r.W, text, font, align, dir, singleLine, ellipsis)
+				services.Invalidate()
+				return
+			}
+			drawX, drawY, spanX, spanW, inkTop, inkBottom := st.drawGeometry(r, align, dir)
 
-		p.Clip(r, 0, func() {
-			p.TextLayout(layout, drawX, drawY, base)
+			elapsed := max(time.Duration(0), p.Now().Sub(started))
+			phase := float32(elapsed%period) / float32(period)
+			spread := spreadOpt
+			if !finitePositive(spread) {
+				spread = min(max(spanW*0.38, 22), 56)
+			}
+			startEdge := -spread * 0.65
+			endEdge := spanW + spread*1.20
+			travel := startEdge + phase*(endEdge-startEdge)
+			beamX := spanX + travel
+			if dir == ui.RightToLeft {
+				beamX = spanX + spanW - travel
+			}
+
+			// Intersect the highlight beam with the painter-visible text bounds so
+			// offscreen text and calm inter-sweep gaps emit zero highlight strips.
+			// Partition horizontally into non-overlapping base and beam regions
+			// so every glyph pixel is painted exactly once (no double-blended
+			// anti-aliased edge thickening under the sheen).
+			visInkLeft := max(vis.X, spanX)
+			visInkRight := min(vis.X+vis.W, spanX+spanW)
+			visInkTop := max(vis.Y, inkTop)
+			visInkBottom := min(vis.Y+vis.H, inkBottom)
+
+			if base == highlight || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
+				p.TextLayout(layout, drawX, drawY, base)
+				p.AnimationFrameRate(30)
+				return
+			}
+			// Preserve negative glyph side-bearings and vertical overhangs outside
+			// r (matching native ui.Text, which relies on enclosing clips rather
+			// than clipping its own ink box) while partitioning horizontally into
+			// non-overlapping base and beam regions so every pixel paints once.
+			const overhang = float32(4)
+			outerLeft := min(r.X, drawX+st.minX) - overhang
+			outerRight := max(r.X+r.W, drawX+st.maxX) + overhang
+			outerTop := min(r.Y, drawY+st.minY) - overhang
+			outerH := max(r.Y+r.H, drawY+st.maxY) + overhang - outerTop
+			bandStart := float32(math.Floor(float64(max(visInkLeft-overhang, beamX-spread))))
+			bandEnd := float32(math.Ceil(float64(min(visInkRight+overhang, beamX+spread))))
+			bandStart = max(outerLeft, bandStart)
+			bandEnd = min(outerRight, bandEnd)
+			if bandEnd <= bandStart {
+				p.TextLayout(layout, drawX, drawY, base)
+				p.AnimationFrameRate(30)
+				return
+			}
+			if bandStart > outerLeft {
+				p.Clip(ui.Rect{X: outerLeft, Y: outerTop, W: bandStart - outerLeft, H: outerH}, 0, func() {
+					p.TextLayout(layout, drawX, drawY, base)
+				})
+			}
 			const step = float32(2)
-			bandStart := float32(math.Floor(float64(max(r.X, beamX-spread))))
-			bandEnd := min(r.X+r.W, beamX+spread)
 			for bx := bandStart; bx < bandEnd; bx += step {
 				bw := min(step, bandEnd-bx)
 				if bw <= 0 {
@@ -292,20 +418,24 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 				}
 				cx := bx + bw*0.5
 				dist := abs32(cx - beamX)
-				if dist >= spread {
-					continue
+				ink := base
+				if dist < spread {
+					w := float32(0.5 * (1 + math.Cos(math.Pi*float64(dist)/float64(spread))))
+					if w >= 0.02 {
+						ink = base.Mix(highlight, w)
+					}
 				}
-				w := float32(0.5 * (1 + math.Cos(math.Pi*float64(dist)/float64(spread))))
-				if w < 0.02 {
-					continue
-				}
-				ink := base.Mix(highlight, w)
-				p.Clip(ui.Rect{X: bx, Y: r.Y, W: bw, H: r.H}, 0, func() {
+				p.Clip(ui.Rect{X: bx, Y: outerTop, W: bw, H: outerH}, 0, func() {
 					p.TextLayout(layout, drawX, drawY, ink)
 				})
 			}
+			if bandEnd < outerRight {
+				p.Clip(ui.Rect{X: bandEnd, Y: outerTop, W: outerRight - bandEnd, H: outerH}, 0, func() {
+					p.TextLayout(layout, drawX, drawY, base)
+				})
+			}
+			p.AnimationFrameRate(30)
 		})
-		p.AnimationFrameRate(30)
 	})
-	return el
+	return host
 }

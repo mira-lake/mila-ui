@@ -292,6 +292,208 @@ func TestBlurOutUpNonFiniteAndEmptyOptions(t *testing.T) {
 	}
 }
 
+func TestBlurOutUpOffscreenScrollAndMidFlightScrollOut(t *testing.T) {
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		t.Run(modeName(mode), func(t *testing.T) {
+			label := "Top headline"
+			var sv ui.ScrollState
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Scroll(c.Key("sc")).Fill().TrackScroll(&sv).Children(func() {
+					ui.Column(c).FillWidth().Padding(16).Children(func() {
+						c.Key("blur")
+						motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+							Mode: mode,
+						}).FontSize(18).TextColor(c.Theme().Text)
+						ui.Box(c).FillWidth().Height(420)
+					})
+				})
+			}, 320, 90)
+
+			// Scroll offscreen and let layout settle.
+			sv.Y = 260
+			tt.Frame()
+			tt.Advance(100 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("settled scrolled-out BlurOutUp unexpectedly pending")
+			}
+
+			// Updating text while scrolled out must not schedule frames.
+			label = "Updated while offscreen"
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("scrolled-out BlurOutUp update scheduled animation frames")
+			}
+
+			// Scrolling back into view must stay settled (no stale replay).
+			sv.Y = 0
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("scrolling BlurOutUp back into view replayed suppressed offscreen update")
+			}
+
+			// Mid-flight scroll-out must cancel animation immediately.
+			label = "Mid-flight headline"
+			tt.Frame()
+			tt.Advance(60 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("visible BlurOutUp did not stay active mid-flight")
+			}
+			sv.Y = 260
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("mid-flight scroll-out did not cancel BlurOutUp")
+			}
+			sv.Y = 0
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("returning after mid-flight scroll-out resumed stale BlurOutUp")
+			}
+		})
+	}
+}
+
+func TestBlurOutUpHiddenRouteUpdatesAndMidFlightHide(t *testing.T) {
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		t.Run(modeName(mode), func(t *testing.T) {
+			shown := true
+			label := "Initial headline"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Fill().Background(c.Theme().Background).Hidden(!shown).Padding(20).Children(func() {
+					c.Key("blur")
+					motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+						Mode: mode,
+					}).FontSize(18).TextColor(c.Theme().Text)
+				})
+			}, 360, 90)
+
+			if tt.FramePending() {
+				t.Fatal("initial visible BlurOutUp without RevealOnMount should be settled")
+			}
+
+			// Hide route, update text, wait 30ms, then unhide: must NOT replay.
+			shown = false
+			tt.Frame()
+			label = "Hidden update"
+			tt.Frame()
+			tt.Advance(30 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("hidden route BlurOutUp update scheduled frames")
+			}
+			shown = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("showing route replayed BlurOutUp update made while hidden")
+			}
+
+			// Mid-flight hide/show must converge immediately and not resume stale pose.
+			label = "Active reveal"
+			tt.Frame()
+			tt.Advance(50 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("expected active BlurOutUp before mid-flight hide")
+			}
+			shown = false
+			tt.Frame()
+			tt.Advance(30 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("mid-flight Hidden(true) kept BlurOutUp pending")
+			}
+			shown = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("unhiding after mid-flight hide resumed stale BlurOutUp")
+			}
+		})
+	}
+}
+
+func TestBlurOutUpSameTextReplayPreservesSelection(t *testing.T) {
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		t.Run(modeName(mode), func(t *testing.T) {
+			replay := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Fill().Background(c.Theme().Background).Padding(20).Children(func() {
+					c.Key("sel")
+					motion.BlurOutUp(c, "Selectable headline", motion.BlurOutUpOptions{
+						Key:  replay,
+						Mode: mode,
+					}).FontSize(18).TextColor(c.Theme().Text).Selectable()
+				})
+			}, 360, 90)
+
+			if err := tt.Click("Selectable headline"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Key(ui.Cmd, ui.KeyC)
+			if got := tt.Clipboard(); got != "Selectable headline" {
+				t.Fatalf("initial copy = %q, want %q", got, "Selectable headline")
+			}
+
+			// Clear clipboard, trigger same-text replay, wait for settlement, and copy again without reselecting.
+			tt.SetClipboard("")
+			replay++
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("same-text replay did not start BlurOutUp animation")
+			}
+			tt.Advance(900 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatal("same-text replay did not settle")
+			}
+			tt.Key(ui.Cmd, ui.KeyC)
+			if got := tt.Clipboard(); got != "Selectable headline" {
+				t.Fatalf("copy after same-text replay = %q, want %q (selection lost)", got, "Selectable headline")
+			}
+		})
+	}
+}
+
+func TestBlurOutUpNonReflexiveNaNKeySettles(t *testing.T) {
+	type nanBox struct{ v float64 }
+	keys := []struct {
+		name string
+		key  any
+	}{
+		{"float64-nan", math.NaN()},
+		{"float32-nan", float32(math.NaN())},
+		{"struct-nan", nanBox{math.NaN()}},
+	}
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		for _, kc := range keys {
+			t.Run(modeName(mode)+"/"+kc.name, func(t *testing.T) {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Fill().Background(c.Theme().Background).Padding(16).Children(func() {
+						c.Key("nan")
+						motion.BlurOutUp(c, "Stable headline", motion.BlurOutUpOptions{
+							Key:  kc.key,
+							Mode: mode,
+						}).FontSize(18).TextColor(c.Theme().Text)
+					})
+				}, 320, 80)
+
+				if tt.FramePending() {
+					t.Fatal("initial NaN key scheduled frames without RevealOnMount")
+				}
+				for range 5 {
+					tt.Frame()
+					if tt.FramePending() {
+						t.Fatal("repeated rebuild with NaN key restarted BlurOutUp")
+					}
+				}
+				tt.Advance(time.Second)
+				if tt.FramePending() {
+					t.Fatal("NaN key remained pending after 1s")
+				}
+			})
+		}
+	}
+}
+
 func modeName(m motion.BlurOutUpMode) string {
 	switch m {
 	case motion.BlurOutUpWhole:

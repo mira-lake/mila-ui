@@ -25,6 +25,7 @@ type blurMotionState struct {
 	glyphs       []ui.TextGlyphMotion
 	segPoses     []ui.TextGlyphMotion
 	started      time.Time
+	pendingMount bool
 	pendingStart bool
 	active       bool
 	lateDisabled bool
@@ -209,6 +210,7 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 	stagger := blurStagger(o)
 	dist := blurDistance(o)
 	blur := blurSigma(o)
+	key := normalizeReplayKey(o.Key)
 
 	frame := &ui.TextMotionFrame{}
 	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
@@ -224,31 +226,32 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 	if disabledNow {
 		st.lateDisabled = true
 	}
+	inView := root.InView()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	unavailable := reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive()
 
 	if !st.initialized {
 		st.initialized = true
 		st.lastText = text
-		st.lastKey = o.Key
+		st.lastKey = key
 		st.lastMode = o.Mode
 		st.rebuildSegments(text, o.Mode, c)
 		if o.RevealOnMount && !unavailable && st.segmentCount > 0 {
-			st.pendingStart = true
-			st.active = true
+			st.pendingMount = true
 		}
 	} else {
 		textChanged := text != st.lastText
-		keyChanged := o.Key != st.lastKey
+		keyChanged := key != st.lastKey
 		modeChanged := o.Mode != st.lastMode
 		if textChanged || modeChanged {
 			st.rebuildSegments(text, o.Mode, c)
 		}
 		if textChanged || keyChanged {
 			st.lastText = text
-			st.lastKey = o.Key
+			st.lastKey = key
 			st.lastMode = o.Mode
-			if !unavailable && st.segmentCount > 0 {
+			st.pendingMount = false
+			if !unavailable && inView && st.segmentCount > 0 {
 				st.started = c.Now()
 				st.pendingStart = false
 				st.active = true
@@ -259,9 +262,20 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		} else if modeChanged {
 			st.lastMode = o.Mode
 		}
+		if st.pendingMount {
+			if unavailable || st.segmentCount == 0 {
+				st.pendingMount = false
+				st.active = false
+				st.pendingStart = false
+			} else if inView {
+				st.pendingMount = false
+				st.pendingStart = true
+				st.active = true
+			}
+		}
 	}
 
-	if unavailable || st.segmentCount == 0 {
+	if unavailable || !inView || st.segmentCount == 0 {
 		st.active = false
 		st.pendingStart = false
 		frame.Active = false
@@ -279,6 +293,10 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		frame.Active = true
 	}
 
+	if st.pendingMount {
+		root.Opacity(0)
+	}
+
 	if st.active || (st.lateDisabled && !disabledNow) {
 		ref := handlepool.Local(c, root, blurHandleKey{})
 		root.Bind(ref)
@@ -288,6 +306,7 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 				if d := target.IsDisabled(); d != st.lateDisabled {
 					st.lateDisabled = d
 					if d {
+						st.pendingMount = false
 						st.active = false
 						st.pendingStart = false
 						frame.Active = false
@@ -344,10 +363,10 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 					st.segPoses[seg] = ui.TextGlyphMotion{Opacity: 1}
 					continue
 				}
-				eased := evalCubicBezier(.22, 1, .36, 1, rawT)
+				eased := clamp01(blurOutUpEase(float32(rawT)))
 				inv := 1 - eased
 				st.segPoses[seg] = ui.TextGlyphMotion{
-					Opacity: clamp01(eased),
+					Opacity: eased,
 					OffsetY: dist * inv,
 					Blur:    quantizeBlurDiameter(2 * blur * inv),
 				}
