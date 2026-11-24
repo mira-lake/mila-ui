@@ -900,3 +900,152 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 		t.Fatalf("submits %d checkout %v attachments %+v", submits, state.HasActiveCheckout(), atts)
 	}
 }
+
+func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
+	for _, ancestor := range []bool{false, true} {
+		name := "direct"
+		if ancestor {
+			name = "ancestor"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state composer.State
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			files.SetError("Unsupported attachment")
+			disabled := true
+			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+				ui.Column(c).FillWidth().Disabled(disabled && ancestor).Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						Disabled:    disabled && !ancestor,
+						Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
+					})
+				})
+			})
+			label := "Dismiss attachment notice"
+			notice, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !notice.Disabled {
+				t.Fatalf("unavailable notice dismiss = %+v (found %v)", notice, ok)
+			}
+			r := notice.Bounds
+			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			if files.Error() == "" {
+				t.Fatal("unavailable composer dismissed the notice")
+			}
+			disabled = false
+			tt.Frame()
+			click(t, tt, label)
+			if files.Error() != "" {
+				t.Fatal("available composer did not dismiss the notice")
+			}
+		})
+	}
+}
+
+func TestComposerUnavailableRetiresAttachmentPresentations(t *testing.T) {
+	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state composer.State
+			state.ReplaceDraft("keep this draft")
+			state.AddPastedSnippet("first line\nsecond line")
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			png := makeTestPNG(t, 32, 32, color.RGBA{R: 200, A: 255})
+			files.AddCandidates([]dropzone.Candidate{{Name: "preview.png", MIMEType: "image/png", Data: png}})
+			var viewer imageviewer.State
+			unavailable := false
+			tt := newStep4Tester(880, 620, false, func(c *ui.Context) {
+				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
+					Hidden(unavailable && mode == "hidden route").Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						Disabled:     unavailable && mode == "disabled",
+						ReduceMotion: true,
+						Attachments:  composer.AttachmentOptions{Enabled: true, Files: files, ImageViewer: &viewer},
+					})
+				})
+			})
+			setUnavailable := func(value bool) {
+				unavailable = value
+				if mode == "window hidden" {
+					tt.SetWindowHidden(value)
+				}
+				tt.Frame()
+			}
+
+			click(t, tt, "Preview pasted text (2 lines)")
+			if !tt.HasText("Pasted text") {
+				t.Fatal("pasted-text preview did not open")
+			}
+			setUnavailable(true)
+			setUnavailable(false)
+			if tt.HasText("Pasted text") {
+				t.Fatal("pasted-text preview reopened after returning")
+			}
+
+			click(t, tt, "Inspect image preview.png")
+			if !viewer.IsOpen() {
+				t.Fatal("attachment viewer did not open")
+			}
+			setUnavailable(true)
+			if viewer.IsOpen() {
+				t.Fatal("attachment viewer stayed open while its Composer was unavailable")
+			}
+			setUnavailable(false)
+			if state.Text != "keep this draft" || len(state.PastedSnippets()) != 1 || files.Len() != 1 {
+				t.Fatalf("retirement changed the draft or attachments: %q, snippets=%d, files=%d", state.Text, len(state.PastedSnippets()), files.Len())
+			}
+		})
+	}
+}
+
+func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
+	for _, sameID := range []bool{false, true} {
+		name := "different item IDs"
+		if sameID {
+			name = "equal item IDs"
+		}
+		t.Run(name, func(t *testing.T) {
+			var first, second composer.State
+			var viewer imageviewer.State
+			firstFiles, secondFiles := dropzone.NewState(), dropzone.NewState()
+			t.Cleanup(firstFiles.Close)
+			t.Cleanup(secondFiles.Close)
+			png := makeTestPNG(t, 32, 32, color.RGBA{R: 200, A: 255})
+			a := firstFiles.AddCandidates([]dropzone.Candidate{{Name: "first.png", MIMEType: "image/png", Data: png}})[0]
+			b := secondFiles.AddCandidates([]dropzone.Candidate{{Name: "second.png", MIMEType: "image/png", Data: png}})[0]
+			if !sameID {
+				b.ID = a.ID + "-other"
+			}
+			secondFiles.Replace([]dropzone.Item{b})
+
+			secondEnabled, secondDisabled := true, false
+			tt := newStep4Tester(880, 620, false, func(c *ui.Context) {
+				composer.Composer(c.Key("first"), &first, composer.Options{
+					ReduceMotion: true,
+					Attachments:  composer.AttachmentOptions{Enabled: true, Files: firstFiles, ImageViewer: &viewer},
+				})
+				composer.Composer(c.Key("second"), &second, composer.Options{
+					Disabled:     secondDisabled,
+					ReduceMotion: true,
+					Attachments:  composer.AttachmentOptions{Enabled: secondEnabled, Files: secondFiles, ImageViewer: &viewer},
+				})
+			})
+			click(t, tt, "Inspect image first.png")
+			if !viewer.IsOpen() || viewer.Current().Title != "first.png" {
+				t.Fatal("the sibling invalidated the first Composer's opening")
+			}
+			opened := viewer.Request()
+			secondEnabled = false
+			tt.Frame()
+			secondEnabled, secondDisabled = true, true
+			tt.Frame()
+			if !viewer.IsOpen() || viewer.Request() != opened || viewer.Current().Origin.Item != a.ID {
+				t.Fatal("unavailable sibling retired an opening it did not own")
+			}
+			firstFiles.Remove(a.ID)
+			tt.Frame()
+			if viewer.IsOpen() {
+				t.Fatal("removing the owner's attachment did not close the viewer")
+			}
+		})
+	}
+}

@@ -115,7 +115,7 @@ func buildToolbar(
 				state.execState.Close()
 			}
 			renderContextCapacity(c, o)
-			if status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
+			if !o.Disabled && status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
 				if now := time.Now(); state.EscapeStopArmed(now) {
 					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
 					if remaining < time.Millisecond {

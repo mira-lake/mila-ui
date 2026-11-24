@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -793,5 +794,80 @@ func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
 	tt.Release(x, y)
 	if f.voiceConfirms != 0 || f.voiceStarts != 0 {
 		t.Fatalf("press crossed phases: starts=%d confirms=%d", f.voiceStarts, f.voiceConfirms)
+	}
+}
+
+func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
+	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state composer.State
+			state.EnqueueBlock("queued", nil, nil)
+			unavailable := false
+			builds, stops := 0, 0
+			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+				builds++
+				ui.Column(c).Fill().Disabled(unavailable && mode == "disabled ancestor").
+					Hidden(unavailable && mode == "hidden route").Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						Status:       composer.StatusStreaming,
+						Disabled:     unavailable && mode == "disabled",
+						EscapeStop:   composer.EscapeStopDouble,
+						OnStop:       func() { stops++ },
+						ReduceMotion: true,
+					})
+				})
+			})
+			click(t, tt, "Message composer")
+			tt.Key(0, ui.KeyEscape)
+			if !state.EscapeStopArmed(time.Time{}) || stops != 0 {
+				t.Fatalf("first Escape failed to arm cancellation, stops=%d", stops)
+			}
+
+			unavailable = true
+			if mode == "window hidden" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			if state.EscapeStopArmed(time.Time{}) {
+				t.Fatal("unavailable Composer retained its armed Escape")
+			}
+			before := builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatalf("unavailable Composer scheduled %d idle builds", builds-before)
+			}
+
+			unavailable = false
+			if mode == "window hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			click(t, tt, "Message composer")
+			tt.Key(0, ui.KeyEscape)
+			if !state.EscapeStopArmed(time.Time{}) || stops != 0 || len(state.OrchestrationBlocks()) != 1 {
+				t.Fatalf("return did not require a fresh confirmation or lost queued data, stops=%d blocks=%v", stops, state.OrchestrationBlocks())
+			}
+		})
+	}
+}
+
+func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
+	width := float32(0)
+	var state composer.State
+	var bounds ui.Rect
+	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+		bounds = composer.Composer(c, &state, composer.Options{MaxWidth: width}).Bounds()
+	})
+	tt.Frame()
+	want := bounds
+	if want.W != 712 {
+		t.Fatalf("unconstrained Composer bounds = %v", want)
+	}
+	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		tt.Frame()
+		tt.Frame()
+		if bounds != want {
+			t.Errorf("MaxWidth %v produced %v, want %v", width, bounds, want)
+		}
 	}
 }

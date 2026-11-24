@@ -995,3 +995,211 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
+	for _, mode := range []string{"disabled", "read-only", "disabled ancestor", "late disabled ancestor"} {
+		t.Run(mode, func(t *testing.T) {
+			var state composer.State
+			state.EnqueueBlock("alpha", nil, nil)
+			state.EnqueueBlock("beta", nil, nil)
+			unavailable := false
+			changes, rejects := 0, 0
+			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+				parent := ui.Column(c).Fill().Justify(ui.End).
+					Disabled(unavailable && mode == "disabled ancestor")
+				parent.Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						Disabled: unavailable && mode == "disabled",
+						ReadOnly: unavailable && mode == "read-only",
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:  true,
+							OnChange: func() { changes++ },
+							OnReject: func(string) { rejects++ },
+						},
+					})
+				})
+				if mode == "late disabled ancestor" {
+					parent.Disabled(unavailable)
+				}
+			})
+			const trigger = "Manage queue and batch merge"
+			click(t, tt, trigger)
+			for _, label := range []string{"#1 alpha", "#2 beta"} {
+				row, ok := tt.AccessByRole(ui.RoleCheckBox, label)
+				if !ok {
+					t.Fatalf("missing queue selection row %q", label)
+				}
+				r := row.Bounds
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				row, ok = tt.AccessByRole(ui.RoleCheckBox, label)
+				if !ok || !row.Checked {
+					t.Fatalf("queue row %q did not select", label)
+				}
+			}
+			action := "Merge selected"
+			if mode == "disabled" {
+				action = "Clear all"
+			}
+			r, ok := tt.Find(action)
+			if !ok {
+				t.Fatalf("missing queue action %q", action)
+			}
+
+			// Release a press on the old popup in the frame that availability changes.
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			unavailable = true
+			tt.Release(x, y)
+			tt.Frame()
+			if btn, ok := tt.AccessByRole(ui.RoleButton, trigger); !ok || !btn.Disabled || btn.Expanded {
+				t.Fatalf("unavailable overflow trigger = %+v (found %v)", btn, ok)
+			}
+			if tt.HasText("Merge selected") || tt.HasText("Clear all") {
+				t.Fatal("queue overview stayed open while unavailable")
+			}
+			if len(state.OrchestrationBlocks()) != 2 || changes != 0 || rejects != 0 {
+				t.Fatalf("unavailable overflow action mutated the queue or called the host: blocks=%v change=%d reject=%d", state.OrchestrationBlocks(), changes, rejects)
+			}
+			unavailable = false
+			tt.Frame()
+			if tt.HasText("Clear all") {
+				t.Fatal("the unavailable overview reopened")
+			}
+			click(t, tt, trigger)
+			if !tt.HasText("Clear all") {
+				t.Fatal("queue overview could not reopen on demand")
+			}
+		})
+	}
+}
+
+func TestQueueReorderRTL(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		source int
+		target func([]ui.Rect) float32
+		want   []string
+	}{
+		{"visual right end", 2, func(r []ui.Rect) float32 { return r[0].X + r[0].W + 3 }, []string{"gamma", "alpha", "beta"}},
+		{"middle gap", 0, func(r []ui.Rect) float32 { return (r[1].X + r[2].X + r[2].W) / 2 }, []string{"beta", "alpha", "gamma"}},
+		{"visual left end", 0, func(r []ui.Rect) float32 { return r[2].X - 3 }, []string{"beta", "gamma", "alpha"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state composer.State
+			names := []string{"alpha", "beta", "gamma"}
+			for _, name := range names {
+				state.EnqueueBlock(name, nil, nil)
+			}
+			changes := 0
+			tt := newStep4Tester(850, 480, false, func(c *ui.Context) {
+				ui.Column(c).FillWidth().Scale(.9, .9).Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						ReduceMotion: true,
+						Orchestration: composer.OrchestrationOptions{
+							Enabled: true, OnChange: func() { changes++ },
+						},
+					})
+				})
+			})
+			tt.SetDirection(ui.RightToLeft)
+			tt.SetScale(1.25)
+			tt.Frame()
+			var bounds []ui.Rect
+			for _, label := range []string{"#1 alpha", "#2 beta", "#3 gamma"} {
+				pill, ok := tt.AccessByRole(ui.RoleGroup, label)
+				if !ok || pill.Offscreen {
+					t.Fatalf("missing visible pill %q", label)
+				}
+				bounds = append(bounds, pill.Bounds)
+			}
+			if !(bounds[0].X > bounds[1].X && bounds[1].X > bounds[2].X) {
+				t.Fatalf("RTL queue bounds = %v", bounds)
+			}
+			from := bounds[tc.source]
+			x, y := tc.target(bounds), from.Y+from.H/2
+			tt.Press(from.X+from.W/2, y)
+			tt.Move(x, y)
+			tt.Release(x, y)
+			var got []string
+			for _, block := range state.OrchestrationBlocks() {
+				got = append(got, block.Messages[0].Text)
+			}
+			if changes != 1 || !slices.Equal(got, tc.want) {
+				t.Fatalf("drag produced %v in %d changes, want %v", got, changes, tc.want)
+			}
+		})
+	}
+}
+
+func TestQueueKeyboardReorderRTL(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("alpha", nil, nil)
+		f.state.EnqueueBlock("beta", nil, nil)
+	})
+	tt.SetDirection(ui.RightToLeft)
+	for i := 0; i < 30 && !tt.Focused("#1 alpha"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("#1 alpha") {
+		t.Fatal("could not focus first RTL queue block")
+	}
+	tt.Key(ui.Alt, ui.KeyLeft)
+	if !tt.Focused("#2 alpha") || f.state.OrchestrationBlocks()[1].Messages[0].Text != "alpha" {
+		t.Fatalf("Alt+Left did not move the focused block visually left: %+v", f.state.OrchestrationBlocks())
+	}
+	tt.Key(ui.Alt, ui.KeyRight)
+	if !tt.Focused("#1 alpha") || f.state.OrchestrationBlocks()[0].Messages[0].Text != "alpha" || f.changes != 2 {
+		t.Fatalf("Alt+Right did not move it back: %+v (%d changes)", f.state.OrchestrationBlocks(), f.changes)
+	}
+}
+
+func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
+	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state composer.State
+			state.EnqueueBlock("alpha", nil, nil)
+			state.EnqueueBlock("beta", nil, nil)
+			unavailable := false
+			changes := 0
+			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
+					Hidden(unavailable && mode == "hidden route").Children(func() {
+					composer.Composer(c, &state, composer.Options{
+						Disabled:     unavailable && mode == "disabled",
+						ReduceMotion: true,
+						Orchestration: composer.OrchestrationOptions{
+							Enabled: true, OnChange: func() { changes++ },
+						},
+					})
+				})
+			})
+			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+			second, ok2 := tt.AccessByRole(ui.RoleGroup, "#2 beta")
+			if !ok || !ok2 {
+				t.Fatal("missing queue pills")
+			}
+			a, b := first.Bounds, second.Bounds
+			x, y := b.X+b.W/2, b.Y+b.H/2
+			tt.Press(a.X+a.W/2, y)
+			tt.Move(x, y)
+			lifted, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
+			if !ok || lifted.Bounds.X <= a.X {
+				t.Fatal("queue drag did not lift the source toward its target")
+			}
+			unavailable = true
+			if mode == "window hidden" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			unavailable = false
+			if mode == "window hidden" {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			tt.Release(x, y)
+			if len(state.OrchestrationBlocks()) != 2 || changes != 0 {
+				t.Fatalf("stale drag committed after the Composer returned: blocks=%v changes=%d", state.OrchestrationBlocks(), changes)
+			}
+		})
+	}
+}

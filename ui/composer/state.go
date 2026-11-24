@@ -208,9 +208,10 @@ type State struct {
 	seenDropAnnounceSeq uint64
 	pendingFocusID      string
 	pendingFocusEditor  bool
-	viewerItemID        string
+	attachmentViewer    *imageviewer.State
+	viewerRequest       imageviewer.Request
 	viewerDraftID       string
-	viewerImage         ui.ImageSource
+	viewerThumbnail     *ui.Bitmap
 	viewerFiles         *dropzone.State
 	viewerEpoch         uint64
 	attachmentAnchors   map[string]attachmentAnchor
@@ -287,14 +288,38 @@ func (s *State) FlushAttachments() bool {
 	return s.internalFiles.FlushAsync()
 }
 
+// retireTransientUI releases presentation and input state while retaining the
+// draft, active checkout, and queued blocks.
+func (s *State) retireTransientUI() {
+	s.resetCompletionPopup()
+	s.sendMenuOpen = false
+	s.plusMenuOpen = false
+	s.execState.Close()
+	s.dockScopeOpen = false
+	s.expandedSnippetID = ""
+	s.invalidateAttachmentViewer()
+	s.dragActive = false
+	s.pendingFocusID = ""
+	s.pendingFocusEditor = false
+	s.lastEscapeStopAt = time.Time{}
+	s.orchMoreOpen = false
+	s.orchSelectedIDs = nil
+	s.orchFocusID = ""
+	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
+	s.orchDrag.resetActive()
+	s.orchScrollAnchor = orchScrollAnchor{}
+}
+
 // Close permanently disposes internally owned attachment and viewer resources
 // (canceling pending background preparation jobs and releasing owned thumbnails)
-// and resets transient UI state on s. Caller-owned dropzone.State and
-// imageviewer.State passed via AttachmentOptions remain caller-managed.
+// and resets transient UI state on s, including any image opened by s.
+// Caller-owned attachment resources remain caller-managed.
 func (s *State) Close() {
 	if s == nil {
 		return
 	}
+	s.retireTransientUI()
 	if s.internalFiles != nil {
 		s.internalFiles.Close()
 		s.internalFiles = nil
@@ -304,7 +329,6 @@ func (s *State) Close() {
 		s.internalViewer = nil
 	}
 	s.pastedSnippets = nil
-	s.expandedSnippetID = ""
 	s.attachmentAnchors = nil
 	s.knownFileIDs = nil
 	s.knownFilesSynced = false
@@ -313,34 +337,17 @@ func (s *State) Close() {
 	s.nextImageAnchorSeq = 0
 	s.nextFileAnchorSeq = 0
 	s.nextPasteAnchorSeq = 0
-	s.lastEscapeStopAt = time.Time{}
-	s.dragActive = false
-	s.pendingFocusID = ""
-	s.pendingFocusEditor = false
-	clearViewerTracking(s)
-	s.sendMenuOpen = false
-	s.plusMenuOpen = false
-	s.execState.Close()
 	s.refs = nil
 	s.selectedCommand = nil
-	s.orchMoreOpen = false
 	s.orchestration = composercore.OrchestrationQueue{}
 	s.orchestrationFiles = nil
-	s.orchSelectedIDs = nil
-	s.orchFocusID = ""
-	s.orchPreview = orchPreviewState{}
-	s.orchRemoval = orchRemovalMotion{}
-	s.orchDrag.resetAll()
 	s.orchScroll = ui.ScrollState{}
-	s.orchScrollAnchor = orchScrollAnchor{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
-	s.dockScopeOpen = false
 	s.dockScroll = ui.ScrollState{}
 	s.historyRefs = nil
 	s.historyStart = nil
 	s.submittedHistory = historyEntry{}
-	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 }
 
