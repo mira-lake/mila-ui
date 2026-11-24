@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -78,6 +79,24 @@ func notificationScroll(c *ui.Context, s *State, margin NotificationInsets) (ui.
 	return scroll, width-2*scrollShadowPadding < compactCardWidth
 }
 
+func bindViewportOwner(c *ui.Context, viewport ui.Element, state *State) {
+	owner := ui.Local(viewport, "notification-owner", func() *State { return nil })
+	previous := *owner
+	*owner = state
+	if previous != nil && previous != state {
+		previous.Close(c, "")
+		previous.keyboardFocusedID = ""
+		previous.focusNext = ""
+	}
+}
+
+func notificationMargin(v float32) float32 {
+	if v > 0 && v <= math.MaxFloat32 {
+		return v
+	}
+	return 0
+}
+
 func notificationToastActive(toast ui.Toast) bool {
 	clock, _ := toast.Data.(*notificationClock)
 	return clock == nil || clock.active
@@ -87,10 +106,11 @@ func notificationToastActive(toast ui.Toast) bool {
 // with the selected stack presentation, placement and optional appearance.
 // Call once in the window's root view, outside conditional pages.
 func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationViewportOptions) ui.Element {
-	margin := NotificationInsets{Top: max(0, o.Margin.Top), Right: max(0, o.Margin.Right), Bottom: max(0, o.Margin.Bottom), Left: max(0, o.Margin.Left)}
+	margin := NotificationInsets{Top: notificationMargin(o.Margin.Top), Right: notificationMargin(o.Margin.Right), Bottom: notificationMargin(o.Margin.Bottom), Left: notificationMargin(o.Margin.Left)}
 	bottom := o.Placement == NotificationBottomEnd
 	if o.Stack != NotificationStackCollapsible {
 		return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+			bindViewportOwner(c, viewport, s)
 			justify := ui.Start
 			if bottom {
 				justify = ui.End
@@ -170,6 +190,7 @@ func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Token
 
 func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+		bindViewportOwner(c, viewport, s)
 		justify := ui.Start
 		if bottom {
 			justify = ui.End

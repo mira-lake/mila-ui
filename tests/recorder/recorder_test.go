@@ -1389,3 +1389,77 @@ func TestRecorderSlideAutoRepositionedKeepsCancelVisible(t *testing.T) {
 		t.Fatal("clicking Cancel after repositioning did not cancel recording")
 	}
 }
+
+func TestRecorderAncestorDisableSettlesActiveForms(t *testing.T) {
+	for _, expansion := range []recorder.Expansion{recorder.Centered, recorder.SlideLeft} {
+		for _, phase := range []recorder.Phase{recorder.Recording, recorder.Processing} {
+			disabled, late := false, false
+			current := recorder.Idle
+			cancels := 0
+			samples := []float32{.2, .3, .4}
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Row(c).Padding(24, 360).Disabled(disabled && !late)
+				route.Children(func() {
+					recorder.Recorder(c, recorder.Options{Expansion: expansion, Phase: current, Samples: samples, OnCancel: func() { cancels++ }})
+				})
+				if late {
+					route.Disabled(disabled)
+				}
+			}, 900, 100)
+			current = phase
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatalf("phase %v in form %v did not animate", phase, expansion)
+			}
+			for _, late = range []bool{false, true} {
+				disabled = true
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatalf("disabled phase %v form %v kept requesting frames (late=%v)", phase, expansion, late)
+				}
+				still := bytes.Clone(tt.Image().Pix)
+				tt.Advance(200 * time.Millisecond)
+				if !bytes.Equal(still, tt.Image().Pix) {
+					t.Fatal("disabled recorder continued to paint active feedback")
+				}
+				tt.Key(0, ui.KeyEscape)
+				if cancels != 0 {
+					t.Fatal("unavailable recorder consumed Escape")
+				}
+				disabled = false
+				samples = append(samples, .8)
+				tt.Frame()
+				before := bytes.Clone(tt.Image().Pix)
+				tt.Advance(200 * time.Millisecond)
+				if bytes.Equal(before, tt.Image().Pix) {
+					t.Fatalf("enabled phase %v form %v did not resume feedback (late=%v)", phase, expansion, late)
+				}
+			}
+		}
+	}
+}
+
+func TestCenteredRecorderUsesCommittedParentWidth(t *testing.T) {
+	width := float32(320)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Width(width).Children(func() {
+			recorder.Recorder(c, recorder.Options{
+				Width: 320, Phase: recorder.Processing, Elapsed: 7 * time.Second, BusyLabel: "Transcribing",
+				ReduceMotion: true, OnCancel: func() {},
+			})
+		})
+	}, 1000, 100)
+	if !tt.HasText("0:07") || !tt.HasText("Transcribing") {
+		t.Fatal("wide recorder omitted its feedback")
+	}
+	width = 100
+	tt.Frame()
+	if tt.HasText("0:07") || tt.HasText("Transcribing") || tt.FramePending() {
+		t.Fatalf("100 DIP recorder retained feedback or a pending layout: %v", tt.Texts())
+	}
+	width = 320
+	tt.Frame()
+	if !tt.HasText("0:07") || !tt.HasText("Transcribing") || tt.FramePending() {
+		t.Fatal("widening did not restore and settle feedback")
+	}
+}

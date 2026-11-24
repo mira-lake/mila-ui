@@ -321,7 +321,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 			})
 			c.Key("close")
 			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-				Size(closeSize, closeSize).Radius(6).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
+				Size(closeSize, closeSize).Radius(theme.RadiusControl).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
 			tok.ConfigureFocusRing(b, false)
 			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
 				b.TextColor(tok.Text.Muted)
@@ -384,6 +384,10 @@ func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClo
 	}
 	rtl := c.Direction() == ui.RightToLeft
 	bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		clip := p.Visible()
+		if r.X >= clip.X+clip.W || r.X+r.W <= clip.X || r.Y >= clip.Y+clip.H || r.Y+r.H <= clip.Y {
+			return
+		}
 		remaining := left
 		if !paused {
 			remaining -= max(time.Duration(0), p.Now().Sub(at))

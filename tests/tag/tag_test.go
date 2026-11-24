@@ -639,3 +639,35 @@ func TestTagNarrowWrappingCloseTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestTagSpinnerDoesNotRepaintOutsideClip(t *testing.T) {
+	clipWidth := float32(5)
+	paints := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, _ ui.Rect) {
+			paints++
+			// Keep this callback in MyGo's partial-paint list without
+			// scheduling a repaint during the assertion interval.
+			p.After(time.Hour)
+		})
+		ui.Box(c).Size(clipWidth, 30).Clip().Children(func() {
+			ui.Box(c).Absolute().Left(0).Top(0).Width(120).Children(func() {
+				tag.Tag(c, "Processing", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})
+			})
+		})
+	}, 180, 80)
+	// The icon starts at least 6 DIP from the left. Leave a one-DIP gap
+	// before it so MyGo can call Draw for overflow but none of the icon shows.
+	before := paints
+	tt.Advance(150 * time.Millisecond)
+	if paints != before {
+		t.Fatalf("off-clip spinner requested %d extra paints", paints-before)
+	}
+	clipWidth = 10
+	tt.Frame()
+	before = paints
+	tt.Advance(150 * time.Millisecond)
+	if paints == before {
+		t.Fatal("partially visible spinner failed to repaint")
+	}
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarPairSharesTrailingNavigation(t *testing.T) {
@@ -96,5 +97,48 @@ func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
 	calClick(t, tt, "Mar")
 	if !tt.HasText("March 2027") || picks != 0 {
 		t.Fatal("read-only month navigation did not return to the day grid", tt.Texts(), picks)
+	}
+}
+
+func TestCalendarHeaderChevronsPointInReadingDirection(t *testing.T) {
+	var state calendar.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(20).Children(func() {
+			calendar.Calendar(c, &state, calendar.Options{Today: calDay(2026, 11, 12)})
+		})
+	}, 600, 450)
+	tt.SetLocale("en")
+	for _, rtl := range []bool{false, true} {
+		if rtl {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		for _, previous := range []bool{true, false} {
+			label := "Next page"
+			if previous {
+				label = "Previous page"
+			}
+			button, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok {
+				t.Fatalf("missing %s header button", label)
+			}
+			r := button.Bounds
+			x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
+			luminance := func(from, to int) uint32 {
+				var sum uint32
+				for px := from; px < to; px++ {
+					for py := y - 1; py <= y+1; py++ {
+						red, green, blue, _ := tt.Image().At(px, py).RGBA()
+						sum += red + green + blue
+					}
+				}
+				return sum
+			}
+			// The tip is the only part of the chevron in its center scanlines.
+			pointsLeft := luminance(x-7, x) < luminance(x, x+7)
+			if pointsLeft != (previous != rtl) {
+				t.Fatalf("%s chevron points the wrong way in RTL=%v", label, rtl)
+			}
+		}
 	}
 }

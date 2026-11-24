@@ -65,14 +65,14 @@ type viewerFlightKey uint64
 // Key before calling when rendering multiple independent triggers.
 func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
 	w, h := o.Width, o.Height
-	if w <= 0 {
+	if !finitePositive(w) {
 		w = 240
 	}
-	if h <= 0 {
+	if !finitePositive(h) {
 		h = 156
 	}
 	radius := o.Radius
-	if radius <= 0 {
+	if !finitePositive(radius) {
 		radius = theme.RadiusPanel
 	}
 	label := o.Label
@@ -180,11 +180,19 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
+	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
+	hidden := c.WindowHidden()
+	inView := owner.InView()
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || owner.IsDisabled() || hidden ||
+		(state.paintedOpen || owner.LayoutBounds().W > 0) && !inView
 	now := c.Now()
 	if !state.open {
 		if state.paintedOpen {
 			state.paintedOpen = false
 			state.paintUntil = now.Add(flightExitDuration)
+		}
+		if reduceMotion {
+			state.paintUntil = time.Time{}
 		}
 		if now.Before(state.paintUntil) {
 			overlay.Owner(c, viewerPaintKey{state}).Children(func() {
@@ -195,7 +203,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	state.paintedOpen = true
 	state.paintedGeneration = state.req.Generation
-	hidden := c.WindowHidden()
 	if hidden {
 		state.resetGesture()
 	}
@@ -208,8 +215,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		h = 1
 	}
 	item := state.item
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
-
 	label := o.Label
 	if label == "" {
 		label = item.Title
@@ -218,19 +223,18 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		label = i18n.Text(c, "imageViewerLabel", nil)
 	}
 
-	fadeDur := 220 * time.Millisecond
-	exitDur := 190 * time.Millisecond
-	if reduceMotion {
-		fadeDur = 140 * time.Millisecond
-		exitDur = 120 * time.Millisecond
-	}
 	chromeFade := ui.ElementTransition{
-		Duration:     fadeDur,
-		ExitDuration: exitDur,
+		Duration:     220 * time.Millisecond,
+		ExitDuration: 190 * time.Millisecond,
 		Ease:         ui.EaseOut,
 		ExitEase:     ui.EaseOut,
 		Enter:        &ui.Motion{Opacity: 0},
 		Exit:         &ui.Motion{Opacity: 0},
+	}
+
+	if reduceMotion {
+		// MyGo uses a negative transition duration for an instant change.
+		chromeFade = ui.ElementTransition{Duration: -1, ExitDuration: -1}
 	}
 
 	title, caption, metadata := item.Title, item.Caption, item.Metadata
@@ -413,9 +417,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			var flightTrans ui.ElementTransition
 			if reduceMotion {
 				flightTrans = chromeFade
-				// Fade only: default transition properties also animate the fitted
-				// box size, which would defeat resolution-preserving transforms.
-				flightTrans.Colors = true
 			} else if hasTrigger {
 				tcx := trigRect.X + trigRect.W*0.5
 				tcy := trigRect.Y + trigRect.H*0.5
@@ -731,10 +732,11 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		buildPrimary := func() {
 			c.Key("zoom-out")
 			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Small,
-				IconOnly: true,
-				Disabled: !canZoomOut,
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				ReduceMotion: reduceMotion,
+				IconOnly:     true,
+				Disabled:     !canZoomOut,
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomOut", nil)).
@@ -756,10 +758,11 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 			c.Key("zoom-in")
 			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Small,
-				IconOnly: true,
-				Disabled: !canZoomIn,
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				ReduceMotion: reduceMotion,
+				IconOnly:     true,
+				Disabled:     !canZoomIn,
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerZoomIn", nil)).
@@ -774,9 +777,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				fitVariant = button.Neutral
 			}
 			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.Style{
-				Variant:  fitVariant,
-				Size:     button.Small,
-				Disabled: !hasImage || atFit,
+				Variant:      fitVariant,
+				Size:         button.Small,
+				ReduceMotion: reduceMotion,
+				Disabled:     !hasImage || atFit,
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerFitHint", nil)).
@@ -788,9 +792,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				actualVariant = button.Neutral
 			}
 			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.Style{
-				Variant:  actualVariant,
-				Size:     button.Small,
-				Disabled: !hasImage || atActual,
+				Variant:      actualVariant,
+				Size:         button.Small,
+				ReduceMotion: reduceMotion,
+				Disabled:     !hasImage || atActual,
 			}).
 				Shrink(0).
 				Label(i18n.Text(c, "imageViewerActualHint", nil)).
@@ -802,9 +807,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 			c.Key("viewer-close")
 			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Small,
-				IconOnly: true,
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				ReduceMotion: reduceMotion,
+				IconOnly:     true,
 			}).
 				Bind(closeRef).
 				Shrink(0).

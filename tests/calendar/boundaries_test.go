@@ -278,3 +278,63 @@ func TestCalendarPickerStatesAndCallbacksStayWithTheirWindow(t *testing.T) {
 		t.Fatal("popup dismissal did not return focus to each window's trigger")
 	}
 }
+
+func TestCalendarHorizontalKeysFollowRTLGrid(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		mode  calendar.CalendarMode
+		start time.Time
+		label string
+		key   ui.Key
+		want  time.Time
+	}{
+		{"day across month", calendar.CalendarDay, calDay(2026, 1, 31), "January 31, 2026", ui.KeyLeft, calDay(2026, 2, 1)},
+		{"day backward across year", calendar.CalendarDay, calDay(2026, 1, 1), "January 1, 2026", ui.KeyRight, calDay(2025, 12, 31)},
+		{"month across row", calendar.CalendarMonth, calDay(2026, 3, 1), "Mar", ui.KeyLeft, calDay(2026, 4, 1)},
+		{"quarter across row", calendar.CalendarQuarter, calDay(2026, 7, 1), "Q3", ui.KeyRight, calDay(2026, 4, 1)},
+		{"year across row", calendar.CalendarYear, calDay(2024, 1, 1), "2024", ui.KeyLeft, calDay(2025, 1, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start, End: tc.start}}
+			var state calendar.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(16).Children(func() {
+					calendar.Calendar(c, &state, calendar.Options{
+						Value: value, Mode: tc.mode, Today: tc.start, OnChange: func(v calendar.CalendarValue) { value = v },
+					})
+				})
+			}, 650, 600)
+			tt.SetLocale("en")
+			tt.SetDirection(ui.RightToLeft)
+			calClick(t, tt, tc.label)
+			if !tt.Focused(tc.label) {
+				t.Fatalf("RTL starting cell %q did not take focus", tc.label)
+			}
+			tt.Key(0, tc.key)
+			tt.Key(0, ui.KeyEnter)
+			if !value.Start.Equal(tc.want) {
+				t.Fatalf("RTL selection = %v, want %v", value.Start, tc.want)
+			}
+		})
+	}
+}
+
+func TestAllowsRangeBoundsDisabledDateScans(t *testing.T) {
+	start := calDay(2026, 1, 1)
+	span := calendar.DateRange{Start: start, End: start.AddDate(1000, 0, 0)}
+	calls := 0
+	limits := calendar.DateConstraints{DisabledDate: func(time.Time) bool {
+		calls++
+		return false
+	}}
+	if limits.AllowsRange(span) || calls > 2 {
+		t.Fatalf("very large predicate scan: calls=%d, want at most the two endpoints", calls)
+	}
+	if !(calendar.DateConstraints{}).AllowsRange(span) {
+		t.Fatal("unrestricted range without a predicate should still be allowed")
+	}
+	calls = 0
+	if !limits.AllowsRange(calendar.DateRange{Start: start, End: start.AddDate(0, 0, 3659)}) || calls != 3660 {
+		t.Fatalf("boundary-sized predicate scan made %d calls", calls)
+	}
+}

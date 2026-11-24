@@ -13,7 +13,7 @@ func unreadBadge(c *ui.Context, tok *theme.Tokens, count int, reduced bool) {
 	c.Key("unread-badge")
 	display := badge.FormatBadgeCount(count, 0)
 	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: 10, Weight: 600})
-	pill := badge.Badge(c, badge.Options{Dot: true, Decorative: true, Tone: badge.BadgeNeutral}).Absolute().Right(-5).Top(-5).Size(max(18, width+6), 18).Radius(9).Background(tok.Text.Primary).Clip().Center().Hidden(count == 0)
+	pill := badge.Badge(c, badge.Options{Dot: true, Decorative: true, Tone: badge.BadgeNeutral}).Absolute().End(-5).Top(-5).Size(max(18, width+6), 18).Radius(9).Background(tok.Text.Primary).Clip().Center().Hidden(count == 0)
 	// One continuous track keeps opaque neighboring numerals together. Keyed
 	// entrance/exit fades can leave an empty pill between the old and new text.
 	value := float32(min(count, 100))

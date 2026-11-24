@@ -206,3 +206,37 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 		t.Fatal("the replacement owner stayed open after unmount")
 	}
 }
+
+func TestCenterRetiresUnavailableTrigger(t *testing.T) {
+	for _, cause := range []string{"direct", "ancestor", "late ancestor", "hidden"} {
+		t.Run(cause, func(t *testing.T) {
+			s := notificationcenter.State{Open: true}
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Size(200, 70).Disabled(unavailable && cause == "ancestor").
+					Hidden(unavailable && cause == "hidden")
+				route.Children(func() {
+					notificationcenter.Center(c, &s, notificationcenter.Options{
+						Disabled: unavailable && cause == "direct", ReduceMotion: true,
+					})
+				})
+				if cause == "late ancestor" {
+					route.Disabled(unavailable)
+				}
+			}, 640, 720)
+			if !s.Open {
+				t.Fatal("initial panel did not open")
+			}
+			unavailable = true
+			tt.Frame()
+			if s.Open {
+				t.Fatal("unavailable trigger retained open state")
+			}
+			unavailable = false
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Notifications"); s.Open || ok {
+				t.Fatal("restoring the trigger reopened the discarded popup")
+			}
+		})
+	}
+}
