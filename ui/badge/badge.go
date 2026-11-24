@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,8 +88,6 @@ const (
 
 	badgeCircularInsetPct float32 = 14.64466
 )
-
-var badgePillTransition = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: .14}}
 
 // Options configures a standalone Badge, StatusBadge or corner BadgeBox.
 //
@@ -355,7 +354,7 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		pillLate := watchLateDisable(c, pill, pillWidthChanged(c, pill, max(totalH, textWidth+2*padX+2*ringWidth)))
 		still := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled || pill.IsDisabled() || pillLate || c.WindowHidden()
 		if !still {
-			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &badgePillTransition})
+			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &overlay.NumericPillTransition})
 		}
 	}
 	if ringWidth > 0 && cutout.A != 0 {

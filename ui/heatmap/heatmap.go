@@ -178,7 +178,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	// Compare window positions so keyboard-driven scrolling is not a mouse move.
 	x, y, _ := root.PointerPosition()
 	x, y = root.LocalToWindow(x, y)
-	if readoutAvailable && motion.pointerKnown && (math.Abs(float64(x-motion.pointerX)) > 1e-3 || math.Abs(float64(y-motion.pointerY)) > 1e-3) {
+	if readoutAvailable && motion.pointerKnown && overlay.PointerMoved(x, y, motion.pointerX, motion.pointerY, 1e-3) {
 		motion.keyboardReadout = false
 		motion.readoutBlocked = false
 	}

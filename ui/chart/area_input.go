@@ -1,11 +1,10 @@
 package chart
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 type plotInspection interface {
@@ -66,7 +65,7 @@ func (p *plotPointer) allowPress(held, interactive bool) bool {
 func (p *plotPointer) position(area ui.Element) (x, y float32, over, moved bool) {
 	x, y, over = area.PointerPosition()
 	wx, wy := area.LocalToWindow(x, y)
-	moved = !p.known || math.Abs(float64(wx-p.x)) > 1e-3 || math.Abs(float64(wy-p.y)) > 1e-3
+	moved = !p.known || overlay.PointerMoved(wx, wy, p.x, p.y, 1e-3)
 	if bounds := area.LayoutBounds(); bounds.W > 0 && bounds.H > 0 {
 		p.x, p.y, p.known = wx, wy, true
 	}

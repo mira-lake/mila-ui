@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -235,7 +236,8 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				room := selectPopupRoom(h, r, o)
 				listRoom := max(float32(1), room-popupSearchHeaderHeight)
 				px, py, hasPtr := panel.PointerPosition()
-				ptrMoved := hasPtr && (!st.hasPointer || px != st.pointer[0] || py != st.pointer[1])
+				px, py = panel.LocalToWindow(px, py)
+				ptrMoved := hasPtr && (!st.hasPointer || overlay.PointerMoved(px, py, st.pointer[0], st.pointer[1], 0))
 				if hasPtr {
 					st.pointer, st.hasPointer = [2]float32{px, py}, true
 				}
@@ -247,7 +249,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						placeholder = i18n.Text(c, "searchResultsSearch", nil)
 					}
 					c.Key("search-header")
-					ui.Row(c).FillWidth().MinWidth(0).Height(32).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+					overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8).Children(func() {
 						ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 						c.Key(query)
 						searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
@@ -255,7 +257,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 							Placeholder(placeholder).Label(placeholder).FocusRing(false)
 						composing = searchInput.Composing()
 						searchInput.OnTextKey(func(k ui.TextKey) bool {
-							if composing && k.Key == ui.KeyEnter {
+							if overlay.Preedit(composing).Enter(k) {
 								st.suppressSubmit = true
 							}
 							return false
@@ -307,8 +309,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 							}
 						}
 					}
-					suppress := st.suppressSubmit
-					st.suppressSubmit = false
+					suppress := overlay.TakePreeditSubmit(&st.suppressSubmit)
 					if searchInput.Submitted() && !suppress && !composing {
 						if hlIdx >= 0 && hlIdx < len(filtered) {
 							confirm(filtered[hlIdx])
