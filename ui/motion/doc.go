@@ -1,2 +1,2 @@
-// Package motion configures optional native collection row transitions and table styling.
+// Package motion configures native collection row transitions, table styling and direction-aware numeric rolling.
 package motion

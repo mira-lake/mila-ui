@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -330,10 +331,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				if config.ordinal != nil {
 					ordPos = config.ordinal(i)
 				}
-				prevOrd := ordPos
-				if idsValid && item.ID != "" {
-					prevOrd = state.recordPosition(item.ID, ordPos)
-				}
 
 				rowReorderable := canReorder && !item.Disabled && (config.movableAt == nil || config.movableAt(i))
 				pinnedRow := item.Disabled && !o.Disabled
@@ -580,19 +577,14 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							ui.Row(c).Size(1, 14).Shrink(0).Background(tok.Border.Hairline)
 						}
 						c.Key("num")
-						numEl := ui.Text(c, ordText).
+						motion.NumericText(c, ordText, float64(ordPos), motion.NumericOptions{
+							Animation:    &ordinalSpring,
+							ReduceMotion: reduced,
+						}).
 							FontSize(theme.FontCaption).
 							FontWeight(500).
-							FontFeatures("tnum").
 							TextColor(ordColor).
 							Shrink(0)
-						if !reduced {
-							numEl.ContentTransition(ui.ContentTransition{
-								Numeric:   true,
-								Down:      prevOrd > 0 && ordPos < prevOrd,
-								Animation: &ordinalSpring,
-							})
-						}
 					})
 				}
 

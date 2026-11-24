@@ -1,9 +1,11 @@
 package badge_test
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -780,5 +782,167 @@ func TestBadgeNonFiniteGeometryUsesDefaults(t *testing.T) {
 		if !ok || !avatarOK || got != bounds || gotAvatar != avatar {
 			t.Fatalf("invalid geometry %v moved badge or avatar: %+v, %+v", value, got, gotAvatar)
 		}
+	}
+}
+
+func TestBadgeCountRollsAndSettles(t *testing.T) {
+	count := 9
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Padding(24).Gap(24).AlignItems(ui.Center).Children(func() {
+			c.Key("corner")
+			badge.BadgeBox(c, badge.Options{Count: count, Max: 99, Tone: badge.BadgeBrand}, func() {
+				ui.Box(c).Size(32, 32)
+			})
+			c.Key("inline")
+			badge.Badge(c, badge.Options{Count: count, Max: 99, Tone: badge.BadgeNeutral})
+		})
+	}, 260, 100)
+
+	if tt.FramePending() {
+		t.Fatal("initial count badge scheduled animation frames")
+	}
+
+	// Single-to-double digit transition rolls digits and expands pill width cleanly.
+	count = 10
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("count increment 9 -> 10 did not start numeric rolling")
+	}
+	tt.Advance(64 * time.Millisecond)
+	mid := slices.Clone(tt.Image().Pix)
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("count increment 9 -> 10 did not settle")
+	}
+	settled := slices.Clone(tt.Image().Pix)
+	if bytes.Equal(mid, settled) {
+		t.Fatal("midpoint frame matched settled frame during count roll")
+	}
+
+	// Overflow threshold 99 -> 100 ("99" -> "99+") rolls and settles.
+	count = 99
+	tt.Frame()
+	tt.Advance(600 * time.Millisecond)
+	count = 100
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("overflow transition 99 -> 99+ did not animate")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() || !tt.HasText("99+") {
+		t.Fatal("overflow transition 99 -> 99+ did not settle with 99+")
+	}
+
+	// Staying capped at "99+" (100 -> 108) must not schedule frames.
+	count = 108
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("unchanged capped display text (99+ -> 99+) scheduled animation frames")
+	}
+
+	// Stepping back below cap ("99+" -> "99") rolls downward and settles.
+	count = 99
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("stepping below cap 99+ -> 99 did not animate")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() || !tt.HasText("99") {
+		t.Fatal("stepping below cap did not settle at 99")
+	}
+}
+
+func TestBadgeCountMotionGuardsAndStaticText(t *testing.T) {
+	for _, tc := range []struct {
+		name                                string
+		optReduce, sysReduce, disable, hide bool
+	}{
+		{name: "option-reduce", optReduce: true},
+		{name: "system-reduce", sysReduce: true},
+		{name: "disabled", disable: true},
+		{name: "window-hidden", hide: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := 4
+			optReduce := tc.optReduce
+			disabled := tc.disable
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Row(c).Padding(24).Gap(20).Disabled(disabled).Children(func() {
+					c.Key("corner")
+					badge.BadgeBox(c, badge.Options{Count: count, ReduceMotion: optReduce}, func() {
+						ui.Box(c).Size(32, 32)
+					})
+					c.Key("inline")
+					badge.Badge(c, badge.Options{Count: count, ReduceMotion: optReduce})
+				})
+			}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.sysReduce}})
+
+			if tc.hide {
+				tt.SetWindowHidden(true)
+			}
+			count = 12
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("%s: count update scheduled frames while motion suppressed", tc.name)
+			}
+
+			// Restoring motion without another count change must not replay a stale roll.
+			optReduce = false
+			disabled = false
+			if tc.sysReduce {
+				tt.SetPreferences(ui.Preferences{})
+			}
+			if tc.hide {
+				tt.SetWindowHidden(false)
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("%s: restoring motion replayed a stale count roll", tc.name)
+			}
+		})
+	}
+
+	// Static text badges never run numeric rolling when their label changes.
+	label := "NEW"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		badge.Badge(c, badge.Options{Text: label, Tone: badge.BadgeBrand})
+	}, 160, 60)
+	label = "v2"
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("static Text badge scheduled numeric roll frames")
+	}
+}
+
+func TestBadgeSettlesOnLateParentDisabled(t *testing.T) {
+	count := 9
+	lateDisabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		row := ui.Row(c).Padding(24).Gap(20)
+		row.Children(func() {
+			c.Key("corner")
+			badge.BadgeBox(c, badge.Options{Count: count, Tone: badge.BadgeBrand}, func() {
+				ui.Box(c).Size(32, 32)
+			})
+			c.Key("inline")
+			badge.Badge(c, badge.Options{Count: count, Tone: badge.BadgeNeutral})
+		})
+		row.Disabled(lateDisabled)
+	}, 260, 100)
+
+	count = 10
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("badge count transition did not start")
+	}
+	lateDisabled = true
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("late parent Disabled after Children did not settle badge animations")
 	}
 }

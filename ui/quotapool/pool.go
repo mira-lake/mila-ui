@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,7 +26,6 @@ type indicatorAnimState struct {
 	initialized   bool
 	lastPrimary   float32
 	lastSecondary float32
-	centerDown    bool
 	wasHovered    bool
 	rippleStart   time.Time
 	rippleUntil   time.Time
@@ -116,7 +116,6 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 				anim.rippleStart = now
 				anim.rippleUntil = now.Add(rippleDuration)
 			}
-			anim.centerDown = primaryTarget < anim.lastPrimary
 			anim.lastPrimary = primaryTarget
 			anim.lastSecondary = secondaryTarget
 		}
@@ -223,20 +222,19 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 					fontSize *= 0.88
 				}
 				txtColor := centerNumeralColor(t, primaryTier, primaryFrac, pool.Color)
-				txt := ui.Text(c, centerText).
+				centerVal := math.NaN()
+				if primaryTier != healthUnknown {
+					centerVal = primaryVal
+				}
+				motion.NumericText(c, centerText, centerVal, motion.NumericOptions{
+					Animation:    &centerNumAnim,
+					ReduceMotion: still,
+				}).
 					FontSize(fontSize).
 					FontWeight(600).
-					FontFeatures("tnum").
 					TextColor(txtColor).
 					SingleLine().
 					AccessHidden(true)
-				if !still {
-					txt.ContentTransition(ui.ContentTransition{
-						Numeric:   true,
-						Down:      anim.centerDown,
-						Animation: &centerNumAnim,
-					})
-				}
 			}
 			if badge != "" {
 				tok := theme.TokensFor(t)

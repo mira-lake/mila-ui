@@ -24598,6 +24598,14 @@ func (msgs Messages) InputAPI04() string {
 	return Catalog.Format(msgs.locale, "inputAPI04", nil)
 }
 
+// InputAPI10 returns a localized message.
+func InputAPI10() string { return In(i18n.Locale()).InputAPI10() }
+
+// InputAPI10 returns a localized message.
+func (msgs Messages) InputAPI10() string {
+	return Catalog.Format(msgs.locale, "inputAPI10", nil)
+}
+
 // InputAPI05 returns a localized message.
 func InputAPI05() string { return In(i18n.Locale()).InputAPI05() }
 
@@ -25202,6 +25210,30 @@ func InputSpecNumberTitle() string { return In(i18n.Locale()).InputSpecNumberTit
 // InputSpecNumberTitle returns a localized message.
 func (msgs Messages) InputSpecNumberTitle() string {
 	return Catalog.Format(msgs.locale, "inputSpecNumberTitle", nil)
+}
+
+// InputSpecRollingDescription returns a localized message.
+func InputSpecRollingDescription() string { return In(i18n.Locale()).InputSpecRollingDescription() }
+
+// InputSpecRollingDescription returns a localized message.
+func (msgs Messages) InputSpecRollingDescription() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingDescription", nil)
+}
+
+// InputSpecRollingTitle returns a localized message.
+func InputSpecRollingTitle() string { return In(i18n.Locale()).InputSpecRollingTitle() }
+
+// InputSpecRollingTitle returns a localized message.
+func (msgs Messages) InputSpecRollingTitle() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingTitle", nil)
+}
+
+// InputSpecRollingLabel returns a localized message.
+func InputSpecRollingLabel() string { return In(i18n.Locale()).InputSpecRollingLabel() }
+
+// InputSpecRollingLabel returns a localized message.
+func (msgs Messages) InputSpecRollingLabel() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingLabel", nil)
 }
 
 // InputSpecOutlinedDescription returns a localized message.

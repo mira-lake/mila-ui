@@ -2,9 +2,11 @@ package meter
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,11 +47,6 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 	return fmt.Sprintf("%.1f%%", ratio*100)
 }
 
-type contextPercentLocal struct {
-	ratio       float64
-	known, down bool
-}
-
 // ContextPercent is the reusable, unboxed context occupancy reading. Used and
 // Window determine its tone; a supplied Percent preserves host formatting for
 // those same observations, otherwise it uses one decimal place. Unknown is a
@@ -61,16 +58,12 @@ func ContextPercent(c *ui.Context, v ContextSnapshot) ui.Element {
 
 func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
 	ratio, known := contextPercentRatio(v)
-	e := ui.Text(c, contextPercentText(c, v, ratio, known)).FontSize(theme.FontBody).FontWeight(500).
-		FontFeatures("tnum").TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
-	if !animate || c.Preferences().ReduceMotion {
-		return e
+	val := math.NaN()
+	if known {
+		val = ratio
 	}
-	s := ui.Local(e, "context-percent", func() contextPercentLocal { return contextPercentLocal{} })
-	if known && (!s.known || s.ratio != ratio) {
-		s.down = s.known && ratio < s.ratio
-		s.ratio = ratio
-	}
-	s.known = known
-	return e.ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
+	return motion.NumericText(c, contextPercentText(c, v, ratio, known), val, motion.NumericOptions{
+		Tempo:        motion.NumericMetric,
+		ReduceMotion: !animate,
+	}).FontSize(theme.FontBody).FontWeight(500).TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
 }

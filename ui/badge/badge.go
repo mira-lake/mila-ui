@@ -9,7 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -85,6 +87,8 @@ const (
 
 	badgeCircularInsetPct float32 = 14.64466
 )
+
+var badgePillTransition = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: .14}}
 
 // Options configures a standalone Badge, StatusBadge or corner BadgeBox.
 //
@@ -274,7 +278,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	}
 }
 
-func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text string, cutout ui.Color, ringWidth float32) ui.Element {
+func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text string, cutout ui.Color, ringWidth float32, corner bool) ui.Element {
 	tone := badgeTone(tok, c.Theme().Accent, o)
 	if text == "" {
 		dotD := float32(8)
@@ -336,11 +340,24 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		padX = 0
 	}
 	totalH := pillH + 2*ringWidth
-	textWidth, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600})
+	isCount := o.Text == "" && badgeHasCount(o)
+	span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+	if isCount {
+		span.Features = "tnum"
+	}
+	textWidth, _ := c.MeasureText(0, span)
 	// Absolute corner overlays need an explicit intrinsic width, including the cutout ring.
 	pill := ui.Row(c).Width(max(totalH, textWidth+2*padX+2*ringWidth)).Height(totalH).Shrink(0).
 		Padding(0, padX).Center().
 		Radius(theme.RadiusPill).Background(bg)
+	if isCount {
+		pill.Clip()
+		pillLate := watchLateDisable(c, pill, pillWidthChanged(c, pill, max(totalH, textWidth+2*padX+2*ringWidth)))
+		still := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled || pill.IsDisabled() || pillLate || c.WindowHidden()
+		if !still {
+			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &badgePillTransition})
+		}
+	}
 	if ringWidth > 0 && cutout.A != 0 {
 		pill.Border(ringWidth, cutout)
 	}
@@ -350,7 +367,16 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		pill.Label(o.Label)
 	}
 	pill.Children(func() {
-		lbl := ui.Text(c, text).FontSize(fontSize).FontWeight(600).LineHeight(1).
+		var lbl ui.Element
+		if isCount {
+			lbl = motion.NumericText(c, text, float64(o.Count), motion.NumericOptions{
+				Tempo:        motion.NumericCompact,
+				ReduceMotion: o.ReduceMotion || o.Disabled,
+			})
+		} else {
+			lbl = ui.Text(c, text)
+		}
+		lbl.FontSize(fontSize).FontWeight(600).LineHeight(1).
 			TextColor(fg).SingleLine().Shrink(0)
 		if o.Decorative || o.Label != "" {
 			lbl.AccessHidden(true)
@@ -370,7 +396,7 @@ func Badge(c *ui.Context, o Options) ui.Element {
 	if o.CutoutColor.A != 0 && !o.NoCutout {
 		ring = 1.5
 	}
-	return renderBadgeIndicator(c, theme.TokensFor(c.Theme()), o, BadgeDisplayText(o), o.CutoutColor, ring)
+	return renderBadgeIndicator(c, theme.TokensFor(c.Theme()), o, BadgeDisplayText(o), o.CutoutColor, ring, false)
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
@@ -407,7 +433,7 @@ func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 	row.Children(func() {
 		if !o.Invisible {
 			c.Key("dot")
-			renderBadgeIndicator(c, tok, dotOpts, "", ui.Color{}, 0)
+			renderBadgeIndicator(c, tok, dotOpts, "", ui.Color{}, 0, false)
 		}
 		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
@@ -417,6 +443,52 @@ func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 type badgeExitSnapshot struct {
 	opts Options
 	text string
+}
+
+type badgeLateDisableKey struct{}
+type badgeLateHandleKey struct{}
+type badgePillWidthKey struct{}
+
+type badgePillWidthState struct {
+	hasWidth  bool
+	width     float32
+	animUntil time.Time
+}
+
+func pillWidthChanged(c *ui.Context, pill ui.Element, w float32) bool {
+	st := ui.Local(pill, badgePillWidthKey{}, func() badgePillWidthState { return badgePillWidthState{} })
+	now := c.Now()
+	if st.hasWidth && st.width != w {
+		st.animUntil = now.Add(600 * time.Millisecond)
+	}
+	st.width = w
+	st.hasWidth = true
+	return !st.animUntil.IsZero() && now.Before(st.animUntil)
+}
+
+func watchLateDisable(c *ui.Context, el ui.Element, active bool) bool {
+	late := ui.Local(el, badgeLateDisableKey{}, func() bool { return false })
+	disabledNow := el.IsDisabled()
+	if disabledNow {
+		*late = true
+	}
+	if active || (*late && !disabledNow) {
+		ref := handlepool.Local(c, el, badgeLateHandleKey{})
+		el.Bind(ref)
+		services := c.Services()
+		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			target := c.Resolve(*ref)
+			if !target.Valid() {
+				return
+			}
+			d := target.IsDisabled()
+			if d != *late {
+				*late = d
+				services.Invalidate()
+			}
+		})
+	}
+	return *late
 }
 
 // The target can create its own keyed children in the same scope.
@@ -455,9 +527,10 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 	if visible {
 		targetScale = 1
 	}
+	wrapLate := watchLateDisable(c, wrap, !visible && last.text != "")
 	var scale float32
 	const scaleKey = "mila-badge-scale"
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || wrap.IsDisabled() || c.WindowHidden() ||
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || wrap.IsDisabled() || wrapLate || c.WindowHidden() ||
 		!wrap.InView()
 	if reduceMotion {
 		scale = wrap.Jump(scaleKey, targetScale)
@@ -467,6 +540,9 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 			anim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .12}}
 		}
 		scale = wrap.AnimateTo(scaleKey, targetScale, anim)
+	}
+	if !reduceMotion && scale > .01 && scale < .999 {
+		watchLateDisable(c, wrap, true)
 	}
 
 	wrap.Children(func() {
@@ -517,7 +593,7 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 		onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
 
 		c.Key(badgeBoxKey("indicator"))
-		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth).Absolute().ZIndex(1).IgnoreInput(true)
+		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth, true).Absolute().ZIndex(1).IgnoreInput(true)
 		tx, ty := float32(-50), float32(-50)
 		if onRight {
 			ind.RightPercent(insetPct)

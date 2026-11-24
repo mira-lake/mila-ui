@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -50,20 +51,22 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		case counts.running > 0:
 			c.Key("trigger-running")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Secondary).AccessHidden(true)
-			renderCountBadge(c, counts.running, tok.Status.Info.Surface, tok.Status.Info.Text)
+			renderCountBadge(c, counts.running, tok.Status.Info.Surface, tok.Status.Info.Text, opts.ReduceMotion)
 		case counts.failed > 0:
 			c.Key("trigger-failed")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Danger.Mark).AccessHidden(true)
-			renderCountBadge(c, counts.failed, tok.Status.Danger.Surface, tok.Status.Danger.Text)
+			renderCountBadge(c, counts.failed, tok.Status.Danger.Surface, tok.Status.Danger.Text, opts.ReduceMotion)
 		case counts.waiting > 0:
 			c.Key("trigger-waiting")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Warning.Mark).AccessHidden(true)
-			renderCountBadge(c, counts.waiting, tok.Status.Warning.Surface, tok.Status.Warning.Text)
+			renderCountBadge(c, counts.waiting, tok.Status.Warning.Surface, tok.Status.Warning.Text, opts.ReduceMotion)
 		case counts.total > 0:
 			c.Key("trigger-idle")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(11).FontFeatures("tnum").
-				TextColor(tok.Text.Muted).SingleLine()
+			motion.NumericText(c, fmt.Sprint(counts.total), float64(counts.total), motion.NumericOptions{
+				Tempo:        motion.NumericCompact,
+				ReduceMotion: opts.ReduceMotion,
+			}).FontSize(11).TextColor(tok.Text.Muted).SingleLine()
 		default:
 			c.Key("trigger-empty")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
@@ -310,11 +313,13 @@ func renderTaskFooter(c *ui.Context, opts Options, bordered bool, tok theme.Toke
 	})
 }
 
-func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color) {
-	ui.Row(c).MinWidth(16).Height(16).Padding(0, 4).Radius(999).
+func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color, reduced bool) {
+	ui.Row(c).MinWidth(16).Height(16).Padding(0, 4).Radius(999).Clip().
 		AlignItems(ui.Center).Justify(ui.Center).Background(bg).Shrink(0).Children(func() {
-		ui.Text(c, fmt.Sprint(count)).FontSize(10).FontWeight(600).
-			FontFeatures("tnum").TextColor(fg).SingleLine()
+		motion.NumericText(c, fmt.Sprint(count), float64(count), motion.NumericOptions{
+			Tempo:        motion.NumericCompact,
+			ReduceMotion: reduced,
+		}).FontSize(10).FontWeight(600).TextColor(fg).SingleLine()
 	})
 }
 

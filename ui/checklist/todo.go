@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -58,11 +59,6 @@ type TodoOptions struct {
 	HideCount    bool
 	ReduceMotion bool
 	Appearance   *theme.Appearance
-}
-
-type todoCountState struct {
-	initialized bool
-	lastDone    int
 }
 
 type todoRailSegState struct {
@@ -129,12 +125,12 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			summary = i18n.Text(c, "todoUpdating", nil)
 		}
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
 		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
-	countState := ui.Local(trigger, "todo-count", func() todoCountState { return todoCountState{} })
-	down := countState.initialized && done < countState.lastDone
-	countState.initialized, countState.lastDone = true, done
+	countVal := math.NaN()
+	if len(o.Items) > 0 {
+		countVal = float64(done)
+	}
 	if o.HideCount {
 		trigger.Size(24, 24).MinHeight(24).Padding(0)
 	} else if len(o.Items) > 0 {
@@ -163,10 +159,10 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			ui.Icon(c, icons.ListTodo()).Size(size, size).AccessHidden(true)
 		}
 		if !o.HideCount {
-			txt := ui.Text(c, count).SingleLine().FontFeatures("tnum")
-			if len(o.Items) > 0 && !reduced {
-				txt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
-			}
+			motion.NumericText(c, count, countVal, motion.NumericOptions{
+				Tempo:        motion.NumericDefault,
+				ReduceMotion: o.ReduceMotion,
+			}).SingleLine()
 		}
 	})
 	trigger.OnClick(func() { s.Open = !s.Open })
@@ -206,10 +202,10 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					}).AccessHidden(true)
 				}
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).Grow(1).MinWidth(0)
-				cnt := ui.Text(c, count).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted).Description(summary)
-				if len(o.Items) > 0 && !reduced {
-					cnt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
-				}
+				motion.NumericText(c, count, countVal, motion.NumericOptions{
+					Tempo:        motion.NumericDefault,
+					ReduceMotion: o.ReduceMotion,
+				}).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Description(summary)
 				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
 					OnClick(func() { s.Open = false; s.trigger.Focus(c) })
 			})

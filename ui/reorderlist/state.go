@@ -8,13 +8,12 @@ import (
 )
 
 // State retains one mounted reorderable list's scroll viewport, per-item
-// grip handles, rolling ordinal history, previous order for host-driven
-// reorder transitions, and in-flight drag gesture across frames. Give every
-// mounted instance its own State; its zero value is ready to use.
+// grip handles, previous order for host-driven reorder transitions, and
+// in-flight drag gesture across frames. Give every mounted instance its own
+// State; its zero value is ready to use.
 type State struct {
 	scroll         ui.ScrollState
 	handles        map[string]*ui.Handle
-	prevPositions  map[string]int
 	prunedIDs      []string
 	lastIDs        []string
 	pendingFocusID string
@@ -103,7 +102,7 @@ func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
 }
 
 func (s *State) pruneItems(pool *handlepool.Pool, items []Item) {
-	if len(s.handles) == 0 && len(s.prevPositions) == 0 && len(s.drag.settles) == 0 {
+	if len(s.handles) == 0 && len(s.drag.settles) == 0 {
 		s.syncIDSlice(&s.prunedIDs, items)
 		return
 	}
@@ -126,11 +125,6 @@ func (s *State) pruneItems(pool *handlepool.Pool, items []Item) {
 		if !present(id) {
 			pool.Put(*handle)
 			delete(s.handles, id)
-		}
-	}
-	for id := range s.prevPositions {
-		if !present(id) {
-			delete(s.prevPositions, id)
 		}
 	}
 	for id := range s.drag.settles {
@@ -174,15 +168,6 @@ func (s *State) clearIdleGeometry() {
 	s.lastIDs = nil
 }
 
-func (s *State) recordPosition(id string, pos int) (prev int) {
-	if s.prevPositions == nil {
-		s.prevPositions = make(map[string]int)
-	}
-	prev = s.prevPositions[id]
-	s.prevPositions[id] = pos
-	return prev
-}
-
 // Move describes a user-requested order change for a single original item.
 // ID is the moved entry's stable Item.ID; From and To are zero-based indices
 // in the slice passed to List for that frame, guaranteed in bounds with
@@ -220,7 +205,6 @@ func (s *State) retire() {
 	s.drag.resetAll()
 	s.clearIdleGeometry()
 	s.prunedIDs = nil
-	clear(s.prevPositions)
 	s.pendingFocusID = ""
 	s.revealID = ""
 }
