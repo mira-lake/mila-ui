@@ -604,3 +604,46 @@ func TestPopupSearchMovingAnchorKeepsKeyboardHighlight(t *testing.T) {
 		t.Fatalf("moving the anchor displaced keyboard selection: got %q", selected)
 	}
 }
+
+func TestPopupSearchFractionalShiftAndOutsideStationaryPointerKeepKeyboardHighlight(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		outside bool
+		shift   float32
+	}{
+		{name: "fractional-shift-inside", outside: false, shift: 8.3},
+		{name: "anchor-slides-under-outside-pointer", outside: true, shift: 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected, query := "alpha", ""
+			inset := float32(12)
+			choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(12, inset).Children(func() {
+					picker.Select(c, &selected, choices, picker.SelectOptions{
+						Label: "Model", Query: &query, PopupSearch: true, PopupWidth: 200,
+					})
+				})
+			}, 480, 320)
+			pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+			tt.Frame()
+			alpha, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+			if !ok {
+				t.Fatal("missing Alpha")
+			}
+			px := float32(100.1)
+			if tc.outside {
+				px = alpha.Bounds.X + alpha.Bounds.W + 20
+			}
+			tt.Move(px, alpha.Bounds.Y+alpha.Bounds.H/2)
+			tt.Key(0, ui.KeyDown)
+			inset += tc.shift
+			tt.Frame()
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if selected != "beta" {
+				t.Fatalf("%s displaced keyboard selection: got %q, want beta", tc.name, selected)
+			}
+		})
+	}
+}

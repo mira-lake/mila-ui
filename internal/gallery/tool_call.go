@@ -512,7 +512,7 @@ func toolCallSettingsEntry() CatalogEntry {
 func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Context)) CatalogEntry {
 	prefix := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", prefix+"_name")
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) {
 				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { body(s, c) })

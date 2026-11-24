@@ -62,7 +62,11 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				st.activeID = popupSearchInitialHighlightID(uniqueChoices(choices, selectOptionID), single, *query)
 				st.suppressSubmit = false
 				st.scrollToHL = true
-				st.hasPointer = false
+				if wx, wy, ok := c.Root().PointerPosition(); ok {
+					st.pointer, st.hasPointer = [2]float32{wx, wy}, true
+				} else {
+					st.hasPointer = false
+				}
 			}
 		}
 		closePopup := func(returnFocus bool) {
@@ -235,11 +239,11 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				selectPopupStyle(c, panel, frame, o, w)
 				room := selectPopupRoom(h, r, o)
 				listRoom := max(float32(1), room-popupSearchHeaderHeight)
-				px, py, hasPtr := panel.PointerPosition()
-				px, py = panel.LocalToWindow(px, py)
-				ptrMoved := hasPtr && (!st.hasPointer || overlay.PointerMoved(px, py, st.pointer[0], st.pointer[1], 0))
-				if hasPtr {
-					st.pointer, st.hasPointer = [2]float32{px, py}, true
+				_, _, hasPtr := panel.PointerPosition()
+				wx, wy, inWindow := c.Root().PointerPosition()
+				ptrMoved := hasPtr && inWindow && st.hasPointer && overlay.PointerMoved(wx, wy, st.pointer[0], st.pointer[1], 1e-3)
+				if inWindow {
+					st.pointer, st.hasPointer = [2]float32{wx, wy}, true
 				}
 				var searchInput ui.Element
 				var composing bool

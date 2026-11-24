@@ -79,6 +79,11 @@ func WatchAnchorLayout(c *ui.Context, owner, source ui.Element, bounds *ui.Rect)
 	ref := handlepool.Local(c, probe, anchorLayoutKey(0))
 	source.Bind(ref)
 	ready := ui.Local(probe, "anchor-ready", func() bool { return true })
+	var tracked ui.Rect
+	trackBounds := bounds != nil
+	if trackBounds {
+		tracked = *bounds
+	}
 	observeAnchor(c, probe, ref, func(target ui.Element) bool {
 		if !target.Valid() {
 			return false
@@ -89,7 +94,7 @@ func WatchAnchorLayout(c *ui.Context, owner, source ui.Element, bounds *ui.Rect)
 			*ready = available
 			return true
 		}
-		return available && bounds != nil && target.Bounds() != *bounds
+		return available && trackBounds && target.Bounds() != tracked
 	})
 	return *ready
 }

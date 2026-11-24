@@ -561,3 +561,29 @@ func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuBarFractionalShiftDoesNotSwitchOpenMenuUnderStationaryPointer(t *testing.T) {
+	open := ""
+	inset := float32(12)
+	menus := []menubar.MenuBarMenu{
+		{ID: "a", Label: "AAAAAAAA", Groups: []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "ia", Label: "Item A"}}}}},
+		{ID: "b", Label: "BBBBBBBB", Groups: []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "ib", Label: "Item B"}}}}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12, inset).Children(func() {
+			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "App", OnAction: func(string) {}})
+		})
+	}, 500, 320)
+	menuClick(t, tt, "BBBBBBBB")
+	if open != "b" {
+		t.Fatalf("expected menu b open, got %q", open)
+	}
+	btnB := menuAccess(t, tt, ui.RoleMenuItem, "BBBBBBBB").Bounds
+	tt.Move(btnB.X+2.1, btnB.Y+btnB.H/2)
+	inset = 20.3
+	tt.Frame()
+	tt.Frame()
+	if open != "b" {
+		t.Fatalf("fractional layout shift switched open menu under stationary pointer: got %q, want b", open)
+	}
+}

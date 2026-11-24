@@ -125,7 +125,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 		x, y, _ := bar.PointerPosition()
 		x, y = bar.LocalToWindow(x, y)
 		pointer := [2]float32{x, y}
-		moved := overlay.PointerMoved(x, y, interaction.pointer[0], interaction.pointer[1], 0)
+		moved := overlay.PointerMoved(x, y, interaction.pointer[0], interaction.pointer[1], 1e-3)
 		if moved {
 			interaction.quietPointer = false
 		}
