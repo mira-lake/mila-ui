@@ -50,7 +50,9 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 		} else if trigger.Hovered() {
 			trigger.Background(tok.Action.GhostHover)
 		}
-		trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+		if !reduced {
+			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+		}
 		c.Key("list")
 		clip := ui.Column(c).Bind(s.categoryPanel).FillWidth().MinWidth(0).Shrink(0).ClipY().
 			Disabled(!*expanded).DimDisabled(false).AccessHidden(!*expanded).
@@ -58,10 +60,10 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 		var inner ui.Element
 		clip.Children(func() {
 			inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(theme.SpaceInline, 0, 0)
-			inner.Children(func() { contextWindowLegend(c, rows, items, s, hovered, focused) })
+			inner.Children(func() { contextWindowLegend(c, rows, items, s, hovered, focused, reduced) })
 		})
 		if progress < 1 {
-			clip.Height(progress * inner.Bounds().H)
+			clip.Height(progress * inner.LayoutBounds().H)
 		}
 		inner.Opacity(.7 + .3*progress)
 		if !*expanded && s.categoryPanel.FocusWithin(c) && (o.Usage.Expanded == nil || *o.Usage.Expanded) {
@@ -108,7 +110,7 @@ func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []conte
 	}
 }
 
-func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *contextWindowLocal, hovered, focused *int) {
+func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *contextWindowLocal, hovered, focused *int, reduced bool) {
 	tok := theme.TokensFor(c.Theme())
 	var roots, backgrounds []ui.Element
 	var indices []int
@@ -173,11 +175,11 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 		if index < 0 {
 			continue
 		}
-		usageHighlight(e, active >= 0 && active != index)
+		usageHighlight(e, active >= 0 && active != index, reduced)
 		fade := float32(1)
 		if active == index {
 			fade = 0
 		}
-		backgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+		usageFade(backgrounds[i], fade, reduced)
 	}
 }

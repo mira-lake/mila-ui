@@ -110,20 +110,21 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			}
 			contextUsageInspectionCaption(c, estimate, label, value)
 		}
+		reduced := c.Preferences().ReduceMotion
 		for i, e := range cells {
-			contextUsageDim(e, active >= 0 && i != active)
+			contextUsageDim(e, active >= 0 && i != active, reduced)
 		}
 		for i, mark := range marks {
 			index := indices[i]
 			if index < 0 {
 				continue
 			}
-			contextUsageDim(mark, active >= 0 && active != index)
+			contextUsageDim(mark, active >= 0 && active != index, reduced)
 			fade := float32(1)
 			if active == index {
 				fade = 0
 			}
-			backgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+			usageFade(backgrounds[i], fade, reduced)
 		}
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
@@ -158,12 +159,12 @@ func contextUsageInspectionCaption(c *ui.Context, slot ui.Element, label, value 
 	})
 }
 
-func contextUsageDim(e ui.Element, dim bool) {
+func contextUsageDim(e ui.Element, dim, reduced bool) {
 	fade := float32(0)
 	if dim {
 		fade = .45
 	}
-	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+	usageFade(e, fade, reduced)
 }
 
 func contextUsageSummary(c *ui.Context, v ContextSnapshot) {

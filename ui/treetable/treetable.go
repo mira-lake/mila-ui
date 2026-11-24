@@ -1,8 +1,11 @@
 package treetable
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -27,7 +30,8 @@ type Options struct {
 }
 
 func treeTableSubmit(s *State, key treeTableKey, o Options) {
-	if s.closed || o.Disabled || s.nodes[key.id] == nil {
+	n := s.nodes[key.id]
+	if s.closed || o.Disabled || n == nil || n.disabled {
 		return
 	}
 	if key.notice {
@@ -48,7 +52,8 @@ func treeTableSubmit(s *State, key treeTableKey, o Options) {
 }
 
 func treeTableClick(c *ui.Context, s *State, key treeTableKey, o Options) {
-	if s.closed || o.Disabled || s.nodes[key.id] == nil {
+	n := s.nodes[key.id]
+	if s.closed || o.Disabled || n == nil {
 		return
 	}
 	for i := range s.outline.Rows() {
@@ -58,6 +63,9 @@ func treeTableClick(c *ui.Context, s *State, key treeTableKey, o Options) {
 		}
 	}
 	s.outline.List.Focus(c)
+	if n.disabled {
+		return
+	}
 	treeTableSubmit(s, key, o)
 }
 
@@ -81,7 +89,8 @@ func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) 
 }
 
 func treeTableRequest(s *State, id string, o Options) {
-	if o.OnLoad == nil {
+	n := s.nodes[id]
+	if o.OnLoad == nil || o.Disabled || s.closed || n == nil || n.disabled {
 		return
 	}
 	if req, ok := s.RequestChildren(id); ok {
@@ -90,9 +99,15 @@ func treeTableRequest(s *State, id string, o Options) {
 }
 
 func treeTableLoadButton(c *ui.Context, s *State, id, label string, o Options) {
-	request := func() { treeTableRequest(s, id, o) }
+	n := s.nodes[id]
+	disabled := o.OnLoad == nil || o.Disabled || s.closed || n == nil || n.disabled
+	request := func() {
+		if !disabled {
+			treeTableRequest(s, id, o)
+		}
+	}
 	// The focused button takes Enter ahead of OutlineTable's row submission.
-	button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Disabled: o.OnLoad == nil}).
+	button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Disabled: disabled}).
 		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
 }
 
@@ -152,7 +167,24 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	motion.SetTableSurfaces(&s.outline.List, tok.Surface.Canvas, tok.Surface.Base)
 	subtleCurrent := tablepkg.ApplySelectionStyle(&s.outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
+	s.disabledOpen = s.disabledOpen[:0]
+	if s.hasDisabled {
+		for key := range s.outline.Open.All() {
+			if n := s.nodes[key.id]; n != nil && n.disabled {
+				s.disabledOpen = append(s.disabledOpen, key)
+			}
+		}
+	}
 	onExpansion := func(key treeTableKey, open bool) {
+		n := s.nodes[key.id]
+		if o.Disabled || s.closed || n == nil || n.disabled {
+			if open {
+				s.outline.Open.Remove(key)
+			} else if n != nil && slices.Contains(s.disabledOpen, key) {
+				s.outline.Open.Add(key)
+			}
+			return
+		}
 		if !key.notice && open && s.LoadState(key.id) == TreeTableUnloaded {
 			treeTableRequest(s, key.id, o)
 		}
@@ -162,11 +194,16 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	} else {
 		configureTreeExpansion(&s.outline, onExpansion, reduced)
 	}
-	table := ui.OutlineTable(c, &s.outline, columns, s.rootOrder, s.children, func(key treeTableKey, col int) {
+	cleanColumns := tablecolumns.Sanitize(&s.outline.List, columns)
+	table := ui.OutlineTable(c, &s.outline, cleanColumns, s.rootOrder, s.children, func(key treeTableKey, col int) {
+		n := s.nodes[key.id]
+		if n == nil {
+			return
+		}
 		if key.notice {
 			if col == 0 {
 				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(theme.SpaceInline).Gap(8).AlignItems(ui.Center)
-				treeTableGuides(c, body, s.nodes[key.id].depth+1, tok.Border.Hairline)
+				treeTableGuides(c, body, n.depth+1, tok.Border.Hairline)
 				body.Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
@@ -198,10 +235,10 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 			return
 		}
-		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(columns[col].Align).AlignItems(ui.Center)
+		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(cleanColumns[col].Align).AlignItems(ui.Center)
 		if col == 0 {
 			body.MarginStart(theme.SpaceInline)
-			treeTableGuides(c, body, s.nodes[key.id].depth, tok.Border.Hairline)
+			treeTableGuides(c, body, n.depth, tok.Border.Hairline)
 		}
 		if !nativeClick {
 			body.OnClick(func() { treeTableClick(c, s, key, o) })
@@ -218,6 +255,24 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 		})
 	}).Disabled(o.Disabled || s.closed)
+	if s.hasDisabled {
+		reverted := false
+		for key := range s.outline.Open.All() {
+			if n := s.nodes[key.id]; n != nil && n.disabled && !slices.Contains(s.disabledOpen, key) {
+				s.outline.Open.Remove(key)
+				reverted = true
+			}
+		}
+		for _, key := range s.disabledOpen {
+			if !s.outline.Open.Has(key) {
+				s.outline.Open.Add(key)
+				reverted = true
+			}
+		}
+		if reverted {
+			c.Invalidate()
+		}
+	}
 	if restore >= 0 {
 		s.cursor = restore
 		c.Invalidate()

@@ -7,10 +7,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func fileTypeIconSize(size float32) float32 {
+	if !finiteFloat32(size) || size <= 0 {
+		return 16
+	}
+	return size
+}
+
 // DrawFileType draws a decorative file icon for a filename or path in a square slot.
 // Exact base names take precedence over extensions, ignoring case. Unknown types
 // use the generic file icon.
 func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
+	size = fileTypeIconSize(size)
 	t := c.Theme()
 	glyph, color := File(), t.TextMuted
 	var mark string
@@ -74,6 +82,7 @@ func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
 
 // DrawFolder draws a decorative open or closed folder in a square slot.
 func DrawFolder(c *ui.Context, open bool, size float32, monochrome bool) {
+	size = fileTypeIconSize(size)
 	t := c.Theme()
 	glyph, color := FolderClosed(), t.TextMuted
 	if open {

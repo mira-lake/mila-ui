@@ -168,11 +168,21 @@ func (a *Animated) HoverDuration() time.Duration {
 	return a.hoverDuration
 }
 
+func finiteFloat32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}
+
+func validIconRect(r ui.Rect) bool {
+	return finiteFloat32(r.X) && finiteFloat32(r.Y) &&
+		finiteFloat32(r.W) && finiteFloat32(r.H) &&
+		r.W > 0 && r.H > 0
+}
+
 // SettleDuration returns a smooth return-to-rest duration for an icon leaving
 // continuous running motion at fromPhase in [0, 1]. A zero duration indicates
 // the icon pose is already indistinguishable from its static rest frame.
 func (a *Animated) SettleDuration(fromPhase float32) time.Duration {
-	if a == nil || a.isAtRest(fromPhase) {
+	if a == nil || !finiteFloat32(fromPhase) || a.isAtRest(fromPhase) {
 		return 0
 	}
 	p := wrapPhase(fromPhase)
@@ -197,12 +207,15 @@ func (a *Animated) SettleDuration(fromPhase float32) time.Duration {
 // Paint draws the animated glyph at normalized phase in [0, 1] inside r using
 // color c. When hover is true, any hover-specific keyframe curve is used.
 func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c ui.Color, phase float32, hover bool) {
-	if a == nil || p == nil || r.W <= 0 || r.H <= 0 || c.A == 0 {
+	if a == nil || p == nil || !validIconRect(r) || c.A == 0 {
 		return
 	}
-	u := clamp01(phase)
-	if !hover && phase != 1 {
-		u = wrapPhase(phase)
+	u := float32(0)
+	if finiteFloat32(phase) {
+		u = clamp01(phase)
+		if !hover && phase != 1 {
+			u = wrapPhase(phase)
+		}
 	}
 	a.paintWith(p, r, c, func(layer *animatedLayer) layerPose {
 		keys := layer.keys
@@ -216,10 +229,14 @@ func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c ui.Color, phase float32, ho
 // PaintSettle draws a smooth transition from the running pose at fromPhase
 // back to the static rest frame as progress advances from 0 to 1.
 func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c ui.Color, fromPhase, progress float32) {
-	if a == nil || p == nil || r.W <= 0 || r.H <= 0 || c.A == 0 {
+	if a == nil || p == nil || !validIconRect(r) || c.A == 0 {
 		return
 	}
 	rest := restPose()
+	if !finiteFloat32(fromPhase) || !finiteFloat32(progress) {
+		a.paintWith(p, r, c, func(*animatedLayer) layerPose { return rest })
+		return
+	}
 	t := clamp01(progress)
 	if t >= .999 {
 		a.paintWith(p, r, c, func(*animatedLayer) layerPose { return rest })
@@ -485,7 +502,7 @@ func spinSettleCurve(t, m float32) float32 {
 }
 
 func clamp01(v float32) float32 {
-	if v <= 0 {
+	if math.IsNaN(float64(v)) || v <= 0 {
 		return 0
 	}
 	if v >= 1 {
@@ -495,12 +512,15 @@ func clamp01(v float32) float32 {
 }
 
 func wrapPhase(v float32) float32 {
-	if v == 0 {
+	if !finiteFloat32(v) || v == 0 {
 		return 0
 	}
 	f := float32(math.Mod(float64(v), 1))
 	if f < 0 {
 		f += 1
+	}
+	if f >= 1 {
+		return 0
 	}
 	return f
 }

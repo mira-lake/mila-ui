@@ -62,10 +62,7 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: tone.Mark}).AccessHidden(true)
 			})
 		} else {
-			// A marker outside the last committed viewport shows its next
-			// phase immediately, including when retained under a hidden parent.
-			skipReveal := reduced || (o.State == StatusDone && !marker.InView())
-			Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, skipReveal)
+			Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, reduced)
 		}
 		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
@@ -96,6 +93,10 @@ func presentation(tok theme.Tokens, state State) (string, *ui.SVG, theme.Tone) {
 	}
 }
 
+func skipRevealMotion(c *ui.Context, marker ui.Element, reduced bool) bool {
+	return reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !marker.InView()
+}
+
 // Symbol builds a decorative status glyph or text inside this build's marker.
 // The caller owns marker geometry. Running spins and Done reveals its check
 // unless reduced is true or the system requests reduced motion. No animation
@@ -107,7 +108,7 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 		target = 1
 	}
 	reveal := target
-	if reduced || state != StatusDone {
+	if state != StatusDone || skipRevealMotion(c, marker, reduced) {
 		marker.Jump("completion", target)
 	} else {
 		reveal = marker.AnimateTo("completion", target, ui.Animation{Duration: 160 * time.Millisecond})

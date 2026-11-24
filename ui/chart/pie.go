@@ -30,7 +30,7 @@ type PieChartOptions struct {
 // PieChart composes native pie sectors, focus and legend controls.
 // Reading does not apply a filter; only click/Enter emits OnActivate.
 func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
-	if o.Height <= 0 {
+	if !chartFinitePositive(o.Height) {
 		o.Height = 260
 	}
 	format := o.FormatValue
@@ -76,7 +76,8 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		area := ui.Box(c.Key("pie-plot")).FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 		motion := ui.Local(area, "pie-motion", func() pieChartPaint { return pieChartPaint{} })
-		reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+		disabled := o.Disabled || area.IsDisabled()
+		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
 		motion.prepare(c.Now(), g, reduced)
 		innerRatio := float32(0)
 		if o.Donut {
@@ -97,6 +98,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		selected := o.SelectedID
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			q := motion.progress(p.Now())
+			if reduced {
+				q = 1
+			}
 			paths := motion.sectorPaths(q, r, innerRatio)
 			if status != "" {
 				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Chart.Grid)
@@ -149,7 +153,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		})
 		if s.inspected != "" {
 			reading := pieReading(c, s, g, s.inspected, format, o.Unit)
-			if !o.Disabled {
+			if !disabled {
 				area.Value(reading)
 				if announce && before != s.inspected {
 					c.Announce(reading)

@@ -47,7 +47,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	if !s.ready {
 		s.selected, s.ready = -1, true
 	}
-	if o.Height <= 0 {
+	if !chartFinitePositive(o.Height) {
 		o.Height = 240
 	}
 	format := o.FormatValue
@@ -118,7 +118,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			activated = areaSelect(c, area, s, xs, describe, areaGeometry == nil, o.OnActivate != nil)
 			showKeys = !area.IsDisabled() && area.FocusVisible()
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
-			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || (areaOptions == nil && !hasMarks)
+			disabled := o.Disabled || area.IsDisabled()
+			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled || (areaOptions == nil && !hasMarks)
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
 				v := &paint.series[k]
@@ -228,6 +229,10 @@ func trendFooter(s *LineChartState, area *AreaChartOptions) (message string, has
 }
 
 func lineFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+func chartFinitePositive(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
+}
 
 func lineFormatValue(v float64) string { return fmt.Sprintf("%g", v) }
 

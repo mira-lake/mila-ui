@@ -49,16 +49,15 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	refreshing := pool.Refreshing
-	animateRefresh := refreshing && !reduced && !c.WindowHidden()
 	refreshTone := refreshAccentTone(tok, pool.Color)
 
 	groups := resolvedGroups(c, pool)
 	card := ui.Column(c).Width(width).MinWidth(0).
-		Padding(14, 16).Gap(11).
-		Radius(theme.RadiusPanel).
-		Background(tok.Surface.Overlay).
-		Border(theme.BorderWidthBase, tok.Border.Floating)
-	tok.Shadow.Floating.Apply(card)
+		Padding(14, 16).Gap(11)
+	tok.ApplyFloating(card)
+	disabled := pool.Disabled || card.IsDisabled()
+	rowReduced := reduced || disabled
+	animateRefresh := refreshing && !rowReduced && !c.WindowHidden()
 	if maxH > 0 {
 		card.MaxHeight(maxH).Clip()
 	}
@@ -130,7 +129,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 							wKey = cardWindowKey{explicit: false, occ: wi}
 						}
 						c.Key(wKey)
-						renderWindowRow(c, pool, w, reduced)
+						renderWindowRow(c, pool, w, rowReduced)
 					}
 				})
 			}
@@ -196,7 +195,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
 					if hasRefresh {
 						c.Key("quotapool-card-refresh")
-						renderCardRefreshButton(c, tok, refreshTone, refreshing, animateRefresh, o.OnRefresh)
+						renderCardRefreshButton(c, tok, refreshTone, refreshing, animateRefresh, disabled, o.OnRefresh)
 					}
 					if hasClose {
 						c.Key("quotapool-card-close")
@@ -204,7 +203,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						button.IconButton(c, closeLabel, icons.X(), button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
-							ReduceMotion: reduced,
+							ReduceMotion: rowReduced,
 						}).OnClick(o.OnClose)
 					}
 				})
@@ -230,10 +229,10 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	return card
 }
 
-func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing, animate bool, onRefresh func()) {
+func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing, animate, disabled bool, onRefresh func()) {
 	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
 	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(6).Center().
-		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(onRefresh == nil && !refreshing)
+		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(disabled || (onRefresh == nil && !refreshing))
 	if onRefresh != nil && !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onRefresh)
 	}

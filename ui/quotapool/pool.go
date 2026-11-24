@@ -96,6 +96,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	disabled := pool.Disabled || root.IsDisabled()
 	anim := ui.Local(root, "quotapool-anim", func() indicatorAnimState { return indicatorAnimState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	still := reduced || disabled
 	now := c.Now()
 	hovered := !disabled && root.Hovered()
 
@@ -111,7 +112,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	} else {
 		if math.Abs(float64(primaryTarget-anim.lastPrimary)) > 0.002 ||
 			math.Abs(float64(secondaryTarget-anim.lastSecondary)) > 0.002 {
-			if !reduced && !c.WindowHidden() {
+			if !still && !c.WindowHidden() {
 				anim.rippleStart = now
 				anim.rippleUntil = now.Add(rippleDuration)
 			}
@@ -119,15 +120,19 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 			anim.lastPrimary = primaryTarget
 			anim.lastSecondary = secondaryTarget
 		}
-		if hovered && !anim.wasHovered && !reduced && !c.WindowHidden() && primaryTier != healthUnknown && primaryTarget > 0.001 && primaryTarget < 0.99 {
+		if hovered && !anim.wasHovered && !still && !c.WindowHidden() && primaryTier != healthUnknown && primaryTarget > 0.001 && primaryTarget < 0.99 {
 			anim.rippleStart = now
 			anim.rippleUntil = now.Add(rippleDuration)
 		}
 		anim.wasHovered = hovered
 	}
+	if still || c.WindowHidden() {
+		anim.rippleStart = time.Time{}
+		anim.rippleUntil = time.Time{}
+	}
 
 	var primaryFrac, secondaryFrac float32
-	if reduced {
+	if still {
 		primaryFrac = root.Jump("qp-primary", primaryTarget)
 		secondaryFrac = root.Jump("qp-secondary", secondaryTarget)
 	} else {
@@ -150,7 +155,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 			}
 		}
 		var scale float32
-		if reduced || disabled {
+		if still {
 			scale = root.Jump("qp-scale", 1)
 		} else {
 			scale = root.AnimateTo("qp-scale", targetScale, hoverScaleSpring)
@@ -176,7 +181,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		wavePhase := restingWavePhase
 		var waveEnergy float32
-		if !reduced && !rippleUntil.IsZero() {
+		if !still && !rippleUntil.IsZero() {
 			tNow := p.Now()
 			if tNow.Before(rippleUntil) {
 				elapsed := tNow.Sub(rippleStart).Seconds()
@@ -225,7 +230,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 					TextColor(txtColor).
 					SingleLine().
 					AccessHidden(true)
-				if !reduced {
+				if !still {
 					txt.ContentTransition(ui.ContentTransition{
 						Numeric:   true,
 						Down:      anim.centerDown,
