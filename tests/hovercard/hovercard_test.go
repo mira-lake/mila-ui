@@ -250,7 +250,7 @@ func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
 			}, func() {
 				hovercard.Summary(c, hovercard.SummaryOptions{
 					Title:    "Overlay specification",
-					Subtitle: "docs/components/hover-card.md",
+					Subtitle: "ui/hovercard/summary.go",
 					Body:     "Read-only preview anchored to inline references.",
 				})
 			})

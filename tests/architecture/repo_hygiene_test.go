@@ -360,6 +360,14 @@ func TestPublicMarkdownLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	published := map[string]bool{root: true}
+	for _, rel := range files {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		for !published[path] {
+			published[path] = true
+			path = filepath.Dir(path)
+		}
+	}
 	for _, rel := range files {
 		if filepath.Ext(rel) != ".md" {
 			continue
@@ -373,7 +381,7 @@ func TestPublicMarkdownLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, target := range markdownLinkTargets(string(data)) {
-			if err := relativeMarkdownLink(path, target); err != nil {
+			if err := relativeMarkdownLink(path, target, published); err != nil {
 				t.Errorf("%s has broken link %q: %v", rel, target, err)
 			}
 		}

@@ -336,7 +336,7 @@ func checkSkillLink(root, source, target string) error {
 		return err
 	}
 	if parsed.IsAbs() || parsed.Host != "" || parsed.Path == "" {
-		return relativeMarkdownLink(source, target)
+		return relativeMarkdownLink(source, target, nil)
 	}
 	if filepath.IsAbs(parsed.Path) {
 		return fmt.Errorf("expected a repository-relative path")
@@ -353,5 +353,5 @@ func checkSkillLink(root, source, target string) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("target is outside the repository")
 	}
-	return relativeMarkdownLink(source, target)
+	return relativeMarkdownLink(source, target, nil)
 }

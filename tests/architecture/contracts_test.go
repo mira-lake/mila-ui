@@ -508,7 +508,7 @@ func markdownAnchors(text string) map[string]bool {
 	return anchors
 }
 
-func relativeMarkdownLink(source, target string) error {
+func relativeMarkdownLink(source, target string, published map[string]bool) error {
 	if strings.HasPrefix(target, "<") && strings.HasSuffix(target, ">") {
 		target = strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">")
 	}
@@ -516,12 +516,30 @@ func relativeMarkdownLink(source, target string) error {
 	if err != nil {
 		return err
 	}
+	if strings.EqualFold(parsed.Scheme, "file") {
+		return fmt.Errorf("local file URL cannot be opened from the repository")
+	}
 	if parsed.IsAbs() || parsed.Host != "" || target == "" {
 		return nil
+	}
+	if filepath.IsAbs(filepath.FromSlash(parsed.Path)) {
+		return fmt.Errorf("expected a repository-relative path")
 	}
 	path := source
 	if parsed.Path != "" {
 		path = filepath.Join(filepath.Dir(source), filepath.FromSlash(parsed.Path))
+	}
+	if published != nil {
+		if !published[path] {
+			return fmt.Errorf("target is outside the published files")
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return err
+		}
+		if !published[resolved] {
+			return fmt.Errorf("target resolves outside the published files")
+		}
 	}
 	info, err := os.Stat(path)
 	if err != nil {

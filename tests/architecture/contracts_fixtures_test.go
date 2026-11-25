@@ -267,17 +267,41 @@ func TestRelativeMarkdownAnchorFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, link := range []string{"#state--identity", "#uicomponent", "page.md#repeat", "page.md#repeat-1", "page.md#%E9%87%8D%E8%AF%95%E4%B8%8E%E5%9B%9E%E6%89%A7", "#stable", "https://example.com/missing#remote"} {
-		if err := relativeMarkdownLink(page, link); err != nil {
+		if err := relativeMarkdownLink(page, link, nil); err != nil {
 			t.Fatalf("valid link %q: %v", link, err)
 		}
 	}
 	for _, link := range []string{"#missing", "page.md#not-a-heading", "page.md#repeat-2", "missing.md#stable"} {
-		if err := relativeMarkdownLink(page, link); err == nil {
+		if err := relativeMarkdownLink(page, link, nil); err == nil {
 			t.Fatalf("broken anchor escaped file-existence check: %q", link)
 		}
 	}
 	if markdownAnchors(strings.ReplaceAll(text, "~~~", "```"))["not-a-heading"] {
 		t.Fatal("fenced example became a document anchor")
+	}
+}
+
+func TestPublishedLinksExcludeLocalFiles(t *testing.T) {
+	root := t.TempDir()
+	page := filepath.Join(root, "README.md")
+	local := filepath.Join(root, "notes.md")
+	link := filepath.Join(root, "linked.md")
+	for _, path := range []string{page, local} {
+		if err := os.WriteFile(path, []byte("# Component\\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	published := map[string]bool{root: true, page: true}
+	for _, target := range []string{"notes.md", local, "file://" + local} {
+		if err := relativeMarkdownLink(page, target, published); err == nil {
+			t.Errorf("local-only document resolved: %s", target)
+		}
+	}
+	if err := os.Symlink(local, link); err == nil {
+		published[link] = true
+		if err := relativeMarkdownLink(page, "linked.md", published); err == nil {
+			t.Fatal("published symlink exposed an unshipped document")
+		}
 	}
 }
 
