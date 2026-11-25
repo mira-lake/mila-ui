@@ -19,24 +19,24 @@ var listContexts = [...]string{"docs/design", "guides/i18n", "services/import", 
 
 var listRevisions = [...]string{"v2.4", "v1.8", "v3.1", "v1.5", "v2.0", "v1.2", "v0.9", "v2.6"}
 
-func listItemIcon(n int) (*ui.SVG, string) {
+func listItemIcon(n int) *ui.SVG {
 	switch n {
 	case 1:
-		return icons.Globe(), "icons.Globe()"
+		return icons.Globe()
 	case 2:
-		return icons.Database(), "icons.Database()"
+		return icons.Database()
 	case 3:
-		return icons.GitCompare(), "icons.GitCompare()"
+		return icons.GitCompare()
 	case 4:
-		return icons.Package(), "icons.Package()"
+		return icons.Package()
 	case 5:
-		return icons.Layers(), "icons.Layers()"
+		return icons.Layers()
 	case 6:
-		return icons.Images(), "icons.Images()"
+		return icons.Images()
 	case 7:
-		return icons.BookOpen(), "icons.BookOpen()"
+		return icons.BookOpen()
 	default:
-		return icons.FileText(), "icons.FileText()"
+		return icons.FileText()
 	}
 }
 
@@ -73,8 +73,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 		if n == 0 && d.Renamed {
 			title = listCopy(language, "Renamed")
 		}
-		glyph, _ := listItemIcon(n)
-		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: glyph, Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 6}
+		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: listItemIcon(n), Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 6}
 		if index == 0 {
 			item.Time = ""
 		}
@@ -225,13 +224,8 @@ func listSource(index int, language string, d *listDemo) string {
 	var b strings.Builder
 	b.WriteString("// Retain one Example per instance/window.\n// Imports: MyGo ui; Mila ui/list, ui/icons, ui/button.\ntype Example struct {\n    List list.State\n    Selected, Activated, Pinned string\n    Expanded bool\n}\nfunc (m *Example) View(c *ui.Context) {\n    items := []list.Item{\n")
 	items := d.items(index, language, false)
-	order := d.Order
-	if index != 2 {
-		order = order[:min(len(order), 4)]
-	}
-	for i, item := range items {
-		_, iconExpr := listItemIcon(order[i])
-		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: %s, Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, iconExpr, item.Disabled)
+	for _, item := range items {
+		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: %s, Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, iconSource(item.Icon), item.Disabled)
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
@@ -239,8 +233,8 @@ func listSource(index int, language string, d *listDemo) string {
 	}
 	if index == 1 {
 		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")
-		for i, n := range order {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[n])
+		for i := range items {
+			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[d.Order[i]])
 		}
 	}
 	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedID: m.Selected, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        Expanded: m.Expanded, OnExpandedChange: func(open bool) { m.Expanded = open },\n        OnSelect: func(id string) { m.Selected = id },\n        OnActivate: func(id string) { m.Activated = id },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, index < 3, index == 3, listCopy(language, "Empty"))

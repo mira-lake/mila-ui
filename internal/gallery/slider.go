@@ -129,11 +129,15 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
 	fmt.Fprintf(&b, "options := slider.Options{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
-	if o.StartIcon != nil {
-		b.WriteString("    StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),\n")
+	if o.StartIcon != nil || o.EndIcon != nil {
+		fmt.Fprintf(&b, "    StartIcon: %s, EndIcon: %s,\n", iconSource(o.StartIcon), iconSource(o.EndIcon))
 	}
 	if len(o.Marks) > 0 {
-		b.WriteString("    Marks: []slider.SliderMark{{Value: 0, Label: \"0\"}, {Value: 50, Label: \"50\"}, {Value: 100, Label: \"100\"}},\n")
+		b.WriteString("    Marks: []slider.SliderMark{\n")
+		for _, mark := range o.Marks {
+			fmt.Fprintf(&b, "        {Value: %g, Label: %q},\n", mark.Value, mark.Label)
+		}
+		b.WriteString("    },\n")
 	}
 	b.WriteString("}\n")
 	switch index {

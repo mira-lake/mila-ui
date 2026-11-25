@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/ui"
 
@@ -171,29 +170,6 @@ func menuIntentLabel(groups []menu.MenuGroup, id string) string {
 	return ""
 }
 
-var menuIconNames = sync.OnceValue(func() map[*ui.SVG]string {
-	names := make(map[*ui.SVG]string)
-	for _, x := range []struct {
-		name string
-		get  func() *ui.SVG
-	}{
-		{"icons.Save()", icons.Save}, {"icons.Plus()", icons.Plus}, {"icons.Pencil()", icons.Pencil}, {"icons.Download()", icons.Download}, {"icons.Trash2()", icons.Trash2}, {"icons.Settings()", icons.Settings}, {"icons.Info()", icons.Info}, {"icons.Lock()", icons.Lock}, {"icons.Folder()", icons.Folder}, {"icons.FolderOpen()", icons.FolderOpen}, {"icons.Pin()", icons.Pin}, {"icons.Smile()", icons.Smile}, {"icons.GitBranch()", icons.GitBranch}, {"icons.SlidersHorizontal()", icons.SlidersHorizontal}, {"icons.ListOrdered()", icons.ListOrdered}, {"icons.RotateCcw()", icons.RotateCcw}, {"icons.Square()", icons.Square}, {"icons.Archive()", icons.Archive}, {"brands.OpenAI()", brands.OpenAI},
-		{"icons.Paperclip()", icons.Paperclip}, {"icons.Target()", icons.Target}, {"icons.ListChecks()", icons.ListChecks}, {"icons.FileText()", icons.FileText}, {"icons.Table2()", icons.Table2}, {"icons.Presentation()", icons.Presentation}, {"icons.CodeXml()", icons.CodeXml},
-	} {
-		names[x.get()] = x.name
-	}
-	return names
-})
-
-func menuIconCode(icon *ui.SVG) string {
-	if icon == nil {
-		return "nil"
-	}
-	if name, ok := menuIconNames()[icon]; ok {
-		return name
-	}
-	panic("unregistered menu example icon")
-}
 func menuShortcutCode(s *menu.MenuShortcut) string {
 	if s == nil {
 		return "nil"
@@ -212,7 +188,7 @@ func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 	for _, g := range groups {
 		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []menu.Entry{\n", g.ID, g.Label)
 		for _, e := range g.Items {
-			fmt.Fprintf(b, "{ID: %q, Label: %q, Prefix: %q, Icon: %s, Disabled: %t, Danger: %t, Description: %q", e.ID, e.Label, e.Prefix, menuIconCode(e.Icon), e.Disabled, e.Danger, e.Description)
+			fmt.Fprintf(b, "{ID: %q, Label: %q, Prefix: %q, Icon: %s, Disabled: %t, Danger: %t, Description: %q", e.ID, e.Label, e.Prefix, iconSource(e.Icon), e.Disabled, e.Danger, e.Description)
 			if e.InlineDescription {
 				b.WriteString(", InlineDescription: true")
 			}
@@ -223,7 +199,7 @@ func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 				fmt.Fprintf(b, ", Shortcut: %s", menuShortcutCode(e.Shortcut))
 			}
 			if e.TrailingIcon != nil {
-				fmt.Fprintf(b, ", TrailingIcon: %s", menuIconCode(e.TrailingIcon))
+				fmt.Fprintf(b, ", TrailingIcon: %s", iconSource(e.TrailingIcon))
 			}
 			if e.Highlight != nil {
 				b.WriteString(", Highlight: &menu.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}")

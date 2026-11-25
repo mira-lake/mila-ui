@@ -229,7 +229,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 				t.Fatal("connected sidebar usage omitted its public guide option")
 			}
 			if index == sidebarIconTreeFormIndex {
-				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "row.Margin(6, 0, 0, 0)", "icons.FolderOpen()", "Icon: icons.TextCursorInput()"} {
+				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "row.Margin(6, 0, 0, 0)", "icons.FolderOpen()", `Icon: icons.Must("text-cursor-input")`} {
 					if !strings.Contains(code, want) {
 						t.Errorf("Sidebar-09 usage missing %q", want)
 					}

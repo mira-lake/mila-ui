@@ -72,6 +72,18 @@ func checkboxGroupOptions(d *checkboxDemo, language string, nested bool) checkbo
 	return checkbox.CheckboxGroupOptions{Label: label, Items: items, Disabled: d.Disabled, Inline: !nested}
 }
 
+type iconCheckboxItem struct {
+	key     string
+	options checkbox.IconCheckboxOptions
+}
+
+func iconCheckboxItems(d *checkboxDemo, language string) [2]iconCheckboxItem {
+	return [2]iconCheckboxItem{
+		{"favorite", checkbox.IconCheckboxOptions{Label: galleryText(language, "checkFavorite"), Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(), Disabled: d.Disabled}},
+		{"bookmark", checkbox.IconCheckboxOptions{Label: galleryText(language, "checkBookmark"), Icon: icons.Bookmark(), CheckedIcon: icons.BookmarkFilled(), Disabled: d.Disabled}},
+	}
+}
+
 func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 	o := checkboxOptions(d, c.Locale())
 	switch index {
@@ -90,10 +102,10 @@ func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 		})
 	case 3:
 		ui.Row(c).Gap(theme.SpaceControl).Children(func() {
-			c.Key("favorite")
-			checkbox.IconCheckbox(c, &d.Values[0], checkbox.IconCheckboxOptions{Label: galleryText(c.Locale(), "checkFavorite"), Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(), Disabled: d.Disabled})
-			c.Key("bookmark")
-			checkbox.IconCheckbox(c, &d.Values[1], checkbox.IconCheckboxOptions{Label: galleryText(c.Locale(), "checkBookmark"), Icon: icons.Bookmark(), CheckedIcon: icons.BookmarkFilled(), Disabled: d.Disabled})
+			for i, item := range iconCheckboxItems(d, c.Locale()) {
+				c.Key(item.key)
+				checkbox.IconCheckbox(c, &d.Values[i], item.options)
+			}
 		})
 	case 4, 5:
 		checkbox.CheckboxGroup(c, checkboxGroupOptions(d, c.Locale(), index == 5))
@@ -138,8 +150,9 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	}
 	if index == 3 {
 		b.WriteString("ui.Row(c).Gap(theme.SpaceControl).Children(func() {\n")
-		for i, item := range []struct{ key, icon string }{{"checkFavorite", "Heart"}, {"checkBookmark", "Bookmark"}} {
-			fmt.Fprintf(&b, "c.Key(%q)\ncheckbox.IconCheckbox(c, &selection.Values[%d], checkbox.IconCheckboxOptions{\n    Label: %q, Icon: icons.%s(), CheckedIcon: icons.%sFilled(), Disabled: %t,\n})\n", item.icon, i, galleryText(language, item.key), item.icon, item.icon, d.Disabled)
+		for i, item := range iconCheckboxItems(d, language) {
+			o := item.options
+			fmt.Fprintf(&b, "c.Key(%q)\ncheckbox.IconCheckbox(c, &selection.Values[%d], checkbox.IconCheckboxOptions{\n    Label: %q, Icon: %s, CheckedIcon: %s, Disabled: %t,\n})\n", item.key, i, o.Label, iconSource(o.Icon), iconSource(o.CheckedIcon), o.Disabled)
 		}
 		b.WriteString("})")
 		return b.String()

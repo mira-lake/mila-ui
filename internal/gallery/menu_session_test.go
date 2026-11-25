@@ -69,7 +69,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 							t.Fatal("export shortcut failed or detail state leaked into preview")
 						}
 						source := d.code.text
-						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, "LeadingIcon: icons.Trash2()") || strings.Contains(source, "ConfirmLabel:") {
+						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, `LeadingIcon: icons.Must("trash")`) || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
 						}
 						if !strings.Contains(source, "Radius(theme.RadiusCard)") || strings.Contains(source, "Radius(10)") {

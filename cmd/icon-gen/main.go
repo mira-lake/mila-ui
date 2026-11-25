@@ -103,6 +103,19 @@ func ByName(name string) (*ui.SVG, bool) {
 	return svg, svg != nil
 }
 
+// NameOf returns the canonical name of a shared embedded glyph.
+// It searches already loaded assets; nil and caller-created SVGs have no name.
+func NameOf(glyph *ui.SVG) (string, bool) {
+	cacheMu.RLock()
+	defer cacheMu.RUnlock()
+	for name, svg := range cache {
+		if svg == glyph {
+			return name, true
+		}
+	}
+	return "", false
+}
+
 // Must returns the shared *ui.SVG for a kebab-case icon name, or panics if unknown.
 func Must(name string) *ui.SVG {
 	return mustLoad(strings.TrimSpace(strings.ToLower(name)))

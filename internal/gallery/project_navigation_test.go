@@ -36,7 +36,7 @@ func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 		}
 	}
 	code := sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, "en")
-	if strings.Contains(code, "brands.Codex()") || !strings.Contains(code, "brands.OpenAI()") {
+	if strings.Contains(code, `brands.Must("codex")`) || !strings.Contains(code, `brands.Must("openai")`) {
 		t.Fatal("copied usage does not use the OpenAI glyph for Codex")
 	}
 }

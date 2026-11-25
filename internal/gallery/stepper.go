@@ -229,9 +229,8 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 				symbol = "status.StatusFailed"
 			}
 			fmt.Fprintf(&b, "    {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
-			if index == 1 {
-				name := map[string]string{"login": "UserRound", "verify": "Shield", "pay": "CreditCard", "done": "Smile"}[item.ID]
-				fmt.Fprintf(&b, ", Icon: icons.%s()", name)
+			if item.Icon != nil {
+				fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
 			}
 			b.WriteString("},\n")
 		}

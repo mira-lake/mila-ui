@@ -30,7 +30,6 @@ type commandPaletteFamily struct{ Form, Module, Preview commandPaletteDemo }
 func paletteCopy(language, key string) string { return galleryText(language, "palette"+key) }
 
 var paletteItemIDs = []string{"new-note", "new-folder", "search", "switch", "theme", "outline", "review", "release", "home", "inbox", "notes", "projects", "calendar", "timeline", "people"}
-var paletteIconNames = []string{"Plus", "FolderPlus", "Search", "ArrowLeftRight", "Sun", "CircleDot", "Circle", "CircleDot", "House", "Inbox", "FileText", "Folder", "Calendar", "List", "Users"}
 
 func paletteItems(language string) []commandpalette.Item {
 	glyphs := []*ui.SVG{icons.Plus(), icons.FolderPlus(), icons.Search(), icons.ArrowLeftRight(), icons.Sun(), icons.CircleDot(), icons.Circle(), icons.CircleDot(), icons.House(), icons.Inbox(), icons.FileText(), icons.Folder(), icons.Calendar(), icons.List(), icons.Users()}
@@ -146,7 +145,7 @@ func (d *commandPaletteDemo) source(language string) string {
 func (d *commandPaletteDemo) buildSource(language string) string {
 	var entries strings.Builder
 	for i, item := range paletteItems(language) {
-		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q, Icon: icons.%s()", item.ID, item.Label, item.Group, paletteIconNames[i])
+		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q, Icon: %s", item.ID, item.Label, item.Group, iconSource(item.Icon))
 		if i == 5 {
 			fmt.Fprint(&entries, ", IconColor: &c.Theme().Success")
 		}

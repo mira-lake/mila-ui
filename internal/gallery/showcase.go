@@ -31,7 +31,7 @@ func (s *State) View(c *ui.Context) {
 		if s.Dark {
 			mode = theme.AppearanceDark
 		}
-		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: s.HighContrast}))
+		s.selectAppearance(mode)
 	}
 	c.SetTheme(s.Appearance.Theme)
 	w, h := c.Size()

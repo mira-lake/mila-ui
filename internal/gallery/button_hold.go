@@ -17,10 +17,10 @@ var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "butto
 
 func holdCopy(language, key string) string { return galleryText(language, "hold"+key) }
 
-func holdOptions(c *ui.Context, id string, d *buttonExample) (string, button.HoldButtonOptions) {
+func holdOptions(language string, id string, d *buttonExample) (string, button.HoldButtonOptions) {
 	index := slices.Index(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
-	o := button.HoldButtonOptions{Style: buttonStyle(d), Icon: icons.Archive(), ConfirmedLabel: holdCopy(c.Locale(), kind+"Confirmed")}
+	o := button.HoldButtonOptions{Style: buttonStyle(d), Icon: icons.Archive(), ConfirmedLabel: holdCopy(language, kind+"Confirmed")}
 	if index == 1 {
 		o.Style.Variant, o.Icon = button.Danger, icons.Trash2()
 	} else if index == 2 {
@@ -30,11 +30,11 @@ func holdOptions(c *ui.Context, id string, d *buttonExample) (string, button.Hol
 			o.Duration = 1500 * time.Millisecond
 		}
 	}
-	return holdCopy(c.Locale(), kind+"Label"), o
+	return holdCopy(language, kind+"Label"), o
 }
 
 func renderHoldButton(c *ui.Context, id string, d *buttonExample) {
-	label, options := holdOptions(c, id, d)
+	label, options := holdOptions(c.Locale(), id, d)
 	button.HoldButton(c, &d.Confirmed, label, options).AlignSelf(ui.Center)
 }
 
@@ -93,28 +93,21 @@ func (d *buttonExample) holdCode(id, language string) string {
 	key := holdCodeKey{id, language, d.Disabled, d.Reduced, d.HoldLong}
 	return d.holdSource.get(key, func() string {
 		index := slices.Index(holdButtonIDs, id)
-		kind := []string{"Archive", "Delete", "Duration"}[index]
-		icon, variant, action := "Archive", "Neutral", "requestArchive"
-		duration := "600 * time.Millisecond"
-		if index == 1 {
-			icon, variant, action = "Trash2", "Danger", "requestDelete"
-		}
-		if index == 2 {
-			icon, variant, action = "ShieldOff", "Primary", "requestRevoke"
-			duration = "time.Second"
-			if d.HoldLong {
-				duration = "1500 * time.Millisecond"
-			}
+		label, o := holdOptions(language, id, d)
+		variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
+		action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
+		duration := ""
+		if o.Duration > 0 {
+			duration = fmt.Sprintf("    Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
 		}
 		return fmt.Sprintf(`// Keep confirmed with the original object and window.
 // Set it back to false after an undo or a failed request.
 c.Key("confirm-action")
 button.HoldButton(c, &confirmed, %q, button.HoldButtonOptions{
     Style: button.Style{Variant: button.%s, Disabled: %t, ReduceMotion: %t},
-    Icon: icons.%s(),
-    Duration: %s,
-    ConfirmedLabel: %q,
+    Icon: %s,
+%s    ConfirmedLabel: %q,
     OnConfirm: %s, // Send an intent; the host owns the actual result.
-})`, holdCopy(language, kind+"Label"), variant, d.Disabled, d.Reduced, icon, duration, holdCopy(language, kind+"Confirmed"), action)
+})`, label, variant, o.Style.Disabled, o.Style.ReduceMotion, iconSource(o.Icon), duration, o.ConfirmedLabel, action)
 	})
 }

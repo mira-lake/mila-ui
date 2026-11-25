@@ -111,7 +111,7 @@ func sessionMenuCode(c *ui.Context, d *menuDemo) string {
 	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nc.Key(originalObjectID)\nactions := []menu.ActionItem{\n")
 	for _, x := range sessionCommandSpecs(d, c.Locale()) {
 		e := x.entry
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, menuIconCode(e.Icon), menuShortcutCode(e.Shortcut), menuIconCode(e.TrailingIcon))
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))
 		if x.holdDuration > 0 {
 			fmt.Fprintf(&b, " HoldDuration: %d * time.Millisecond,\n", x.holdDuration/time.Millisecond)
 		}

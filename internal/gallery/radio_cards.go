@@ -125,7 +125,9 @@ radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
     Label: %q, LightLabel: %q, DarkLabel: %q, BlackLabel: %q,
     Disabled: %t, ReduceMotion: %t,
     OnChange: func(mode theme.AppearanceMode) {
-        host.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+        opts := host.Appearance.Options
+        opts.Mode = mode
+        host.AdoptAppearance(theme.NewAppearance(opts))
         // Dispatch persistence separately if required by the host.
     },
 })`, galleryText(locale, "shellAppearance"), galleryText(locale, "shellLight"), galleryText(locale, "shellDark"), galleryText(locale, "shellBlack"), d.Disabled, d.Reduced)
@@ -134,8 +136,8 @@ radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
 		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.RadioCardOption{\n")
 		for _, option := range radioOptions(index, d, locale) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, DisabledReason: %q", option.ID, option.Label, option.Description, option.Meta, option.DisabledReason)
-			if index == 1 {
-				fmt.Fprintf(&b, ", Icon: icons.%s()", map[string]string{"compact": "List", "balanced": "PanelsTopLeft", "focus": "PanelTop"}[option.ID])
+			if option.Icon != nil {
+				fmt.Fprintf(&b, ", Icon: %s", iconSource(option.Icon))
 			}
 			b.WriteString("},\n")
 		}

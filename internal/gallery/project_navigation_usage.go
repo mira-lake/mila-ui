@@ -11,17 +11,7 @@ func projectNavigationUsage(language string, disabled bool) string {
 	nodes := projectNavigationNodes()
 	labels := localizeProjectNavigation(nodes, language)
 	var b strings.Builder
-	writeSidebarNodeCode(&b, nodes, func(id string) string {
-		switch id {
-		case "conversation-spacing", "conversation-guide", "conversation-tests", "conversation-performance":
-			return "brands.OpenAI"
-		case "conversation-review", "conversation-release":
-			return "brands.Gemini"
-		case "conversation-notes", "conversation-docs":
-			return "brands.Claude"
-		}
-		return ""
-	})
+	writeSidebarNodeCode(&b, nodes)
 	b.WriteString(projectNavigationStateCode(labels))
 	b.WriteString("}\n\n")
 	b.WriteString(`for i := range model.Nodes {

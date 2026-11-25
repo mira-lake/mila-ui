@@ -147,7 +147,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 		for _, e := range group.Items {
 			fmt.Fprintf(&b, "{ID: %q, Label: %q, Description: %q", e.ID, e.Label, e.Description)
 			if e.Icon != nil {
-				fmt.Fprintf(&b, ", Icon: icons.Must(%q)", map[string]string{"overview": "layout-dashboard", "projects": "folder", "messages": "message-square", "members": "users", "settings": "settings", "billing": "credit-card"}[e.ID])
+				fmt.Fprintf(&b, ", Icon: %s", iconSource(e.Icon))
 			}
 			if e.Avatar != nil {
 				fmt.Fprintf(&b, ", Avatar: &%s, Selected: &selected_%s", identityAvatarSource(*e.Avatar), e.ID)

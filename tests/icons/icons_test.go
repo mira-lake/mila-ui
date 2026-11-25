@@ -31,6 +31,21 @@ func TestAllIconsParseAndCache(t *testing.T) {
 	}
 }
 
+func TestReverseLookupUsesCanonicalNamesAndProvider(t *testing.T) {
+	if name, ok := icons.NameOf(icons.ActivitySquare()); !ok || name != "square-activity" {
+		t.Fatalf("alias name = %q, %v", name, ok)
+	}
+	if name, ok := brands.NameOf(brands.OpenAI()); !ok || name != "openai" {
+		t.Fatalf("brand name = %q, %v", name, ok)
+	}
+	if _, ok := icons.NameOf(brands.OpenAI()); ok {
+		t.Fatal("brand found in Lucide")
+	}
+	if _, ok := brands.NameOf(nil); ok {
+		t.Fatal("nil has a brand name")
+	}
+}
+
 func TestCanonicalNamesAreSortedAndIndependent(t *testing.T) {
 	names := icons.Names()
 	for i := 1; i < len(names); i++ {

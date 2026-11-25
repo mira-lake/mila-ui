@@ -121,8 +121,7 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 	for _, choice := range selectChoices(index) {
 		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Group: %q, Disabled: %t", choice.ID, choice.Label, choice.Group, choice.Disabled)
 		if choice.Icon != nil {
-			icon := map[string]string{"claude": "Claude", "openai": "OpenAI", "kimi": "Kimi", "qwen": "Qwen"}[choice.ID]
-			fmt.Fprintf(&b, ", Icon: brands.%s()", icon)
+			fmt.Fprintf(&b, ", Icon: %s", iconSource(choice.Icon))
 		}
 		b.WriteString("},\n")
 	}

@@ -209,6 +209,8 @@ func TestCopiedToggleGroupSamples(t *testing.T) {
 		formatState
 		MatchCase, WholeWord, Regex bool
 		Formats                     [3]formatState
+        ToolbarFormat               formatState
+        ToolbarSearch               struct { MatchCase, WholeWord, Regex bool }
 	}{formatState: formatState{Bold: true, Italic: true}, MatchCase: true}
 	showSizes := false
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -221,10 +223,23 @@ func TestCopiedToggleGroupSamples(t *testing.T) {
 	if err := tt.Click("Bold"); err != nil {
 		t.Fatal(err)
 	}
+	if err := tt.Click("Regex"); err != nil || !model.ToolbarSearch.Regex || model.Regex {
+		t.Fatalf("toolbar search did not update its own model: %v", err)
+	}
 	if !model.Formats[0].Bold || model.Formats[1].Bold || model.Formats[2].Bold || !model.Bold {
 		t.Fatal("copied size example did not keep independent formatting state")
 	}
 }
 `
 	testCopiedUsage(t, source, "TestCopiedToggleGroupSamples")
+}
+
+func TestSizeComparisonUsageIncludesIndependentToolbar(t *testing.T) {
+	d := newToggleGroupFamily()
+	code := toggleGroupCode(2, &d.Forms[2], "en")
+	for _, want := range []string{"model.Formats[i]", "model.ToolbarFormat", "model.ToolbarSearch"} {
+		if !strings.Contains(code, want) {
+			t.Errorf("copied comparison omits %s", want)
+		}
+	}
 }

@@ -77,26 +77,31 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language string) string {
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("items := []breadcrumb.Item{\n")
-		for _, item := range breadcrumbItems(index, language) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, URL: %q", item.ID, item.Label, item.URL)
-			if index == 2 {
-				name := map[string]string{"home": "House", "components": "Boxes", "current": "FileText"}[item.ID]
-				fmt.Fprintf(&b, ", Icon: icons.%s()", name)
-			}
-			if len(item.Children) > 0 {
-				b.WriteString(", Children: []breadcrumb.Item{\n")
-				for i, child := range item.Children {
-					fmt.Fprintf(&b, "        {ID: %q, Label: %q, URL: %q, Icon: icons.%s()},\n", child.ID, child.Label, child.URL, []string{"BookOpen", "Palette", "GitBranch"}[i])
-				}
-				b.WriteString("    }")
-			}
-			b.WriteString("},\n")
-		}
+		writeBreadcrumbItems(&b, breadcrumbItems(index, language), "    ")
 		o := breadcrumbOptions(index, d, language)
 		fmt.Fprintf(&b, "}\nc.Key(\"path\")\nbreadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, o.Disabled, o.Separator, o.MaxItems)
 		return b.String()
 	})
 }
+
+func writeBreadcrumbItems(b *strings.Builder, items []breadcrumb.Item, indent string) {
+	for _, item := range items {
+		fmt.Fprintf(b, "%s{ID: %q, Label: %q, URL: %q", indent, item.ID, item.Label, item.URL)
+		if item.Icon != nil {
+			fmt.Fprintf(b, ", Icon: %s", iconSource(item.Icon))
+		}
+		if item.Disabled {
+			b.WriteString(", Disabled: true")
+		}
+		if len(item.Children) > 0 {
+			b.WriteString(", Children: []breadcrumb.Item{\n")
+			writeBreadcrumbItems(b, item.Children, indent+"    ")
+			b.WriteString(indent + "}")
+		}
+		b.WriteString("},\n")
+	}
+}
+
 func (s *State) breadcrumbSections(index int) []documentSection {
 	d := &s.Breadcrumbs.Forms[index]
 	return []documentSection{{ID: "usage", Title: breadcrumbCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {

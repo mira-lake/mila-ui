@@ -213,7 +213,7 @@ func (d *sidebarForm) syncIcons(index int) {
 		for i := range items {
 			n := &items[i]
 			if d.WithIcons && !n.Section {
-				n.Icon = sidebarNodeIcon(index, n.ID)
+				n.Icon = sidebarNodeIcon(n.ID)
 			} else {
 				n.Icon = nil
 			}
@@ -223,109 +223,22 @@ func (d *sidebarForm) syncIcons(index int) {
 	walk(d.Nodes)
 }
 
-func sidebarNodeIcon(index int, id string) *ui.SVG {
-	if index <= 1 {
-		switch id {
-		case "overview":
-			return icons.LayoutGrid()
-		case "actions":
-			return icons.MousePointerClick()
-		case "buttons":
-			return icons.Type()
-		case "fields":
-			return icons.Layers()
-		case "markdown":
-			return icons.BookOpen()
-		case "code":
-			return icons.Code()
-		}
-		return nil
-	}
+func sidebarNodeIcon(id string) *ui.SVG {
 	switch id {
 	case "overview":
-		return icons.LayoutDashboard()
-	case "components":
-		return icons.Boxes()
-	case "actions", "buttons":
-		return icons.MousePointer()
-	case "menus":
-		return icons.Layers()
-	case "inputs":
-		return icons.TextCursorInput()
-	case "deployments":
-		return icons.GitBranch()
-	case "observability":
-		return icons.Activity()
-	case "storage":
-		return icons.Database()
-	case "security":
-		return icons.Shield()
-	case "resources":
-		return icons.Folder()
-	case "archive":
-		return icons.Archive()
-	case "trash":
-		return icons.Trash()
-	default:
-		if strings.HasPrefix(id, "resource-") {
-			return icons.FileText()
-		}
-		return nil
-	}
-}
-
-func sidebarNodeIconExpr(index int, id string) string {
-	if index <= 1 {
-		switch id {
-		case "overview":
-			return "LayoutGrid"
-		case "actions":
-			return "MousePointerClick"
-		case "buttons":
-			return "Type"
-		case "fields":
-			return "Layers"
-		case "markdown":
-			return "BookOpen"
-		case "code":
-			return "Code"
-		}
-		return "FileText"
-	}
-	switch id {
-	case "overview":
-		return "LayoutDashboard"
-	case "components":
-		return "Boxes"
+		return icons.LayoutGrid()
 	case "actions":
-		return "MousePointer"
-	case "menus":
-		return "Layers"
-	case "inputs":
-		return "TextCursorInput"
-	case "deployments":
-		return "GitBranch"
-	case "observability":
-		return "Activity"
-	case "storage":
-		return "Database"
-	case "security":
-		return "Shield"
-	case "resources":
-		return "Folder"
+		return icons.MousePointerClick()
 	case "buttons":
-		return "MousePointer"
+		return icons.Type()
 	case "fields":
-		return "TextCursorInput"
-	case "guides":
-		return "BookOpen"
-	case "archive":
-		return "Archive"
-	case "trash":
-		return "Trash"
-	default:
-		return "FileText"
+		return icons.Layers()
+	case "markdown":
+		return icons.BookOpen()
+	case "code":
+		return icons.Code()
 	}
+	return nil
 }
 
 func sidebarNodeLabel(index int, language, id string) string {
@@ -538,7 +451,7 @@ func renderSidebarPane(c *ui.Context, nodes []sidebar.SidebarNode, o sidebar.Opt
 	return pane
 }
 
-func writeSidebarNodeCode(b *strings.Builder, nodes []sidebar.SidebarNode, iconExpr func(string) string) {
+func writeSidebarNodeCode(b *strings.Builder, nodes []sidebar.SidebarNode) {
 	b.WriteString("// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []sidebar.SidebarNode{\n")
 	var writeNodes func([]sidebar.SidebarNode, int)
 	writeNodes = func(items []sidebar.SidebarNode, depth int) {
@@ -564,7 +477,7 @@ func writeSidebarNodeCode(b *strings.Builder, nodes []sidebar.SidebarNode, iconE
 				b.WriteString(", Danger: true")
 			}
 			if n.Icon != nil {
-				fmt.Fprintf(b, ", Icon: %s()", iconExpr(n.ID))
+				fmt.Fprintf(b, ", Icon: %s", iconSource(n.Icon))
 			}
 			if n.Children != nil {
 				b.WriteString(", Children: []sidebar.SidebarNode{\n")
@@ -589,7 +502,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		initial.WithIcons = d.WithIcons
 		initial.syncIcons(index)
 		initial.localize(index, language)
-		writeSidebarNodeCode(&b, initial.Nodes, func(id string) string { return "icons." + sidebarNodeIconExpr(index, id) })
+		writeSidebarNodeCode(&b, initial.Nodes)
 		b.WriteString("}\n\n")
 		if index == sidebarIconTreeFormIndex {
 			b.WriteString(`for i := range model.Nodes {

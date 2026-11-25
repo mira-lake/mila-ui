@@ -340,48 +340,44 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 	})
 }
 
+func writeToggleGroupItems(b *strings.Builder, indent, name, owner string, items []button.ToggleItem) {
+	fields := map[string]string{"case": "MatchCase", "word": "WholeWord", "regex": "Regex", "bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
+	fmt.Fprintf(b, "%s%s := []button.ToggleItem{\n", indent, name)
+	for _, item := range items {
+		fmt.Fprintf(b, "%s    {ID: %q, Label: %q, Icon: %s, On: &%s.%s, Disabled: %t},\n",
+			indent, item.ID, item.Label, iconSource(item.Icon), owner, fields[item.ID], item.Disabled)
+	}
+	fmt.Fprintf(b, "%s}\n", indent)
+}
+
 func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 	key := toggleGroupCodeKey{index, locale, d.Disabled, d.BlockLast, d.Reversed, d.Reduced}
 	return d.code.get(key, func() string {
+		d.ensureItems(locale)
 		var b strings.Builder
 		b.WriteString("// Retain caller-owned *bool fields on the window model outside View.\n")
-		if index == 1 {
-			b.WriteString("items := []button.ToggleItem{\n")
-			iconNames := map[string]string{"case": "CaseSensitive", "word": "WholeWord", "regex": "Regex"}
-			fieldNames := map[string]string{"case": "MatchCase", "word": "WholeWord", "regex": "Regex"}
-			for _, item := range toggleGroupSearchItems(d, locale) {
-				fmt.Fprintf(&b, "    {ID: %q, Label: %q, Icon: icons.%s(), On: &model.%s, Disabled: %t},\n",
-					item.ID, item.Label, iconNames[item.ID], fieldNames[item.ID], item.Disabled)
-			}
-			b.WriteString("}\nc.Key(\"search-flags\")\n")
-			fmt.Fprintf(&b, "button.ToggleGroup(c, items, button.ToggleGroupOptions{\n    Label: %q,\n    Disabled: %t, ReduceMotion: %t,\n})",
-				toggleGroupCopy(locale, "SearchGroup"), d.Disabled, d.Reduced)
-			return b.String()
-		}
-
-		indent, owner := "", "model"
-		if index == 2 {
-			b.WriteString("// Retain a distinct formatting state in model.Formats for each size.\n")
+		switch index {
+		case 1:
+			writeToggleGroupItems(&b, "", "items", "model", d.primarySearch[:])
+			b.WriteString("c.Key(\"search-flags\")\n")
+			fmt.Fprintf(&b, "button.ToggleGroup(c, items, button.ToggleGroupOptions{\n    Label: %q,\n    Disabled: %t, ReduceMotion: %t,\n})", d.searchLabel, d.Disabled, d.Reduced)
+		case 2:
 			b.WriteString("for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
-			indent, owner = "    ", "model.Formats[i]"
-		}
-		fmt.Fprintf(&b, "%sitems := []button.ToggleItem{\n", indent)
-		iconNames := map[string]string{"bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
-		fieldNames := map[string]string{"bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
-		for _, item := range toggleGroupFormatItems(d, locale) {
-			fmt.Fprintf(&b, "%s    {ID: %q, Label: %q, Icon: icons.%s(), On: &%s.%s, Disabled: %t},\n",
-				indent, item.ID, item.Label, iconNames[item.ID], owner, fieldNames[item.ID], item.Disabled)
-		}
-		fmt.Fprintf(&b, "%s}\n", indent)
-		if index == 2 {
+			writeToggleGroupItems(&b, "    ", "items", "model.Formats[i]", d.primaryFmt[:])
 			b.WriteString("    c.Key(size)\n")
-			fmt.Fprintf(&b, "    button.ToggleGroup(c, items, button.ToggleGroupOptions{\n        Label: %q,\n        Size: size,\n        IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n}",
-				toggleGroupCopy(locale, "FormatGroup"), d.Disabled, d.Reduced)
-			return b.String()
+			fmt.Fprintf(&b, "    button.ToggleGroup(c, items, button.ToggleGroupOptions{\n        Label: %q, Size: size, IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n}\n", d.formatLabel, d.Disabled, d.Reduced)
+			b.WriteString("c.Key(\"toolbar-row\")\nui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {\n")
+			writeToggleGroupItems(&b, "    ", "format", "model.ToolbarFormat", d.toolbarFmt[:])
+			b.WriteString("    c.Key(\"style\")\n")
+			fmt.Fprintf(&b, "    button.ToggleGroup(c, format, button.ToggleGroupOptions{\n        Label: %q, Size: button.Small, IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n", d.formatLabel, d.Disabled, d.Reduced)
+			writeToggleGroupItems(&b, "    ", "search", "model.ToolbarSearch", d.toolbarSearch[:])
+			b.WriteString("    c.Key(\"flags\")\n")
+			fmt.Fprintf(&b, "    button.ToggleGroup(c, search, button.ToggleGroupOptions{\n        Label: %q, Size: button.Small,\n        Disabled: %t, ReduceMotion: %t,\n    })\n})", d.searchLabel, d.Disabled, d.Reduced)
+		default:
+			writeToggleGroupItems(&b, "", "items", "model", d.primaryFmt[:])
+			b.WriteString("c.Key(\"formatting\")\n")
+			fmt.Fprintf(&b, "button.ToggleGroup(c, items, button.ToggleGroupOptions{\n    Label: %q, IconOnly: true,\n    Disabled: %t, ReduceMotion: %t,\n})", d.formatLabel, d.Disabled, d.Reduced)
 		}
-		b.WriteString("c.Key(\"formatting\")\n")
-		fmt.Fprintf(&b, "button.ToggleGroup(c, items, button.ToggleGroupOptions{\n    Label: %q,\n    IconOnly: true,\n    Disabled: %t, ReduceMotion: %t,\n})",
-			toggleGroupCopy(locale, "FormatGroup"), d.Disabled, d.Reduced)
 		return b.String()
 	})
 }

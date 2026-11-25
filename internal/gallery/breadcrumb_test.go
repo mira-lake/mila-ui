@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/breadcrumb"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 
 func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
@@ -73,6 +76,17 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 					t.Fatal("unchanged code regenerates")
 				}
 			}
+		}
+	}
+}
+
+func TestBreadcrumbSourceFollowsAdditionalAndNestedItems(t *testing.T) {
+	items := append(breadcrumbItems(2, "en"), breadcrumb.Item{ID: "extra", Icon: icons.Star(), Children: []breadcrumb.Item{{ID: "child", Icon: brands.OpenAI(), Disabled: true}}})
+	var b strings.Builder
+	writeBreadcrumbItems(&b, items, "    ")
+	for _, want := range []string{`ID: "extra", Label: "", URL: "", Icon: icons.Must("star")`, `ID: "child", Label: "", URL: "", Icon: brands.Must("openai"), Disabled: true`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %s in %s", want, b.String())
 		}
 	}
 }

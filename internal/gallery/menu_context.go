@@ -84,7 +84,7 @@ func sessionContextMenuCode(c *ui.Context, d *menuDemo) string {
 		if !strings.Contains(" rename export delete details ", " "+e.ID+" ") {
 			continue
 		}
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s,\n Icon: func(c *ui.Context) { ui.Icon(c, %s).Size(theme.IconDefault, theme.IconDefault) },\n Invoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), menuIconCode(e.TrailingIcon), menuIconCode(e.Icon), e.ID)
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s,\n Icon: func(c *ui.Context) { ui.Icon(c, %s).Size(theme.IconDefault, theme.IconDefault) },\n Invoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon), iconSource(e.Icon), e.ID)
 	}
 	b.WriteString("}\n        for _, action := range actions {\n            if action.Shortcut != nil && !action.Disabled && action.Invoke != nil {\n                c.OnShortcut(action.Shortcut.Modifiers, action.Shortcut.Key, func() { action.Invoke(object.ID) })\n            }\n        }\n        menu.ActionMenu(c, model.Menus[object.ID], menu.ActionMenuOptions{\n            ObjectID: object.ID, Title: object.Title,\n            HeaderIcon: brands.OpenAI(), TriggerLabel: object.ActionLabel,\n")
 	fmt.Fprintf(&b, "            CancelLabel: %q, Actions: actions,\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(c.Locale(), "CancelConfirm"))

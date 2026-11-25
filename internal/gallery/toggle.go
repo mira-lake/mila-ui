@@ -227,13 +227,13 @@ func buildSwitchCode(index int, d *switchDemo, language string) string {
 		fmt.Fprintf(&b, "toggle.SwitchRow(c, &model.Values[0], toggle.SwitchRowOptions{\n    Title: %q, Description: %q, Error: %s, Card: %t,\n    Switch: toggle.SwitchOptions{Disabled: %t, ReduceMotion: %t},\n})", title, description, errorExpr, index == 8, d.Disabled, d.Reduced)
 		return b.String()
 	}
-	write := func(i int, color, onIcon, offIcon string, opts toggle.SwitchOptions) {
+	write := func(i int, color string, opts toggle.SwitchOptions) {
 		fmt.Fprintf(&b, "c.Key(%d)\ntoggle.Switch(c, &model.Values[%d], toggle.SwitchOptions{\n    Label: %q, OnText: %q, OffText: %q,\n    Disabled: %t, ReduceMotion: %t, TrackIcon: %t,\n", i, i, opts.Label, opts.OnText, opts.OffText, opts.Disabled, opts.ReduceMotion, opts.TrackIcon)
 		if color != "" {
 			fmt.Fprintf(&b, "    OnColor: ui.Hex(%q),\n", color)
 		}
-		if onIcon != "" {
-			fmt.Fprintf(&b, "    OnIcon: icons.%s(), OffIcon: icons.%s(),\n", onIcon, offIcon)
+		if opts.OnIcon != nil || opts.OffIcon != nil {
+			fmt.Fprintf(&b, "    OnIcon: %s, OffIcon: %s,\n", iconSource(opts.OnIcon), iconSource(opts.OffIcon))
 		}
 		b.WriteString("})\n")
 	}
@@ -241,29 +241,19 @@ func buildSwitchCode(index int, d *switchDemo, language string) string {
 		b.WriteString("ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {\n")
 		for i, color := range checkboxDemoColors {
 			o.Label = galleryText(language, fmt.Sprint("checkColor", i))
-			write(i, color, "", "", o)
+			write(i, color, o)
 		}
 		b.WriteString("})")
 	} else if index == 4 {
 		b.WriteString("ui.Column(c).Gap(theme.SpaceControl).Children(func() {\n")
-		write(0, "", "", "", o)
+		write(0, "", o)
 		o.Label = galleryText(language, "switchNumeric")
 		o.OnText = "1"
 		o.OffText = "0"
-		write(1, "", "", "", o)
+		write(1, "", o)
 		b.WriteString("})")
 	} else {
-		onIcon, offIcon := "", ""
-		if index == 2 {
-			onIcon, offIcon = "Check", "Minus"
-		}
-		if index == 3 {
-			onIcon, offIcon = "Moon", "Sun"
-		}
-		if index == 5 {
-			onIcon, offIcon = "Smile", "Frown"
-		}
-		write(0, "", onIcon, offIcon, o)
+		write(0, "", o)
 	}
 	return b.String()
 }

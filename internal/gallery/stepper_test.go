@@ -123,7 +123,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 				if index == 7 && !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled)+")") {
 					t.Fatal("checklist disabled source differs")
 				}
-				if index == 1 && !strings.Contains(code, "icons.UserRound()") {
+				if index == 1 && !strings.Contains(code, `icons.Must("user-round")`) {
 					t.Fatal("icon code missing")
 				}
 				if !strings.Contains(code, strconv.Quote(d.Model.CurrentID)) {

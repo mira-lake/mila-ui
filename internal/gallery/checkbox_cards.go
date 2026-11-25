@@ -83,11 +83,10 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 		var b strings.Builder
 		b.WriteString("// Keep bool values on the window model, outside View.\noptions := []checkboxcard.Option{\n")
 		fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}
-		icons := map[string]string{"desktop": "Monitor", "email": "Mail", "mobile": "Smartphone"}
 		for _, item := range checkboxCardOptions(index, d, locale) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: &model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
-			if index == 0 {
-				fmt.Fprintf(&b, ", Icon: icons.%s()", icons[item.ID])
+			if item.Icon != nil {
+				fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
 			}
 			b.WriteString("},\n")
 		}

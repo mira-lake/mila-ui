@@ -102,7 +102,7 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 		for _, option := range segmentedOptions(index, d, locale) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Disabled: %t", option.ID, option.Label, option.Disabled)
 			if option.Icon != nil {
-				fmt.Fprintf(&b, ", Icon: icons.%s()", map[string]string{"list": "List", "grid": "LayoutGrid", "columns": "Columns3"}[option.ID])
+				fmt.Fprintf(&b, ", Icon: %s", iconSource(option.Icon))
 			}
 			b.WriteString("},\n")
 		}

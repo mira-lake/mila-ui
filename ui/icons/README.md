@@ -15,7 +15,10 @@ trademark notice.
 Use typed functions (`icons.Plus()`, `icons.Copy()`, `icons.Search()`, `icons.SlidersHorizontal()`)
 or dynamic lookup (`icons.ByName("sliders-horizontal")`) with native `ui.Icon`
 or Mila button/input/sidebar options. Returned `*ui.SVG` values are lazily parsed
-on first use and shared read-only across the process.
+on first use and shared read-only across the process. Use `icons.NameOf(glyph)`
+or `brands.NameOf(glyph)` to recover its canonical asset name, including when
+the caller loaded an alias. Caller-created SVGs and filled selection derivatives
+have no canonical embedded name.
 
 Button labels belong to the action, not the decorative glyph. Keep color and
 rendered size with the consuming component. To add or regenerate SVG wrappers,

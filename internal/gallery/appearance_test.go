@@ -282,3 +282,16 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 		})
 	}
 }
+
+func TestCompatibilityModeSwitchRetainsAppearanceOptions(t *testing.T) {
+	s := New()
+	defer s.Close()
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true, OverlayOpacity: .72}
+	s.AdoptAppearance(theme.NewAppearance(opts))
+	s.Dark = false
+	ui.NewTester(s.View, 900, 600)
+	opts.Mode = theme.AppearanceLight
+	if got := s.Appearance.Options; got != opts {
+		t.Fatalf("adopted %+v, want %+v", got, opts)
+	}
+}

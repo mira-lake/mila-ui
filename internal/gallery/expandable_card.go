@@ -75,10 +75,22 @@ func cardPlan(d *expandableCardDemo, locale string) checklist.TodoOptions {
 	return o
 }
 
+func expandableCardIcon(index int) *ui.SVG {
+	switch index {
+	case 0:
+		return icons.ChartNoAxesCombined()
+	case 2:
+		return nil
+	case 3:
+		return icons.Package()
+	default:
+		return icons.Monitor()
+	}
+}
+
 func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.ExpandableCardOptions {
-	o := card.ExpandableCardOptions{Title: cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index)), Icon: icons.Monitor()}
+	o := card.ExpandableCardOptions{Title: cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index)), Icon: expandableCardIcon(index)}
 	if index == 0 {
-		o.Icon = icons.ChartNoAxesCombined()
 		o.Summary = func() {
 			ui.Text(c, cardCopy(c.Locale(), "StatsSummary")).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
 		}
@@ -92,7 +104,6 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 				active++
 			}
 		}
-		o.Icon = nil
 		o.Leading = func() {
 			progressring.Ring(c, progressring.Options{
 				Total:      len(plan.Items),
@@ -108,7 +119,6 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 			ui.Text(c, fmt.Sprintf("/ %d", len(plan.Items))).FontSize(theme.FontCaption).FontFeatures("tnum")
 		}
 	} else if index == 3 {
-		o.Icon = icons.Package()
 		o.Summary = func() {
 			ui.Text(c, fmt.Sprintf("v%d", d.Version)).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
 		}
@@ -192,13 +202,7 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 		if index == 2 {
 			b.WriteString("    Leading: func() {\n        progressring.Ring(c, progressring.Options{Total: 5, Completed: done, InProgress: active, Size: progressring.Large, Center: fmt.Sprint(done)})\n    },\n")
 		} else {
-			icon := "Monitor"
-			if index == 0 {
-				icon = "ChartNoAxesCombined"
-			} else if index == 3 {
-				icon = "Package"
-			}
-			fmt.Fprintf(&b, "    Icon: icons.%s(),\n", icon)
+			fmt.Fprintf(&b, "    Icon: %s,\n", iconSource(expandableCardIcon(index)))
 		}
 		if index == 1 || index == 4 {
 			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "EnvironmentDescription"))

@@ -81,7 +81,7 @@ func buildMenuBarCode(c *ui.Context, index int, d *menuDemo) string {
 	b.WriteString("// Retain model.BarOpen (string) and model.Checked (bool) per window.\n// requestedAction handles intent; the host owns execution.\nc.Key(\"application-menu\")\nmenus := []menubar.MenuBarMenu{\n")
 	menus := menuBarDemoMenus(c, index, d)
 	for _, m := range menus {
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Icon: %s, Disabled: %t, Groups: ", m.ID, m.Label, menuIconCode(m.Icon), m.Disabled)
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Icon: %s, Disabled: %t, Groups: ", m.ID, m.Label, iconSource(m.Icon), m.Disabled)
 		menuGroupsCode(&b, m.Groups)
 		b.WriteString("},\n")
 	}
