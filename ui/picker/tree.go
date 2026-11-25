@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
@@ -121,8 +122,16 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	pool := handlepool.For(c)
 	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })
 	blocked := selectUnavailable(c, frame)
+	showStatus := o.Loading || o.Error != ""
+	var otherLabels map[string]string
 	if state.open {
-		nodes, _ = uniqueTreeNodes(nodes, make(map[string]bool))
+		if multiple != nil && len(*multiple) > 1 && !blocked && !showStatus {
+			otherLabels = make(map[string]string, len(*multiple)-1)
+			for _, id := range (*multiple)[1:] {
+				otherLabels[id] = cmp.Or(o.MissingLabels[id], id)
+			}
+		}
+		nodes, _ = uniqueTreeNodes(nodes, make(map[string]bool), otherLabels)
 	}
 	if state.trigger == (ui.Handle{}) {
 		state.trigger = pool.Take()
@@ -219,7 +228,6 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	}
 	// Resolve Tab/blur before constructing the overlay so a closed popup
 	// cannot linger until a later native frame. Do not reclaim the new focus.
-	showStatus := o.Loading || o.Error != ""
 	unavailable := target == "" || showStatus
 	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside()
 	if state.open && wasOpen && (!frame.InView() || leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
@@ -283,7 +291,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					if multiple == nil {
 						treeBody()
 					} else {
-						treeMultiPopupBody(c, multiple, nodes, o, room, treeBody)
+						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, treeBody)
 					}
 				})
 			})
@@ -335,14 +343,20 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 
 // uniqueTreeNodes keeps the first occurrence of an ID in preorder. An
 // ambiguous parent and its descendants cannot form an addressable branch.
-func uniqueTreeNodes(nodes []TreeSelectNode, seen map[string]bool) ([]TreeSelectNode, bool) {
+// Requested tag labels start with their fallback and are filled by kept nodes.
+func uniqueTreeNodes(nodes []TreeSelectNode, seen map[string]bool, tagLabels map[string]string) ([]TreeSelectNode, bool) {
 	var unique []TreeSelectNode
 	for i, node := range nodes {
 		keep := node.ID != "" && !seen[node.ID]
 		changed := !keep
 		if keep {
 			seen[node.ID] = true
-			node.Children, changed = uniqueTreeNodes(node.Children, seen)
+			if tagLabels != nil {
+				if _, requested := tagLabels[node.ID]; requested {
+					tagLabels[node.ID] = node.Label
+				}
+			}
+			node.Children, changed = uniqueTreeNodes(node.Children, seen, tagLabels)
 		}
 		if changed && unique == nil {
 			unique = append(make([]TreeSelectNode, 0, len(nodes)), nodes[:i]...)
@@ -373,10 +387,7 @@ func treeSelectLabel(id string, nodes []TreeSelectNode, missing map[string]strin
 	if n := find(nodes); n != nil {
 		return n.Label, n.Icon
 	}
-	if label := missing[id]; label != "" {
-		return label, nil
-	}
-	return id, nil
+	return cmp.Or(missing[id], id), nil
 }
 
 // treeSelectFocus prefers the active visible node, its folded ancestor, then

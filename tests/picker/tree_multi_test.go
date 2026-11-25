@@ -240,6 +240,45 @@ func TestTreeMultiSelectedTagsDoNotRunIntoTree(t *testing.T) {
 	f.want(t, []string{"a", "b", "c"}, 1)
 }
 
+func TestTreeMultiTagLabelsFollowHostEdits(t *testing.T) {
+	f := newMultiTree(false)
+	f.state.SetExpanded("group", false)
+	f.nodes[0].Disabled = true
+	f.nodes[0].Children[0].Label = "Beta"
+	f.nodes = append(f.nodes, picker.TreeSelectNode{ID: "group", Children: []picker.TreeSelectNode{
+		{ID: "unknown", Label: "Hidden duplicate branch"},
+	}})
+	f.ids = []string{"b", "a", "missing", "unknown"}
+	f.options.MissingLabels = map[string]string{"b": "Saved Beta", "missing": "Saved"}
+	f.tt.Frame()
+	f.open(t)
+
+	wantTags := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, a := range f.tt.AccessAll() {
+			if a.Role == ui.RoleText {
+				got = append(got, a.Name)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("tag labels = %q, want %q", got, want)
+		}
+	}
+	wantTags("Beta", "Beta", "Saved", "unknown")
+
+	f.nodes[0].Children[1].Children[0].ID = "replacement"
+	f.nodes[0].Children[0].Label = "Renamed"
+	f.options.MissingLabels["missing"] = "Revised"
+	f.tt.Frame()
+	wantTags("Saved Beta", "Renamed", "Revised", "unknown")
+	f.want(t, []string{"b", "a", "missing", "unknown"}, 0)
+
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 Renamed")
+	f.want(t, []string{"b", "missing", "unknown"}, 1)
+	wantTags("Saved Beta", "Revised", "unknown")
+}
+
 func TestTreeMultiHighlightedCheckboxKeepsVisibleBox(t *testing.T) {
 	for _, ids := range [][]string{{"a"}, {"a", "b", "c"}} {
 		f := newMultiTree(true)

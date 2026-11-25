@@ -104,7 +104,7 @@ func treeMultiRemove(selected *[]string, id string, changed func()) {
 	}
 }
 
-func treeMultiPopupBody(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o TreeSelectOptions, room float32, treeBody func()) {
+func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, treeBody func()) {
 	const regionGap, dividerHeight = 6, 1
 	const separator = 2*regionGap + dividerHeight
 	ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap).Children(func() {
@@ -114,7 +114,7 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, nodes []TreeSelectNod
 			if tagHeight+separator+selectRowMinHeight > room {
 				tagHeight = treeMultiTagHeight(1)
 			}
-			treeMultiTags(c, selected, nodes, o, tagHeight)
+			treeMultiTags(c, selected, firstLabel, otherLabels, o, tagHeight)
 			treeRoom -= tagHeight + separator
 			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline).AccessHidden(true)
 		}
@@ -131,13 +131,16 @@ func treeMultiTagHeight(rows int) float32 {
 	return float32(rows*32 + 4)
 }
 
-func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o TreeSelectOptions, height float32) {
+func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, height float32) {
 	c.Key("selected-tags")
 	ui.Scroll(c).FillWidth().MinWidth(0).Height(height).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Padding(4).Children(func() {
-			for _, id := range *selected {
+			for i, id := range *selected {
 				c.Key("tag:" + id)
-				label, _ := treeSelectLabel(id, nodes, o.MissingLabels)
+				label := firstLabel
+				if i > 0 {
+					label = otherLabels[id]
+				}
 				tag := ui.Row(c).FillWidth().MinWidth(0).Radius(4).AlignItems(ui.Center).PaddingStart(8)
 				styleSelectChip(c, tag).Children(func() {
 					ui.Text(c, label).SingleLine().MinWidth(0).Grow(1).Tooltip(label)
