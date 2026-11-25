@@ -3,27 +3,31 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/doc"
 	"io/fs"
-	"path"
-	"regexp"
 	"slices"
 	"strings"
 )
 
 type form struct {
-	Code        string `json:"code"`
-	EnglishName string `json:"english_name"`
-	Group       string `json:"group"`
-	Module      string `json:"module"`
-	Package     string `json:"package"`
-	DocPath     string `json:"doc_path"`
+	Code        string   `json:"code"`
+	EnglishName string   `json:"english_name"`
+	Group       string   `json:"group"`
+	Module      string   `json:"module"`
+	Package     string   `json:"package"`
+	Topic       string   `json:"topic"`
+	DocPath     string   `json:"doc_path"`
+	SourcePath  string   `json:"source_path"`
+	Controls    []string `json:"controls,omitempty"`
 
 	name, groupLocal, moduleLocal, slug string
 	id                                  string
 	page                                int
 	hasPage                             bool
 	sources                             []sourceLocation
+	purpose, purposeLocal               string
+	usedPackages                        []string
+	examples                            []usageExample
+	assetStatus                         string
 }
 
 type catalogModule struct {
@@ -32,22 +36,14 @@ type catalogModule struct {
 }
 
 type componentCatalog struct {
-	modules  []catalogModule
-	packages map[string]string
-	guides   map[string]componentGuide
-	aliases  map[string][]string
-}
-
-type componentGuide struct {
-	pkg, summary string
+	modules     []catalogModule
+	packages    publicPackages
+	aliases     map[string][]string
+	assetStatus string
 }
 
 func readCatalog(source fs.FS) (componentCatalog, error) {
-	packages, err := readPackageSummaries(source)
-	if err != nil {
-		return componentCatalog{}, err
-	}
-	guides, err := readGuides(source, packages)
+	packages, err := readPublicPackages(source)
 	if err != nil {
 		return componentCatalog{}, err
 	}
@@ -55,11 +51,12 @@ func readCatalog(source fs.FS) (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
+	asset := readGalleryExamples(source)
 	registrations, err := g.registrations()
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	modules, err := g.navigation(registrations, guides)
+	modules, err := g.navigation(registrations, packages, asset)
 	if err != nil {
 		return componentCatalog{}, err
 	}
@@ -67,7 +64,7 @@ func readCatalog(source fs.FS) (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	return componentCatalog{modules: modules, packages: packages, guides: guides, aliases: aliases}, nil
+	return componentCatalog{modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status}, nil
 }
 
 func (g *gallerySource) registrations() (map[string]bindings, error) {
@@ -103,7 +100,7 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 				row["Name"] = short
 			}
 		}
-		for _, field := range []string{"Code", "EnglishName", "Name", "Doc"} {
+		for _, field := range []string{"Code", "EnglishName", "Name", "Topic", "sourceFile"} {
 			if asString(row[field]) == "" {
 				return nil, fmt.Errorf("catalogEntries registration %d (%s): cannot resolve %s", len(rows)+1, asString(row["Code"]), field)
 			}
@@ -114,12 +111,13 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 			return nil, fmt.Errorf("duplicate catalog code %s", code)
 		}
 		row["sources"] = g.formSources(raw, row)
+		row["registration"] = raw
 		rows[key] = row
 	}
 	return rows, nil
 }
 
-func (g *gallerySource) navigation(rows map[string]bindings, guides map[string]componentGuide) ([]catalogModule, error) {
+func (g *gallerySource) navigation(rows map[string]bindings, packages publicPackages, asset galleryExamples) ([]catalogModule, error) {
 	names := map[string]string{}
 	if literal, ok := g.globals["navigationEnglishNames"].(*ast.CompositeLit); ok {
 		for _, elt := range literal.Elts {
@@ -158,19 +156,25 @@ func (g *gallerySource) navigation(rows map[string]bindings, guides map[string]c
 			if !ok || code != asString(row["Code"]) {
 				return nil, fmt.Errorf("unregistered or repeated code %s in module %s", code, slug)
 			}
-			docPath := asString(row["Doc"])
-			guide, ok := guides[docPath]
-			if !ok {
-				return nil, fmt.Errorf("%s points to missing guide %q", code, docPath)
-			}
-			sources, _ := row["sources"].([]sourceLocation)
+			sources := row["sources"].([]sourceLocation)
 			page, hasPage := row["Index"].(int)
-			m.forms = append(m.forms, form{
+			id := asString(row["ID"])
+			localeKey := "catalog_" + strings.ReplaceAll(id, "-", "_") + "_purpose"
+			f := form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
-				Package: guide.pkg, DocPath: docPath, name: asString(row["Name"]),
-				groupLocal: group, moduleLocal: name, slug: slug, id: asString(row["ID"]), page: page, hasPage: hasPage,
-				sources: sources,
-			})
+				Topic: asString(row["Topic"]), name: asString(row["Name"]), id: id,
+				groupLocal: group, moduleLocal: name, slug: slug, page: page, hasPage: hasPage,
+				purpose: g.en[localeKey], purposeLocal: g.zh[localeKey], sources: sources,
+			}
+			if f.purposeLocal == "" {
+				f.purposeLocal = asString(row["Purpose"])
+			}
+			f.SourcePath = "internal/gallery/" + asString(row["sourceFile"])
+			if _, ok := g.imports[f.SourcePath]; !ok {
+				return nil, fmt.Errorf("%s refers to an unknown Gallery source file %q", code, f.SourcePath)
+			}
+			f.readUsage(g, row, packages, asset)
+			m.forms = append(m.forms, f)
 			delete(rows, key)
 		}
 		modules = append(modules, m)
@@ -182,73 +186,6 @@ func (g *gallerySource) navigation(rows map[string]bindings, guides map[string]c
 		return slices.Index(groups, any(a.forms[0].groupLocal)) - slices.Index(groups, any(b.forms[0].groupLocal))
 	})
 	return modules, nil
-}
-
-func readPackageSummaries(source fs.FS) (map[string]string, error) {
-	patterns := []string{"ui/*/doc.go", "ui/icons/*/doc.go"}
-	packages := map[string]string{}
-	for _, pattern := range patterns {
-		files, err := fs.Glob(source, pattern)
-		if err != nil {
-			return nil, err
-		}
-		for _, file := range files {
-			summary, err := packageSynopsis(source, file)
-			if err != nil {
-				return nil, err
-			}
-			packages[path.Dir(file)] = summary
-		}
-	}
-	return packages, nil
-}
-
-var packageReference = regexp.MustCompile(`(?:github\.com/mira-lake/mila-ui/)(ui/[a-z]+(?:/[a-z]+)?)\b`)
-
-// These guides compose several packages or use a name with no matching import.
-// The primary package is the one that owns the API described by the guide.
-var guideOwners = map[string]string{
-	"context-window":       "ui/meter",
-	"expandable-card":      "ui/card",
-	"foundation":           "ui/theme",
-	"keybindings-settings": "ui/shortcut",
-	"markdown-reader":      "ui/markdown",
-	"project-navigation":   "ui/sidebar",
-	"reorderable-list":     "ui/reorderlist",
-	"selection-toolbar":    "ui/selectionbar",
-	"thread-info":          "",
-	"tool-call":            "ui/card",
-	"working-state":        "ui/status",
-}
-
-func readGuides(source fs.FS, packages map[string]string) (map[string]componentGuide, error) {
-	files, err := fs.Glob(source, "docs/components/*.md")
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string]componentGuide, len(files))
-	for _, file := range files {
-		data, err := fs.ReadFile(source, file)
-		if err != nil {
-			return nil, err
-		}
-		stem := strings.TrimSuffix(path.Base(file), ".md")
-		pkg, explicit := guideOwners[stem]
-		if !explicit {
-			pkg = "ui/" + strings.ReplaceAll(stem, "-", "")
-			if _, ok := packages[pkg]; !ok {
-				pkg = ""
-				if match := packageReference.FindSubmatch(data); match != nil {
-					pkg = string(match[1])
-				}
-			}
-		}
-		if _, ok := packages[pkg]; pkg != "" && !ok {
-			return nil, fmt.Errorf("%s refers to missing package %s", file, pkg)
-		}
-		result[file] = componentGuide{pkg: pkg, summary: doc.Synopsis(strings.Join(strings.Fields(guideOverview(string(data))), " "))}
-	}
-	return result, nil
 }
 
 func sortedKeys[V any](m map[string]V) []string {

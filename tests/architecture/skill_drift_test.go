@@ -24,6 +24,7 @@ const skillIndex = skillDirectory + "/references/catalog-index.md"
 var indexPackageRow = regexp.MustCompile("(?m)^\\| `(ui/[^ `]+)` \\|")
 var indexCodeRange = regexp.MustCompile(`([A-Za-z]+)-(\d+)(?:\.\.([A-Za-z]+)-(\d+))?`)
 var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?(ui/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
+var skillFormCode = regexp.MustCompile(`\b[A-Z][A-Za-z]+-[0-9]{2,}\b`)
 var skillLinkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:\s*(<[^>]+>|\S+)`)
 var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
 
@@ -91,42 +92,52 @@ func checkIndexedCatalog(t *testing.T, index string) {
 		t.Fatal("missing Gallery showroom table")
 	}
 	for line := range strings.Lines(catalog) {
-		cells := strings.SplitN(strings.ReplaceAll(strings.TrimSpace(line), `\|`, "&#124;"), "|", 5)
-		if len(cells) != 5 || !strings.Contains(cells[2], "`") {
+		cells := strings.SplitN(strings.ReplaceAll(strings.TrimSpace(line), `\|`, "&#124;"), "|", 6)
+		if len(cells) != 6 || !strings.Contains(cells[2], "`") {
 			continue
 		}
 		label := strings.TrimSpace(cells[1])
 		var module [2]string
-		var codes []string
-		var docs []string
+		var codes, topics []string
 		for _, item := range strings.Split(cells[2], ",") {
 			codes = append(codes, expandIndexCodes(t, strings.Trim(strings.TrimSpace(item), "`"))...)
 		}
-		for _, code := range codes {
+		for i, code := range codes {
 			entry, exists := entries[code]
 			if !exists {
 				reportSkillIndexDrift(t, "index contains unknown or repeated code %s", code)
 				continue
 			}
 			delete(entries, code)
+			if !slices.Contains(topics, entry.Topic) {
+				topics = append(topics, entry.Topic)
+			}
 			key := [2]string{entry.NavigationGroup, entry.NavigationModule}
 			if module == [2]string{} {
 				module = key
 			} else if module != key {
 				reportSkillIndexDrift(t, "row %q mixes Gallery modules at %s", label, code)
 			}
-			if !slices.Contains(docs, "../../../../"+entry.Doc) {
-				docs = append(docs, "../../../../"+entry.Doc)
+			if entry.NavigationOrder != i+1 {
+				reportSkillIndexDrift(t, "%s is at position %d in the index and %d in Gallery", code, i+1, entry.NavigationOrder)
 			}
 		}
 		if len(codes) != moduleSizes[module] {
 			reportSkillIndexDrift(t, "row %q has %d forms, Gallery module has %d", label, len(codes), moduleSizes[module])
 		}
-		slices.Sort(docs)
-		links := markdownLinkTargets(cells[3])
-		slices.Sort(links)
-		if !slices.Equal(links, docs) {
-			reportSkillIndexDrift(t, "row %q guides = %v, Gallery guides = %v", label, links, docs)
+		slices.Sort(topics)
+		indexTopics := strings.Split(strings.Trim(strings.TrimSpace(cells[3]), "`"), "`, `")
+		if !slices.Equal(indexTopics, topics) {
+			reportSkillIndexDrift(t, "row %q topics = %v, Gallery topics = %v", label, indexTopics, topics)
+		}
+		links := markdownLinkTargets(cells[4])
+		if len(links) == 0 {
+			reportSkillIndexDrift(t, "row %q has no Gallery source", label)
+		}
+		for _, link := range links {
+			if !strings.HasPrefix(link, "../../../../internal/gallery/") || filepath.Ext(link) != ".go" {
+				reportSkillIndexDrift(t, "row %q has invalid Gallery source %q", label, link)
+			}
 		}
 	}
 	for code := range entries {
@@ -157,8 +168,8 @@ func expandIndexCodes(t *testing.T, item string) []string {
 	return codes
 }
 
-// TestSkillReferencesValid verifies links, package imports, exported Go
-// symbols, and retired-reference exclusions across all Skill markdown guides.
+// TestSkillReferencesValid verifies the links, public symbols and registered
+// Gallery codes used by the Skill.
 func TestSkillReferencesValid(t *testing.T) {
 	root := repoRoot(t)
 	exports := loadPublicUIExports(t, root)
@@ -260,9 +271,9 @@ func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]
 			t.Errorf("%s refers to missing package %q", path, match[1])
 		}
 	}
-	for _, retired := range retiredSkillReferences {
-		if match := retired.FindString(text); match != "" {
-			t.Errorf("%s contains retired reference %q", path, match)
+	for _, code := range skillFormCode.FindAllString(text, -1) {
+		if _, ok := gallery.LookupCatalogCode(code); !ok {
+			t.Errorf("%s refers to unknown Gallery form %q", path, code)
 		}
 	}
 	checkSkillSymbols(t, path, text, exports)
@@ -322,12 +333,6 @@ func TestSkillSymbolCheckDetectsStaleExports(t *testing.T) {
 	if got := unknownSkillSymbols("sample.md", stale, exports); len(got) != 2 {
 		t.Fatalf("expected 2 stale symbol errors, got %d: %v", len(got), got)
 	}
-}
-
-var retiredSkillReferences = []*regexp.Regexp{
-	regexp.MustCompile(`\b(?:ButtonOptions|ButtonStyle|BadgeOptions|TagOptions|TagTone|TabsVariant|FileTreeState|CodeBlockOptions|TableOptions|TreeTableState)\b`),
-	// Codes reused by live registrations are validated against Gallery above.
-	regexp.MustCompile(`\b(?:WorkingState-01|ContextPercent-01|Button-19|Button-20)\b`),
 }
 
 func checkSkillLink(root, source, target string) error {

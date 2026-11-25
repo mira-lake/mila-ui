@@ -58,11 +58,7 @@ func (api *packageAPI) organizeDeclarations() {
 	}
 }
 
-func parseGoFiles(source fs.FS, dir string) (*token.FileSet, []*ast.File, error) {
-	return parseMatchingGoFiles(source, dir, isProductionGo)
-}
-
-func parseMatchingGoFiles(source fs.FS, dir string, include func(fs.DirEntry) bool) (*token.FileSet, []*ast.File, error) {
+func parseGoFiles(source fs.FS, dir string, mode parser.Mode) (*token.FileSet, []*ast.File, error) {
 	entries, err := fs.ReadDir(source, dir)
 	if err != nil {
 		return nil, nil, err
@@ -70,7 +66,7 @@ func parseMatchingGoFiles(source fs.FS, dir string, include func(fs.DirEntry) bo
 	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, entry := range entries {
-		if !include(entry) {
+		if !isProductionGo(entry) {
 			continue
 		}
 		name := dir + "/" + entry.Name()
@@ -78,7 +74,7 @@ func parseMatchingGoFiles(source fs.FS, dir string, include func(fs.DirEntry) bo
 		if err != nil {
 			return nil, nil, err
 		}
-		file, err := parser.ParseFile(fset, name, data, parser.ParseComments|parser.SkipObjectResolution)
+		file, err := parser.ParseFile(fset, name, data, mode)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -88,11 +84,7 @@ func parseMatchingGoFiles(source fs.FS, dir string, include func(fs.DirEntry) bo
 }
 
 func readPackageAPI(source fs.FS, pkg string) (packageAPI, error) {
-	fset, files, err := parseMatchingGoFiles(source, pkg, func(entry fs.DirEntry) bool {
-		// Go ignores dot and underscore files even when they contain valid declarations.
-		name := entry.Name()
-		return isProductionGo(entry) && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_")
-	})
+	fset, files, err := parseGoFiles(source, pkg, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return packageAPI{}, err
 	}
@@ -251,20 +243,4 @@ func goText(fset *token.FileSet, node ast.Node) string {
 	// Nodes come from successful Go parsing and the writer cannot fail.
 	_ = format.Node(&out, fset, node)
 	return out.String()
-}
-
-func packageSynopsis(source fs.FS, name string) (string, error) {
-	data, err := fs.ReadFile(source, name)
-	if err != nil {
-		return "", err
-	}
-	file, err := parser.ParseFile(token.NewFileSet(), name, data, parser.PackageClauseOnly|parser.ParseComments)
-	if err != nil {
-		return "", err
-	}
-	summary := strings.Join(strings.Fields(doc.Synopsis(file.Doc.Text())), " ")
-	if summary == "" {
-		return "", fmt.Errorf("%s has no package synopsis", name)
-	}
-	return summary, nil
 }

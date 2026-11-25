@@ -38,7 +38,7 @@ type toolDefinition struct {
 }
 
 var toolDefinitions = []toolDefinition{
-	{"search_components", "Find Gallery forms by code, copied form links, English or Chinese name, common use, group, package, or guide summary.", objectSchema(
+	{"search_components", "Find Gallery forms by code, copied form links, English or Chinese name, common use, group, package, topic, or public control.", objectSchema(
 		map[string]any{
 			"query": stringProperty("Catalog code, copied Gallery form link, text containing codes, name, or search phrase."),
 			"group": stringProperty("Exact English or Chinese Gallery group name."),
@@ -46,8 +46,8 @@ var toolDefinitions = []toolDefinition{
 		}, "query")},
 	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
 		map[string]any{"pkg": stringProperty("Public package, for example ui/button or button.")}, "pkg")},
-	{"get_component_example", "Find a Gallery form's Go usage and source locations by code, or read examples from a package or guide filename.", objectSchema(
-		map[string]any{"target": stringProperty("Gallery code, public package, or component Markdown filename.")}, "target")},
+	{"get_component_example", "Read Gallery Go examples and source locations by form code or topic, or find examples using a public Go package.", objectSchema(
+		map[string]any{"target": stringProperty("Gallery form code, topic, or public package such as ui/button.")}, "target")},
 	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order.", objectSchema(
 		map[string]any{"section": map[string]any{"type": "string", "enum": []string{"all", "tokens", "appearances", "syntax"}, "default": "all"}})},
 }

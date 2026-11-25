@@ -49,10 +49,10 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 			if !inGroup(f) || slices.ContainsFunc(references, func(ref form) bool { return ref.Code == f.Code }) {
 				continue
 			}
-			summary := catalog.guides[f.DocPath].summary + " " + catalog.packages[f.Package]
+			summary := strings.Join([]string{f.purpose, f.purposeLocal, catalog.packages.byPath[f.Package].summary, strings.Join(f.Controls, " "), strings.Join(f.usedPackages, " ")}, " ")
 			cols := []string{
 				f.Code, f.EnglishName, f.name, f.Module, f.moduleLocal, f.slug,
-				f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, summary,
+				f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, summary,
 			}
 			for i, col := range cols {
 				cols[i] = strings.ToLower(col)

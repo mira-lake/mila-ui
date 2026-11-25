@@ -123,7 +123,7 @@ func TestToolArguments(t *testing.T) {
 		{"search_components", `{"query":"button","limit":null}`},
 		{"search_components", `{"query":"button","sort":true}`},
 		{"get_component_api", `{"pkg":"ui/../internal"}`},
-		{"get_component_api", `{"pkg":"/tmp"}`},
+		{"get_component_api", `{"pkg":"/ui/button"}`},
 		{"get_component_api", "{}"},
 		{"get_component_example", `{"target":""}`},
 		{"list_theme_tokens", `{"section":"unknown"}`},
@@ -140,26 +140,35 @@ func TestToolArguments(t *testing.T) {
 
 func TestSearchComponents(t *testing.T) {
 	source := checkout(t)
-	for _, tc := range []struct{ query, group, code, pkg, guide string }{
-		{"button-01", "", "Button-01", "ui/button", "button.md"},
-		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button.md"},
-		{"文字按钮", "基础控件", "Button-01", "ui/button", "button.md"},
-		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer.md"},
-		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar.md"},
-		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation.md"},
-		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar.md"},
-		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar.md"},
-		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar.md"},
-		{"identified rich-text paragraphs", "", "TextAnnotation-01", "ui/annotation", "text-annotation.md"},
-		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap.md"},
+	for _, tc := range []struct{ query, group, code, pkg, topic string }{
+		{"button-01", "", "Button-01", "ui/button", "button"},
+		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button"},
+		{"文字按钮", "基础控件", "Button-01", "ui/button", "button"},
+		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer"},
+		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar"},
+		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation"},
+		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar"},
+		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar"},
+		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar"},
+		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation"},
+		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap"},
+		{"thread-info", "", "ThreadInfo-01", "", "thread-info"},
+		{"Inspect thread context", "", "ThreadInfo-01", "", "thread-info"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits, err := searchComponents(source, searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].DocPath != "docs/components/"+tc.guide {
-				t.Errorf("search results = %+v, want %s in %s", hits, tc.code, tc.guide)
+			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].Topic != tc.topic {
+				t.Fatalf("search results = %+v, want %s in %s", hits, tc.code, tc.topic)
+			}
+			hit := hits[0]
+			if info, err := fs.Stat(source, hit.DocPath); err != nil || info.IsDir() {
+				t.Fatalf("unreadable form reference %q: %v", hit.DocPath, err)
+			}
+			if tc.pkg != "" && hit.DocPath != tc.pkg+"/doc.go" || tc.pkg == "" && !strings.HasPrefix(hit.DocPath, "internal/gallery/") {
+				t.Errorf("unexpected reference for %s: %s", tc.code, hit.DocPath)
 			}
 		})
 	}
@@ -191,11 +200,11 @@ func TestSearchComponentsCopiedReferences(t *testing.T) {
 		{"Compare Context-02 and Button-01, Context-02.", "", 5, []string{"Context-02", "Button-01"}},
 		{"看Context-02、Button-01", "基础控件", 5, []string{"Button-01"}},
 		{"See Context-02 and Button-01", "", 1, []string{"Context-02"}},
-		{"[Context](https://ui.withmila.dev/?font=system#components/Context-02?q=Button-01)", "", 5, []string{"Context-02"}},
+		{"[Context](https://gallery.example.test/?font=system#components/Context-02?q=Button-01)", "", 5, []string{"Context-02"}},
 		{"https://commit.preview.example.test/#components/button", "", 5, []string{"Button-01"}},
 		{"#components/86?next=Context-02", "", 5, []string{"Button-01"}},
-		{"https://example.test/docs/Context-02?q=Button-01", "", 5, nil},
-		{"http://127.0.0.1:8000/#components/Context-02", "", 5, []string{"Context-02"}},
+		{"https://example.test/topics/Context-02?q=Button-01", "", 5, nil},
+		{"http://gallery.example.test:8000/#components/Context-02", "", 5, []string{"Context-02"}},
 		{"https://example.test/style/gallery/#components/Context-02", "", 5, []string{"Context-02"}},
 		{"https://example.test/#notes/Context-02", "", 5, nil},
 		{"#components?search=Context-02", "", 5, nil},
@@ -310,12 +319,12 @@ func TestAPISourceChangesAndTestFiles(t *testing.T) {
 
 func TestComponentExamples(t *testing.T) {
 	source := checkout(t)
-	for _, target := range []string{"ui/button", "button", "button.md"} {
+	for _, target := range []string{"ui/button", "button", "button.md", modulePath + "/ui/button", "ui/button/doc.go"} {
 		t.Run(target, func(t *testing.T) {
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
-			if got.DocPath != "docs/components/button.md" || got.Overview == "" || len(got.Examples) < 2 ||
-				got.Code != "" || len(got.Sources) != 0 ||
+			if got.DocPath != "ui/button/doc.go" || !strings.Contains(got.Overview, "provides native action buttons") || len(got.Examples) < 2 ||
+				got.Code != "" || len(got.Sources) == 0 ||
 				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
 				t.Errorf("example result: path=%s, overview=%q, examples=%d", got.DocPath, got.Overview, len(got.Examples))
 			}
@@ -323,18 +332,18 @@ func TestComponentExamples(t *testing.T) {
 	}
 	unknown, err := callTool(source, "get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
 	if err != nil || !unknown.(toolResult).IsError {
-		t.Errorf("invalid guide should return a tool error: %v, %v", unknown, err)
+		t.Errorf("invalid target should return a tool error: %v, %v", unknown, err)
 	}
 }
 
-func TestExampleBoundsAndFences(t *testing.T) {
-	data := "# Heading\n\nMaintenance: link\n\n" + strings.Repeat("漢", 1001) +
-		"\n\n````text\n```go\nignored\n```\n````\n\n~~~go\n" + strings.Repeat("界", 8001) + "\n~~~\n"
-	got := extractExample("test.md", data)
-	if !got.Truncated || len(got.Examples) != 1 || len(got.Overview) > 1000 || len(got.Examples[0]) > 8000 ||
-		!utf8.ValidString(got.Overview) || !utf8.ValidString(got.Examples[0]) ||
-		strings.Contains(got.Examples[0], "ignored") || strings.Contains(got.Overview, "Maintenance") {
-		t.Errorf("unexpected bounded example: overview bytes=%d, examples=%d, truncated=%v", len(got.Overview), len(got.Examples), got.Truncated)
+func TestExamplesPreserveWholeCodeAndBoundOverview(t *testing.T) {
+	purpose := strings.Repeat("漢", maxExampleOverview)
+	first := strings.Repeat("界", maxExampleBytes/3)
+	f := form{purpose: purpose, examples: []usageExample{{code: first}, {code: "next()"}}}
+	got := f.example(publicPackages{})
+	if !got.Truncated || !slices.Equal(got.Examples, []string{first}) || len(got.Overview) > maxExampleOverview ||
+		!utf8.ValidString(got.Overview) {
+		t.Errorf("overview bytes=%d, examples=%d, truncated=%v", len(got.Overview), len(got.Examples), got.Truncated)
 	}
 }
 

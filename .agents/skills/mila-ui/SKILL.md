@@ -1,3 +1,105 @@
-# Mila UI
+---
+name: mila-ui
+description: Choose and compose Mila UI themes, native MyGo controls, shared layouts and domain widgets from github.com/mira-lake/mila-ui/ui/*. Use for MyGo interfaces consuming this library. Applications own their data, persistence and execution.
+---
 
-Use package GoDoc and Gallery examples to locate public controls and their options.
+# Mila UI Skill
+
+Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never a root package). Check [go.mod](../../../go.mod) for the pinned MyGo release (`v0.10.0`).
+
+## 1. Quick Setup
+
+Create one `theme.Appearance` per window, resolve `theme.Tokens` once per frame (zero heap allocations), and style containers with theme recipes rather than raw colors:
+
+```go
+app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+tok := theme.TokensForAppearance(app) // or theme.TokensFor(c.Theme()) inside builds
+tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceGroup)).Children(func() {
+    theme.TypeSubheading.Apply(ui.Text(c, "Session")).TextColor(tok.Text.Primary)
+})
+```
+
+See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [theme package](../../../ui/theme) for Light, Dark, OLED Black, High Contrast, and IDE syntax palettes.
+
+## 2. Component Selection Decision Trees
+
+### Overlays & Popups ([patterns-overlays.md](references/patterns-overlays.md))
+
+| Need | Choose | Key Contract |
+| --- | --- | --- |
+| Short plain hover label | `ui.Element.Tooltip` | Native hint only; no layout or focus |
+| Read-only rich preview on hover/focus | `hovercard.HoverCard` | Never put interactive inputs inside |
+| Anchored interactive controls | `surface.Popover` / `PopoverWith` | Host owns `open *bool` and dismissal |
+| Anchored rename / quick form w/ helpers | `floatingpanel.Panel` / `TextPanel` | Retain `State`; call `State.Close()` |
+| Content-sized modal task or form | `surface.Dialog` | Explicit submit/cancel; host validates |
+| Destructive or irreversible confirm | `surface.AlertDialog` | Backdrop stays open; cancel `AutoFocus` |
+| Window-edge inspector or multi-step sheet | `surface.Drawer` | Left/right edge (`DrawerLeft` / `DrawerRight`) |
+
+### Inputs & Choices ([patterns-forms.md](references/patterns-forms.md))
+
+| Need | Choose | Key Contract |
+| --- | --- | --- |
+| Single-line text, password, number, OTP | `input.Input` / `PasswordInput` / `CodeInput` | Key before build; bind host `*string` |
+| Multi-line prose or notes | `textarea.TextArea` | Enter inserts newline; host actions outside |
+| Click/F2 in-place object rename | `editabletext.Text` | Bind `Source` ID/revision + retained `State` |
+| Free-text or suggested tag chips | `taginput.Input` | Nil `Suggestions` = free entry; non-nil = pick/create |
+| Plaintext `.env` / key-value pairs | `enveditor.Editor` | Unique stable row IDs; sync full list |
+| Dropdown, search, or tree selection | `picker.Select` / `MultiSelect` / `TreeSelect` | Typing filters only; never invents options |
+| 2–5 exclusive visible modes | `segmented.Segmented` | Generic `T ~string`; preserves unknown IDs |
+| Multi-select compact bordered strip | `button.ToggleGroup` | Direct `*bool` per item; single Tab stop |
+| Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |
+
+### Lists, Trees & Tables ([patterns-data.md](references/patterns-data.md))
+
+| Need | Choose | Key Contract |
+| --- | --- | --- |
+| Non-tree items, actions, or timeline rail | `list.List` | Finite `Limit` window; host owns selection |
+| User-reordered short priority sequence | `reorderlist.List` / `Groups` | Grip drag + keyboard reorder; `MoveSlice` |
+| Virtualized sortable multi-column grid | `table.Table` + `ColumnLayout` | Host owns sorting, rows, and `ui.ListState` |
+| Hierarchical table with cascading checks | `treetable.TreeTable` | `NewTreeTableState`; call `State.Close()` |
+| Workspace files, status, and reveal | `filetree.FileTree` | Virtualized outline; `RetainFileNodes` on diff |
+
+### Code, Diffs & AI Workbench ([patterns-code-and-ai.md](references/patterns-code-and-ai.md))
+
+| Need | Choose | Key Contract |
+| --- | --- | --- |
+| Read-only syntax-highlighted snippet/log | `codeblock.CodeBlock` | Scoped `CodeStyle`; `FollowOutput` for tails |
+| Editable buffer, gutter, find, folding | `codeeditor.CodeEditor` | Host owns `editor.State` & `FileDocument` |
+| Side-by-side / unified code diff | `diffviewer.DiffViewer` / `DiffStats` | Host owns `editor.DiffState` and buffers |
+| Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
+| Streaming or long Markdown document | `markdown.MarkdownReader` | `Streaming` / `Paused` flags; no hidden I/O |
+| Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
+| Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
+| Live activity indicator or status bar | `working.WorkingBar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |
+| Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` | Observed counts only; host runs compaction |
+| Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` | Retain `RailState`; call `RailState.Close()` |
+
+## 3. State, identity and appearance
+
+1. **Zero-value `Options` structs**: Use keyed struct literals (`pkg.Options{...}`). Omitted fields resolve to documented defaults or disable optional behavior.
+2. **Host-owned `State` & idempotent `Close()`**: Store mutable `State` on the window/object model—never in build closures—and call `Close()` on retirement for stateful types that own timers, handles, or hooks (`composer.State`, `floatingpanel.State`, `treetable.State`, `codeeditor.FileDocument`, `taskmonitor.State`, `quotapool.RailState`, `searchresults.State`, `hovercard.Scope`, `dropzone.State`, `shortcut.RecorderState`, `imageviewer.State`).
+3. **Semantic colors**: Style controls with `theme.TokensFor(c.Theme())` or `theme.TokensForAppearance(app)` (`theme.ToneFromSeed` for custom categorical colors) so Light, Dark, OLED Black, and High Contrast work automatically.
+4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays; bind pointers from stable window/item structs, never temporary loop variables.
+5. **Never assume `ui/` internals or retain build Elements**: Never store `ui.Element` or `*ui.Context` across frames; keep I/O, timers, persistence, and cancellation in host handlers outside rendering.
+6. **Verify live symbols**: Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the local `cmd/mila-ui-mcp` server before writing code.
+
+## 4. Progressive References Map
+
+| Guide | Covers |
+| --- | --- |
+| [references/catalog-index.md](references/catalog-index.md) | Public packages, selected exports, Gallery codes, and their source files |
+| [references/theme-and-tokens.md](references/theme-and-tokens.md) | Semantic tokens, 4 appearances, floating materials, focus rings, and 6 IDE syntax palettes |
+| [references/patterns-overlays.md](references/patterns-overlays.md) | Dialogs, alert dialogs, drawers, popovers, floating panels, hover cards, menus, notifications |
+| [references/patterns-forms.md](references/patterns-forms.md) | Buttons, inputs, pickers, toggles, sliders, calendars, color/icon pickers, dropzones, settings |
+| [references/patterns-data.md](references/patterns-data.md) | Tables, tree tables, file trees, lists, reorderable lists, badges, tags, meters, charts, gauges |
+| [references/patterns-code-and-ai.md](references/patterns-code-and-ai.md) | Code blocks/editors, diffs, annotations, Markdown, composers, tool calls, working bars, quota pools |
+
+> **Live GoDoc lookup**: Run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) to inspect live package exports, struct fields, and doc comments directly from `ui/*`.
+
+Use `search_components` to find a form by name, package, topic or copied
+Gallery link. Pass its code to `get_component_example` for the Gallery route,
+copyable Go fragments and source locations. Open `source_path` for the registered
+Gallery file or use `sources` for exact lines. A composition can have an empty
+`package` and `examples` list. Its `controls` identify public calls found in the
+rendering code. A package target such as `ui/button` returns GoDoc and example
+usage from the checkout.

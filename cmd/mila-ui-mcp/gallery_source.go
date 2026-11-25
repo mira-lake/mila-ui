@@ -19,40 +19,31 @@ type gallerySource struct {
 	globals map[string]ast.Expr
 	funcs   map[string]*ast.FuncDecl
 	zh      map[string]string
+	en      map[string]string
+	imports map[string]map[string]string
 }
 
 type bindings map[string]any
 
 func readGallerySource(source fs.FS) (*gallerySource, error) {
-	fset, files, err := parseGoFiles(source, "internal/gallery")
+	fset, files, err := parseGoFiles(source, "internal/gallery", 0)
 	if err != nil {
-		return nil, err
-	}
-	// Skip locale descriptions, which are keyed by an @ prefix.
-	data, err := fs.ReadFile(source, "internal/gallery/locales/zh-Hans.json")
-	if err != nil {
-		return nil, err
-	}
-	var locale map[string]json.RawMessage
-	if err := json.Unmarshal(data, &locale); err != nil {
 		return nil, err
 	}
 	g := &gallerySource{
 		fset:    fset,
 		globals: map[string]ast.Expr{},
 		funcs:   map[string]*ast.FuncDecl{},
-		zh:      map[string]string{},
+		imports: map[string]map[string]string{},
 	}
-	for key, raw := range locale {
-		if !strings.HasPrefix(key, "@") {
-			var value string
-			if err := json.Unmarshal(raw, &value); err != nil {
-				return nil, fmt.Errorf("zh-Hans locale key %s: %w", key, err)
-			}
-			g.zh[key] = value
-		}
+	if g.zh, err = readMessages(source, "zh-Hans"); err != nil {
+		return nil, err
+	}
+	if g.en, err = readMessages(source, "en"); err != nil {
+		return nil, err
 	}
 	for _, file := range files {
+		g.imports[fset.File(file.Pos()).Name()] = sourceImports(file)
 		for _, node := range file.Decls {
 			switch node := node.(type) {
 			case *ast.FuncDecl:
@@ -73,6 +64,29 @@ func readGallerySource(source fs.FS) (*gallerySource, error) {
 		}
 	}
 	return g, nil
+}
+
+func readMessages(source fs.FS, locale string) (map[string]string, error) {
+	data, err := fs.ReadFile(source, "internal/gallery/locales/"+locale+".json")
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	messages := make(map[string]string, len(fields))
+	for key, raw := range fields {
+		if strings.HasPrefix(key, "@") {
+			continue // Translation metadata.
+		}
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return nil, fmt.Errorf("%s locale key %s: %w", locale, key, err)
+		}
+		messages[key] = value
+	}
+	return messages, nil
 }
 
 func (g *gallerySource) eval(node ast.Expr, scope bindings, depth int) any {
@@ -223,7 +237,7 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope bindings, depth i
 		if field, ok := elt.(*ast.KeyValueExpr); ok {
 			if key, ok := field.Key.(*ast.Ident); ok {
 				switch key.Name {
-				case "Code", "EnglishName", "Doc", "ID", "Index", "Name", "ShortName":
+				case "Code", "EnglishName", "Topic", "sourceFile", "ID", "Index", "Name", "ShortName", "Purpose":
 					row[key.Name] = g.eval(field.Value, scope, depth+1)
 				case "render", "sections":
 					row[key.Name] = field.Value
@@ -322,8 +336,13 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (
 					case *ast.Ident:
 						scope[expr.Name] = values[i]
 					case *ast.SelectorExpr:
-						if fields, ok := eval(expr.X).(bindings); ok && (expr.Sel.Name == "render" || expr.Sel.Name == "sections") {
-							fields[expr.Sel.Name] = node.Rhs[i]
+						if fields, ok := eval(expr.X).(bindings); ok {
+							switch name := expr.Sel.Name; name {
+							case "render", "sections":
+								fields[name] = node.Rhs[i]
+							default:
+								fields[name] = values[i]
+							}
 						}
 					}
 				}

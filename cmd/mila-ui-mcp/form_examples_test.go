@@ -13,23 +13,23 @@ import (
 func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct {
-		target, code, doc, includes, excludes string
+		target, code, pkg, includes, excludes string
 	}{
 		{"button-01", "Button-01", "button", "button.Button(", "button.PixelButton("},
 		{"Button-18", "Button-18", "button", "button.PixelButton(", "button.Button("},
-		{"Drawer-01", "Drawer-01", "drawer", "surface.DrawerRight", "surface.DrawerLeft"},
-		{"Drawer-02", "Drawer-02", "drawer", "surface.DrawerLeft", "surface.DrawerRight"},
+		{"Drawer-01", "Drawer-01", "surface", "surface.DrawerRight", "surface.DrawerLeft"},
+		{"Drawer-02", "Drawer-02", "surface", "surface.DrawerLeft", "surface.DrawerRight"},
 		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker(c,"},
 		{"Composer-08", "Composer-08", "composer", "composer.Composer(", ""},
-		{"CodeBlock-11", "CodeBlock-11", "code-block", "[3]codeblock.State", ""},
-		{"ProjectNavigation-01", "ProjectNavigation-01", "project-navigation", "sidebar.Sidebar(", ""},
+		{"CodeBlock-11", "CodeBlock-11", "codeblock", "[3]codeblock.State", ""},
+		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.Sidebar(", ""},
 		{"Sidebar-09", "Sidebar-09", "sidebar", "GuideRowHeight: 34", "status.SessionStatusDot"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.target), &got)
 			if got.Code != tc.code || got.GalleryPath != "#components/"+tc.code ||
-				got.DocPath != "docs/components/"+tc.doc+".md" || got.AssetStatus != "" || len(got.Sources) < 2 {
+				got.DocPath != "ui/"+tc.pkg+"/doc.go" || got.AssetStatus != "" || len(got.Sources) < 2 {
 				t.Fatalf("unexpected form identity: %+v", got)
 			}
 			code := strings.Join(got.Examples, "\n")
@@ -116,6 +116,11 @@ func TestFormAssetCoversCurrentCatalog(t *testing.T) {
 	lines := map[string][]string{}
 	for _, module := range catalog.modules {
 		for _, form := range module.forms {
+			for _, file := range []string{form.DocPath, form.SourcePath} {
+				if info, err := fs.Stat(source, file); !fs.ValidPath(file) || !strings.HasSuffix(file, ".go") || err != nil || info.IsDir() {
+					t.Errorf("%s has invalid source reference %q: %v", form.Code, file, err)
+				}
+			}
 			if _, ok := examples[form.Code]; !ok {
 				t.Errorf("missing %s from Gallery usage asset", form.Code)
 			}
@@ -160,10 +165,83 @@ func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
 		{"stale", fstest.MapFS{galleryExamplesPath: {Data: []byte(`{"Button-01":["button.Button()"]}`)}}},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
-			got := readFormExample(tc.source, f, "")
+			f.readUsage(&gallerySource{}, nil, publicPackages{}, readGalleryExamples(tc.source))
+			got := f.example(publicPackages{})
 			if got.AssetStatus != tc.status || len(got.Examples) != 0 || !slices.Equal(got.Sources, f.sources) {
 				t.Fatalf("unexpected fallback: %+v", got)
 			}
 		})
+	}
+}
+
+// Exercise the source reader with exactly the files distributed for discovery.
+func TestSourceOnlyComponentExamples(t *testing.T) {
+	source := fstest.MapFS{}
+	checkout := checkout(t)
+	for _, pattern := range []string{
+		"ui/*/*.go", "ui/icons/*/*.go", "internal/gallery/*.go",
+		"internal/gallery/locales/*.json", galleryExamplesPath,
+	} {
+		paths, err := fs.Glob(checkout, pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range paths {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			data, err := fs.ReadFile(checkout, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source[name] = &fstest.MapFile{Data: data}
+		}
+	}
+
+	var hits []form
+	readToolResult(t, source, "search_components", `{"query":"thread-info","limit":1}`, &hits)
+	if len(hits) != 1 || hits[0].Package != "" || hits[0].Code != "ThreadInfo-01" ||
+		!slices.Contains(hits[0].Controls, "ui/list.List") {
+		t.Fatalf("unexpected composition: %+v", hits)
+	}
+	for _, target := range []string{hits[0].Code, "thread-info.md", hits[0].SourcePath} {
+		example, err := getExample(source, target)
+		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "" || example.DocPath != hits[0].SourcePath ||
+			example.Overview == "" || len(example.Sources) < 2 || len(example.Examples) != 0 {
+			t.Fatalf("%s: %+v, %v", target, example, err)
+		}
+	}
+	brands, err := getExample(source, "ui/icons/brands")
+	if err != nil || brands.DocPath != "ui/icons/brands/doc.go" || len(brands.Examples) == 0 {
+		t.Fatalf("nested package example: %+v, %v", brands, err)
+	}
+	for _, example := range brands.Examples {
+		if !strings.Contains(example, "brands.") {
+			t.Errorf("expected a brand mark usage in %q", example)
+		}
+	}
+}
+
+func TestExampleCallsUseTheGoImportAndItsScope(t *testing.T) {
+	packages, err := readPublicPackages(checkout(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const program = `package example
+import (
+	"github.com/egoist/mygo/ui"
+	action "github.com/mira-lake/mila-ui/ui/button"
+)
+func draw(c *ui.Context) {
+	action.Button(c, "Apply", action.Options{})
+	{
+		action := struct{ Button func() }{func() {}}
+		action.Button()
+	}
+	ui.Text(c, "action.Button(c, label, options)")
+}`
+	calls, _ := packages.exampleCalls(program)
+	if !slices.Equal(calls, []controlCall{{"ui/button", "Button", true}}) {
+		t.Fatalf("public calls in program = %+v", calls)
 	}
 }
