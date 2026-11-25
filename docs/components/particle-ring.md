@@ -1,0 +1,50 @@
+# Particle ring
+
+The standalone `ActivityIndicator-02` lives under Specialized → Activity Indicator.
+`Working-11` remains the compact working-bar composition. Current codes follow the organized catalog; original slug/numeric routes remain available.
+
+`ParticleRing` is an independent circular point orbit with an open center.
+Its shape remains a ring in every phase. `Working-11` integrates it into the
+Working bar; `ActivityIndicator-02` shows its full 144-DIP form. The sphere remains in
+`Working-10` / `ActivityIndicator-01`.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/working"
+)
+```
+
+```go
+working.ParticleRing(c, working.ParticleRingOptions{
+    Size: 144,
+    Phase: working.OrbThinking,
+    Active: visible && !paused,
+    ReduceMotion: reducedMotion,
+})
+ui.Text(c, status).Role(ui.RoleStatus)
+```
+
+`ParticleRingOptions` aliases the shared [ParticleOrb](particle-orb.md) display
+options. Size defaults to 144 DIP. The shorter laid-out edge controls the orbit
+and dot size, with 48 points below 72 DIP and 256 from 72 DIP. The ring stays
+circular with an open center as light flows around it. The renderer shares
+immutable point sets and retains a pose and fixed projection buffer per mount.
+
+While active, Working targets 0.70 rad/s, Thinking 1.05 rad/s, and Resting
+0.16 rad/s. Pausing or withdrawing activity permission holds the pose and fades
+the retained light over 300 ms. Reduced motion and inactive windows settle
+immediately. Hidden and fully clipped rings stop requesting paints. A retained
+ring skips gaps longer than 250 ms when it resumes.
+
+This is a decorative alternative. Hosts provide actual state, status labels
+and any observations. Idle visual rotation does not advance the demo's elapsed
+or token readings.
+
+Inside WorkingBar, quiet execution states, terminal snapshots and disconnection
+stop rotation. A standalone ring with motion permission keeps its slow
+Resting drift.
+
+[Implementation](../../ui/working)

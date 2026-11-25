@@ -1,0 +1,251 @@
+# Input forms and combinations
+
+The component index enumerates concrete forms while sharing native editing,
+field appearance and buttons underneath. All current entries are Basic Controls
+components; a complete login/subscription flow remains application composition.
+Existing pages 2–4 remain legacy consumers, with their IDs and numeric aliases.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/button"
+    "github.com/mira-lake/mila-ui/ui/icons"
+    "github.com/mira-lake/mila-ui/ui/input"
+)
+```
+
+| Route / numeric alias | Type | Forms shown |
+| --- | --- | --- |
+| `input-text` / 96 | Input | Ordinary single-line text |
+| `input-icon` / 97 | Input | Leading and trailing decorative glyphs |
+| `input-prefix` / 98 | Input | Fixed text prefix |
+| `input-affixes` / 99 | Input | Prefix and suffix together |
+| `input-placeholder` / 100 | Input | Empty hint, distinct from current value |
+| `input-label-help` / 101 | Input | Persistent label, help and associated error |
+| `input-tooltip` / 102 | Input | Native supplementary hover help |
+| `input-password` / 103 | Input | Inline reveal, external reveal, disabled |
+| `input-appearance` / 104 | Input | Outlined, filled, underlined, local border, multiline |
+| `input-segments` / 105 | Input combination | Independent area code and phone fields |
+| `input-action` / 106 | Input combination | Text action; protocol prefix and icon action |
+| `input-select` / 107 | Input combination | Independent native selection and text |
+| `input-loading` / 108 | Input combination | Icon/text actions using shared busy/progress behavior |
+| `input-code` / 109 | Code input | Six-digit code; uppercase alphanumeric code |
+| `input-number` / 110 | Number input | Native integer and exact-decimal stepping |
+
+## Shared editor and decorations
+
+```go
+// Retain name in the host, not a temporary copy created each build.
+c.Key("name")
+field := input.Input(c, &name, input.Options{
+    Label: "Project name", Placeholder: "Enter a name",
+    Icon: icons.Search(), // github.com/mira-lake/mila-ui/ui/icons
+})
+field.OnChange(updateLocalValidation)
+```
+
+`Input` returns the actual native `TextInputBase` so `.Bind`, `.OnChange`,
+`.OnSubmit`, `.LabelledBy`, `.DescribedBy` and native selection target the editor.
+The surrounding frame reflects focus, disabled and invalid state. Elements are
+current-build values: retain data and `ui.Handle`, never the returned element.
+Set a stable key before construction, especially across conditional siblings.
+
+`Icon`/`EndIcon` and `Prefix`/`Suffix` are decorative content, not text prepended
+to the bound value. Supply a meaningful label including units or protocol context
+where needed. Host code explicitly assembles a business URL or amount if that is
+its intent. Placeholders appear only while empty and never imply a stored value.
+
+`input.Options` includes `Size` (the shared 28/36/44 DIP scale), `Disabled`,
+`ReadOnly`, `Invalid`, `MaxLength`, `Appearance` and optional resting `BorderColor`.
+Read-only uses a flat face and remains selectable; disabled dims the complete
+frame once, including its decorations, and does not edit. A separate focus halo
+remains visible alongside the invalid edge. Invalid marks the native
+editor and frame, with error explanation supplied by a field wrapper when needed.
+Appearance changes retain native editing and identity. Focus/errors override a
+custom resting border; they must not be hidden by local appearance customization.
+
+```go
+input.SettingRow(c, input.FieldOptions{
+    Label: "Project name", Help: "A recognizable local name.",
+    Error: nameError, Stacked: true,
+}, func() ui.Element {
+    return input.Input(c, &name, input.Options{Placeholder: "For example mila-ui"})
+})
+```
+
+Keep labels, persistent help and optional tooltips distinct. Native `.Tooltip`
+is supplementary; it is not the only label or an essential error message.
+`SettingRow` places an error immediately below its control, followed by persistent
+help. Supply `input.Options.Invalid` as well when using the framed `Input` so its
+outer edge matches the field error.
+Multiline editing uses native `ui.TextArea` with existing `StyleInput` and an
+explicit height, not a single-line input pretending to accept paragraphs.
+
+## Local password visibility
+
+```go
+// password is local new text; visible is a retained presentation bool.
+c.Key("password")
+input.PasswordInput(c, &password, input.Options{
+    Label: "New password", Placeholder: "Enter password", Reveal: &visible,
+})
+```
+
+The visibility button only changes whether the native editor calls `Password`.
+
+An external visibility button must bind `input.Options.Password` to `!visible`
+on every build; a copied `true`/`false` snapshot cannot follow later toggles.
+It does not replace text or remount the editor. While masked, native clipboard
+and input-method protections apply; explicitly revealed text follows normal
+text behavior. Omitting `Reveal` gives a masked field without an inline button.
+For an external reveal button, compose `Input` with `Password: !visible` and the
+shared `Button`, retaining the same input identity. Disable the external action
+along with an unavailable field. Never read a stored credential into the draft,
+log it, or claim encryption/storage from a visual mock. Saved/keep/remove
+semantics remain with the existing `input.SecretEdit` / `input.SecretIntent`
+write-only editing contract in `ui/input`.
+
+## Independent fields and choices
+
+```go
+input.InputGroup(c, "Phone", []input.InputSegment{
+    {ID: "area", Value: &area, Width: 88, Options: input.Options{Label: "Area code"}},
+    {ID: "number", Value: &number, Options: input.Options{Label: "Phone number"}},
+})
+```
+
+`InputSegment` contains stable `ID`, retained `Value`, `Options`, optional fixed
+`Width`, and optional `*ui.Handle`. Nonpositive Width shares remaining space.
+Fields retain their own labels, values, errors and native undo. A compact row
+is not a segmented selection or OTP; completing an area code does not move focus
+or submit. The group joins adjacent borders and follows native layout direction.
+
+```go
+input.SelectInput(c, &province, []string{"Zhejiang", "Jiangsu"}, &address,
+    input.SelectInputOptions{SelectLabel: "Province", Input: input.Options{
+        Label: "Address", Placeholder: "Street address",
+    }})
+```
+
+Choice and text remain independent. Native Select owns popup, keys and closing.
+Choosing an option never clears or submits the text. A read-only combination
+keeps text selectable and disables changing its choice.
+
+## Actions and loading
+
+```go
+input.ActionInput(c, &query, input.ActionInputOptions{
+    Input: input.Options{Label: "Search", Prefix: "https://"},
+    Action: "Search", Icon: icons.Search(), IconOnly: true,
+    Variant: button.Primary, Progress: true, Busy: working,
+    Submit: startSearch, // func(string), owns the submitted snapshot and work
+})
+```
+
+Enter and the attached shared button call the same explicit `Submit(string)`.
+Confirming an IME composition with Enter does not submit the action.
+A read-only draft can still be submitted through either route.
+A nil callback disables the button. Busy blocks repeat activation while preserving
+continued editing; the callback owns the submitted value and actual result.
+No click, timer or end of Busy implies success. The component does not clear the
+current input. Parent applications that freeze an edit can supply ReadOnly.
+
+The action uses the existing button face/content/progress implementation. Set
+`Progress` to reserve its slot and show busy progress, or omit it for a plain
+action. System reduced motion uses the shared static busy indicator. Labels,
+variant, glyph and size belong to this one real action, not another input-only
+button implementation. The joined halves preserve frame height and RTL corners.
+
+## Code/OTP input
+
+```go
+// Once, outside the view: code := input.NewCodeInput(6).
+c.Key("verification-code")
+input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
+// Explicit verification later reads code.Value(), gated by code.Complete().
+```
+
+`CodeInputState.Cells` is the current set of slots; keep its configured length
+stable and retain one original model per field/window. There is no draft history,
+network verification, countdown or automatic submission. Default accepts ASCII
+digits; `Alphanumeric` accepts ASCII letters/digits and `Uppercase` additionally
+normalizes letters. Separating whitespace/hyphens in a paste is accepted; other
+invalid characters reject the paste rather than silently accepting a partial code.
+
+Typing a character advances focus. Empty Backspace clears and returns to the
+prior slot. Left/Right follow the visual order of the slots, and Tab follows
+native fields. A full-length paste fills from the first slot, even when pasted
+later. A shorter paste fills from the current slot, preserving unrelated slots.
+Paste distribution runs after native event bindings, so the focused slot cannot
+overwrite its new value.
+On focus or after paste, the active slot selects its character for replacement,
+even if paste leaves focus in the same slot. During IME preedit, the native
+editor handles Backspace and arrows. Normalization resumes after composition.
+Disabled/read-only suppress edits and focus moves.
+Each cell retains native editing; distribution is not an atomic cross-cell undo.
+
+## Exact numeric stepping
+
+```go
+input.DecimalInput(c, &amount, input.DecimalInputOptions{
+    Label: "Amount", Min: "0.00", Max: "100.00", Step: "0.05",
+})
+```
+
+The native editor and minus/plus actions sit inside one compact 36 DIP field.
+The outside edge stays neutral while the active editor or step button shows its
+own focus. A native field displays the localized validation reason just below
+the stepper. The returned element is the native stepper for handles and change
+callbacks. To hide the entire field, conditionally build it or hide a containing
+layout so the validation message goes with it.
+
+This consumes pinned MyGo `DecimalInput`: minus/plus and Up/Down use exact decimal
+units, never binary float amounts. Step defaults to 1 and must be a positive
+valid decimal; bounds must fit its precision, as required by the native API.
+`Disabled` disables the composite. Valid text formats on blur. Out-of-range,
+invalid or overprecise typed text remains with its explanation. An explicit
+step by button or by Up/Down in the editor replaces that draft with the result
+of stepping from the last accepted value. An empty edit leaves the previous
+value unchanged and restores its display after blur.
+
+## Rolling digit stepping (`input.NumberInput`)
+
+```go
+input.NumberInput(c, &budget, input.NumberOptions{
+    Label: "Monthly budget", Prefix: "$",
+    Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
+})
+```
+
+`input.NumberInput` pairs exact-decimal arithmetic with two clean native modes
+instead of overlaying a hidden editor:
+
+- **Stepping and scrubbing mode** renders the value through `motion.NumericText`
+  (`NumericCompact`, tabular numerals, clipped to the value slot), rolling only
+  changing digits when using the `−`/`+` buttons, arrow keys (`Shift` ×10,
+  `Home`/`End`), or horizontal pointer scrubbing (`Scrub: true`).
+- **Text editing mode** mounts a real native `ui.TextInputBase` when the user
+  clicks the value without dragging or presses Enter/Space, preserving native
+  caret, selection, IME, invalid draft feedback, Escape cancellation, and
+  optional `ClampOnBlur`.
+
+`ReduceMotion` (instance or system), `Disabled`, `ReadOnly`, and hidden windows
+suppress rolling and clear active scrub gestures immediately.
+
+## Presentation and scope
+
+Text/combined inputs fill a realistically bounded example width and shrink with
+the actual container. OTP cells and native steppers keep their own geometry.
+Do not use layout stability alone to justify an unintentionally stretched field.
+Demo settings sit below the preview, followed by necessary feedback and matching
+usage. Real data, persistence, authentication and job outcomes belong to the host.
+
+For fixed-height and auto-growing multiline editing, use the separately
+discoverable [multiline inputs](textarea.md). The retained textarea appearance
+sample on this page demonstrates the earlier direct native styling only.
+
+`CodeInput-01` uses the canonical display name Verification Code Input; its paste, focus and explicit submission contracts are unchanged.
+
+[Implementation](../../ui/input)

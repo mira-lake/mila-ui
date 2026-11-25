@@ -1,0 +1,152 @@
+# AI Inline Edit
+
+`ui/inlineedit` adds a rewrite prompt to a native text selection and presents a
+prepared proposal in the same sentence. The person can stop, edit the instruction,
+retry, accept or discard. It composes [Text Diff](text-diff.md), existing
+[input](input.md), [button](button.md) and [surface](surface.md) controls.
+
+## Ownership and a complete consumer
+
+Retain one `State` per document and window. The application owns its current
+text, model client, cancellation, persistence and any document undo system.
+`View` creates no request worker and never changes document storage itself.
+
+```go
+package example
+
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/inlineedit"
+    "github.com/mira-lake/mila-ui/ui/textdiff"
+)
+
+type Editor struct {
+    Text string
+    Edit inlineedit.State
+    RequestRewrite func(inlineedit.Request)
+    CancelRewrite func(inlineedit.Request)
+}
+
+func (e *Editor) View(c *ui.Context) {
+    inlineedit.View(c.Key("rewrite"), &e.Edit, inlineedit.Options{
+        Text: e.Text, Description: "Document body",
+        OnRequest: e.RequestRewrite,
+        OnCancel: e.CancelRewrite,
+        OnAccept: func(change inlineedit.Change) {
+            if e.Text == change.Before {
+                e.Text = change.After
+                // Schedule persistence separately; editing does not await it.
+            }
+        },
+    })
+}
+
+// Receive runs on this Editor's original UI thread, normally in Window.Update.
+// The provider prepares comparison outside View using
+// textdiff.Compare(request.Text, completeText, textdiff.Words).
+func (e *Editor) Receive(request inlineedit.Request, comparison *textdiff.Comparison, err error) {
+    if err != nil {
+        e.Edit.Fail(request, err.Error())
+        return
+    }
+    _ = e.Edit.Resolve(request, comparison) // ErrStaleRequest is an obsolete reply.
+}
+```
+
+`OnRequest` must schedule work and return promptly. Capture the request and the
+original owner/window, compute its comparison off the UI thread for large inputs,
+then publish `Preview`, `Resolve` or `Fail` on that same owner through
+`Window.Update`. Do not publish to whichever document is currently visible.
+A nil `OnRequest` disables submitting; a nil `OnAccept` disables acceptance.
+`OnCancel` cancels the exact host request when stopped, discarded or invalidated
+by a source change. Cancel remaining jobs when the host owner is disposed.
+
+## Selection and exact source
+
+Drag to select native text; releasing opens the prompt beside the selected span.
+For keyboard selection, select text and press Ctrl+K or Super+K. The selected
+inline span is the native popover anchor: wrapping and viewport edges use MyGo's
+layout and attached placement. `Embedded` places the same controls below the
+body for constrained hosts. `ReadOnly` renders the current body/proposal without
+editing controls, while retaining native copy selection.
+
+`State.Select` also accepts a programmatic `Selection`: a nonempty, half-open rune
+range in the exact source. Ranges are not UTF-8 byte or UTF-16 offsets. The
+component does not expand words or trim source whitespace. The pinned native
+Selectable container preserves raw CRLF text and rune offsets. Selection capture
+requires its complete source text to equal the supplied document; a mismatch
+does not become a substring replacement. Repeated sentences therefore remain
+distinct targets.
+
+Documents must be valid UTF-8 and at most 256 KiB for editing. A proposal that
+would grow the merged document above that limit fails without changing source. The view is a
+complete native text flow, not a virtualized large-file editor. Use the host's
+scroll container to bound its viewport. A nil `State` renders read-only text.
+Keep State and UI handles with their original object; never retain the returned
+build-scoped Element or copy a State after its first use.
+
+## Request and review lifecycle
+
+The phases are `Idle`, `Prompt`, `Generating`, `Review` and `Failed`. `Begin`
+snapshots the current instruction, exact selected text and range into a Request.
+`Attempt` starts at zero and increases for retries. Its identity includes both
+owner and generation: old, canceled and other-owner replies return
+`ErrStaleRequest`, even when their text or local request numbers match.
+
+The provider can accumulate deltas and prepare immutable comparisons as data
+arrives. `Preview` displays its replacement in a bounded 64 DIP viewport in the
+bar while generation continues. The document keeps the selected source or last
+completed proposal as a stable reference; unseen streamed text is not marked as
+deleted. `Resolve` installs the complete inline diff and makes it reviewable.
+Neither method changes the source. Retrying keeps the last completed proposal
+visible until the new result resolves.
+The component does not invent streamed progress or animate text that the provider
+has not supplied. Limit updates as appropriate to the host's frame budget.
+
+`Stop` discards partial text and returns to the last completed proposal or current
+instruction. It returns the exact request the host should cancel. `Fail` preserves
+the current instruction and any completed proposal, shows the supplied error and
+allows retry. There is one current instruction and proposal, with no hidden draft
+history. A preset explicitly replaces the instruction before starting an attempt.
+
+`Accept` requires a completed proposal and matching exact source document. A
+changed document returns `ErrDocumentChanged`. `Change` carries Before, After,
+Selection and Replacement so the host can check its current document again before
+applying. Deletion is an empty replacement; an unchanged result has an explicit
+no-change status. Accept never depends on a save succeeding. Discard leaves source
+text intact and releases the current interaction.
+
+The floating bar handles Escape one step at a time: a running request stops;
+otherwise the interaction closes. Clicking outside discards and cancels current
+work. Ctrl/Super+Enter accepts a completed proposal within this control's scope.
+Instruction typing uses the existing native composition-aware ActionInput; IME
+Enter is not a submit shortcut. Controls wrap at narrow widths, and floating
+content scrolls within the available viewport.
+
+## Appearance and localization
+
+Font size defaults to 16 DIP and line height to 1.7. Source text remains primary;
+Accent marks the selection, and TextDiff's semantic colors, underline/strike and
+insertion/deletion roles identify changes. `Labels` overrides chrome, `Presets`
+configures explicit actions, and `mila.inlineEdit*` library catalog keys allow
+application-localized defaults. Caller-owned errors and document text remain
+caller-localized. Host titles, frames and save feedback are separate composition.
+The bar uses the existing elevated surface color and a 160ms native height/
+position transition. System reduced motion or `Options.ReduceMotion` removes
+these transitions and uses a static generating mark instead of a spinner.
+
+`AIInlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
+completed review, error recovery and deletion under Specialized → AI Inline Edit.
+Catalog cards show labelled read-only excerpts; detail/module pages expose the
+actual controls. Modules place multiple instances in embedded mode; detail pages
+keep the floating selection bar except for the explicit embedded form. Each form,
+preview and module retains separate state. Local
+rewrite samples are labelled as examples and do not claim a connected model.
+Samples prepare bounded word/grapheme-aligned partial comparisons in the request
+action. Timed rendering only publishes those snapshots. Usage code follows the
+current presentation/lifecycle and refers to host-owned document/instruction
+values, so typing does not regenerate its syntax tree.
+
+The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
+
+[Implementation](../../ui/inlineedit)

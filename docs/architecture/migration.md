@@ -1,0 +1,97 @@
+# Subpackage Migration & Lifecycle Rules
+
+Mila UI moved from the historical single-root `package mila` to focused
+`ui/<component>` packages with mirrored external tests in `tests/<component>`.
+
+## Package-scoped public type names
+
+Commit `544707f98119` renamed 52 exported types across 32 packages. If your app
+used an earlier revision, keep the import path and replace the type name in
+declarations, parameters, and composite literals. For example,
+`button.ButtonOptions{Style: button.ButtonStyle{}}` becomes
+`button.Options{Style: button.Style{}}`. Keep retained state on its existing
+owner when changing its type name. These names changed directly before v1.
+
+| Package under `ui/` | Previous name → current name |
+| --- | --- |
+| `badge` | `BadgeTone` → `Tone`, `BadgeSize` → `Size`, `BadgeOptions` → `Options` |
+| `breadcrumb` | `BreadcrumbItem` → `Item`, `BreadcrumbOptions` → `Options` |
+| `button` | `ButtonStyle` → `Style`, `ButtonOptions` → `Options` |
+| `calendar` | `CalendarOptions` → `Options`, `CalendarState` → `State` |
+| `checkbox` | `CheckboxOptions` → `Options`, `CheckboxItem` → `Item` |
+| `codeblock` | `CodeBlockOptions` → `Options`, `CodeBlockState` → `State` |
+| `codeeditor` | `CodeEditorOptions` → `Options` |
+| `colorpicker` | `ColorPickerOptions` → `Options`, `ColorPickerState` → `State` |
+| `descriptions` | `DescriptionsOptions` → `Options` |
+| `diffviewer` | `DiffViewerOptions` → `Options` |
+| `filetree` | `FileTreeState` → `State`, `FileTreeItem` → `Item`, `FileTreeOptions` → `Options` |
+| `gauge` | `GaugeTone` → `Tone`, `GaugeOptions` → `Options` |
+| `input` | `InputOptions` → `Options` |
+| `link` | `LinkOptions` → `Options` |
+| `markdown` | `MarkdownState` → `State` |
+| `menu` | `MenuEntry` → `Entry`, `MenuOptions` → `Options` |
+| `menubar` | `MenuBarOptions` → `Options` |
+| `notification` | `NotificationTone` → `Tone`, `NotificationOptions` → `Options`, `NotificationState` → `State` |
+| `recorder` | `RecorderOptions` → `Options` |
+| `segmented` | `SegmentedOptions` → `Options` |
+| `sidebar` | `SidebarOptions` → `Options` |
+| `slider` | `SliderOptions` → `Options` |
+| `split` | `SplitOptions` → `Options` |
+| `status` | `StatusState` → `State` |
+| `stepper` | `StepperState` → `State`, `StepperStyle` → `Style`, `StepperOptions` → `Options` |
+| `surface` | `SurfaceOptions` → `Options` |
+| `table` | `TableOptions` → `Options` |
+| `tabs` | `TabsVariant` → `Variant`, `TabsOptions` → `Options` |
+| `tag` | `TagVariant` → `Variant`, `TagTone` → `Tone`, `TagOptions` → `Options` |
+| `textarea` | `TextAreaOptions` → `Options` |
+| `timer` | `TimerOptions` → `Options` |
+| `treetable` | `TreeTableState` → `State`, `TreeTableOptions` → `Options` |
+
+Form-specific names such as `menu.ActionMenuOptions` keep their qualifiers.
+Run your app's build and interaction tests after upgrading. The
+[API conventions](api-conventions.md) explain the naming and cleanup policy.
+
+## Package Mapping Summary
+
+| Former Root / Legacy Names | Active Package & Files |
+| --- | --- |
+| `theme.go` | `ui/theme/theme.go` |
+| `icons/` | `ui/icons/` and `ui/icons/brands/` |
+| `button*.go` | `ui/button/{button.go, content.go, choice.go, menu.go, progress.go, hold.go, copy.go, expand.go}` |
+| `fields.go`, `input_*.go`, `number_input.go`, `otp_input.go` | `ui/input/{input.go, field.go, group.go, code.go}` |
+| `switch*.go` | `ui/toggle/toggle.go` |
+| `select*.go`, `selection.go` | `ui/picker/{picker.go, single.go, multi.go, search.go}` |
+| `panels.go`, `overlays.go` | `ui/surface/surface.go` |
+| Root action-menu composition | `ui/menu/action.go` (`ActionMenu*`, `ActionItem`) |
+| Root shell-layout composition | `ui/split/shell.go` (`ShellLayout*`) |
+| `collections.go`, `table*.go` | `ui/table/{table.go, pagination.go}` |
+| `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, media.go, raw.go}` |
+| `chart_parts.go`, `{line,area,bar,pie}_chart*.go` | `ui/chart/{axis.go, line.go, line_state.go, line_motion.go, area.go, bar.go, bar_state.go, pie.go, pie_state.go, pie_motion.go}` |
+
+## Reduced-motion option rename
+
+`messagenav.Options.ReducedMotion` and `tableofcontents.Options.ReducedMotion`
+were renamed to `ReduceMotion`. This is a source-breaking change. Update keyed
+literals, field reads and assignments, including selectors promoted through
+`messagenav.NavigatorOptions` and `messagenav.DirectoryOptions`. Both components
+continue to honor the system reduced-motion preference alongside the option.
+
+## Retained Instance & Lazy-Construction Rules
+
+- **Caller-owned state**: Every stateful widget accepts caller-retained `*State` (or value pointer) rather than hiding mutable state inside global maps.
+- **Lazy native construction**: Catalogue previews, module overview stages, and detail pages are distinct mounted instances. Native editor buffers, trees, and handles are constructed lazily when rendered and preserved across route changes until `Close()` is called.
+- **Gallery routes** use current component codes, entry slugs and registered numeric page indices. For example, `#components/86` resolves to `#components/Button-01`.
+
+## Component Implementation Ownership and Filetree Model Migration
+
+`filetree`, `gauge`, `terrain` and `working` now define their public state/options and render directly in their `ui/<component>` packages. Existing public component functions, options, semantic constants and retained host state keep their names and behavior. Internal implementation imports are unsupported. Only independent numeric algorithms remain in `internal/uikernel`; no UI component should use a full internal implementation plus alias facade.
+
+The file-tree state's `Model()` and `Prepare()` methods previously escaped through a public alias even though they returned a private rendering model. Those methods are now private. No application or gallery consumer in this repository uses them. This is an intentional source compatibility change for callers that relied on inferred access to `Rows`, `Outline`, `Chosen`, `Edit` or `Name`.
+
+Use `FileTree` to build the native outline, `Selection()` and `Selected` to observe choice, `Reveal()` and `CollapseAll()` to navigate, and `Edit()` / `CancelEdit()` to start or cancel native name editing. Enter and the confirmation button emit an original-object `FileTreeActionRequest`; `ResolveAction()` rejects mismatched/stale receipts and retains the current draft on failure. The renderer owns native focus, text selection and undo. There is no replacement public projection object or second draft store.
+
+Host snapshot methods (`Begin`, `Apply`, `CancelReads`, `Replace`, `Invalidate`, `Subscription`) and original-source identity (`filetree.FileRef`, `filetree.Item`, and `State.Item`) remain public. `Request` and `CanMove` retain their intent/validation semantics on the current rendered snapshot; neither performs filesystem I/O or replaces host authorization.
+
+`RetainFileNodes` and `NaturalCompareFiles` keep their existing public names. Numeric geometry, paint caches, glyph/highlight helpers and animation integrators are implementation details, not new advanced public APIs. Mirrored tests now verify public API and native interaction; pure numeric regression tests live with the algorithms they exercise.
+
+Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uishared/terrainnative`, separate from the zero-UI numeric kernel. The production adapter maps camera coordinates and ordered box faces to native transforms; its tests retain the 8-yaw × 4-pitch four-corner comparison against numeric projections. Scene ownership, caching, input and painting remain in `ui/terrain`. This boundary adds no public geometry or rendering-model API, and the public top-view selection test remains a separate interaction regression.

@@ -33,14 +33,14 @@ def main():
 
     complete = []
     fragments = 0
-    readme = ROOT / "README.md"
-    for index, match in enumerate(re.finditer(r"^```go\s*\n(.*?)^```\s*$", readme.read_text(), re.M | re.S), 1):
-        source = match.group(1)
-        if re.search(r"^package\s+\w+", source, re.M):
-            complete.append((readme, index, source))
-        else:
-            fragments += 1
-    if not complete:
+    for path in [ROOT / "README.md", *sorted((ROOT / "docs/components").glob("*.md"))]:
+        for index, match in enumerate(re.finditer(r"^```go\s*\n(.*?)^```\s*$", path.read_text(), re.M | re.S), 1):
+            source = match.group(1)
+            if not re.search(r"^package\s+\w+", source, re.M):
+                fragments += 1
+                continue
+            complete.append((path, index, source))
+    if not any(path == ROOT / "README.md" for path, _, _ in complete):
         raise SystemExit("README must contain a complete, compilable consumer example")
     for path in sorted((ROOT / "internal/gallery/examples").glob("*/main.go")):
         complete.append((path, None, path.read_text()))

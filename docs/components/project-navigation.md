@@ -1,0 +1,160 @@
+# Project and session navigation
+
+`ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
+AI Components → Projects & Sessions. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `button.UndoButton` and
+`menu.ActionMenu`. It introduces no session-specific tree model. Retain the
+nodes, observations, per-object undo states and menu states in the caller's window model.
+Create the presentation state when its view first opens and retain it for that
+window. The Gallery detail, module and catalog card each own their selection,
+scroll position, observations and pending actions. The [Gallery composition](../../internal/gallery/project_navigation.go)
+handles archive receipts and row actions. Its [visible conversation list](../../internal/gallery/project_navigation_window.go)
+applies the five-row limit to the remaining conversations. Applications can
+supply observations from a shared host-owned source.
+
+Conversation nodes use the same provider marks as `ModelSelector-01`.
+Codex uses `brands.OpenAI()`, Gemini uses `brands.Gemini()` and Claude uses
+`brands.Claude()`. The caller supplies the icon from the conversation's
+provider identity.
+
+Enable `HideDisclosure` to omit the chevron. The projected project icon
+switches between `icons.Folder()` and `icons.FolderOpen()` using the same
+open flag as the tree. Press the project row or use native Left/Right keys
+to change disclosure. Hover and press give the row
+a quiet surface while its leading marker continues to identify the current
+project. The right edge is reserved for
+one primary action, shown with a message-plus glyph for new conversation
+or an archive glyph for a conversation.
+`RowAction` appears on row hover or keyboard focus and activates only on a press;
+it never performs an action merely because the pointer moved. Each row reserves
+one 28×28 DIP right-edge slot: at rest it centers the status dot (or the Show
+more hidden-unread badge), and on hover, keyboard focus or during an active
+undo window the primary action replaces the dot in place so labels never shift.
+Context-only menus provide
+the other actions without an inline ellipsis button.
+
+From a focused row, Tab enters its primary action; Shift+Tab returns to the row.
+Tab from the action leaves the tree, while arrow keys on rows keep native tree
+navigation. Use one primary row action per row. `StyleRowAction` applies the same reveal
+and keyboard behavior to the existing undo control; active feedback stays visible
+after the pointer leaves.
+
+The single 28-DIP tail slot keeps the status marker, the Show more unread badge
+and the revealed primary action on one shared centerline without leaving extra
+resting whitespace. Released/not-started conversations retain an
+empty slot at rest. Action tooltips use short verbs and accessible action
+names include the object title. Solid gray still means a connected, resident idle conversation;
+unknown remains a distinct dashed mark. The shared status component keeps its
+complete vocabulary for other consumers.
+Use `c.Key` before the row action. The project action uses `OnClick`; the
+conversation action uses only `UndoButtonOptions.OnCommit`.
+
+The Gallery detail links to [Sidebar-09](sidebar.md#connected-sidebar-with-leading-icons)
+under Used components. It shows the same compact `Sidebar` and folder icon
+alignment, with each trunk centered under its icon (8-DIP inset).
+It uses 34-DIP project and conversation rows with a 6-DIP top margin on
+each project after the first. The shared tree adds a 6-DIP inset below an
+open project's last child. The 40/64-DIP child icon and label
+anchors share the connected geometry. The 32-DIP More/Less command has a
+4-DIP gap above it.
+The gallery pane is 340×360 DIP with 18 DIP vertical and 16 DIP horizontal
+insets and a subtle 1-DIP border across light, dark and black appearances. When both projects and all conversations are open, the pane scrolls.
+The current path and current group marker use neutral primary ink. Every project
+keeps a muted marker in that same slot, whether expanded or collapsed.
+`NeutralSelection` uses normal title ink and selected weight without a persistent
+selected surface. Provider unread ink remains independent. The example includes a long
+conversation title: it ellipsizes before the reserved tail while its full name
+remains available to the row tooltip, accessibility and object actions.
+
+## Archive with an undo window
+
+A click starts the existing `UndoButton`'s 2.5-second reservoir window. The icon
+changes to Undo and its full face fills upward; another click or focused Escape
+cancels. Waiting remains visible after hover ends. Closing the project, leaving
+the page or disabling the list cancels a pending action. The context menu carries
+other actions, so there is no duplicate immediate archive entry.
+
+Keep one `button.UndoButtonState` per original ID and window. `OnCommit(ticket)`
+sends the archive request only after the undo window. The copied usage passes a
+completion callback to `requestArchive(originalID, ticket, complete)`. Deliver
+the actual result on the UI thread; it calls `state.Complete(ticket, err)` and
+ignores stale receipts. Call `state.Close()` when retiring the action's state.
+Record an accepted success by original ID immediately.
+The mounted row becomes inert and shows its check for 600ms. Remove it when
+`Settled()` is true or when the button unmounts during feedback. Admit its
+fifth-row replacement in that same tree build. A short caller-owned
+`ArchiveReflowUntil` window selects native position transitions for 200ms, with
+100ms exit fading. The outgoing face retains its text layout and is inert;
+surviving rows move once, and the More control and following project stay put
+when a replacement keeps the visible count unchanged. No manual row-height
+animation precedes the native removal. Ordinary More/Less and project disclosure
+retain their existing collapse transitions after that window. Reduced
+motion removes the row immediately after feedback. Failure keeps its row and
+allows retry; elapsed time alone never represents success.
+
+The gallery records successful receipts in `Archived` and applies removals
+before building the next tree, outside row traversal.
+The reset control restores the example. On an accepted success for the currently
+open conversation, clear the selected ID and invoke the host's `requestHome()`.
+Pending, canceled, failed and stale results do not navigate. Archiving another
+conversation also leaves the current destination alone; check the current ID at
+receipt time rather than capturing it at submission. The standalone gallery
+simulates this home intent without navigating away from the component page.
+Unread acknowledgement, execution and authoritative data remain with the caller.
+See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
+
+
+## Unread independently of execution
+
+The provider glyph turns the shared unread green when the caller supplies
+`SessionHasUnread(observation.Tone, observation.Unread)`. The example includes
+both running/unread and idle/unread conversations. Running, waiting and other
+primary status dots keep their existing meanings; idle with unread uses the
+shared green status dot. Opening a conversation invokes `confirmOriginalRead(id)`,
+including reopening the already-current conversation. The standalone gallery
+simulates an immediate accepted read and clears green; running/waiting keep their
+primary tones, and the legacy explicit unread tone returns to idle. The read hook
+is separate from `OnSelect`, which deduplicates navigation.
+
+A real host confirms that the latest reply is available and actually visible,
+then updates the original observation after accepting its read receipt. Merely
+assigning SelectedID, hovering, folding, opening More/Less or undoing an archive
+does not call this hook. An unavailable or rejected read keeps unread.
+
+The composition derives each node's generic `IconColor` from
+`status.SessionUnreadColor(c.Theme())` on every build, so theme changes keep the
+same state and shared SVGs remain read-only. Transparent `IconColor` restores
+the ordinary row color. This adapts the independent provider mark and status
+presentation to the existing compact icon slot.
+
+
+## Five conversations and Show more
+
+Each project initially shows at most five conversations. If the current
+conversation falls outside the first five, it replaces the fifth seat; it does
+not create a sixth seat. More than five adds a compact Show more row with the
+remaining count. Expanded lists offer Show less. Hidden unread replies remain
+visible as a small unread count on that control.
+
+The caller retains each project's `ShowAll` preference independently. The
+composition projects `SidebarNode` values over the complete list and points
+`Open` back to the original disclosure flag; it does not truncate source data.
+`OnActivate` handles the local command without selecting a destination. Closing
+and reopening a project preserves its five/all preference, current ID and
+unread observations. Archiving safely refills the visible window from the
+remaining original list; at five or fewer the extra control disappears.
+
+`AnimateChanges` uses finite native collapse transitions and natural sibling reflow for the
+project and More/Less changes, including reversal while moving. Exiting rows
+are inert, so a hidden pending undo cancels rather than submitting later.
+Reduced motion shows the new list immediately. This is a local disclosure;
+loading, ordering, filtering and paging external data remain caller-owned.
+
+The composition retains `Scroll` with its caller-owned model and supplies it to
+the existing native scroller. Updating unread or primary observations changes
+only presentation; it does not reorder the source list or reset its viewport.
+Returning to a mounted list uses that same scroll state. Removal still performs
+normal native reflow and clamps only when the remaining content is shorter.
+
+## Rendering cost
+
+The composition keeps scroll and selection state with the host. Offscreen rows can leave the native tree while their data stays available. The [project navigation benchmarks](../../internal/gallery/project_navigation_performance_test.go) exercise rendering and filtering. See [animation pacing](../architecture/performance.md#animation-pacing) for continuously animated rows.

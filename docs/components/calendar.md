@@ -1,0 +1,172 @@
+# Calendars and date pickers
+
+`Calendar`, `DatePicker` and `DateRangePicker` share one date grid. Native MyGo
+ButtonBase owns activation, focus, disabled state and accessibility;
+PopoverBase owns positioning, outside/Escape dismissal and focus return.
+MyGo 0.10.0's styled Calendar does not expose multi-selection, disabled days or
+range slots, so these controls compose native buttons rather than modifying the SDK.
+`DatePicker` keeps the caller-owned `DateFieldState` contract.
+
+Keep one `calendar.State` or `DateFieldState` per object/window, key before calling,
+and bind persistent model values. Library rendering performs no I/O.
+
+Example imports for this page:
+
+```go
+import (
+    "time"
+
+    "github.com/mira-lake/mila-ui/ui/calendar"
+)
+```
+
+```go
+// Window model: field calendar.DateFieldState; day time.Time.
+c.Key("due-date")
+calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{
+    Label: "Due date", Clearable: true, ShowToday: true,
+})
+```
+
+Zero time is absent. New values are civil dates at midnight in the seed/value's
+Location; time-of-day is intentionally not retained. For cylindrical local
+date-and-time selection that preserves hours and minutes (`DateReel` and
+`DateReelPicker`), see [Date reel](date-reel.md). They are not UTC instants.
+`Today` supplies a deterministic clock and Location; omitted it uses the window
+clock. `WeekStartsOn` defaults to Context.Region, and displayed month/weekday
+names and dates follow CLDR. The host constructs any exclusive-end query using
+calendar arithmetic and its own DST/zone policy.
+
+## Inline calendar
+
+Pass `calendar.Options.Value` and `OnChange`. Modes are `CalendarDay`,
+`CalendarMultiple`, `CalendarRange`, `CalendarWeek`, `CalendarMonth`,
+`CalendarQuarter` and `CalendarYear`. `CalendarValue.Start/End` are inclusive;
+`Days` is the multiple-date selection, cloned before changes. Range mode emits
+a start-only draft on the first pick, an ordered range on the second, and starts
+a new candidate on the third. Week/month/quarter/year select whole units.
+The header keeps the month or year title on the left and the optional current-date
+action followed by previous/next arrows on the right. The current day retains its
+subtle outline until selected. Clicking the month heading opens a month grid.
+Two visible months share one navigation group in the second month's header. Both arrows move the displayed
+pair together; a narrow or zoomed single-month view retains that same group.
+There is no standalone current-date row below the grid.
+The clickable month title fits its text; header whitespace is not a click target.
+Title and current-date text actions use foreground-only hover/press feedback on
+the unchanged header surface. Navigation icons retain compact local hover fills,
+and keyboard focus uses the native focus ring.
+
+## Current-date shortcuts
+
+`ShowToday` is opt-in and defaults to false. Its label and behavior follow the
+selection mode, including while browsing a different year or the month grid:
+
+| Mode | Header action | Behavior |
+| --- | --- | --- |
+| Day | Today | Select today's civil date. |
+| Week | This week | Select the current week using `WeekStartsOn` or the region. |
+| Month | This month | Select the current month. |
+| Quarter | This quarter | Select the current quarter. |
+| Year | This year | Select the current year. |
+| Multiple / Range | Back to today | Navigate to the current month without changing selection. |
+
+Single-value shortcuts use the same selection and validation path as picking a
+day or whole unit. Immediate fields adopt and close; `Confirm` fields keep the
+shortcut in the draft until Apply. Read-only/disabled single-value shortcuts and
+current units that cross constraints are disabled. Explicit same-value adoption
+still notifies the host. `Today` supplies the reference date and Location.
+
+Collection navigation never adds/removes a day or changes a range endpoint. It is
+disabled when today's month is already in the visible pair; navigating elsewhere
+enables it again. Read-only collections can still navigate. Range shortcuts that
+fill a complete candidate belong to host-supplied `Presets` instead.
+
+## Keyboard and availability
+
+Navigation does not select: in the day grid, arrows move a day/week; Home/End the week's edges;
+PageUp/Down a month, Shift+PageUp/Down a year, clamping month-end. Enter/Space
+select with native button activation. Month/quarter/year grids use arrows to move by cell/row and PageUp/Down to change the displayed year block. Tab leaves the date grid after its current
+keyboard stop; headers, unit buttons, presets and footer remain native controls.
+Selected days and units use a contrasting native focus ring, separate from their
+accent selection fill; pointer selection does not force a keyboard ring.
+`ReadOnly` allows navigation but blocks selection. `Disabled` blocks all actions.
+Opening a month's title in a two-month view focuses that month in its year grid.
+Choosing a month there navigates the view, including in read-only fields.
+The grid's roving Tab stop skips blocked days or whole units; changing constraints
+does not move focus away from a navigation button.
+
+## Single field
+
+DatePicker accepts Day, Week, Month, Quarter or Year (collection modes fall back
+to Day). Unit picks return their first day. `Clearable` adds a named clear action;
+`Confirm` retains a candidate until Apply. Its footer has a subtle separator and
+right-aligned Cancel/Apply actions, without a duplicate single-date summary.
+Without Confirm, a valid day/unit pick
+updates the binding and closes. Optional `DatePickerOptions.OnChange(time.Time)` runs after binding on each explicit adoption, including same-value Apply or Clear. The returned native element is the trigger; its click is opening, not date adoption. A zero value renders Placeholder. Labels are
+caller-owned; library actions use the component catalog.
+
+## Inclusive range field
+
+Presets sit above the scrolling month grid. Confirmation stays below it when
+the native popup fits into the space next to the field.
+
+```go
+// Window model: field calendar.DateFieldState; period calendar.DateRange.
+c.Key("report-period")
+calendar.DateRangePicker(c, &field, &period, calendar.DateRangePickerOptions{
+    DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Clearable: true},
+    Months: 2,
+    Presets: []calendar.DateRangePreset{
+        {ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{
+            Start: today.AddDate(0, 0, -6), End: today,
+        }},
+    },
+})
+```
+
+Optional `DateRangePickerOptions.OnChange(DateRange)` observes explicit range adoption after binding; use this range callback rather than the embedded single-date callback. Both endpoints are required for Apply. Selecting backwards orders the selected
+endpoints. Presets only fill the draft. Relative preset dates are computed by the
+host using its own clock and zone. Cancel, outside click and Escape adopt nothing;
+reopening resets from the current caller value. Clear is an explicit adoption of
+an absent range. Two months use one shared navigation state, collapse to one
+below 700 DIP window width, and scroll within short popovers.
+Day and unit columns contract with the available width in narrower popovers.
+The range draft summary and right-aligned Cancel/Apply actions stay outside that
+scrolling body. Presets and the calendar can scroll without hiding
+the confirmation controls or adopting a value early.
+
+Both fields close and discard their candidate when the field or an ancestor is
+disabled, the route or window is hidden, the field is removed, or another
+`DateFieldState` takes its place. The next opening starts from the current bound
+value. `OnChange` runs after the field closes and updates the bound value for an
+explicit adoption.
+
+## Constraints and boundaries
+
+`DateConstraints.Min/Max` are inclusive day limits, `DisabledDate` is a pure day
+predicate, and `MaxDays` counts inclusive civil days independent of DST. A range
+or unit may not cross blocked days. Buttons for impossible endpoints/units and
+Apply are disabled. Constraint changes never silently erase caller values;
+new picks and Apply validate current options. Multiple selection checks each
+new day. Range predicates receive midnight civil dates in their original
+Location, including when a host supplies time-of-day endpoints. A local-day scan
+that cannot advance after a location transition is rejected rather than repeated.
+Preset adoption also normalizes endpoints to civil dates. These are finite
+calendar views, not scheduling/event-management or time-of-day controls.
+Business save, queries and authoritative results stay with
+the host. The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
+
+## Gallery
+
+Calendar-01..03: single day, discrete multiple days, inline range.
+DatePicker-01..08: basic, clearable, constrained, explicit confirmation, week,
+month, quarter, year. DateRangePicker-01..03: two months, presets, seven-day limit.
+Month, quarter and year examples omit the current-date action by default. Every
+calendar example exposes an option for it, and its usage snippet follows that
+setting. Day/week and collection examples enable it by default.
+Inline gallery calendars stay 280 DIP wide and are centered in the preview;
+their usage snippets show this host-owned alignment.
+The demo uses a fixed 2026-11-12 date in UTC+08 so comparisons are repeatable;
+production consumers may use the live window clock.
+
+[Implementation](../../ui/calendar)

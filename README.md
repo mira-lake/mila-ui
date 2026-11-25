@@ -6,6 +6,8 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 The [Gallery](https://ui.withmila.dev/) contains 500 forms across 82 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
+Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
+
 ## Quick Start
 
 Build a duration converter with a text field and a button. Enter `1h30m` and

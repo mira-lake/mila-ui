@@ -1,0 +1,148 @@
+# Sparkline
+
+`Sparkline` presents a single host-supplied metric and its recent trajectory in
+cards, narrow sidebars, and dense table rows through native MyGo `ui/chart`.
+Unlike full [line](line-chart.md), [area](area-chart.md), and [bar](bar-chart.md)
+charts, it omits axes, tick labels, legends, and floating tooltips so numbers
+and direction stay clear in 24–52 DIPs of vertical space.
+
+The three discoverable forms share one public component and state type:
+
+- `Sparkline-01` (**Metric Sparkline**, `sparkline-metric`): metric header
+  (label, rolling tabular figure, delta or timestamp aside) above a compact
+  scrubbable curve with optional soft area wash.
+- `Sparkline-02` (**Inline Row Sparkline**, `sparkline-inline`): single-row
+  (`Inline: true`) trend strip beside row titles and tabular figures, defaulting
+  to `Static: true` in multi-row lists and tables so rows keep clean Tab order
+  and unimpeded vertical scroll, with opt-in scrubbing when needed.
+- `Sparkline-03` (**Bar Sparkline**, `sparkline-bar`): discrete baseline-anchored
+  micro-columns (`Kind: SparklineBar`) for interval counts, burst usage, and
+  signed positive/negative deltas.
+
+```go
+package sparklinedoc
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
+)
+
+type MetricCard struct {
+	Trend chart.SparklineState
+}
+
+func (m *MetricCard) Load() error {
+	return m.Trend.Replace(chart.SparklineSnapshot{
+		Points: []chart.SparklinePoint{
+			{ID: "t1", Label: "14:00", Value: 68},
+			{ID: "t2", Label: "14:05", Value: 74},
+			{ID: "t3", Label: "14:10", Value: 81},
+			{ID: "t4", Label: "14:15", Value: 86},
+		},
+	})
+}
+
+func (m *MetricCard) View(c *ui.Context) {
+	c.Key("output-speed")
+	chart.Sparkline(c, &m.Trend, chart.SparklineOptions{
+		Label:  "Output speed",
+		Value:  "86 tok/s",
+		Change: "+18 tok/s",
+		Unit:   "tok/s",
+		Area:   true,
+		Tone:   chart.SparklineAccent,
+		FormatValue: func(v float64) string {
+			return fmt.Sprintf("%.0f", v)
+		},
+	})
+}
+```
+
+## Variant boundaries
+
+- **Area wash (`Area: true`)** is an option on `SparklineLine`, not a separate
+  component or multi-series stack.
+- **Multi-series and stacked comparisons** belong in [LineChart](line-chart.md)
+  or [AreaChart](area-chart.md), where legends and axes disambiguate series.
+- **No floating hover tooltips**: hovering or keyboard-scrubbing updates the
+  sparkline's own fixed header or inline value slot so neighboring table rows
+  are never occluded.
+- **Signed bars subsume win/loss**: `SparklineBar` anchors to a zero baseline;
+  negative deltas extend downward in the series tone by default, or use
+  `NegativeColor` when explicit directional contrast is desired.
+
+## Data and ownership
+
+Retain one `SparklineState` per sparkline instance on the host model outside
+`View`; the zero value is ready to use on the UI thread. `Replace` validates and
+copies the entire `SparklineSnapshot` atomically:
+
+- Point `ID` strings must be non-empty and unique within the snapshot.
+- `math.NaN()` marks a missing observation: line segments break cleanly across
+  the gap, and bar slots stay empty.
+- Zero (`0`) is a real observation: in `SparklineBar` it renders a 1-DIP
+  baseline hairline rather than disappearing like `NaN`.
+- `Inf` and magnitudes above `math.MaxFloat64/8` are rejected; rejected updates
+  preserve the prior points and `SelectedID()`.
+- Empty snapshots render an understated neutral baseline without fabricating
+  values; a single known observation renders one centered sample dot without a
+  synthetic connecting line; constant series center cleanly without division by
+  zero; tiny layout boxes degrade safely without out-of-bounds drawing.
+- Accepted updates keep `SelectedID()` on the matching point `ID` when it still
+  exists, or return to the resting summary when removed. Rendering and scrubbing
+  never mutate caller slices or start timers, goroutines, or collectors.
+
+Scale policy matches visual meaning:
+
+- `SparklineLine` fits the observed `min..max` span with breathing room by
+  default; set `IncludeZero: true` when zero-anchored magnitude matters, or pass
+  an explicit finite `Range: &LineChartRange{Min, Max}` (graphics clip to the
+  plot while readouts still report true sample values).
+- `SparklineBar` always includes `0` in its automatic domain so column lengths
+  remain proportional to zero, splitting upward and downward from the zero line
+  when negative values are present.
+
+## Inspection, activation, and table ergonomics
+
+When `Static` is `false` (default) and `Disabled` is `false`:
+
+- **Pointer hover** scrubs the nearest sample slot across horizontal plot
+  movement (reporting missing `NaN` slots honestly rather than fabricating or
+  skipping them) and returns to the resting reading (`Value` / latest known
+  sample and `Change`) as soon as the pointer leaves.
+- **Touch drag** scrubs across sample slots while pressed and returns to the
+  resting reading on release or gesture cancellation, without capturing vertical
+  table wheel scrolling.
+- **Keyboard** (`Tab` focus on the plot): `Left`/`Down` and `Right`/`Up` step by
+  one sample slot, `PageDown`/`PageUp` jump by roughly one-sixth of the window
+  (`max(1, (n+5)/6)`), `Home`/`End` jump to the first or last sample slot, and
+  `Escape` or focus loss clears inspection back to the resting reading.
+- **Mode transitions**: switching a sparkline to `Static: true` or
+  `Disabled: true` clears any active inspection back to the resting summary and
+  reports `""` through `OnInspect`.
+- **Intent separation**: `OnInspect(pointID)` reports changes to the inspected
+  point (`""` when cleared). Clicking a point or pressing `Enter`/`Space` while
+  inspecting invokes `OnActivate(pointID)` separately so hosts decide whether to
+  drill down or filter.
+
+Set `Static: true` when embedding many sparklines inside dense rows where no
+per-row scrubbing is needed: the plot skips focus registration (`Tab` stops = 0)
+and pointer hover listeners while keeping exact vector rendering. Set
+`ReadoutWidth` on `Inline: true` rows when stacked rows carry different units
+so both the compact plots and right-aligned tabular figures stay vertically
+aligned without horizontal jitter during scrubbing.
+
+## Motion and idle cost
+
+Initial reveal (left-to-right curve draw or baseline bar rise), data morphing
+across updates, cursor glide, and numeric readout transitions (`ContentTransition`
+with tabular figures) run as bounded paint-only animations (~130–260 ms). Rapid
+mid-flight `Replace` calls re-anchor from the exact currently painted geometry
+with zero jump. Both `ReduceMotion: true` and system reduced-motion preferences
+snap immediately. Once settled, the sparkline requests zero animation frames at
+rest. Web accessibility limits follow the pinned SDK bridge notes in
+[publishing](../architecture/publish-web.md#web-accessibility-support).
+
+[Implementation](../../ui/chart/sparkline.go)

@@ -1,0 +1,88 @@
+# Tag Input
+
+`ui/taginput` turns free text into removable tags. `TagInput-01` (`tag-input`, numeric page `459`) is the complete base form, with width, read-only and disabled settings in the gallery.
+
+```go
+// Keep both fields on the window model, with one State per instance.
+var draftState taginput.State
+var tags []string
+
+c.Key("project-tags")
+taginput.Input(c, &draftState, &tags, taginput.Options{
+    Label: "Project tags",
+    Placeholder: "Add a tag…",
+    Description: "Enter or comma to add. Backspace twice to remove.",
+    Comma: true,
+    OnChange: func(next []string) { /* apply the confirmed list */ },
+})
+```
+
+## Values and confirmation
+
+The application owns the confirmed `[]string`; `State.Draft` is the sole current text. Enter trims Unicode whitespace and adds a nonempty value. Entry rejects case-insensitive duplicates using `strings.EqualFold`; it keeps the draft, marks the existing tag with a neutral edge and displays localized feedback. This transient feedback clears on leaving the field, switching to read-only/disabled, or changing the draft or matching value. Blue remains reserved for actual keyboard focus. The callback receives a detached full snapshot once per successful add or removal. Empty confirmation, duplicate rejection, draft edits and external assignments do not call it.
+
+`Comma: true` also confirms a draft ending in an ASCII comma. Only that final comma is consumed; other commas remain literal, including pasted text. This deliberately is not a bulk paste parser. With `Comma: false`, commas remain ordinary text. Chinese punctuation is literal. Native composition owns Enter and keys while composing; change-based confirmation is also suppressed across the composition boundary.
+
+Blur preserves unfinished text. Leaving the field keeps the draft uncommitted. There is no Tab confirmation. The optional candidate mode below adds a popup.
+
+## Keyboard and focus
+
+With an empty draft, Left or Backspace focuses the last tag without deleting it. Left/Right move through tags; Right after the last tag and Escape return to the editor. Delete, Backspace, Enter, Space or a pointer click on a tag removes it and returns focus to the editor. Each removable tag is a native button labelled “Remove {value}”; the whole pill is its hit area. Ordinary nonempty text retains native caret, selection, clipboard and undo behavior.
+
+Values provide stable tag identities. Supply unique strings from the host; externally supplied values are displayed verbatim and never silently normalized or rewritten. Use a separate `State` and stable Context key for each instance. Do not share a State across windows.
+
+## External updates and states
+
+Replace `tags` directly to update the confirmed list; assign `draftState.Draft` to replace current text. To clear both, use `tags = nil; draftState.Draft = ""`. No hidden draft or save condition blocks replacement. These host actions remain possible while the field is disabled or read-only.
+
+Disabled suppresses all field interactions. Read-only preserves text selection and copying while removing tag actions. `Invalid` changes the input edge; validation rules and any business error messages belong to the host. Nil state/value pointers display a disabled field.
+
+Tags wrap, the editor keeps an 80 DIP minimum and moves to the next row when needed, and long tags ellipsize with full text in their tooltip only when actually truncated (on hover or native Tab focus). Complete short labels have no tooltip. Hover emphasizes the whole removable pill and its close glyph, matching its hit area. Insets, typography and focus rings follow Mila tokens. Add/remove and row growth are immediate so continuous entry never waits on a layout spring. The only component animation is a 120ms tag-edge transition; `ReduceMotion` or the system preference disables it.
+
+## Host ownership
+
+Business validation, persistence and effects stay with the application.
+
+## Local suggestions and creation
+
+`TagInput-02` (`tag-input-suggestions`, page `461`) uses the same field, tags,
+focus identities and commit path with `Options.Suggestions` set to a host-owned
+string slice. A nil slice keeps the base behavior; a non-nil empty slice still
+offers creation. Existing free values survive directory changes.
+
+```go
+c.Key("project-tags")
+taginput.Input(c, &draftState, &tags, taginput.Options{
+    Label: "Project tags",
+    Suggestions: []string{"设计系统", "设计评审", "release"},
+})
+```
+
+Typing filters by case-insensitive substring after trimming. Directory duplicates
+are collapsed using `strings.EqualFold`, already-selected values are omitted,
+and exact matches lead the list and suppress creation. Choosing an exact match
+uses the directory spelling; host values already in the field are never rewritten.
+A separate localized **Create** row adds the trimmed draft. Enter confirms only
+the active row, never both a candidate and creation. In this mode commas remain
+literal even with `Comma: true`. An already-selected exact value produces the
+base duplicate feedback on Enter. Up/Down opens and navigates; Escape dismisses
+without changing the draft or selected tags. After selection the editor retains
+focus for continued typing. Blur closes the panel without creation.
+
+The directory is read each frame; replacing it or the selected slice requires no
+reset. Host validation can restore or replace the selected values in `OnChange`;
+persistence and directory lifecycle remain host responsibilities. Native
+ComboboxBase owns active-row scrolling, pointer selection, dismissal and focus;
+the surface follows the full wrapping field width, including long tags.
+Composition suppresses the popup and confirmation. Tester composition checks do
+not establish real system IME behavior.
+
+This family is L2 because it now owns selection-surface composition, with one
+explicit dependency on `surface`; it does not depend on `picker`. For a finite
+collection that disallows free creation, see [Picker](picker.md).
+
+`TagInput-01` and `Select-08` establish the field and floating-surface baselines.
+
+The gallery uses the actual native component compiled to WebAssembly. Web screen-reader exposure remains subject to the pinned SDK's [accessibility limitation](../architecture/publish-web.md#web-accessibility-support).
+
+[Implementation](../../ui/taginput)

@@ -1,0 +1,62 @@
+# Working state definitions
+
+Working state, the live connection and the round owning each reading are
+separate observations. Discover the live visual state directory under **AI
+Components → Working State → Working State Definitions** (`Working-01`),
+which pairs each execution and connection state with a live `WorkingBar`
+preview alongside its meaning and visual rules.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/working"
+)
+```
+
+| Execution state | Meaning |
+| --- | --- |
+| `ExecutionWorking` | Execution is active, including tool calls, commands and output. |
+| `ExecutionThinking` | The upstream explicitly reports thinking. A tool call alone is working. |
+| `ExecutionWaiting` | The task needs a user reply, confirmation or permission before continuing. |
+| `ExecutionCompleted` | The executor confirmed a successful round ending. |
+| `ExecutionStopped` | The executor confirmed termination after a stop or cancel request. |
+| `ExecutionFailed` | The executor confirmed a failed round ending. |
+| `ExecutionPaused` | A real suspension that the executor can resume; not ordinary question waiting. |
+| `ExecutionReady` | There is no active execution. Before the first observation the host omits the bar. |
+
+```go
+working.WorkingBar(c, working.WorkingBarOptions{
+    Visible: true,
+    Execution: working.ExecutionWaiting,
+    AnimateActivity: true,
+})
+```
+
+`AnimateActivity` permits decoration; an explicit execution state determines
+whether that decoration can move. Reduced motion retains the active face and
+truthful label while suppressing animation. `Status` can override the default
+localized execution label. `ExecutionUnspecified` keeps the original caller-owned
+`Status`, `AnimateActivity` and `OrbPhase` behavior.
+
+`Disconnected` means the workbench's live state connection was interrupted.
+The bar shifts to a subdued warning face, the default Codex mark and label
+adopt muted warning ink, movement stops and the last readings remain. The
+execution and snapshot are unchanged: the backend may still be working.
+Reconnection supplies an authoritative observation; a model-service failure is
+a separate execution event.
+
+After an ending the host retains that round's values and details, with its actual
+Completed, Stopped or Failed result. Previous round describes data ownership,
+not another execution phase. A new round uses its own original `MetricsRef`.
+A stop click is an intent; the executor's acknowledgement supplies Stopped.
+A completed ordinary answer waiting for the next message is an ending, not
+Waiting for reply.
+
+A typical flow is Working → explicit Thinking → Waiting for reply → Working →
+a confirmed result. Only phases actually reported by the host appear. State
+changes and animation never manufacture task outcomes or token readings.
+
+Detail links connect Working with Status Indicator (one task), Activity Indicator (activity visuals) and Session Status (session lifecycle/collaboration).
+
+[Implementation](../../ui/working)

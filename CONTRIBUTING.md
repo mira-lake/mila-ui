@@ -2,6 +2,12 @@
 
 Mila UI is an open-source visual and interaction component library for [MyGo](https://github.com/egoist/mygo), released under the [MIT License](LICENSE).
 
+## Public documentation
+
+Keep `docs/` in Git. Document what the implementation does, the public API, state ownership, supported behavior, limitations, usage and build commands. Link readers to the source or test that defines a contract. Keep private notes and design discussions outside the public tree. The local `local-notes/` entry is ignored by Git and a clean checkout needs only tracked files.
+
+For [third-party notices](licenses/README.md), identify the repository path that imports, distributes or adapts the upstream material and retain its applicable notice. A design suggestion or a link visited during research is not a dependency.
+
 ## Reporting a bug or proposing a design change
 
 Use the [issue tracker](https://github.com/mira-lake/mila-ui/issues) for bugs

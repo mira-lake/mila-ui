@@ -1,0 +1,117 @@
+# Bar charts
+
+`BarChart` compares categories using native MyGo Band, Plot and Rect marks.
+Discover seven forms, `BarChart-01..07`: vertical, horizontal ranking, grouped,
+stacked, normalized, signed changes and per-category target comparison.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/chart"
+)
+```
+
+```go
+// Retain one state on the original window model, outside View.
+var state chart.BarChartState
+if err := state.Replace(chart.BarChartSnapshot{
+    Categories: []chart.BarChartCategory{
+        {ID: "a", Label: "Project A"},
+        {ID: "b", Label: "Project B"},
+    },
+    Series: []chart.BarChartSeries{
+        {ID: "usage", Label: "Usage", Values: []float64{42, 58}},
+    },
+    Targets: []chart.BarChartTarget{
+        {CategoryID: "a", Label: "Target", Value: 50},
+        {CategoryID: "b", Label: "Target", Value: 60},
+    },
+}); err != nil { return err }
+
+// View
+c.Key("project-usage")
+chart.BarChart(c, &state, chart.BarChartOptions{
+    Label: "Project usage", Unit: "kToken", Height: 250,
+    Mode: chart.BarGrouped,
+})
+```
+
+## Snapshot and identity
+
+Categories have unique nonempty IDs. Their supplied order is their display
+order, including ranking; the host sorts categories and all corresponding value
+slices together. Series follow the detached [Line snapshot](line-chart.md)
+contract: stable IDs, exactly one value per category, NaN for missing and finite
+supported numeric magnitudes. `Replace` copies the data and validates the entire
+snapshot before adoption. Invalid values, duplicate or absent target category
+IDs and invalid target values keep all previous observations and targets.
+
+Each target belongs to an original category ID, independently of display rank.
+Omit unknown targets. Reordering preserves the selected category and visibility
+by original ID; removed IDs release their retained data. `Inspect`, `SelectedID`,
+`SetSeriesVisible` and `SeriesVisible` express only local presentation.
+
+## Modes and reading
+
+| Mode | Appearance | Semantics |
+| --- | --- | --- |
+| `BarGrouped` (default) | Visible series side by side in each band | One value per bar; a single series is an ordinary bar chart |
+| `BarStacked` | Native positive/negative stacks around zero | Original values and signed sum of visible components |
+| `BarNormalized` | Fixed 0..100% stack | Original values, shares and original visible total |
+
+`Horizontal` places the first category at the top. Both orientations use native
+focus/shortcuts and nearest-position lookup: pointer/Left/Right for vertical
+plots, pointer/Up/Down for horizontal plots. Home
+and End choose the first/last category. Escape clears an active inspection and
+leaves the host's Escape command available when there is no selection. The
+shared readout shows all visible series at the inspected category. When the
+plot is too narrow to leave that category clear, the readout appears below the
+plot. `OnInspect`
+reports local inspection. A click activates the category under the pointer.
+Enter activates the inspected category. Both pass its original ID to
+`OnActivate`.
+
+Legend controls share Line/Area's native pressed toggles, color identity and
+highlight behavior. Hiding a series closes its grouped slot and excludes it
+from stacks, sums and percentage denominators. Bar axes follow visible data and
+known targets, including zero. `Range` can supply an explicit domain for grouped
+and stacked bars. Normalized mode uses a fixed percentage axis, ignores
+`Range`, requires nonnegative visible values and rejects original-unit targets.
+Normalized bars use the same stack boundaries and original totals as
+[normalized areas](area-chart.md#modes), including when the total is
+subnormal.
+The default axis uses compact notation for extreme magnitudes when needed.
+
+NaN leaves a gap; grouped bars keep that series' slot rather than moving another
+series into it. A missing visible component breaks a whole stack, keeping its
+sum/share unknown. Complete zero values have a baseline hairline, without an
+invented positive bar height; a zero normalized total has no defined share and
+reads `—`. All-hidden does not report a measured zero total. All-hidden,
+all-missing, loading, empty and failed refresh retain their distinct meanings.
+Failed refresh keeps accepted observations. A complete stack's original total
+and each signed boundary must stay within MaxFloat64/8 in magnitude, even when
+positive and negative values cancel. Unsupported compositions have no marks.
+
+## Targets, signed values and motion
+
+Targets draw a narrow reference mark across each category; their known value
+joins the same readout. A reference does not claim that an actual value reached
+it. Standard/grouped charts support signed values around zero. `NegativeColor`
+can deliberately distinguish negative bars from the series' ordinary color.
+
+Rectangles use finite native transitions for value and original-ID position
+updates. `ReduceMotion`, or the system preference, snaps geometry to its current
+target. Loading/error insertion retains the keyed plot and keyboard focus;
+a resting pointer does not override a keyboard choice merely because the plot
+moved or its host changed scale. A fresh primary press takes inspection back
+before click activation. When the same plot key is rebound, the incoming state
+supplies its own inspection and the plot retains its focus. The chart starts no
+timer or data job.
+
+Use short category labels and a bounded number of categories/series; horizontal
+labels are bounded and long vertical axes use sparse labels.
+
+`BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
+
+[Implementation](../../ui/chart/bar.go)

@@ -2,22 +2,16 @@
 
 ## Direct Go dependencies
 
-| Module | Use |
-| --- | --- |
-| [MyGo v0.10.0](https://github.com/egoist/mygo/tree/v0.10.0) (MIT) | Native UI, text, rendering and the Gallery toolchain. The official build uses the pinned module in [go.mod](../go.mod). The optional enhanced build applies local patches to that revision and retains the [SDK license and notice](../enhancements/mygo-v0.10.0/licenses/NOTICE.md). |
-| [go-text/typesetting v0.3.5](https://github.com/go-text/typesetting/tree/v0.3.5) (Unlicense OR BSD-3-Clause) | Grapheme segmentation in the [prose comparison engine](../internal/uikernel/textdiffcore/compare.go), [path display](../ui/descriptions/path.go) and [Gallery text selections](../internal/gallery/inlineedit.go). |
-| [sergi/go-diff v1.4.0](https://github.com/sergi/go-diff/tree/v1.4.0) (MIT) | Unicode token comparison in the [prose diff kernel](../internal/uikernel/textdiffcore/compare.go). Covered by upstream [MIT](https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE) and [Diff Match Patch Apache-2.0](https://github.com/sergi/go-diff/blob/v1.4.0/APACHE-LICENSE-2.0) via go.mod. |
-
-The module manifest and checksums also record the resolved indirect dependencies.
+| Upstream | Use in this repository | License |
+| --- | --- | --- |
+| [MyGo v0.10.0](https://github.com/egoist/mygo/tree/v0.10.0) | [go.mod](../go.mod) pins the native UI and Gallery toolchain. The optional [SDK patch](../enhancements/mygo-v0.10.0/sdk-enhancement.patch) applies to this version. | [MIT license and SDK notice](../enhancements/mygo-v0.10.0/licenses/NOTICE.md) |
+| [go-text/typesetting v0.3.5](https://github.com/go-text/typesetting/tree/v0.3.5) | Grapheme segmentation in [text comparison](../internal/uikernel/textdiffcore/compare.go), [path display](../ui/descriptions/path.go) and [Gallery text selection](../internal/gallery/inlineedit.go). | [Unlicense OR BSD-3-Clause](https://github.com/go-text/typesetting/blob/v0.3.5/LICENSE) |
+| [sergi/go-diff v1.4.0](https://github.com/sergi/go-diff/tree/v1.4.0) | Unicode token comparison in the [prose diff kernel](../internal/uikernel/textdiffcore/compare.go). | [MIT](https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE), [Diff Match Patch Apache-2.0](https://github.com/sergi/go-diff/blob/v1.4.0/APACHE-LICENSE-2.0) |
 
 ## Distributed fonts and SVGs
 
-- **Geist and Noto Sans SC** (SIL OFL 1.1) ship with the Gallery as native
-  TTFs and web WOFF2s. The [font asset record](interface-fonts/README.md)
-  identifies versions, file formats and license texts.
-- **Lucide 1.66.0** supplies the embedded interface SVGs and icon picker
-  metadata. The ISC and applicable Feather MIT notices stay with the
-  [SVGs](../ui/icons/LICENSE) and [picker metadata](../ui/iconpicker/LICENSE).
-- **LobeHub** supplies provider and model brand SVGs. The
-  [brand asset notice](../ui/icons/brands/LICENSE) records attribution and
-  nominative trademark use.
+| Upstream | Material in this repository | License |
+| --- | --- | --- |
+| [Geist v1.9.2](https://github.com/vercel/geist-font/releases/tag/v1.9.2) and [Noto Sans SC](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) | The Gallery distributes native TTFs and web WOFF2s. The [font manifest](../internal/galleryfont/manifest.json) identifies the files and checksums. | SIL OFL 1.1 for [Geist](interface-fonts/geist-OFL.txt) and [Noto](interface-fonts/noto-OFL.txt), with [versions and formats](interface-fonts/README.md) |
+| Lucide 1.66.0 | The [embedded interface SVGs](../ui/icons/svg) and [picker metadata](../ui/iconpicker/catalog.json) use Lucide glyphs, names and categories. | [ISC and applicable Feather MIT notices](../ui/icons/LICENSE), [metadata notice](../ui/iconpicker/LICENSE) |
+| LobeHub Icons | The [brand SVGs](../ui/icons/brands/svg) identify model and provider names. | [MIT and trademark notice](../ui/icons/brands/LICENSE) |

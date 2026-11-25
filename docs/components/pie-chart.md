@@ -1,0 +1,92 @@
+# Pie and donut charts
+
+`PieChart` compares a small number of nonnegative categories using pinned MyGo
+Pie/Sector geometry, native legend toggles and a keyboard-readable plot.
+`PieChart-01..04` expose a pie, a donut, a donut with a central total, and a host
+composition linking category activation to a detail list.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/chart"
+)
+```
+
+```go
+// Retain one state per actual chart/window, outside View.
+var state chart.PieChartState
+if err := state.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
+    {ID: "input", Label: "Input", Value: 42},
+    {ID: "output", Label: "Output", Value: 28},
+    {ID: "cache", Label: "Cache", Value: 30},
+}}); err != nil { return err }
+
+// View
+c.Key("usage-composition")
+chart.PieChart(c, &state, chart.PieChartOptions{
+    Label: "Usage composition", Unit: "kToken", Height: 260,
+    Donut: true, ShowTotal: true, CenterLabel: "Visible total",
+})
+```
+
+## Snapshot and identity
+
+`Replace` validates the entire update before adoption and detaches item data.
+IDs must be nonempty and unique. Values are nonnegative finite numbers or NaN
+for missing data. The known sum must fit the supported numeric range
+(`math.MaxFloat64 / 8`); invalid snapshots preserve the last accepted data.
+An empty snapshot clears categories and inspection. Host-supplied order controls
+clockwise order from twelve o'clock. IDs preserve colors, visibility and
+inspection through reordering; removed IDs release their retained data.
+
+`SetItemVisible` and `ItemVisible` change only local presentation. `Inspect` and
+`InspectedID` read a visible original category. They do not set a business filter.
+An empty inspection ID clears reading; zero and missing values remain readable.
+
+## Composition facts
+
+The denominator is the total of current visible categories. Hiding a category
+excludes it from that denominator and the central total. Raw values and shares
+appear together in the readout. A known zero has no sector and can report 0%
+when the total is positive. An all-zero total has no defined share and reads —.
+
+If a visible value is unknown, the composition and central total are unknown.
+The plot uses a neutral placeholder and reports the missing category instead of
+silently treating it as zero or making the known subset look complete. Hiding
+the missing category allows the remaining known composition to be displayed.
+All-hidden, all-zero, missing, empty, loading and failed refresh are distinct;
+failed refresh leaves accepted data readable.
+
+`Donut` uses an inner radius of 63% of the outer radius. `ShowTotal` adds a
+central total only to a donut. `CenterLabel`, `FormatValue` and `Unit` describe
+that visible total; keep supplied formatting short enough for the center.
+`HideLegend` and `HideReadout` support compact uses. The intended workload is a
+small set of categories; use Bar for dense or accurately ranked comparisons.
+
+## Reading and host selection
+
+The plot is one native Tab stop. Left/Right or Up/Down inspect visible items.
+Home/End choose the first/last and Escape clears. A supplied `Description`
+appears below the plot and provides its native accessibility description. Zero
+and unknown categories can be read without an artificial wedge. Pointer
+inspection and clicks follow the most recently painted MyGo Sector fills,
+including any lifted outer edges and excluding donut holes and padded gaps.
+A stationary pointer does not override keyboard reading when a loading/error
+message moves the plot.
+
+`OnInspect` reports local reading. Only a sector click or Enter emits
+`OnActivate`, carrying the original item ID. `SelectedID` is a separate,
+host-owned choice; its sector gets an outline. The linked example holds this
+choice and filters its own detail list, toggling the same ID or clearing it to
+show all categories. The library performs no I/O or filtering on the host's
+behalf. Disabled charts do not accept pointer, keyboard or legend input.
+
+Value updates use a finite paint-only angle transition and rapid replacements
+resume from current angles. Changes in category order or visibility snap the
+new topology, preserving identity and avoiding crossing wedges. First mount
+fades the complete geometry in; resizing does not replay it. `ReduceMotion` or
+the system preference places current geometry immediately. No timer or data
+job is started.
+
+[Implementation](../../ui/chart/pie.go)

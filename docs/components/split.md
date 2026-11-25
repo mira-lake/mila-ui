@@ -1,0 +1,65 @@
+# Resizable layouts
+
+Six layout-only examples share native MyGo v0.10.0 split primitives. Their regions
+contain only identifiers. No additional divider state machine or application
+content is introduced.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/split"
+)
+```
+
+| Locator | Layout | Native owner |
+| --- | --- | --- |
+| Resizable-01 | Left/right | ui.Split |
+| Resizable-02 | Above/below | ui.SplitVertical |
+| Resizable-03 | Proportional | ui.SplitPercent |
+| Resizable-04 | Three horizontal regions | Two nested ui.Split controls |
+| Resizable-05 | Horizontal with vertical inner regions | ui.Split + ui.SplitVertical |
+| Resizable-06 | Close, expand and restore | split.SplitLayout, stable keyed parents |
+
+```go
+// Initialize once on the original window model, outside View.
+// FirstWidth = 180; FirstHeight = 130; FirstPercent = 40.
+ui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()
+ui.SplitVertical(c, &model.FirstHeight, paneA, paneB).SplitReset(130).Fill()
+ui.SplitPercent(c, &model.FirstPercent, paneA, paneB).SplitReset(40).Fill()
+```
+
+These are independent examples, not three siblings to place into an unbounded
+parent. Supply a bounded parent; set height or Grow in an allocated region.
+Dimensions are DIPs; percent values are 0–100. With RTL use the original native
+direction behavior. The example layouts use LTR.
+
+```go
+ui.Split(c, &model.FirstWidth, paneA, func() {
+    ui.SplitVertical(c, &model.FirstHeight, paneB, paneC).
+        SplitReset(130).Fill()
+}).SplitReset(180).Fill()
+```
+
+Each native rail owns its pointer capture and keyboard focus. Tab focuses a
+rail; horizontal arrows adjust horizontal splits, Up/Down vertical ones. Double
+click restores the supplied value. Sizes remain user-owned during container
+compression, then return when room becomes available. Native minimum is 40 DIP
+with the Mila theme, not a useful minimum for every product surface.
+
+For close/expand, use `split.SplitLayout` with `split.Options` and retain
+`SideWidth` and `SplitMode` in the host. Keep recovery actions outside the
+split. Each pane retains its keyed parent. Switching to one pane ends the
+current divider drag. When both panes
+return, the divider takes a new press or keyboard focus to resize again. Native
+inputs can lose focus while hidden. Hosts own editor focus and selection
+restoration, persistence and process lifetime. Resizing is immediate and adds
+no animation.
+
+The separate [workbench shell layout](shell-layout.md) composes A1–C2.
+Its B2 floats over B1 rather than becoming another resizable column.
+
+The catalog module is 可调分栏 / Resizable Panels; existing `Resizable-*` identities and split APIs are retained.
+
+[Implementation](../../ui/split)

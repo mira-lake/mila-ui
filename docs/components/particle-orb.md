@@ -1,0 +1,76 @@
+# Particle sphere
+
+`ParticleOrb` retains a round sphere in every phase. `Working-10` shows its
+28-DIP compact bar; `ActivityIndicator-01` shows the standalone 144-DIP form under
+Specialized → Activity Indicator. The independently
+selectable [particle ring](particle-ring.md) is `Working-11` / `ActivityIndicator-02`.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/working"
+)
+```
+
+```go
+ui.Column(c).AlignItems(ui.Center).Gap(14).Children(func() {
+    working.ParticleOrb(c, working.ParticleOrbOptions{
+        Size: 144,
+        Phase: working.OrbResting,
+        Active: visible && !paused,
+        ReduceMotion: reducedMotion,
+    })
+    ui.Text(c, status).Role(ui.RoleStatus)
+})
+```
+
+Size is the requested square edge in DIP and defaults to 144. The shorter
+laid-out edge determines the painted diameter and point density. Below 72 DIP
+the renderer uses 48 points, and larger sizes use 256. The circular shell and
+depth-scaled points fit inside the layout box, including at small sizes.
+Orthographic projection preserves the same round silhouette in each phase.
+
+`OrbResting` holds its pose and stops animation. `OrbWorking` accelerates
+smoothly toward the size-aware Working rate (2.8 radians/second at 28 DIP).
+The entire sphere follows the Codex dot's eased two-second breathing curve,
+shifting together from neutral gray toward the theme accent (blue by default).
+Depth shading remains visible. Compact points emphasize this shared color and
+brightness; larger foreground points also retain a fine contour and glint.
+Point positions, sizes and the circular silhouette do not pulse.
+
+A host can map its silent/working status directly to `OrbResting`/`OrbWorking`,
+with Active supplied as visual motion permission. `OrbThinking` remains
+available for hosts with that fact and adds a surface highlight at the active
+rotation speed. `OrbPaused` stops and dims. Active=false, reduced motion,
+inactive windows and hidden nodes stop frame requests. A sphere whose box is
+fully outside the painter's visible rectangle also stops requesting frames.
+After a paint gap over 250ms, motion resumes from the held pose. The independent
+ring retains its own slower motion profile.
+
+The component is decorative and accessibility-hidden; the caller supplies an
+adjacent truthful status label. It does not collect audio or execute tasks.
+Two immutable Fibonacci point sets are initialized once; each instance retains
+angle, speed, light and a fixed 256-element projection buffer. Paint rotates
+and projects points, depth-sorts and fills native circles. No per-frame point
+set, image asset, external drawing dependency, timer or goroutine is needed.
+Directory thumbnails are still 72-DIP excerpts. Official and enhanced SDKs
+consume the same component.
+
+The sphere and ring use compact point fields with phase-specific speed and lighting.
+
+## Size and phase motion
+
+At 28 DIP, Working targets 2.8 rad/s and Thinking 1.6 rad/s. Thinking narrows
+the highlight and gives it a concentrated glint, retaining the fixed round shell
+and gray/accent breathing. At 144 DIP speeds scale to 30% of the compact rate
+and the large-area breathing amplitude to 45%; intermediate sizes interpolate.
+A quiet transition freezes angle and breath phase immediately, then light fades
+for 300ms. On re-entry the sphere starts from the displayed light and resumes
+the held rotation and breathing phases. Breath strength and paused dimming
+return to their running levels within 300ms of motion. Reduced motion and
+inactive windows settle immediately. Independent rings keep their existing idle
+drift, while rings inside WorkingBar stop in quiet execution states.
+
+[Implementation](../../ui/working)

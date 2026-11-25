@@ -1,0 +1,127 @@
+# Activity heatmap
+
+`ActivityHeatmap` shows a civil-date range as seven weekday rows and one column
+per week. Use it for daily rhythm and quiet weeks, such as contributions, token
+usage or exercise. Exact rankings across people need a separate comparison.
+
+MyGo v0.10.0 has no complete activity-calendar widget. This component composes
+native `ui/chart.Plot` and `chart.Rect`, `ButtonBase`, `FocusGroup`, `ToggleBase`
+and horizontal scrolling; calendar mapping and finite effects belong to Mila.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/heatmap"
+)
+```
+
+## Adopt data
+
+Keep one state per chart/window. Aggregate events in the host's chosen timezone
+before converting them to `YYYY-MM-DD`. Call `Replace` when that data changes,
+not inside a view:
+
+```go
+var activity heatmap.ActivityHeatmapState
+err := activity.Replace("2025-01-01", "2025-12-31", []heatmap.HeatmapDay{
+    {Date: "2025-03-18", Value: 42000, Label: "2025-03-18 · 42,000 tokens"},
+})
+if err != nil {
+    return err
+}
+```
+
+Ranges contain 1–366 inclusive days. Missing dates mean zero; unknown/future
+coverage must be excluded from the range by the host. Values must be finite and
+nonnegative. Malformed dates, duplicates and out-of-range entries reject the
+entire update, retaining the previous data and selection. The adopted snapshot
+is independent of the caller's input slice. `Summary` returns the exact total,
+active-day count, longest nonzero streak and earliest maximum day.
+
+## Render
+
+```go
+heatmap.ActivityHeatmap(c, &activity, heatmap.ActivityHeatmapOptions{
+    Label: "Daily token usage in 2025", Unit: "tokens · 2025",
+    ShowLegend: true, CellSize: 24,
+    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})
+```
+
+A click, Enter or Space updates `Selected` to the original date and then invokes
+`OnSelect`. It requests viewing, not a business write. `Selected` can also be set
+by the host. A new range clears a selection outside it. Hover/focus does not
+change the selected date. A keyboard action makes the readout follow the focused
+date even while the pointer rests over another cell; moving or clicking the
+pointer returns the readout to the hovered date. `HeatmapDay.Label` supplies each day's tooltip and
+accessible name; the default is the ISO date plus its exact numeric value.
+
+Up/Down move by one day through native roving focus; Left/Right move a week
+(clamped at the endpoints); Home/End reach the first/last day. Tab enters and
+leaves the day group once. Native focus scrolling reveals the focused date.
+An adopted selection uses a thin neutral inner outline; the native blue outer
+ring identifies keyboard focus, which may browse another date without selecting it.
+Escape dismisses the active readout; choosing a different date shows it again.
+Omitted `CellSize` keeps the dense 9-DIP squares and 3-DIP gaps. Set
+`CellSize: 24` for an enlarged flat calendar with 24-DIP squares, 4-DIP gaps
+and 4-DIP corners. Finite positive sizes clamp to 9–32 DIPs; zero, negative
+and nonfinite sizes use 9. Gaps grow from 3 DIPs to one sixth of the cell side;
+corners grow from 2 DIPs to at most 4. Typography stays at its normal reading
+size, and legend swatches stop at 14 DIPs. Changing size retains selection and
+data, and keeps the view on the weeks being browsed. A retained focused date
+comes into view when resizing or shifting the range moves it. On narrow windows
+the calendar preserves its chosen geometry with native horizontal scrolling.
+Weekday labels stay fixed beside the scrolling months and cells. Month labels
+appear where the full text fits in the visible area without overlapping a
+preceding label. The horizontal scrollbar has its own space below the last row.
+The shared readout floats above the month labels,
+leaving all seven rows visible.
+
+`ShowLegend` adds five native toggle buttons: click to emphasize one level,
+click again to clear emphasis. The data and selected date remain unchanged.
+The toggle labels name their numeric upper bounds. `Thresholds` supplies three
+strictly increasing positive upper bounds; zero has its own level. Omitted or
+invalid bounds use quarters of the current peak. Supply fixed thresholds when
+comparing ranges with a shared scale. `Color` supplies the highest intensity;
+other levels mix that hue with the current neutral surface. Default is the
+semantic success color. `WeekStartsOn` supports Sunday (default) or Monday.
+
+Cells fade in as a bounded wave; changed data recolors in a sweep. When the
+range shifts, overlapping dates keep their current color as the sweep starts.
+One shared readout moves between cells. Native `ContentTransition{Numeric: true}`
+rolls changed total and readout
+characters. Text and `Summary` expose exact facts throughout. `FormatValue`
+is an optional pure total formatter; day labels remain host-owned text.
+Content transitions and cells are paint-driven and settle within 600ms.
+System or explicit `ReduceMotion` snaps to the supplied state without replay.
+
+`Disabled` blocks day activation. `Loading` or a nonempty `Error` also blocks
+activation, retains the visible snapshot and shows the corresponding status;
+loading does not start a loop. A reserved line below the summary holds status text or the floating readout,
+so the calendar and surrounding controls keep their positions.
+Long errors are truncated visually and remain available in their tooltip.
+Empty state (no adopted range) and an all-zero
+range are different. Render retry/range controls with the host's own actions.
+
+## Gallery
+
+| Code | Purpose |
+| --- | --- |
+| `ActivityHeatmap-01` | Annual activity, year switching and 9/16/24-DIP sizing |
+| `ActivityHeatmap-02` | Enlarged annual token usage, size switching and exact summary facts |
+| `ActivityHeatmap-03` | Fixed intensity thresholds, legend emphasis, Monday start |
+| `ActivityHeatmap-04` | Blue, clay and violet palette choices |
+| `ActivityHeatmap-05` | A three-month range |
+| `ActivityHeatmap-06` | Loaded, loading, failed and all-zero states |
+
+Annual forms open at 24 DIPs. Their size controls sit below the preview; the
+usage snippet follows the chosen size. Daily fixtures include activity on both
+Saturday and Sunday, without a weekday-based consumption rule. Global catalog
+thumbnails retain the compact geometry.
+
+All examples use synthetic data. The public component performs no accounting,
+network reads or persistent preference writes. The global catalog uses labelled static native thumbnails; module and detail
+stages remain fully interactive. The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
+
+[Implementation](../../ui/heatmap)

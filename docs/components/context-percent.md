@@ -1,0 +1,150 @@
+# Context occupancy reading standard
+
+`ContextPercent` is the shared, unboxed percentage reading used by the basic
+context panel, the advanced context window and the existing capacity-ring
+entry. Find its interactive reference at **AI Components → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/meter"
+    "github.com/mira-lake/mila-ui/ui/theme"
+)
+```
+
+```go
+c.Key(originalWindowID)
+meter.ContextPercent(c, snapshot)
+
+// Local hierarchy changes size and weight, not meaning or color bands.
+meter.ContextPercent(c, snapshot).FontSize(theme.FontSection).FontWeight(600)
+
+// Other native indicators can use the same tone, including custom rings.
+tone := meter.ContextPercentColor(c, snapshot)
+_ = tone
+```
+
+Both functions use observed `Used.Amount / Window.Amount` from one snapshot.
+They never sum categories, count loaded files or infer an unavailable total.
+Amounts must be known, finite and nonnegative, with a positive window and a
+finite percentage. Unknown or invalid input is a neutral dash, not zero.
+
+| Observed occupancy | Shared theme role |
+| --- | --- |
+| Below 70%, including explicit zero | Success, a restrained green |
+| 70% to below 90% | Warning, a restrained amber |
+| 90% or above, including overflow | Danger, a restrained red |
+| Unknown or invalid | TextMuted |
+
+These are Mila UI presentation bands. They do not change with a compaction
+marker, select a model policy or execute work. Category colors continue to
+identify content types. Color comes from the consuming window's Theme; no
+global appearance or new card background is installed.
+
+The default text uses one decimal place and tabular figures. A supplied
+`ContextSnapshot.Percent` preserves host formatting for those same observations;
+the host must keep it consistent with Used and Window. Bands always use full
+numeric precision, not a parsed or rounded label. Above-window readings retain
+their real percentage. A capacity ring saturates geometrically at the window
+while its text still shows values above 100%, in the same high-occupancy tone.
+The companion ring uses a dashed neutral track for unavailable readings and
+a continuous unfilled track for a known zero.
+
+The returned native text element accepts normal FontSize and FontWeight
+adjustments. The basic panel uses regular emphasis while open and stronger
+emphasis while folded. The advanced map keeps the percentage secondary while
+open and promotes it when the map is folded. Shared meaning does not require
+every placement to have the same font size. No separate narrow component is
+created; the existing layout adapts to its available width.
+
+Numeric content transitions use native MyGo behavior and settle without a
+timer or persistent view loop. Inspection, folding and reading remain separate
+from authoritative snapshot updates and business execution.
+
+
+## Capacity entry and detail track
+
+`Context-01` also contains `ContextCapacity` and `ContextCapacityWith`,
+the quiet ring/readout triggers that open the anchored capacity summary. Keep
+one `ContextCapacityState` on the original host object; initialize it outside
+View, publish snapshot changes through its `Update` method on the owning UI
+thread and preserve it while hidden. Pass the current `ContextRef` as the
+expected value. A stale expected ref or a different program, session or window
+is rejected. The host decides which source revisions and requests can publish.
+Reading callbacks carry the exact displayed `ContextRef`; nil disables read
+actions while leaving the summary available.
+
+`ContextCapacityWith` accepts `ContextCapacityOptions` to configure `Read`,
+`Compaction` (`ContextCompaction`, sharing `Context-03`'s host-owned
+request `ID`, `Phase`, `Targets`, `SummaryCategoryID`, explicit `Released`, and
+`Detail` contract), `OnCompact` (unified `button.PixelButton` quick-compact CTA
+aligned with `Context-03` that closes the popover on click),
+`CompactDisabled`, `Compacting` (backward-compatible shorthand for
+`ContextCompactionRunning` when `Compaction.Phase` is Idle), `Buffer` and
+`ReserveLabel` (optional hatched reserve segment right-aligned on complete
+budgets and listed in the expanded budget table), `Compact` (a 28-DIP ring-only
+icon trigger with an automatic occupancy hover tooltip for dense toolbars),
+`ReduceMotion`, `Placement` (forwarded to `surface.PopoverWith`, such as
+`surface.PopoverAboveEnd`), and `Appearance`. The trigger aligns naturally
+inside centered rows and applies an active pressed surface fill while its
+popover is open.
+
+The anchored popover uses a calm two-stage disclosure layout at a steady width:
+
+- **Level 1 (initial open)**: An occupancy percentage in the shared semantic
+  band, a compacting or over-window badge when applicable, and right-aligned
+  `Used / Window` totals. Hovering a track segment shows its caption inline
+  between the percentage and totals without moving the popover or its controls.
+  The segmented track matches `Context-03` and pulses exact
+  `Compaction.Targets` prefixes while running. The 28-DIP footer strip has compact
+  tooltip icon buttons on the left (**Details** toggle and, when `Read != nil`
+  and `snapshot.Readable`, a direct one-click **View full context** action)
+  paired with the unified `button.PixelButton` (**Compact context** /
+  **Summarizing…** with `Minimize2`, transient `Check` on completion, and
+  `CircleAlert` on failure) on the right when `OnCompact` is supplied.
+  Reopening the popover while compaction is running immediately reflects the
+  active compacting state.
+- **Level 2 (expanded details)**: An aligned breakdown table (color dot, name,
+  right-aligned amount and share) with bidirectional hover/focus sync against
+  the track, clickable readable categories when `Read != nil`, optional
+  **Reserve** and **Available** budget rows (carrying the keyboard-accessible
+  last-compaction receipt tooltip), and screen-reader status announcements.
+- **Live compaction motion**: While compaction is running, the capacity ring
+  renders a calm breathing halo and orbiting luminous sweep (pausing when
+  hidden or inactive and slowing under `ReduceMotion`), and smoothly retracts
+  its arc, track segments, and occupancy tone from high to low with a one-shot
+  settle halo when usage drops.
+
+Host-formatted amounts and quality remain intact. Without a formatted Text,
+amounts retain numeric precision, including fractions smaller than one.
+Unknown or invalid amounts show a neutral dash. Component chrome follows the
+active library locale, while category names and formatted amounts remain
+host-owned.
+
+`ContextCapacityTrack(c, snapshot)` is also independently callable. It retains
+an eight-DIP detail rail: known zero is empty, known overage saturates at Window
+in the shared occupancy tone (`ContextPercentColor`), uncategorized usage uses
+that same occupancy tone, and unavailable observations keep an empty rail plus
+a specific unavailable notice. Over-window usage has one concrete notice, never
+an ambiguous unknown fallback. Trustworthy comparable category estimates may
+still be shown when Used is unknown and Window is known. Their common
+denominator is Window; they are not stretched to the observed total. Invalid
+comparable compositions retain `CompositionTrack`'s strict fallback, rather
+than being normalized to fit.
+
+Transparent category colors use the shared `UsageColor` sequence. Expanded
+category rows carry matching color marks and readable amounts. Adjacent segments
+retain their measured proportions without adding hard gutters that erase small
+amounts. No categories means no empty classification tail. The trigger exposes
+its expanded state to assistive technology. Escape dismisses the popup and
+returns focus from its controls to the trigger.
+Categories with missing or duplicate IDs retain their values without a read
+action. A category action requires a stable, nonempty ID unique in the snapshot.
+
+`ContextSnapshot.CategoriesEstimated` distinguishes readable request estimates
+from native occupancy for the related ContextUsage/ContextWindow compositions.
+It never substitutes an estimated sum for this component's native Used/Window
+percentage. See [independent readable composition](context-window.md#independent-readable-composition).
+
+[Implementation](../../ui/meter)

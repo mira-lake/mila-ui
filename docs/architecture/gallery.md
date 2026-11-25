@@ -1,0 +1,171 @@
+# Component Browser (`cmd/gallery`)
+
+The component browser presents all **500 active component forms** across **82 public `ui/*` packages** (81 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
+
+## Default Entrance & Navigation Hierarchy
+
+Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), organized by the three-level hierarchy defined by `internal/gallery/catalog_organization.go`:
+
+1. **Level 1 · Family Group** (`视觉标准` / Visual Standards, `基础控件` / Basic Controls, `专业组件` / Specialized, `工作台与场景` / Workbench & Scenarios, `AI 组件` / AI Components): Clicking the group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
+2. **Level 2 · Component Module** (for example `按钮` / Buttons, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
+3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-15`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, contextual table of contents, and copyable Go snippet importing `github.com/mira-lake/mila-ui/ui/<pkg>`.
+
+## Domain and product placement
+
+Workbench & Scenarios groups application compositions by purpose.
+
+| Module | Slug | Forms |
+| --- | --- | --- |
+| 默认工作台布局 / Workbench Layout | `workbench-layout` | `ShellLayout-01` |
+| 会话动作菜单 / Session Action Menu | `session-action-menu` | `SessionMenu-01` |
+| 会话信息面板 / Session Info Panel | `session-info-panel` | `ThreadInfo-01` |
+| 外观设置 / Appearance Settings | `appearance-settings` | `AppearanceCards-01` |
+| 设置开关 / Setting Switch | `setting-switch` | `SettingSwitch-01` through `SettingSwitch-03` |
+| 快捷键设置 / Keyboard Shortcut Settings | `keybindings-settings` | `Keybindings-01` |
+| 可撤销操作 / Reversible Actions | `reversible-actions` | `ReversibleAction-01` |
+
+Basic Controls includes Hover Card (`hover-card`), reusable row and hold
+actions in Menu, checkbox groups, and generic task checklists. AI Components
+contains the send button, conversation controls, working state and context
+forms. The complete sequence is in [Catalog order](catalog-order.md).
+
+Navigation headings use the current language. Cards and detail headings keep
+the canonical English identities available. Sidebar badges count positions
+across the full module, including modules with more than one code prefix.
+Filtering preserves these positions. Empty groups are hidden.
+
+## Deep-Link Routes
+
+`State.BrowserLocation()` and `State.RestoreBrowserLocation(...)` support stable fragments across desktop history and Web URLs:
+
+- `#components` (or empty): Catalog overview grid (`?q=<search>` and `?group=<group>` filters supported).
+- `#components/module/<module-slug>`: Level-2 stage showing every variant in the module. Lookup also accepts the canonical group/module path or exact module name.
+- `#components/<Code>`: Canonical component code link (for example `#components/Button-01`, `#components/ShellLayout-01`, `#components/DesignFoundation-01`).
+- `#components/<slug>` and `#components/<index>`: Entry slug and registered page index (for example `#components/button` or `#components/86`) resolved to the same canonical entry.
+
+On a detail page, **Used components** can link a specimen to another form by
+its canonical code. The link sits after settings and feedback, before copied
+usage. A destination outside the current filter opens with its catalog branch
+visible. Going back restores the original route, filters and document state.
+Module stages show the specimen by itself.
+
+## MCP usage by form
+
+`get_component_example` accepts a canonical form code and returns its Gallery
+route, repository-relative source locations, and code from the default English
+detail page. The `topic` and `source_path` fields identify the topic and tracked Gallery implementation. Source locations resolve against the current checkout. Forms
+without a copy block link to their registered renderer or composition.
+`asset_status` identifies a missing or unreadable snapshot or a code that
+requires regenerating it.
+
+Run `python3 scripts/generate-gallery-examples.py` when the Gallery's copied
+code changes. The generator opens every registered detail in the headless
+MyGo tester and records the strings passed to the same code renderer the
+Gallery uses. The checked-in JSON lets MCP serve the fragments with the Go
+standard library. `--check` renders again and compares the resulting JSON in
+the local official SDK gate and the manual Agent Skill & MCP workflow.
+
+## Live & Bounded Previews
+
+Cards marked `LivePreview: true` mount real `ui/<component>` primitives inside isolated preview state so interactive hover, focus, and finite motion remain genuine while offscreen animations stop repainting automatically.
+
+`Composer-04` and `Composer-08` offer **Original-size preview** above the
+interactive example on their detail pages.
+The stage uses the current window's DIP viewport with a scrollable conversation
+above the bottom-aligned Composer. The detail and the stage share the draft,
+attachments and settings, and mount the Composer one at a time. Return restores
+the detail scroll and focuses the preview action. The stage stays on the
+canonical form route. Escape goes to active input or overlay interactions
+first. In Composer-08 the conversation also shares its pending queue,
+WorkingBar state and transcript with the detail example.
+
+Desktop detail pages also provide a **390px Phone** toggle that constrains
+example previews inside a centered 390 DIP frame without resizing the browser
+window, and a lazy **Command Palette** (`⌘K` / `Ctrl+K`) built on
+`ui/commandpalette` for direct jumps across all forms and quick appearance,
+high-contrast, phone-preview, and language switches. Closed palettes allocate
+no items and mount no overlay nodes. On `CommandPalette-01`, the shell yields
+`⌘K` / `Ctrl+K` to the specimen.
+
+## Navigation disclosure
+
+The catalog initially shows its first group and that group's modules, with all
+third-level form lists collapsed. The same targets work in the sidebar and
+drawer. Clicking a group marker, title or row space opens the group directory
+and toggles its module list. Clicking a module icon, title or row space opens
+its variants directory and preserves the expansion of its forms. Enter or
+Space activates the focused row. Activating the current directory again keeps
+its scroll position and history entry. Folding a group remembers each module's
+expansion for the next time the group opens.
+
+Trailing chevrons change only their branch's expansion, preserving the active
+page, its scroll position and selection. The tree's Left and Right keys can
+also collapse or expand the focused branch. Selection and expansion are
+independent states on the native tree item. Group activation keeps the tree
+visible so the next module can be picked immediately. In a drawer, choosing
+a module or form dismisses it to show that destination. Either chevron keeps
+the drawer open. In the narrow directory, the tree rows and the search field
+share the drawer’s horizontal inset.
+
+An explicit module or form link reveals its parent path, including the module
+itself. Back and Forward restore the visited route with current disclosure.
+Search has separate expansion state for its matches; clearing the query
+restores the normal expansion choices.
+
+## Catalog card presentation
+
+Directory cards use one continuous, gallery-owned quiet surface independent of
+real component surfaces and input borders. The preview and description
+share that surface; only the outer low-contrast border defines the card. Buttons use an 88 DIP preview slot; other compact control modules retain
+112 DIP, while complex previews retain 184 DIP.
+The tallest preview tier in each row sets its shared preview height. Real controls
+keep their native dimensions; the card changes surrounding space only. The flex
+row stretches card surfaces and aligns their trailing example actions without
+changing the keyed preview ancestry used for native editing state.
+
+Localized names lead the cards at 16 DIP, with 13 DIP purpose text. Optional
+`catalog_<slug>_summary` messages in the existing locale catalog own short
+directory-only sentences; absent keys fall back to the full localized purpose.
+Details and search retain their full purposes. No string truncation is used.
+
+Localized names lead the cards. Non-English locales retain the full canonical
+English name as secondary text, and every locale keeps selectable stable codes.
+The title and separate Open example action navigate; preview controls operate
+only themselves. The catalog heading, count and purpose filter share a wrapping
+toolbar. Search remains in the existing shell.
+
+## Search relevance
+
+Pasted form codes such as `'Context-02'` are recognized with common paired
+quotes, backticks, and punctuation. Complete registered codes in prose are
+promoted in first-occurrence order, with duplicates removed. A copied Gallery
+form link can use a fragment, a root-relative address, or an HTTP(S) address,
+including a local port or a self-hosted subdirectory. Inline Markdown links use
+the destination. A form link must contain the exact `#components/<locator>`
+route with a registered code, entry slug, or page number. Path and query text
+carry no identity. The address is used only to resolve the form in the local
+catalog. MCP `search_components` resolves against its selected checkout.
+
+Pasting retains the original input and shows results. Enter opens a single form
+when the entire query is its code or one-form link, with optional surrounding
+punctuation. Bare registered slugs and page numbers also open their forms, and
+explicit module locators open their module. For context or multiple references,
+select a result from the list.
+
+For ordinary keyword filtering, every word must match a form's prepared fields.
+Exact Code, original slug and
+numeric identity lead, followed by exact form names and exact discovery
+phrases. Other matches rank by form name, module/group name, then
+purpose/document text. Discovery phrases can also supply a word in a combined
+query. The Gallery and MCP read a small shared table in
+[`catalog.go`](../../internal/gallery/catalog.go) for common terms.
+For example, `combobox` and `autocomplete` lead to the searchable selector,
+while `code autocomplete` and `代码补全` lead to editor completions. Matches
+retain their group and module: each group and module takes its best descendant's
+rank. Ties use the original navigation order. Sidebar and overview cards share
+this projection; no fourth result level is introduced. Empty or whitespace-only
+queries restore normal ordering and disclosure. Name and discovery searches
+remain filters. The immutable
+field index and current filter projection hold no query history or widget state. Existing
+keyed parents retain edited previews when excluded; viewport row measurements
+are discarded when query, group, width, locale or font changes.

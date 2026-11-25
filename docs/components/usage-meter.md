@@ -1,0 +1,323 @@
+# Usage meters and context composition
+
+`UsageMeter` shows capacity against a positive allowance. It is not task progress.
+`ContextUsage` composes an observed context total with independently scoped
+readable estimates. Both compose native keyed toggles and transitions, with
+compact geometry and an independent three-column table for context.
+
+Discover `UsageMeter-01..06` for basic, segmented, compact, near-limit,
+over-limit and unknown forms, and `Context-02` for the inline context panel.
+In `Context-02`, **Used components** opens `ExpandableCard-08`, which shows
+the same always-visible summary strip and folding details with storage data.
+[Summary strip](expandable-card.md#summary-strip).
+
+Example imports for this page:
+
+```go
+import (
+    "github.com/mira-lake/mila-ui/ui/meter"
+)
+```
+
+```go
+meter.UsageMeter(c, meter.UsageMeterOptions{
+    Label: "Workspace storage", Unit: "GB", Used: 12.4, Limit: 20,
+    Segments: []meter.UsageSegment{
+        {ID: "docs", Label: "Documents", Value: 4.2},
+        {ID: "media", Label: "Images and media", Value: 6.1},
+        {ID: "backup", Label: "Backups", Value: 2.1},
+    },
+})
+```
+
+All values share one unit. Categories are nonnegative, finite and non-overlapping;
+their sum must equal Used, allowing floating-point rounding tolerance. A mismatch
+retains the actual total bar and each supplied value with an explicit notice.
+Give each segment a unique, nonempty ID and keep it stable across updates.
+Missing or repeated IDs also fall back to the total bar and display-only
+category readings.
+A zero is known zero. Set `Unknown: true` for unavailable observations; invalid
+values or a nonpositive limit also show unavailable rather than fabricating zero.
+The unavailable reading uses a dashed rail. A known zero retains its
+continuous remaining-capacity span.
+
+The default warning threshold is 0.9; `WarnAt` overrides it in `(0, 1]`.
+Above the limit, the percentage remains above 100% and the remainder becomes an
+explicit overage. The bar uses total usage as denominator with a vertical marker
+at the allowance. This marker shares the capacity reference renderer: a thin
+line extends four DIPs beyond the rail, separated from the fill by one-DIP side
+gaps. Its meaning remains the allowance, independent of the cycle example’s
+elapsed-time reference. Category colors retain their meaning across warning states.
+`Compact: true` omits the legends; its native track group remains keyboard
+reachable for inspection, alongside the actual total meter summary. The rail
+also provides the keyboard actions when there is no interactive legend. A
+zero-width span has no track action. A visible legend can still show and
+inspect an actual zero amount.
+
+`UsageColor(index)` is the seven-color categorical sequence. Transparent segment
+colors use their input-order color; supply explicit `Color` values when category
+colors must stay fixed across reordering. Colors identify categories, while text
+conveys quantities, labels and warning states. Native text wraps in narrow hosts.
+Numbers use tabular font features and compact `k` notation above 1,000; hosts that
+need exact formatted counts can use ContextAmount or StableValue separately.
+
+## Inspection and motion
+
+A two-DIP gutter is removed from the end of each measured span. It does not
+inflate category widths or assign minimum visible quantities to small amounts.
+The remainder has its own neutral span and legend item. Track and legend
+consume the same data and stable IDs.
+
+Hovering a span or legend previews its amount and share of the allowance in the
+headline. Other spans and legends fade to 28% opacity over 160 ms; the matching
+legend gains a soft background. Leaving restores the total unless an item is
+pinned. Press a legend or span to pin/unpin its category. Native focus also
+previews a category; arrows and Home/End move inside the single Tab group.
+Escape clears the pin and focus preview without moving native focus. Values
+are never edited by inspection; the meter's accessible total stays authoritative.
+
+The headline uses native numeric ContentTransition; caption changes cross-fade.
+Keyed native width/position transitions settle changed amounts over a spring.
+Hover fades, numeric rolling and caption fades repaint without view rebuilds;
+finite layout transitions settle rather than keeping the UI active. Reduced
+motion uses the native system preference. Pin/focus presentation is local to the
+keyed component/window; removed IDs clear stale pins. Keep explicit colors when
+reordering IDs should also preserve their color assignments.
+
+## Separating overview and breakdown
+
+`UsageMeterOptions.Layout` optionally places the existing overview and breakdown
+in separate containers. Build the overview once and the breakdown at most once,
+in a stable order, synchronously within that call. Neither function nor its built
+elements may be stored for a future frame. Both regions retain one keyed inspection state;
+hover, focus and pinned selection link them in both directions.
+
+For a folding composition, put the overview in an always-visible slot and the
+breakdown in retained details, as shown in
+[the summary-strip card](expandable-card.md#summary-strip). `Compact: true`
+still omits breakdown content. A custom layout keeps track inspection reachable
+with the keyboard even while its breakdown is folded. A pinned inspection owns
+Escape within either region; after it clears, the containing disclosure may
+handle a subsequent Escape. The default layout and keyboard order are unchanged.
+Unknown observations still invoke the layout with the unavailable overview and
+an empty breakdown; mismatched categories keep their actual amounts without
+fabricating comparable geometry.
+
+## Compact context panel
+
+`ContextUsage(c, snapshot, &model.Expanded)` retains its original three-argument
+function type. Use `ContextUsagePanel` to provide an explicitly confirmed
+capacity reservation in addition to the snapshot:
+
+```go
+buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
+meter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{
+    Expanded: &model.Expanded,
+    Buffer: &buffer,
+})
+```
+
+The native title disclosure folds details while retaining the observed
+percentage, used/window summary and thin track. Three fixed reading columns
+hold the category label, right-aligned amount and right-aligned share of Window.
+The panel consumes the shared `ExpandableCard` summary-strip presentation
+(`OverviewStyle: card.OverviewStrip`): a traditional header, an independently
+interactive band with a quiet surface and top divider, and folding details.
+Header hover stays within the header; the summary track and aligned category
+table retain their two-way hover/focus/pinned inspection. Other category labels
+and values stay readable while their color marks recede. The track remains
+keyboard-reachable while details are folded. Positive spans are named native
+toggle buttons, alongside a separate meter reading. Zero-width spans do not
+take focus. The card keeps its soft edge,
+weak shadow and quieter detail surface, with no nested `InfoCard`.
+Its summary and track occupy the always-visible band; folding retains detail
+controls. Escape clears pinned inspection first from
+the track or category rows; a subsequent Escape folds the details.
+The compact track uses six-DIP height and one-DIP gutters; the foundation meter
+uses the regular sixteen-DIP height and two-DIP gutters. Matching rows/spans
+share the existing native hover/focus/pinned inspection; viewing does not edit
+the snapshot. The headline always describes actual observed total usage.
+
+Track spans share one vertical drawing plane. Edges and gutters are rounded to
+device pixels, including fractional display scales. A narrow span keeps its
+visible pixel and takes gutter room from a wider neighbor; spans too small to
+separate at that resolution remain contiguous. A span below pixel resolution
+does not introduce another empty gutter. Quantities and hit regions retain their
+measured proportions rather than receiving an artificial minimum allocation.
+
+Reuse the [ContextSnapshot](context-window.md) from the responsible host. Used,
+Window and Remaining preserve Known, Amount, Text and Quality. Categories can
+form the used portion of the bar only when CategoriesComparable is true, all
+values are valid, and their sum matches observed Used within rounding tolerance.
+Otherwise their independent numbers remain visible and the bar uses observed
+Used, with an explicit explanation. Estimates are never stretched to Used.
+An unavailable total does not erase known categories. Unknown is shown as a dash;
+a known zero stays zero. Shares use Window, never the category sum. A supplied
+category Percent is retained when a valid common window can support it.
+
+Buffer is an optional capacity reservation, not consumed input. Supply it only
+when the source explicitly confirms the reservation. Nil omits its
+row; a nonnil unknown amount stays unknown. A known valid reservation sits at
+the end of the window, after available space, with a light hatched fill shared
+by the expanded context map and its folded track. An unclaimed budget gap is
+never labelled as available. Remaining is supplied by the host,
+not calculated from readable estimates. A complete partition must reconcile
+Used + Buffer + Remaining with Window within floating-point rounding tolerance;
+unknown, invalid or mismatched budget amounts are not combined into alleged free
+space. Blank space in an incomplete
+track is explicitly not actual remaining capacity. Over-window observations keep
+their actual percentage and warning. Library code never collects these values.
+
+A nil Expanded keeps the details visible. Key the panel by the original
+object/window; hosts own source rejection, update ordering, disposal and any
+actual context reader or compression. Category inspection performs no I/O or
+business action. There is no loaded-file list: a disk file, a tool read and a
+captured instruction fragment do not by themselves establish a complete list
+of files resident in the displayed context. Instruction-file content may be
+classified with instructions when its captured source supports that attribution.
+
+Set `CategoriesEstimated: true` for an independently scoped readable composition.
+`CategoriesComparable` must still confirm a common request, source, unit and
+window, with non-overlapping known categories. Their amounts are not reconciled
+to observed Used. A roundoff-sized excess at the window boundary is accepted
+without changing category amounts. Larger excesses make the composition
+unavailable. Above the track, the caption shows the readable estimate's
+share of Window. Inspecting a span or row shows the matching category name and
+estimate in that same caption, even while folded. Native occupancy remains in
+the headline. Missing Quality
+gets an estimate marker. Only the readable categories participate in this track
+and table: unfilled space is not interactive or labelled as observed remaining
+capacity. Known host budget readings remain in a separate, noninteractive group
+below the composition. A known readable
+composition remains visible when native Used is unavailable. Invalid,
+incomparable, incomplete or over-window estimates retain their numbers without
+fabricating a chart. Observed overage has its own warning, including when the
+readable composition is unavailable. With `CategoriesEstimated` false, the
+original strict observed-partition validation above remains in force.
+
+Give every category a nonempty ID that is unique in the snapshot and stable
+across updates. Duplicate or missing IDs preserve the supplied readings and
+make the category chart unavailable for inspection.
+
+Instruction-file content can remain its own captured-content category when its
+source supports that attribution. This does not imply a per-file inventory or
+prove that arbitrary files read by a tool are still resident in the request.
+Switching readings preserves local disclosure and category inspection.
+
+Scope, Basis, At, SourceLabel and Detail remain optional caller provenance.
+Library-owned messages use library catalogs; category labels and formatted
+amounts remain host-localized. Native metadata is not a claim that the pinned
+MyGo Web accessibility bridge supports screen readers.
+
+Context panel totals use the [shared context percent standard](context-percent.md).
+The percentage and track keep their positions and sizes as details fold. Category
+shares retain their independent neutral numeric columns. Generic allowance meters
+keep their own caller-supplied WarnAt behavior.
+
+## Standalone capacity and reading rows
+
+`CapacityBar-01`, `ReadingRow-01` and `ReadingRow-03` provide the regular
+sixteen-DIP bare track, independent aligned rows and full-width cycle readings;
+`CapacityBar-02`, `ReadingRow-02` and `ReadingRow-04` pair them with explicit
+six-DIP slim-rail forms (`CapacityBarCompact`) for sidebars, lists and dense
+quota summaries. All six share `ui/meter` track geometry and reference painting
+with `UsageMeter`, while retaining distinct over-limit coordinate policies.
+Regular rails use sixteen-DIP height and a four-DIP outer radius; category seams
+stay square. `ContextUsage` retains its compact height and measured gutters.
+
+```go
+elapsed := 30.0 // Supplied by the host from a trusted cycle start and duration.
+meter.CapacityReading(c, meter.CapacityReadingOptions{
+    Label: "Weekly", ValueLabel: "Left", ValueText: "4.2%",
+    Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
+    Bar: meter.CapacityBarOptions{
+        Value: 95.8, Capacity: 100, Reference: &elapsed,
+        Text: "95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days",
+    },
+})
+```
+
+Call `meter.CapacityBar(c, options)` directly for a bare bar. `Value` and
+`Capacity` share a unit; capacity must be positive, values nonnegative and finite.
+`Unknown` distinguishes absence from actual zero: unavailable observations render
+a dashed rail with no fill and an unavailable native reading, whereas a known zero
+keeps its continuous neutral rail. A row replaces its tail with `—`.
+A valid overage retains its true native value and host text, while the fill
+clips to 100%. These bars always use capacity as denominator; unlike UsageMeter,
+they never rescale to include overage. Hosts must make the overage readable in
+their supplied text. Color defaults to theme accent; no risk threshold is inferred.
+
+`Reference` is an optional value in the same unit and coordinate. It is not
+inherently a warning or limit: the host supplies its meaning in `Text` and nearby
+visible copy. Nonfinite, negative or out-of-range references are omitted rather
+than clamped. Nil means absent, distinct from a real zero at the left edge.
+Cycle examples use consumed fill and elapsed-time mark; remaining percentage
+is the tail. An unknown cycle has no mark. Main and weekly readings stay separate.
+The library owns no clock, polling, reset arithmetic, formatter or prediction.
+
+`CapacityReading` puts the label and host-formatted value on a shared header
+baseline above a full-width track, with optional single-line `Detail` (leading)
+and `Meta` (trailing) captions below the track for host-supplied cycle progress
+and reset timing. Regular readings use fourteen-DIP body text (medium label,
+semibold tabular value), an eight-DIP header/marker-lane gap, and regular bar
+size by default: sixteen-DIP track height and four-DIP corner radius. Explicit
+compact readings (`CapacityBarCompact`) use twelve-DIP header text, a four-DIP
+gap and the six-DIP slim rail. A twenty-eight-DIP lane (fourteen DIPs for
+compact) reserves room for a thin projecting time/reference line extending
+above and below the track. The one-DIP stroke has a one-DIP neutral gap on
+either side through the fill. The line has no inset border or boxed appearance,
+and its reserved lane keeps it clear of the heading and following content,
+including when absent. The value's trailing edge and the label's leading edge
+align with the bar. Long header and footer content stays single-line with native
+tooltips. At narrow widths, the value fits its header slot and a trailing
+caption leaves room for a leading caption when both are supplied.
+With `ValueLabel`, the muted qualifier sits directly beside the
+semibold tabular value at the trailing edge. No surrounding card, billing
+navigation, settings action or subscription logic is added by the component.
+
+`CapacityBarOptions.Size` accepts `CapacityBarCompact` or `CapacityBarRegular`.
+`CapacityBarDefault` (and unrecognized sizes) uses regular size in all three
+consumers. Explicit compact size remains available for narrow, dense hosts.
+Both sizes share
+validation, coordinates, true readings, hover and finite fill motion.
+
+Regular rows share default label/value columns of 96/104 DIPs; explicit compact
+rows use 96/88 DIPs. Pass identical
+`LabelWidth`/`ValueWidth` to a group to choose another alignment. Labels,
+qualifiers and values stay on one line, using ellipsis within their columns.
+Native hover tooltips disclose the complete text.
+The central bar takes the remaining width. The text columns narrow to leave
+room for the rail in constrained hosts. Four-DIP vertical padding gives
+the row a quiet hover surface without changing its reading anchors.
+Use meaningful host-localized tails, including units or “left” where needed.
+Supply `ValueLabel` to separate a short qualifier from the value: the qualifier
+uses muted caption text at the column's leading edge, while `ValueText` uses
+larger medium-weight tabular figures at its trailing edge. Their first baselines
+align. Omit `ValueLabel` for one tabular tail. Regular rows use fourteen-DIP
+label/value text; explicit compact rows use twelve-DIP text. Both strings stay
+host-owned; the component does not split or interpret formatted text. Unknown
+observations retain the qualifier and show a dash in the value slot.
+The native bar label retains the full label, actual percentage and supplied
+`Text`; custom text should describe the reference and the tail's meaning.
+
+The compact six-DIP round track sits in a fourteen-DIP marker lane. Boundary marks stay
+inside the track's horizontal edges and share its coordinate. Its one-DIP reference stroke
+has a one-DIP neutral gap on each side where space permits, with edges snapped
+to device pixels. These annotation gaps do not rescale the measured fill.
+Hovering the bar reveals its full supplied reading; hovering a row adds a subtle
+neutral surface and lifts the fill contrast. The finite 120 ms hover feedback
+uses `AnimatePose`, paints without an animation View loop and settles after
+pointer leave. Native tooltip delay and dismissal remain SDK-owned.
+Finite 220 ms fill translation
+uses `AnimatePose`, retargets from the current pose and only paints between host
+updates. System reduced motion applies immediately. Reference updates are
+immediate; idle bars schedule no work.
+
+
+The related [capacity entry](context-percent.md#capacity-entry-and-detail-track)
+keeps an eight-DIP track in its popup. It retains host-formatted total readings,
+separates known overage from unavailable observations and uses matching category
+colors. Its density and partial-estimate semantics remain distinct from the
+regular capacity reading and ContextUsage decomposition.
+
+[Implementation](../../ui/meter)

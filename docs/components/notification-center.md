@@ -1,0 +1,103 @@
+# Notification center
+
+`ui/notificationcenter` provides a bell, unread badge and compact anchored inbox.
+Discover it as `NotificationCenter-01` in the `notification-center` (`通知中心`) module.
+
+## Ownership and use
+
+Keep one `State` per mounted window instance. Call `SetItems` on the UI thread
+when host data changes, then call `Center` in the view with stable caller keying.
+The snapshot is copied and validated atomically. Stable, unique, nonempty IDs
+preserve expansion through updates and reordering. Invalid snapshots leave the
+previous data untouched. Read-only SVG resources remain host owned.
+
+```go
+var center notificationcenter.State
+if err := center.SetItems([]notificationcenter.Item{
+    {ID: "export", Group: "Today", Tone: notificationcenter.Success,
+     Title: "Export completed", Preview: "notes.pdf",
+     Detail: "The document and attachment links are ready.",
+     Time: "2m", Action: "View file"},
+}); err != nil {
+    panic(err)
+}
+// In the window view:
+notificationcenter.Center(c, &center, notificationcenter.Options{
+    OnIntent: func(intent notificationcenter.Intent) {
+        // Apply only intent.IDs to host data, then call center.SetItems.
+    },
+    OnAction: func(id string) {
+        // Navigate to the host object identified by id.
+    },
+})
+```
+
+`Intent` contains one ID snapshot plus `Read` or `Remove`. Single-row and batch
+requests do not mutate accepted facts. The host may reject or defer them;
+counts and rows continue to reflect the last accepted snapshot. A later arrival
+never joins an earlier batch. The single-row Dismiss action emits the same
+`Remove` intent for its one ID, for either a read or unread message. Navigation
+and expansion do not mark read.
+Callbacks run at activation and receive stable IDs, not retained item models.
+Nil callbacks disable the corresponding actions. `Open` and `UnreadOnly` belong
+to presentation and can also be changed externally. `Labels` supplies localized
+copy; empty labels use English. `Summary` and `ReadCount` substitute `{count}`
+with the accepted unread/read totals. `Item.Tone` selects neutral, success,
+warning or danger icon well tint and ink from the current theme. `Item.Group`
+optionally names a section header (such as `"Today"` or `"Earlier"`): adjacent
+visible items with the same non-empty group share one header, and groups with no
+visible items in the active `Unread` projection are omitted automatically.
+Formatted time comes from the host.
+
+## Bounds, input and lifetime
+
+The panel prefers 428 DIPs, contracts to window margins, and flips at the
+trigger using native popup positioning. The fixed header and inset segmented
+`All` / `Unread` switcher (with a decorative unread count badge inside `Unread`)
+stay above the inner scrolling list; the read count and Clear read action stay
+in its fixed footer, with the scroll viewport sized dynamically from committed
+header and footer bounds. Collapsed titles and previews truncate across the full
+row width; expanded titles wrap clear of the action strip, and details render
+beneath an indented vertical rail without repeating the heading. Empty and
+caught-up projections render a centered status well.
+
+Actions are separate native buttons, never nested in the row disclosure. Desktop
+hover or focus within a row reveals a floating three-icon pill immediately to
+the left of the vertically centered timestamp: Mark read/unread, Dismiss and
+View. Neither text nor time reflows when the floating pill appears. Tab reaches
+the disclosure, then its enabled icon actions; focusing the row does not expand
+it. Labels and tooltips describe each icon, including read-state changes. An
+empty `Item.Action` disables View; `Labels.View` supplies its fallback name and
+`Labels.Dismiss` names removal. Leaving the row with both pointer and keyboard
+focus hides the strip from input and accessibility. No separate mobile layout or
+touch-specific reveal logic is provided. Tab, Shift+Tab, Space and Enter use
+native button semantics.
+Escape dismisses this overlay and returns focus to the bell. Removal of a
+focused row requests focus on the All view switch, and disabling a focused row
+action during refresh returns focus to its row disclosure. Opening never means
+reading. Activating a disclosure reveals its content within the panel's own
+scroll container; a detail taller than the viewport starts at its heading and
+remains internally scrollable. It does not scroll host pages. Disable,
+hidden-window rendering and trigger unmount close presentation.
+
+## Scale and motion
+
+One center explicitly accepts at most 200 records. Oversize input returns an
+error; nothing is silently truncated. This is a bounded eagerly rendered panel,
+not a virtual list. Host data changes build the index and read projections once;
+views do not parse details or refresh time labels. No goroutines, per-row timers,
+network interception or persistent clock run in the component. Button rotation,
+direction-aware rolling unread numerals and finite row layout transitions settle.
+Details grow inside a clipped region; following rows track that layout directly
+while data reordering uses a separate position transition. The row action strip
+stays independent of disclosure state; collapsing details does not remove the
+header actions. The unread count rolls on one opaque clipped track; it does not
+crossfade into an empty badge. `ReduceMotion` and system preferences skip
+movement. Closing removes the list and its transitions.
+
+This is independent of [window notifications](notification.md): toast expiry and
+capacity eviction do not create inbox history. Persistence, delivery, real
+navigation and asynchronous request versioning remain with the application.
+Web accessibility has the pinned SDK's [documented boundary](../architecture/publish-web.md#web-accessibility-support).
+
+[Implementation](../../ui/notificationcenter)

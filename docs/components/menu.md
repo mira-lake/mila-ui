@@ -1,0 +1,368 @@
+# Action menus
+
+For a row of application command groups, use [MenuBar](menubar.md), which
+shares these same menu entries and popup appearance.
+
+The product-specific session command menu `SessionMenu-01` lives under
+Workbench & Scenarios → Session Action Menu. Reusable row actions (`ActionMenu-01`) and
+hold-to-confirm actions (`ActionMenu-02`) live under Foundation → Menu;
+`ProjectNavigation-01` lives separately under AI Components → Projects & Sessions.
+
+Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
+belongs to an original row/object and may need a second explicit confirmation.
+Both use pinned MyGo v0.10.0 native menu parts. Mila owns the shared content and
+surface; MyGo owns item navigation, focus, submenu activation and dismissal.
+The existing `button.MenuButton`, `button.SplitButton`, `menu.StyleMenuPanel` and
+`menu.StyleMenuItem` remain available to callers composing native parts directly.
+
+Example imports for this page:
+
+```go
+import (
+    "time"
+
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/button"
+    "github.com/mira-lake/mila-ui/ui/icons"
+    "github.com/mira-lake/mila-ui/ui/menu"
+    "github.com/mira-lake/mila-ui/ui/surface"
+    "github.com/mira-lake/mila-ui/ui/theme"
+)
+```
+
+```go
+// Keep model.Open with this original object/window, outside the view.
+c.Key(objectID)
+menu.DropdownMenu(c, &model.Open, []menu.MenuGroup{{
+    ID: "edit", Label: "Session",
+    Items: []menu.Entry{
+        {ID: "rename", Label: "Rename", Prefix: "/rename", Icon: icons.Pencil()},
+        {ID: "export", Label: "Export", Icon: icons.Download()},
+    },
+}, {
+    ID: "lifecycle",
+    Items: []menu.Entry{{ID: "delete", Label: "Delete…", Danger: true}},
+}}, menu.Options{
+    Label: "Session actions", OnAction: requestOriginalAction,
+})
+```
+
+`OnAction` receives the original stable action ID; opening/highlighting never
+invokes it. The host owns authoritative availability, execution and receipts.
+A generic delete entry emits intent; use `ActionMenu`'s existing `ConfirmLabel`
+policy, or a host confirmation, when that flow needs a separate confirmation.
+Caller-supplied IDs, values and action ownership do not depend on translations.
+Each group ID is unique among its sibling groups; give distinct actions unique
+entry IDs throughout the menu. Key the original object before constructing the component.
+
+## Content and groups
+
+`MenuGroup.Label` is an optional heading. Empty groups draw neither heading nor
+separator. The shared row has a 16 DIP leading mark/icon slot, then optional
+leading CLI `Prefix` in secondary ink and a semibold main label. Command-bearing
+rows share a measured command column within that menu level; commands stay first and unabridged,
+while labels begin at a common anchor. Rows without commands retain the normal
+label position. A description wraps below that label. A
+faint shortcut hint and optional `TrailingIcon` occupy the row's end. Labels
+ellipsis within the available width while keeping their full native accessible
+name and typeahead text. Use readable action labels; decorative icons and
+prefixes do not substitute for the action's name.
+
+`menu.Entry.Disabled` keeps a row readable but excludes it from activation and
+native navigation. Ordinary leaf actions without an `OnAction` callback are
+also disabled. `Checked: &model.Flag` creates a native check-menu item; an
+explicit activation toggles the caller-owned bool. `KeepOpen` lets such choices
+remain open. `Children: []MenuGroup{...}` creates a native submenu; the parent
+opens it and does not invoke an action. The submenu arrow follows direction.
+
+`menu.Options.Title`, `Detail` and `HeaderIcon` optionally identify the target.
+The ordinary header's 16 DIP icon and 10 DIP gap share the action-row grid.
+Keep a program name in readable caller copy when a decorative brand mark would
+otherwise be the only indication of a different capability or source.
+
+## Trigger, placement and scrolling
+
+Click is the default. Enter, Space, Up and Down open from the focused trigger;
+Up/Down/Home/End and typeahead navigate enabled items. Right/Left enter and leave
+submenus (mirrored for RTL). Enter/Space chooses, Escape closes one level, Tab
+or an outside press dismisses. Final dismissal returns focus to the trigger.
+The returned element is the actual native trigger, valid for this build. The
+composition keeps the trigger and its hover area at content width inside
+columns while centering vertically inside centered rows; position the
+composition with its parent row/layout. `Trigger` accepts the existing public
+`button.Options`.
+
+`Hover: true` adds 160 ms pointer entry and 150 ms leave grace. Moving into the
+menu or any submenu retains it. A menu key takes over from hover auto-close;
+Escape, click dismissal and disabled changes do not immediately reopen it under
+a stationary pointer. Devices reporting no hover retain click/keyboard operation.
+Scheduling uses bounded native frames, without a goroutine or persistent timer.
+
+`Placement` supports `MenuBelowStart`, `MenuBelowEnd`, `MenuAboveStart`,
+`MenuAboveEnd`, `MenuAfter` and `MenuBefore`. Start/End follow layout direction.
+These are preferred positions: native attachment flips at window edges. Root
+side requests use native equal-edge anchors and a panel-width offset so native
+attachment can also shift horizontally when neither side fits, including while
+resizing. In that constrained case a panel may overlap its trigger. Menus with submenus
+use at most half the window width (minus margins) per level. Later levels can
+overlap ancestors on narrow windows while each active panel stays in bounds.
+No SDK patch or second positioning engine is introduced.
+
+`Width: 0` lets short vertical action menus fit their content, starting at 120 DIP
+and capped at 280 DIP (or half the available window on narrow surfaces). Group
+headings, target headers, descriptions, commands, shortcut hints, badges,
+submenus and side placement retain a 280 DIP starting width; measured command
+columns, inline descriptions and visible trailing badges can widen the panel
+further while omitting unused leading-slot width when no item carries an icon,
+avatar or checkbox. An explicit `Width` continues to take precedence.
+`MaxHeight` defaults to 360. Panels keep a 12 DIP window edge margin and a 4 DIP
+gap from their trigger; native flipping carries the gap to the other side.
+Vertical placements clamp `MaxHeight` against the available space above or below
+the trigger so upward menus in short viewports shrink cleanly and scroll without
+clipping. The panel itself scrolls; nested scroll containers are unnecessary.
+Pointer scrolling and native keyboard reveal reach later actions. This is a
+finite action list, not a virtual list; avoid building thousands of actions as a
+menu.
+
+The lower-level `StyleMenuPanel` also fits short content within the same 120–280
+DIP range, narrowed for adjacent native levels. Call `AttachTo` before
+`StyleMenuPanel` when requesting an explicit upward or side attachment so the
+4 DIP gap follows the requested anchors across native flips; explicit width
+overrides can still be applied after styling. Menu triggers retain a visible
+expanded face and update their default chevron immediately; this does not add an
+entrance delay or replace native menu behavior.
+
+## Highlight and real shortcut hints
+
+Ordinary rows, lower-level `StyleMenuItem` rows and footer actions all use the
+theme's subtle `SurfaceHover` surface with primary text ink for enabled pointer
+and keyboard highlights. Each dropdown or context popup level reserves a leading
+column only when its own entries use icons, avatars or check marks. Checkable
+rows without a custom icon or avatar show an empty box when unchecked. `Danger`
+uses the danger text role at rest and the shared
+`theme.Colors(dark).DestructiveFill` / `OnDestructive` roles for a filled
+highlight. `menu.Entry.Highlight` can override that highlight with a
+caller-provided `MenuHighlight{Background, Text}` pair. Choose sufficient
+contrast; disabled rows do not acquire an actionable highlight.
+
+In pure black, pointer and keyboard highlights use a 1-DIP neutral outline.
+Radio and checkbox marks remain visible independently. Destructive rows retain
+danger ink, and custom fill highlights use the same neutral outline.
+Neutral and quiet triggers use a neutral edge for hover, focus or open state.
+
+```go
+renameBinding := &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}
+// Register the same actual command in the original object's focus scope.
+c.OnShortcut(renameBinding.Modifiers, renameBinding.Key, renameOriginal)
+// The menu entry uses Shortcut: renameBinding.
+```
+
+`MenuShortcut` draws its caller-formatted Hint and exposes Modifiers/Key through
+native shortcut metadata. It does not register a window/global command. The
+host binds it in the original object's active scope and applies the same
+availability checks. This avoids a closed or hidden menu claiming unrelated
+commands. Gallery F2 / Alt+E examples use real scoped bindings, not placeholder
+hints. Escape and menu navigation remain native.
+
+## Object/session composition
+
+`ActionItem.LeadingIcon` accepts a typed SVG and receives the same native
+highlight/soft glow as dropdown icons. It takes precedence over the existing
+`Icon` callback when both are provided; callers using only the callback retain
+their content. `Shortcut`, `TrailingIcon` and `Highlight` remain available
+alongside Command/Icon. `ActionMenuOptions.HeaderIcon` and `MaxHeight`
+use the same header and panel owner. For this existing composition, zero
+MaxHeight preserves its viewport-constrained height; a positive value adds the
+explicit cap. Rows, disabled reasons, danger highlight
+and cancel-confirmation share the same row implementation as `DropdownMenu`.
+Original-ID dispatch, two explicit activations, cancellation and duplicate
+suppression keep their existing contracts in [sessions](session-status.md).
+
+`SessionMenu-01` shows the original session title and quieter program/project
+metadata beside its trigger and in the popup header. Its grouped local
+capabilities retain command prefixes, program marks and faint shortcuts, while
+typed leading SVGs share pointer/keyboard feedback. Delete requires one 600 ms
+hold through `HoldDuration`; other actions stay single-activation. Release,
+leaving, dismissal and native focus changes cancel the hold. F2 and Alt+E still
+request rename/export in the original session scope. Both languages and generated
+usage show the same behavior. It emits synthetic requests only. No session
+service, native-command executor, storage or deletion mechanism is included.
+
+This session form uses the native available-height limit rather than a fixed
+640 DIP cap. When the attachment space fits the content, every action is visible;
+smaller windows retain native scrolling and keyboard reveal of the last action.
+
+Gallery routes 145–153 enumerate basic, grouped/check, hover, placement, custom
+highlight, capped height, decorations/shortcuts, nested and session forms.
+Each has independent state and matching code. Native Tester metadata does not
+repair the pinned SDK's [Web accessibility bridge](../architecture/publish-web.md#web-accessibility-support) limitation.
+
+## Right-click targets
+
+`ContextMenu` attaches the same grouped menu to a current-build target, using
+native `ContextMenuBase`. There is no menu-button wrapper or pointer coordinate
+state to retain. A secondary click opens near its point; the context-menu key
+or Shift+F10 opens from the focused target (or one of its descendants). Native
+attachment handles window-edge flipping/shifting, scrolling, dismissal and
+focus return. The target must be constructed and consumed in the same build.
+
+```go
+c.Key(objectID)
+target := surface.InfoCard(c).Focusable().Label("Session area")
+target.Children(func() { ui.Text(c, title) })
+c.Key("context-menu")
+menu.ContextMenu(c, target, &model.ContextOpen, groups, menu.ContextMenuOptions{
+    Label: "Session actions", MaxHeight: 280,
+    OnAction: requestOriginalAction,
+})
+```
+
+`ContextMenuOptions` contains the same header, appearance, action and dimension
+options, with `Disabled` for this entry point. Disabling context input does not
+disable the target's left-click or focus behavior. Menu groups, row decoration,
+checkbox state and action IDs share the existing dropdown implementation.
+There is no hover or preferred-side option for context placement.
+
+For a row with both a more button and right click, pass that current-build row
+as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
+per original object/window. Both entry points use its same capabilities and
+original ObjectID; opening context input does not select or navigate the row.
+Switching entries replaces the previous panel and clears old confirmation and
+dispatch state, so a newly opened menu requires its own confirmation.
+
+Routes `menu-context` (154) and `menu-session-context` (155) separately show a
+focusable area and two session rows. The latter retains a separate current row,
+lets a different row own the right-click request, and uses the same scoped real
+shortcut bindings as its displayed hints. It remains a local intent example.
+
+Menus use the shared floating surface and a restrained shadow. In pure black,
+a full-strength perimeter separates the menu from the canvas. An explicit
+`Appearance` owns overlay transparency and material.
+
+## Hold-to-confirm object actions
+
+Set a positive `ActionItem.HoldDuration` on a leaf action to require one
+continuous hold on the whole native menu row:
+
+```go
+{ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
+    HoldDuration: 600 * time.Millisecond,
+    Invoke: requestDeleteOriginal},
+```
+
+The row remains a native menu item with the shared danger highlight. Short
+clicks keep the menu open and perform no action. Primary-pointer, Space or Enter
+holds run the action once at the threshold and close the menu. The menu panel
+retains native arrows, typeahead, Tab, Escape and focus return; there is no nested
+button or second menu navigation model. The timer and paint fill share their
+owner with `HoldButton`, whose default duration is 600 ms.
+The fill requests paint-only updates at the display's refresh rate;
+the view wakes once at the confirmation deadline.
+
+Release, leaving the row, changing its highlight, dismissal, disable, hidden
+window, or replacing the original object cancels the hold. Reopening requires
+a fresh press; partial progress never accumulates. Button and right-click
+entries have the same behavior. `Invoke` receives the original `ObjectID`,
+independently of the selected row; the callback is a confirmation intent and
+runs during the threshold build. Keep I/O and collection mutation scheduling
+with the host, as for `HoldButton.OnConfirm`.
+
+A positive duration takes precedence over `ConfirmLabel`; a nonpositive value
+keeps the existing ordinary click / two-activation confirmation contract.
+It applies only to leaf actions, never to submenu parents. Name the action as
+an instruction, such as “Hold to delete”. Real shortcut bindings still belong
+to the host and must preserve its confirmation policy; shortcut metadata never
+registers a bypass. Original disabled reasons remain in the native description
+alongside the duration/keyboard hint.
+
+`ActionMenu-02` / `menu-session-hold` / page index 202 demonstrates the
+original session row, button and context-menu entries, normal rename/pin and a
+600 ms hold-to-delete row. Its local feedback never deletes a real session.
+
+`ActionMenu-01` uses the entry slug `menu-session-context` and page index 155.
+
+## Identity and account menus
+
+`Menu-09` (Workspace Identity Menu) and `Menu-10` (Account Switcher Menu)
+use the same native popup as ordinary actions. Menus use 6 DIP panel padding,
+a 14 DIP outer radius and 6 DIP item radius; 2 DIP row gaps and quiet dividers
+separate groups without turning every row into a card. Primary labels use
+14 DIP semibold text (600), headings use 12 DIP muted text, and icons are muted at rest, reaching primary ink when their native row
+is highlighted. Existing theme and explicit overlay appearance remain owners
+of the surface material.
+
+`TriggerIdentity` and `HeaderIdentity` independently accept `*MenuIdentity`.
+The former replaces the ordinary trigger face with a 32 DIP avatar, name,
+optional detail and disclosure glyph; `Label` remains its accessible purpose.
+The latter replaces `Title`, `Detail` and `HeaderIcon` with a 36 DIP avatar and
+two-level identity header. Text truncates without changing the supplied identity.
+No resource is loaded by the menu: `badge.PresenceAvatarOptions.Image` remains
+a caller-owned native bitmap, with monogram/icon fallback from the existing
+avatar component. Trigger style variants are intended for ordinary buttons;
+identity triggers use a neutral face and preserve Disabled/Busy behavior.
+
+`menu.Entry.Avatar` replaces its leading icon slot with a 28 DIP avatar; Name,
+image and colors are supplied using `badge.PresenceAvatarOptions`. Size and
+decorative accessibility are owned by the menu. The row label supplies its name;
+any supplied presence is appended to the row description. Descriptions normally remain
+below the primary label. An avatar and `Checked` show the check at the row end.
+
+`menu.Entry.Selected` is an optional **read-only** `*bool`, creating a native
+radio item and trailing selected mark. The host handles `OnAction` to update
+its authoritative selected ID and recomputes these booleans each build. The
+menu never toggles radio state and does not enforce exclusivity. `Children`
+takes precedence over selection; `Checked` takes precedence over `Selected`.
+Opening, highlighting, header content and avatar content dispatch no action.
+
+`Footer: []MenuFooterAction` adds a separated wrapping row of leaf commands.
+Footer IDs share the menu's action namespace and dispatch through `OnAction`.
+They are native menu items, **not independently tabbed buttons**: Up/Down,
+Home/End and typeahead traverse them after the body; Enter/Space activates and
+closes; Escape/outside press dismisses and restores trigger focus. A disabled
+footer action or absent callback cannot activate. Footer and header are inside
+the same bounded scrolling panel, and are not pinned when the menu scrolls.
+
+```go
+identity := &menu.MenuIdentity{Name: "Studio team", Detail: "studio@example.com"}
+menu.DropdownMenu(c, &model.Open, []menu.MenuGroup{{
+    ID: "workspace", Items: []menu.Entry{{ID: "settings", Label: "Settings"}},
+}}, menu.Options{
+    Label: "Workspace menu", TriggerIdentity: identity, HeaderIdentity: identity,
+    Footer: []menu.MenuFooterAction{{ID: "manage", Label: "Manage"}},
+    OnAction: requestOriginalAction,
+})
+```
+
+Native focus/navigation and immediate menu opening are retained. The menu opens at its native position.
+
+## Inline descriptive actions
+
+`Menu-11` demonstrates `menu.Entry.InlineDescription: true`. A single native
+RichText line uses 14 DIP / 600 primary labels followed by 14 DIP / 400 muted
+explanations on the same baseline. This expresses hierarchy through weight and
+color instead of shrinking or moving the explanation below the label. Native
+single-line truncation removes the end of the explanation first; the full label
+and description remain in the menu item's accessibility metadata and typeahead
+continues to use the action label. Long copy does not increase row height.
+
+The default false value preserves stacked descriptions (12 DIP / 400), useful
+for account email addresses and longer action details. All shared action labels
+now use weight 600; disabled, danger and custom-highlight colors retain their
+existing contracts. Inline descriptions add no focusable child or extra action.
+
+## Icon highlight and soft glow
+
+Enabled native row highlights brighten action SVGs from muted ink to the row's
+primary ink. Pointer hover and keyboard navigation use the same `Highlighted`
+state. A small 1.6 DIP blurred copy sits beneath the sharp icon: 24% opacity in
+dark mode, 10% in light mode. The effect is static, local to the icon, and built
+only while highlighted; it requests no animation frames or persistent timer.
+
+Leading SVGs/checkmarks, optional trailing SVGs and footer-action SVGs share this
+paint treatment. Disabled entries never acquire it. Avatars, descriptive text,
+shortcut hints and submenu arrows retain their existing treatment. Custom and
+destructive highlight foregrounds remain authoritative. Legacy action icon
+callbacks inherit the row's muted/primary ink but are invoked only once and keep
+their caller-owned rendering, without a second blurred invocation.
+
+[Implementation](../../ui/menu)
