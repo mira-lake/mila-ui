@@ -96,7 +96,8 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	return nil
 }
 
-// SelectedID performs the SelectedID operation on this chart state.
+// SelectedID returns the original ID of the point under inspection, or an
+// empty string if no point is under inspection.
 func (s *LineChartState) SelectedID() string {
 	if s.ready && s.selected >= 0 && s.selected < len(s.data.Points) {
 		return s.data.Points[s.selected].ID
@@ -131,7 +132,8 @@ func (s *LineChartState) SetSeriesVisible(id string, visible bool) bool {
 	return true
 }
 
-// SeriesVisible performs the SeriesVisible operation on this chart state.
+// SeriesVisible reports whether id names a series in the current snapshot
+// that is enabled for display. New series are visible by default.
 func (s *LineChartState) SeriesVisible(id string) bool {
 	_, exists := s.colors[id]
 	return exists && !s.hidden[id]

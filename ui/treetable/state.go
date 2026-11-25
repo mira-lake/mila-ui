@@ -149,10 +149,11 @@ func (s *State) branch(id string) bool {
 	return n != nil && (len(n.children) > 0 || n.status != TreeTableReady)
 }
 
-// IsExpanded performs the IsExpanded operation on this treetable state.
+// IsExpanded reports whether id is marked expanded, even if an ancestor is collapsed.
 func (s *State) IsExpanded(id string) bool { return s.outline.Open.Has(treeTableKey{id: id}) }
 
-// Label performs the Label operation on this treetable state.
+// Label returns the row's label, or its ID if no label was supplied.
+// It returns an empty string for an unknown ID.
 func (s *State) Label(id string) string {
 	if n := s.nodes[id]; n != nil {
 		return n.label
@@ -160,10 +161,12 @@ func (s *State) Label(id string) string {
 	return ""
 }
 
-// HasChildren performs the HasChildren operation on this treetable state.
+// HasChildren reports whether id has known children or names a branch whose
+// children are still unknown. It returns false for a leaf or an unknown ID.
 func (s *State) HasChildren(id string) bool { return s.branch(id) }
 
-// LoadState performs the LoadState operation on this treetable state.
+// LoadState returns the row's child-loading status, including refreshes of
+// known children. It returns TreeTableReady for an unknown ID.
 func (s *State) LoadState(id string) TreeTableLoadState {
 	if n := s.nodes[id]; n != nil {
 		return n.status
@@ -171,7 +174,8 @@ func (s *State) LoadState(id string) TreeTableLoadState {
 	return TreeTableReady
 }
 
-// LoadError performs the LoadError operation on this treetable state.
+// LoadError returns the row's child-load error message, or an empty string
+// if there is no recorded error for id. Starting another load clears the message.
 func (s *State) LoadError(id string) string {
 	if n := s.nodes[id]; n != nil {
 		return n.message
@@ -179,10 +183,14 @@ func (s *State) LoadError(id string) string {
 	return ""
 }
 
-// CheckState performs the CheckState operation on this treetable state.
+// CheckState returns the row's checkbox state. A branch with known children
+// reflects its eligible children's checks. A branch with unknown children
+// keeps its own check. It returns ui.CheckOff for an unknown ID.
 func (s *State) CheckState(id string) ui.CheckState { return s.checks[id] }
 
-// AllCheckState performs the AllCheckState operation on this treetable state.
+// AllCheckState returns the aggregate checkbox state of enabled leaves and
+// enabled branches with unknown children. It returns ui.CheckMixed for a
+// partial selection and ui.CheckOff if none are checked.
 func (s *State) AllCheckState() ui.CheckState { return s.all }
 
 // CheckedLeafIDs returns only known terminal rows, never ancestor rollups.
@@ -190,13 +198,16 @@ func (s *State) AllCheckState() ui.CheckState { return s.all }
 // Do not infer a total count or spend from unknown descendants.
 func (s *State) CheckedLeafIDs() []string { return slices.Clone(s.leafIDs) }
 
-// CheckedLeafCount performs the CheckedLeafCount operation on this treetable state.
+// CheckedLeafCount counts checked, enabled leaves, including those in collapsed
+// branches. PendingBranchCount counts checked branches with unknown children.
 func (s *State) CheckedLeafCount() int { return len(s.leafIDs) }
 
-// PendingBranchCount performs the PendingBranchCount operation on this treetable state.
+// PendingBranchCount counts checked, enabled branches whose children are still
+// unknown, whether or not a load is in progress.
 func (s *State) PendingBranchCount() int { return len(s.pendingIDs) }
 
-// PendingBranchIDs performs the PendingBranchIDs operation on this treetable state.
+// PendingBranchIDs returns a copy of the IDs of checked, enabled branches
+// whose children are still unknown.
 func (s *State) PendingBranchIDs() []string { return slices.Clone(s.pendingIDs) }
 
 func (s *State) setSubtree(id string, on bool) {
@@ -210,7 +221,10 @@ func (s *State) setSubtree(id string, on bool) {
 	}
 }
 
-// SetChecked performs the SetChecked operation on this treetable state.
+// SetChecked checks or unchecks selectable rows in the subtree rooted at id,
+// skipping disabled rows and their descendants. When a checked branch receives
+// children, its selectable descendants inherit the check. Calls for unknown
+// IDs or after Close have no effect.
 func (s *State) SetChecked(id string, on bool) {
 	if s.closed {
 		return
@@ -219,7 +233,9 @@ func (s *State) SetChecked(id string, on bool) {
 	s.recheck()
 }
 
-// SetAllChecked performs the SetAllChecked operation on this treetable state.
+// SetAllChecked checks or unchecks every selectable row, including descendants
+// of collapsed branches and branches with unknown children. It has no effect
+// after Close.
 func (s *State) SetAllChecked(on bool) {
 	if s.closed {
 		return
@@ -305,10 +321,12 @@ func (s *State) recheck() {
 	s.all = combineTreeChecks(states)
 }
 
-// CanSelect performs the CanSelect operation on this treetable state.
+// CanSelect reports whether the subtree rooted at id contains an enabled leaf
+// or an enabled branch with unknown children. It returns false after Close.
 func (s *State) CanSelect(id string) bool { return !s.closed && s.eligible[id] > 0 }
 
-// HasSelectableRows performs the HasSelectableRows operation on this treetable state.
+// HasSelectableRows reports whether any row in the tree can be checked,
+// including rows under collapsed branches. It returns false after Close.
 func (s *State) HasSelectableRows() bool { return !s.closed && s.eligibleTotal > 0 }
 
 // RequestChildren begins or refreshes one branch without discarding old rows.
@@ -464,7 +482,8 @@ func (s *State) ExpandLoaded() {
 	}
 }
 
-// CollapseAll performs the CollapseAll operation on this treetable state.
+// CollapseAll collapses every branch, including nested branches, and preserves
+// checkbox selection. It has no effect after Close.
 func (s *State) CollapseAll() {
 	if s.closed {
 		return
@@ -475,7 +494,9 @@ func (s *State) CollapseAll() {
 	s.outline.Open.Clear()
 }
 
-// Close performs the Close operation on this treetable state.
+// Close permanently disables row interaction and rejects new child requests.
+// ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
+// ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
 func (s *State) Close() { s.closed = true; clearTreeExpansionHook(&s.outline) }
 
 func (s *State) prepareRows(compare func(column, a, b string) int) int {

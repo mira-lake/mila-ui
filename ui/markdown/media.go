@@ -170,7 +170,10 @@ func (p *ImagePreview) Apply(r MediaRequest, item MediaItem) bool {
 // IsOpen reports visibility; Request returns the original immutable identity.
 func (p *ImagePreview) IsOpen() bool { return p.open }
 
-// Request performs the Request operation on this markdown state.
+// Request returns the stored media reference and generation. While the preview
+// is open, this is the token from its most recent Open. Capture it when
+// starting work and pass it to Apply with the result. Close keeps the
+// reference and advances the generation.
 func (p *ImagePreview) Request() MediaRequest { return p.request }
 
 // ImagePreviewSurface composes shared modal/header/actions and native Image /

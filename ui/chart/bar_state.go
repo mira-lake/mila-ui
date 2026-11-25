@@ -125,16 +125,21 @@ func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
 	return g
 }
 
-// SelectedID performs the SelectedID operation on this chart state.
+// SelectedID returns the original ID of the category under inspection, or an
+// empty string if no category is under inspection.
 func (s *BarChartState) SelectedID() string { return s.trend.SelectedID() }
 
-// Inspect performs the Inspect operation on this chart state.
+// Inspect sets the category under inspection by its original ID. An empty ID
+// clears inspection. It returns false only for an unknown nonempty ID, which
+// leaves the current inspection in place.
 func (s *BarChartState) Inspect(id string) bool { return s.trend.Inspect(id) }
 
-// SetSeriesVisible performs the SetSeriesVisible operation on this chart state.
+// SetSeriesVisible shows or hides a series by its original ID. It returns
+// whether the series exists, even if its visibility was already as requested.
 func (s *BarChartState) SetSeriesVisible(id string, visible bool) bool {
 	return s.trend.SetSeriesVisible(id, visible)
 }
 
-// SeriesVisible performs the SeriesVisible operation on this chart state.
+// SeriesVisible reports whether id names a series in the current snapshot
+// that is enabled for display. New series are visible by default.
 func (s *BarChartState) SeriesVisible(id string) bool { return s.trend.SeriesVisible(id) }

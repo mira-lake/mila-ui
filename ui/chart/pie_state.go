@@ -78,7 +78,8 @@ func pieSumExceedsLimit(items []PieChartItem) bool {
 	return false
 }
 
-// InspectedID performs the InspectedID operation on this chart state.
+// InspectedID returns the ID of the category under inspection, or an empty
+// string if none is inspected. Inspection is independent of PieChartOptions.SelectedID.
 func (s *PieChartState) InspectedID() string { return s.inspected }
 
 // Inspect reads a visible category without selecting a host filter.
@@ -91,7 +92,8 @@ func (s *PieChartState) Inspect(id string) bool {
 	return true
 }
 
-// SetItemVisible performs the SetItemVisible operation on this chart state.
+// SetItemVisible sets whether the pie includes the category with the given ID.
+// Hiding the inspected category clears inspection. It returns whether the ID exists.
 func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
 	if !s.legend.SetSeriesVisible(id, visible) {
 		return false
@@ -102,7 +104,8 @@ func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
 	return true
 }
 
-// ItemVisible performs the ItemVisible operation on this chart state.
+// ItemVisible reports whether id names a category included in the current
+// composition. A visible category can have a zero or unknown value.
 func (s *PieChartState) ItemVisible(id string) bool { return s.legend.SeriesVisible(id) }
 
 type pieChartGeometry struct {
