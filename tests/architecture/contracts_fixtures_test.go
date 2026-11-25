@@ -313,6 +313,9 @@ func TestMarkdownLinkTargetsIgnoreCode(t *testing.T) {
 		"inline ``unclosed [Real](ok.md)",
 		"\\`[Real](ok.md)\\`",
 		"[Joined]`code`(bad.md) [Real](ok.md)",
+		"[Real][note]\n\n[note]: ok.md \"Title\"",
+		"[Real][note]\n\n[note]:\n  ok.md",
+		"~~~md\n[note]: bad.md\n~~~\n[Real](ok.md)",
 	} {
 		if targets := markdownLinkTargets(source); len(targets) != 1 || targets[0] != "ok.md" {
 			t.Fatalf("links in %q = %v; want only ok.md", source, targets)

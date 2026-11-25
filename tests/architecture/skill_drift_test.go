@@ -25,7 +25,6 @@ var indexPackageRow = regexp.MustCompile("(?m)^\\| `(ui/[^ `]+)` \\|")
 var indexCodeRange = regexp.MustCompile(`([A-Za-z]+)-(\d+)(?:\.\.([A-Za-z]+)-(\d+))?`)
 var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?(ui/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
 var skillFormCode = regexp.MustCompile(`\b[A-Z][A-Za-z]+-[0-9]{2,}\b`)
-var skillLinkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:\s*(<[^>]+>|\S+)`)
 var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
 
 func strictSkillIndex() bool {
@@ -256,11 +255,7 @@ func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]
 		return
 	}
 	text := string(data)
-	links := markdownLinkTargets(text)
-	for _, match := range skillLinkDefinition.FindAllStringSubmatch(markdownWithoutFences(text), -1) {
-		links = append(links, match[1])
-	}
-	for _, target := range links {
+	for _, target := range markdownLinkTargets(text) {
 		if err := checkSkillLink(root, path, target); err != nil {
 			t.Errorf("%s has invalid link %q: %v", path, target, err)
 		}

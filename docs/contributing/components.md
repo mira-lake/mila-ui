@@ -10,7 +10,7 @@ Follow [Architecture & Package Boundaries](../architecture/README.md) and [Desig
 - Place black-box tests in `tests/<component>/` (`package <component>_test`). Never place `*_test.go` inside `ui/`.
 - Register each discoverable form once in `internal/gallery/catalog_entries.go` with a stable code and fixed English name following [catalog-identities.md](../architecture/catalog-identities.md).
 - Maintain bilingual catalogue strings in `internal/gallery/locales/{zh-Hans,en}.json` following [i18n.md](../architecture/i18n.md) and performance/idle invariants following [performance.md](../architecture/performance.md).
-- Document public usage and behavioral guarantees in `docs/components/<name>.md`.
+- Write `docs/components/<name>.md` from the public API and its black-box tests. Describe what the caller supplies and what the user observes. For a keyboard interaction, link the test that exercises the documented key. Apply the [public documentation and third-party notice rules](../../CONTRIBUTING.md#public-documentation) to the guide, GoDoc and examples.
 
 ## Authoring Principles
 

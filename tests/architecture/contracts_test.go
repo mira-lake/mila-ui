@@ -434,10 +434,14 @@ func markdownLinkTargets(text string) []string {
 	for _, match := range markdownLink.FindAllStringSubmatch(prose.String(), -1) {
 		targets = append(targets, strings.TrimSpace(match[2]))
 	}
+	for _, match := range markdownLinkDefinition.FindAllStringSubmatch(prose.String(), -1) {
+		targets = append(targets, match[1])
+	}
 	return targets
 }
 
 var markdownLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
+var markdownLinkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:[ \t]*(?:\n[ \t]*)?(<[^>\n]+>|\S+)`)
 var markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$`)
 var explicitAnchor = regexp.MustCompile(`(?i)<(?:a|[a-z][a-z0-9]*)\s+[^>]*?(?:id|name)=["']([^"']+)["']`)
 var markdownLabel = regexp.MustCompile(`!?\[([^\]]+)\]\([^)]*\)`)

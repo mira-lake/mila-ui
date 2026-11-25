@@ -2,11 +2,15 @@
 
 Mila UI is an open-source visual and interaction component library for [MyGo](https://github.com/egoist/mygo), released under the [MIT License](LICENSE).
 
+<a id="writing-documentation-and-examples"></a>
+
 ## Public documentation
 
-Keep `docs/` in Git. Document what the implementation does, the public API, state ownership, supported behavior, limitations, usage and build commands. Link readers to the source or test that defines a contract. Keep private notes and design discussions outside the public tree. The local `local-notes/` entry is ignored by Git and a clean checkout needs only tracked files.
+Write public guides, GoDoc, comments and examples from the current implementation. Describe the API, state ownership, observable behavior, constraints and the commands that exercise them. When reviewing a change, open the source or test that establishes each new claim. Link to it where it helps the reader. Use runnable examples with fictional data and repository-relative paths. Check relative links through their heading or explicit anchor.
 
-For [third-party notices](licenses/README.md), identify the repository path that imports, distributes or adapts the upstream material and retain its applicable notice. A design suggestion or a link visited during research is not a dependency.
+Keep discussions, requests, visual references, research links and review history in private notes, including material recalled from earlier sessions. The optional `local-notes/` symlink points to notes outside the repository and is ignored by Git. All public guides live in the tracked `docs/` directory and must work in a fresh clone. An external technical reference belongs in a guide only when it documents an API the implementation uses.
+
+For each entry in the [third-party inventory](licenses/README.md), identify the upstream, link the file that imports, embeds or adapts its material, and cite the applicable license. For bundled assets, the file can be their manifest or embed declaration. Retain the applicable notices under `licenses/` or beside the assets. Keep links consulted only for appearance or interaction in private notes.
 
 ## Reporting a bug or proposing a design change
 
@@ -31,8 +35,8 @@ application's interaction tests with its chosen SDK. For a renamed or updated
 API, explain the replacement and state ownership in GoDoc. Use a `Deprecated:`
 paragraph while the old entry point remains available.
 
-The [example compiler](scripts/check-doc-examples.py) builds the README
-program and Gallery examples against the checkout.
+The [example compiler](scripts/check-doc-examples.py) builds the README program,
+complete programs in the component guides, and Gallery examples against the checkout.
 
 ## Task worktrees
 
@@ -88,18 +92,12 @@ define responsibility layers, allowed peer dependencies, public naming and examp
 
 ## File Placement Rules for New or Refactored Components
 
-- **Public implementation**: Responsibility-named files in `ui/<component>/` with `doc.go` (`package <component>`, lowercase single word or compound noun, no underscores, no Go keywords, no stuttering filename prefixes). Use names such as `button.go`, `editor.go` or `reader.go` according to the implementation's responsibility.
+- **Public implementation**: Responsibility-named files in `ui/<component>/` with `doc.go` (`package <component>`, lowercase single word or compound noun, no underscores, no Go keywords, no stuttering filename prefixes). Use names such as `button.go`, `editor.go` or `reader.go` according to the implementation's responsibility. Give every exported symbol an English GoDoc comment starting with its name.
 - **Mirrored black-box tests**: `tests/<component>/<component>_test.go` (`package <component>_test`; zero `*_test.go` inside `ui/`; import the real public component in each mirrored file, never its internal implementation). Pure algorithm regressions belong to their owning internal package.
 - **Implementation ownership**: Native rendering and public state/options belong to the component package. Internal numeric kernels have zero UI dependencies; do not put an entire component behind a thin alias facade. Public methods must not return private mutable models, and public aliases must not publish internal state or inherited methods.
 - **Gallery consumer**: `internal/gallery/<component>.go`, registered once in `internal/gallery/catalog_entries.go` with matching preview and copyable usage snippet.
-- **Third-party material**: Update [the inventory](licenses/README.md) and the applicable notices under `licenses/` or beside the assets when introducing a direct dependency, distributing third-party static assets, or substantially porting external code, algorithms, or data tables. Name the affected source file, dependency or asset and include its applicable license.
+- **Documentation and notices**: Write the component guide and check any third-party material under the [public documentation rules](#public-documentation).
 - **Indexes**: Synchronize `README.md` and [.agents/skills/mila-ui/SKILL.md](.agents/skills/mila-ui/SKILL.md), and regenerate `.agents/skills/mila-ui/references/catalog-index.md` with `python3 scripts/generate-skill-index.py`.
-
-## Writing documentation and examples
-
-- Document the supported behavior, its implementation and how to verify it. Use runnable examples with repository-relative paths and fictional data such as `alex@example.com`.
-- Resolve relative Markdown links through their heading or explicit anchors, including same-page links.
-- Ensure every exported symbol in `ui/...` carries an accurate English GoDoc comment starting with its exact symbol name (`// <SymbolName> ...`).
 
 ## Pre-Merge & Stage-Review Verification
 

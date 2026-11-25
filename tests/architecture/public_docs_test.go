@@ -1,11 +1,13 @@
 package architecture_test
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,32 +122,19 @@ func TestLicenseInventoryLinksToDistributedMaterial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accounted := map[string]bool{"licenses/README.md": true}
-	for _, row := range strings.Split(string(data), "\n") {
-		if !strings.HasPrefix(row, "|") || len(markdownLinkTargets(row)) == 0 {
-			continue
-		}
-		cells := strings.Split(strings.Trim(row, "|"), "|")
-		if len(cells) != 3 {
-			t.Fatalf("expected upstream, repository material and license in %q", row)
-		}
-		hasMaterial := false
-		for _, target := range markdownLinkTargets(cells[1]) {
-			file := path.Clean(path.Join("licenses", target))
-			if file == "go.mod" || strings.HasPrefix(file, "ui/") || strings.HasPrefix(file, "internal/") || strings.HasPrefix(file, "cmd/") || strings.HasPrefix(file, "enhancements/") {
-				hasMaterial = true
-			}
-		}
-		if !hasMaterial || len(markdownLinkTargets(cells[2])) == 0 {
-			t.Errorf("notice needs an in-tree implementation or asset and a license link: %s", row)
-		}
-		for _, target := range markdownLinkTargets(cells[2]) {
-			accounted[path.Clean(path.Join("licenses", target))] = true
-		}
-	}
 	files, err := repositoryFiles(root)
 	if err != nil {
 		t.Fatal(err)
+	}
+	accounted := map[string]bool{"licenses/README.md": true}
+	for i, row := range strings.Split(string(data), "\n") {
+		notices, err := inventoryNotices(row, files)
+		if err != nil {
+			t.Errorf("licenses/README.md:%d: %v", i+1, err)
+		}
+		for _, target := range notices {
+			accounted[path.Clean(path.Join("licenses", target))] = true
+		}
 	}
 	for _, file := range files {
 		if !strings.HasPrefix(file, "licenses/") || accounted[file] {
@@ -153,6 +142,77 @@ func TestLicenseInventoryLinksToDistributedMaterial(t *testing.T) {
 		}
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(file))); !os.IsNotExist(err) {
 			t.Errorf("no inventory entry for %s", file)
+		}
+	}
+}
+
+func inventoryNotices(row string, files []string) ([]string, error) {
+	row = strings.TrimSpace(row)
+	if !strings.HasPrefix(row, "|") {
+		if documentURL.MatchString(row) {
+			return nil, fmt.Errorf("external reference outside an inventory entry")
+		}
+		return nil, nil
+	}
+	if strings.Trim(row, "|-: \t") == "" {
+		return nil, nil
+	}
+	cells := strings.Split(strings.Trim(row, "|"), "|")
+	if len(cells) != 3 {
+		return nil, fmt.Errorf("expected upstream, repository material and license")
+	}
+	if strings.TrimSpace(cells[0]) == "Upstream" && strings.TrimSpace(cells[2]) == "License" && !documentURL.MatchString(row) {
+		return nil, nil
+	}
+	notices := markdownLinkTargets(cells[2])
+	if strings.TrimSpace(cells[0]) == "" || len(notices) == 0 {
+		return nil, fmt.Errorf("entry needs an upstream name and a license link")
+	}
+	for _, target := range markdownLinkTargets(cells[1]) {
+		if inventoryMaterial(target, files) {
+			return notices, nil
+		}
+	}
+	return nil, fmt.Errorf("entry needs a link to a distributed source file, dependency or asset")
+}
+
+func inventoryMaterial(target string, files []string) bool {
+	u, err := url.Parse(strings.Trim(target, "<>"))
+	if err != nil || u.IsAbs() || u.Host != "" || path.IsAbs(u.Path) {
+		return false
+	}
+	file := path.Join("licenses", u.Path)
+	scope, _, _ := strings.Cut(file, "/")
+	switch scope {
+	case "go.mod", "ui", "internal", "cmd", "enhancements":
+	default:
+		return false
+	}
+	name := strings.ToLower(path.Base(file))
+	if strings.HasSuffix(name, ".md") || strings.HasSuffix(name, "_test.go") || strings.Contains(file, "/licenses/") {
+		return false
+	}
+	switch strings.TrimSuffix(name, ".txt") {
+	case "license", "notice", "copying", "readme":
+		return false
+	}
+	return slices.Contains(files, file)
+}
+
+func TestInventoryReferenceExamples(t *testing.T) {
+	files := []string{"go.mod", "ui/icons/icons.go", "ui/icons/LICENSE", "ui/icons/README.md"}
+	for _, row := range []string{
+		"- [Widget](https://reference.example/widgets)",
+		"[source]: https://reference.example/widgets",
+		"See https://reference.example/widgets.",
+		"| Widget | Reference only | License |",
+		"| Widget | [Notice](../ui/icons/LICENSE) | [License](../ui/icons/LICENSE) |",
+		"| Widget | [Guide](../ui/icons/README.md) | [License](../ui/icons/LICENSE) |",
+		"| Widget | [Package](../ui/icons) | [License](../ui/icons/LICENSE) |",
+		"| Widget | [Missing](../ui/icons/missing.go) | [License](../ui/icons/LICENSE) |",
+	} {
+		if _, err := inventoryNotices(row, files); err == nil {
+			t.Errorf("accepted an entry without distributed material: %s", row)
 		}
 	}
 }
