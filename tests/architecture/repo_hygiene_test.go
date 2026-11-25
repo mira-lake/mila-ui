@@ -81,7 +81,7 @@ func unexpectedRootEntries(files []string) []string {
 			name += "/"
 		}
 		switch name {
-		case "README.md", "LICENSE", "CONTRIBUTING.md", "AGENTS.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
+		case "README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
 			".github/", ".agents/", "ui/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "enhancements/", "licenses/":
 		default:
 			unexpected[name] = true

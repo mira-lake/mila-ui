@@ -8,9 +8,9 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 Write public guides, GoDoc, comments and examples from the current implementation. Describe the API, state ownership, observable behavior, constraints and the commands that exercise them. When reviewing a change, open the source or test that establishes each new claim. Link to it where it helps the reader. Use runnable examples with fictional data and repository-relative paths. Check relative links through their heading or explicit anchor.
 
-Keep discussions, requests, visual references, research links and review history in private notes outside the repository, including material recalled from earlier sessions. If you link those notes into a checkout, exclude the link in the clone's `info/exclude` file before creating it. The public guides in `docs/` must work in a fresh clone. An external technical reference belongs in a guide only when it documents an API the implementation uses.
+Keep this repository strictly limited to `mila-ui` code, tests, and documentation grounded directly in the current implementation. Never write any information outside `mila-ui` code itself into the repository — keep discussions, requests, visual or interaction references, inspiration notes, competitor comparisons, research links, review history, and material recalled from earlier sessions strictly in private notes outside the repository. If you link those notes into a checkout, exclude the link in the clone's `info/exclude` file before creating it. The public guides in `docs/` must work in a fresh clone. An external technical reference belongs in a guide only when it documents an API the implementation uses.
 
-For each entry in the [third-party inventory](licenses/README.md), identify the upstream, link the file that imports, embeds or adapts its material, and cite the applicable license. For bundled assets, the file can be their manifest or embed declaration. Retain the applicable notices under `licenses/` or beside the assets. Keep links consulted only for appearance or interaction in private notes.
+**Automated agents must never create, modify, or delete any `licenses/` directory or any license/notice file anywhere in the repository.** All additions or edits to [the third-party inventory](licenses/README.md) and `licenses/` are performed manually by maintainers: identify the upstream, link the file that imports, embeds or adapts its material, and cite the applicable license. Keep links consulted only for appearance or interaction outside the repository.
 
 ## Reporting a bug or proposing a design change
 
@@ -48,7 +48,7 @@ unfinished work:
 python3 scripts/worktree.py start feature/project-panel ../mila-project-panel
 ```
 
-For a local handoff, read `git show refs/heads/main:AGENTS.md` before
+For a local handoff, read `git show refs/heads/main:CONTRIBUTING.md` before
 choosing checks. A fetch updates `origin/main` while existing worktrees keep
 their checked-out files. Merge the finished branch into local `main` and run
 the affected [quick checks](#pre-merge--stage-review-verification) there.
@@ -96,7 +96,7 @@ define responsibility layers, allowed peer dependencies, public naming and examp
 - **Mirrored black-box tests**: `tests/<component>/<component>_test.go` (`package <component>_test`; zero `*_test.go` inside `ui/`; import the real public component in each mirrored file, never its internal implementation). Pure algorithm regressions belong to their owning internal package.
 - **Implementation ownership**: Native rendering and public state/options belong to the component package. Internal numeric kernels have zero UI dependencies; do not put an entire component behind a thin alias facade. Public methods must not return private mutable models, and public aliases must not publish internal state or inherited methods.
 - **Gallery consumer**: `internal/gallery/<component>.go`, registered once in `internal/gallery/catalog_entries.go` with matching preview and copyable usage snippet.
-- **Documentation and notices**: Write the component guide and check any third-party material under the [public documentation rules](#public-documentation).
+- **Documentation and notices**: Write the component guide strictly from the current implementation under the [public documentation rules](#public-documentation). Automated agents must never modify `licenses/`; hand any third-party license question to maintainers for manual editing.
 - **Indexes**: Synchronize `README.md` and [.agents/skills/mila-ui/SKILL.md](.agents/skills/mila-ui/SKILL.md), and regenerate `.agents/skills/mila-ui/references/catalog-index.md` with `python3 scripts/generate-skill-index.py`.
 
 ## Pre-Merge & Stage-Review Verification

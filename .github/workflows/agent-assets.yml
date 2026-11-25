@@ -1,6 +1,6 @@
 name: Agent Skill & MCP health
 
-# Manual-only while the repository is private (see AGENTS.md).
+# Manual-only while the repository is private.
 # When the repository is made public, uncomment the pull_request / push /
 # schedule triggers below to enable non-blocking drift detection.
 on:
