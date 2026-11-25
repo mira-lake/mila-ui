@@ -3,6 +3,7 @@ package chart_test
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -93,17 +94,29 @@ func TestTrendThresholdRemainsReadableDuringLastPointHover(t *testing.T) {
 		t.Run(fmt.Sprintf("area=%t", area), func(t *testing.T) {
 			o := chart.LineChartOptions{Thresholds: []chart.LineChartThreshold{{Label: "Limit", Value: 85}}}
 			tt, state := thresholdPlot(t, area, &o)
+			longLabel := strings.Repeat("Forecast threshold ", 8)
 			for _, viewport := range []struct {
 				width int
 				dir   ui.Direction
-			}{{640, ui.LeftToRight}, {224, ui.LeftToRight}, {640, ui.RightToLeft}} {
+				label string
+				below bool
+			}{
+				{640, ui.LeftToRight, "Limit", false},
+				{640, ui.LeftToRight, longLabel, true},
+				{640, ui.LeftToRight, "Limit", false},
+				{224, ui.LeftToRight, "Limit", true},
+				{224, ui.RightToLeft, longLabel, true},
+				{640, ui.RightToLeft, "Limit", false},
+			} {
 				width := viewport.width
 				tt.SetSize(width, 450)
 				tt.SetDirection(viewport.dir)
+				o.Thresholds[0].Label = viewport.label
+				tt.Frame()
 				plot, _ := tt.AccessByRole(ui.RoleGroup, "Trend")
 				r := plot.Bounds
 				tt.Move(r.X+r.W*.975, r.Y+r.H*.55)
-				badge, ok := tt.Find("Limit · 85")
+				badge, ok := tt.Find(viewport.label + " · 85")
 				panel, open := tt.AccessByRole(ui.RoleScroll, "")
 				if !ok || badge.W <= 0 || badge.H <= 0 || !open || state.SelectedID() != "c" || !hasReadoutPair(tt, "Output", "37") {
 					t.Fatalf("width %d: last point %q, badge %+v, panel %+v", width, state.SelectedID(), badge, panel)
@@ -111,6 +124,9 @@ func TestTrendThresholdRemainsReadableDuringLastPointHover(t *testing.T) {
 				p := panel.Bounds
 				if badge.X < p.X+p.W && p.X < badge.X+badge.W && badge.Y < p.Y+p.H && p.Y < badge.Y+badge.H {
 					t.Errorf("width %d: last-point readout %+v covers threshold %+v", width, p, badge)
+				}
+				if below := badge.Y >= r.Y+r.H; below != viewport.below || tt.FramePending() {
+					t.Errorf("width %d: badge %+v, want below plot=%t, frame pending=%t", width, badge, viewport.below, tt.FramePending())
 				}
 			}
 		})
