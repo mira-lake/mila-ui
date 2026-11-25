@@ -820,6 +820,19 @@ func TestFloatingFillReplacesTranslucentMaterialOnSameElement(t *testing.T) {
 	}
 }
 
+func TestDefaultFocusHalo(t *testing.T) {
+	for _, opts := range allAppearanceCombos() {
+		focus := theme.TokensForOptions(opts).Focus
+		halo, invalid := ui.Transparent, ui.Transparent
+		if opts.HighContrast {
+			halo, invalid = focus.Ring.Alpha(.22), focus.InvalidRing.Alpha(.22)
+		}
+		if focus.Halo != halo || focus.InvalidHalo != invalid {
+			t.Errorf("%s: focus and invalid halos = %v, %v, want %v, %v", comboName(opts), focus.Halo, focus.InvalidHalo, halo, invalid)
+		}
+	}
+}
+
 func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
 		for _, invalid := range []bool{false, true} {
