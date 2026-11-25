@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -164,7 +165,7 @@ class PushChecksTest(unittest.TestCase):
         (scripts/'check.sh').write_text("""set -eu
 mode=$1
 printf '%s %s %s\\n' "$mode" "$(git rev-parse HEAD)" "$(cat value)" >> "$TRACE"
-touch "$TRACE.$mode"
+printf '%s\\n' "$PWD" "$MILA_BUILD_ROOT" > "$TRACE.$mode"
 other=official
 if test "$mode" = official; then other=enhanced; fi
 for attempt in $(seq 1 100); do
@@ -190,6 +191,18 @@ test "$(cat value)" != "reject-$mode"
         return subprocess.run(['git', 'push', 'origin', *refs], env=self.env, cwd=cwd or self.repo.primary,
                               text=True, capture_output=True)
 
+    def check_head(self, cwd=None):
+        return subprocess.run([sys.executable, str(SCRIPTS/'verify.py'), '--check-head'],
+                              env=self.env, cwd=cwd or self.repo.primary, text=True, capture_output=True,
+                              timeout=30)
+
+    def extend_suite(self, checks):
+        r = self.repo
+        with (r.primary/'scripts/check.sh').open('a') as suite:
+            suite.write(checks)
+        r.git(r.primary, 'add', 'scripts/check.sh')
+        self.sha = r.commit(r.primary, 'Exercise conditional checks')
+
     def test_local_merge_multiple_refs_retry_and_receipt_shared_between_worktrees(self):
         r = self.repo
         r.git(r.primary, 'switch', '-c', 'feature')
@@ -199,11 +212,16 @@ test "$(cat value)" != "reject-$mode"
         self.assertFalse(self.trace.exists())
         task = r.root/'task'
         r.git(r.primary, 'worktree', 'add', '-b', 'batch', str(task), self.sha)
-        preflight = subprocess.run([sys.executable, str(SCRIPTS/'verify.py'), '--check-head'],
-                                   env=self.env, cwd=task, capture_output=True, text=True)
-        self.assertEqual(preflight.returncode, 0, preflight.stderr)
+        with ThreadPoolExecutor(2) as pool:
+            preflights = list(pool.map(self.check_head, (task, r.primary)))
+        for preflight in preflights:
+            self.assertEqual(preflight.returncode, 0, preflight.stderr)
+        self.assertEqual(sum('Reusing both' in p.stdout for p in preflights), 1)
         self.assertEqual(sorted(self.trace.read_text().splitlines()),
                          [f'enhanced {self.sha} saved', f'official {self.sha} saved'])
+        directories = [path for mode in ('official', 'enhanced')
+                       for path in self.trace.with_suffix('.'+mode).read_text().splitlines()]
+        self.assertEqual(len(set(directories)), 4, directories)
         r.git(r.primary, '-c', 'user.name=Contributor', '-c', 'user.email=contributor@example.org',
               'tag', '-a', 'v-fixture', self.sha, '-m', 'Fixture release')
         pushed = self.push('main', 'feature', 'v-fixture')
@@ -212,6 +230,151 @@ test "$(cat value)" != "reject-$mode"
         self.assertEqual(r.git(r.remote, 'rev-parse', 'main'), self.sha)
         self.assertEqual(self.push('--delete', 'feature').returncode, 0)
         self.assertEqual(len(self.trace.read_text().splitlines()), 2)
+        receipt = r.primary/'.git/mila-checks'/self.sha/'passed.json'
+        current = json.loads(receipt.read_text())
+        receipt.write_text(json.dumps({key: current[key] for key in ('commit', 'environment')}))
+        refreshed = self.check_head(task)
+        self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 4)
+
+    def test_node_checks_use_the_effective_toolchain_and_retry_a_failed_upgrade(self):
+        r = self.repo
+        self.extend_suite('if command -v node >/dev/null; then node "$mode"; fi\n')
+        commands = r.root/'commands'
+        commands.mkdir()
+        for name in ('bash', 'cat', 'git', 'python3', 'seq', 'sleep'):
+            (commands/name).symlink_to(shutil.which(name))
+        self.env['PATH'] = 'node_modules/.bin' + os.pathsep + str(commands)
+        node_runs = self.trace.with_suffix('.node')
+        # The caller has a local runtime and version override; neither is in Git.
+        node = r.primary/'node_modules/.bin/node'
+        node.parent.mkdir(parents=True)
+        node.write_text("""#!/bin/sh
+if test "$1" = --version; then
+    if test -f .node-version; then cat .node-version; else cat "$TRACE.version"; fi
+    exit
+fi
+echo "$1" >> "$TRACE.node"
+test "$1" != enhanced || test ! -f "$TRACE.reject"
+""")
+        node.chmod(0o755)
+        version = self.trace.with_suffix('.version')
+        version.write_text('v22.0.0\n')
+        (r.primary/'.node-version').write_text('v24.0.0\n')
+        first = self.check_head()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertFalse(node_runs.exists())
+
+        # Only mila.goBinary now puts node on the clean checkouts' PATH.
+        (r.root/'node').symlink_to(node)
+        self.env['PATH'] = str(commands)
+        available = self.check_head()
+        self.assertEqual(available.returncode, 0, available.stderr)
+        self.assertTrue(node_runs.is_file(), available.stdout)
+        self.assertCountEqual(node_runs.read_text().splitlines(), ['official', 'enhanced'])
+        self.env['PATH'] += os.pathsep + str(r.root/'unused')
+        cached = self.push('main')
+        self.assertEqual(cached.returncode, 0, cached.stderr)
+        self.assertIn('Reusing both', cached.stdout+cached.stderr)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 4)
+
+        version.write_text('v24.0.0\n')
+        reject = self.trace.with_suffix('.reject')
+        reject.touch()
+        failed = self.check_head()
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('enhanced check failed', failed.stderr)
+        self.assertFalse((r.primary/'.git/mila-checks'/self.sha/'passed.json').exists())
+        reject.unlink()
+        retry = self.check_head()
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertCountEqual(node_runs.read_text().splitlines(), ['official', 'enhanced']*3)
+        (r.root/'node').unlink()
+        missing = self.check_head()
+        self.assertEqual(missing.returncode, 0, missing.stderr)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 10)
+        self.assertEqual(len(node_runs.read_text().splitlines()), 6)
+        (r.root/'node').touch(mode=0o644)
+        broken = self.check_head()
+        self.assertNotEqual(broken.returncode, 0, broken.stdout)
+        self.assertFalse((r.primary/'.git/mila-checks'/self.sha/'passed.json').exists())
+
+    def test_same_node_version_with_different_launcher_or_options_rechecks_wasm(self):
+        r = self.repo
+        node = r.primary/'tools/node'
+        node.parent.mkdir()
+        node.write_text('#!/bin/sh\nif test "$1" = --version; then echo v22; exit; fi\n'
+                        'test "${NODE_OPTIONS:-}" != --jitless\n')
+        node.chmod(0o755)
+        r.git(r.primary, 'add', 'tools/node')
+        self.extend_suite('node "$mode"\n')
+        self.env['PATH'] = 'tools' + os.pathsep + self.env['PATH']
+        self.env.pop('NODE_OPTIONS', None)
+        passed = self.check_head()
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        cached = self.check_head()
+        self.assertEqual(cached.returncode, 0, cached.stderr)
+        self.assertIn('Reusing both', cached.stdout)
+
+        replacement = r.root/'node'
+        shutil.copy2(node, replacement)
+        installed = self.check_head()
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        update = r.root/'next-node'
+        update.write_text(node.read_text() + 'exit 23\n')
+        update.chmod(0o755)
+        update.replace(replacement)
+        failed = self.check_head()
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertIn('check failed', failed.stderr)
+        replacement.unlink()
+        recovered = self.check_head()
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.env['NODE_OPTIONS'] = '--jitless'
+        failed = self.check_head()
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertIn('check failed', failed.stderr)
+
+    def test_runtime_change_during_the_suites_does_not_earn_a_receipt(self):
+        r = self.repo
+        version = self.trace.with_suffix('.version')
+        version.write_text('v22.0.0\n')
+        node = r.root/'node'
+        node.write_text('#!/bin/sh\ncat "$TRACE.version"\n')
+        node.chmod(0o755)
+        self.extend_suite('if test "$mode" = official; then echo v24.0.0 > "$TRACE.version"; fi\n')
+        changed = self.check_head()
+        self.assertNotEqual(changed.returncode, 0, changed.stdout)
+        self.assertIn('environment changed', changed.stderr)
+        self.assertFalse((r.primary/'.git/mila-checks'/self.sha/'passed.json').exists())
+        stable = self.check_head()
+        self.assertEqual(stable.returncode, 0, stable.stderr)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 4)
+
+    def test_strict_skill_check_cannot_reuse_an_advisory_pass(self):
+        self.extend_suite("""
+if test -n "${CI:-}" || test "${MILA_STRICT_SKILL:-}" = 1; then
+    test ! -f "$TRACE.drift"
+fi
+""")
+        drift = self.trace.with_suffix('.drift')
+        drift.touch()
+        self.env.pop('CI', None)
+        self.env.pop('MILA_STRICT_SKILL', None)
+        advisory = self.check_head()
+        self.assertEqual(advisory.returncode, 0, advisory.stderr)
+        self.env['MILA_STRICT_SKILL'] = '1'
+        strict = self.check_head()
+        self.assertNotEqual(strict.returncode, 0, strict.stdout)
+        drift.unlink()
+        retry = self.check_head()
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.env.pop('MILA_STRICT_SKILL')
+        self.env['CI'] = 'true'
+        cached = self.check_head()
+        self.assertEqual(cached.returncode, 0, cached.stderr)
+        self.assertIn('Reusing both', cached.stdout)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 6)
 
     def test_push_checks_the_sent_commit_rejects_failure_and_retries(self):
         r = self.repo

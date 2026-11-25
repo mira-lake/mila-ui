@@ -44,20 +44,94 @@ def quick(args):
     subprocess.run([sys.executable, 'scripts/build_job.py', '--', *command], cwd=root, env=env, check=True)
 
 
-def run_sdk(mode, common, commit, scratch, records, env):
-    source = scratch/mode
+def checkout(common, commit, source, env, log=None):
+    subprocess.run(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source)],
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+    subprocess.run(['git', 'checkout', '--quiet', '--detach', commit], cwd=source,
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+
+
+def run_sdk(source, commit, records, env, *, clone_from=None):
+    mode = source.name
     log = records/(mode+'.log')
-    job_env = dict(env, MILA_BUILD_ROOT=str(scratch/(mode+'-build')))
+    job_env = dict(env, MILA_BUILD_ROOT=str(source.parent/(mode+'-build')))
     with log.open('w') as stream:
-        def run(*args, cwd=None):
-            return subprocess.run(args, cwd=cwd, env=job_env, stdout=stream, stderr=subprocess.STDOUT, check=True)
         try:
-            run('git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source))
-            run('git', 'checkout', '--quiet', '--detach', commit, cwd=source)
-            run('bash', 'scripts/check.sh', mode, cwd=source)
+            if clone_from is not None:
+                checkout(clone_from, commit, source, job_env, stream)
+            subprocess.run(['bash', 'scripts/check.sh', mode], cwd=source, env=job_env,
+                           stdout=stream, stderr=subprocess.STDOUT, check=True)
         except subprocess.CalledProcessError as error:
             raise RuntimeError(f'{mode} check failed for {commit[:12]}. See {log}') from error
     print(f'{mode} passed for {commit[:12]}', flush=True)
+
+
+def expected_receipt(commit, env, cwd):
+    toolchain = subprocess.check_output(['go', 'env', '-json', 'GOVERSION', 'GOOS', 'GOARCH',
+                                         'GOEXPERIMENT', 'GOAMD64', 'GOARM64', 'GOTOOLCHAIN'], env=env, cwd=cwd)
+    fingerprint = hashlib.sha256(Path(__file__).read_bytes() + toolchain)
+    # Use check.sh's lookup. A broken installation must not match a missing one.
+    node = subprocess.check_output(['bash', '-c', 'command -v node || :'], cwd=cwd, env=env, text=True).rstrip('\n')
+    version = None
+    if node:
+        version = subprocess.check_output(['node', '--version'], cwd=cwd, env=env, text=True).strip()
+        path = (cwd/node).resolve()
+        # Git fixes in-tree tools at this commit. External launchers can be
+        # replaced, or disable Wasm via NODE_OPTIONS, without changing version.
+        try:
+            launcher = str(path.relative_to(cwd))
+        except ValueError:
+            info = path.stat()
+            launcher = (info.st_dev, info.st_ino, info.st_ctime_ns)
+        fingerprint.update(json.dumps([launcher, env.get('NODE_OPTIONS', '')]).encode())
+    return {
+        'commit': commit,
+        'environment': fingerprint.hexdigest(),
+        'node_version': version,
+        # TestSkillCatalogIndexUpToDate enforces drift in either strict mode.
+        'strict_skill_index': bool(env.get('CI')) or env.get('MILA_STRICT_SKILL') == '1',
+    }
+
+
+def verify_commit(common, commit, result, env):
+    result.mkdir(exist_ok=True)
+    receipt = result/'passed.json'
+    scratch_root = env.get('MILA_BUILD_ROOT')
+    if scratch_root:
+        Path(scratch_root).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='mila-push-', dir=scratch_root) as scratch:
+        work = Path(scratch).resolve()
+        # PATH entries and toolchain version managers can be checkout-relative.
+        # Probe the outgoing tree, then use that same checkout on a cache miss.
+        source = work/'official'
+        try:
+            checkout(common, commit, source, env)
+            expected = expected_receipt(commit, env, source)
+        except (OSError, subprocess.CalledProcessError):
+            receipt.unlink(missing_ok=True)
+            raise
+        try:
+            previous = json.loads(receipt.read_text())
+        except (FileNotFoundError, ValueError):
+            previous = None
+        if previous == expected:
+            print(f'Reusing both full SDK checks for {commit[:12]}', flush=True)
+            return
+        # These logs are about to be replaced by the new attempt.
+        receipt.unlink(missing_ok=True)
+        start = time.monotonic()
+        print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
+        with ThreadPoolExecutor(2) as pool:
+            official = pool.submit(run_sdk, source, commit, result, env)
+            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, env, clone_from=common)
+            official.result()
+            enhanced.result()
+        if expected_receipt(commit, env, source) != expected:
+            raise RuntimeError('Verification environment changed during the SDK checks. Retry the check.')
+    tmp = result/'passed.tmp'
+    tmp.write_text(json.dumps(expected)+'\n')
+    tmp.replace(receipt)
+    print(f'Both SDKs passed in {time.monotonic()-start:.1f}s', flush=True)
 
 
 def verify(commits):
@@ -68,39 +142,12 @@ def verify(commits):
     # The full suites own their options and their separate job scratch.
     env.pop('MILA_BUILD_JOB', None)
     env.pop('GOFLAGS', None)
-    toolchain = subprocess.check_output(['go', 'env', '-json', 'GOVERSION', 'GOOS', 'GOARCH',
-                                         'GOEXPERIMENT', 'GOAMD64', 'GOARM64', 'GOTOOLCHAIN'], env=env)
-    fingerprint = hashlib.sha256(Path(__file__).read_bytes() + toolchain).hexdigest()
     # A retry or a second worktree can reuse a successful pair. Failed or
     # interrupted attempts leave no passing receipt.
     with (records/'check.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for commit in dict.fromkeys(commits):
-            result = records/commit
-            result.mkdir(exist_ok=True)
-            receipt = result/'passed.json'
-            if receipt.exists():
-                try:
-                    previous = json.loads(receipt.read_text())
-                except ValueError:
-                    previous = {}
-                if previous == {'commit': commit, 'environment': fingerprint}:
-                    print(f'Reusing both full SDK checks for {commit[:12]}', flush=True)
-                    continue
-            start = time.monotonic()
-            print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
-            scratch_root = env.get('MILA_BUILD_ROOT')
-            if scratch_root:
-                Path(scratch_root).mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(prefix='mila-push-', dir=scratch_root) as work, ThreadPoolExecutor(2) as pool:
-                jobs = [pool.submit(run_sdk, mode, common, commit, Path(work).resolve(), result, env)
-                        for mode in ('official', 'enhanced')]
-                for job in jobs:
-                    job.result()
-            tmp = result/'passed.tmp'
-            tmp.write_text(json.dumps({'commit': commit, 'environment': fingerprint})+'\n')
-            tmp.replace(receipt)
-            print(f'Both SDKs passed in {time.monotonic()-start:.1f}s', flush=True)
+            verify_commit(common, commit, records/commit, env)
 
 
 def main(args):
