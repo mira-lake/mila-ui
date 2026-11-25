@@ -192,7 +192,7 @@ func sliderCatalogEntry(index int, id string) CatalogEntry {
 	if index >= 6 {
 		alias = 255 + index - 6
 	}
-	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Doc: "docs/components/slider.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Topic: "slider", sourceFile: "slider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.sliderSections(index) {
 				c.Key(section.ID)

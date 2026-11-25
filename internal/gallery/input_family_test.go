@@ -20,11 +20,11 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 	}
 	for _, item := range cases {
 		entry, ok := LookupCatalogID(item.id)
-		doc := "docs/components/input.md"
+		topic := "input"
 		if strings.HasPrefix(item.id, "textarea-") {
-			doc = "docs/components/textarea.md"
+			topic = "textarea"
 		}
-		if !ok || entry.Legacy || entry.sections == nil || entry.Doc != doc {
+		if !ok || entry.Legacy || entry.sections == nil || entry.Topic != topic {
 			t.Fatal("missing discoverable form: " + item.id)
 		}
 		for _, width := range []int{1440, 390} {

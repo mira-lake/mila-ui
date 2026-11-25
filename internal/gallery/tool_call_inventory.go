@@ -143,11 +143,11 @@ func isTopLevelToolCard(key string) bool {
 //go:embed recordings/inventory.json
 var inventoryJSON []byte
 
-//go:embed recordings/tool-run-view.png
-var toolRunViewPNG []byte
+//go:embed preview-assets/light-384.png
+var terrainPreviewPNG []byte
 
-var capturedToolImage = sync.OnceValue(func() ui.ImageSource {
-	img, err := ui.DecodeImage(toolRunViewPNG)
+var terrainPreviewImage = sync.OnceValue(func() ui.ImageSource {
+	img, err := ui.DecodeImage(terrainPreviewPNG)
 	if err != nil {
 		panic(err)
 	}
@@ -155,11 +155,11 @@ var capturedToolImage = sync.OnceValue(func() ui.ImageSource {
 })
 
 type inventoryMaterial struct {
-	Origin, Provider, Session, Event, Tool string
-	Summary, Input, Output, Status         string
-	StartedAt, CompletedAt                 string
-	Equivalent                             bool
-	Plan                                   *struct {
+	Provider, Session, Event, Tool string
+	Summary, Input, Output, Status string
+	StartedAt, CompletedAt         string
+	Equivalent                     bool
+	Plan                           *struct {
 		PreviousSteps toolPlanSteps
 		steps         toolPlanSteps
 	}
@@ -177,8 +177,10 @@ type inventoryMaterial struct {
 
 func (m inventoryMaterial) inputLanguage() string {
 	switch m.Tool {
-	case "exec_command", "exec_command · Python / Jupyter", "git worktree add", "publish-web.py":
+	case "exec_command", "git worktree add":
 		return "sh"
+	case "exec_command · Python / Jupyter":
+		return "python"
 	}
 	return ""
 }
@@ -461,14 +463,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			if m.Equivalent {
 				ui.Text(c, text("callInventoryEquivalent")).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
-			switch m.Origin {
-			case "capture":
-				ui.Text(c, text(" · ")).FontSize(11).TextColor(c.Theme().TextMuted)
-			case "integration":
-				ui.Text(c, text("callHostCapture")).FontSize(11).TextColor(c.Theme().TextMuted)
-			case "probe":
-				ui.Text(c, m.Provider+" · "+text("callInventoryProtocol")).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
+
 			if record := m.Compaction; record != nil {
 				ui.Text(c, compactionTokens(record.Before)+" → "+compactionTokens(record.After)+" tokens").FontSize(13).FontFeatures("tnum")
 			}
@@ -484,7 +479,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			state.reasoning(c, m.Output, sessionRunning(m.Status))
 		} else {
 			if head.key == "callHeadImageView" {
-				ui.Image(c, capturedToolImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
+				ui.Image(c, terrainPreviewImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
 			}
 			state.feedback(c, "out", "", m.Output)
 		}
@@ -492,13 +487,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			return
 		}
 		if related := m.Related; related != nil {
-			source := " · "
-			if related.Origin == "probe" {
-				source = "callInventoryProtocol"
-			} else if related.Origin == "history" {
-				source = "callAskRelated"
-			}
-			ui.Text(c, text(source)+" · "+related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
+			ui.Text(c, related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
 			reference := related.Session + " / " + related.Event
 			ui.Text(c, reference).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(reference)
 			state.input(c, "related-in", related.inputLanguage(), related.Input)

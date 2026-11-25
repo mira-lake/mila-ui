@@ -173,7 +173,8 @@ func notificationCenterCatalogEntry() CatalogEntry {
 		Name: galleryText("zh-Hans", "ncTitle"), ShortName: galleryText("zh-Hans", "ncTitle"),
 		Purpose:         galleryText("zh-Hans", "ncPurpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知中心", Category: "反馈与状态",
-		Doc: "docs/components/notification-center.md", Measure: MeasureReading,
+		Topic:      "notification-center",
+		sourceFile: "notificationcenter.go", Measure: MeasureReading,
 		LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
 		sections: func(s *State) []documentSection {

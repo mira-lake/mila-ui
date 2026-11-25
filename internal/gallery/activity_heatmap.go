@@ -251,7 +251,7 @@ func (s *State) heatmapSections(index int) []documentSection {
 func heatmapCatalogEntry(index int) CatalogEntry {
 	id := heatmapIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Doc: "docs/components/activity-heatmap.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.heatmapSections(index) {
 			section.Body(c, size.ContentWidth)
 		}

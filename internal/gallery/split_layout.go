@@ -156,7 +156,7 @@ func (s *State) resizableSections(index int) []documentSection {
 }
 
 func resizableCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 264 + index, ID: resizableIDs[index], Name: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: layoutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "可调分栏", Category: "布局与容器", Doc: "docs/components/split.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+	return CatalogEntry{Index: 264 + index, ID: resizableIDs[index], Name: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: layoutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "可调分栏", Category: "布局与容器", Topic: "split", sourceFile: "split_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.resizableSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.resizableSections(index) {

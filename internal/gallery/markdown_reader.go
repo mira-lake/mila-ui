@@ -493,7 +493,7 @@ func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
 	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/components/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.markdownReaderSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

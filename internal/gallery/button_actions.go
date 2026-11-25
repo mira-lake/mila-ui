@@ -16,7 +16,9 @@ func isActionButton(id string) bool {
 }
 
 func actionButtonCatalogEntry(index int, id, kind string) CatalogEntry {
-	return buttonCatalogEntry(index, id, galleryText("zh-Hans", "action"+kind+"Name"), galleryText("zh-Hans", "action"+kind+"Purpose"))
+	entry := buttonCatalogEntry(index, id, galleryText("zh-Hans", "action"+kind+"Name"), galleryText("zh-Hans", "action"+kind+"Purpose"))
+	entry.sourceFile = "button_actions.go"
+	return entry
 }
 
 func renderActionButton(c *ui.Context, id string, d *buttonExample) {

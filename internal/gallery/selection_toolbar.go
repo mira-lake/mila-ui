@@ -448,7 +448,8 @@ func selectionToolbarCatalogEntry() CatalogEntry {
 		ShortName:       galleryText("zh-Hans", "catalog_selection_toolbar_name"),
 		Purpose:         galleryText("zh-Hans", "catalog_selection_toolbar_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "多选操作条", Category: "数据展示",
-		Doc: "docs/components/selection-toolbar.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+		Topic:      "selection-toolbar",
+		sourceFile: "selection_toolbar.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.selectionToolbarSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.selectionToolbarSections() {

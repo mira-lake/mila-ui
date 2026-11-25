@@ -287,7 +287,7 @@ func renderSendButtonPreview(c *ui.Context) {
 }
 
 func sendButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Doc: "docs/components/send-button.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "send-button", sourceFile: "send_button.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.sendButtonSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

@@ -69,7 +69,8 @@ func (s *State) threadInfoSections() []documentSection {
 func threadInfoCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: threadInfoPage, ID: "thread-info", Name: threadInfoText("zh-Hans", "Title"), ShortName: threadInfoText("zh-Hans", "Title"),
 		Purpose: threadInfoText("zh-Hans", "Purpose"), NavigationGroup: "工作台与场景", NavigationModule: "会话信息面板", Category: "布局与容器",
-		Doc: "thread-info", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+		Topic:      "thread-info",
+		sourceFile: "threadinfo.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.threadInfoSections() },
 		render:   func(s *State, c *ui.Context, _ demoSize) { renderThreadInfo(c, s.threadInfoModel(), 960) },
 	}

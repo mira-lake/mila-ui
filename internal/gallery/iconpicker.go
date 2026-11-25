@@ -55,7 +55,7 @@ func (s *State) iconPickerSections() []documentSection {
 	}}}
 }
 func iconPickerCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Doc: "docs/components/icon-picker.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.iconPickerSections() }, render: func(s *State, c *ui.Context, d demoSize) {
+	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Topic: "icon-picker", sourceFile: "iconpicker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.iconPickerSections() }, render: func(s *State, c *ui.Context, d demoSize) {
 		for _, sec := range s.iconPickerSections() {
 			sec.Body(c, d.ContentWidth)
 		}

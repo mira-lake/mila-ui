@@ -97,7 +97,7 @@ func TestSearchResultsHostFlow(t *testing.T) {
 }
 func TestSearchResultsCatalogOwnersAndDisposal(t *testing.T) {
 	e, ok := LookupCatalogCode("SearchResults-01")
-	if !ok || e.Index != 451 || e.Doc != "docs/components/search-results.md" {
+	if !ok || e.Index != 451 || e.Topic != "search-results" {
 		t.Fatal("registration")
 	}
 	var family searchResultsFamily

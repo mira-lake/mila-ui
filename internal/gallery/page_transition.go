@@ -320,7 +320,8 @@ func pageTransitionCatalogEntry() CatalogEntry {
 		Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", "catalog_page_transition_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "页面过渡", Category: "布局与容器",
-		Doc: "page-transition", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+		Topic:      "page-transition",
+		sourceFile: "page_transition.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.pageTransitionSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.pageTransitionSections() {

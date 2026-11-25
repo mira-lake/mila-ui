@@ -103,7 +103,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 					surface.InfoCard(c).Width(cardWidth).Padding(theme.SpaceControl).Gap(theme.SpaceInline).Children(func() {
 						action(c, fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Page = e.Index; s.Mode = "" })
 						text(c, e.Purpose, theme.FontCaption, p.Secondary)
-						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Doc), theme.FontCaption, p.Tertiary)
+						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Topic), theme.FontCaption, p.Tertiary)
 					})
 				}
 			})

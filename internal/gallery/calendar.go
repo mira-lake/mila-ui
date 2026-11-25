@@ -172,7 +172,7 @@ func calendarCatalogEntry(index int) CatalogEntry {
 	if index >= 11 {
 		module = "日期范围"
 	}
-	return CatalogEntry{ID: calendarIDs[index], Index: 271 + index, Name: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: calCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "专业组件", NavigationModule: module, Category: "输入与选择", Doc: "docs/components/calendar.md", Measure: MeasureReading, LivePreview: index >= 3, frame: scrollFrame,
+	return CatalogEntry{ID: calendarIDs[index], Index: 271 + index, Name: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: calCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "专业组件", NavigationModule: module, Category: "输入与选择", Topic: "calendar", sourceFile: "calendar.go", Measure: MeasureReading, LivePreview: index >= 3, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.calendarSections(index) {
 				c.Key(section.ID)

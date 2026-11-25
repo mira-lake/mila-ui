@@ -488,7 +488,7 @@ func (s *State) toolCallOwner() *toolCallDemo {
 }
 
 func toolCallOverviewEntry() CatalogEntry {
-	entry := toolCallEntry(750, "tool-call", "callOverviewSection", func(s *State, c *ui.Context) { s.toolCallOwner().renderStage(c, s.documentStageActive()) })
+	entry := toolCallEntry(750, "tool-call", "callOverviewSection", "tool_call.go", func(s *State, c *ui.Context) { s.toolCallOwner().renderStage(c, s.documentStageActive()) })
 	preview := entry.sections
 	entry.sections = func(s *State) []documentSection {
 		if s.Browser.ModuleStageOnly {
@@ -500,7 +500,7 @@ func toolCallOverviewEntry() CatalogEntry {
 }
 
 func toolCallSettingsEntry() CatalogEntry {
-	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", func(s *State, c *ui.Context) { s.toolCallOwner().iconSettings.render(c) })
+	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", "tool_call_settings.go", func(s *State, c *ui.Context) { s.toolCallOwner().iconSettings.render(c) })
 	entry.sections = func(s *State) []documentSection {
 		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) {
 			ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { s.toolCallOwner().iconSettings.render(c) })
@@ -509,10 +509,10 @@ func toolCallSettingsEntry() CatalogEntry {
 	return entry
 }
 
-func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Context)) CatalogEntry {
+func toolCallEntry(index int, id, sectionKey, sourceFile string, body func(*State, *ui.Context)) CatalogEntry {
 	prefix := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", prefix+"_name")
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Topic: "tool-call", sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) {
 				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { body(s, c) })

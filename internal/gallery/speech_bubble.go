@@ -137,7 +137,7 @@ func speechBubbleCatalogEntry(index int) CatalogEntry {
 	id := speechBubbleIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 392 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Doc: "docs/components/speech-bubble.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Topic: "speech-bubble", sourceFile: "speech_bubble.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.speechBubbleSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.speechBubbleSections(index) {

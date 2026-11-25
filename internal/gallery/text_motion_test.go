@@ -11,7 +11,7 @@ import (
 func TestTextMotionGalleryFormAndIsolation(t *testing.T) {
 	e, ok := LookupCatalogCode("TextMotion-01")
 	if !ok || e.Legacy || e.Index != textMotionPage || e.NavigationGroup != "基础控件" || e.NavigationModule != "文本动效" ||
-		e.Doc != "docs/components/text-motion.md" || e.sections == nil {
+		e.Topic != "text-motion" || e.sections == nil {
 		t.Fatalf("unexpected TextMotion-01 catalog metadata: %+v ok=%v", e, ok)
 	}
 

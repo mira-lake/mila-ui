@@ -39,7 +39,7 @@ func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 	}, 800, 700)
 	tt.SetLocale("en")
 	initial := demo.source(0, "en")
-	if browserUsage["docs/components/filter.md"] != initial {
+	if browserUsage["filter"] != initial {
 		t.Fatal("generic usage differs from the live form's initial public example")
 	}
 	click := func(role ui.Role, label string) {

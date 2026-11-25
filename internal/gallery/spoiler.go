@@ -161,7 +161,7 @@ func spoilerCatalogEntry(index int) CatalogEntry {
 		page = 769
 	}
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Doc: "docs/components/spoiler.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.spoilerSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.spoilerSections(index) {

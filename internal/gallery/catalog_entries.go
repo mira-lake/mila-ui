@@ -48,7 +48,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("FloatingPanel-03", "Composable Form Panel", floatingPanelCatalogEntry(2)),
 
 	catalogIdentity("Working-01", "Working State Definitions", workingStateCatalogEntry()),
-	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
+	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Topic: "foundation", sourceFile: "design_foundation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
 	catalogIdentity("DesignFoundation-02", "Semantic Color System", foundationColorSystemCatalogEntry()),
 	catalogIdentity("DesignFoundation-03", "Typography & Scales", foundationScalesCatalogEntry()),
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),
@@ -91,21 +91,21 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCallOwner().iconSettings) })),
+	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", "tool_call_states.go", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCallOwner().iconSettings) })),
 	catalogIdentity("ToolCall-02", "Tool Card Overview", toolCallOverviewEntry()),
-	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", "tool_call_group.go", func(s *State, c *ui.Context) {
 		d := s.toolCallOwner()
 		d.group.render(c, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", "tool_call_narrative.go", func(s *State, c *ui.Context) {
 		d := s.toolCallOwner()
 		renderToolCallStory(c, &d.story, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-05", "Question Conversation", toolCallEntry(756, "tool-call-question-story", "callQuestionStoryTitle", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-05", "Question Conversation", toolCallEntry(756, "tool-call-question-story", "callQuestionStoryTitle", "tool_call_question_story.go", func(s *State, c *ui.Context) {
 		d := s.toolCallOwner()
 		renderToolCallQuestionStory(c, &d.questionStory, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", "tool_call_effects.go", func(s *State, c *ui.Context) {
 		d := s.toolCallOwner()
 		d.effects.render(c, &d.iconSettings, s.documentStageActive())
 	})),

@@ -24,11 +24,12 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
+			s.PreviewCommit = "test-revision"
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			tt := ui.NewTester(s.View, width, 844)
 			if index == 3 {
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
-				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Documentation"))
+				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
 			} else if index == 4 {
 				mustClick(t, tt, "更多层级")
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Workspace"))
@@ -45,9 +46,12 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 				}
 				mustClick(t, tt, trigger)
 				mustClick(t, tt, destination)
-				want := []string{linkDemoURL + "/tree/main/docs", linkDemoURL + "/blob/main/docs/components/foundation.md"}
+				want := []string{repositoryURL + "/tree/test-revision/ui", repositoryURL + "/blob/test-revision/ui/theme/theme.go"}
+				if index == 4 {
+					want[0] = repositoryURL + "/tree/test-revision"
+				}
 				if got := tt.OpenedURLs(); !slices.Equal(got, want) {
-					t.Errorf("%s document destinations: got %v, want %v", entry.Code, got, want)
+					t.Errorf("%s source destinations: got %v, want %v", entry.Code, got, want)
 				}
 			}
 			opened := len(tt.OpenedURLs())
@@ -65,14 +69,14 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 		for _, language := range []string{"zh-Hans", "en"} {
 			for _, disabled := range []bool{false, true} {
 				d.Disabled = disabled
-				code := breadcrumbCode(index, &d, language)
+				code := breadcrumbCode(index, &d, language, "main")
 				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(disabled)) {
 					t.Fatal("usage does not match preview")
 				}
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
-				if allocs := testing.AllocsPerRun(100, func() { breadcrumbCode(index, &d, language) }); allocs != 0 {
+				if allocs := testing.AllocsPerRun(100, func() { breadcrumbCode(index, &d, language, "main") }); allocs != 0 {
 					t.Fatal("unchanged code regenerates")
 				}
 			}
@@ -81,7 +85,7 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 }
 
 func TestBreadcrumbSourceFollowsAdditionalAndNestedItems(t *testing.T) {
-	items := append(breadcrumbItems(2, "en"), breadcrumb.Item{ID: "extra", Icon: icons.Star(), Children: []breadcrumb.Item{{ID: "child", Icon: brands.OpenAI(), Disabled: true}}})
+	items := append(breadcrumbItems(2, "en", "main"), breadcrumb.Item{ID: "extra", Icon: icons.Star(), Children: []breadcrumb.Item{{ID: "child", Icon: brands.OpenAI(), Disabled: true}}})
 	var b strings.Builder
 	writeBreadcrumbItems(&b, items, "    ")
 	for _, want := range []string{`ID: "extra", Label: "", URL: "", Icon: icons.Must("star")`, `ID: "child", Label: "", URL: "", Icon: brands.Must("openai"), Disabled: true`} {

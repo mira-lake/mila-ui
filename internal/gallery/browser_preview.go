@@ -36,7 +36,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" || e.ID == composerShellID || e.ID == composerCompletionID || e.ID == composerAttachmentsID || e.ID == composerToolbarID || e.ID == modelSelectorSessionID || e.ID == modelSelectorBasicID || e.ID == modelSelectorCodexID {
 		return true
 	}
-	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
+	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
 		return true
 	}
 	if index := codeEditorIndex(e.ID); index >= 0 {
@@ -206,7 +206,9 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderTabs(c, index, &s.Tabs.Previews[index], true) }
 	}
 	if index := breadcrumbIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index]) }
+		return func(s *State, c *ui.Context) {
+			renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index], s.sourceRef())
+		}
 	}
 	if index := floatingPanelIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
@@ -753,7 +755,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case settingsPrimitiveIDs[1]:
 		return (*State).settingsSubnavCard
 	}
-	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
+	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
 		return selectInputPreview(id)
 	}
 	return selectButtonPreview(id)

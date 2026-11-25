@@ -46,12 +46,12 @@ func composerPlanAction(locale string) composer.ToolbarAction {
 
 func composerWorkspaceItems(locale string) []composer.CompletionItem {
 	return []composer.CompletionItem{
-		composerCompletionFolder(locale, "docs/"),
-		composerCompletionFolder(locale, "docs/components/"),
+		composerCompletionFolder(locale, "tests/"),
+		composerCompletionFolder(locale, "tests/searchresults/"),
 		composerCompletionFolder(locale, "ui/"),
 		composerCompletionFolder(locale, "ui/composer/"),
 		composerCompletionFile("README.md"),
-		composerCompletionFile("docs/components/composer.md"),
+		composerCompletionFile("tests/searchresults/searchresults_test.go"),
 		composerCompletionFile("ui/composer/composer.go"),
 		composerCompletionFile("ui/composer/toolbar.go"),
 		{

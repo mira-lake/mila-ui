@@ -114,7 +114,8 @@ func TestToolCallOverviewFileLinksAndDiffDrawer(t *testing.T) {
 			}
 			tt.ClickAt(writeLink.Bounds.X+writeLink.Bounds.W/2, writeLink.Bounds.Y+writeLink.Bounds.H/2)
 			tt.Advance(time.Second)
-			if !d.fileDrawer.open || d.fileDrawer.target.Path != writePath || !strings.HasPrefix(d.fileDrawer.target.Source, "# Tool run maintenance") {
+			_, body, ok := strings.Cut(inventoryMaterials["callHeadWrite"].Input, "\n")
+			if !ok || body == "" || !d.fileDrawer.open || d.fileDrawer.target.Path != writePath || d.fileDrawer.target.Source != body {
 				t.Fatalf("write link did not open written file body: open=%v path=%q", d.fileDrawer.open, d.fileDrawer.target.Path)
 			}
 		})

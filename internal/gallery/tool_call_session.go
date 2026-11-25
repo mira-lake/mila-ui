@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Source lines order items within a turn and identify the stages used for replay.
 //
 //go:embed recordings/tool-session.json
 var toolSessionJSON []byte

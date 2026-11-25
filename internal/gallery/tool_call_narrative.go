@@ -18,6 +18,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// The chart timeline shares the question, command approval and recap readers
+// with the tool inventory. Denying the command skips its dependent rows.
+//
 //go:embed recordings/narrative-session.json
 var narrativeSessionJSON []byte
 
@@ -87,10 +90,6 @@ type narrativeEvent struct {
 }
 
 type narrativeDoc struct {
-	Source struct {
-		Provider string `json:"provider"`
-		Model    string `json:"model"`
-	}
 	Events []narrativeEvent `json:"events"`
 }
 
@@ -753,6 +752,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	frame := story.clock.toolFrame(c, active)
 	story.stepClock(frame.now, frame.active)
 
+	// Human-decision gates stop the clock where the real turn waited: the
 	// recorded question and the inserted approval request.
 	var nextWakeup time.Duration
 	if script.question >= 0 && !story.answered && story.elapsed >= script.events[script.question].At {

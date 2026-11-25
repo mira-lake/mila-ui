@@ -179,7 +179,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
 	m := inventoryMaterials["callHeadAsk"]
 	q := *m.question
-	if got := q.independentTurnDuration(); got != 7917*time.Millisecond {
+	if got := q.independentTurnDuration(); got != 8*time.Second {
 		t.Fatalf("recorded turn ended after %v", got)
 	}
 	for _, tc := range []struct {

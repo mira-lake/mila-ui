@@ -15,7 +15,7 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-01 not registered")
 	}
-	if entry.ID != "composer-shell" || entry.Index != 743 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-shell" || entry.Index != 743 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-01 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
@@ -93,7 +93,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if !ok {
 		t.Fatal("Composer-02 not registered")
 	}
-	if entry.ID != "composer-completion" || entry.Index != 744 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-completion" || entry.Index != 744 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-02 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
@@ -134,22 +134,22 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if err := previewTester.Click("Message composer"); err != nil {
 		t.Fatalf("focus Composer-02 preview: %v", err)
 	}
-	previewTester.Type("@docs")
+	previewTester.Type("@tests")
 	previewTester.Key(0, ui.KeyTab)
 	previewState := &s.Composers.CompletionPreview.Composer
-	if previewState.Text != "@docs/" || len(previewState.References()) != 0 {
+	if previewState.Text != "@tests/" || len(previewState.References()) != 0 {
 		t.Fatalf("Composer-02 preview folder browse = %q, refs = %+v", previewState.Text, previewState.References())
 	}
-	previewTester.Type("res")
+	previewTester.Type("com")
 	previewTester.Key(0, ui.KeyTab)
-	if previewState.Text != "@docs/research/" || len(previewState.References()) != 0 {
+	if previewState.Text != "@tests/composer/" || len(previewState.References()) != 0 {
 		t.Fatalf("Composer-02 preview nested browse = %q, refs = %+v", previewState.Text, previewState.References())
 	}
 	previewTester.Key(0, ui.KeyTab)
 	previewTester.Type("@scripts")
 	// Fuzzy search offers the folder for direct selection before a slash is typed.
 	previewTester.Key(0, ui.KeyEnter)
-	if previewState.Text != "@docs/research/composer-ux.md @scripts/ " {
+	if previewState.Text != "@tests/composer/attachments_test.go @scripts/ " {
 		t.Fatalf("Composer-02 preview completion text = %q", previewState.Text)
 	}
 	refs := previewState.References()
@@ -164,20 +164,20 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if err := previewTester.Click("Remove scripts/"); err != nil {
 		t.Fatalf("remove reference from Composer-02 toolbar: %v", err)
 	}
-	if previewState.Text != "@docs/research/composer-ux.md " || len(previewState.References()) != 1 {
+	if previewState.Text != "@tests/composer/attachments_test.go " || len(previewState.References()) != 1 {
 		t.Fatalf("Composer-02 chip removal left draft %q, refs=%+v", previewState.Text, previewState.References())
 	}
 	if s.Composers.CompletionForm.Composer.Text != "" {
 		t.Fatalf("Composer-02 preview mutated Form owner: %q", s.Composers.CompletionForm.Composer.Text)
 	}
-	if err := tt.Click("@docs/ Browse docs/"); err != nil {
-		t.Fatalf("open docs with the Composer-02 quick trigger: %v", err)
+	if err := tt.Click("@tests/ Browse tests/"); err != nil {
+		t.Fatalf("open tests with the Composer-02 quick trigger: %v", err)
 	}
-	if text := s.Composers.CompletionForm.Composer.Text; text != "@docs/" || !tt.Focused("Message composer") {
+	if text := s.Composers.CompletionForm.Composer.Text; text != "@tests/" || !tt.Focused("Message composer") {
 		t.Fatalf("Composer-02 quick browse draft = %q, focused = %t", text, tt.Focused("Message composer"))
 	}
-	if _, ok := tt.Access("docs/research/"); !ok {
-		t.Fatal("Composer-02 quick browse did not show docs/research/")
+	if _, ok := tt.Access("tests/composer/"); !ok {
+		t.Fatal("Composer-02 quick browse did not show tests/composer/")
 	}
 }
 
@@ -186,7 +186,7 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 	if !ok {
 		t.Fatal("Composer-03 not registered")
 	}
-	if entry.ID != "composer-attachments" || entry.Index != 745 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-attachments" || entry.Index != 745 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-03 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
@@ -432,7 +432,7 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-04 not registered")
 	}
-	if entry.ID != "composer-toolbar" || entry.Index != 746 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-toolbar" || entry.Index != 746 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-04 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
@@ -661,9 +661,9 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if err := tt2.Click("Message composer"); err != nil {
 		t.Fatalf("refocus Composer-02 editor: %v", err)
 	}
-	tt2.Type("@docs")
+	tt2.Type("@tests")
 	tt2.Key(0, ui.KeyTab)
-	if s2.Composers.CompletionForm.Composer.Text != "@docs/ " {
+	if s2.Composers.CompletionForm.Composer.Text != "@tests/ " {
 		t.Fatalf("with drill-down disabled on Composer-02, Tab should commit folder directly: got %q", s2.Composers.CompletionForm.Composer.Text)
 	}
 	if err := tt2.Click("Reset"); err != nil {
@@ -678,7 +678,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-08 not registered")
 	}
-	if entry.ID != "composer-settings" || entry.Index != 749 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-settings" || entry.Index != 749 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-08 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
@@ -860,7 +860,7 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-06 not registered")
 	}
-	if entry.ID != "composer-orchestration" || entry.Index != 764 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != "composer-orchestration" || entry.Index != 764 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
 	}
 	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" || sidebarBadge(entry) != "06" {
@@ -934,7 +934,7 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	if !ok {
 		t.Fatal("Composer-05 not registered")
 	}
-	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+	if entry.ID != composerUtilityRailID || entry.Index != 763 || entry.Topic != "composer" || !entry.LivePreview {
 		t.Fatalf("unexpected Composer-05 identity: %+v", entry)
 	}
 	if sidebarBadge(entry) != "05" {

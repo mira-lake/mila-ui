@@ -28,7 +28,7 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 				label = linkCopy("zh-Hans", "InlineLabel")
 			}
 			mustClick(t, tt, label)
-			if got := tt.OpenedURLs(); len(got) != 1 || got[0] != linkDemoURL {
+			if got := tt.OpenedURLs(); len(got) != 1 || got[0] != repositoryURL {
 				t.Fatal("gallery replaced native navigation with a demo counter")
 			}
 			mustClick(t, tt, linkCopy("zh-Hans", "Disabled"))
@@ -70,20 +70,21 @@ func TestLinkCodeCacheTracksEveryConfiguration(t *testing.T) {
 	}
 }
 
-func TestDocumentLinkKeepsOriginalVersionAndDocument(t *testing.T) {
+func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.PreviewCommit = "first-version"
 	entry, _ := LookupCatalogCode("Link-01")
 	tt := ui.NewTester(func(c *ui.Context) { s.documentLink(c, entry) }, 600, 160)
-	for _, item := range []struct{ ref, doc, language string }{
-		{"first-version", "docs/components/link.md", "zh-Hans"},
-		{"second-version", "docs/components/link.md", "en"},
-		{"second-version", "docs/components/menu.md", "zh-Hans"},
-		{"", "docs/components/link.md", "en"},
+	for _, item := range []struct{ ref, code, file, language string }{
+		{"first-version", "Link-01", "link.go", "zh-Hans"},
+		{"second-version", "Link-01", "link.go", "en"},
+		{"second-version", "Composer-01", "composer.go", "en"},
+		{"second-version", "Composer-02", "composer_completion.go", "zh-Hans"},
+		{"", "ThreadInfo-01", "threadinfo.go", "en"},
 	} {
 		s.PreviewCommit = item.ref
-		entry.Doc = item.doc
+		entry, _ = LookupCatalogCode(item.code)
 		tt.SetLocale(item.language)
 		label := galleryText(item.language, "documentLink01")
 		a, ok := tt.AccessByRole(ui.RoleLink, label)
@@ -96,8 +97,8 @@ func TestDocumentLinkKeepsOriginalVersionAndDocument(t *testing.T) {
 		if ref == "" {
 			ref = "main"
 		}
-		if opened[len(opened)-1] != "https://github.com/mira-lake/mila-ui/blob/"+ref+"/"+item.doc {
-			t.Fatal("footer uses a stale version/document target")
+		if opened[len(opened)-1] != "https://github.com/mira-lake/mila-ui/blob/"+ref+"/internal/gallery/"+item.file {
+			t.Fatal("footer uses a stale source path or revision")
 		}
 	}
 	if allocs := testing.AllocsPerRun(100, func() { s.documentTarget(entry) }); allocs != 0 {
@@ -155,7 +156,7 @@ func TestLinkFormsDoNotTransferExampleFocusAcrossRoutes(t *testing.T) {
 		t.Fatalf("returning lost the Link-03 setting or transferred focus: %+v", a)
 	}
 	mustClick(t, tt, label)
-	if got := tt.OpenedURLs(); !slices.Equal(got, []string{linkDemoURL}) {
+	if got := tt.OpenedURLs(); !slices.Equal(got, []string{repositoryURL}) {
 		t.Fatalf("remounted Link-03 activation: %q", got)
 	}
 }

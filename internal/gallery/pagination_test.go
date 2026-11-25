@@ -66,7 +66,7 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	demo := &s.Paginations.Forms[0]
 
 	initial := demo.source(0, "en")
-	if browserUsage["docs/components/pagination.md"] != initial {
+	if browserUsage["pagination"] != initial {
 		t.Fatal("browserUsage differs from Pagination-01 initial source")
 	}
 

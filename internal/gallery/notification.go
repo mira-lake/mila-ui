@@ -331,7 +331,7 @@ func notificationCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: notificationCatalogIndex(index), ID: id,
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Doc: "docs/components/notification.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.notificationSections(index) {
 				c.Key(section.ID)

@@ -329,7 +329,7 @@ comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.Dif
 editing := editor.State{Buffer: comparison.New}
 // With a separate stable key in View:
 codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.Options{Title: "config.go", Controls: true})
-// For versioned saves use FileDocument.Editor.Buffer; see docs/files.md.
+// For versioned saves use FileDocument.Editor.Buffer.
 `
 		case 12:
 			intro = `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot.
@@ -418,7 +418,7 @@ func (s *State) diffViewerSections(i int) []documentSection {
 func diffViewerCatalogEntry(i int) CatalogEntry {
 	id := diffViewerIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Doc: "docs/components/diff-viewer.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Topic: "diff-viewer", sourceFile: "diff_viewer.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.diffViewerSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

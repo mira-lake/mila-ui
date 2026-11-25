@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -61,17 +62,18 @@ func TestRegistryRenderEvidence(t *testing.T) {
 func TestRegistryIdentityAndCompatibility(t *testing.T) {
 	ids := map[string]bool{}
 	indices := map[int]bool{}
+	topicSlug := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	for _, entry := range Catalog() {
 		if entry.ID == "" || ids[entry.ID] || indices[entry.Index] {
 			t.Fatalf("duplicate/empty registration: %s %d", entry.ID, entry.Index)
 		}
 		ids[entry.ID] = true
 		indices[entry.Index] = true
-		if entry.Purpose == "" || entry.Doc == "" || entry.ShortName == "" || entry.render == nil {
+		if entry.Purpose == "" || entry.Topic == "" || entry.ShortName == "" || entry.render == nil {
 			t.Fatalf("incomplete registration %s", entry.ID)
 		}
-		if filepath.ToSlash(filepath.Dir(entry.Doc)) != "docs/components" || filepath.Ext(entry.Doc) != ".md" {
-			t.Fatalf("component doc must live under docs/components/<name>.md: %s -> %s", entry.ID, entry.Doc)
+		if !topicSlug.MatchString(entry.Topic) {
+			t.Fatalf("invalid topic slug: %s -> %s", entry.ID, entry.Topic)
 		}
 		if entry.Measure > MeasureWide || entry.frame > insetFrame {
 			t.Fatalf("invalid frame/measure %s", entry.ID)

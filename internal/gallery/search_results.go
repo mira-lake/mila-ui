@@ -241,7 +241,7 @@ func (s *State) searchResultsSections() []documentSection {
 	}}}
 }
 func searchResultsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Doc: "docs/components/search-results.md", Measure: MeasureWide, frame: scrollFrame,
+	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Topic: "search-results", sourceFile: "search_results.go", Measure: MeasureWide, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.searchResultsSections() }, render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.searchResultsSections() {
 				section.Body(c, size.ContentWidth)

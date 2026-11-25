@@ -90,7 +90,7 @@ func (s *State) compactDescriptionsSections() []documentSection {
 func compactDescriptionsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 544, ID: compactDescriptionsID,
 		Name: galleryText("zh-Hans", "compactBorderedDescriptionsTitle"), ShortName: galleryText("zh-Hans", "compactBorderedDescriptionsTitle"),
-		Purpose: galleryText("zh-Hans", "compactBorderedDescriptionsPurpose"), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Doc: "docs/components/descriptions.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Purpose: galleryText("zh-Hans", "compactBorderedDescriptionsPurpose"), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", sourceFile: "compact_descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.compactDescriptionsSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.compactDescriptionsSections() {

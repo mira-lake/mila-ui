@@ -534,7 +534,8 @@ func composerConversationCatalogEntry() CatalogEntry {
 		ShortName:       galleryText("zh-Hans", "composerConversationTitle"),
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",
-		Doc: "docs/components/composer.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Topic:      "composer",
+		sourceFile: "composer_conversation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.composerConversationSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			s.composerConversationSections()[0].Body(c, size.ContentWidth)

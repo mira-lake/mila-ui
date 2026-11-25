@@ -635,15 +635,16 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		group, module = "AI 组件", "项目与会话导航"
 	}
 	name := galleryText("zh-Hans", key+"_name")
-	doc := "docs/components/sidebar.md"
+	topic := "sidebar"
 	if index == projectNavigationFormIndex {
-		doc = "docs/components/project-navigation.md"
+		topic = "project-navigation"
 	}
 	return CatalogEntry{
 		Index: sidebarFormIndices[index], ID: id,
 		Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: group, NavigationModule: module, Category: "导航与组织",
-		Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Topic:      topic,
+		sourceFile: "sidebar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.sidebarSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.sidebarSections(index) {

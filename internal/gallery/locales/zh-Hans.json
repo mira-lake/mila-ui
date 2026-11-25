@@ -66,7 +66,7 @@
   "@breadcrumbDisabled": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
-  "@breadcrumbDocumentation": {
+  "@breadcrumbSource": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
   "@breadcrumbHome": {
@@ -3911,7 +3911,7 @@
   "breadcrumbCurrent": "面包屑",
   "breadcrumbDesign": "设计规范",
   "breadcrumbDisabled": "禁用导航",
-  "breadcrumbDocumentation": "文档",
+  "breadcrumbSource": "组件源码",
   "breadcrumbHome": "首页",
   "breadcrumbNavigation": "页面路径",
   "breadcrumbRepository": "代码仓库",
@@ -4297,7 +4297,6 @@
   "callHeadWriteDetail": "已写入两个同名样本。",
   "callHeadWriteName": "写入文件",
   "callHeadWriteTarget": "tests/export/fixtures/equal-names.json",
-  "callHostCapture": "示例",
   "callIconCatAgent": "子代理与派工",
   "callIconCatAgentEx": "Agent · spawn_agent · delegate_task · manage_task · WaitFor",
   "callIconCatCommand": "终端命令",
@@ -4353,11 +4352,9 @@
   "callIndexRecords": "按类型找卡",
   "callInputBlock": "Input",
   "callInventoryAuthoredMark": "自拟示例",
-  "callInventoryCapturedRun": "示例",
   "callInventoryEquivalent": "执行此操作的工具",
   "callInventoryExercises": "执行与审批练习",
   "callInventoryInput": "调用输入",
-  "callInventoryProtocol": "示例",
   "callInventoryRecorded": "已记录",
   "callInventorySubmitted": "已提交",
   "callMeaningApproved": "绿色实点。权限已通过，随后执行的操作另记一张卡。",
@@ -5590,7 +5587,7 @@
   "composerCompletionNoRefs": "暂无结构化引用。",
   "composerCompletionPlaceholder": "输入 #、@、$ 或 / 唤起补全…",
   "composerCompletionPurpose": "四符号补全（@#$/）、模型档位切换，以及分组顺序、MRU 与目录下钻设置。",
-  "composerCompletionQuickBrowseDocs": "@docs/ 浏览 docs/",
+  "composerCompletionQuickBrowseTests": "@tests/ 浏览 tests/",
   "composerCompletionQuickCommand": "/ 命令",
   "composerCompletionQuickEntity": "# 实体",
   "composerCompletionQuickLabel": "快捷触发",
@@ -8006,7 +8003,7 @@
   "reorderListDemoCmd6Title": "解释选中调用链",
   "reorderListDemoCmd7Detail": "对比修改前后分配次数与帧耗散",
   "reorderListDemoCmd7Title": "运行微基准对比",
-  "reorderListDemoContract": "仅握柄可拖拽或用上下Workspace 换序；正文可选中，开关与滚动互不干扰。松手生效，按 Esc 取消，适合几十项内的人工排序。",
+  "reorderListDemoContract": "仅握柄可拖拽或用上下/Home/End 换序；正文可选中，开关与滚动互不干扰。松手生效，按 Esc 取消，适合几十项内的人工排序。",
   "reorderListDemoContractTitle": "交互约定",
   "reorderListDemoDeclineMoves": "拒绝移动（宿主规则）",
   "reorderListDemoDeclinedReceipt": "已拒绝第 {from} 位到第 {to} 位的调整，恢复原顺序",
@@ -8436,7 +8433,7 @@
   "sparklineContractTitle": "形态与数据约定",
   "sparklineDisabled": "禁用交互",
   "sparklineIncludeZero": "包含零基线",
-  "sparklineInspectHelp": "悬停、拖动或按 Tab 后用方向键Workspace 查看样本，Enter 激活，Esc 恢复",
+  "sparklineInspectHelp": "悬停、拖动或按 Tab 后用方向键/Home/End 查看样本，Enter 激活，Esc 恢复",
   "sparklineInspectingPrefix": "正在检查样本：",
   "sparklineMetricCache": "缓存命中率",
   "sparklineMetricLatency": "首字耗时",
@@ -9493,7 +9490,7 @@
   "callQuestionStoryProse4": "查看器测试已通过。你选择的窗口宽度会在下一轮使用。",
   "callQuestionStoryProse4Direct": "查看器测试已通过，已保存窗口宽度。",
   "callQuestionStoryProse5": "下一份预览将使用窄窗口。",
-  "callQuestionStoryProse5WaitMax": "示例",
+  "callQuestionStoryProse5Wide": "下一份预览将使用宽窗口。",
   "callQuestionStoryProse5Custom": "我会按你指定的设置检查预览：{answer}。",
   "composerAttachmentsAnchorToggle": "光标处插入行内锚点",
   "composerConversationSettingsButton": "输入框设置",

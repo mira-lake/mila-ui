@@ -18,64 +18,64 @@ import (
 )
 
 type browserState struct {
-	OriginalSizeOpen, RestoreOriginalSizeFocus              bool
-	DocumentSourceRef, DocumentSourceDoc, DocumentSourceURL string
-	CatalogBuilt, DetailBuilt                               bool
-	Expanded                                                map[string]*bool
-	SearchExpanded                                          map[string]*bool
-	SearchDisclosureQuery                                   string
-	NavigationSelected                                      string
-	CatalogScroll, InfoScroll                               ui.ScrollState
-	InfoOpen                                                bool
-	NavigationOpen                                          bool
-	PreviewCount                                            int
-	Images                                                  map[int]ui.ImageSource
-	ImageDark                                               bool
-	History                                                 []string
-	HistoryAt                                               int
-	Navigate                                                func(string, bool)
-	Go                                                      func(int)
-	Module, lastRenderedModule                              string
-	Documents                                               map[int]*documentState
-	ModuleDocuments                                         map[string]*documentState
-	HasDocOverride                                          bool
-	DocOverridePage                                         int
-	ModuleStageOnly, ModuleStageHidden                      bool
-	CatalogPreviewHidden                                    bool
-	deferringCode                                           bool
-	deferredCode                                            []deferredCodeEntry
-	captureExampleCode                                      func(string)
-	navNodes                                                []sidebar.SidebarNode
-	navLocale, navQuery                                     string
-	VisitedCatalogCards                                     map[int]bool
-	InteractedCatalogCards                                  map[int]bool
-	CatalogCardHandles                                      map[int]*catalogCardHandles
-	CatalogRowHeights                                       map[catalogRowKey]float32
-	catalogFilterBar                                        ui.Handle
-	catalogFilterHeight                                     float32
-	catalogPlan                                             catalogLayoutPlan
-	CatalogMountedRows                                      []catalogMountedRow
-	CatalogLayoutColumns                                    int
-	CatalogLayoutWidth                                      float32
-	CatalogLayoutLocale                                     string
-	CatalogLayoutQuery, CatalogLayoutCategory               string
-	CatalogLayoutFont                                       string
-	CatalogTitleOverflow                                    map[int]bool
-	CatalogTitleLayout                                      catalogTitleLayout
-	CatalogFilterReady                                      bool
-	CatalogFilterQuery, CatalogFilterCategory               string
-	CatalogFilter                                           catalogProjection
-	LastFrameVisiblePreviews                                int
-	LastFrameHiddenPreviews                                 int
-	PhonePreview                                            bool
-	Palette                                                 commandpalette.State
-	paletteMounted                                          bool
-	paletteItems                                            []commandpalette.Item
-	paletteLocale                                           string
-	paletteMode                                             uitheme.AppearanceMode
-	paletteHighContrast                                     bool
-	palettePhonePreview                                     bool
-	paletteOpenFn                                           func()
+	OriginalSizeOpen, RestoreOriginalSizeFocus               bool
+	DocumentSourceRef, DocumentSourceFile, DocumentSourceURL string
+	CatalogBuilt, DetailBuilt                                bool
+	Expanded                                                 map[string]*bool
+	SearchExpanded                                           map[string]*bool
+	SearchDisclosureQuery                                    string
+	NavigationSelected                                       string
+	CatalogScroll, InfoScroll                                ui.ScrollState
+	InfoOpen                                                 bool
+	NavigationOpen                                           bool
+	PreviewCount                                             int
+	Images                                                   map[int]ui.ImageSource
+	ImageDark                                                bool
+	History                                                  []string
+	HistoryAt                                                int
+	Navigate                                                 func(string, bool)
+	Go                                                       func(int)
+	Module, lastRenderedModule                               string
+	Documents                                                map[int]*documentState
+	ModuleDocuments                                          map[string]*documentState
+	HasDocOverride                                           bool
+	DocOverridePage                                          int
+	ModuleStageOnly, ModuleStageHidden                       bool
+	CatalogPreviewHidden                                     bool
+	deferringCode                                            bool
+	deferredCode                                             []deferredCodeEntry
+	captureExampleCode                                       func(string)
+	navNodes                                                 []sidebar.SidebarNode
+	navLocale, navQuery                                      string
+	VisitedCatalogCards                                      map[int]bool
+	InteractedCatalogCards                                   map[int]bool
+	CatalogCardHandles                                       map[int]*catalogCardHandles
+	CatalogRowHeights                                        map[catalogRowKey]float32
+	catalogFilterBar                                         ui.Handle
+	catalogFilterHeight                                      float32
+	catalogPlan                                              catalogLayoutPlan
+	CatalogMountedRows                                       []catalogMountedRow
+	CatalogLayoutColumns                                     int
+	CatalogLayoutWidth                                       float32
+	CatalogLayoutLocale                                      string
+	CatalogLayoutQuery, CatalogLayoutCategory                string
+	CatalogLayoutFont                                        string
+	CatalogTitleOverflow                                     map[int]bool
+	CatalogTitleLayout                                       catalogTitleLayout
+	CatalogFilterReady                                       bool
+	CatalogFilterQuery, CatalogFilterCategory                string
+	CatalogFilter                                            catalogProjection
+	LastFrameVisiblePreviews                                 int
+	LastFrameHiddenPreviews                                  int
+	PhonePreview                                             bool
+	Palette                                                  commandpalette.State
+	paletteMounted                                           bool
+	paletteItems                                             []commandpalette.Item
+	paletteLocale                                            string
+	paletteMode                                              uitheme.AppearanceMode
+	paletteHighContrast                                      bool
+	palettePhonePreview                                      bool
+	paletteOpenFn                                            func()
 }
 
 type catalogRowKey struct {

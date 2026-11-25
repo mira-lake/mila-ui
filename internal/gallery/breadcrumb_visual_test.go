@@ -81,7 +81,7 @@ func TestBreadcrumbGalleryTypefaceTargetHeights(t *testing.T) {
 				th := ui.LightTheme()
 				th.Font = galleryfont.Family
 				c.SetTheme(th)
-				renderBreadcrumb(c, index, &breadcrumbDemo{})
+				renderBreadcrumb(c, index, &breadcrumbDemo{}, "main")
 			}, 390, 100)
 			tt.SetLocale(locale)
 			for _, role := range []ui.Role{ui.RoleLink, ui.RoleMenuButton} {
