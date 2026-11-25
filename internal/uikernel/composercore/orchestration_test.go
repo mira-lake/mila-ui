@@ -3,6 +3,7 @@ package composercore
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,6 +108,9 @@ func TestOrchestrationShortLabel(t *testing.T) {
 	q.Blocks[0].Messages[0].Text = "\n \t\r\n　"
 	q.Blocks[0].Messages = append(q.Blocks[0].Messages, QueuedMessage{Text: "\n　中文🙂末尾  \r\n第二行"})
 	q.Blocks[2].Messages[0].Text = " \n\t"
+	single := q.EnqueueMessage(QueuedMessage{Text: strings.Repeat("　", 32) + "🙂\r\nnext"})
+	invalid := q.EnqueueMessage(QueuedMessage{Text: "\xff\xfe界🙂"})
+	barrier := q.EnqueueBarrier("  /checkpoint  ")
 	for _, test := range []struct {
 		id    string
 		limit int
@@ -117,13 +121,38 @@ func TestOrchestrationShortLabel(t *testing.T) {
 		{"a", 7, "中文🙂末尾  "},
 		{"a", 0, "中文🙂末尾  "},
 		{"a", -1, "中文🙂末尾  "},
+		{single.ID, 1, "🙂"},
+		{invalid.ID, 3, "��…"},
+		{invalid.ID, 4, "\xff\xfe界🙂"},
+		{invalid.ID, 0, "\xff\xfe界🙂"},
 		{"gate", 1, "/compact"},
+		{barrier.ID, 1, "  /checkpoint  "},
 		{"b", 4, ""},
 		{"missing", 0, ""},
 	} {
 		if got := q.ShortLabel(test.id, test.limit); got != test.want {
 			t.Errorf("ShortLabel(%q, %d) = %q, want %q", test.id, test.limit, got, test.want)
 		}
+	}
+}
+
+func BenchmarkTurnBlockShortLabel(b *testing.B) {
+	for _, test := range []struct {
+		name string
+		text string
+	}{
+		{"ASCII32", strings.Repeat("a", 32)},
+		{"ASCII4KiB", strings.Repeat("a", 4<<10)},
+		{"ASCII64KiB", strings.Repeat("a", 64<<10)},
+		{"CJK21845", strings.Repeat("界", 21845)},
+	} {
+		b.Run(test.name, func(b *testing.B) {
+			block := TurnBlock{Messages: []QueuedMessage{{Text: test.text}}}
+			b.ReportAllocs()
+			for b.Loop() {
+				block.ShortLabel(24)
+			}
+		})
 	}
 }
 

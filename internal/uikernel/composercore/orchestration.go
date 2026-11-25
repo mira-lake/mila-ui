@@ -195,19 +195,29 @@ func (block TurnBlock) ShortLabel(maxRunes int) string {
 	for _, msg := range block.Messages {
 		for line := range strings.SplitSeq(msg.Text, "\n") {
 			line = strings.TrimLeftFunc(strings.TrimSuffix(line, "\r"), unicode.IsSpace)
-			if line == "" {
-				continue
+			if line != "" {
+				return truncateMessageLabel(line, maxRunes)
 			}
-			if maxRunes > 0 {
-				runes := []rune(line)
-				if len(runes) > maxRunes {
-					return string(runes[:maxRunes-1]) + "…"
-				}
-			}
-			return line
 		}
 	}
 	return ""
+}
+
+func truncateMessageLabel(line string, maxRunes int) string {
+	if maxRunes <= 0 || len(line) <= maxRunes {
+		return line
+	}
+	cut, _ := runeToByteOffset(line, maxRunes-1)
+	_, width := utf8.DecodeRuneInString(line[cut:])
+	if cut+width == len(line) {
+		return line
+	}
+	prefix := line[:cut]
+	// Truncated labels display one replacement rune per malformed byte.
+	if !utf8.ValidString(prefix) {
+		prefix = string([]rune(prefix))
+	}
+	return prefix + "…"
 }
 
 func barrierLabel(label string) string {
