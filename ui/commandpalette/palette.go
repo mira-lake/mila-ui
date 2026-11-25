@@ -1,8 +1,6 @@
 package commandpalette
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -63,18 +61,13 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		return i18n.Text(c, key, nil)
 	}
 	// Deferred actions read the projection built after the editor applies input.
-	var rows []row
+	var results projection
 	choose := func(id string) {
-		if !s.Open || o.Loading || o.Error != "" || o.OnChoose == nil {
+		if !s.Open || o.Loading || o.Error != "" || o.OnChoose == nil || results.selectableRow(items, id) < 0 {
 			return
 		}
-		for _, r := range rows {
-			if r.heading == "" && r.item.ID == id && !r.item.Disabled {
-				s.dismiss()
-				o.OnChoose(id)
-				return
-			}
-		}
+		s.dismiss()
+		o.OnChoose(id)
 	}
 	w, h := c.Size()
 	width, height := o.Width, o.MaxHeight
@@ -138,13 +131,15 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			keycap(c, "Esc")
 		})
 		// TextInputBase edits before the results are projected, preserving CJK input.
-		if !o.Loading && o.Error == "" {
-			rows = s.project(items, o.HostFiltered)
+		if o.Loading || o.Error != "" {
+			s.filter = filterCache{}
+		} else {
+			results = s.project(items, o.HostFiltered)
 		}
-		s.reconcile(rows, !s.wasOpen || s.query != s.Query)
+		selectedRow := s.reconcile(items, results, !s.wasOpen || s.query != s.Query)
 		s.query, s.wasOpen = s.Query, true
-		panel.OnShortcut(0, ui.KeyDown, func() { s.move(rows, 1) }).
-			OnShortcut(0, ui.KeyUp, func() { s.move(rows, -1) })
+		panel.OnShortcut(0, ui.KeyDown, func() { s.move(items, results, 1) }).
+			OnShortcut(0, ui.KeyUp, func() { s.move(items, results, -1) })
 		if o.OnSearch != nil {
 			panel.OnShortcut(0, ui.KeyTab, func() {
 				if s.Open {
@@ -154,7 +149,11 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			})
 		}
 		c.Key("results")
+		rows := results.rows
 		if len(rows) == 0 {
+			// ListState retains the row builders from its last layout.
+			s.list = ui.ListState{}
+			s.shown = ""
 			message := text(o.EmptyText, "paletteEmpty")
 			if o.Loading {
 				message = text(o.LoadingText, "paletteLoading")
@@ -170,11 +169,8 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			})
 		} else {
 			if s.shown != s.active {
-				for i, r := range rows {
-					if r.heading == "" && r.item.ID == s.active {
-						s.list.ScrollIntoView(i)
-						break
-					}
+				if selectedRow >= 0 {
+					s.list.ScrollIntoView(selectedRow)
 				}
 				s.shown = s.active
 			}
@@ -186,7 +182,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 						Index   int
 					}{rows[i].heading, i}
 				}
-				return rows[i].item.ID
+				return items[rows[i].index].ID
 			})
 			editor.Controls(list)
 			list.Rows(func(r ui.ListRow) {
@@ -196,7 +192,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 						TextColor(tok.Text.Muted)
 					return
 				}
-				item := entry.item
+				item := items[entry.index]
 				selected := s.active == item.ID
 				c.Key(item.ID)
 				row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
@@ -289,47 +285,4 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 
 func keycap(c *ui.Context, label string) {
 	shortcut.Kbd(c, label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
-}
-
-func (s *State) project(items []Item, prepared bool) []row {
-	var words []string
-	if !prepared {
-		words = strings.Fields(strings.ToLower(s.Query))
-	}
-	var rows []row
-	group := ""
-	if s.seen == nil {
-		s.seen = make(map[string]struct{}, len(items))
-	}
-	for _, item := range items {
-		if item.ID == "" {
-			continue
-		}
-		if _, duplicate := s.seen[item.ID]; duplicate {
-			continue
-		}
-		s.seen[item.ID] = struct{}{}
-		if len(words) > 0 && !matches(item, words) {
-			continue
-		}
-		if item.Group != group {
-			group = item.Group
-			if group != "" {
-				rows = append(rows, row{heading: group})
-			}
-		}
-		rows = append(rows, row{item: item})
-	}
-	clear(s.seen)
-	return rows
-}
-
-func matches(item Item, words []string) bool {
-	fields := strings.ToLower(item.Label + " " + item.ID + " " + item.Detail + " " + item.Keywords + " " + item.Meta)
-	for _, word := range words {
-		if !strings.Contains(fields, word) {
-			return false
-		}
-	}
-	return true
 }

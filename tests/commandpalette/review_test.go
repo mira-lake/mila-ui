@@ -2,7 +2,9 @@ package commandpalette_test
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
@@ -47,6 +49,165 @@ func TestSearchFieldsAndLiveReplacement(t *testing.T) {
 			if len(chosen) != 1 || chosen[0] != "alpha" {
 				t.Fatalf("replacement choice: %v", chosen)
 			}
+		})
+	}
+}
+
+func TestSameQueryTracksEditedSearchFields(t *testing.T) {
+	fields := map[string]func(*commandpalette.Item, string){
+		"id":       func(i *commandpalette.Item, v string) { i.ID = v },
+		"label":    func(i *commandpalette.Item, v string) { i.Label = v },
+		"detail":   func(i *commandpalette.Item, v string) { i.Detail = v },
+		"keywords": func(i *commandpalette.Item, v string) { i.Keywords = v },
+		"meta":     func(i *commandpalette.Item, v string) { i.Meta = v },
+	}
+	for field, set := range fields {
+		t.Run(field, func(t *testing.T) {
+			s := commandpalette.State{Open: true, Query: "café"}
+			items := []commandpalette.Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}
+			set(&items[0], "CAFÉ 1")
+			var chosen []string
+			tt := ui.NewTester(func(c *ui.Context) {
+				commandpalette.Palette(c, &s, items, commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }})
+			}, 600, 500)
+			if first, ok := tt.AccessByRole(ui.RoleOption, items[0].Label); !ok || !first.Selected {
+				t.Fatal("initial match was not selected")
+			}
+			set(&items[0], "Retired")
+			set(&items[1], "CAFÉ 2")
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleOption, items[0].Label); ok {
+				t.Fatal("edited nonmatching item remained visible")
+			}
+			if next, ok := tt.AccessByRole(ui.RoleOption, items[1].Label); !ok || !next.Selected {
+				t.Fatal("new match was not selected")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if s.Open || len(chosen) != 1 || chosen[0] != items[1].ID {
+				t.Fatalf("after editing %s: open=%t choices=%v", field, s.Open, chosen)
+			}
+		})
+	}
+}
+
+func TestHostResultsReadCurrentItemsAndAction(t *testing.T) {
+	s := commandpalette.State{Open: true, Query: "unrelated"}
+	items := []commandpalette.Item{
+		{ID: "a", Label: "First", Group: "Actions", Shortcut: []string{"F2"}},
+		{ID: "b", Label: "Second", Group: "Actions"},
+	}
+	o := commandpalette.Options{Title: "Commands", HostFiltered: true, OnChoose: func(id string) {
+		t.Errorf("retired handler received %q", id)
+	}}
+	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 640, 500)
+	if !tt.HasText("F2") || !tt.HasText("Actions") {
+		t.Fatal("initial shortcut or heading missing")
+	}
+	// A host may supply a fresh slice with the same result membership.
+	items = append([]commandpalette.Item(nil), items...)
+	items[0].Shortcut = []string{"F6"}
+	tt.Frame()
+	if !tt.HasText("F6") || tt.HasText("F2") {
+		t.Fatal("shortcut read from previous catalog")
+	}
+	items[0].Shortcut[0] = "F8"
+	tt.Frame()
+	if !tt.HasText("F8") || tt.HasText("F6") {
+		t.Fatal("in-place shortcut edit did not reach the keycap")
+	}
+	items[0].Label, items[0].Detail, items[0].Meta = "Renamed", "New detail", "DOC-7"
+	items[0].Disabled = true
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleOption, "Renamed")
+	if !ok || !first.Disabled || first.Selected || first.Description != "New detail" || !tt.HasText("DOC-7") || tt.HasText("First") {
+		t.Fatalf("edited row: %+v, text %v", first, tt.Texts())
+	}
+	if second, ok := tt.AccessByRole(ui.RoleOption, "Second"); !ok || !second.Selected || !tt.Focused("Commands") {
+		t.Fatal("disabling the active item lost the next choice or editor focus")
+	}
+	tt.ClickAt(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+	if !s.Open {
+		t.Fatal("disabled option dismissed the palette")
+	}
+	items[1].ID, items[1].Group = "updated", "Documents"
+	tt.Frame()
+	if !tt.HasText("Documents") {
+		t.Fatal("edited group heading missing")
+	}
+	var chosen []string
+	o.OnChoose = func(id string) { chosen = append(chosen, id) }
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if s.Open || len(chosen) != 1 || chosen[0] != "updated" {
+		t.Fatalf("updated command: open=%t choices=%v", s.Open, chosen)
+	}
+}
+
+func TestFirstDuplicateOwnsSearchAndGroup(t *testing.T) {
+	s := commandpalette.State{Open: true, Query: "guide"}
+	items := []commandpalette.Item{
+		{ID: "shared", Label: "Archived", Group: "Archive"},
+		{ID: "shared", Label: "Guide", Group: "Documents"},
+	}
+	var chosen []string
+	o := commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }}
+	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+	if tt.HasText("Guide") || tt.HasText("Documents") || tt.HasText("Archive") {
+		t.Fatal("a filtered ID contributed a duplicate or a heading")
+	}
+	o.HostFiltered = true
+	tt.Frame()
+	if !tt.HasText("Archived") || !tt.HasText("Archive") || tt.HasText("Guide") {
+		t.Fatal("host-filtered results lost the first occurrence")
+	}
+	o.HostFiltered = false
+	items[0], items[1] = items[1], items[0]
+	tt.Frame()
+	if !tt.HasText("Guide") || !tt.HasText("Documents") || tt.HasText("Archive") {
+		t.Fatal("headings or results did not follow the reordered items")
+	}
+	if err := tt.Click("Guide"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Open || len(chosen) != 1 || chosen[0] != "shared" {
+		t.Fatalf("pointer choice after reorder: open=%t choices=%v", s.Open, chosen)
+	}
+}
+
+func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
+	for _, mode := range []string{"smaller", "miss", "empty", "loading", "error"} {
+		t.Run(mode, func(t *testing.T) {
+			s := commandpalette.State{Open: true, Query: "project"}
+			items := make([]commandpalette.Item, 1000)
+			for i := range items {
+				items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: "Open project"}
+			}
+			// A shortcut outside the viewport is owned only by the catalog.
+			items[len(items)-1].Shortcut = []string{"F2", "F3"}
+			shortcut := weak.Make(&items[len(items)-1].Shortcut[0])
+			o := commandpalette.Options{}
+			tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+			if !tt.HasText("Open project") {
+				t.Fatal("catalog did not open")
+			}
+			items = nil
+			switch mode {
+			case "smaller":
+				items = []commandpalette.Item{{ID: "new", Label: "New project"}}
+			case "miss":
+				items = []commandpalette.Item{{ID: "new", Label: "Unrelated"}}
+			case "loading":
+				o.Loading = true
+			case "error":
+				o.Error = "Unavailable"
+			}
+			tt.Frame()
+			tt.Frame()
+			runtime.GC()
+			if shortcut.Value() != nil {
+				t.Fatal("removed catalog still holds its offscreen shortcut")
+			}
+			runtime.KeepAlive(tt)
 		})
 	}
 }
