@@ -42,6 +42,96 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	}
 }
 
+func TestFileTreeReplaceUsesSnapshotSource(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		renderFirst bool
+		nextSource  string
+	}{
+		{"switch before first frame", false, "B"},
+		{"switch after first frame", true, "B"},
+		{"refresh before first frame", false, "A"},
+		{"refresh after first frame", true, "A"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			leaf := &filetree.FileNode{ID: "a", Name: "A-only.txt", Path: "/work/A-only.txt"}
+			root := filetree.FileNode{ID: "root", Name: "work", Path: "/work", Directory: true}
+			next := root
+			root.Loaded, root.Expanded, root.Children = true, true, []*filetree.FileNode{leaf}
+			s := filetree.State{Ref: filetree.FileRef{Source: "A"}, Nodes: []*filetree.FileNode{&root}}
+			sub := s.Subscription(true, true, false, "")
+			if sub.Ref != s.Ref || len(sub.Directories) != 1 || sub.Directories[0] != root.Path {
+				t.Fatalf("initial subscription = %+v", sub)
+			}
+			view := func(c *ui.Context) { filetree.FileTree(c, &s, filetree.Options{}) }
+			var tt *ui.Tester
+			if tc.renderFirst {
+				tt = ui.NewTester(view, 400, 300)
+				if _, ok := tt.AccessByRole(ui.RoleTreeItem, leaf.Name); !ok {
+					t.Fatal("initial tree is missing A-only.txt")
+				}
+			}
+
+			s.Ref.Source = tc.nextSource
+			s.Replace([]*filetree.FileNode{&next})
+			wantRetained := tc.nextSource == sub.Ref.Source
+			if next.Loaded != wantRetained || next.Expanded != wantRetained || (len(next.Children) != 0) != wantRetained {
+				t.Errorf("replacement loaded=%t expanded=%t children=%d, want retained=%t", next.Loaded, next.Expanded, len(next.Children), wantRetained)
+			}
+			if tt == nil {
+				tt = ui.NewTester(view, 400, 300)
+			} else {
+				tt.Frame()
+			}
+			row, hasRoot := tt.AccessByRole(ui.RoleTreeItem, root.Name)
+			_, hasLeaf := tt.AccessByRole(ui.RoleTreeItem, leaf.Name)
+			if !hasRoot || !row.Expandable || row.Expanded != wantRetained || hasLeaf != wantRetained {
+				t.Errorf("tree root present=%t expandable=%t expanded=%t, A-only.txt visible=%t", hasRoot, row.Expandable, row.Expanded, hasLeaf)
+			}
+		})
+	}
+}
+
+func TestFileTreeReplaceAfterReadingItemFromZeroSource(t *testing.T) {
+	var s filetree.State
+	old := &filetree.FileNode{ID: "root", Path: "/work", Directory: true, Loaded: true, Expanded: true}
+	s.Nodes = []*filetree.FileNode{old}
+	if got := s.Item(old); got.Ref != (filetree.FileRef{Path: old.Path}) {
+		t.Fatalf("initial item = %+v", got)
+	}
+	s.Ref.Source = "other"
+	next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true}
+	s.Replace([]*filetree.FileNode{next})
+	if next.Loaded || next.Expanded {
+		t.Fatalf("new source retained the zero source's directory: %+v", next)
+	}
+}
+
+func TestFileTreeRefreshMatchesMixedSources(t *testing.T) {
+	root := filetree.FileNode{ID: "dir", Path: "/dir", Directory: true}
+	local, mount := root, root
+	local.Loaded, local.Expanded = true, true
+	local.Children = []*filetree.FileNode{{ID: "local-file", Path: "/dir/local"}}
+	mount.Ref, mount.Loaded = filetree.FileRef{Source: "mount"}, true
+	mount.Children = []*filetree.FileNode{{ID: "mounted-file", Path: "/dir/mounted"}}
+	s := filetree.State{Ref: fileTestRef()}
+	s.Replace([]*filetree.FileNode{&local, &mount})
+
+	s.Ref.Path = "/another/file"
+	nextLocal, nextMount := root, root
+	nextLocal.Ref, nextMount.Ref = s.Ref, mount.Ref
+	s.Replace([]*filetree.FileNode{&nextMount, &nextLocal})
+	if !nextLocal.Loaded || !nextLocal.Expanded || len(nextLocal.Children) != 1 || nextLocal.Children[0].ID != "local-file" {
+		t.Fatalf("explicit default source lost its matching directory: %+v", nextLocal)
+	}
+	if !nextMount.Loaded || nextMount.Expanded || len(nextMount.Children) != 1 || nextMount.Children[0].ID != "mounted-file" {
+		t.Fatalf("mounted source lost its matching directory: %+v", nextMount)
+	}
+	if local.Ref != (filetree.FileRef{}) || mount.Ref != nextMount.Ref {
+		t.Fatal("refresh rewrote a host-supplied node source")
+	}
+}
+
 func TestFileTreeReplacementReadAuthority(t *testing.T) {
 	for _, kind := range []string{"complete", "complete-empty", "unloaded", "partial"} {
 		t.Run(kind, func(t *testing.T) {

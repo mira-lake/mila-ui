@@ -117,7 +117,7 @@ type fileTreeModel struct {
 // Item returns a node's original source, stable ID and literal path. A zero node
 // Ref inherits the tree source; no filesystem normalization is performed.
 func (s *State) Item(n *FileNode) Item {
-	return fileNodeItem(n, s.Ref)
+	return fileNodeItem(n, s.observeRef())
 }
 
 func fileNodeItem(n *FileNode, source FileRef) Item {
@@ -130,35 +130,20 @@ func fileNodeItem(n *FileNode, source FileRef) Item {
 }
 
 func (s *State) model() *fileTreeModel {
-	if s.view == nil || s.view.ref != s.Ref {
-		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(s.Ref) != fileTreeSource(s.view.ref) {
+	ref := s.observeRef()
+	if s.view == nil || s.view.ref != ref {
+		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
-		s.view = &fileTreeModel{ref: s.Ref, dirty: true, cursor: -1}
+		s.view = &fileTreeModel{ref: ref, dirty: true, cursor: -1}
 	}
 	return s.view
 }
 
-// Invalidate notifies the tree after a host changes names, status, permissions or
-// children in place. Replace and Apply do this themselves. No per-frame deep
-// content hashing or unbounded query cache is needed.
-func (s *State) Invalidate() {
-	s.reconcileReads()
-	s.model().dirty = true
-}
-
-// Replace publishes a host snapshot, retaining expansion and loaded subtrees
-// for the same source, ID and literal path. A complete directory supersedes its
-// pending read; unloaded/partial nodes retain pending attempts. This does not
-// complete any write operation.
-func (s *State) Replace(nodes []*FileNode) {
-	// A reused explicit root can have cached descendants that inherited
-	// the previous tree source. Start with the new snapshot on a switch.
-	if s.view == nil || fileTreeSource(s.view.ref) == fileTreeSource(s.Ref) {
-		retainFileNodes(s.Nodes, nodes, s.Ref)
+func (s *State) invalidateView() {
+	if s.view != nil {
+		s.model().dirty = true
 	}
-	s.Nodes = nodes
-	s.Invalidate()
 }
 
 func (s *State) prepare(compact bool) *fileTreeModel {
