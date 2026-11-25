@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -691,7 +692,7 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 	iconOnly := isInlineIconOnly(item)
 	disabled := o.Disabled || item.Disabled || item.Busy
 	if item.Checked != nil {
-		elem := ui.ToggleBase(c, item.Checked)
+		elem := choiceinput.Toggle(c, item.Checked, disabled)
 		cutout := applyInlineToolbarFace(c, elem, item, iconOnly, *item.Checked, false, o)
 		elem.Width(itemW).Shrink(0)
 		decorateAccessibility(c, elem, item, iconOnly)
@@ -734,7 +735,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	pad, gap := toolbarSizeSpacing(t, o.Size)
 	h := o.Size.Height()
 
-	elem := ui.SwitchBase(c, item.Checked).
+	elem := choiceinput.Switch(c, item.Checked, disabled).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500).
 		Disabled(disabled).Busy(item.Busy).Center()

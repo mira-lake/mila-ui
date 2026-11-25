@@ -53,9 +53,11 @@ func TestCheckboxNativeInputDescriptionAndDisabled(t *testing.T) {
 	if checked || changes != 2 {
 		t.Fatalf("space checked=%v changes=%d", checked, changes)
 	}
+	x, y := a.Bounds.X+16, a.Bounds.Y+16
+	tt.Press(x, y)
 	disabled = true
 	description = ""
-	tt.Frame()
+	tt.Release(x, y)
 	a = checkboxAccess(t, tt, "Notifications")
 	if !a.Disabled || a.Description != "" {
 		t.Fatalf("disabled/description=%+v", a)
@@ -71,18 +73,25 @@ func TestCheckboxNativeInputDescriptionAndDisabled(t *testing.T) {
 }
 func TestCheckboxMixedAndIconSemantics(t *testing.T) {
 	state := ui.CheckMixed
-	on := false
+	on, disabled := false, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Children(func() {
 			c.Key("mixed")
-			checkbox.CheckboxState(c, &state, checkbox.Options{Label: "All"})
+			checkbox.CheckboxState(c, &state, checkbox.Options{Label: "All", Disabled: disabled})
 			c.Key("heart")
-			checkbox.IconCheckbox(c, &on, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled()})
+			checkbox.IconCheckbox(c, &on, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(), Disabled: disabled})
 		})
 	}, 300, 180)
-	if !checkboxAccess(t, tt, "All").Mixed {
-		t.Fatal("missing mixed semantics")
+	mixed := checkboxAccess(t, tt, "All")
+	x, y := mixed.Bounds.X+16, mixed.Bounds.Y+16
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	if state != ui.CheckMixed || !checkboxAccess(t, tt, "All").Mixed {
+		t.Fatal("an unavailable mixed checkbox changed state")
 	}
+	disabled = false
+	tt.Frame()
 	checkboxClick(t, tt, "All")
 	if state != ui.CheckOn {
 		t.Fatal("mixed did not select")
@@ -101,6 +110,13 @@ func TestCheckboxMixedAndIconSemantics(t *testing.T) {
 	tt.Key(0, ui.KeySpace)
 	if on {
 		t.Fatal("icon is not keyboard toggleable")
+	}
+	x, y = b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	if on || checkboxAccess(t, tt, "Favorite").Checked {
+		t.Fatal("disabling a pressed icon checkbox changed its value")
 	}
 }
 

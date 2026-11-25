@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -68,16 +69,9 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 		for _, option := range options {
 			checked := option.Checked != nil && *option.Checked
 			disabled := groupDisabled || option.Disabled || option.DisabledReason != "" || option.Checked == nil
-			value := option.Checked
-			if disabled {
-				// CheckboxBase may apply input from the previous frame before
-				// Disabled is set. Protect the host value on this build.
-				snapshot := checked
-				value = &snapshot
-			}
 			// IgnoreInput also releases focus if the card just became disabled.
 			c.Key(option.ID)
-			card := ui.CheckboxBase(c, value).Label(option.Label).
+			card := choiceinput.Checkbox(c, option.Checked, disabled).Label(option.Label).
 				Description(strings.Join(details(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(disabled).IgnoreInput(disabled).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
@@ -121,7 +115,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 			}
 			card.Border(1, edge.Mix(selectedEdge, progress)).Background(base.Mix(selectedFace, progress))
 			if !disabled && o.OnChange != nil {
-				card.OnChange(func() { o.OnChange(option.ID, *value) })
+				card.OnChange(func() { o.OnChange(option.ID, *option.Checked) })
 			}
 			card.Children(func() {
 				c.Key("content")

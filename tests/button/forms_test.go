@@ -125,8 +125,10 @@ func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
 	if second || changes != 2 {
 		t.Fatal("second activation did not restore first mode")
 	}
+	x, y := before.Bounds.X+before.Bounds.W/2, before.Bounds.Y+before.Bounds.H/2
+	tt.Press(x, y)
 	disabled = true
-	tt.Frame()
+	tt.Release(x, y)
 	_ = tt.Click("Plan，切换到Build mode")
 	if second || changes != 2 {
 		t.Fatal("disabled mode changed")

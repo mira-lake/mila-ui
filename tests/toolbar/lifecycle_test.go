@@ -11,6 +11,44 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
+func TestInlineValueBecomingUnavailableDuringPress(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		role     ui.Role
+		isSwitch bool
+	}{
+		{"toggle", ui.RoleToggleButton, false},
+		{"switch", ui.RoleSwitch, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state toolbar.State
+			checked, busy, calls := false, false, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				item := toolbar.Item{
+					ID: "pin", Label: "Pin", ShowLabel: true, Checked: &checked,
+					Switch: tc.isSwitch, Busy: busy, OnClick: func() { calls++ },
+				}
+				toolbar.Toolbar(c, &state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{item}}}, toolbar.Options{Width: 260})
+			}, 300, 100)
+			r := mustAccess(t, tt, tc.role, "Pin").Bounds
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			busy = true
+			tt.Release(x, y)
+			item := mustAccess(t, tt, tc.role, "Pin")
+			if checked || item.Checked || !item.Disabled || calls != 0 {
+				t.Fatalf("busy release: checked=%v, access=%+v, callbacks=%d", checked, item, calls)
+			}
+			busy = false
+			tt.Frame()
+			mustClick(t, tt, "Pin")
+			if !checked || calls != 1 {
+				t.Fatalf("ready click: checked=%v, callbacks=%d", checked, calls)
+			}
+		})
+	}
+}
+
 func TestToolbarMoreKeyDoesNotCollideWithAction(t *testing.T) {
 	var calls []string
 	tt := ui.NewTester(func(c *ui.Context) {

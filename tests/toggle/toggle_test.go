@@ -50,8 +50,10 @@ func TestSwitchNativeRowInputAndNarrowHelp(t *testing.T) {
 		if on || changes != 2 {
 			t.Fatal("Space did not toggle once")
 		}
+		x, y := a.Bounds.X+20, a.Bounds.Y+20
+		tt.Press(x, y)
 		disabled = true
-		tt.Frame()
+		tt.Release(x, y)
 		tt.Key(0, ui.KeyTab)
 		if !tt.Focused("Next") {
 			t.Fatal("disabled switch retained Tab focus")
@@ -125,10 +127,14 @@ func TestSwitchTextWidthDirectionAndReducedMotion(t *testing.T) {
 			t.Fatal("reduced-motion switch kept animating")
 		}
 	}
-	busy := true
-	on := false
+	busy, on := false, false
 	tt := ui.NewTester(func(c *ui.Context) { toggle.Switch(c, &on, toggle.SwitchOptions{Label: "Saving", Busy: busy}) }, 100, 80)
 	a := switchAccess(t, tt, "Saving")
+	x, y := a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2
+	tt.Press(x, y)
+	busy = true
+	tt.Release(x, y)
+	a = switchAccess(t, tt, "Saving")
 	if !a.Busy || !a.Disabled || a.Checked {
 		t.Fatalf("busy %+v", a)
 	}

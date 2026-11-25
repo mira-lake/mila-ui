@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -65,16 +66,8 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	group.Children(func() {
 		for _, option := range options {
 			unavailable := option.Disabled || option.DisabledReason != ""
-			binding := selected
-			if unavailable {
-				// RadioBase can handle a click before .Disabled is applied.
-				// Keep its checked state while isolating a queued activation
-				// for an option the host has just made unavailable.
-				snapshot := *selected
-				binding = &snapshot
-			}
 			c.Key(option.ID)
-			card := ui.RadioBase(c, binding, T(option.ID)).
+			card := choiceinput.Radio(c, selected, T(option.ID), unavailable).
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(unavailable).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).

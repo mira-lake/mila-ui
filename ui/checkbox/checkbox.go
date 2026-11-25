@@ -2,6 +2,7 @@ package checkbox
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,7 +24,7 @@ type Options struct {
 // Click the mark or label, or press Space while focused. Observe OnChange rather
 // than toggling the value again. Key before construction to retain identity.
 func Checkbox(c *ui.Context, checked *bool, o Options) ui.Element {
-	e := ui.CheckboxBase(c, checked).Disabled(o.Disabled).Invalid(o.Invalid)
+	e := choiceinput.Checkbox(c, checked, o.Disabled).Disabled(o.Disabled).Invalid(o.Invalid)
 	state := ui.CheckOff
 	if *checked {
 		state = ui.CheckOn
@@ -35,7 +36,7 @@ func Checkbox(c *ui.Context, checked *bool, o Options) ui.Element {
 // becomes checked when activated. Derive a group state from its children and
 // write a derived local value back from OnClick, after native input is applied.
 func CheckboxState(c *ui.Context, state *ui.CheckState, o Options) ui.Element {
-	return checkboxFace(c, ui.CheckboxStateBase(c, state).Disabled(o.Disabled).Invalid(o.Invalid), *state, o, nil)
+	return checkboxFace(c, choiceinput.CheckboxState(c, state, o.Disabled).Disabled(o.Disabled).Invalid(o.Invalid), *state, o, nil)
 }
 
 // IconCheckboxOptions replaces the square mark with caller-owned read-only SVGs.
@@ -63,7 +64,7 @@ func IconCheckbox(c *ui.Context, checked *bool, o IconCheckboxOptions) ui.Elemen
 			glyph = icons.SquareCheck()
 		}
 	}
-	e := ui.CheckboxBase(c, checked).Disabled(o.Disabled)
+	e := choiceinput.Checkbox(c, checked, o.Disabled).Disabled(o.Disabled)
 	if o.Label != "" {
 		iconCheckboxTooltip(c, e, o.Label)
 	}

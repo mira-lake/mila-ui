@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -39,7 +40,7 @@ func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 }
 
 func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions) (ui.Element, bool) {
-	e := ui.SwitchBase(c, on).Label(o.Label)
+	e := choiceinput.Switch(c, on, o.Disabled || o.Busy).Label(o.Label)
 	unavailable := o.Disabled || e.IsDisabled()
 	tok.ConfigureFocusRing(e, o.Invalid)
 	return e.Disabled(o.Disabled || o.Busy).DimDisabled(false).

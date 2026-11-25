@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -109,15 +110,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			}
 
 			c.Key(item.ID)
-			var btn ui.Element
-			if disabled {
-				// ToggleBase can take input before fluent options run. An
-				// unavailable item presents its value without binding it.
-				btn = ui.ButtonBase(c).Role(ui.RoleToggleButton).Checked(on).Disabled(true)
-			} else {
-				btn = ui.ToggleBase(c, item.On)
-			}
-			btn.
+			btn := choiceinput.Toggle(c, item.On, disabled).Disabled(disabled).
 				Label(item.Label).
 				Description(item.Description).
 				DimDisabled(false).

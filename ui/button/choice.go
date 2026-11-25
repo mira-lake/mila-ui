@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -9,7 +10,7 @@ import (
 // ToggleButton is a persistent on/off button, using native toggle semantics.
 // The caller owns on. Observe Changed/OnChange; do not invert it again in OnClick.
 func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
-	b := ui.ToggleBase(c, on)
+	b := choiceinput.Toggle(c, on, o.Style.Disabled || o.Style.Busy)
 	unavailable := o.Style.Disabled || b.IsDisabled()
 	StyleButton(c, b, o.Style).Label(label)
 	if *on {
@@ -55,7 +56,7 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 	}
 	style.Variant = current.Variant
 	style.IconOnly = false
-	b := StyleButton(c, ui.ToggleBase(c, second), style).
+	b := StyleButton(c, choiceinput.Toggle(c, second, style.Disabled || style.Busy), style).
 		Label(i18n.Text(c, "modeSwitch", map[string]any{"current": current.Label, "next": next.Label})).
 		Tooltip(i18n.Text(c, "modeHint", map[string]any{"current": current.Label, "next": next.Label}))
 	// Match the actual text styling rather than estimating string length.

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -382,7 +383,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 		}
 	}
 
-	cb := ui.CheckboxBase(c, checked).Label(label).Disabled(disabled).DimDisabled(false).
+	cb := choiceinput.Checkbox(c, checked, disabled).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius)
 

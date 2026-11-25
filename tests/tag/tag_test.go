@@ -348,9 +348,11 @@ func TestCheckableTagToggleKeyboardAndDisabled(t *testing.T) {
 		t.Fatalf("Space toggle movies=%v changes=%d", movies, changes)
 	}
 
-	// Disabled CheckableTag blocks toggle and skips Tab stop.
+	// Disable the pressed tag in the build that receives its release.
+	x, y := bInfo.Bounds.X+bInfo.Bounds.W/2, bInfo.Bounds.Y+bInfo.Bounds.H/2
+	tt.Press(x, y)
 	disabled = true
-	tt.Frame()
+	tt.Release(x, y)
 	bInfo, _ = tt.AccessByRole(ui.RoleCheckBox, "Books")
 	if !bInfo.Disabled {
 		t.Fatal("disabled CheckableTag missing Disabled access state")
