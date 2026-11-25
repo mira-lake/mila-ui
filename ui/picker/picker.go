@@ -238,24 +238,8 @@ func selectOutline(element ui.Element, ink ui.Color, radius, width float32) {
 // styleSelectRow shares the face across native select, combobox and tree rows.
 // Their existing check marks continue to own the persistent selection cue.
 func styleSelectRow(tok theme.Tokens, row ui.Element, selected, highlighted, disabled bool, radius float32) {
-	bg := ui.Transparent
-	if tok.Mode == theme.AppearanceBlack {
-		bg = tok.Surface.Canvas
-	}
 	pressed := row.Pressed() && !disabled
-	switch {
-	case selected && pressed:
-		bg = tok.Selection.SurfacePressed
-	case selected && highlighted:
-		bg = tok.Selection.SurfaceHover
-	case selected:
-		bg = tok.Selection.Surface
-	case pressed:
-		bg = tok.Surface.Pressed
-	case highlighted:
-		bg = tok.Surface.Hover
-	}
-	row.Background(bg).TextColor(tok.Text.Primary)
+	row.Background(tok.InteractiveSurface(selected, highlighted, pressed)).TextColor(tok.Text.Primary)
 	if highlighted && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
 		selectOutline(row, tok.Focus.Ring, radius, theme.BorderWidthBase)
 	}

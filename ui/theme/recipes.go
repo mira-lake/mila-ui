@@ -350,65 +350,74 @@ func ApplyFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
 	return TokensFor(t).ApplyFocusRing(el, invalid)
 }
 
-// ApplyInteractive styles an interactive list row, menu item or selectable card
-// across resting, hovered, pressed, selected, selected+hovered, and
-// selected+pressed states. Selected items paint a dedicated leading indicator
-// bar in Selection.Mark via Draw, keeping selection unambiguous even when
-// combined with ApplyFocusRing or rendered on OLED Pure Black.
-func (tok Tokens) ApplyInteractive(el ui.Element, selected, hovered, pressed bool) ui.Element {
-	el.Radius(RadiusControl)
-	if tok.Mode == AppearanceBlack {
-		switch {
-		case selected && pressed:
-			el.Background(tok.Selection.SurfacePressed).Border(BorderWidthBase, tok.Selection.Border)
-		case selected && hovered:
-			el.Background(tok.Selection.SurfaceHover).Border(BorderWidthBase, tok.Selection.Border)
-		case selected:
-			el.Background(tok.Selection.Surface).Border(BorderWidthBase, tok.Selection.Border)
-		case pressed:
-			el.Background(tok.Surface.Pressed).Border(BorderWidthBase, ui.Color{})
-		case hovered:
-			el.Background(tok.Surface.Hover).Border(BorderWidthBase, ui.Color{})
-		default:
-			el.Background(tok.Surface.Canvas).Border(BorderWidthBase, ui.Color{})
-		}
-	} else {
-		switch {
-		case selected && pressed:
-			el.Background(tok.Selection.SurfacePressed).Border(BorderWidthBase, tok.Selection.Border)
-		case selected && hovered:
-			el.Background(tok.Selection.SurfaceHover).Border(BorderWidthBase, tok.Selection.Border)
-		case selected:
-			el.Background(tok.Selection.Surface).Border(BorderWidthBase, tok.Selection.Border)
-		case pressed:
-			el.Background(tok.Surface.Pressed).Border(BorderWidthBase, ui.Color{})
-		case hovered:
-			el.Background(tok.Surface.Hover).Border(BorderWidthBase, ui.Color{})
-		default:
-			el.Background(ui.Color{}).Border(BorderWidthBase, ui.Color{})
-		}
+// InteractiveSurface returns the fill for a selectable row. A press takes
+// precedence over hover or keyboard highlight within each selection state.
+// Idle, unselected rows show their host surface, or the canvas in OLED Black.
+func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) ui.Color {
+	switch {
+	case selected && pressed:
+		return tok.Selection.SurfacePressed
+	case selected && highlighted:
+		return tok.Selection.SurfaceHover
+	case selected:
+		return tok.Selection.Surface
+	case pressed:
+		return tok.Surface.Pressed
+	case highlighted:
+		return tok.Surface.Hover
+	case tok.Mode == AppearanceBlack:
+		return tok.Surface.Canvas
+	default:
+		return ui.Transparent
 	}
+}
+
+// ApplyInteractive styles a selectable row with the left-to-right placement
+// of its selection mark. Use [Tokens.ApplyInteractiveIn] for a row that
+// follows the window or a local direction override.
+func (tok Tokens) ApplyInteractive(el ui.Element, selected, hovered, pressed bool) ui.Element {
+	return tok.applyInteractive(el, selected, hovered, pressed, ui.LeftToRight)
+}
+
+// ApplyInteractiveIn styles a selectable row and paints Selection.Mark on
+// its reading-start side, inside the border. It uses Draw so an outer focus
+// ring can be applied independently. Pass the row's current build context.
+func (tok Tokens) ApplyInteractiveIn(c *ui.Context, el ui.Element, selected, hovered, pressed bool) ui.Element {
+	dir := ui.LeftToRight
+	if selected {
+		// Enter the row to include a direction set directly on the element.
+		el.Children(func() { dir = c.Direction() })
+	}
+	return tok.applyInteractive(el, selected, hovered, pressed, dir)
+}
+
+func (tok Tokens) applyInteractive(el ui.Element, selected, hovered, pressed bool, dir ui.Direction) ui.Element {
+	boundary := ui.Transparent
+	if selected {
+		boundary = tok.Selection.Border
+	}
+	el.Radius(RadiusControl).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, boundary)
 	if selected {
 		mark := tok.Selection.Mark
 		el.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
 				return
 			}
-			vPad := float32(4)
-			if maxPad := r.H * 0.22; vPad > maxPad {
-				vPad = maxPad
+			const inset, width = 3, 3.0
+			x := r.X + inset
+			if dir == ui.RightToLeft {
+				x = r.X + r.W - inset - width
 			}
-			h := r.H - 2*vPad
-			if h <= 0 {
-				return
-			}
-			p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + vPad, W: 3, H: h}, mark, 1.5)
+			vPad := min(float32(4), r.H*0.22)
+			p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
 		})
 	}
 	return el
 }
 
-// ApplyInteractive is the theme-resolved shorthand for TokensFor(t).ApplyInteractive.
+// ApplyInteractive is the theme-resolved shorthand for [Tokens.ApplyInteractive].
+// Its selection mark is on the left. Use [Tokens.ApplyInteractiveIn] in
+// bidirectional layouts.
 func ApplyInteractive(el ui.Element, t *ui.Theme, selected, hovered, pressed bool) ui.Element {
 	return TokensFor(t).ApplyInteractive(el, selected, hovered, pressed)
 }
