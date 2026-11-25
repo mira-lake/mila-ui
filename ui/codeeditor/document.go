@@ -81,7 +81,7 @@ type FileDocument struct {
 	Conflict                                            *FileSnapshot
 	baseline                                            string
 	crlf                                                bool
-	lastLocation                                        string
+	lastLocation                                        FileLocation
 	read                                                FileRead
 	saving                                              FileSave
 	closed                                              bool
@@ -158,13 +158,11 @@ func fileTextReason(s FileSnapshot) string {
 var fileLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func (d *FileDocument) adopt(s FileSnapshot) {
-	if d.Disk.Version != "" && d.Disk.Version != s.Version && d.LocationFeedback != "" {
-		d.LocationFeedback = "原定位版本已变化；请显式重新定位"
-	}
 	d.Detail = ""
 	// A refresh of our just-confirmed single-line text has no line ending
 	// to observe. Keep the convention used for that version's write.
 	if s.Version != d.Disk.Version || s.Text != d.Disk.Text || s.State != d.Disk.State {
+		d.invalidateLocation()
 		d.crlf = strings.Contains(s.Text, "\r\n")
 	}
 	d.Disk = s
@@ -256,6 +254,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		d.Conflict = &s
 	}
 	if r.State == status.Confirmed {
+		d.invalidateLocation()
 		// Any read already in flight may have observed disk before this write.
 		// A refresh begun after confirmation gets a new token; observations
 		// already applied below remain available for conflict reconciliation.
@@ -319,7 +318,16 @@ type FileLocation struct {
 	Line, Column int
 }
 
-// Locate selects source mode and moves its caret once for the location ID.
+func (d *FileDocument) invalidateLocation() {
+	if d.lastLocation.ID != "" {
+		d.lastLocation = FileLocation{}
+		d.LocationFeedback = "原定位版本已变化；请显式重新定位"
+	}
+}
+
+// Locate selects source mode and moves its caret to the requested location.
+// Repeating the same location in the same snapshot preserves the user's mode
+// and caret. After a new read version or confirmed write, locate explicitly.
 // It rejects a closed document, mismatched file/version, incomplete content or
 // out-of-range one-based line/Unicode column, updating LocationFeedback.
 func (d *FileDocument) Locate(l FileLocation) bool {
@@ -327,17 +335,32 @@ func (d *FileDocument) Locate(l FileLocation) bool {
 		d.LocationFeedback = "定位失效或正文不完整"
 		return false
 	}
-	if d.lastLocation == l.ID {
-		return true
+	if d.lastLocation != l {
+		pos, ok := l.position(d.Code.Buffer)
+		if !ok {
+			d.LocationFeedback = "行列超出已读原文"
+			return false
+		}
+		d.Code.GoTo(pos)
+		d.Mode = "源码"
+		d.lastLocation = l
 	}
-	lines := strings.Split(d.baseline, "\n")
-	if l.Line < 1 || l.Line > len(lines) || l.Column < 1 || l.Column > utf8.RuneCountInString(lines[l.Line-1])+1 {
-		d.LocationFeedback = "行列超出已读原文"
-		return false
-	}
-	d.lastLocation = l.ID
-	d.Mode = "源码"
-	d.Code.GoTo(editor.Pos{Line: l.Line - 1, Col: len(string([]rune(lines[l.Line-1])[:l.Column-1]))})
 	d.LocationFeedback = "已定位 " + l.ID
 	return true
+}
+
+func (l FileLocation) position(source *editor.Buffer) (editor.Pos, bool) {
+	if l.Line < 1 || l.Line > source.LineCount() || l.Column < 1 {
+		return editor.Pos{}, false
+	}
+	line := source.Line(l.Line - 1)
+	pos := editor.Pos{Line: l.Line - 1}
+	for col := 1; col < l.Column; col++ {
+		_, size := utf8.DecodeRuneInString(line[pos.Col:])
+		if size == 0 {
+			return editor.Pos{}, false
+		}
+		pos.Col += size
+	}
+	return pos, true
 }
