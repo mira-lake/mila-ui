@@ -743,8 +743,12 @@ func TestRemovalFocusSurvivesDuplicateConditionIDs(t *testing.T) {
 		filter.Editor(c, &state, values, fields(), filter.Options{OnChange: func(v []filter.Condition) { values = v }})
 	}, 900, 800)
 	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Remove Run status: Running")
+	if len(values) != 2 || values[0].Field != "project" || values[1].Field != "unread" || !tt.Focused("Remove Unread: Yes") {
+		t.Fatalf("removing the middle duplicate: %+v, next focused = %t", values, tt.Focused("Remove Unread: Yes"))
+	}
 	click(t, tt, ui.RoleButton, "Remove Project: Atlas")
-	if !tt.Focused("Remove Run status: Running") {
+	if !tt.Focused("Remove Unread: Yes") {
 		t.Fatal("removal did not move focus to the surviving condition")
 	}
 }

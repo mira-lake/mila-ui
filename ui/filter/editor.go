@@ -213,9 +213,13 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					removeBtn.Children(func() {
 						ui.Icon(c, icons.X()).Size(12, 12).TextColor(removeInk).AccessHidden(true)
 					}).OnClick(func() {
-						out := slices.Delete(copyConditions(conditions), i, i+1)
+						index := key.indexIn(conditions)
+						if index < 0 {
+							return
+						}
+						out := slices.Delete(copyConditions(conditions), index, index+1)
 						if len(out) > 0 {
-							s.focusRemove = keyAt(out, min(i, len(out)-1))
+							s.focusRemove = keyAt(out, min(index, len(out)-1))
 						}
 						emit(out, l.Remove+": "+f.Label)
 					})
@@ -617,6 +621,20 @@ func moveActive(rows []facetRow, active *int, direction int) {
 		}
 	}
 	*active = -1
+}
+
+// indexIn resolves the chip's ID and occurrence after any in-place host edits.
+func (key conditionKey) indexIn(conditions []Condition) int {
+	occurrence := 0
+	for i, v := range conditions {
+		if v.ID == key.ID {
+			occurrence++
+			if occurrence == key.Occurrence {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 func keyAt(conditions []Condition, index int) conditionKey {
