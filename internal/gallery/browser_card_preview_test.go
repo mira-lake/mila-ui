@@ -132,3 +132,44 @@ func TestCatalogCardSelectionSurvivesFilteringAndDetail(t *testing.T) {
 		t.Fatal("returning to the directory pager lost its page")
 	}
 }
+
+func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=MessageNavigation-02")
+	tt := ui.NewTesterWith(s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	chapter := galleryText("en", "messageNavChapter1")
+	mustClick(t, tt, chapter)
+	tt.Advance(time.Second)
+	if s.cardExamples.chapter != "chapter-1" || !tt.HasText(chapter) {
+		t.Fatalf("directory chapter selection = %q", s.cardExamples.chapter)
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	localized := galleryText("zh-Hans", "messageNavChapter1")
+	if !tt.HasText(localized) || tt.HasText(chapter) {
+		t.Fatal("selected chapter did not update to the current language")
+	}
+
+	s.RestoreBrowserLocation("#components?q=MessageNavigation-01")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, localized); ok {
+		t.Fatal("turn-only rail includes a chapter")
+	}
+	turn := galleryText("zh-Hans", "messageNavPrompt2")
+	mustClick(t, tt, turn)
+	tt.Advance(time.Second)
+	if s.cardExamples.turn != "turn-2" || !tt.HasText(turn) {
+		t.Fatalf("directory turn selection = %q", s.cardExamples.turn)
+	}
+
+	s.RestoreBrowserLocation("#components?q=MessageNavigation-02")
+	tt.Frame()
+	if !tt.HasText(localized) {
+		t.Fatal("returning to the chapter card lost its selection")
+	}
+}

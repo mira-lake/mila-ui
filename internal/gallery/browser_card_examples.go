@@ -46,24 +46,35 @@ func (s *State) contentsCard(c *ui.Context) {
 	})
 }
 
+type messageRailCard struct {
+	nav     messagenav.State
+	locale  string
+	entries []messagenav.Entry
+}
+
 func renderMessageRailCard(c *ui.Context, selection *string, chapters bool) {
-	var entries []messagenav.Entry
-	for _, block := range conversationBlocks(c) {
-		if !block.entry.Reverted && (chapters || block.entry.Kind == messagenav.Turn) {
-			entries = append(entries, block.entry)
+	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl)
+	card := ui.Local(row, chapters, func() messageRailCard { return messageRailCard{} })
+	if card.entries == nil || card.locale != c.Locale() {
+		blocks := conversationBlocks(c)
+		entries := make([]messagenav.Entry, 0, len(blocks))
+		for _, block := range blocks {
+			if !block.entry.Reverted && (chapters || block.entry.Kind == messagenav.Turn) {
+				entries = append(entries, block.entry)
+			}
 		}
+		card.entries = entries
+		card.locale = c.Locale()
 	}
-	active := entries[0]
-	for _, entry := range entries {
+	active := card.entries[0]
+	for _, entry := range card.entries {
 		if entry.ID == *selection {
 			active = entry
 			break
 		}
 	}
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl)
-	nav := ui.Local(row, "rail", func() messagenav.State { return messagenav.State{} })
 	row.Children(func() {
-		messagenav.Rail(c.Key("turns"), nav, entries, messagenav.Options{
+		messagenav.Rail(c.Key("turns"), &card.nav, card.entries, messagenav.Options{
 			Label: messageNavText(c, "Label"), Height: 132, ActiveID: active.ID, OnNavigate: func(id string) { *selection = id },
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
