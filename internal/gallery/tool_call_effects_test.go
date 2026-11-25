@@ -37,6 +37,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(12).Children(func() {
 			d.render(c, nil, true)
 			if showArcRef {
+				// Paint the default spinner on the same background as the open card.
 				ui.Box(c.Key("arc-ref-bg")).Background(tok.Surface.Base).Padding(4).Children(func() {
 					spinner.Spinner(c.Key("arc-ref"), spinner.Options{
 						Size:  spinner.Small,
@@ -75,6 +76,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	if !tt.HasText("$ go test -v ./tests/card ./tests/spinner") {
 		t.Fatal("expanded streaming Transition row did not show updated repo test command")
 	}
+	// Compare the running slot with the default spinner at the same animation phase.
 	refNode, ok1 := tt.AccessByRole(ui.RoleProgress, "ArcRef")
 	headLabel := galleryText("en", "callCommand") + " " + galleryText("en", "callEffectRunTests") + " " + galleryText("en", "callBusy") + " " + toolCallElapsed(200*time.Millisecond)
 	headRect, ok2 := tt.Find(headLabel)
