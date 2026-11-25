@@ -563,7 +563,7 @@ func TestKeyboardFocusRevealsRowIconsWithoutExpanding(t *testing.T) {
 func TestGroupHeadersFollowVisibleProjectionAndTones(t *testing.T) {
 	var s notificationcenter.State
 	items := []notificationcenter.Item{
-		{ID: "a", Group: "Today", Tone: notificationcenter.Success, Title: "Build succeeded", Preview: "main #402", Detail: "All checks green"},
+		{ID: "group-0-Today", Group: "Today", Tone: notificationcenter.Success, Title: "Build succeeded", Preview: "main #402", Detail: "All checks green"},
 		{ID: "b", Group: "Today", Tone: notificationcenter.Warning, Title: "Quota warning"},
 		{ID: "c", Group: "Earlier", Tone: notificationcenter.Danger, Title: "Webhook retry", Read: true},
 		{ID: "d", Group: "Today", Title: "Pinned follow-up", Read: true},
