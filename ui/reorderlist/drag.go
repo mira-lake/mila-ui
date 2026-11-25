@@ -638,7 +638,7 @@ func stepReorderDrag(
 	var sm sourceSample
 	for i, item := range items {
 		isActivePress := i == cur
-		movable := !item.Disabled && (config.movableAt == nil || config.movableAt(i))
+		movable := !item.Disabled && config.movableAt(i)
 		if !movable && !isActivePress {
 			continue
 		}
@@ -667,7 +667,7 @@ func stepReorderDrag(
 	}
 
 	if d.pressID != "" {
-		if cur < 0 || items[cur].Disabled || (config.movableAt != nil && !config.movableAt(cur)) || !matchesGestureSnapshot(d.startSnapshot, items, config) {
+		if cur < 0 || items[cur].Disabled || !config.movableAt(cur) || !matchesGestureSnapshot(d.startSnapshot, items, config) {
 			// Item vanished, became disabled, or host mutated visible/hidden group
 			// order or membership mid-gesture: stay canceled until the original
 			// press actually ends so a mid-press re-enable cannot resurrect it.

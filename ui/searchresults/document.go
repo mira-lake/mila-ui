@@ -1,6 +1,7 @@
 package searchresults
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -14,7 +15,54 @@ type Range struct{ Start, End int }
 
 // Document is an immutable source snapshot. Retain one per original object and
 // version; a changed source requires a new Document and a new result batch.
-type Document struct{ id, version, title, path, text string }
+type Document struct {
+	id, version, title, path, text string
+	index                          string
+}
+
+// Each 1 KiB block records the line and column of its first UTF-8 boundary.
+// A deterministic string of packed pairs keeps equal Document values comparable.
+const positionStride = 1024
+const checkpointBytes = 16
+
+func indexPositions(text string) string {
+	if len(text) <= positionStride {
+		return ""
+	}
+	data := make([]byte, 0, (len(text)/positionStride)*checkpointBytes)
+	line, column, next := 1, 1, positionStride
+	for offset, ch := range text {
+		if offset >= next {
+			data = binary.LittleEndian.AppendUint64(data, uint64(line))
+			data = binary.LittleEndian.AppendUint64(data, uint64(column))
+			next += positionStride
+		}
+		if ch == '\n' {
+			line, column = line+1, 1
+		} else {
+			column++
+		}
+	}
+	return string(data)
+}
+
+func (d *Document) position(offset int) (line, column int) {
+	start := offset / positionStride * positionStride
+	line, column = 1, 1
+	if start > 0 {
+		i := (start/positionStride - 1) * checkpointBytes
+		line = int(binary.LittleEndian.Uint64([]byte(d.index[i : i+8])))
+		column = int(binary.LittleEndian.Uint64([]byte(d.index[i+8 : i+checkpointBytes])))
+		for !utf8.RuneStart(d.text[start]) {
+			start++
+		}
+	}
+	prefix := d.text[start:offset]
+	if end := strings.LastIndexByte(prefix, '\n'); end >= 0 {
+		return line + strings.Count(prefix, "\n"), 1 + utf8.RuneCountInString(prefix[end+1:])
+	}
+	return line, column + utf8.RuneCountInString(prefix)
+}
 
 // NewDocument creates an immutable snapshot with native editor line endings.
 // CRLF and lone CR become LF. Identity and version must be nonempty.
@@ -25,7 +73,7 @@ func NewDocument(id, version, title, path, text string) *Document {
 	if strings.ContainsRune(text, '\r') {
 		text = editor.NewBuffer(text).String()
 	}
-	return &Document{id, version, title, path, text}
+	return &Document{id: id, version: version, title: title, path: path, text: text, index: indexPositions(text)}
 }
 
 // ID returns the original object's identity, independent of individual hits.
@@ -50,21 +98,28 @@ func Find(text, query string) []Range {
 	if strings.TrimSpace(query) == "" || !utf8.ValidString(query) {
 		return nil
 	}
-	count := utf8.RuneCountInString(query)
-	offsets := make([]int, 0, utf8.RuneCountInString(text)+1)
-	for i := range text {
-		offsets = append(offsets, i)
-	}
-	offsets = append(offsets, len(text))
-	var out []Range
-	for i := 0; i+count < len(offsets); {
-		end := i + count
-		if strings.EqualFold(text[offsets[i]:offsets[end]], query) {
-			out = append(out, Range{offsets[i], offsets[end]})
-			i = end
-		} else {
-			i++
+	// Advance a window with the query's scalar count. EqualFold can match
+	// scalars of different UTF-8 widths, so byte length alone cannot delimit it.
+	end := 0
+	for range query {
+		if end == len(text) {
+			return nil
 		}
+		_, size := utf8.DecodeRuneInString(text[end:])
+		end += size
+	}
+	var out []Range
+	nextStart := 0
+	for start := range text {
+		if start >= nextStart && strings.EqualFold(text[start:end], query) {
+			out = append(out, Range{start, end})
+			nextStart = end
+		}
+		if end == len(text) {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(text[end:])
+		end += size
 	}
 	return out
 }
@@ -88,34 +143,29 @@ func NewResult(id string, d *Document, match Range) (Result, error) {
 	if id == "" || d == nil || match.Start < 0 || match.End <= match.Start || match.End > len(d.text) || !boundary(d.text, match.Start) || !boundary(d.text, match.End) {
 		return Result{}, fmt.Errorf("invalid search result range or identity")
 	}
-	start := strings.LastIndex(d.text[:match.Start], "\n") + 1
-	end := len(d.text)
-	if i := strings.IndexByte(d.text[match.Start:], '\n'); i >= 0 {
-		end = match.Start + i
-	}
-	// Keep at most 36 preceding and 100 following scalars. Excerpt indices never
-	// participate in source navigation.
+	// Walk only the visible excerpt on either side of the match.
 	left := match.Start
-	for n := 0; n < 36 && left > start; n++ {
+	for n := 0; n < 36 && left > 0 && d.text[left-1] != '\n'; n++ {
 		_, w := utf8.DecodeLastRuneInString(d.text[:left])
 		left -= w
 	}
 	right := match.Start
-	for n := 0; n < 100 && right < end; n++ {
+	for n := 0; n < 100 && right < len(d.text) && d.text[right] != '\n'; n++ {
 		_, w := utf8.DecodeRuneInString(d.text[right:])
 		right += w
 	}
 	prefix, suffix := "", ""
-	if left > start {
+	if left > 0 && d.text[left-1] != '\n' {
 		prefix = "…"
 	}
-	if right < end {
+	if right < len(d.text) && d.text[right] != '\n' {
 		suffix = "…"
 	}
+	line, column := d.position(match.Start)
 	snippet := prefix + d.text[left:right] + suffix
 	sr := Range{len(prefix) + match.Start - left, len(prefix) + min(match.End, right) - left}
 	return Result{id: id, document: d, match: match, snippet: snippet, snippetRange: sr,
-		line: strings.Count(d.text[:match.Start], "\n") + 1, column: utf8.RuneCountInString(d.text[start:match.Start]) + 1}, nil
+		line: line, column: column}, nil
 }
 func boundary(s string, i int) bool { return i == len(s) || utf8.RuneStart(s[i]) }
 

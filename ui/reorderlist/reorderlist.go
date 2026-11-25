@@ -133,13 +133,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			}
 			return o.CanMove(Move{ID: items[from].ID, From: from, To: to})
 		}
-		movable := make([]bool, len(items))
-		for i := range items {
-			if !items[i].Disabled {
-				movable[i] = hasAnyAllowedSlot(i, len(items), cfg.allowMove)
-			}
-		}
-		cfg.movableAt = func(i int) bool { return movable[i] }
+		cfg.canStart = func(i int) bool { return hasAnyAllowedSlot(i, len(items), cfg.allowMove) }
 	}
 	return renderList(c, state, items, o, cfg)
 }
@@ -151,12 +145,36 @@ type listConfig struct {
 	normalizeTarget  func(from, rawSlot int) int
 	position         func(int) (int, int)
 	ordinal          func(int) int
-	movableAt        func(int) bool
+	canStart         func(int) bool
+	movable          []bool
 	headers          []*groupHeaderMeta
 	itemGroupTitles  []string
 	fullSnapshot     []string
 	groupIDAt        func(slot int, previewActive bool, from, to int) string
 	onToggleCollapse func(groupID string, collapsed bool)
+}
+
+// prepareMovable evaluates host policy once per enabled row and build. Input,
+// focus and grip presentation share the answer; release still rechecks the move.
+func (cfg *listConfig) prepareMovable(items []Item) bool {
+	if cfg.movable == nil && cfg.canStart == nil {
+		return true
+	}
+	eligible := cfg.movable
+	if eligible == nil {
+		cfg.movable = make([]bool, len(items))
+	}
+	anyMovable := false
+	for i, item := range items {
+		cfg.movable[i] = !item.Disabled && (eligible == nil || eligible[i]) &&
+			(cfg.canStart == nil || cfg.canStart(i))
+		anyMovable = anyMovable || cfg.movable[i]
+	}
+	return anyMovable
+}
+
+func (cfg listConfig) movableAt(i int) bool {
+	return cfg.movable == nil || cfg.movable[i]
 }
 
 func renderList(c *ui.Context, state *State, items []Item, o Options, config listConfig) ui.Element {
@@ -213,7 +231,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	canReorder := o.OnReorder != nil && !disabled && !windowHidden && len(items) > 1 && idsValid
+	canReorder := o.OnReorder != nil && !disabled && !windowHidden && len(items) > 1 && idsValid && config.prepareMovable(items)
 	fixedH := finitePositive(o.Height)
 	maxH := finitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
@@ -332,7 +350,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					ordPos = config.ordinal(i)
 				}
 
-				rowReorderable := canReorder && !item.Disabled && (config.movableAt == nil || config.movableAt(i))
+				rowReorderable := canReorder && !item.Disabled && config.movableAt(i)
 				pinnedRow := item.Disabled && !o.Disabled
 				selectedRow := o.SelectedID != "" && item.ID == o.SelectedID
 				stackAccessories := !o.Compact && guard.narrow && (item.Trailing != nil || item.Actions != nil)
@@ -646,7 +664,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					})
 					if rowReorderable {
 						// Register keyboard reorder shortcuts every active frame so the
-						// innermost focused handle claims Up/DownWorkspace before Scroll.
+						// innermost focused handle claims Up/Down/Home/End before Scroll.
 						up := grip.Shortcut(0, ui.KeyUp) || grip.Shortcut(ui.Alt, ui.KeyUp)
 						down := grip.Shortcut(0, ui.KeyDown) || grip.Shortcut(ui.Alt, ui.KeyDown)
 						home := grip.Shortcut(0, ui.KeyHome)
@@ -830,7 +848,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 	if state.pendingFocusID != "" {
 		idx := itemIndexByID(items, state.pendingFocusID)
-		if idx >= 0 && canReorder && !items[idx].Disabled && (config.movableAt == nil || config.movableAt(idx)) {
+		if idx >= 0 && canReorder && !items[idx].Disabled && config.movableAt(idx) {
 			state.handleFor(pool, state.pendingFocusID).Focus(c)
 			state.pendingFocusID = ""
 			// The SDK can defer focus until the grip's enabled state commits.

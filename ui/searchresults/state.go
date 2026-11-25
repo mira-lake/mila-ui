@@ -81,19 +81,24 @@ func (s *State) Apply(request Request, batch Batch) bool {
 	}
 	rows := make([]Result, 0, len(batch.Results))
 	ids := map[string]bool{}
-	docs := map[string]*Document{}
+	firstHit := map[string]int{}
 	if batch.Error == "" {
 		for _, r := range batch.Results {
 			if r.document == nil || r.id == "" || ids[r.id] || strings.TrimSpace(request.query) == "" || !strings.EqualFold(r.document.text[r.match.Start:r.match.End], request.query) {
 				return false
 			}
-			if d := docs[r.document.id]; d != nil && d != r.document {
-				return false
-			}
 			ids[r.id] = true
-			docs[r.document.id] = r.document
-			r.titleRanges = Find(r.document.title, request.query)
-			r.pathRanges = Find(r.document.path, request.query)
+			if i, seen := firstHit[r.document.id]; seen {
+				first := rows[i]
+				if first.document != r.document {
+					return false
+				}
+				r.titleRanges, r.pathRanges = first.titleRanges, first.pathRanges
+			} else {
+				firstHit[r.document.id] = len(rows)
+				r.titleRanges = Find(r.document.title, request.query)
+				r.pathRanges = Find(r.document.path, request.query)
+			}
 			rows = append(rows, r)
 		}
 	}

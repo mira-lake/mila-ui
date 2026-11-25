@@ -3,9 +3,11 @@ package searchresults_test
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -55,6 +57,45 @@ func TestCoordinatesAndExcerpts(t *testing.T) {
 		}
 	}
 }
+func TestEqualDocumentValuesAcrossIndexSizes(t *testing.T) {
+	for _, text := range []string{"small", strings.Repeat("字号", 1000)} {
+		a := searchresults.NewDocument("id", "v", "title", "path", text)
+		b := searchresults.NewDocument("id", "v", "title", "path", text)
+		if *a != *b {
+			t.Fatal("equal document contents compared differently")
+		}
+	}
+}
+
+func TestPositionsAcrossUnicodeCheckpointsAndLineBreaks(t *testing.T) {
+	source := strings.Repeat("x", 1022) + "🧭K\r\n" + strings.Repeat("界", 1025) + "\rEnd"
+	doc := searchresults.NewDocument("id", "v1", "title", "path", source)
+	text := doc.Text()
+	// A host may prepare results in any order, including a match starting on LF.
+	for _, query := range []string{"End", "界", "\nE", "k\n", "🧭"} {
+		matches := searchresults.Find(text, query)
+		if len(matches) == 0 {
+			t.Fatalf("no match for %q", query)
+		}
+		slices.Reverse(matches)
+		for _, at := range matches {
+			r, err := searchresults.NewResult("r", doc, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line, col := r.Position()
+			prefix := text[:at.Start]
+			start := strings.LastIndexByte(prefix, '\n') + 1
+			if line != 1+strings.Count(prefix, "\n") || col != 1+utf8.RuneCountInString(prefix[start:]) {
+				t.Fatalf("%q at %d: wrong position %d:%d", query, at.Start, line, col)
+			}
+		}
+	}
+	if got := searchresults.Find("KKkKk", "kk"); !slices.Equal(got, []searchresults.Range{{Start: 0, End: 4}, {Start: 4, End: 8}}) {
+		t.Fatalf("nonoverlapping folded ranges = %v", got)
+	}
+}
+
 func TestRequestAdoptionAndVersionedSelection(t *testing.T) {
 	a := searchresults.NewDocument("a", "v1", "same.go", "a/same.go", "hit hit")
 	b := searchresults.NewDocument("b", "v1", "same.go", "b/same.go", "hit")
@@ -695,5 +736,21 @@ func TestPanelInvalidDimensionsUseDefaults(t *testing.T) {
 		if !ok || got != baseline {
 			t.Fatalf("dimension %v produced %+v, default bounds %+v", invalid, got, baseline)
 		}
+	}
+}
+
+func BenchmarkPrepareSearchBatch(b *testing.B) {
+	for _, n := range []int{1000, 5000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			source := strings.Repeat("K hit text\n", n)
+			b.ReportAllocs()
+			for b.Loop() {
+				doc := searchresults.NewDocument("id", "v1", "hit.go", "dir/hit.go", source)
+				var s searchresults.State
+				if !s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(b, doc, "hit"), Complete: true}) {
+					b.Fatal("batch rejected")
+				}
+			}
+		})
 	}
 }

@@ -176,36 +176,27 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 			accepting++
 		}
 	}
-	movableByRow := make([]bool, len(items))
-	anyMovable := false
-	rowIdx := 0
-	for _, g := range groups {
-		rowIdx++ // skip header
-		if g.Collapsed {
-			continue
-		}
-		otherReceivers := accepting
-		if !g.RejectIncoming {
-			otherReceivers--
-		}
-		for _, it := range g.Items {
-			canMove := !it.Disabled && (len(g.Items) > 1 || otherReceivers > 0)
-			if canMove && o.CanMove != nil && valid {
-				canMove = hasAnyAllowedSlot(rowIdx, len(items), allowMove)
-			}
-			if rowIdx < len(movableByRow) {
-				movableByRow[rowIdx] = canMove
-			}
-			anyMovable = anyMovable || canMove
-			rowIdx++
-		}
-	}
-	config.movableAt = func(i int) bool {
-		return i >= 0 && i < len(movableByRow) && movableByRow[i]
-	}
-
 	opts.OnReorder = nil
-	if valid && anyMovable && o.OnMove != nil {
+	if valid && o.OnMove != nil {
+		config.movable = make([]bool, len(items))
+		row := 0
+		for _, group := range groups {
+			row++ // Header
+			if group.Collapsed {
+				continue
+			}
+			otherReceivers := accepting
+			if !group.RejectIncoming {
+				otherReceivers--
+			}
+			for range group.Items {
+				config.movable[row] = len(group.Items) > 1 || otherReceivers > 0
+				row++
+			}
+		}
+		if o.CanMove != nil {
+			config.canStart = func(i int) bool { return hasAnyAllowedSlot(i, len(items), allowMove) }
+		}
 		config.allowMove = allowMove
 		opts.OnReorder = func(m Move) {
 			if intent, ok := groupIntent(items, headers, m.From, m.To, o.CanMove); ok {

@@ -964,3 +964,46 @@ func TestGroupDisclosureGlyphFollowsReadingDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestInactiveListSkipsHostMovePolicy(t *testing.T) {
+	items := make([]reorderlist.Item, 32)
+	for i := range items {
+		items[i] = reorderlist.Item{ID: fmt.Sprint(i), Title: fmt.Sprint(i)}
+	}
+	for _, grouped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("grouped=%t", grouped), func(t *testing.T) {
+			var state reorderlist.State
+			mode, calls := "enabled", 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				calls = 0
+				ui.Column(c).Disabled(mode == "ancestor").Children(func() {
+					o := reorderlist.Options{Disabled: mode == "disabled", ReduceMotion: true}
+					if grouped {
+						options := reorderlist.GroupOptions{List: o, CanMove: func(reorderlist.GroupMove) bool { calls++; return false }}
+						if mode != "readonly" {
+							options.OnMove = func(reorderlist.GroupMove) {}
+						}
+						reorderlist.Groups(c, &state, []reorderlist.Group{{ID: "queue", Items: items}}, options)
+					} else {
+						o.CanMove = func(reorderlist.Move) bool { calls++; return false }
+						if mode != "readonly" {
+							o.OnReorder = func(reorderlist.Move) {}
+						}
+						reorderlist.List(c, &state, items, o)
+					}
+				})
+			}, 360, 600)
+			for _, mode = range []string{"readonly", "disabled", "ancestor", "hidden", "enabled"} {
+				tt.SetWindowHidden(mode == "hidden")
+				tt.Frame()
+				if mode == "enabled" {
+					if calls != len(items)*(len(items)-1) {
+						t.Errorf("enabled policy calls = %d", calls)
+					}
+				} else if calls != 0 {
+					t.Errorf("%s policy calls = %d, want 0", mode, calls)
+				}
+			}
+		})
+	}
+}
