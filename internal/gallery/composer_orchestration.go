@@ -18,7 +18,7 @@ const composerOrchestrationID = "composer-orchestration"
 type composerOrchestrationDemo struct {
 	Composer     composer.State
 	Context      *meter.ContextCapacityState
-	PlacementKey string // "above" (default placement) or "card" (in-card placement)
+	PlacementKey string // "above" (default above TopTray) or "card" (inside top edge)
 	composerTopTray
 	composerExecutionSettings
 	AddSeq    int
@@ -365,7 +365,7 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 
 func (d *composerOrchestrationDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer.
-// default placement: single-row ghost orchestration rail above TopTray + 4+5 merged toolbar dock.
+// Default placement: single-row ghost orchestration rail above TopTray with unified toolbar dock.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Status:             composer.StatusStreaming,

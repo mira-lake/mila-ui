@@ -100,7 +100,7 @@ func TestExecutionReasoningSliderDrag(t *testing.T) {
 			models := sampleExecutionModels()
 			effort := "low"
 			var changes []string
-			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 				options := composer.ExecutionOptions{
 					Models: models, ModelID: models[0].ID, Effort: effort,
 					ReduceMotion: true,
@@ -175,7 +175,7 @@ func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
 			modelID, effort := models[0].ID, "low"
 			disabled := false
 			var changes []string
-			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
 					Models: models, ModelID: modelID, Effort: effort,
 					Disabled: disabled, ReduceMotion: true,
@@ -242,7 +242,7 @@ func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
 	fast := false
 	permID := "ask"
 
-	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			c.Key("exec")
 			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
@@ -323,7 +323,7 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	fast := false
 	permID := "readonly"
 
-	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			c.Key("exec")
 			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
@@ -466,7 +466,7 @@ func TestExecutionPanelStandaloneWideAndNarrow(t *testing.T) {
 
 func TestComposerToolbarExecutionPlacement(t *testing.T) {
 	state := composer.NewState()
-	ctxState := sampleStep4ContextState()
+	ctxState := sampleComposerContextState()
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
 	modelID := "gpt-5.4"
@@ -475,7 +475,7 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 	permID := "ask"
 	disabled := false
 
-	tt := newStep4Tester(760, 560, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 560, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
 			Disabled: disabled,
@@ -973,7 +973,7 @@ func TestExecutionPickerSpeedResolution(t *testing.T) {
 			var picker, panel composer.ExecutionState
 			var level composer.ExecutionLevelContext
 			var callbacks int
-			tt := newStep4Tester(780, 590, false, func(c *ui.Context) {
+			tt := newComposerTester(780, 590, false, func(c *ui.Context) {
 				opts := composer.ExecutionOptions{
 					Models: []composer.ExecutionModel{model}, ModelID: "atlas",
 					Effort: tc.effort, Speed: tc.speed, Fast: tc.fast, FastLabel: "Quick",
@@ -1194,7 +1194,7 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	effort := "high"
 	permID := "ask"
 
-	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			c.Key("exec")
 			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
@@ -1278,7 +1278,7 @@ func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) 
 	providerID := "opencode"
 	modelID := "opencode/sol"
 
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 			Providers:        providers,
 			ProviderID:       providerID,
@@ -1327,7 +1327,7 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 	providerID := "codex"
 	modelID := "gpt-astra"
 
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 			Providers:     providers,
 			ProviderID:    providerID,
@@ -1398,7 +1398,7 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 	perms := sampleExecutionPermissions()
 	modelA, modelB := "gpt-5.4", "claude-opus-4-6"
 
-	tt := newStep4Tester(920, 760, true, func(c *ui.Context) {
+	tt := newComposerTester(920, 760, true, func(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Row(c).Gap(12).Children(func() {
 				c.Key("picker-a")
@@ -1466,7 +1466,7 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	modelID := "gpt-5.4"
 	customBudget := ""
 
-	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			c.Key("exec-custom")
 			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
@@ -1541,7 +1541,7 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	// Verify inline ExecutionPanel also collapses expanded search on Escape
 	// when focus is outside the search box (e.g. on a permission tile).
 	inlineState := &composer.ExecutionState{Query: "gpt"}
-	inlineTT := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	inlineTT := newComposerTester(640, 420, true, func(c *ui.Context) {
 		c.Key("inline-esc")
 		composer.ExecutionPanel(c, inlineState, composer.ExecutionOptions{
 			Models:       models,
@@ -1580,7 +1580,7 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 	}
 	selected := "m-00"
 
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		c.Key("overflow-panel")
 		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 			Models:        models,
@@ -1652,7 +1652,7 @@ func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testin
 	modelID := "opencode/gemini-flash"
 	toggledID := ""
 
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		c.Key("kb-fav")
 		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 			Providers:     providers,
@@ -1723,7 +1723,7 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 	speed := ""
 	emitted := []string{}
 
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		c.Key("no-std")
 		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 			Models:        models,
@@ -1769,7 +1769,7 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 		{ID: "claude-opus", Label: "Claude Opus", ProviderID: "claude", Meta: "1M"},
 	}
 
-	tt := newStep4Tester(800, 640, true, func(c *ui.Context) {
+	tt := newComposerTester(800, 640, true, func(c *ui.Context) {
 		ui.Column(c).Width(340).Children(func() {
 			c.Key("constrained-panel")
 			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
@@ -1800,7 +1800,7 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 func TestExecutionModelArrowsFromFocusedOption(t *testing.T) {
 	state := &composer.ExecutionState{}
 	selected := "first"
-	tt := newStep4Tester(640, 420, true, func(c *ui.Context) {
+	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
 		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
 			Models: []composer.ExecutionModel{
 				{ID: "first", Label: "First model"},
@@ -1822,7 +1822,7 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 	for _, width := range []float32{360, 640} {
 		state := &composer.ExecutionState{}
 		provider := "first"
-		tt := newStep4Tester(int(width), 480, true, func(c *ui.Context) {
+		tt := newComposerTester(int(width), 480, true, func(c *ui.Context) {
 			composer.ExecutionPanel(c, state, composer.ExecutionOptions{
 				Providers:        []composer.ExecutionProvider{{ID: "first", Label: "First provider"}, {ID: "second", Label: "Second provider"}},
 				Models:           []composer.ExecutionModel{{ID: "a", Label: "Alpha", ProviderID: "first"}, {ID: "b", Label: "Beta", ProviderID: "second"}},
@@ -1887,7 +1887,7 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	var state composer.ExecutionState
 	modelID := "claude-opus"
 	effort := "high"
-	tt := newStep4Tester(820, 560, true, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
 		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
 			Models:             models,
 			ModelID:            modelID,
@@ -2028,7 +2028,7 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 			effort := "high"
 			permID := "ask"
 
-			tt := newStep4Tester(int(width)+80, 620, true, func(c *ui.Context) {
+			tt := newComposerTester(int(width)+80, 620, true, func(c *ui.Context) {
 				c.Key("panel-height-contract")
 				composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 					Models:        models,
@@ -2071,7 +2071,7 @@ func TestExecutionPickerRetiresSearchWithItsMountedOwner(t *testing.T) {
 			owner := &first
 			models := sampleExecutionModels()
 			unavailable := false
-			tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 				ui.Column(c).Fill().Justify(ui.End).
 					Disabled(unavailable && mode == "disabled ancestor").
 					Hidden(unavailable && mode == "hidden route").Children(func() {
@@ -2125,7 +2125,7 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 	width := float32(0)
 	var state composer.ExecutionState
 	var panel ui.Rect
-	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 		panel = composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
 			Models: sampleExecutionModels(), ModelID: "gpt-5.4",
 		}, width).Bounds()
@@ -2147,7 +2147,7 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 	var state composer.ExecutionState
 	disabled, changes := false, 0
-	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 		parent := ui.Column(c).Fill().Justify(ui.End)
 		parent.Children(func() {
 			composer.ExecutionPicker(c, &state, composer.ExecutionOptions{

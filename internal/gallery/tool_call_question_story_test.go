@@ -150,7 +150,7 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 				t.Fatalf("original queued question did not settle to %q", settledQ4Header)
 			}
 
-			// Finish auto-play and let Transition handoff settle completely with zero FramePending.
+			// Finish auto-play and let status handoff settle completely with zero FramePending.
 			advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
 			tt.Advance(900 * time.Millisecond)
 			if d.playing {

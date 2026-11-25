@@ -44,7 +44,7 @@ func countDominantGreenPixels(im *image.RGBA, left, top, right, bottom int) int 
 	return n
 }
 
-func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
+func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 	t.Run("success check handoff and summary roll preserve layout and open detail", func(t *testing.T) {
 		open := true
 		busy := true
@@ -130,7 +130,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 		// Settle completely (~850 ms total).
 		tt.Advance(580 * time.Millisecond)
 		if tt.FramePending() {
-			t.Fatal("completed ToolCall kept scheduling frames after Transition handoff")
+			t.Fatal("completed ToolCall kept scheduling frames after status handoff")
 		}
 		summarySettled := regionPixels(tt, int(nameBefore.X+nameBefore.W), int(headRect.Y)+2, int(elapsedBefore.X)-6, int(headRect.Y+headRect.H)-2)
 		slotSettled := regionPixels(tt, int(headRect.X+headRect.W)-44, int(headRect.Y)+2, int(headRect.X+headRect.W)-22, int(headRect.Y+headRect.H)-2)
@@ -307,7 +307,7 @@ func TestToolCallTransitionStatusHandoffAndSummaryRoll(t *testing.T) {
 	})
 }
 
-func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
+func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 	t.Run("clearing Busy before receipt arrives waits for real outcome without consuming transition", func(t *testing.T) {
 		busy := true
 		failed := false
@@ -344,7 +344,7 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 		status = "Failed"
 		tt.Frame()
 		if !tt.FramePending() {
-			t.Fatal("real failure receipt arriving after Busy cleared did not trigger Transition transition")
+			t.Fatal("real failure receipt arriving after Busy cleared did not trigger status transition")
 		}
 		tt.Advance(90 * time.Millisecond)
 		sumRect, ok := tt.Find("Build failed · exit 1")
@@ -450,7 +450,7 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 				summary = "Build succeeded"
 				tt.Frame()
 				if !tt.FramePending() {
-					t.Fatalf("%s: real Succeeded receipt did not trigger Transition transition after decorative clear", tc.name)
+					t.Fatalf("%s: real Succeeded receipt did not trigger status transition after decorative clear", tc.name)
 				}
 				tt.Advance(90 * time.Millisecond)
 				sumRect, ok := tt.Find("Build succeeded")
@@ -604,7 +604,7 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 			t.Fatal("queued question status slot did not animate its spinner")
 		}
 
-		// Delivery confirmed at start of Turn 2: spinner stops and runs Transition check -> idle dot handoff.
+		// Delivery confirmed at start of Turn 2: spinner stops and runs check -> idle dot handoff.
 		busy = false
 		succeeded = true
 		status = "Replied later"
@@ -624,7 +624,7 @@ func TestToolCallTransitionReceiptIntegrityAndReclassification(t *testing.T) {
 	})
 }
 
-func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
+func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 	t.Run("adding TrailingAction on completion preserves handoff and ResultMark never remounts", func(t *testing.T) {
 		busy := true
 		succeeded := false
@@ -670,7 +670,7 @@ func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *tes
 		summary = "ui/card/tool_call.go"
 		tt.Frame()
 		if !tt.FramePending() {
-			t.Fatal("adding TrailingAction on completion frame dropped Transition handoff/roll")
+			t.Fatal("adding TrailingAction on completion frame dropped status handoff/roll")
 		}
 		tt.Advance(90 * time.Millisecond)
 		if resultMarkMounts != 1 {
@@ -995,7 +995,7 @@ func TestToolCallTransitionStabilityIdentityAccessibilityAndArcContinuity(t *tes
 		hdrSummary = "Standalone done"
 		hdrTT.Frame()
 		if !hdrTT.FramePending() {
-			t.Fatal("standalone ToolCallHeader dropped Transition handoff when TrailingAction was added on completion")
+			t.Fatal("standalone ToolCallHeader dropped status handoff when TrailingAction was added on completion")
 		}
 		hdrTT.Advance(700 * time.Millisecond)
 		if hdrTT.FramePending() {

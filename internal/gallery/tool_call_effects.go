@@ -18,9 +18,9 @@ type executionEffectsDemo struct {
 	active         string
 	until          time.Time
 	markerOnly     bool
-	transitionPending     [5]bool
-	transitionStarts      [5]time.Time
-	transitionOpen        [5]bool
+	handoffPending [5]bool
+	handoffStarts  [5]time.Time
+	handoffOpen    [5]bool
 	iconBusy       [14]bool
 	busyIconAccent bool
 }
@@ -50,7 +50,7 @@ var semanticIconRows = [14]semanticIconRow{
 	{"icon-fallback", "callHeadUnrecognizedName", "callEffectIconFallbackSummary", icons.Box, "other"},
 }
 
-type transitionScenario struct {
+type handoffScenario struct {
 	id         string
 	toolKey    string
 	icon       func() *ui.SVG
@@ -63,9 +63,9 @@ type transitionScenario struct {
 	hasDetail  bool
 }
 
-var transitionScenarios = [5]transitionScenario{
+var handoffScenarios = [5]handoffScenario{
 	{
-		id:         "transition-success",
+		id:         "handoff-success",
 		toolKey:    "callCommand",
 		icon:       icons.Terminal,
 		category:   "command",
@@ -77,7 +77,7 @@ var transitionScenarios = [5]transitionScenario{
 		hasDetail:  true,
 	},
 	{
-		id:         "transition-inplace",
+		id:         "handoff-inplace",
 		toolKey:    "callCommand",
 		icon:       icons.Terminal,
 		category:   "command",
@@ -88,7 +88,7 @@ var transitionScenarios = [5]transitionScenario{
 		endStatus:  "callDone",
 	},
 	{
-		id:         "transition-failed",
+		id:         "handoff-failed",
 		toolKey:    "callCommand",
 		icon:       icons.Terminal,
 		category:   "command",
@@ -99,7 +99,7 @@ var transitionScenarios = [5]transitionScenario{
 		endStatus:  "callError",
 	},
 	{
-		id:         "transition-canceled",
+		id:         "handoff-canceled",
 		toolKey:    "callTraceSearch",
 		icon:       icons.Search,
 		category:   "search",
@@ -110,7 +110,7 @@ var transitionScenarios = [5]transitionScenario{
 		endStatus:  "callHeadDeleteStatus",
 	},
 	{
-		id:         "transition-interrupted",
+		id:         "handoff-interrupted",
 		toolKey:    "callHeadEditName",
 		icon:       icons.FilePenLine,
 		category:   "edit",
@@ -122,11 +122,11 @@ var transitionScenarios = [5]transitionScenario{
 	},
 }
 
-var transitionStreamLines = []string{
+var handoffStreamLines = []string{
 	"$ go test -v ./tests/card ./tests/spinner",
-	"=== RUN   TestToolCallTransitionStatusHandoffAndSummaryRoll",
-	"=== RUN   TestToolCallTransitionReceiptIntegrityAndReclassification",
-	"--- PASS: TestToolCallTransitionStatusHandoffAndSummaryRoll (0.42s)",
+	"=== RUN   TestToolCallStatusHandoffAndSummaryRoll",
+	"=== RUN   TestToolCallReceiptIntegrityAndReclassification",
+	"--- PASS: TestToolCallStatusHandoffAndSummaryRoll (0.42s)",
 }
 
 func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
@@ -135,10 +135,10 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 	if d.active != "" && d.until.IsZero() {
 		d.until = now.Add(6 * time.Second)
 	}
-	for i := range d.transitionPending {
-		if d.transitionPending[i] {
-			d.transitionPending[i] = false
-			d.transitionStarts[i] = now
+	for i := range d.handoffPending {
+		if d.handoffPending[i] {
+			d.handoffPending[i] = false
+			d.handoffStarts[i] = now
 		}
 	}
 	on := now.Before(d.until)
@@ -155,14 +155,14 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 		scheduleWake(d.until.Sub(now))
 	}
 
-	transitionRunningCount := 0
-	for i, sc := range transitionScenarios {
-		if d.transitionStarts[i].IsZero() {
+	handoffRunningCount := 0
+	for i, sc := range handoffScenarios {
+		if d.handoffStarts[i].IsZero() {
 			continue
 		}
-		elapsed := now.Sub(d.transitionStarts[i])
+		elapsed := now.Sub(d.handoffStarts[i])
 		if elapsed < sc.duration {
-			transitionRunningCount++
+			handoffRunningCount++
 			rem := sc.duration - elapsed
 			tick := 100*time.Millisecond - elapsed%(100*time.Millisecond)
 			scheduleWake(min(rem, tick))
@@ -237,40 +237,40 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 		})
 		renderRows(true)
 
-		// 2. Transition: Running -> Settled status & summary roll transition workbench (default Arc spinner).
-		ui.Column(c.Key("transition-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c.Key("transition-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				button.Button(c.Key("replay-transition"), galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
+		// 2. Running -> Settled status & summary roll transition workbench (default Arc spinner).
+		ui.Column(c.Key("handoff-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
+			ui.Row(c.Key("handoff-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				button.Button(c.Key("replay-handoff"), galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 					Icon:  icons.RotateCcw(),
 				}).OnClick(func() {
-					for i := range d.transitionPending {
-						d.transitionPending[i] = true
+					for i := range d.handoffPending {
+						d.handoffPending[i] = true
 					}
 				})
 				checkbox.Checkbox(c.Key("marker-only"), &d.markerOnly, checkbox.Options{
 					Label: galleryText(c.Locale(), "callEffectMarkerOnly"),
 				})
 			})
-			card.ToolGroup(c.Key("transition-group"), transitionGroup, card.ToolGroupOptions{
+			card.ToolGroup(c.Key("handoff-group"), transitionGroup, card.ToolGroupOptions{
 				Style: prefs.selectedGroupStyle(),
 				Header: card.ToolCallOptions{
 					Name:           galleryText(c.Locale(), "callEffectTransitionGroup"),
 					Icon:           icons.CheckCheck(),
-					Busy:           transitionRunningCount > 0,
-					Succeeded:      transitionRunningCount == 0,
+					Busy:           handoffRunningCount > 0,
+					Succeeded:      handoffRunningCount == 0,
 					HideStatusText: true,
 				},
 				Rows: func() {
-					for i, sc := range transitionScenarios {
+					for i, sc := range handoffScenarios {
 						idx := i
 						scenario := sc
-						running := !d.transitionStarts[idx].IsZero() && now.Sub(d.transitionStarts[idx]) < scenario.duration
+						running := !d.handoffStarts[idx].IsZero() && now.Sub(d.handoffStarts[idx]) < scenario.duration
 						var elapsed time.Duration
-						if d.transitionStarts[idx].IsZero() || !running {
+						if d.handoffStarts[idx].IsZero() || !running {
 							elapsed = scenario.duration
 						} else {
-							elapsed = now.Sub(d.transitionStarts[idx])
+							elapsed = now.Sub(d.handoffStarts[idx])
 						}
 
 						o := card.ToolCallOptions{
@@ -296,13 +296,13 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							o.HideStatusText = scenario.outcome == "completed"
 						}
 						if scenario.hasDetail {
-							visibleLines := len(transitionStreamLines)
+							visibleLines := len(handoffStreamLines)
 							if running {
 								// Keep the final PASS line aligned with receipt arrival rather
 								// than printing completion output while the header is still busy.
-								visibleLines = min(len(transitionStreamLines)-1, 1+int(elapsed/(650*time.Millisecond)))
+								visibleLines = min(len(handoffStreamLines)-1, 1+int(elapsed/(650*time.Millisecond)))
 							}
-							output := strings.Join(transitionStreamLines[:visibleLines], "\n")
+							output := strings.Join(handoffStreamLines[:visibleLines], "\n")
 							o.Detail = func() {
 								ui.Text(c, output).Font("monospace").FontSize(12).LineHeight(1.5).TextColor(tok.Text.Secondary)
 							}
@@ -310,7 +310,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 
 						var expanded *bool
 						if scenario.hasDetail {
-							expanded = &d.transitionOpen[idx]
+							expanded = &d.handoffOpen[idx]
 						}
 						ui.Row(c.Key(scenario.id)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
@@ -318,7 +318,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							})
 							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": o.Name + " " + scenario.id})
 							button.IconButton(c.Key("replay"), replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
-								d.transitionPending[idx] = true
+								d.handoffPending[idx] = true
 							})
 						})
 					}

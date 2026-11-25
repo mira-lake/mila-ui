@@ -84,10 +84,10 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 	if !tt.FramePending() {
 		t.Fatal("stopping running ToolCall did not schedule smooth settle frames")
 	}
-	// Let both the 210ms icon settle and 680ms Transition check handoff complete.
+	// Let both the 210ms icon settle and 680ms check handoff complete.
 	tt.Advance(800 * time.Millisecond)
 	if tt.FramePending() {
-		t.Fatal("ToolCall still had pending frames after icon settle and Transition handoff completed")
+		t.Fatal("ToolCall still had pending frames after icon settle and check handoff completed")
 	}
 	headSettled, ok := tt.Find("Compact 48k -> 14k tokens Done 1.8 s")
 	if !ok {
@@ -385,7 +385,7 @@ func TestToolCallAnimatedIconRetiresStateAcrossStaticOrNilFallback(t *testing.T)
 		}
 		tt.Advance(420 * time.Millisecond)
 
-		// Swap to non-animated icon and end busy; let Transition handoff finish cleanly.
+		// Swap to non-animated icon and end busy; let status handoff finish cleanly.
 		icon = icons.Box()
 		busy = false
 		tt.Frame()

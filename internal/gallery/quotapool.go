@@ -931,7 +931,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 						Background(t.Accent.Alpha(0.18)).Border(1, t.Accent.Alpha(0.35)).
 						Label(quotaPoolCopy(locale, "NavAccount")).
 						Children(func() {
-							ui.Text(c, "LA").FontSize(10).FontWeight(700).TextColor(t.Text).SingleLine()
+							ui.Text(c, "U").FontSize(10).FontWeight(700).TextColor(t.Text).SingleLine()
 						})
 				})
 

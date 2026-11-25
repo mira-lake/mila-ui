@@ -301,7 +301,7 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 			code, hasCode := tt.Find(tc.copy)
 			if !hasSetting || !hasHeading || !hasLink || !hasCode || link.Offscreen || !link.Focusable ||
 				setting.Bounds.Y >= heading.Bounds.Y || heading.Bounds.Y >= link.Bounds.Y || link.Bounds.Y >= code.Y {
-				t.Fatalf("expected visible link between settings and code: setting=%+v heading=%+v link=%+v code=%+v", setting, heading, link, code)
+				t.Fatalf("expected visible reuse link between settings and code: setting=%+v heading=%+v link=%+v code=%+v", setting, heading, link, code)
 			}
 			offset := doc.Scroll.Y
 			if offset <= 0 {

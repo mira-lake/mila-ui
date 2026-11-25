@@ -73,7 +73,7 @@ func blockComposerPreparation(t *testing.T) *composerDecodeProbe {
 	return p
 }
 
-func TestComposerThemeShapeAndTokenSourceContracts(t *testing.T) {
+func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", "ui", "composer", "*.go"))
 	if err != nil {
 		t.Fatalf("glob ui/composer: %v", err)
@@ -108,21 +108,21 @@ func TestComposerThemeShapeAndTokenSourceContracts(t *testing.T) {
 
 				switch sel.Sel.Name {
 				case "Radius":
-					// forbid chained post-recipe .Radius(...) overrides.
+					// 1. Forbid chained post-recipe .Radius(...) overrides.
 					if inner, ok := sel.X.(*ast.CallExpr); ok {
 						if innerSel, ok := inner.Fun.(*ast.SelectorExpr); ok && composerRecipeNames[innerSel.Sel.Name] {
 							t.Errorf("%s:%d: post-recipe .Radius(...) override after %s", baseName, pos.Line, innerSel.Sel.Name)
 						}
 					}
-					// every .Radius(...) argument must come from the Theme
-					// scale (theme.Radius*, theme.NestedRadius, or named Theme vars/consts).
+					// 2. Every .Radius(...) argument must come from the theme radius
+					// scale (theme.Radius*, theme.NestedRadius, or named radius vars/consts).
 					for _, arg := range call.Args {
 						if !isAllowedThemeRadiusArg(arg) {
-							t.Errorf("%s:%d: non-Theme radius argument in .Radius(...)", baseName, pos.Line)
+							t.Errorf("%s:%d: non-theme radius argument in .Radius(...)", baseName, pos.Line)
 						}
 					}
 				case "TokensFor":
-					// preserve resolved adopted Appearance tokens everywhere
+					// 3. Preserve resolved adopted Appearance tokens everywhere
 					// outside appearance.go:composerTokens.
 					if !(baseName == "appearance.go" && funcName == "composerTokens") {
 						t.Errorf("%s:%d: direct TokensFor(...) in %s bypasses adopted Appearance tokens", baseName, pos.Line, funcName)
@@ -190,7 +190,7 @@ func TestComposerThemeShapeAndTokenSourceContracts(t *testing.T) {
 						}
 						if i < len(vs.Values) && !isAllowedThemeRadiusArg(vs.Values[i]) {
 							pos := fset.Position(vs.Values[i].Pos())
-							t.Errorf("%s:%d: non-Theme radius constant %s", baseName, pos.Line, name.Name)
+							t.Errorf("%s:%d: non-theme radius constant %s", baseName, pos.Line, name.Name)
 						}
 					}
 				}
@@ -240,8 +240,8 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 				c.SetTheme(app.Theme)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Justify(ui.SpaceBetween).Children(func() {
 					// Reference swatches rendered on the exact same popover overlay
-					// surface so top-right corner pixels compare 1:1 against Theme
-					// RadiusControl (4) vs the retired Radius(6) override.
+					// surface so top-right corner pixels compare 1:1 against theme
+					// RadiusControl (4) vs a Radius(6) override.
 					ui.Row(c).Background(tok.Surface.Overlay).Padding(8).Gap(12).Children(func() {
 						c.Key("ref-control")
 						ref4 := ui.Row(c).Size(136, 24)

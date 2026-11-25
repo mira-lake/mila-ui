@@ -5,12 +5,13 @@ Mila UI moved from the historical single-root `package mila` to focused
 
 ## Package-scoped public type names
 
-Commit `544707f98119` renamed 52 exported types across 32 packages. If your app
-used an earlier revision, keep the import path and replace the type name in
+Exported option, state, style, item, tone, size, and variant types use
+package-scoped names across the `ui/` packages. If upgrading from earlier
+prefixed names, keep the import path and replace the type name in
 declarations, parameters, and composite literals. For example,
 `button.ButtonOptions{Style: button.ButtonStyle{}}` becomes
 `button.Options{Style: button.Style{}}`. Keep retained state on its existing
-owner when changing its type name. These names changed directly before v1.
+owner when changing its type name.
 
 | Package under `ui/` | Previous name → current name |
 | --- | --- |

@@ -1500,7 +1500,7 @@ func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
 			state.AddDraftAttachment(composer.QueuedAttachment{ID: "file", Kind: "file", Name: "notes.txt"})
 			state.AddPastedSnippet("first line\nsecond line")
 			disabled, calls := false, 0
-			tt := newStep4Tester(760, 620, false, func(c *ui.Context) {
+			tt := newComposerTester(760, 620, false, func(c *ui.Context) {
 				parent := ui.Column(c).FillWidth()
 				parent.Children(func() {
 					composer.Composer(c, state, composer.Options{

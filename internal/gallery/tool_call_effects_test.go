@@ -26,7 +26,7 @@ func galleryRegionPixels(tt *ui.Tester, left, top, right, bottom int) []byte {
 	return out
 }
 
-func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.T) {
+func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) {
 	var d executionEffectsDemo
 	builds := 0
 	showArcRef := false
@@ -59,22 +59,22 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 		t.Fatal("ToolCall-06 scheduled frames at rest after locale switch")
 	}
 
-	// Replay Transition transitions and verify an expanded streaming card remains open through completion.
+	// Replay handoff transitions and verify an expanded streaming card remains open through completion.
 	mustClick(t, tt, "Replay all")
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText(galleryText("en", "callEffectRunTests")) {
-		t.Fatalf("Transition replay did not enter running summary: %v", tt.Texts())
+		t.Fatalf("handoff replay did not enter running summary: %v", tt.Texts())
 	}
 	if tt.HasText("callHeadEditName") {
-		t.Fatal("untranslated locale key leaked into Transition workbench")
+		t.Fatal("untranslated locale key leaked into handoff workbench")
 	}
 
 	// Expand the first streaming row while running and verify PASS does not print early.
-	d.transitionOpen[0] = true
+	d.handoffOpen[0] = true
 	showArcRef = true
 	tt.Frame()
 	if !tt.HasText("$ go test -v ./tests/card ./tests/spinner") {
-		t.Fatal("expanded streaming Transition row did not show updated repo test command")
+		t.Fatal("expanded streaming handoff row did not show updated repo test command")
 	}
 	// Compare the running slot with the default spinner at the same animation phase.
 	refNode, ok1 := tt.AccessByRole(ui.RoleProgress, "ArcRef")
@@ -117,17 +117,17 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 
 	// Let all staggered rows finish (remaining 1.0s + 680ms handoff).
 	tt.Advance(2400 * time.Millisecond)
-	if !d.transitionOpen[0] {
-		t.Fatal("Transition completion closed an expanded card")
+	if !d.handoffOpen[0] {
+		t.Fatal("handoff completion closed an expanded card")
 	}
 	if !tt.HasText("--- PASS:") {
 		t.Fatal("PASS line did not appear when the 2.0 s completion receipt arrived")
 	}
 	if !tt.HasText(galleryText("en", "callEffectTestsPassed")) {
-		t.Fatalf("Transition success row did not reach settled summary: %v", tt.Texts())
+		t.Fatalf("handoff success row did not reach settled summary: %v", tt.Texts())
 	}
 	if tt.FramePending() {
-		t.Fatal("ToolCall-06 Transition workbench did not settle with zero pending frames after replay")
+		t.Fatal("ToolCall-06 handoff workbench did not settle with zero pending frames after replay")
 	}
 
 	// Toggle ActivityMarkerOnly and replay again to confirm clean settle.
@@ -138,7 +138,7 @@ func TestExecutionEffectsTransitionWorkbenchUsesDefaultArcAndSettles(t *testing.
 	mustClick(t, tt, "Replay all")
 	tt.Advance(3600 * time.Millisecond)
 	if tt.FramePending() {
-		t.Fatal("ToolCall-06 Transition workbench did not settle after marker-only replay")
+		t.Fatal("ToolCall-06 handoff workbench did not settle after marker-only replay")
 	}
 }
 

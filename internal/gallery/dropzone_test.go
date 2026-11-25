@@ -106,7 +106,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 	if d == nil || d.State == nil || d.State.Len() != 3 {
 		t.Fatalf("expected 3 seeded items in FileDropzone-01, got %v", d)
 	}
-	// M5: Seeded in default zh-Hans then switched to en -> failed item error must translate to English without wiping items.
+	// Seeded in default zh-Hans then switched to en -> failed item error must translate to English without wiping items.
 	if gotErr := d.State.Items()[2].Error; gotErr != "Connection lost" {
 		t.Fatalf("expected failed demo error to localize to 'Connection lost', got %q", gotErr)
 	}
@@ -135,7 +135,7 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 		t.Fatalf("expected HostStored to record uploaded raw-footage.mp4, got %v", d.HostStored)
 	}
 
-	// L3: Removing one item from selection keeps HostStored intact and preserves the specific removal receipt.
+	// Removing one item from selection keeps HostStored intact and preserves the specific removal receipt.
 	mustClick(t, tt, "Remove launch-deck.pdf")
 	tt.Frame()
 	if d.LastSummary != galleryText("en", "dropzoneDemoRemovedSelectionReceipt", map[string]any{"name": "launch-deck.pdf"}) {

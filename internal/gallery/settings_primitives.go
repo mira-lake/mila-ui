@@ -22,7 +22,7 @@ var settingsPrimitiveIDs = []string{
 type settingsPrimitivesDemo struct {
 	initialized bool
 
-	// Settings-01: C-layer sections, 4 row types, surface comparison, quiet inline reset, nested rows, danger zone.
+	// Settings-01: grouped/flat sections, 4 row types, surface comparison, quiet inline reset, nested rows, danger zone.
 	surfaceMode       string // "grouped" | "flat"
 	autoSave          bool
 	notifyMode        string // "balanced" | "quiet" | "all"
@@ -458,7 +458,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			Title:       text("settingsDemoProviderTitle"),
 			Description: text("settingsDemoProviderDesc"),
 			ContextSlot: func() {
-				// Interactive context switcher beside Title (B-layer ContextSlot).
+				// Interactive context switcher beside Title (ContextSlot).
 				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(999).
 					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 					Label(profileLabel).Tooltip(text("settingsDemoProfileSwitchTip"))

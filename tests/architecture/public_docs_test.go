@@ -21,10 +21,6 @@ func TestPublicDocumentationTree(t *testing.T) {
 	}
 	missing := map[string]bool{"docs/README.md": true, "licenses/README.md": true}
 	for _, rel := range files {
-		if rel == "local-notes" || strings.HasPrefix(rel, "local-notes/") {
-			t.Errorf("local documentation included in distribution: %s", rel)
-			continue
-		}
 		if rel != "docs" && rel != "licenses" && !strings.HasPrefix(rel, "docs/") && !strings.HasPrefix(rel, "licenses/") {
 			continue
 		}

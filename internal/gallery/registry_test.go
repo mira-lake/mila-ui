@@ -13,8 +13,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Record rendered compatibility before and after structural changes. This is
-// evidence of preserved output, never acceptance of the rejected visual design.
+// Record rendered output hashes across standard viewport sizes and themes for
+// structural regression checks when MILA_REGISTRY_EVIDENCE is set.
 func TestRegistryRenderEvidence(t *testing.T) {
 	dir := os.Getenv("MILA_REGISTRY_EVIDENCE")
 	if dir == "" {

@@ -876,7 +876,7 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Composer-06")
 	tt.Frame()
 
-	// Verify default placement renders rail, genuine WorkingBar, /compact barrier, and merged turn badge.
+	// Verify default above-TopTray placement renders rail, WorkingBar, /compact barrier, and merged turn badge.
 	if !tt.HasText("Queue") || !tt.HasText("Working") || !tt.HasText("/compact") || !tt.HasText("+2") {
 		t.Fatal("Composer-06 did not render seeded orchestration rail and WorkingBar")
 	}
@@ -895,9 +895,9 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// Switch placement to in-card placement and verify Form owner stays isolated from Module owner.
+	// Switch placement to Inside Card and verify Form owner stays isolated from Module owner.
 	if err := tt.Click("Inside Card"); err != nil {
-		t.Fatalf("switch to in-card placement: %v", err)
+		t.Fatalf("switch to Inside Card: %v", err)
 	}
 	if s.Composers.OrchestrationForm.PlacementKey != "card" || s.Composers.OrchestrationModule.PlacementKey == "card" {
 		t.Fatalf("Composer-06 placement not isolated: form=%q module=%q",

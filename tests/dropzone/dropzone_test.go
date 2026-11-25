@@ -332,7 +332,7 @@ func TestRetryPublishesStartBeforeSynchronousResult(t *testing.T) {
 }
 
 func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) {
-	// H1: Restoring explicit "dz-1" / mixed empty+explicit IDs must never collide with later auto-allocated IDs.
+	// Restoring explicit "dz-1" / mixed empty+explicit IDs must never collide with later auto-allocated IDs.
 	st := dropzone.NewStateWithItems([]dropzone.Item{
 		{ID: "", Name: "unnamed-first.pdf", Size: 512, Status: dropzone.StatusUploaded},
 		{ID: "dz-1", Name: "restored-one.pdf", Size: 1024, Status: dropzone.StatusUploaded},
@@ -341,7 +341,7 @@ func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) 
 	defer st.Close()
 	st.Configure(dropzone.Rules{Locale: "en", MaxFiles: 8})
 
-	// M1 + M4: Pass WebP bytes in Candidate.Data, then mutate the caller's slice immediately after AddCandidates.
+	// Pass WebP bytes in Candidate.Data, then mutate the caller's slice immediately after AddCandidates.
 	callerWebP := bytes.Clone(sampleWebP2x2)
 	added := st.AddCandidates([]dropzone.Candidate{
 		{Name: "hero-banner.webp", Size: int64(len(callerWebP)), Data: callerWebP},
@@ -367,7 +367,7 @@ func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) 
 		seen[it.ID] = true
 	}
 
-	// H2: Oversized pixel dimensions (> 4096 px wide, despite tiny encoded byte size) must skip DecodeBitmap.
+	// Oversized pixel dimensions (> 4096 px wide, despite tiny encoded byte size) must skip DecodeBitmap.
 	wideBannerPNG := encodeSamplePNG(t, 4200, 4, color.RGBA{R: 120, G: 80, B: 200, A: 255})
 	wideAdded := st.AddCandidates([]dropzone.Candidate{
 		{Name: "ultra-wide.png", Size: int64(len(wideBannerPNG)), Data: wideBannerPNG},
@@ -513,7 +513,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 	tt.Frame()
 	_ = tt.Announcements()
 
-	// M2: Expanded prompt attaches BOTH description and note to trigger's accessible Description.
+	// Expanded prompt attaches BOTH description and note to trigger's accessible Description.
 	accExpanded, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
 	if !ok {
 		t.Fatal("Add receipts button missing from accessibility tree")
@@ -533,7 +533,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 		t.Fatalf("expected 1 picked file, got %d", st.Len())
 	}
 
-	// H3: Adding a file emits exactly one polite announcement, and ordinary frames do not repeat it.
+	// Adding a file emits exactly one polite announcement, and ordinary frames do not repeat it.
 	anns := tt.Announcements()
 	if len(anns) != 1 || !strings.Contains(anns[0], "1 file added") {
 		t.Fatalf("expected single polite announcement for file add, got %q", anns)
@@ -543,7 +543,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 		t.Fatalf("ordinary rebuild must not re-announce: %q", dup)
 	}
 
-	// M3: Active progress bar exposes numeric Min=0, Max=100, Now=62.
+	// Active progress bar exposes numeric Min=0, Max=100, Now=62.
 	firstID := st.Items()[0].ID
 	attempts[firstID].SetProgress(62)
 	tt.Frame()
@@ -575,7 +575,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 	if tt.HasText("Accepted: image/*,.pdf") {
 		t.Fatal("folded prompt at CompactAt=2 should collapse the bottom note")
 	}
-	// M2 when compact: Description retains guidance without collapsed note.
+	// Compact prompt: Description retains guidance without collapsed note.
 	accCompact, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
 	if !ok || !strings.Contains(accCompact.Description, "Drop, paste, or choose files") || strings.Contains(accCompact.Description, "Accepted:") {
 		t.Fatalf("unexpected compact button Description: %q", accCompact.Description)
@@ -683,7 +683,7 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 		}
 	}
 
-	// L1: Verify logical PaddingStart(14) at width=280 (hideLeading=true):
+	// Verify logical PaddingStart(14) at width=280 (hideLeading=true):
 	// Outer padding(8) + border(1) + PaddingStart(14) = 23 DIP inset on left in LTR, and 280 - 23 = 257 right edge in RTL.
 	if ltrSizeBox.X < 21 || ltrSizeBox.X > 25 {
 		t.Fatalf("expected LTR metadata start X near 23 DIPs (8+1+14), got %.1f", ltrSizeBox.X)

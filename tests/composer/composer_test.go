@@ -804,7 +804,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			state.EnqueueBlock("queued", nil, nil)
 			unavailable := false
 			builds, stops := 0, 0
-			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 				builds++
 				ui.Column(c).Fill().Disabled(unavailable && mode == "disabled ancestor").
 					Hidden(unavailable && mode == "hidden route").Children(func() {
@@ -855,7 +855,7 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 	width := float32(0)
 	var state composer.State
 	var bounds ui.Rect
-	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 		bounds = composer.Composer(c, &state, composer.Options{MaxWidth: width}).Bounds()
 	})
 	tt.Frame()

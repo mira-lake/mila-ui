@@ -2520,7 +2520,7 @@ func Anvil() *ui.SVG { return mustLoad("anvil") }
 // Aperture returns the shared "aperture" glyph. Treat it as read-only.
 func Aperture() *ui.SVG { return mustLoad("aperture") }
 
-// AppWindow returns the shared "app-window" glyph (⊞ 网页平台). Treat it as read-only.
+// AppWindow returns the shared "app-window" glyph. Treat it as read-only.
 func AppWindow() *ui.SVG { return mustLoad("app-window") }
 
 // AppWindowMac returns the shared "app-window-mac" glyph. Treat it as read-only.
@@ -2529,7 +2529,7 @@ func AppWindowMac() *ui.SVG { return mustLoad("app-window-mac") }
 // Apple returns the shared "apple" glyph. Treat it as read-only.
 func Apple() *ui.SVG { return mustLoad("apple") }
 
-// Archive returns the shared "archive" glyph (归档). Treat it as read-only.
+// Archive returns the shared "archive" glyph. Treat it as read-only.
 func Archive() *ui.SVG { return mustLoad("archive") }
 
 // ArchiveArrowDown returns the shared "archive-arrow-down" glyph. Treat it as read-only.
@@ -2571,7 +2571,7 @@ func ArrowBigUp() *ui.SVG { return mustLoad("arrow-big-up") }
 // ArrowBigUpDash returns the shared "arrow-big-up-dash" glyph. Treat it as read-only.
 func ArrowBigUpDash() *ui.SVG { return mustLoad("arrow-big-up-dash") }
 
-// ArrowDown returns the shared "arrow-down" glyph (下). Treat it as read-only.
+// ArrowDown returns the shared "arrow-down" glyph. Treat it as read-only.
 func ArrowDown() *ui.SVG { return mustLoad("arrow-down") }
 
 // ArrowDown01 returns the shared "arrow-down-0-1" glyph. Treat it as read-only.
@@ -2598,7 +2598,7 @@ func ArrowDownRight() *ui.SVG { return mustLoad("arrow-down-right") }
 // ArrowDownToDot returns the shared "arrow-down-to-dot" glyph. Treat it as read-only.
 func ArrowDownToDot() *ui.SVG { return mustLoad("arrow-down-to-dot") }
 
-// ArrowDownToLine returns the shared "arrow-down-to-line" glyph (⤓ 取数中). Treat it as read-only.
+// ArrowDownToLine returns the shared "arrow-down-to-line" glyph. Treat it as read-only.
 func ArrowDownToLine() *ui.SVG { return mustLoad("arrow-down-to-line") }
 
 // ArrowDownUp returns the shared "arrow-down-up" glyph. Treat it as read-only.
@@ -2610,7 +2610,7 @@ func ArrowDownWideNarrow() *ui.SVG { return mustLoad("arrow-down-wide-narrow") }
 // ArrowDownZA returns the shared "arrow-down-z-a" glyph. Treat it as read-only.
 func ArrowDownZA() *ui.SVG { return mustLoad("arrow-down-z-a") }
 
-// ArrowLeft returns the shared "arrow-left" glyph (后退/返回列表). Treat it as read-only.
+// ArrowLeft returns the shared "arrow-left" glyph. Treat it as read-only.
 func ArrowLeft() *ui.SVG { return mustLoad("arrow-left") }
 
 // ArrowLeftFromLine returns the shared "arrow-left-from-line" glyph. Treat it as read-only.
@@ -2622,19 +2622,19 @@ func ArrowLeftRight() *ui.SVG { return mustLoad("arrow-left-right") }
 // ArrowLeftToLine returns the shared "arrow-left-to-line" glyph. Treat it as read-only.
 func ArrowLeftToLine() *ui.SVG { return mustLoad("arrow-left-to-line") }
 
-// ArrowRight returns the shared "arrow-right" glyph (前进). Treat it as read-only.
+// ArrowRight returns the shared "arrow-right" glyph. Treat it as read-only.
 func ArrowRight() *ui.SVG { return mustLoad("arrow-right") }
 
 // ArrowRightFromLine returns the shared "arrow-right-from-line" glyph. Treat it as read-only.
 func ArrowRightFromLine() *ui.SVG { return mustLoad("arrow-right-from-line") }
 
-// ArrowRightLeft returns the shared "arrow-right-left" glyph (⇄ 网络连接). Treat it as read-only.
+// ArrowRightLeft returns the shared "arrow-right-left" glyph. Treat it as read-only.
 func ArrowRightLeft() *ui.SVG { return mustLoad("arrow-right-left") }
 
 // ArrowRightToLine returns the shared "arrow-right-to-line" glyph. Treat it as read-only.
 func ArrowRightToLine() *ui.SVG { return mustLoad("arrow-right-to-line") }
 
-// ArrowUp returns the shared "arrow-up" glyph (上). Treat it as read-only.
+// ArrowUp returns the shared "arrow-up" glyph. Treat it as read-only.
 func ArrowUp() *ui.SVG { return mustLoad("arrow-up") }
 
 // ArrowUp01 returns the shared "arrow-up-0-1" glyph. Treat it as read-only.
@@ -2661,7 +2661,7 @@ func ArrowUpLeft() *ui.SVG { return mustLoad("arrow-up-left") }
 // ArrowUpNarrowWide returns the shared "arrow-up-narrow-wide" glyph. Treat it as read-only.
 func ArrowUpNarrowWide() *ui.SVG { return mustLoad("arrow-up-narrow-wide") }
 
-// ArrowUpRight returns the shared "arrow-up-right" glyph (↗ 看网页). Treat it as read-only.
+// ArrowUpRight returns the shared "arrow-up-right" glyph. Treat it as read-only.
 func ArrowUpRight() *ui.SVG { return mustLoad("arrow-up-right") }
 
 // ArrowUpToLine returns the shared "arrow-up-to-line" glyph. Treat it as read-only.
@@ -2676,7 +2676,7 @@ func ArrowUpZA() *ui.SVG { return mustLoad("arrow-up-z-a") }
 // ArrowsUpFromLine returns the shared "arrows-up-from-line" glyph. Treat it as read-only.
 func ArrowsUpFromLine() *ui.SVG { return mustLoad("arrows-up-from-line") }
 
-// Asterisk returns the shared "asterisk" glyph (✻(alt)). Treat it as read-only.
+// Asterisk returns the shared "asterisk" glyph. Treat it as read-only.
 func Asterisk() *ui.SVG { return mustLoad("asterisk") }
 
 // Astroid returns the shared "astroid" glyph. Treat it as read-only.
@@ -2688,7 +2688,7 @@ func AtSign() *ui.SVG { return mustLoad("at-sign") }
 // Atom returns the shared "atom" glyph. Treat it as read-only.
 func Atom() *ui.SVG { return mustLoad("atom") }
 
-// AudioLines returns the shared "audio-lines" glyph (语音(alt)). Treat it as read-only.
+// AudioLines returns the shared "audio-lines" glyph. Treat it as read-only.
 func AudioLines() *ui.SVG { return mustLoad("audio-lines") }
 
 // AudioLinesOff returns the shared "audio-lines-off" glyph. Treat it as read-only.
@@ -2787,7 +2787,7 @@ func BallWave() *ui.SVG { return mustLoad("ball-wave") }
 // Balloon returns the shared "balloon" glyph. Treat it as read-only.
 func Balloon() *ui.SVG { return mustLoad("balloon") }
 
-// Ban returns the shared "ban" glyph (⊘ 停用). Treat it as read-only.
+// Ban returns the shared "ban" glyph. Treat it as read-only.
 func Ban() *ui.SVG { return mustLoad("ban") }
 
 // Banana returns the shared "banana" glyph. Treat it as read-only.
@@ -2880,7 +2880,7 @@ func BeerOff() *ui.SVG { return mustLoad("beer-off") }
 // BelarusianRuble returns the shared "belarusian-ruble" glyph. Treat it as read-only.
 func BelarusianRuble() *ui.SVG { return mustLoad("belarusian-ruble") }
 
-// Bell returns the shared "bell" glyph (通知). Treat it as read-only.
+// Bell returns the shared "bell" glyph. Treat it as read-only.
 func Bell() *ui.SVG { return mustLoad("bell") }
 
 // BellCheck returns the shared "bell-check" glyph. Treat it as read-only.
@@ -2895,13 +2895,13 @@ func BellElectric() *ui.SVG { return mustLoad("bell-electric") }
 // BellMinus returns the shared "bell-minus" glyph. Treat it as read-only.
 func BellMinus() *ui.SVG { return mustLoad("bell-minus") }
 
-// BellOff returns the shared "bell-off" glyph (通知关). Treat it as read-only.
+// BellOff returns the shared "bell-off" glyph. Treat it as read-only.
 func BellOff() *ui.SVG { return mustLoad("bell-off") }
 
 // BellPlus returns the shared "bell-plus" glyph. Treat it as read-only.
 func BellPlus() *ui.SVG { return mustLoad("bell-plus") }
 
-// BellRing returns the shared "bell-ring" glyph (通知响). Treat it as read-only.
+// BellRing returns the shared "bell-ring" glyph. Treat it as read-only.
 func BellRing() *ui.SVG { return mustLoad("bell-ring") }
 
 // BetweenHorizontalEnd returns the shared "between-horizontal-end" glyph. Treat it as read-only.
@@ -3054,7 +3054,7 @@ func BookUser() *ui.SVG { return mustLoad("book-user") }
 // BookX returns the shared "book-x" glyph. Treat it as read-only.
 func BookX() *ui.SVG { return mustLoad("book-x") }
 
-// Bookmark returns the shared "bookmark" glyph (书签). Treat it as read-only.
+// Bookmark returns the shared "bookmark" glyph. Treat it as read-only.
 func Bookmark() *ui.SVG { return mustLoad("bookmark") }
 
 // BookmarkCheck returns the shared "bookmark-check" glyph. Treat it as read-only.
@@ -3075,7 +3075,7 @@ func BookmarkX() *ui.SVG { return mustLoad("bookmark-x") }
 // BoomBox returns the shared "boom-box" glyph. Treat it as read-only.
 func BoomBox() *ui.SVG { return mustLoad("boom-box") }
 
-// Bot returns the shared "bot" glyph (◉ 主会话/助手). Treat it as read-only.
+// Bot returns the shared "bot" glyph. Treat it as read-only.
 func Bot() *ui.SVG { return mustLoad("bot") }
 
 // BotMessageSquare returns the shared "bot-message-square" glyph. Treat it as read-only.
@@ -3105,7 +3105,7 @@ func Braces() *ui.SVG { return mustLoad("braces") }
 // Brackets returns the shared "brackets" glyph. Treat it as read-only.
 func Brackets() *ui.SVG { return mustLoad("brackets") }
 
-// Brain returns the shared "brain" glyph (脑(◈ alt)). Treat it as read-only.
+// Brain returns the shared "brain" glyph. Treat it as read-only.
 func Brain() *ui.SVG { return mustLoad("brain") }
 
 // BrainCircuit returns the shared "brain-circuit" glyph. Treat it as read-only.
@@ -3204,7 +3204,7 @@ func CakeSlice() *ui.SVG { return mustLoad("cake-slice") }
 // Calculator returns the shared "calculator" glyph. Treat it as read-only.
 func Calculator() *ui.SVG { return mustLoad("calculator") }
 
-// Calendar returns the shared "calendar" glyph (日期). Treat it as read-only.
+// Calendar returns the shared "calendar" glyph. Treat it as read-only.
 func Calendar() *ui.SVG { return mustLoad("calendar") }
 
 // Calendar1 returns the shared "calendar-1" glyph. Treat it as read-only.
@@ -3282,7 +3282,7 @@ func CalendarX2() *ui.SVG { return mustLoad("calendar-x-2") }
 // Calendars returns the shared "calendars" glyph. Treat it as read-only.
 func Calendars() *ui.SVG { return mustLoad("calendars") }
 
-// Camera returns the shared "camera" glyph (截图). Treat it as read-only.
+// Camera returns the shared "camera" glyph. Treat it as read-only.
 func Camera() *ui.SVG { return mustLoad("camera") }
 
 // CameraOff returns the shared "camera-off" glyph. Treat it as read-only.
@@ -3450,10 +3450,10 @@ func ChartScatter() *ui.SVG { return mustLoad("chart-scatter") }
 // ChartSpline returns the shared "chart-spline" glyph. Treat it as read-only.
 func ChartSpline() *ui.SVG { return mustLoad("chart-spline") }
 
-// Check returns the shared "check" glyph (✓ 完成/已保存). Treat it as read-only.
+// Check returns the shared "check" glyph. Treat it as read-only.
 func Check() *ui.SVG { return mustLoad("check") }
 
-// CheckCheck returns the shared "check-check" glyph (双勾(alt)). Treat it as read-only.
+// CheckCheck returns the shared "check-check" glyph. Treat it as read-only.
 func CheckCheck() *ui.SVG { return mustLoad("check-check") }
 
 // CheckLine returns the shared "check-line" glyph. Treat it as read-only.
@@ -3483,7 +3483,7 @@ func ChessQueen() *ui.SVG { return mustLoad("chess-queen") }
 // ChessRook returns the shared "chess-rook" glyph. Treat it as read-only.
 func ChessRook() *ui.SVG { return mustLoad("chess-rook") }
 
-// ChevronDown returns the shared "chevron-down" glyph (展开/下拉 ▾). Treat it as read-only.
+// ChevronDown returns the shared "chevron-down" glyph. Treat it as read-only.
 func ChevronDown() *ui.SVG { return mustLoad("chevron-down") }
 
 // ChevronFirst returns the shared "chevron-first" glyph. Treat it as read-only.
@@ -3492,13 +3492,13 @@ func ChevronFirst() *ui.SVG { return mustLoad("chevron-first") }
 // ChevronLast returns the shared "chevron-last" glyph. Treat it as read-only.
 func ChevronLast() *ui.SVG { return mustLoad("chevron-last") }
 
-// ChevronLeft returns the shared "chevron-left" glyph (左折叠). Treat it as read-only.
+// ChevronLeft returns the shared "chevron-left" glyph. Treat it as read-only.
 func ChevronLeft() *ui.SVG { return mustLoad("chevron-left") }
 
-// ChevronRight returns the shared "chevron-right" glyph (折叠 ▸). Treat it as read-only.
+// ChevronRight returns the shared "chevron-right" glyph. Treat it as read-only.
 func ChevronRight() *ui.SVG { return mustLoad("chevron-right") }
 
-// ChevronUp returns the shared "chevron-up" glyph (收起). Treat it as read-only.
+// ChevronUp returns the shared "chevron-up" glyph. Treat it as read-only.
 func ChevronUp() *ui.SVG { return mustLoad("chevron-up") }
 
 // ChevronsDown returns the shared "chevrons-down" glyph. Treat it as read-only.
@@ -3525,7 +3525,7 @@ func ChevronsRightLeft() *ui.SVG { return mustLoad("chevrons-right-left") }
 // ChevronsUp returns the shared "chevrons-up" glyph. Treat it as read-only.
 func ChevronsUp() *ui.SVG { return mustLoad("chevrons-up") }
 
-// ChevronsUpDown returns the shared "chevrons-up-down" glyph (双向下拉). Treat it as read-only.
+// ChevronsUpDown returns the shared "chevrons-up-down" glyph. Treat it as read-only.
 func ChevronsUpDown() *ui.SVG { return mustLoad("chevrons-up-down") }
 
 // Church returns the shared "church" glyph. Treat it as read-only.
@@ -3537,10 +3537,10 @@ func Cigarette() *ui.SVG { return mustLoad("cigarette") }
 // CigaretteOff returns the shared "cigarette-off" glyph. Treat it as read-only.
 func CigaretteOff() *ui.SVG { return mustLoad("cigarette-off") }
 
-// Circle returns the shared "circle" glyph (○ 圈). Treat it as read-only.
+// Circle returns the shared "circle" glyph. Treat it as read-only.
 func Circle() *ui.SVG { return mustLoad("circle") }
 
-// CircleAlert returns the shared "circle-alert" glyph (! 注意). Treat it as read-only.
+// CircleAlert returns the shared "circle-alert" glyph. Treat it as read-only.
 func CircleAlert() *ui.SVG { return mustLoad("circle-alert") }
 
 // CircleArrowDown returns the shared "circle-arrow-down" glyph. Treat it as read-only.
@@ -3567,7 +3567,7 @@ func CircleArrowRight() *ui.SVG { return mustLoad("circle-arrow-right") }
 // CircleArrowUp returns the shared "circle-arrow-up" glyph. Treat it as read-only.
 func CircleArrowUp() *ui.SVG { return mustLoad("circle-arrow-up") }
 
-// CircleCheck returns the shared "circle-check" glyph (✓成(alt)). Treat it as read-only.
+// CircleCheck returns the shared "circle-check" glyph. Treat it as read-only.
 func CircleCheck() *ui.SVG { return mustLoad("circle-check") }
 
 // CircleCheckBig returns the shared "circle-check-big" glyph. Treat it as read-only.
@@ -3597,7 +3597,7 @@ func CircleChevronsRight() *ui.SVG { return mustLoad("circle-chevrons-right") }
 // CircleChevronsUp returns the shared "circle-chevrons-up" glyph. Treat it as read-only.
 func CircleChevronsUp() *ui.SVG { return mustLoad("circle-chevrons-up") }
 
-// CircleDashed returns the shared "circle-dashed" glyph (虚线圈). Treat it as read-only.
+// CircleDashed returns the shared "circle-dashed" glyph. Treat it as read-only.
 func CircleDashed() *ui.SVG { return mustLoad("circle-dashed") }
 
 // CircleDashedCheck returns the shared "circle-dashed-check" glyph. Treat it as read-only.
@@ -3609,7 +3609,7 @@ func CircleDivide() *ui.SVG { return mustLoad("circle-divide") }
 // CircleDollarSign returns the shared "circle-dollar-sign" glyph. Treat it as read-only.
 func CircleDollarSign() *ui.SVG { return mustLoad("circle-dollar-sign") }
 
-// CircleDot returns the shared "circle-dot" glyph (◉ 圈点). Treat it as read-only.
+// CircleDot returns the shared "circle-dot" glyph. Treat it as read-only.
 func CircleDot() *ui.SVG { return mustLoad("circle-dot") }
 
 // CircleDotDashed returns the shared "circle-dot-dashed" glyph. Treat it as read-only.
@@ -3744,10 +3744,10 @@ func CirclePoundSterling() *ui.SVG { return mustLoad("circle-pound-sterling") }
 // CirclePower returns the shared "circle-power" glyph. Treat it as read-only.
 func CirclePower() *ui.SVG { return mustLoad("circle-power") }
 
-// CircleQuestionMark returns the shared "circle-question-mark" glyph (？未知). Treat it as read-only.
+// CircleQuestionMark returns the shared "circle-question-mark" glyph. Treat it as read-only.
 func CircleQuestionMark() *ui.SVG { return mustLoad("circle-question-mark") }
 
-// CircleSlash returns the shared "circle-slash" glyph (⊘(alt)). Treat it as read-only.
+// CircleSlash returns the shared "circle-slash" glyph. Treat it as read-only.
 func CircleSlash() *ui.SVG { return mustLoad("circle-slash") }
 
 // CircleSlash2 returns the shared "circle-slash-2" glyph. Treat it as read-only.
@@ -3759,7 +3759,7 @@ func CircleSmall() *ui.SVG { return mustLoad("circle-small") }
 // CircleStar returns the shared "circle-star" glyph. Treat it as read-only.
 func CircleStar() *ui.SVG { return mustLoad("circle-star") }
 
-// CircleStop returns the shared "circle-stop" glyph (⏹ 停止(alt)). Treat it as read-only.
+// CircleStop returns the shared "circle-stop" glyph. Treat it as read-only.
 func CircleStop() *ui.SVG { return mustLoad("circle-stop") }
 
 // CircleUser returns the shared "circle-user" glyph. Treat it as read-only.
@@ -3768,7 +3768,7 @@ func CircleUser() *ui.SVG { return mustLoad("circle-user") }
 // CircleUserRound returns the shared "circle-user-round" glyph. Treat it as read-only.
 func CircleUserRound() *ui.SVG { return mustLoad("circle-user-round") }
 
-// CircleX returns the shared "circle-x" glyph (✕错). Treat it as read-only.
+// CircleX returns the shared "circle-x" glyph. Treat it as read-only.
 func CircleX() *ui.SVG { return mustLoad("circle-x") }
 
 // CircuitBoard returns the shared "circuit-board" glyph. Treat it as read-only.
@@ -3801,7 +3801,7 @@ func ClipboardClock() *ui.SVG { return mustLoad("clipboard-clock") }
 // ClipboardCopy returns the shared "clipboard-copy" glyph. Treat it as read-only.
 func ClipboardCopy() *ui.SVG { return mustLoad("clipboard-copy") }
 
-// ClipboardList returns the shared "clipboard-list" glyph (记录(alt)). Treat it as read-only.
+// ClipboardList returns the shared "clipboard-list" glyph. Treat it as read-only.
 func ClipboardList() *ui.SVG { return mustLoad("clipboard-list") }
 
 // ClipboardMinus returns the shared "clipboard-minus" glyph. Treat it as read-only.
@@ -3825,7 +3825,7 @@ func ClipboardType() *ui.SVG { return mustLoad("clipboard-type") }
 // ClipboardX returns the shared "clipboard-x" glyph. Treat it as read-only.
 func ClipboardX() *ui.SVG { return mustLoad("clipboard-x") }
 
-// Clock returns the shared "clock" glyph (时间). Treat it as read-only.
+// Clock returns the shared "clock" glyph. Treat it as read-only.
 func Clock() *ui.SVG { return mustLoad("clock") }
 
 // Clock1 returns the shared "clock-1" glyph. Treat it as read-only.
@@ -3990,7 +3990,7 @@ func Columns4() *ui.SVG { return mustLoad("columns-4") }
 // Combine returns the shared "combine" glyph. Treat it as read-only.
 func Combine() *ui.SVG { return mustLoad("combine") }
 
-// Command returns the shared "command" glyph (⌘). Treat it as read-only.
+// Command returns the shared "command" glyph. Treat it as read-only.
 func Command() *ui.SVG { return mustLoad("command") }
 
 // Compass returns the shared "compass" glyph. Treat it as read-only.
@@ -4020,7 +4020,7 @@ func ContactRound() *ui.SVG { return mustLoad("contact-round") }
 // Container returns the shared "container" glyph. Treat it as read-only.
 func Container() *ui.SVG { return mustLoad("container") }
 
-// Contrast returns the shared "contrast" glyph (◐ 有缺项). Treat it as read-only.
+// Contrast returns the shared "contrast" glyph. Treat it as read-only.
 func Contrast() *ui.SVG { return mustLoad("contrast") }
 
 // Cookie returns the shared "cookie" glyph. Treat it as read-only.
@@ -4029,7 +4029,7 @@ func Cookie() *ui.SVG { return mustLoad("cookie") }
 // CookingPot returns the shared "cooking-pot" glyph. Treat it as read-only.
 func CookingPot() *ui.SVG { return mustLoad("cooking-pot") }
 
-// Copy returns the shared "copy" glyph (⧉ 复制). Treat it as read-only.
+// Copy returns the shared "copy" glyph. Treat it as read-only.
 func Copy() *ui.SVG { return mustLoad("copy") }
 
 // CopyCheck returns the shared "copy-check" glyph. Treat it as read-only.
@@ -4068,7 +4068,7 @@ func CornerRightDown() *ui.SVG { return mustLoad("corner-right-down") }
 // CornerRightUp returns the shared "corner-right-up" glyph. Treat it as read-only.
 func CornerRightUp() *ui.SVG { return mustLoad("corner-right-up") }
 
-// CornerUpLeft returns the shared "corner-up-left" glyph (返回主会话). Treat it as read-only.
+// CornerUpLeft returns the shared "corner-up-left" glyph. Treat it as read-only.
 func CornerUpLeft() *ui.SVG { return mustLoad("corner-up-left") }
 
 // CornerUpRight returns the shared "corner-up-right" glyph. Treat it as read-only.
@@ -4140,7 +4140,7 @@ func Cylinder() *ui.SVG { return mustLoad("cylinder") }
 // Dam returns the shared "dam" glyph. Treat it as read-only.
 func Dam() *ui.SVG { return mustLoad("dam") }
 
-// Database returns the shared "database" glyph (▤ 数据). Treat it as read-only.
+// Database returns the shared "database" glyph. Treat it as read-only.
 func Database() *ui.SVG { return mustLoad("database") }
 
 // DatabaseArrowDown returns the shared "database-arrow-down" glyph. Treat it as read-only.
@@ -4164,7 +4164,7 @@ func DatabaseMinus() *ui.SVG { return mustLoad("database-minus") }
 // DatabasePlus returns the shared "database-plus" glyph. Treat it as read-only.
 func DatabasePlus() *ui.SVG { return mustLoad("database-plus") }
 
-// DatabaseSearch returns the shared "database-search" glyph (◈ 向量检索). Treat it as read-only.
+// DatabaseSearch returns the shared "database-search" glyph. Treat it as read-only.
 func DatabaseSearch() *ui.SVG { return mustLoad("database-search") }
 
 // DatabaseX returns the shared "database-x" glyph. Treat it as read-only.
@@ -4281,7 +4281,7 @@ func DoorStairwell() *ui.SVG { return mustLoad("door-stairwell") }
 // Dot returns the shared "dot" glyph. Treat it as read-only.
 func Dot() *ui.SVG { return mustLoad("dot") }
 
-// Download returns the shared "download" glyph (⤓ 下载(alt)). Treat it as read-only.
+// Download returns the shared "download" glyph. Treat it as read-only.
 func Download() *ui.SVG { return mustLoad("download") }
 
 // DraftingCompass returns the shared "drafting-compass" glyph. Treat it as read-only.
@@ -4356,10 +4356,10 @@ func Eject() *ui.SVG { return mustLoad("eject") }
 // Ellipse returns the shared "ellipse" glyph. Treat it as read-only.
 func Ellipse() *ui.SVG { return mustLoad("ellipse") }
 
-// Ellipsis returns the shared "ellipsis" glyph (⋯ 菜单). Treat it as read-only.
+// Ellipsis returns the shared "ellipsis" glyph. Treat it as read-only.
 func Ellipsis() *ui.SVG { return mustLoad("ellipsis") }
 
-// EllipsisVertical returns the shared "ellipsis-vertical" glyph (⋮ 菜单(alt)). Treat it as read-only.
+// EllipsisVertical returns the shared "ellipsis-vertical" glyph. Treat it as read-only.
 func EllipsisVertical() *ui.SVG { return mustLoad("ellipsis-vertical") }
 
 // EmiratiDirham returns the shared "emirati-dirham" glyph. Treat it as read-only.
@@ -4392,13 +4392,13 @@ func Euro() *ui.SVG { return mustLoad("euro") }
 // EvCharger returns the shared "ev-charger" glyph. Treat it as read-only.
 func EvCharger() *ui.SVG { return mustLoad("ev-charger") }
 
-// Expand returns the shared "expand" glyph (⤢(alt)). Treat it as read-only.
+// Expand returns the shared "expand" glyph. Treat it as read-only.
 func Expand() *ui.SVG { return mustLoad("expand") }
 
-// ExternalLink returns the shared "external-link" glyph (↗ 看网页(alt)). Treat it as read-only.
+// ExternalLink returns the shared "external-link" glyph. Treat it as read-only.
 func ExternalLink() *ui.SVG { return mustLoad("external-link") }
 
-// Eye returns the shared "eye" glyph (显示). Treat it as read-only.
+// Eye returns the shared "eye" glyph. Treat it as read-only.
 func Eye() *ui.SVG { return mustLoad("eye") }
 
 // EyeClosed returns the shared "eye-closed" glyph. Treat it as read-only.
@@ -4407,7 +4407,7 @@ func EyeClosed() *ui.SVG { return mustLoad("eye-closed") }
 // EyeDashed returns the shared "eye-dashed" glyph. Treat it as read-only.
 func EyeDashed() *ui.SVG { return mustLoad("eye-dashed") }
 
-// EyeOff returns the shared "eye-off" glyph (隐藏). Treat it as read-only.
+// EyeOff returns the shared "eye-off" glyph. Treat it as read-only.
 func EyeOff() *ui.SVG { return mustLoad("eye-off") }
 
 // FaceAngry returns the shared "face-angry" glyph. Treat it as read-only.
@@ -4512,7 +4512,7 @@ func FileDiff() *ui.SVG { return mustLoad("file-diff") }
 // FileDigit returns the shared "file-digit" glyph. Treat it as read-only.
 func FileDigit() *ui.SVG { return mustLoad("file-digit") }
 
-// FileDown returns the shared "file-down" glyph (导出). Treat it as read-only.
+// FileDown returns the shared "file-down" glyph. Treat it as read-only.
 func FileDown() *ui.SVG { return mustLoad("file-down") }
 
 // FileExclamationPoint returns the shared "file-exclamation-point" glyph. Treat it as read-only.
@@ -4593,7 +4593,7 @@ func FileSymlink() *ui.SVG { return mustLoad("file-symlink") }
 // FileTerminal returns the shared "file-terminal" glyph. Treat it as read-only.
 func FileTerminal() *ui.SVG { return mustLoad("file-terminal") }
 
-// FileText returns the shared "file-text" glyph (文件). Treat it as read-only.
+// FileText returns the shared "file-text" glyph. Treat it as read-only.
 func FileText() *ui.SVG { return mustLoad("file-text") }
 
 // FileType returns the shared "file-type" glyph. Treat it as read-only.
@@ -4620,13 +4620,13 @@ func FileX() *ui.SVG { return mustLoad("file-x") }
 // FileXCorner returns the shared "file-x-corner" glyph. Treat it as read-only.
 func FileXCorner() *ui.SVG { return mustLoad("file-x-corner") }
 
-// Files returns the shared "files" glyph (多文件). Treat it as read-only.
+// Files returns the shared "files" glyph. Treat it as read-only.
 func Files() *ui.SVG { return mustLoad("files") }
 
 // Film returns the shared "film" glyph. Treat it as read-only.
 func Film() *ui.SVG { return mustLoad("film") }
 
-// FingerprintPattern returns the shared "fingerprint-pattern" glyph (指纹). Treat it as read-only.
+// FingerprintPattern returns the shared "fingerprint-pattern" glyph. Treat it as read-only.
 func FingerprintPattern() *ui.SVG { return mustLoad("fingerprint-pattern") }
 
 // FireExtinguisher returns the shared "fire-extinguisher" glyph. Treat it as read-only.
@@ -4647,7 +4647,7 @@ func FishingHook() *ui.SVG { return mustLoad("fishing-hook") }
 // FishingRod returns the shared "fishing-rod" glyph. Treat it as read-only.
 func FishingRod() *ui.SVG { return mustLoad("fishing-rod") }
 
-// Flag returns the shared "flag" glyph (标记). Treat it as read-only.
+// Flag returns the shared "flag" glyph. Treat it as read-only.
 func Flag() *ui.SVG { return mustLoad("flag") }
 
 // FlagOff returns the shared "flag-off" glyph. Treat it as read-only.
@@ -4695,7 +4695,7 @@ func FoldHorizontal() *ui.SVG { return mustLoad("fold-horizontal") }
 // FoldVertical returns the shared "fold-vertical" glyph. Treat it as read-only.
 func FoldVertical() *ui.SVG { return mustLoad("fold-vertical") }
 
-// Folder returns the shared "folder" glyph (文件夹). Treat it as read-only.
+// Folder returns the shared "folder" glyph. Treat it as read-only.
 func Folder() *ui.SVG { return mustLoad("folder") }
 
 // FolderArchive returns the shared "folder-archive" glyph. Treat it as read-only.
@@ -4749,7 +4749,7 @@ func FolderLock() *ui.SVG { return mustLoad("folder-lock") }
 // FolderMinus returns the shared "folder-minus" glyph. Treat it as read-only.
 func FolderMinus() *ui.SVG { return mustLoad("folder-minus") }
 
-// FolderOpen returns the shared "folder-open" glyph (文件夹开). Treat it as read-only.
+// FolderOpen returns the shared "folder-open" glyph. Treat it as read-only.
 func FolderOpen() *ui.SVG { return mustLoad("folder-open") }
 
 // FolderOpenDot returns the shared "folder-open-dot" glyph. Treat it as read-only.
@@ -4794,7 +4794,7 @@ func FolderUsers() *ui.SVG { return mustLoad("folder-users") }
 // FolderX returns the shared "folder-x" glyph. Treat it as read-only.
 func FolderX() *ui.SVG { return mustLoad("folder-x") }
 
-// Folders returns the shared "folders" glyph (项目库(alt)). Treat it as read-only.
+// Folders returns the shared "folders" glyph. Treat it as read-only.
 func Folders() *ui.SVG { return mustLoad("folders") }
 
 // Footprints returns the shared "footprints" glyph. Treat it as read-only.
@@ -4884,7 +4884,7 @@ func Ghost() *ui.SVG { return mustLoad("ghost") }
 // Gift returns the shared "gift" glyph. Treat it as read-only.
 func Gift() *ui.SVG { return mustLoad("gift") }
 
-// GitBranch returns the shared "git-branch" glyph (分支). Treat it as read-only.
+// GitBranch returns the shared "git-branch" glyph. Treat it as read-only.
 func GitBranch() *ui.SVG { return mustLoad("git-branch") }
 
 // GitBranchMinus returns the shared "git-branch-minus" glyph. Treat it as read-only.
@@ -4941,7 +4941,7 @@ func GlassWater() *ui.SVG { return mustLoad("glass-water") }
 // Glasses returns the shared "glasses" glyph. Treat it as read-only.
 func Glasses() *ui.SVG { return mustLoad("glasses") }
 
-// Globe returns the shared "globe" glyph (语言/国际). Treat it as read-only.
+// Globe returns the shared "globe" glyph. Treat it as read-only.
 func Globe() *ui.SVG { return mustLoad("globe") }
 
 // GlobeCheck returns the shared "globe-check" glyph. Treat it as read-only.
@@ -5064,7 +5064,7 @@ func Handshake() *ui.SVG { return mustLoad("handshake") }
 // HardDrive returns the shared "hard-drive" glyph. Treat it as read-only.
 func HardDrive() *ui.SVG { return mustLoad("hard-drive") }
 
-// HardDriveDownload returns the shared "hard-drive-download" glyph (数据导入(alt)). Treat it as read-only.
+// HardDriveDownload returns the shared "hard-drive-download" glyph. Treat it as read-only.
 func HardDriveDownload() *ui.SVG { return mustLoad("hard-drive-download") }
 
 // HardDriveUpload returns the shared "hard-drive-upload" glyph. Treat it as read-only.
@@ -5109,7 +5109,7 @@ func Heading6() *ui.SVG { return mustLoad("heading-6") }
 // HeadphoneOff returns the shared "headphone-off" glyph. Treat it as read-only.
 func HeadphoneOff() *ui.SVG { return mustLoad("headphone-off") }
 
-// Headphones returns the shared "headphones" glyph (听). Treat it as read-only.
+// Headphones returns the shared "headphones" glyph. Treat it as read-only.
 func Headphones() *ui.SVG { return mustLoad("headphones") }
 
 // Headset returns the shared "headset" glyph. Treat it as read-only.
@@ -5148,7 +5148,7 @@ func Helicopter() *ui.SVG { return mustLoad("helicopter") }
 // Hexagon returns the shared "hexagon" glyph. Treat it as read-only.
 func Hexagon() *ui.SVG { return mustLoad("hexagon") }
 
-// Highlighter returns the shared "highlighter" glyph (⊚ 原网页标记). Treat it as read-only.
+// Highlighter returns the shared "highlighter" glyph. Treat it as read-only.
 func Highlighter() *ui.SVG { return mustLoad("highlighter") }
 
 // HikingStick returns the shared "hiking-stick" glyph. Treat it as read-only.
@@ -5172,13 +5172,13 @@ func HotAirBalloon() *ui.SVG { return mustLoad("hot-air-balloon") }
 // Hotel returns the shared "hotel" glyph. Treat it as read-only.
 func Hotel() *ui.SVG { return mustLoad("hotel") }
 
-// Hourglass returns the shared "hourglass" glyph (⏹ 队列中). Treat it as read-only.
+// Hourglass returns the shared "hourglass" glyph. Treat it as read-only.
 func Hourglass() *ui.SVG { return mustLoad("hourglass") }
 
 // HourglassCog returns the shared "hourglass-cog" glyph. Treat it as read-only.
 func HourglassCog() *ui.SVG { return mustLoad("hourglass-cog") }
 
-// House returns the shared "house" glyph (返回首页). Treat it as read-only.
+// House returns the shared "house" glyph. Treat it as read-only.
 func House() *ui.SVG { return mustLoad("house") }
 
 // HouseCog returns the shared "house-cog" glyph. Treat it as read-only.
@@ -5211,7 +5211,7 @@ func IdCard() *ui.SVG { return mustLoad("id-card") }
 // IdCardLanyard returns the shared "id-card-lanyard" glyph. Treat it as read-only.
 func IdCardLanyard() *ui.SVG { return mustLoad("id-card-lanyard") }
 
-// Image returns the shared "image" glyph (图片). Treat it as read-only.
+// Image returns the shared "image" glyph. Treat it as read-only.
 func Image() *ui.SVG { return mustLoad("image") }
 
 // ImageDown returns the shared "image-down" glyph. Treat it as read-only.
@@ -5241,7 +5241,7 @@ func Images() *ui.SVG { return mustLoad("images") }
 // Import returns the shared "import" glyph. Treat it as read-only.
 func Import() *ui.SVG { return mustLoad("import") }
 
-// Inbox returns the shared "inbox" glyph (收件). Treat it as read-only.
+// Inbox returns the shared "inbox" glyph. Treat it as read-only.
 func Inbox() *ui.SVG { return mustLoad("inbox") }
 
 // IndianRupee returns the shared "indian-rupee" glyph. Treat it as read-only.
@@ -5250,7 +5250,7 @@ func IndianRupee() *ui.SVG { return mustLoad("indian-rupee") }
 // Infinity returns the shared "infinity" glyph. Treat it as read-only.
 func Infinity() *ui.SVG { return mustLoad("infinity") }
 
-// Info returns the shared "info" glyph (信息). Treat it as read-only.
+// Info returns the shared "info" glyph. Treat it as read-only.
 func Info() *ui.SVG { return mustLoad("info") }
 
 // InspectionPanel returns the shared "inspection-panel" glyph. Treat it as read-only.
@@ -5286,13 +5286,13 @@ func KazakhTenge() *ui.SVG { return mustLoad("kazakh-tenge") }
 // Key returns the shared "key" glyph. Treat it as read-only.
 func Key() *ui.SVG { return mustLoad("key") }
 
-// KeyRound returns the shared "key-round" glyph (密钥). Treat it as read-only.
+// KeyRound returns the shared "key-round" glyph. Treat it as read-only.
 func KeyRound() *ui.SVG { return mustLoad("key-round") }
 
 // KeySquare returns the shared "key-square" glyph. Treat it as read-only.
 func KeySquare() *ui.SVG { return mustLoad("key-square") }
 
-// Keyboard returns the shared "keyboard" glyph (快捷键). Treat it as read-only.
+// Keyboard returns the shared "keyboard" glyph. Treat it as read-only.
 func Keyboard() *ui.SVG { return mustLoad("keyboard") }
 
 // KeyboardMusic returns the shared "keyboard-music" glyph. Treat it as read-only.
@@ -5355,7 +5355,7 @@ func LayerArrowDown() *ui.SVG { return mustLoad("layer-arrow-down") }
 // LayerArrowUp returns the shared "layer-arrow-up" glyph. Treat it as read-only.
 func LayerArrowUp() *ui.SVG { return mustLoad("layer-arrow-up") }
 
-// Layers returns the shared "layers" glyph (⌖ 环境方案). Treat it as read-only.
+// Layers returns the shared "layers" glyph. Treat it as read-only.
 func Layers() *ui.SVG { return mustLoad("layers") }
 
 // Layers2 returns the shared "layers-2" glyph. Treat it as read-only.
@@ -5505,7 +5505,7 @@ func LetterZ() *ui.SVG { return mustLoad("letter-z") }
 // Letters returns the shared "letters" glyph. Treat it as read-only.
 func Letters() *ui.SVG { return mustLoad("letters") }
 
-// Library returns the shared "library" glyph (≣ 库/项目库). Treat it as read-only.
+// Library returns the shared "library" glyph. Treat it as read-only.
 func Library() *ui.SVG { return mustLoad("library") }
 
 // LibraryBig returns the shared "library-big" glyph. Treat it as read-only.
@@ -5517,7 +5517,7 @@ func LifeBuoy() *ui.SVG { return mustLoad("life-buoy") }
 // Ligature returns the shared "ligature" glyph. Treat it as read-only.
 func Ligature() *ui.SVG { return mustLoad("ligature") }
 
-// Lightbulb returns the shared "lightbulb" glyph (想法(alt)). Treat it as read-only.
+// Lightbulb returns the shared "lightbulb" glyph. Treat it as read-only.
 func Lightbulb() *ui.SVG { return mustLoad("lightbulb") }
 
 // LightbulbOff returns the shared "lightbulb-off" glyph. Treat it as read-only.
@@ -5556,13 +5556,13 @@ func Link2() *ui.SVG { return mustLoad("link-2") }
 // Link2Off returns the shared "link-2-off" glyph. Treat it as read-only.
 func Link2Off() *ui.SVG { return mustLoad("link-2-off") }
 
-// List returns the shared "list" glyph (≡ 列表). Treat it as read-only.
+// List returns the shared "list" glyph. Treat it as read-only.
 func List() *ui.SVG { return mustLoad("list") }
 
 // ListCheck returns the shared "list-check" glyph. Treat it as read-only.
 func ListCheck() *ui.SVG { return mustLoad("list-check") }
 
-// ListChecks returns the shared "list-checks" glyph (清单). Treat it as read-only.
+// ListChecks returns the shared "list-checks" glyph. Treat it as read-only.
 func ListChecks() *ui.SVG { return mustLoad("list-checks") }
 
 // ListChevronsDownUp returns the shared "list-chevrons-down-up" glyph. Treat it as read-only.
@@ -5580,7 +5580,7 @@ func ListCollapse() *ui.SVG { return mustLoad("list-collapse") }
 // ListEnd returns the shared "list-end" glyph. Treat it as read-only.
 func ListEnd() *ui.SVG { return mustLoad("list-end") }
 
-// ListFilter returns the shared "list-filter" glyph (过滤). Treat it as read-only.
+// ListFilter returns the shared "list-filter" glyph. Treat it as read-only.
 func ListFilter() *ui.SVG { return mustLoad("list-filter") }
 
 // ListFilterPlus returns the shared "list-filter-plus" glyph. Treat it as read-only.
@@ -5616,7 +5616,7 @@ func ListSortDescending() *ui.SVG { return mustLoad("list-sort-descending") }
 // ListStart returns the shared "list-start" glyph. Treat it as read-only.
 func ListStart() *ui.SVG { return mustLoad("list-start") }
 
-// ListTodo returns the shared "list-todo" glyph (☐ 任务). Treat it as read-only.
+// ListTodo returns the shared "list-todo" glyph. Treat it as read-only.
 func ListTodo() *ui.SVG { return mustLoad("list-todo") }
 
 // ListTree returns the shared "list-tree" glyph. Treat it as read-only.
@@ -5631,7 +5631,7 @@ func ListX() *ui.SVG { return mustLoad("list-x") }
 // Loader returns the shared "loader" glyph. Treat it as read-only.
 func Loader() *ui.SVG { return mustLoad("loader") }
 
-// LoaderCircle returns the shared "loader-circle" glyph (转圈(运行)). Treat it as read-only.
+// LoaderCircle returns the shared "loader-circle" glyph. Treat it as read-only.
 func LoaderCircle() *ui.SVG { return mustLoad("loader-circle") }
 
 // LoaderPinwheel returns the shared "loader-pinwheel" glyph. Treat it as read-only.
@@ -5646,10 +5646,10 @@ func LocateFixed() *ui.SVG { return mustLoad("locate-fixed") }
 // LocateOff returns the shared "locate-off" glyph. Treat it as read-only.
 func LocateOff() *ui.SVG { return mustLoad("locate-off") }
 
-// Lock returns the shared "lock" glyph (地址栏锁). Treat it as read-only.
+// Lock returns the shared "lock" glyph. Treat it as read-only.
 func Lock() *ui.SVG { return mustLoad("lock") }
 
-// LockKeyhole returns the shared "lock-keyhole" glyph (锁(alt)). Treat it as read-only.
+// LockKeyhole returns the shared "lock-keyhole" glyph. Treat it as read-only.
 func LockKeyhole() *ui.SVG { return mustLoad("lock-keyhole") }
 
 // LockKeyholeOpen returns the shared "lock-keyhole-open" glyph. Treat it as read-only.
@@ -5676,7 +5676,7 @@ func Luggage() *ui.SVG { return mustLoad("luggage") }
 // Magnet returns the shared "magnet" glyph. Treat it as read-only.
 func Magnet() *ui.SVG { return mustLoad("magnet") }
 
-// Mail returns the shared "mail" glyph (邮件). Treat it as read-only.
+// Mail returns the shared "mail" glyph. Treat it as read-only.
 func Mail() *ui.SVG { return mustLoad("mail") }
 
 // MailBadge returns the shared "mail-badge" glyph. Treat it as read-only.
@@ -5805,7 +5805,7 @@ func Martini() *ui.SVG { return mustLoad("martini") }
 // Maximize returns the shared "maximize" glyph. Treat it as read-only.
 func Maximize() *ui.SVG { return mustLoad("maximize") }
 
-// Maximize2 returns the shared "maximize-2" glyph (⤢ 展开/回工作台). Treat it as read-only.
+// Maximize2 returns the shared "maximize-2" glyph. Treat it as read-only.
 func Maximize2() *ui.SVG { return mustLoad("maximize-2") }
 
 // Medal returns the shared "medal" glyph. Treat it as read-only.
@@ -5820,7 +5820,7 @@ func MegaphoneOff() *ui.SVG { return mustLoad("megaphone-off") }
 // MemoryStick returns the shared "memory-stick" glyph. Treat it as read-only.
 func MemoryStick() *ui.SVG { return mustLoad("memory-stick") }
 
-// Menu returns the shared "menu" glyph (侧窗·会话). Treat it as read-only.
+// Menu returns the shared "menu" glyph. Treat it as read-only.
 func Menu() *ui.SVG { return mustLoad("menu") }
 
 // Merge returns the shared "merge" glyph. Treat it as read-only.
@@ -5868,7 +5868,7 @@ func MessageCircleWarning() *ui.SVG { return mustLoad("message-circle-warning") 
 // MessageCircleX returns the shared "message-circle-x" glyph. Treat it as read-only.
 func MessageCircleX() *ui.SVG { return mustLoad("message-circle-x") }
 
-// MessageSquare returns the shared "message-square" glyph (会话). Treat it as read-only.
+// MessageSquare returns the shared "message-square" glyph. Treat it as read-only.
 func MessageSquare() *ui.SVG { return mustLoad("message-square") }
 
 // MessageSquareCheck returns the shared "message-square-check" glyph. Treat it as read-only.
@@ -5922,13 +5922,13 @@ func MessageSquareX() *ui.SVG { return mustLoad("message-square-x") }
 // MessagesCircle returns the shared "messages-circle" glyph. Treat it as read-only.
 func MessagesCircle() *ui.SVG { return mustLoad("messages-circle") }
 
-// MessagesSquare returns the shared "messages-square" glyph (会话(alt)). Treat it as read-only.
+// MessagesSquare returns the shared "messages-square" glyph. Treat it as read-only.
 func MessagesSquare() *ui.SVG { return mustLoad("messages-square") }
 
 // Metronome returns the shared "metronome" glyph. Treat it as read-only.
 func Metronome() *ui.SVG { return mustLoad("metronome") }
 
-// Mic returns the shared "mic" glyph (语音输入). Treat it as read-only.
+// Mic returns the shared "mic" glyph. Treat it as read-only.
 func Mic() *ui.SVG { return mustLoad("mic") }
 
 // MicAudioLines returns the shared "mic-audio-lines" glyph. Treat it as read-only.
@@ -5967,10 +5967,10 @@ func MilkOff() *ui.SVG { return mustLoad("milk-off") }
 // Minimize returns the shared "minimize" glyph. Treat it as read-only.
 func Minimize() *ui.SVG { return mustLoad("minimize") }
 
-// Minimize2 returns the shared "minimize-2" glyph (⤢ 收回). Treat it as read-only.
+// Minimize2 returns the shared "minimize-2" glyph. Treat it as read-only.
 func Minimize2() *ui.SVG { return mustLoad("minimize-2") }
 
-// Minus returns the shared "minus" glyph (窗口最小化). Treat it as read-only.
+// Minus returns the shared "minus" glyph. Treat it as read-only.
 func Minus() *ui.SVG { return mustLoad("minus") }
 
 // MirrorRectangular returns the shared "mirror-rectangular" glyph. Treat it as read-only.
@@ -5979,7 +5979,7 @@ func MirrorRectangular() *ui.SVG { return mustLoad("mirror-rectangular") }
 // MirrorRound returns the shared "mirror-round" glyph. Treat it as read-only.
 func MirrorRound() *ui.SVG { return mustLoad("mirror-round") }
 
-// Monitor returns the shared "monitor" glyph (桌面端). Treat it as read-only.
+// Monitor returns the shared "monitor" glyph. Treat it as read-only.
 func Monitor() *ui.SVG { return mustLoad("monitor") }
 
 // MonitorActivity returns the shared "monitor-activity" glyph. Treat it as read-only.
@@ -6012,7 +6012,7 @@ func MonitorPc() *ui.SVG { return mustLoad("monitor-pc") }
 // MonitorPlay returns the shared "monitor-play" glyph. Treat it as read-only.
 func MonitorPlay() *ui.SVG { return mustLoad("monitor-play") }
 
-// MonitorSmartphone returns the shared "monitor-smartphone" glyph (多端(alt)). Treat it as read-only.
+// MonitorSmartphone returns the shared "monitor-smartphone" glyph. Treat it as read-only.
 func MonitorSmartphone() *ui.SVG { return mustLoad("monitor-smartphone") }
 
 // MonitorSpeaker returns the shared "monitor-speaker" glyph. Treat it as read-only.
@@ -6027,7 +6027,7 @@ func MonitorUp() *ui.SVG { return mustLoad("monitor-up") }
 // MonitorX returns the shared "monitor-x" glyph. Treat it as read-only.
 func MonitorX() *ui.SVG { return mustLoad("monitor-x") }
 
-// Moon returns the shared "moon" glyph (深色). Treat it as read-only.
+// Moon returns the shared "moon" glyph. Treat it as read-only.
 func Moon() *ui.SVG { return mustLoad("moon") }
 
 // MoonStar returns the shared "moon-star" glyph. Treat it as read-only.
@@ -6141,7 +6141,7 @@ func NavigationOff() *ui.SVG { return mustLoad("navigation-off") }
 // NepaliRupee returns the shared "nepali-rupee" glyph. Treat it as read-only.
 func NepaliRupee() *ui.SVG { return mustLoad("nepali-rupee") }
 
-// Network returns the shared "network" glyph (网络(alt)). Treat it as read-only.
+// Network returns the shared "network" glyph. Treat it as read-only.
 func Network() *ui.SVG { return mustLoad("network") }
 
 // Newspaper returns the shared "newspaper" glyph. Treat it as read-only.
@@ -6210,7 +6210,7 @@ func Orbit() *ui.SVG { return mustLoad("orbit") }
 // Origami returns the shared "origami" glyph. Treat it as read-only.
 func Origami() *ui.SVG { return mustLoad("origami") }
 
-// Package returns the shared "package" glyph (包). Treat it as read-only.
+// Package returns the shared "package" glyph. Treat it as read-only.
 func Package() *ui.SVG { return mustLoad("package") }
 
 // Package2 returns the shared "package-2" glyph. Treat it as read-only.
@@ -6264,7 +6264,7 @@ func PanelBottomDashed() *ui.SVG { return mustLoad("panel-bottom-dashed") }
 // PanelBottomOpen returns the shared "panel-bottom-open" glyph. Treat it as read-only.
 func PanelBottomOpen() *ui.SVG { return mustLoad("panel-bottom-open") }
 
-// PanelLeft returns the shared "panel-left" glyph (侧栏(alt)). Treat it as read-only.
+// PanelLeft returns the shared "panel-left" glyph. Treat it as read-only.
 func PanelLeft() *ui.SVG { return mustLoad("panel-left") }
 
 // PanelLeftClose returns the shared "panel-left-close" glyph. Treat it as read-only.
@@ -6279,7 +6279,7 @@ func PanelLeftOpen() *ui.SVG { return mustLoad("panel-left-open") }
 // PanelLeftRightDashed returns the shared "panel-left-right-dashed" glyph. Treat it as read-only.
 func PanelLeftRightDashed() *ui.SVG { return mustLoad("panel-left-right-dashed") }
 
-// PanelRight returns the shared "panel-right" glyph (辅助面板钮). Treat it as read-only.
+// PanelRight returns the shared "panel-right" glyph. Treat it as read-only.
 func PanelRight() *ui.SVG { return mustLoad("panel-right") }
 
 // PanelRightClose returns the shared "panel-right-close" glyph. Treat it as read-only.
@@ -6318,7 +6318,7 @@ func PanelsTopLeft() *ui.SVG { return mustLoad("panels-top-left") }
 // PaperBag returns the shared "paper-bag" glyph. Treat it as read-only.
 func PaperBag() *ui.SVG { return mustLoad("paper-bag") }
 
-// Paperclip returns the shared "paperclip" glyph (📎 附件/当前页). Treat it as read-only.
+// Paperclip returns the shared "paperclip" glyph. Treat it as read-only.
 func Paperclip() *ui.SVG { return mustLoad("paperclip") }
 
 // Parasol returns the shared "parasol" glyph. Treat it as read-only.
@@ -6336,7 +6336,7 @@ func ParkingMeter() *ui.SVG { return mustLoad("parking-meter") }
 // PartyPopper returns the shared "party-popper" glyph. Treat it as read-only.
 func PartyPopper() *ui.SVG { return mustLoad("party-popper") }
 
-// Pause returns the shared "pause" glyph (⏸ 暂停). Treat it as read-only.
+// Pause returns the shared "pause" glyph. Treat it as read-only.
 func Pause() *ui.SVG { return mustLoad("pause") }
 
 // PawPrint returns the shared "paw-print" glyph. Treat it as read-only.
@@ -6357,7 +6357,7 @@ func PenOff() *ui.SVG { return mustLoad("pen-off") }
 // PenTool returns the shared "pen-tool" glyph. Treat it as read-only.
 func PenTool() *ui.SVG { return mustLoad("pen-tool") }
 
-// Pencil returns the shared "pencil" glyph (✎ 编辑/整理名). Treat it as read-only.
+// Pencil returns the shared "pencil" glyph. Treat it as read-only.
 func Pencil() *ui.SVG { return mustLoad("pencil") }
 
 // PencilLine returns the shared "pencil-line" glyph. Treat it as read-only.
@@ -6447,10 +6447,10 @@ func Pill() *ui.SVG { return mustLoad("pill") }
 // PillBottle returns the shared "pill-bottle" glyph. Treat it as read-only.
 func PillBottle() *ui.SVG { return mustLoad("pill-bottle") }
 
-// Pin returns the shared "pin" glyph (置顶 ★). Treat it as read-only.
+// Pin returns the shared "pin" glyph. Treat it as read-only.
 func Pin() *ui.SVG { return mustLoad("pin") }
 
-// PinOff returns the shared "pin-off" glyph (取消置顶 ☆). Treat it as read-only.
+// PinOff returns the shared "pin-off" glyph. Treat it as read-only.
 func PinOff() *ui.SVG { return mustLoad("pin-off") }
 
 // Pipette returns the shared "pipette" glyph. Treat it as read-only.
@@ -6471,7 +6471,7 @@ func PlaneTakeoff() *ui.SVG { return mustLoad("plane-takeoff") }
 // PlantPot returns the shared "plant-pot" glyph. Treat it as read-only.
 func PlantPot() *ui.SVG { return mustLoad("plant-pot") }
 
-// Play returns the shared "play" glyph (▶ 演示/播放). Treat it as read-only.
+// Play returns the shared "play" glyph. Treat it as read-only.
 func Play() *ui.SVG { return mustLoad("play") }
 
 // PlayOff returns the shared "play-off" glyph. Treat it as read-only.
@@ -6495,7 +6495,7 @@ func Plug2() *ui.SVG { return mustLoad("plug-2") }
 // PlugZap returns the shared "plug-zap" glyph. Treat it as read-only.
 func PlugZap() *ui.SVG { return mustLoad("plug-zap") }
 
-// Plus returns the shared "plus" glyph (＋新建). Treat it as read-only.
+// Plus returns the shared "plus" glyph. Treat it as read-only.
 func Plus() *ui.SVG { return mustLoad("plus") }
 
 // PocketKnife returns the shared "pocket-knife" glyph. Treat it as read-only.
@@ -6546,7 +6546,7 @@ func Projector() *ui.SVG { return mustLoad("projector") }
 // Proportions returns the shared "proportions" glyph. Treat it as read-only.
 func Proportions() *ui.SVG { return mustLoad("proportions") }
 
-// Puzzle returns the shared "puzzle" glyph (扩展). Treat it as read-only.
+// Puzzle returns the shared "puzzle" glyph. Treat it as read-only.
 func Puzzle() *ui.SVG { return mustLoad("puzzle") }
 
 // Pyramid returns the shared "pyramid" glyph. Treat it as read-only.
@@ -6645,7 +6645,7 @@ func Recycle() *ui.SVG { return mustLoad("recycle") }
 // Redo returns the shared "redo" glyph. Treat it as read-only.
 func Redo() *ui.SVG { return mustLoad("redo") }
 
-// Redo2 returns the shared "redo-2" glyph (重做). Treat it as read-only.
+// Redo2 returns the shared "redo-2" glyph. Treat it as read-only.
 func Redo2() *ui.SVG { return mustLoad("redo-2") }
 
 // RedoDot returns the shared "redo-dot" glyph. Treat it as read-only.
@@ -6657,7 +6657,7 @@ func RefreshCcw() *ui.SVG { return mustLoad("refresh-ccw") }
 // RefreshCcwDot returns the shared "refresh-ccw-dot" glyph. Treat it as read-only.
 func RefreshCcwDot() *ui.SVG { return mustLoad("refresh-ccw-dot") }
 
-// RefreshCw returns the shared "refresh-cw" glyph (⟳(alt)). Treat it as read-only.
+// RefreshCw returns the shared "refresh-cw" glyph. Treat it as read-only.
 func RefreshCw() *ui.SVG { return mustLoad("refresh-cw") }
 
 // RefreshCwOff returns the shared "refresh-cw-off" glyph. Treat it as read-only.
@@ -6711,7 +6711,7 @@ func RobotArm() *ui.SVG { return mustLoad("robot-arm") }
 // RobotVacuum returns the shared "robot-vacuum" glyph. Treat it as read-only.
 func RobotVacuum() *ui.SVG { return mustLoad("robot-vacuum") }
 
-// Rocket returns the shared "rocket" glyph (启动与更新). Treat it as read-only.
+// Rocket returns the shared "rocket" glyph. Treat it as read-only.
 func Rocket() *ui.SVG { return mustLoad("rocket") }
 
 // RockingChair returns the shared "rocking-chair" glyph. Treat it as read-only.
@@ -6729,7 +6729,7 @@ func Rotate3d() *ui.SVG { return mustLoad("rotate-3d") }
 // RotateCcw returns the shared "rotate-ccw" glyph. Treat it as read-only.
 func RotateCcw() *ui.SVG { return mustLoad("rotate-ccw") }
 
-// RotateCcwClock returns the shared "rotate-ccw-clock" glyph (历史). Treat it as read-only.
+// RotateCcwClock returns the shared "rotate-ccw-clock" glyph. Treat it as read-only.
 func RotateCcwClock() *ui.SVG { return mustLoad("rotate-ccw-clock") }
 
 // RotateCcwKey returns the shared "rotate-ccw-key" glyph. Treat it as read-only.
@@ -6738,7 +6738,7 @@ func RotateCcwKey() *ui.SVG { return mustLoad("rotate-ccw-key") }
 // RotateCcwSquare returns the shared "rotate-ccw-square" glyph. Treat it as read-only.
 func RotateCcwSquare() *ui.SVG { return mustLoad("rotate-ccw-square") }
 
-// RotateCw returns the shared "rotate-cw" glyph (⟳ 重试/再生成). Treat it as read-only.
+// RotateCw returns the shared "rotate-cw" glyph. Treat it as read-only.
 func RotateCw() *ui.SVG { return mustLoad("rotate-cw") }
 
 // RotateCwClock returns the shared "rotate-cw-clock" glyph. Treat it as read-only.
@@ -6801,7 +6801,7 @@ func SatelliteDish() *ui.SVG { return mustLoad("satellite-dish") }
 // SaudiRiyal returns the shared "saudi-riyal" glyph. Treat it as read-only.
 func SaudiRiyal() *ui.SVG { return mustLoad("saudi-riyal") }
 
-// Save returns the shared "save" glyph (保存(alt)). Treat it as read-only.
+// Save returns the shared "save" glyph. Treat it as read-only.
 func Save() *ui.SVG { return mustLoad("save") }
 
 // SaveAll returns the shared "save-all" glyph. Treat it as read-only.
@@ -6891,7 +6891,7 @@ func Scroll() *ui.SVG { return mustLoad("scroll") }
 // ScrollText returns the shared "scroll-text" glyph. Treat it as read-only.
 func ScrollText() *ui.SVG { return mustLoad("scroll-text") }
 
-// Search returns the shared "search" glyph (🔍 搜索). Treat it as read-only.
+// Search returns the shared "search" glyph. Treat it as read-only.
 func Search() *ui.SVG { return mustLoad("search") }
 
 // SearchAlert returns the shared "search-alert" glyph. Treat it as read-only.
@@ -6912,10 +6912,10 @@ func SearchX() *ui.SVG { return mustLoad("search-x") }
 // Section returns the shared "section" glyph. Treat it as read-only.
 func Section() *ui.SVG { return mustLoad("section") }
 
-// Send returns the shared "send" glyph (发送). Treat it as read-only.
+// Send returns the shared "send" glyph. Treat it as read-only.
 func Send() *ui.SVG { return mustLoad("send") }
 
-// SendHorizontal returns the shared "send-horizontal" glyph (发送(alt)). Treat it as read-only.
+// SendHorizontal returns the shared "send-horizontal" glyph. Treat it as read-only.
 func SendHorizontal() *ui.SVG { return mustLoad("send-horizontal") }
 
 // SendToBack returns the shared "send-to-back" glyph. Treat it as read-only.
@@ -6945,7 +6945,7 @@ func ServerOff() *ui.SVG { return mustLoad("server-off") }
 // ServerPlus returns the shared "server-plus" glyph. Treat it as read-only.
 func ServerPlus() *ui.SVG { return mustLoad("server-plus") }
 
-// Settings returns the shared "settings" glyph (设置/通用). Treat it as read-only.
+// Settings returns the shared "settings" glyph. Treat it as read-only.
 func Settings() *ui.SVG { return mustLoad("settings") }
 
 // Settings2 returns the shared "settings-2" glyph. Treat it as read-only.
@@ -6954,7 +6954,7 @@ func Settings2() *ui.SVG { return mustLoad("settings-2") }
 // Shapes returns the shared "shapes" glyph. Treat it as read-only.
 func Shapes() *ui.SVG { return mustLoad("shapes") }
 
-// Share returns the shared "share" glyph (分享/导出(alt)). Treat it as read-only.
+// Share returns the shared "share" glyph. Treat it as read-only.
 func Share() *ui.SVG { return mustLoad("share") }
 
 // Share2 returns the shared "share-2" glyph. Treat it as read-only.
@@ -6978,7 +6978,7 @@ func ShieldAlert() *ui.SVG { return mustLoad("shield-alert") }
 // ShieldBan returns the shared "shield-ban" glyph. Treat it as read-only.
 func ShieldBan() *ui.SVG { return mustLoad("shield-ban") }
 
-// ShieldCheck returns the shared "shield-check" glyph (安全). Treat it as read-only.
+// ShieldCheck returns the shared "shield-check" glyph. Treat it as read-only.
 func ShieldCheck() *ui.SVG { return mustLoad("shield-check") }
 
 // ShieldCog returns the shared "shield-cog" glyph. Treat it as read-only.
@@ -7122,13 +7122,13 @@ func Slash() *ui.SVG { return mustLoad("slash") }
 // Slice returns the shared "slice" glyph. Treat it as read-only.
 func Slice() *ui.SVG { return mustLoad("slice") }
 
-// SlidersHorizontal returns the shared "sliders-horizontal" glyph (调节). Treat it as read-only.
+// SlidersHorizontal returns the shared "sliders-horizontal" glyph. Treat it as read-only.
 func SlidersHorizontal() *ui.SVG { return mustLoad("sliders-horizontal") }
 
 // SlidersVertical returns the shared "sliders-vertical" glyph. Treat it as read-only.
 func SlidersVertical() *ui.SVG { return mustLoad("sliders-vertical") }
 
-// Smartphone returns the shared "smartphone" glyph (手机). Treat it as read-only.
+// Smartphone returns the shared "smartphone" glyph. Treat it as read-only.
 func Smartphone() *ui.SVG { return mustLoad("smartphone") }
 
 // SmartphoneCharging returns the shared "smartphone-charging" glyph. Treat it as read-only.
@@ -7164,10 +7164,10 @@ func Space() *ui.SVG { return mustLoad("space") }
 // Spade returns the shared "spade" glyph. Treat it as read-only.
 func Spade() *ui.SVG { return mustLoad("spade") }
 
-// Sparkle returns the shared "sparkle" glyph (✦(alt)). Treat it as read-only.
+// Sparkle returns the shared "sparkle" glyph. Treat it as read-only.
 func Sparkle() *ui.SVG { return mustLoad("sparkle") }
 
-// Sparkles returns the shared "sparkles" glyph (✨ 智能(✻ alt)). Treat it as read-only.
+// Sparkles returns the shared "sparkles" glyph. Treat it as read-only.
 func Sparkles() *ui.SVG { return mustLoad("sparkles") }
 
 // Speaker returns the shared "speaker" glyph. Treat it as read-only.
@@ -7206,7 +7206,7 @@ func SprayCan() *ui.SVG { return mustLoad("spray-can") }
 // Sprout returns the shared "sprout" glyph. Treat it as read-only.
 func Sprout() *ui.SVG { return mustLoad("sprout") }
 
-// Square returns the shared "square" glyph (停止/窗口最大化). Treat it as read-only.
+// Square returns the shared "square" glyph. Treat it as read-only.
 func Square() *ui.SVG { return mustLoad("square") }
 
 // SquareActivity returns the shared "square-activity" glyph. Treat it as read-only.
@@ -7274,7 +7274,7 @@ func SquareCenterlineDashedVertical() *ui.SVG { return mustLoad("square-centerli
 // SquareChartGantt returns the shared "square-chart-gantt" glyph. Treat it as read-only.
 func SquareChartGantt() *ui.SVG { return mustLoad("square-chart-gantt") }
 
-// SquareCheck returns the shared "square-check" glyph (☒ 完成框). Treat it as read-only.
+// SquareCheck returns the shared "square-check" glyph. Treat it as read-only.
 func SquareCheck() *ui.SVG { return mustLoad("square-check") }
 
 // SquareCheckBig returns the shared "square-check-big" glyph. Treat it as read-only.
@@ -7481,7 +7481,7 @@ func SquarePaddingVertical() *ui.SVG { return mustLoad("square-padding-vertical"
 // SquarePause returns the shared "square-pause" glyph. Treat it as read-only.
 func SquarePause() *ui.SVG { return mustLoad("square-pause") }
 
-// SquarePen returns the shared "square-pen" glyph (✎(alt)). Treat it as read-only.
+// SquarePen returns the shared "square-pen" glyph. Treat it as read-only.
 func SquarePen() *ui.SVG { return mustLoad("square-pen") }
 
 // SquarePercent returns the shared "square-percent" glyph. Treat it as read-only.
@@ -7577,7 +7577,7 @@ func Squirrel() *ui.SVG { return mustLoad("squirrel") }
 // Stamp returns the shared "stamp" glyph. Treat it as read-only.
 func Stamp() *ui.SVG { return mustLoad("stamp") }
 
-// Star returns the shared "star" glyph (★(alt)). Treat it as read-only.
+// Star returns the shared "star" glyph. Treat it as read-only.
 func Star() *ui.SVG { return mustLoad("star") }
 
 // StarCheck returns the shared "star-check" glyph. Treat it as read-only.
@@ -7652,7 +7652,7 @@ func Subscript() *ui.SVG { return mustLoad("subscript") }
 // Summary returns the shared "summary" glyph. Treat it as read-only.
 func Summary() *ui.SVG { return mustLoad("summary") }
 
-// Sun returns the shared "sun" glyph (浅色). Treat it as read-only.
+// Sun returns the shared "sun" glyph. Treat it as read-only.
 func Sun() *ui.SVG { return mustLoad("sun") }
 
 // SunDim returns the shared "sun-dim" glyph. Treat it as read-only.
@@ -7661,7 +7661,7 @@ func SunDim() *ui.SVG { return mustLoad("sun-dim") }
 // SunMedium returns the shared "sun-medium" glyph. Treat it as read-only.
 func SunMedium() *ui.SVG { return mustLoad("sun-medium") }
 
-// SunMoon returns the shared "sun-moon" glyph (主题(alt)). Treat it as read-only.
+// SunMoon returns the shared "sun-moon" glyph. Treat it as read-only.
 func SunMoon() *ui.SVG { return mustLoad("sun-moon") }
 
 // SunSnow returns the shared "sun-snow" glyph. Treat it as read-only.
@@ -7727,7 +7727,7 @@ func TabletSmartphone() *ui.SVG { return mustLoad("tablet-smartphone") }
 // Tablets returns the shared "tablets" glyph. Treat it as read-only.
 func Tablets() *ui.SVG { return mustLoad("tablets") }
 
-// Tag returns the shared "tag" glyph (标签). Treat it as read-only.
+// Tag returns the shared "tag" glyph. Treat it as read-only.
 func Tag() *ui.SVG { return mustLoad("tag") }
 
 // TagPlus returns the shared "tag-plus" glyph. Treat it as read-only.
@@ -7769,7 +7769,7 @@ func Tent() *ui.SVG { return mustLoad("tent") }
 // TentTree returns the shared "tent-tree" glyph. Treat it as read-only.
 func TentTree() *ui.SVG { return mustLoad("tent-tree") }
 
-// Terminal returns the shared "terminal" glyph (命令行). Treat it as read-only.
+// Terminal returns the shared "terminal" glyph. Treat it as read-only.
 func Terminal() *ui.SVG { return mustLoad("terminal") }
 
 // TestTube returns the shared "test-tube" glyph. Treat it as read-only.
@@ -7832,10 +7832,10 @@ func ThermometerSnowflake() *ui.SVG { return mustLoad("thermometer-snowflake") }
 // ThermometerSun returns the shared "thermometer-sun" glyph. Treat it as read-only.
 func ThermometerSun() *ui.SVG { return mustLoad("thermometer-sun") }
 
-// ThumbsDown returns the shared "thumbs-down" glyph (👎). Treat it as read-only.
+// ThumbsDown returns the shared "thumbs-down" glyph. Treat it as read-only.
 func ThumbsDown() *ui.SVG { return mustLoad("thumbs-down") }
 
-// ThumbsUp returns the shared "thumbs-up" glyph (👍). Treat it as read-only.
+// ThumbsUp returns the shared "thumbs-up" glyph. Treat it as read-only.
 func ThumbsUp() *ui.SVG { return mustLoad("thumbs-up") }
 
 // TicTacToe returns the shared "tic-tac-toe" glyph. Treat it as read-only.
@@ -7871,7 +7871,7 @@ func TicketsPlane() *ui.SVG { return mustLoad("tickets-plane") }
 // Timeline returns the shared "timeline" glyph. Treat it as read-only.
 func Timeline() *ui.SVG { return mustLoad("timeline") }
 
-// Timer returns the shared "timer" glyph (计时(alt)). Treat it as read-only.
+// Timer returns the shared "timer" glyph. Treat it as read-only.
 func Timer() *ui.SVG { return mustLoad("timer") }
 
 // TimerOff returns the shared "timer-off" glyph. Treat it as read-only.
@@ -7949,7 +7949,7 @@ func TramFront() *ui.SVG { return mustLoad("tram-front") }
 // Transgender returns the shared "transgender" glyph. Treat it as read-only.
 func Transgender() *ui.SVG { return mustLoad("transgender") }
 
-// Trash returns the shared "trash" glyph (删除). Treat it as read-only.
+// Trash returns the shared "trash" glyph. Treat it as read-only.
 func Trash() *ui.SVG { return mustLoad("trash") }
 
 // TrashOff returns the shared "trash-off" glyph. Treat it as read-only.
@@ -7979,7 +7979,7 @@ func TrendingUpDown() *ui.SVG { return mustLoad("trending-up-down") }
 // Triangle returns the shared "triangle" glyph. Treat it as read-only.
 func Triangle() *ui.SVG { return mustLoad("triangle") }
 
-// TriangleAlert returns the shared "triangle-alert" glyph (! 警告(alt)). Treat it as read-only.
+// TriangleAlert returns the shared "triangle-alert" glyph. Treat it as read-only.
 func TriangleAlert() *ui.SVG { return mustLoad("triangle-alert") }
 
 // TriangleDashed returns the shared "triangle-dashed" glyph. Treat it as read-only.
@@ -8046,7 +8046,7 @@ func Underline() *ui.SVG { return mustLoad("underline") }
 // Undo returns the shared "undo" glyph. Treat it as read-only.
 func Undo() *ui.SVG { return mustLoad("undo") }
 
-// Undo2 returns the shared "undo-2" glyph (撤销/回退). Treat it as read-only.
+// Undo2 returns the shared "undo-2" glyph. Treat it as read-only.
 func Undo2() *ui.SVG { return mustLoad("undo-2") }
 
 // UndoDot returns the shared "undo-dot" glyph. Treat it as read-only.
@@ -8073,7 +8073,7 @@ func Unlink2() *ui.SVG { return mustLoad("unlink-2") }
 // Unplug returns the shared "unplug" glyph. Treat it as read-only.
 func Unplug() *ui.SVG { return mustLoad("unplug") }
 
-// Upload returns the shared "upload" glyph (上传/导入). Treat it as read-only.
+// Upload returns the shared "upload" glyph. Treat it as read-only.
 func Upload() *ui.SVG { return mustLoad("upload") }
 
 // Usb returns the shared "usb" glyph. Treat it as read-only.
@@ -8109,7 +8109,7 @@ func UserPen() *ui.SVG { return mustLoad("user-pen") }
 // UserPlus returns the shared "user-plus" glyph. Treat it as read-only.
 func UserPlus() *ui.SVG { return mustLoad("user-plus") }
 
-// UserRound returns the shared "user-round" glyph (账号). Treat it as read-only.
+// UserRound returns the shared "user-round" glyph. Treat it as read-only.
 func UserRound() *ui.SVG { return mustLoad("user-round") }
 
 // UserRoundArrowLeft returns the shared "user-round-arrow-left" glyph. Treat it as read-only.
@@ -8160,7 +8160,7 @@ func UserStar() *ui.SVG { return mustLoad("user-star") }
 // UserX returns the shared "user-x" glyph. Treat it as read-only.
 func UserX() *ui.SVG { return mustLoad("user-x") }
 
-// Users returns the shared "users" glyph (多账号). Treat it as read-only.
+// Users returns the shared "users" glyph. Treat it as read-only.
 func Users() *ui.SVG { return mustLoad("users") }
 
 // UsersCollaboration returns the shared "users-collaboration" glyph. Treat it as read-only.
@@ -8214,7 +8214,7 @@ func Vibrate() *ui.SVG { return mustLoad("vibrate") }
 // VibrateOff returns the shared "vibrate-off" glyph. Treat it as read-only.
 func VibrateOff() *ui.SVG { return mustLoad("vibrate-off") }
 
-// Video returns the shared "video" glyph (录屏). Treat it as read-only.
+// Video returns the shared "video" glyph. Treat it as read-only.
 func Video() *ui.SVG { return mustLoad("video") }
 
 // VideoOff returns the shared "video-off" glyph. Treat it as read-only.
@@ -8241,16 +8241,16 @@ func Volleyball() *ui.SVG { return mustLoad("volleyball") }
 // Volume returns the shared "volume" glyph. Treat it as read-only.
 func Volume() *ui.SVG { return mustLoad("volume") }
 
-// Volume1 returns the shared "volume-1" glyph (🔈). Treat it as read-only.
+// Volume1 returns the shared "volume-1" glyph. Treat it as read-only.
 func Volume1() *ui.SVG { return mustLoad("volume-1") }
 
-// Volume2 returns the shared "volume-2" glyph (🔊 朗读). Treat it as read-only.
+// Volume2 returns the shared "volume-2" glyph. Treat it as read-only.
 func Volume2() *ui.SVG { return mustLoad("volume-2") }
 
 // VolumeOff returns the shared "volume-off" glyph. Treat it as read-only.
 func VolumeOff() *ui.SVG { return mustLoad("volume-off") }
 
-// VolumeX returns the shared "volume-x" glyph (静音). Treat it as read-only.
+// VolumeX returns the shared "volume-x" glyph. Treat it as read-only.
 func VolumeX() *ui.SVG { return mustLoad("volume-x") }
 
 // Vote returns the shared "vote" glyph. Treat it as read-only.
@@ -8271,7 +8271,7 @@ func Wallpaper() *ui.SVG { return mustLoad("wallpaper") }
 // Wand returns the shared "wand" glyph. Treat it as read-only.
 func Wand() *ui.SVG { return mustLoad("wand") }
 
-// WandSparkles returns the shared "wand-sparkles" glyph (技能). Treat it as read-only.
+// WandSparkles returns the shared "wand-sparkles" glyph. Treat it as read-only.
 func WandSparkles() *ui.SVG { return mustLoad("wand-sparkles") }
 
 // Warehouse returns the shared "warehouse" glyph. Treat it as read-only.
@@ -8331,7 +8331,7 @@ func Whistle() *ui.SVG { return mustLoad("whistle") }
 // WholeWord returns the shared "whole-word" glyph. Treat it as read-only.
 func WholeWord() *ui.SVG { return mustLoad("whole-word") }
 
-// Wifi returns the shared "wifi" glyph (WiFi(alt)). Treat it as read-only.
+// Wifi returns the shared "wifi" glyph. Treat it as read-only.
 func Wifi() *ui.SVG { return mustLoad("wifi") }
 
 // WifiCog returns the shared "wifi-cog" glyph. Treat it as read-only.
@@ -8379,19 +8379,19 @@ func Workflow() *ui.SVG { return mustLoad("workflow") }
 // Worm returns the shared "worm" glyph. Treat it as read-only.
 func Worm() *ui.SVG { return mustLoad("worm") }
 
-// Wrench returns the shared "wrench" glyph (🔧 工具). Treat it as read-only.
+// Wrench returns the shared "wrench" glyph. Treat it as read-only.
 func Wrench() *ui.SVG { return mustLoad("wrench") }
 
 // WrenchOff returns the shared "wrench-off" glyph. Treat it as read-only.
 func WrenchOff() *ui.SVG { return mustLoad("wrench-off") }
 
-// X returns the shared "x" glyph (关闭/停止态). Treat it as read-only.
+// X returns the shared "x" glyph. Treat it as read-only.
 func X() *ui.SVG { return mustLoad("x") }
 
 // XLineTop returns the shared "x-line-top" glyph. Treat it as read-only.
 func XLineTop() *ui.SVG { return mustLoad("x-line-top") }
 
-// Zap returns the shared "zap" glyph (⚡ 快). Treat it as read-only.
+// Zap returns the shared "zap" glyph. Treat it as read-only.
 func Zap() *ui.SVG { return mustLoad("zap") }
 
 // ZapOff returns the shared "zap-off" glyph. Treat it as read-only.

@@ -11,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func sampleStep4ContextState() *meter.ContextCapacityState {
+func sampleComposerContextState() *meter.ContextCapacityState {
 	return meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
 		Ref: meter.ContextRef{
@@ -32,7 +32,7 @@ func sampleStep4ContextState() *meter.ContextCapacityState {
 	})
 }
 
-func newStep4Tester(width, height int, dark bool, build func(c *ui.Context)) *ui.Tester {
+func newComposerTester(width, height int, dark bool, build func(c *ui.Context)) *ui.Tester {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(dark))
 		ui.Column(c).FillWidth().FillHeight().Padding(24).Justify(ui.End).Children(func() {
@@ -47,7 +47,7 @@ func newStep4Tester(width, height int, dark bool, build func(c *ui.Context)) *ui
 func TestComposerPlusMenuDisambiguatesHostActionIDs(t *testing.T) {
 	state := composer.NewState()
 	var selected []string
-	tt := newStep4Tester(680, 520, false, func(c *ui.Context) {
+	tt := newComposerTester(680, 520, false, func(c *ui.Context) {
 		composer.Composer(c, state, composer.Options{Toolbar: composer.ToolbarOptions{
 			Actions: []composer.ToolbarAction{
 				{ID: "x", Label: "First"}, {ID: "x", Label: "Second"}, {ID: "x-2", Label: "Third"},
@@ -69,7 +69,7 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 	var pinnedSnapshots [][]string
 	var planEvents []bool
 
-	tt := newStep4Tester(760, 520, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 520, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
@@ -209,11 +209,11 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 
 func TestComposerToolbarContextCapacity(t *testing.T) {
 	state := composer.NewState()
-	ctxState := sampleStep4ContextState()
+	ctxState := sampleComposerContextState()
 	var reads []meter.ContextRead
 
 	var compacts int
-	tt := newStep4Tester(820, 560, false, func(c *ui.Context) {
+	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
@@ -252,9 +252,9 @@ func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
 	state := composer.NewState()
 	readOnly := false
 	disabled := false
-	ctxState := sampleStep4ContextState()
+	ctxState := sampleComposerContextState()
 
-	tt := newStep4Tester(760, 520, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 520, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
 			ReadOnly: readOnly,
@@ -295,7 +295,7 @@ func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
 	state := composer.NewState()
 	state.PinAction("plan")
 	state.PinAction("web")
-	ctxState := sampleStep4ContextState()
+	ctxState := sampleComposerContextState()
 	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
 	for _, width := range []int{360, 300} {
@@ -347,7 +347,7 @@ func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
 	// Include duplicate and unknown pinned IDs to verify safe deduplication/filtering.
 	state.PinnedActions = []string{"plan", "plan", "nonexistent-id"}
 
-	tt := newStep4Tester(720, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(720, 480, false, func(c *ui.Context) {
 		c.Key("composer")
 		composer.Composer(c, state, composer.Options{
 			Toolbar: composer.ToolbarOptions{

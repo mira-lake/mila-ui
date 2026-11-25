@@ -70,7 +70,7 @@ func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchF
 	return f, tt
 }
 
-func TestOrchestrationAboveTrayAndInCardRender(t *testing.T) {
+func TestOrchestrationPlacementVariantsRender(t *testing.T) {
 	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
 		f.state.EnqueueBlock("Check icon vertical offset", nil, []composer.QueuedAttachment{
 			{ID: "a1", Kind: "image", Name: "icon.png"},
@@ -82,7 +82,7 @@ func TestOrchestrationAboveTrayAndInCardRender(t *testing.T) {
 	})
 
 	if !tt.HasText("Queue") {
-		t.Fatal("expected above-tray placement orchestration rail label to render")
+		t.Fatal("expected above-TopTray orchestration rail label to render")
 	}
 	if !tt.HasText("/compact") {
 		t.Fatal("expected /compact barrier pill to render")
@@ -91,12 +91,12 @@ func TestOrchestrationAboveTrayAndInCardRender(t *testing.T) {
 		t.Fatal("expected merged +2 badge to render")
 	}
 
-	// Switch to in-card placement (inside card top) and dark theme; must render cleanly.
+	// Switch to inside-card-top placement and dark theme; must render cleanly.
 	f.placement = composer.OrchestrationInsideCardTop
 	f.dark = true
 	tt.Frame()
 	if !tt.HasText("Queue") || !tt.HasText("/compact") {
-		t.Fatal("expected in-card placement orchestration rail to render in dark mode")
+		t.Fatal("expected inside-card orchestration rail to render in dark mode")
 	}
 }
 
@@ -1005,7 +1005,7 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 			state.EnqueueBlock("beta", nil, nil)
 			unavailable := false
 			changes, rejects := 0, 0
-			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 				parent := ui.Column(c).Fill().Justify(ui.End).
 					Disabled(unavailable && mode == "disabled ancestor")
 				parent.Children(func() {
@@ -1092,7 +1092,7 @@ func TestQueueReorderRTL(t *testing.T) {
 				state.EnqueueBlock(name, nil, nil)
 			}
 			changes := 0
-			tt := newStep4Tester(850, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(850, 480, false, func(c *ui.Context) {
 				ui.Column(c).FillWidth().Scale(.9, .9).Children(func() {
 					composer.Composer(c, &state, composer.Options{
 						ReduceMotion: true,
@@ -1162,7 +1162,7 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 			state.EnqueueBlock("beta", nil, nil)
 			unavailable := false
 			changes := 0
-			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
 					Hidden(unavailable && mode == "hidden route").Children(func() {
 					composer.Composer(c, &state, composer.Options{
@@ -1210,7 +1210,7 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, nil)
 	state.EnqueueBlock("beta", nil, nil)
-	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 		composer.Composer(c, &state, composer.Options{ReduceMotion: reduced, Orchestration: composer.OrchestrationOptions{Enabled: true}})
 	})
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})

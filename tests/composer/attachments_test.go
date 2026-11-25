@@ -973,7 +973,7 @@ func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 			t.Cleanup(files.Close)
 			files.SetError("Unsupported attachment")
 			disabled := true
-			tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 				ui.Column(c).FillWidth().Disabled(disabled && ancestor).Children(func() {
 					composer.Composer(c, &state, composer.Options{
 						Disabled:    disabled && !ancestor,
@@ -1013,7 +1013,7 @@ func TestComposerUnavailableRetiresAttachmentPresentations(t *testing.T) {
 			files.AddCandidates([]dropzone.Candidate{{Name: "preview.png", MIMEType: "image/png", Data: png}})
 			var viewer imageviewer.State
 			unavailable := false
-			tt := newStep4Tester(880, 620, false, func(c *ui.Context) {
+			tt := newComposerTester(880, 620, false, func(c *ui.Context) {
 				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
 					Hidden(unavailable && mode == "hidden route").Children(func() {
 					composer.Composer(c, &state, composer.Options{
@@ -1078,7 +1078,7 @@ func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
 			secondFiles.Replace([]dropzone.Item{b})
 
 			secondEnabled, secondDisabled := true, false
-			tt := newStep4Tester(880, 620, false, func(c *ui.Context) {
+			tt := newComposerTester(880, 620, false, func(c *ui.Context) {
 				composer.Composer(c.Key("first"), &first, composer.Options{
 					ReduceMotion: true,
 					Attachments:  composer.AttachmentOptions{Enabled: true, Files: firstFiles, ImageViewer: &viewer},

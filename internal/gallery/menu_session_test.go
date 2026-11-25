@@ -83,7 +83,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 }
 
 func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
-	shotDir := os.Getenv("MILA_MENU_UNDO_SHOTS")
+	shotDir := os.Getenv("MILA_HOLD_SHOTS")
 	for _, entry := range []struct {
 		id      string
 		open    func(t *testing.T, tt *ui.Tester)

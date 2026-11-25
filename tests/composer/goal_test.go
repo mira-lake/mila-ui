@@ -198,7 +198,7 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
 	state := composer.GoalState{Open: true}
 	hidden := false
-	tt := newStep4Tester(640, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
 		ui.Column(c).Fill().Justify(ui.End).Hidden(hidden).Children(func() {
 			composer.GoalPopover(c, &state, composer.GoalOptions{Status: composer.GoalActive})
 		})
@@ -221,7 +221,7 @@ func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
 func TestGoalPopoverBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 	var state composer.GoalState
 	disabled, pauses := false, 0
-	tt := newStep4Tester(640, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
 		parent := ui.Column(c).Fill().Justify(ui.End)
 		parent.Children(func() {
 			composer.GoalPopover(c, &state, composer.GoalOptions{

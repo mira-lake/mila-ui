@@ -89,7 +89,7 @@ func TestQueuePreviewUnmountDuringExit(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
 	mounted := true
-	tt := newStep4Tester(760, 480, false, func(c *ui.Context) {
+	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 		if mounted {
 			composer.Composer(c, &state, composer.Options{
 				Orchestration: composer.OrchestrationOptions{Enabled: true},

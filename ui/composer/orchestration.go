@@ -631,8 +631,8 @@ func (s *State) checkoutTurnPosition() int {
 }
 
 // renderOrchestrationRail renders the single-row horizontal visual block rail
-// either above TopTray (above-tray placement ghost rail, default) or inside the top edge
-// of the composer card (in-card placement).
+// either above TopTray (default ghost rail) or inside the top edge
+// of the composer card.
 func renderOrchestrationRail(
 	c *ui.Context,
 	state *State,

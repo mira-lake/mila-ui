@@ -57,7 +57,8 @@ type ContextCategory struct {
 }
 
 // ContextSnapshot contains host-owned observations, not collected live data.
-// Scope names the program/session; Basis names “最近确认快照” or “最近一次请求”.
+// Scope names the program/session; Basis describes the observation basis
+// (for example, the latest confirmed snapshot or most recent request).
 // At includes time/zone; Detail explains partial/stale coverage. Body describes
 // availability independently of totals/categories. CategoriesComparable asserts
 // common source, snapshot, unit and non-overlap for charting categories together.

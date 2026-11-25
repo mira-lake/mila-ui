@@ -146,12 +146,12 @@ func composerCompletionItems(locale string) []composer.CompletionItem {
 			Category:   "session",
 			Label:      "修复路由器重试逻辑",
 			ShortToken: "修复路由器重试逻辑",
-			Subtitle:   "gateway · 2h",
-			Keywords:   []string{"router", "retry", "gateway"},
+			Subtitle:   "router · 2h",
+			Keywords:   []string{"router", "retry"},
 			RecentRank: 20,
 			Meta: map[string]string{
 				"session_id": "sess-router-retry",
-				"project":    "gateway",
+				"project":    "router",
 			},
 		},
 		{

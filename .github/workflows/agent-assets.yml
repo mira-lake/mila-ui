@@ -1,8 +1,7 @@
 name: Agent Skill & MCP health
 
-# Manual-only while the repository is private.
-# When the repository is made public, uncomment the pull_request / push /
-# schedule triggers below to enable non-blocking drift detection.
+# Manual-only by default. Uncomment the pull_request / push / schedule triggers
+# below if you want scheduled or automatic non-blocking drift checks.
 on:
   workflow_dispatch:
 #  pull_request:

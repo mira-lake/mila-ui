@@ -91,7 +91,7 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 }
 
 func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
-	shotDir := os.Getenv("MILA_MENU_UNDO_SHOTS")
+	shotDir := os.Getenv("MILA_HOLD_SHOTS")
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, highContrast), func(t *testing.T) {
