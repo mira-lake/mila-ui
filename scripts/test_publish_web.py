@@ -16,6 +16,24 @@ publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 
+class BuildNumberTest(unittest.TestCase):
+    def test_recovers_sparse_records_and_preserves_high_water_mark(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for number in (1, 40):
+                (root/f'build-{number}').mkdir()
+            counter = root/'build-counter.json'
+            for marker, expected in (('', 41), ('{', 42), ('null', 43),
+                                     ('{"last_build":90}', 91)):
+                counter.write_text(marker)
+                self.assertEqual(publisher.next_build_number(root), expected)
+                self.assertTrue((root/f'build-{expected}').is_dir())
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                numbers = list(pool.map(publisher.next_build_number, [root] * 8))
+            self.assertEqual(sorted(numbers), list(range(92, 100)))
+
+
 class DeploymentVersionTest(unittest.TestCase):
     def test_fixed_deployment_confirms_exact_artifact(self):
         expected = dict(version='build-26', commit='source-sha', working_tree_dirty=False, wasm_sha256='wasm-sha')

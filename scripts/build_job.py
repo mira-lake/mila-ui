@@ -49,6 +49,30 @@ def alive(group):
         return False
 
 
+def read_owner(path):
+    marker = path/'owner.json'
+    if marker.is_symlink() or not marker.is_file():
+        return None
+    try:
+        info = json.loads(marker.read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+    if not isinstance(info, dict) or info.get('owner') != 'mila-ui-build-v1' or 'group' not in info:
+        return None
+    group = info['group']
+    if group is not None and (type(group) is not int or not 0 < group <= 2**31 - 1):
+        return None
+    if info.get('boot') is not None and not isinstance(info['boot'], str):
+        return None
+    return info
+
+
+def write_owner(path, info):
+    pending = path/'owner.next'
+    pending.write_text(json.dumps(info))
+    pending.replace(path/'owner.json')
+
+
 class BuildJob:
     """Own temporary work while leasing an independent persistent Go cache."""
     def __init__(self, root=None, cache_root=None):
@@ -69,11 +93,8 @@ class BuildJob:
             for old in self.root.glob('job-*'):
                 if old.is_symlink() or not old.is_dir():
                     continue
-                marker = old/'owner.json'
-                if not marker.is_file() or marker.is_symlink():
-                    continue
-                info = json.loads(marker.read_text())
-                if info.get('owner') != 'mila-ui-build-v1':
+                info = read_owner(old)
+                if info is None:
                     continue
                 if (not info.get('boot') or info['boot'] == boot_id()) and alive(info.get('group')):
                     raise RuntimeError('An earlier compiler group is still active; no concurrent build started')
@@ -84,7 +105,7 @@ class BuildJob:
             if shutil.disk_usage(self.cache.path).free < 3*1024**3:
                 raise RuntimeError('Build needs at least 3 GiB free on its cache filesystem')
             self.path = Path(tempfile.mkdtemp(prefix='job-', dir=self.root))
-            (self.path/'owner.json').write_text(json.dumps({'owner': 'mila-ui-build-v1', 'group': None, 'boot': boot_id(), 'cache': str(self.cache.path)}))
+            write_owner(self.path, {'owner': 'mila-ui-build-v1', 'group': None, 'boot': boot_id(), 'cache': str(self.cache.path)})
             (self.path/'README.md').write_text('Owned Mila UI compiler scratch/output; removed on completion. Persistent Go cache is outside this job. Orphans recovered only when the recorded process group is gone. No source or deployment receipts here.\n')
             (self.path/'work').mkdir()
             self.env = dict(os.environ, TMPDIR=str(self.path/'work'), GOCACHE=str(self.cache.path),
@@ -153,9 +174,9 @@ def active_job():
         return False
     path = Path(raw)
     try:
-        info = json.loads((path/'owner.json').read_text())
-        return (not path.is_symlink() and path.stat().st_uid == os.getuid()
-                and info.get('owner') == 'mila-ui-build-v1' and info.get('group') == os.getpgrp()
+        info = read_owner(path)
+        return (info is not None and not path.is_symlink() and path.stat().st_uid == os.getuid()
+                and info['group'] == os.getpgrp()
                 and os.environ.get('GOCACHE') == info.get('cache', str(path/'cache'))
                 and os.environ.get('TMPDIR') == str(path/'work'))
     except (OSError, ValueError):
@@ -182,11 +203,9 @@ if __name__ == '__main__':
     if command[:1] == ['--child']:
         command = command[1:]
         path = Path(os.environ['MILA_BUILD_JOB'])
-        pending = path/'owner.next'
         info = json.loads((path/'owner.json').read_text())
         info.update(group=os.getpgrp(), boot=boot_id())
-        pending.write_text(json.dumps(info))
-        pending.replace(path/'owner.json')
+        write_owner(path, info)
         os.execvpe(command[0], command, os.environ)
     if command[:1] == ['--']:
         command = command[1:]

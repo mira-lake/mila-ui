@@ -31,9 +31,18 @@ def next_build_number(output_root):
     with (output_root/'build-counter.json').open('a+') as counter:
         fcntl.flock(counter, fcntl.LOCK_EX)
         counter.seek(0)
-        previous = counter.read()
-        last = json.loads(previous)['last_build'] if previous else len(list(output_root.glob('*/public/version.json')))
+        # Published, local and failed builds all reserve their record directory.
+        # Reserve before changing the counter so an interrupted rewrite remains recoverable.
+        last = max((int(p.name[6:]) for p in output_root.glob('build-*')
+                    if p.name[6:].isascii() and p.name[6:].isdigit()), default=0)
+        try:
+            saved = json.load(counter)
+        except ValueError:
+            saved = None
+        if isinstance(saved, dict) and type(saved.get('last_build')) is int:
+            last = max(last, saved['last_build'])
         number = last + 1
+        (output_root/f'build-{number}').mkdir()
         counter.seek(0)
         counter.truncate()
         json.dump({'last_build': number}, counter)
@@ -204,7 +213,6 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     build_number = next_build_number(Path(config['output']))
     version = 'build-' + str(build_number)
     record = Path(config['output']) / version
-    record.mkdir()
     # Published payloads are disposable; only explicit build-only output persists.
     output = record if build_only else Path(tempfile.mkdtemp(prefix="preview-", dir=os.environ["TMPDIR"]))
     public = output / 'public'

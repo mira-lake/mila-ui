@@ -49,6 +49,17 @@ class BuildJobTest(unittest.TestCase):
                 with BuildJob(root):
                     self.assertFalse(old.exists());self.assertTrue(protected.exists());self.assertTrue(link.is_symlink())
 
+    def test_unreadable_ownership_is_preserved_without_blocking_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i, marker in enumerate(('{', 'null', '[]',
+                                        '{"owner":"mila-ui-build-v1","group":-1}')):
+                directory = root/f'job-unknown-{i}'
+                directory.mkdir()
+                (directory/'owner.json').write_text(marker)
+                with BuildJob(root):
+                    self.assertTrue((directory/'owner.json').is_file())
+
     def test_live_group_is_not_reclaimed(self):
         with tempfile.TemporaryDirectory() as tmp:
             old=Path(tmp)/'job-live';old.mkdir()
