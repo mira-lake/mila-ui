@@ -20,6 +20,96 @@ func sampleReasoningLevels() []slider.ReasoningLevel {
 	}
 }
 
+func renderTestReasoningSlider(c *ui.Context, style string, selected *string, levels []slider.ReasoningLevel, onChange func(string)) ui.Element {
+	if style == "basic" {
+		return slider.BasicReasoningSlider(c, selected, levels, slider.BasicReasoningSliderOptions{
+			Label: "Effort", ReduceMotion: true, OnChange: onChange,
+		})
+	}
+	return slider.ReasoningSlider(c, selected, levels, slider.ReasoningSliderOptions{
+		Label: "Effort", ReduceMotion: true, OnChange: onChange,
+	})
+}
+
+func TestReasoningSliderFirstStopSelection(t *testing.T) {
+	for _, style := range []string{"capsule", "basic"} {
+		for _, tc := range []struct {
+			name, initial string
+			removeCurrent bool
+			clickLabel    bool
+			beforeInput   string
+		}{
+			{name: "stale Home", initial: "old"},
+			{name: "stale label", initial: "old", clickLabel: true},
+			{name: "known Home", initial: "high"},
+			{name: "host edit before Home", initial: "high", beforeInput: "old"},
+			{name: "removed Home", initial: "old", removeCurrent: true},
+			{name: "removed label", initial: "old", removeCurrent: true, clickLabel: true},
+		} {
+			t.Run(style+"/"+tc.name, func(t *testing.T) {
+				levels := []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High"}}
+				if tc.removeCurrent {
+					levels = []slider.ReasoningLevel{levels[1], levels[0], {ID: "old", Label: "Old"}}
+				}
+				selected := tc.initial
+				var changes []string
+				onChange := func(id string) {
+					if id != selected {
+						t.Fatalf("callback %q saw bound value %q", id, selected)
+					}
+					changes = append(changes, id)
+				}
+				homeKeys := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.Key("effort")
+					track := renderTestReasoningSlider(c, style, &selected, levels, onChange)
+					track.ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyHome && ev.Mods == 0 {
+							homeKeys++
+						}
+					})
+				}, 320, 120)
+				tt.Frame()
+				if tc.removeCurrent {
+					if got := sliderAccess(t, tt, ui.RoleSlider, "Effort").Now; got != 2 {
+						t.Fatalf("old stop before removal: native position %v, want 2", got)
+					}
+					levels = levels[:2]
+					tt.Frame()
+				}
+				tt.Key(0, ui.KeyTab)
+				if !sliderAccess(t, tt, ui.RoleSlider, "Effort").Focused {
+					t.Fatal("Tab did not focus the track")
+				}
+				tt.Key(ui.Shift, ui.KeyHome)
+				if selected != tc.initial || len(changes) != 0 {
+					t.Fatalf("before selection: bound value %q, callbacks %q", selected, changes)
+				}
+				if tc.beforeInput != "" {
+					// The key can arrive before a frame shows the host's edit.
+					selected = tc.beforeInput
+				}
+				first := levels[0]
+				for attempt := 1; attempt <= 2; attempt++ {
+					if tc.clickLabel {
+						r := sliderAccess(t, tt, ui.RoleButton, first.Label).Bounds
+						tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+					} else {
+						tt.Key(0, ui.KeyHome)
+						if homeKeys != attempt {
+							t.Fatalf("track observed %d of %d Home presses", homeKeys, attempt)
+						}
+					}
+					tt.Frame()
+					if selected != first.ID || !slices.Equal(changes, []string{first.ID}) {
+						t.Fatalf("attempt %d: bound value %q, callbacks %q; want %q once", attempt, selected, changes, first.ID)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestReasoningSliderClickLabelsAndKeyboard(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		levels := sampleReasoningLevels()
@@ -666,15 +756,7 @@ func TestReasoningSliderLevelIDBoundariesDuringDrag(t *testing.T) {
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.Key("levels")
-				if style == "basic" {
-					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
-						Label: "Effort", ReduceMotion: true, OnChange: onChange,
-					})
-				} else {
-					slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
-						Label: "Effort", ReduceMotion: true, OnChange: onChange,
-					})
-				}
+				renderTestReasoningSlider(c, style, &selected, levels, onChange)
 			}, 320, 140)
 			tt.Frame()
 			r := sliderAccess(t, tt, ui.RoleSlider, "Effort").Bounds

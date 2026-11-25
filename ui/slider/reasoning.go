@@ -3,8 +3,6 @@ package slider
 import (
 	"fmt"
 	"math"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -81,7 +79,6 @@ const (
 )
 
 const (
-	reasoningControlHeight float32 = ReasoningBarControlHeight
 	reasoningTrackHeight   float32 = ReasoningBarTrackHeight
 	reasoningInset         float32 = 16
 	reasoningTrackMargin   float32 = 2
@@ -119,26 +116,9 @@ func buildReasoningParticles() [reasoningParticleCount]reasoningParticle {
 	return out
 }
 
-type reasoningLocalState struct {
-	numeric     float64
-	streamPhase float64
-	lastTick    time.Time
-}
-
-type reasoningControlSource struct {
-	selected *string
-	levelKey string
-}
-
-func reasoningLevelSignature(levels []ReasoningLevel) string {
-	var b strings.Builder
-	for _, level := range levels {
-		// A byte count keeps boundaries distinct even when an ID contains NUL.
-		b.WriteString(strconv.Itoa(len(level.ID)))
-		b.WriteByte(':')
-		b.WriteString(level.ID)
-	}
-	return b.String()
+type reasoningStreamState struct {
+	phase    float64
+	lastTick time.Time
 }
 
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
@@ -159,67 +139,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		return ui.Element{}
 	}
 
-	selectedIdx := -1
-	for i, lvl := range levels {
-		if lvl.ID == *selected && lvl.ID != "" {
-			selectedIdx = i
-			break
-		}
-	}
-	hasSelection := selectedIdx >= 0
-	isUltra := hasSelection && levels[selectedIdx].Ultra
+	selection := bindReasoningSelection(selected, levels, o.OnChange)
+	hasSelection := selection.index >= 0
+	isUltra := hasSelection && levels[selection.index].Ultra
 
 	var control ui.Element
-	local := ui.Local(root, "reasoning-val", func() reasoningLocalState {
-		return reasoningLocalState{}
+	stream := ui.Local(root, "reasoning-stream", func() reasoningStreamState {
+		return reasoningStreamState{}
 	})
 	root.Children(func() {
-		// Include the ordered stop ID signature so swapping levels mid-drag
-		// cleanly retires stale pointer capture while label-only edits keep it.
-		keySliderControl(c, root, reasoningControlSource{
-			selected: selected,
-			levelKey: reasoningLevelSignature(levels),
-		}, o.Disabled)
-		maxVal := float64(max(1, len(levels)-1))
-		if hasSelection {
-			local.numeric = float64(selectedIdx)
-		} else {
-			local.numeric = 0
-		}
-
-		commitIdx := func(idx int) {
-			if idx < 0 {
-				idx = 0
-			}
-			if idx >= len(levels) {
-				idx = len(levels) - 1
-			}
-			nextID := levels[idx].ID
-			if nextID != *selected {
-				*selected = nextID
-				if o.OnChange != nil {
-					o.OnChange(nextID)
-				}
-			}
-		}
-
-		interactive := !o.Disabled && (len(levels) > 1 || !hasSelection)
-		e := ui.SliderBase(c, &local.numeric, 0, maxVal).
-			FillWidth().MinWidth(2*reasoningInset + 16).Height(reasoningControlHeight).
-			PaddingX(reasoningInset).
-			Step(1).Label(o.Label).Disabled(!interactive).
-			FocusRing(false)
-		if interactive {
-			e.Cursor(ui.CursorPointer)
-		}
-		e.OnChange(func() {
-			commitIdx(int(math.Round(local.numeric)))
-		})
-		if !hasSelection && !o.Disabled {
-			e.OnClick(func() {
-				commitIdx(int(math.Round(local.numeric)))
-			})
-		}
+		e := selection.track(c, root, o.Label, o.Disabled, reasoningInset)
 		control = e
 
 		disabled := e.IsDisabled()
@@ -232,14 +161,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		isUltrafast := speed == ReasoningSpeedUltrafast
 		hasSpeed := speed != ReasoningSpeedStandard
 
-		targetFrac := float32(0)
-		if hasSelection {
-			if len(levels) == 1 {
-				targetFrac = 1
-			} else {
-				targetFrac = float32(selectedIdx) / float32(len(levels)-1)
-			}
-		}
+		targetFrac := selection.fraction()
 		targetThumb := reasoningThumbRest
 		if dragging {
 			targetThumb = reasoningThumbDrag
@@ -276,7 +198,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		driftUltra := isUltra && !hasSpeed && !disabled
 		shouldTick := windowActive && !reduced && (streamSpeed || driftUltra)
 		if !streamSpeed || reduced {
-			local.lastTick = time.Time{}
+			stream.lastTick = time.Time{}
 		}
 		nStops := len(levels)
 		trackRim := tok.Border.Subtle
@@ -442,21 +364,21 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								nowSec := float64(now.UnixNano()) / 1e9
 								velMul := 1.0 + 0.85*float64(ultrafastBlend)
 								if streamSpeed {
-									if !local.lastTick.IsZero() {
-										dt := now.Sub(local.lastTick).Seconds()
+									if !stream.lastTick.IsZero() {
+										dt := now.Sub(stream.lastTick).Seconds()
 										if dt > 0 && dt < 0.25 {
-											local.streamPhase += dt * velMul
+											stream.phase += dt * velMul
 										}
 									}
-									local.lastTick = now
+									stream.lastTick = now
 								} else {
-									local.lastTick = time.Time{}
+									stream.lastTick = time.Time{}
 								}
 								for _, pt := range reasoningParticles {
 									var px, py, env float32
 									py = trackRect.Y + pt.top*trackRect.H
 									if streamSpeed {
-										cycle := math.Mod(local.streamPhase+pt.delay, pt.duration) / pt.duration
+										cycle := math.Mod(stream.phase+pt.delay, pt.duration) / pt.duration
 										// Travel right-to-left in LTR (left-to-right in RTL).
 										travel := float32(1 - cycle)
 										if rtl {
@@ -579,7 +501,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			inset:       reasoningInset,
 			edgePull:    12,
 			ultraAccent: true,
-		}, levels, selected, selectedIdx, hasSelection, e.LayoutBounds().W, disabled, tok, o.OnChange)
+		}, selection, e.LayoutBounds().W, disabled, tok)
 	})
 	return control
 }
@@ -668,15 +590,12 @@ func reasoningLabelsFit(c *ui.Context, levels []ReasoningLevel, trackW, labelFon
 func renderReasoningLabels(
 	c *ui.Context,
 	style reasoningLabelStyle,
-	levels []ReasoningLevel,
-	selected *string,
-	selectedIdx int,
-	hasSelection bool,
+	selection reasoningSelection,
 	trackW float32,
 	disabled bool,
 	tok theme.Tokens,
-	onChange func(string),
 ) {
+	levels := selection.levels
 	labelFont := float32(11)
 	if len(levels) >= 6 {
 		labelFont = 10.5
@@ -688,10 +607,10 @@ func renderReasoningLabels(
 		activeText := "—"
 		stepText := fmt.Sprintf("0 / %d", len(levels))
 		primaryColor := tok.Text.Primary
-		if hasSelection {
-			activeText = reasoningStopFullText(levels[selectedIdx])
-			stepText = fmt.Sprintf("%d / %d", selectedIdx+1, len(levels))
-			if style.ultraAccent && levels[selectedIdx].Ultra {
+		if selection.index >= 0 {
+			activeText = reasoningStopFullText(levels[selection.index])
+			stepText = fmt.Sprintf("%d / %d", selection.index+1, len(levels))
+			if style.ultraAccent && levels[selection.index].Ultra {
 				primaryColor = tok.Accent.Purple.Text
 			}
 		}
@@ -726,7 +645,7 @@ func renderReasoningLabels(
 				text := reasoningStopDisplayText(lvl)
 				accName := reasoningStopFullText(lvl)
 				slotW := reasoningStopSlotWidth(measured[i])
-				active := i == selectedIdx
+				active := i == selection.index
 				color := tok.Text.Muted
 				weight := 400
 				if active {
@@ -759,16 +678,7 @@ func renderReasoningLabels(
 				}
 				if !disabled {
 					btn.Cursor(ui.CursorPointer)
-					levelID := lvl.ID
-					btn.OnClick(func() {
-						if *selected == levelID {
-							return
-						}
-						*selected = levelID
-						if onChange != nil {
-							onChange(levelID)
-						}
-					})
+					btn.OnClick(func() { selection.selectID(lvl.ID) })
 				}
 				btn.Children(func() {
 					ui.Text(c, text).FontSize(labelFont).FontWeight(weight).TextColor(color).

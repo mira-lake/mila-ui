@@ -1,7 +1,6 @@
 package slider
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -18,15 +17,14 @@ type BasicReasoningSliderOptions struct {
 }
 
 const (
-	basicReasoningControlHeight float32 = ReasoningBarControlHeight
-	basicReasoningTrackHeight   float32 = ReasoningBarTrackHeight
-	basicReasoningTrackRadius   float32 = 7
-	basicReasoningTrackInset    float32 = 10
-	basicReasoningTickSize      float32 = 4
-	basicReasoningHandleWidth   float32 = 4
-	basicReasoningHandleRest    float32 = 15
-	basicReasoningHandleDrag    float32 = 19
-	basicReasoningEdgePull      float32 = 8
+	basicReasoningTrackHeight float32 = ReasoningBarTrackHeight
+	basicReasoningTrackRadius float32 = 7
+	basicReasoningTrackInset  float32 = 10
+	basicReasoningTickSize    float32 = 4
+	basicReasoningHandleWidth float32 = 4
+	basicReasoningHandleRest  float32 = 15
+	basicReasoningHandleDrag  float32 = 19
+	basicReasoningEdgePull    float32 = 8
 )
 
 var (
@@ -36,10 +34,6 @@ var (
 	basicReasoningGlideAnim  = ui.Animation{Duration: theme.DurationNormal}
 	basicReasoningHandleAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.28}}
 )
-
-type basicReasoningLocalState struct {
-	numeric float64
-}
 
 // BasicReasoningSlider selects one discrete reasoning effort stop from levels
 // using native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/
@@ -66,67 +60,12 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		return ui.Element{}
 	}
 
-	selectedIdx := -1
-	for i, lvl := range levels {
-		if lvl.ID == *selected && lvl.ID != "" {
-			selectedIdx = i
-			break
-		}
-	}
-	hasSelection := selectedIdx >= 0
+	selection := bindReasoningSelection(selected, levels, o.OnChange)
+	hasSelection := selection.index >= 0
 
 	var control ui.Element
-	local := ui.Local(root, "basic-reasoning-val", func() basicReasoningLocalState {
-		return basicReasoningLocalState{}
-	})
 	root.Children(func() {
-		// Include the ordered stop ID signature so swapping levels mid-drag
-		// cleanly retires the old pointer capture while label/theme/size
-		// updates preserve active dragging.
-		keySliderControl(c, root, reasoningControlSource{
-			selected: selected,
-			levelKey: reasoningLevelSignature(levels),
-		}, o.Disabled)
-		maxVal := float64(max(1, len(levels)-1))
-		if hasSelection {
-			local.numeric = float64(selectedIdx)
-		} else {
-			local.numeric = 0
-		}
-
-		commitIdx := func(idx int) {
-			if idx < 0 {
-				idx = 0
-			}
-			if idx >= len(levels) {
-				idx = len(levels) - 1
-			}
-			nextID := levels[idx].ID
-			if nextID != *selected {
-				*selected = nextID
-				if o.OnChange != nil {
-					o.OnChange(nextID)
-				}
-			}
-		}
-
-		interactive := !o.Disabled && (len(levels) > 1 || !hasSelection)
-		e := ui.SliderBase(c, &local.numeric, 0, maxVal).
-			FillWidth().MinWidth(2*basicReasoningTrackInset + 16).Height(basicReasoningControlHeight).
-			PaddingX(basicReasoningTrackInset).
-			Step(1).Label(o.Label).Disabled(!interactive).
-			FocusRing(false)
-		if interactive {
-			e.Cursor(ui.CursorPointer)
-		}
-		e.OnChange(func() {
-			commitIdx(int(math.Round(local.numeric)))
-		})
-		if !hasSelection && !o.Disabled {
-			e.OnClick(func() {
-				commitIdx(int(math.Round(local.numeric)))
-			})
-		}
+		e := selection.track(c, root, o.Label, o.Disabled, basicReasoningTrackInset)
 		control = e
 
 		disabled := e.IsDisabled()
@@ -136,14 +75,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		dragging := held && btn == 0 && !disabled
 		rtl := c.Direction() == ui.RightToLeft
 
-		targetFrac := float32(0)
-		if hasSelection {
-			if len(levels) == 1 {
-				targetFrac = 1
-			} else {
-				targetFrac = float32(selectedIdx) / float32(len(levels)-1)
-			}
-		}
+		targetFrac := selection.fraction()
 
 		layoutW := e.LayoutBounds().W
 		px, _, _ := e.PointerPosition()
@@ -202,7 +134,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		}
 		nStops := len(levels)
 
-		atMax := hasSelection && len(levels) > 1 && selectedIdx == len(levels)-1
+		atMax := hasSelection && len(levels) > 1 && selection.index == len(levels)-1
 		pixelStill := reduced || c.WindowHidden() || !c.WindowActive()
 		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
 			return basicReasoningPixelField{}
@@ -314,7 +246,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			key:      "basic-reasoning-labels",
 			inset:    basicReasoningTrackInset,
 			edgePull: basicReasoningEdgePull,
-		}, levels, selected, selectedIdx, hasSelection, layoutW, disabled, tok, o.OnChange)
+		}, selection, layoutW, disabled, tok)
 	})
 	return control
 }
