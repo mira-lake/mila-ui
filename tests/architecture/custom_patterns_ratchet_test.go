@@ -43,7 +43,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"colorpicker":        {directShadow: 1, numericFontSize: 6, rawMillis: 6},
 	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 11},
-	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 8},
+	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"expandabletext":     {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"filetree":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"floatingpanel":      {directShadow: 0, numericFontSize: 1, rawMillis: 2},
