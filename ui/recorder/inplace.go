@@ -33,8 +33,8 @@ type inPlaceEqSpec struct {
 	inner   bool
 }
 
-// Asymmetric four-bar vocal cadence:
-// reads immediately as live audio capture in both live motion and static frames.
+// The four bars use different peaks and periods. In reduced motion, staticH
+// preserves their distinct heights without scheduling animation frames.
 var inPlaceEqBars = [4]inPlaceEqSpec{
 	{peak: 0.62, staticH: 0.44, period: 880 * time.Millisecond, phase: 0.42, inner: false},
 	{peak: 1.00, staticH: 0.94, period: 660 * time.Millisecond, phase: 0.14, inner: true},

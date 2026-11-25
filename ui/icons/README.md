@@ -24,7 +24,7 @@ Button labels belong to the action, not the decorative glyph. Keep color and
 rendered size with the consuming component. To add or regenerate SVG wrappers,
 place normalized `.svg` files in `svg/` (or `brands/svg/`) and run `go run ./cmd/icon-gen`.
 Pinned aliases and retained semantic descriptions live in `metadata.json`; the
-generator reads only these repository inputs and needs no private workspace.
+generator reads these inputs directly from the checkout.
 Run it twice and compare the generated files to check reproducibility.
 
 `HeartFilled()` and `BookmarkFilled()` are lazy read-only filled selection

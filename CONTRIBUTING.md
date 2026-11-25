@@ -1,3 +1,141 @@
 # Contributing to Mila UI
 
-Use the Go version in [go.mod](go.mod) to build and test the library.
+Mila UI is an open-source visual and interaction component library for [MyGo](https://github.com/egoist/mygo), released under the [MIT License](LICENSE).
+
+## Reporting a bug or proposing a design change
+
+Use the [issue tracker](https://github.com/mira-lake/mila-ui/issues) for bugs
+and design proposals. For a bug, include the Gallery form code or Go package,
+the Mila UI revision, the steps you took, and the expected and observed result.
+For a rendering or input problem, include the platform, SDK mode, appearance
+and window size. A small consumer example or a screenshot can make the
+difference visible.
+
+For a design proposal, describe what someone is trying to do and where the
+current control gets in the way. Link the closest Gallery form so others can
+try the same interaction. Sensitive findings have a
+[private reporting procedure](.github/SECURITY.md).
+
+## Choosing and updating a revision
+
+The [Quick Start](README.md#run-the-example) shows how to use a local checkout
+or a Git revision. Keep `go.mod` and `go.sum` in your application. When
+updating, compare the package GoDoc with the previous revision and run your
+application's interaction tests with its chosen SDK. For a renamed or updated
+API, explain the replacement and state ownership in GoDoc. Use a `Deprecated:`
+paragraph while the old entry point remains available.
+
+The [example compiler](scripts/check-doc-examples.py) builds the README
+program and Gallery examples against the checkout.
+
+## Task worktrees
+
+In a shared clone, keep the primary checkout on `main`. Start a new branch
+and worktree from the current remote main, even when the primary checkout has
+unfinished work:
+
+```sh
+python3 scripts/worktree.py start feature/project-panel ../mila-project-panel
+```
+
+For a local handoff, read `git show refs/heads/main:AGENTS.md` before
+choosing checks. A fetch updates `origin/main` while existing worktrees keep
+their checked-out files. Merge the finished branch into local `main` and run
+the affected [quick checks](#pre-merge--stage-review-verification) there.
+From the primary checkout, confirm the task tip is reachable from `main` with
+`git merge-base --is-ancestor <task-branch> main`. Once the worktree is idle
+and all local files worth keeping have been saved, use `git worktree remove`
+on its path and `git branch -d` on its branch. A batch can be pushed later.
+
+A comparison can finish with the old commits outside the history of `main`.
+In the entry made when the branch was created, record the comparison result
+and the destination commits for any fixes carried over. If the comparison
+found nothing to carry over, record that outcome. The owner removes the
+comparison branch and any associated worktree once its purpose is met.
+
+After a mainline push, run the following command **in the primary checkout**.
+It fetches main and fast-forwards a clean checkout. A local commit, an edit
+or an unfinished Git operation requires reconciliation before it can advance.
+
+```sh
+python3 scripts/worktree.py sync-main
+```
+
+For a shared clone, [the pre-commit hook](scripts/git-hooks/pre-commit) also
+catches accidental commits directly on local main. To install it in a clone
+with the default hook directory and no existing pre-commit hook:
+
+```sh
+hook=$(git rev-parse --git-path hooks/pre-commit)
+test ! -e "$hook" && install -m 755 scripts/git-hooks/pre-commit "$hook"
+```
+
+If the clone already uses hooks, call this check from its existing pre-commit
+hook. Git configuration and hooks are local to each clone.
+
+## Finding the implementation
+
+[Public packages](ui) own the Go API. Read the package GoDoc and its matching
+[external tests](tests) for behavior. [Gallery registrations](internal/gallery/catalog_entries.go)
+identify the forms built from those packages. The [architecture tests](tests/architecture)
+define responsibility layers, allowed peer dependencies, public naming and example placement.
+
+## File Placement Rules for New or Refactored Components
+
+- **Public implementation**: Responsibility-named files in `ui/<component>/` with `doc.go` (`package <component>`, lowercase single word or compound noun, no underscores, no Go keywords, no stuttering filename prefixes). Use names such as `button.go`, `editor.go` or `reader.go` according to the implementation's responsibility.
+- **Mirrored black-box tests**: `tests/<component>/<component>_test.go` (`package <component>_test`; zero `*_test.go` inside `ui/`; import the real public component in each mirrored file, never its internal implementation). Pure algorithm regressions belong to their owning internal package.
+- **Implementation ownership**: Native rendering and public state/options belong to the component package. Internal numeric kernels have zero UI dependencies; do not put an entire component behind a thin alias facade. Public methods must not return private mutable models, and public aliases must not publish internal state or inherited methods.
+- **Gallery consumer**: `internal/gallery/<component>.go`, registered once in `internal/gallery/catalog_entries.go` with matching preview and copyable usage snippet.
+- **Third-party material**: Update [the inventory](licenses/README.md) and the applicable notices under `licenses/` or beside the assets when introducing a direct dependency, distributing third-party static assets, or substantially porting external code, algorithms, or data tables. Name the affected source file, dependency or asset and include its applicable license.
+- **Indexes**: Synchronize `README.md` and [.agents/skills/mila-ui/SKILL.md](.agents/skills/mila-ui/SKILL.md), and regenerate `.agents/skills/mila-ui/references/catalog-index.md` with `python3 scripts/generate-skill-index.py`.
+
+## Writing documentation and examples
+
+- Document the supported behavior, its implementation and how to verify it. Use runnable examples with repository-relative paths and fictional data such as `alex@example.com`.
+- Resolve relative Markdown links through their heading or explicit anchors, including same-page links.
+- Ensure every exported symbol in `ui/...` carries an accurate English GoDoc comment starting with its exact symbol name (`// <SymbolName> ...`).
+
+## Pre-Merge & Stage-Review Verification
+
+Run `scripts/check.sh` for a fast native Gallery build. For a changed behavior,
+pass the relevant Go tests, for example `scripts/check.sh quick ./tests/button`.
+The quick path checks the diff for whitespace errors and uses per-worktree build
+scratch with the shared Go build cache. Combine
+finished branches locally and exercise the affected behavior on the combined
+result.
+
+### Before a GitHub push
+
+Install the project verifier in each publishing clone so a regular `git push`
+checks the committed branch or tagged commit being sent. In a clone using
+the default hooks directory with a free pre-push slot, run:
+
+```sh
+hook=$(git rev-parse --git-path hooks/pre-push)
+test ! -e "$hook" && install -m 755 scripts/verify.py "$hook"
+```
+
+The installed verifier also supports a fast check across linked worktrees:
+
+```sh
+git config --local alias.mila-check '!python3 "$(git rev-parse --path-format=absolute --git-path hooks/pre-push)" --quick'
+git mila-check
+```
+
+Preserve existing hooks and invoke the verifier with Git's ref updates on stdin
+when integrating it with another hook. Refresh the installed copy when the
+verifier changes. The Go toolchain should be on `PATH`. A clone with a
+dedicated toolchain can set `git config --local mila.goBinary /path/to/bin/go`.
+
+The verifier runs the official and enhanced full suites in parallel, each in a
+fresh checkout of the exact outgoing commit. Logs and successful receipts live
+under `mila-checks/` in the shared Git directory. A retry with the same commit,
+verifier and toolchain reuses the passing result. A failed suite blocks the
+push and leaves its log available. To check the committed batch explicitly
+before pushing, run `scripts/check.sh pre-push`. A single SDK suite can still
+be run directly with `scripts/check.sh official` or `scripts/check.sh enhanced`.
+
+For an interactive UI change, run `python3 scripts/publish-web.py` for a named
+task preview, or `python3 scripts/publish-web.py --build-only` for a local
+build. Open the exact `#components/<form-code>` route, exercise the changed
+interaction and report the version you checked.
