@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -85,7 +86,9 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 	}
 	if categories == nil {
 		for id := range groups {
-			c.categories = append(c.categories, Category{id, strings.ToUpper(id[:1]) + strings.ReplaceAll(id[1:], "-", " ")})
+			_, n := utf8.DecodeRuneInString(id)
+			label := strings.ToUpper(id[:n]) + strings.ReplaceAll(id[n:], "-", " ")
+			c.categories = append(c.categories, Category{id, label})
 		}
 		slices.SortFunc(c.categories, func(a, b Category) int { return strings.Compare(a.ID, b.ID) })
 	} else {
