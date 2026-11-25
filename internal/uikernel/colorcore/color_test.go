@@ -16,7 +16,7 @@ func approxRGBA8(a, b RGBA8, tol int) bool {
 	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && diff(a.A, b.A) <= tol
 }
 
-func TestFormatMatchesFormatContract(t *testing.T) {
+func TestFormatConvertsColorModels(t *testing.T) {
 	opaque := RGBA8{R: 47, G: 107, B: 255, A: 255} // #2F6BFF
 	if got := FormatRGBA8(opaque, FormatHex); got != "#2F6BFF" {
 		t.Fatalf("Hex opaque = %q, want #2F6BFF", got)
@@ -185,6 +185,7 @@ func TestContrastCompositingAndUnknownBackground(t *testing.T) {
 		t.Fatalf("translucent background = (%v, %v), want GradeUnknown", ratio, grade)
 	}
 
+	// #2F6BFF at 80% alpha over #FFFFFF has a 3.27:1 contrast ratio, meeting AA for large text.
 	ratio, grade, comp := Contrast(RGBA8{47, 107, 255, 204}, RGBA8{255, 255, 255, 255}, true)
 	if math.Abs(ratio-3.27) > 0.02 || grade != GradeAALarge {
 		t.Fatalf("#2F6BFFCC on white = (%.2f, %v), want (3.27, GradeAALarge)", ratio, grade)

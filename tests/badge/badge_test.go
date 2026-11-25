@@ -153,7 +153,7 @@ func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 				Shape:    badge.AvatarTile,
 				Presence: badge.PresenceOffline,
 			})
-			badge.StatusBadge(c, "West Gateway", badge.Options{Presence: badge.PresenceOnline})
+			badge.StatusBadge(c, "Regional Gateway", badge.Options{Presence: badge.PresenceOnline})
 		})
 	}, 420, 280)
 
@@ -166,7 +166,7 @@ func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 	if _, ok := tt.Access("claude-code CLI，离线"); !ok {
 		t.Fatal("offline CLI tile accessible label missing")
 	}
-	if _, ok := tt.Access("West Gateway，在线"); !ok {
+	if _, ok := tt.Access("Regional Gateway，在线"); !ok {
 		t.Fatal("StatusBadge accessible label missing")
 	}
 

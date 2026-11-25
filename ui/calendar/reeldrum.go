@@ -481,7 +481,7 @@ func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int
 		d := addCivilDays(p.minDay, idx)
 		dimmed = !dayAllowed(d, p.minDay, p.maxDay, p.constraints)
 		if word, ok := formatRelativeDayWord(locale, d, p.today); ok && diffAbsDays(p.today, d) <= 0 {
-			// Show "Today" in the drum, while Tomorrow/other days show "Fri, Sep 25"
+			// Use the relative label for today and the weekday and date for other days.
 			// on the drum so weekday + date remain scannable, and "Tomorrow" reads in Headline!
 			return word, dimmed
 		}
@@ -710,7 +710,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 
 	rowH := float32(42)
 	fontSize := float32(20)
-	stageRows := float32(5.6) // ~235.2 DIP matching the reel
+	stageRows := float32(5.6)
 	if p.compact {
 		rowH = 36
 		fontSize = 17

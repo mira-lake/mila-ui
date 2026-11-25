@@ -30,7 +30,7 @@ type customPatternBudget struct {
 // ceiling of {0, 0, 0}. Both regressions (got > limit) AND stale ceilings
 // (got < limit or removed package) fail TestCustomPatternRatchet so paid-down
 // custom patterns cannot be silently re-spent. When a component genuinely needs
-// a new custom entry, document its intent in docs/architecture/custom-patterns.md
+// a new custom entry, explain its intent beside the implementation
 // alongside updating this table.
 var customPatternBudgets = map[string]customPatternBudget{
 	"annotation":         {directShadow: 0, numericFontSize: 5, rawMillis: 0},
@@ -184,7 +184,7 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 	checkMetric := func(pkg, name string, got, limit int, hint string) {
 		if got > limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s = %d exceeds custom-pattern ceiling %d; %s (or document in docs/architecture/custom-patterns.md and update customPatternBudgets)",
+				"ui/%s: %s = %d exceeds custom-pattern ceiling %d; %s (or explain the local design and update customPatternBudgets)",
 				pkg, name, got, limit, hint))
 		} else if got < limit {
 			errs = append(errs, fmt.Sprintf(

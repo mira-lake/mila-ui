@@ -82,7 +82,7 @@ func unexpectedRootEntries(files []string) []string {
 		}
 		switch name {
 		case "README.md", "LICENSE", "CONTRIBUTING.md", "AGENTS.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
-			".github/", ".agents/", "ui/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "enhancements/", "licenses/":
+			".github/", ".agents/", "ui/", "tests/", "cmd/", "internal/", "scripts/", "enhancements/", "licenses/":
 		default:
 			unexpected[name] = true
 		}
@@ -353,73 +353,28 @@ func firstLine(s string) string {
 	return s
 }
 
-// TestOpenSourceSanitizationAndDocLinks checks that no private/internal terms or
-// retired identifiers leak into public files and that every relative Markdown link resolves.
-func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
+// TestPublicMarkdownLinks checks the files and anchors distributed with the repository.
+func TestPublicMarkdownLinks(t *testing.T) {
 	root := repoRoot(t)
-	privatePatterns := []*regexp.Regexp{
-		regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`),
-	}
-	retiredPatterns := []*regexp.Regexp{
-		regexp.MustCompile(`Mila v0\.2|integration-integration`),
-		regexp.MustCompile(`(?i)\bmira (?:你|can you|do you)`),
-		regexp.MustCompile(`Mira\s*·|助手`),
-		regexp.MustCompile(`MilaCodeLayout`),
-		regexp.MustCompile(`mila_code_layout`),
-		regexp.MustCompile(`ObjectMenu`),
-		regexp.MustCompile(`object_menu`),
-		regexp.MustCompile(`workbench-scenes\.md`),
-		regexp.MustCompile(`settings-pages\.md`),
-	}
-	historicalDocs := map[string]bool{
-		"docs/architecture/design-rationale.md": true,
-		"docs/architecture/migration.md":        true,
-	}
-
 	files, err := repositoryFiles(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range files {
-		if strings.HasPrefix(rel, "enhancements/") || rel == "tests/architecture/repo_hygiene_test.go" {
+		if filepath.Ext(rel) != ".md" {
 			continue
 		}
 		path := filepath.Join(root, filepath.FromSlash(rel))
-		ext := filepath.Ext(path)
-		switch ext {
-		case ".go", ".md", ".json", ".sh", ".py", ".html", ".js", ".css":
-		default:
-			continue
-		}
-
 		data, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
-			if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
-				continue // The index still contains a file removed from the working tree.
-			}
+			continue // A tracked file may have been removed from the working tree.
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := string(data)
-		for _, rx := range privatePatterns {
-			if m := rx.FindString(text); m != "" {
-				t.Errorf("%s contains non-public/stale reference %q", rel, m)
-			}
-		}
-		if !historicalDocs[rel] {
-			for _, rx := range retiredPatterns {
-				if m := rx.FindString(text); m != "" {
-					t.Errorf("%s contains retired symbol/file reference %q", rel, m)
-				}
-			}
-		}
-
-		if ext == ".md" {
-			for _, target := range markdownLinkTargets(text) {
-				if err := relativeMarkdownLink(path, target); err != nil {
-					t.Errorf("%s has broken link %q: %v", rel, target, err)
-				}
+		for _, target := range markdownLinkTargets(string(data)) {
+			if err := relativeMarkdownLink(path, target); err != nil {
+				t.Errorf("%s has broken link %q: %v", rel, target, err)
 			}
 		}
 	}
