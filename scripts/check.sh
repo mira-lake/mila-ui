@@ -41,3 +41,6 @@ check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
 printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"
 "${check_go[@]}" build -o "$check_output/gallery" ./cmd/gallery
 GOOS=js GOARCH=wasm "${check_go[@]}" build -o "$check_output/gallery.wasm" ./cmd/gallery
+if command -v node >/dev/null; then
+  GOMAXPROCS=1 GOOS=js GOARCH=wasm "${check_go[@]}" test -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./cmd/gallery
+fi

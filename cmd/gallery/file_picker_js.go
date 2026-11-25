@@ -12,28 +12,33 @@ import (
 )
 
 func configureFilePicker(s *gallery.State, _ *mygo.Window) {
-	s.ConfigureFilePicker(func(req dropzone.PickerRequest, deliver func(gallery.HostFileSelection)) {
-		doc := js.Global().Get("document")
-		input := doc.Call("createElement", "input")
-		input.Set("type", "file")
-		input.Set("multiple", req.Multiple)
-		input.Set("accept", req.Accept)
-		input.Set("hidden", true)
-		var finish js.Func
-		finish = js.FuncOf(func(_ js.Value, _ []js.Value) any {
-			files := input.Get("files")
-			input.Set("onchange", js.Null())
-			input.Set("oncancel", js.Null())
-			input.Call("remove")
-			finish.Release()
-			go deliver(gallery.HostFileSelection{Candidates: readBrowserFiles(files)})
-			return nil
-		})
-		input.Set("onchange", finish)
-		input.Set("oncancel", finish)
-		doc.Get("body").Call("appendChild", input)
-		input.Call("click")
+	s.ConfigureFilePicker(openBrowserFilePicker)
+}
+
+func openBrowserFilePicker(req dropzone.PickerRequest, deliver func(gallery.HostFileSelection)) {
+	doc := js.Global().Get("document")
+	input := doc.Call("createElement", "input")
+	input.Set("type", "file")
+	input.Set("multiple", req.Multiple)
+	input.Set("accept", req.Accept)
+	input.Set("hidden", true)
+	var finish js.Func
+	finish = js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		files := input.Get("files")
+		input.Set("onchange", js.Null())
+		input.Set("oncancel", js.Null())
+		input.Call("remove")
+		finish.Release()
+		// FileReader completes on the browser event loop after this callback returns.
+		go func() {
+			deliver(gallery.HostFileSelection{Candidates: readBrowserFiles(files)})
+		}()
+		return nil
 	})
+	input.Set("onchange", finish)
+	input.Set("oncancel", finish)
+	doc.Get("body").Call("appendChild", input)
+	input.Call("click")
 }
 
 func readBrowserFiles(files js.Value) []dropzone.Candidate {
