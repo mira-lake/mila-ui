@@ -341,22 +341,21 @@ type diffToolOverlayKey uint64
 // Native diff separators paint after the two editor roots. Mount the default
 // native tool face in an anchored Overlay so a separator cannot cover its query
 // or intercept its clicks. Parts and anchors remain current-build values.
-func diffToolPanel(c *ui.Context, anchor ui.Element, label string, close func(), build func(ui.Element)) {
+func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui.Element)) {
 	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
 	if anchor.IsDisabled() || c.WindowHidden() {
 		return
 	}
 	width, _ := c.Size()
 	ui.Overlay(c, func() {
-		panel := ui.Box(c.Key(diffToolOverlayKey(anchor.ID()))).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false }).
-			OnShortcut(0, ui.KeyEscape, close)
+		panel := ui.Box(c.Key(diffToolOverlayKey(anchor.ID()))).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
 		build(panel)
 		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
 	})
 }
 func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), f.Close, func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
+	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
 }
 func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
-	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), g.Close, func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
+	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
 }

@@ -1,6 +1,7 @@
 package codeblock_test
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -8,6 +9,58 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
+
+func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
+	for _, tool := range []struct {
+		name string
+		role ui.Role
+		key  ui.Key
+	}{
+		{"Find", ui.RoleToolbar, ui.KeyF},
+		{"Go to line", ui.RoleDialog, ui.KeyG},
+	} {
+		for _, controls := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/controls=%t", tool.name, controls), func(t *testing.T) {
+				var state codeblock.State
+				const source = "first line\nsecond line\nthird line\nfourth line\n"
+				tt := ui.NewTester(func(c *ui.Context) {
+					codeblock.CodeBlock(c, &state, source, codeblock.Options{Label: "Source", Controls: controls, Height: 240})
+				}, 700, 420)
+				tt.SetLocale("en")
+				clickCodeBody(t, tt, "Source")
+				tt.Key(0, ui.KeyHome)
+				tt.Key(ui.Ctrl, tool.key)
+				panel, ok := tt.AccessByRole(tool.role, tool.name)
+				if !ok {
+					t.Fatalf("missing %q", tool.name)
+				}
+				reader := state.Editor()
+				tt.ClickAt(panel.Bounds.X+panel.Bounds.W+8, panel.Bounds.Y+panel.Bounds.H/2)
+				tt.Key(0, ui.KeyHome)
+				start := reader.Selection()
+				tt.Key(0, ui.KeyEnd)
+				if !reader.Focused() || reader.Selection() == start {
+					t.Fatal("click beside the open panel did not route End to the reader")
+				}
+				tt.Key(0, ui.KeyHome)
+				before := reader.Selection()
+				tt.ClickAt(panel.Bounds.X+3, panel.Bounds.Y+panel.Bounds.H/2)
+				tt.Key(0, ui.KeyEnd)
+				if reader.Focused() || reader.Selection() != before {
+					t.Fatalf("padding sent End to the reader: selection %v -> %v", before, reader.Selection())
+				}
+				tt.Key(0, ui.KeyEscape)
+				if _, open := tt.AccessByRole(tool.role, tool.name); open || !reader.Focused() {
+					t.Fatal("Escape did not close the panel and return focus to the reader")
+				}
+				tt.Key(0, ui.KeyEnd)
+				if reader.Selection() == before {
+					t.Fatal("refocused reader did not receive End")
+				}
+			})
+		}
+	}
+}
 
 func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
 	var s codeblock.State

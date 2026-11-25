@@ -102,9 +102,17 @@ func StyleActiveTool(c *ui.Context, b ui.Element, alpha float32) {
 	b.Background(t.Accent.Alpha(alpha)).TextColor(t.Accent)
 }
 
-// Keep native find bindings and state; only its layout and shared faces adapt.
+// BindPanelFocus gives a press on panel whitespace a focus target before the
+// enclosing editor. Tab skips the surface and Escape returns through the
+// native panel's close action.
+func BindPanelFocus(bar ui.Element, close func()) {
+	bar.TabStop(false).OnShortcut(0, ui.KeyEscape, close)
+}
+
+// FindBar builds the shared find controls with the editor's native bindings.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()
+	BindPanelFocus(bar, f.Close)
 	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -140,8 +148,10 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	})
 }
 
+// GoToLine builds the shared line field and close button.
 func GoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 	t := c.Theme()
+	BindPanelFocus(bar, g.Close)
 	bar.Column().Left(6).Right(6).MaxWidth(360).MinWidth(0).Padding(6).Gap(4).Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).Children(func() {

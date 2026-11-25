@@ -4,8 +4,57 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 )
+
+func TestEscapeFromToolPanelPadding(t *testing.T) {
+	const old, updated = "original text\n", "updated text\n"
+	d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(updated), Editable: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 240})
+	}, 700, 420)
+	tt.SetLocale("en")
+	tools := []struct {
+		name string
+		key  ui.Key
+	}{
+		{"Find in code", ui.KeyF},
+		{"Go to line", ui.KeyG},
+	}
+	for _, name := range []string{"Old text", "New text"} {
+		focusNativeCode(t, tt, name)
+		for _, tool := range tools {
+			tt.Key(ui.Ctrl, tool.key)
+			panel, ok := tt.AccessByRole(ui.RoleToolbar, tool.name)
+			if !ok {
+				t.Fatalf("missing %q panel on %s", tool.name, name)
+			}
+			side, _ := tt.AccessByRole(ui.RoleTextField, name)
+			tt.ClickAt(side.Bounds.X+80, panel.Bounds.Y+panel.Bounds.H+10)
+			tt.Key(ui.Ctrl, ui.KeyHome)
+			start := d.Cursor()
+			tt.Key(0, ui.KeyEnd)
+			side, _ = tt.AccessByRole(ui.RoleTextField, name)
+			if !side.Focused || d.Cursor() == start {
+				t.Fatalf("End outside %s did not navigate %s", tool.name, name)
+			}
+			tt.Key(0, ui.KeyHome)
+			before := d.Cursor()
+			tt.ClickAt(panel.Bounds.X+3, panel.Bounds.Y+panel.Bounds.H/2)
+			tt.Key(0, ui.KeyEnd)
+			tt.Type("marker")
+			if d.Cursor() != before || d.Old.String() != old || d.New.String() != updated {
+				t.Fatalf("%s padding on %s changed the cursor or a buffer", tool.name, name)
+			}
+			tt.Key(0, ui.KeyEscape)
+			side, _ = tt.AccessByRole(ui.RoleTextField, name)
+			if _, open := tt.AccessByRole(ui.RoleToolbar, tool.name); open || !side.Focused {
+				t.Fatalf("Escape from %s padding: open=%t, %s focused=%t", tool.name, open, name, side.Focused)
+			}
+		}
+	}
+}
 
 func TestStatisticsEnterOwnsActivationInsideNativeList(t *testing.T) {
 	selected, submitted := 0, 0
