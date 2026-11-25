@@ -774,3 +774,58 @@ func TestDirectoryRTLLeadingMark(t *testing.T) {
 		}
 	}
 }
+
+func TestActiveSourceRevealAfterPaging(t *testing.T) {
+	for _, surface := range []string{"rail", "directory"} {
+		t.Run(surface, func(t *testing.T) {
+			all := make([]messagenav.Entry, 120)
+			for i := range all {
+				all[i] = messagenav.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Source %d", i)}
+			}
+			entries := all[:20]
+			var s messagenav.State
+			var chosen []string
+			o := messagenav.Options{Height: 140, Label: "Sources", ReduceMotion: true, ActiveID: entries[0].ID,
+				OnNavigate: func(id string) { chosen = append(chosen, id) }}
+			tt := ui.NewTester(func(c *ui.Context) {
+				if surface == "rail" {
+					messagenav.Rail(c, &s, entries, o)
+				} else {
+					messagenav.Directory(c, &s, entries, messagenav.DirectoryOptions{Options: o})
+				}
+			}, 360, 200)
+			if err := tt.Click(all[0].Label); err != nil {
+				t.Fatal(err)
+			}
+			o.PendingID = all[1].ID
+			tt.Frame()
+			pending, ok := tt.AccessByRole(ui.RoleButton, all[1].Label)
+			if !ok || !pending.Busy || pending.Current == ui.CurrentLocation {
+				t.Fatal("requesting a location must mark that source busy until the host reports reading it")
+			}
+			target := all[100]
+			o.ActiveID = target.ID
+			o.PendingID = ""
+			tt.Frame()
+			entries = all
+			tt.Frame()
+			row, ok := tt.AccessByRole(ui.RoleButton, target.Label)
+			if !ok || row.Bounds.H <= 0 || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > o.Height || row.Current != ui.CurrentLocation {
+				t.Fatalf("paged active source is outside the viewport: found=%t bounds=%+v", ok, row.Bounds)
+			}
+			tt.Scroll(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2, 0, -20000)
+			tt.Advance(time.Second)
+			if first, ok := tt.AccessByRole(ui.RoleButton, all[0].Label); !ok || first.Offscreen {
+				t.Fatal("manual scrolling did not return to the first source")
+			}
+			entries = append([]messagenav.Entry{{ID: "older", Label: "Older source"}}, entries...)
+			tt.Frame()
+			if first, ok := tt.AccessByRole(ui.RoleButton, all[0].Label); !ok || first.Offscreen {
+				t.Fatal("prepending an older source pulled the viewport away from manual reading")
+			}
+			if len(chosen) != 1 || chosen[0] != all[0].ID {
+				t.Fatalf("receiving a page emitted navigation: %v", chosen)
+			}
+		})
+	}
+}

@@ -478,3 +478,81 @@ func TestNavigatorLatestArrowFollowsReadingDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestNavigatorRetiresDirectoryWithUnavailableTrigger(t *testing.T) {
+	for _, cause := range []string{"hidden", "disabled", "disabled after children"} {
+		t.Run(cause, func(t *testing.T) {
+			state := messagenav.NavigatorState{Pinned: true}
+			state.Directory.Query = "#4"
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Fill().Hidden(unavailable && cause == "hidden").Disabled(unavailable && cause == "disabled")
+				route.Children(func() {
+					messagenav.Navigator(c, &state, nil, messagenav.NavigatorOptions{
+						Options: messagenav.Options{Label: "Sources", ReduceMotion: true},
+					})
+				})
+				if cause == "disabled after children" {
+					route.Disabled(unavailable)
+				}
+			}, 640, 480)
+			tt.SetLocale("en")
+			if err := tt.Click("Open turn directory"); err != nil {
+				t.Fatal(err)
+			}
+			if !state.Open {
+				t.Fatal("directory did not open")
+			}
+			unavailable = true
+			tt.Frame()
+			if _, popup := tt.AccessByRole(ui.RolePopup, "Sources"); state.Open || popup {
+				t.Fatalf("unavailable trigger: open=%v popup=%v", state.Open, popup)
+			}
+			if cause != "hidden" {
+				if trigger, ok := tt.AccessByRole(ui.RoleButton, "Open turn directory"); !ok || trigger.Expanded {
+					t.Fatal("disabled directory trigger must be present and collapsed")
+				}
+			}
+			unavailable = false
+			tt.Frame()
+			if state.Open || !state.Pinned || state.Directory.Query != "#4" {
+				t.Fatal("restoring the trigger lost presentation preferences or reopened the directory")
+			}
+			if err := tt.Click("Open turn directory"); err != nil || !tt.Focused("Search conversation") {
+				t.Fatalf("could not reopen and focus the search field: %v", err)
+			}
+		})
+	}
+}
+
+func TestNavigatorReleaseAsParentDisables(t *testing.T) {
+	for _, action := range []string{"Refresh directory", "Return to latest", "Pin directory", "Include reverted history"} {
+		t.Run(action, func(t *testing.T) {
+			s := messagenav.NavigatorState{Open: true}
+			disabled, calls := false, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Fill()
+				route.Children(func() {
+					messagenav.Navigator(c, &s, nil, messagenav.NavigatorOptions{
+						Options:   messagenav.Options{ReduceMotion: true},
+						OnRefresh: func() { calls++ }, OnLatest: func() { calls++ },
+						OnIncludeRevertedChange: func(bool) { calls++ },
+					})
+				})
+				route.Disabled(disabled)
+			}, 640, 600)
+			tt.SetLocale("en")
+			row, ok := tt.Find(action)
+			if !ok {
+				t.Fatalf("missing %q", action)
+			}
+			x, y := row.X+row.W/2, row.Y+row.H/2
+			tt.Press(x, y)
+			disabled = true
+			tt.Release(x, y)
+			if calls != 0 || s.Open || s.Pinned || s.IncludeReverted {
+				t.Fatalf("disabled release: callbacks=%d open=%v pinned=%v includeReverted=%v", calls, s.Open, s.Pinned, s.IncludeReverted)
+			}
+		})
+	}
+}
