@@ -206,7 +206,7 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 	if !ok || !chosen.Checked || d.group.Filter() != "mcp" {
 		t.Fatalf("selection from overflow should return inline: %+v, filter=%q", chosen, d.group.Filter())
 	}
-	if !tt.HasText("demo.thread_read") || tt.HasText("Checking row-mask rendering") {
+	if !tt.HasText("catalog.search_components") || tt.HasText("Checking row-mask rendering") {
 		t.Fatal("MCP filter leaked or lost rows")
 	}
 	mustClick(t, tt, "MCP 1")

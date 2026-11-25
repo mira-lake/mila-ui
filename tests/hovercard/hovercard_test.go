@@ -89,7 +89,7 @@ func TestPointerCorridorTriggerToCardAndBackWithoutFlicker(t *testing.T) {
 				hovercard.Summary(c, hovercard.SummaryOptions{
 					Icon:       icons.Must("terminal"),
 					Title:      "Refactor overlay lifecycle",
-					Subtitle:   "branch · feat/hover-card",
+					Subtitle:   "branch · workspace/hover-card",
 					Body:       "Verified Escape, focus leave, and scroll dismissal contracts.",
 					Metrics:    []hovercard.Metric{{Value: "+184 / -12", Label: "Changes"}, {Value: "6 files", Label: "Touched"}},
 					FooterIcon: icons.Must("clock"),
