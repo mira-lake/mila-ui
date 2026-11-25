@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -20,6 +21,40 @@ if os.name == "posix":
 
 def go_output(*args, env):
     return subprocess.check_output(["go", *args], env=env, text=True).strip()
+
+
+def prepare_sdk_proxy(generated, manifest, cached):
+    # A versioned replacement gives shipped binaries a module identity without
+    # recording a local SDK directory in Go build information.
+    package = "github.com/mira-lake/mila-ui/enhancements/mygo"
+    digest = hashlib.sha256((ROOT / "manifest.json").read_bytes()).hexdigest()[:16]
+    version = manifest["version"] + "-mila-" + digest
+    location = generated / "proxy" / package / "@v"
+    location.mkdir(parents=True)
+    (location / (version + ".mod")).write_bytes(Path(cached["GoMod"]).read_bytes())
+    upstream_info = json.loads(Path(cached["Info"]).read_text())
+    (location / (version + ".info")).write_text(json.dumps({"Version": version, "Time": upstream_info["Time"]}))
+    original_prefix = manifest["module"] + "@" + manifest["version"] + "/"
+    new_prefix = package + "@" + version + "/"
+    derived = {entry["path"] for entry in manifest["files"]}
+    with zipfile.ZipFile(cached["Zip"]) as original, zipfile.ZipFile(location / (version + ".zip"), "w") as output:
+        for entry in original.infolist():
+            if not entry.filename.startswith(original_prefix):
+                raise ValueError("unexpected path in the official SDK archive")
+            name = entry.filename[len(original_prefix):]
+            if name in derived:
+                data = (ROOT / "testdata" / "sdk" / name).read_bytes()
+                derived.remove(name)
+            else:
+                data = original.read(entry)
+            output.writestr(new_prefix + name, data)
+        # Entries with a null preimage are new files in the enhanced SDK.
+        additions = {entry["path"] for entry in manifest["files"] if entry["before"] is None}
+        if derived != additions:
+            raise ValueError("patched files differ from the official SDK archive")
+        for name in sorted(additions):
+            output.writestr(new_prefix + name, (ROOT / "testdata" / "sdk" / name).read_bytes())
+    return package, version
 
 
 def main():
@@ -52,34 +87,23 @@ def main():
         raise SystemExit("run from a Go module directory")
     with tempfile.TemporaryDirectory(prefix="mila-mygo-") as temporary:
         generated = Path(temporary)
-        projection = generated / "sdk"
-        # Copy regular files so all upstream go:embed patterns work. MyGo's
-        # mobile templates and automation assets include extensionless files.
-        for original in source.rglob("*"):
-            target = projection / original.relative_to(source)
-            if original.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(original, target)
-        for entry in manifest["files"]:
-            target = projection / entry["path"]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / "testdata" / "sdk" / entry["path"]).read_bytes())
+        official = manifest["module"] + "@" + manifest["version"]
+        cached = json.loads(go_output("mod", "download", "-json", official, env=env))
+        package, version = prepare_sdk_proxy(generated, manifest, cached)
+        upstream_proxy = Path(go_output("env", "GOMODCACHE", env=env)) / "cache" / "download"
+        env.update(GOMODCACHE=str(generated / "module-cache"), GONOPROXY="none",
+                   GOPROXY=(generated / "proxy").as_uri() + "," + upstream_proxy.as_uri())
 
         modfile = generated / "consumer.mod"
         modfile.write_bytes(module.read_bytes())
         if module.with_suffix(".sum").is_file():
             modfile.with_suffix(".sum").write_bytes(module.with_suffix(".sum").read_bytes())
-        # Generated modfiles have another directory. Preserve every caller-local
-        # replace, not just this library's development replace.
-        data = json.loads(go_output("mod", "edit", "-json", env=env))
-        for replacement in data.get("Replace") or []:
-            new, old = replacement["New"], replacement["Old"]
-            if not new.get("Version"):
-                key = old["Path"] + ("@" + old["Version"] if old.get("Version") else "")
-                subprocess.run(["go", "mod", "edit", "-modfile", str(modfile), "-replace", key + "=" + str(Path(new["Path"]).resolve())], env=env, check=True)
-        subprocess.run(["go", "mod", "edit", "-modfile", str(modfile), "-replace", manifest["module"] + "=" + str(projection)], env=env, check=True)
+        # Go resolves caller-local replacements from the original module root,
+        # even when the alternate modfile lives in the job directory.
+        subprocess.run(["go", "mod", "edit", "-modfile", str(modfile), "-replace",
+                        manifest["module"] + "=" + package + "@" + version], env=env, check=True)
+        # Populate the temporary sum file for callers using -mod=readonly.
+        subprocess.run(["go", "mod", "download", "-modfile", str(modfile), manifest["module"]], env=env, check=True)
         # GOFLAGS also reaches the MyGo analyzer and its child Go commands.
         flags = shlex.split(env.get("GOFLAGS", ""))
         tags = []

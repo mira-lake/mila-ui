@@ -1,3 +1,261 @@
 # Mila UI
 
-Go components for MyGo applications. See [go.mod](go.mod) for the SDK version.
+Mila UI is an open-source visual and interaction component library for [MyGo](https://github.com/egoist/mygo), built for native desktop and WebAssembly applications with strict caller-owned state, native keyboard interaction and accessibility metadata, and calm high-density typography.
+
+## Live Component Browser
+
+The [Gallery](https://ui.withmila.dev/) contains 500 forms across 82 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+
+## Quick Start
+
+Build a duration converter with a text field and a button. Enter `1h30m` and
+press **Convert** to see `5400 s`. Try `90 minutes` to see the parser's error,
+then edit the value and press **Convert** again.
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// DurationState owns every value the view edits or reports.
+type DurationState struct {
+	Text   string
+	Result string
+}
+
+func (s *DurationState) View(c *ui.Context) {
+	c.SetTheme(theme.Theme(false))
+	ui.Column(c).Gap(12).Padding(24).Children(func() {
+		input.Input(c.Key("duration"), &s.Text, input.Options{
+			Label:       "Duration",
+			Placeholder: "e.g. 1h30m",
+		})
+		button.Button(c.Key("convert"), "Convert", button.Options{
+			Style: button.Style{Variant: button.Primary},
+		}).OnClick(func() {
+			parsed, err := time.ParseDuration(s.Text)
+			if err != nil {
+				s.Result = err.Error()
+				return
+			}
+			s.Result = fmt.Sprintf("%s = %g s", s.Text, parsed.Seconds())
+		})
+		if s.Result != "" {
+			ui.Text(c, s.Result)
+		}
+	})
+}
+
+func main() {
+	mygo.App.SetName("Duration Converter")
+	state := &DurationState{}
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:     "Duration Converter",
+			Width:     420,
+			Height:    240,
+			MinWidth:  360,
+			MinHeight: 200,
+			Content:   ui.View(state.View),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+### Run the example
+
+Use the Go version declared in [go.mod](go.mod). Create a directory for your app,
+run `go mod init example.com/duration` there, and save the code above as
+`main.go`. Choose one dependency source.
+
+- **From GitHub.** Fetch the current main revision. Go records the resolved
+  version in your application's `go.mod` and `go.sum`. If you need a specific
+  revision, pass its commit in place of `main`.
+
+  ```sh
+  go get github.com/mira-lake/mila-ui/ui/button@main
+  ```
+
+- **From a checkout.** If your app directory and the `mila-ui` checkout are
+  siblings, run the following command. For another layout, substitute the path
+  to your checkout.
+
+  ```sh
+  go mod edit -require=github.com/mira-lake/mila-ui@v0.0.0 \
+    -replace=github.com/mira-lake/mila-ui=../mila-ui
+  ```
+
+Then run the app in a graphical session with MyGo's platform runtime libraries.
+
+```sh
+go mod tidy
+CGO_ENABLED=0 go run .
+```
+
+### Choose an SDK
+
+Ordinary builds use the MyGo version pinned in [go.mod](go.mod). The
+[enhanced SDK builder](enhancements/mygo-v0.10.0/build.py) supports
+additional interactions such as dragging two overlapping slider thumbs apart.
+With the official SDK, the keyboard and track clicks can separate the thumbs.
+The enhanced builder uses the cached official SDK and the checked-in patches.
+Its binaries identify the patch set by version in Go build information.
+Both Web builds render to a canvas. Applications that require browser
+screen-reader access need an accessible host interface.
+
+## Public Component Packages (`ui/*`)
+
+Open a package below for its source. From a checkout, run `go doc -all ./ui/button` to read the button API, including its options and caller-owned state. The [external tests](tests) show how callers exercise each package.
+
+| Layer | Package | Primary Capabilities |
+| --- | --- | --- |
+| **Foundations** | [ui/theme](ui/theme) | Light, dark and pure black (OLED) palettes, typography, spacing, control sizing, appearance scopes |
+| | [ui/icons](ui/icons), [ui/icons/brands](ui/icons/brands) | 24×24 vector UI icons and brand marks |
+| | [ui/motion](ui/motion) | Finite row transitions and native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`) |
+| **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, timed undo |
+| | [ui/editabletext](ui/editabletext) | Ordinary names and descriptions edited in place, with stable identity and host adoption |
+| | [ui/input](ui/input) | Text, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
+| | [ui/textarea](ui/textarea) | Multi-line text input, auto-grow, character counters, validation |
+| | [ui/checkbox](ui/checkbox) | Single checkbox, indeterminate select-all, vertical/horizontal groups |
+| | [ui/checkboxcard](ui/checkboxcard) | Independent checkbox cards with icons, metadata and list layout |
+| | [ui/radiocard](ui/radiocard) | Structured single-choice option cards with descriptions and badges |
+| | [ui/toggle](ui/toggle) | Boolean switches, text/icon switches, inline preference rows |
+| | [ui/segmented](ui/segmented) | Equal/intrinsic width segmented mode & view switchers |
+| | [ui/slider](ui/slider) | Continuous & stepped numeric sliders, range readout, marks |
+| | [ui/link](ui/link) | Inline/standalone action & external navigation links |
+| | [ui/tag](ui/tag) | Semantic, removable, checkable, and icon status tags |
+| | [ui/divider](ui/divider) | Single/double rules, soft strips, text alignment and native content slots |
+| | [ui/badge](ui/badge) | Numeric counts, dot indicators, status badges |
+| | [ui/spoiler](ui/spoiler) | Click-to-reveal grain/veil covers for text and account fields |
+| | [ui/spinner](ui/spinner) | Compact arc/glow loading circles in five sizes, optional track and reduced-motion orbit |
+| | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
+| | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
+| | [ui/status](ui/status) | Working states, session dots/program tags, status indicators, inline feedback |
+| | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
+| | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
+| **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
+| | [ui/taginput](ui/taginput) | Free-text tags, local suggestions, explicit creation and keyboard removal |
+| | [ui/menu](ui/menu) | Dropdown menus, nested submenus, context menus, hold-to-confirm `ActionMenu` |
+| | [ui/menubar](ui/menubar) | Desktop/application menu bars with keyboard traversal and shortcuts |
+| | [ui/toolbar](ui/toolbar) | Single-line adaptive action toolbars with deterministic overflow menus, switches, and badge preservation |
+| | [ui/tabs](ui/tabs) | Line, card, and inset deck tab bars with horizontal drag reordering, overflow scrolling, close/add intents, and attention notices |
+| | [ui/breadcrumb](ui/breadcrumb) | Hierarchical path navigation with overflow menus |
+| | [ui/stepper](ui/stepper) | Linear, clickable, vertical, and validation-aware multi-step flows |
+| | [ui/pagetransition](ui/pagetransition) | Direction-aware fade, slide and rise between caller-owned pages in a bounded region; no history or page-state retention |
+| | [ui/searchresults](ui/searchresults) | Persistent versioned text matches, native selection and host reader slot |
+| | [ui/commandpalette](ui/commandpalette) | Grouped command search, keyboard confirmation and host-owned search handoff |
+| | [ui/surface](ui/surface) | Popovers, dialogs, drawers, alert confirmations, panel headers |
+| | [ui/floatingpanel](ui/floatingpanel) | Anchored contextual edit panels for session/project renaming, quick notes, and compact forms with helper actions |
+| | [ui/hovercard](ui/hovercard) | Anchored read-only rich previews with corridor grace, scoped warm handoff, and preserved trigger actions |
+| | [ui/card](ui/card) | Info cards, expandable disclosure cards with interactive summary strips, and flat stacked sections |
+| | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
+| | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
+| | [ui/descriptions](ui/descriptions) | Responsive key-value metadata grids and compact readouts |
+| | [ui/descriptions](ui/descriptions) + [ui/picker](ui/picker) | Compact icon metadata, path-tail display and minimal native selection (`Descriptions-07`–`08`, `Select-09`–`10`) |
+| | [ui/descriptions](ui/descriptions) | Compact bordered variant of the original description list (`Descriptions-09`) |
+| | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
+| | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
+| | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
+| | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
+| | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
+| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, sub-navigation, and keybindings layouts |
+| **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-08. |
+| | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
+| | [ui/meter](ui/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
+| | [ui/sidebar](ui/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
+| | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |
+| | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
+| | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
+| | [ui/split](ui/split) | Horizontal/vertical resizable panes and multi-slot `ShellLayout` |
+| | [ui/table](ui/table) | Sortable, selectable tables with column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
+| | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
+| | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
+| | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
+| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/normalized bar, and pie/donut charts |
+| | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
+| | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
+| | [ui/terrain](ui/terrain) | 3D isometric/perspective activity terrain with orbit and fly-to-cell camera |
+| | [ui/list](ui/list) | Compact information rows, independent actions, finite windows and timelines |
+| | [ui/timer](ui/timer) | Duration readouts, countdowns and caller-controlled timer actions |
+| | [ui/working](ui/working) | Execution bars, metrics, particle orb/ring and native activity animation |
+| | [ui/filetree](ui/filetree) | Explorer file trees with shared file type icons, search, inline rename/create drafts, and toolbar |
+| | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
+| | [ui/tableofcontents](ui/tableofcontents) | Measured hierarchical article navigation |
+| | [ui/markdown](ui/markdown) | Styled Markdown document & stream readers, code fences, raw/JSON viewers |
+| | [ui/codeblock](ui/codeblock) | Syntax-highlighted read-only code blocks, line numbers, find, copy chrome |
+| | [ui/codeeditor](ui/codeeditor) | Editable multi-tab/single-file code views with find/replace, go-to-line, save receipts |
+| | [ui/annotation](ui/annotation) | Version-bound rich-text annotations and collected feedback |
+| | [ui/inlineedit](ui/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
+| | [ui/textdiff](ui/textdiff) | Selectable inline prose changes with Unicode-safe word/grapheme comparison |
+| | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers with hunk navigation and summary metrics |
+| | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
+| | [ui/quotapool](ui/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
+| | [ui/taskcard](ui/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
+| | [ui/taskmonitor](ui/taskmonitor) | Background task monitoring popovers and live task status panels |
+
+## AI Agents: Skill & Local MCP
+
+Point your agent at the [Mila UI Skill](.agents/skills/mila-ui/SKILL.md) and its
+[generated catalog index](.agents/skills/mila-ui/references/catalog-index.md).
+
+Run the read-only MCP server with `go run ./cmd/mila-ui-mcp` from a Mila UI
+checkout. It uses only the Go standard library and reads the checkout's live
+sources. For clients that use an `mcpServers` config, replace the path below
+with your checkout's absolute path.
+
+```json
+{
+  "mcpServers": {
+    "mila-ui-mcp": {
+      "command": "go",
+      "args": ["-C", "/absolute/path/to/mila-ui", "run", "./cmd/mila-ui-mcp"]
+    }
+  }
+}
+```
+
+- `search_components` finds Gallery forms by code, copied form link, name, group, or package. It can also find registered codes in pasted text.
+- `get_component_api` reads exported Go declarations and their documentation.
+- `get_component_example` takes a Gallery code such as `Button-18` and returns
+  that form's default Go usage, Gallery route, and source locations. Package and
+  topic names also locate relevant checkout examples.
+- `list_theme_tokens` returns semantic tokens, appearances, and syntax styles.
+
+A compiled server accepts `--root /absolute/path/to/mila-ui` when launched
+outside the checkout. Regenerate the catalog with
+`python3 scripts/generate-skill-index.py` after changing the public API or Gallery.
+
+## Running & Verifying Locally
+
+Run the interactive desktop gallery:
+
+```sh
+CGO_ENABLED=0 go run ./cmd/gallery
+```
+
+Use `scripts/check.sh` for a quick native build during development and
+`scripts/check.sh quick ./tests/button` to run one component's regression suite.
+For a local Web build, run `python3 scripts/publish-web.py --build-only`.
+Run the [pre-push checks](CONTRIBUTING.md#before-a-github-push) on the outgoing commit.
+
+## Contributing and licensing
+
+Package contracts are described by their exported Go declarations, exercised by
+the [component tests](tests), and illustrated by [Gallery examples](internal/gallery).
+See the [contributing guide](CONTRIBUTING.md) for implementation and verification.
+
+Mila UI is released under the [MIT License](LICENSE). The [third-party inventory](licenses/README.md)
+identifies dependencies, distributed assets and adapted source material.

@@ -16,6 +16,15 @@ publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 
+class WasmModulePathTest(unittest.TestCase):
+    def test_only_portable_replacements_can_be_published(self):
+        publisher.check_wasm_module_paths(b"deps\n=>\texample.org/sdk\tv1.2.0\n")
+        publisher.check_wasm_module_paths(b"deps\n=>\t./sdk\t(devel)\n")
+        for target in (b"/tmp/job/sdk", rb"C:\\build\\sdk", rb"\\\\host\\sdk"):
+            with self.subTest(target=target), self.assertRaisesRegex(RuntimeError, "absolute replacement"):
+                publisher.check_wasm_module_paths(b"deps\n=>\t" + target + b"\t(devel)\n")
+
+
 class BuildNumberTest(unittest.TestCase):
     def test_recovers_sparse_records_and_preserves_high_water_mark(self):
         from concurrent.futures import ThreadPoolExecutor

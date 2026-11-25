@@ -10,6 +10,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -200,6 +201,12 @@ def pages_destination(config, publish_main):
     return target, token, production, branch
 
 
+def check_wasm_module_paths(wasm):
+    # Go build information uses a tab-delimited line for each replaced module.
+    if re.search(rb'(?:^|\n)=>\t(?:/|[A-Za-z]:[\\/]|\\\\)', wasm):
+        raise RuntimeError('Wasm build information contains an absolute replacement path')
+
+
 def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     if not build_only:
         target, token, production, branch = pages_destination(config, publish_main)
@@ -222,6 +229,7 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     build_env = dict(env, GOOS='js', GOARCH='wasm')
     subprocess.run(['python3', str(source/'enhancements/mygo-v0.10.0/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
+    check_wasm_module_paths(wasm)
     # Store gzip to keep the app within Pages' per-file size limit.
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
     wasm_name = 'app.' + hashlib.sha256(wasm).hexdigest()[:12] + '.wasm.gz'
