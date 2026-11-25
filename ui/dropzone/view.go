@@ -162,14 +162,12 @@ var (
 	snappySpring = ui.Animation{
 		Spring: ui.SpringOptions{Duration: 210 * time.Millisecond, Bounce: 0.08},
 	}
-	shakeKeyframes = []ui.Keyframe{
-		{At: 0, Value: 0},
-		{At: 60 * time.Millisecond, Value: -7, Ease: ui.EaseOut},
-		{At: 125 * time.Millisecond, Value: 6, Ease: ui.EaseInOut},
-		{At: 190 * time.Millisecond, Value: -4, Ease: ui.EaseInOut},
-		{At: 255 * time.Millisecond, Value: 3, Ease: ui.EaseInOut},
-		{At: 330 * time.Millisecond, Value: -1.5, Ease: ui.EaseInOut},
-		{At: 420 * time.Millisecond, Value: 0, Ease: ui.EaseOut},
+	// A refusal nudges toward the leading edge, then rebounds once and settles.
+	refusalNudge = []ui.Keyframe{
+		{At: 0},
+		{At: theme.DurationPress, Value: -theme.SpaceInline, Ease: ui.EaseOut},
+		{At: theme.DurationNormal, Value: theme.SpaceHairline, Ease: ui.EaseInOut},
+		{At: theme.DurationSlow, Ease: ui.EaseOut},
 	}
 )
 
@@ -304,17 +302,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		zoneRadius := dropzoneMotion(zone, "zone-radius", targetRadius, smoothSpring, reduced)
 		zone.Radius(zoneRadius)
 
-		if reduced {
-			local.skippedShake = s.shakeSeq
-		} else if s.shakeSeq != local.skippedShake && s.shakeSeq > 0 {
-			dx := zone.Keyframes("zone-shake", shakeKeyframes, ui.KeyframeOptions{Run: s.shakeSeq})
-			if rtl {
-				dx = -dx
-			}
-			if dx != 0 {
-				zone.Translate(dx, 0)
-			}
-		}
+		applyRefusalNudge(zone, s.shakeSeq, &local.skippedShake, reduced, rtl)
 
 		if px, py, ok := zone.PointerPosition(); ok {
 			zb := zone.Bounds()
@@ -796,17 +784,7 @@ func renderFileRow(
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
 			Radius(theme.RadiusCard).Background(rowFill).Border(1, rowEdge)
 
-		if reduced {
-			rh.skippedShake = item.shakeSeq
-		} else if item.shakeSeq != rh.skippedShake && item.shakeSeq > 0 {
-			dx := card.Keyframes("row-shake", shakeKeyframes, ui.KeyframeOptions{Run: item.shakeSeq})
-			if rtl {
-				dx = -dx
-			}
-			if dx != 0 {
-				card.Translate(dx, 0)
-			}
-		}
+		applyRefusalNudge(card, item.shakeSeq, &rh.skippedShake, reduced, rtl)
 
 		doRemove := func() {
 			if !o.Disabled {
@@ -999,6 +977,23 @@ func tryClipboardPaste(c *ui.Context, s *State) {
 		return
 	}
 	s.PasteClipboard(c.Services(), true)
+}
+
+func applyRefusalNudge(e ui.Element, sequence uint64, skipped *uint64, reduced, rtl bool) {
+	if reduced {
+		*skipped = sequence
+		return
+	}
+	if sequence == 0 || sequence == *skipped {
+		return
+	}
+	dx := e.Keyframes("refusal", refusalNudge, ui.KeyframeOptions{Run: sequence})
+	if rtl {
+		dx = -dx
+	}
+	if dx != 0 {
+		e.Translate(dx, 0)
+	}
 }
 
 func dropzoneMotion(e ui.Element, key string, target float32, animation ui.Animation, reduced bool) float32 {

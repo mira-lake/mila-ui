@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,10 +62,17 @@ func TestValidationAndFormattingAlgorithms(t *testing.T) {
 		{0, "0 B"},
 		{512, "512 B"},
 		{1024, "1 KB"},
+		{1535, "1 KB"},
+		{1536, "2 KB"},
 		{289_792, "283 KB"},
+		{1 << 20, "1 MB"},
+		{(1 << 20) + (1 << 18), "1.3 MB"},
 		{1_887_437, "1.8 MB"},
 		{5 * 1024 * 1024, "5 MB"},
+		{(10 << 20) - 1, "10 MB"},
 		{14_260_634, "14 MB"},
+		{math.MaxInt64 - (1 << 19), "8796093022207 MB"},
+		{math.MaxInt64, "8796093022208 MB"},
 	}
 	for _, tc := range cases {
 		if got := dropzone.FormatFileSize(tc.bytes); got != tc.want {

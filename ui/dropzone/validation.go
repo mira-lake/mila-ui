@@ -2,7 +2,6 @@ package dropzone
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"strings"
 )
@@ -33,28 +32,25 @@ type FilterSpec struct {
 	MIMETypes []string
 }
 
-const mib = 1024 * 1024
-
 // FormatFileSize formats a byte count into a human-readable B, KB, or MB string.
 func FormatFileSize(bytes int64) string {
-	if bytes < 0 {
-		bytes = 0
+	const kib, mib = 1 << 10, 1 << 20
+	switch {
+	case bytes < kib:
+		return fmt.Sprintf("%d B", max(bytes, 0))
+	case bytes < mib:
+		return fmt.Sprintf("%d KB", (bytes+kib/2)/kib)
+	case bytes < 10*mib:
+		tenths := (bytes*10 + mib/2) / mib
+		if fraction := tenths % 10; fraction != 0 {
+			return fmt.Sprintf("%d.%d MB", tenths/10, fraction)
+		}
+		return fmt.Sprintf("%d MB", tenths/10)
+	default:
+		// Round the remainder so even the largest int64 file size stays exact.
+		whole, remainder := bytes/mib, bytes%mib
+		return fmt.Sprintf("%d MB", whole+(remainder+mib/2)/mib)
 	}
-	if bytes < 1024 {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	if bytes < mib {
-		return fmt.Sprintf("%d KB", int64(math.Round(float64(bytes)/1024.0)))
-	}
-	mb := float64(bytes) / float64(mib)
-	if mb >= 10 {
-		return fmt.Sprintf("%d MB", int64(math.Round(mb)))
-	}
-	rounded := math.Round(mb*10) / 10
-	if rounded == math.Trunc(rounded) {
-		return fmt.Sprintf("%d MB", int64(rounded))
-	}
-	return fmt.Sprintf("%.1f MB", rounded)
 }
 
 // ParseAccept parses a comma-separated accept rule such as ".pdf,image/*,video/mp4"
