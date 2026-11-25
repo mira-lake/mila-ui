@@ -182,19 +182,37 @@ func TestRadioCardsRenderEvidence(t *testing.T) {
 
 func TestCopiedAppearanceChangePreservesWindowOptions(t *testing.T) {
 	source := `package input_test
-import ("testing"; "github.com/egoist/mygo/ui"; "github.com/mira-lake/mila-ui/ui/theme"; "github.com/mira-lake/mila-ui/ui/radiocard")
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/radiocard"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
 type appearanceHost struct { Appearance *theme.Appearance }
+
 func (h *appearanceHost) AdoptAppearance(a *theme.Appearance) { h.Appearance = a }
+
 func TestCopiedAppearance(t *testing.T) {
-	want := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true, OverlayOpacity: .72}
+	want := theme.AppearanceOptions{
+		Mode: theme.AppearanceDark, HighContrast: true,
+		HighContrastDiff: true, OverlayOpacity: .72,
+	}
 	host := appearanceHost{theme.NewAppearance(want)}
 	model := struct{ Mode theme.AppearanceMode }{want.Mode}
-	tt := ui.NewTester(func(c *ui.Context){
+	tt := ui.NewTester(func(c *ui.Context) {
 ` + radioCardCode(6, &radioCardDemo{}, "en") + `
 	}, 680, 300)
-	if err := tt.Click("Bright Side of the Moon"); err != nil { t.Fatal(err) }
+	if err := tt.Click("Bright Side of the Moon"); err != nil {
+		t.Fatal(err)
+	}
 	want.Mode = theme.AppearanceLight
-	if host.Appearance.Options != want || model.Mode != want.Mode { t.Fatalf("adopted %+v, want %+v", host.Appearance.Options,want) }
-}`
+	if host.Appearance.Options != want || model.Mode != want.Mode {
+		t.Fatalf("window options = %+v, selected mode = %v, want %+v", host.Appearance.Options, model.Mode, want)
+	}
+}
+`
 	testCopiedUsage(t, source, "TestCopiedAppearance")
 }
