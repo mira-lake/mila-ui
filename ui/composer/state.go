@@ -15,8 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const maxHistoryEntries = 200
-
 // Status describes the caller-reported lifecycle phase of an active session.
 // Unsupported values normalize to StatusIdle.
 type Status uint8
@@ -141,11 +139,6 @@ type triggerSignature struct {
 	rawQuery  string
 }
 
-type historyEntry struct {
-	text string
-	refs []composercore.TrackedRef
-}
-
 // State holds caller-retained editing and UI state for one composer instance.
 // Retain one State per object and window. A zero-value State is ready to use.
 // Call Close when discarding a State that used default implicit attachments
@@ -159,24 +152,17 @@ type State struct {
 	History       []string
 	PinnedActions []string
 
-	historyActive      bool
-	historyIndex       int
-	historyScratch     string
-	historyScratchRefs []composercore.TrackedRef
-	historyRecalled    string
-	historyRefs        map[int]historyEntry
-	historyStart       *string
-	submittedHistory   historyEntry
-	sendMenuOpen       bool
-	plusMenuOpen       bool
-	execState          ExecutionState
-	editorHandle       ui.Handle
-	editorLines        ui.TextLines
-	hasPendingSel      bool
-	pendingSelStart    int
-	pendingSelEnd      int
-	lastSelStart       int
-	lastSelEnd         int
+	history         promptHistory
+	sendMenuOpen    bool
+	plusMenuOpen    bool
+	execState       ExecutionState
+	editorHandle    ui.Handle
+	editorLines     ui.TextLines
+	hasPendingSel   bool
+	pendingSelStart int
+	pendingSelEnd   int
+	lastSelStart    int
+	lastSelEnd      int
 
 	lastText            string
 	chooserKind         TriggerKind
@@ -245,28 +231,6 @@ type State struct {
 // NewState allocates an initialized State ready to pass to Composer.
 func NewState() *State {
 	return &State{}
-}
-
-// DraftEmpty reports whether the composer has no sendable content given
-// hasAttachments. Whitespace-only text counts as empty unless attachments or
-// collapsed pasted snippets exist.
-func (s *State) DraftEmpty(hasAttachments bool) bool {
-	if hasAttachments {
-		return false
-	}
-	if s == nil {
-		return true
-	}
-	if len(s.pastedSnippets) > 0 {
-		return false
-	}
-	if len(s.IncludedDraftAttachments()) > 0 {
-		return false
-	}
-	if s.internalFiles != nil && s.internalFiles.Len() > 0 {
-		return false
-	}
-	return strings.TrimSpace(s.Text) == ""
 }
 
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the
@@ -347,10 +311,7 @@ func (s *State) Close() {
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScroll = ui.ScrollState{}
-	s.historyRefs = nil
-	s.historyStart = nil
-	s.submittedHistory = historyEntry{}
-	s.ResetHistoryNavigation()
+	s.history = promptHistory{}
 }
 
 // IsActionPinned reports whether action ID id is currently present in
@@ -399,58 +360,8 @@ func (s *State) TogglePinAction(id string) bool {
 	return true
 }
 
-func composerHasEnabledFiles(o Options, files *dropzone.State) bool {
-	return o.Attachments.Enabled && files != nil && files.Len() > 0
-}
-
 func composerAttachmentsPreparing(o Options, files *dropzone.State) bool {
 	return o.Attachments.Enabled && files != nil && files.PendingAsync()
-}
-
-func composerDraftEmpty(state *State, text string, o Options, files *dropzone.State) bool {
-	if strings.TrimSpace(text) != "" || o.HasAttachments || composerHasEnabledFiles(o, files) {
-		return false
-	}
-	if state != nil {
-		if len(state.pastedSnippets) > 0 {
-			return false
-		}
-		for _, attachment := range state.draftAttachments {
-			if !state.draftExcludedIDs[attachment.ID] {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// References returns a clean copy of the currently reconciled structured
-// references still intact in Text.
-func (s *State) References() []Reference {
-	if s == nil || len(s.refs) == 0 {
-		return nil
-	}
-	var reconciled []composercore.TrackedRef
-	if s.Text == s.lastText {
-		reconciled = composercore.ValidateRefs(s.Text, s.refs)
-	} else {
-		reconciled = composercore.ReconcileRefsAfterEdit(s.lastText, s.Text, -1, s.refs)
-	}
-	return toPublicReferences(reconciled)
-}
-
-func (s *State) reconcileRefsWithCaret(caretRune int) {
-	if s == nil {
-		return
-	}
-	if len(s.refs) > 0 {
-		if s.Text == s.lastText {
-			s.refs = composercore.ValidateRefs(s.Text, s.refs)
-		} else {
-			s.refs = composercore.ReconcileRefsAfterEdit(s.lastText, s.Text, caretRune, s.refs)
-		}
-	}
-	s.lastText = s.Text
 }
 
 // PastedSnippets returns a copy of the active collapsed long-paste cards
@@ -607,154 +518,6 @@ func (s *State) ClearAttachments(files *dropzone.State) {
 	if files != nil {
 		files.Clear()
 	}
-}
-
-// PushHistory appends a non-empty submitted prompt to History, deduplicating
-// consecutive identical entries and resetting any active history traversal.
-func (s *State) PushHistory(text string) {
-	if s == nil || strings.TrimSpace(text) == "" {
-		return
-	}
-	n := len(s.History)
-	if n == 0 || s.historyStart != &s.History[0] {
-		// The host replaced the public plain-text history.
-		s.historyRefs = nil
-	}
-	duplicate := n > 0 && s.History[n-1] == text
-	if !duplicate {
-		s.History = append(s.History, text)
-		if overflow := len(s.History) - maxHistoryEntries; overflow > 0 {
-			s.History = slices.Delete(s.History, 0, overflow)
-			if len(s.historyRefs) > 0 {
-				retained := make(map[int]historyEntry)
-				for idx, entry := range s.historyRefs {
-					if idx >= overflow && idx < n {
-						retained[idx-overflow] = entry
-					}
-				}
-				s.historyRefs = retained
-			}
-		}
-	}
-	idx := len(s.History) - 1
-	// Synchronous callers usually push the live draft. Also accept the last
-	// submitted snapshot when the host cleared the draft before recording it.
-	var entry historyEntry
-	switch {
-	case s.Text == text:
-		if s.Text != s.lastText {
-			s.reconcileRefsWithCaret(-1)
-		}
-		entry = historyEntry{text: text, refs: composercore.CloneTrackedRefs(s.refs)}
-	case s.submittedHistory.text == text:
-		entry = s.submittedHistory
-	case duplicate:
-		entry = s.historyRefs[idx]
-	}
-	s.submittedHistory = historyEntry{}
-	if len(entry.refs) > 0 {
-		if s.historyRefs == nil {
-			s.historyRefs = make(map[int]historyEntry)
-		}
-		s.historyRefs[idx] = entry
-	} else {
-		delete(s.historyRefs, idx)
-	}
-	s.historyStart = nil
-	if len(s.historyRefs) != 0 {
-		s.historyStart = &s.History[0]
-	}
-	s.ResetHistoryNavigation()
-}
-
-func (s *State) recalledHistoryRefs(idx int) []composercore.TrackedRef {
-	entry := s.historyRefs[idx]
-	if len(entry.refs) == 0 || s.historyStart != &s.History[0] || entry.text != s.History[idx] {
-		return nil
-	}
-	return composercore.CloneTrackedRefs(entry.refs)
-}
-
-// ResetHistoryNavigation exits prompt-history traversal and discards the
-// temporary scratch copy without modifying Text.
-func (s *State) ResetHistoryNavigation() {
-	if s == nil {
-		return
-	}
-	s.historyActive = false
-	s.historyIndex = 0
-	s.historyScratch = ""
-	s.historyScratchRefs = nil
-	s.historyRecalled = ""
-}
-
-// ClearDraft clears Text, drops tracked references and collapsed pasted cards,
-// clears any internally owned attachment files, resets completion and history
-// navigation state, and moves the caret to the start on the next build.
-func (s *State) ClearDraft() {
-	if s == nil {
-		return
-	}
-	s.Text = ""
-	s.lastText = ""
-	s.refs = nil
-	s.selectedCommand = nil
-	s.pastedSnippets = nil
-	s.expandedSnippetID = ""
-	s.attachmentAnchors = nil
-	s.knownFileIDs = nil
-	s.knownFilesSynced = false
-	s.pendingFileAnchors = nil
-	s.pendingTextAnchors = nil
-	s.nextImageAnchorSeq = 0
-	s.nextFileAnchorSeq = 0
-	s.nextPasteAnchorSeq = 0
-	s.lastEscapeStopAt = time.Time{}
-	s.ConsumeIncludedDraftAttachments()
-	s.dockScopeOpen = false
-	if s.internalFiles != nil {
-		s.internalFiles.Clear()
-	}
-	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
-	s.setPendingCaret(0)
-}
-
-// ReplaceDraft directly overwrites Text with text without empty checks,
-// backups or concatenation, clears stale tracked references, exits history
-// navigation, and moves the caret to the end of the replacement on the next build.
-func (s *State) ReplaceDraft(text string) {
-	if s == nil {
-		return
-	}
-	s.Text = text
-	s.lastText = text
-	s.refs = nil
-	s.attachmentAnchors = nil
-	s.selectedCommand = nil
-	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
-	s.setPendingCaret(utf8.RuneCountInString(text))
-}
-
-// ReplaceDraftWithReferences atomically overwrites Text with text and restores
-// refs as structured references validated against text. Each reference's
-// RuneStart/RuneEnd span is clamped to text bounds and checked for an exact
-// Token match at valid token boundaries; mismatched, invalid, or overlapping
-// references are filtered out. Any active completion popup and history
-// navigation are reset, and the caret moves to the end of text on the next build.
-func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
-	if s == nil {
-		return
-	}
-	s.Text = text
-	s.lastText = text
-	s.refs = restoreTrackedReferences(text, refs)
-	reconcileAttachmentAnchorsFromRefs(s)
-	s.selectedCommand = nil
-	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
-	s.setPendingCaret(utf8.RuneCountInString(text))
 }
 
 func (s *State) resetCompletionPopup() {

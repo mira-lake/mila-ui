@@ -1897,9 +1897,7 @@ func handleAtomicRefDeleteKey(
 		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
 		}
-		if state.historyActive && state.Text != state.historyRecalled {
-			state.ResetHistoryNavigation()
-		}
+		state.reconcileHistory(state.Text)
 		k.SetText(state.Text)
 		return true
 	}

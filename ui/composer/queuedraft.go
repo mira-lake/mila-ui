@@ -3,7 +3,6 @@ package composer
 import (
 	"bytes"
 	"slices"
-	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -91,13 +90,10 @@ func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
 }
 
 func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
-	s.Text = snap.Text
-	s.lastText = snap.Text
-	s.refs = composercore.ValidateRefs(snap.Text, composercore.CloneTrackedRefs(snap.References))
-	reconcileAttachmentAnchorsFromRefs(s)
+	refs := composercore.ValidateRefs(snap.Text, snap.References)
+	s.replaceDraft(snap.Text, refs)
 	s.knownFileIDs = nil
 	s.knownFilesSynced = false
-	s.selectedCommand = nil
 	s.draftAttachments = nil
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
@@ -116,9 +112,6 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 			s.draftAttachments = append(s.draftAttachments, a)
 		}
 	}
-	if s.orchestrationFiles != nil && (len(files) != 0 || s.orchestrationFiles.Len() != 0 || s.orchestrationFiles.PendingAsync()) {
-		s.orchestrationFiles.Replace(files)
-	}
 	s.draftExcludedIDs = nil
 	if len(snap.ExcludedAttachmentIDs) != 0 {
 		s.draftExcludedIDs = make(map[string]bool, len(snap.ExcludedAttachmentIDs))
@@ -127,9 +120,9 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 		}
 	}
 	s.dockScopeOpen = false
-	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
-	s.setPendingCaret(utf8.RuneCountInString(snap.Text))
+	if s.orchestrationFiles != nil && (len(files) != 0 || s.orchestrationFiles.Len() != 0 || s.orchestrationFiles.PendingAsync()) {
+		s.orchestrationFiles.Replace(files)
+	}
 }
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
@@ -138,8 +131,5 @@ func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 		return
 	}
 	s.ClearDraftAttachments()
-	if s.orchestrationFiles != nil && s.orchestrationFiles != s.internalFiles {
-		s.orchestrationFiles.Clear()
-	}
-	s.ClearDraft()
+	s.clearDraft(s.orchestrationFiles)
 }

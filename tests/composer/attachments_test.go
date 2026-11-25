@@ -901,6 +901,66 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 	}
 }
 
+func TestCheckoutAttachmentCallbackSeesRestoredDraft(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"empty draft", ""},
+		{"stashed draft with excluded attachment", "unsent draft"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			var onChange func()
+			tt := ui.NewTester(func(c *ui.Context) {
+				composer.Composer(c, state, composer.Options{
+					Orchestration: composer.OrchestrationOptions{Enabled: true},
+					Attachments: composer.AttachmentOptions{
+						Enabled: true, Files: files,
+						OnAttachmentsChange: func() {
+							if onChange != nil {
+								onChange()
+							}
+						},
+					},
+				})
+			}, 720, 480)
+			tt.SetLocale("en")
+			tt.Frame()
+			click(t, tt, "Message composer")
+
+			state.ReplaceDraft(tc.text)
+			if tc.text != "" {
+				state.AddDraftAttachment(composer.QueuedAttachment{ID: "notes", Name: "notes.md"})
+				state.ToggleDraftAttachmentIncluded("notes")
+			}
+			queued := state.EnqueueBlock("pending", nil, nil)
+			if !state.CheckoutBlock(queued.ID) {
+				t.Fatal("checkout failed")
+			}
+			files.Replace([]dropzone.Item{{ID: "queued-file", Name: "queued.txt"}})
+
+			calls := 0
+			onChange = func() {
+				calls++
+				if state.Text != tc.text || (tc.text != "" && state.IsDraftAttachmentIncluded("notes")) {
+					t.Errorf("attachment callback saw text %q and included attachments %+v", state.Text, state.IncludedDraftAttachments())
+				}
+				state.ReplaceDraft("下一条")
+			}
+			if !state.CancelCheckout() || calls != 1 {
+				t.Fatalf("cancel checkout called the attachment callback %d times", calls)
+			}
+			onChange = nil
+			tt.Frame()
+			tt.Type("!")
+			if state.Text != "下一条!" {
+				t.Fatalf("typing after the callback produced %q", state.Text)
+			}
+		})
+	}
+}
+
 func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 	for _, ancestor := range []bool{false, true} {
 		name := "direct"
