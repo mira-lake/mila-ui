@@ -75,6 +75,161 @@ func TestConfirmationDuplicateFocusAndRemoval(t *testing.T) {
 	}
 }
 
+type tagHost struct {
+	values     []string
+	afterInput func()
+}
+
+func (h *tagHost) tester(o taginput.Options) *ui.Tester {
+	var state taginput.State
+	o.Label, o.ReduceMotion = "Tags", true
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c.Key("tags"), &state, &h.values, o)
+		if h.afterInput != nil {
+			h.afterInput()
+			h.afterInput = nil
+		}
+	}, 420, 180)
+	tt.SetLocale("en")
+	return tt
+}
+
+func focusBeta(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Remove beta") {
+		t.Fatal("expected focus on beta before the host update")
+	}
+}
+
+func TestRemovalUsesCurrentTagIdentity(t *testing.T) {
+	reordered := []string{"beta", "alpha", "gamma"}
+	remaining := []string{"alpha", "gamma"}
+	renamed := []string{"alpha", "Beta", "gamma"}
+	for _, action := range []struct {
+		name        string
+		key         ui.Key
+		suggestions []string
+	}{
+		{name: "click"},
+		{name: "backspace", key: ui.KeyBackspace},
+		{name: "delete-with-suggestions", key: ui.KeyDelete, suggestions: []string{"delta"}},
+	} {
+		for _, tc := range []struct {
+			name    string
+			update  []string
+			inPlace bool
+			calls   int
+			want    []string
+		}{
+			{"unchanged", nil, false, 1, remaining},
+			{"reordered", reordered, false, 1, remaining},
+			{"removed", remaining, false, 0, remaining},
+			{"reordered-in-place", reordered, true, 1, remaining},
+			{"removed-in-place", remaining, true, 0, remaining},
+			{"renamed", renamed, true, 0, renamed},
+			{"new-neighbors", []string{"gamma", "delta", "beta", "alpha"}, false, 1, []string{"gamma", "delta", "alpha"}},
+		} {
+			t.Run(action.name+"/"+tc.name, func(t *testing.T) {
+				host := tagHost{values: []string{"alpha", "beta", "gamma"}}
+				var changes [][]string
+				tt := host.tester(taginput.Options{Suggestions: action.suggestions, OnChange: func(next []string) {
+					changes = append(changes, next)
+				}})
+				var x, y float32
+				if action.key == ui.KeyUnknown {
+					chip, ok := tt.AccessByRole(ui.RoleButton, "Remove beta")
+					if !ok {
+						t.Fatal("missing Remove beta button")
+					}
+					x, y = chip.Bounds.X+chip.Bounds.W/2, chip.Bounds.Y+chip.Bounds.H/2
+					tt.Press(x, y)
+				} else {
+					focusBeta(t, tt)
+				}
+				if tc.update != nil {
+					host.afterInput = func() {
+						if tc.inPlace {
+							copy(host.values, tc.update)
+							host.values = host.values[:len(tc.update)]
+						} else {
+							host.values = slices.Clone(tc.update)
+						}
+					}
+				}
+				if action.key == ui.KeyUnknown {
+					tt.Release(x, y)
+				} else {
+					tt.Key(0, action.key)
+				}
+				if !slices.Equal(host.values, tc.want) || len(changes) != tc.calls || !tt.Focused("Tags") {
+					t.Fatalf("values=%q changes=%q editor focused=%t", host.values, changes, tt.Focused("Tags"))
+				}
+				if tc.calls == 1 {
+					if !slices.Equal(changes[0], tc.want) {
+						t.Fatalf("OnChange received %q, want %q", changes[0], tc.want)
+					}
+					changes[0][0] = "changed snapshot"
+					if !slices.Equal(host.values, tc.want) {
+						t.Fatalf("snapshot edit changed host values to %q", host.values)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestArrowFocusUsesCurrentTagOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		update []string
+		key    ui.Key
+		focus  string
+	}{
+		{"left", []string{"gamma", "alpha", "beta"}, ui.KeyLeft, "Remove alpha"},
+		{"right", []string{"beta", "alpha", "gamma"}, ui.KeyRight, "Remove alpha"},
+		{"first", []string{"beta", "gamma"}, ui.KeyLeft, "Remove beta"},
+		{"last", []string{"alpha", "gamma", "beta"}, ui.KeyRight, "Tags"},
+		{"removed", []string{}, ui.KeyLeft, "Tags"},
+		{"inserted-neighbor", []string{"alpha", "beta", "delta"}, ui.KeyRight, "Remove delta"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := tagHost{values: []string{"alpha", "beta", "gamma"}}
+			tt := host.tester(taginput.Options{})
+			focusBeta(t, tt)
+			host.afterInput = func() { host.values = tc.update }
+			tt.Key(0, tc.key)
+			if !tt.Focused(tc.focus) {
+				t.Fatalf("expected focus on %q after host update to %q", tc.focus, host.values)
+			}
+		})
+	}
+}
+
+func TestEmptyEditorFocusesNewLastTag(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyBackspace} {
+		host := tagHost{values: []string{"alpha"}}
+		tt := host.tester(taginput.Options{})
+		if err := tt.Click("Tags"); err != nil {
+			t.Fatal(err)
+		}
+		host.afterInput = func() { host.values = append(host.values, "beta") }
+		tt.Frame()
+		// OnTextKey receives the key before the next build can bind beta.
+		if _, rendered := tt.AccessByRole(ui.RoleButton, "Remove beta"); rendered {
+			t.Fatal("beta already rendered before the key arrived")
+		}
+		tt.Key(0, key)
+		if !tt.Focused("Remove beta") || !slices.Equal(host.values, []string{"alpha", "beta"}) {
+			t.Errorf("key=%v values=%q, expected focus on the new last tag", key, host.values)
+		}
+	}
+}
+
 func TestIMEExternalUpdatesAndInstanceIsolation(t *testing.T) {
 	var a, b taginput.State
 	av, bv := []string{}, []string{"other"}

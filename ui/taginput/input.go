@@ -49,6 +49,7 @@ type Options struct {
 // Blur preserves the draft. With an empty draft, Left/Backspace focuses the last
 // tag; arrows navigate tags, Escape returns to editing, Delete/Backspace removes.
 // The host may replace values and State.Draft directly, including explicit clears.
+// Tag actions locate the rendered string in the host's current values.
 // Give each instance a stable Context key and its own State. Returns the frame.
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
 	t := c.Theme()
@@ -88,11 +89,13 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	if state.editor == (ui.Handle{}) {
 		state.editor = pool.Take()
 	}
-	for _, value := range *values {
-		if state.tags[value] == nil {
-			handle := pool.Take()
-			state.tags[value] = &handle
+	tagHandle := func(value string) *ui.Handle {
+		if h := state.tags[value]; h != nil {
+			return h
 		}
+		h := pool.Take()
+		state.tags[value] = &h
+		return &h
 	}
 	if disabled || o.ReadOnly || c.WindowHidden() || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
 		state.duplicate = ""
@@ -110,15 +113,28 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			o.OnChange(slices.Clone(*values))
 		}
 	}
-	remove := func(index int) {
-		if !canEdit() || index >= len(*values) {
+	remove := func(value string) {
+		if !canEdit() {
 			return
 		}
-		next := slices.Clone(*values)
-		*values = append(next[:index], next[index+1:]...)
-		state.duplicate = ""
 		state.editor.Focus(c)
+		index := slices.Index(*values, value)
+		if index < 0 {
+			return
+		}
+		*values = slices.Delete(slices.Clone(*values), index, index+1)
+		state.duplicate = ""
 		notify()
+	}
+	focusNeighbor := func(value string, offset int) {
+		index := slices.Index(*values, value)
+		next := index + offset
+		switch {
+		case index < 0 || next >= len(*values):
+			state.editor.Focus(c)
+		case next >= 0:
+			tagHandle((*values)[next]).Focus(c)
+		}
 	}
 	commit := func(comma bool) {
 		if !canEdit() {
@@ -161,9 +177,9 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		tok.ApplyControl(frame).Radius(t.Radius)
 		field = frame
 		frame.Children(func() {
-			for index, value := range *values {
+			for _, value := range *values {
 				c.Key(value)
-				h := state.tags[value]
+				h := tagHandle(value)
 				name := value
 				if !o.ReadOnly {
 					name = i18n.Text(c, "tagClose", map[string]any{"label": value})
@@ -211,20 +227,11 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					chip.Tooltip(value)
 				}
 				if editable {
-					chip.OnClick(func() { remove(index) }).OnShortcut(0, ui.KeyBackspace, func() { remove(index) }).OnShortcut(0, ui.KeyDelete, func() { remove(index) })
+					removeTag := func() { remove(value) }
+					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, removeTag).OnShortcut(0, ui.KeyDelete, removeTag)
 					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
-					chip.OnShortcut(0, ui.KeyLeft, func() {
-						if index > 0 {
-							state.tags[(*values)[index-1]].Focus(c)
-						}
-					})
-					chip.OnShortcut(0, ui.KeyRight, func() {
-						if index+1 < len(*values) {
-							state.tags[(*values)[index+1]].Focus(c)
-						} else {
-							state.editor.Focus(c)
-						}
-					})
+					chip.OnShortcut(0, ui.KeyLeft, func() { focusNeighbor(value, -1) })
+					chip.OnShortcut(0, ui.KeyRight, func() { focusNeighbor(value, 1) })
 				}
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
@@ -263,7 +270,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			})
 			editor.OnTextKey(func(k ui.TextKey) bool {
 				if !composing && editable && k.Mods == 0 && k.Text() == "" && len(*values) > 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft) {
-					state.tags[(*values)[len(*values)-1]].Focus(c)
+					tagHandle((*values)[len(*values)-1]).Focus(c)
 					return true
 				}
 				return false
