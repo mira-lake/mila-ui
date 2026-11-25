@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui/editor"
@@ -95,33 +96,65 @@ func (d *Document) Text() string { return d.text }
 // text. It never interprets regular expressions or markup. Empty queries return
 // no matches. Normalize source through NewDocument before searching it.
 func Find(text, query string) []Range {
-	if strings.TrimSpace(query) == "" || !utf8.ValidString(query) {
+	width := utf8.RuneCountInString(query)
+	if width > len(text) || strings.TrimSpace(query) == "" || !utf8.ValidString(query) {
 		return nil
 	}
-	// Advance a window with the query's scalar count. EqualFold can match
-	// scalars of different UTF-8 widths, so byte length alone cannot delimit it.
-	end := 0
-	for range query {
-		if end == len(text) {
-			return nil
-		}
-		_, size := utf8.DecodeRuneInString(text[end:])
-		end += size
+	pattern := make([]rune, 0, width)
+	for _, r := range query {
+		pattern = append(pattern, foldRune(r))
+	}
+	// prefix[i] is the length of the longest proper prefix of pattern[:i+1]
+	// that is also its suffix (the KMP prefix table).
+	prefix := make([]int, width)
+	for i := 1; i < width; i++ {
+		prefix[i] = advancePrefix(pattern, prefix, prefix[i-1], pattern[i])
 	}
 	var out []Range
-	nextStart := 0
-	for start := range text {
-		if start >= nextStart && strings.EqualFold(text[start:end], query) {
-			out = append(out, Range{start, end})
-			nextStart = end
+	matched := 0
+	for offset, r := range text {
+		matched = advancePrefix(pattern, prefix, matched, foldRune(r))
+		if matched != width {
+			continue
 		}
-		if end == len(text) {
-			break
+		// Folded equivalents can have different byte widths. Walk back over
+		// the original match only. These walks are disjoint across results.
+		start := offset
+		for i := 1; i < width; i++ {
+			_, size := utf8.DecodeLastRuneInString(text[:start])
+			start -= size
 		}
-		_, size := utf8.DecodeRuneInString(text[end:])
-		end += size
+		_, size := utf8.DecodeRuneInString(text[offset:])
+		out = append(out, Range{Start: start, End: offset + size})
+		matched = 0
 	}
 	return out
+}
+
+func advancePrefix(pattern []rune, prefix []int, matched int, r rune) int {
+	for matched > 0 && pattern[matched] != r {
+		matched = prefix[matched-1]
+	}
+	if pattern[matched] == r {
+		matched++
+	}
+	return matched
+}
+
+// foldRune returns the smallest member of the rune's simple-fold cycle.
+func foldRune(r rune) rune {
+	if r < utf8.RuneSelf {
+		if 'a' <= r && r <= 'z' {
+			return r - ('a' - 'A')
+		}
+		return r
+	}
+	// SimpleFold visits the members in order, then wraps to the smallest.
+	next := unicode.SimpleFold(r)
+	for next > r {
+		next = unicode.SimpleFold(next)
+	}
+	return next
 }
 
 // Result is an immutable individual hit. Two hits in one document have distinct
