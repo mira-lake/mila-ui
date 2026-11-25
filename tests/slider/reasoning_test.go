@@ -650,6 +650,52 @@ func TestReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
 	}
 }
 
+func TestReasoningSliderLevelIDBoundariesDuringDrag(t *testing.T) {
+	for _, style := range []string{"basic", "capsule"} {
+		t.Run(style, func(t *testing.T) {
+			levels := []slider.ReasoningLevel{{ID: "a", Label: "One"}, {ID: "b\x00c", Label: "Two"}}
+			selected := levels[0].ID
+			var changes []string
+			onChange := func(id string) {
+				changes = append(changes, id)
+				if id == "b\x00c" {
+					// Replace the model in place during the old control's callback.
+					levels[0].ID, levels[1].ID = "a\x00b", "c"
+					selected = levels[0].ID
+				}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.Key("levels")
+				if style == "basic" {
+					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+						Label: "Effort", ReduceMotion: true, OnChange: onChange,
+					})
+				} else {
+					slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+						Label: "Effort", ReduceMotion: true, OnChange: onChange,
+					})
+				}
+			}, 320, 140)
+			tt.Frame()
+			r := sliderAccess(t, tt, ui.RoleSlider, "Effort").Bounds
+			x, y := r.X+r.W-16, r.Y+r.H/2
+			tt.Press(x, y)
+			tt.Frame()
+			tt.Move(x-1, y)
+			tt.Frame()
+			tt.Release(x-1, y)
+			tt.Frame()
+			if selected != "a\x00b" || !slices.Equal(changes, []string{"b\x00c"}) {
+				t.Fatalf("old drag reached replacement: selected=%q, changes=%q", selected, changes)
+			}
+			tt.ClickAt(x, y)
+			if selected != "c" || !slices.Equal(changes, []string{"b\x00c", "c"}) {
+				t.Fatalf("new click: selected=%q, changes=%q", selected, changes)
+			}
+		})
+	}
+}
+
 func TestReasoningSliderNarrowAndLongLabelsCompactFallbackLTRAndRTL(t *testing.T) {
 	sixStops := []slider.ReasoningLevel{
 		{ID: "low", Label: "Low", ShortLabel: "low"},
