@@ -138,16 +138,6 @@ func (d *toggleGroupDemo) ensureItems(locale string) {
 	d.toolbarSearch = buildSearch(&d.ToolbarSearch.MatchCase, &d.ToolbarSearch.WholeWord, &d.ToolbarSearch.Regex)
 }
 
-func toggleGroupFormatItems(d *toggleGroupDemo, locale string) []button.ToggleItem {
-	d.ensureItems(locale)
-	return d.primaryFmt[:]
-}
-
-func toggleGroupSearchItems(d *toggleGroupDemo, locale string) []button.ToggleItem {
-	d.ensureItems(locale)
-	return d.primarySearch[:]
-}
-
 func toggleGroupFormatSummary(d *toggleGroupDemo, locale string) string {
 	var active []string
 	if d.Bold {

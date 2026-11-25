@@ -7,50 +7,72 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
-// Directory instances keep their own state; trying a card never changes the
-// document's example or navigates away. Only explicit usage links navigate.
-func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
-	if id == pixelButtonID {
-		renderPixelButtonPreview(c)
-		return
+func selectButtonPreview(id string) catalogCardRenderer {
+	switch {
+	case id == pixelButtonID:
+		return func(_ *State, c *ui.Context) { renderPixelButtonPreview(c) }
+	case isUndoButton(id):
+		return func(s *State, c *ui.Context) {
+			renderUndoButton(c, id, buttonExampleState(&s.ButtonFamily.Previews, id), s.previewStageActive(c))
+		}
+	case isActionButton(id):
+		return func(s *State, c *ui.Context) {
+			renderActionButton(c, id, buttonExampleState(&s.ButtonFamily.Previews, id))
+		}
 	}
-	d := buttonExampleState(&s.ButtonFamily.Previews, id)
-	active := s.previewStageActive(c)
-	if isUndoButton(id) {
-		renderUndoButton(c, id, d, active)
-		return
-	}
-	if isActionButton(id) {
-		renderActionButton(c, id, d)
-		return
-	}
-	button.ActionGroup(c).Gap(12).Children(func() {
-		switch id {
-		case "button-hold-archive", "button-hold-delete", "button-hold-duration":
+
+	var draw func(*State, *ui.Context, *buttonExample)
+	switch id {
+	case "button-hold-archive", "button-hold-delete", "button-hold-duration":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			renderHoldButton(c, id, d)
-		case "button":
+		}
+	case "button":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview01"), button.Options{Style: button.Style{Variant: button.Primary}})
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview02"), button.Options{})
-		case "button-icon-text":
+		}
+	case "button-icon-text":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview03"), button.Options{Icon: icons.Plus()})
-		case "button-icon":
+		}
+	case "button-icon":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			for _, action := range iconActions[:2] {
 				action.button(c, button.Style{})
 			}
-		case "button-toggle":
+		}
+	case "button-toggle":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			button.ToggleButton(c, &d.On, "Fast", button.Options{Icon: icons.Zap()})
-		case "button-mode":
+		}
+	case "button-mode":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			button.ModeButton(c, &d.Build, button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()}, button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary}, button.Style{})
-		case "button-menu":
+		}
+	case "button-menu":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			s.buttonMenu(c, button.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), button.Options{}), d)
-		case "button-split":
+		}
+	case "button-split":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			action, menu := button.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.Options{})
 			action.OnClick(func() { d.Last = "buttonFamilyPreview09" })
 			s.buttonMenu(c, menu, d)
-		case "button-loading":
-			renderLoadingButton(c, d, icons.Download(), false, active)
-		case "button-motion":
+		}
+	case "button-loading":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
+			renderLoadingButton(c, d, icons.Download(), false, s.previewStageActive(c))
+		}
+	case "button-motion":
+		draw = func(s *State, c *ui.Context, d *buttonExample) {
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 		}
-	})
+	default:
+		return nil
+	}
+	return func(s *State, c *ui.Context) {
+		d := buttonExampleState(&s.ButtonFamily.Previews, id)
+		button.ActionGroup(c).Gap(12).Children(func() { draw(s, c, d) })
+	}
 }

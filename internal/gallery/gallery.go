@@ -47,6 +47,7 @@ type State struct {
 
 	locale         string
 	setLocale      func(string)
+	cardExamples   catalogCardExamples
 	Browser        browserState
 	ComponentsOnly bool
 	PreviewVersion string

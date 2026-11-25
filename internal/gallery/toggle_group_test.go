@@ -46,16 +46,12 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 		if !strings.Contains(source, "Disabled: true, ReduceMotion: true") {
 			t.Fatalf("settings not represented in usage snippet: %s", source)
 		}
+		first, last := `ID: "strike"`, `ID: "bold"`
 		if i == 1 {
-			opts := toggleGroupSearchItems(&d, "zh-Hans")
-			if strings.Index(source, fmt.Sprintf("ID: %q", opts[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", opts[2].ID)) {
-				t.Fatal("reversed search item order stale in usage snippet")
-			}
-		} else {
-			opts := toggleGroupFormatItems(&d, "zh-Hans")
-			if strings.Index(source, fmt.Sprintf("ID: %q", opts[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", opts[3].ID)) {
-				t.Fatal("reversed format item order stale in usage snippet")
-			}
+			first, last = `ID: "regex"`, `ID: "case"`
+		}
+		if start, end := strings.Index(source, first), strings.Index(source, last); start < 0 || end <= start {
+			t.Fatalf("reversed snippet for %s must contain %s before %s", id, first, last)
 		}
 	}
 
