@@ -38,7 +38,6 @@ type PreferenceField[T comparable] struct {
 	State           SaveState
 	Detail, Applied string
 	request         uint64
-	secretEpoch     uint64
 	pending         PreferenceRequest
 	pendingValue    T
 	earlierReceipt  *string
@@ -91,7 +90,6 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		if _, secret := any(f.pendingValue).(input.SecretEdit); secret {
 			if current {
 				f.Value = any(input.SecretEdit{}).(T)
-				f.secretEpoch++
 			}
 		} else {
 			f.Stored = f.pendingValue
@@ -124,9 +122,6 @@ func (f *PreferenceField[T]) ReceiptDetail(c *ui.Context) string {
 	return message
 }
 
-// Close performs the Close operation on this status state.
-// PreferencePageOptions carries no persistence engine. OnAction expresses reads,
-// resets and navigation separately from individual field write intents.
 // Close permanently disposes a field and rejects late receipts. Temporary
 // hiding keeps the field open. The host separately owns its original operation.
 func (f *PreferenceField[T]) Close() {
@@ -136,7 +131,6 @@ func (f *PreferenceField[T]) Close() {
 	f.pendingValue = zero
 	if _, secret := any(f.Value).(input.SecretEdit); secret {
 		f.Value = zero
-		f.secretEpoch++
 	}
 }
 

@@ -1,11 +1,21 @@
 package chart
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Fixed decimal labels for extreme domains can consume the entire plot.
+func axisTickFormatter(axis chart.Linear, format func(float64) string) func(float64) string {
+	if format == nil && (axis.Hi-axis.Lo < 1e-6 || max(math.Abs(axis.Lo), math.Abs(axis.Hi)) >= 1e12) {
+		return lineFormatValue
+	}
+	return format
+}
 
 // chartPaletteColor returns a perceptually balanced, theme-aware series color.
 func chartPaletteColor(t theme.Tokens, slot int) ui.Color {
@@ -112,6 +122,7 @@ func chartReadoutDivider(c *ui.Context) {
 }
 
 const (
+	readoutMinWidth  = 184
 	readoutPaddingX  = 12
 	readoutRowGap    = 8
 	readoutDotSize   = 7
@@ -177,7 +188,7 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeomet
 		width = max(width, dotWidth+labelWidth+readoutRowGap+valueWidth)
 	}
 	// Keep compact readings steady and allow for the border and pixel rounding.
-	return chartReadout{title: title, rows: rows, preferredWidth: max(184, width+2*readoutPaddingX+4)}
+	return chartReadout{title: title, rows: rows, preferredWidth: max(readoutMinWidth, width+2*readoutPaddingX+4)}
 }
 
 func (r chartReadout) render(c *ui.Context, panel ui.Element) {

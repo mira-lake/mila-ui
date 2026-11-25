@@ -348,8 +348,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 	}
 }
 
-func formatCenterPercent(pool Pool, size float32) string {
-	val, tier := classifyHealth(pool.Primary, pool.PrimaryUnknown, pool.WarnAt, pool.DangerAt)
+func formatCenterPercent(val float64, tier healthTier, size float32) string {
 	if tier == healthUnknown {
 		return "—"
 	}
