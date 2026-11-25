@@ -69,7 +69,7 @@ func Calendar(c *ui.Context, s *State, o Options) ui.Element {
 			d = addCivilDays(d, 1)
 		}
 	}
-	s.prepareLabels(c.Locale(), first)
+	s.labels.setLocale(c.Locale())
 	months := 1
 	w, _ := c.Size()
 	if o.Months == 2 && w >= 700 && o.Mode < CalendarMonth && !s.zoom {
@@ -150,8 +150,8 @@ func Calendar(c *ui.Context, s *State, o Options) ui.Element {
 								// A single calendar shows adjacent dates. Two-month views omit
 								// duplicates, and only the cursor is a native Tab stop.
 								stop := sameDate(day, s.cursor) && day.Month() == month.Month()
-								label := s.labels.day[slot]
-								cell := calendarCell(c, tok, s.labels.number[slot], label, selected, inside, sameDate(day, today), day.Month() != month.Month(), disabled || o.Disabled, o.ReadOnly).
+								number, label := s.labels.dayText(slot, day)
+								cell := calendarCell(c, tok, number, label, selected, inside, sameDate(day, today), day.Month() != month.Month(), disabled || o.Disabled, o.ReadOnly).
 									Bind(&s.days[slot]).TabStop(stop)
 								if s.focus && stop && !disabled {
 									s.days[slot].Focus(c)
@@ -246,13 +246,15 @@ func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, 
 				s.month = ShiftMonth(s.month, n)
 			})
 		}
-		title := s.labels.titles[index]
-		if o.Mode >= CalendarMonth || s.zoom {
-			title = fmt.Sprint(month.Year())
-		}
-		if o.Mode == CalendarYear {
+		var title string
+		switch {
+		case o.Mode == CalendarYear:
 			base := yearGridStart(month.Year())
 			title = fmt.Sprintf("%d – %d", base, base+11)
+		case o.Mode >= CalendarMonth || s.zoom:
+			title = fmt.Sprint(month.Year())
+		default:
+			title = s.labels.monthTitle(index, month)
 		}
 		c.Key("heading")
 		if o.Mode >= CalendarMonth {

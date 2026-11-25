@@ -43,16 +43,20 @@ type DateConstraints struct {
 // State retains only local navigation and focus for one calendar/window.
 // Give each instance its own state and stable key. Changing appearance does not
 // clear the selection, which remains caller-owned.
+// With no Start, Today or the window clock supplies the navigation location.
+// A location change preserves browsed civil dates that exist in the new location.
 type State struct {
-	units                   [12]ui.Handle
-	unitCursor              int
-	unitFocus               bool
-	labels                  calendarLabels
-	month, cursor, observed time.Time
-	mode                    CalendarMode
-	zoom                    bool
-	focus                   bool
-	days                    [84]ui.Handle
+	units            [12]ui.Handle
+	unitCursor       int
+	unitFocus        bool
+	labels           calendarLabels
+	month, cursor    time.Time
+	observedDay      int
+	observedLocation *time.Location
+	mode             CalendarMode
+	zoom             bool
+	focus            bool
+	days             [84]ui.Handle
 }
 
 // DateFieldState retains a popup's candidate separately from the caller's value.
@@ -68,7 +72,7 @@ type DateFieldState struct {
 func (s *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
 	s.presented, s.draft = true, value
 	// Reuse the window's bound handles across popup lifetimes.
-	s.calendar.month = time.Time{}
+	s.calendar.observedLocation = nil
 	s.calendar.sync(value, today, mode)
 	s.calendar.unitFocus, s.calendar.focus = false, true
 }
@@ -85,7 +89,12 @@ func civil(d time.Time) time.Time {
 	if d.IsZero() {
 		return time.Time{}
 	}
-	return civilDate(d.Year(), d.Month(), d.Day(), d.Location())
+	return civilIn(d, d.Location())
+}
+
+func civilIn(d time.Time, loc *time.Location) time.Time {
+	year, month, day := d.Date()
+	return civilDate(year, month, day, loc)
 }
 
 func civilDate(year int, month time.Month, day int, loc *time.Location) time.Time {
@@ -115,7 +124,8 @@ func dateNumber(d time.Time) int {
 	if d.IsZero() {
 		return 0
 	}
-	return d.Year()*10000 + int(d.Month())*100 + d.Day()
+	year, month, day := d.Date()
+	return year*10000 + int(month)*100 + day
 }
 func sameDate(a, b time.Time) bool { return dateNumber(a) == dateNumber(b) }
 func monthStart(d time.Time) time.Time {
@@ -227,18 +237,24 @@ func chosenDate(v CalendarValue, d time.Time, mode CalendarMode) bool {
 	return sameDate(v.Start, d) || sameDate(v.End, d)
 }
 func (s *State) sync(v CalendarValue, seed time.Time, mode CalendarMode) {
-	if s.month.IsZero() || !sameDate(s.observed, v.Start) || s.mode != mode {
-		d := v.Start
-		if d.IsZero() {
-			d = seed
-		}
+	day := dateNumber(v.Start)
+	d := v.Start
+	if d.IsZero() {
+		d = seed
+	}
+	loc := d.Location()
+	if s.observedLocation == nil || s.observedDay != day || s.mode != mode {
+		s.observedDay = day
 		s.cursor = civil(d)
 		s.month = monthStart(d)
-		s.observed = v.Start
 		s.mode = mode
 		s.zoom = false
 		s.unitCursor = calendarUnitIndex(d, mode)
+	} else if loc != s.observedLocation {
+		s.month = civilIn(s.month, loc)
+		s.cursor = civilIn(s.cursor, loc)
 	}
+	s.observedLocation = loc
 }
 func nextCalendarValue(v CalendarValue, d time.Time, mode CalendarMode, first time.Weekday) CalendarValue {
 	d = civil(d)
@@ -264,32 +280,44 @@ func nextCalendarValue(v CalendarValue, d time.Time, mode CalendarMode, first ti
 	return v
 }
 
-// The current two-month label snapshot is bounded by the calendar instance.
-// Hover, selection and focus changes do not repeat CLDR formatting.
+// Each slot caches its displayed civil date. A change of location only needs
+// new day labels where the visible dates differ.
 type calendarLabels struct {
-	locale      string
-	month       int
-	first       time.Weekday
-	week        [7]string
-	months      [12]string
-	titles      [2]string
-	day, number [84]string
+	locale string
+	week   [7]string
+	months [12]string
+	titles [2]struct {
+		date int
+		text string
+	}
+	days [84]struct {
+		date          int
+		number, label string
+	}
 }
 
-func (s *State) prepareLabels(locale string, first time.Weekday) {
-	l := &s.labels
-	if l.locale == locale && l.month == dateNumber(s.month) && l.first == first {
+func (l *calendarLabels) setLocale(locale string) {
+	if l.locale == locale && l.week[0] != "" {
 		return
 	}
-	*l = calendarLabels{locale: locale, month: dateNumber(s.month), first: first, week: i18n.Weekdays(locale, i18n.Short, true), months: i18n.Months(locale, i18n.Short, true)}
-	for m := range 2 {
-		month := ShiftMonth(s.month, m)
-		l.titles[m] = i18n.FormatDate(locale, month, i18n.DateOptions{Skeleton: "yMMMM"})
-		start := addCivilDays(month, -weekOffset(month, first))
-		for n := range 42 {
-			d := addCivilDays(start, n)
-			l.day[m*42+n] = i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "yMMMMd"})
-			l.number[m*42+n] = i18n.FormatNumber(locale, d.Day(), i18n.NumberOptions{})
-		}
+	*l = calendarLabels{locale: locale, week: i18n.Weekdays(locale, i18n.Short, true), months: i18n.Months(locale, i18n.Short, true)}
+}
+
+func (l *calendarLabels) monthTitle(slot int, month time.Time) string {
+	title := &l.titles[slot]
+	if date := dateNumber(month); title.date != date || title.text == "" {
+		title.date = date
+		title.text = i18n.FormatDate(l.locale, month, i18n.DateOptions{Skeleton: "yMMMM"})
 	}
+	return title.text
+}
+
+func (l *calendarLabels) dayText(slot int, d time.Time) (number, label string) {
+	cell := &l.days[slot]
+	if date := dateNumber(d); cell.date != date || cell.label == "" {
+		cell.date = date
+		cell.number = i18n.FormatNumber(l.locale, d.Day(), i18n.NumberOptions{})
+		cell.label = i18n.FormatDate(l.locale, d, i18n.DateOptions{Skeleton: "yMMMMd"})
+	}
+	return cell.number, cell.label
 }
