@@ -272,7 +272,7 @@ func TestFilterCandidatesAndVariantResolution(t *testing.T) {
 	// Last-used variant overrides default when no hint is given.
 	byLast := FilterCandidates(cands, "gpt", MatchOptions{
 		Trigger:      TriggerEntity,
-		LastVariants: map[string]string{"model-gpt54": "medium"},
+		LastVariants: map[ItemKey]string{{ID: "model-gpt54", Occurrence: 1}: "medium"},
 	})
 	if len(byLast) != 1 || byLast[0].SelectedVariant != "medium" {
 		t.Fatalf("last variant match = %+v", byLast)

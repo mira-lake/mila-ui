@@ -50,9 +50,9 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 
 	return card.ExpandableCard(c, &state.Expanded, cardOpts, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			renderTaskList(c, opts, tasks, title, tok)
+			renderTaskList(c, opts, tasks, title, tok, nil)
 			if counts.finished > 0 && opts.OnClearFinished != nil {
-				renderTaskFooter(c, opts, false, tok)
+				renderTaskFooter(c, opts, false, tok, nil)
 			}
 		})
 	})

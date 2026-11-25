@@ -127,7 +127,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 
-	isLifted := state != nil && state.open && state.item.Image != nil &&
+	isLifted := state != nil && state.open && state.paintedOpen && state.item.Image != nil &&
 		(state.item.Trigger == trigger || (item.Origin != (Origin{}) && state.item.Origin == item.Origin))
 
 	btn.Children(func() {
@@ -183,9 +183,23 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
 	hidden := c.WindowHidden()
 	inView := owner.InView()
+	hasLayout := owner.LayoutBounds().W > 0
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || owner.IsDisabled() || hidden ||
-		(state.paintedOpen || owner.LayoutBounds().W > 0) && !inView
+		(state.paintedOpen || hasLayout) && !inView
 	now := c.Now()
+	if state.open || state.paintedOpen || now.Before(state.paintUntil) {
+		// The dialog and its paint layers live at window scope. Suspend all
+		// three together while the retained owner has no usable layout.
+		if !overlay.WatchAnchorLayout(c, owner, owner, nil) || !hasLayout || owner.IsDisabled() {
+			state.resetGesture()
+			if state.paintedOpen {
+				state.paintedOpen = false
+				c.Invalidate() // A thumbnail outside this route can now show its image.
+			}
+			state.paintUntil = time.Time{}
+			return ui.Element{}
+		}
+	}
 	if !state.open {
 		if state.paintedOpen {
 			state.paintedOpen = false
@@ -201,7 +215,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		return ui.Element{}
 	}
-	state.paintedOpen = true
+	// Returning to the same open image does not start another opening flight.
+	reduceMotion = reduceMotion || (!state.paintedOpen && state.paintedGeneration == state.req.Generation)
+	if !state.paintedOpen {
+		state.paintedOpen = true
+		c.Invalidate() // Thumbnails may already have built in this frame.
+	}
 	state.paintedGeneration = state.req.Generation
 	if hidden {
 		state.resetGesture()

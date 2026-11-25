@@ -29,19 +29,36 @@ type Candidate struct {
 	Meta       map[string]string
 }
 
+// ItemKey identifies an occurrence in a host-provided catalog. Occurrences
+// start at one so the zero key means no item, even when the host ID is empty.
+type ItemKey struct {
+	ID         string
+	Occurrence int
+}
+
+// ItemOccurrences counts equal IDs in source order, before filtering or sorting.
+type ItemOccurrences map[string]int
+
+// Next returns the key for the next occurrence of id.
+func (seen ItemOccurrences) Next(id string) ItemKey {
+	seen[id]++
+	return ItemKey{ID: id, Occurrence: seen[id]}
+}
+
 // MatchOptions configures candidate filtering, ranking, and inline variant
 // resolution in FilterCandidates.
 type MatchOptions struct {
 	Trigger        TriggerKind
 	CategoryFilter string
 	VariantHint    string
-	LastVariants   map[string]string
+	LastVariants   map[ItemKey]string
 	Limit          int
 }
 
 // MatchResult pairs a matched Candidate with its deterministic relevance score,
 // resolved inline variant, and original SourceIndex in the input slice.
 type MatchResult struct {
+	Key             ItemKey
 	Candidate       Candidate
 	Score           int
 	SelectedVariant string
@@ -65,13 +82,10 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 	variantHint := strings.TrimSpace(opts.VariantHint)
 	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
 
-	type scored struct {
-		result MatchResult
-		index  int
-	}
-	matched := make([]scored, 0, len(candidates))
-
+	seen := make(ItemOccurrences, len(candidates))
+	matched := make([]MatchResult, 0, len(candidates))
 	for i, cand := range candidates {
+		key := seen.Next(cand.ID)
 		if opts.Trigger != TriggerNone && cand.Trigger != TriggerNone && cand.Trigger != opts.Trigger {
 			continue
 		}
@@ -79,65 +93,43 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 			continue
 		}
 
-		lastUsed := ""
-		if opts.LastVariants != nil {
-			lastUsed = opts.LastVariants[cand.ID]
-		}
-		selectedVariant, variantScore := resolveVariantWithScore(cand, variantHint, lastUsed)
+		selectedVariant, variantScore := resolveVariantWithScore(cand, variantHint, opts.LastVariants[key])
 		if variantHint != "" && variantScore == 0 {
 			continue
 		}
 
-		if len(tokens) == 0 {
-			matched = append(matched, scored{
-				result: MatchResult{
-					Candidate:       cand,
-					Score:           variantScore,
-					SelectedVariant: selectedVariant,
-					SourceIndex:     i,
-				},
-				index: i,
-			})
-			continue
+		score := variantScore
+		if len(tokens) > 0 {
+			queryScore, ok := scoreCandidateTokens(cand, tokens)
+			if !ok {
+				continue
+			}
+			score += queryScore
 		}
-
-		queryScore, ok := scoreCandidateTokens(cand, tokens)
-		if !ok {
-			continue
-		}
-		matched = append(matched, scored{
-			result: MatchResult{
-				Candidate:       cand,
-				Score:           queryScore + variantScore,
-				SelectedVariant: selectedVariant,
-				SourceIndex:     i,
-			},
-			index: i,
+		matched = append(matched, MatchResult{
+			Key:             key,
+			Candidate:       cand,
+			Score:           score,
+			SelectedVariant: selectedVariant,
+			SourceIndex:     i,
 		})
 	}
 
 	sort.SliceStable(matched, func(i, j int) bool {
 		a, b := matched[i], matched[j]
-		if a.result.Score != b.result.Score {
-			return a.result.Score > b.result.Score
+		if a.Score != b.Score {
+			return a.Score > b.Score
 		}
-		if a.result.Candidate.Pinned != b.result.Candidate.Pinned {
-			return a.result.Candidate.Pinned
+		if a.Candidate.Pinned != b.Candidate.Pinned {
+			return a.Candidate.Pinned
 		}
-		if a.result.Candidate.RecentRank != b.result.Candidate.RecentRank {
-			return a.result.Candidate.RecentRank > b.result.Candidate.RecentRank
-		}
-		return a.index < b.index
+		return a.Candidate.RecentRank > b.Candidate.RecentRank
 	})
 
 	if opts.Limit > 0 && len(matched) > opts.Limit {
 		matched = matched[:opts.Limit]
 	}
-	out := make([]MatchResult, len(matched))
-	for i, m := range matched {
-		out[i] = m.result
-	}
-	return out
+	return matched
 }
 
 // MatchLeadingCommand detects a leading slash command in text and resolves it

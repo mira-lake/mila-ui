@@ -44,6 +44,24 @@ func newStep4Tester(width, height int, dark bool, build func(c *ui.Context)) *ui
 	return tt
 }
 
+func TestComposerPlusMenuDisambiguatesHostActionIDs(t *testing.T) {
+	state := composer.NewState()
+	var selected []string
+	tt := newStep4Tester(680, 520, false, func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{Toolbar: composer.ToolbarOptions{
+			Actions: []composer.ToolbarAction{
+				{ID: "x", Label: "First"}, {ID: "x", Label: "Second"}, {ID: "x-2", Label: "Third"},
+			},
+			OnAction: func(id string) { selected = append(selected, id) },
+		}})
+	})
+	click(t, tt, "More actions")
+	click(t, tt, "Third")
+	if !slices.Equal(selected, []string{"x-2"}) {
+		t.Fatalf("selected action IDs = %q", selected)
+	}
+}
+
 func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 	state := composer.NewState()
 	webEnabled := false

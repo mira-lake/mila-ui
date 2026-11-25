@@ -186,17 +186,18 @@ type State struct {
 	chooserAutoFocused  bool
 	refs                []composercore.TrackedRef
 	selectedCommand     *CompletionItem
-	lastVariants        map[string]string
-	activeVariants      map[string]string
+	queryCatalog        queryCatalog
+	lastVariants        map[composercore.ItemKey]string
+	activeVariants      map[composercore.ItemKey]string
 	completionOpen      bool
 	completionWasOpen   bool
 	completionDismissed bool
 	dismissedTrigger    triggerSignature
 	lastTrigger         triggerSignature
 	activeIndex         int
-	activeItemID        string
+	activeItemKey       composercore.ItemKey
 	activeCategory      string
-	lastHoveredID       string
+	lastHoveredKey      composercore.ItemKey
 	scrollToActive      bool
 
 	pastedSnippets      []PastedSnippet
@@ -291,6 +292,7 @@ func (s *State) FlushAttachments() bool {
 // retireTransientUI releases presentation and input state while retaining the
 // draft, active checkout, and queued blocks.
 func (s *State) retireTransientUI() {
+	s.queryCatalog.keys(nil, s.lastVariants, s.activeVariants)
 	s.resetCompletionPopup()
 	s.sendMenuOpen = false
 	s.plusMenuOpen = false
@@ -769,10 +771,10 @@ func (s *State) resetCompletionPopup() {
 	s.dismissedTrigger = triggerSignature{}
 	s.lastTrigger = triggerSignature{}
 	s.activeIndex = 0
-	s.activeItemID = ""
+	s.activeItemKey = composercore.ItemKey{}
 	s.activeCategory = ""
 	s.activeVariants = nil
-	s.lastHoveredID = ""
+	s.lastHoveredKey = composercore.ItemKey{}
 	s.scrollToActive = false
 }
 

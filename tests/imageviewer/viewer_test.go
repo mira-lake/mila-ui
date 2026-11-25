@@ -987,6 +987,76 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 	}
 }
 
+func TestInitiallyHiddenRouteWaitsForLayoutBeforeMountingDialog(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Title: "Photo", Image: solidBitmap(48, 48)})
+	hidden := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Hidden(hidden).Children(func() {
+			panel := imageviewer.Viewer(c, &state, imageviewer.Options{})
+			if hidden && panel.Valid() {
+				t.Fatal("modal was constructed before the hidden owner had layout")
+			}
+		})
+	}, 560, 450)
+	hidden = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Photo"); !ok {
+		t.Fatal("first visible layout did not present the requested image")
+	}
+}
+
+func TestRetainedRouteSuspendsViewerAndRestoresSameRequest(t *testing.T) {
+	var state imageviewer.State
+	var req imageviewer.Request
+	item := imageviewer.Item{Title: "Image", Image: solidBitmap(1, 1)}
+	hidden := false
+	visits := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			imageviewer.Thumbnail(c, &state, item, imageviewer.ThumbnailOptions{
+				Label: "Show image", Width: 96, Height: 80, ReduceMotion: true,
+				OnOpen: func(r imageviewer.Request) { req = r },
+			})
+			ui.Column(c).Grow(1).Hidden(hidden).Children(func() {
+				imageviewer.Viewer(c, &state, imageviewer.Options{})
+			})
+			ui.Button(c, "Other route").OnClick(func() { visits++ })
+		})
+	}, 640, 480)
+	r, ok := tt.Find("Show image")
+	if !ok {
+		t.Fatal("missing thumbnail")
+	}
+	x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
+	thumbnailPixel := tt.Image().RGBAAt(x, y)
+	if err := tt.Click("Show image"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image"); !ok {
+		t.Fatal("missing open image")
+	}
+	hidden = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image"); ok {
+		t.Fatal("hidden route retained its modal")
+	}
+	if got := tt.Image().RGBAAt(x, y); got != thumbnailPixel {
+		t.Fatalf("suspended viewer obscured the visible thumbnail: %v, want %v", got, thumbnailPixel)
+	}
+	if err := tt.Click("Other route"); err != nil || visits != 1 {
+		t.Fatalf("active route click: %v, calls %d", err, visits)
+	}
+	if !state.Apply(req, imageviewer.Item{Title: "Full resolution", Image: solidBitmap(80, 80)}) {
+		t.Fatal("suspending the surface invalidated the host request")
+	}
+	hidden = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Full resolution"); !ok || tt.FramePending() {
+		t.Fatalf("returning to the image: dialog visible %t, animation pending %t", ok, tt.FramePending())
+	}
+}
+
 func TestUnmountViewerDropsPaintedFlightAndModal(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(28, 20), Title: "Photo"})

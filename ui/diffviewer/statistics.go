@@ -256,7 +256,9 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			}
 			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
-			status := clipboard.Bind(c, copy, copied, func() string { return copied }, 2*time.Second)
+			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, func() bool {
+				return *open && !c.WindowHidden() && !root.IsDisabled() && root.InView()
+			})
 			if key := status.FeedbackKey(); key != "" {
 				copy.Description(i18n.Text(c, key, nil))
 			}
