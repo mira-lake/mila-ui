@@ -1541,7 +1541,7 @@ func renderCompletionRow(
 		row.Radius(theme.RadiusControl)
 		oledControl(tok, row, false, isActive)
 	} else {
-		tok.ApplyInteractive(row, isActive, rowHovered, row.Pressed())
+		tok.ApplyInteractiveIn(c, row, isActive, rowHovered, row.Pressed())
 	}
 	if isActive && state.scrollToActive {
 		row.ScrollIntoView()

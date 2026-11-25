@@ -735,6 +735,8 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 	for _, opts := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},
 		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceLight, HighContrast: true},
+		{Mode: theme.AppearanceDark, HighContrast: true},
 		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
@@ -777,18 +779,19 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 			}
 			haloY := frameTop - int(tok.Focus.Offset+tok.Focus.Width) - 1
 			haloPix := img.RGBAAt(cx, haloY)
-			if opts.Mode == theme.AppearanceBlack {
-				if haloPix != canvas {
-					t.Fatalf("OLED Pure Black must suppress focus halo outside ring at y=%d: got %v, want canvas %v", haloY, haloPix, canvas)
-				}
-			} else if haloPix == canvas {
-				t.Fatalf("expected outer focus halo at y=%d in %s", haloY, opts.Mode)
+			wantHalo := opts.HighContrast && opts.Mode != theme.AppearanceBlack
+			if (haloPix != canvas) != wantHalo {
+				t.Fatalf("outer focus halo at y=%d: pixel=%v canvas=%v want halo=%t", haloY, haloPix, canvas, wantHalo)
 			}
 
 			// Invalid state switches the outer focus ring color cleanly.
 			invalid = true
 			tt.Frame()
-			invalidPix := tt.Image().RGBAAt(cx, ringY)
+			invalidImage := tt.Image()
+			if pix := invalidImage.RGBAAt(cx, haloY); (pix != canvas) != wantHalo {
+				t.Fatalf("outer invalid halo at y=%d: pixel=%v canvas=%v want halo=%t", haloY, pix, canvas, wantHalo)
+			}
+			invalidPix := invalidImage.RGBAAt(cx, ringY)
 			if invalidPix == ringPix || invalidPix == canvas {
 				t.Fatalf("invalid focus ring did not switch from normal ring: normal=%v invalid=%v", ringPix, invalidPix)
 			}

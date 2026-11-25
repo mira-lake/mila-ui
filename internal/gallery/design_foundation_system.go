@@ -825,7 +825,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 											tok.ApplyDisabled(box)
 											textColor = tok.Disabled.Text
 										} else {
-											tok.ApplyInteractive(box, cell.selected, cell.hovered, cell.pressed)
+											tok.ApplyInteractiveIn(c, box, cell.selected, cell.hovered, cell.pressed)
 											if cell.selected {
 												textColor = tok.Selection.Text
 											}
@@ -887,8 +887,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyFloating")).TextColor(tok.Brand.Text)
 								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeFloatingDesc"))).TextColor(tok.Text.Secondary)
 							})
-							tok.ApplyInteractive(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro), true, false, false).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyInteractive")).TextColor(tok.Brand.Text)
+							tok.ApplyInteractiveIn(c, ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro), true, false, false).Children(func() {
+								uitheme.TypeMono.Apply(ui.Text(c, "Tokens.ApplyInteractiveIn")).TextColor(tok.Brand.Text)
 								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInteractiveDesc"))).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyDisabled(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
@@ -988,10 +988,10 @@ if reduceMotion {
 }
 _ = duration`
 
-const foundationStateMatrixCode = `// Combine ApplyInteractive (Draw leading mark) with ApplyFocusRing (DrawOver outer ring)
+const foundationStateMatrixCode = `// Combine ApplyInteractiveIn (Draw leading mark) with ApplyFocusRing (DrawOver outer ring)
 // without losing selection or overwriting control borders.
 tok := theme.TokensForAppearance(appearance)
-row := tok.ApplyInteractive(ui.Row(c).Padding(theme.SpaceTight, theme.SpaceControl), true, false, false)
+row := tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceTight, theme.SpaceControl), true, false, false)
 tok.ApplyFocusRing(row, false)
 field := tok.ApplyControl(ui.Box(c).Padding(theme.SpaceTight, theme.SpaceControl))
 tok.ApplyFocusRing(field, true)`
@@ -1002,6 +1002,6 @@ tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyInset(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyControl(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyFloating(ui.Column(c).Padding(theme.SpaceControl), appearance)
-tok.ApplyInteractive(ui.Row(c).Padding(theme.SpaceTight), selected, hovered, pressed)
+tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceTight), selected, hovered, pressed)
 tok.ConfigureFocusRing(ui.Button(c, "Action"), false)
 tok.ApplyDisabled(ui.Box(c).Padding(theme.SpaceTight))`
