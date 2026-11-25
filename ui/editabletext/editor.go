@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -164,7 +165,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 						}
 						return false
 					}
-					if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && textKeyComposing(k, composing) {
+					if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && overlay.TextKeyComposing(k, composing) {
 						return true
 					}
 					if k.Key == ui.KeyEscape {
@@ -224,13 +225,4 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 		}
 	})
 	return root
-}
-
-func textKeyComposing(k ui.TextKey, composing bool) bool {
-	// The enhanced SDK can see IME updates since the last build. The official
-	// SDK exposes composition on the element during the build only.
-	if live, ok := any(k).(interface{ Composing() bool }); ok {
-		return live.Composing()
-	}
-	return composing
 }

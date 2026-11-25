@@ -23,7 +23,8 @@ const (
 // Unrecognized formats use Clock.
 func FormatDuration(value time.Duration, format Format) string {
 	value = max(0, value)
-	return formatParts(int64(value/time.Second), int64(value%time.Second/(10*time.Millisecond)), format)
+	const hundredth = time.Second / 100
+	return formatParts(int64(value/time.Second), int64(value%time.Second/hundredth), format)
 }
 
 func formatParts(seconds, hundredths int64, format Format) string {

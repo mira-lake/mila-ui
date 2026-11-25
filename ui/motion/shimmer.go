@@ -60,90 +60,45 @@ type TextShimmerOptions struct {
 type shimmerStateKey struct{}
 type shimmerHandleKey struct{}
 
+type shimmerLayoutKey struct {
+	text, ellipsis string
+	font           ui.Font
+	align          ui.Align
+	dir            ui.Direction
+	singleLine     bool
+}
+
 type shimmerState struct {
 	active       bool
 	started      time.Time
 	lateDisabled bool
 
-	// Fallback latched when official SDK single-line shaping cannot reproduce
-	// native ellipsis truncation at the current content width.
+	// A fallback uses native text until the shaping inputs or available width change.
 	fallbackActive bool
-	fallbackW      float32
-	fallbackText   string
-	fallbackFont   ui.Font
-	fallbackDir    ui.Direction
-	fallbackAln    ui.Align
-	fallbackSL     bool
-	fallbackEll    string
-
-	// Cached layout and precomputed ink extents (zero per-frame Lines() allocs).
+	layoutKey      shimmerLayoutKey
+	layoutW        float32
 	layoutReady    bool
 	layout         *ui.TextLayout
 	layoutAligned  bool
 	layoutFallback bool
 	layoutSizeW    float32
-	layoutSizeH    float32
 	hasBounds      bool
 	minX, maxX     float32
 	minY, maxY     float32
-
-	layoutText string
-	layoutFont ui.Font
-	layoutW    float32
-	layoutDir  ui.Direction
-	layoutAln  ui.Align
-	layoutSL   bool
-	layoutEll  string
 }
 
-func (st *shimmerState) matchesFallbackParams(text string, font ui.Font, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) bool {
-	return st.fallbackText == text &&
-		st.fallbackFont == font &&
-		st.fallbackDir == dir &&
-		st.fallbackAln == align &&
-		st.fallbackSL == singleLine &&
-		st.fallbackEll == ellipsis
-}
-
-func (st *shimmerState) setFallback(width float32, text string, font ui.Font, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) {
-	st.fallbackActive = true
-	st.fallbackW = width
-	st.fallbackText = text
-	st.fallbackFont = font
-	st.fallbackDir = dir
-	st.fallbackAln = align
-	st.fallbackSL = singleLine
-	st.fallbackEll = ellipsis
-}
-
-func (st *shimmerState) ensureLayout(text string, font ui.Font, width float32, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) (*ui.TextLayout, bool, bool) {
-	if st.layoutReady &&
-		st.layoutText == text &&
-		st.layoutFont == font &&
-		st.layoutW == width &&
-		st.layoutDir == dir &&
-		st.layoutAln == align &&
-		st.layoutSL == singleLine &&
-		st.layoutEll == ellipsis {
-		return st.layout, st.layoutAligned, st.layoutFallback
+func (st *shimmerState) ensureLayout(key shimmerLayoutKey, width float32) (*ui.TextLayout, bool) {
+	if st.layoutReady && st.layoutKey == key && st.layoutW == width {
+		return st.layout, st.layoutFallback
 	}
-	layout, aligned, fallback := shapeShimmerLayout(text, font, width, align, dir, singleLine, ellipsis)
-	st.layoutReady = true
-	st.layout = layout
-	st.layoutAligned = aligned
-	st.layoutFallback = fallback
-	st.layoutText = text
-	st.layoutFont = font
-	st.layoutW = width
-	st.layoutDir = dir
-	st.layoutAln = align
-	st.layoutSL = singleLine
-	st.layoutEll = ellipsis
-	st.layoutSizeW, st.layoutSizeH = 0, 0
+	layout, aligned, fallback := shapeShimmerLayout(key.text, key.font, width, key.align, key.dir, key.singleLine, key.ellipsis)
+	st.layoutKey, st.layoutW, st.layoutReady = key, width, true
+	st.layout, st.layoutAligned, st.layoutFallback = layout, aligned, fallback
+	st.layoutSizeW = 0
 	st.hasBounds = false
 	st.minX, st.maxX, st.minY, st.maxY = 0, 0, 0, 0
 	if layout != nil {
-		st.layoutSizeW, st.layoutSizeH = layout.Size()
+		st.layoutSizeW, _ = layout.Size()
 		lines := layout.Lines()
 		if len(lines) > 0 {
 			st.hasBounds = true
@@ -167,7 +122,7 @@ func (st *shimmerState) ensureLayout(text string, font ui.Font, width float32, a
 			}
 		}
 	}
-	return st.layout, st.layoutAligned, st.layoutFallback
+	return st.layout, st.layoutFallback
 }
 
 func (st *shimmerState) drawGeometry(r ui.Rect, align ui.Align, dir ui.Direction) (drawX, drawY, spanX, spanW, inkTop, inkBottom float32) {
@@ -258,8 +213,11 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	// leaf to the exact content rect shared by both static and active paint.
 	host := ui.Box(c).MinWidth(0)
 	st := ui.Local(host, shimmerStateKey{}, func() shimmerState { return shimmerState{} })
-	if st.fallbackActive && !st.matchesFallbackParams(text, font, align, dir, singleLine, ellipsis) {
-		st.fallbackActive = false
+	key := shimmerLayoutKey{text: text, font: font, align: align, dir: dir, singleLine: singleLine, ellipsis: ellipsis}
+	if st.layoutReady && st.layoutKey != key {
+		st.layoutKey = shimmerLayoutKey{}
+		st.layout = nil
+		st.layoutReady, st.fallbackActive = false, false
 	}
 
 	disabledNow := host.IsDisabled()
@@ -316,7 +274,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 							}
 						}
 					}
-					if needWidthWatch && r.W != st.fallbackW {
+					if needWidthWatch && r.W != st.layoutW {
 						st.fallbackActive = false
 						services.Invalidate()
 					}
@@ -336,7 +294,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 					services.Invalidate()
 					if d {
 						if rectVisible(p, r) {
-							layout, _, fallback := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
+							layout, fallback := st.ensureLayout(key, r.W)
 							if !fallback && layout != nil {
 								drawX, drawY, _, _, _, _ := st.drawGeometry(r, align, dir)
 								p.TextLayout(layout, drawX, drawY, base)
@@ -350,9 +308,9 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 			if vis.W <= 0 || vis.H <= 0 {
 				return
 			}
-			layout, _, fallback := st.ensureLayout(text, font, r.W, align, dir, singleLine, ellipsis)
+			layout, fallback := st.ensureLayout(key, r.W)
 			if fallback || layout == nil {
-				st.setFallback(r.W, text, font, align, dir, singleLine, ellipsis)
+				st.fallbackActive = true
 				services.Invalidate()
 				return
 			}

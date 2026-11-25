@@ -293,22 +293,6 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 	}
 }
 
-func (d *composerInputPreferences) completionSummaryLine(locale string) string {
-	mention := composerSettingsCopy(locale, "SummaryMentionFile")
-	if d.MentionOrder == "folder" {
-		mention = composerSettingsCopy(locale, "SummaryMentionFolder")
-	}
-	entity := composerSettingsCopy(locale, "SummaryEntityModel")
-	if d.EntityOrder == "session" {
-		entity = composerSettingsCopy(locale, "SummaryEntitySession")
-	}
-	drill := composerSettingsCopy(locale, "SummaryDrillOff")
-	if d.FolderDrillDown {
-		drill = composerSettingsCopy(locale, "SummaryDrillOn")
-	}
-	return mention + " · " + entity + " · " + drill
-}
-
 func (d *composerInputPreferences) overviewSummaryLine(locale string) string {
 	key := "Ctrl+Enter"
 	if d.ShortcutKey == "enter" {

@@ -17,7 +17,7 @@ func TestDurationFormatting(t *testing.T) {
 		want   string
 	}{
 		{0, timer.Clock, "00:00"}, {-time.Hour, timer.Decimal, "00.00"},
-		{12809 * time.Millisecond, timer.Decimal, "12.80"}, {83450 * time.Millisecond, timer.Clock, "01:23"},
+		{12809 * time.Millisecond, timer.Decimal, "12.80"}, {12349 * time.Millisecond, timer.Decimal, "12.34"}, {83450 * time.Millisecond, timer.Clock, "01:23"},
 		{time.Hour, timer.Clock, "1:00:00"}, {27*time.Hour + 3*time.Second, timer.Hours, "27:00:03"},
 		{time.Second, timer.Hours, "00:00:01"}, {time.Second, timer.Format(255), "00:01"},
 		{time.Duration(1<<63 - 1), timer.Clock, "2562047:47:16"},

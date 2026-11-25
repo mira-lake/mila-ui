@@ -80,7 +80,6 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"taskcard":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"taskmonitor":        {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"terrain":            {directShadow: 0, numericFontSize: 1, rawMillis: 6},
-	"timer":              {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"toggle":             {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"toolbar":            {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"working":            {directShadow: 0, numericFontSize: 3, rawMillis: 19},

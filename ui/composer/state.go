@@ -622,7 +622,7 @@ func (s *State) PushHistory(text string) {
 	if !duplicate {
 		s.History = append(s.History, text)
 		if overflow := len(s.History) - maxHistoryEntries; overflow > 0 {
-			s.History = append(s.History[:0], s.History[overflow:]...)
+			s.History = slices.Delete(s.History, 0, overflow)
 			if len(s.historyRefs) > 0 {
 				retained := make(map[int]historyEntry)
 				for idx, entry := range s.historyRefs {

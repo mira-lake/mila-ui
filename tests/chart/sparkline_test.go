@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -983,5 +985,30 @@ func BenchmarkSparklineScrubRedraw(b *testing.B) {
 	b.ResetTimer()
 	for i := range b.N {
 		tt.Move(float32(20+(i%240)), 80)
+	}
+}
+
+func TestSparklineShrinkingReleasesRemovedLabels(t *testing.T) {
+	var state chart.SparklineState
+	var data chart.SparklineSnapshot
+	for i := range 4 {
+		data.Points = append(data.Points, chart.SparklinePoint{ID: fmt.Sprint(i), Label: strings.Repeat("x", 2<<20)})
+	}
+	if err := state.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "kept"}}}); err != nil {
+		t.Fatal(err)
+	}
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	withState := heap()
+	runtime.KeepAlive(&state)
+	if extra := withState - heap(); extra > 1<<20 {
+		t.Fatalf("shrunk snapshot retained %d bytes of removed labels", extra)
 	}
 }

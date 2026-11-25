@@ -94,10 +94,13 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 				if tok.Mode != theme.AppearanceBlack {
 					tok.Shadow.Card.Apply(body)
 				}
-				if o.Alignment == Start {
-					body.Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro)
-				} else if o.Alignment != Center {
-					body.Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro, theme.RadiusPanel)
+				if align != ui.Center {
+					left, right := theme.RadiusPanel, theme.RadiusMicro
+					senderOnLeft := (align == ui.Start) != (c.Direction() == ui.RightToLeft)
+					if senderOnLeft {
+						left, right = right, left
+					}
+					body.Radius(theme.RadiusPanel, theme.RadiusPanel, right, left)
 				}
 			}
 			body.Children(func() {

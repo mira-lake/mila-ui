@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -1255,7 +1256,7 @@ func renderChooserFilterInput(
 		}
 		composing := inp.Composing()
 		inp.OnTextKey(func(k ui.TextKey) bool {
-			if textKeyComposing(k, composing) {
+			if overlay.TextKeyComposing(k, composing) {
 				if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
 					return true
 				}

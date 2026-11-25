@@ -15,6 +15,15 @@ func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
 	return math.Abs(float64(x-previousX)) > tolerance || math.Abs(float64(y-previousY)) > tolerance
 }
 
+// TextKeyComposing reads the event's native IME state when available.
+// The official SDK uses the editor snapshot captured during the build.
+func TextKeyComposing(k ui.TextKey, snapshot bool) bool {
+	if live, ok := any(k).(interface{ Composing() bool }); ok {
+		return live.Composing()
+	}
+	return snapshot
+}
+
 // Preedit snapshots composition before the native editor processes a key.
 type Preedit bool
 

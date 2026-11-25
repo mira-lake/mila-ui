@@ -58,7 +58,7 @@ func (s *SparklineState) Replace(data SparklineSnapshot) error {
 		}
 	}
 	selected := s.SelectedID()
-	s.points = append(s.points[:0], data.Points...)
+	s.points = slices.Replace(s.points, 0, len(s.points), data.Points...)
 	s.selected, s.ready = -1, true
 	if selected != "" {
 		s.selected = slices.IndexFunc(s.points, func(p SparklinePoint) bool {

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -423,7 +424,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							}
 						})
 						editor.OnTextKey(func(k ui.TextKey) bool {
-							if textKeyComposing(k, composing) {
+							if overlay.TextKeyComposing(k, composing) {
 								if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
 									return true
 								}
@@ -585,13 +586,6 @@ func renderExpandButton(
 	}
 }
 
-func textKeyComposing(k ui.TextKey, composing bool) bool {
-	if live, ok := any(k).(interface{ Composing() bool }); ok {
-		return live.Composing()
-	}
-	return composing
-}
-
 func handleTextKey(
 	k ui.TextKey,
 	state *State,
@@ -661,23 +655,17 @@ func handleTextKey(
 		return false
 	}
 
-	if overrideMode, ok := oppositeSendModeShortcut(k, state, o); ok && !state.HasActiveCheckout() {
-		current := k.Text()
-		if state.historyActive && current != state.historyRecalled {
-			state.ResetHistoryNavigation()
-		}
-		if submitText(current, &overrideMode) && state.Text != current {
-			k.SetText(state.Text)
-		}
-		return true
+	override, opposite := oppositeSendModeShortcut(k, state, o)
+	var sendMode *SendMode
+	if opposite && !state.HasActiveCheckout() {
+		sendMode = &override
 	}
-
-	if isSubmitKey(k, o.SubmitShortcut) {
+	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
 		current := k.Text()
 		if state.historyActive && current != state.historyRecalled {
 			state.ResetHistoryNavigation()
 		}
-		if submitText(current, nil) && state.Text != current {
+		if submitText(current, sendMode) && state.Text != current {
 			k.SetText(state.Text)
 		}
 		return true
@@ -687,7 +675,6 @@ func handleTextKey(
 		return handleHistoryKey(k, state, o, buildText, selStart, selEnd)
 	}
 
-	_ = status
 	return false
 }
 

@@ -17128,66 +17128,6 @@ func (msgs Messages) ComposerSettingsSubmitTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSubmitTitle", nil)
 }
 
-// ComposerSettingsSummaryDrillOff returns a localized message.
-func ComposerSettingsSummaryDrillOff() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryDrillOff()
-}
-
-// ComposerSettingsSummaryDrillOff returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryDrillOff() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryDrillOff", nil)
-}
-
-// ComposerSettingsSummaryDrillOn returns a localized message.
-func ComposerSettingsSummaryDrillOn() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryDrillOn()
-}
-
-// ComposerSettingsSummaryDrillOn returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryDrillOn() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryDrillOn", nil)
-}
-
-// ComposerSettingsSummaryEntityModel returns a localized message.
-func ComposerSettingsSummaryEntityModel() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryEntityModel()
-}
-
-// ComposerSettingsSummaryEntityModel returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryEntityModel() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryEntityModel", nil)
-}
-
-// ComposerSettingsSummaryEntitySession returns a localized message.
-func ComposerSettingsSummaryEntitySession() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryEntitySession()
-}
-
-// ComposerSettingsSummaryEntitySession returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryEntitySession() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryEntitySession", nil)
-}
-
-// ComposerSettingsSummaryMentionFile returns a localized message.
-func ComposerSettingsSummaryMentionFile() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryMentionFile()
-}
-
-// ComposerSettingsSummaryMentionFile returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryMentionFile() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryMentionFile", nil)
-}
-
-// ComposerSettingsSummaryMentionFolder returns a localized message.
-func ComposerSettingsSummaryMentionFolder() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryMentionFolder()
-}
-
-// ComposerSettingsSummaryMentionFolder returns a localized message.
-func (msgs Messages) ComposerSettingsSummaryMentionFolder() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryMentionFolder", nil)
-}
-
 // ComposerSettingsTitle returns a localized message.
 func ComposerSettingsTitle() string { return In(i18n.Locale()).ComposerSettingsTitle() }
 

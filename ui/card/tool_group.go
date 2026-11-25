@@ -95,7 +95,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 				state.temporary[id] = true
 			}
 		}
-		state.previousReveals = append(state.previousReveals[:0], o.RevealIDs...)
+		state.previousReveals = slices.Replace(state.previousReveals, 0, len(state.previousReveals), o.RevealIDs...)
 	}
 	attention := o.Reveal || len(o.RevealIDs) > 0
 	switch {

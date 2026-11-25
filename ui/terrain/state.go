@@ -3,6 +3,7 @@ package terrain
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -89,7 +90,7 @@ func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) erro
 		summary.Peak = peaks[0]
 	}
 	s.Days, s.Hours, s.known, s.summary = days, next, known, summary
-	s.peaks = append(s.peaks[:0], peaks[:min(3, len(peaks))]...)
+	s.peaks = slices.Replace(s.peaks, 0, len(s.peaks), peaks[:min(3, len(peaks))]...)
 	if !ids[s.Selected] {
 		s.Selected = ""
 	}

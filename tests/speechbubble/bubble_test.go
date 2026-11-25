@@ -2,6 +2,7 @@ package speechbubble_test
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"testing"
@@ -185,5 +186,48 @@ func TestBubbleUnframedRetainsReadingAndFooter(t *testing.T) {
 	}
 	if tt.Clipboard() != body {
 		t.Fatal("unframed response copy changed its content")
+	}
+}
+
+func TestSenderCornerFollowsReadingDirection(t *testing.T) {
+	palette := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	for _, align := range []speechbubble.Alignment{speechbubble.Start, speechbubble.End, speechbubble.Center} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(palette.Theme)
+			ui.Column(c).Fill().Padding(12).Background(ui.RGB(255, 0, 255)).Children(func() {
+				speechbubble.Bubble(c, speechbubble.Options{Text: "Message", Alignment: align, PreviewLines: -1})
+			})
+		}, 360, 140)
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			tt.SetDirection(dir)
+			img := tt.Image()
+			box := image.Rectangle{}
+			for y := 0; y < img.Bounds().Dy(); y++ {
+				for x := 0; x < img.Bounds().Dx(); x++ {
+					if img.RGBAAt(x, y).G != 0 || img.RGBAAt(x, y).R < 245 {
+						box = box.Union(image.Rect(x, y, x+1, y+1))
+					}
+				}
+			}
+			if box.Empty() {
+				t.Fatal("missing bubble surface")
+			}
+			ink := func(x int) int {
+				n := 0
+				for dx := range 6 {
+					for dy := range 6 {
+						if img.RGBAAt(x+dx, box.Max.Y-1-dy).R < 180 {
+							n++
+						}
+					}
+				}
+				return n
+			}
+			left, right := ink(box.Min.X), ink(box.Max.X-6)
+			leftSender := (align == speechbubble.Start) == (dir == ui.LeftToRight)
+			if align == speechbubble.Center && left != right || align != speechbubble.Center && (left == right || (left > right) != leftSender) {
+				t.Errorf("alignment %d direction %v: corner coverage %d/%d", align, dir, left, right)
+			}
+		}
 	}
 }
