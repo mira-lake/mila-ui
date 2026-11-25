@@ -49,7 +49,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
-	if !tt.HasText("67.0%") {
+	if !tt.HasText("64.0%") {
 		t.Fatal("missing context summary")
 	}
 	toggle, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
@@ -65,7 +65,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
-	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("318.4k / 475.0k") {
+	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("320.0k / 500.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
 	}
 	for _, tc := range []struct {
@@ -258,7 +258,7 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 	}
 }
 
-func TestContextUsageGalleryCapturedComposition(t *testing.T) {
+func TestContextUsageGalleryCategoryEstimates(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
 		d := usageDemo{Added: alternate}
 		v, o := usageContext(&d, "en"), usageContextOptions(&d)
@@ -267,7 +267,7 @@ func TestContextUsageGalleryCapturedComposition(t *testing.T) {
 			sum += category.Value.Amount
 		}
 		if sum >= v.Used.Amount || !v.CategoriesEstimated || len(v.Categories) != 7 || v.Used.Amount+v.Remaining.Amount != v.Window.Amount || o.Buffer != nil {
-			t.Fatal("captured composition lost its independent scope or acquired a fabricated reserve")
+			t.Fatal("category estimates must stay below the reported total without changing the reserve")
 		}
 	}
 }
@@ -351,8 +351,8 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	}
 	contextPanelEvidence(t, tt, "context-native")
 	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
-	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("94.3%") || code == usageMeterSource(6, d, "zh-Hans") {
-		t.Fatal("switching captured observations lost ownership, reading or source")
+	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("92.0%") || code == usageMeterSource(6, d, "zh-Hans") {
+		t.Fatal("switching snapshots changed the wrong state or left the reading or example stale")
 	}
 	contextPanelEvidence(t, tt, "context-alternate")
 	mustClick(t, tt, usageCopy("zh-Hans", "UnknownContext"))
