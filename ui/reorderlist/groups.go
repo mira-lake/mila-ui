@@ -75,7 +75,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	if state == nil {
 		panic("reorderlist: a retained State is required")
 	}
-	items, headers, itemGroupTitles, fullSnap, valid := groupRows(groups)
+	items, headers, itemGroupTitles, fullSnap := groupRows(groups)
 	opts := o.List
 	opts.HideNumbers = !o.ShowNumbers
 	opts.CanMove = nil
@@ -177,7 +177,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		}
 	}
 	opts.OnReorder = nil
-	if valid && o.OnMove != nil {
+	if o.OnMove != nil && validGroupIDs(groups) {
 		config.movable = make([]bool, len(items))
 		row := 0
 		for _, group := range groups {
@@ -207,7 +207,30 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	return renderList(c, state, items, opts, config)
 }
 
-func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, bool) {
+func validGroupIDs(groups []Group) bool {
+	itemCount := 0
+	for _, g := range groups {
+		itemCount += len(g.Items)
+	}
+	groupIDs := make(map[string]struct{}, len(groups))
+	itemIDs := make(map[string]struct{}, itemCount)
+	for _, g := range groups {
+		if _, dup := groupIDs[g.ID]; dup || g.ID == "" {
+			return false
+		}
+		groupIDs[g.ID] = struct{}{}
+		for i := range g.Items {
+			id := g.Items[i].ID
+			if _, dup := itemIDs[id]; dup || id == "" || strings.ContainsRune(id, 0) {
+				return false
+			}
+			itemIDs[id] = struct{}{}
+		}
+	}
+	return true
+}
+
+func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string) {
 	capRows := len(groups)
 	capSnap := len(groups)
 	for _, g := range groups {
@@ -220,17 +243,7 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, 
 	headers := make([]*groupHeaderMeta, 0, capRows)
 	itemGroupTitles := make([]string, 0, capRows)
 	fullSnap := make([]string, 0, capSnap)
-	valid := true
-	seen := make(map[string]struct{}, capSnap)
-	groupIDs := make(map[string]struct{}, len(groups))
 	for _, g := range groups {
-		if g.ID == "" {
-			valid = false
-		} else if _, dup := groupIDs[g.ID]; dup {
-			valid = false
-		}
-		groupIDs[g.ID] = struct{}{}
-
 		stateTag := "\x00open:"
 		if g.Collapsed {
 			stateTag = "\x00closed:"
@@ -253,12 +266,6 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, 
 		itemGroupTitles = append(itemGroupTitles, g.Title)
 
 		for _, it := range g.Items {
-			if it.ID == "" || strings.ContainsRune(it.ID, 0) {
-				valid = false
-			} else if _, dup := seen[it.ID]; dup {
-				valid = false
-			}
-			seen[it.ID] = struct{}{}
 			fullSnap = append(fullSnap, it.ID)
 			if !g.Collapsed {
 				rows = append(rows, it)
@@ -267,7 +274,7 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string, 
 			}
 		}
 	}
-	return rows, headers, itemGroupTitles, fullSnap, valid
+	return rows, headers, itemGroupTitles, fullSnap
 }
 
 func groupIntent(rows []Item, headers []*groupHeaderMeta, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
@@ -314,8 +321,7 @@ func groupIntent(rows []Item, headers []*groupHeaderMeta, from, to int, canMove 
 // callback closures are shallow-copied; host-owned objects remain authoritative.
 func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 	out := cloneGroups(groups)
-	_, _, _, _, valid := groupRows(groups)
-	if !valid {
+	if !validGroupIDs(groups) {
 		return out
 	}
 	a, b := -1, -1

@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -103,22 +104,144 @@ func TestGroupsTransferEmptyCancelRejectMutationAndFocus(t *testing.T) {
 }
 
 func TestGroupMoveValidationAndCopy(t *testing.T) {
-	groups := []reorderlist.Group{{ID: "a", Items: []reorderlist.Item{{ID: "x"}, {ID: "y", Disabled: true}}}, {ID: "b"}}
-	m := reorderlist.GroupMove{ID: "x", FromGroup: "a", ToGroup: "b", From: 0, To: 0}
-	out := reorderlist.ApplyGroupMove(groups, m)
-	if len(out[0].Items) != 1 || out[1].Items[0].ID != "x" || len(groups[0].Items) != 2 || len(groups[1].Items) != 0 {
-		t.Fatal("move copied or lost an item")
-	}
-	for _, bad := range []reorderlist.GroupMove{{ID: "wrong", FromGroup: "a", ToGroup: "b"}, {ID: "y", FromGroup: "a", ToGroup: "b", From: 1}, {ID: "x", FromGroup: "a", ToGroup: "b", To: 4}} {
-		out = reorderlist.ApplyGroupMove(groups, bad)
-		if len(out[0].Items) != 2 || len(out[1].Items) != 0 {
-			t.Fatalf("invalid intent applied: %+v", bad)
+	x := reorderlist.Item{ID: "x"}
+	y := reorderlist.Item{ID: "y", Disabled: true}
+	z := reorderlist.Item{ID: "z"}
+	newGroups := func() []reorderlist.Group {
+		return []reorderlist.Group{
+			{ID: "a", RejectIncoming: true, Items: []reorderlist.Item{x, y}},
+			{ID: "b", Items: []reorderlist.Item{z}},
+			{ID: "c", Collapsed: true, Items: []reorderlist.Item{{ID: "w"}}},
 		}
 	}
-	groups[1].RejectIncoming = true
-	out = reorderlist.ApplyGroupMove(groups, m)
-	if len(out[1].Items) != 0 {
-		t.Fatal("rejecting group received item")
+	a, b := []reorderlist.Item{x, y}, []reorderlist.Item{z}
+	for _, tc := range []struct {
+		name         string
+		move         reorderlist.GroupMove
+		wantA, wantB []reorderlist.Item
+	}{
+		{"cross group", reorderlist.GroupMove{ID: "x", FromGroup: "a", ToGroup: "b", To: 1}, []reorderlist.Item{y}, []reorderlist.Item{z, x}},
+		{"same group", reorderlist.GroupMove{ID: "x", FromGroup: "a", ToGroup: "a", To: 1}, []reorderlist.Item{y, x}, b},
+		{"stale source", reorderlist.GroupMove{ID: "y", FromGroup: "a", ToGroup: "b", From: 0}, a, b},
+		{"disabled item", reorderlist.GroupMove{ID: "y", FromGroup: "a", ToGroup: "b", From: 1}, a, b},
+		{"past destination", reorderlist.GroupMove{ID: "x", FromGroup: "a", ToGroup: "b", To: 2}, a, b},
+		{"missing group", reorderlist.GroupMove{ID: "x", FromGroup: "a", ToGroup: "missing"}, a, b},
+		{"reject incoming", reorderlist.GroupMove{ID: "z", FromGroup: "b", ToGroup: "a"}, a, b},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input, want := newGroups(), newGroups()
+			want[0].Items, want[1].Items = tc.wantA, tc.wantB
+			got := reorderlist.ApplyGroupMove(input, tc.move)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("ApplyGroupMove(%+v) = %+v, want %+v", tc.move, got, want)
+			}
+			for i := range got {
+				got[i].Title = "Edited group"
+				for j := range got[i].Items {
+					got[i].Items[j].Title = "Edited item"
+				}
+			}
+			if !reflect.DeepEqual(input, newGroups()) {
+				t.Fatalf("original groups changed: %+v", input)
+			}
+		})
+	}
+}
+
+func TestMoveToGroupSameGroupAndMissingIDs(t *testing.T) {
+	x, y := reorderlist.Item{ID: "x"}, reorderlist.Item{ID: "y"}
+	original, reordered := []reorderlist.Item{x, y}, []reorderlist.Item{y, x}
+	for _, tc := range []struct {
+		name, id, target string
+		to               int
+		want             []reorderlist.Item
+	}{
+		{"negative index", "x", "a", -1, reordered},
+		{"past end", "x", "a", 4, reordered},
+		{"same position", "y", "a", 1, original},
+		{"missing item", "missing", "a", 0, original},
+		{"missing group", "x", "missing", 0, original},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			groups := []reorderlist.Group{{ID: "a", Items: []reorderlist.Item{x, y}}}
+			got := reorderlist.MoveToGroup(groups, tc.id, tc.target, tc.to)
+			if len(got) != 1 || got[0].ID != "a" || !reflect.DeepEqual(got[0].Items, tc.want) {
+				t.Fatalf("MoveToGroup returned %+v, want group a with %+v", got, tc.want)
+			}
+			got[0].ID = "edited"
+			got[0].Items[0].ID = "edited"
+			if groups[0].ID != "a" || !reflect.DeepEqual(groups[0].Items, original) {
+				t.Fatalf("original group changed: %+v", groups[0])
+			}
+		})
+	}
+}
+
+func TestGroupMoveIdentityRules(t *testing.T) {
+	for _, tc := range []struct {
+		name, groupID, hiddenItemID string
+		invalid                     bool
+	}{
+		{"separate ID namespaces", "hidden\x00group", "source", false},
+		{"empty group ID", "", "other", true},
+		{"duplicate group ID", "target", "other", true},
+		{"empty hidden item ID", "hidden", "", true},
+		{"NUL in hidden item ID", "hidden", "a\x00b", true},
+		{"duplicate across groups", "hidden", "y", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			groups := []reorderlist.Group{
+				{ID: "source", Items: []reorderlist.Item{{ID: "x", Title: "First"}, {ID: "y"}}},
+				{ID: "target"},
+				{ID: tc.groupID, Collapsed: true, Items: []reorderlist.Item{{ID: tc.hiddenItemID}}},
+			}
+			move := reorderlist.GroupMove{ID: "x", FromGroup: "source", ToGroup: "target"}
+			got := reorderlist.ApplyGroupMove(groups, move)
+			if byID := reorderlist.MoveToGroup(groups, move.ID, move.ToGroup, -1); !reflect.DeepEqual(byID, got) {
+				t.Fatalf("MoveToGroup returned %+v, ApplyGroupMove returned %+v", byID, got)
+			}
+			if tc.invalid {
+				if !reflect.DeepEqual(got, groups) {
+					t.Fatalf("invalid IDs allowed move: %+v", got)
+				}
+			} else if len(got[1].Items) != 1 || got[1].Items[0].ID != move.ID {
+				t.Fatalf("valid IDs blocked move: %+v", got)
+			}
+
+			var state reorderlist.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{OnMove: func(reorderlist.GroupMove) {}})
+			}, 400, 400)
+			tt.SetLocale("en")
+			tt.Frame()
+			if grip, ok := tt.AccessByRole(ui.RoleButton, "First, item 1 of 2"); !ok || grip.Disabled != tc.invalid {
+				t.Fatalf("first grip present=%t disabled=%t, want present and disabled=%t", ok, grip.Disabled, tc.invalid)
+			}
+		})
+	}
+}
+
+func BenchmarkApplyGroupMove(b *testing.B) {
+	for _, collapsed := range []bool{false, true} {
+		b.Run(fmt.Sprintf("collapsed=%t", collapsed), func(b *testing.B) {
+			groups := make([]reorderlist.Group, 8)
+			for g := range groups {
+				items := make([]reorderlist.Item, 64)
+				for i := range items {
+					items[i].ID = fmt.Sprintf("item-%d-%d", g, i)
+				}
+				groups[g] = reorderlist.Group{ID: fmt.Sprintf("group-%d", g), Items: items, Collapsed: collapsed}
+			}
+			move := reorderlist.GroupMove{ID: groups[0].Items[0].ID, FromGroup: groups[0].ID, ToGroup: groups[7].ID, To: 20}
+			var moved []reorderlist.Group
+			b.ReportAllocs()
+			for b.Loop() {
+				moved = reorderlist.ApplyGroupMove(groups, move)
+			}
+			if len(moved[0].Items) != 63 || len(moved[7].Items) != 65 || moved[7].Items[20].ID != move.ID {
+				b.Fatal("item did not reach the destination index")
+			}
+		})
 	}
 }
 
