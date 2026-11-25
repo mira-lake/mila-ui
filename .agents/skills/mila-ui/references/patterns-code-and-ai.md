@@ -1,3 +1,67 @@
-# Mila UI
+# Code, Diffs & AI Workbench Patterns
 
-Use package GoDoc and Gallery examples to locate public controls and their options.
+Package sources include [codeblock](../../../../ui/codeblock), [codeeditor](../../../../ui/codeeditor), [diffviewer](../../../../ui/diffviewer), [textdiff](../../../../ui/textdiff), [annotation](../../../../ui/annotation), [inlineedit](../../../../ui/inlineedit), [markdown](../../../../ui/markdown), [composer](../../../../ui/composer), [card](../../../../ui/card), [working](../../../../ui/working), [meter](../../../../ui/meter), [quotapool](../../../../ui/quotapool), [split](../../../../ui/split).
+
+## 1. Code, Diff & Document Primitives
+
+| Component | Package & API | Key Pattern |
+| --- | --- | --- |
+| Read-only snippet / live log | `codeblock.CodeBlock` (`CodeBlock-01`..`11`) | Scoped `Style` (`CodeStyleGitHub`, etc.); `FollowOutput: true` for streams |
+| Full code editor | `codeeditor.CodeEditor` (`CodeEditor-01`..`12`) | Host owns `editor.State` & `FileDocument` (`Close()` on retire) |
+| Split / unified code diff | `diffviewer.DiffViewer` / `DiffStats` (`DiffViewer-01`..`16`, `DiffStats-01`..`03`) | Host owns `editor.DiffState`; `DiffStats` needs no diff state |
+| Inline prose diff | `textdiff.Compare` + `textdiff.View` (`TextDiff-01`..`06`) | Compare once on change; pass immutable `*Comparison` |
+| Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
+| Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
+| Streaming / long Markdown | `markdown.MarkdownReader` (`MarkdownReader-01`..`13`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
+
+```go
+c.Key("snippet")
+codeblock.CodeBlock(c, &w.codeState, src, codeblock.Options{
+    Title:    "main.go",
+    Language: "go",
+    Style:    codeblock.CodeStyleTokyoNight,
+    Copy:     true,
+    Controls: true,
+})
+```
+
+## 2. AI Conversation, Tools & Agent Workbench
+
+### Composer, WorkingBar & Context Window
+
+- **Composer (`ui/composer` + `ui/button`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `button.SendButton` (`SendButton-01`). Retain `composer.State`, `ExecutionState`, and `GoalState` on the conversation model and call `Close()` on retire.
+- **WorkingBar (`ui/working`)**: `working.WorkingBar` (`Working-01`..`11`) renders a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `WorkingActivityVariant` (`WorkingCodex`, `WorkingKimi`, `WorkingClaude`, `WorkingGemini`, `WorkingRaster`, `WorkingOrb`, `WorkingParticles`, `WorkingParticleRing`).
+- **Context (`ui/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
+
+```go
+working.WorkingBar(c, working.WorkingBarOptions{
+    Visible:         w.running,
+    Docked:          true,
+    Execution:       working.ExecutionWorking,
+    AnimateActivity: true,
+    Activity:        working.WorkingOrb,
+    Status:          "Running tests",
+})
+composer.Composer(c, &w.composerState, composer.Options{
+    Placeholder: "Ask anything...",
+    Status:      w.composerStatus,
+    OnSubmit:    w.handleSubmit,
+    OnStop:      w.handleStop,
+})
+```
+
+### Tool Calls, Tasks, Quota Pools & Shell Layout
+
+- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`06`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
+- **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`04`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
+  - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
+  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Workbench & Scenarios** layout; key before construction and allocate bounded height or `Grow(1)`. See the [Thread Info implementation](../../../../internal/gallery/threadinfo.go) (`ThreadInfo-01`) for composing session metadata, collaboration trees, git commits, and artifacts.
+  - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
+
+## 3. Common Anti-Patterns
+
+- **Never retain build-scoped elements inside slot callbacks**: `Composer` (`TopTray`, `Header`, `LeadingToolbar`, `TrailingToolbar`, `Footer`) and `card.ToolCall` (`Detail`, `Actions`) run synchronously during frame build—never store `*ui.Context` or returned `ui.Element` values.
+- **Never let UI widgets infer backend completion or run timers**: `MarkdownReader` `Streaming: false` or `WorkingBar` labels must reflect real host receipts; `WorkingBar` `ExecutionPaused` requires an actual resumable suspension.
+- **Never skip `Close()` on stateful AI/editor owners**: Call `Close()` on `composer.State`, `composer.ExecutionState`, `composer.GoalState`, `codeeditor.FileDocument`, `card.ToolGroupState`, `taskmonitor.State`, `quotapool.RailState`, and `searchresults.State` when disposing a tab or window.
+- **Never compare prose every frame in `textdiff.View`**: Compute `textdiff.Compare` once when source text changes and pass the immutable `*textdiff.Comparison`.

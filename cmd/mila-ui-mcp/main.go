@@ -94,5 +94,7 @@ func isModuleRoot(dir string) bool {
 }
 
 func isProductionGo(entry fs.DirEntry) bool {
-	return !entry.IsDir() && strings.HasSuffix(entry.Name(), ".go") && !strings.HasSuffix(entry.Name(), "_test.go")
+	name := entry.Name()
+	return !entry.IsDir() && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_") &&
+		strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
 }

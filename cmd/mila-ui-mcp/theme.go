@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"io/fs"
 	"slices"
@@ -81,7 +82,7 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 	if err != nil {
 		return syntaxAPI{}, err
 	}
-	_, files, err := parseGoFiles(source, "ui/codeblock")
+	_, files, err := parseGoFiles(source, "ui/codeblock", parser.SkipObjectResolution)
 	if err != nil {
 		return syntaxAPI{}, err
 	}
