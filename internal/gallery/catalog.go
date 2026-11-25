@@ -14,19 +14,21 @@ import (
 // CatalogEntry registers one discoverable form, its fixed English name, stable
 // component code, entry slug and numeric page index.
 type CatalogEntry struct {
-	ID                                      string
-	Code, EnglishName                       string
-	Index                                   int
-	Name, ShortName, Category, Purpose, Doc string
-	NavigationGroup, NavigationModule       string
-	NavigationOrder                         int // Explicit one-based position within the current module.
-	Measure                                 MeasureKind
-	LivePreview                             bool
-	Legacy                                  bool
-	customPhoneFrame                        bool
-	frame                                   exampleFrame
-	render                                  func(*State, *ui.Context, demoSize)
-	sections                                func(*State) []documentSection
+	ID                                 string
+	Code, EnglishName                  string
+	Index                              int
+	Name, ShortName, Category, Purpose string
+	Topic                              string // Stable subject shared by related forms and their usage snippets.
+	sourceFile                         string // Gallery source for this form, within this package.
+	NavigationGroup, NavigationModule  string
+	NavigationOrder                    int // Explicit one-based position within the current module.
+	Measure                            MeasureKind
+	LivePreview                        bool
+	Legacy                             bool
+	customPhoneFrame                   bool
+	frame                              exampleFrame
+	render                             func(*State, *ui.Context, demoSize)
+	sections                           func(*State) []documentSection
 }
 
 type exampleFrame uint8
@@ -255,7 +257,7 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
 			aliases:     catalogDiscoveryAliases[e.Code],
 			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]),
-			description: strings.ToLower(e.Purpose + " " + e.Doc),
+			description: strings.ToLower(e.Purpose + " " + e.Topic),
 		}
 		for _, language := range galleryCatalog.Languages() {
 			f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")), strings.ToLower(browserName(e)))

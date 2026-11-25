@@ -158,7 +158,7 @@ func (s *State) annotationSections(i int) []documentSection {
 func annotationCatalogEntry(i int) CatalogEntry {
 	id := annotationIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Doc: "docs/components/text-annotation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.annotationSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

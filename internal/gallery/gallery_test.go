@@ -40,8 +40,11 @@ func TestCatalogStableAndUsable(t *testing.T) {
 		if e.Name != pageNames[e.Index] || (i > 0 && e.Index <= entries[i-1].Index) {
 			t.Errorf("changed index at position %d: code=%s index=%d name=%q legacy=%q", i, e.Code, e.Index, e.Name, pageNames[e.Index])
 		}
-		if _, err := os.Stat("../../" + e.Doc); err != nil {
-			t.Errorf("page %d: %s: %v", i, e.Doc, err)
+		if filepath.Base(e.sourceFile) != e.sourceFile || filepath.Ext(e.sourceFile) != ".go" {
+			t.Errorf("%s has invalid source file %q", e.Code, e.sourceFile)
+		}
+		if info, err := os.Stat(e.sourceFile); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s source %q: %v", e.Code, e.sourceFile, err)
 		}
 		if len(SearchCatalog(e.Name, "")) == 0 {
 			t.Errorf("missing name %q", e.Name)

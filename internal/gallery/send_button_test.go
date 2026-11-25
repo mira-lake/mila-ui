@@ -12,7 +12,7 @@ import (
 
 func TestSendButtonCatalogRegistration(t *testing.T) {
 	entry, ok := LookupCatalogPage(735)
-	if !ok || entry.Code != "SendButton-01" || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "发送按钮" || entry.Doc != "docs/components/send-button.md" {
+	if !ok || entry.Code != "SendButton-01" || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "发送按钮" || entry.Topic != "send-button" {
 		t.Fatalf("unexpected send button registration: %+v found=%v", entry, ok)
 	}
 	if got := browserModuleSlug("AI 组件/发送按钮"); got != "send-button" {

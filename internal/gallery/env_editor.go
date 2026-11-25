@@ -82,7 +82,7 @@ func (m *Example) View(c *ui.Context) {
 	}}}
 }
 func envEditorCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 742, ID: "env-editor", Name: envCopy("zh-Hans", "Title"), ShortName: envCopy("zh-Hans", "Title"), Purpose: envCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Doc: "docs/components/env-editor.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 742, ID: "env-editor", Name: envCopy("zh-Hans", "Title"), ShortName: envCopy("zh-Hans", "Title"), Purpose: envCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "env-editor", sourceFile: "env_editor.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.envEditorSections() }, render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.envEditorSections() {
 				c.Key(section.ID)

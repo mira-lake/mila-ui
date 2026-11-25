@@ -214,7 +214,7 @@ func dialogCatalogEntry(index int) CatalogEntry {
 	id := dialogIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
-	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Doc: "docs/components/dialog.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Topic: "dialog", sourceFile: "dialog.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.dialogSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.dialogSections(index) {

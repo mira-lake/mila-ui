@@ -121,7 +121,7 @@ func (s *State) checkboxCardSections(index int) []documentSection {
 func checkboxCardCatalogEntry(index int) CatalogEntry {
 	title := checkboxCardCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{Index: 704 + index, ID: checkboxCardIDs[index], Name: title, ShortName: title,
-		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Doc: "docs/components/checkbox-cards.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.checkboxCardSections(index) {
 				c.Key(section.ID)

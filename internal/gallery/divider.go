@@ -191,7 +191,8 @@ func dividerCatalogEntry(index int) CatalogEntry {
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"),
 		Purpose:         galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "分隔线", Category: "布局与容器",
-		Doc: "docs/components/divider.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Topic:      "divider",
+		sourceFile: "divider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.dividerSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.dividerSections(index) {

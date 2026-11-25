@@ -133,7 +133,7 @@ func (s *State) editableTextSections(index int) []documentSection {
 }
 
 func editableTextCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Doc: "docs/components/editable-text.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "editable-text", sourceFile: "editable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.editableTextSections(index) {
 				c.Key(section.ID)

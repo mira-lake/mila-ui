@@ -15,7 +15,7 @@ import (
 
 var linkIDs = []string{"link-basic", "link-inline", "link-icons"}
 
-const linkDemoURL = "https://github.com/mira-lake/mila-ui"
+const repositoryURL = "https://github.com/mira-lake/mila-ui"
 
 func linkIndex(id string) int { return slices.Index(linkIDs, id) }
 
@@ -53,12 +53,12 @@ func renderLink(c *ui.Context, index int, d *linkDemo) {
 		ui.RichText(c).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {
 			ui.Text(c, linkCopy(c.Locale(), "Before"))
 			c.Key("destination")
-			link.Link(c, linkCopy(c.Locale(), "InlineLabel"), linkDemoURL, o)
+			link.Link(c, linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
 			ui.Text(c, linkCopy(c.Locale(), "After"))
 		})
 	} else {
 		c.Key("destination")
-		link.Link(c, linkCopy(c.Locale(), "Label"), linkDemoURL, o)
+		link.Link(c, linkCopy(c.Locale(), "Label"), repositoryURL, o)
 	}
 }
 func linkCode(index int, d *linkDemo, language string) string {
@@ -71,9 +71,9 @@ func linkCode(index int, d *linkDemo, language string) string {
 		options += "}"
 		var b strings.Builder
 		if index == 1 {
-			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), linkDemoURL, options, linkCopy(language, "After"))
+			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
 		} else {
-			fmt.Fprintf(&b, "c.Key(\"destination\")\nlink.Link(c, %q, %q, %s)", linkCopy(language, "Label"), linkDemoURL, options)
+			fmt.Fprintf(&b, "c.Key(\"destination\")\nlink.Link(c, %q, %q, %s)", linkCopy(language, "Label"), repositoryURL, options)
 		}
 		return b.String()
 	})
@@ -103,7 +103,7 @@ func (s *State) linkSections(index int) []documentSection {
 }
 func linkCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Doc: "docs/components/link.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Topic: "link", sourceFile: "link.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.linkSections(index) {
 				c.Key(section.ID)

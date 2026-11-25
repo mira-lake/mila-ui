@@ -227,7 +227,7 @@ func (s *State) entrySections(entry CatalogEntry) []documentSection {
 			})
 		}},
 		{ID: "usage", Title: galleryText(s.locale, "documentSections02"), Body: func(c *ui.Context, width float32) {
-			s.documentCode(c, "usage", galleryText(c.Locale(), "documentSections03"), browserUsage[entry.Doc])
+			s.documentCode(c, "usage", galleryText(c.Locale(), "documentSections03"), browserUsage[entry.Topic])
 		}},
 	}
 }
@@ -623,18 +623,18 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 }
 
 func estimatedModuleSectionHeight(entry CatalogEntry) float32 {
-	switch entry.Doc {
-	case "docs/components/code-editor.md", "docs/components/diff-viewer.md", "docs/components/markdown-reader.md":
+	switch entry.Topic {
+	case "code-editor", "diff-viewer", "markdown-reader":
 		return 440
 	}
 	return max(180, catalogPreviewHeight(entry)+100)
 }
 
 func moduleRetainsNativeState(entry CatalogEntry) bool {
-	switch entry.Doc {
-	case "docs/components/code-editor.md", "docs/components/diff-viewer.md", "docs/components/markdown-reader.md",
-		"docs/components/inline-edit.md", "docs/components/code-block.md", "docs/components/file-tree.md",
-		"docs/components/input.md", "docs/components/textarea.md", "docs/components/picker.md", "docs/components/tabs.md":
+	switch entry.Topic {
+	case "code-editor", "diff-viewer", "markdown-reader",
+		"inline-edit", "code-block", "file-tree",
+		"input", "textarea", "picker", "tabs":
 		return true
 	}
 	return false
@@ -952,17 +952,20 @@ func (s *State) documentReuse(c *ui.Context, references []documentReuse) {
 	})
 }
 
-// Keep only the current version/document target. Locale and pointer frames do
-// not rebuild this invariant URL; navigation/version changes invalidate it.
-func (s *State) documentTarget(entry CatalogEntry) string {
-	ref := s.PreviewCommit
-	if ref == "" {
-		ref = "main"
+func (s *State) sourceRef() string {
+	if s.PreviewCommit != "" {
+		return s.PreviewCommit
 	}
+	return "main"
+}
+
+// Reuse the current source link across redraws and locale changes.
+func (s *State) documentTarget(entry CatalogEntry) string {
+	ref := s.sourceRef()
 	b := &s.Browser
-	if b.DocumentSourceURL == "" || b.DocumentSourceRef != ref || b.DocumentSourceDoc != entry.Doc {
-		b.DocumentSourceRef, b.DocumentSourceDoc = ref, entry.Doc
-		b.DocumentSourceURL = "https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + entry.Doc
+	if b.DocumentSourceURL == "" || b.DocumentSourceRef != ref || b.DocumentSourceFile != entry.sourceFile {
+		b.DocumentSourceRef, b.DocumentSourceFile = ref, entry.sourceFile
+		b.DocumentSourceURL = repositoryURL + "/blob/" + ref + "/internal/gallery/" + entry.sourceFile
 	}
 	return b.DocumentSourceURL
 }

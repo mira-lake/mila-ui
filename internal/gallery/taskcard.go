@@ -294,7 +294,7 @@ func (s *State) taskcardSections(index int) []documentSection {
 }
 func taskcardCatalogEntry(index int) CatalogEntry {
 	key := []string{"Sent", "Received"}[index]
-	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Doc: "docs/components/task-card.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.taskcardSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
+	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Topic: "task-card", sourceFile: "taskcard.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.taskcardSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
 		for _, section := range s.taskcardSections(index) {
 			c.Key(section.ID)
 			section.Body(c, d.ContentWidth)

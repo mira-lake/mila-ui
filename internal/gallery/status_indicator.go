@@ -100,7 +100,8 @@ func (s *State) statusIndicatorSections() []documentSection {
 func statusIndicatorCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 113, ID: "status-indicator", Name: galleryText("zh-Hans", "catalog_status_indicator_name"), ShortName: galleryText("zh-Hans", "catalog_status_indicator_name"),
 		Purpose: galleryText("zh-Hans", "catalog_status_indicator_purpose"), NavigationGroup: "基础控件", NavigationModule: "状态与反馈", Category: "反馈与状态",
-		Doc: "docs/components/status-indicator.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Topic:      "status-indicator",
+		sourceFile: "status_indicator.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.statusIndicatorSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.statusIndicatorSections() {

@@ -310,8 +310,8 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 				})
 
 				c.Key("ref-spec")
-				specChip := hoverCardTriggerChip(c, app, "surface.md#popover", icons.Must("link-2"), tok.Text.Secondary, activeID == "ref-spec")
-				specChip.OnClick(func() { activate("docs/components/surface.md#popover") })
+				specChip := hoverCardTriggerChip(c, app, "surface.Popover", icons.Must("link-2"), tok.Text.Secondary, activeID == "ref-spec")
+				specChip.OnClick(func() { activate("ui/surface/surface.go") })
 				hovercard.HoverCard(c, specChip, hovercard.Options{
 					ID:           "ref-spec",
 					Scope:        &d.Scope,
@@ -323,7 +323,7 @@ func renderHoverCardInline(c *ui.Context, d *hoverCardDemo, app *theme.Appearanc
 						Icon:      icons.Must("link-2"),
 						IconColor: tok.Text.Secondary,
 						Title:     hoverCardCopy(locale, "RefSpecTitle"),
-						Subtitle:  "docs/components/surface.md#popover",
+						Subtitle:  "ui/surface/surface.go",
 						Monospace: true,
 						Body:      hoverCardCopy(locale, "RefSpecBody"),
 						Metrics: []hovercard.Metric{
@@ -823,7 +823,8 @@ func hoverCardCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "悬浮卡片",
 		Category:         "反馈与状态",
-		Doc:              "docs/components/hover-card.md",
+		Topic:            "hover-card",
+		sourceFile:       "hover_card.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,

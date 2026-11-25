@@ -319,11 +319,11 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 	if index == 8 {
 		group, module = "工作台与场景", "会话动作菜单"
 	}
-	doc := "menu"
+	topic := "menu"
 	if index >= 11 {
-		doc = "menubar"
+		topic = "menubar"
 	}
-	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: topic, sourceFile: "menu.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.menuSections(index) {
 				c.Key(section.ID)

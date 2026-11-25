@@ -225,9 +225,8 @@ func questionStoryBlockingMaterial(locale string) inventoryMaterial {
 	text := func(k string) string { return galleryText(locale, k) }
 	no := false
 	return inventoryMaterial{
-		Provider: "qstory-queued",
-		Event:    "callQuestionStoryBlockingTopic",
-		Summary:  text("callQuestionStoryBlockingTopic"),
+		Event:   "qstory-blocking",
+		Summary: text("callQuestionStoryBlockingTopic"),
 		question: &recordedQuestion{
 			QuestionID:         "blocking",
 			Question:           text("callAskSeriesAudience"),
@@ -245,9 +244,8 @@ func questionStoryBlockingMaterial(locale string) inventoryMaterial {
 func questionStoryInTurnMaterial(locale string) inventoryMaterial {
 	text := func(k string) string { return galleryText(locale, k) }
 	return inventoryMaterial{
-		Provider: "qstory-queued",
-		Event:    "callQuestionStoryInTurnTopic",
-		Summary:  text("callQuestionStoryInTurnTopic"),
+		Event:   "qstory-inturn",
+		Summary: text("callQuestionStoryInTurnTopic"),
 		question: &recordedQuestion{
 			QuestionID:         "inturn",
 			Question:           text("callQuestionStoryInTurnPrompt"),
@@ -264,9 +262,8 @@ func questionStorySkipMaterial(locale string) inventoryMaterial {
 	text := func(k string) string { return galleryText(locale, k) }
 	no := false
 	return inventoryMaterial{
-		Provider: "qstory-park-skip",
-		Event:    "callQuestionStorySkipTopic",
-		Summary:  text("callQuestionStorySkipTopic"),
+		Event:   "qstory-park-skip",
+		Summary: text("callQuestionStorySkipTopic"),
 		question: &recordedQuestion{
 			QuestionID:         "park-skip",
 			Question:           text("callQuestionStorySkipPrompt"),
@@ -285,9 +282,8 @@ func questionStorySkipMaterial(locale string) inventoryMaterial {
 func questionStoryQueueMaterial(locale string) inventoryMaterial {
 	text := func(k string) string { return galleryText(locale, k) }
 	return inventoryMaterial{
-		Provider: "qstory-queued",
-		Event:    "callQuestionStoryQueueTopic",
-		Summary:  text("callQuestionStoryQueueTopic"),
+		Event:   "qstory-queued",
+		Summary: text("callQuestionStoryQueueTopic"),
 		question: &recordedQuestion{
 			QuestionID:         "queued",
 			Question:           text("callQuestionStoryQueuePrompt"),
@@ -671,7 +667,7 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 			rowIdx                              int
 		}{
 			{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
-			{"prep-viewport", "callTraceRead", "viewport: wide · answer: %s", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
+			{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
 		})
 
 		renderProse("prose-1", text("callQuestionStoryProse1"), qStoryProse1Ms)
@@ -712,6 +708,7 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 
 		renderProse("prose-3", text("callQuestionStoryProse3"), qStoryProse3Ms)
 
+		// Scenario 4: Cross-turn "Send next turn" — top-level standalone card.
 		// Collapses to a single-line spinning summary while Turn 1 finishes, then
 		// stops spinning and settles the instant Turn 2 opens with a receipt card.
 		if d.elapsed >= qStoryQueueAtMs {
@@ -758,12 +755,10 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 			prose5Body := text("callQuestionStoryProse5")
 			switch {
 			case slices.Contains(ans.options, "wide"):
-				turn2File = "viewport: wide · answer: %s"
-				turn2Detail = fmt.Sprintf("callQuestionStoryProse5Wide", d.receipt.answer)
-				prose5Body = text("callQuestionStoryProse5WaitMax")
+				turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
+				prose5Body = text("callQuestionStoryProse5Wide")
 			case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
-				turn2File = "viewport: wide · answer: %s"
-				turn2Detail = fmt.Sprintf("profile: custom · answer: %s", d.receipt.answer)
+				turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
 				prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
 			}
 			renderSimpleGroup("group-turn2", &d.turn2Group, d.elapsed >= qStoryProse5Ms, []struct {

@@ -80,6 +80,7 @@ func contextDemoColorSlot(id string) int {
 	}
 }
 
+// Each snapshot supplies both its displayed total and its category estimates.
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	values := []float64{16000, 8000, 240000, 10000, 4000, 160, 80}
 	used := 320000.0
@@ -234,7 +235,7 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	} else if index >= 7 {
 		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.usageMeterSections(index) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

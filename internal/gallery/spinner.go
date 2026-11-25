@@ -46,7 +46,7 @@ func (s *State) spinnerSections() []documentSection {
 
 func spinnerCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 731, ID: "spinner-arc", Name: galleryText("zh-Hans", "catalog_spinner_arc_name"), ShortName: galleryText("zh-Hans", "catalog_spinner_arc_name"), Purpose: galleryText("zh-Hans", "catalog_spinner_arc_purpose"),
-		NavigationGroup: "基础控件", NavigationModule: "加载圈", Doc: "docs/components/spinner.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "基础控件", NavigationModule: "加载圈", Topic: "spinner", sourceFile: "spinner.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.spinnerSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.spinnerSections() {

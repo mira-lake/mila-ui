@@ -12,7 +12,7 @@ import (
 
 func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 	entry, ok := LookupCatalogCode("Working-01")
-	if !ok || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "工作状态" || entry.Doc != "docs/components/working-state.md" {
+	if !ok || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "工作状态" || entry.Topic != "working-state" {
 		t.Fatal("state reference lost its permanent standard destination")
 	}
 	for _, width := range []int{390, 1440} {

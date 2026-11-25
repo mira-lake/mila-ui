@@ -206,29 +206,6 @@ func TestCatalogPartialAndUnknownLocatorsRemainFilters(t *testing.T) {
 	}
 }
 
-func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
-	data, err := os.ReadFile("../../docs/architecture/catalog-identities.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	currentCount := 0
-	for _, entry := range Catalog() {
-		if !entry.Legacy {
-			currentCount++
-		}
-	}
-	summaryLine := "All " + strconv.Itoa(currentCount) + " active component forms use named families."
-	if !strings.Contains(string(data), summaryLine) {
-		t.Fatalf("identity documentation summary count is stale, wanted %q", summaryLine)
-	}
-	for _, entry := range Catalog() {
-		row := "| `" + entry.Code + "` | " + entry.EnglishName + " | `" + entry.ID + "` | " + strconv.Itoa(entry.Index) + " |"
-		if !strings.Contains(string(data), row) {
-			t.Fatalf("identity documentation is stale for %s", entry.ID)
-		}
-	}
-}
-
 func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *testing.T) {
 	seenSlugs := make(map[string]string)
 	for _, group := range browserGroups {

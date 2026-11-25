@@ -159,9 +159,6 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 			if tt.FramePending() {
 				t.Fatal("completed ToolCall-05 kept scheduling frames at rest")
 			}
-			if tt.HasText("Legacy provider") {
-				t.Fatal("ToolCall-05 rendered stale Legacy provider text")
-			}
 
 			// Clicking the Turn 2 receipt card opens its question/answer detail in place.
 			mustClick(t, tt, receiptHeader)
@@ -225,6 +222,7 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 	advanceQuestionStory(t, tt, &d, qStorySkipAtMs+200)
 	mustClick(t, tt, text("callAskSkip"))
 
+	// Advance to Scenario 4, pick non-default "Use a wide viewport", and click "Send next turn".
 	advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+200)
 	mustClick(t, tt, text("callQuestionStoryQueueOpt2"))
 	mustClick(t, tt, text("callAskQueue"))
@@ -232,6 +230,7 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 		t.Fatalf("scenario 4 manual queue did not enter queued state: phase=%v playing=%v", d.qQueued.phase, d.playing)
 	}
 
+	// Complete Turn 2 and verify receipt + prose-5 match the selected viewport.
 	advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
 	tt.Advance(900 * time.Millisecond)
 	if d.playing || !d.receiptDispatched {

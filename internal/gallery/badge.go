@@ -397,7 +397,7 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 					presence badge.BadgePresence
 				}{
 					{"cli", "claude-code CLI", badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, d.CLIState), icons.Terminal(), d.CLIState},
-					{"gateway", "NavItemGateway", badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState), icons.Server(), gatewayState},
+					{"gateway", badgeCopy(locale, "NavItemGateway"), badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState), icons.Server(), gatewayState},
 					{"worker", "codex-worker", badgeCopy(locale, "NodeWorkerDesc"), icons.Cpu(), badge.PresenceOffline},
 				}
 				for _, node := range nodes {
@@ -757,7 +757,8 @@ func badgeCatalogEntry(index int, id string) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "徽标",
 		Category:         "数据展示",
-		Doc:              "badge",
+		Topic:            "badge",
+		sourceFile:       "badge.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,

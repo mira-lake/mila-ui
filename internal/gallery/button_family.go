@@ -48,7 +48,8 @@ func buttonExampleState(states *map[string]*buttonExample, id string) *buttonExa
 func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作",
-		Doc: "docs/components/button.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Topic:      "button",
+		sourceFile: "button_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.buttonSections(id) {
 				c.Key(section.ID)

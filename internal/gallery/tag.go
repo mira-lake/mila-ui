@@ -182,7 +182,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					Disabled:   d.Disabled,
 				})
 				c.Key("tag-link")
-				tag.LinkTag(c, tagCopy(locale, "LinkLabel"), linkDemoURL, tag.LinkTagOptions{
+				tag.LinkTag(c, tagCopy(locale, "LinkLabel"), repositoryURL, tag.LinkTagOptions{
 					Borderless:   d.Borderless,
 					External:     d.External,
 					Disabled:     d.Disabled,
@@ -190,7 +190,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				})
 				if !compact {
 					c.Key("tag-docs")
-					tag.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), linkDemoURL, tag.LinkTagOptions{
+					tag.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), repositoryURL, tag.LinkTagOptions{
 						Tone:         tag.TagProcessing,
 						Borderless:   d.Borderless,
 						Icon:         icons.BookOpen(),
@@ -463,7 +463,7 @@ func tagCode(index int, d *tagDemo, language string) string {
 			return fmt.Sprintf(
 				"tag.Tag(c, %q, tag.Options{Borderless: %t, Disabled: %t})\ntag.LinkTag(c, %q, %q, tag.LinkTagOptions{\n    External: %t, Borderless: %t, Disabled: %t,\n})",
 				tagCopy(language, "Basic1"), d.Borderless, d.Disabled,
-				tagCopy(language, "LinkLabel"), linkDemoURL,
+				tagCopy(language, "LinkLabel"), repositoryURL,
 				d.External, d.Borderless, d.Disabled,
 			)
 		case 1:
@@ -583,7 +583,8 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "标签",
 		Category:         "数据展示",
-		Doc:              "docs/components/tag.md",
+		Topic:            "tag",
+		sourceFile:       "tag.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,

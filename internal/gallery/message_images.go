@@ -315,7 +315,7 @@ imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), count
 func messageImagesCatalogEntry() CatalogEntry {
 	id := messageAttachmentsID
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 632, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "消息气泡", Category: "阅读与媒体", Doc: "docs/components/speech-bubble.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 632, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "消息气泡", Category: "阅读与媒体", Topic: "speech-bubble", sourceFile: "message_images.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.messageImagesSections() }, render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.messageImagesSections() {
 				section.Body(c, d.ContentWidth)

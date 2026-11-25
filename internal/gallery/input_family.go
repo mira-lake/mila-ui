@@ -316,11 +316,11 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 }
 
 func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {
-	doc := "docs/components/input.md"
+	topic := "input"
 	if id == "textarea-fixed" || id == "textarea-auto" {
-		doc = "docs/components/textarea.md"
+		topic = "textarea"
 	}
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.inputSections(id) {
 				c.Key(section.ID)

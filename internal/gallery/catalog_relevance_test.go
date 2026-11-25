@@ -34,12 +34,12 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 			t.Fatalf("%q first group=%s", q, groups[0])
 		}
 	}
-	multi := browserMatches("日期 docs/components/calendar.md", "专业组件")
+	multi := browserMatches("日期 date-reel", "专业组件")
 	if len(multi) == 0 {
-		t.Fatal("multi-field AND lost calendar matches")
+		t.Fatal("multi-field AND lost date reel matches")
 	}
 	for _, e := range multi {
-		if e.Doc != "docs/components/calendar.md" || navigationGroup(e) != "专业组件" {
+		if e.Topic != "date-reel" || navigationGroup(e) != "专业组件" {
 			t.Fatalf("AND/filter leak: %s", e.Code)
 		}
 	}

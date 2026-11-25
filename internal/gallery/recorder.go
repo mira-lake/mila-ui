@@ -525,7 +525,7 @@ func (s *State) recorderSections(index int) []documentSection {
 
 func recorderCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: recorderPages[index], ID: recorderIDs[index], Name: recorderFormCopy("zh-Hans", index, "Title"), ShortName: recorderFormCopy("zh-Hans", index, "Title"), Purpose: recorderFormCopy("zh-Hans", index, "Description"),
-		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Doc: "docs/components/recorder.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Topic: "recorder", sourceFile: "recorder.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.recorderSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.recorderSections(index) {

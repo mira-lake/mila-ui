@@ -341,7 +341,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			SupportsFast: false,
 		},
 		{
-			ID: "moonshot/kimi-standard", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
+			ID: "moonshot/kimi-k3.1-pro", Label: "Kimi K3.1 Pro", ShortLabel: "Kimi K3.1",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
 		},
@@ -402,7 +402,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 
 		// Kimi 3.1 Pro
 		{
-			ID: "kimi-code/k3.1-pro", Label: "Kimi Standard", ShortLabel: "Kimi K3.1",
+			ID: "kimi-code/k3.1-pro", Label: "Kimi K3.1 Pro", ShortLabel: "Kimi K3.1",
 			ProviderID: "kimi31pro", Provider: "Kimi 3.1 Pro", Meta: "1M", Icon: brands.Kimi(),
 			SupportedEfforts: kimiLevels, DefaultEffort: "high", SupportsFast: false,
 		},
@@ -1041,7 +1041,8 @@ func composerToolbarCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
-		Doc:              "composer",
+		Topic:            "composer",
+		sourceFile:       "composer_toolbar.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,

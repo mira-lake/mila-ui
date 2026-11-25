@@ -3,6 +3,8 @@ package gallery
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -65,29 +67,37 @@ func advanceToEnd(t *testing.T, tt *ui.Tester, story *toolCallStoryDemo) {
 
 const narrativeFrameToleranceMs = 260
 
-func TestNarrativeRecordingSanitizationAndCoverage(t *testing.T) {
-	raw := string(narrativeSessionJSON)
-	for _, banned := range []string{"/home", "west", "sk-", "ghp_", "gho_", "github_pat_", ".pages.dev", "example", "token"} {
-		if strings.Contains(raw, banned) {
-			t.Fatalf("expected a relative source path, got %q", banned)
+func TestNarrativePathsAndPlaybackCoverage(t *testing.T) {
+	credentials := regexp.MustCompile(`(?i)\b(?:Bearer\s+[A-Za-z0-9._~+/-]{16,}|(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{16,})`)
+	if credentials.Match(narrativeSessionJSON) {
+		t.Fatal("narrative contains a credential-shaped value")
+	}
+	checkPath := func(path string) {
+		t.Helper()
+		if path != "" && (!fs.ValidPath(path) || strings.ContainsAny(path, `:\`)) {
+			t.Errorf("expected a relative source path, got %q", path)
 		}
 	}
-	for i := 0; i < len(raw); i++ {
-		if raw[i] != '@' {
-			continue
-		}
-		around := raw[max(0, i-14):min(len(raw), i+16)]
-		if !strings.Contains(around, "mygo@v0.8.3") && !strings.Contains(raw[max(0, i-1):i+2], "@@") {
-			t.Fatalf("unexpected @ at %d: %q", i, around)
-		}
-	}
-
 	script := narrativePlayback()
 	users, prose := 0, 0
 	cats := make(map[string]int)
 	failures := 0
 	for i := range script.events {
 		e := &script.events[i]
+		if e.Item != nil {
+			checkPath(e.Item.Cwd)
+			checkPath(e.Item.Path)
+			for _, cmd := range e.Item.Parsed {
+				checkPath(cmd.Path)
+			}
+			for path, change := range e.Item.Changes {
+				checkPath(path)
+				checkPath(change.MovePath)
+			}
+		}
+		for path := range e.Edit {
+			checkPath(path)
+		}
 		switch e.Kind {
 		case "user":
 			users++
@@ -133,6 +143,7 @@ func TestNarrativeRecordingSanitizationAndCoverage(t *testing.T) {
 	if len(q.Options) < 2 || strings.TrimSpace(q.Answer) == "" {
 		t.Fatalf("question lost its options or recorded answer")
 	}
+	// The two inventory supplements keep their material keys.
 	var sawExec, sawRecap bool
 	for _, e := range script.events {
 		sawExec = sawExec || e.SupplementExec == "callHeadPermission"
@@ -141,8 +152,6 @@ func TestNarrativeRecordingSanitizationAndCoverage(t *testing.T) {
 	if !sawExec || !sawRecap {
 		t.Fatal("supplement material keys missing")
 	}
-	full := &script.events[0]
-	_ = full
 	var longCheck *narrativeEvent
 	for i := range script.events {
 		e := &script.events[i]
@@ -322,6 +331,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if story.decision != "approved" || !story.playing {
 				t.Fatalf("allow once did not resume: decision=%q playing=%v", story.decision, story.playing)
 			}
+			// The approved execution and the turn's real chart source listing
 			// land in the same execution group.
 			advanceStory(t, tt, &story, script.events[38].At)
 			if !tt.HasText("rm -f -- chart-preview.tmp") {
@@ -770,6 +780,7 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 			advanceStory(t, tt, &story, script.events[1].At+600)
 			shot(t, tt, fmt.Sprintf("toolcall04-m0-typing-%s", mode))
 
+			// Moment 1: turn 2 streams its chart source listing and edits.
 			advanceStory(t, tt, &story, script.events[14].At+1600)
 			shot(t, tt, fmt.Sprintf("toolcall04-m1-running-%s", mode))
 

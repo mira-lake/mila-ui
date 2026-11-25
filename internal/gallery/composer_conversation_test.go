@@ -89,7 +89,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 
 	clickOriginalSize(t, tt, "Message composer")
-	tt.Type("@docs")
+	tt.Type("@tests")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("Confirm the interval")
 	if len(state.References()) != 1 {
@@ -355,7 +355,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 			t.Fatal("composer did not expand")
 		}
 		clickOriginalSize(t, tt, "Message composer")
-		tt.Type("@docs")
+		tt.Type("@tests")
 		tt.Key(0, ui.KeyEnter)
 		tt.Type("Keep existing ")
 		existing := state.Text

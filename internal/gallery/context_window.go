@@ -177,7 +177,7 @@ func (s *State) contextWindowSections() []documentSection {
 	}}}
 }
 func contextWindowCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Doc: "docs/components/context-window.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
+	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
 		for _, section := range s.contextWindowSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

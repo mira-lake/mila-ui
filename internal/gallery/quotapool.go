@@ -1305,7 +1305,8 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "BadgeTitle"), ShortName: quotaPoolCopy("zh-Hans", "BadgeTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "BadgePurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Doc: "docs/components/quota-pool.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+			Topic:      "quota-pool",
+			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) []documentSection { return s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) },
 			render: func(s *State, c *ui.Context, d demoSize) {
 				for _, sec := range s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) {
@@ -1320,7 +1321,8 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "SubmergedTitle"), ShortName: quotaPoolCopy("zh-Hans", "SubmergedTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "SubmergedPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Doc: "docs/components/quota-pool.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+			Topic:      "quota-pool",
+			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) []documentSection { return s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) },
 			render: func(s *State, c *ui.Context, d demoSize) {
 				for _, sec := range s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) {
@@ -1335,7 +1337,8 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "RailTitle"), ShortName: quotaPoolCopy("zh-Hans", "RailTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "RailPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Doc: "docs/components/quota-pool.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+			Topic:      "quota-pool",
+			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 			sections: func(s *State) []documentSection { return s.quotaPoolRailSections() },
 			render: func(s *State, c *ui.Context, d demoSize) {
 				for _, sec := range s.quotaPoolRailSections() {
@@ -1350,7 +1353,8 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "WorkbenchTitle"), ShortName: quotaPoolCopy("zh-Hans", "WorkbenchTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "WorkbenchPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "布局与容器",
-			Doc: "docs/components/quota-pool.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+			Topic:      "quota-pool",
+			sourceFile: "quotapool.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 			sections: func(s *State) []documentSection { return s.quotaPoolWorkbenchSections() },
 			render: func(s *State, c *ui.Context, d demoSize) {
 				for _, sec := range s.quotaPoolWorkbenchSections() {

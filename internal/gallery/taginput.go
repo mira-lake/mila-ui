@@ -97,7 +97,7 @@ taginput.Input(c, &draftState, &tags, taginput.Options{
 func tagInputCatalogEntry() CatalogEntry       { return tagInputEntry(false) }
 func tagSuggestionsCatalogEntry() CatalogEntry { return tagInputEntry(true) }
 func tagInputEntry(suggestions bool) CatalogEntry {
-	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Doc: "docs/components/tag-input.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.tagInputSections(suggestions) }, render: func(s *State, c *ui.Context, d demoSize) {
+	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.tagInputSections(suggestions) }, render: func(s *State, c *ui.Context, d demoSize) {
 		for _, section := range s.tagInputSections(suggestions) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(14).Children(func() {

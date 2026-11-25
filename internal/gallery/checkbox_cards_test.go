@@ -10,7 +10,7 @@ import (
 func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 	for index, id := range checkboxCardIDs {
 		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Code == "" || entry.Doc != "docs/components/checkbox-cards.md" || navigationGroup(entry) == pendingGroup {
+		if !ok || entry.Code == "" || entry.Topic != "checkbox-cards" || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("incomplete registration: %+v", entry)
 		}
 		s := New()

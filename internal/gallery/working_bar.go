@@ -280,11 +280,11 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 	if index >= 6 {
 		page = 215 + index
 	}
-	doc := "docs/components/working-bar.md"
+	topic := "working-bar"
 	if index == 10 || index == 12 {
-		doc = "docs/components/particle-orb.md"
+		topic = "particle-orb"
 		if index == 12 {
-			doc = "docs/components/particle-ring.md"
+			topic = "particle-ring"
 		}
 	}
 	group, module := "AI 组件", "工作状态条"
@@ -292,7 +292,7 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 		group, module = "专业组件", "活动指示器"
 	}
 	order := []int{3, 4, 5, 6, 2, 1, 7, 8, 0, 9, 1, 10, 2}[index]
-	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.workingBarSections(index) {
 				c.Key(section.ID)
