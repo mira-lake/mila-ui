@@ -40,8 +40,9 @@ func ValidName(key string) bool {
 	return true
 }
 
-// Validate reports all invalid names, duplicate names and unsupported text in
-// export data. Empty values are valid; blank names are unfinished drafts.
+// Validate reports one problem per invalid row, in row order. It checks names,
+// then duplicates, then unsupported value text. Empty values are valid;
+// blank names are unfinished drafts.
 func Validate(pairs []Pair) []Problem {
 	var out []Problem
 	counts := map[string]int{}
@@ -95,8 +96,17 @@ func invalidTextLocation(s string) (line, column int) {
 // names and unsupported controls reject the entire export; nothing is omitted.
 // Parse(Format(pairs)) preserves every supported key/value and its order.
 func Format(pairs []Pair) (string, error) {
-	if issues := Validate(pairs); len(issues) > 0 {
+	text, issues := formatPairs(pairs)
+	if len(issues) > 0 {
 		return "", &issues[0]
+	}
+	return text, nil
+}
+
+// formatPairs returns either the complete export or all row diagnostics.
+func formatPairs(pairs []Pair) (string, []Problem) {
+	if issues := Validate(pairs); len(issues) > 0 {
+		return "", issues
 	}
 	var b strings.Builder
 	escape := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\n", "\\n", "\r", "\\r", "\t", "\\t")

@@ -19,6 +19,7 @@ type Variable struct{ ID, Key, Value string }
 type State struct {
 	rows                   map[string]*rowState
 	source                 []Variable
+	revision               *rowRevision
 	next                   uint64
 	resync                 bool
 	focus                  rowFocus
@@ -32,16 +33,22 @@ type rowState struct {
 	keyHandle, valueHandle ui.Handle
 }
 
+// A retained view can identify its source revision without holding past rows.
+type rowRevision struct{ validIDs bool }
+
 type rowFocus struct {
 	targetID, removedID string
 }
 
-func (s *State) sync(c *ui.Context, values []Variable) {
+// sync restores the host's rows after a proposal. Rejected edits restore the
+// bindings while keeping the revision of the unchanged host data.
+func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	if s.rows == nil {
 		s.rows = map[string]*rowState{}
 	}
-	if !s.resync && slices.Equal(s.source, values) {
-		return
+	changed := s.revision == nil || !slices.Equal(s.source, values)
+	if !s.resync && !changed {
+		return s.revision
 	}
 	s.resync = false
 	pool := handlepool.For(c)
@@ -65,7 +72,11 @@ func (s *State) sync(c *ui.Context, values []Variable) {
 		}
 		r.key, r.value = v.Key, v.Value
 	}
-	s.source = slices.Clone(values)
+	if changed {
+		s.source = slices.Clone(values)
+		s.revision = &rowRevision{validIDs: len(keep) == len(values) && !keep[""]}
+	}
+	return s.revision
 }
 func (s *State) id(values []Variable) string {
 	for {
@@ -83,21 +94,4 @@ func (s *State) snapshot(values []Variable) []Variable {
 		out[i].Key, out[i].Value = r.key, r.value
 	}
 	return out
-}
-func pairs(values []Variable) []Pair {
-	out := make([]Pair, len(values))
-	for i, v := range values {
-		out[i] = Pair{v.Key, v.Value}
-	}
-	return out
-}
-func validIDs(values []Variable) bool {
-	seen := map[string]bool{}
-	for _, v := range values {
-		if v.ID == "" || seen[v.ID] {
-			return false
-		}
-		seen[v.ID] = true
-	}
-	return true
 }

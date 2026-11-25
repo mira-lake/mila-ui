@@ -29,6 +29,26 @@ type Options struct {
 	OnChange           func([]Variable)
 }
 
+// draftExport belongs to the mounted editor. Its text is the CopyButton
+// payload for the current rows and is released when leaving environment mode.
+type draftExport struct {
+	source *rowRevision
+	text   string
+	issues []Problem
+}
+
+func (d *draftExport) prepare(source *rowRevision, values []Variable) {
+	if d.source == source {
+		return
+	}
+	pairs := make([]Pair, len(values))
+	for i, v := range values {
+		pairs[i] = Pair{Key: v.Key, Value: v.Value}
+	}
+	d.text, d.issues = formatPairs(pairs)
+	d.source = source
+}
+
 // Editor builds compact paired native editors with stable row identities.
 // Set a stable c.Key before calling and supply unique, nonempty Variable IDs.
 // The host owns data and adoption; State owns only native bindings and the
@@ -38,7 +58,7 @@ type Options struct {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
-	s.sync(c, values)
+	source := s.sync(c, values)
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
 	if s.pendingImport != nil {
 		adopted := slices.Equal(values, s.pendingImport)
@@ -52,7 +72,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		}
 	}
 	writable := o.OnChange != nil && !o.ReadOnly && !o.Disabled
-	idsOK := validIDs(values)
+	idsOK := source.validIDs
 	showImport := o.Environment && s.importing && writable && idsOK
 	focus := s.focus
 	s.focus = rowFocus{}
@@ -65,20 +85,14 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			o.OnChange(next)
 		}
 	}
-	current := s.snapshot(values)
-	issues := map[int]Problem{}
-	if o.Environment {
-		for _, p := range Validate(pairs(current)) {
-			issues[p.Row-1] = p
-		}
-	}
-	var content string
-	var exportErr error
-	if o.Environment {
-		content, exportErr = Format(pairs(current))
-	}
 	tok := theme.TokensFor(c.Theme())
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	export := ui.Local(root, "env-export", func() draftExport { return draftExport{} })
+	if o.Environment && idsOK {
+		export.prepare(source, values)
+	} else {
+		*export = draftExport{}
+	}
 	root.Children(func() {
 		c.Key("header")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16).Children(func() {
@@ -91,8 +105,15 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				}
 			})
 			if o.Environment {
-				c.Key("copy")
-				button.CopyButton(c, text("Copy"), content, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: exportErr != nil || !idsOK, ReduceMotion: true}})
+				canCopy := idsOK && len(export.issues) == 0
+				key := "copy"
+				if len(values) == 0 {
+					// A valid empty export and an invalid draft both have empty
+					// text. Give the empty list its own receipt while edits to
+					// nonempty rows retain the same button.
+					key = "copy-empty"
+				}
+				button.CopyButton(c.Key(key), text("Copy"), export.text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
 			}
 		})
 		c.Key("rows")
@@ -101,10 +122,15 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 				return
 			}
+			issues := export.issues
 			for i, v := range values {
 				r := s.rows[v.ID]
-				p, invalid := issues[i]
-				keyInvalid, valueInvalid := invalid && p.Code != "text", invalid && p.Code == "text"
+				code := ""
+				if len(issues) > 0 && issues[0].Row == i+1 {
+					code = issues[0].Code
+					issues = issues[1:]
+				}
+				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
 				c.Key(v.ID)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -141,9 +167,9 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							emit(next)
 						})
 					})
-					if invalid {
+					if code != "" {
 						c.Key("problem")
-						message := ui.Text(c, text(problemLabel(p.Code))).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+						message := ui.Text(c, text(problemLabel(code))).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 						target := r.keyHandle
 						if valueInvalid {
 							target = r.valueHandle

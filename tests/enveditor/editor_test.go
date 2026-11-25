@@ -1,6 +1,7 @@
 package enveditor_test
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"reflect"
@@ -140,6 +141,17 @@ func TestOrdinaryPairsDoNotImposeEnvRules(t *testing.T) {
 	if _, ok := tt.Access("Duplicate name. Use a unique name."); ok {
 		t.Fatal("generic editor imposed env rules")
 	}
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 1"); !ok || field.Invalid || field.ReadOnly {
+		t.Fatalf("ordinary key should remain editable: %+v", field)
+	}
+	f.env = true
+	tt.Frame()
+	checkCopyBlocked(t, tt)
+	for _, label := range []string{"Variable name 1", "Variable name 2"} {
+		if field, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !field.Invalid {
+			t.Fatalf("environment mode did not validate %s", label)
+		}
+	}
 }
 
 func TestSelectionCompositionAndReorder(t *testing.T) {
@@ -171,19 +183,143 @@ func TestSelectionCompositionAndReorder(t *testing.T) {
 		t.Fatal("reorder lost native undo")
 	}
 }
+func checkCopy(t *testing.T, tt *ui.Tester, want string) {
+	t.Helper()
+	tt.SetClipboard("previous clipboard")
+	click(t, tt, "Copy .env")
+	if got := tt.Clipboard(); got != want || !tt.HasText("Copied") {
+		t.Fatalf("copy = %q, want %q with success feedback", got, want)
+	}
+}
+
+func checkCopyBlocked(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	b, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
+	if !ok || !b.Disabled {
+		t.Fatal("copy should be present and disabled")
+	}
+	tt.SetClipboard("previous clipboard")
+	tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+	if tt.Clipboard() != "previous clipboard" {
+		t.Fatalf("disabled copy wrote %q", tt.Clipboard())
+	}
+}
+
+func replaceField(t *testing.T, tt *ui.Tester, label, value string) {
+	t.Helper()
+	click(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type(value)
+}
+
 func TestCopyCurrentDataAndDraftBlocking(t *testing.T) {
 	f, tt := setup()
-	f.values[0].Value = "a=b #c\nquoted \"x\""
-	tt.Frame()
-	click(t, tt, "Copy .env")
-	got, err := enveditor.Parse(tt.Clipboard())
-	if err != nil || len(got) != 2 || got[0].Value != f.values[0].Value {
-		t.Fatalf("copy not current/roundtrippable: %q (%v)", tt.Clipboard(), err)
-	}
+	replaceField(t, tt, "Variable value 1", "a=b #c\nquoted \"x\"")
+	const edited = "APP=\"a=b #c\\nquoted \\\"x\\\"\"\nREGION=\"west\"\n"
+	checkCopy(t, tt, edited)
 	click(t, tt, "Add variable")
-	b, _ := tt.Access("Copy .env")
-	if !b.Disabled {
-		t.Fatal("copy allowed unfinished blank draft")
+	checkCopyBlocked(t, tt)
+	replaceField(t, tt, "Variable name 3", "REGION")
+	checkCopyBlocked(t, tt)
+	for _, label := range []string{"Variable name 2", "Variable name 3"} {
+		if field, _ := tt.AccessByRole(ui.RoleTextField, label); !field.Invalid || field.ReadOnly {
+			t.Fatalf("duplicate should remain editable: %+v", field)
+		}
+	}
+	replaceField(t, tt, "Variable name 3", "ZONE")
+	checkCopy(t, tt, edited+"ZONE=\"\"\n")
+	if f.changes != 4 {
+		t.Fatalf("got %d host changes for a value edit, add and two names", f.changes)
+	}
+}
+
+func TestCopyFollowsRejectionAndInPlaceHostChanges(t *testing.T) {
+	f, tt := setup()
+	f.adopt = false
+	replaceField(t, tt, "Variable name 1", "3BAD")
+	if field, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1"); field.Value != "APP" || field.Invalid {
+		t.Fatalf("rejected rename persisted: %+v", field)
+	}
+	checkCopy(t, tt, "APP=\"first\"\nREGION=\"west\"\n")
+
+	f.adopt = true
+	f.transform = func(next []enveditor.Variable) []enveditor.Variable {
+		copy(f.values, next)
+		f.values[0].Value += "-accepted"
+		return f.values
+	}
+	replaceField(t, tt, "Variable value 1", "new")
+	checkCopy(t, tt, "APP=\"new-accepted\"\nREGION=\"west\"\n")
+	f.values[0], f.values[1] = f.values[1], f.values[0]
+	f.values[0].Key = "AREA"
+	f.values[0].Value = "east"
+	tt.Frame()
+	if tt.HasText("Copied") {
+		t.Fatal("previous copy feedback followed the changed source")
+	}
+	tt.FailClipboard(errors.New("write refused"))
+	tt.SetClipboard("previous clipboard")
+	click(t, tt, "Copy .env")
+	if tt.Clipboard() != "previous clipboard" || !tt.HasText("Copy failed") {
+		t.Fatalf("refused copy: %q, %q", tt.Clipboard(), tt.Texts())
+	}
+	tt.FailClipboard(nil)
+	checkCopy(t, tt, "AREA=\"east\"\nAPP=\"new-accepted\"\n")
+	if f.changes != 2 {
+		t.Fatalf("copies or external updates emitted extra changes: %d", f.changes)
+	}
+}
+
+func TestCopyAfterReturningToRetainedRoute(t *testing.T) {
+	router := ui.NewRouter("/settings")
+	router.Transition = ui.TransitionNone
+	var state enveditor.State
+	values := []enveditor.Variable{{ID: "region", Key: "REGION", Value: "west"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		router.View(c, func(*ui.Route) {
+			enveditor.Editor(c.Key("editor"), &state, values, enveditor.Options{Environment: true})
+		})
+	}, 500, 300)
+	tt.SetLocale("en")
+	checkCopy(t, tt, "REGION=\"west\"\n")
+	router.Push("/details")
+	values[0].Value = "east"
+	tt.Frame()
+	checkCopy(t, tt, "REGION=\"east\"\n")
+	router.Back()
+	tt.Frame()
+	checkCopy(t, tt, "REGION=\"east\"\n")
+}
+
+func TestEmptyExportReceiptEndsAtInvalidDraft(t *testing.T) {
+	for _, tc := range []struct {
+		feedback, clipboard string
+		writeErr            error
+	}{
+		{feedback: "Copied", clipboard: ""},
+		{feedback: "Copy failed", clipboard: "previous", writeErr: errors.New("write refused")},
+	} {
+		t.Run(tc.feedback, func(t *testing.T) {
+			f, tt := setup()
+			f.values = nil
+			tt.Frame()
+			tt.SetClipboard("previous")
+			tt.FailClipboard(tc.writeErr)
+			click(t, tt, "Copy .env")
+			if !tt.HasText(tc.feedback) || tt.Clipboard() != tc.clipboard {
+				t.Fatalf("empty export: %q, clipboard %q", tt.Texts(), tt.Clipboard())
+			}
+			click(t, tt, "Add variable")
+			checkCopyBlocked(t, tt)
+			if tt.HasText(tc.feedback) {
+				t.Fatalf("blank row retained %q", tc.feedback)
+			}
+			click(t, tt, "Remove: Variable name 1")
+			b, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
+			if !ok || b.Disabled || b.Description != "Copy .env" || f.changes != 2 {
+				t.Fatalf("back to empty: button %+v, host changes %d", b, f.changes)
+			}
+		})
 	}
 }
 
@@ -197,13 +333,23 @@ func TestInvalidIdentityAndReadOnly(t *testing.T) {
 	if b, _ := tt.Access("Add variable"); !b.Disabled {
 		t.Fatal("ambiguous add enabled")
 	}
+	checkCopyBlocked(t, tt)
 	var state enveditor.State
 	values := []enveditor.Variable{{ID: "a", Key: "A", Value: "unchanged"}}
-	ro := ui.NewTester(func(c *ui.Context) { enveditor.Editor(c, &state, values, enveditor.Options{Environment: true}) }, 500, 300)
+	disabled := false
+	ro := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Disabled(disabled).Children(func() {
+			enveditor.Editor(c, &state, values, enveditor.Options{Environment: true})
+		})
+	}, 500, 300)
 	ro.SetLocale("en")
 	if field, _ := ro.AccessByRole(ui.RoleTextField, "Variable value 1"); !field.ReadOnly || field.Password {
 		t.Fatal("nil callback must retain plaintext read-only editor")
 	}
+	checkCopy(t, ro, "A=\"unchanged\"\n")
+	disabled = true
+	ro.Frame()
+	checkCopyBlocked(t, ro)
 }
 
 func TestEditorIsQuietAtRestAndHidden(t *testing.T) {
