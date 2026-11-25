@@ -5,7 +5,9 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -106,12 +108,18 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		})
 	}
 
+	available := overlay.WatchAnchor(c, plusBtn, &state.plusMenuOpen, nil)
+	if available == nil {
+		plusBtn.Expanded(false)
+		return
+	}
+
 	winW, _ := c.Size()
 	panelW := plusMenuWidth
 	if winW > 0 {
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
-	surface.PopoverWith(c, plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
+	surface.PopoverWith(c.Key(&state.plusMenuOpen), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
 		Placement:  surface.PopoverAboveStart,
 		Width:      panelW,
 		MaxHeight:  380,
@@ -123,7 +131,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		})
 		ui.Column(c).FillWidth().MinWidth(0).Padding(6).Gap(2).Children(func() {
 			group := ""
-			seenKeys := make(map[string]int, len(o.Toolbar.Actions))
+			seen := make(composercore.ItemOccurrences, len(o.Toolbar.Actions))
 			for i, a := range o.Toolbar.Actions {
 				if a.Group != group {
 					group = a.Group
@@ -138,22 +146,14 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
-				rowKey := a.ID
-				if rowKey == "" {
-					rowKey = fmt.Sprintf("action-%d", i)
-				}
-				seenKeys[rowKey]++
-				if seenKeys[rowKey] > 1 {
-					rowKey = fmt.Sprintf("%s-%d", rowKey, seenKeys[rowKey])
-				}
-				c.Key("plus-row-" + rowKey)
-				renderPlusMenuRow(c, state, o, a, hasPinnable, tok, palette)
+				c.Key(seen.Next(a.ID))
+				renderPlusMenuRow(c, state, o, a, hasPinnable, tok, palette, available)
 			}
 		})
 	})
 }
 
-func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, tok theme.Tokens, palette composerPalette) {
+func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, tok theme.Tokens, palette composerPalette, available func() bool) {
 	black := tok.Mode == theme.AppearanceBlack
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
@@ -236,6 +236,9 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 		})
 		if !rowDisabled {
 			mainBtn.OnClick(func() {
+				if !available() {
+					return
+				}
 				invokeToolbarAction(c, state, o, a)
 				state.plusMenuOpen = false
 			})
@@ -291,6 +294,9 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			if !pinDisabled {
 				actionID := a.ID
 				pinBtn.OnClick(func() {
+					if !available() {
+						return
+					}
 					state.TogglePinAction(actionID)
 					if o.Toolbar.OnPinnedChange != nil {
 						o.Toolbar.OnPinnedChange(slices.Clone(state.PinnedActions))

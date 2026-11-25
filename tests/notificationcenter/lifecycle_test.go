@@ -232,6 +232,11 @@ func TestCenterRetiresUnavailableTrigger(t *testing.T) {
 			if s.Open {
 				t.Fatal("unavailable trigger retained open state")
 			}
+			if cause != "hidden" {
+				if trigger, ok := tt.AccessByRole(ui.RoleButton, "Notifications, 0 Unread"); !ok || trigger.Expanded {
+					t.Fatal("disabled notification trigger must be present and collapsed")
+				}
+			}
 			unavailable = false
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RolePopup, "Notifications"); s.Open || ok {

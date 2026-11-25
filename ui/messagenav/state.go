@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -24,6 +25,7 @@ const (
 type Entry struct {
 	ID, Label, Detail, Meta string
 	Kind                    Kind
+	// Round is the original user-turn number; zero means unavailable.
 	Round int
 	// Reverted identifies saved history excluded from the current conversation.
 	Reverted bool
@@ -39,6 +41,7 @@ type State struct {
 	inspected      string
 	input          ui.Handle
 	revealed       string
+	revealedIndex  int
 	preview        bool
 	dismissedHover string
 	hoveredID      string
@@ -69,31 +72,25 @@ func (s *State) resetPreview() {
 	s.leaveGrace.Reset()
 }
 
-func (s *State) inspect(entries []Entry, active string) {
-	id := s.inspected
-	if id == "" {
-		id = active
+func (s *State) inspect(entries []Entry, active string) int {
+	index := s.revealedIndex
+	if active == "" {
+		index = -1
+	} else if index < 0 || index >= len(entries) || entries[index].ID != active {
+		index = slices.IndexFunc(entries, func(e Entry) bool { return e.ID == active })
 	}
-	if s.cursor < 0 || s.cursor >= len(entries) || entries[s.cursor].ID != id {
-		s.cursor = -1
-		for i := range entries {
-			if entries[i].ID == id {
-				s.cursor = i
-				break
-			}
-		}
+	if index >= 0 && (active != s.revealed || s.revealedIndex < 0) {
+		s.list.ScrollIntoView(index)
 	}
-	if active != s.revealed {
-		for i, e := range entries {
-			if e.ID == active {
-				s.list.ScrollIntoView(i)
-				break
-			}
-		}
-		s.revealed = active
+	s.revealed, s.revealedIndex = active, index
+	if s.inspected == "" {
+		s.cursor = index
+	} else if s.cursor < 0 || s.cursor >= len(entries) || entries[s.cursor].ID != s.inspected {
+		s.cursor = slices.IndexFunc(entries, func(e Entry) bool { return e.ID == s.inspected })
 	}
 	s.list.Selected = &s.cursor
 	s.list.Label = func(i int) string { return entries[i].Meta + " · " + entries[i].Label }
+	return index
 }
 
 func resizeEntries(entries []Entry, n int) []Entry {

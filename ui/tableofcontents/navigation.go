@@ -170,6 +170,11 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			s.lane.prepare(items, points)
 			lane := &s.lane
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
+				// Row bounds read during construction describe the previous
+				// layout. Sample them again once this projection is painted.
+				if needsLayout {
+					services.Invalidate()
+				}
 				transform := ui.Translation(box.X, box.Y)
 				if rtl {
 					transform = ui.Scaling(-1, 1).Then(ui.Translation(box.X+box.W, box.Y))
@@ -224,9 +229,6 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					handle.OnShortcut(c, 0, ui.KeyEnd, func() { move(len(items) - 1) })
 				}
 			})
-			if needsLayout && !c.WindowHidden() {
-				c.AnimationFrame()
-			}
 		})
 	})
 	observeRows(c, s, items)

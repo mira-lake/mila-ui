@@ -355,6 +355,34 @@ func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 	}
 }
 
+func TestStatisticsCopyChecksOwnerOnRelease(t *testing.T) {
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		parent := ui.Column(c).Fill()
+		parent.Children(func() {
+			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+				Label: "Changes", Status: diffviewer.StatsComplete, Added: 5, Variant: diffviewer.StatsBar,
+			})
+		})
+		parent.Disabled(disabled)
+	}, 550, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	r, ok := tt.Find("Copy exact counts")
+	if !ok {
+		t.Fatal("missing copy action")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	if got := tt.Clipboard(); got != "" {
+		t.Fatalf("release on a disabled owner copied %q", got)
+	}
+}
+
 func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 7, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
 	hidden := false

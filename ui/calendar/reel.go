@@ -392,19 +392,9 @@ func formatReelFieldText(c *ui.Context, t time.Time, twentyFour bool) string {
 	return datePart + " · " + timePart
 }
 
-func (s *DateReelState) retireActiveHolds() {
-	if s == nil {
-		return
-	}
+func (s *DateReelState) retireInput() {
 	for i := range s.cols {
-		if s.cols[i].dragging || s.cols[i].pointerDown {
-			s.cols[i].suppressHold = true
-		}
-		s.cols[i].dragging = false
-		s.cols[i].dragMoved = false
-		s.cols[i].dragAccum = 0
-		s.cols[i].flingVel = 0
-		s.cols[i].useFlingVel = false
+		s.cols[i].retireInput()
 	}
 }
 
@@ -693,7 +683,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	boundsChanged := s.initialized && (s.lastMinDayNum != dateNumber(minDay) || s.lastMaxDayNum != dateNumber(maxDay) || s.lastTodayNum != dateNumber(todayCivil))
 	externalChanged := s.initialized && !sameWallMoment(s.observed, *value)
 	if !s.initialized || externalChanged {
-		s.retireActiveHolds()
+		s.retireInput()
 		s.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 		s.observed = *value
 		firstInit := !s.initialized
@@ -794,7 +784,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		if !canConfirm || inPopover && !popupAction() {
 			return
 		}
-		s.retireActiveHolds()
+		s.retireInput()
 		// Always commit the discrete resolved draft target so mid-flight springs
 		// or rapid consecutive steps never adopt an intermediate or stale index.
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
@@ -979,7 +969,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 						if o.Disabled || o.ReadOnly || !allowed {
 							return
 						}
-						s.retireActiveHolds()
+						s.retireInput()
 						s.draft = presetTarget
 						s.pendingSpeak = true
 						s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)

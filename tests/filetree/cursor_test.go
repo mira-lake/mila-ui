@@ -241,3 +241,36 @@ func TestFileTreeSelectionRevalidatesFileAfterReplace(t *testing.T) {
 		})
 	}
 }
+
+func TestFileTreeRenameAndSortAfterReadingSelection(t *testing.T) {
+	old := &filetree.FileNode{ID: "work", Name: "draft.go", Path: "/draft.go"}
+	other := &filetree.FileNode{ID: "other", Name: "other.go", Path: "/other.go"}
+	s := filetree.State{Nodes: []*filetree.FileNode{old, other}}
+	var sort filetree.FileTreeSort
+	var opened []filetree.Item
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.Options{
+			Sort: sort, Activate: func(item filetree.Item, permanent bool) {
+				if permanent {
+					opened = append(opened, item)
+				}
+			},
+		})
+	}, 500, 400)
+	if err := tt.Click("draft.go"); err != nil {
+		t.Fatal(err)
+	}
+
+	renamed := &filetree.FileNode{ID: old.ID, Name: "work.go", Path: "/work.go"}
+	s.Replace([]*filetree.FileNode{renamed, other})
+	want := []filetree.Item{s.Item(renamed)}
+	if got := s.Selection(); !slices.Equal(got, want) {
+		t.Fatalf("selection after rename = %v, want %v", got, want)
+	}
+	sort = filetree.FileTreeSortName
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if s.Selected != renamed.ID || !slices.Equal(opened, want) {
+		t.Fatalf("after sorting the rename: current %q, Enter opened %v, want %v", s.Selected, opened, want)
+	}
+}

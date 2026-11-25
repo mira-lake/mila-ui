@@ -333,13 +333,15 @@ func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry
 		sections: func(s *State) []documentSection { return s.inputSections(id) },
 	}
 }
-func (s *State) inputPreview(c *ui.Context, entry CatalogEntry) {
-	specs := inputSpecs(entry.ID, c.Locale())
+func selectInputPreview(id string) catalogCardRenderer {
+	specs := inputSpecs(id)
 	if len(specs) == 0 {
-		return
+		return nil
 	}
-	d := inputExampleState(&s.InputFamily.Previews, entry.ID)
-	renderInputExample(c, specs[0].ID, d)
+	specID := specs[0].ID
+	return func(s *State, c *ui.Context) {
+		renderInputExample(c, specID, inputExampleState(&s.InputFamily.Previews, id))
+	}
 }
 func inputContract(kind string, lang ...string) string {
 	language := exampleLocale(lang)

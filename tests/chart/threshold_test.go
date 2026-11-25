@@ -1,0 +1,169 @@
+package chart_test
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
+)
+
+func thresholdPlot(t *testing.T, area bool, options *chart.LineChartOptions) (*ui.Tester, *chart.LineChartState) {
+	t.Helper()
+	var state chart.LineChartState
+	data := lineData()
+	data.Series[0].Values[2] = 37
+	if err := state.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	options.Label = "Trend"
+	options.ReduceMotion, options.HideLegend = true, true
+	options.Range = &chart.LineChartRange{Min: 0, Max: 100}
+	tt := ui.NewTester(func(c *ui.Context) {
+		if area {
+			chart.AreaChart(c, &state, chart.AreaChartOptions{LineChartOptions: *options})
+		} else {
+			chart.LineChart(c, &state, *options)
+		}
+	}, 640, 450)
+	return tt, &state
+}
+
+func TestTrendThresholdPositions(t *testing.T) {
+	for _, area := range []bool{false, true} {
+		t.Run(fmt.Sprintf("area=%t", area), func(t *testing.T) {
+			o := chart.LineChartOptions{Thresholds: []chart.LineChartThreshold{
+				{Label: "Lower", Value: 50, Color: ui.RGB(255, 0, 0)},
+				{Label: "Floor", Value: 0},
+				{Label: "Upper", Value: 51, Color: ui.RGB(0, 255, 0)},
+				{Label: "Equal", Value: 50, Color: ui.RGB(255, 0, 0)},
+				{Label: "Next", Value: math.Nextafter(50, 51), Color: ui.RGB(255, 0, 0)},
+				{Label: "Ceiling", Value: 100},
+				{Label: "Outside", Value: math.Nextafter(100, 101)},
+			}}
+			tt, _ := thresholdPlot(t, area, &o)
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+			if !ok {
+				t.Fatal("missing plot")
+			}
+			r := plot.Bounds
+			next := r.Y
+			for _, label := range []string{"Ceiling · 100", "Upper · 51", "Next · 50.00000000000001", "Lower · 50", "Equal · 50", "Floor · 0"} {
+				b, ok := tt.Find(label)
+				if !ok || b.W <= 0 || b.H <= 0 || b.Y < next || b.Y+b.H > r.Y+r.H+.01 || b.X < r.X || b.X+b.W > r.X+r.W+.01 {
+					t.Errorf("%q at %+v, want a visible row below %g inside plot %+v", label, b, next, r)
+				}
+				next = b.Y + b.H
+			}
+			if tt.HasText("Outside ·") {
+				t.Error("out-of-domain threshold has a badge")
+			}
+
+			// The two rules are about two pixels apart here. Sample away from
+			// the data and badges: displaced labels must never displace the ink.
+			img := tt.Image()
+			for _, value := range []int{50, 51} {
+				wantY := float64(r.Y) + float64(r.H)*(1-float64(value)/100)
+				var sum float64
+				var hits int
+				for y := int(r.Y); y < int(r.Y+r.H); y++ {
+					for x := int(r.X + r.W*.5); x < int(r.X+r.W*.7); x++ {
+						p := img.RGBAAt(x, y)
+						dominance := int(p.R) - max(int(p.G), int(p.B))
+						if value == 51 {
+							dominance = int(p.G) - max(int(p.R), int(p.B))
+						}
+						if dominance > 75 {
+							sum += float64(y) + .5
+							hits++
+						}
+					}
+				}
+				if hits == 0 || math.Abs(sum/float64(hits)-wantY) > .75 {
+					t.Errorf("threshold %d painted at y=%.2f (%d pixels), want %.2f", value, sum/float64(hits), hits, wantY)
+				}
+			}
+		})
+	}
+}
+
+func TestTrendThresholdRemainsReadableDuringLastPointHover(t *testing.T) {
+	for _, area := range []bool{false, true} {
+		t.Run(fmt.Sprintf("area=%t", area), func(t *testing.T) {
+			o := chart.LineChartOptions{Thresholds: []chart.LineChartThreshold{{Label: "Limit", Value: 85}}}
+			tt, state := thresholdPlot(t, area, &o)
+			longLabel := strings.Repeat("Forecast threshold ", 8)
+			for _, viewport := range []struct {
+				width int
+				dir   ui.Direction
+				label string
+				below bool
+			}{
+				{640, ui.LeftToRight, "Limit", false},
+				{640, ui.LeftToRight, longLabel, true},
+				{640, ui.LeftToRight, "Limit", false},
+				{224, ui.LeftToRight, "Limit", true},
+				{224, ui.RightToLeft, longLabel, true},
+				{640, ui.RightToLeft, "Limit", false},
+			} {
+				width := viewport.width
+				tt.SetSize(width, 450)
+				tt.SetDirection(viewport.dir)
+				o.Thresholds[0].Label = viewport.label
+				tt.Frame()
+				plot, _ := tt.AccessByRole(ui.RoleGroup, "Trend")
+				r := plot.Bounds
+				tt.Move(r.X+r.W*.975, r.Y+r.H*.55)
+				badge, ok := tt.Find(viewport.label + " · 85")
+				panel, open := tt.AccessByRole(ui.RoleScroll, "")
+				if !ok || badge.W <= 0 || badge.H <= 0 || !open || state.SelectedID() != "c" || !hasReadoutPair(tt, "Output", "37") {
+					t.Fatalf("width %d: last point %q, badge %+v, panel %+v", width, state.SelectedID(), badge, panel)
+				}
+				p := panel.Bounds
+				if badge.X < p.X+p.W && p.X < badge.X+badge.W && badge.Y < p.Y+p.H && p.Y < badge.Y+badge.H {
+					t.Errorf("width %d: last-point readout %+v covers threshold %+v", width, p, badge)
+				}
+				if below := badge.Y >= r.Y+r.H; below != viewport.below || tt.FramePending() {
+					t.Errorf("width %d: badge %+v, want below plot=%t, frame pending=%t", width, badge, viewport.below, tt.FramePending())
+				}
+			}
+		})
+	}
+}
+
+func TestTrendThresholdKeyWrapsWhenPlotIsTooShort(t *testing.T) {
+	o := chart.LineChartOptions{Height: 88}
+	for i := range 6 {
+		o.Thresholds = append(o.Thresholds, chart.LineChartThreshold{Label: fmt.Sprintf("Threshold %d", i), Value: 50})
+	}
+	tt, _ := thresholdPlot(t, false, &o)
+	const width = 420
+	tt.SetSize(width, 450)
+	check := func() {
+		t.Helper()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+		if !ok {
+			t.Fatal("missing plot")
+		}
+		prev := ui.Rect{}
+		for i := range o.Thresholds {
+			label := fmt.Sprintf("Threshold %d · 50", i)
+			b, ok := tt.Find(label)
+			if !ok || b.X < 0 || b.W <= 0 || b.H <= 0 || b.X+b.W > width || b.Y < plot.Bounds.Y+plot.Bounds.H {
+				t.Fatalf("%q at %+v, want a readable key below %+v", label, b, plot.Bounds)
+			}
+			if b.Y < prev.Y+prev.H && b.X < prev.X+prev.W {
+				t.Fatalf("%q at %+v overlaps preceding badge %+v", label, b, prev)
+			}
+			prev = b
+		}
+		if tt.FramePending() {
+			t.Fatal("a settled threshold key still requests frames")
+		}
+	}
+	check()
+	tt.Frame()
+	check()
+}

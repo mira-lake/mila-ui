@@ -3,6 +3,7 @@ package slider
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -130,21 +131,18 @@ type reasoningControlSource struct {
 }
 
 func reasoningLevelSignature(levels []ReasoningLevel) string {
-	if len(levels) == 0 {
-		return ""
-	}
 	var b strings.Builder
-	for i, lvl := range levels {
-		if i > 0 {
-			b.WriteByte(0)
-		}
-		b.WriteString(lvl.ID)
+	for _, level := range levels {
+		// A byte count keeps boundaries distinct even when an ID contains NUL.
+		b.WriteString(strconv.Itoa(len(level.ID)))
+		b.WriteByte(':')
+		b.WriteString(level.ID)
 	}
 	return b.String()
 }
 
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
-// native SliderBase input, keyboard navigation (ArrowLeft/ArrowRightWorkspace),
+// native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/Home/End),
 // and accessibility semantics. Keep selected non-nil on host state and key the
 // slider before calling. When len(levels) == 0, it renders nothing and returns
 // a zero ui.Element. Unknown or empty *selected values render unfilled until

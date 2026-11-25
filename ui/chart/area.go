@@ -16,16 +16,21 @@ import (
 // inspection as line charts. Keep a distinct state for each actual instance.
 type AreaChartState = LineChartState
 
-// AreaChartSnapshot defines a chart model or configuration value.
+// AreaChartSnapshot pairs ordered X positions with the original, unstacked
+// observations. Series order determines the order of stacked bands.
 type AreaChartSnapshot = LineChartSnapshot
 
-// AreaChartPoint defines a chart model or configuration value.
+// AreaChartPoint locates a sample by finite, strictly increasing X in host
+// units. Inspection returns its original ID even when spacing is uneven.
 type AreaChartPoint = LineChartPoint
 
-// AreaChartSeries defines a chart model or configuration value.
+// AreaChartSeries supplies one original Y value per point. NaN leaves a gap
+// in this fill, or in the entire stack when the series is visible and stacked.
 type AreaChartSeries = LineChartSeries
 
-// AreaChartMode defines a chart model or configuration value.
+// AreaChartMode chooses fills to zero (AreaOverlay, the default), separate
+// positive and negative stacks (AreaStacked), or shares of the visible
+// nonnegative total on a 0..1 axis (AreaNormalized).
 type AreaChartMode uint8
 
 const (
@@ -192,7 +197,7 @@ func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.
 	if o.Range != nil {
 		y = chart.NewLinear(o.Range.Min, o.Range.Max)
 	}
-	y.Format = o.FormatValue
+	y.Format = axisTickFormatter(y, o.FormatValue)
 	var ticks []chart.Tick
 	if y.Hi-y.Lo >= 4*0x1p-1022 {
 		ticks = y.Ticks(4)

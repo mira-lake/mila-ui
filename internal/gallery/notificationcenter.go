@@ -31,7 +31,7 @@ func (d *notificationCenterDemo) adopt() {
 
 func ncText(c *ui.Context, key string) string { return galleryText(c.Locale(), "nc"+key) }
 
-func (d *notificationCenterDemo) render(c *ui.Context) {
+func (d *notificationCenterDemo) renderHeader(c *ui.Context, onAction func(string)) {
 	if !d.initialized {
 		d.initialized = true
 		d.language = c.Locale()
@@ -56,48 +56,53 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 	}
 	palette := theme.Colors(c.Theme().Dark)
 
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-		ui.Row(c).FillWidth().Padding(12, 16).AlignItems(ui.Center).Gap(12).
-			Radius(10).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65)).Children(func() {
-			ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().
-				Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.5)).AccessHidden(true).Children(func() {
-				ui.Icon(c, icons.Inbox()).Size(16, 16).TextColor(palette.Secondary)
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, ncText(c, "Workspace")).FontSize(14).FontWeight(600).SingleLine()
-				statusText := strings.ReplaceAll(summary, "{count}", fmt.Sprint(d.center.UnreadCount()))
-				if d.center.UnreadCount() == 0 {
-					statusText = ncText(c, "CaughtUp")
+	ui.Row(c).FillWidth().Padding(12, 16).AlignItems(ui.Center).Gap(12).
+		Radius(10).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65)).Children(func() {
+		ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().
+			Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.5)).AccessHidden(true).Children(func() {
+			ui.Icon(c, icons.Inbox()).Size(16, 16).TextColor(palette.Secondary)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, ncText(c, "Workspace")).FontSize(14).FontWeight(600).SingleLine()
+			statusText := strings.ReplaceAll(summary, "{count}", fmt.Sprint(d.center.UnreadCount()))
+			if d.center.UnreadCount() == 0 {
+				statusText = ncText(c, "CaughtUp")
+			}
+			ui.Text(c, statusText).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		})
+		c.Key("center")
+		notificationcenter.Center(c, &d.center, notificationcenter.Options{
+			Labels: notificationcenter.Labels{
+				Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"),
+				MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"),
+				Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"),
+				Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount"),
+				Dismiss: ncText(c, "Dismiss"), View: ncText(c, "View"),
+			},
+			OnIntent: func(intent notificationcenter.Intent) {
+				if d.reject {
+					return
 				}
-				ui.Text(c, statusText).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
-			})
-			c.Key("center")
-			notificationcenter.Center(c, &d.center, notificationcenter.Options{
-				Labels: notificationcenter.Labels{
-					Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"),
-					MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"),
-					Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"),
-					Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount"),
-					Dismiss: ncText(c, "Dismiss"), View: ncText(c, "View"),
-				},
-				OnIntent: func(intent notificationcenter.Intent) {
-					if d.reject {
-						return
-					}
-					if intent.Remove {
-						d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
-					} else {
-						for i := range d.items {
-							if slices.Contains(intent.IDs, d.items[i].ID) {
-								d.items[i].Read = intent.Read
-							}
+				if intent.Remove {
+					d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
+				} else {
+					for i := range d.items {
+						if slices.Contains(intent.IDs, d.items[i].ID) {
+							d.items[i].Read = intent.Read
 						}
 					}
-					d.adopt()
-				},
-				OnAction: func(id string) { d.selected = id; d.center.Open = false },
-			})
+				}
+				d.adopt()
+			},
+			OnAction: onAction,
 		})
+	})
+}
+
+func (d *notificationCenterDemo) render(c *ui.Context) {
+	palette := theme.Colors(c.Theme().Dark)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		d.renderHeader(c, func(id string) { d.selected = id; d.center.Open = false })
 
 		ui.Column(c).FillWidth().MinHeight(124).Padding(16, 18).Gap(8).
 			Background(palette.Inset).Border(1, c.Theme().Border.Alpha(.6)).Radius(10).Children(func() {

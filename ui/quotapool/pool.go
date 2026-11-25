@@ -102,7 +102,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 
 	centerText := ""
 	if o.Variant == VariantCornerBadge && !o.HidePercent {
-		centerText = formatCenterPercent(pool, size)
+		centerText = formatCenterPercent(primaryVal, primaryTier, size)
 	}
 	if !anim.initialized {
 		anim.initialized = true
@@ -221,7 +221,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 				} else if len(centerText) == 3 && size <= 42 {
 					fontSize *= 0.88
 				}
-				txtColor := centerNumeralColor(t, primaryTier, primaryFrac, pool.Color)
+				txtColor := centerNumeralColor(t, primaryTier, primaryFrac)
 				centerVal := math.NaN()
 				if primaryTier != healthUnknown {
 					centerVal = primaryVal
@@ -261,7 +261,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	return root
 }
 
-func centerNumeralColor(t *ui.Theme, tier healthTier, primaryFrac float32, _ ui.Color) ui.Color {
+func centerNumeralColor(t *ui.Theme, tier healthTier, primaryFrac float32) ui.Color {
 	tok := theme.TokensFor(t)
 	switch tier {
 	case healthUnknown:

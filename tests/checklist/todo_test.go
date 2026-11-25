@@ -176,11 +176,11 @@ func TestTodoPopoverBoundsAndLongListScrolling(t *testing.T) {
 
 func TestTodoPopoverDisabledUnmountAndSeparateOwners(t *testing.T) {
 	var first, second checklist.TodoState
-	show, disabled := true, false
+	show, disabled, hidden := true, false, false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
 			if show {
-				ui.Column(c).Disabled(disabled).Children(func() {
+				ui.Column(c).Disabled(disabled).Hidden(hidden).Children(func() {
 					c.Key("first")
 					checklist.TodoPopover(c, &first, checklist.TodoOptions{Title: "First"})
 				})
@@ -202,6 +202,16 @@ func TestTodoPopoverDisabledUnmountAndSeparateOwners(t *testing.T) {
 	}
 	disabled = false
 	tt.Frame()
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	hidden = true
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	if first.Open {
+		t.Fatal("returning to a retained route reopened the plan")
+	}
 	if err := tt.Click("First"); err != nil {
 		t.Fatal(err)
 	}

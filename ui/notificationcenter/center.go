@@ -3,7 +3,6 @@ package notificationcenter
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -15,6 +14,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type groupHeaderKey string
 
 // Labels supplies localized interface copy. Empty fields use English defaults.
 type Labels struct {
@@ -78,20 +79,20 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	}
 
 	var anchor ui.Element
-	wrap := ui.Row(c).Shrink(0).Center().Children(func() {
+	var available func() bool
+	wrap := ui.Row(c).Shrink(0).Center()
+	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
+	wrap.Children(func() {
+		label := fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread)
+		style := button.Style{IconOnly: true, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
+		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(theme.RadiusControl)
+		available = overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
+		anchor.Expanded(s.Open).Tooltip(label)
 		angle := float32(0)
 		if s.Open {
 			angle = -12
 		}
-		anchor = button.Button(c, fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread), button.Options{
-			Icon:      icons.Bell(),
-			IconAngle: angle,
-			Style: button.Style{
-				IconOnly:     true,
-				Disabled:     o.Disabled,
-				ReduceMotion: o.ReduceMotion,
-			},
-		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(theme.RadiusControl)
+		button.RenderContent(c, anchor, label, button.Options{Style: style, Icon: icons.Bell(), IconAngle: angle})
 		switch {
 		case anchor.IsDisabled():
 			anchor.BorderColor(tok.Disabled.Border)
@@ -108,8 +109,6 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		})
 		unreadBadge(c, &tok, s.UnreadCount(), o.ReduceMotion)
 	})
-	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
-	available := overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
 	if available == nil {
 		if s.wasOpen && !anchor.IsDisabled() && !c.WindowHidden() && anchor.InView() {
 			s.trigger.Focus(c)
@@ -205,7 +204,6 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(432, room-chrome))).Children(func() {
 			ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Children(func() {
 				n := 0
-				groupCount := 0
 				lastGroup := ""
 				moving := false
 				revealVisible := false
@@ -214,8 +212,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						continue
 					}
 					if item.Group != "" && (n == 0 || item.Group != lastGroup) {
-						c.Key("group-" + strconv.Itoa(groupCount) + "-" + item.Group)
-						groupCount++
+						c.Key(groupHeaderKey(item.ID))
 						topPad := float32(10)
 						if n == 0 {
 							topPad = 4

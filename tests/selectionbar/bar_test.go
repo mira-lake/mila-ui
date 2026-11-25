@@ -378,8 +378,8 @@ func TestBarActionIdentitySurvivesLabelSwap(t *testing.T) {
 			selectionbar.Bar(c, selectionbar.Options{
 				Count: count, Total: 12, Noun: "project", NounPlural: "projects",
 				Actions: []selectionbar.Action{
-					{ID: "a", Label: firstLabel, OnClick: func() { a++ }},
-					{ID: "b", Label: secondLabel, OnClick: func() { b++ }},
+					{Label: firstLabel, OnClick: func() { a++ }},
+					{ID: "position-0", Label: secondLabel, OnClick: func() { b++ }},
 				},
 			})
 		})
@@ -394,7 +394,10 @@ func TestBarActionIdentitySurvivesLabelSwap(t *testing.T) {
 	if err := tt.Click("Archive second"); err != nil {
 		t.Fatal(err)
 	}
-	if a != 2 || b != 0 {
+	if err := tt.Click("Archive first"); err != nil {
+		t.Fatal(err)
+	}
+	if a != 2 || b != 1 {
 		t.Fatalf("labels steered callbacks: a=%d b=%d", a, b)
 	}
 }

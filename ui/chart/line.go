@@ -14,7 +14,10 @@ import (
 // LineChartRange is an explicit finite increasing Y domain.
 type LineChartRange struct{ Min, Max float64 }
 
-// LineChartThreshold defines a chart model or configuration value.
+// LineChartThreshold marks Value with a dashed horizontal rule and a badge
+// showing Label and the formatted value. Value uses Y-axis units, including
+// fractions from 0 to 1 for normalized areas. Only finite values inside the
+// displayed domain (including its endpoints) are drawn. Zero Color uses the theme.
 type LineChartThreshold struct {
 	Label string
 	Value float64
@@ -42,6 +45,8 @@ type LineChartOptions struct {
 func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element {
 	return trendChart(c, s, o, nil)
 }
+
+const trendReadoutInset = 4
 
 func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
 	if !s.ready {
@@ -96,6 +101,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		if o.Description == "" && !o.Disabled {
 			o.Description = i18n.Text(c, "lineInspectHelp", nil)
 		}
+		thresholds := trendThresholds(o.Thresholds, y, format, t)
+		var thresholdsBelow bool
 		showKeys := false
 		c.Key("plot")
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
@@ -123,63 +130,53 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				drawAxisGridH(p, r, ticks, t)
 				p.Clip(r, 0, func() {
-					for _, threshold := range o.Thresholds {
-						if !lineFinite(threshold.Value) || threshold.Value < y.Lo || threshold.Value > y.Hi {
-							continue
-						}
-						color := threshold.Color
-						if color == (ui.Color{}) {
-							color = t.Chart.Threshold
-						}
-						yy := chart.Y(r, y.At(threshold.Value))
-						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, color)
+					for _, threshold := range thresholds {
+						yy := chart.Y(r, y.At(threshold.value))
+						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
 					paint.draw(p, r, o, areaOptions, highlighted, selected, reduced, t)
 				})
 				paint.drawMarkers(p, r, o, highlighted, selected, reduced, t)
 			})
-			for i, threshold := range o.Thresholds {
-				if !lineFinite(threshold.Value) || threshold.Value < y.Lo || threshold.Value > y.Hi {
-					continue
-				}
-				color := threshold.Color
-				if color == (ui.Color{}) {
-					color = t.Status.Warning.Text
-				}
-				c.Key(fmt.Sprintf("threshold-%d", i))
-				chart.Anchor(c, .99, y.At(threshold.Value), ui.End, ui.End, func() {
-					ui.Text(c, threshold.Label+" · "+format(threshold.Value)).
-						NoWrap().
-						FontSize(10.5).
-						FontWeight(500).
-						FontFeatures("tnum").
-						TextColor(color).
-						Background(t.Surface.Overlay).
-						Border(1, t.Border.Floating).
-						Radius(4).
-						Padding(2, 6)
-				}).IgnoreInput(true)
-			}
+			strip, below := placeThresholds(c, thresholds, y, t)
+			thresholdsBelow = below
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				readout := newChartReadout(c, s, areaGeometry, s.selected, format, nil)
 				// The spacer yields to the panel as the plot narrows. Both
 				// dimensions resolve against this frame's actual plot.
 				x := xs[s.selected]
 				c.Key("shared-readout")
-				layer := ui.Row(c).Absolute().Fill().Clip().Padding(4).ZIndex(2).AlignItems(ui.Start)
-				if (x >= .5) != (c.Direction() == ui.RightToLeft) {
+				layer := ui.Row(c).Absolute().Fill().Clip().Padding(trendReadoutInset, trendReadoutInset+strip, trendReadoutInset, trendReadoutInset).ZIndex(2).AlignItems(ui.Start)
+				fromRight := x >= .5
+				if fromRight != (c.Direction() == ui.RightToLeft) {
 					layer.Reverse()
 				}
-				if x >= .5 {
+				if fromRight {
 					x = 1 - x
 				}
 				layer.Children(func() {
-					ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
+					spacer := ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
+					if strip > 0 {
+						// Selection X is relative to the whole plot, even when the
+						// panel must stop short of the threshold column.
+						distance := (x + .028) * (area.LayoutBounds().W - 2*trendReadoutInset)
+						if fromRight {
+							distance -= strip
+						}
+						spacer.Width(max(0, distance))
+					}
 					panel := ui.Scroll(c).Width(readout.preferredWidth).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
 					readout.render(c, panel)
 				})
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
+		if thresholdsBelow {
+			ui.Row(c.Key("threshold-key")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Start).Gap(thresholdGap).Children(func() {
+				for _, b := range thresholds {
+					b.badge(c, t).MaxWidthPercent(100).MinWidth(0)
+				}
+			})
+		}
 		if !hasMarks || showKeys {
 			message := i18n.Text(c, footer, nil)
 			if showKeys && footer != "lineInspectHelp" {
@@ -288,11 +285,7 @@ func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Ti
 	if o.Range == nil && hi-lo >= minTickSpan {
 		y = y.Nice(4)
 	}
-	y.Format = o.FormatValue
-	// Fixed decimals at extreme magnitudes can consume the entire plot.
-	if y.Format == nil && (y.Hi-y.Lo < 1e-6 || max(math.Abs(y.Lo), math.Abs(y.Hi)) >= 1e12) {
-		y.Format = lineFormatValue
-	}
+	y.Format = axisTickFormatter(y, o.FormatValue)
 	if y.Hi-y.Lo >= minTickSpan {
 		if ticks := y.Ticks(4); len(ticks) != 0 {
 			return y, ticks

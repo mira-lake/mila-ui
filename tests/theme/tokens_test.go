@@ -820,6 +820,19 @@ func TestFloatingFillReplacesTranslucentMaterialOnSameElement(t *testing.T) {
 	}
 }
 
+func TestDefaultFocusHalo(t *testing.T) {
+	for _, opts := range allAppearanceCombos() {
+		focus := theme.TokensForOptions(opts).Focus
+		halo, invalid := ui.Transparent, ui.Transparent
+		if opts.HighContrast {
+			halo, invalid = focus.Ring.Alpha(.22), focus.InvalidRing.Alpha(.22)
+		}
+		if focus.Halo != halo || focus.InvalidHalo != invalid {
+			t.Errorf("%s: focus and invalid halos = %v, %v, want %v, %v", comboName(opts), focus.Halo, focus.InvalidHalo, halo, invalid)
+		}
+	}
+}
+
 func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
 		for _, invalid := range []bool{false, true} {
@@ -921,6 +934,109 @@ func TestInteractiveAndFocusRingCoexistence(t *testing.T) {
 		if bytes.Equal(off2, off8) {
 			t.Errorf("%s: ApplyFocusRing ignored Focus.Offset change (2 vs 8 rendered identical)", mode)
 		}
+	}
+}
+
+func TestInteractiveSurfacePriority(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+		idle := ui.Transparent
+		if mode == theme.AppearanceBlack {
+			idle = tok.Surface.Canvas
+		}
+		for _, tc := range []struct {
+			selected, highlighted, pressed bool
+			want                           ui.Color
+		}{
+			{false, false, false, idle},
+			{false, true, false, tok.Surface.Hover},
+			{false, false, true, tok.Surface.Pressed},
+			{false, true, true, tok.Surface.Pressed},
+			{true, false, false, tok.Selection.Surface},
+			{true, true, false, tok.Selection.SurfaceHover},
+			{true, false, true, tok.Selection.SurfacePressed},
+			{true, true, true, tok.Selection.SurfacePressed},
+		} {
+			if got := tok.InteractiveSurface(tc.selected, tc.highlighted, tc.pressed); got != tc.want {
+				t.Errorf("%s selected=%t highlighted=%t pressed=%t: got %v, want %v", mode, tc.selected, tc.highlighted, tc.pressed, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestInteractiveMarkFollowsRowDirection(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, highContrast := range []bool{false, true} {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+			for _, window := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+				opposite := ui.RightToLeft
+				if window == ui.RightToLeft {
+					opposite = ui.LeftToRight
+				}
+				for _, tc := range []struct {
+					scope string
+					dir   ui.Direction
+				}{{"window", window}, {"container", opposite}, {"row", opposite}} {
+					t.Run(fmt.Sprintf("%s/hc=%t/%s/%s", mode, highContrast, window, tc.scope), func(t *testing.T) {
+						checkInteractiveMark(t, app, window, tc.dir, tc.scope)
+					})
+				}
+			}
+		}
+	}
+}
+
+func checkInteractiveMark(t *testing.T, app *theme.Appearance, window, dir ui.Direction, scope string) {
+	t.Helper()
+	tok := theme.TokensForAppearance(app)
+	legacy := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		host := ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20)
+		if scope == "container" {
+			host.Direction(dir)
+		}
+		host.Children(func() {
+			row := ui.Row(c).FillWidth().Height(36).Padding(0, 12).Label("Row")
+			if scope == "row" {
+				row.Direction(dir)
+			}
+			if legacy {
+				tok.ApplyInteractive(row, true, false, false)
+			} else {
+				tok.ApplyInteractiveIn(c, row, true, false, false)
+			}
+			tok.ApplyFocusRing(row, false)
+			row.Children(func() { ui.Text(c, "Content") })
+		})
+	}, 200, 80)
+	tt.SetDirection(window)
+	row, okRow := tt.Find("Row")
+	content, okContent := tt.Find("Content")
+	if !okRow || !okContent {
+		t.Fatal("missing row or content")
+	}
+	left, right, y := int(row.X)+4, int(row.X+row.W)-5, int(row.Y+row.H/2)
+	before := tt.Image()
+	mark, face := before.RGBAAt(left, y), before.RGBAAt(right, y)
+	if mark != rgbaOf(tok.Selection.Mark) || mark == face {
+		t.Fatalf("legacy mark and face = %v and %v", mark, face)
+	}
+	legacy = false
+	tt.Frame()
+	if got, _ := tt.Find("Row"); got != row {
+		t.Fatalf("row bounds changed from %v to %v", row, got)
+	}
+	if got, _ := tt.Find("Content"); got != content {
+		t.Fatalf("content moved from %v to %v", content, got)
+	}
+	start, end := left, right
+	if dir == ui.RightToLeft {
+		start, end = right, left
+	}
+	after := tt.Image()
+	if a, b := after.RGBAAt(start, y), after.RGBAAt(end, y); a != mark || b != face {
+		t.Fatalf("logical start/end = %v/%v, want %v/%v", a, b, mark, face)
 	}
 }
 

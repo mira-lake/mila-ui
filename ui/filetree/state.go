@@ -168,7 +168,9 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	if !changed && !m.projectionDirty && m.query == query && m.compact == compact {
 		return m
 	}
-	previous := m.current()
+	// Selection and other state queries can prepare several projections
+	// before the native outline rebuilds with the remapped cursor.
+	previous := m.projectedCursor()
 	if changed {
 		s.reconcileReads()
 		oldUnique := m.unique
@@ -495,7 +497,7 @@ func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]b
 // The host's active document and unsent name draft remain unchanged.
 func (s *State) CollapseAll() {
 	m := s.prepare(s.model().compact)
-	key := m.current()
+	key := m.projectedCursor()
 	for p := m.parent[key]; p != (Item{}); p = m.parent[key] {
 		key = p
 	}
@@ -512,6 +514,13 @@ func (s *State) CollapseAll() {
 	m.selected = ""
 	s.Query = ""
 	m.projectionDirty = true
+}
+
+func (m *fileTreeModel) projectedCursor() Item {
+	if m.restore != (Item{}) {
+		return m.restore
+	}
+	return m.current()
 }
 
 func (m *fileTreeModel) directory(key Item) Item {

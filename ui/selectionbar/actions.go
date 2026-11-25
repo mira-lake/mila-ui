@@ -1,8 +1,6 @@
 package selectionbar
 
 import (
-	"strconv"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -14,11 +12,11 @@ import (
 // ID owns layout identity; the visible label only describes the action and may
 // be translated or replaced without moving the callback to another action.
 func actionButton(c *ui.Context, o Options, index int, a Action) {
-	key := a.ID
-	if key == "" {
-		key = "position-" + strconv.Itoa(index)
+	if a.ID == "" {
+		c.Key(index)
+	} else {
+		c.Key("selection-action:" + a.ID)
 	}
-	c.Key("selection-action:" + key)
 	style := button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,

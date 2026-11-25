@@ -214,6 +214,79 @@ func TestShortPopoverUsesResolvedSideForCompactAndScrollableLists(t *testing.T) 
 	}
 }
 
+func TestTaskPopoverRetiresWithHiddenRoute(t *testing.T) {
+	var state taskmonitor.State
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Hidden(hidden).Children(func() {
+			taskmonitor.Popover(c, &state, taskmonitor.Options{
+				Title: "Tasks", ReduceMotion: true,
+				Tasks: []taskmonitor.Task{
+					{Title: "Anonymous"}, {ID: "task-0", Title: "Named"}, {ID: "task-0", Title: "Same ID"},
+				},
+			})
+		})
+	}, 560, 480)
+	if err := tt.Click("Tasks"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open || !tt.HasText("Anonymous") || !tt.HasText("Named") || !tt.HasText("Same ID") {
+		t.Fatal("missing anonymous or named task rows")
+	}
+	hidden = true
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	if state.Open || tt.HasText("Named") {
+		t.Fatal("returning to a retained route reopened the task list")
+	}
+}
+
+func TestTaskPopoverDisabledDuringAction(t *testing.T) {
+	for _, action := range []string{"Stop task: Build", "Clear finished"} {
+		t.Run(action, func(t *testing.T) {
+			var state taskmonitor.State
+			disabled, calls := false, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				parent := ui.Column(c).Fill()
+				parent.Children(func() {
+					taskmonitor.Popover(c, &state, taskmonitor.Options{
+						Title: "Tasks", ReduceMotion: true,
+						Tasks: []taskmonitor.Task{
+							{ID: "build", Title: "Build", CanStop: true},
+							{ID: "check", Title: "Check", Status: taskmonitor.TaskCompleted},
+						},
+						OnStop:          func(string) { calls++ },
+						OnClearFinished: func() { calls++ },
+					})
+				})
+				parent.Disabled(disabled)
+			}, 600, 450)
+			tt.SetLocale("en")
+			if err := tt.Click("Tasks"); err != nil {
+				t.Fatal(err)
+			}
+			row, ok := tt.AccessByRole(ui.RoleListItem, "Build, Command, Running")
+			if !ok {
+				t.Fatal("missing running task")
+			}
+			tt.Move(row.Bounds.X+20, row.Bounds.Y+row.Bounds.H/2)
+			target, ok := tt.Find(action)
+			if !ok {
+				t.Fatalf("missing action %q", action)
+			}
+			x, y := target.X+target.W/2, target.Y+target.H/2
+			tt.Press(x, y)
+			disabled = true
+			tt.Release(x, y)
+			tt.Frame()
+			if calls != 0 || state.Open {
+				t.Fatalf("action on a disabled owner made %d calls, open=%t", calls, state.Open)
+			}
+		})
+	}
+}
+
 func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 	var state taskmonitor.State
 	state.Open = true

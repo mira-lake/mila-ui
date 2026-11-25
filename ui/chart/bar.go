@@ -11,7 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// BarChartMode defines a chart model or configuration value.
+// BarChartMode places visible series side by side (BarGrouped, the default),
+// stacks positive and negative values separately (BarStacked), or shows each
+// nonnegative part as a share of its category’s visible total (BarNormalized).
 type BarChartMode uint8
 
 const (
@@ -449,11 +451,7 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 	if o.Range != nil {
 		scale = chart.NewLinear(o.Range.Min, o.Range.Max)
 	}
-	scale.Format = o.FormatValue
-	if scale.Format == nil && (max(math.Abs(scale.Lo), math.Abs(scale.Hi)) >= 1e12 || scale.Hi-scale.Lo < 1e-6) {
-		// Keep extreme values from consuming the plot with fixed-point labels.
-		scale.Format = func(v float64) string { return fmt.Sprintf("%g", v) }
-	}
+	scale.Format = axisTickFormatter(scale, o.FormatValue)
 	if scale.Hi-scale.Lo >= 4e-308 {
 		return scale, scale.Ticks(4)
 	}

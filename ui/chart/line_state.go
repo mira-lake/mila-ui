@@ -22,7 +22,9 @@ type LineChartSeries struct {
 	Color     ui.Color
 }
 
-// LineChartSnapshot defines a chart model or configuration value.
+// LineChartSnapshot pairs strictly increasing X positions with series measured
+// at those positions. Replace requires unique nonempty IDs within each list
+// and one Y value per point per series. NaN leaves a gap.
 type LineChartSnapshot struct {
 	Points []LineChartPoint
 	Series []LineChartSeries

@@ -11,7 +11,8 @@ import (
 // BarChartCategory preserves host order and original identity through ranking.
 type BarChartCategory struct{ ID, Label string }
 
-// BarChartSeries defines a chart model or configuration value.
+// BarChartSeries supplies one value per category in snapshot order. Values
+// use the original measurement units. NaN marks a missing observation.
 type BarChartSeries = LineChartSeries
 
 // BarChartTarget is a known reference for a category. Omit unknown targets.
@@ -20,7 +21,9 @@ type BarChartTarget struct {
 	Value             float64
 }
 
-// BarChartSnapshot defines a chart model or configuration value.
+// BarChartSnapshot pairs categories in host order with their measured series
+// and optional targets. Each target names a distinct existing category and
+// uses the same units as the series. Normalized bars cannot display targets.
 type BarChartSnapshot struct {
 	Categories []BarChartCategory
 	Series     []BarChartSeries

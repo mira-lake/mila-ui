@@ -59,9 +59,6 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		label = text("Title")
 	}
 	shown, indexed := s.sources(entries)
-	if c.WindowHidden() {
-		s.Open = false
-	}
 	railWidth, _, _ := railDimensions(c)
 	coarse := c.Preferences().Pointer == ui.PointerCoarse
 	gap := float32(6)
@@ -77,13 +74,17 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		s.trigger.Focus(c)
 	}
 	var anchor ui.Element
+	var available func() bool
+	openAtBuild := s.Open
 	root.Children(func() {
 		triggerOptions := button.Options{Icon: icons.ListTree(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}
 		triggerSize := float32(28)
 		if coarse {
 			triggerSize = 44
 		}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(theme.RadiusControl).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(theme.RadiusControl).HasPopup(ui.PopupDialog)
+		available = overlay.WatchAnchor(c, anchor, &s.Open, s.retire)
+		anchor.Expanded(s.Open)
 		anchor.TextColor(tok.Text.Muted)
 		if s.Open {
 			anchor.TextColor(tok.Text.Primary)
@@ -118,6 +119,9 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
 	})
+	if openAtBuild && available == nil {
+		return root
+	}
 	layer := overlay.Owner(c, directoryOverlayKey(root.ID()))
 	if !s.Open {
 		if s.returnFocus || (s.wasOpen && !c.WindowHidden() && layer.FocusWithin()) {
@@ -130,6 +134,16 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	opening := !s.wasOpen
 	s.wasOpen = true
+	// The window overlay lives outside the trigger's disabled subtree.
+	// Check its anchor after native input, including for bound toggles.
+	guard := func(action func()) func() {
+		return func() {
+			if available() {
+				action()
+			}
+		}
+	}
+	closePanel := guard(dismiss)
 	w, h := c.Size()
 	width, height := o.Width, o.PanelHeight
 	if width <= 0 {
@@ -167,10 +181,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
 				if o.OnRefresh != nil {
-					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
+					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
 				}
-				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(6)
-				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(6).OnClick(dismiss)
+				pinned := s.Pinned
+				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(6).OnClick(guard(func() { s.Pinned = pinned }))
+				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(6).OnClick(closePanel)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
 			if o.TotalTurns < 0 || o.SavedTurns < 0 {
@@ -186,9 +201,12 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				summary = o.Error
 			}
 			directoryOptions := DirectoryOptions{Options: o.Options, Search: true, Numbered: true, Summary: summary}
-			directoryOptions.OnDismiss = dismiss
+			directoryOptions.OnDismiss = closePanel
 			directoryOptions.Label = label
 			directoryOptions.OnNavigate = func(id string) {
+				if !available() {
+					return
+				}
 				if o.OnNavigate != nil {
 					o.OnNavigate(id)
 				}
@@ -204,11 +222,13 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			})
 			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
-					checkbox.Checkbox(c.Key("reverted"), &s.IncludeReverted, checkbox.Options{Label: text("IncludeReverted")}).OnChange(func() {
+					include := s.IncludeReverted
+					checkbox.Checkbox(c.Key("reverted"), &include, checkbox.Options{Label: text("IncludeReverted")}).OnClick(guard(func() {
+						s.IncludeReverted = include
 						if o.OnIncludeRevertedChange != nil {
-							o.OnIncludeRevertedChange(s.IncludeReverted)
+							o.OnIncludeRevertedChange(include)
 						}
-					})
+					}))
 				})
 				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(theme.RadiusControl).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
 				arrowColor := tok.Text.Muted
@@ -226,18 +246,18 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					}
 					ui.Icon(c, arrow).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
 				})
-				latest.OnClick(func() {
+				latest.OnClick(guard(func() {
 					if o.OnLatest != nil {
 						o.OnLatest()
 					}
 					if !s.Pinned {
 						dismiss()
 					}
-				})
+				}))
 			})
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
-			dismiss()
+			closePanel()
 		} else if !s.Pinned && panel.PressedOutside() {
 			s.Open = false
 		}

@@ -323,6 +323,14 @@ func TestDateReelMonthEndLeapYearCrossYearAndTimeExtremes(t *testing.T) {
 	if got := value.Format("2006-01-02 15:04 -0700"); got != "2026-01-31 23:59 +0900" {
 		t.Fatalf("Enter confirm at 23:59 failed: %s", got)
 	}
+
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("oCt")
+	if got := state.Draft().Month(); got != time.October || value.Month() != time.January {
+		t.Fatalf("month prefix: draft=%v, committed=%v", got, value.Month())
+	}
 }
 
 func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
@@ -1226,6 +1234,148 @@ func TestDateReelMinuteTypeaheadRoundsToLastSlot(t *testing.T) {
 	tt.Type("59")
 	if got := state.Draft(); got.Hour() != 10 || got.Minute() != 55 {
 		t.Fatalf("typing 59 selected %v, want 10:55", got)
+	}
+}
+
+func TestDateReelDecimalDigitTypeahead(t *testing.T) {
+	for _, tc := range []struct {
+		input       string
+		first, want int
+	}{
+		{"35", 5, 35},
+		{"３５", 5, 35},
+		{"٣٥", 5, 35},
+		{"９٣", 10, 5}, // Out of range: retry the last digit.
+		{"𝟯𝟱", 5, 35}, // Adjacent sets of supplementary-plane decimal digits.
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			initial := reelMoment(2026, time.November, 12, 10, 0, time.FixedZone("UTC+08", 8*3600))
+			value := initial
+			var state calendar.DateReelState
+			var confirms []time.Time
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+					MinuteStep: 5, ReduceMotion: true,
+					OnConfirm: func(v time.Time) { confirms = append(confirms, v) },
+				})
+			}, 420, 440)
+			tt.SetLocale("en")
+			if err := tt.Click("Minute"); err != nil {
+				t.Fatal(err)
+			}
+			digits := []rune(tc.input)
+			tt.Type(string(digits[0]))
+			if got := state.Draft().Minute(); got != tc.first {
+				t.Fatalf("first key selected minute %d, want %d", got, tc.first)
+			}
+			tt.Type(string(digits[1]))
+			want := initial.Add(time.Duration(tc.want) * time.Minute)
+			if state.Draft() != want || value != initial || len(confirms) != 0 {
+				t.Fatalf("before Enter: draft=%v, value=%v, confirmations=%v", state.Draft(), value, confirms)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if value != want || len(confirms) != 1 || confirms[0] != want {
+				t.Fatalf("after Enter: value=%v, confirmations=%v, want %v once", value, confirms, want)
+			}
+		})
+	}
+}
+
+func TestDateReelTypeaheadAfterNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		navigate func(*ui.Tester, ui.Rect)
+		minute   int
+	}{
+		{"Down", func(tt *ui.Tester, _ ui.Rect) { tt.Key(0, ui.KeyDown) }, 10},
+		{"PageDown", func(tt *ui.Tester, _ ui.Rect) { tt.Key(0, ui.KeyPageDown) }, 20},
+		{"Home", func(tt *ui.Tester, _ ui.Rect) { tt.Key(0, ui.KeyHome) }, 0},
+		{"End", func(tt *ui.Tester, _ ui.Rect) { tt.Key(0, ui.KeyEnd) }, 55},
+		{"Wheel", func(tt *ui.Tester, b ui.Rect) { tt.Wheel(b.X+b.W/2, b.Y+b.H/2, 0, 40) }, 10},
+		{"Click", func(tt *ui.Tester, b ui.Rect) { tt.ClickAt(b.X+b.W/2, b.Y+b.H/2) }, 5},
+		{"Refocus", func(tt *ui.Tester, _ ui.Rect) {
+			tt.Key(0, ui.KeyLeft)
+			tt.Key(0, ui.KeyRight)
+		}, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			initial := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+			value := initial
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+					MinuteStep: 5, ReduceMotion: true,
+				})
+			}, 420, 440)
+			tt.SetLocale("en")
+			if err := tt.Click("Minute"); err != nil {
+				t.Fatal(err)
+			}
+			minute, ok := tt.AccessByRole(ui.RoleStepper, "Minute")
+			if !ok {
+				t.Fatal("missing minute drum")
+			}
+			tt.Type("3")
+			tc.navigate(tt, minute.Bounds)
+			if got := state.Draft().Minute(); got != tc.minute {
+				t.Fatalf("navigation selected minute %d, want %d", got, tc.minute)
+			}
+			tt.Type("!")
+			if got := state.Draft().Minute(); got != tc.minute {
+				t.Errorf("punctuation changed minute %d to %d", tc.minute, got)
+			}
+			tt.Type("5")
+			if got := state.Draft().Minute(); got != 5 || value != initial {
+				t.Errorf("next digit selected minute %d, want 5 with unchanged binding, got %v", got, value)
+			}
+		})
+	}
+}
+
+func TestDateReelLocalizedMonthTypeahead(t *testing.T) {
+	for _, input := range []string{"10月", "１０月", "١٠月", "十月"} {
+		t.Run(input, func(t *testing.T) {
+			initial := reelMoment(2026, time.March, 12, 10, 0, time.UTC)
+			value := initial
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: initial, Layout: calendar.DateReelCalendar, ReduceMotion: true,
+				})
+			}, 520, 520)
+			tt.SetLocale("zh-Hans")
+			if err := tt.Click("月份"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type(input)
+			if got := state.Draft(); got != initial.AddDate(0, 7, 0) || value != initial {
+				t.Fatalf("typing %q: draft=%v, bound=%v, want October draft and March binding", input, got, value)
+			}
+		})
+	}
+}
+
+func TestDateReelTypeaheadAfterHostReplacement(t *testing.T) {
+	initial := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	value := initial
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: initial, Clock: calendar.DateReelClock24, MinuteStep: 5, ReduceMotion: true,
+		})
+	}, 420, 440)
+	tt.SetLocale("en")
+	if err := tt.Click("Minute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("3")
+	value = initial.Add(2 * time.Hour)
+	tt.Frame()
+	tt.Type("5")
+	if got, want := state.Draft(), value.Add(5*time.Minute); got != want {
+		t.Errorf("typing into the replacement: draft=%v, want %v", got, want)
 	}
 }
 

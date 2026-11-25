@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -58,7 +59,9 @@ type CompletionCategory struct {
 //
 // ID should be stable and unique across items in a completion catalog. When
 // duplicate or empty IDs are provided, Composer disambiguates widget keys
-// safely while preserving each item's original metadata and callbacks.
+// while preserving each item's original metadata and callbacks. Query results
+// distinguish equal IDs by trigger, category, label and insertion token.
+// Choices sharing all of these values follow their relative source order.
 type CompletionItem struct {
 	ID              string
 	Trigger         TriggerKind
@@ -149,13 +152,23 @@ type CompletionOptions struct {
 }
 
 type completionMatch struct {
-	rowKey          string
+	rowKey          composercore.ItemKey
 	item            CompletionItem
 	candidate       composercore.Candidate
 	selectedVariant string
 }
 
+// variant reads the live keyboard choice: Tab and Enter can arrive before
+// another build. A refreshed catalog may have removed the cycled variant.
+func (m completionMatch) variant(s *State) string {
+	if v, ok := s.activeVariants[m.rowKey]; ok && slices.Contains(m.item.Variants, v) {
+		return v
+	}
+	return m.selectedVariant
+}
+
 type completionSession struct {
+	popupAvailable    func() bool // Checked by window-overlay actions after the host finishes its build.
 	open              bool
 	buildText         string
 	trigger           composercore.ActiveTrigger
@@ -445,8 +458,8 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		state.activeVariants = nil
 		state.activeCategory = ""
 		state.activeIndex = 0
-		state.activeItemID = ""
-		state.lastHoveredID = ""
+		state.activeItemKey = composercore.ItemKey{}
+		state.lastHoveredKey = composercore.ItemKey{}
 		state.scrollToActive = false
 		return completionSession{}
 	}
@@ -485,14 +498,14 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		state.completionDismissed = false
 		state.dismissedTrigger = triggerSignature{}
 		state.activeVariants = nil
-		state.lastHoveredID = ""
+		state.lastHoveredKey = composercore.ItemKey{}
 		state.scrollToActive = true
 		if prevKind != trig.Kind {
 			if !trig.Explicit {
 				state.activeCategory = ""
 			}
 			state.activeIndex = 0
-			state.activeItemID = ""
+			state.activeItemKey = composercore.ItemKey{}
 		}
 	}
 
@@ -518,26 +531,15 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		matches, groupHeaders = groupMatchesByCategory(matches, categories)
 	}
 
-	assignUniqueMatchKeys(matches)
-
-	// Apply live Tab-cycled variant overrides for this trigger session.
-	if len(state.activeVariants) > 0 {
-		for i := range matches {
-			if override, exists := state.activeVariants[matches[i].rowKey]; exists && override != "" {
-				matches[i].selectedVariant = override
-			}
-		}
-	}
-
-	// Keep activeIndex valid and anchored to activeItemID when still present.
+	// Keep activeIndex valid and anchored to activeItemKey when still present.
 	if len(matches) == 0 {
 		state.activeIndex = 0
-		state.activeItemID = ""
+		state.activeItemKey = composercore.ItemKey{}
 	} else {
 		found := -1
-		if state.activeItemID != "" {
+		if state.activeItemKey != (composercore.ItemKey{}) {
 			for i, m := range matches {
-				if m.rowKey == state.activeItemID {
+				if m.rowKey == state.activeItemKey {
 					found = i
 					break
 				}
@@ -549,7 +551,7 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 			if state.activeIndex < 0 || state.activeIndex >= len(matches) {
 				state.activeIndex = 0
 			}
-			state.activeItemID = matches[state.activeIndex].rowKey
+			state.activeItemKey = matches[state.activeIndex].rowKey
 		}
 	}
 
@@ -636,7 +638,18 @@ func evaluateCompletionMatches(
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
 		hasDirectChildren := false
-		for _, item := range items {
+		var keys []composercore.ItemKey
+		if fromQuery {
+			keys = state.queryCatalog.keys(items, state.lastVariants, state.activeVariants)
+		} else {
+			seen := make(composercore.ItemOccurrences, len(items))
+			keys = make([]composercore.ItemKey, len(items))
+			for i, item := range items {
+				keys[i] = seen.Next(item.ID)
+			}
+		}
+		for i, item := range items {
+			key := keys[i]
 			if item.Trigger != "" && item.Trigger != pubKind {
 				continue
 			}
@@ -652,11 +665,7 @@ func evaluateCompletionMatches(
 				direct = directChild
 			}
 			cand := toCoreCandidate(item)
-			lastUsed := ""
-			if state.lastVariants != nil {
-				lastUsed = state.lastVariants[item.ID]
-			}
-			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, lastUsed)
+			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, state.lastVariants[key])
 			if !ok {
 				continue
 			}
@@ -666,6 +675,7 @@ func evaluateCompletionMatches(
 				hasDirectChildren = true
 			}
 			out = append(out, completionMatch{
+				rowKey:          key,
 				item:            item,
 				candidate:       cand,
 				selectedVariant: selectedVariant,
@@ -702,6 +712,7 @@ func evaluateCompletionMatches(
 	out := make([]completionMatch, 0, len(results))
 	for _, res := range results {
 		out = append(out, completionMatch{
+			rowKey:          res.Key,
 			item:            items[res.SourceIndex],
 			candidate:       res.Candidate,
 			selectedVariant: res.SelectedVariant,
@@ -744,22 +755,6 @@ func directoryChild(item CompletionItem, dirPrefix string) (underDirectory, dire
 		}
 	}
 	return underDirectory, directChild
-}
-
-func assignUniqueMatchKeys(matches []completionMatch) {
-	seen := make(map[string]int, len(matches))
-	for i := range matches {
-		base := matches[i].item.ID
-		count := seen[base]
-		seen[base] = count + 1
-		if base == "" {
-			matches[i].rowKey = fmt.Sprintf("anon#%d", count)
-		} else if count == 0 {
-			matches[i].rowKey = base
-		} else {
-			matches[i].rowKey = fmt.Sprintf("%s#%d", base, count)
-		}
-	}
 }
 
 func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, int) {
@@ -845,7 +840,7 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 		} else {
 			state.activeIndex = (state.activeIndex - 1 + len(session.matches)) % len(session.matches)
 		}
-		state.activeItemID = session.matches[state.activeIndex].rowKey
+		state.activeItemKey = session.matches[state.activeIndex].rowKey
 		state.scrollToActive = true
 		return true
 	}
@@ -859,9 +854,9 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 	plainTab := k.Key == ui.KeyTab && k.Mods == 0
 	cycleKey := o.Completion.VariantCycleKey.matches(k)
 	if !folder && len(m.item.Variants) > 1 && cycleKey {
-		next := nextVariant(m.item.Variants, m.selectedVariant)
+		next := nextVariant(m.item.Variants, m.variant(state))
 		if state.activeVariants == nil {
-			state.activeVariants = make(map[string]string)
+			state.activeVariants = make(map[composercore.ItemKey]string)
 		}
 		state.activeVariants[m.rowKey] = next
 		return true
@@ -884,7 +879,7 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 		return true
 	}
 	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
-		applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, liveText, setDraft)
+		applyCompletionSelection(state, o, session.trigger, m, m.variant(state), liveText, setDraft)
 		return true
 	}
 
@@ -934,7 +929,7 @@ func selectCompletionCategory(state *State, session completionSession, catID str
 	}
 	state.activeCategory = catID
 	state.activeIndex = 0
-	state.activeItemID = ""
+	state.activeItemKey = composercore.ItemKey{}
 	state.scrollToActive = true
 }
 
@@ -986,7 +981,7 @@ func applyFolderDrillDown(
 	state.completionDismissed = false
 	state.activeCategory = ""
 	state.activeIndex = 0
-	state.activeItemID = ""
+	state.activeItemKey = composercore.ItemKey{}
 	state.scrollToActive = true
 }
 
@@ -1018,11 +1013,11 @@ func applyCompletionSelection(
 		candidate.ReplaceTrigger = 0
 		chosenVariant = ""
 	}
-	if chosenVariant != "" && len(m.item.Variants) > 0 && m.item.ID != "" {
+	if chosenVariant != "" && len(m.item.Variants) > 0 {
 		if state.lastVariants == nil {
-			state.lastVariants = make(map[string]string)
+			state.lastVariants = make(map[composercore.ItemKey]string)
 		}
-		state.lastVariants[m.item.ID] = chosenVariant
+		state.lastVariants[m.rowKey] = chosenVariant
 	}
 
 	replaceEnd := trig.ReplaceByteEnd
@@ -1123,7 +1118,15 @@ func renderCompletionPopup(
 	tok theme.Tokens,
 	palette composerPalette,
 ) {
+	if !session.open || o.Completion.Query == nil {
+		state.queryCatalog.keys(nil, state.lastVariants, state.activeVariants)
+	}
 	if !session.open {
+		return
+	}
+
+	session.popupAvailable = overlay.WatchAnchor(c, card, &state.completionOpen, nil)
+	if session.popupAvailable == nil {
 		return
 	}
 
@@ -1147,7 +1150,7 @@ func renderCompletionPopup(
 		}
 	}
 
-	c.Key("completion-popover")
+	c.Key(&state.completionOpen)
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
 		Placement:        surface.PopoverAboveStart,
 		MatchAnchorWidth: true,
@@ -1314,6 +1317,9 @@ func renderCategoryTab(
 		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
+		if !session.popupAvailable() {
+			return
+		}
 		selectCompletionCategory(state, session, catID, nil)
 		if session.trigger.Explicit {
 			state.chooserFilterInput.Focus(c)
@@ -1359,7 +1365,7 @@ func renderCompletionList(
 			return
 		}
 
-		hoveredID := ""
+		var hoveredKey composercore.ItemKey
 		lastGroup := ""
 		for i, m := range session.matches {
 			if session.groupHeaders > 0 {
@@ -1370,10 +1376,10 @@ func renderCompletionList(
 				}
 			}
 			if renderCompletionRow(c, state, o, session, i, m, palette, popupWidth, tok, measureCache, baseFont) {
-				hoveredID = m.rowKey
+				hoveredKey = m.rowKey
 			}
 		}
-		state.lastHoveredID = hoveredID
+		state.lastHoveredKey = hoveredKey
 	})
 	state.scrollToActive = false
 }
@@ -1510,10 +1516,11 @@ func renderCompletionRow(
 	isActive := index == state.activeIndex
 	item := m.item
 	folder := isFolderMention(item)
+	selectedVariant := m.variant(state)
 	hasVariants := !folder && len(item.Variants) > 0
 	stackVariants := hasVariants && shouldStackVariants(c, measureCache, baseFont, popupWidth, item)
 
-	c.Key("item-" + m.rowKey)
+	c.Key(m.rowKey)
 	var row ui.Element
 	if stackVariants {
 		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
@@ -1524,9 +1531,9 @@ func renderCompletionRow(
 	}
 
 	rowHovered := row.Hovered()
-	if rowHovered && m.rowKey != state.lastHoveredID && !isActive {
+	if rowHovered && m.rowKey != state.lastHoveredKey && !isActive {
 		state.activeIndex = index
-		state.activeItemID = m.rowKey
+		state.activeItemKey = m.rowKey
 		isActive = true
 	}
 
@@ -1595,7 +1602,10 @@ func renderCompletionRow(
 			}
 		})
 		mainBtn.OnClick(func() {
-			applyCompletionSelection(state, o, session.trigger, m, m.selectedVariant, state.Text, nil)
+			if !session.popupAvailable() {
+				return
+			}
+			applyCompletionSelection(state, o, session.trigger, m, m.variant(state), state.Text, nil)
 			state.editorHandle.Focus(c)
 		})
 	}
@@ -1611,7 +1621,7 @@ func renderCompletionRow(
 		capRow.Children(func() {
 			for vi, v := range item.Variants {
 				variant := v
-				selected := strings.EqualFold(variant, m.selectedVariant)
+				selected := strings.EqualFold(variant, selectedVariant)
 				c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
 				capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(theme.RadiusPill).Shrink(0).
 					AlignItems(ui.Center).Justify(ui.Center).BorderWidth(1)
@@ -1645,6 +1655,9 @@ func renderCompletionRow(
 					}
 					oledControl(tok, capBtn, true, selected)
 					capBtn.OnClick(func() {
+						if !session.popupAvailable() {
+							return
+						}
 						applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
 						state.editorHandle.Focus(c)
 					})
@@ -1695,7 +1708,7 @@ func renderCompletionRow(
 				ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
 			})
 			drill.OnClick(func() {
-				if state.Text == session.buildText {
+				if session.popupAvailable() && state.Text == session.buildText {
 					applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
 					if session.trigger.Explicit {
 						state.chooserFilterInput.Focus(c)
@@ -1708,9 +1721,9 @@ func renderCompletionRow(
 		if hasVariants {
 			if isActive || stackVariants {
 				renderVariantCapsules()
-			} else if m.selectedVariant != "" {
+			} else if selectedVariant != "" {
 				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
-					ui.Text(c, m.selectedVariant).
+					ui.Text(c, selectedVariant).
 						FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}

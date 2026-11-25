@@ -76,10 +76,7 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 	if future {
 		return format("inlineTimeFuture", map[string]any{"time": text})
 	}
-	if age < 35*24*time.Hour {
-		return format("inlineTimePast", map[string]any{"time": text})
-	}
-	return text
+	return format("inlineTimePast", map[string]any{"time": text})
 }
 
 // RelativeTime renders a compact event timestamp independent of duration timers.

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -420,8 +421,8 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 		state.dockScopeOpen = !state.dockScopeOpen
 	})
 
-	if state.dockScopeOpen {
-		c.Key("dock-scope-popover")
+	if available := overlay.WatchAnchor(c, btn, &state.dockScopeOpen, nil); available != nil {
+		c.Key(&state.dockScopeOpen)
 		surface.PopoverWith(c, btn, &state.dockScopeOpen, surface.PopoverOptions{
 			Placement:  dockPopoverPlacement(c, btn, 240),
 			Width:      286,
@@ -467,7 +468,9 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 					}
 				})
 				row.OnClick(func() {
-					state.ToggleDraftAttachmentIncluded(attID)
+					if available() {
+						state.ToggleDraftAttachmentIncluded(attID)
+					}
 				})
 			}
 
@@ -484,6 +487,9 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				tog.OnClick(func() {
+					if !available() {
+						return
+					}
 					allIncluded := includedCount == len(draftAtts)
 					if state.draftExcludedIDs == nil {
 						state.draftExcludedIDs = make(map[string]bool)
@@ -506,7 +512,9 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 						FontSize(theme.FontCaption).FontWeight(600).TextColor(actionText(tok)).SingleLine()
 				})
 				done.OnClick(func() {
-					state.dockScopeOpen = false
+					if available() {
+						state.dockScopeOpen = false
+					}
 				})
 			})
 		})

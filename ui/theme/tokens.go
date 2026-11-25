@@ -150,6 +150,8 @@ type AccentTokens struct {
 }
 
 // FocusTokens define keyboard focus ring and invalid-state ring geometry and color.
+// Painted rings use a single stroke by default. High Contrast adds an outer
+// halo in Light and Dark. Hosts can supply their own Halo and InvalidHalo.
 type FocusTokens struct {
 	Ring        ui.Color
 	Halo        ui.Color
@@ -753,11 +755,13 @@ func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool,
 	}
 	focus := FocusTokens{
 		Ring:        focusRing,
-		Halo:        focusRing.Alpha(.22),
 		InvalidRing: invalidRing,
-		InvalidHalo: invalidRing.Alpha(.22),
 		Width:       t.FocusRingWidth,
 		Offset:      t.FocusRingOffset,
+	}
+	if highContrast {
+		focus.Halo = focusRing.Alpha(.22)
+		focus.InvalidHalo = invalidRing.Alpha(.22)
 	}
 
 	// Separate inline text selection (TextSurface) from persistent row/item

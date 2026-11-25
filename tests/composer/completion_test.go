@@ -1284,44 +1284,255 @@ func TestNarrowCompletionRowsKeepTheirHeightOnSelection(t *testing.T) {
 	}
 }
 
-func TestDuplicateCompletionItemIDsRenderAndSelectSafely(t *testing.T) {
+func TestCompletionPreservesHostIDsAndMetadata(t *testing.T) {
+	for _, source := range []string{"items", "query"} {
+		for _, input := range []string{"pointer", "keyboard"} {
+			t.Run(source+"/"+input, func(t *testing.T) {
+				var items []composer.CompletionItem
+				for i, id := range []string{"x", "x", "x#1", "", "anon#0", ""} {
+					label := fmt.Sprintf("Entry %d", i)
+					items = append(items, composer.CompletionItem{
+						ID: id, Label: label, ShortToken: fmt.Sprintf("entry%d", i),
+						Meta: map[string]string{"source": label},
+					})
+				}
+				f, tt := setupCompletion(t, func(f *completionFixture) {
+					f.items, f.categories = items, nil
+					if source == "query" {
+						f.items = nil
+						f.queryFn = func(composer.TriggerKind, string) []composer.CompletionItem { return items }
+					}
+				})
+				for i, item := range items {
+					f.state.ReplaceDraft("")
+					tt.Frame()
+					click(t, tt, "Message composer")
+					tt.Type("#")
+					if input == "pointer" {
+						click(t, tt, item.Label)
+					} else {
+						for range i {
+							tt.Key(0, ui.KeyDown)
+						}
+						tt.Key(0, ui.KeyEnter)
+					}
+					if f.state.Text != "#"+item.ShortToken+" " || !tt.Focused("Message composer") {
+						t.Fatalf("select %q: draft %q, editor focused %v", item.Label, f.state.Text, tt.Focused("Message composer"))
+					}
+					refs := f.state.References()
+					if len(refs) != 1 || len(f.selectedRefs) != i+1 {
+						t.Fatalf("select %q: refs %+v, callbacks %+v", item.Label, refs, f.selectedRefs)
+					}
+					for _, ref := range []composer.Reference{refs[0], f.selectedRefs[i]} {
+						if ref.ID != item.ID || ref.Label != item.Label || ref.Meta["source"] != item.Label {
+							t.Fatalf("select %q: received %+v", item.Label, ref)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCompletionHighlightFollowsSourceThroughFiltering(t *testing.T) {
+	for _, source := range []string{"items", "query"} {
+		t.Run(source, func(t *testing.T) {
+			f, tt := setupCompletion(t, func(f *completionFixture) {
+				f.items = []composer.CompletionItem{
+					{ID: "x", Label: "Alpha"},
+					{ID: "x", Label: "Beta", Keywords: []string{"keep"}},
+					{ID: "x", Label: "Gamma", Keywords: []string{"keep"}},
+				}
+				if source == "query" {
+					f.queryFn = func(_ composer.TriggerKind, query string) []composer.CompletionItem {
+						if query == "keep" {
+							return f.items[1:]
+						}
+						return f.items
+					}
+				}
+			})
+			click(t, tt, "Message composer")
+			tt.Type("#")
+			tt.Key(0, ui.KeyDown)
+			before, ok := tt.AccessByRole(ui.RoleButton, "Beta")
+			if !ok || !before.Checked {
+				t.Fatalf("Beta row found %t: %+v", ok, before)
+			}
+			tt.Type("keep")
+			tt.Frame()
+			after, ok := tt.AccessByRole(ui.RoleButton, "Beta")
+			if !ok || !after.Checked {
+				t.Fatalf("filter moved Beta's highlight: before %+v, after %+v", before, after)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if len(f.selectedRefs) != 1 || f.selectedRefs[0].Label != "Beta" {
+				t.Fatalf("selected refs after filtering = %+v", f.selectedRefs)
+			}
+		})
+	}
+}
+
+func TestCompletionVariantBelongsToItsSourceOccurrence(t *testing.T) {
+	for _, source := range []string{"items", "query"} {
+		t.Run(source, func(t *testing.T) {
+			f, tt := setupCompletion(t, func(f *completionFixture) {
+				f.items = []composer.CompletionItem{
+					{ID: "x", Label: "First", Variants: []string{"base", "pro"}},
+					{ID: "x", Label: "Second", Variants: []string{"base", "pro"}},
+				}
+				if source == "query" {
+					f.queryFn = func(composer.TriggerKind, string) []composer.CompletionItem { return f.items }
+				}
+			})
+			click(t, tt, "Message composer")
+			tt.Type("#")
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Type("#")
+			tt.Key(0, ui.KeyEnter)
+			if len(f.selectedRefs) != 2 || f.selectedRefs[0].Variant != "pro" || f.selectedRefs[1].Variant != "base" {
+				t.Fatalf("variant selection crossed occurrences: %+v", f.selectedRefs)
+			}
+			tt.Type("#")
+			tt.Key(0, ui.KeyTab)
+			f.items[0].Variants = []string{"current"}
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if len(f.selectedRefs) != 3 || f.selectedRefs[2].Variant != "current" {
+				t.Fatalf("cycled variant survived catalog replacement: %+v", f.selectedRefs)
+			}
+		})
+	}
+}
+
+func TestCompletionRemembersAnonymousVariantAcrossProviderSubsets(t *testing.T) {
 	f, tt := setupCompletion(t, func(f *completionFixture) {
-		f.items = []composer.CompletionItem{
-			{
-				ID:         "dup-id",
-				Trigger:    composer.TriggerEntity,
-				Category:   "model",
-				Label:      "Duplicate First",
-				ShortToken: "dup-first",
-				Meta:       map[string]string{"entry": "1"},
-			},
-			{
-				ID:         "dup-id",
-				Trigger:    composer.TriggerEntity,
-				Category:   "model",
-				Label:      "Duplicate Second",
-				ShortToken: "dup-second",
-				Meta:       map[string]string{"entry": "2"},
-			},
+		items := []composer.CompletionItem{
+			{Label: "First", Variants: []string{"base", "pro"}},
+			{Label: "Second", Variants: []string{"base", "pro"}},
+		}
+		f.queryFn = func(_ composer.TriggerKind, query string) []composer.CompletionItem {
+			if query == "second" {
+				return items[1:]
+			}
+			return items
 		}
 	})
 	click(t, tt, "Message composer")
 	tt.Type("#")
-	if _, ok := tt.Access("Duplicate First"); !ok {
-		t.Fatal("missing Duplicate First row")
-	}
-	if _, ok := tt.Access("Duplicate Second"); !ok {
-		t.Fatal("missing Duplicate Second row")
-	}
-
-	// Select the second duplicate-ID item and verify its exact metadata is preserved (#12).
 	tt.Key(0, ui.KeyDown)
+	tt.Type("second")
+	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#dup-second " {
-		t.Fatalf("selected duplicate-ID text = %q, want %q", f.state.Text, "#dup-second ")
+	tt.Type("#")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("#second")
+	tt.Key(0, ui.KeyEnter)
+	if len(f.selectedRefs) != 3 {
+		t.Fatalf("selected refs = %+v", f.selectedRefs)
 	}
-	if refs := f.state.References(); len(refs) != 1 || refs[0].Meta["entry"] != "2" {
-		t.Fatalf("selected duplicate-ID metadata mismatch: %+v", refs)
+	for i, want := range []string{"pro", "base", "pro"} {
+		if got := f.selectedRefs[i]; got.ID != "" || got.Variant != want {
+			t.Fatalf("selection %d: %+v, want anonymous variant %q", i, got, want)
+		}
+	}
+}
+
+func TestQueryRefreshDropsCycledVariantOfMissingRow(t *testing.T) {
+	items := []composer.CompletionItem{
+		{ID: "x", Label: "Alpha", Variants: []string{"base", "pro"}},
+		{ID: "x", Label: "Beta", Variants: []string{"base", "pro"}},
+	}
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.queryFn = func(composer.TriggerKind, string) []composer.CompletionItem { return items }
+	})
+	click(t, tt, "Message composer")
+	tt.Type("#")
+	tt.Key(0, ui.KeyTab)
+	items = nil
+	tt.Frame()
+	items = []composer.CompletionItem{{ID: "x", Label: "Gamma", Variants: []string{"base", "pro"}}}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(f.selectedRefs) != 1 || f.selectedRefs[0].Label != "Gamma" || f.selectedRefs[0].Variant != "base" {
+		t.Fatalf("replacement received %+v", f.selectedRefs)
+	}
+}
+
+func TestCompletionPressDoesNotFollowReplacementOwner(t *testing.T) {
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.items = []composer.CompletionItem{{ID: "x", Label: "Entry", ShortToken: "entry"}}
+	})
+	click(t, tt, "Message composer")
+	tt.Type("#")
+	row, ok := tt.AccessByRole(ui.RoleButton, "Entry")
+	if !ok {
+		t.Fatal("missing first owner's completion")
+	}
+	x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+	tt.Press(x, y)
+	first := f.state
+	f.state = composer.NewState()
+	f.state.ReplaceDraft("#")
+	f.items[0].Meta = map[string]string{"owner": "replacement"}
+	tt.Frame()
+	tt.Release(x, y)
+	if len(f.selectedRefs) != 0 || first.Text != "#" || f.state.Text != "#" {
+		t.Fatalf("old press crossed owner swap: drafts %q / %q, callbacks %+v", first.Text, f.state.Text, f.selectedRefs)
+	}
+	click(t, tt, "Entry")
+	if len(f.selectedRefs) != 1 || f.selectedRefs[0].Meta["owner"] != "replacement" || len(first.References()) != 0 {
+		t.Fatalf("fresh selection after swap: callbacks %+v, original refs %+v", f.selectedRefs, first.References())
+	}
+}
+
+func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
+	for _, tc := range []struct{ trigger, action string }{
+		{"Message composer", "Choice"},
+		{"More actions", "Run"},
+		{"Select attachments and references for next send", "Toggle all"},
+		{"Preview pasted text (2 lines)", "Restore to editor"},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			state := composer.NewState()
+			state.AddDraftAttachment(composer.QueuedAttachment{ID: "file", Kind: "file", Name: "notes.txt"})
+			state.AddPastedSnippet("first line\nsecond line")
+			disabled, calls := false, 0
+			tt := newStep4Tester(760, 620, false, func(c *ui.Context) {
+				parent := ui.Column(c).FillWidth()
+				parent.Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Toolbar: composer.ToolbarOptions{
+							Actions:  []composer.ToolbarAction{{ID: "run", Label: "Run"}},
+							OnAction: func(string) { calls++ },
+						},
+						Completion: composer.CompletionOptions{
+							Items:    []composer.CompletionItem{{ID: "choice", Label: "Choice"}},
+							OnSelect: func(composer.Reference) { calls++ },
+						},
+					})
+				})
+				parent.Disabled(disabled)
+			})
+			click(t, tt, tc.trigger)
+			if tc.trigger == "Message composer" {
+				tt.Type("#")
+			}
+			draft := state.Text
+			target, ok := tt.Find(tc.action)
+			if !ok {
+				t.Fatalf("missing action %q", tc.action)
+			}
+			x, y := target.X+target.W/2, target.Y+target.H/2
+			tt.Press(x, y)
+			disabled = true
+			tt.Release(x, y)
+			if calls != 0 || state.Text != draft || len(state.PastedSnippets()) != 1 || !state.IsDraftAttachmentIncluded("file") {
+				t.Fatalf("disabled release: callbacks %d, draft %q, snippets %d, included %t", calls, state.Text, len(state.PastedSnippets()), state.IsDraftAttachmentIncluded("file"))
+			}
+		})
 	}
 }
 

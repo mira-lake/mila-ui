@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -560,8 +561,15 @@ func renderPastedSnippetChip(
 	}
 	chip := renderDockChip(c, state, "paste-"+sn.ID, tok, palette, spec)
 	open := state.expandedSnippetID == sn.ID
-	wasOpen := open
-	c.Key("paste-popover-" + sn.ID)
+	available := overlay.WatchAnchor(c, chip, &open, func() {
+		if state.expandedSnippetID == sn.ID {
+			state.expandedSnippetID = ""
+		}
+	})
+	if available == nil {
+		return
+	}
+	c.Key(&state.expandedSnippetID)
 	panel := surface.PopoverWith(c, chip, &open, surface.PopoverOptions{
 		Placement:  dockPopoverPlacement(c, chip, 328),
 		Width:      420,
@@ -617,6 +625,9 @@ func renderPastedSnippetChip(
 								ReduceMotion: reduced,
 							},
 						}).OnClick(func() {
+							if !available() {
+								return
+							}
 							open = false
 							remove()
 						})
@@ -632,6 +643,9 @@ func renderPastedSnippetChip(
 								ReduceMotion: reduced,
 							},
 						}).OnClick(func() {
+							if !available() {
+								return
+							}
 							open = false
 							if state.RestorePastedSnippet(sn.ID) {
 								if o.Attachments.OnAttachmentsChange != nil {
@@ -647,7 +661,7 @@ func renderPastedSnippetChip(
 	if panel != (ui.Element{}) {
 		panel.Role(ui.RoleDialog).Label(i18n.Text(c, "composerPastedPopoverLabel", nil))
 	}
-	if wasOpen && !open && state.expandedSnippetID == sn.ID {
+	if !open && state.expandedSnippetID == sn.ID {
 		state.expandedSnippetID = ""
 	}
 }

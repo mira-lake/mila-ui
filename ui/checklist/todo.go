@@ -126,7 +126,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 		}
 	}
 	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
-		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog)
 	countVal := math.NaN()
 	if len(o.Items) > 0 {
 		countVal = float64(done)
@@ -167,17 +167,16 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	})
 	trigger.OnClick(func() { s.Open = !s.Open })
 	mount.Bind(c, trigger, "todo-mount", s, func(s *TodoState) { s.Open = false })
-	if trigger.IsDisabled() || c.WindowHidden() {
-		s.Open = false
-	}
-	if !s.Open {
+	available := overlay.WatchAnchor(c, trigger, &s.Open, nil)
+	trigger.Expanded(s.Open)
+	if available == nil {
 		return trigger
 	}
 	w, h := c.Size()
 	bounds := trigger.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
 	panelWidth := min(float32(388), max(float32(1), w-24))
-	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(trigger.ID())), trigger, &s.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key(&s.Open), trigger, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
@@ -207,7 +206,12 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					ReduceMotion: o.ReduceMotion,
 				}).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Description(summary)
 				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
-					OnClick(func() { s.Open = false; s.trigger.Focus(c) })
+					OnClick(func() {
+						if available() {
+							s.Open = false
+							s.trigger.Focus(c)
+						}
+					})
 			})
 		})
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(max(1, min(380, room-80))).TrackScroll(&s.scroll).Scrollbars(true).Children(func() {

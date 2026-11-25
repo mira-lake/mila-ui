@@ -13,13 +13,24 @@ import (
 )
 
 type declaration struct {
-	Name      string `json:"name"`
-	Signature string `json:"signature"`
-	Doc       string `json:"doc,omitempty"`
-	Receiver  string `json:"receiver,omitempty"`
-	Type      string `json:"type,omitempty"`
-	Value     string `json:"value,omitempty"`
-	Iota      *int   `json:"iota,omitempty"`
+	Name string `json:"name"`
+	declarationForm
+	Alternatives []declarationForm `json:"alternatives,omitempty"`
+
+	receiverBase string // Go method identity excludes pointer indirection and type parameter names.
+}
+
+// Each form describes one source declaration under its own build conditions.
+// Keep the default SDK's form inline for clients reading signature and doc.
+type declarationForm struct {
+	Signature        string            `json:"signature"`
+	Doc              string            `json:"doc,omitempty"`
+	Receiver         string            `json:"receiver,omitempty"`
+	Type             string            `json:"type,omitempty"`
+	Value            string            `json:"value,omitempty"`
+	Iota             *int              `json:"iota,omitempty"`
+	Build            *declarationBuild `json:"build,omitempty"`
+	ReturnExpression string            `json:"return_expression,omitempty"`
 }
 
 type packageAPI struct {
@@ -32,9 +43,10 @@ type packageAPI struct {
 	Variables []declaration `json:"variables,omitempty"`
 }
 
-func (api *packageAPI) sort() {
-	for _, decls := range [][]declaration{api.Functions, api.Types, api.Methods, api.Constants, api.Variables} {
-		slices.SortFunc(decls, func(a, b declaration) int {
+func (api *packageAPI) organizeDeclarations() {
+	for _, group := range []*[]declaration{&api.Functions, &api.Types, &api.Methods, &api.Constants, &api.Variables} {
+		*group = pairSDKDeclarations(*group)
+		slices.SortStableFunc(*group, func(a, b declaration) int {
 			if cmp := strings.Compare(a.Receiver, b.Receiver); cmp != 0 {
 				return cmp
 			}
@@ -47,6 +59,10 @@ func (api *packageAPI) sort() {
 }
 
 func parseGoFiles(source fs.FS, dir string) (*token.FileSet, []*ast.File, error) {
+	return parseMatchingGoFiles(source, dir, isProductionGo)
+}
+
+func parseMatchingGoFiles(source fs.FS, dir string, include func(fs.DirEntry) bool) (*token.FileSet, []*ast.File, error) {
 	entries, err := fs.ReadDir(source, dir)
 	if err != nil {
 		return nil, nil, err
@@ -54,7 +70,7 @@ func parseGoFiles(source fs.FS, dir string) (*token.FileSet, []*ast.File, error)
 	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, entry := range entries {
-		if !isProductionGo(entry) {
+		if !include(entry) {
 			continue
 		}
 		name := dir + "/" + entry.Name()
@@ -72,7 +88,11 @@ func parseGoFiles(source fs.FS, dir string) (*token.FileSet, []*ast.File, error)
 }
 
 func readPackageAPI(source fs.FS, pkg string) (packageAPI, error) {
-	fset, files, err := parseGoFiles(source, pkg)
+	fset, files, err := parseMatchingGoFiles(source, pkg, func(entry fs.DirEntry) bool {
+		// Go ignores dot and underscore files even when they contain valid declarations.
+		name := entry.Name()
+		return isProductionGo(entry) && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_")
+	})
 	if err != nil {
 		return packageAPI{}, err
 	}
@@ -82,31 +102,50 @@ func readPackageAPI(source fs.FS, pkg string) (packageAPI, error) {
 	}
 	api := packageAPI{Package: pkg, Doc: documentation.Doc}
 	for _, file := range files {
+		build, err := fileDeclarationBuild(fset.File(file.Package), file)
+		if err != nil {
+			return packageAPI{}, err
+		}
 		for _, node := range file.Decls {
 			switch node := node.(type) {
 			case *ast.FuncDecl:
-				if !node.Name.IsExported() || node.Recv != nil && !exportedEmbedded(node.Recv.List[0].Type) {
+				if !node.Name.IsExported() {
 					continue
+				}
+				d := declaration{Name: node.Name.Name}
+				if node.Recv != nil {
+					if len(node.Recv.List) != 1 {
+						continue
+					}
+					receiver := node.Recv.List[0].Type
+					d.receiverBase = embeddedTypeName(receiver)
+					if !ast.IsExported(d.receiverBase) {
+						continue
+					}
+					d.Receiver = goText(fset, receiver)
 				}
 				fn := *node
 				fn.Body, fn.Doc = nil, nil
-				d := declaration{Name: fn.Name.Name, Signature: goText(fset, &fn), Doc: node.Doc.Text()}
+				d.Signature, d.Doc = goText(fset, &fn), node.Doc.Text()
+				d.Build = build
+				if build != nil {
+					d.ReturnExpression = literalReturn(node.Body)
+				}
 				if fn.Recv == nil {
 					api.Functions = append(api.Functions, d)
 				} else {
-					d.Receiver = goText(fset, fn.Recv.List[0].Type)
 					api.Methods = append(api.Methods, d)
 				}
 			case *ast.GenDecl:
-				api.addDeclarations(fset, node)
+				api.addDeclarations(fset, node, build)
 			}
 		}
 	}
-	api.sort()
+	api.organizeDeclarations()
 	return api, nil
 }
 
-func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl) {
+func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl, build *declarationBuild) {
 	var initializer *ast.ValueSpec
 	for ordinal, spec := range node.Specs {
 		switch spec := spec.(type) {
@@ -132,7 +171,7 @@ func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl) {
 						if len(public.Names) == 0 {
 							continue
 						}
-					} else if !exportedEmbedded(field.Type) {
+					} else if !ast.IsExported(embeddedTypeName(field.Type)) {
 						continue
 					}
 					fields.List = append(fields.List, &public)
@@ -141,8 +180,9 @@ func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl) {
 				copy.Type = &structureCopy
 			}
 			api.Types = append(api.Types, declaration{
-				Name: spec.Name.Name, Signature: "type " + goText(fset, &copy),
-				Doc: declarationDoc(spec.Doc, node.Doc),
+				Name: spec.Name.Name, declarationForm: declarationForm{
+					Signature: "type " + goText(fset, &copy), Doc: declarationDoc(spec.Doc, node.Doc), Build: build,
+				},
 			})
 		case *ast.ValueSpec:
 			if len(spec.Values) != 0 {
@@ -154,7 +194,9 @@ func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl) {
 				}
 				copy := *spec
 				copy.Doc, copy.Comment = nil, nil
-				d := declaration{Name: name.Name, Signature: node.Tok.String() + " " + goText(fset, &copy), Doc: declarationDoc(spec.Doc, node.Doc)}
+				d := declaration{Name: name.Name, declarationForm: declarationForm{
+					Signature: node.Tok.String() + " " + goText(fset, &copy), Doc: declarationDoc(spec.Doc, node.Doc), Build: build,
+				}}
 				if node.Tok == token.CONST {
 					// A constant without an initializer repeats the preceding
 					// expression at this row's iota position.
@@ -180,20 +222,20 @@ func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl) {
 	}
 }
 
-func exportedEmbedded(expr ast.Expr) bool {
-	switch expr := expr.(type) {
+func embeddedTypeName(expr ast.Expr) string {
+	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
-		return expr.IsExported()
+		return expr.Name
 	case *ast.SelectorExpr:
-		return expr.Sel.IsExported()
+		return expr.Sel.Name
 	case *ast.StarExpr:
-		return exportedEmbedded(expr.X)
+		return embeddedTypeName(expr.X)
 	case *ast.IndexExpr:
-		return exportedEmbedded(expr.X)
+		return embeddedTypeName(expr.X)
 	case *ast.IndexListExpr:
-		return exportedEmbedded(expr.X)
+		return embeddedTypeName(expr.X)
 	default:
-		return false
+		return ""
 	}
 }
 

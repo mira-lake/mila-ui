@@ -206,7 +206,7 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 	}
 }
 
-func TestLineChartExtremeDefaultLabelsLeaveRoomForPlot(t *testing.T) {
+func TestTrendExtremeDefaultLabelsLeaveRoomForPlot(t *testing.T) {
 	for _, magnitude := range []float64{1e307, 1e-300} {
 		var s chart.LineChartState
 		data := lineData()
@@ -214,12 +214,19 @@ func TestLineChartExtremeDefaultLabelsLeaveRoomForPlot(t *testing.T) {
 		if err := s.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
-		}, 390, 450)
-		plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
-		if !ok || plot.Bounds.W < 180 {
-			t.Errorf("default labels for ±%g left %g DIPs for the plot", magnitude, plot.Bounds.W)
+		for _, area := range []bool{false, true} {
+			tt := ui.NewTester(func(c *ui.Context) {
+				o := chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true}
+				if area {
+					chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: o})
+				} else {
+					chart.LineChart(c, &s, o)
+				}
+			}, 390, 450)
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+			if !ok || plot.Bounds.W < 180 {
+				t.Errorf("area=%t: default labels for ±%g left %g DIPs for the plot", area, magnitude, plot.Bounds.W)
+			}
 		}
 	}
 }

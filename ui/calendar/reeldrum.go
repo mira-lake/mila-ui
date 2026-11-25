@@ -53,11 +53,11 @@ type reelColumnState struct {
 	dragOriginTarget float32
 	wheelAcc         float32
 	wheelAt          time.Time
-	typeBuf          string
+	typeBuf          []rune
 	typeAt           time.Time
 }
 
-func (c *reelColumnState) halt() {
+func (c *reelColumnState) retireInput() {
 	if c.dragging || c.pointerDown {
 		c.suppressHold = true
 	}
@@ -67,7 +67,11 @@ func (c *reelColumnState) halt() {
 	c.dragMoved = false
 	c.dragAccum = 0
 	c.wheelAcc = 0
-	c.typeBuf = ""
+	c.clearTypeahead()
+}
+
+func (c *reelColumnState) halt() {
+	c.retireInput()
 	c.shown = c.target
 	c.forceJump = true
 }
@@ -437,6 +441,7 @@ func (s *DateReelState) applySlotTarget(colIdx int, specs []reelColSpec, rawSlot
 // resolution without a direction.
 func (s *DateReelState) stepReel(colIdx int, specs []reelColSpec, delta int, p reelStageParams) {
 	sp := specs[colIdx]
+	s.cols[colIdx].clearTypeahead()
 	current := int(math.Round(float64(s.cols[colIdx].target)))
 	target := current + delta
 	if p.constraints.DisabledDate == nil || (sp.kind != reelColRelativeDay && sp.kind != reelColCalendarDay) {
@@ -545,92 +550,116 @@ func columnBoundsRange(sp reelColSpec, draft time.Time) (lo, hi int) {
 	}
 }
 
-func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf string, draft time.Time, p reelStageParams) (int, bool) {
-	q := strings.TrimSpace(strings.ToLower(buf))
-	if q == "" {
-		return 0, false
-	}
+func (c *reelColumnState) clearTypeahead() {
+	c.typeBuf = c.typeBuf[:0]
+}
 
-	allDigits := true
-	for _, r := range q {
-		if !unicode.IsDigit(r) {
-			allDigits = false
-			break
+func (c *reelColumnState) appendTypeahead(text string, at time.Time) bool {
+	const limit = 6
+	if at.Sub(c.typeAt) > 750*time.Millisecond {
+		c.clearTypeahead()
+	}
+	accepted := false
+	for _, r := range text {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			continue
 		}
+		if len(c.typeBuf) == limit {
+			copy(c.typeBuf, c.typeBuf[1:])
+			c.typeBuf = c.typeBuf[:limit-1]
+		}
+		c.typeBuf = append(c.typeBuf, foldReelRune(r))
+		accepted = true
 	}
+	if accepted {
+		c.typeAt = at
+	}
+	return accepted
+}
 
-	if allDigits {
-		n, err := strconv.Atoi(q)
-		if err == nil {
-			switch sp.kind {
-			case reelColHour:
-				if p.twentyFour {
-					if n >= 0 && n <= 23 {
-						return n, true
-					}
-				} else {
-					if n == 12 {
-						return 0, true
-					}
-					if n >= 1 && n <= 11 {
-						return n, true
-					}
-					if n == 0 && len(q) == 2 {
-						return 0, true
-					}
+// foldReelRune gives typed text and localized slot labels the same spelling.
+func foldReelRune(r rune) rune {
+	if r <= unicode.MaxASCII || !unicode.IsDigit(r) {
+		return unicode.ToLower(r)
+	}
+	// Decimal digits occur in consecutive sets of ten. Some sets are adjacent.
+	first := r
+	for unicode.IsDigit(first - 1) {
+		first--
+	}
+	return '0' + (r-first)%10
+}
+
+func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, query string, draft time.Time, p reelStageParams) (int, bool) {
+	if n, err := strconv.Atoi(query); err == nil {
+		switch sp.kind {
+		case reelColHour:
+			if p.twentyFour {
+				if n >= 0 && n <= 23 {
+					return n, true
 				}
-			case reelColMinute:
-				if n >= 0 && n <= 59 {
-					return nearestMinuteSlot(n, p.minuteStep, sp.count), true
+			} else {
+				if n == 12 {
+					return 0, true
 				}
-			case reelColCalendarDay:
-				maxD := daysInMonth(draft.Year(), draft.Month())
-				if n >= 1 && n <= maxD {
-					return n - 1, true
+				if n >= 1 && n <= 11 {
+					return n, true
 				}
-			case reelColMonth:
-				if n >= 1 && n <= 12 {
-					return n - 1, true
+				if n == 0 && len(query) == 2 {
+					return 0, true
 				}
-			case reelColYear:
-				for i := range sp.count {
-					yrStr := strconv.Itoa(p.minDay.Year() + i)
-					if yrStr == q || (len(q) >= 3 && strings.HasPrefix(yrStr, q)) {
-						return i, true
-					}
+			}
+		case reelColMinute:
+			if n >= 0 && n <= 59 {
+				return nearestMinuteSlot(n, p.minuteStep, sp.count), true
+			}
+		case reelColCalendarDay:
+			maxD := daysInMonth(draft.Year(), draft.Month())
+			if n >= 1 && n <= maxD {
+				return n - 1, true
+			}
+		case reelColMonth:
+			if n >= 1 && n <= 12 {
+				return n - 1, true
+			}
+		case reelColYear:
+			for i := range sp.count {
+				yrStr := strconv.Itoa(p.minDay.Year() + i)
+				if yrStr == query || (len(query) >= 3 && strings.HasPrefix(yrStr, query)) {
+					return i, true
 				}
-			case reelColRelativeDay:
-				// Match day-of-month near current draft first.
-				curIdx := draftIndexForColumn(draft, p.minDay, reelColRelativeDay, p.twentyFour, p.minuteStep)
-				for dist := 0; dist < min(sp.count, 40); dist++ {
-					cand := (curIdx + dist) % sp.count
-					d := addCivilDays(p.minDay, cand)
-					if d.Day() == n && dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
-						return cand, true
-					}
+			}
+		case reelColRelativeDay:
+			// Match day-of-month near current draft first.
+			curIdx := draftIndexForColumn(draft, p.minDay, reelColRelativeDay, p.twentyFour, p.minuteStep)
+			for dist := 0; dist < min(sp.count, 40); dist++ {
+				cand := (curIdx + dist) % sp.count
+				d := addCivilDays(p.minDay, cand)
+				if d.Day() == n && dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
+					return cand, true
 				}
 			}
 		}
-		if len(q) > 1 {
-			return matchTypeahead(c, m, sp, q[len(q)-1:], draft, p)
+		if len(query) > 1 {
+			return matchTypeahead(c, m, sp, strconv.Itoa(n%10), draft, p)
 		}
 		return 0, false
 	}
 
+	matches := func(label string) bool {
+		return strings.HasPrefix(strings.Map(foldReelRune, label), query)
+	}
 	switch sp.kind {
 	case reelColPeriod:
-		amLower := strings.ToLower(m.amText)
-		pmLower := strings.ToLower(m.pmText)
-		if strings.HasPrefix(amLower, q) || strings.HasPrefix("am", q) {
+		if matches(m.amText) || matches("am") {
 			return 0, true
 		}
-		if strings.HasPrefix(pmLower, q) || strings.HasPrefix("pm", q) {
+		if matches(m.pmText) || matches("pm") {
 			return 1, true
 		}
 	case reelColMonth:
 		for i := range 12 {
-			if strings.HasPrefix(strings.ToLower(m.monthsShort[i]), q) ||
-				strings.HasPrefix(strings.ToLower(m.monthsLong[i]), q) {
+			if matches(m.monthsShort[i]) || matches(m.monthsLong[i]) {
 				return i, true
 			}
 		}
@@ -641,7 +670,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 			idx := dateDays(p.minDay, d) - 1
 			if idx >= 0 && idx < sp.count && dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
 				word, _ := formatRelativeDayWord(locale, d, p.today)
-				if word != "" && strings.HasPrefix(strings.ToLower(word), q) {
+				if word != "" && matches(word) {
 					return idx, true
 				}
 			}
@@ -656,8 +685,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 			if !dayAllowed(d, p.minDay, p.maxDay, p.constraints) {
 				continue
 			}
-			lbl := strings.ToLower(i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "MMMEd"}))
-			if strings.HasPrefix(lbl, q) {
+			if matches(i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: "MMMEd"})) {
 				return cand, true
 			}
 		}
@@ -758,6 +786,9 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 				if s.requestFocus && s.focusCol == idxCopy && !p.disabled {
 					s.handles[idxCopy].Focus(c)
 					s.requestFocus = false
+				}
+				if len(col.typeBuf) > 0 && (p.readOnly || elem.FocusLeft()) {
+					col.clearTypeahead()
 				}
 
 				// 1. Pointer drag, rubber-band, fling inertia, and press cancel.
@@ -884,6 +915,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 					switch ev.Kind {
 					case ui.InputPointerDown:
 						if ev.Button == 0 {
+							col.clearTypeahead()
 							col.pointerDown = true
 							col.suppressHold = false
 							col.dragMoved = false
@@ -969,28 +1001,19 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 								s.stepReel(idxCopy, specs, specCopy.pageStep, p)
 							}
 							return true
-						case ui.KeyHome:
+						case ui.KeyHome, ui.KeyEnd:
 							if !p.readOnly {
-								lo, _ := columnBoundsRange(specCopy, s.draft)
+								col.clearTypeahead()
+								lo, hi := columnBoundsRange(specCopy, s.draft)
+								slot := lo
+								if ev.Key == ui.KeyEnd {
+									slot = hi
+								}
 								if specCopy.cyclic {
 									curRound := int(math.Round(float64(col.target)))
-									base := curRound - modFloor(curRound, specCopy.count)
-									s.applySlotTarget(idxCopy, specs, base+lo, p, true)
-								} else {
-									s.applySlotTarget(idxCopy, specs, lo, p, true)
+									slot += curRound - modFloor(curRound, specCopy.count)
 								}
-							}
-							return true
-						case ui.KeyEnd:
-							if !p.readOnly {
-								_, hi := columnBoundsRange(specCopy, s.draft)
-								if specCopy.cyclic {
-									curRound := int(math.Round(float64(col.target)))
-									base := curRound - modFloor(curRound, specCopy.count)
-									s.applySlotTarget(idxCopy, specs, base+hi, p, true)
-								} else {
-									s.applySlotTarget(idxCopy, specs, hi, p, true)
-								}
+								s.applySlotTarget(idxCopy, specs, slot, p, true)
 							}
 							return true
 						case ui.KeyEnter:
@@ -1002,25 +1025,10 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 						return false
 
 					case ui.InputText:
-						if p.readOnly || ev.Text == "" {
+						if p.readOnly || !col.appendTypeahead(ev.Text, ev.Time) {
 							return false
 						}
-						if ev.Time.Sub(col.typeAt) > 750*time.Millisecond {
-							col.typeBuf = ""
-						}
-						col.typeAt = ev.Time
-						for _, r := range ev.Text {
-							if unicode.IsLetter(r) || unicode.IsDigit(r) {
-								col.typeBuf += string(r)
-							}
-						}
-						if runes := []rune(col.typeBuf); len(runes) > 6 {
-							col.typeBuf = string(runes[len(runes)-6:])
-						}
-						if col.typeBuf == "" {
-							return false
-						}
-						if matched, ok := matchTypeahead(c, m, specCopy, col.typeBuf, s.draft, p); ok {
+						if matched, ok := matchTypeahead(c, m, specCopy, string(col.typeBuf), s.draft, p); ok {
 							s.applySlotTarget(idxCopy, specs, nearestReelSlot(col.target, matched, specCopy), p, true)
 							return true
 						}

@@ -58,7 +58,7 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 }
 
 func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview bool, dismiss func()) ui.Element {
-	s.inspect(entries, o.ActiveID)
+	activeIndex := s.inspect(entries, o.ActiveID)
 	height := o.Height
 	if height <= 0 {
 		height = 320
@@ -79,15 +79,6 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		s.resetPreview()
 	}
 	canHover := prefs.AnyHover() && !hidden
-	activeIndex := -1
-	if o.ActiveID != "" {
-		for i := range entries {
-			if entries[i].ID == o.ActiveID {
-				activeIndex = i
-				break
-			}
-		}
-	}
 	quiet := *t
 	quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
 	quiet.Background = ui.Transparent

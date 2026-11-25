@@ -66,6 +66,16 @@ func TestCustomCatalogOwnsInputsAndCopies(t *testing.T) {
 	}
 }
 
+func TestCatalogDerivesUnicodeCategoryLabel(t *testing.T) {
+	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "star", Categories: []string{"épinglés-récents"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cat.Categories()[0]; got.ID != "épinglés-récents" || got.Label != "Épinglés récents" {
+		t.Fatalf("derived category: ID=%q, label=%q", got.ID, got.Label)
+	}
+}
+
 func TestExplicitConfirmationAndCancellation(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},

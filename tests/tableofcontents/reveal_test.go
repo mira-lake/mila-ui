@@ -112,3 +112,31 @@ func directoryButton(t *testing.T, tt *ui.Tester, label string) ui.AccessInfo {
 	}
 	return row
 }
+
+func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
+	var s tableofcontents.State
+	items := chapters("Heading")
+	r := tableofcontents.Reading{Max: 1900, Height: 100}
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		ui.Column(c).Fill().Hidden(hidden).Children(func() {
+			tableofcontents.Navigation(c, &s, items, r, tableofcontents.Options{Height: 112})
+		})
+	}, 280, 250)
+	hidden = true
+	r.ActiveID = items[19].ID
+	tt.Frame()
+	for range 4 {
+		tt.Advance(time.Second)
+	}
+	if tt.FramePending() {
+		t.Error("hidden directory continues requesting layout frames")
+	}
+	hidden = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if row := directoryButton(t, tt, items[19].Label); !directoryRowVisible(tt, row) || row.Current != ui.CurrentLocation {
+		t.Fatalf("restored directory did not reveal the active heading: %+v", row)
+	}
+}

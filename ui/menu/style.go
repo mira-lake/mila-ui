@@ -119,25 +119,16 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 		}
 		return tok.Surface.Canvas
 	}
+	fill := tok.InteractiveSurface(selected, highlighted, pressed)
+	item.Background(fill)
 	if selected {
-		fill := tok.Selection.Surface
-		if pressed {
-			fill = tok.Selection.SurfacePressed
-		} else if highlighted {
-			fill = tok.Selection.SurfaceHover
-		}
-		item.Background(fill)
 		return theme.Composite(fill, tok.Surface.Overlay)
 	}
-	tok.ApplyInteractive(item, false, highlighted, pressed).Border(0, ui.Transparent).Radius(radius)
-	switch {
-	case pressed:
-		return tok.Surface.Pressed
-	case highlighted:
-		return tok.Surface.Hover
-	default:
-		return tok.Surface.Overlay
+	item.Border(0, ui.Transparent)
+	if highlighted || pressed {
+		return fill
 	}
+	return tok.Surface.Overlay
 }
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
