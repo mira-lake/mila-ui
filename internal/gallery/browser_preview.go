@@ -401,7 +401,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	if index := slices.Index(paginationIDs[:], id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderPaginationStage(c, &s.Paginations.Previews[index], index) }
 	}
-	if index := slices.Index(filterIDs[:], id); index >= 0 {
+	if index := slices.Index([]string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}, id); index >= 0 {
 		height := catalogPreviewHeight(e) - 2*catalogPreviewInset
 		return func(s *State, c *ui.Context) {
 			ui.Scroll(c.Key("conditions")).FillWidth().MaxHeight(height).Children(func() {
