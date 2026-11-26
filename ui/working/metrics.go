@@ -84,16 +84,44 @@ type MetricStripOptions struct {
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
+	lookup := metricLookup{metrics: metrics}
 	result := make([]Metric, 0, len(ids))
 	for _, id := range ids {
-		for _, m := range metrics {
-			if m.ID == id {
-				result = append(result, m)
-				break
-			}
+		if m := lookup.find(id); m != nil {
+			result = append(result, *m)
 		}
 	}
 	return result
+}
+
+// metricLookup resolves IDs against one build's snapshot.
+type metricLookup struct {
+	metrics []Metric
+	scanned int
+	index   map[string]*Metric
+}
+
+func (l *metricLookup) find(id string) *Metric {
+	// Let short selections scan without allocating. Index only after eight
+	// snapshots' worth of comparisons, with a floor for small snapshots.
+	if l.index == nil && l.scanned >= max(512, 8*len(l.metrics)) {
+		l.index = make(map[string]*Metric, len(l.metrics))
+		// Match the linear scan's first occurrence.
+		for i := len(l.metrics) - 1; i >= 0; i-- {
+			l.index[l.metrics[i].ID] = &l.metrics[i]
+		}
+	}
+	if l.index != nil {
+		return l.index[id]
+	}
+	for i := range l.metrics {
+		if l.metrics[i].ID == id {
+			l.scanned += i + 1
+			return &l.metrics[i]
+		}
+	}
+	l.scanned += len(l.metrics)
+	return nil
 }
 
 func metricValueMinWidth(id string) float32 {
@@ -150,22 +178,51 @@ func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
 	return total + 1
 }
 
-func fitMetricCount(availW float32, widths []float32, gap float32) int {
-	if availW <= 0 || len(widths) == 0 {
-		return 0
-	}
-	used := float32(0)
-	for i, w := range widths {
-		next := used + w
-		if i > 0 {
-			next += gap
+// renderWorkingReadings builds the fitting prefix in caller order. Each build
+// uses current data and text metrics with the last committed slot width.
+func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids []string, valueColor ui.Color) bool {
+	slotWidth := ui.Local(row, "metric-slot-width", func() float32 { return 0 })
+	lookup := metricLookup{metrics: metrics}
+	var slot ui.Element
+	var used, nextWidth float32
+	for _, id := range ids {
+		m := lookup.find(id)
+		if m == nil {
+			continue
 		}
-		if next > availW {
-			return i
+		if !slot.Valid() {
+			// A selected reading reserves the gap beside Details even if it overflows.
+			row.Basis(64).MinWidth(64)
+			slot = ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(metricGroupGap).AlignItems(ui.Center).Justify(ui.End).Clip()
 		}
-		used = next
+		width := measureMetricGroupWidth(c, *m)
+		end := used + width
+		if used > 0 {
+			end += metricGroupGap
+		}
+		if end > *slotWidth {
+			nextWidth = end
+			break
+		}
+		slot.Children(func() { renderMetricGroup(c, *m, width, valueColor) })
+		used = end
 	}
-	return len(widths)
+	if !slot.Valid() {
+		return false
+	}
+	svc := c.Services()
+	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+		if r.W == *slotWidth {
+			return
+		}
+		*slotWidth = r.W
+		// A resize changes the prefix only if the last visible reading no
+		// longer fits or the first overflowing reading now fits.
+		if r.W < used || (nextWidth > 0 && r.W >= nextWidth) {
+			svc.Invalidate()
+		}
+	})
+	return used > 0
 }
 
 // MetricStrip draws one horizontally scrolling row with quiet labels and
@@ -182,12 +239,6 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
 		}
 	})
-}
-
-type metricFitState struct {
-	availW   float32
-	measured bool
-	synced   bool
 }
 
 func abs32(v float32) float32 {
@@ -547,56 +598,21 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if ids == nil {
 			ids = []string{"elapsed", "total", "speed"}
 		}
-		selected := selectedMetrics(o.Snapshot.Metrics, ids)
-		widths := make([]float32, len(selected))
-		for i, m := range selected {
-			widths[i] = measureMetricGroupWidth(c, m)
-		}
 		c.Key(o.Snapshot.Ref)
-		minRow := float32(52)
-		if len(selected) > 0 {
-			// Reserve 52 DIP Details + 12 DIP gap so a collapsed 0-DIP metric slot
-			// never pushes Details outside narrow hosts (e.g., 190/230 DIP).
-			minRow = 64
-		}
-		metricsRow := ui.Row(c).Basis(minRow).Grow(1).MinWidth(minRow).Shrink(0).Gap(12).Justify(ui.End).AlignItems(ui.Center)
-		fit := ui.Local(metricsRow, "metric-fit", func() metricFitState { return metricFitState{} })
-		visible := 0
-		if len(selected) > 0 && fit.measured {
-			visible = fitMetricCount(fit.availW, widths, metricGroupGap)
-		}
-		fit.synced = true
-		if visible > 0 {
-			divider := tok.Border.Hairline
-			rtl := c.Direction() == ui.RightToLeft
-			metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
-				if r.W <= 68 {
-					return
-				}
-				x := r.X + r.W - 58
-				if rtl {
-					x = r.X + 57
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 1, H: 14}, divider, 0)
-			})
-		}
+		metricsRow := ui.Row(c).Basis(52).Grow(1).MinWidth(52).Shrink(0).Gap(12).Justify(ui.End).AlignItems(ui.Center)
 		metricsRow.Children(func() {
-			if len(selected) > 0 {
-				slot := ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(metricGroupGap).AlignItems(ui.Center).Justify(ui.End).Clip()
-				svc := c.Services()
-				slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-					need := fitMetricCount(r.W, widths, metricGroupGap)
-					changed := !fit.measured || need != visible
-					fit.availW, fit.measured = r.W, true
-					if changed && fit.synced {
-						fit.synced = false
-						svc.Invalidate()
+			if renderWorkingReadings(c, metricsRow, o.Snapshot.Metrics, ids, secondary) {
+				divider := tok.Border.Hairline
+				rtl := c.Direction() == ui.RightToLeft
+				metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 68 {
+						return
 					}
-				})
-				slot.Children(func() {
-					for i, m := range selected[:visible] {
-						renderMetricGroup(c, m, widths[i], secondary)
+					x := r.X + r.W - 58
+					if rtl {
+						x = r.X + 57
 					}
+					p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 1, H: 14}, divider, 0)
 				})
 			}
 			b := metricsDetailButton(c, open)
