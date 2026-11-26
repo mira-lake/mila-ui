@@ -49,11 +49,19 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	var visible []Entry
 	mount.Bind(c, root, "directory-mount", s, func(s *State) {
+		s.mounted = false
+		s.centerActive = false
 		s.directory = directoryProjection{}
 		// The native list retains its row builder and labels after unmount.
 		visible = nil
 		s.list.Key, s.list.Label = nil, nil
 	})
+	if !s.mounted {
+		s.mounted = true
+		if o.Numbered {
+			s.centerActive = true
+		}
+	}
 	root.Children(func() {
 		var editor ui.Element
 		if o.Search {
@@ -63,6 +71,8 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		if o.Search {
 			query = strings.ToLower(strings.TrimSpace(s.Query))
 		}
+		queryChanged := query != s.lastQuery
+		s.lastQuery = query
 		var maxRound int
 		visible, maxRound = s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
 		var numberWidth float32
@@ -101,6 +111,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			})
 		}
 		s.inspect(visible, o.ActiveID)
+		if queryChanged && query != "" && len(visible) > 0 {
+			s.list.ScrollIntoView(0)
+		}
+		searchFocused := o.Search && editor.Valid() && editor.Focused()
 		choose := func() {
 			if s.cursor >= 0 && s.cursor < len(visible) {
 				s.inspected = visible[s.cursor].ID
@@ -167,7 +181,11 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				}
 				hovered := b.Hovered()
 				pressed := b.Pressed()
-				selected := row.Selected() && row.ListFocused()
+				previewTarget := query != "" && row.Index == 0 && searchFocused
+				selected := (row.Selected() && row.ListFocused()) || previewTarget
+				if selected {
+					b.AccessSelected(true)
+				}
 
 				rowBg, rowBorder := ui.Transparent, ui.Transparent
 				switch {

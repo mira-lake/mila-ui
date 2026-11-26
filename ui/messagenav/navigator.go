@@ -31,6 +31,7 @@ func (s *NavigatorState) retire() {
 	s.Open, s.wasOpen, s.returnFocus = false, false, false
 	s.history = nil
 	s.Rail.resetPreview()
+	s.Directory.centerActive = false
 	s.Directory.directory = directoryProjection{}
 }
 
@@ -134,6 +135,9 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	opening := !s.wasOpen
 	s.wasOpen = true
+	if opening {
+		s.Directory.centerActive = true
+	}
 	// The window overlay lives outside the trigger's disabled subtree.
 	// Check its anchor after native input, including for bound toggles.
 	guard := func(action func()) func() {

@@ -109,10 +109,16 @@ func (s *State) commandPaletteSections() []documentSection {
 					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: paletteCopy(c.Locale(), "Loading")})
 					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})
 					checkbox.Checkbox(c, &d.NoSearch, checkbox.Options{Label: paletteCopy(c.Locale(), "NoSearch")})
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "dialogWidth")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 						for _, width := range []float32{400, 640} {
 							c.Key(width)
-							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f", width)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Width = width })
+							active := d.Width == width || (d.Width == 0 && width == 640)
+							variant := button.Quiet
+							if active {
+								variant = button.Neutral
+							}
+							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f px", width)), button.Style{Size: button.Small, Variant: variant}).Checked(active).OnClick(func() { d.Width = width })
 						}
 					})
 				})

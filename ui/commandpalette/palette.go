@@ -1,6 +1,8 @@
 package commandpalette
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -77,6 +79,9 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	if !(height > 0) {
 		height = 600
 	}
+	const edgeMargin float32 = 12
+	topInset := min(float32(120), max(edgeMargin, float32(math.Round(float64(h)*0.14))))
+	panelMaxH := min(height, max(0, h-topInset-edgeMargin))
 	title := text(o.Title, "paletteTitle")
 	t := c.Theme()
 	tok := theme.TokensFor(t)
@@ -84,15 +89,17 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		tok = theme.TokensForAppearance(o.Appearance)
 	}
 	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
-		// A window-sized backdrop still starts at the window origin. The
-		// attachment lets native layout hide it with the owning route.
-		back.Size(w, h).AttachTo(owner, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0).
+		// Anchor the panel at a stable viewport-only top inset so filtering
+		// resizes only the results below without moving the query input.
+		back.Size(w, h).Column().Justify(ui.Start).AlignItems(ui.Center).
+			Padding(topInset, edgeMargin, edgeMargin, edgeMargin).
+			AttachTo(owner, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0).
 			Background(tok.Surface.Scrim)
 		if s.wasOpen && !back.InView() {
 			s.dismiss()
 		}
 		tok.ApplyFloating(panel, o.Appearance).Column().MinWidth(0).
-			Width(min(width, max(0, w-24))).MaxHeight(min(height, max(0, h-24))).
+			Width(min(width, max(0, w-2*edgeMargin))).MaxHeight(panelMaxH).
 			Label(title)
 		if tok.HighContrast || c.Preferences().HighContrast {
 			panel.BorderColor(tok.Border.Base)
@@ -161,7 +168,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			if o.Error != "" {
 				message = o.Error
 			}
-			bodyHeight := min(float32(160), max(0, h-140))
+			bodyHeight := min(float32(160), max(0, panelMaxH-94))
 			ui.Scroll(c).Height(bodyHeight).MinHeight(0).Shrink(1).Padding(16).Children(func() {
 				ui.Column(c).FillWidth().MinWidth(0).MinHeight(max(0, bodyHeight-32)).Justify(ui.Center).Children(func() {
 					ui.Text(c, message).Role(ui.RoleStatus).TextColor(tok.Text.Muted).FontSize(theme.FontBody).LineHeight(1.5)
@@ -175,7 +182,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				s.shown = s.active
 			}
 			list := ui.List(c, &s.list, len(rows)).Role(ui.RoleListBox).Label(title).MinHeight(0).Shrink(1).
-				MaxHeight(max(0, min(height, h-24)-94)).Padding(6).ItemKey(func(i int) any {
+				MaxHeight(max(0, panelMaxH-94)).Padding(6).ItemKey(func(i int) any {
 				if rows[i].heading != "" {
 					return struct {
 						Heading string

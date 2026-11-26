@@ -399,3 +399,156 @@ func TestDiffViewerInvalidHeightUsesDefaultViewport(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
+	oldText := "package config\n\ntype Options struct {\n\tName string\n\tTimeout int\n}\n\nfunc Default() Options {\n\treturn Options{\n\t\tName: \"preview\",\n\t\tTimeout: 10,\n\t}\n}\n"
+	newText := strings.ReplaceAll(oldText, "Timeout: 10", "Timeout: 30")
+	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			d := editor.DiffState{
+				Old:         editor.NewBuffer(oldText),
+				New:         editor.NewBuffer(newText),
+				Layout:      layout,
+				Editable:    true,
+				HunkActions: true,
+			}
+			clicks := 0
+			d.RenderHunkActions = func(c *ui.Context, bar ui.Element, _ *editor.DiffHunkActions) {
+				bar.Row().Children(func() {
+					ui.Button(c.Key("review"), "Request review").Height(20).KeepFocus().OnClick(func() { clicks++ })
+				})
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 340})
+			}, 740, 440)
+			tt.SetLocale("en")
+
+			delLine, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+			if !ok {
+				t.Fatal("missing deleted hunk line")
+			}
+			insLine, ok := tt.AccessByRole(ui.RoleInsertion, "\t\tTimeout: 30,")
+			if !ok {
+				t.Fatal("missing inserted hunk line")
+			}
+			initialCursor := d.CursorPos()
+
+			// Hover on the deletion line (Old side in split view), then move onto the floating button and click.
+			tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Request review")
+			if !ok || btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
+				t.Fatalf("floating hunk action did not appear on hover: %+v", btn)
+			}
+			beforeHover := tt.Image()
+			bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+			tt.Move(bx, by)
+			afterHover := tt.Image()
+			hoverDiff := 0
+			for y := int(btn.Bounds.Y); y < int(btn.Bounds.Y+btn.Bounds.H); y++ {
+				for x := int(btn.Bounds.X); x < int(btn.Bounds.X+btn.Bounds.W); x++ {
+					if beforeHover.RGBAAt(x, y) != afterHover.RGBAAt(x, y) {
+						hoverDiff++
+					}
+				}
+			}
+			if hoverDiff == 0 {
+				t.Fatal("floating hunk action produced no visual hover feedback")
+			}
+			tt.Press(bx, by)
+			tt.Release(bx, by)
+			if clicks != 1 {
+				t.Fatalf("click after old-side hover triggered %d callbacks, want 1", clicks)
+			}
+			if newSide, ok := tt.AccessByRole(ui.RoleTextField, "New text"); !ok || newSide.Focused {
+				t.Fatalf("click leaked focus to editable new pane: %+v", newSide)
+			}
+			if d.CursorPos() != initialCursor {
+				t.Fatalf("click leaked caret movement to editor: got %+v, want %+v", d.CursorPos(), initialCursor)
+			}
+
+			// Hover on the inserted line, drift 1 DIP onto the unchanged line below, then click within grace.
+			tt.Move(insLine.Bounds.X+40, insLine.Bounds.Y+insLine.Bounds.H/2)
+			tt.Move(insLine.Bounds.X+40, insLine.Bounds.Y+insLine.Bounds.H+1)
+			btn, ok = tt.AccessByRole(ui.RoleButton, "Request review")
+			if !ok {
+				t.Fatal("floating hunk action vanished immediately on 1-DIP vertical drift")
+			}
+			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			if clicks != 2 {
+				t.Fatalf("click after brief drift triggered %d callbacks, want 2", clicks)
+			}
+			if newSide, ok := tt.AccessByRole(ui.RoleTextField, "New text"); !ok || newSide.Focused {
+				t.Fatalf("drift click leaked focus to editable new pane: %+v", newSide)
+			}
+
+			// Moving away from both hunk and button dismisses the bar once grace expires.
+			tt.Move(10, 10)
+			tt.Advance(250 * time.Millisecond)
+			if _, stillOpen := tt.AccessByRole(ui.RoleButton, "Request review"); stillOpen {
+				t.Fatal("floating hunk action remained visible after pointer left and grace elapsed")
+			}
+
+			// Pressing inside a hunk button and releasing outside the viewer must not stick the bar open.
+			tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+			btn, ok = tt.AccessByRole(ui.RoleButton, "Request review")
+			if !ok {
+				t.Fatal("floating hunk action did not reappear for outside-release test")
+			}
+			tt.Press(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Move(10, 10)
+			tt.Release(10, 10)
+			tt.Advance(250 * time.Millisecond)
+			if _, stuck := tt.AccessByRole(ui.RoleButton, "Request review"); stuck {
+				t.Fatal("floating hunk action remained stuck open after pointer release outside viewer")
+			}
+		})
+	}
+}
+
+func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 40; i++ {
+		fmt.Fprintf(&b, "var item%02d = %d\n", i, i)
+	}
+	oldText := b.String()
+	newText := strings.ReplaceAll(strings.ReplaceAll(oldText, "item04 = 4", "item04 = 40"), "item20 = 20", "item20 = 200")
+	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, ContextLines: 2}
+			tt := ui.NewTester(func(c *ui.Context) {
+				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
+			}, 680, 420)
+			tt.SetLocale("en")
+			before := tt.Image()
+			if err := tt.Click("Next change"); err != nil {
+				t.Fatal(err)
+			}
+			if idx, inside := d.CurrentHunk(); !inside || idx != 0 {
+				t.Fatalf("expected active hunk 0, got %d (inside=%t)", idx, inside)
+			}
+			after := tt.Image()
+			hunkLine, ok := tt.AccessByRole(ui.RoleInsertion, "var item04 = 40")
+			if !ok {
+				t.Fatal("missing navigated hunk line")
+			}
+			oldSide, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if !ok {
+				oldSide, ok = tt.AccessByRole(ui.RoleTextField, "New text")
+				if !ok {
+					t.Fatal("missing diff viewport")
+				}
+			}
+			changed := 0
+			for y := int(hunkLine.Bounds.Y); y < int(hunkLine.Bounds.Y+hunkLine.Bounds.H); y++ {
+				for x := int(oldSide.Bounds.X); x < int(oldSide.Bounds.X)+6; x++ {
+					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+						changed++
+					}
+				}
+			}
+			if changed == 0 {
+				t.Fatal("navigating to active hunk did not paint a visible left-edge highlight in the diff pane")
+			}
+		})
+	}
+}

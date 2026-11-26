@@ -93,3 +93,78 @@ func TestGoToLinePanelWhitespace(t *testing.T) {
 		t.Fatal("Escape from the panel did not close it and return focus to the document")
 	}
 }
+
+func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
+	const source = "alpha beta\nalpha gamma\n"
+	state := editor.State{Buffer: editor.NewBuffer(source)}
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "Source", Controls: true, Height: 360})
+	}, 700, 520)
+	tt.SetLocale("en")
+	if err := tt.Click("Find in code"); err != nil {
+		t.Fatal(err)
+	}
+	query, ok := tt.AccessByRole(ui.RoleTextField, "Find text")
+	if !ok || !query.Focused {
+		t.Fatalf("Find did not focus query input: %+v", query)
+	}
+	tt.Type("alpha")
+	clickInlineReplaceToggle := func() {
+		t.Helper()
+		panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+		if !ok {
+			t.Fatal("missing Find panel")
+		}
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleButton && a.Name == "Find and replace" &&
+				a.Bounds.X >= panel.Bounds.X && a.Bounds.Y >= panel.Bounds.Y &&
+				a.Bounds.X+a.Bounds.W <= panel.Bounds.X+panel.Bounds.W+1 &&
+				a.Bounds.Y+a.Bounds.H <= panel.Bounds.Y+panel.Bounds.H+1 {
+				tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				return
+			}
+		}
+		t.Fatal("missing inline Replace toggle inside Find panel")
+	}
+	clickInlineReplaceToggle()
+	replace, ok := tt.AccessByRole(ui.RoleTextField, "Replacement text")
+	if !ok || !replace.Focused {
+		t.Fatalf("toggling Replace row did not focus replacement input: %+v", replace)
+	}
+	tt.Type("替换🙂")
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || replace.Value != "替换🙂" {
+		t.Fatalf("typing after opening Replace did not reach replacement input: %+v", replace)
+	}
+	if state.Buffer.String() != source {
+		t.Fatal("typing in replacement input leaked into the document")
+	}
+
+	// Shift+Tab returns directly to Find, and Tab moves directly back to Replace.
+	tt.Key(ui.Shift, ui.KeyTab)
+	if query, ok = tt.AccessByRole(ui.RoleTextField, "Find text"); !ok || !query.Focused {
+		t.Fatalf("Shift+Tab from Replace did not focus Find: %+v", query)
+	}
+	tt.Key(0, ui.KeyTab)
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || !replace.Focused {
+		t.Fatalf("Tab from Find did not focus Replace: %+v", replace)
+	}
+
+	// Collapsing Replace returns keyboard focus cleanly to Find.
+	clickInlineReplaceToggle()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Replacement text"); open {
+		t.Fatal("Replace row remained open after second toggle")
+	}
+	if query, ok = tt.AccessByRole(ui.RoleTextField, "Find text"); !ok || !query.Focused {
+		t.Fatalf("collapsing Replace did not return focus to Find: %+v", query)
+	}
+
+	// Re-expanding Replace focuses and selects the existing Unicode replacement text so typing overwrites it.
+	clickInlineReplaceToggle()
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || !replace.Focused {
+		t.Fatalf("re-expanding Replace did not focus replacement input: %+v", replace)
+	}
+	tt.Type("新值")
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || replace.Value != "新值" {
+		t.Fatalf("typing after re-expanding Replace did not overwrite selected Unicode text: %+v", replace)
+	}
+}

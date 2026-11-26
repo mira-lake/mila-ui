@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -30,7 +31,7 @@ type codeEditorDemo struct {
 	Handles                             [2]ui.Handle
 	Views                               [2]*editor.State
 	Document                            *codeeditor.FileDocument
-	Selected                            string
+	Selected, lastSelected              string
 	Language, Style, ColorMode, Outcome string
 	Pending                             *codeEditorPending
 	Due                                 time.Time
@@ -38,6 +39,8 @@ type codeEditorDemo struct {
 	dirtyVersion                        uint64
 	dirtyDisk                           string
 	dirty                               bool
+	dirtyVersions                       [2]uint64
+	dirtyFlags                          [2]bool
 }
 type codeEditorPending struct {
 	Document *codeeditor.FileDocument
@@ -63,7 +66,7 @@ func (f *codeEditorFamily) module(index int) *codeEditorDemo {
 	return f.Modules[index]
 }
 func newCodeEditorDemo(index int) *codeEditorDemo {
-	d := &codeEditorDemo{Selected: "main", Language: "go", Style: "mila", ColorMode: "auto", Outcome: "success"}
+	d := &codeEditorDemo{Selected: "main", lastSelected: "main", Language: "go", Style: "mila", ColorMode: "auto", Outcome: "success"}
 	source := codeBlockSamples["go"]
 	if index == 2 {
 		d.Language = "typescript"
@@ -166,6 +169,18 @@ func (d *codeEditorDemo) modified() bool {
 	}
 	return d.dirty
 }
+func (d *codeEditorDemo) viewModified(i int) bool {
+	view := d.Views[i]
+	if view == nil || view.Buffer == nil {
+		return false
+	}
+	version := view.Buffer.Version()
+	if version != d.dirtyVersions[i] {
+		d.dirtyVersions[i] = version
+		d.dirtyFlags[i] = view.Buffer.Modified()
+	}
+	return d.dirtyFlags[i]
+}
 func (d *codeEditorDemo) beginSave(now time.Time) {
 	if token, ok := d.Document.BeginSave(); ok {
 		d.Pending = &codeEditorPending{d.Document, token, d.Outcome}
@@ -228,13 +243,29 @@ func renderCodeEditor(c *ui.Context, index int, d *codeEditorDemo) {
 		for i, id := range []string{"main", "config"} {
 			title := []string{"main.go", "config.json"}[i]
 			state := d.Views[i]
-			items = append(items, tabs.TabItem{ID: id, Label: title, Content: func(c *ui.Context) {
+			modified := d.viewModified(i)
+			attention := ""
+			if modified {
+				attention = i18n.Text(c, "codeEditorModified", nil)
+			}
+			items = append(items, tabs.TabItem{ID: id, Label: title, Attention: attention, Content: func(c *ui.Context) {
 				local := o
 				local.Title, local.Label = title, title
+				local.Modified = &modified
 				codeeditor.CodeEditor(c, state, local).Bind(&d.Handles[i])
 			}})
 		}
 		tabs.Tabs(c, &d.Selected, items, tabs.Options{Label: editorCopy(c.Locale(), "Documents")})
+		if d.Selected != d.lastSelected {
+			d.lastSelected = d.Selected
+			if !c.WindowHidden() {
+				active := 0
+				if d.Selected == "config" {
+					active = 1
+				}
+				d.Handles[active].Focus(c)
+			}
+		}
 	case 9:
 		ui.Column(c).FillWidth().Gap(16).Children(func() {
 			for i, state := range d.Views {

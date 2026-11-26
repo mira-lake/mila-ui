@@ -334,3 +334,63 @@ func TestQueryAndFocusSurvivePresentationChanges(t *testing.T) {
 		t.Fatalf("input continued in the wrong editor: %q", s.Query)
 	}
 }
+
+func TestTopAnchoredPositionStableWhileFiltering(t *testing.T) {
+	items := make([]commandpalette.Item, 20)
+	for i := range items {
+		items[i] = commandpalette.Item{
+			ID:    fmt.Sprintf("item-%02d", i),
+			Label: fmt.Sprintf("Action %02d", i),
+			Group: fmt.Sprintf("Group %d", i/5),
+		}
+	}
+	for _, size := range [][2]int{{1280, 900}, {600, 500}, {320, 360}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			s := commandpalette.State{Open: true}
+			o := commandpalette.Options{Title: "Commands"}
+			tt := ui.NewTester(func(c *ui.Context) {
+				commandpalette.Palette(c, &s, items, o)
+			}, size[0], size[1])
+			tt.SetLocale("en")
+			panel0, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
+			if !ok {
+				t.Fatal("missing dialog")
+			}
+			input0, ok := tt.AccessByRole(ui.RoleComboBox, "Commands")
+			if !ok {
+				t.Fatal("missing query input")
+			}
+			for _, step := range []struct {
+				name    string
+				query   string
+				loading bool
+				errText string
+			}{
+				{"group", "Group 1", false, ""},
+				{"single", "Action 19", false, ""},
+				{"empty", "no-match-xyz", false, ""},
+				{"loading", "", true, ""},
+				{"error", "", false, "Load failed"},
+				{"all-again", "", false, ""},
+			} {
+				s.Query, o.Loading, o.Error = step.query, step.loading, step.errText
+				tt.Frame()
+				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
+				if !ok {
+					t.Fatalf("%s: dialog disappeared", step.name)
+				}
+				input, ok := tt.AccessByRole(ui.RoleComboBox, "Commands")
+				if !ok {
+					t.Fatalf("%s: query input disappeared", step.name)
+				}
+				if math.Abs(float64(panel.Bounds.Y-panel0.Bounds.Y)) > 0.5 || math.Abs(float64(input.Bounds.Y-input0.Bounds.Y)) > 0.5 {
+					t.Fatalf("%s: dialog jumped vertically: panel Y %v -> %v, input Y %v -> %v",
+						step.name, panel0.Bounds.Y, panel.Bounds.Y, input0.Bounds.Y, input.Bounds.Y)
+				}
+				if panel.Bounds.Y < 11.5 || panel.Bounds.Y+panel.Bounds.H > float32(size[1])-11.5 {
+					t.Fatalf("%s: panel out of viewport bounds: %+v", step.name, panel.Bounds)
+				}
+			}
+		})
+	}
+}

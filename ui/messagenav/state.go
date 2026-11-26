@@ -42,6 +42,9 @@ type State struct {
 	input          ui.Handle
 	revealed       string
 	revealedIndex  int
+	centerActive   bool
+	mounted        bool
+	lastQuery      string
 	preview        bool
 	dismissedHover string
 	hoveredID      string
@@ -79,9 +82,14 @@ func (s *State) inspect(entries []Entry, active string) int {
 	} else if index < 0 || index >= len(entries) || entries[index].ID != active {
 		index = slices.IndexFunc(entries, func(e Entry) bool { return e.ID == active })
 	}
-	if index >= 0 && (active != s.revealed || s.revealedIndex < 0) {
-		s.list.ScrollIntoView(index)
+	if index >= 0 && (s.centerActive || active != s.revealed || s.revealedIndex < 0) {
+		if s.centerActive {
+			s.list.ScrollTo(index, ui.Center)
+		} else {
+			s.list.ScrollIntoView(index)
+		}
 	}
+	s.centerActive = false
 	s.revealed, s.revealedIndex = active, index
 	if s.inspected == "" {
 		s.cursor = index
