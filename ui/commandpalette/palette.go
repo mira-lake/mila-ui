@@ -34,7 +34,12 @@ type Item struct {
 // owns that separate search workflow. Nil OnSearch leaves normal native Tab focus.
 // Copy defaults follow the window locale and may be overridden individually.
 type Options struct {
-	Appearance                                 *theme.Appearance
+	// Appearance supplies tokens and the overlay fill when its Theme points
+	// to the window's current theme. A nil Theme overrides only the fill. A nil
+	// or mismatched Appearance uses the window theme's tokens and default fill.
+	// OLED Black always uses an opaque black fill.
+	Appearance *theme.Appearance
+
 	Title, Placeholder, EmptyText, LoadingText string
 	Error                                      string
 	Width, MaxHeight                           float32
@@ -84,9 +89,16 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	panelMaxH := min(height, max(0, h-topInset-edgeMargin))
 	title := text(o.Title, "paletteTitle")
 	t := c.Theme()
-	tok := theme.TokensFor(t)
-	if o.Appearance != nil && o.Appearance.Theme == t {
-		tok = theme.TokensForAppearance(o.Appearance)
+	var tok theme.Tokens
+	var appearances []*theme.Appearance
+	if app := o.Appearance; app != nil && app.Theme == t {
+		tok = theme.TokensForAppearance(app)
+		appearances = []*theme.Appearance{app}
+	} else {
+		tok = theme.TokensFor(t)
+		if app != nil && app.Theme == nil {
+			appearances = []*theme.Appearance{app}
+		}
 	}
 	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
 		// Anchor the panel at a stable viewport-only top inset so filtering
@@ -98,7 +110,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		if s.wasOpen && !back.InView() {
 			s.dismiss()
 		}
-		tok.ApplyFloating(panel, o.Appearance).Column().MinWidth(0).
+		tok.ApplyFloating(panel, appearances...).Column().MinWidth(0).
 			Width(min(width, max(0, w-2*edgeMargin))).MaxHeight(panelMaxH).
 			Label(title)
 		if tok.HighContrast || c.Preferences().HighContrast {
