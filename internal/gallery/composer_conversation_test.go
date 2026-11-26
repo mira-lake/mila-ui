@@ -988,11 +988,44 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 				t.Fatalf("%s: handoff receipt = %q, want substring %q", tc.locale, d.tray.LastDetail, tc.wantHandoffPart)
 			}
 
+			// Fresh turn Details metrics stay internally consistent (read <= input, no stale 19,200 cache-read).
+			freshMetrics := d.tray.WorkingSettings.metricsForTurn(tc.locale, d.tray.WorkingSettings.snapshot(tc.locale).Ref, false, "", false, d.tray.TurnFresh, d.tray.TurnTick)
+			var freshInput, freshRead, freshHit string
+			for _, m := range freshMetrics.Snapshot.Metrics {
+				switch m.ID {
+				case "input":
+					freshInput = m.Value
+				case "read":
+					freshRead = m.Value
+				case "hit":
+					freshHit = m.Value
+				}
+			}
+			if freshInput != "1,800" || freshRead != "1,200" || freshHit != "66.7" {
+				t.Fatalf("%s: fresh turn details inconsistent: input=%q read=%q hit=%q", tc.locale, freshInput, freshRead, freshHit)
+			}
+
 			// Visible fresh turn ticks forward cleanly every second.
 			tt.Advance(2100 * time.Millisecond)
 			tt.Frame()
 			if !tt.HasText("2s") {
 				t.Fatalf("%s: fresh turn elapsed did not tick to 2s; tick=%d", tc.locale, d.tray.TurnTick)
+			}
+
+			// Inactive visible window freezes turn clock with zero wakeups.
+			tt.SetWindowActive(false)
+			tt.Frame()
+			beforeInactive := builds
+			tickInactive := d.tray.TurnTick
+			tt.Advance(3 * time.Second)
+			if builds != beforeInactive || tt.FramePending() || d.tray.TurnTick != tickInactive {
+				t.Fatalf("%s: inactive window turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
+					tc.locale, beforeInactive, builds, tt.FramePending(), tickInactive, d.tray.TurnTick)
+			}
+			tt.SetWindowActive(true)
+			tt.Frame()
+			if d.tray.TurnTick != tickInactive {
+				t.Fatalf("%s: reactivation counted time spent inactive: tick %d -> %d", tc.locale, tickInactive, d.tray.TurnTick)
 			}
 
 			// Hidden window freezes turn clock with zero wakeups.
@@ -1008,6 +1041,50 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			}
 			tt.SetWindowHidden(false)
 			tt.Frame()
+
+			// Route leave & return freezes clock while away and does not count time spent off-route.
+			s.closeOriginalSize()
+			s.RestoreBrowserLocation("#components?q=unmatched-component")
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			beforeAway := builds
+			tickAway := d.tray.TurnTick
+			tt.Advance(5 * time.Second)
+			if builds != beforeAway || tt.FramePending() || d.tray.TurnTick != tickAway {
+				t.Fatalf("%s: off-route turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
+					tc.locale, beforeAway, builds, tt.FramePending(), tickAway, d.tray.TurnTick)
+			}
+			s.RestoreBrowserLocation("#components/Composer-07")
+			tt.Frame()
+			clickOriginalSize(t, tt, openLabel)
+			if d.tray.TurnTick != tickAway {
+				t.Fatalf("%s: returning to route jumped elapsed across time away: tick %d -> %d", tc.locale, tickAway, d.tray.TurnTick)
+			}
+
+			// Clicking inline Steer on a queued pill preserves the localized steer receipt (not overwritten by OnChange).
+			d.toolbar.Composer.EnqueueBlock("Urgent steer follow-up", nil, nil)
+			tt.Frame()
+			pill, ok := tt.AccessByRole(ui.RoleGroup, "#1 Urgent steer follow-up")
+			if !ok {
+				t.Fatalf("%s: missing queued pill for steer receipt test", tc.locale)
+			}
+			tt.Move(pill.Bounds.X+pill.Bounds.W/2, pill.Bounds.Y+pill.Bounds.H/2)
+			tt.Frame()
+			steerLabel := "Send immediately"
+			wantSteerPart := "Steered immediately"
+			if tc.locale == "zh-Hans" {
+				steerLabel = "立即补充发送"
+				wantSteerPart = "已立即补充发送"
+			}
+			steerBtn, ok := tt.AccessByRole(ui.RoleButton, steerLabel)
+			if !ok {
+				t.Fatalf("%s: missing inline steer button %q", tc.locale, steerLabel)
+			}
+			tt.ClickAt(steerBtn.Bounds.X+steerBtn.Bounds.W/2, steerBtn.Bounds.Y+steerBtn.Bounds.H/2)
+			tt.Frame()
+			if !strings.Contains(d.tray.LastDetail, wantSteerPart) {
+				t.Fatalf("%s: steer receipt overwritten: got %q, want substring %q", tc.locale, d.tray.LastDetail, wantSteerPart)
+			}
 
 			// Completing with empty queue settles cleanly with localized completed receipt.
 			clickOriginalSize(t, tt, tc.completeBtn)
@@ -1061,5 +1138,49 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 				t.Fatalf("%s: Composer-08 stop did not show localized receipt %q", tc.locale, tc.wantStoppedText)
 			}
 		})
+	}
+}
+
+func TestComposerOrchestrationTurnClockAndExactLabelBoundary(t *testing.T) {
+	// Verify exact 36-rune truncation boundary for both ASCII and CJK labels.
+	ascii35 := strings.Repeat("a", 35)
+	ascii36 := strings.Repeat("b", 36)
+	ascii37 := strings.Repeat("c", 37)
+	cjk36 := strings.Repeat("测", 36)
+	cjk37 := strings.Repeat("试", 37)
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{ascii35, ascii35},
+		{ascii36, ascii36},
+		{ascii37, strings.Repeat("c", 35) + "…"},
+		{cjk36, cjk36},
+		{cjk37, strings.Repeat("试", 35) + "…"},
+	} {
+		got := composerTurnBlockLabel(composer.TurnBlock{Label: tc.in}, 36)
+		if got != tc.want {
+			t.Fatalf("composerTurnBlockLabel(%d runes) = %q, want %q", len([]rune(tc.in)), got, tc.want)
+		}
+	}
+
+	// Verify Composer-06 dispatch advances its live fresh-turn clock instead of freezing at 0s.
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt := ui.NewTesterWith(s.View, 1280, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.Composers.OrchestrationForm
+	mustClick(t, tt, composerOrchCopy("en", "BtnDispatch"))
+	tt.Frame()
+	if !d.TurnFresh || d.Round != 2 || !tt.HasText("0s") {
+		t.Fatalf("Composer-06 dispatch did not start fresh turn 2: fresh=%v round=%d", d.TurnFresh, d.Round)
+	}
+	tt.Advance(2100 * time.Millisecond)
+	tt.Frame()
+	if d.TurnTick < 2 || !tt.HasText("2s") {
+		t.Fatalf("Composer-06 fresh turn clock froze at %ds (tick=%d)", d.TurnTick, d.TurnTick)
 	}
 }

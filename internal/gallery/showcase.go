@@ -24,6 +24,7 @@ func (s *State) View(c *ui.Context) {
 		s.Mode = "catalog"
 	}
 	s.advanceWorkingSimulation(c)
+	s.advanceComposerTurnClocks(c)
 	s.advanceLineSimulation(c)
 	s.CodeEditors.advanceSaves(c)
 	if s.Appearance.Theme.Dark != s.Dark {

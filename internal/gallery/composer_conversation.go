@@ -54,6 +54,7 @@ type composerConversationDemo struct {
 
 	settingsOpen, composing bool
 	queuePaused             bool
+	suppressQueueFeedback   bool
 	stageWidthKey           string // "regular" or "expanded"
 	settingsScroll          ui.ScrollState
 	transcriptScroll        ui.ScrollState
@@ -223,17 +224,24 @@ func composerTurnBlockLabel(block composer.TurnBlock, maxRunes int) string {
 	if maxRunes <= 0 {
 		return raw
 	}
+	cut := -1
 	count := 0
 	for i := range raw {
 		if count == maxRunes-1 {
-			return raw[:i] + "…"
+			cut = i
+		}
+		if count == maxRunes {
+			if maxRunes == 1 {
+				return "…"
+			}
+			return raw[:cut] + "…"
 		}
 		count++
 	}
 	return raw
 }
 
-func (d *composerConversationDemo) advance(c *ui.Context, active, compact bool) {
+func (d *composerConversationDemo) advance(c *ui.Context, active bool) {
 	if d.toolbar.Compaction.Phase == meter.ContextCompactionRunning {
 		d.toolbar.advanceCompaction(c, c.Locale(), active)
 		if active && !c.WindowHidden() && d.toolbar.Compaction.Phase == meter.ContextCompactionDone {
@@ -242,7 +250,6 @@ func (d *composerConversationDemo) advance(c *ui.Context, active, compact bool) 
 			d.dispatchNext(c, false)
 		}
 	}
-	d.tray.advanceTurnClock(c, active && !compact)
 	d.voice.advance(c, &d.toolbar.Composer)
 }
 
@@ -338,8 +345,17 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 					d.dispatchNext(c, false)
 				}
 			},
-			OnSteer:  func(block composer.TurnBlock) { d.dispatch(c, block, true, false) },
-			OnChange: func() { d.tray.LastDetail = d.queueFeedback(locale) },
+			OnSteer: func(block composer.TurnBlock) {
+				d.suppressQueueFeedback = true
+				d.dispatch(c, block, true, false)
+			},
+			OnChange: func() {
+				if d.suppressQueueFeedback {
+					d.suppressQueueFeedback = false
+					return
+				}
+				d.tray.LastDetail = d.queueFeedback(locale)
+			},
 			OnReject: func(string) { d.tray.LastDetail = composerOrchCopy(locale, "FeedbackRejectBarrier") },
 		},
 		OnEditor: func(el ui.Element) {
@@ -374,7 +390,8 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 	if compact {
 		active = s.previewStageActive(c)
 	}
-	d.advance(c, active, compact)
+	d.suppressQueueFeedback = false
+	d.advance(c, active)
 	d.composing = false
 	stage.Children(func() {
 		if compact {

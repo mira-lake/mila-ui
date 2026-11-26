@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -519,6 +520,21 @@ func draftSlotIndicatorVisible(state *State, o Options) bool {
 		return false
 	}
 	return state.DraftSlotIndex() != 0 || state.hasOtherNonEmptyDraftSlot(slots)
+}
+
+func draftSlotIndicatorReserveWidth(c *ui.Context, state *State, o Options) float32 {
+	if !draftSlotIndicatorVisible(state, o) {
+		return 0
+	}
+	slots := resolveDraftBoxSlots(o.DraftBox)
+	if slots <= maxDraftBoxBarSlots {
+		// 4 DIP horizontal padding each side + 3.5 DIP active bar + (slots-1) * (3 DIP bar + 3 DIP gap).
+		return float32(math.Ceil(float64(8 + 3.5 + float32(slots-1)*6)))
+	}
+	// 4 DIP padding each side + 16 DIP progress ring + 3 DIP gap + "slots/slots" readout.
+	label := fmt.Sprintf("%d/%d", slots, slots)
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Size: theme.FontMicro, Weight: 600, Features: "tnum"})
+	return 8 + 16 + 3 + float32(math.Ceil(float64(w))) + 1
 }
 
 func renderDraftSlotIndicator(

@@ -375,8 +375,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							FillHeight:  extent > 0 || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
 							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
-						if !o.DisableExpand || draftSlotIndicatorVisible(state, o) {
-							editor.PaddingEnd(composerExpandBadgeSize + draftIndicatorGap)
+						var trailClearance float32
+						if !o.DisableExpand {
+							trailClearance = composerExpandBadgeSize + draftIndicatorGap
+						}
+						if indW := draftSlotIndicatorReserveWidth(c, state, o); indW > 0 {
+							trailClearance += indW + draftIndicatorGap
+						}
+						if trailClearance > 0 {
+							editor.PaddingEnd(trailClearance)
 						}
 
 						if state.pendingFocusEditor {

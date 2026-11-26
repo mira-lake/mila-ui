@@ -171,32 +171,25 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 
 // adjacentAnchorSpacing reports whether inserting an anchor token at [bStart, bEnd]
 // requires a separating ASCII space on its leading or trailing edge so adjacent
-// anchors and tracked references stay distinct and wrap cleanly between tokens.
+// tracked references stay distinct and wrap cleanly between tokens without
+// altering ordinary bracketed prose.
 func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.TrackedRef) (lead, trail bool) {
 	if bStart > 0 {
 		if prevR, _ := utf8.DecodeLastRuneInString(text[:bStart]); !unicode.IsSpace(prevR) {
-			if prevR == ']' {
-				lead = true
-			} else {
-				for _, ref := range refs {
-					if ref.ByteEnd == bStart {
-						lead = true
-						break
-					}
+			for _, ref := range refs {
+				if ref.ByteEnd == bStart {
+					lead = true
+					break
 				}
 			}
 		}
 	}
 	if bEnd < len(text) {
 		if nextR, _ := utf8.DecodeRuneInString(text[bEnd:]); !unicode.IsSpace(nextR) {
-			if nextR == '[' {
-				trail = true
-			} else {
-				for _, ref := range refs {
-					if ref.ByteStart == bEnd {
-						trail = true
-						break
-					}
+			for _, ref := range refs {
+				if ref.ByteStart == bEnd {
+					trail = true
+					break
 				}
 			}
 		}

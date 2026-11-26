@@ -409,17 +409,15 @@ func (d *composerTopTray) startTurn() {
 	d.turnNextTick = time.Time{}
 }
 
-func (d *composerTopTray) advanceTurnClock(c *ui.Context, active bool) {
+func (d *composerTopTray) advanceTurnClock(now time.Time, active bool) time.Duration {
 	_, running := d.workingExecution()
-	if !active || c.WindowHidden() || !running || !d.TurnFresh {
+	if !active || !running || !d.TurnFresh {
 		d.turnNextTick = time.Time{}
-		return
+		return 0
 	}
-	now := c.Now()
 	if d.turnNextTick.IsZero() {
 		d.turnNextTick = now.Add(time.Second)
-		c.After(time.Second)
-		return
+		return time.Second
 	}
 	if !now.Before(d.turnNextTick) {
 		steps := int(now.Sub(d.turnNextTick)/time.Second) + 1
@@ -430,7 +428,33 @@ func (d *composerTopTray) advanceTurnClock(c *ui.Context, active bool) {
 	if wait < time.Millisecond {
 		wait = time.Millisecond
 	}
-	c.After(wait)
+	return wait
+}
+
+func (s *State) advanceComposerTurnClocks(c *ui.Context) {
+	visible := !s.closed && c.WindowActive() && !c.WindowHidden()
+	pageID := ""
+	if s.Mode == "" {
+		pageID = catalogEntry(s.Page).ID
+	}
+	module := s.Mode == "module" && !s.Browser.ModuleStageHidden &&
+		s.Browser.Module == browserModuleKey("AI 组件", "AI 输入框")
+	now := c.Now()
+	for _, slot := range []struct {
+		tray  *composerTopTray
+		shown bool
+	}{
+		{&s.Composers.ConversationForm.tray, s.Mode == "" && pageID == composerConversationID},
+		{&s.Composers.ConversationModule.tray, module && !s.Browser.OriginalSizeOpen},
+		{&s.Composers.ConversationPreview.tray, false},
+		{&s.Composers.OrchestrationForm.composerTopTray, s.Mode == "" && pageID == composerOrchestrationID && !s.Browser.OriginalSizeOpen},
+		{&s.Composers.OrchestrationModule.composerTopTray, module && !s.Browser.OriginalSizeOpen},
+		{&s.Composers.OrchestrationPreview.composerTopTray, false},
+	} {
+		if wait := slot.tray.advanceTurnClock(now, visible && slot.shown); wait > 0 {
+			c.After(wait)
+		}
+	}
 }
 
 func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {

@@ -232,67 +232,129 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 			if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px == 0 {
 				t.Fatalf("%s: hovering editor did not reveal expand badge", dir)
 			}
+
+			// With a nonempty second draft slot, hovering slides the draft-slot indicator
+			// inward beside the expand toggle; both must sit clear of placeholder text.
+			state.SelectDraftSlot(1)
+			state.ReplaceDraft("stashed draft in slot two")
+			state.SelectDraftSlot(0)
+			tt.Move(editorBounds.X+editorBounds.W/2, editorBounds.Y+12)
+			tt.Frame()
+			ind, ok := tt.AccessByRole(ui.RoleStatus, "Draft box 1/2")
+			if !ok {
+				t.Fatalf("%s: missing Draft box 1/2 indicator", dir)
+			}
+			if ind.Bounds.X < badge.Bounds.X+badge.Bounds.W && badge.Bounds.X < ind.Bounds.X+ind.Bounds.W {
+				t.Fatalf("%s: draft indicator %+v overlapped expand badge %+v", dir, ind.Bounds, badge.Bounds)
+			}
+			// Move pointer away while keeping slot 2 nonempty: the expand badge hides and the
+			// indicator returns to the corner, leaving shiftedRect bare so any non-surface
+			// pixel inside shiftedRect proves placeholder text collided with the shifted slot.
+			shiftedRect := ind.Bounds
+			tt.Move(2, 2)
+			tt.Frame()
+			if px := countNonSurfacePixels(t, tt, shiftedRect, tok.Surface.Raised); px != 0 {
+				t.Fatalf("%s: placeholder text bled into shifted draft-indicator slot (%d non-surface pixels in %+v, badge=%+v)",
+					dir, px, shiftedRect, badge.Bounds)
+			}
 		})
 	}
 }
 
 func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
-	f, tt := setupAttachments(t, 390, 420, func(f *attachmentFixture) {
-		f.state.ReplaceDraft("check attachments")
-	})
-	f.files.AddPNGBytes("shot-alpha.png", makeTestPNG(t, 20, 20, color.RGBA{R: 210, G: 70, B: 60, A: 255}))
-	f.files.AddPNGBytes("shot-beta.png", makeTestPNG(t, 20, 20, color.RGBA{G: 180, B: 90, A: 255}))
-	f.files.AddCandidates([]dropzone.Candidate{{Name: "trace-report.log", Size: 2048}})
-	f.state.AddPastedSnippet("stack line 1\nstack line 2\nstack line 3")
-	tt.Frame()
-	tt.Frame()
+	t.Run("numbered_overflow_count_tracks_scroll_and_clears_when_wide", func(t *testing.T) {
+		f, tt := setupAttachments(t, 390, 420, func(f *attachmentFixture) {
+			f.state.ReplaceDraft("check attachments")
+		})
+		f.files.AddPNGBytes("shot-alpha.png", makeTestPNG(t, 20, 20, color.RGBA{R: 210, G: 70, B: 60, A: 255}))
+		f.files.AddPNGBytes("shot-beta.png", makeTestPNG(t, 20, 20, color.RGBA{G: 180, B: 90, A: 255}))
+		f.files.AddCandidates([]dropzone.Candidate{{Name: "trace-report.log", Size: 2048}})
+		f.state.AddPastedSnippet("stack line 1\nstack line 2\nstack line 3")
+		tt.Frame()
+		tt.Frame()
 
-	if tt.FramePending() {
-		t.Fatal("narrow attachment dock with overflow cue did not settle")
-	}
-
-	send, ok := tt.AccessByRole(ui.RoleButton, "Send")
-	if !ok {
-		t.Fatal("missing Send button")
-	}
-	var cue ui.AccessInfo
-	foundCue := false
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Show ") && strings.HasSuffix(node.Name, "more attachments") {
-			cue = node
-			foundCue = true
-			break
+		if tt.FramePending() {
+			t.Fatal("narrow attachment dock with overflow cue did not settle")
 		}
-	}
-	if !foundCue || cue.Offscreen {
-		t.Fatalf("expected visible +N overflow cue button at 390px, got found=%v node=%+v texts=%q", foundCue, cue, tt.Texts())
-	}
-	if cue.Bounds.X+cue.Bounds.W > send.Bounds.X {
-		t.Fatalf("dock overflow cue %+v overlapped Send button %+v", cue.Bounds, send.Bounds)
-	}
 
-	// Clicking the +N cue scrolls the dock forward to reveal clipped trailing chips without moving Send.
-	firstChipBefore, _ := tt.Find("Remove shot-alpha.png")
-	tt.ClickAt(cue.Bounds.X+cue.Bounds.W/2, cue.Bounds.Y+cue.Bounds.H/2)
-	tt.Frame()
-	firstChipAfter, _ := tt.Find("Remove shot-alpha.png")
-	if firstChipAfter.X >= firstChipBefore.X {
-		t.Fatalf("clicking +N overflow cue did not advance dock scroll: before=%+v after=%+v", firstChipBefore, firstChipAfter)
-	}
-	sendAfter, _ := tt.AccessByRole(ui.RoleButton, "Send")
-	if sendAfter.Bounds != send.Bounds {
-		t.Fatalf("clicking +N overflow cue shifted Send button: %+v -> %+v", send.Bounds, sendAfter.Bounds)
-	}
+		send, ok := tt.AccessByRole(ui.RoleButton, "Send")
+		if !ok {
+			t.Fatal("missing Send button")
+		}
+		findOverflowCue := func() (ui.AccessInfo, bool) {
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Show ") && strings.HasSuffix(node.Name, "more attachments") {
+					return node, true
+				}
+			}
+			return ui.AccessInfo{}, false
+		}
+		cue, foundCue := findOverflowCue()
+		if !foundCue || cue.Offscreen {
+			t.Fatalf("expected visible +N overflow cue button at 390px, got found=%v node=%+v texts=%q", foundCue, cue, tt.Texts())
+		}
+		if cue.Bounds.X+cue.Bounds.W > send.Bounds.X {
+			t.Fatalf("dock overflow cue %+v overlapped Send button %+v", cue.Bounds, send.Bounds)
+		}
+		// At 390px with 4 chips, verify the exact hidden count before and after scrolling.
+		if cue.Name != "Show 2 more attachments" || !tt.HasText("+2") {
+			t.Fatalf("expected exact '+2' ('Show 2 more attachments') cue before scroll, got name=%q texts=%q", cue.Name, tt.Texts())
+		}
 
-	// Widening back to 860px removes the overflow cue cleanly.
-	tt.SetSize(860, 420)
-	tt.Frame()
-	tt.Frame()
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Show ") && strings.HasSuffix(node.Name, "more attachments") {
+		// Clicking the +N cue scrolls the dock forward to reveal clipped trailing chips without moving Send.
+		firstChipBefore, _ := tt.Find("Remove shot-alpha.png")
+		tt.ClickAt(cue.Bounds.X+cue.Bounds.W/2, cue.Bounds.Y+cue.Bounds.H/2)
+		tt.Frame()
+		firstChipAfter, _ := tt.Find("Remove shot-alpha.png")
+		if firstChipAfter.X >= firstChipBefore.X {
+			t.Fatalf("clicking +N overflow cue did not advance dock scroll: before=%+v after=%+v", firstChipBefore, firstChipAfter)
+		}
+		afterCue, ok := findOverflowCue()
+		if !ok || afterCue.Name != "Show 1 more attachments" || !tt.HasText("+1") {
+			t.Fatalf("expected exact '+1' ('Show 1 more attachments') cue after scrolling to trailing chips, got ok=%v name=%q texts=%q", ok, afterCue.Name, tt.Texts())
+		}
+		sendAfter, _ := tt.AccessByRole(ui.RoleButton, "Send")
+		if sendAfter.Bounds != send.Bounds {
+			t.Fatalf("clicking +N overflow cue shifted Send button: %+v -> %+v", send.Bounds, sendAfter.Bounds)
+		}
+
+		// Widening back to 860px removes the overflow cue cleanly.
+		tt.SetSize(860, 420)
+		tt.Frame()
+		tt.Frame()
+		if node, ok := findOverflowCue(); ok {
 			t.Fatalf("wide dock should not keep overflow cue: %+v", node)
 		}
-	}
+	})
+
+	t.Run("clipped_edge_with_both_centers_visible_uses_unnumbered_scroll_affordance", func(t *testing.T) {
+		f, tt := setupAttachments(t, 320, 420, func(f *attachmentFixture) {
+			f.state.ReplaceDraft("two wide chips")
+		})
+		f.files.AddCandidates([]dropzone.Candidate{
+			{Name: "very-long-attachment-alpha-report.json", Size: 1024},
+			{Name: "very-long-attachment-beta-report.json", Size: 1024},
+		})
+		tt.Frame()
+		tt.Frame()
+
+		// Both 144-DIP chips exceed the ~260-DIP track by >20 DIP while both chip
+		// centers remain inside the ~229-DIP viewport; the cue must stay unnumbered ("Scroll attachments").
+		scrollCue, ok := tt.AccessByRole(ui.RoleButton, "Scroll attachments")
+		if !ok || scrollCue.Offscreen {
+			t.Fatalf("expected unnumbered 'Scroll attachments' cue when both chip centers are visible, got ok=%v node=%+v texts=%q", ok, scrollCue, tt.Texts())
+		}
+		if tt.HasText("+1") {
+			t.Fatalf("must not fabricate +1 when zero chip centers are hidden; texts=%q", tt.Texts())
+		}
+		firstBefore, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
+		tt.ClickAt(scrollCue.Bounds.X+scrollCue.Bounds.W/2, scrollCue.Bounds.Y+scrollCue.Bounds.H/2)
+		tt.Frame()
+		firstAfter, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
+		if firstAfter.X >= firstBefore.X {
+			t.Fatalf("clicking unnumbered scroll cue did not advance dock scroll: before=%+v after=%+v", firstBefore, firstAfter)
+		}
+	})
 }
 
 func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T) {
@@ -307,13 +369,13 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 			t.Fatalf("unexpected space after plain prose: %q", st.Text)
 		}
 
-		// Second anchor inserted immediately after [Paste 1] gets a clean separating space.
+		// Second anchor inserted immediately after tracked [Paste 1] gets a clean separating space.
 		st.InsertAttachmentAnchor("i2", "image", "shot.png", "[Image 2]", "Image 2", -1, -1)
 		if st.Text != "Check:[Paste 1] [Image 2]" {
 			t.Fatalf("adjacent trailing anchor missing separating space: %q", st.Text)
 		}
 
-		// Inserting a third anchor immediately before [Paste 1] adds a trailing space without doubling.
+		// Inserting a third anchor immediately before tracked [Paste 1] adds a trailing space without doubling.
 		pastePos := strings.Index(st.Text, "[Paste 1]")
 		st.InsertAttachmentAnchor("f3", "file", "spec.md", "[File 3]", "File 3", pastePos, pastePos)
 		if st.Text != "Check:[File 3] [Paste 1] [Image 2]" {
@@ -329,6 +391,24 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 			if got := string(runes[ref.RuneStart:ref.RuneEnd]); got != ref.Token {
 				t.Fatalf("ref rune slice mismatch for %q: got %q", ref.Token, got)
 			}
+		}
+	})
+
+	t.Run("ordinary_bracketed_prose_gets_no_unsolicited_space", func(t *testing.T) {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+
+		st.ReplaceDraft("[docs](url)")
+		afterBracket := len("[docs]")
+		st.InsertAttachmentAnchor("img1", "image", "shot.png", "[Image 1]", "Image 1", afterBracket, afterBracket)
+		if st.Text != "[docs][Image 1](url)" {
+			t.Fatalf("literal ']' in Markdown link caused unsolicited space: %q", st.Text)
+		}
+
+		st.ReplaceDraft("[docs](url)")
+		st.InsertAttachmentAnchor("img2", "image", "shot.png", "[Image 2]", "Image 2", 0, 0)
+		if st.Text != "[Image 2][docs](url)" {
+			t.Fatalf("literal '[' in Markdown link caused unsolicited space: %q", st.Text)
 		}
 	})
 

@@ -91,7 +91,32 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 				svc.Invalidate()
 			}
 		})
-		chips := make([]ui.Element, 0, len(images)+len(documents)+len(state.pastedSnippets)+len(state.draftAttachments)+len(state.refs)+1)
+		allowCue := ov.dockW >= 44 && (!hasScope || availNoCue >= 36)
+		overflowsTrack := allowCue && ov.trackW > availNoCue+20
+		sr := ui.Rect{}
+		if overflowsTrack {
+			sr = scroll.Bounds()
+		}
+		chipCount := 0
+		hiddenCount := 0
+		anyVisible := false
+		trackChip := func(ch ui.Element) {
+			chipCount++
+			if !overflowsTrack || sr.W <= 0 {
+				return
+			}
+			cr := ch.Bounds()
+			if cr.W <= 0 {
+				return
+			}
+			center := cr.X + cr.W/2
+			if center < sr.X || center > sr.X+sr.W {
+				hiddenCount++
+			} else {
+				anyVisible = true
+			}
+		}
+
 		scroll.Children(func() {
 			track := ui.Row(c).Height(compactDockChipHeight+2).AlignItems(ui.Center).Gap(4).Padding(0, 2, 0, 0)
 			track.DrawOver(func(_ *ui.Painter, r ui.Rect) {
@@ -107,48 +132,46 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 					armedAttachmentID = state.refs[armedRefIdx].ID
 				}
 				for i, item := range images {
-					chips = append(chips, renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, tok, palette))
+					trackChip(renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "image" {
-						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, tok, palette))
+						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, tok, palette))
 					}
 				}
 				for i, item := range documents {
-					chips = append(chips, renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, tok, palette))
+					trackChip(renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind != "image" && att.Kind != "ref" {
-						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
+						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 				if preparing {
-					chips = append(chips, renderPreparingAttachmentChip(c, tok, palette))
+					trackChip(renderPreparingAttachmentChip(c, tok, palette))
 				}
 				for i, sn := range state.pastedSnippets {
-					chips = append(chips, renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
+					trackChip(renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
 				}
 				for i, ref := range state.refs {
 					if ref.Trigger == composercore.TriggerAttachment {
 						continue
 					}
-					chips = append(chips, renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
+					trackChip(renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "ref" {
-						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
+						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 			})
 		})
 
-		allowCue := ov.dockW >= 44 && (!hasScope || availNoCue >= 36)
-		if allowCue && len(chips) > 1 && ov.trackW > availNoCue+20 {
-			hidden := countOverflowingDockChips(scroll.Bounds(), chips)
-			if hidden <= 0 {
-				hidden = 1
+		if overflowsTrack && chipCount > 1 {
+			if anyVisible && hiddenCount >= chipCount {
+				hiddenCount = chipCount - 1
 			}
-			renderDockOverflowCue(c, state, o, tok, ov, hidden)
+			renderDockOverflowCue(c, state, o, tok, ov, hiddenCount)
 		}
 
 		if hasScope {
@@ -165,32 +188,11 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	})
 }
 
-func countOverflowingDockChips(sr ui.Rect, chips []ui.Element) int {
-	if sr.W <= 0 || len(chips) <= 1 {
-		return 0
-	}
-	hidden := 0
-	anyVisible := false
-	for _, ch := range chips {
-		cr := ch.Bounds()
-		if cr.W <= 0 {
-			continue
-		}
-		center := cr.X + cr.W/2
-		if center < sr.X || center > sr.X+sr.W {
-			hidden++
-		} else {
-			anyVisible = true
-		}
-	}
-	if anyVisible && hidden >= len(chips) {
-		hidden = len(chips) - 1
-	}
-	return hidden
-}
-
 func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tokens, ov *dockOverflowState, hidden int) {
-	tip := i18n.Text(c, "composerDockOverflow", map[string]any{"count": hidden})
+	tip := i18n.Text(c, "composerDockScrollMore", nil)
+	if hidden > 0 {
+		tip = i18n.Text(c, "composerDockOverflow", map[string]any{"count": hidden})
+	}
 	c.Key("dock-overflow-cue")
 	btn := ui.ButtonBase(c).Height(compactDockChipHeight).MinWidth(26).Padding(0, 6).
 		Radius(theme.RadiusControl).Shrink(0).
@@ -207,9 +209,13 @@ func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tok
 	}
 	oledControl(tok, btn, true, false)
 	btn.Children(func() {
-		ui.Text(c, fmt.Sprintf("+%d", hidden)).
-			FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-			TextColor(ink).SingleLine()
+		if hidden > 0 {
+			ui.Text(c, fmt.Sprintf("+%d", hidden)).
+				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+				TextColor(ink).SingleLine()
+		} else {
+			ui.Icon(c, forwardChevron(c.Direction())).Size(11, 11).TextColor(ink).AccessHidden(true)
+		}
 	})
 	if !o.Disabled {
 		btn.OnClick(func() {

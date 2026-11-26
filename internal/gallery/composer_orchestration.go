@@ -18,8 +18,9 @@ const composerOrchestrationID = "composer-orchestration"
 type composerOrchestrationDemo struct {
 	Composer     composer.State
 	Context      *meter.ContextCapacityState
-	PlacementKey string // "above" (default above TopTray) or "card" (inside top edge)
-	QueuePaused  bool
+	PlacementKey          string // "above" (default above TopTray) or "card" (inside top edge)
+	QueuePaused           bool
+	suppressQueueFeedback bool
 	BatchBlockID string
 	BatchStage   int // 0=silent 5/8, 1=attention 7/8 (1 failed), 2=ready 8/8
 	CallbackSeq  int
@@ -212,6 +213,7 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.suppressQueueFeedback = false
 	d.Composer.SendMode = d.sendMode()
 	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
 
@@ -256,6 +258,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					}
 				},
 				OnSteer: func(blk composer.TurnBlock) {
+					d.suppressQueueFeedback = true
 					d.LastAction = "steer-block"
 					label := blk.Label
 					if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {
@@ -266,6 +269,10 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					})
 				},
 				OnChange: func() {
+					if d.suppressQueueFeedback {
+						d.suppressQueueFeedback = false
+						return
+					}
 					d.LastAction = "queue-change"
 					if d.Composer.HasActiveCheckout() {
 						d.LastDetail = composerOrchCopy(locale, "FeedbackCheckout")

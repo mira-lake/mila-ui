@@ -1652,6 +1652,7 @@
       }
     }
   },
+  "composerDockScrollMore": "Scroll attachments",
   "numberInputDecrease": "Decrease",
   "numberInputIncrease": "Increase",
   "numberInputInvalid": "Enter a number",

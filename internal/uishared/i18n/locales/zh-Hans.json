@@ -1794,6 +1794,7 @@
       }
     }
   },
+  "composerDockScrollMore": "滚动查看附件",
   "numberInputDecrease": "减少",
   "numberInputIncrease": "增加",
   "numberInputInvalid": "请输入有效数字",

@@ -127,10 +127,13 @@ func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.Metr
 		}
 		elapsed := formatTurnElapsed(tick)
 		input := 1800
+		read := 1200
+		write := input - read
 		output := 120 + delta
 		reasoning := 60 + delta/2
 		total := input + output
 		speedText := fmt.Sprintf("≈ %d", speed)
+		hitText := fmt.Sprintf("%.1f", float64(read)*100/float64(input))
 		for i := range snapshot.Metrics {
 			m := &snapshot.Metrics[i]
 			switch m.ID {
@@ -140,8 +143,16 @@ func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.Metr
 				m.Value, m.Compact = workingInteger(total), fmt.Sprintf("%.1fk", float64(total)/1000)
 			case "speed":
 				m.Value, m.Compact = speedText, speedText
+			case "hit":
+				m.Value, m.Compact = hitText, hitText
+			case "first":
+				m.Value, m.Compact = "0.5", "0.5"
 			case "input":
 				m.Value, m.Compact = workingInteger(input), fmt.Sprintf("%.1fk", float64(input)/1000)
+			case "read":
+				m.Value, m.Compact = workingInteger(read), fmt.Sprintf("%.1fk", float64(read)/1000)
+			case "write":
+				m.Value, m.Compact = workingInteger(write), fmt.Sprint(write)
 			case "output":
 				m.Value, m.Compact = workingInteger(output), fmt.Sprintf("%.1fk", float64(output)/1000)
 			case "reasoning":
