@@ -2,7 +2,6 @@ package composer
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -151,22 +150,6 @@ type CompletionOptions struct {
 	OnSelect               func(ref Reference)
 }
 
-type completionMatch struct {
-	rowKey          composercore.ItemKey
-	item            CompletionItem
-	candidate       composercore.Candidate
-	selectedVariant string
-}
-
-// variant reads the live keyboard choice: Tab and Enter can arrive before
-// another build. A refreshed catalog may have removed the cycled variant.
-func (m completionMatch) variant(s *State) string {
-	if v, ok := s.activeVariants[m.rowKey]; ok && slices.Contains(m.item.Variants, v) {
-		return v
-	}
-	return m.selectedVariant
-}
-
 type completionSession struct {
 	popupAvailable    func() bool // Checked by window-overlay actions after the host finishes its build.
 	open              bool
@@ -210,27 +193,6 @@ func fromCoreTriggerKind(kind composercore.TriggerKind) TriggerKind {
 		return TriggerAttachment
 	default:
 		return ""
-	}
-}
-
-func toCoreCandidate(item CompletionItem) composercore.Candidate {
-	return composercore.Candidate{
-		ID:             item.ID,
-		Trigger:        toCoreTriggerKind(item.Trigger),
-		Category:       item.Category,
-		Label:          item.Label,
-		ShortToken:     item.ShortToken,
-		Subtitle:       item.Subtitle,
-		Badge:          item.Badge,
-		Description:    item.Description,
-		Keywords:       item.Keywords,
-		Variants:       item.Variants,
-		DefaultVariant: item.DefaultVariant,
-		ArgHint:        item.ArgHint,
-		ReplaceTrigger: item.ReplaceTrigger,
-		RecentRank:     item.RecentRank,
-		Pinned:         item.Pinned,
-		Meta:           item.Meta,
 	}
 }
 
@@ -480,27 +442,9 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		}
 	}
 
-	items := o.Completion.Items
-	if o.Completion.Query != nil {
-		items = o.Completion.Query(pubKind, trig.Query)
-	}
-	categories := completionCategories(pubKind, o.Completion.Categories, items)
-	effectiveCategory := trig.CategoryFilter
-	if effectiveCategory == "" {
-		effectiveCategory = state.activeCategory
-	}
-
-	matches := evaluateCompletionMatches(state, items, o.Completion.Query != nil, trig, pubKind, effectiveCategory)
-
-	// Group the All view while browsing, and retain relevance order while searching.
-	groupHeaders := 0
-	if (pubKind == TriggerEntity || len(categories) > 0) &&
-		effectiveCategory == "" &&
-		strings.TrimSpace(trig.Query) == "" &&
-		strings.TrimSpace(trig.VariantHint) == "" &&
-		len(matches) > 1 {
-		matches, groupHeaders = groupMatchesByCategory(matches, categories)
-	}
+	session := completionSession{open: true, trigger: trig, sig: sig}
+	session.matchItems(state, o.Completion, pubKind)
+	matches := session.matches
 
 	// Keep activeIndex valid and anchored to activeItemKey when still present.
 	if len(matches) == 0 {
@@ -509,8 +453,8 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	} else {
 		found := -1
 		if state.activeItemKey != (composercore.ItemKey{}) {
-			for i, m := range matches {
-				if m.rowKey == state.activeItemKey {
+			for i := range matches {
+				if matches[i].rowKey == state.activeItemKey {
 					found = i
 					break
 				}
@@ -528,242 +472,8 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 
 	state.completionOpen = true
 	state.completionWasOpen = true
-	return completionSession{
-		open:              true,
-		buildText:         state.Text,
-		trigger:           trig,
-		sig:               sig,
-		effectiveCategory: effectiveCategory,
-		categories:        categories,
-		matches:           matches,
-		groupHeaders:      groupHeaders,
-	}
-}
-
-func completionCategories(kind TriggerKind, configured []CompletionCategory, items []CompletionItem) []CompletionCategory {
-	if kind != TriggerEntity && kind != TriggerMention {
-		return nil
-	}
-	var categories []CompletionCategory
-	for _, cat := range configured {
-		if cat.Trigger == kind || (cat.Trigger == "" && kind == TriggerEntity) {
-			categories = append(categories, cat)
-		}
-	}
-	if kind == TriggerEntity || len(categories) >= 2 {
-		return categories
-	}
-	if len(categories) == 1 {
-		return nil
-	}
-
-	// Inspect the source before applying the selected tab, so filtering never
-	// hides the other tabs. Empty categories do not define a tab.
-	seen := make(map[string]bool)
-	for _, item := range items {
-		if (item.Trigger == "" || item.Trigger == kind) && item.Category != "" {
-			seen[strings.ToLower(item.Category)] = true
-		}
-	}
-	if len(seen) < 2 {
-		return nil
-	}
-	for _, id := range []string{"folder", "file"} {
-		if seen[id] {
-			cat := CompletionCategory{ID: id}
-			switch id {
-			case "folder":
-				cat.Icon = icons.FolderClosed()
-			case "file":
-				cat.Icon = icons.File()
-			}
-			categories = append(categories, cat)
-			delete(seen, id)
-		}
-	}
-	custom := make([]string, 0, len(seen))
-	for id := range seen {
-		custom = append(custom, id)
-	}
-	sort.Strings(custom)
-	for _, id := range custom {
-		categories = append(categories, CompletionCategory{ID: id})
-	}
-	return categories
-}
-
-func evaluateCompletionMatches(
-	state *State,
-	items []CompletionItem,
-	fromQuery bool,
-	trig composercore.ActiveTrigger,
-	pubKind TriggerKind,
-	effectiveCategory string,
-) []completionMatch {
-	dirPrefix := ""
-	if !fromQuery && pubKind == TriggerMention && strings.HasSuffix(trig.Query, "/") {
-		dirPrefix = strings.ToLower(strings.TrimSpace(trig.Query))
-	}
-	if fromQuery || dirPrefix != "" {
-		out := make([]completionMatch, 0, len(items))
-		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
-		variantHint := strings.TrimSpace(trig.VariantHint)
-		hasDirectChildren := false
-		var keys []composercore.ItemKey
-		if fromQuery {
-			keys = state.queryCatalog.keys(items, state.lastVariants, state.activeVariants)
-		} else {
-			seen := make(composercore.ItemOccurrences, len(items))
-			keys = make([]composercore.ItemKey, len(items))
-			for i, item := range items {
-				keys[i] = seen.Next(item.ID)
-			}
-		}
-		for i, item := range items {
-			key := keys[i]
-			if item.Trigger != "" && item.Trigger != pubKind {
-				continue
-			}
-			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
-				continue
-			}
-			direct := false
-			if dirPrefix != "" {
-				underDirectory, directChild := directoryChild(item, dirPrefix)
-				if !underDirectory || (hasDirectChildren && !directChild) {
-					continue
-				}
-				direct = directChild
-			}
-			cand := toCoreCandidate(item)
-			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, state.lastVariants[key])
-			if !ok {
-				continue
-			}
-			if direct && !hasDirectChildren {
-				clear(out)
-				out = out[:0]
-				hasDirectChildren = true
-			}
-			out = append(out, completionMatch{
-				rowKey:          key,
-				item:            item,
-				candidate:       cand,
-				selectedVariant: selectedVariant,
-			})
-		}
-		if dirPrefix != "" {
-			sort.SliceStable(out, func(i, j int) bool {
-				a, b := out[i].item, out[j].item
-				if aFolder, bFolder := isFolderMention(a), isFolderMention(b); aFolder != bFolder {
-					return aFolder
-				}
-				if byLabel := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); byLabel != 0 {
-					return byLabel < 0
-				}
-				return a.RecentRank > b.RecentRank
-			})
-		}
-		return out
-	}
-
-	if len(items) == 0 {
-		return nil
-	}
-	cands := make([]composercore.Candidate, len(items))
-	for i, item := range items {
-		cands[i] = toCoreCandidate(item)
-	}
-	results := composercore.FilterCandidates(cands, trig.Query, composercore.MatchOptions{
-		Trigger:        trig.Kind,
-		CategoryFilter: effectiveCategory,
-		VariantHint:    trig.VariantHint,
-		LastVariants:   state.lastVariants,
-	})
-	out := make([]completionMatch, 0, len(results))
-	for _, res := range results {
-		out = append(out, completionMatch{
-			rowKey:          res.Key,
-			item:            items[res.SourceIndex],
-			candidate:       res.Candidate,
-			selectedVariant: res.SelectedVariant,
-		})
-	}
-	return out
-}
-
-func isFolderMention(item CompletionItem) bool {
-	return item.Trigger == TriggerMention &&
-		(strings.EqualFold(item.Category, "folder") || strings.EqualFold(item.Category, "dir") ||
-			strings.HasSuffix(strings.TrimSpace(item.ShortToken), "/") ||
-			strings.HasSuffix(strings.TrimSpace(item.Label), "/"))
-}
-
-func folderDrillPath(item CompletionItem) string {
-	path := strings.TrimSpace(item.ShortToken)
-	if path == "" {
-		path = strings.TrimSpace(item.Label)
-	}
-	path = strings.TrimPrefix(path, "@")
-	if !strings.HasSuffix(path, "/") {
-		path += "/"
-	}
-	return path
-}
-
-func directoryChild(item CompletionItem, dirPrefix string) (underDirectory, directChild bool) {
-	if isFolderMention(item) && strings.EqualFold(folderDrillPath(item), dirPrefix) {
-		return false, false
-	}
-	for _, field := range [...]string{item.ShortToken, item.Label} {
-		path := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(field), "@"))
-		if path == dirPrefix {
-			return false, false
-		}
-		if rest, ok := strings.CutPrefix(path, dirPrefix); ok {
-			underDirectory = true
-			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, "/"), "/")
-		}
-	}
-	return underDirectory, directChild
-}
-
-func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, int) {
-	catOrder := make([]string, 0, len(categories)+2)
-	seenCat := make(map[string]bool, len(categories)+2)
-	for _, cat := range categories {
-		key := strings.ToLower(strings.TrimSpace(cat.ID))
-		if key != "" && !seenCat[key] {
-			seenCat[key] = true
-			catOrder = append(catOrder, key)
-		}
-	}
-	for _, m := range matches {
-		key := strings.ToLower(strings.TrimSpace(m.item.Category))
-		if !seenCat[key] {
-			seenCat[key] = true
-			catOrder = append(catOrder, key)
-		}
-	}
-
-	buckets := make(map[string][]completionMatch, len(catOrder))
-	nonEmpty := 0
-	for _, m := range matches {
-		key := strings.ToLower(strings.TrimSpace(m.item.Category))
-		if len(buckets[key]) == 0 {
-			nonEmpty++
-		}
-		buckets[key] = append(buckets[key], m)
-	}
-	if nonEmpty <= 1 {
-		return matches, 0
-	}
-
-	out := make([]completionMatch, 0, len(matches))
-	for _, key := range catOrder {
-		out = append(out, buckets[key]...)
-	}
-	return out, nonEmpty
+	session.buildText = state.Text
+	return session
 }
 
 func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession) bool {
@@ -976,7 +686,7 @@ func applyCompletionSelection(
 		return
 	}
 
-	candidate := m.candidate
+	candidate := toCoreCandidate(m.item)
 	folder := isFolderMention(m.item)
 	chosenVariant = strings.TrimSpace(chosenVariant)
 	if folder {
@@ -1338,9 +1048,10 @@ func renderCompletionList(
 
 		var hoveredKey composercore.ItemKey
 		lastGroup := ""
-		for i, m := range session.matches {
+		for i := range session.matches {
+			m := &session.matches[i]
 			if session.groupHeaders > 0 {
-				catKey := strings.ToLower(strings.TrimSpace(m.item.Category))
+				catKey := completionGroupKey(m.item.Category)
 				if catKey != lastGroup {
 					lastGroup = catKey
 					renderGroupCaption(c, catKey, session.categories, i > 0, tok)
@@ -1477,7 +1188,7 @@ func renderCompletionRow(
 	o Options,
 	session completionSession,
 	index int,
-	m completionMatch,
+	m *completionMatch,
 	palette composerPalette,
 	popupWidth float32,
 	tok theme.Tokens,
@@ -1576,7 +1287,7 @@ func renderCompletionRow(
 			if !session.popupAvailable() {
 				return
 			}
-			applyCompletionSelection(state, o, session.trigger, m, m.variant(state), state.Text, nil)
+			applyCompletionSelection(state, o, session.trigger, *m, m.variant(state), state.Text, nil)
 			state.editorHandle.Focus(c)
 		})
 	}
@@ -1629,7 +1340,7 @@ func renderCompletionRow(
 						if !session.popupAvailable() {
 							return
 						}
-						applyCompletionSelection(state, o, session.trigger, m, variant, state.Text, nil)
+						applyCompletionSelection(state, o, session.trigger, *m, variant, state.Text, nil)
 						state.editorHandle.Focus(c)
 					})
 				}
@@ -1680,7 +1391,7 @@ func renderCompletionRow(
 			})
 			drill.OnClick(func() {
 				if session.popupAvailable() && state.Text == session.buildText {
-					applyFolderDrillDown(state, session.trigger, m, state.Text, nil)
+					applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
 					if session.trigger.Explicit {
 						state.chooserFilterInput.Focus(c)
 					} else {

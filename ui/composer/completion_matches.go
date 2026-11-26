@@ -1,0 +1,310 @@
+package composer
+
+import (
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+type completionMatch struct {
+	rowKey          composercore.ItemKey
+	item            CompletionItem
+	selectedVariant string
+}
+
+// variant reads the live keyboard choice: Tab and Enter can arrive before
+// another build. A refreshed catalog may have removed the cycled variant.
+func (m *completionMatch) variant(s *State) string {
+	if v, ok := s.activeVariants[m.rowKey]; ok && slices.Contains(m.item.Variants, v) {
+		return v
+	}
+	return m.selectedVariant
+}
+
+func toCoreCandidate(item CompletionItem) composercore.Candidate {
+	return composercore.Candidate{
+		ID:             item.ID,
+		Trigger:        toCoreTriggerKind(item.Trigger),
+		Category:       item.Category,
+		Label:          item.Label,
+		ShortToken:     item.ShortToken,
+		Subtitle:       item.Subtitle,
+		Badge:          item.Badge,
+		Description:    item.Description,
+		Keywords:       item.Keywords,
+		Variants:       item.Variants,
+		DefaultVariant: item.DefaultVariant,
+		ArgHint:        item.ArgHint,
+		ReplaceTrigger: item.ReplaceTrigger,
+		RecentRank:     item.RecentRank,
+		Pinned:         item.Pinned,
+		Meta:           item.Meta,
+	}
+}
+
+func (s *completionSession) matchItems(state *State, opts CompletionOptions, kind TriggerKind) {
+	items := opts.Items
+	if opts.Query != nil {
+		items = opts.Query(kind, s.trigger.Query)
+	}
+	s.categories = completionCategories(kind, opts.Categories, items)
+	s.effectiveCategory = s.trigger.CategoryFilter
+	if s.effectiveCategory == "" {
+		s.effectiveCategory = state.activeCategory
+	}
+	s.matches = evaluateCompletionMatches(state, items, opts.Query != nil, s.trigger, kind, s.effectiveCategory)
+
+	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
+	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
+		strings.TrimSpace(s.trigger.Query) == "" && strings.TrimSpace(s.trigger.VariantHint) == "" && len(s.matches) > 1 {
+		s.matches, s.groupHeaders = groupMatchesByCategory(s.matches, s.categories)
+	}
+}
+
+func completionCategories(kind TriggerKind, configured []CompletionCategory, items []CompletionItem) []CompletionCategory {
+	if kind != TriggerEntity && kind != TriggerMention {
+		return nil
+	}
+	var categories []CompletionCategory
+	for _, cat := range configured {
+		if cat.Trigger == kind || (cat.Trigger == "" && kind == TriggerEntity) {
+			categories = append(categories, cat)
+		}
+	}
+	if kind == TriggerEntity || len(categories) >= 2 {
+		return categories
+	}
+	if len(categories) == 1 {
+		return nil
+	}
+
+	// Inspect the source before applying the selected tab, so filtering never
+	// hides the other tabs. Empty categories do not define a tab.
+	seen := make(map[string]bool)
+	for _, item := range items {
+		if (item.Trigger == "" || item.Trigger == kind) && item.Category != "" {
+			seen[strings.ToLower(item.Category)] = true
+		}
+	}
+	if len(seen) < 2 {
+		return nil
+	}
+	for _, id := range []string{"folder", "file"} {
+		if seen[id] {
+			cat := CompletionCategory{ID: id}
+			switch id {
+			case "folder":
+				cat.Icon = icons.FolderClosed()
+			case "file":
+				cat.Icon = icons.File()
+			}
+			categories = append(categories, cat)
+			delete(seen, id)
+		}
+	}
+	custom := make([]string, 0, len(seen))
+	for id := range seen {
+		custom = append(custom, id)
+	}
+	sort.Strings(custom)
+	for _, id := range custom {
+		categories = append(categories, CompletionCategory{ID: id})
+	}
+	return categories
+}
+
+func evaluateCompletionMatches(
+	state *State,
+	items []CompletionItem,
+	fromQuery bool,
+	trig composercore.ActiveTrigger,
+	pubKind TriggerKind,
+	effectiveCategory string,
+) []completionMatch {
+	dirPrefix := ""
+	if !fromQuery && pubKind == TriggerMention && strings.HasSuffix(trig.Query, "/") {
+		dirPrefix = strings.ToLower(strings.TrimSpace(trig.Query))
+	}
+	if fromQuery || dirPrefix != "" {
+		out := make([]completionMatch, 0, len(items))
+		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
+		variantHint := strings.TrimSpace(trig.VariantHint)
+		hasDirectChildren := false
+		var keys []composercore.ItemKey
+		if fromQuery {
+			keys = state.queryCatalog.keys(items, state.lastVariants, state.activeVariants)
+		} else {
+			seen := make(composercore.ItemOccurrences, len(items))
+			keys = make([]composercore.ItemKey, len(items))
+			for i, item := range items {
+				keys[i] = seen.Next(item.ID)
+			}
+		}
+		for i, item := range items {
+			key := keys[i]
+			if item.Trigger != "" && item.Trigger != pubKind {
+				continue
+			}
+			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
+				continue
+			}
+			direct := false
+			if dirPrefix != "" {
+				underDirectory, directChild := directoryChild(item, dirPrefix)
+				if !underDirectory || (hasDirectChildren && !directChild) {
+					continue
+				}
+				direct = directChild
+			}
+			cand := toCoreCandidate(item)
+			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, state.lastVariants[key])
+			if !ok {
+				continue
+			}
+			if direct && !hasDirectChildren {
+				clear(out)
+				out = out[:0]
+				hasDirectChildren = true
+			}
+			out = append(out, completionMatch{
+				rowKey:          key,
+				item:            item,
+				selectedVariant: selectedVariant,
+			})
+		}
+		if dirPrefix != "" {
+			sort.SliceStable(out, func(i, j int) bool {
+				a, b := out[i].item, out[j].item
+				if aFolder, bFolder := isFolderMention(a), isFolderMention(b); aFolder != bFolder {
+					return aFolder
+				}
+				if byLabel := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); byLabel != 0 {
+					return byLabel < 0
+				}
+				return a.RecentRank > b.RecentRank
+			})
+		}
+		return out
+	}
+
+	if len(items) == 0 {
+		return nil
+	}
+	cands := make([]composercore.Candidate, len(items))
+	for i, item := range items {
+		cands[i] = toCoreCandidate(item)
+	}
+	results := composercore.FilterCandidates(cands, trig.Query, composercore.MatchOptions{
+		Trigger:        trig.Kind,
+		CategoryFilter: effectiveCategory,
+		VariantHint:    trig.VariantHint,
+		LastVariants:   state.lastVariants,
+	})
+	out := make([]completionMatch, 0, len(results))
+	for _, res := range results {
+		out = append(out, completionMatch{
+			rowKey:          res.Key,
+			item:            items[res.SourceIndex],
+			selectedVariant: res.SelectedVariant,
+		})
+	}
+	return out
+}
+
+func isFolderMention(item CompletionItem) bool {
+	return item.Trigger == TriggerMention &&
+		(strings.EqualFold(item.Category, "folder") || strings.EqualFold(item.Category, "dir") ||
+			strings.HasSuffix(strings.TrimSpace(item.ShortToken), "/") ||
+			strings.HasSuffix(strings.TrimSpace(item.Label), "/"))
+}
+
+func folderDrillPath(item CompletionItem) string {
+	path := strings.TrimSpace(item.ShortToken)
+	if path == "" {
+		path = strings.TrimSpace(item.Label)
+	}
+	path = strings.TrimPrefix(path, "@")
+	if !strings.HasSuffix(path, "/") {
+		path += "/"
+	}
+	return path
+}
+
+func directoryChild(item CompletionItem, dirPrefix string) (underDirectory, directChild bool) {
+	if isFolderMention(item) && strings.EqualFold(folderDrillPath(item), dirPrefix) {
+		return false, false
+	}
+	for _, field := range [...]string{item.ShortToken, item.Label} {
+		path := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(field), "@"))
+		if path == dirPrefix {
+			return false, false
+		}
+		if rest, ok := strings.CutPrefix(path, dirPrefix); ok {
+			underDirectory = true
+			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, "/"), "/")
+		}
+	}
+	return underDirectory, directChild
+}
+
+func completionGroupKey(category string) string {
+	return strings.ToLower(strings.TrimSpace(category))
+}
+
+// Configured groups come first. Unlisted groups, including the empty group,
+// follow in order of first appearance among the ranked matches.
+func groupMatchesByCategory(matches []completionMatch, categories []CompletionCategory) ([]completionMatch, int) {
+	ranks := make(map[string]int, len(categories))
+	for _, cat := range categories {
+		key := completionGroupKey(cat.ID)
+		if _, seen := ranks[key]; key != "" && !seen {
+			ranks[key] = len(ranks)
+		}
+	}
+
+	counts := make([]int, len(ranks))
+	headers, previous := 0, -1
+	ordered := true
+	for i := range matches {
+		key := completionGroupKey(matches[i].item.Category)
+		rank, seen := ranks[key]
+		if !seen {
+			rank = len(counts)
+			ranks[key] = rank
+			counts = append(counts, 0)
+		}
+		if counts[rank] == 0 {
+			headers++
+		}
+		counts[rank]++
+		if rank < previous {
+			ordered = false
+		}
+		previous = rank
+	}
+	if headers <= 1 {
+		return matches, 0
+	}
+	if ordered {
+		return matches, headers
+	}
+
+	// Turn each count into its group's next output position. Walking the
+	// ranked matches forward preserves the order within each group.
+	next := counts
+	offset := 0
+	for rank, count := range counts {
+		next[rank] = offset
+		offset += count
+	}
+	grouped := make([]completionMatch, len(matches))
+	for i := range matches {
+		rank := ranks[completionGroupKey(matches[i].item.Category)]
+		grouped[next[rank]] = matches[i]
+		next[rank]++
+	}
+	return grouped, headers
+}
