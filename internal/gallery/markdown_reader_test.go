@@ -537,3 +537,62 @@ func TestMarkdownStreamSelectionFormAnimatesAndRetainsCopy(t *testing.T) {
 		t.Fatal("selection form lost original copy after completion")
 	}
 }
+
+func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	var listBounds, replyBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(380).Children(func() { renderMarkdownReader(c, 15, d, true) })
+		listBounds = d.StreamScroll.Bounds(c)
+		replyBounds = d.Handles[2].Bounds(c)
+	}, 420, 460)
+	tt.SetLocale("en")
+	d.start(tt.Now())
+	tt.Frame()
+	// Stream until the conversation overflows the 380-DIP stage viewport.
+	for range 5 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	if d.StreamScroll.MaxY <= 0 {
+		t.Fatalf("expected streaming messages to overflow viewport, maxY=%g", d.StreamScroll.MaxY)
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown {
+		t.Fatal("follow pill appeared while already auto-following at the end")
+	}
+
+	// Scroll up mid-stream to pause auto-follow, then let additional chunks arrive.
+	tt.Wheel(190, 200, 0, -240)
+	tt.Advance(200 * time.Millisecond)
+	if d.List.AtEnd() {
+		t.Fatalf("wheel scroll up did not pause auto-follow: y=%g maxY=%g", d.StreamScroll.Y, d.StreamScroll.MaxY)
+	}
+	tt.Advance(250 * time.Millisecond)
+	pill, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok || pill.Bounds.W <= 0 || pill.Bounds.H <= 0 {
+		t.Fatalf("floating follow pill did not appear after new content arrived below: %+v", pill)
+	}
+
+	// Clicking the pill resumes bottom-follow and hides the pill.
+	tt.ClickAt(pill.Bounds.X+pill.Bounds.W/2, pill.Bounds.Y+pill.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !d.List.AtEnd() {
+		t.Fatalf("clicking follow pill did not return to end: y=%g maxY=%g", d.StreamScroll.Y, d.StreamScroll.MaxY)
+	}
+	if _, stillShown := tt.AccessByRole(ui.RoleButton, "Latest output"); stillShown {
+		t.Fatal("follow pill stayed visible after returning to latest")
+	}
+	// Finish streaming and verify auto-follow stays engaged through completion.
+	for range 12 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	if !d.Done || !d.List.AtEnd() {
+		t.Fatalf("auto-follow did not stay engaged after pill click: done=%t atEnd=%t", d.Done, d.List.AtEnd())
+	}
+
+	// Rendered reply content and code blocks leave end clearance for the stage scrollbar track.
+	clearance := (listBounds.X + listBounds.W) - (replyBounds.X + replyBounds.W)
+	if listBounds.W <= 0 || replyBounds.W <= 0 || clearance < 13.5 {
+		t.Fatalf("reply markdown reaches into the stage vertical scrollbar track: list=%+v reply=%+v clearance=%g", listBounds, replyBounds, clearance)
+	}
+}

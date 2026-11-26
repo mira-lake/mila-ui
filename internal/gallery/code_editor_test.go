@@ -133,6 +133,55 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 		t.Fatal("hidden route discarded original document history")
 	}
 }
+
+func TestCodeEditorDocumentsTabFocusRestoreAndModifiedIndicator(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-10")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	tt.SetLocale("en")
+	d := s.CodeEditors.Forms[8]
+
+	mainTab, ok := tt.AccessByRole(ui.RoleTab, "main.go")
+	if !ok || mainTab.Description != "" {
+		t.Fatalf("unmodified main.go tab should have no modified indicator: %+v", mainTab)
+	}
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyHome)
+	tt.Type("// modified\n")
+
+	mainTab, ok = tt.AccessByRole(ui.RoleTab, "main.go")
+	if !ok || !strings.Contains(mainTab.Description, "Modified") {
+		t.Fatalf("modified main.go tab missing modified indicator: %+v", mainTab)
+	}
+	configTab, ok := tt.AccessByRole(ui.RoleTab, "config.json")
+	if !ok || configTab.Description != "" {
+		t.Fatalf("unmodified config.json tab unexpectedly marked modified: %+v", configTab)
+	}
+
+	// Switching to config.json restores focus immediately to its editor while keeping main.go's indicator visible.
+	if err := tt.Click("config.json"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("// cfg")
+	if !strings.HasSuffix(d.Views[1].Buffer.String(), "// cfg") {
+		t.Fatalf("switching to config.json did not restore editor focus for immediate typing: %q", d.Views[1].Buffer.String())
+	}
+	if mainTab, ok = tt.AccessByRole(ui.RoleTab, "main.go"); !ok || !strings.Contains(mainTab.Description, "Modified") {
+		t.Fatalf("inactive modified main.go tab lost its modified indicator: %+v", mainTab)
+	}
+
+	// Switching back to main.go restores focus immediately to main.go's editor without clicking inside it.
+	if err := tt.Click("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("// resumed")
+	if !strings.Contains(d.Views[0].Buffer.String(), "// resumed") {
+		t.Fatalf("switching back to main.go did not restore editor focus: %q", d.Views[0].Buffer.String())
+	}
+}
 func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	s := New()
 	defer s.Close()

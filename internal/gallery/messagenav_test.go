@@ -133,3 +133,47 @@ func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageNavLiveScrollTracking(t *testing.T) {
+	d := &messageNavDemo{}
+	var readerBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		d.render(c, 760, 1)
+		readerBounds = d.scroll.Bounds(c)
+	}, 760, 520)
+	tt.SetLocale("en")
+	if !tt.HasText("Reading turn 1 / 8") || d.active != "turn-1" {
+		t.Fatalf("initial turn state: active=%q", d.active)
+	}
+	if readerBounds.W <= 0 || readerBounds.H <= 0 {
+		t.Fatalf("missing conversation scroll bounds: %+v", readerBounds)
+	}
+	cx, cy := readerBounds.X+readerBounds.W/2, readerBounds.Y+readerBounds.H/2
+
+	// Mouse wheel scrolling updates the reading indicator and active rail anchor live without opening the directory.
+	tt.Wheel(cx, cy, 0, 520)
+	tt.Advance(250 * time.Millisecond)
+	if d.active == "turn-1" || tt.HasText("Reading turn 1 / 8") {
+		t.Fatalf("wheel scroll left reading indicator stuck at turn 1: active=%q scrollY=%g", d.active, d.scroll.Y)
+	}
+	if d.nav.Open {
+		t.Fatal("directory unexpectedly opened")
+	}
+	midActive := d.active
+
+	// Scroll to the end with wheel notches and confirm turn 8 is reported live.
+	for range 8 {
+		tt.Wheel(cx, cy, 0, 480)
+		tt.Advance(200 * time.Millisecond)
+	}
+	if !tt.HasText("Reading turn 8 / 8") || d.active != "turn-8" || d.active == midActive {
+		t.Fatalf("wheel scroll to bottom did not reach turn 8: active=%q scrollY=%g maxY=%g", d.active, d.scroll.Y, d.scroll.MaxY)
+	}
+
+	// Programmatic scroll back to top updates immediately.
+	d.scroll.Y = 0
+	tt.Frame()
+	if !tt.HasText("Reading turn 1 / 8") || d.active != "turn-1" {
+		t.Fatalf("programmatic scroll to top did not update active turn: active=%q", d.active)
+	}
+}

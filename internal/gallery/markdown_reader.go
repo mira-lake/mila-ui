@@ -9,8 +9,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -54,6 +56,11 @@ type markdownReaderDemo struct {
 	Chunks                                      []string
 	Due, PausedAt                               time.Time
 	List                                        ui.ListState
+	StreamScroll                                ui.ScrollState
+	seenSourceLen                               int
+	hasNewBelow                                 bool
+	resumingFollow                              bool
+	resumeTarget                                float32
 	code                                        exampleCodeCache[markdownReaderCodeKey]
 	surfaceTheme                                *ui.Theme
 	surfaceParent                               ui.Theme
@@ -123,6 +130,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 			d.List.FollowEnd = true
 			d.List.FollowAnimation = &ui.Smooth
 			d.List.Key = func(i int) any { return []string{"question", "context", "reply"}[i] }
+			d.seenSourceLen = len(d.Source)
 			d.Reader.Native.ShareSelection = true
 			for j := range d.Messages {
 				d.Messages[j].Native.ShareSelection = true
@@ -135,6 +143,11 @@ func markdownCopy(locale, key string) string { return galleryText(locale, "markd
 func (d *markdownReaderDemo) start(now time.Time) {
 	d.Running, d.Done, d.Chunk, d.Due, d.PausedAt = true, false, 0, now.Add(110*time.Millisecond), time.Time{}
 	d.Source = d.StreamBase
+	d.hasNewBelow, d.resumingFollow, d.resumeTarget = false, false, 0
+	d.seenSourceLen = len(d.StreamBase)
+	if d.List.FollowEnd {
+		d.List.ScrollToEnd()
+	}
 	unit := markdown.ByWord
 	switch d.Reveal {
 	case "character":
@@ -249,25 +262,81 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		return
 	}
 	if i == 15 {
-		ui.Column(c).FillWidth().Height(380).Selectable().Children(func() {
-			ui.List(c, &d.List, 3, func(j int) {
-				ui.Column(c).FillWidth().MinWidth(0).Padding(16, 0).Children(func() {
-					local := o
-					local.Height = 0
-					local.HideHeader = true
-					local.CopySource = false
-					switch j {
-					case 0:
-						local.Streaming = false
-						uimarkdown.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个工作区？", local).Bind(&d.Handles[0])
-					case 1:
-						local.Streaming = false
-						uimarkdown.MarkdownReader(c, &d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Bind(&d.Handles[1])
-					default:
-						d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[2]))
+		tok := theme.TokensFor(c.Theme())
+		reduced := c.Preferences().ReduceMotion
+		atEnd := d.List.AtEnd()
+		if d.resumingFollow {
+			if atEnd {
+				d.resumingFollow = false
+			} else if !d.StreamScroll.Scrolling() {
+				d.List.ScrollToEnd()
+				d.resumingFollow = false
+			} else if d.StreamScroll.MaxY > d.resumeTarget {
+				d.resumeTarget = d.StreamScroll.MaxY
+				d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
+			}
+		}
+		if atEnd || d.StreamScroll.MaxY <= 0 {
+			d.hasNewBelow = false
+			d.seenSourceLen = len(d.Source)
+		} else if len(d.Source) > d.seenSourceLen && !d.resumingFollow {
+			d.hasNewBelow = true
+		}
+		cancelResume := func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+				d.resumingFollow = false
+			}
+		}
+		ui.Box(c.Key("stream-stage")).FillWidth().Height(380).Clip().Children(func() {
+			ui.Column(c).Fill().Selectable().Children(func() {
+				ui.List(c, &d.List, 3, func(j int) {
+					ui.Column(c).FillWidth().MinWidth(0).Padding(16, 0).PaddingEnd(14).Children(func() {
+						local := o
+						local.Height = 0
+						local.HideHeader = true
+						local.CopySource = false
+						switch j {
+						case 0:
+							local.Streaming = false
+							uimarkdown.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个工作区？", local).Bind(&d.Handles[0])
+						case 1:
+							local.Streaming = false
+							uimarkdown.MarkdownReader(c, &d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Bind(&d.Handles[1])
+						default:
+							d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[2]))
+						}
+					})
+				}).TrackScroll(&d.StreamScroll).ObserveInput(cancelResume).Grow(1).FillWidth().MinWidth(0)
+			})
+			if d.hasNewBelow && !atEnd {
+				label := i18n.Text(c, "codeBlockLatest", nil)
+				ui.Row(c.Key("follow-pill")).Absolute().Left(0).Right(0).Bottom(12).Justify(ui.Center).PassThrough().Children(func() {
+					pill := ui.ButtonBase(c.Key("latest")).Row().AlignItems(ui.Center).Gap(6).Height(28).Padding(0, 12).KeepFocus().Cursor(ui.CursorPointer).
+						TextColor(tok.Text.Primary).Label(label)
+					tok.ApplyFloating(pill, nil).Radius(999)
+					if pill.Pressed() {
+						pill.Background(tok.Surface.Pressed)
+					} else if pill.Hovered() {
+						pill.Background(tok.Surface.Hover).BorderColor(tok.Border.Strong)
 					}
+					pill.OnClick(func() {
+						d.hasNewBelow = false
+						d.seenSourceLen = len(d.Source)
+						if reduced || d.StreamScroll.MaxY <= 0 {
+							d.resumingFollow = false
+							d.List.ScrollToEnd()
+							return
+						}
+						d.resumingFollow = true
+						d.resumeTarget = d.StreamScroll.MaxY
+						d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
+					})
+					pill.Children(func() {
+						ui.Icon(c, icons.ArrowDown()).Size(13, 13).TextColor(tok.Text.Secondary).Shrink(0).AccessHidden(true)
+						ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
+					})
 				})
-			}).Grow(1).FillWidth().MinWidth(0)
+			}
 		})
 		return
 	}
