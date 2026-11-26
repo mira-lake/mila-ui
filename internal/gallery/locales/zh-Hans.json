@@ -6035,7 +6035,7 @@
   "composerSettingsShortcutsHeading": "当前快捷键映射",
   "composerSettingsSiblingDesc": "在 @ 候选中纳入 ../mila-ui/tests/composer/ 等目录",
   "composerSettingsSiblingTitle": "允许跨工作区路径",
-  "composerSettingsStatusIdle": "修改上方任意偏好，或点击右侧快捷符测试补全列表与 MRU 置顶。",
+  "composerSettingsStatusIdle": "修改下方任意设置，或输入 @ / 测试补全排序；切到「生成中」可试工作栏、Esc 停止与排队编排。",
   "composerSettingsStatusPicked": "已记录最近选用：{token}（开启 MRU 时下次打开同组将自动置顶）",
   "composerSettingsSubmitDesc": "Ctrl/Cmd+Enter / Enter 发送，Shift+Enter 换行",
   "composerSettingsSubmitTitle": "发送快捷键",

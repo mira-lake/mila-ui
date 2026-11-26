@@ -2894,7 +2894,7 @@
   "composerSettingsShortcutsHeading": "Active keyboard shortcuts",
   "composerSettingsSiblingDesc": "Include adjacent workspace paths like ../mila-ui/tests/composer/ in @ suggestions",
   "composerSettingsSiblingTitle": "Include sibling workspace paths",
-  "composerSettingsStatusIdle": "Adjust any preference above or click a quick trigger to test ordering and MRU ranking.",
+  "composerSettingsStatusIdle": "Adjust any setting below or type @ / to test completion; switch to Streaming to try WorkingBar, Escape stop, and queueing.",
   "composerSettingsStatusPicked": "Recorded recent selection: {token} (floats to top of its group when MRU is on)",
   "composerSettingsSubmitDesc": "Submit with Ctrl/Cmd+Enter or Enter (Shift+Enter adds newline)",
   "composerSettingsSubmitTitle": "Submit shortcut",

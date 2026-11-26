@@ -25786,11 +25786,11 @@ func (msgs Messages) ComposerSettingsSiblingTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSiblingTitle", nil)
 }
 
-// ComposerSettingsStatusIdle says "修改上方任意偏好，或点击右侧快捷符测试补全列表与 MRU 置顶。"
+// ComposerSettingsStatusIdle says "修改下方任意设置，或输入 @ / 测试补全排序；切到「生成中」可试工作栏、Esc …"
 // in the language the app shows.
 func ComposerSettingsStatusIdle() string { return In(i18n.Locale()).ComposerSettingsStatusIdle() }
 
-// ComposerSettingsStatusIdle says "修改上方任意偏好，或点击右侧快捷符测试补全列表与 MRU 置顶。"
+// ComposerSettingsStatusIdle says "修改下方任意设置，或输入 @ / 测试补全排序；切到「生成中」可试工作栏、Esc …"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsStatusIdle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsStatusIdle", nil)

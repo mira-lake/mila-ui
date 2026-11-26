@@ -815,3 +815,59 @@ func TestComposerStageWidthToggleRegularAndExpanded(t *testing.T) {
 		t.Fatalf("Composer-07 editor did not return to Regular width: expanded=%.1f back=%.1f", convExp.W, convBack.W)
 	}
 }
+
+func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := ui.NewTester(s.View, 1440, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Default Idle state: WorkingBar is hidden, no empty orchestration rail, no Stop button.
+	if tt.HasText("1m 24s") {
+		t.Fatal("Composer-08 Idle state must not render WorkingBar")
+	}
+	if _, ok := tt.Find("Stop"); ok {
+		t.Fatal("Composer-08 Idle state must not show Stop button")
+	}
+	if _, ok := tt.Find("Pause queue"); ok {
+		t.Fatal("Composer-08 Idle state with empty queue must not render empty orchestration rail")
+	}
+
+	// Switch to Streaming: WorkingBar appears, Stop button appears, still no empty orchestration rail.
+	clickOriginalSize(t, tt, "Streaming")
+	tt.Frame()
+	if !tt.HasText("1m 24s") {
+		t.Fatal("Composer-08 Streaming state did not render WorkingBar")
+	}
+	if _, ok := tt.Find("Stop"); !ok {
+		t.Fatal("Composer-08 Streaming state with empty draft must show Stop button")
+	}
+	if _, ok := tt.Find("Pause queue"); ok {
+		t.Fatal("Composer-08 Streaming state with empty queue should not show empty orchestration rail")
+	}
+
+	// Clicking Stop returns to Idle and hides WorkingBar again.
+	clickOriginalSize(t, tt, "Stop")
+	tt.Frame()
+	if tt.HasText("1m 24s") || !tt.HasText("Current turn stopped.") {
+		t.Fatal("Composer-08 Stop did not return to Idle and report stopped status")
+	}
+
+	// Switching back to Streaming clears the stale stopped status and lets Enter enqueue a message.
+	clickOriginalSize(t, tt, "Streaming")
+	tt.Frame()
+	if tt.HasText("Current turn stopped.") || !tt.HasText("1m 24s") {
+		t.Fatal("switching back to Streaming did not clear stale stopped status or show WorkingBar")
+	}
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Type("Queued from settings preview")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if s.Composers.SettingsForm.Composer.OrchestrationTurnCount() != 1 {
+		t.Fatalf("Composer-08 Streaming submit did not enqueue turn: count=%d",
+			s.Composers.SettingsForm.Composer.OrchestrationTurnCount())
+	}
+}

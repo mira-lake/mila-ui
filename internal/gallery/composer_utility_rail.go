@@ -401,6 +401,8 @@ func (d *composerTopTray) startTurn() {
 
 func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
 	switch d.WorkingExecKey {
+	case "idle":
+		return working.ExecutionUnspecified, false
 	case "thinking":
 		return working.ExecutionThinking, true
 	case "waiting":
@@ -588,7 +590,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 
 		c.Key("working-bar")
 		working.WorkingBar(c, working.WorkingBarOptions{
-			Visible:         true,
+			Visible:         d.WorkingExecKey != "idle",
 			Docked:          true,
 			Minimal:         settings.mode == "minimal",
 			HideActivity:    !settings.showActivity,

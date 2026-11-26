@@ -1151,6 +1151,9 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					}, segmented.Options{
 						Label: composerSettingsCopy(locale, "LiveStageTitle"),
 						Size:  button.Small,
+						OnChange: func(string) {
+							d.LastAction = ""
+						},
 					})
 					c.Key("preview-insert-image")
 					button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
@@ -1174,6 +1177,13 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				})
 			})
 
+			var topTray func(*ui.Context)
+			if d.StreamingKey == "streaming" {
+				topTray = func(c *ui.Context) {
+					d.tray.renderTopTray(c, locale, "composer-08-settings", false)
+				}
+			}
+
 			c.Key("composer-settings-live")
 			composer.Composer(c, &d.Composer, composer.Options{
 				MaxWidth:           stageMaxWidth,
@@ -1195,18 +1205,15 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					InlineAnchors:            d.InlineAnchors,
 				},
 				Orchestration: composer.OrchestrationOptions{
-					Enabled:         d.QueueEnabled,
-					Placement:       composer.OrchestrationAboveTopTray,
-					Paused:          d.QueuePaused,
-					HasInFlightWork: d.StreamingKey == "streaming",
-					HideBatchCards:  !d.ShowBatchCards,
+					Enabled:        d.QueueEnabled,
+					Placement:      composer.OrchestrationAboveTopTray,
+					Paused:         d.QueuePaused,
+					HideBatchCards: !d.ShowBatchCards,
 					OnPausedChange: func(paused bool) {
 						d.QueuePaused = paused
 					},
 				},
-				TopTray: func(c *ui.Context) {
-					d.tray.renderTopTray(c, locale, "composer-08-settings", false)
-				},
+				TopTray: topTray,
 				OnEditor: func(ed ui.Element) {
 					ed.Bind(&d.editorHandle)
 				},
