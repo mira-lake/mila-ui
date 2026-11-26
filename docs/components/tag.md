@@ -1,9 +1,10 @@
 # Tags
 
-`tag.Tag`, `tag.LinkTag` and `tag.CheckableTag` (`tag.go`) render compact
-24-DIP pills for categorization, semantic status, navigation and multi-select
-filtering. Native behavior stays separated by role rather than overloading one
-container with ad-hoc click handlers:
+`tag.Tag`, `tag.LinkTag`, `tag.CheckableTag` (`tag.go`) and `tag.AnimatedTags`
+(`animated.go`) render compact pills for categorization, semantic status,
+navigation, multi-select filtering and dual-zone animated tag transfer. Native
+behavior stays separated by role rather than overloading one container with
+ad-hoc click handlers:
 
 Example imports for this page:
 
@@ -21,6 +22,9 @@ import (
   activation, Space page scrolling, and `ui.Router` / host URL dispatch.
 - **`tag.CheckableTag`** wraps native `ui.CheckboxBase`, keeping `RoleCheckBox`,
   Space and pointer toggling, and `Changed` / `OnChange` notifications.
+- **`tag.AnimatedTags`** renders dual `Selected` and `Available` transfer zones
+  with soft-focus entrance/exit transitions, continuous multi-line flex-wrap
+  sibling reflow, rolling tabular counters and optional host-controlled clearing.
 
 ## Basic, closable and Prevent Default tags
 
@@ -100,6 +104,40 @@ place. A nil `checked` pointer renders disabled safely.
 Disabled tags keep their labels in secondary ink against a softened face.
 The native disabled state still blocks navigation, toggling and close actions.
 
+## Dual-zone animated transfer tags
+
+```go
+items := []tag.AnimatedItem{
+    {ID: "search", Label: "Code Search", Icon: icons.Search()},
+    {ID: "terminal", Label: "Terminal", Icon: icons.Terminal()},
+    {ID: "git", Label: "Git Worktree", Icon: icons.GitBranch()},
+}
+
+c.Key("workspace-capabilities")
+tag.AnimatedTags(c, &state.Selected, items, tag.AnimatedTagsOptions{
+    ShowClear: true,
+    OnChange:  func(next []string) { state.applyCapabilities(next) },
+})
+```
+
+`AnimatedTags` separates the host's catalog (`[]AnimatedItem`, keyed by stable
+`ID`) into a recessed `Selected` tray and an `Available` pool. Clicking any
+whole tag—or activating it with `Enter` or `Space` (`Delete` and `Backspace`
+also remove focused selected tags)—transfers it between zones. Entering and
+exiting tags transition through directional soft-focus blur, scale and opacity
+while exiting copies remain input-inert; neighboring tags in both single-line
+and multi-line wrapping rows spring continuously to their new positions, and
+the `Available` zone glides synchronously with tray height changes.
+
+The host retains ownership of `selected *[]string` and `items`. `ShowClear`
+exposes a localized Clear button whenever one or more tags are selected; omit
+`OnClear` to clear all unlocked selected items automatically, or supply
+`OnClear` to intercept or confirm. Keyboard transfers preserve focus on the
+next logical sibling (or on the moved tag when a zone empties). Both instance
+`ReduceMotion` and system `ReduceMotion` switch transfers and sibling layout
+immediately with zero pending frames at rest. A nil `selected` pointer renders
+disabled safely.
+
 ## Gallery forms
 
 - `Tag-01` (`tag-basic`, `-page 187`): Basic and Link Tag
@@ -108,5 +146,6 @@ The native disabled state still blocks navigation, toggling and close actions.
 - `Tag-04` (`tag-color`, `-page 190`): Icon and Colored Tag (semantic tones and custom hex colors)
 - `Tag-05` (`tag-checkable`, `-page 191`): Checkable Tag (native checkbox filter pills)
 - `Tag-06` (`tag-editable`, `-page 192`): Dynamic Editable Tags (keyed removal plus inline `New Tag` input)
+- `Tag-07` (`tag-animated`, `-page 791`): Animated Transfer Tags (dual-zone soft-focus transfer and flex-wrap reflow)
 
 [Implementation](../../ui/tag)

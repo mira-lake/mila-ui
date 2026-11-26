@@ -1,0 +1,195 @@
+# Path Picker
+
+`ui/pathpicker` provides filesystem-agnostic directory and file path selection
+controls backed by a host-driven asynchronous loader. Both Gallery forms live
+in **Specialized → Path Picker**:
+
+- **`PathPicker-01`** (Path Picker Browser & Dialog, `path-picker-dialog`, page 786): full directory and file navigation via `pathpicker.Browser` and `pathpicker.PathPickerDialog`.
+- **`PathPicker-02`** (Inline Path Input, `path-picker-input`, page 787): single-line form field via `pathpicker.PathInput` with an anchored completion popover and a joined browse button that launches `PathPickerDialog`.
+
+## Host ownership and asynchronous loading
+
+Applications retain one zero-ready [`State`](../../ui/pathpicker/state.go) per
+picker instance and supply directory contents asynchronously through
+`Options.OnLoadDirectory` and `State.ApplyDirectoryResult`. The package never
+reads or writes the local filesystem directly.
+
+`State` is single-threaded UI state: **`State.ApplyDirectoryResult` and
+`State.ApplyCreateResult` must always be called on the original UI thread**,
+never directly from a background goroutine. Perform remote RPC or disk I/O off
+the UI thread and marshal the result back through `Window.Update`, guarding
+against teardown on the UI thread.
+
+Every navigation and folder-creation request receives a monotonically
+increasing `RequestID`. Echo `RequestID` back in `DirectoryResult` and
+`CreateResult` so out-of-order, duplicate terminal, and post-`Close` replies
+are discarded automatically and never overwrite newer navigation or drafts.
+Replies with `RequestID == 0` remain accepted for explicit host pre-loading.
+
+```go
+package pathpickerdialogexample
+
+import (
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
+)
+
+type Model struct {
+	Window *mygo.Window
+	Closed bool
+	Open   bool
+	Picker pathpicker.State
+	Chosen string
+}
+
+func (m *Model) Close() {
+	m.Closed = true
+	m.Picker.Close()
+}
+
+func (m *Model) View(c *ui.Context) {
+	c.Key("open-picker")
+	button.Button(c, "Choose Directory", button.Options{
+		Style: button.Style{Variant: button.Neutral},
+	}).OnClick(func() {
+		if m.Picker.CurrentPath() == "" {
+			m.Picker.SetPath("~/workspaces")
+		}
+		m.Open = true
+	})
+
+	c.Key("picker-dialog")
+	pathpicker.PathPickerDialog(c, &m.Open, &m.Picker, pathpicker.DialogOptions{
+		Options: pathpicker.Options{
+			ContextSubtitle: "Remote · ~/workspaces",
+			HomePath:        "~",
+			CreatePolicy:    pathpicker.CreateExplicit,
+			OnLoadDirectory: func(req pathpicker.LoadRequest) {
+				win := m.Window
+				go func(r pathpicker.LoadRequest) {
+					// Perform async filesystem or RPC listing off the UI thread.
+					entries := []pathpicker.Entry{
+						{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main"},
+						{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync"},
+					}
+					if r.IncludeHidden {
+						entries = append(entries, pathpicker.Entry{Name: ".git", IsDir: true, Hidden: true})
+					}
+					if win == nil {
+						return
+					}
+					// Always deliver State updates back on the original UI thread.
+					win.Update(func() {
+						if m.Closed {
+							return
+						}
+						m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
+							RequestID: r.RequestID,
+							Path:      r.Path,
+							Status:    pathpicker.LoadReady,
+							Entries:   entries,
+						})
+					})
+				}(req)
+			},
+			OnCreateDirectory: func(req pathpicker.CreateRequest) {
+				win := m.Window
+				go func(r pathpicker.CreateRequest) {
+					if win == nil {
+						return
+					}
+					win.Update(func() {
+						if m.Closed {
+							return
+						}
+						m.Picker.ApplyCreateResult(pathpicker.CreateResult{
+							RequestID:   r.RequestID,
+							ParentPath:  r.ParentPath,
+							CreatedPath: r.FullPath,
+							Entry:       &pathpicker.Entry{Name: r.Name, Path: r.FullPath, IsDir: true},
+						})
+					})
+				}(req)
+			},
+			OnConfirm: func(ev pathpicker.ConfirmEvent) {
+				m.Chosen = ev.Path
+			},
+		},
+	})
+}
+```
+
+## Inline form path input (`PathInput`)
+
+Bind a caller-owned `*string` and retained `*pathpicker.State` to
+`pathpicker.PathInput`. Focusing the field or typing path separators opens an
+anchored completion popover with fuzzy match highlighting, quick-jump favorite
+and recent chips, `Tab` folder drill-down, and `Backspace` parent stepping. The
+joined trailing button opens `PathPickerDialog` synced to the current path.
+
+```go
+package pathpickerinputexample
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
+)
+
+type FormModel struct {
+	Workspace string
+	State     pathpicker.State
+}
+
+func (m *FormModel) View(c *ui.Context) {
+	c.Key("workspace-input")
+	pathpicker.PathInput(c, &m.Workspace, &m.State, pathpicker.InputOptions{
+		Label: "Workspace directory",
+		Options: pathpicker.Options{
+			CreatePolicy: pathpicker.CreateAuto,
+			HomePath:     "~",
+			OnLoadDirectory: func(req pathpicker.LoadRequest) {
+				m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      req.Path,
+					Status:    pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{
+						{Name: "mila-ui", IsDir: true, GitBranch: "main"},
+					},
+				})
+			},
+		},
+	})
+}
+```
+
+## Modes, hidden dotfiles, and creation policies
+
+- **Selection modes**: `ModeDirectory` (default) selects a single directory; set `ShowFilesInDirectoryMode: true` to display files below directories as muted, non-selectable context rows. `ModeFile` selects a single file and supports case-insensitive extension filtering via `AllowedExtensions` (for example `[]string{".go", ".md"}`).
+- **Hidden dotfiles**: Entries whose name starts with `.` (or have `Entry.Hidden == true`) are omitted by default. Users can toggle explicit dotfile visibility from the toolbar, or type a leading `.` in the active path segment to temporarily reveal dotfiles without changing `State.ShowHidden()`.
+- **Directory creation policies**:
+  1. `CreateForbidden`: omits the inline New Folder button; typing a nonexistent path displays a "Path does not exist" notice and disables confirmation.
+  2. `CreateExplicit` (default): exposes the inline New Folder button (validating empty names, dot segments, illegal path characters, reserved Windows names, and duplicates before invoking `OnCreateDirectory`), while keeping manual nonexistent paths disabled on confirm.
+  3. `CreateAuto`: exposes inline creation and also switches the primary confirm button to "Create & Select" when a nonexistent directory path is entered, delivering `ConfirmEvent{WillCreate: true}` to `OnConfirm`.
+- **Cross-platform paths**: `PathStyleAuto` detects POSIX (`/` and `~/`) and Windows (`C:\`, `D:\`, `\\server\share`) paths automatically; callers may force `PathStylePOSIX` or `PathStyleWindows`.
+
+## Keyboard and pointer contract
+
+The omnibar and `PathInput` share the same keyboard model as `ui/composer`:
+
+- `←` / `→` are never intercepted and remain dedicated to native text caret movement.
+- `↑` / `↓` move highlight across selectable entries, skipping muted context files.
+- `Tab`, typing `/`, clicking a row's trailing `Tab ▸` chevron, or double-clicking a directory row drills into that directory while keeping browsing or completion open.
+- `Backspace` at the end of the input when the active filter segment is empty steps smoothly up to the parent directory.
+- `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
+- `Escape` closes the completion popover or dismisses `PathPickerDialog` without confirming.
+- Active IME preedit sessions are preserved without stealing `Enter`, `Escape`, `Tab`, `Backspace`, or arrow keys.
+- A compact circular `?` [`helptip.HelpTip`](help-tip.md) trigger in the browser header (and inside the `PathInput` completion header) discloses the grouped keyboard cheat sheet on demand so the footer stays single-line and uncluttered.
+
+## Appearances and reduced motion
+
+Moon Light, Moon Dark, OLED Pure Black, and High Contrast resolve automatically
+from `ui/theme` semantic tokens. OLED Pure Black keeps pure `#000000` surfaces
+with corner brackets and crisp hairline outlines. `Options.ReduceMotion`
+converges with the window's system `ReduceMotion` preference.

@@ -25,9 +25,9 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				} else if filter != "" && filter != "全部分类" && e.Category != filter {
 					continue
 				}
-				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Topic, navigationGroup(e), e.NavigationModule, catalogText("en", e, "name"), catalogText("en", e, "purpose")}, " "))
+				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Topic, navigationGroup(e), e.NavigationModule}, " "))
 				for _, language := range galleryCatalog.Languages() {
-					text += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
+					text += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule)+" "+catalogText(language, e, "name")+" "+catalogText(language, e, "purpose"))
 				}
 				if navigationGroup(e) == "AI 组件" {
 					text += " ai组件"

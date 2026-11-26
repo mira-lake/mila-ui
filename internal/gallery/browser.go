@@ -519,7 +519,7 @@ func (s *State) browserView(c *ui.Context) {
 					ui.Row(c).Width(detailOuter).MinHeight(44).Shrink(0).AlignSelf(ui.Center).Padding(8, detailPad, 2, detailPad).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						c.Key("browser-return")
 						button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
-						if len(siblings) > 0 {
+						if len(siblings) > 1 {
 							modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
 							c.Key("browser-module-all")
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{
@@ -863,7 +863,7 @@ type catalogLayoutGroup struct {
 }
 
 type catalogLayoutSubsection struct {
-	catalogSubsection
+	catalogSection
 	top, bottom      float32
 	firstRow, endRow int
 }
@@ -880,29 +880,36 @@ func (b *browserState) planCatalog(projection catalogProjection, columns int, to
 	plan.groups, plan.subsections, plan.rows = plan.groups[:0], plan.subsections[:0], plan.rows[:0]
 	y := top
 	for _, name := range projection.groups {
-		entries, subsections := projection.groupSubsections(name)
+		entries, sections := projection.groupCatalogSections(name)
 		group := catalogLayoutGroup{name: name, entryCount: len(entries), firstSub: len(plan.subsections)}
 		if len(entries) > 0 {
 			y += 44 // Group heading and its gap.
-			for i, sub := range subsections {
+			for i, sec := range sections {
 				if i > 0 {
 					y += 20
 				}
-				section := catalogLayoutSubsection{catalogSubsection: sub, top: y, firstRow: len(plan.rows)}
-				if sub.module != "" {
+				section := catalogLayoutSubsection{
+					catalogSection: sec,
+					top:            y,
+					firstRow:       len(plan.rows),
+				}
+				if sec.module != "" {
 					y += 40 // Module heading and its gap.
 				}
-				for start, row := 0, 0; start < len(sub.entries); start, row = start+columns, row+1 {
+				for start, row := 0, 0; start < len(sec.entries); start, row = start+columns, row+1 {
 					if row > 0 {
 						y += 16
 					}
-					entries := sub.entries[start:min(start+columns, len(sub.entries))]
-					preview := catalogRowPreviewHeight(entries)
-					height := b.CatalogRowHeights[catalogRowKey{subKey: sub.key, row: row}]
+					rowEntries := sec.entries[start:min(start+columns, len(sec.entries))]
+					preview := catalogRowPreviewHeight(rowEntries)
+					height := b.CatalogRowHeights[catalogRowKey{subKey: sec.key, row: row}]
 					if height <= 0 {
 						height = preview + 144
+						if sec.mergedSingles {
+							height += 24
+						}
 					}
-					plan.rows = append(plan.rows, catalogLayoutRow{entries, y, height, preview})
+					plan.rows = append(plan.rows, catalogLayoutRow{rowEntries, y, height, preview})
 					y += height
 				}
 				section.bottom, section.endRow = y, len(plan.rows)
@@ -977,6 +984,10 @@ func catalogRowPreviewHeight(entries []CatalogEntry) float32 {
 }
 
 func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, previewHeight float32) {
+	s.renderCatalogCardWithTag(c, e, cardWidth, previewHeight, false)
+}
+
+func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidth, previewHeight float32, showFamilyTag bool) {
 	b := &s.Browser
 	if b.VisitedCatalogCards == nil {
 		b.VisitedCatalogCards = make(map[int]bool, 64)
@@ -989,6 +1000,19 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
+			if showFamilyTag && e.NavigationModule != "" {
+				tok := uitheme.TokensFor(c.Theme())
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					pill := ui.Row(c).Padding(2, 7).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).
+						Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle)
+					if tok.Mode == uitheme.AppearanceBlack {
+						pill.Background(tok.Surface.Canvas)
+					}
+					pill.Children(func() {
+						ui.Text(c, navigationText(c.Locale(), e.NavigationModule)).FontSize(11).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine()
+					})
+				})
+			}
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)
 			title := button.StyleButton(c, ui.Button(c, name), button.Style{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
@@ -1158,10 +1182,8 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 				modKey := sub.key
 				retentionEntries := sub.entries
 				if len(b.InteractedCatalogCards) > 0 {
-					if modKey == pendingGroup {
-						retentionEntries = catalogSearch.byGroup[pendingGroup]
-					} else {
-						retentionEntries = browserModuleEntries(modKey)
+					if canonical := catalogSearch.byCatalogSection[modKey]; canonical != nil {
+						retentionEntries = canonical
 					}
 				}
 				subVisible := sub.bottom >= winTop && sub.top <= winBottom
@@ -1200,11 +1222,13 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
 							ui.Box(c).Grow(1)
-							c.Key("open-module")
-							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.Options{
-								EndIcon: icons.ArrowRight(),
-								Style:   button.Style{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
+							if totalInMod > 1 {
+								c.Key("open-module")
+								button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.Options{
+									EndIcon: icons.ArrowRight(),
+									Style:   button.Style{Variant: button.Quiet, Size: button.Small},
+								}).OnClick(func() { s.browserNavigateModule(modKey, true) })
+							}
 						})
 					}
 					c.Key("cards")
@@ -1218,7 +1242,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 									entries: rowEntries,
 								})
 								for _, e := range rowEntries {
-									s.renderCatalogCard(c, e, cardWidth, row.previewHeight)
+									s.renderCatalogCardWithTag(c, e, cardWidth, row.previewHeight, sub.mergedSingles)
 								}
 							} else {
 								c.Key(catalogRowSpacerKey(r))
@@ -1236,10 +1260,10 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 					})
 				})
 			}
-			if len(b.InteractedCatalogCards) > 0 {
-				for _, sub := range catalogSearch.byGroupSubsections[group] {
-					if !slices.ContainsFunc(subsections, func(visible catalogLayoutSubsection) bool { return visible.key == sub.key }) {
-						s.renderHiddenCatalogSubsection(c, sub)
+			if len(b.InteractedCatalogCards) > 0 && projection.visibleSectionKeys != nil {
+				for _, canon := range catalogSearch.byGroupCatalogSections[group] {
+					if !projection.visibleSectionKeys[canon.key] {
+						s.renderHiddenCatalogSection(c, canon)
 					}
 				}
 			}
@@ -1301,6 +1325,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Grid3x3()
 	case "文件树":
 		return icons.FolderTree()
+	case "路径选择器":
+		return icons.FolderSearch()
 	case "按钮":
 		return icons.MousePointerClick()
 	case "切换按钮组":
@@ -1399,6 +1425,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Command()
 	case "抽屉", "对话框", "悬浮卡片":
 		return icons.Layers()
+	case "帮助气泡":
+		return icons.CircleHelp()
 	case "图片查看器":
 		return icons.Image()
 	case "布局与容器":

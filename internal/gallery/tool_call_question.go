@@ -226,6 +226,10 @@ func (r *questionReplay) turnEnded(now time.Time) bool {
 	return !r.turnEndsAt.IsZero() && !now.Before(r.turnEndsAt)
 }
 
+func (r *questionReplay) isDeferrable(q *recordedQuestion, now time.Time) bool {
+	return q.message() && !q.IsBlocking && (r.canQueue(q, now) || r.turnEnded(now))
+}
+
 func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) {
 	if r.phase != questionPending || (queue && !r.canQueue(q, now)) {
 		return
@@ -331,7 +335,9 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 			o.StatusIcon = icons.CircleSlash()
 		}
 	case questionPending:
-		o.Attention = !r.failed
+		deferrable := r.isDeferrable(q, now)
+		o.Attention = !r.failed && !deferrable
+		o.SoftAttention = !r.failed && deferrable
 		o.Failed = r.failed
 		switch {
 		case r.failed:
@@ -387,6 +393,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	}
 	if status != "" {
 		o.Status = text(status)
+		o.CompactStatus = toolCallCompactStatus(c.Locale(), status)
 	}
 	o.Detail = func() { r.detail(c, q, prompts, now) }
 	return card.ToolCall(c.Key(m.Event), &r.open, o)

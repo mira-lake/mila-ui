@@ -144,6 +144,15 @@ type catalogSubsection struct {
 	entries     []CatalogEntry
 }
 
+// catalogSection is one catalog grid section. Consecutive single-item modules
+// within a group share one permanent canonical key so filtering, scrolling,
+// and detail navigation never remount retained preview widgets.
+type catalogSection struct {
+	key, module   string
+	entries       []CatalogEntry
+	mergedSingles bool
+}
+
 func buildGroupSubsections(group string, entries []CatalogEntry) []catalogSubsection {
 	if group == pendingGroup {
 		return []catalogSubsection{{key: pendingGroup, entries: entries}}
@@ -171,17 +180,82 @@ func buildGroupSubsections(group string, entries []CatalogEntry) []catalogSubsec
 	return out
 }
 
+func isCanonicalSingleModule(sub catalogSubsection) bool {
+	return sub.module != "" && len(catalogSearch.byModule[sub.key]) == 1
+}
+
+func buildCanonicalCatalogSections(group string, rawSubs []catalogSubsection) []catalogSection {
+	out := make([]catalogSection, 0, len(rawSubs))
+	for i := 0; i < len(rawSubs); {
+		if isCanonicalSingleModule(rawSubs[i]) {
+			end := i + 1
+			for end < len(rawSubs) && isCanonicalSingleModule(rawSubs[end]) {
+				end++
+			}
+			runKey := group + "\x00singles\x00" + rawSubs[i].key
+			merged := make([]CatalogEntry, 0, end-i)
+			for j := i; j < end; j++ {
+				merged = append(merged, rawSubs[j].entries...)
+				catalogSearch.canonicalSectionKey[rawSubs[j].key] = runKey
+			}
+			catalogSearch.byCatalogSection[runKey] = merged
+			out = append(out, catalogSection{key: runKey, entries: merged, mergedSingles: true})
+			i = end
+			continue
+		}
+		sub := rawSubs[i]
+		catalogSearch.canonicalSectionKey[sub.key] = sub.key
+		if sub.key == pendingGroup {
+			catalogSearch.byCatalogSection[sub.key] = catalogSearch.byGroup[pendingGroup]
+		} else {
+			catalogSearch.byCatalogSection[sub.key] = catalogSearch.byModule[sub.key]
+		}
+		out = append(out, catalogSection{key: sub.key, module: sub.module, entries: sub.entries})
+		i++
+	}
+	return out
+}
+
+func buildFilteredCatalogSections(subsections []catalogSubsection, visibleKeys map[string]bool) []catalogSection {
+	out := make([]catalogSection, 0, len(subsections))
+	indexByKey := make(map[string]int, len(subsections))
+	for _, sub := range subsections {
+		canonKey := catalogSearch.canonicalSectionKey[sub.key]
+		if canonKey == "" {
+			canonKey = sub.key
+		}
+		mergedSingles := isCanonicalSingleModule(sub)
+		if idx, exists := indexByKey[canonKey]; exists {
+			out[idx].entries = append(out[idx].entries, sub.entries...)
+			continue
+		}
+		indexByKey[canonKey] = len(out)
+		visibleKeys[canonKey] = true
+		if mergedSingles {
+			entries := make([]CatalogEntry, len(sub.entries))
+			copy(entries, sub.entries)
+			out = append(out, catalogSection{key: canonKey, entries: entries, mergedSingles: true})
+		} else {
+			out = append(out, catalogSection{key: canonKey, module: sub.module, entries: sub.entries})
+		}
+	}
+	return out
+}
+
 var catalogSearch struct {
-	once               sync.Once
-	numeric            []CatalogEntry
-	byPage             map[int]CatalogEntry
-	byCode, byID       map[string]CatalogEntry
-	navigation         []CatalogEntry
-	byGroup            map[string][]CatalogEntry
-	byGroupSubsections map[string][]catalogSubsection
-	byModule           map[string][]CatalogEntry
-	moduleSlugs        map[string]string
-	slugModules        map[string]string
+	once                   sync.Once
+	numeric                []CatalogEntry
+	byPage                 map[int]CatalogEntry
+	byCode, byID           map[string]CatalogEntry
+	navigation             []CatalogEntry
+	byGroup                map[string][]CatalogEntry
+	byGroupSubsections     map[string][]catalogSubsection
+	byGroupCatalogSections map[string][]catalogSection
+	canonicalSectionKey    map[string]string
+	byCatalogSection       map[string][]CatalogEntry
+	byModule               map[string][]CatalogEntry
+	moduleSlugs            map[string]string
+	slugModules            map[string]string
 }
 
 var searchCategoryAliases = map[string]string{
@@ -239,9 +313,14 @@ func prepareCatalogNavigation() {
 			}
 		}
 		catalogSearch.byGroupSubsections = make(map[string][]catalogSubsection, len(browserGroups))
+		catalogSearch.byGroupCatalogSections = make(map[string][]catalogSection, len(browserGroups))
+		catalogSearch.canonicalSectionKey = make(map[string]string, len(catalogSearch.byModule)+1)
+		catalogSearch.byCatalogSection = make(map[string][]CatalogEntry, len(catalogSearch.byModule)+1)
 		for _, group := range browserGroups {
 			if entries := catalogSearch.byGroup[group]; len(entries) > 0 {
-				catalogSearch.byGroupSubsections[group] = buildGroupSubsections(group, entries)
+				rawSubs := buildGroupSubsections(group, entries)
+				catalogSearch.byGroupSubsections[group] = rawSubs
+				catalogSearch.byGroupCatalogSections[group] = buildCanonicalCatalogSections(group, rawSubs)
 			}
 		}
 	})
@@ -274,11 +353,13 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 })
 
 type catalogProjection struct {
-	total       int
-	groups      []string
-	entries     map[string][]CatalogEntry
-	subsections map[string][]catalogSubsection
-	onlyGroup   string
+	total              int
+	groups             []string
+	entries            map[string][]CatalogEntry
+	subsections        map[string][]catalogSubsection
+	catalogSections    map[string][]catalogSection
+	visibleSectionKeys map[string]bool
+	onlyGroup          string
 }
 
 func (p catalogProjection) groupSubsections(group string) ([]CatalogEntry, []catalogSubsection) {
@@ -286,6 +367,13 @@ func (p catalogProjection) groupSubsections(group string) ([]CatalogEntry, []cat
 		return nil, nil
 	}
 	return p.entries[group], p.subsections[group]
+}
+
+func (p catalogProjection) groupCatalogSections(group string) ([]CatalogEntry, []catalogSection) {
+	if p.onlyGroup != "" && p.onlyGroup != group {
+		return nil, nil
+	}
+	return p.entries[group], p.catalogSections[group]
 }
 
 func browserCatalogProjection(query, category string) catalogProjection {
@@ -302,13 +390,16 @@ func browserCatalogProjection(query, category string) catalogProjection {
 		return catalogProjection{
 			total: total, groups: browserGroups, onlyGroup: category,
 			entries: catalogSearch.byGroup, subsections: catalogSearch.byGroupSubsections,
+			catalogSections: catalogSearch.byGroupCatalogSections,
 		}
 	}
 	matches := browserMatches(query, category)
 	p := catalogProjection{
 		total: len(matches), groups: browserGroups,
-		entries:     make(map[string][]CatalogEntry, len(browserGroups)),
-		subsections: make(map[string][]catalogSubsection, len(browserGroups)),
+		entries:            make(map[string][]CatalogEntry, len(browserGroups)),
+		subsections:        make(map[string][]catalogSubsection, len(browserGroups)),
+		catalogSections:    make(map[string][]catalogSection, len(browserGroups)),
+		visibleSectionKeys: make(map[string]bool, 16),
 	}
 	if hasQuery {
 		p.groups = make([]string, 0, len(browserGroups))
@@ -322,7 +413,9 @@ func browserCatalogProjection(query, category string) catalogProjection {
 	}
 	for _, group := range browserGroups {
 		if entries := p.entries[group]; len(entries) > 0 {
-			p.subsections[group] = buildGroupSubsections(group, entries)
+			rawSubs := buildGroupSubsections(group, entries)
+			p.subsections[group] = rawSubs
+			p.catalogSections[group] = buildFilteredCatalogSections(rawSubs, p.visibleSectionKeys)
 		} else if hasQuery {
 			// Hidden edited previews also need the groups with no matches.
 			p.groups = append(p.groups, group)

@@ -556,3 +556,115 @@ func TestNavigatorReleaseAsParentDisables(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigatorCentersActiveTurnOnOpen(t *testing.T) {
+	entries := make([]messagenav.Entry, 12)
+	for i := range entries {
+		entries[i] = messagenav.Entry{
+			ID:     fmt.Sprintf("turn-%d", i+1),
+			Round:  i + 1,
+			Label:  fmt.Sprintf("Conversation turn %d", i+1),
+			Detail: "Detailed notes for the turn.",
+			Meta:   fmt.Sprintf("Turn %d", i+1),
+		}
+	}
+	var state messagenav.NavigatorState
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			Options:     messagenav.Options{Label: "Turns", ActiveID: "turn-8", ReduceMotion: true},
+			PanelHeight: 340,
+		})
+	}, 640, 500)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "Turns")
+	if !ok {
+		t.Fatal("missing directory popup")
+	}
+	var list, active ui.AccessInfo
+	var foundList, foundActive bool
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleList && a.Name == "Turns" && a.Bounds.X >= popup.Bounds.X {
+			list, foundList = a, true
+		}
+		if a.Role == ui.RoleButton && a.Name == "Conversation turn 8" && a.Bounds.X >= popup.Bounds.X {
+			active, foundActive = a, true
+		}
+	}
+	if !foundList {
+		t.Fatal("missing directory list inside popup")
+	}
+	if !foundActive || active.Offscreen {
+		t.Fatalf("active turn missing or offscreen on open: %+v", active)
+	}
+	listMid := list.Bounds.Y + list.Bounds.H/2
+	activeMid := active.Bounds.Y + active.Bounds.H/2
+	bottomClearance := (list.Bounds.Y + list.Bounds.H) - (active.Bounds.Y + active.Bounds.H)
+	if bottomClearance < 36 || activeMid < listMid-60 || activeMid > listMid+60 {
+		t.Fatalf("active turn was not centered clear of bottom fade: active=%+v list=%+v clearance=%g", active.Bounds, list.Bounds, bottomClearance)
+	}
+}
+
+func TestDirectorySearchHighlightsFirstMatchBeforeEnter(t *testing.T) {
+	entries := []messagenav.Entry{
+		{ID: "t1", Round: 1, Label: "Opening summary", Detail: "Start"},
+		{ID: "t2", Round: 2, Label: "Alpha report", Detail: "Shared filter keyword"},
+		{ID: "t3", Round: 3, Label: "Beta report", Detail: "Shared filter keyword"},
+	}
+	var state messagenav.NavigatorState
+	var navigated string
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			Options: messagenav.Options{
+				Label:        "Turns",
+				ActiveID:     "t1",
+				ReduceMotion: true,
+				OnNavigate:   func(id string) { navigated = id },
+			},
+		})
+	}, 640, 500)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("report")
+	if navigated != "" {
+		t.Fatalf("typing navigated early to %q", navigated)
+	}
+	if !tt.Focused("Search conversation") {
+		t.Fatal("search input lost focus while typing")
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "Turns")
+	if !ok {
+		t.Fatal("missing directory popup")
+	}
+	findRow := func(name string) (ui.AccessInfo, bool) {
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleButton && a.Name == name && a.Bounds.X >= popup.Bounds.X {
+				return a, true
+			}
+		}
+		return ui.AccessInfo{}, false
+	}
+	first, ok := findRow("Alpha report")
+	if !ok || !first.Checked {
+		t.Fatalf("first matching search result not marked selected while typing: %+v", first)
+	}
+	second, ok := findRow("Beta report")
+	if !ok || second.Checked {
+		t.Fatalf("second matching search result unexpectedly selected: %+v", second)
+	}
+	img := tt.Image()
+	// Compare background pixels along the right side of each row away from text glyphs.
+	firstBg := img.RGBAAt(int(first.Bounds.X+first.Bounds.W-10), int(first.Bounds.Y+first.Bounds.H/2))
+	secondBg := img.RGBAAt(int(second.Bounds.X+second.Bounds.W-10), int(second.Bounds.Y+second.Bounds.H/2))
+	if firstBg == secondBg {
+		t.Fatalf("first search match has no distinct visual highlight before Enter: first=%v second=%v", firstBg, secondBg)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if navigated != "t2" {
+		t.Fatalf("Enter navigated to %q, want highlighted first match t2", navigated)
+	}
+}

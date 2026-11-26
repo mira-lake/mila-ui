@@ -16,6 +16,7 @@ type State struct {
 	Composers      composerFamily
 	ModelSelectors modelSelectorFamily
 	QuotaPools     quotaPoolFamily
+	PathPickers    pathPickerFamily
 	EnvEditors     envEditorFamily
 	Dividers       dividerFamily
 	TagInputs      tagInputFamily
@@ -41,6 +42,7 @@ type State struct {
 	IconPickers        iconPickerFamily
 	Dropzones          dropzoneFamily
 	HoverCards         hoverCardFamily
+	HelpTips           helpTipFamily
 	Toolbars           toolbarFamily
 	ImageViewers       imageViewerFamily
 	MessageImages      messageImagesFamily
@@ -75,6 +77,7 @@ type State struct {
 	ButtonFamily            buttonFamilyDemo
 	SendButtons             sendButtonFamily
 	PixelButtons            pixelButtonFamily
+	SlideConfirms           slideConfirmFamily
 	InputFamily             inputFamilyDemo
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
@@ -164,6 +167,7 @@ func New() *State {
 		Steppers:        newStepperFamily(),
 		Tabs:            newTabsFamily(),
 		Tags:            newTagFamily(),
+		SlideConfirms:   newSlideConfirmFamily(),
 		CheckboxCards:   newCheckboxCardFamily(),
 		RadioCards:      newRadioCardFamily(),
 		Badges:          newBadgeFamily(),

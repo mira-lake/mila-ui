@@ -1,6 +1,6 @@
 # Component Browser (`cmd/gallery`)
 
-The component browser presents all **500 active component forms** across **82 public `ui/*` packages** (81 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
+The component browser presents all **505 active component forms** across **84 public `ui/*` packages** (83 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
 
 ## Default Entrance & Navigation Hierarchy
 

@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,8 +47,8 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 500 {
-		t.Fatalf("active forms = %d, want 500", got)
+	if got := len(entries); got != 507 {
+		t.Fatalf("active forms = %d, want 507", got)
 	}
 	sortNavigationEntries(entries)
 	prefixModules := make(map[string]string)
@@ -88,7 +90,7 @@ func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 			t.Errorf("retired module locator %q still resolves to %q", locator, module)
 		}
 	}
-	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-19", "Button-20", "working-orb-static", "223"} {
+	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-20", "Button-21", "working-orb-static", "223"} {
 		if entry, ok := catalogLocator(locator); ok {
 			t.Errorf("retired form locator %q still resolves to %q", locator, entry.Code)
 		}
@@ -102,6 +104,29 @@ func TestCatalogModulePositions(t *testing.T) {
 			if entry.NavigationOrder != position+1 || sidebarBadge(entry) != fmtModulePosition(position+1) {
 				t.Fatalf("nonconsecutive display positions in %s", module.name)
 			}
+		}
+	}
+}
+
+func TestArchitectureCatalogDocsMatchActiveForms(t *testing.T) {
+	root := filepath.Join("..", "..", "docs", "architecture")
+	identRaw, err := os.ReadFile(filepath.Join(root, "catalog-identities.md"))
+	if err != nil {
+		t.Fatalf("read catalog-identities.md: %v", err)
+	}
+	orderRaw, err := os.ReadFile(filepath.Join(root, "catalog-order.md"))
+	if err != nil {
+		t.Fatalf("read catalog-order.md: %v", err)
+	}
+	identText := string(identRaw)
+	orderText := string(orderRaw)
+	for _, entry := range Catalog() {
+		token := "`" + entry.Code + "`"
+		if !strings.Contains(identText, token) {
+			t.Errorf("docs/architecture/catalog-identities.md is missing %s", token)
+		}
+		if !strings.Contains(orderText, token) {
+			t.Errorf("docs/architecture/catalog-order.md is missing %s", token)
 		}
 	}
 }

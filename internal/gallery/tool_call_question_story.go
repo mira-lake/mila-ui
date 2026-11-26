@@ -81,8 +81,12 @@ type toolCallQuestionStoryDemo struct {
 	// Applied auto-play milestones so each scripted action fires once.
 	autoStep int
 
-	// Cross-turn receipt card dropped at the opening of Turn 2.
+	// Cross-turn receipt cards dropped at the opening of Turn 2 for any
+	// deferrable question(s) queued with "Send next turn" during Turn 1.
 	receiptDispatched bool
+	dispatchedMask    [3]bool // [qInTurn, qParkSkip, qQueued]
+	inTurnReceipt     questionTurnReceipt
+	parkSkipReceipt   questionTurnReceipt
 	receipt           questionTurnReceipt
 
 	// Execution groups along the timeline (strictly peers to top-level questions).
@@ -118,6 +122,9 @@ func (d *toolCallQuestionStoryDemo) resetPlayback() {
 	d.qParkSkip = questionReplay{}
 	d.qQueued = questionReplay{}
 	d.receiptDispatched = false
+	d.dispatchedMask = [3]bool{}
+	d.inTurnReceipt = questionTurnReceipt{}
+	d.parkSkipReceipt = questionTurnReceipt{}
 	d.receipt = questionTurnReceipt{}
 	d.prepGroup = card.ToolGroupState{}
 	d.verifyGroup = card.ToolGroupState{}
@@ -141,11 +148,38 @@ func (d *toolCallQuestionStoryDemo) setMode(mode string) {
 	d.ensureInit()
 }
 
+func (d *toolCallQuestionStoryDemo) hasQueuedQuestions() bool {
+	return d.qInTurn.phase == questionQueued ||
+		d.qParkSkip.phase == questionQueued ||
+		d.qQueued.phase == questionQueued
+}
+
 func (d *toolCallQuestionStoryDemo) hasTurn2() bool {
-	if d.receiptDispatched {
+	if d.receiptDispatched || d.hasQueuedQuestions() {
 		return true
 	}
-	return d.qQueued.phase != questionDelivered && d.qQueued.phase != questionSkipped
+	return d.mode == qStoryModeAuto && d.qQueued.phase != questionDelivered && d.qQueued.phase != questionSkipped && d.qQueued.phase != questionParked
+}
+
+func (d *toolCallQuestionStoryDemo) blockingWaiting() bool {
+	return d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionPending
+}
+
+func (d *toolCallQuestionStoryDemo) optionalPendingCount() int {
+	count := 0
+	for _, item := range []struct {
+		at int64
+		q  *questionReplay
+	}{
+		{qStoryInTurnAtMs, &d.qInTurn},
+		{qStorySkipAtMs, &d.qParkSkip},
+		{qStoryQueueAtMs, &d.qQueued},
+	} {
+		if d.elapsed >= item.at && item.q.phase == questionPending {
+			count++
+		}
+	}
+	return count
 }
 
 func (d *toolCallQuestionStoryDemo) effectiveEndMs() int64 {
@@ -183,6 +217,7 @@ func (d *toolCallQuestionStoryDemo) skipToEnd(now time.Time) {
 	d.qQueued.draft(m4.question.steps()[0]).choice = optionChoice("compact")
 	d.qQueued.submit(m4.question, true, now)
 	d.qQueued.receiveQueued(nil)
+	d.dispatchedMask = [3]bool{false, false, true}
 	d.receiptDispatched = true
 }
 
@@ -299,10 +334,20 @@ func questionStoryQueueMaterial(locale string) inventoryMaterial {
 }
 
 func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *inventoryMaterial) {
-	// Ensure each question card initializes as soon as its beat arrives.
+	// Blocking question arrives first; in interactive mode clamp elapsed to its
+	// arrival beat while waiting so downstream prose and deferrable cards never
+	// appear or stream below an unanswered blocking question.
 	if d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionHistory {
 		d.qBlocking = newStoryQuestionReplay(now, false)
 	}
+	if d.mode == qStoryModeInteractive && d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionPending {
+		d.elapsed = qStoryBlockingAtMs
+		d.playing = false
+		d.lastTick = time.Time{}
+		return
+	}
+
+	// Ensure deferrable question cards initialize as soon as their beats arrive.
 	if d.elapsed >= qStoryInTurnAtMs && d.qInTurn.phase == questionHistory {
 		d.qInTurn = newStoryQuestionReplay(now, true)
 	}
@@ -315,23 +360,13 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 
 	endMs := d.effectiveEndMs()
 	if d.mode == qStoryModeInteractive {
-		// Pause at each pending question gate until the user resolves it.
-		for _, gate := range []struct {
-			at int64
-			q  *questionReplay
-		}{
-			{qStoryBlockingAtMs, &d.qBlocking},
-			{qStoryInTurnAtMs, &d.qInTurn},
-			{qStorySkipAtMs, &d.qParkSkip},
-			{qStoryQueueAtMs, &d.qQueued},
-		} {
-			if d.elapsed >= gate.at && (gate.q.phase == questionPending || gate.q.phase == questionParked) {
-				d.playing = false
-				d.lastTick = time.Time{}
-				return
+		// Once the blocking question is answered, skip past auto-only script
+		// delays so follow-up prose resumes immediately. Deferrable questions
+		// ("Can answer later") never block playback whether pending or parked.
+		if !d.playing && d.elapsed < endMs {
+			if d.qBlocking.phase == questionDelivered && d.elapsed < qStoryProse2Ms-150 {
+				d.elapsed = qStoryProse2Ms - 150
 			}
-		}
-		if d.elapsed < endMs {
 			d.playing = true
 		}
 	} else {
@@ -385,11 +420,15 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 	}
 
 	// Cross-turn dispatch moment: Turn 1 has finished; Turn 2 opens by dropping
-	// a compact single-line receipt card and settling the spinning original card.
-	if d.elapsed >= qStoryTurn2DispatchMs && !d.receiptDispatched {
-		if d.qQueued.phase == questionQueued {
-			d.qQueued.receiveQueued(nil)
-			d.receiptDispatched = true
+	// a compact single-line receipt card for every queued deferrable question
+	// and settling each spinning original card.
+	if d.elapsed >= qStoryTurn2DispatchMs {
+		for idx, q := range []*questionReplay{&d.qInTurn, &d.qParkSkip, &d.qQueued} {
+			if q.phase == questionQueued {
+				q.receiveQueued(nil)
+				d.dispatchedMask[idx] = true
+				d.receiptDispatched = true
+			}
 		}
 	}
 
@@ -474,12 +513,13 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 	qFrame := toolReplayFrame{now: frame.now, active: false}
 
 	var nextWakeup time.Duration
+	blockingPending := d.blockingWaiting()
 	renderProse := func(key, body string, at int64) {
 		if d.elapsed < at {
 			return
 		}
 		nt := newNarrativeText(body)
-		live := d.elapsed < endMs && d.elapsed < at+nt.duration().Milliseconds()
+		live := !blockingPending && d.elapsed < endMs && d.elapsed < at+nt.duration().Milliseconds()
 		if step := renderStoryProse(c, key, nt, live, time.Duration(d.elapsed-at)*time.Millisecond); step > 0 {
 			nextWakeup = storyScheduleMin(nextWakeup, step)
 		}
@@ -608,8 +648,22 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 					Label:    text("callStorySpeed"),
 					OnChange: func(string) { d.lastTick = time.Time{} },
 				})
+				tok := theme.TokensFor(t)
+				optionalPending := d.optionalPendingCount()
 				switch {
 				case d.playing:
+					if optionalPending > 0 && !d.paused && !blockingPending {
+						optText := text("callQuestionStoryRunningOptionalOne")
+						if optionalPending > 1 {
+							optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+						}
+						ui.Row(c.Key("running-optional-pill")).Padding(2, 7).Radius(4).Gap(5).
+							Background(tok.Status.Neutral.Surface).Border(1, tok.Status.Neutral.Border).
+							AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(6, 6).Radius(3).Background(tok.Status.Info.Mark).Shrink(0)
+							ui.Text(c, optText).FontSize(11).FontWeight(500).TextColor(tok.Text.Secondary)
+						})
+					}
 					pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
 					if d.paused {
 						pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
@@ -629,9 +683,9 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 						Icon:  icons.RotateCcw(),
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { d.replayFromStart() })
-				case d.elapsed < endMs:
-					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(t.Warning.Alpha(.12)).Border(1, t.Warning.Alpha(.26)).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(t.Warning.Mix(t.Text, .26))
+				case d.elapsed < endMs && blockingPending:
+					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(tok.Status.Warning.Surface).Border(1, tok.Status.Warning.Border).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(tok.Status.Warning.Text)
 					})
 					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
 						Icon:  icons.SkipForward(),
@@ -676,6 +730,9 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 		if d.elapsed >= qStoryBlockingAtMs {
 			node := d.qBlocking.render(c, nameWidth, &m1, prefs, qFrame)
 			storyRowEnterTransition(c, node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
+		}
+		if blockingPending {
+			return
 		}
 
 		audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))
@@ -733,33 +790,57 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 		}
 		renderProse("prose-4", text(prose4Key), qStoryProse4Ms)
 
-		// Turn 2 opening: compact single-line cross-turn answer receipt card
+		// Turn 2 opening: compact single-line cross-turn answer receipt card(s)
 		// (separates Turn 1 and Turn 2 assistant replies without a user bubble).
 		if d.receiptDispatched {
-			d.receipt.key = "qstory-turn2-receipt"
-			d.receipt.topic = m4.Summary
-			d.receipt.question = m4.question.Question
-			d.receipt.answer = d.qQueued.submittedSummary(m4.question)
-			if strings.TrimSpace(d.receipt.answer) == "" {
-				d.receipt.answer = text("callQuestionStoryQueueOpt1")
+			slots := [3]struct {
+				key      string
+				q        *questionReplay
+				m        *inventoryMaterial
+				receipt  *questionTurnReceipt
+				fallback string
+			}{
+				{"qstory-turn2-receipt-inturn", &d.qInTurn, &m2, &d.inTurnReceipt, text("callQuestionStoryInTurnOpt1")},
+				{"qstory-turn2-receipt-skip", &d.qParkSkip, &m3, &d.parkSkipReceipt, text("callQuestionStorySkipOpt1")},
+				{"qstory-turn2-receipt", &d.qQueued, &m4, &d.receipt, text("callQuestionStoryQueueOpt1")},
 			}
-			d.receipt.askedTurn = 1
-			d.receipt.answerTurn = 2
-			node := d.receipt.render(c, nameWidth, prefs)
-			storyRowEnterTransition(c, node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
+			primaryAnswer := ""
+			for i, slot := range slots {
+				if !d.dispatchedMask[i] {
+					continue
+				}
+				slot.receipt.key = slot.key
+				slot.receipt.topic = slot.m.Summary
+				slot.receipt.question = slot.m.question.Question
+				slot.receipt.answer = slot.q.submittedSummary(slot.m.question)
+				if strings.TrimSpace(slot.receipt.answer) == "" {
+					slot.receipt.answer = slot.fallback
+				}
+				slot.receipt.askedTurn = 1
+				slot.receipt.answerTurn = 2
+				if primaryAnswer == "" {
+					primaryAnswer = slot.receipt.answer
+				}
+				node := slot.receipt.render(c, nameWidth, prefs)
+				storyRowEnterTransition(c, node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
+			}
 
-			// Turn 2 follow-up work and closing assistant prose adapt to the submitted choice.
-			ans := d.qQueued.submitted["queued"]
+			// Turn 2 follow-up work and closing assistant prose adapt to the queued choice(s).
 			turn2File := "tests/imageviewer/viewport_test.go"
-			turn2Detail := fmt.Sprintf("viewport: compact · answer: %s", d.receipt.answer)
-			prose5Body := text("callQuestionStoryProse5")
-			switch {
-			case slices.Contains(ans.options, "wide"):
-				turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
-				prose5Body = text("callQuestionStoryProse5Wide")
-			case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
-				turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
-				prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
+			turn2Detail := fmt.Sprintf("follow-up · answer: %s", primaryAnswer)
+			prose5Body := galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": primaryAnswer})
+			if d.dispatchedMask[2] {
+				ans := d.qQueued.submitted["queued"]
+				turn2Detail = fmt.Sprintf("viewport: compact · answer: %s", d.receipt.answer)
+				prose5Body = text("callQuestionStoryProse5")
+				switch {
+				case slices.Contains(ans.options, "wide"):
+					turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
+					prose5Body = text("callQuestionStoryProse5Wide")
+				case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
+					turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
+					prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
+				}
 			}
 			renderSimpleGroup("group-turn2", &d.turn2Group, d.elapsed >= qStoryProse5Ms, []struct {
 				id, nameKey, summary, catID, detail string

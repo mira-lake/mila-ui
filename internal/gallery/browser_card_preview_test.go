@@ -1,10 +1,17 @@
 package gallery
 
 import (
+	"fmt"
+	"hash/fnv"
+	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCatalogCardPreviewBindings(t *testing.T) {
@@ -171,5 +178,292 @@ func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(localized) {
 		t.Fatal("returning to the chapter card lost its selection")
+	}
+}
+
+func TestSpeechBubble04CardPreviewRendersAttachment(t *testing.T) {
+	entry, ok := LookupCatalogCode("SpeechBubble-04")
+	if !ok {
+		t.Fatal("SpeechBubble-04 missing from catalog")
+	}
+	for _, tc := range []struct {
+		name   string
+		mode   theme.AppearanceMode
+		width  int
+		reduce bool
+	}{
+		{"dark-desktop-frame1", theme.AppearanceDark, 1280, false},
+		{"light-desktop", theme.AppearanceLight, 1280, true},
+		{"oled-narrow", theme.AppearanceBlack, 390, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
+			s.RestoreBrowserLocation("#components?q=attachment")
+			var previewRect ui.Rect
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				s.View(c)
+				if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
+					previewRect = h.preview.Bounds(c)
+				}
+			}, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduce}})
+			tt.SetLocale("en")
+			tt.Frame()
+			pdfRect, pdfOK := tt.Find("design-spec.pdf")
+			sizeRect, sizeOK := tt.Find("1.8 MB")
+			metaRect, metaOK := tt.Find("You · 10:42")
+			if !pdfOK || pdfRect.W <= 20 || pdfRect.H <= 8 {
+				t.Fatalf("SpeechBubble-04 preview did not render attachment filename: ok=%v bounds=%+v preview=%+v", pdfOK, pdfRect, previewRect)
+			}
+			if !sizeOK || sizeRect.W <= 10 || sizeRect.H <= 8 {
+				t.Fatalf("SpeechBubble-04 preview did not render attachment size: ok=%v bounds=%+v", sizeOK, sizeRect)
+			}
+			if !metaOK || metaRect.W <= 10 {
+				t.Fatalf("SpeechBubble-04 preview missing metadata: ok=%v bounds=%+v", metaOK, metaRect)
+			}
+			if !tt.HasText(messageCopy("en", "PreviewCaption")) {
+				t.Fatal("SpeechBubble-04 preview missing caption")
+			}
+			if pdfRect.Y < previewRect.Y || pdfRect.Y+pdfRect.H > previewRect.Y+previewRect.H+1 {
+				t.Fatalf("SpeechBubble-04 attachment clipped outside preview viewport: pdf=%+v preview=%+v", pdfRect, previewRect)
+			}
+			shot(t, tt, "speechbubble04-"+tc.name)
+		})
+	}
+}
+
+func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
+	renderCardImageHash := func(t *testing.T, code string) (uint64, []string) {
+		t.Helper()
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing catalog code %s", code)
+		}
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly, s.Mode = true, "catalog"
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(s.Appearance.Theme)
+			ui.Column(c.Key(entry.ID)).Fill().Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).
+				Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, entry) })
+		}, 302, int(catalogPreviewHeight(entry)), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		im := tt.Image()
+		h := fnv.New64a()
+		_, _ = h.Write(im.Pix)
+		return h.Sum64(), tt.Texts()
+	}
+
+	// SpeechBubble-01..03 must render distinct visual previews.
+	sbHashes := map[uint64]string{}
+	for _, tc := range []struct {
+		code string
+		want []string
+	}{
+		{"SpeechBubble-01", []string{bubbleCopy("en", "ShortBody"), bubbleCopy("en", "Turn")}},
+		{"SpeechBubble-02", []string{bubbleCopy("en", "PreviewStart"), bubbleCopy("en", "PreviewCenter"), bubbleCopy("en", "PreviewEnd")}},
+		{"SpeechBubble-03", []string{"Read more", bubbleCopy("en", "Turn")}},
+	} {
+		hash, texts := renderCardImageHash(t, tc.code)
+		if prev, dup := sbHashes[hash]; dup {
+			t.Fatalf("%s preview pixels identical to %s", tc.code, prev)
+		}
+		sbHashes[hash] = tc.code
+		joined := strings.Join(texts, "\n")
+		for _, want := range tc.want {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("%s preview missing %q; texts=%q", tc.code, want, joined)
+			}
+		}
+	}
+
+	// Menu-02 preview must derive its actual group heading ("Display") and unchecked state from menuDemoGroups.
+	_, menu02Texts := renderCardImageHash(t, "Menu-02")
+	menu02Joined := strings.Join(menu02Texts, "\n")
+	if !strings.Contains(menu02Joined, menuCopy("en", "GroupView")) || strings.Contains(menu02Joined, menuCopy("en", "GroupEdit")) {
+		t.Fatalf("Menu-02 preview mismatched group heading from menuDemoGroups: %q", menu02Joined)
+	}
+
+	// Menu-04..08 must render distinct visual previews instead of identical triggers.
+	menuHashes := map[uint64]string{}
+	for _, tc := range []struct {
+		code string
+		want []string
+	}{
+		{"Menu-04", []string{"below-start", "above-start", "before", "after"}},
+		{"Menu-05", []string{menuCopy("en", "Settings"), menuCopy("en", "Delete")}},
+		{"Menu-06", []string{"24 · max 224", galleryText("en", "menuCandidate", map[string]any{"number": 1})}},
+		{"Menu-07", []string{"/rename", "F2", "/export", "Alt+E"}},
+		{"Menu-08", []string{menuCopy("en", "Move"), "Mila UI", "Editor", menuCopy("en", "MoreProjects")}},
+	} {
+		hash, texts := renderCardImageHash(t, tc.code)
+		if prev, dup := menuHashes[hash]; dup {
+			t.Fatalf("%s preview pixels identical to %s", tc.code, prev)
+		}
+		menuHashes[hash] = tc.code
+		joined := strings.Join(texts, "\n")
+		for _, want := range tc.want {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("%s preview missing %q; texts=%q", tc.code, want, joined)
+			}
+		}
+	}
+}
+
+func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		category string
+		locale   string
+	}{
+		{"workbench-en", "工作台与场景", "en"},
+		{"workbench-zh", "工作台与场景", "zh-Hans"},
+		{"ai-en", "AI 组件", "en"},
+		{"basic-en", "基础控件", "en"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.Mode = "catalog"
+			s.Category = tc.category
+			tt := ui.NewTesterWith(s.View, 1440, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			forbidden := galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 1})
+			if slices.Contains(tt.Texts(), forbidden) {
+				t.Fatalf("%s: rendered redundant single-item link %q", tc.name, forbidden)
+			}
+			if tc.category == "工作台与场景" {
+				// Consecutive single-item families ShellLayout-01, SessionMenu-01, ThreadInfo-01 share row 0.
+				r1, ok1 := tt.Find("ShellLayout-01")
+				r2, ok2 := tt.Find("SessionMenu-01")
+				r3, ok3 := tt.Find("ThreadInfo-01")
+				if !ok1 || !ok2 || !ok3 {
+					t.Fatalf("missing workbench single-item cards: ok=%v,%v,%v", ok1, ok2, ok3)
+				}
+				if math.Abs(float64(r1.Y-r2.Y)) > 2 || math.Abs(float64(r2.Y-r3.Y)) > 2 {
+					t.Fatalf("consecutive single-item families did not share a grid row: y1=%g y2=%g y3=%g", r1.Y, r2.Y, r3.Y)
+				}
+				// Each merged card displays its family tag cleanly.
+				if !tt.HasText(navigationText(tc.locale, "默认工作台布局")) || !tt.HasText(navigationText(tc.locale, "会话信息面板")) {
+					t.Fatal("merged single-item cards missing family tag labels")
+				}
+				// Multi-item Settings Switch family keeps its View all N header.
+				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 3})) {
+					t.Fatal("multi-item Settings Switch family lost its View all 3 header")
+				}
+				shot(t, tt, "merged-singles-"+tc.name)
+			}
+			if tc.category == "AI 组件" {
+				// Multi-item Tool Calls family keeps its View all N link.
+				toolEntries := browserModuleEntries(browserModuleKey("AI 组件", "工具调用"))
+				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": len(toolEntries)})) {
+					t.Fatalf("multi-item Tool Calls family lost its View all %d link", len(toolEntries))
+				}
+			}
+		})
+	}
+
+	// Detail page for a single-item family omits "View all 1", while multi-item Button-01 keeps it.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TextMotion-01")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.HasText("View all 1") {
+		t.Fatal("single-item detail toolbar rendered redundant View all 1 button")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+	if !tt.HasText(fmt.Sprintf("View all %d", len(siblings))) {
+		t.Fatalf("multi-item detail toolbar missing View all %d button", len(siblings))
+	}
+}
+
+func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
+	hasCJK := func(s string) bool {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				return true
+			}
+		}
+		return false
+	}
+	tocArticlePlain := func() string {
+		// Strip markdown link destinations and emphasis markers so rendered article lines match verbatim.
+		raw := strings.ReplaceAll(contentsArticle, "**", "")
+		var b strings.Builder
+		for i := 0; i < len(raw); {
+			if raw[i] == '[' {
+				if closeBracket := strings.IndexByte(raw[i+1:], ']'); closeBracket >= 0 {
+					after := i + 1 + closeBracket + 1
+					if after < len(raw) && raw[after] == '(' {
+						if closeParen := strings.IndexByte(raw[after+1:], ')'); closeParen >= 0 {
+							b.WriteString(raw[i+1 : i+1+closeBracket])
+							i = after + 1 + closeParen + 1
+							continue
+						}
+					}
+				}
+			}
+			b.WriteByte(raw[i])
+			i++
+		}
+		return b.String()
+	}()
+	allowedSample := func(code, text string) bool {
+		// Language switcher option and multilingual sample source snippets inside code editors.
+		if text == "简体中文" || text == "你好，世界" {
+			return true
+		}
+		if code == "TableOfContents-01" && strings.Contains(tocArticlePlain, text) {
+			return true
+		}
+		return strings.Contains(text, "中文与 English") || strings.Contains(text, "独立文档") || strings.Contains(text, "原始文本")
+	}
+
+	codes := []string{
+		"Menu-01", "Menu-02", "Menu-03", "Menu-04", "Menu-05", "Menu-06", "Menu-07", "Menu-08",
+		"Menu-09", "Menu-10", "Menu-11", "MenuBar-01", "MenuBar-02", "MenuBar-03", "MenuBar-04",
+		"ActionMenu-02",
+		"Working-01", "Working-02", "Working-03", "Working-04", "Working-07", "Working-08", "Working-10", "Working-11",
+		"Segmented-01", "Segmented-02", "Segmented-07",
+		"FileTree-01", "FileTree-05", "FileTree-09",
+		"TableOfContents-01",
+		"CodeEditor-01", "CodeEditor-05", "CodeEditor-10", "CodeEditor-12",
+		"CodeBlock-01",
+		"CommandPalette-01",
+		"ShellLayout-01",
+	}
+	for _, code := range codes {
+		t.Run(code, func(t *testing.T) {
+			if _, ok := LookupCatalogCode(code); !ok {
+				t.Fatalf("catalog code %s not found", code)
+			}
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			if code == "TableOfContents-01" && !tt.HasText(galleryText("en", "tocPurpose")) {
+				t.Fatalf("TableOfContents-01 missing English subtitle %q", galleryText("en", "tocPurpose"))
+			}
+			for _, txt := range tt.Texts() {
+				if hasCJK(txt) && !allowedSample(code, txt) {
+					t.Errorf("%s leaked Chinese text in English mode: %q", code, txt)
+				}
+			}
+		})
 	}
 }

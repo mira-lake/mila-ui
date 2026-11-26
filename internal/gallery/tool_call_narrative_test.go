@@ -905,3 +905,92 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 			img.RGBAAt(right, bot), img.RGBAAt(right-1, bot), bgPx)
 	}
 }
+
+func TestToolCallStoryBlockingQuestionClampsStreamAndDeduplicatesHint(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	script := narrativePlayback()
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			story := toolCallStoryDemo{speed: narrativeSpeed8x}
+			var prefs toolCallIconSettings
+			tt := newStoryTester(t, &story, &prefs, locale, 780, 3400, true, true)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			// Step right past the blocking question gate at 8x speed (overshoot into nar[35] if unclamped).
+			advanceStory(t, tt, &story, script.events[script.question].At-100)
+			tt.Advance(250 * time.Millisecond) // 2000ms at 8x — would jump past nar[35] without clamping.
+
+			if story.playing || story.elapsed != script.events[script.question].At {
+				t.Fatalf("blocking question did not clamp elapsed: playing=%v elapsed=%d want=%d",
+					story.playing, story.elapsed, script.events[script.question].At)
+			}
+			postQuestionProse := script.events[script.question+1].Text
+			if tt.HasText(postQuestionProse) {
+				t.Fatal("post-question prose leaked below unanswered blocking question")
+			}
+			for _, s := range tt.Texts() {
+				if strings.HasSuffix(s, "|") {
+					t.Fatalf("typing caret stayed active while blocked on question: %q", s)
+				}
+			}
+			if tt.HasText(text("callAskNativeHint")) {
+				t.Fatal("blocking question card repeated redundant waiting hint in footer")
+			}
+		})
+	}
+}
+
+func TestToolCallStoryRunningCommandDoesNotPrematurelyPromoteToFailed(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	script := narrativePlayback()
+	story := toolCallStoryDemo{speed: narrativeSpeed1x}
+	var prefs toolCallIconSettings
+	tt := newStoryTester(t, &story, &prefs, "en", 390, 3400, true, true)
+	text := func(k string) string { return galleryText("en", k) }
+
+	// Answer the blocking question and approve the command to enter the final group.
+	advanceStory(t, tt, &story, script.events[script.question].At)
+	mustClick(t, tt, script.events[script.question].Options[0])
+	mustClick(t, tt, text("callAskSend"))
+	advanceStory(t, tt, &story, script.events[script.approval].At)
+	mustClick(t, tt, text("callApprovalOnce"))
+
+	// Event 43 has a 170ms busy span and exits with code 2.
+	// Step into its running window with fine 20ms ticks so we observe the
+	// in-flight frame strictly before completion.
+	advanceStory(t, tt, &story, script.events[42].At)
+	for guard := 0; guard < 120 && story.elapsed < script.events[43].At; guard++ {
+		tt.Advance(20 * time.Millisecond)
+	}
+	if !story.busy(script, 43) {
+		t.Fatalf("expected event 43 to be running at elapsed=%d (at=%d, busyDur=%d)",
+			story.elapsed, script.events[43].At, script.busyDur[43])
+	}
+	runningHead := text("callGroupName") + " " +
+		galleryText("en", "callGroupRunning", map[string]any{"count": 1}) + " · " +
+		galleryText("en", "callGroupCount", map[string]any{"count": 6}) + " " +
+		text("callBusy")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, runningHead); !ok {
+		t.Fatalf("running command group header %q missing (may have prematurely surfaced failure): texts=%v", runningHead, tt.Texts())
+	}
+	if tt.HasText("exit 2") {
+		t.Fatalf("running command prematurely surfaced exit 2 before completion: texts=%v", tt.Texts())
+	}
+
+	// Once event 43 completes, the failure count and exit code must appear on this group.
+	advanceStory(t, tt, &story, script.events[43].At+script.busyDur[43]+30)
+	if story.busy(script, 43) {
+		t.Fatalf("expected event 43 to have finished at elapsed=%d", story.elapsed)
+	}
+	failedHead := text("callGroupName") + " " +
+		galleryText("en", "callGroupCount", map[string]any{"count": 6}) + " · " +
+		galleryText("en", "callGroupFailures", map[string]any{"count": 1}) + " " +
+		text("callInventoryRecorded")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, failedHead); !ok || !tt.HasText("exit 2") {
+		t.Fatalf("completed failing command did not surface group header %q and exit 2: texts=%v", failedHead, tt.Texts())
+	}
+}

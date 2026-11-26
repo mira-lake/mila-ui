@@ -9,7 +9,7 @@ import (
 )
 
 func TestTagGalleryFormsBilingualBoundsAndInteractions(t *testing.T) {
-	codes := []string{"Tag-01", "Tag-02", "Tag-03", "Tag-04", "Tag-05", "Tag-06"}
+	codes := []string{"Tag-01", "Tag-02", "Tag-03", "Tag-04", "Tag-05", "Tag-06", "Tag-07"}
 	englishTitles := []string{
 		"Basic and Link Tag",
 		"Closable Tag",
@@ -17,11 +17,16 @@ func TestTagGalleryFormsBilingualBoundsAndInteractions(t *testing.T) {
 		"Icon and Colored Tag",
 		"Checkable Tag",
 		"Dynamic Editable Tags",
+		"Animated Transfer Tags",
 	}
 
 	for i, code := range codes {
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != tagIDs[i] || entry.Index != 187+i {
+		wantIndex := 187 + i
+		if i == 6 {
+			wantIndex = 791
+		}
+		if !ok || entry.ID != tagIDs[i] || entry.Index != wantIndex {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, entry, ok)
 		}
 		for _, width := range []int{390, 1440} {
@@ -124,7 +129,7 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 }
 
 func TestTagCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
-	for i := range 6 {
+	for i := range 7 {
 		d := newTagDemo(i)
 		before := tagCode(i, &d, "en")
 		// Mutate interactive fields that do not belong to demo settings.
@@ -132,6 +137,7 @@ func TestTagCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		d.ShowTag2 = false
 		d.Checked[1] = !d.Checked[1]
 		d.Draft = fmt.Sprintf("draft-%d", i)
+		d.TransferSelected = append(d.TransferSelected, "browser")
 		if allocs := testing.AllocsPerRun(50, func() { tagCode(i, &d, "en") }); allocs != 0 {
 			t.Fatalf("tagCode(%d) allocated on interactive state change: %g", i, allocs)
 		}

@@ -126,6 +126,7 @@ func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 		{"controlAlignment", foundationControlAlignmentCode},
 		{"motionScale", foundationMotionScaleCode},
 		{"stateMatrix", foundationStateMatrixCode},
+		{"selectionMarkers", foundationSelectionMarkersCode},
 		{"recipes", foundationRecipesCode},
 	}
 
@@ -232,12 +233,27 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 		t.Fatalf("selectAppearance dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
 
-	// Jump to Geometry section and verify spacing/radius rulers render.
+	// Jump to Geometry section and verify live spacing/radius rulers render without drift.
 	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "Geometry")}))
 	tt.Frame()
 	tt.Frame()
-	if !tt.HasText("SpaceControl · 12") || !tt.HasText("RadiusPanel · 12") {
-		t.Fatal("geometry rulers did not render")
+	wantPanelRadius := fmt.Sprintf("RadiusPanel · %g", theme.RadiusPanel)
+	wantControlRadius := fmt.Sprintf("t.Radius · %g", theme.RadiusControl)
+	if !tt.HasText("SpaceControl · 12") || !tt.HasText(wantPanelRadius) || !tt.HasText(wantControlRadius) {
+		t.Fatalf("geometry rulers drifted from live theme tokens: want %q and %q", wantPanelRadius, wantControlRadius)
+	}
+	if tt.HasText("RadiusPanel · 12") || tt.HasText("t.Radius · 6") {
+		t.Fatal("stale hardcoded radii leaked into DesignFoundation-01 geometry rulers")
+	}
+
+	// Jump to Control scale section and verify live heights + usage guidance render.
+	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "Sizes")}))
+	tt.Frame()
+	tt.Frame()
+	for _, key := range []string{"SizesMeaning", "SmallUsage", "MediumUsage", "LargeUsage"} {
+		if !tt.HasText(foundationCopy("zh-Hans", key)) {
+			t.Fatalf("missing control scale guidance %q on DesignFoundation-01", key)
+		}
 	}
 }
 
@@ -268,6 +284,9 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "AccentIndigo")) || !tt.HasText(foundationCopy(lang, "AccentGreen")) || !tt.HasText(foundationCopy(lang, "AccentPurple")) {
 					t.Fatal("missing expanded 8 categorical Accent tone specimens on DesignFoundation-02")
+				}
+				if !tt.HasText(foundationCopy(lang, "StatusVsAccentNote")) {
+					t.Fatal("missing Status vs Accent semantic-intent clarification on DesignFoundation-02")
 				}
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "LiveCatalogTitle")}))
 				tt.Frame()
@@ -319,8 +338,14 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				// DesignFoundation-03: 11 Typography styles, spacing, shadows, control heights & motion
 				s.RestoreBrowserLocation("#components/DesignFoundation-03")
 				tt.Frame()
-				if !tt.HasText("TypeDisplay") || !tt.HasText("TypeHeading") || !tt.HasText(foundationCopy(lang, "RampSampleHeading")) {
-					t.Fatal("missing named 11-style TextStyle ramp (including TypeHeading) on DesignFoundation-03")
+				wantTitleSample := fmt.Sprintf("%g · %s", theme.TypeTitle.Size, foundationCopy(lang, "RampSampleTitle"))
+				wantSubheadingSample := fmt.Sprintf("%g · %s", theme.TypeSubheading.Size, foundationCopy(lang, "RampSampleSubheading"))
+				if !tt.HasText("TypeDisplay") || !tt.HasText("TypeHeading") || !tt.HasText(foundationCopy(lang, "RampSampleHeading")) ||
+					!tt.HasText(wantTitleSample) || !tt.HasText(wantSubheadingSample) {
+					t.Fatalf("missing live 11-style TextStyle ramp samples (%q, %q) on DesignFoundation-03", wantTitleSample, wantSubheadingSample)
+				}
+				if tt.HasText("24 · "+foundationCopy(lang, "RampSampleTitle")) || tt.HasText("15 · "+foundationCopy(lang, "RampSampleSubheading")) {
+					t.Fatal("stale hardcoded typography sizes leaked into DesignFoundation-03")
 				}
 				shot(t, tt, fmt.Sprintf("f03-type-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ElevationShadowsTitle")}))
@@ -332,6 +357,13 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ControlAlignmentTitle")}))
 				tt.Frame()
 				tt.Frame()
+				wantAlign := galleryText(lang, "foundationControlAlignRow", map[string]any{"token": "ControlHeightMedium", "height": fmt.Sprintf("%g", theme.ControlHeightMedium)})
+				if !tt.HasText(wantAlign) {
+					t.Fatalf("missing localized control alignment row label %q", wantAlign)
+				}
+				if lang == "zh-Hans" && tt.HasText("Segmented track adds outer frame") {
+					t.Fatal("hardcoded English control alignment suffix leaked into zh-Hans")
+				}
 				shot(t, tt, fmt.Sprintf("f03-align-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "MotionScaleTitle")}))
 				tt.Frame()
@@ -340,13 +372,57 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 					t.Fatal("missing tactile press/release motion tokens on DesignFoundation-03")
 				}
 
-				// DesignFoundation-04: Interactive State Matrix, Recipes (incl. ApplyControl) & Governance
+				// DesignFoundation-04: Interactive State Matrix, Selection Markers, Recipes (incl. ApplyControl) & Governance
 				s.RestoreBrowserLocation("#components/DesignFoundation-04")
 				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "StateFocusedSelected")) || !tt.HasText(foundationCopy(lang, "FocusRingSpecimen")) {
 					t.Fatal("missing interactive state matrix or focus ring specimens on DesignFoundation-04")
 				}
+				if !tt.HasText(foundationCopy(lang, "BusyReduceMotionNote")) {
+					t.Fatal("missing Processing (ReduceMotion) clarification on DesignFoundation-04")
+				}
 				shot(t, tt, fmt.Sprintf("f04-states-%s-%s", mode, lang))
+				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "SelectionMarkersTitle")}))
+				tt.Frame()
+				tt.Frame()
+				for _, key := range []string{"SelectionMarkerBarTitle", "SelectionMarkerCheckTitle", "SelectionMarkerSegmentTitle"} {
+					if !tt.HasText(foundationCopy(lang, key)) {
+						t.Fatalf("missing selection marker convention %q on DesignFoundation-04", key)
+					}
+				}
+				// Verify all three selection marker panels are genuinely interactive.
+				barOverview := foundationCopy(lang, "SelectionMarkerItemOverview")
+				barTokens := foundationCopy(lang, "SelectionMarkerItemTokens")
+				if opt, ok := tt.AccessByRole(ui.RoleOption, barTokens); !ok || !opt.Selected {
+					t.Fatalf("leading-bar specimen did not expose selected option %q: ok=%v opt=%+v", barTokens, ok, opt)
+				}
+				mustClick(t, tt, barOverview)
+				if opt, ok := tt.AccessByRole(ui.RoleOption, barOverview); !ok || !opt.Selected {
+					t.Fatalf("leading-bar specimen did not switch selection to %q: ok=%v opt=%+v", barOverview, ok, opt)
+				}
+				if opt, _ := tt.AccessByRole(ui.RoleOption, barTokens); opt.Selected {
+					t.Fatalf("leading-bar specimen kept stale selection on %q", barTokens)
+				}
+
+				checkCompact := foundationCopy(lang, "SelectionMarkerOptionCompact")
+				checkStandard := foundationCopy(lang, "SelectionMarkerOptionStandard")
+				if opt, ok := tt.AccessByRole(ui.RoleOption, checkStandard); !ok || !opt.Selected {
+					t.Fatalf("checkmark specimen did not expose selected option %q: ok=%v opt=%+v", checkStandard, ok, opt)
+				}
+				mustClick(t, tt, checkCompact)
+				if opt, ok := tt.AccessByRole(ui.RoleOption, checkCompact); !ok || !opt.Selected {
+					t.Fatalf("checkmark specimen did not switch selection to %q: ok=%v opt=%+v", checkCompact, ok, opt)
+				}
+				if opt, _ := tt.AccessByRole(ui.RoleOption, checkStandard); opt.Selected {
+					t.Fatalf("checkmark specimen kept stale selection on %q", checkStandard)
+				}
+
+				segCode := foundationCopy(lang, "SelectionMarkerSegCode")
+				mustClick(t, tt, segCode)
+				if opt, ok := tt.AccessByRole(ui.RoleRadio, segCode); !ok || !opt.Checked {
+					t.Fatalf("segmented specimen did not switch selection to %q: ok=%v opt=%+v", segCode, ok, opt)
+				}
+				shot(t, tt, fmt.Sprintf("f04-selection-markers-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
 				tt.Frame()
 				tt.Frame()

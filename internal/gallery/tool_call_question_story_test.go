@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -380,5 +381,221 @@ func TestToolCallQuestionStoryCatalogPreview(t *testing.T) {
 	}
 	if tt.FramePending() {
 		t.Fatal("ToolCall-05 catalog preview scheduled frames at rest")
+	}
+}
+
+func TestToolCallQuestionStoryBlockingGuardOptionalStatusAndDeferNoDeadlock(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			var prefs toolCallIconSettings
+			tt := newQuestionStoryTester(t, &d, &prefs, locale, 780, 3200, true, false)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			// Switch to interactive mode and 4x speed to exercise blocking overshoot protection.
+			mustClick(t, tt, text("callQuestionStoryInteractive"))
+			mustClick(t, tt, "4×")
+			tt.Advance(2 * time.Second) // 8000ms story time at 4x — must clamp strictly at qStoryBlockingAtMs.
+
+			if d.playing || d.elapsed != qStoryBlockingAtMs || d.qBlocking.phase != questionPending {
+				t.Fatalf("blocking gate did not clamp and halt playback: playing=%v elapsed=%d want=%d phase=%v",
+					d.playing, d.elapsed, qStoryBlockingAtMs, d.qBlocking.phase)
+			}
+			// Global status bar shows amber "Awaiting decision" exclusively while blocked.
+			if !tt.HasText(text("callStoryAwaitingInput")) {
+				t.Fatalf("missing blocking %q pill in status bar", text("callStoryAwaitingInput"))
+			}
+			// No streaming assistant text or typing caret may appear below the blocking question.
+			for _, s := range tt.Texts() {
+				if strings.HasSuffix(s, "|") {
+					t.Fatalf("live typing caret rendered while blocked on blocking question: %q", s)
+				}
+			}
+			if tt.HasText(text("callQuestionStoryInTurnPrompt")) || d.qInTurn.phase != questionHistory {
+				t.Fatal("downstream content leaked below unanswered blocking question")
+			}
+			// Blocking question card must not repeat redundant waiting copy in the footer.
+			if tt.HasText(text("callAskNativeHint")) {
+				t.Fatal("blocking question card repeated redundant waiting copy in footer")
+			}
+
+			// Answer blocking question -> playback resumes, prose-2 renders, and deferrable questions arrive.
+			mustClick(t, tt, text("callAskSeriesCustomers"))
+			mustClick(t, tt, text("callAskSend"))
+			if !d.playing || d.qBlocking.phase != questionDelivered {
+				t.Fatalf("answering blocking question did not resume playback: playing=%v phase=%v", d.playing, d.qBlocking.phase)
+			}
+			if tt.HasText(text("callStoryAwaitingInput")) {
+				t.Fatal("Awaiting decision pill stayed visible after blocking question was answered")
+			}
+
+			// Advance to Scenario 2 (deferrable): work continues, status bar reports 1 optional question (not Awaiting decision).
+			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+200)
+			if !d.playing || d.qInTurn.phase != questionPending {
+				t.Fatalf("deferrable question unexpectedly paused playback: playing=%v phase=%v", d.playing, d.qInTurn.phase)
+			}
+			if tt.HasText(text("callStoryAwaitingInput")) {
+				t.Fatal("status bar showed amber Awaiting decision for a deferrable question")
+			}
+			if !tt.HasText(text("callQuestionStoryRunningOptionalOne")) {
+				t.Fatalf("missing %q running-optional status pill: texts=%v", text("callQuestionStoryRunningOptionalOne"), tt.Texts())
+			}
+
+			// Advance to Scenario 3 while Scenario 2 is still unanswered -> 2 optional questions.
+			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+200)
+			wantTwo := galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": 2})
+			if !d.playing || !tt.HasText(wantTwo) || tt.HasText(text("callStoryAwaitingInput")) {
+				t.Fatalf("expected running status %q with 2 optional questions: playing=%v texts=%v", wantTwo, d.playing, tt.Texts())
+			}
+
+			// Answer one deferrable question (qInTurn) and click "Answer later" on the remaining deferrable questions.
+			mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+			mustClick(t, tt, text("callAskSend"))
+			if d.qInTurn.phase != questionDelivered || !d.playing {
+				t.Fatalf("answering deferrable question failed: phase=%v playing=%v", d.qInTurn.phase, d.playing)
+			}
+			mustClick(t, tt, text("callAskLater"))
+			if d.qParkSkip.phase != questionParked || !d.playing {
+				t.Fatalf("clicking Answer later stalled playback: phase=%v playing=%v", d.qParkSkip.phase, d.playing)
+			}
+
+			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+200)
+			if d.qQueued.phase != questionPending || !d.playing {
+				t.Fatalf("Scenario 4 did not arrive while continuing: phase=%v playing=%v", d.qQueued.phase, d.playing)
+			}
+			mustClick(t, tt, text("callAskLater"))
+			if d.qQueued.phase != questionParked || !d.playing {
+				t.Fatalf("deferring Scenario 4 stalled playback: phase=%v playing=%v", d.qQueued.phase, d.playing)
+			}
+
+			// With zero pending interactive actions remaining, playback must complete cleanly without deadlocking.
+			advanceQuestionStory(t, tt, &d, qStoryEndMs)
+			tt.Advance(900 * time.Millisecond)
+			if d.playing {
+				t.Fatalf("interactive playback deadlocked after deferring remaining questions: elapsed=%d", d.elapsed)
+			}
+			if tt.HasText(text("callStoryAwaitingInput")) {
+				t.Fatal("completed playback still showed Awaiting decision")
+			}
+			if !tt.HasText(text("callStoryReplayLive")) {
+				t.Fatal("completed playback did not settle to Replay live")
+			}
+			if tt.FramePending() {
+				t.Fatal("completed deferred flow left FramePending active")
+			}
+		})
+	}
+}
+
+func TestToolCallQuestionStoryQueueCard2Card3AndMultipleCards(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	const locale = "en"
+	text := func(k string) string { return galleryText(locale, k) }
+	turnReceipt := galleryText(locale, "callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2})
+
+	for _, tc := range []struct {
+		name     string
+		queue2   bool
+		queue3   bool
+		queue4   bool
+		wantMask [3]bool
+	}{
+		{"card2-alone", true, false, false, [3]bool{true, false, false}},
+		{"card3-alone", false, true, false, [3]bool{false, true, false}},
+		{"multiple-queued", true, true, true, [3]bool{true, true, true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			var prefs toolCallIconSettings
+			tt := newQuestionStoryTester(t, &d, &prefs, locale, 780, 3600, true, false)
+
+			mustClick(t, tt, text("callQuestionStoryInteractive"))
+			advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+100)
+			mustClick(t, tt, text("callAskSeriesCustomers"))
+			mustClick(t, tt, text("callAskSend"))
+
+			// Card 2 (qInTurn)
+			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+100)
+			if tc.queue2 {
+				mustClick(t, tt, text("callQuestionStoryInTurnOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qInTurn.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 2 queue failed: phase=%v hasTurn2=%v", d.qInTurn.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+				mustClick(t, tt, text("callAskSend"))
+			}
+
+			// Card 3 (qParkSkip)
+			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+100)
+			if tc.queue3 {
+				mustClick(t, tt, text("callQuestionStorySkipOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qParkSkip.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 3 queue failed: phase=%v hasTurn2=%v", d.qParkSkip.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callAskSkip"))
+			}
+
+			// Card 4 (qQueued)
+			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+100)
+			if tc.queue4 {
+				mustClick(t, tt, text("callQuestionStoryQueueOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qQueued.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 4 queue failed: phase=%v hasTurn2=%v", d.qQueued.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callAskLater"))
+			}
+
+			// Advance through Turn 2 dispatch and completion, then let handoffs settle.
+			advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
+			tt.Advance(900 * time.Millisecond)
+
+			if d.playing {
+				t.Fatalf("story did not finish cleanly: elapsed=%d", d.elapsed)
+			}
+			if !d.receiptDispatched || d.dispatchedMask != tc.wantMask {
+				t.Fatalf("unexpected Turn 2 dispatch: dispatched=%v mask=%v want=%v", d.receiptDispatched, d.dispatchedMask, tc.wantMask)
+			}
+			if tc.queue2 {
+				if d.qInTurn.phase != questionDelivered || d.qInTurn.receipt != "callAskNext" {
+					t.Fatalf("card 2 did not settle from queued: phase=%v receipt=%q", d.qInTurn.phase, d.qInTurn.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStoryInTurnOpt2") + " · " + text("callQuestionStoryInTurnTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 2 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tc.queue3 {
+				if d.qParkSkip.phase != questionDelivered || d.qParkSkip.receipt != "callAskNext" {
+					t.Fatalf("card 3 did not settle from queued: phase=%v receipt=%q", d.qParkSkip.phase, d.qParkSkip.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStorySkipOpt2") + " · " + text("callQuestionStorySkipTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 3 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tc.queue4 {
+				if d.qQueued.phase != questionDelivered || d.qQueued.receipt != "callAskNext" {
+					t.Fatalf("card 4 did not settle from queued: phase=%v receipt=%q", d.qQueued.phase, d.qQueued.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStoryQueueOpt2") + " · " + text("callQuestionStoryQueueTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 4 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tt.FramePending() {
+				t.Fatal("completed Turn 2 flow kept FramePending spinning")
+			}
+		})
 	}
 }

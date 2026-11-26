@@ -108,15 +108,15 @@ func textMotionShimmerText(phrase string) string {
 	}
 }
 
-func textMotionSwapEntry(locale string, index int, tok theme.Tokens) (status, summary string, tone theme.Tone) {
+func textMotionSwapEntry(locale string, index int, tok theme.Tokens) (status, summary, elapsed string, tone theme.Tone) {
 	idx := ((index % 3) + 3) % 3
 	switch idx {
 	case 1:
-		return textMotionCopy(locale, "SwapStatusIndexing"), textMotionCopy(locale, "SwapSummaryIndexing"), tok.Status.Info
+		return textMotionCopy(locale, "SwapStatusIndexing"), textMotionCopy(locale, "SwapSummaryIndexing"), "1.4 s", tok.Status.Info
 	case 2:
-		return textMotionCopy(locale, "SwapStatusReady"), textMotionCopy(locale, "SwapSummaryReady"), tok.Status.Success
+		return textMotionCopy(locale, "SwapStatusReady"), textMotionCopy(locale, "SwapSummaryReady"), "2.1 s", tok.Status.Success
 	default:
-		return textMotionCopy(locale, "SwapStatusConnecting"), textMotionCopy(locale, "SwapSummaryConnecting"), tok.Status.Neutral
+		return textMotionCopy(locale, "SwapStatusConnecting"), textMotionCopy(locale, "SwapSummaryConnecting"), "0.2 s", tok.Status.Neutral
 	}
 }
 
@@ -179,7 +179,7 @@ func renderTextMotionPreview(c *ui.Context, d *textMotionDemo) {
 				ReduceMotion:   d.Reduced,
 			})
 			ui.Box(c).Grow(1).MinWidth(0)
-			status, _, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
+			status, _, _, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
 			pill := ui.Row(c).Padding(2, 7).Radius(theme.RadiusMicro).AlignItems(ui.Center)
 			theme.ApplyToneSurface(pill, tone, false)
 			pill.Children(func() {
@@ -358,7 +358,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 			if d.SwapDirection == "down" {
 				swapDir = motion.TextSwapDown
 			}
-			status, summary, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
+			status, summary, elapsed, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
 			stage := ui.Row(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).AlignItems(ui.Center).Radius(theme.RadiusControl).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
@@ -382,7 +382,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 					Color:        tok.Text.Primary,
 					ReduceMotion: d.Reduced,
 				}).FontSize(13).FontWeight(500).Shrink(1)
-				ui.Text(c, "0.8 s").Font("monospace").FontSize(12).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
+				ui.Text(c, elapsed).Font("monospace").FontSize(12).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 			})
 
 			c.Key("swap-dir")

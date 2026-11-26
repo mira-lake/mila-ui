@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -37,8 +37,24 @@ type diffViewerLocal struct {
 	owner                  *editor.DiffState
 	old, new               *editor.Buffer
 	oldVersion, newVersion uint64
+	hunks                  []editor.DiffHunk
 	count, added, deleted  int
 	statsCached            bool
+	hunkIndex              int
+	hunk                   editor.DiffHunk
+	hunkActions            *editor.DiffHunkActions
+	hunkOldVer, hunkNewVer uint64
+	hunkLayout             editor.DiffLayout
+	hunkGrace              overlay.LeaveGrace
+	hunkClear              bool
+}
+
+func (l *diffViewerLocal) clearHunkBar() {
+	l.hunkIndex = -1
+	l.hunk = editor.DiffHunk{}
+	l.hunkActions = nil
+	l.hunkClear = false
+	l.hunkGrace.Reset()
 }
 
 type tintOverridesKey struct{}
@@ -79,6 +95,8 @@ func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
 	}
 	if !sameOwner || !sameBuffers {
 		l.statsCached = false
+		l.hunks = nil
+		l.clearHunkBar()
 	}
 	l.owner, l.old, l.new = s, s.Old, s.New
 	if !stats {
@@ -88,7 +106,8 @@ func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
 	if l.statsCached && l.oldVersion == oldVersion && l.newVersion == newVersion {
 		return
 	}
-	l.count = len(s.Hunks())
+	l.hunks = s.Hunks()
+	l.count = len(l.hunks)
 	l.added, l.deleted = s.Stats()
 	l.oldVersion, l.newVersion, l.statsCached = oldVersion, newVersion, true
 }
@@ -115,7 +134,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		s.RenderHunkActions = diffHunkActions
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
-	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{} })
+	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{hunkIndex: -1} })
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	tok := theme.TokensFor(face)
 	style := codeblock.ResolveStyle(o.Style)
@@ -157,16 +176,34 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 			if o.Controls {
 				find, line = diffViewerToolbar(c, s, local, o.CopyNew, tok.Text.Muted)
 			}
-			if o.Controls {
-				var panels diffPanelParts
-				input, panels = diffViewWithPanels(c.Key("diff"), s)
-				panels.bind(c, s, find, line)
-			} else {
-				input = editor.DiffView(c.Key("diff"), s)
-			}
-			input.FillWidth().MinWidth(0)
+			renderHunkActions := s.RenderHunkActions
+			diffStage := ui.Box(c.Key("diff-stage")).FillWidth().MinWidth(0).Clip()
 			if !s.FitContent {
-				input.Height(height)
+				diffStage.Height(height)
+			}
+			diffStage.Children(func() {
+				var observedHunk *editor.DiffHunkActions
+				input, observedHunk = interceptHunkActions(s, func() ui.Element {
+					if o.Controls {
+						e, panels := diffViewWithPanels(c.Key("diff"), s)
+						panels.bind(c, s, find, line)
+						return e
+					}
+					return editor.DiffView(c.Key("diff"), s)
+				})
+				input.FillWidth().MinWidth(0)
+				if !s.FitContent {
+					input.FillHeight()
+				}
+				input.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown {
+						local.hunkClear = true
+					}
+				})
+				diffStickyHunkBar(c, s, local, renderHunkActions, observedHunk, height, c.WindowHidden() || root.IsDisabled())
+			})
+			if o.Controls {
+				paintActiveHunkHighlight(c, diffStage, s, local, tok)
 			}
 			if !o.HideStatus {
 				ui.Row(c.Key("status")).FillWidth().MinWidth(0).MinHeight(26).Padding(3, 8).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -255,18 +292,6 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 // Claim Enter when focused, including inside a native list that submits rows.
 func diffToolbarAction(b ui.Element, run func()) ui.Element {
 	return b.OnClick(run).OnShortcut(0, ui.KeyEnter, run)
-}
-
-func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
-	bar.Row().Gap(4)
-	bar.Children(func() {
-		for _, action := range []struct {
-			key, text, hint string
-			run             func()
-		}{{"revert", "diffRevert", "diffRevertHint", a.Revert}, {"keep", "diffKeep", "diffKeepHint", a.Keep}} {
-			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Neutral, Size: buttonpkg.Small}}).Height(20).Padding(0, 6).FontSize(theme.FontMicro).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
-		}
-	})
 }
 
 // Parts belong to the current build only. A diff has two native editors; close

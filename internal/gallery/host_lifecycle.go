@@ -35,6 +35,7 @@ func (s *State) Close() {
 	s.Composers.close()
 	s.ModelSelectors.close()
 	s.QuotaPools.close()
+	s.PathPickers.close()
 	s.Recorders.stopMicrophones()
 	s.Switches.close()
 	s.toolCallModule = nil

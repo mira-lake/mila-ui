@@ -34,8 +34,7 @@ func (s *State) openBrowserPalette() {
 func (s *State) browserPaletteButton(c *ui.Context) {
 	c.Key("browser-palette-trigger")
 	button.Button(c, galleryText(c.Locale(), "shellPaletteShort"), button.Options{
-		Icon:  icons.Command(),
-		Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 	}).Tooltip(galleryText(c.Locale(), "shellPaletteHint")).OnClick(s.openBrowserPalette)
 }
 

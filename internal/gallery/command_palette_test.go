@@ -158,3 +158,30 @@ func TestCommandPaletteUsageCacheInvalidation(t *testing.T) {
 		t.Fatal("locale failed to invalidate source")
 	}
 }
+
+func TestCommandPaletteWidthSettingLabeled(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CommandPalette-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	if !tt.HasText("Width") {
+		t.Fatal("missing width setting label in English")
+	}
+	b640, ok := tt.AccessByRole(ui.RoleButton, "640 px")
+	if !ok || !b640.Checked {
+		t.Fatalf("expected 640 px width button to be checked initially: %+v", b640)
+	}
+	if err := tt.Click("400 px"); err != nil {
+		t.Fatal(err)
+	}
+	b400, ok := tt.AccessByRole(ui.RoleButton, "400 px")
+	if !ok || !b400.Checked || s.CommandPalettes.Form.Width != 400 {
+		t.Fatalf("width selection did not update: width=%v button=%+v", s.CommandPalettes.Form.Width, b400)
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText("宽度") {
+		t.Fatal("missing width setting label in Chinese")
+	}
+}

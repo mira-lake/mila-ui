@@ -308,3 +308,29 @@ func TestDiffViewerModuleAndEnglishRender(t *testing.T) {
 	}
 	diffImage(t, tt, "english-themes")
 }
+
+func TestDiffViewerHostReviewHoverClickWithoutCaret(t *testing.T) {
+	d := newDiffViewerDemo(9)
+	tt := ui.NewTester(func(c *ui.Context) { renderDiffViewer(c, 9, d) }, 740, 440)
+	tt.SetLocale("en")
+	delLine, ok := tt.AccessByRole(ui.RoleDeletion, "\t\tTimeout: 10,")
+	if !ok {
+		t.Fatal("missing changed old line")
+	}
+	tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Request review")
+	if !ok {
+		t.Fatal("hovering hunk did not reveal Request review action")
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	if d.Pending == nil {
+		t.Fatal("clicking hovered Request review did not start review request")
+	}
+	if newSide, ok := tt.AccessByRole(ui.RoleTextField, "New text"); !ok || newSide.Focused {
+		t.Fatalf("clicking Request review leaked focus to new editor: %+v", newSide)
+	}
+	tt.Advance(time.Second)
+	if d.Feedback != diffCopy("en", "Reviewed") {
+		t.Fatalf("review feedback = %q, want %q", d.Feedback, diffCopy("en", "Reviewed"))
+	}
+}

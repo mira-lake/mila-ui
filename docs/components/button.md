@@ -1,6 +1,6 @@
 # Buttons and actions
 
-The button package provides text, icon, toggle, split, hold and undo actions. The host supplies the label, state and activation callback. Each Gallery entry below shows a form of the same public package.
+The button package provides text, icon, toggle, split, hold, slide-to-confirm and undo actions. The host supplies the label, state and activation callback. Each Gallery entry below shows a form of the same public package.
 
 Example imports for this page:
 
@@ -37,6 +37,7 @@ import (
 | `button-undo-row` / 412 | Undo archive row | Host-owned row exit after successful feedback |
 | `send-button-standard` / 711 | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
 | `button-pixel` / 741 | Pixel field | Quiet cell texture; pointer light, press ring and a folding Busy state |
+| `button-slide-confirm` / 792 | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
 
 All use the same palette, sizes, spacing, native focus and input foundations.
 Use stable `c.Key` identity before construction, especially when content changes.
@@ -360,6 +361,53 @@ activation matters. A safe frequent action need not acquire this delay. Use a
 dialog when the person must read additional consequences before agreeing.
 
 Releasing resets progress immediately.
+
+## Slide to confirm
+
+```go
+// Keep confirmed with the original object and window; reset after undo or failure.
+c.Key("delete-worktree")
+button.SlideConfirm(c, &confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
+    Variant:        button.SlideDanger,
+    ArmedLabel:     "Release to delete",
+    ConfirmedLabel: "Deletion confirmed",
+    Busy:           running,
+    OnConfirm:      requestDeleteWorktree,
+})
+```
+
+`SlideConfirm` renders a high-weight capsule interlock (56 DIP default; 48 DIP
+`Small`, 64 DIP `Large`) with a sculpted handle, recessed machined rail,
+charged energy wake, and a threshold detent cradle at 88% travel by default
+(`Threshold` clamps to `[0.55, 0.98]`). `Variant` defaults to `SlideDanger` for
+destructive operations and also supports `SlidePrimary` (critical deployments or
+commits) and `SlideNeutral` (high-contrast monochrome interlocks).
+
+Dragging begins only from the visible thumb handle—including mid-return while
+springing back—and tapping the empty track nudges the handle without confirming.
+Only releasing the primary pointer button past threshold sets `*confirmed = true`
+and runs `OnConfirm` once during the build pass; secondary button releases are
+ignored while primary capture stays active, retreating before release disarms
+cleanly, and releasing below threshold springs back to rest.
+
+Keyboard users step across the track with the logical forward arrow key
+(`Right` in LTR, `Left` in RTL) in 25% increments or jump to the armed detent
+with `End`, then press `Enter` or `Space` to commit; key auto-repeat is
+blocked, and pressing `Enter`/`Space` before arming never confirms. `ArmedLabel`
+customizes the pointer-drag release prompt while keyboard arming uses
+`KeyArmedLabel` (defaulting to a localized Enter/Space prompt so pointer copy
+never overrides keyboard instructions). `Escape`, focus loss, pointer cancel,
+hiding, disabling, `Busy`, or changing the bound `confirmed` pointer or stable
+`TargetKey` string immediately cancels any active gesture.
+
+The host owns execution, `Busy`, and reset: `Busy` docks the handle with a
+paint-only orbital indicator and blocks re-entry without claiming success or
+auto-resetting. Reset `*confirmed = false` to rearm after failure, undo, or
+completion. Both instance and system `ReduceMotion` suppress decorative shimmer,
+spring bounce, detent impulse, and orbital rotation while keeping full dragging
+and keyboard confirmation active. In RTL layouts, the handle, rail direction,
+and arrow keys mirror automatically. The gallery exposes `Button-19`
+(`button-slide-confirm`).
 
 ## Copy actions and expanding labels
 

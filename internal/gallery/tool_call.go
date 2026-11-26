@@ -400,7 +400,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 						outcome = "denied"
 					}
 					options := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text(label),
+						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text(label), CompactStatus: toolCallCompactStatus(c.Locale(), label),
 						Detail: func() {
 							proposal := permissionProposal{
 								description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",

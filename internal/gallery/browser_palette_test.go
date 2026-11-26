@@ -179,3 +179,38 @@ func TestBrowserPaletteFallbackAndSpecimenPrecedence(t *testing.T) {
 		t.Fatal("shell palette opened while CommandPalette-01 specimen handled Cmd+K")
 	}
 }
+
+func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components")
+			tt := ui.NewTesterWith(s.View, width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			want := galleryText(locale, "shellPaletteShort")
+			if want != "⌘K" {
+				t.Fatalf("shellPaletteShort = %q, want %q", want, "⌘K")
+			}
+			btn, ok := tt.AccessByRole(ui.RoleButton, want)
+			if !ok {
+				t.Fatalf("width=%d locale=%s: missing %q palette trigger button", width, locale, want)
+			}
+			if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.1 || btn.Bounds.W > 56 {
+				t.Fatalf("width=%d locale=%s: shortcut trigger bounds unexpected (possible duplicate glyph): %+v", width, locale, btn.Bounds)
+			}
+			for _, txt := range tt.Texts() {
+				if txt == "⌘ ⌘K" || txt == "⌘⌘K" {
+					t.Fatalf("width=%d locale=%s: duplicated shortcut glyph %q", width, locale, txt)
+				}
+			}
+			mustClick(t, tt, want)
+			if !s.Browser.Palette.Open {
+				t.Fatalf("width=%d locale=%s: clicking %q did not open palette", width, locale, want)
+			}
+			s.Close()
+		}
+	}
+}

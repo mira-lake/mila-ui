@@ -128,7 +128,7 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 		v.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
 			request := diffReviewRequest{Hunk: a.Hunk, Old: v.Old, New: v.New, OldVersion: v.Old.Version(), NewVersion: v.New.Version(), Due: c.Now().Add(700 * time.Millisecond)}
 			bar.Row().Children(func() {
-				button.Button(c, diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Disabled(d.Pending != nil).OnClick(func() { d.Pending = &request; d.Feedback = "" })
+				button.Button(c.Key("review"), diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Pending != nil}}).Height(20).Padding(0, 6).FontSize(theme.FontMicro).KeepFocus().OnClick(func() { d.Pending = &request; d.Feedback = "" })
 			})
 		}
 	case 10:

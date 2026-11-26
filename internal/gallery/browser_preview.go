@@ -81,20 +81,20 @@ func (s *State) renderHiddenCatalogGroup(c *ui.Context, group string) {
 	}
 	c.Key(group)
 	ui.Column(c).Hidden(true).Children(func() {
-		for _, sub := range catalogSearch.byGroupSubsections[group] {
-			s.renderHiddenCatalogSubsection(c, sub)
+		for _, sec := range catalogSearch.byGroupCatalogSections[group] {
+			s.renderHiddenCatalogSection(c, sec)
 		}
 	})
 }
 
-func (s *State) renderHiddenCatalogSubsection(c *ui.Context, sub catalogSubsection) {
-	if !s.hasRetainedCatalogPreview(sub.entries) {
+func (s *State) renderHiddenCatalogSection(c *ui.Context, sec catalogSection) {
+	if !s.hasRetainedCatalogPreview(sec.entries) {
 		return
 	}
-	c.Key(sub.key)
+	c.Key(sec.key)
 	ui.Column(c).Hidden(true).Children(func() {
 		c.Key("cards")
-		ui.Row(c).Children(func() { s.renderExcludedCatalogPreviews(c, sub.entries, nil) })
+		ui.Row(c).Children(func() { s.renderExcludedCatalogPreviews(c, sec.entries, nil) })
 	})
 }
 
@@ -378,7 +378,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderLink(c, index, &s.Links.Previews[index]) }
 	}
 	if index := menuIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderMenu(c, index, &s.Menus.Previews[index]) }
+		return func(s *State, c *ui.Context) { renderMenuPreview(c, index, &s.Menus.Previews[index]) }
 	}
 	if index := slices.Index(identityMenuIDs[:], id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderIdentityMenu(c, index, &s.IdentityMenus.Previews[index]) }
@@ -454,6 +454,26 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case quotaPoolWorkbenchID:
 		return func(s *State, c *ui.Context) {
 			renderQuotaPoolWorkbench(c, &s.QuotaPools.WorkbenchPreview, 320, 196, true)
+		}
+	case pathPickerDialogID:
+		return func(s *State, c *ui.Context) {
+			renderPathPickerBrowserShowcase(c, &s.PathPickers.BrowserPreview, s.Appearance, true)
+		}
+	case pathPickerInputID:
+		return func(s *State, c *ui.Context) {
+			renderPathPickerInputShowcase(c, &s.PathPickers.InputPreview, s.Appearance, true)
+		}
+	case helpTipBasicID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicPreview, s.Appearance, true)
+		}
+	case helpTipShortcutsID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipShortcutsShowcase(c, &s.HelpTips.ShortcutsPreview, s.Appearance, true)
+		}
+	case helpTipSectionsID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipSectionsShowcase(c, &s.HelpTips.SectionsPreview, s.Appearance, true)
 		}
 	case "env-editor":
 		return func(s *State, c *ui.Context) { renderEnvEditor(c, &s.EnvEditors.Preview) }
@@ -715,13 +735,17 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				tok := theme.TokensFor(c.Theme())
-				ui.Text(c, "32 / 28 / 20 / 16 / 14 / 12").Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
+				scaleLine := fmt.Sprintf("%g / %g / %g / %g / %g / %g",
+					theme.FontDisplay, theme.FontTitle, theme.FontHeading, theme.FontReading, theme.FontBody, theme.FontCaption)
+				heightsLine := fmt.Sprintf("%g / %g / %g DIP",
+					theme.ControlHeightSmall, theme.ControlHeightMedium, theme.ControlHeightLarge)
+				ui.Text(c, scaleLine).Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
 				ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
 					for _, h := range []float32{14, 20, 26, 32} {
 						ui.Box(c).Size(28, h).Radius(theme.RadiusSmall).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
 					}
 				})
-				ui.Text(c, "28 / 36 / 44 DIP").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+				ui.Text(c, heightsLine).Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "foundation-governance":

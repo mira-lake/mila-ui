@@ -1,6 +1,8 @@
 package codechrome
 
 import (
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -109,16 +111,40 @@ func BindPanelFocus(bar ui.Element, close func()) {
 	bar.TabStop(false).OnShortcut(0, ui.KeyEscape, close)
 }
 
+type findBarLocal struct {
+	wasOpen      bool
+	wasReplacing bool
+	focusReplace bool
+}
+
 // FindBar builds the shared find controls with the editor's native bindings.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()
+	local := ui.Local(bar, "find-bar-focus", func() findBarLocal { return findBarLocal{} })
+	if local.wasOpen && !local.wasReplacing && f.Replacing() {
+		local.focusReplace = true
+	}
 	BindPanelFocus(bar, f.Close)
 	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
+		var queryEl, replaceEl ui.Element
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
+			queryEl = f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
+			if local.wasOpen && local.wasReplacing && !f.Replacing() {
+				queryEl.Focus()
+			}
 			if f.CanReplace() {
-				QuietTool(c.Key("replace-mode"), i18n.Text(c, "codeEditorReplace", nil), icons.Replace()).OnClick(func() { f.SetReplacing(!f.Replacing()) })
+				replaceMode := QuietTool(c.Key("replace-mode"), i18n.Text(c, "codeEditorReplace", nil), icons.Replace()).Checked(f.Replacing()).Expanded(f.Replacing())
+				if f.Replacing() {
+					StyleActiveTool(c, replaceMode, .12)
+				}
+				replaceMode.OnClick(func() {
+					next := !f.Replacing()
+					if next {
+						local.focusReplace = true
+					}
+					f.SetReplacing(next)
+				})
 			}
 			QuietTool(c.Key("close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X()).OnClick(f.Close)
 		})
@@ -139,13 +165,20 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			QuietTool(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown()).OnClick(f.Next)
 		})
 		if f.Replacing() {
-			f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
+			replaceEl = f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
+			queryEl.OnShortcut(0, ui.KeyTab, func() { replaceEl.Focus() })
+			replaceEl.OnShortcut(ui.Shift, ui.KeyTab, func() { queryEl.Focus() })
+			if local.focusReplace {
+				local.focusReplace = false
+				replaceEl.Focus().SetTextSelection(0, utf8.RuneCountInString(*f.Replacement()))
+			}
 			ui.Row(c).Gap(6).Children(func() {
 				buttonpkg.Button(c.Key("replace-one"), i18n.Text(c, "codeEditorReplaceOne", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(quietToolSize).KeepFocus().OnClick(f.Replace)
 				buttonpkg.Button(c.Key("replace-all"), i18n.Text(c, "codeEditorReplaceAll", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(quietToolSize).KeepFocus().OnClick(f.ReplaceAll)
 			})
 		}
 	})
+	local.wasOpen, local.wasReplacing = true, f.Replacing()
 }
 
 // GoToLine builds the shared line field and close button.

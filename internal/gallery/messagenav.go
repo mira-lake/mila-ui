@@ -10,12 +10,14 @@ import (
 )
 
 type messageNavDemo struct {
-	nav      messagenav.NavigatorState
-	scroll   ui.ScrollState
-	origin   ui.Handle
-	anchors  [13]ui.Handle
-	active   string
-	selected string
+	nav             messagenav.NavigatorState
+	scroll          ui.ScrollState
+	origin          ui.Handle
+	anchors         [13]ui.Handle
+	active          string
+	selected        string
+	lastScrollY     float32
+	selectedSettled bool
 }
 
 type conversationBlock struct {
@@ -50,6 +52,60 @@ func conversationBlocks(c *ui.Context) []conversationBlock {
 	return blocks
 }
 
+func (d *messageNavDemo) syncActive(c *ui.Context, blocks []conversationBlock, variant int) {
+	if d.selected != "" {
+		if d.selectedSettled {
+			if d.scroll.Scrolling() || d.scroll.Y != d.lastScrollY {
+				// Release the navigation pin on any subsequent user or
+				// programmatic scroll once the original jump has settled.
+				d.selected = ""
+				d.selectedSettled = false
+			} else {
+				d.active = d.selected
+				return
+			}
+		} else {
+			d.lastScrollY = d.scroll.Y
+			if !d.scroll.Scrolling() {
+				d.selectedSettled = true
+			}
+			d.active = d.selected
+			return
+		}
+	}
+	d.lastScrollY = d.scroll.Y
+	origin := d.origin.Bounds(c)
+	viewport := d.scroll.Bounds(c)
+	if origin.H <= 0 || viewport.H <= 0 {
+		if d.active == "" {
+			d.active = blocks[0].entry.ID
+		}
+		return
+	}
+	readY := d.scroll.Y + 24
+	if d.scroll.MaxY > 0 && d.scroll.Y >= d.scroll.MaxY-2 {
+		readY = d.scroll.Y + viewport.H
+	}
+	resolved := ""
+	for i, b := range blocks {
+		if b.entry.Reverted && !d.nav.IncludeReverted {
+			continue
+		}
+		if variant == 0 && b.entry.Kind == messagenav.Chapter {
+			continue
+		}
+		bounds := d.anchors[i].Bounds(c)
+		if bounds.H > 0 && bounds.Y-origin.Y <= readY {
+			resolved = b.entry.ID
+		}
+	}
+	if resolved != "" {
+		d.active = resolved
+	} else if d.active == "" {
+		d.active = blocks[0].entry.ID
+	}
+}
+
 func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 	blocks := conversationBlocks(c)
 	entries := make([]messagenav.Entry, 0, len(blocks))
@@ -58,9 +114,7 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 			entries = append(entries, b.entry)
 		}
 	}
-	if d.active == "" {
-		d.active = blocks[0].entry.ID
-	}
+	d.syncActive(c, blocks, variant)
 	navigate := func(id string) {
 		for i, b := range blocks {
 			if b.entry.ID != id {
@@ -71,6 +125,7 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 				return
 			}
 			d.selected = id
+			d.selectedSettled = false
 			d.active = id
 			d.scroll.ScrollTo(0, target.Y-origin.Y-16, ui.Smooth)
 			return
@@ -100,8 +155,10 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 			observe := func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 					d.selected = ""
+					d.selectedSettled = false
 				}
 			}
+			scrollBefore, activeBefore := d.scroll.Y, d.active
 			ui.Scroll(c.Key("conversation")).TrackScroll(&d.scroll).FillWidth().MinWidth(0).Height(400).Role(ui.RoleLog).Label(messageNavText(c, "Conversation")).ObserveInput(observe).HandleInput(func(ev ui.InputEvent) bool { observe(ev); return false }).Children(func() {
 				ui.Column(c.Key("messages")).FillWidth().MinWidth(0).Padding(16, 8, 80).Gap(24).Bind(&d.origin).Children(func() {
 					for i, b := range blocks {
@@ -124,25 +181,14 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 					}
 				})
 			})
-			if d.selected != "" {
-				d.active = d.selected
-			} else {
-				viewport := d.scroll.Bounds(c)
-				line := viewport.Y + 24
-				if d.scroll.MaxY > 0 && d.scroll.Y >= d.scroll.MaxY-2 {
-					line = viewport.Y + viewport.H
-				}
-				for i, b := range blocks {
-					if b.entry.Reverted && !d.nav.IncludeReverted {
-						continue
-					}
-					if variant == 0 && b.entry.Kind == messagenav.Chapter {
-						continue
-					}
-					bounds := d.anchors[i].Bounds(c)
-					if bounds.H > 0 && bounds.Y <= line {
-						d.active = b.entry.ID
-					}
+			if d.selected != "" && !d.scroll.Scrolling() {
+				d.selectedSettled = true
+				d.lastScrollY = d.scroll.Y
+			}
+			if d.scroll.Y != scrollBefore {
+				d.syncActive(c, blocks, variant)
+				if d.active != activeBefore {
+					c.Invalidate()
 				}
 			}
 		}

@@ -25,7 +25,7 @@ const (
 )
 
 func classifyToolCallOutcome(o ToolCallOptions, failureText string, actuallyBusy bool) toolCallOutcome {
-	if actuallyBusy || o.Attention {
+	if actuallyBusy || o.Attention || o.SoftAttention {
 		return toolOutcomeNone
 	}
 	if o.Failed || failureText != "" {
