@@ -217,23 +217,33 @@ func IconWellGlyph(t *ui.Theme, tint ui.Color) ui.Color {
 	return TokensFor(t).IconWellGlyph(tint)
 }
 
-// ApplyFloating resolves tokens from the adopted Appearance (when provided) or
-// t and applies the floating surface recipe.
+// ApplyFloating styles el as a floating surface for t. Only the first
+// appearance is considered. A non-nil Theme matching t supplies the tokens
+// and overlay. A nil Theme supplies only the overlay. A missing, nil or
+// mismatched appearance uses the window's defaults from [TokensFor].
 func ApplyFloating(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
-	return floatingTokens(t, appearances).ApplyFloating(el, appearances...)
+	tok, accepted := resolveFloating(t, appearances)
+	return tok.ApplyFloating(el, accepted...)
 }
 
-// ApplyFloatingMaterial resolves tokens from the adopted Appearance (when
-// provided) or t and applies the floating fill and shadow.
+// ApplyFloatingMaterial applies the floating fill and shadow for t, preserving
+// the caller's border and corner geometry. It accepts the first appearance
+// under the same theme-matching rules as [ApplyFloating].
 func ApplyFloatingMaterial(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
-	return floatingTokens(t, appearances).ApplyFloatingMaterial(el, appearances...)
+	tok, accepted := resolveFloating(t, appearances)
+	return tok.ApplyFloatingMaterial(el, accepted...)
 }
 
-func floatingTokens(t *ui.Theme, appearances []*Appearance) Tokens {
+func resolveFloating(t *ui.Theme, appearances []*Appearance) (Tokens, []*Appearance) {
 	if len(appearances) > 0 && appearances[0] != nil {
-		return TokensForAppearance(appearances[0])
+		switch app := appearances[0]; app.Theme {
+		case nil:
+			return TokensFor(t), appearances[:1]
+		case t:
+			return TokensForAppearance(app), appearances[:1]
+		}
 	}
-	return TokensFor(t)
+	return TokensFor(t), nil
 }
 
 // ApplyToneSurface styles el with a coordinated resting semantic Tone face and
