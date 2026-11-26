@@ -144,6 +144,84 @@ func TestImageViewerHistoryNavigationClosesModal(t *testing.T) {
 	}
 }
 
+// Update after the viewer is built, either in the release frame before
+// OnClick runs or while the button is still held across a toolbar rebuild.
+func releaseGalleryViewerAction(t *testing.T, label string, redraw bool, view func(*ui.Context), update func()) *ui.Tester {
+	t.Helper()
+	var afterBuild func()
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		view(c)
+		if afterBuild != nil {
+			afterBuild()
+			afterBuild = nil
+		}
+	}, 960, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	control, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || control.Disabled || control.Bounds.W <= 0 || control.Bounds.H <= 0 {
+		t.Fatalf("expected enabled button %q, got %+v", label, control)
+	}
+	r := control.Bounds
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	afterBuild = update
+	if redraw {
+		tt.Frame() // Apply the host update.
+		tt.Frame() // Build the updated toolbar before release.
+	}
+	tt.Release(x, y)
+	tt.Frame()
+	return tt
+}
+
+func TestImageViewerPinDuringHostUpdate(t *testing.T) {
+	for _, change := range []string{"apply", "replace", "reopen", "close"} {
+		for _, timing := range []string{"at-release", "after-two-frames"} {
+			t.Run(change+"/"+timing, func(t *testing.T) {
+				var d imageViewerDemo
+				t.Cleanup(d.Viewer.Close)
+				item, _, _ := d.specimenItem(0, "en", "standard")
+				req := d.Viewer.Open(item)
+				label := imageViewerCopy("en", "PinAction")
+				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", func(c *ui.Context) {
+					renderImageViewerStage(c, 0, &d, nil, "standard")
+				}, func() {
+					switch change {
+					case "apply":
+						item.Image = sharedImageViewerAssets().wide
+						if !d.Viewer.Apply(req, item) {
+							t.Fatal("current request rejected the updated image")
+						}
+					case "replace":
+						other, _, _ := d.specimenItem(1, "en", "standard")
+						d.Viewer.Open(other)
+					case "reopen":
+						d.Viewer.Open(item)
+					case "close":
+						d.Viewer.Close()
+					}
+				})
+				want := 0
+				if change == "apply" {
+					want = 1
+				}
+				if d.ActionCount != want {
+					t.Fatalf("pins after release = %d, want %d", d.ActionCount, want)
+				}
+				if change == "close" {
+					mustClick(t, tt, "Inspect image: "+item.Title)
+				}
+				mustClick(t, tt, label)
+				if d.ActionCount != want+1 {
+					t.Fatalf("pins after fresh click = %d, want %d", d.ActionCount, want+1)
+				}
+			})
+		}
+	}
+}
+
 func TestImageViewerCopiedSnippetsCompileAndRun(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

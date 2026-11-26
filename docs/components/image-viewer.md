@@ -82,11 +82,16 @@ func (v *DiagramView) View(c *ui.Context) {
 		imageviewer.Viewer(c, &v.Viewer, imageviewer.Options{
 			Appearance: v.Appearance,
 			Actions: func() {
+				req := v.Viewer.Request()
 				c.Key("pin")
 				button.StyleButton(c, ui.Button(c, "Pin figure"), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
-				}).OnClick(func() { v.Pinned++ })
+				}).OnClick(func() {
+					if v.Viewer.Request() == req {
+						v.Pinned++
+					}
+				})
 			},
 		})
 	})

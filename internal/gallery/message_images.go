@@ -47,7 +47,6 @@ type messageImagesDemo struct {
 	ReplyReader  markdown.State
 	Viewer       imageviewer.State
 	WasOpen      bool
-	Return       imageviewer.Origin
 	Fallback     ui.Handle
 }
 type messageImagesFamily struct{ Form, Module messageImagesDemo }
@@ -56,7 +55,6 @@ func (f *messageImagesFamily) close() {
 	for _, d := range []*messageImagesDemo{&f.Form, &f.Module} {
 		d.Viewer.Close()
 		d.WasOpen = false
-		d.Return = imageviewer.Origin{}
 	}
 }
 func messageCopy(locale, key string, args ...map[string]any) string {
@@ -137,7 +135,6 @@ func (d *messageImagesDemo) step(delta int, locale string) {
 	if next == nil {
 		return
 	}
-	d.Return = d.origin(m, next)
 	d.Viewer.Open(d.item(m, next, locale)) // Preserve State and its increasing generation.
 }
 func (d *messageImagesDemo) reconcile(c *ui.Context) {
@@ -149,7 +146,8 @@ func (d *messageImagesDemo) reconcile(c *ui.Context) {
 		}
 	}
 	if d.WasOpen && !d.Viewer.IsOpen() {
-		m, im := d.find(d.Return)
+		// Close advances the generation and retains the last opened origin.
+		m, im := d.find(d.Viewer.Request().Origin)
 		if im != nil && im.Trigger.Bounds(c).W > 0 {
 			m.Expanded = true
 			im.Trigger.Focus(c)
@@ -204,6 +202,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 	})
 	c.Key("message-viewer")
 	imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{Actions: func() {
+		req := d.Viewer.Request()
 		for _, step := range []struct {
 			key   string
 			delta int
@@ -213,7 +212,15 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 				icon = "arrow-right"
 			}
 			_, next := d.adjacent(step.delta)
-			button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: next == nil}).Label(messageCopy(c.Locale(), step.key)).Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).OnClick(func() { d.step(step.delta, c.Locale()) })
+			button.StyleButton(c, ui.Button(c, ""), button.Style{
+				Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: next == nil,
+			}).Label(messageCopy(c.Locale(), step.key)).
+				Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).
+				OnClick(func() {
+					if d.Viewer.Request() == req {
+						d.step(step.delta, c.Locale())
+					}
+				})
 		}
 	}})
 }
@@ -227,8 +234,7 @@ func renderMessageThumbnail(c *ui.Context, d *messageImagesDemo, m *imageMessage
 	o := speechbubble.AttachmentOptions{Name: im.Name, Metadata: im.Size, Image: im.Image}
 	if im.Image != nil {
 		o.OnOpen = func() {
-			r := d.Viewer.Open(d.item(m, im, c.Locale()))
-			d.Return = r.Origin
+			d.Viewer.Open(d.item(m, im, c.Locale()))
 		}
 	} else if im.Failed {
 		o.Metadata = messageCopy(c.Locale(), "FailedRetry")

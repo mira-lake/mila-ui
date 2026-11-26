@@ -529,13 +529,16 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 		var actions func()
 		if index == 0 {
 			actions = func() {
+				req := d.Viewer.Request()
 				c.Key("bookmark-figure")
 				button.StyleButton(c, ui.Button(c, imageViewerCopy(locale, "PinAction")), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				}).
 					OnClick(func() {
-						d.ActionCount++
+						if d.Viewer.Request() == req {
+							d.ActionCount++
+						}
 					})
 			}
 		}
@@ -554,11 +557,16 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
 	if index == 0 {
 		bitmap = "schematicBitmap"
 		actions = fmt.Sprintf(`    Actions: func() {
+        req := viewerState.Request()
         c.Key("pin")
         button.StyleButton(c, ui.Button(c, %q), button.Style{
             Variant: button.Quiet,
             Size:    button.Small,
-        }).OnClick(pinFigure)
+        }).OnClick(func() {
+            if viewerState.Request() == req {
+                pinFigure()
+            }
+        })
     },
 `, imageViewerCopy(language, "PinAction"))
 	}

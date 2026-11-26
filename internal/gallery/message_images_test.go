@@ -197,9 +197,11 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	d := &messageImagesDemo{}
 	d.seed()
 	d.ImageCount = 8
+	var fallbackFocused bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Scroll(c).Fill().Children(func() { renderMessageImages(c, d) })
+		fallbackFocused = d.Fallback.Focused(c)
 	}, 390, 1100)
 	tt.SetLocale("en")
 	m := d.Messages[0]
@@ -221,6 +223,7 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	if !tt.Focused(label) {
 		t.Fatal("focus did not return to the current card")
 	}
+	mustClick(t, tt, label)
 	d.Viewer.Open(d.item(m, m.Images[7], "en"))
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -228,12 +231,22 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	if !ok || !next.Disabled {
 		t.Fatal("last image has an enabled next action")
 	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	last := messageImageLabel("en", m, m.Images[7])
+	if !tt.Focused(last) {
+		t.Fatal("Escape after host replacement did not return focus to the last image")
+	}
+	mustClick(t, tt, last)
 	old := d.Viewer.Request()
 	d.ImageCount, d.IncludeFiles = 1, false
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.Viewer.IsOpen() || d.Viewer.Apply(old, d.item(m, m.Images[7], "en")) || tt.HasText("design-spec.pdf") {
 		t.Fatal("configuration left a removed attachment/viewer live")
+	}
+	if !fallbackFocused {
+		t.Fatal("removing the displayed image did not return focus to the message list")
 	}
 	if !tt.HasText("1 attachment") || tt.HasText("11 attachments") {
 		t.Fatal("removing files left a stale attachment summary")
@@ -280,6 +293,81 @@ func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
 	tt.Release(680, 500)
 	if !d.Viewer.IsOpen() {
 		t.Fatal("old gesture release dismissed new original")
+	}
+}
+
+func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		action, change        string
+		start, release, fresh int // One-based positions; release is zero when closed.
+	}{
+		{"Next", "replace", 1, 5, 6},
+		{"Previous", "replace", 7, 5, 2},
+		{"Next", "reopen", 1, 1, 2},
+		{"Previous", "reopen", 7, 7, 6},
+		{"Next", "apply", 2, 3, 5},
+		{"Previous", "apply", 5, 3, 2},
+		{"Next", "close", 1, 0, 2},
+		{"Previous", "close", 7, 0, 6},
+	} {
+		for _, timing := range []string{"at-release", "after-two-frames"} {
+			t.Run(tc.action+"/"+tc.change+"/"+timing, func(t *testing.T) {
+				var d messageImagesDemo
+				d.seed()
+				t.Cleanup(d.Viewer.Close)
+				d.ImageCount = 8
+				m := d.Messages[0]
+				m.Expanded = true
+				open := func(position int) imageviewer.Request {
+					return d.Viewer.Open(d.item(m, m.Images[position-1], "en"))
+				}
+				req := open(tc.start)
+				label := messageCopy("en", tc.action)
+				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", func(c *ui.Context) {
+					ui.Scroll(c).Fill().Children(func() { renderMessageImages(c, &d) })
+				}, func() {
+					switch tc.change {
+					case "replace":
+						req = open(5)
+					case "reopen":
+						req = open(tc.start)
+					case "apply":
+						im := m.Images[tc.start-1]
+						im.Image = sharedImageViewerAssets().compact
+						if !d.Viewer.Apply(req, d.item(m, im, "en")) {
+							t.Fatal("current request rejected the updated image")
+						}
+						// The third original becomes available before navigation runs.
+						m.Images[2].Image = sharedImageViewerAssets().standard
+					case "close":
+						d.Viewer.Close()
+						req = d.Viewer.Request()
+					}
+				})
+				if tc.change != "apply" && d.Viewer.Request() != req {
+					t.Fatal("release changed the host's latest request")
+				}
+				if tc.release == 0 {
+					opener := messageImageLabel("en", m, m.Images[tc.start-1])
+					if d.Viewer.IsOpen() || !tt.Focused(opener) {
+						t.Fatal("release after close did not leave focus on the attachment")
+					}
+					mustClick(t, tt, opener)
+				} else if want := d.origin(m, m.Images[tc.release-1]); d.Viewer.Current().Origin != want {
+					t.Fatalf("release displayed %v, want %v", d.Viewer.Current().Origin, want)
+				}
+				mustClick(t, tt, label)
+				target := m.Images[tc.fresh-1]
+				if got := d.Viewer.Current().Origin; got != d.origin(m, target) {
+					t.Fatalf("fresh click displayed %v, want %s", got, target.ID)
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Advance(time.Second)
+				if d.Viewer.IsOpen() || !tt.Focused(messageImageLabel("en", m, target)) {
+					t.Fatal("Escape did not close and return focus to the displayed image")
+				}
+			})
+		}
 	}
 }
 
