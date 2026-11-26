@@ -123,15 +123,21 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				return
 			}
 			issues := export.issues
-			for i, v := range values {
-				r := s.rows[v.ID]
+			for i := range values {
+				id := values[i].ID
+				r := s.rows[id]
+				edit := func() {
+					if next, _, ok := s.proposal(values, id); ok {
+						emit(next)
+					}
+				}
 				code := ""
 				if len(issues) > 0 && issues[0].Row == i+1 {
 					code = issues[0].Code
 					issues = issues[1:]
 				}
 				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
-				c.Key(v.ID)
+				c.Key(id)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 						label := fmt.Sprintf("%s %d", text("Key"), i+1)
@@ -139,8 +145,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
 							c.Key("key")
 							input.Input(c, &r.key, input.Options{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
-								OnChange(func() { emit(s.snapshot(values)) })
-							if focus.targetID == v.ID {
+								OnChange(edit)
+							if focus.targetID == id {
 								r.keyHandle.Focus(c)
 							}
 						})
@@ -151,18 +157,21 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							// three lines, then scroll without changing native identity.
 							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
 								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
-								OnChange(func() { emit(s.snapshot(values)) })
+								OnChange(edit)
 							if valueInvalid && !valueEditor.IsDisabled() {
 								valueEditor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
 							}
 						})
 						c.Key("remove")
 						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
-							next := s.snapshot(values)
-							next = append(next[:i:i], next[i+1:]...)
-							s.focus = rowFocus{removedID: v.ID}
+							next, at, ok := s.proposal(values, id)
+							if !ok {
+								return
+							}
+							next = slices.Delete(next, at, at+1)
+							s.focus = rowFocus{removedID: id}
 							if len(next) > 0 {
-								s.focus.targetID = next[max(0, i-1)].ID
+								s.focus.targetID = next[max(0, at-1)].ID
 							}
 							emit(next)
 						})
@@ -187,7 +196,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 			c.Key("add")
 			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
-				next := s.snapshot(values)
+				next, _, ok := s.proposal(values, "")
+				if !ok {
+					return
+				}
 				id := s.id(next)
 				next = append(next, Variable{ID: id})
 				s.focus = rowFocus{targetID: id}
@@ -280,7 +292,10 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 					s.pasteInput.Focus(c)
 					return
 				}
-				next := s.snapshot(values)
+				next, _, ok := s.proposal(values, "")
+				if !ok {
+					return
+				}
 				seen := map[string]bool{}
 				for _, v := range next {
 					seen[v.Key] = true

@@ -52,12 +52,9 @@ func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	}
 	s.resync = false
 	pool := handlepool.For(c)
-	keep := make(map[string]bool, len(values))
-	for _, v := range values {
-		keep[v.ID] = true
-	}
+	positions, valid := rowPositions(values)
 	for id, r := range s.rows {
-		if !keep[id] {
+		if _, keep := positions[id]; !keep {
 			pool.Put(r.keyHandle)
 			pool.Put(r.valueHandle)
 			delete(s.rows, id)
@@ -74,7 +71,7 @@ func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	}
 	if changed {
 		s.source = slices.Clone(values)
-		s.revision = &rowRevision{validIDs: len(keep) == len(values) && !keep[""]}
+		s.revision = &rowRevision{validIDs: valid}
 	}
 	return s.revision
 }
@@ -87,11 +84,38 @@ func (s *State) id(values []Variable) string {
 		}
 	}
 }
-func (s *State) snapshot(values []Variable) []Variable {
-	out := slices.Clone(values)
-	for i := range out {
-		r := s.rows[out[i].ID]
-		out[i].Key, out[i].Value = r.key, r.value
+
+func rowPositions(values []Variable) (map[string]int, bool) {
+	positions := make(map[string]int, len(values))
+	for i, v := range values {
+		positions[v.ID] = i
 	}
-	return out
+	_, empty := positions[""]
+	return positions, len(positions) == len(values) && !empty
+}
+
+// proposal overlays native edits on the host's current rows. The host may
+// mutate the supplied slice between construction and action delivery.
+// An empty target is a list action; a row action requires a surviving ID.
+func (s *State) proposal(values []Variable, target string) ([]Variable, int, bool) {
+	positions, valid := rowPositions(values)
+	at, found := positions[target]
+	if !valid || target != "" && !found {
+		return nil, -1, false
+	}
+	next := slices.Clone(values)
+	for _, base := range s.source {
+		i, present := positions[base.ID]
+		if !present {
+			continue
+		}
+		r := s.rows[base.ID]
+		if r.key != base.Key {
+			next[i].Key = r.key
+		}
+		if r.value != base.Value {
+			next[i].Value = r.value
+		}
+	}
+	return next, at, true
 }

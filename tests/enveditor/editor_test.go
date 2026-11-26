@@ -14,27 +14,34 @@ import (
 )
 
 type fixture struct {
-	state      enveditor.State
-	values     []enveditor.Variable
-	env, adopt bool
-	changes    int
-	transform  func([]enveditor.Variable) []enveditor.Variable
+	state       enveditor.State
+	values      []enveditor.Variable
+	env, adopt  bool
+	changes     int
+	transform   func([]enveditor.Variable) []enveditor.Variable
+	onChange    func([]enveditor.Variable)
+	afterEditor func()
 }
 
 func setup() (*fixture, *ui.Tester) {
 	f := &fixture{values: []enveditor.Variable{{ID: "a", Key: "APP", Value: "first"}, {ID: "b", Key: "REGION", Value: "west"}}, env: true, adopt: true}
+	f.onChange = func(next []enveditor.Variable) {
+		f.changes++
+		if f.adopt {
+			if f.transform != nil {
+				next = f.transform(next)
+			}
+			f.values = next
+		}
+	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		c.Key("editor")
-		enveditor.Editor(c, &f.state, f.values, enveditor.Options{Title: "Environment variables", Environment: f.env, OnChange: func(next []enveditor.Variable) {
-			f.changes++
-			if f.adopt {
-				if f.transform != nil {
-					next = f.transform(next)
-				}
-				f.values = next
-			}
-		}})
+		enveditor.Editor(c, &f.state, f.values, enveditor.Options{Title: "Environment variables", Environment: f.env, OnChange: f.onChange})
+		if update := f.afterEditor; update != nil {
+			f.afterEditor = nil
+			update()
+		}
 	}, 680, 700)
 	tt.SetLocale("en")
 	return f, tt
