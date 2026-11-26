@@ -75,6 +75,7 @@ type Candidate struct {
 	// ReadError optionally marks an unreadable local file so the row surfaces a clear failure reason.
 	ReadError string
 
+	preparedPNG  []byte // Private file bytes, also retained by the prepared PNG bitmap.
 	modNano      int64
 	ownedThumb   bool
 	thumbChecked bool
@@ -388,13 +389,22 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 
 // PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
 // and decodes a bounded preview bitmap without touching UI state, making it safe
-// to run on a background worker goroutine.
+// to run on a background worker goroutine. The returned Data is independent
+// of the bytes the bitmap retains for redraws.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
 	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	if cand.Thumbnail != nil {
+		// DecodeBitmap keeps its input for redraws after ReleasePixels.
+		// Give the host separate writable bytes for the public candidate.
+		cand.Data = bytes.Clone(cand.Data)
+	} else {
+		// Without a bitmap, the host can take the preparation buffer itself.
+		cand.preparedPNG = nil
+	}
 	return cand, ok
 }
 
-// pngData is owned by the caller; public callers clone before entering here.
+// preparePNGBytes takes ownership of pngData for the file and its optional bitmap.
 func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool, bool) {
 	if len(pngData) == 0 || lease.canceled() {
 		return Candidate{}, false, false
@@ -430,6 +440,7 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 		Size:         int64(len(pngData)),
 		MIMEType:     "image/png",
 		Data:         pngData,
+		preparedPNG:  pngData,
 		Source:       SourceClipboardImage,
 		Thumbnail:    bmp,
 		ownedThumb:   bmp != nil,
@@ -778,13 +789,14 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			}
 		}
 
-		// Clone caller bytes BEFORE any DecodeBitmap call, because DecodeBitmap retains
-		// its backing byte slice without copying to re-decode after ReleasePixels.
-		var dataCopy []byte
-		if len(cand.Data) > 0 {
-			dataCopy = bytes.Clone(cand.Data)
+		switch {
+		case len(cand.Data) == 0:
+			cand.Data = nil
+		case bytes.Equal(cand.Data, cand.preparedPNG):
+			cand.Data = cand.preparedPNG
+		default:
+			cand.Data = bytes.Clone(cand.Data)
 		}
-		cand.Data = dataCopy
 
 		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
 		unreadable := cand.ReadError != ""
@@ -818,7 +830,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			MIMEType:  cand.MIMEType,
 			Source:    source,
 			Path:      cand.Path,
-			Data:      dataCopy,
+			Data:      cand.Data,
 			Status:    status,
 			Progress:  0,
 			Error:     errReason,
@@ -1236,7 +1248,8 @@ func validBitmapDimensions(w, h int) bool {
 }
 
 func releaseCandidateThumb(cand *Candidate) {
-	if cand != nil && cand.ownedThumb && cand.Thumbnail != nil {
+	cand.preparedPNG = nil
+	if cand.ownedThumb && cand.Thumbnail != nil {
 		cand.Thumbnail.ReleasePixels()
 		cand.Thumbnail = nil
 		cand.ownedThumb = false
