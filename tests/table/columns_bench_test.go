@@ -29,3 +29,27 @@ func BenchmarkColumnLayoutProject(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkColumnLayoutOrder(b *testing.B) {
+	for _, count := range []int{6, 128, 512, 2048} {
+		catalog := make([]ui.TableColumn, count)
+		for i := range catalog {
+			catalog[i] = ui.TableColumn{ID: fmt.Sprintf("field-%04d", i)}
+		}
+		for _, mode := range []string{"Stable", "Swap"} {
+			b.Run(fmt.Sprintf("%d/%s", count, mode), func(b *testing.B) {
+				var state table.ColumnLayout
+				var layout ui.TableLayout
+				state.Project(&layout, catalog, nil)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for range b.N {
+					if mode == "Swap" {
+						layout.Order[0], layout.Order[1] = layout.Order[1], layout.Order[0]
+					}
+					projectedColumns = state.Project(&layout, catalog, nil)
+				}
+			})
+		}
+	}
+}

@@ -57,47 +57,42 @@ func (s *ColumnLayout) sameCatalog(catalog []ui.TableColumn) bool {
 }
 
 func (s *ColumnLayout) reconcile(layout *ui.TableLayout, catalog []ui.TableColumn) {
-	fixedByID := make(map[string]bool, len(catalog))
+	type slot struct{ fixed, named bool }
+	slots := make(map[string]slot, len(catalog))
 	for _, col := range catalog {
-		fixedByID[col.ID] = col.Fixed
+		slots[col.ID] = slot{fixed: col.Fixed}
 	}
-	order := make([]string, 0, len(catalog))
-	for _, id := range s.order {
-		if _, known := fixedByID[id]; known {
+	order := make([]string, 0, min(len(catalog), len(layout.Order)))
+	for _, id := range layout.Order {
+		if col, known := slots[id]; known && !col.named {
+			order = append(order, id)
+			col.named = true
+			slots[id] = col
+		}
+	}
+	if len(order) < len(catalog) {
+		// Native orders include fixed columns at their projected screen positions.
+		// Only named movable columns exchange slots in a partial order.
+		movable := slices.DeleteFunc(order, func(id string) bool { return slots[id].fixed })
+		order = make([]string, 0, len(catalog))
+		appendSlot := func(id string) {
+			col, known := slots[id]
+			if !known {
+				return
+			}
+			delete(slots, id)
+			if col.named && !col.fixed {
+				id = movable[0]
+				movable = movable[1:]
+			}
 			order = append(order, id)
 		}
-	}
-	for _, col := range catalog {
-		if !slices.Contains(order, col.ID) {
-			order = append(order, col.ID)
+		for _, id := range s.order {
+			appendSlot(id)
 		}
-	}
-	var requested []string
-	named := make(map[string]bool, len(layout.Order))
-	for _, id := range layout.Order {
-		if _, known := fixedByID[id]; known && !named[id] {
-			requested = append(requested, id)
-			named[id] = true
-		}
-	}
-	if len(requested) < len(catalog) {
-		// Native orders include fixed columns at their projected screen positions.
-		// Letting them take a movable slot can shift an undragged column past a hidden one.
-		movable := requested[:0]
-		for _, id := range requested {
-			if fixedByID[id] {
-				delete(named, id)
-			} else {
-				movable = append(movable, id)
-			}
-		}
-		requested = movable
-	}
-	at := 0
-	for i, id := range order {
-		if named[id] {
-			order[i] = requested[at]
-			at++
+		// The remaining slots belong to newly added columns.
+		for _, col := range catalog {
+			appendSlot(col.ID)
 		}
 	}
 	s.order = order

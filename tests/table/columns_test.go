@@ -273,3 +273,25 @@ func TestColumnLayoutInPlaceEditsAndIndependentSnapshots(t *testing.T) {
 		t.Fatal("same-length catalog edit ignored", layout.Order, third)
 	}
 }
+
+func TestColumnLayoutPartialOrderWithCatalogReplacement(t *testing.T) {
+	catalog := []ui.TableColumn{{ID: "name"}, {ID: "owner"}, {ID: "key"}, {ID: "due"}, {ID: "score"}, {ID: "stage"}}
+	layout := ui.TableLayout{Order: []string{"score", "owner", "due", "key", "name", "stage"}}
+	hidden := map[string]bool{"owner": true}
+	var state table.ColumnLayout
+	state.Project(&layout, catalog, hidden)
+
+	catalog[2].Fixed = true
+	catalog[5].ID = "team"
+	copy(layout.Order, []string{"key", "team", "team", "stage", "score", "missing"})
+	state.Project(&layout, catalog, hidden)
+	if want := []string{"team", "owner", "due", "key", "name", "score"}; !slices.Equal(layout.Order, want) {
+		t.Fatalf("partial order after replacing stage: got %v, want %v", layout.Order, want)
+	}
+
+	catalog = append(catalog, ui.TableColumn{ID: "stage"})
+	state.Project(&layout, catalog, hidden)
+	if want := []string{"team", "owner", "due", "key", "name", "score", "stage"}; !slices.Equal(layout.Order, want) {
+		t.Fatalf("order after reintroducing stage: got %v, want %v", layout.Order, want)
+	}
+}
