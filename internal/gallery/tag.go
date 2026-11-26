@@ -22,6 +22,7 @@ var tagIDs = []string{
 	"tag-color",
 	"tag-checkable",
 	"tag-editable",
+	"tag-animated",
 }
 
 func tagIndex(id string) int { return slices.Index(tagIDs, id) }
@@ -34,7 +35,7 @@ type tagCodeKey struct {
 	index                                                           int
 	language                                                        string
 	disabled, borderless, external, spin, showOutline, solid, outln bool
-	reduced                                                         bool
+	reduced, showClear, brandTone                                   bool
 }
 
 type tagDemo struct {
@@ -58,11 +59,16 @@ type tagDemo struct {
 	DuplicateLabel string
 	Focus          ui.Handle
 
+	// Tag-07 dual-zone animated transfer tags state
+	TransferSelected []string
+	ShowClear        bool
+	BrandTone        bool
+
 	code exampleCodeCache[tagCodeKey]
 }
 
 type tagFamily struct {
-	Forms, Previews, Modules [6]tagDemo
+	Forms, Previews, Modules [7]tagDemo
 }
 
 func defaultEditableTags(language string) []editableTagItem {
@@ -74,15 +80,40 @@ func defaultEditableTags(language string) []editableTagItem {
 	}
 }
 
+func defaultTransferSelection() []string {
+	return []string{"code-search", "terminal", "git-ops"}
+}
+
+func animatedTagItems(locale string, compact bool) []tag.AnimatedItem {
+	all := []tag.AnimatedItem{
+		{ID: "code-search", Label: tagCopy(locale, "TransferCodeSearch"), Icon: icons.Search()},
+		{ID: "terminal", Label: tagCopy(locale, "TransferTerminal"), Icon: icons.Terminal()},
+		{ID: "git-ops", Label: tagCopy(locale, "TransferGitOps"), Icon: icons.GitBranch()},
+		{ID: "browser", Label: tagCopy(locale, "TransferBrowser"), Icon: icons.Globe()},
+		{ID: "sql-query", Label: tagCopy(locale, "TransferSQL"), Icon: icons.Database()},
+		{ID: "file-edit", Label: tagCopy(locale, "TransferFileEdit"), Icon: icons.FileCode()},
+		{ID: "test-runner", Label: tagCopy(locale, "TransferTests"), Icon: icons.Zap()},
+		{ID: "diff-review", Label: tagCopy(locale, "TransferDiff"), Icon: icons.Layers()},
+		{ID: "policy-audit", Label: tagCopy(locale, "TransferAudit"), Icon: icons.Shield()},
+		{ID: "wrap-check", Label: tagCopy(locale, "TransferLongWrap"), Icon: icons.Sparkles()},
+	}
+	if compact {
+		return all[:5]
+	}
+	return all
+}
+
 func newTagDemo(index int) tagDemo {
 	d := tagDemo{
-		External: true,
-		Spin:     true,
-		ShowTag2: true,
-		ShowTag3: true,
-		Checked:  [5]bool{true, false, true, false, false},
-		Items:    defaultEditableTags("zh-Hans"),
-		NextSeq:  4,
+		External:         true,
+		Spin:             true,
+		ShowTag2:         true,
+		ShowTag3:         true,
+		Checked:          [5]bool{true, false, true, false, false},
+		Items:            defaultEditableTags("zh-Hans"),
+		NextSeq:          4,
+		TransferSelected: defaultTransferSelection(),
+		ShowClear:        true,
 	}
 	_ = index
 	return d
@@ -430,6 +461,43 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
+
+	case 6: // Tag-07: Dual-Zone Animated Transfer Tags
+		items := animatedTagItems(locale, compact)
+		tone := tag.TagNeutral
+		if d.BrandTone {
+			tone = tag.TagBrand
+		}
+		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+			c.Key("animated-transfer")
+			tag.AnimatedTags(c, &d.TransferSelected, items, tag.AnimatedTagsOptions{
+				SelectedTitle:  tagCopy(locale, "TransferSelectedTitle"),
+				AvailableTitle: tagCopy(locale, "TransferAvailableTitle"),
+				SelectedEmpty:  tagCopy(locale, "TransferSelectedEmpty"),
+				AvailableEmpty: tagCopy(locale, "TransferAvailableEmpty"),
+				ClearLabel:     tagCopy(locale, "TransferClear"),
+				ShowClear:      d.ShowClear && !compact,
+				Tone:           tone,
+				Disabled:       d.Disabled,
+				ReduceMotion:   d.Reduced,
+			})
+			if !compact {
+				names := make([]string, 0, len(d.TransferSelected))
+				for _, id := range d.TransferSelected {
+					for _, it := range items {
+						if it.ID == id {
+							names = append(names, it.Label)
+							break
+						}
+					}
+				}
+				summary := tagCopy(locale, "TransferSummaryEmpty")
+				if len(names) > 0 {
+					summary = tagCopy(locale, "TransferSummaryActive", map[string]any{"items": strings.Join(names, ", ")})
+				}
+				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted).Role(ui.RoleStatus)
+			}
+		})
 	}
 }
 
@@ -456,6 +524,8 @@ func tagCode(index int, d *tagDemo, language string) string {
 		solid:       d.Solid,
 		outln:       d.Outline,
 		reduced:     d.Reduced,
+		showClear:   d.ShowClear,
+		brandTone:   d.BrandTone,
 	}
 	return d.code.get(key, func() string {
 		switch index {
@@ -496,10 +566,19 @@ func tagCode(index int, d *tagDemo, language string) string {
 				"c.Key(\"filter-mygo\")\ntag.CheckableTag(c, &state.MyGo, \"MyGo\", tag.Options{\n    Tone: tag.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",
 				v, d.Disabled, d.Reduced,
 			)
-		default:
+		case 5:
 			return fmt.Sprintf(
 				"for _, item := range state.Tags {\n    c.Key(item.ID)\n    tag.Tag(c, item.Label, tag.Options{\n        Borderless: %t, Disabled: %t,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags.",
 				d.Borderless, d.Disabled,
+			)
+		default:
+			toneExpr := "tag.TagNeutral"
+			if d.BrandTone {
+				toneExpr = "tag.TagBrand"
+			}
+			return fmt.Sprintf(
+				"c.Key(\"workspace-capabilities\")\ntag.AnimatedTags(c, &state.Selected, items, tag.AnimatedTagsOptions{\n    ShowClear: %t, Tone: %s, Disabled: %t, ReduceMotion: %t,\n    OnChange: func(next []string) { state.applyCapabilities(next) },\n})",
+				d.ShowClear, toneExpr, d.Disabled, d.Reduced,
 			)
 		}
 	})
@@ -521,7 +600,7 @@ func (s *State) tagSections(index int) []documentSection {
 					Code:  tagCode(index, d, c.Locale()),
 					Preview: func() {
 						col := ui.Column(c).MaxWidth(560).MinWidth(0)
-						if index == 2 {
+						if index == 2 || index == 6 {
 							col.FillWidth()
 						}
 						col.Children(func() {
@@ -532,7 +611,7 @@ func (s *State) tagSections(index int) []documentSection {
 						locale := c.Locale()
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagCopy(locale, "OptDisabled")})
-							if index != 4 {
+							if index != 4 && index != 6 {
 								checkbox.Checkbox(c, &d.Borderless, checkbox.Options{Label: tagCopy(locale, "OptBorderless")})
 							}
 							switch index {
@@ -556,6 +635,16 @@ func (s *State) tagSections(index int) []documentSection {
 							case 4:
 								checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")})
 								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
+							case 6:
+								checkbox.Checkbox(c, &d.ShowClear, checkbox.Options{Label: tagCopy(locale, "OptShowClear")})
+								checkbox.Checkbox(c, &d.BrandTone, checkbox.Options{Label: tagCopy(locale, "OptBrandTone")})
+								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
+								button.Button(c, tagCopy(locale, "TransferReset"), button.Options{
+									Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+									Icon:  icons.RotateCcw(),
+								}).OnClick(func() {
+									d.TransferSelected = defaultTransferSelection()
+								})
 							}
 						})
 					},
@@ -574,8 +663,12 @@ func (s *State) tagSections(index int) []documentSection {
 
 func tagCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	pageIndex := 187 + index
+	if index == 6 {
+		pageIndex = 786
+	}
 	return CatalogEntry{
-		Index:            187 + index,
+		Index:            pageIndex,
 		ID:               id,
 		Name:             galleryText("zh-Hans", key+"_name"),
 		ShortName:        galleryText("zh-Hans", key+"_name"),

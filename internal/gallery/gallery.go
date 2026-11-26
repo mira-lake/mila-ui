@@ -75,6 +75,7 @@ type State struct {
 	ButtonFamily            buttonFamilyDemo
 	SendButtons             sendButtonFamily
 	PixelButtons            pixelButtonFamily
+	SlideConfirms           slideConfirmFamily
 	InputFamily             inputFamilyDemo
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
@@ -164,6 +165,7 @@ func New() *State {
 		Steppers:        newStepperFamily(),
 		Tabs:            newTabsFamily(),
 		Tags:            newTagFamily(),
+		SlideConfirms:   newSlideConfirmFamily(),
 		CheckboxCards:   newCheckboxCardFamily(),
 		RadioCards:      newRadioCardFamily(),
 		Badges:          newBadgeFamily(),

@@ -45,8 +45,8 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 500 {
-		t.Fatalf("active forms = %d, want 500", got)
+	if got := len(entries); got != 502 {
+		t.Fatalf("active forms = %d, want 502", got)
 	}
 	sortNavigationEntries(entries)
 	prefixModules := make(map[string]string)
@@ -88,7 +88,7 @@ func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 			t.Errorf("retired module locator %q still resolves to %q", locator, module)
 		}
 	}
-	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-19", "Button-20", "working-orb-static", "223"} {
+	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-20", "Button-21", "working-orb-static", "223"} {
 		if entry, ok := catalogLocator(locator); ok {
 			t.Errorf("retired form locator %q still resolves to %q", locator, entry.Code)
 		}

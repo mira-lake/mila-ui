@@ -194,6 +194,10 @@
     "c.Key(\"summary\")\nbutton.PixelButton(c, \"Generate summary\", button.PixelButtonOptions{\n    Icon: icons.Sparkles(), // swap in a check after the host result\n    Style: button.Style{\n        Size:         button.Small,\n        Busy:         running, // the host owns the work\n        Disabled:     unavailable,\n        ReduceMotion: reduced,\n    },\n}).MinWidth(156).OnClick(start)",
     "button.PixelButton(c, label, button.PixelButtonOptions{\n    Motion: button.PixelThread, // PixelDiamond or PixelStars\n    Icon:  icon,\n    Style: button.Style{Size: button.Large}, // Small, Medium or Large\n})"
   ],
+  "Button-19": [
+    "// Keep confirmed with the original object and window; reset it after failure or retry.\nc.Key(\"delete-worktree\")\nbutton.SlideConfirm(c, &confirmed, \"Slide to delete worktree\", button.SlideConfirmOptions{\n    Variant:        button.SlideDanger,\n    Size:           button.Medium,\n    ArmedLabel:     \"Release to delete\",\n    ConfirmedLabel: \"Deletion confirmed\",\n    BusyLabel:      \"Removing worktree…\",\n    Disabled:       false,\n    Busy:           running, // host-owned in-flight job\n    ReduceMotion:   false,\n    OnConfirm:      requestDeleteWorktree, // runs once on threshold release\n})",
+    "c.Key(\"deploy-release\")\nbutton.SlideConfirm(c, &deployed, \"Slide to deploy v2.4 to production\", button.SlideConfirmOptions{\n    Variant:        button.SlidePrimary,\n    Icon:           icons.Rocket(),\n    ArmedIcon:      icons.Zap(),\n    ConfirmedLabel: \"Deployment confirmed\",\n    OnConfirm:      triggerDeploy,\n})\n\nc.Key(\"seal-snapshot\")\nbutton.SlideConfirm(c, &sealed, \"Slide to seal audit snapshot\", button.SlideConfirmOptions{\n    Variant:        button.SlideNeutral,\n    Icon:           icons.Lock(),\n    ConfirmedLabel: \"Snapshot sealed\",\n    OnConfirm:      sealSnapshot,\n})"
+  ],
   "Calendar-01": [
     "// Window model: state calendar.State, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\nfirst := time.Monday\nui.Row(c).FillWidth().Justify(ui.Center).Children(func() {\n    c.Key(\"calendar\")\n    calendar.Calendar(c, &state, calendar.Options{\n        Label: \"单日选择\", Today: today, WeekStartsOn: &first,\n    ShowToday: true, Disabled: false, ReadOnly: false,\n        Value: value, Mode: calendar.CalendarDay,\n        OnChange: func(next calendar.CalendarValue) { value = next },\n    }).Width(280)\n})"
   ],
@@ -1344,6 +1348,9 @@
   ],
   "Tag-06": [
     "for _, item := range state.Tags {\n    c.Key(item.ID)\n    tag.Tag(c, item.Label, tag.Options{\n        Borderless: false, Disabled: false,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags."
+  ],
+  "Tag-07": [
+    "c.Key(\"workspace-capabilities\")\ntag.AnimatedTags(c, &state.Selected, items, tag.AnimatedTagsOptions{\n    ShowClear: true, Tone: tag.TagNeutral, Disabled: false, ReduceMotion: false,\n    OnChange: func(next []string) { state.applyCapabilities(next) },\n})"
   ],
   "TagInput-01": [
     "// Keep draftState and tags on the window model.\nc.Key(\"project-tags\")\ntaginput.Input(c, &draftState, &tags, taginput.Options{\n    Label: \"Project tags\", Placeholder: \"Add a tag…\", Comma: true,\n    Description: \"Enter or comma to add. Backspace twice to remove.\",\n    Disabled: false, ReadOnly: false, ReduceMotion: false,\n})"

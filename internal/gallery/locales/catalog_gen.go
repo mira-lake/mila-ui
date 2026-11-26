@@ -65379,3 +65379,573 @@ func TextMotionContract() string { return In(i18n.Locale()).TextMotionContract()
 func (msgs Messages) TextMotionContract() string {
 	return Catalog.Format(msgs.locale, "textMotionContract", nil)
 }
+
+// CatalogTagAnimatedName says "双区柔焦转移标签"
+// in the language the app shows.
+func CatalogTagAnimatedName() string { return In(i18n.Locale()).CatalogTagAnimatedName() }
+
+// CatalogTagAnimatedName says "双区柔焦转移标签"
+// in the language of msgs.
+func (msgs Messages) CatalogTagAnimatedName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_animated_name", nil)
+}
+
+// CatalogTagAnimatedPurpose says "在已选与可选双区之间点击往返转移标签，配合柔焦过渡、滚动计数与多行折行平滑重排。"
+// in the language the app shows.
+func CatalogTagAnimatedPurpose() string { return In(i18n.Locale()).CatalogTagAnimatedPurpose() }
+
+// CatalogTagAnimatedPurpose says "在已选与可选双区之间点击往返转移标签，配合柔焦过渡、滚动计数与多行折行平滑重排。"
+// in the language of msgs.
+func (msgs Messages) CatalogTagAnimatedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_animated_purpose", nil)
+}
+
+// CatalogButtonSlideConfirmName says "滑动确认按钮"
+// in the language the app shows.
+func CatalogButtonSlideConfirmName() string { return In(i18n.Locale()).CatalogButtonSlideConfirmName() }
+
+// CatalogButtonSlideConfirmName says "滑动确认按钮"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonSlideConfirmName() string {
+	return Catalog.Format(msgs.locale, "catalog_button_slide_confirm_name", nil)
+}
+
+// CatalogButtonSlideConfirmPurpose says "…"
+// in the language the app shows.
+func CatalogButtonSlideConfirmPurpose() string {
+	return In(i18n.Locale()).CatalogButtonSlideConfirmPurpose()
+}
+
+// CatalogButtonSlideConfirmPurpose says "…"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonSlideConfirmPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_slide_confirm_purpose", nil)
+}
+
+// CatalogButtonSlideConfirmSummary says "机械保险槽与能量蓄满滑轨，拖过阈值松开确认，未达阈值弹性回弹。"
+// in the language the app shows.
+func CatalogButtonSlideConfirmSummary() string {
+	return In(i18n.Locale()).CatalogButtonSlideConfirmSummary()
+}
+
+// CatalogButtonSlideConfirmSummary says "机械保险槽与能量蓄满滑轨，拖过阈值松开确认，未达阈值弹性回弹。"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonSlideConfirmSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_slide_confirm_summary", nil)
+}
+
+// TagTransferCodeSearch says "代码检索"
+// in the language the app shows.
+func TagTransferCodeSearch() string { return In(i18n.Locale()).TagTransferCodeSearch() }
+
+// TagTransferCodeSearch says "代码检索"
+// in the language of msgs.
+func (msgs Messages) TagTransferCodeSearch() string {
+	return Catalog.Format(msgs.locale, "tagTransferCodeSearch", nil)
+}
+
+// TagTransferTerminal says "终端执行"
+// in the language the app shows.
+func TagTransferTerminal() string { return In(i18n.Locale()).TagTransferTerminal() }
+
+// TagTransferTerminal says "终端执行"
+// in the language of msgs.
+func (msgs Messages) TagTransferTerminal() string {
+	return Catalog.Format(msgs.locale, "tagTransferTerminal", nil)
+}
+
+// TagTransferGitOps says "Git 工作树"
+// in the language the app shows.
+func TagTransferGitOps() string { return In(i18n.Locale()).TagTransferGitOps() }
+
+// TagTransferGitOps says "Git 工作树"
+// in the language of msgs.
+func (msgs Messages) TagTransferGitOps() string {
+	return Catalog.Format(msgs.locale, "tagTransferGitOps", nil)
+}
+
+// TagTransferBrowser says "浏览器操控"
+// in the language the app shows.
+func TagTransferBrowser() string { return In(i18n.Locale()).TagTransferBrowser() }
+
+// TagTransferBrowser says "浏览器操控"
+// in the language of msgs.
+func (msgs Messages) TagTransferBrowser() string {
+	return Catalog.Format(msgs.locale, "tagTransferBrowser", nil)
+}
+
+// TagTransferSQL says "数据库查询"
+// in the language the app shows.
+func TagTransferSQL() string { return In(i18n.Locale()).TagTransferSQL() }
+
+// TagTransferSQL says "数据库查询"
+// in the language of msgs.
+func (msgs Messages) TagTransferSQL() string {
+	return Catalog.Format(msgs.locale, "tagTransferSQL", nil)
+}
+
+// TagTransferFileEdit says "文件编辑"
+// in the language the app shows.
+func TagTransferFileEdit() string { return In(i18n.Locale()).TagTransferFileEdit() }
+
+// TagTransferFileEdit says "文件编辑"
+// in the language of msgs.
+func (msgs Messages) TagTransferFileEdit() string {
+	return Catalog.Format(msgs.locale, "tagTransferFileEdit", nil)
+}
+
+// TagTransferTests says "自动测试"
+// in the language the app shows.
+func TagTransferTests() string { return In(i18n.Locale()).TagTransferTests() }
+
+// TagTransferTests says "自动测试"
+// in the language of msgs.
+func (msgs Messages) TagTransferTests() string {
+	return Catalog.Format(msgs.locale, "tagTransferTests", nil)
+}
+
+// TagTransferDiff says "差异审查"
+// in the language the app shows.
+func TagTransferDiff() string { return In(i18n.Locale()).TagTransferDiff() }
+
+// TagTransferDiff says "差异审查"
+// in the language of msgs.
+func (msgs Messages) TagTransferDiff() string {
+	return Catalog.Format(msgs.locale, "tagTransferDiff", nil)
+}
+
+// TagTransferAudit says "安全审计"
+// in the language the app shows.
+func TagTransferAudit() string { return In(i18n.Locale()).TagTransferAudit() }
+
+// TagTransferAudit says "安全审计"
+// in the language of msgs.
+func (msgs Messages) TagTransferAudit() string {
+	return Catalog.Format(msgs.locale, "tagTransferAudit", nil)
+}
+
+// TagTransferLongWrap says "多行折行与长标签弹性重排"
+// in the language the app shows.
+func TagTransferLongWrap() string { return In(i18n.Locale()).TagTransferLongWrap() }
+
+// TagTransferLongWrap says "多行折行与长标签弹性重排"
+// in the language of msgs.
+func (msgs Messages) TagTransferLongWrap() string {
+	return Catalog.Format(msgs.locale, "tagTransferLongWrap", nil)
+}
+
+// TagTransferSelectedTitle says "已启用能力"
+// in the language the app shows.
+func TagTransferSelectedTitle() string { return In(i18n.Locale()).TagTransferSelectedTitle() }
+
+// TagTransferSelectedTitle says "已启用能力"
+// in the language of msgs.
+func (msgs Messages) TagTransferSelectedTitle() string {
+	return Catalog.Format(msgs.locale, "tagTransferSelectedTitle", nil)
+}
+
+// TagTransferAvailableTitle says "可选能力"
+// in the language the app shows.
+func TagTransferAvailableTitle() string { return In(i18n.Locale()).TagTransferAvailableTitle() }
+
+// TagTransferAvailableTitle says "可选能力"
+// in the language of msgs.
+func (msgs Messages) TagTransferAvailableTitle() string {
+	return Catalog.Format(msgs.locale, "tagTransferAvailableTitle", nil)
+}
+
+// TagTransferSelectedEmpty says "点击下方能力标签即可加入已启用区"
+// in the language the app shows.
+func TagTransferSelectedEmpty() string { return In(i18n.Locale()).TagTransferSelectedEmpty() }
+
+// TagTransferSelectedEmpty says "点击下方能力标签即可加入已启用区"
+// in the language of msgs.
+func (msgs Messages) TagTransferSelectedEmpty() string {
+	return Catalog.Format(msgs.locale, "tagTransferSelectedEmpty", nil)
+}
+
+// TagTransferAvailableEmpty says "所有工作区能力均已启用"
+// in the language the app shows.
+func TagTransferAvailableEmpty() string { return In(i18n.Locale()).TagTransferAvailableEmpty() }
+
+// TagTransferAvailableEmpty says "所有工作区能力均已启用"
+// in the language of msgs.
+func (msgs Messages) TagTransferAvailableEmpty() string {
+	return Catalog.Format(msgs.locale, "tagTransferAvailableEmpty", nil)
+}
+
+// TagTransferClear says "清空"
+// in the language the app shows.
+func TagTransferClear() string { return In(i18n.Locale()).TagTransferClear() }
+
+// TagTransferClear says "清空"
+// in the language of msgs.
+func (msgs Messages) TagTransferClear() string {
+	return Catalog.Format(msgs.locale, "tagTransferClear", nil)
+}
+
+// TagTransferSummaryEmpty says "当前未启用任何能力标签。"
+// in the language the app shows.
+func TagTransferSummaryEmpty() string { return In(i18n.Locale()).TagTransferSummaryEmpty() }
+
+// TagTransferSummaryEmpty says "当前未启用任何能力标签。"
+// in the language of msgs.
+func (msgs Messages) TagTransferSummaryEmpty() string {
+	return Catalog.Format(msgs.locale, "tagTransferSummaryEmpty", nil)
+}
+
+// TagTransferSummaryActive says "已启用能力：{items}"
+// in the language the app shows.
+func TagTransferSummaryActive(items string) string {
+	return In(i18n.Locale()).TagTransferSummaryActive(items)
+}
+
+// TagTransferSummaryActive says "已启用能力：{items}"
+// in the language of msgs.
+func (msgs Messages) TagTransferSummaryActive(items string) string {
+	return Catalog.Format(msgs.locale, "tagTransferSummaryActive", map[string]any{"items": items})
+}
+
+// TagTransferReset says "恢复默认"
+// in the language the app shows.
+func TagTransferReset() string { return In(i18n.Locale()).TagTransferReset() }
+
+// TagTransferReset says "恢复默认"
+// in the language of msgs.
+func (msgs Messages) TagTransferReset() string {
+	return Catalog.Format(msgs.locale, "tagTransferReset", nil)
+}
+
+// TagOptShowClear says "显示清空按钮"
+// in the language the app shows.
+func TagOptShowClear() string { return In(i18n.Locale()).TagOptShowClear() }
+
+// TagOptShowClear says "显示清空按钮"
+// in the language of msgs.
+func (msgs Messages) TagOptShowClear() string {
+	return Catalog.Format(msgs.locale, "tagOptShowClear", nil)
+}
+
+// TagOptBrandTone says "品牌强调色"
+// in the language the app shows.
+func TagOptBrandTone() string { return In(i18n.Locale()).TagOptBrandTone() }
+
+// TagOptBrandTone says "品牌强调色"
+// in the language of msgs.
+func (msgs Messages) TagOptBrandTone() string {
+	return Catalog.Format(msgs.locale, "tagOptBrandTone", nil)
+}
+
+// SlideConfirmName says "滑动确认按钮"
+// in the language the app shows.
+func SlideConfirmName() string { return In(i18n.Locale()).SlideConfirmName() }
+
+// SlideConfirmName says "滑动确认按钮"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmName() string {
+	return Catalog.Format(msgs.locale, "slideConfirmName", nil)
+}
+
+// SlideConfirmPurpose says "…"
+// in the language the app shows.
+func SlideConfirmPurpose() string { return In(i18n.Locale()).SlideConfirmPurpose() }
+
+// SlideConfirmPurpose says "…"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPurpose() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPurpose", nil)
+}
+
+// SlideConfirmDangerTitle says "高危操作滑动确认"
+// in the language the app shows.
+func SlideConfirmDangerTitle() string { return In(i18n.Locale()).SlideConfirmDangerTitle() }
+
+// SlideConfirmDangerTitle says "高危操作滑动确认"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDangerTitle() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDangerTitle", nil)
+}
+
+// SlideConfirmDescription says "默认 Danger 保险槽以高权重胶囊形态与斜向警示纹理区分常规按钮。拖动左侧滑块越过 88%…"
+// in the language the app shows.
+func SlideConfirmDescription() string { return In(i18n.Locale()).SlideConfirmDescription() }
+
+// SlideConfirmDescription says "默认 Danger 保险槽以高权重胶囊形态与斜向警示纹理区分常规按钮。拖动左侧滑块越过 88%…"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDescription() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDescription", nil)
+}
+
+// SlideConfirmDangerLabel says "滑动以永久删除工作树"
+// in the language the app shows.
+func SlideConfirmDangerLabel() string { return In(i18n.Locale()).SlideConfirmDangerLabel() }
+
+// SlideConfirmDangerLabel says "滑动以永久删除工作树"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDangerLabel() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDangerLabel", nil)
+}
+
+// SlideConfirmDangerArmed says "松开立即永久删除"
+// in the language the app shows.
+func SlideConfirmDangerArmed() string { return In(i18n.Locale()).SlideConfirmDangerArmed() }
+
+// SlideConfirmDangerArmed says "松开立即永久删除"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDangerArmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDangerArmed", nil)
+}
+
+// SlideConfirmDangerConfirmed says "已确认永久删除"
+// in the language the app shows.
+func SlideConfirmDangerConfirmed() string { return In(i18n.Locale()).SlideConfirmDangerConfirmed() }
+
+// SlideConfirmDangerConfirmed says "已确认永久删除"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDangerConfirmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDangerConfirmed", nil)
+}
+
+// SlideConfirmDangerBusy says "正在清理工作树…"
+// in the language the app shows.
+func SlideConfirmDangerBusy() string { return In(i18n.Locale()).SlideConfirmDangerBusy() }
+
+// SlideConfirmDangerBusy says "正在清理工作树…"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDangerBusy() string {
+	return Catalog.Format(msgs.locale, "slideConfirmDangerBusy", nil)
+}
+
+// SlideConfirmPrimaryCaption says "Primary · 关键发布确认"
+// in the language the app shows.
+func SlideConfirmPrimaryCaption() string { return In(i18n.Locale()).SlideConfirmPrimaryCaption() }
+
+// SlideConfirmPrimaryCaption says "Primary · 关键发布确认"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPrimaryCaption() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPrimaryCaption", nil)
+}
+
+// SlideConfirmPrimaryLabel says "滑动确认发布 v2.4 至生产"
+// in the language the app shows.
+func SlideConfirmPrimaryLabel() string { return In(i18n.Locale()).SlideConfirmPrimaryLabel() }
+
+// SlideConfirmPrimaryLabel says "滑动确认发布 v2.4 至生产"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPrimaryLabel() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPrimaryLabel", nil)
+}
+
+// SlideConfirmPrimaryArmed says "松开触发生产发布"
+// in the language the app shows.
+func SlideConfirmPrimaryArmed() string { return In(i18n.Locale()).SlideConfirmPrimaryArmed() }
+
+// SlideConfirmPrimaryArmed says "松开触发生产发布"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPrimaryArmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPrimaryArmed", nil)
+}
+
+// SlideConfirmPrimaryConfirmed says "已确认触发发布"
+// in the language the app shows.
+func SlideConfirmPrimaryConfirmed() string { return In(i18n.Locale()).SlideConfirmPrimaryConfirmed() }
+
+// SlideConfirmPrimaryConfirmed says "已确认触发发布"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPrimaryConfirmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPrimaryConfirmed", nil)
+}
+
+// SlideConfirmNeutralCaption says "Neutral · 关键封存确认"
+// in the language the app shows.
+func SlideConfirmNeutralCaption() string { return In(i18n.Locale()).SlideConfirmNeutralCaption() }
+
+// SlideConfirmNeutralCaption says "Neutral · 关键封存确认"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmNeutralCaption() string {
+	return Catalog.Format(msgs.locale, "slideConfirmNeutralCaption", nil)
+}
+
+// SlideConfirmNeutralLabel says "滑动封存审计快照"
+// in the language the app shows.
+func SlideConfirmNeutralLabel() string { return In(i18n.Locale()).SlideConfirmNeutralLabel() }
+
+// SlideConfirmNeutralLabel says "滑动封存审计快照"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmNeutralLabel() string {
+	return Catalog.Format(msgs.locale, "slideConfirmNeutralLabel", nil)
+}
+
+// SlideConfirmNeutralArmed says "松开立即封存"
+// in the language the app shows.
+func SlideConfirmNeutralArmed() string { return In(i18n.Locale()).SlideConfirmNeutralArmed() }
+
+// SlideConfirmNeutralArmed says "松开立即封存"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmNeutralArmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmNeutralArmed", nil)
+}
+
+// SlideConfirmNeutralConfirmed says "快照已确认封存"
+// in the language the app shows.
+func SlideConfirmNeutralConfirmed() string { return In(i18n.Locale()).SlideConfirmNeutralConfirmed() }
+
+// SlideConfirmNeutralConfirmed says "快照已确认封存"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmNeutralConfirmed() string {
+	return Catalog.Format(msgs.locale, "slideConfirmNeutralConfirmed", nil)
+}
+
+// SlideConfirmPreviewLabel says "滑动确认删除"
+// in the language the app shows.
+func SlideConfirmPreviewLabel() string { return In(i18n.Locale()).SlideConfirmPreviewLabel() }
+
+// SlideConfirmPreviewLabel says "滑动确认删除"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmPreviewLabel() string {
+	return Catalog.Format(msgs.locale, "slideConfirmPreviewLabel", nil)
+}
+
+// SlideConfirmOptAsync says "模拟 1.6s 宿主执行（Busy）"
+// in the language the app shows.
+func SlideConfirmOptAsync() string { return In(i18n.Locale()).SlideConfirmOptAsync() }
+
+// SlideConfirmOptAsync says "模拟 1.6s 宿主执行（Busy）"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmOptAsync() string {
+	return Catalog.Format(msgs.locale, "slideConfirmOptAsync", nil)
+}
+
+// SlideConfirmOptLarge says "大号滑轨（64 DIP）"
+// in the language the app shows.
+func SlideConfirmOptLarge() string { return In(i18n.Locale()).SlideConfirmOptLarge() }
+
+// SlideConfirmOptLarge says "大号滑轨（64 DIP）"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmOptLarge() string {
+	return Catalog.Format(msgs.locale, "slideConfirmOptLarge", nil)
+}
+
+// SlideConfirmOptDisabled says "禁用"
+// in the language the app shows.
+func SlideConfirmOptDisabled() string { return In(i18n.Locale()).SlideConfirmOptDisabled() }
+
+// SlideConfirmOptDisabled says "禁用"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmOptDisabled() string {
+	return Catalog.Format(msgs.locale, "slideConfirmOptDisabled", nil)
+}
+
+// SlideConfirmOptReduced says "减弱动态"
+// in the language the app shows.
+func SlideConfirmOptReduced() string { return In(i18n.Locale()).SlideConfirmOptReduced() }
+
+// SlideConfirmOptReduced says "减弱动态"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmOptReduced() string {
+	return Catalog.Format(msgs.locale, "slideConfirmOptReduced", nil)
+}
+
+// SlideConfirmReset says "重置状态"
+// in the language the app shows.
+func SlideConfirmReset() string { return In(i18n.Locale()).SlideConfirmReset() }
+
+// SlideConfirmReset says "重置状态"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmReset() string {
+	return Catalog.Format(msgs.locale, "slideConfirmReset", nil)
+}
+
+// SlideConfirmReadyFeedback says "将左侧滑块向右拖过终点解锁槽并松开以确认；键盘聚焦后可按方向键或 End …"
+// in the language the app shows.
+func SlideConfirmReadyFeedback() string { return In(i18n.Locale()).SlideConfirmReadyFeedback() }
+
+// SlideConfirmReadyFeedback says "将左侧滑块向右拖过终点解锁槽并松开以确认；键盘聚焦后可按方向键或 End …"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmReadyFeedback() string {
+	return Catalog.Format(msgs.locale, "slideConfirmReadyFeedback", nil)
+}
+
+// SlideConfirmBusyFeedback says "宿主任务执行中（Busy），已阻断重复提交；组件绝不自行宣称成功或自动复位。"
+// in the language the app shows.
+func SlideConfirmBusyFeedback() string { return In(i18n.Locale()).SlideConfirmBusyFeedback() }
+
+// SlideConfirmBusyFeedback says "宿主任务执行中（Busy），已阻断重复提交；组件绝不自行宣称成功或自动复位。"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmBusyFeedback() string {
+	return Catalog.Format(msgs.locale, "slideConfirmBusyFeedback", nil)
+}
+
+// SlideConfirmDoneFeedback says "已触发确认（累计 {count} 次）。请由宿主在失败重试或新一轮操作时手动重置状态。"
+// in the language the app shows.
+func SlideConfirmDoneFeedback(count string) string {
+	return In(i18n.Locale()).SlideConfirmDoneFeedback(count)
+}
+
+// SlideConfirmDoneFeedback says "已触发确认（累计 {count} 次）。请由宿主在失败重试或新一轮操作时手动重置状态。"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmDoneFeedback(count string) string {
+	return Catalog.Format(msgs.locale, "slideConfirmDoneFeedback", map[string]any{"count": count})
+}
+
+// SlideConfirmVariantsTitle says "常规高权重变体（Primary / Neutral）"
+// in the language the app shows.
+func SlideConfirmVariantsTitle() string { return In(i18n.Locale()).SlideConfirmVariantsTitle() }
+
+// SlideConfirmVariantsTitle says "常规高权重变体（Primary / Neutral）"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmVariantsTitle() string {
+	return Catalog.Format(msgs.locale, "slideConfirmVariantsTitle", nil)
+}
+
+// SlideConfirmVariantsDescription says "除默认破坏性 Danger 外，提供 Primary 与 Neutral …"
+// in the language the app shows.
+func SlideConfirmVariantsDescription() string {
+	return In(i18n.Locale()).SlideConfirmVariantsDescription()
+}
+
+// SlideConfirmVariantsDescription says "除默认破坏性 Danger 外，提供 Primary 与 Neutral …"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmVariantsDescription() string {
+	return Catalog.Format(msgs.locale, "slideConfirmVariantsDescription", nil)
+}
+
+// SlideConfirmResetVariants says "重置变体状态"
+// in the language the app shows.
+func SlideConfirmResetVariants() string { return In(i18n.Locale()).SlideConfirmResetVariants() }
+
+// SlideConfirmResetVariants says "重置变体状态"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmResetVariants() string {
+	return Catalog.Format(msgs.locale, "slideConfirmResetVariants", nil)
+}
+
+// SlideConfirmContractTitle says "行为约定"
+// in the language the app shows.
+func SlideConfirmContractTitle() string { return In(i18n.Locale()).SlideConfirmContractTitle() }
+
+// SlideConfirmContractTitle says "行为约定"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmContractTitle() string {
+	return Catalog.Format(msgs.locale, "slideConfirmContractTitle", nil)
+}
+
+// SlideConfirmContract says "SlideConfirm 由宿主持有 confirmed …"
+// in the language the app shows.
+func SlideConfirmContract() string { return In(i18n.Locale()).SlideConfirmContract() }
+
+// SlideConfirmContract says "SlideConfirm 由宿主持有 confirmed …"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmContract() string {
+	return Catalog.Format(msgs.locale, "slideConfirmContract", nil)
+}
+
+// SlideConfirmAPI says "confirmed 为宿主持久布尔指针；Variant 默认 SlideDanger，另支持 SlidePrimary 与 SlideNeutral；Size …"
+// in the language the app shows.
+func SlideConfirmAPI() string { return In(i18n.Locale()).SlideConfirmAPI() }
+
+// SlideConfirmAPI says "confirmed 为宿主持久布尔指针；Variant 默认 SlideDanger，另支持 SlidePrimary 与 SlideNeutral；Size …"
+// in the language of msgs.
+func (msgs Messages) SlideConfirmAPI() string {
+	return Catalog.Format(msgs.locale, "slideConfirmAPI", nil)
+}

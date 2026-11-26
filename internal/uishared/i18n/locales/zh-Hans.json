@@ -1729,5 +1729,31 @@
         "type": "String"
       }
     }
-  }
+  },
+  "animatedTagsSelected": "已选",
+  "animatedTagsAvailable": "可选",
+  "animatedTagsSelectedEmpty": "点击下方标签添加到此处",
+  "animatedTagsAvailableEmpty": "已全部选用",
+  "animatedTagsClear": "清空",
+  "animatedTagAdd": "添加 {label}",
+  "@animatedTagAdd": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "animatedTagRemove": "移除 {label}",
+  "@animatedTagRemove": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "slideConfirmArmed": "松开立即确认",
+  "slideConfirmKeyArmed": "按回车或空格确认",
+  "slideConfirmConfirmed": "已确认",
+  "slideConfirmBusy": "执行中…",
+  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。"
 }

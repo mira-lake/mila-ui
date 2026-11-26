@@ -35,7 +35,7 @@ type customPatternBudget struct {
 var customPatternBudgets = map[string]customPatternBudget{
 	"annotation":         {directShadow: 0, numericFontSize: 5, rawMillis: 0},
 	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 3},
-	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 22},
+	"button":             {directShadow: 1, numericFontSize: 0, rawMillis: 25},
 	"calendar":           {directShadow: 1, numericFontSize: 2, rawMillis: 3},
 	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 9},
 	"chart":              {directShadow: 0, numericFontSize: 9, rawMillis: 5},

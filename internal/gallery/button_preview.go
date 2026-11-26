@@ -9,6 +9,8 @@ import (
 
 func selectButtonPreview(id string) catalogCardRenderer {
 	switch {
+	case id == slideConfirmID:
+		return func(s *State, c *ui.Context) { renderSlideConfirmPreview(c, &s.SlideConfirms.Preview) }
 	case id == pixelButtonID:
 		return func(_ *State, c *ui.Context) { renderPixelButtonPreview(c) }
 	case isUndoButton(id):

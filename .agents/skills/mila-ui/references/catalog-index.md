@@ -9,7 +9,7 @@
 | `ui/annotation` | Provides version-bound text annotations, selectable rich paragraphs and a feedback list. | `State`, `NewDocument`, `Reader`, `Review`, `ReaderOptions`, `ReviewOptions` | [doc.go](../../../../ui/annotation/doc.go) |
 | `ui/badge` | Provides numeric count badges, overflow indicators, and status dot overlays. | `Badge`, `Options`, `AccessibleSummary`, `BadgeBox`, `PresenceAvatar`, `PresenceAvatarOptions`, `PresenceText`, `StatusBadge` | [doc.go](../../../../ui/badge/doc.go) |
 | `ui/breadcrumb` | Provides hierarchical path navigation trails with overflow menus and custom separators. | `Breadcrumb`, `Options` | [doc.go](../../../../ui/breadcrumb/doc.go) |
-| `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [doc.go](../../../../ui/button/doc.go) |
+| `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm, slide-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [doc.go](../../../../ui/button/doc.go) |
 | `ui/calendar` | Provides single-date, multi-date, and date-range calendars, popover date pickers, and cylindrical date-time reels. | `Calendar`, `Options`, `State`, `DatePicker`, `DateRangePicker`, `DateReel`, `DateFieldState`, `DatePickerOptions` | [doc.go](../../../../ui/calendar/doc.go) |
 | `ui/card` | Provides collapsible disclosure cards and flat sections with preserved body state. | `ExpandableCard`, `Recap`, `ToolCall`, `ExpandableCardOptions`, `OverviewStyle`, `ToolCallHeader`, `ToolGroup`, `ToolIconColor` | [doc.go](../../../../ui/card/doc.go) |
 | `ui/chart` | Provides interactive line, area, bar, pie/donut, and compact sparkline charts. | `AreaChart`, `BarChart`, `LineChart`, `AreaChartOptions`, `AreaChartState`, `PieChart`, `Sparkline`, `BarChartOptions` | [doc.go](../../../../ui/chart/doc.go) |
@@ -75,7 +75,7 @@
 | `ui/table` | Provides virtualized sortable data tables with retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `ApplyStyle`, `CollectionNotice`, `EmptyState`, `PageNavOptions`, `PageOptions`, `PageNav` | [doc.go](../../../../ui/table/doc.go) |
 | `ui/tableofcontents` | Provides measured hierarchical document navigation. | `Options`, `State`, `Navigation`, `Progress` | [doc.go](../../../../ui/tableofcontents/doc.go) |
 | `ui/tabs` | Provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation and tab closing. | `Tabs`, `Options` | [doc.go](../../../../ui/tabs/doc.go) |
-| `ui/tag` | Provides compact status and category tags, link tags, checkable filter pills, and host-removable tokens. | `Tag`, `Options`, `CheckableTag`, `LinkTag`, `LinkTagOptions` | [doc.go](../../../../ui/tag/doc.go) |
+| `ui/tag` | Provides compact status and category tags, link tags, checkable filter pills, host-removable tokens, and dual-zone animated transfer tags. | `Tag`, `Options`, `AnimatedTags`, `CheckableTag`, `LinkTag`, `AnimatedTagsOptions`, `LinkTagOptions` | [doc.go](../../../../ui/tag/doc.go) |
 | `ui/taginput` | Provides native free-text tags with optional local completion. | `Options`, `State`, `Input` | [doc.go](../../../../ui/taginput/doc.go) |
 | `ui/taskcard` | Presents one delegated task attempt in a conversation. | `Options`, `State`, `Card` | [doc.go](../../../../ui/taskcard/doc.go) |
 | `ui/taskmonitor` | Provides background task monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [doc.go](../../../../ui/taskmonitor/doc.go) |
@@ -89,7 +89,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (500 forms, 107 modules)
+## Gallery showroom (502 forms, 107 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -103,7 +103,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Gallery source |
 | --- | --- | --- | --- |
-| Button | `Button-01..Button-18` | `button` | [button_actions.go](../../../../internal/gallery/button_actions.go), [button_family.go](../../../../internal/gallery/button_family.go), [button_pixel.go](../../../../internal/gallery/button_pixel.go), [button_undo.go](../../../../internal/gallery/button_undo.go) |
+| Button | `Button-01..Button-19` | `button` | [button_actions.go](../../../../internal/gallery/button_actions.go), [button_family.go](../../../../internal/gallery/button_family.go), [button_pixel.go](../../../../internal/gallery/button_pixel.go), [button_slide.go](../../../../internal/gallery/button_slide.go), [button_undo.go](../../../../internal/gallery/button_undo.go) |
 | Link | `Link-01..Link-03` | `link` | [link.go](../../../../internal/gallery/link.go) |
 | Menu | `Menu-01..Menu-11`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_descriptive.go](../../../../internal/gallery/menu_descriptive.go), [menu_hold.go](../../../../internal/gallery/menu_hold.go), [menu_identity.go](../../../../internal/gallery/menu_identity.go) |
 | Menu Bar | `MenuBar-01..MenuBar-04` | `menubar` | [menu.go](../../../../internal/gallery/menu.go) |
@@ -143,7 +143,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Pagination | `Pagination-01..Pagination-02` | `pagination` | [pagination.go](../../../../internal/gallery/pagination.go) |
 | Divider | `Divider-01..Divider-06` | `divider` | [divider.go](../../../../internal/gallery/divider.go) |
 | Descriptions | `Descriptions-01..Descriptions-09` | `descriptions` | [compact_descriptions.go](../../../../internal/gallery/compact_descriptions.go), [descriptions.go](../../../../internal/gallery/descriptions.go), [metadata.go](../../../../internal/gallery/metadata.go) |
-| Tag | `Tag-01..Tag-06` | `tag` | [tag.go](../../../../internal/gallery/tag.go) |
+| Tag | `Tag-01..Tag-07` | `tag` | [tag.go](../../../../internal/gallery/tag.go) |
 | Badge | `Badge-01..Badge-06` | `badge` | [badge.go](../../../../internal/gallery/badge.go) |
 | Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-02`, `ReadingRow-01..ReadingRow-04` | `usage-meter` | [usage_meter.go](../../../../internal/gallery/usage_meter.go) |
 | Timer | `Timer-01..Timer-07` | `timer` | [timer.go](../../../../internal/gallery/timer.go) |

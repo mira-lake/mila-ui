@@ -14,7 +14,7 @@ type catalogModule struct {
 
 var catalogModules = []catalogModule{
 	{"视觉标准", "设计基础", "design-foundations", strings.Fields("DesignFoundation-01 DesignFoundation-02 DesignFoundation-03 DesignFoundation-04")},
-	{"基础控件", "按钮", "button", strings.Fields("Button-01 Button-02 Button-03 Button-04 Button-05 Button-06 Button-07 Button-08 Button-09 Button-10 Button-11 Button-12 Button-13 Button-14 Button-15 Button-16 Button-17 Button-18")},
+	{"基础控件", "按钮", "button", strings.Fields("Button-01 Button-02 Button-03 Button-04 Button-05 Button-06 Button-07 Button-08 Button-09 Button-10 Button-11 Button-12 Button-13 Button-14 Button-15 Button-16 Button-17 Button-18 Button-19")},
 	{"基础控件", "链接", "link", strings.Fields("Link-01 Link-02 Link-03")},
 	{"基础控件", "菜单", "menu", strings.Fields("Menu-01 Menu-02 Menu-03 Menu-04 Menu-05 Menu-06 Menu-07 Menu-08 Menu-09 Menu-10 Menu-11 ContextMenu-01 ActionMenu-01 ActionMenu-02")},
 	{"基础控件", "菜单栏", "menu-bar", strings.Fields("MenuBar-01 MenuBar-02 MenuBar-03 MenuBar-04")},
@@ -54,7 +54,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "分页", "pagination", strings.Fields("Pagination-01 Pagination-02")},
 	{"基础控件", "分隔线", "divider", strings.Fields("Divider-01 Divider-02 Divider-03 Divider-04 Divider-05 Divider-06")},
 	{"基础控件", "描述列表", "descriptions", strings.Fields("Descriptions-01 Descriptions-02 Descriptions-03 Descriptions-04 Descriptions-05 Descriptions-06 Descriptions-07 Descriptions-08 Descriptions-09")},
-	{"基础控件", "标签", "tag", strings.Fields("Tag-01 Tag-02 Tag-03 Tag-04 Tag-05 Tag-06")},
+	{"基础控件", "标签", "tag", strings.Fields("Tag-01 Tag-02 Tag-03 Tag-04 Tag-05 Tag-06 Tag-07")},
 	{"基础控件", "徽标", "badge", strings.Fields("Badge-01 Badge-02 Badge-03 Badge-04 Badge-05 Badge-06")},
 	{"基础控件", "用量条", "usage-meter", strings.Fields("UsageMeter-01 UsageMeter-02 UsageMeter-03 UsageMeter-04 UsageMeter-05 UsageMeter-06 CapacityBar-01 CapacityBar-02 ReadingRow-01 ReadingRow-02 ReadingRow-03 ReadingRow-04")},
 	{"基础控件", "计时器", "timer", strings.Fields("Timer-01 Timer-02 Timer-03 Timer-04 Timer-05 Timer-06 Timer-07")},

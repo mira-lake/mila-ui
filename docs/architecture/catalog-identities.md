@@ -508,3 +508,5 @@ All 500 active component forms use named families.
 | `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/slider.md) |
 | `Table-03` | Value Bar Ranking Table | `table-value-bars` | 784 | [Usage](../components/table.md#value-bar-ranking) |
 | `TextMotion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
+| `Tag-07` | Animated Transfer Tags | `tag-animated` | 786 | [Usage](../components/tag.md#dual-zone-animated-transfer-tags) |
+| `Button-19` | Slide to Confirm Button | `button-slide-confirm` | 787 | [Usage](../components/button.md#slide-to-confirm) |
