@@ -2,6 +2,7 @@ package terrain_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/terrain"
@@ -35,6 +36,28 @@ func TestActivityTerrainRejectsWholeSnapshotWithoutChangingRevisionOrHours(t *te
 				}
 			}
 		})
+	}
+}
+
+func TestActivityTerrainReorderedWeekKeepsAdoptedTotals(t *testing.T) {
+	var s terrain.ActivityTerrainState
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	hours := []terrain.TerrainHour{{ID: "large", Value: 1 << 53}, {ID: "one", Hour: 1, Value: 1}, {ID: "another", Hour: 2, Value: 1}}
+	if err := s.Replace(days, hours); err != nil {
+		t.Fatal(err)
+	}
+	before := s.Summary()
+	slices.Reverse(hours)
+	replaceWeek(t, &s, hours)
+	if s.Summary() != before {
+		t.Fatal("reordering an adopted week changed its rounded totals")
+	}
+	hours[0].Value = math.Copysign(0, -1)
+	replaceWeek(t, &s, hours)
+	hours[0].Value = 0
+	replaceWeek(t, &s, hours)
+	if got, ok := s.Hour(0, 2); !ok || math.Signbit(got.Value) {
+		t.Fatal("known zero did not adopt its current sign")
 	}
 }
 

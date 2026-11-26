@@ -39,7 +39,7 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 	}
 	var metrics terraincore.AnnotationMetrics
 	if cell >= 0 {
-		dw, dh := measure(s.Days[cell/24], 600, 0)
+		dw, dh := measure(s.adopted.days[cell/24], 600, 0)
 		metrics.Day = terraincore.Size{W: min(112, dw+14), H: dh + 4}
 		_, hh := measure(fmt.Sprintf("%02d:00", cell%24), 600, 0)
 		metrics.Hour = terraincore.Size{W: 56, H: hh + 4}
@@ -50,7 +50,7 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 		_, line := measure("M", 500, 0)
 		metrics.Readout = terraincore.Size{W: w, H: min(h, 2*line) + 16}
 	}
-	for day, label := range s.Days {
+	for day, label := range s.adopted.days {
 		if cell >= 0 && day == cell/24 {
 			continue
 		}

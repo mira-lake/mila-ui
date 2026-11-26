@@ -3,8 +3,6 @@ package terrain
 import (
 	"fmt"
 	"math"
-	"slices"
-	"sort"
 )
 
 // TerrainHour is one known hour of a host-defined seven-day reporting period.
@@ -33,16 +31,26 @@ type ActivityTerrainState struct {
 	TopView  bool
 	Days     [7]string
 	Hours    [168]TerrainHour
-	known    [168]bool
 	summary  TerrainSummary
-	peaks    []TerrainHour
-	Revision uint64
+	peaks    [3]TerrainHour
+	Revision uint64 // Number of successful Replace calls.
+
+	// Keep the accepted week independent of the host-visible arrays, which
+	// can also be used to prepare the next Replace input.
+	adopted      terrainWeek
+	dataRevision uint64
+}
+
+type terrainWeek struct {
+	days  [7]string
+	hours [168]TerrainHour
 }
 
 // Replace atomically adopts up to 168 distinct, nonnegative finite hours.
-// Every day needs a readable label. Duplicate coordinates/IDs, invalid values,
-// overflowing totals and malformed coordinates preserve the previous snapshot.
+// Every day needs a readable label. Invalid hours or an overflowing total
+// for a new or changed week preserve the previous snapshot.
 // Missing coordinates remain unknown; an explicit zero is a known zero.
+// Repeating the adopted week in any order preserves its totals and camera.
 func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) error {
 	for i, label := range days {
 		if label == "" {
@@ -52,50 +60,78 @@ func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) erro
 	if len(hours) > 168 {
 		return fmt.Errorf("terrain accepts at most 168 hours")
 	}
-	var next [168]TerrainHour
-	var known [168]bool
+	next := terrainWeek{days: days}
 	var summary TerrainSummary
-	ids := make(map[string]bool, len(hours))
-	peaks := make([]TerrainHour, 0, len(hours))
+	same := s.dataRevision != 0 && s.adopted.days == days && len(hours) == s.summary.KnownHours
+	selected := false
 	for _, hour := range hours {
 		if hour.Day < 0 || hour.Day > 6 || hour.Hour < 0 || hour.Hour > 23 {
 			return fmt.Errorf("terrain hour %q has invalid coordinates", hour.ID)
 		}
 		i := hour.Day*24 + hour.Hour
-		if hour.ID == "" || ids[hour.ID] || known[i] {
+		if hour.ID == "" || next.hours[i].ID != "" {
 			return fmt.Errorf("terrain hour %q needs a unique ID and coordinate", hour.ID)
 		}
 		if hour.Value < 0 || math.IsNaN(hour.Value) || math.IsInf(hour.Value, 0) {
 			return fmt.Errorf("terrain hour %q has an invalid value", hour.ID)
 		}
-		ids[hour.ID], next[i], known[i] = true, hour, true
+		next.hours[i] = hour
+		selected = selected || hour.ID == s.Selected
+		if same {
+			old := s.adopted.hours[i]
+			// A formatter can distinguish signed zero.
+			same = old == hour && math.Signbit(old.Value) == math.Signbit(hour.Value)
+		}
 		summary.Total += hour.Value
 		summary.DayTotals[hour.Day] += hour.Value
 		summary.KnownHours++
 		if hour.Value > 0 {
 			summary.ActiveHours++
-			peaks = append(peaks, hour)
 		}
 	}
-	if math.IsInf(summary.Total, 0) {
-		return fmt.Errorf("terrain total overflows")
-	}
-	sort.SliceStable(peaks, func(i, j int) bool {
-		if peaks[i].Value != peaks[j].Value {
-			return peaks[i].Value > peaks[j].Value
+	if !same {
+		if math.IsInf(summary.Total, 0) {
+			return fmt.Errorf("terrain total overflows")
 		}
-		return peaks[i].Day*24+peaks[i].Hour < peaks[j].Day*24+peaks[j].Hour
-	})
-	if len(peaks) > 0 {
-		summary.Peak = peaks[0]
+		// Matching slots already have unique accepted IDs. New contents
+		// need the cross-coordinate check before any projection is published.
+		ids := make(map[string]bool, len(hours))
+		for _, hour := range hours {
+			if ids[hour.ID] {
+				return fmt.Errorf("terrain hour %q needs a unique ID and coordinate", hour.ID)
+			}
+			ids[hour.ID] = true
+		}
+		s.peaks = topHours(&next.hours)
+		summary.Peak = s.peaks[0]
+		s.adopted, s.summary = next, summary
+		s.dataRevision++
 	}
-	s.Days, s.Hours, s.known, s.summary = days, next, known, summary
-	s.peaks = slices.Replace(s.peaks, 0, len(s.peaks), peaks[:min(3, len(peaks))]...)
-	if !ids[s.Selected] {
+	s.Days, s.Hours = days, next.hours
+	if !selected {
 		s.Selected = ""
 	}
 	s.Revision++
 	return nil
+}
+
+// Slots arrive in chronological order, so only a strictly larger value can
+// displace an earlier hour. Empty ranks have value zero.
+func topHours(slots *[168]TerrainHour) (peaks [3]TerrainHour) {
+	for i := range slots {
+		value := slots[i].Value
+		if value <= peaks[len(peaks)-1].Value {
+			continue
+		}
+		for rank := range peaks {
+			if value > peaks[rank].Value {
+				copy(peaks[rank+1:], peaks[rank:])
+				peaks[rank] = slots[i]
+				break
+			}
+		}
+	}
+	return peaks
 }
 
 // Summary returns known-only totals from the last accepted snapshot.
@@ -107,5 +143,6 @@ func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
 		return TerrainHour{}, false
 	}
 	i := day*24 + hour
-	return s.Hours[i], s.known[i]
+	h := s.adopted.hours[i]
+	return h, h.ID != ""
 }

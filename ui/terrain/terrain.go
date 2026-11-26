@@ -31,7 +31,8 @@ type ActivityTerrainOptions struct {
 
 type terrainMotion struct {
 	owner                  *ActivityTerrainState
-	Revision               uint64
+	dataRevision           uint64
+	selected               string
 	Started                time.Time
 	from, To               [168]float32
 	render                 terrainSceneCache
@@ -83,6 +84,28 @@ func (m *terrainMotion) orbit(s *ActivityTerrainState, yaw, pitch float32) {
 	s.TopView, m.lastTop, m.view = false, false, 0
 }
 
+func (m *terrainMotion) returnToWeek() {
+	m.Fly = -1
+	m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = 0, 0, 0, 1
+}
+
+func (m *terrainMotion) setSelected(s *ActivityTerrainState, id string) {
+	s.Selected, m.selected = id, id
+}
+
+func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
+	m.returnToWeek()
+	m.selected, m.Highlight = s.Selected, -1
+	if m.selected != "" {
+		for i, hour := range s.adopted.hours {
+			if hour.ID == m.selected {
+				m.Highlight = i
+				break
+			}
+		}
+	}
+}
+
 func (m *terrainMotion) heights(now time.Time, reduced bool) [168]float32 {
 	var result [168]float32
 	for i := range result {
@@ -105,30 +128,35 @@ func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOption
 	}
 	day, hour := cell/24, cell%24
 	value := "—"
-	if s.known[cell] {
-		if s.Hours[cell].Label != "" {
-			return s.Hours[cell].Label
+	if h := s.adopted.hours[cell]; h.ID != "" {
+		if h.Label != "" {
+			return h.Label
 		}
-		value = terrainValue(o, s.Hours[cell].Value)
+		value = terrainValue(o, h.Value)
 	}
-	return fmt.Sprintf("%s %02d:00 · %s %s", s.Days[day], hour, value, o.Unit)
+	return fmt.Sprintf("%s %02d:00 · %s %s", s.adopted.days[day], hour, value, o.Unit)
 }
 
 func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTerrainOptions) {
-	if cell < 0 || cell >= 168 || !s.known[cell] {
+	if cell < 0 || cell >= 168 {
+		return
+	}
+	hour := s.adopted.hours[cell]
+	if hour.ID == "" {
 		return
 	}
 	m.Highlight = cell
 	if m.Fly == cell {
-		m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom, m.Fly = 0, 0, 0, 1, -1
+		m.returnToWeek()
 		return
 	}
-	m.Fly, s.Selected = cell, s.Hours[cell].ID
+	m.Fly = cell
+	m.setSelected(s, hour.ID)
 	m.Target.X, m.Target.Z = float32(cell%24)-11.5, float32(cell/24)-3
 	m.Target.Y = m.To[cell] * .5
 	m.Target.Zoom = 1.85
 	if o.OnSelect != nil {
-		o.OnSelect(s.Hours[cell])
+		o.OnSelect(hour)
 	}
 }
 
@@ -147,11 +175,10 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 	narrow := width > 0 && width < 560
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	windowHidden := c.WindowHidden()
-	unavailable := windowHidden || root.IsDisabled() || o.Loading || o.Error != "" || s.Revision == 0
+	unavailable := windowHidden || root.IsDisabled() || o.Loading || o.Error != "" || s.dataRevision == 0
 	ownerChanged := m.owner != s
 	if ownerChanged {
 		m.owner = s
-		m.render.valid = false
 		m.cancelDrag()
 		m.keyboard, m.pointerKnown = false, false
 		m.setView(s.TopView, narrow)
@@ -165,32 +192,26 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 	if s.TopView != m.lastTop {
 		m.setView(s.TopView, narrow)
 	}
-	if ownerChanged || m.Revision != s.Revision {
-		if m.Dragging || m.pressing {
-			m.cancelDrag()
-		}
+	dataChanged := ownerChanged || m.dataRevision != s.dataRevision
+	if dataChanged {
+		m.render.valid = false
 		m.from = m.heights(c.Now(), reduced)
 		if ownerChanged {
 			m.from = [168]float32{}
 		}
 		for i := range m.To {
 			m.To[i] = .045
-			if s.known[i] && s.summary.Peak.Value > 0 {
-				m.To[i] += float32(s.Hours[i].Value/s.summary.Peak.Value) * 8
+			if s.summary.Peak.Value > 0 {
+				m.To[i] += float32(s.adopted.hours[i].Value/s.summary.Peak.Value) * 8
 			}
 		}
-		m.Started, m.Revision = c.Now(), s.Revision
-		m.Fly = -1
-		m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = 0, 0, 0, 1
-		m.Highlight = -1
-		if s.Selected != "" {
-			for i, hour := range s.Hours {
-				if s.known[i] && hour.ID == s.Selected {
-					m.Highlight = i
-					break
-				}
-			}
+		m.Started, m.dataRevision = c.Now(), s.dataRevision
+	}
+	if dataChanged || m.selected != s.Selected {
+		if m.Dragging || m.pressing {
+			m.cancelDrag()
 		}
+		m.syncSelection(s)
 	}
 	if reduced || unavailable {
 		m.from, m.Started = m.To, c.Now().Add(-time.Second)
@@ -199,9 +220,10 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 		root.OnShortcut(0, ui.KeyEscape, func() {
 			m.keyboard = true
 			if m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0 {
-				m.Fly, m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = -1, 0, 0, 0, 1
+				m.returnToWeek()
 			} else {
-				m.Highlight, s.Selected = -1, ""
+				m.Highlight = -1
+				m.setSelected(s, "")
 			}
 		})
 	}
@@ -234,7 +256,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 		if o.Error != "" {
 			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text)
 		}
-		if s.Revision == 0 {
+		if s.dataRevision == 0 {
 			ui.Text(c, i18n.Text(c, "terrainEmpty", nil)).FontSize(theme.FontBody).TextColor(tok.Text.Tertiary).Padding(theme.SpaceSection, 0)
 			return
 		}
@@ -465,14 +487,18 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			style := button.Style{Size: button.Small, Variant: button.Quiet, Disabled: unavailable, ReduceMotion: reduced}
 			button.IconButton(c, i18n.Text(c, "terrainZoomOut", nil), icons.Minus(), style).OnClick(func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
 			button.IconButton(c, i18n.Text(c, "terrainZoomIn", nil), icons.Plus(), style).OnClick(func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
-			button.IconButton(c, i18n.Text(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() { s.TopView, s.Selected = false, ""; m.Highlight = -1; m.setView(false, narrow) })
+			button.IconButton(c, i18n.Text(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() {
+				s.TopView, m.Highlight = false, -1
+				m.setSelected(s, "")
+				m.setView(false, narrow)
+			})
 		})
 	})
 	if annotations.Cell >= 0 {
 		stage.Children(func() {
 			c.Key("active-day")
 			box := annotations.Day
-			ui.Text(c, s.Days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
+			ui.Text(c, s.adopted.days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
 			c.Key("active-hour")
 			box = annotations.Hour
 			ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
@@ -530,16 +556,17 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 		}
 		for faceIndex, face := range scene.Faces {
+			hour := s.adopted.hours[face.Cell]
 			value := float32(0)
-			if s.summary.Peak.Value > 0 && s.known[face.Cell] {
-				value = float32(s.Hours[face.Cell].Value / s.summary.Peak.Value)
+			if s.summary.Peak.Value > 0 {
+				value = float32(hour.Value / s.summary.Peak.Value)
 			}
 			fill := base.Mix(accent, .16+value*.84)
-			if value == 0 || !s.known[face.Cell] {
+			if value == 0 {
 				fill = tok.Border.Subtle
 			}
 			fill = fill.Mix(base, (1-face.Shade)*.2)
-			selected := s.known[face.Cell] && s.Selected == s.Hours[face.Cell].ID
+			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
 				fill = fill.Mix(tok.Accent.Blue.Mark, .28)
@@ -567,7 +594,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 					}
 					p.StrokePath(&path, 1.4, outline)
 				}
-				if !s.known[face.Cell] {
+				if hour.ID == "" {
 					var line ui.Path
 					line.MoveTo(face.Points[0].X, face.Points[0].Y)
 					line.LineTo(face.Points[2].X, face.Points[2].Y)
@@ -639,17 +666,17 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 			}
 			block.Children(func() {
 				ui.Text(c, i18n.Text(c, "terrainBusiest", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-				ui.Text(c, s.Days[busiest]).FontSize(theme.FontBody).FontWeight(500)
+				ui.Text(c, s.adopted.days[busiest]).FontSize(theme.FontBody).FontWeight(500)
 				ui.Text(c, terrainValue(o, s.summary.DayTotals[busiest])+" "+o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 			})
 		}
 		peaksBlock := func() {
 			ui.Column(c).FillWidth().MaxWidth(260).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, i18n.Text(c, "terrainPeaks", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Margin(4, 0, 4, 0)
-				if len(s.peaks) == 0 {
+				if s.summary.ActiveHours == 0 {
 					ui.Text(c, i18n.Text(c, "terrainNoPeak", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 				}
-				for _, hour := range s.peaks {
+				for _, hour := range s.peaks[:min(len(s.peaks), s.summary.ActiveHours)] {
 					on := m.Fly == hour.Day*24+hour.Hour
 					c.Key(hour.ID)
 					b := ui.ToggleBase(c, &on).FillWidth().Padding(7, 0).Radius(t.Radius).Disabled(unavailable).Label(terrainHourLabel(s, hour.Day*24+hour.Hour, o)).OnClick(func() { m.keyboard = true; m.activate(s, hour.Day*24+hour.Hour, o) })
@@ -661,7 +688,7 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 					}
 					b.Children(func() {
 						ui.Row(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
-							ui.Text(c, fmt.Sprintf("%s %02d:00", s.Days[hour.Day], hour.Hour)).FontSize(theme.FontCaption).Grow(1).MinWidth(0)
+							ui.Text(c, fmt.Sprintf("%s %02d:00", s.adopted.days[hour.Day], hour.Hour)).FontSize(theme.FontCaption).Grow(1).MinWidth(0)
 							ui.Text(c, terrainValue(o, hour.Value)).FontSize(theme.FontCaption).FontWeight(500).NoWrap()
 						})
 					})

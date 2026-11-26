@@ -24,7 +24,6 @@ type terrainSceneCache struct {
 	native                  bool
 	Camera                  terrainCamera
 	Width, Height           float32
-	Revision                uint64
 	At                      time.Time
 	Projection              terrainProjection
 	heights                 [168]float32
@@ -39,10 +38,10 @@ type terrainSceneCache struct {
 func (m *terrainMotion) scene(width, height float32, now time.Time, reduced bool) *terrainSceneCache {
 	c := &m.render
 	settled := reduced || now.Sub(m.Started) >= terrainWaveDuration
-	if c.valid && c.reduced == reduced && c.Camera == m.Camera && c.Width == width && c.Height == height && c.Revision == m.Revision && ((settled && c.settled) || c.At.Equal(now)) {
+	if c.valid && c.reduced == reduced && c.Camera == m.Camera && c.Width == width && c.Height == height && ((settled && c.settled) || c.At.Equal(now)) {
 		return c
 	}
-	c.valid, c.settled, c.Camera, c.Width, c.Height, c.Revision, c.At = true, settled, m.Camera, width, height, m.Revision, now
+	c.valid, c.settled, c.Camera, c.Width, c.Height, c.At = true, settled, m.Camera, width, height, now
 	c.reduced = reduced
 	c.native = false
 	c.Projection = terraincore.NewProjection(m.Camera, width, height)
