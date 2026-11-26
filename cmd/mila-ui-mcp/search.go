@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,11 +16,7 @@ type searchArguments struct {
 	Limit int    `json:"limit,omitempty"`
 }
 
-func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
-	catalog, err := readCatalog(source)
-	if err != nil {
-		return nil, err
-	}
+func (catalog componentCatalog) search(args searchArguments) []form {
 	query := strings.ToLower(strings.TrimSpace(args.Query))
 	group := strings.TrimSpace(args.Group)
 	inGroup := func(f form) bool {
@@ -31,7 +26,7 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 	result := make([]form, 0, args.Limit)
 	for _, f := range references {
 		if len(result) == args.Limit {
-			return result, nil
+			return result
 		}
 		if inGroup(f) {
 			result = append(result, f)
@@ -67,7 +62,7 @@ func searchComponents(source fs.FS, args searchArguments) ([]form, error) {
 	for _, hit := range matches[:min(len(matches), args.Limit-len(result))] {
 		result = append(result, hit.form)
 	}
-	return result, nil
+	return result
 }
 
 func catalogReferences(catalog componentCatalog, query string) []form {

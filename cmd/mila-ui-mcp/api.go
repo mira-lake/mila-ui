@@ -58,13 +58,22 @@ func (api *packageAPI) organizeDeclarations() {
 	}
 }
 
-func parseGoFiles(source fs.FS, dir string, mode parser.Mode) (*token.FileSet, []*ast.File, error) {
+type goSourceFile struct {
+	name string
+	data []byte
+}
+
+type goPackageFiles struct {
+	dir   string
+	files []goSourceFile
+}
+
+func readGoPackage(source fs.FS, dir string) (goPackageFiles, error) {
+	pkg := goPackageFiles{dir: dir}
 	entries, err := fs.ReadDir(source, dir)
 	if err != nil {
-		return nil, nil, err
+		return pkg, err
 	}
-	fset := token.NewFileSet()
-	var files []*ast.File
 	for _, entry := range entries {
 		if !isProductionGo(entry) {
 			continue
@@ -72,15 +81,32 @@ func parseGoFiles(source fs.FS, dir string, mode parser.Mode) (*token.FileSet, [
 		name := dir + "/" + entry.Name()
 		data, err := fs.ReadFile(source, name)
 		if err != nil {
-			return nil, nil, err
+			return pkg, err
 		}
-		file, err := parser.ParseFile(fset, name, data, mode)
+		pkg.files = append(pkg.files, goSourceFile{name, data})
+	}
+	return pkg, nil
+}
+
+func (pkg goPackageFiles) parse(mode parser.Mode) (*token.FileSet, []*ast.File, error) {
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, src := range pkg.files {
+		file, err := parser.ParseFile(fset, src.name, src.data, mode)
 		if err != nil {
 			return nil, nil, err
 		}
 		files = append(files, file)
 	}
 	return fset, files, nil
+}
+
+func parseGoFiles(source fs.FS, dir string, mode parser.Mode) (*token.FileSet, []*ast.File, error) {
+	pkg, err := readGoPackage(source, dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pkg.parse(mode)
 }
 
 func readPackageAPI(source fs.FS, pkg string) (packageAPI, error) {

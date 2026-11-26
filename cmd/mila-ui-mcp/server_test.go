@@ -130,7 +130,7 @@ func TestToolArguments(t *testing.T) {
 		{"list_theme_tokens", "null"},
 	} {
 		t.Run(tc.name+tc.args, func(t *testing.T) {
-			_, err := callTool(nil, tc.name, json.RawMessage(tc.args))
+			_, err := new(server).callTool(tc.name, json.RawMessage(tc.args))
 			if err == nil || err.Code != -32602 {
 				t.Errorf("got error %+v, want invalid params", err)
 			}
@@ -140,6 +140,10 @@ func TestToolArguments(t *testing.T) {
 
 func TestSearchComponents(t *testing.T) {
 	source := checkout(t)
+	catalog, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ query, group, code, pkg, topic string }{
 		{"button-01", "", "Button-01", "ui/button", "button"},
 		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button"},
@@ -156,10 +160,7 @@ func TestSearchComponents(t *testing.T) {
 		{"Inspect thread context", "", "ThreadInfo-01", "", "thread-info"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
-			hits, err := searchComponents(source, searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
+			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
 			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].Topic != tc.topic {
 				t.Fatalf("search results = %+v, want %s in %s", hits, tc.code, tc.topic)
 			}
@@ -330,7 +331,7 @@ func TestComponentExamples(t *testing.T) {
 			}
 		})
 	}
-	unknown, err := callTool(source, "get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
+	unknown, err := (&server{source: source}).callTool("get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
 	if err != nil || !unknown.(toolResult).IsError {
 		t.Errorf("invalid target should return a tool error: %v, %v", unknown, err)
 	}
@@ -406,7 +407,7 @@ func TestFindRoot(t *testing.T) {
 
 func readToolResult(t *testing.T, source fs.FS, name, args string, into any) {
 	t.Helper()
-	raw, rpcErr := callTool(source, name, json.RawMessage(args))
+	raw, rpcErr := (&server{source: source}).callTool(name, json.RawMessage(args))
 	if rpcErr != nil {
 		t.Fatalf("%s RPC error: %+v", name, rpcErr)
 	}

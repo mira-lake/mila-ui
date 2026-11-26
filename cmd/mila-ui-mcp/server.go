@@ -64,13 +64,19 @@ func objectSchema(properties map[string]any, required ...string) map[string]any 
 	return schema
 }
 
+type server struct {
+	source  fs.FS
+	catalog catalogCache
+}
+
 func serve(in io.Reader, out io.Writer, source fs.FS) error {
+	s := server{source: source}
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 16<<10), 1<<20)
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
 	for scanner.Scan() {
-		if reply := handleRequest(scanner.Bytes(), source); reply != nil {
+		if reply := s.handleRequest(scanner.Bytes()); reply != nil {
 			if err := encoder.Encode(reply); err != nil {
 				return fmt.Errorf("write MCP response: %w", err)
 			}
@@ -82,7 +88,7 @@ func serve(in io.Reader, out io.Writer, source fs.FS) error {
 	return nil
 }
 
-func handleRequest(line []byte, source fs.FS) *response {
+func (s *server) handleRequest(line []byte) *response {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return nil
@@ -103,7 +109,7 @@ func handleRequest(line []byte, source fs.FS) *response {
 		return nil
 	}
 	reply.ID = req.ID
-	reply.Result, reply.Error = dispatch(req, source)
+	reply.Result, reply.Error = s.dispatch(req)
 	return reply
 }
 
@@ -118,7 +124,7 @@ func validID(id json.RawMessage) bool {
 	return false
 }
 
-func dispatch(req request, source fs.FS) (any, *rpcError) {
+func (s *server) dispatch(req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
 		var params struct {
@@ -151,7 +157,7 @@ func dispatch(req request, source fs.FS) (any, *rpcError) {
 		if err := decodeObject(req.Params, &params, false); err != nil {
 			return nil, invalidParams(err.Error())
 		}
-		return callTool(source, params.Name, params.Arguments)
+		return s.callTool(params.Name, params.Arguments)
 	default:
 		return nil, &rpcError{-32601, "Method not found: " + req.Method}
 	}
@@ -195,7 +201,7 @@ type toolResult struct {
 	IsError bool          `json:"isError"`
 }
 
-func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
+func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 	var result any
 	var err error
 	switch name {
@@ -207,7 +213,10 @@ func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
 		if strings.TrimSpace(args.Query) == "" || args.Limit < 1 || args.Limit > 50 {
 			return nil, invalidParams("query must be non-empty and limit must be between 1 and 50")
 		}
-		result, err = searchComponents(source, args)
+		var catalog *componentCatalog
+		if catalog, err = s.catalog.read(s.source); err == nil {
+			result = catalog.search(args)
+		}
 	case "get_component_api":
 		var args struct {
 			Pkg string `json:"pkg"`
@@ -219,10 +228,10 @@ func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
 		if !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
 			return nil, invalidParams("pkg must name a public ui package")
 		}
-		if _, err := fs.Stat(source, pkg+"/doc.go"); err != nil {
+		if _, err := fs.Stat(s.source, pkg+"/doc.go"); err != nil {
 			return toolResult{[]toolContent{{"text", "No public package " + pkg}}, true}, nil
 		}
-		result, err = readPackageAPI(source, pkg)
+		result, err = readPackageAPI(s.source, pkg)
 	case "get_component_example":
 		var args struct {
 			Target string `json:"target"`
@@ -234,7 +243,10 @@ func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
 		if target == "" {
 			return nil, invalidParams("target must be non-empty")
 		}
-		result, err = getExample(source, target)
+		var catalog *componentCatalog
+		if catalog, err = s.catalog.read(s.source); err == nil {
+			result, err = catalog.example(target)
+		}
 	case "list_theme_tokens":
 		args := struct {
 			Section string `json:"section"`
@@ -245,7 +257,7 @@ func callTool(source fs.FS, name string, raw json.RawMessage) (any, *rpcError) {
 		if !hasName(args.Section, "all", "tokens", "appearances", "syntax") {
 			return nil, invalidParams("section must be all, tokens, appearances, or syntax")
 		}
-		result, err = listThemeTokens(source, args.Section)
+		result, err = listThemeTokens(s.source, args.Section)
 	default:
 		return nil, invalidParams("Unknown tool: " + name)
 	}

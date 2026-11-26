@@ -165,7 +165,7 @@ func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
 		{"stale", fstest.MapFS{galleryExamplesPath: {Data: []byte(`{"Button-01":["button.Button()"]}`)}}},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
-			f.readUsage(&gallerySource{}, nil, publicPackages{}, readGalleryExamples(tc.source))
+			f.readUsage(&gallerySource{}, nil, publicPackages{}, readExampleAsset(tc.source).decode())
 			got := f.example(publicPackages{})
 			if got.AssetStatus != tc.status || len(got.Examples) != 0 || !slices.Equal(got.Sources, f.sources) {
 				t.Fatalf("unexpected fallback: %+v", got)
@@ -204,14 +204,18 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 		!slices.Contains(hits[0].Controls, "ui/list.List") {
 		t.Fatalf("unexpected composition: %+v", hits)
 	}
+	catalog, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, target := range []string{hits[0].Code, "thread-info.md", hits[0].SourcePath} {
-		example, err := getExample(source, target)
+		example, err := catalog.example(target)
 		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "" || example.DocPath != hits[0].SourcePath ||
 			example.Overview == "" || len(example.Sources) < 2 || len(example.Examples) != 0 {
 			t.Fatalf("%s: %+v, %v", target, example, err)
 		}
 	}
-	brands, err := getExample(source, "ui/icons/brands")
+	brands, err := catalog.example("ui/icons/brands")
 	if err != nil || brands.DocPath != "ui/icons/brands/doc.go" || len(brands.Examples) == 0 {
 		t.Fatalf("nested package example: %+v, %v", brands, err)
 	}
@@ -223,7 +227,7 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 }
 
 func TestExampleCallsUseTheGoImportAndItsScope(t *testing.T) {
-	packages, err := readPublicPackages(checkout(t))
+	catalog, err := readCatalog(checkout(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +244,7 @@ func draw(c *ui.Context) {
 	}
 	ui.Text(c, "action.Button(c, label, options)")
 }`
-	calls, _ := packages.exampleCalls(program)
+	calls, _ := catalog.packages.exampleCalls(program)
 	if !slices.Equal(calls, []controlCall{{"ui/button", "Button", true}}) {
 		t.Fatalf("public calls in program = %+v", calls)
 	}

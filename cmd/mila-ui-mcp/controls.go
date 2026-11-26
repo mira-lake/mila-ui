@@ -6,7 +6,6 @@ import (
 	"go/doc"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"path"
 	"slices"
 	"strconv"
@@ -23,16 +22,13 @@ type publicPackages struct {
 	byName map[string]string // Default qualifiers in contextual Gallery fragments.
 }
 
-func readPublicPackages(source fs.FS) (publicPackages, error) {
+func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 	packages := publicPackages{map[string]publicPackage{}, map[string]string{}}
-	err := fs.WalkDir(source, "ui", func(file string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Name() != "doc.go" || entry.IsDir() {
-			return err
-		}
-		pkg := path.Dir(file)
-		fset, files, err := parseGoFiles(source, pkg, parser.ParseComments|parser.SkipObjectResolution)
+	for _, pkg := range sources {
+		file := pkg.dir + "/doc.go"
+		fset, files, err := pkg.parse(parser.ParseComments | parser.SkipObjectResolution)
 		if err != nil {
-			return err
+			return publicPackages{}, err
 		}
 		info := publicPackage{functions: make(map[string]bool)}
 		for _, parsed := range files {
@@ -43,7 +39,7 @@ func readPublicPackages(source fs.FS) (publicPackages, error) {
 				if _, exists := packages.byName[name]; exists {
 					packages.byName[name] = "" // Fragments must import ambiguous qualifiers.
 				} else {
-					packages.byName[name] = pkg
+					packages.byName[name] = pkg.dir
 				}
 			}
 			imports := sourceImports(parsed)
@@ -54,12 +50,11 @@ func readPublicPackages(source fs.FS) (publicPackages, error) {
 			}
 		}
 		if info.summary == "" {
-			return fmt.Errorf("%s has no package synopsis", file)
+			return publicPackages{}, fmt.Errorf("%s has no package synopsis", file)
 		}
-		packages.byPath[pkg] = info
-		return nil
-	})
-	return packages, err
+		packages.byPath[pkg.dir] = info
+	}
+	return packages, nil
 }
 
 func takesUIContext(fn *ast.FuncDecl, imports map[string]string) bool {

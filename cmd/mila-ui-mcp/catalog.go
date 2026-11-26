@@ -43,15 +43,23 @@ type componentCatalog struct {
 }
 
 func readCatalog(source fs.FS) (componentCatalog, error) {
-	packages, err := readPublicPackages(source)
+	inputs, err := readCatalogInputs(source)
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	g, err := readGallerySource(source)
+	return inputs.build()
+}
+
+func (in catalogInputs) build() (componentCatalog, error) {
+	packages, err := indexPublicPackages(in.packages)
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	asset := readGalleryExamples(source)
+	g, err := in.parseGallery()
+	if err != nil {
+		return componentCatalog{}, err
+	}
+	asset := in.examples.decode()
 	registrations, err := g.registrations()
 	if err != nil {
 		return componentCatalog{}, err
@@ -121,7 +129,10 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 	names := map[string]string{}
 	if literal, ok := g.globals["navigationEnglishNames"].(*ast.CompositeLit); ok {
 		for _, elt := range literal.Elts {
-			pair := elt.(*ast.KeyValueExpr)
+			pair, ok := elt.(*ast.KeyValueExpr)
+			if !ok {
+				return nil, fmt.Errorf("navigationEnglishNames: expected a name and its English translation")
+			}
 			names[asString(g.eval(pair.Key, nil, 0))] = asString(g.eval(pair.Value, nil, 0))
 		}
 	}

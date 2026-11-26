@@ -37,23 +37,35 @@ type galleryExamples struct {
 	status string
 }
 
-func readGalleryExamples(source fs.FS) galleryExamples {
+type exampleAsset struct {
+	data   []byte
+	status string
+}
+
+func readExampleAsset(source fs.FS) exampleAsset {
 	data, err := fs.ReadFile(source, galleryExamplesPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return galleryExamples{status: "missing"}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return exampleAsset{status: "missing"}
+	case err != nil:
+		return exampleAsset{status: "unreadable"}
+	default:
+		return exampleAsset{data: data}
+	}
+}
+
+func (asset exampleAsset) decode() galleryExamples {
+	if asset.status != "" {
+		return galleryExamples{status: asset.status}
 	}
 	var forms map[string][]string
-	if err != nil || json.Unmarshal(data, &forms) != nil || forms == nil {
+	if json.Unmarshal(asset.data, &forms) != nil || forms == nil {
 		return galleryExamples{status: "unreadable"}
 	}
 	return galleryExamples{forms: forms}
 }
 
-func getExample(source fs.FS, target string) (componentExample, error) {
-	catalog, err := readCatalog(source)
-	if err != nil {
-		return componentExample{}, err
-	}
+func (catalog componentCatalog) example(target string) (componentExample, error) {
 	if strings.HasSuffix(target, ".md") && fs.ValidPath(target) {
 		target = strings.TrimSuffix(path.Base(target), ".md")
 	}

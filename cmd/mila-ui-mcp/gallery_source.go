@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,8 +24,8 @@ type gallerySource struct {
 
 type bindings map[string]any
 
-func readGallerySource(source fs.FS) (*gallerySource, error) {
-	fset, files, err := parseGoFiles(source, "internal/gallery", 0)
+func (in catalogInputs) parseGallery() (*gallerySource, error) {
+	fset, files, err := in.gallery.parse(0)
 	if err != nil {
 		return nil, err
 	}
@@ -36,10 +35,10 @@ func readGallerySource(source fs.FS) (*gallerySource, error) {
 		funcs:   map[string]*ast.FuncDecl{},
 		imports: map[string]map[string]string{},
 	}
-	if g.zh, err = readMessages(source, "zh-Hans"); err != nil {
+	if g.zh, err = decodeMessages(in.zh, "zh-Hans"); err != nil {
 		return nil, err
 	}
-	if g.en, err = readMessages(source, "en"); err != nil {
+	if g.en, err = decodeMessages(in.en, "en"); err != nil {
 		return nil, err
 	}
 	for _, file := range files {
@@ -66,11 +65,7 @@ func readGallerySource(source fs.FS) (*gallerySource, error) {
 	return g, nil
 }
 
-func readMessages(source fs.FS, locale string) (map[string]string, error) {
-	data, err := fs.ReadFile(source, "internal/gallery/locales/"+locale+".json")
-	if err != nil {
-		return nil, err
-	}
+func decodeMessages(data []byte, locale string) (map[string]string, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil, err
