@@ -1,6 +1,7 @@
 package treetable_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -21,6 +22,22 @@ func TestTreeTableUnchangedChecksDoNotAllocate(t *testing.T) {
 		if allocs != 0 {
 			t.Errorf("unchanged checks with on=%t allocated %v times", on, allocs)
 		}
+	}
+}
+
+func TestTreeTableChangedChecksReuseSelectionStorage(t *testing.T) {
+	s := treeState(t)
+	s.SetAllChecked(true)
+	s.SetAllChecked(false)
+	allocs := testing.AllocsPerRun(100, func() {
+		s.SetChecked("prod", true)
+		s.SetChecked("api", true)
+		s.SetChecked("api", false)
+		s.SetAllChecked(true)
+		s.SetAllChecked(false)
+	})
+	if allocs != 0 {
+		t.Errorf("changing leaf, branch and tree checks allocated %v times", allocs)
 	}
 }
 
@@ -70,7 +87,7 @@ func TestTreeTableMixedSubtreeUpdatesKnownAndUnknownChildren(t *testing.T) {
 
 func TestTreeTableDisabledAncestorRetainsLeafCheckAcrossReplacement(t *testing.T) {
 	s := treeState(t)
-	s.SetChecked("prod", true)
+	s.SetChecked("platform", true)
 	rows := sampleTreeRows()
 	rows[0].Disabled = true
 	if err := s.ReplaceRows(rows); err != nil {
@@ -78,14 +95,62 @@ func TestTreeTableDisabledAncestorRetainsLeafCheckAcrossReplacement(t *testing.T
 	}
 	s.SetChecked("prod", false)
 	s.SetAllChecked(false)
+	if s.CheckState("platform") != ui.CheckOff || s.CheckState("api") != ui.CheckOff || s.CheckState("prod") != ui.CheckOn {
+		t.Fatal("disabled branches should ignore their children's retained checks")
+	}
 	if s.CanSelect("prod") || s.CheckedLeafCount() != 0 || s.AllCheckState() != ui.CheckOff {
 		t.Fatal("disabled descendant participated in selection")
 	}
 	if err := s.ReplaceRows(sampleTreeRows()); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.CheckedLeafIDs(); !slices.Equal(got, []string{"prod"}) {
+	if got := s.CheckedLeafIDs(); !slices.Equal(got, []string{"prod", "stage"}) {
 		t.Errorf("checked leaves after enabling the ancestor = %v", got)
+	}
+}
+
+func TestTreeTableSelectedIDsAcrossChildReplies(t *testing.T) {
+	s := treeState(t)
+	s.SetAllChecked(true)
+	req, ok := s.RequestChildren("legacy")
+	if !ok {
+		t.Fatal("could not load the checked branch")
+	}
+	if err := s.ReplaceRows([]treetable.TreeTableRow{{ID: "prod"}, {ID: "prod"}}); err == nil {
+		t.Fatal("accepted duplicate row IDs")
+	}
+	if err := s.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "new"}, {ID: "platform"}}, nil); err == nil {
+		t.Fatal("accepted a child ID used by another branch")
+	}
+	if s.Label("new") != "" || s.LoadState("legacy") != treetable.TreeTableLoadFailed || s.AllCheckState() != ui.CheckOn {
+		t.Fatal("rejected child snapshot changed the hierarchy or selection")
+	}
+	retry, ok := s.RequestChildren("legacy")
+	if !ok {
+		t.Fatal("could not retry the checked branch")
+	}
+	rows := []treetable.TreeTableRow{{ID: "last"}, {ID: "unknown-b", HasChildren: true}, {ID: "first"}, {ID: "unknown-a", HasChildren: true}}
+	if err := s.ReceiveChildren(req, rows, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+		t.Errorf("superseded child reply returned %v", err)
+	}
+	if err := s.ReceiveChildren(retry, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReceiveChildren(retry, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+		t.Errorf("duplicate child reply returned %v", err)
+	}
+	wantLeaves, wantPending := []string{"prod", "stage", "last", "first"}, []string{"unknown-b", "unknown-a"}
+	leaves, pending := s.CheckedLeafIDs(), s.PendingBranchIDs()
+	if !slices.Equal(leaves, wantLeaves) || !slices.Equal(pending, wantPending) {
+		t.Fatalf("checked leaves %v, pending %v after retry", leaves, pending)
+	}
+	leaves[0], pending[0] = "caller", "caller"
+	if !slices.Equal(s.CheckedLeafIDs(), wantLeaves) || !slices.Equal(s.PendingBranchIDs(), wantPending) {
+		t.Fatal("caller edits changed the selection")
+	}
+	s.SetAllChecked(false)
+	if !slices.Equal(leaves[1:], wantLeaves[1:]) || !slices.Equal(pending[1:], wantPending[1:]) {
+		t.Fatal("clearing selection changed previously returned IDs")
 	}
 }
 

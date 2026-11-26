@@ -19,12 +19,13 @@ func clearTreeExpansionHook(s *ui.OutlineState[treeTableKey]) {
 }
 
 func configureTreeClick(s *State, o Options) bool {
+	outline := s.outline
 	if s.closed {
-		s.outline.List.OnRowClick = nil
+		outline.List.OnRowClick = nil
 	} else {
-		s.outline.List.OnRowClick = func(row int) {
-			if row >= 0 && row < s.outline.Rows() {
-				treeTableSubmit(s, s.outline.Item(row), o)
+		outline.List.OnRowClick = func(row int) {
+			if row >= 0 && row < outline.Rows() {
+				treeTableSubmit(s, outline.Item(row), o)
 			}
 		}
 	}

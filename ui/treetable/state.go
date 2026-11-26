@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -39,19 +40,32 @@ var ErrTreeTableStaleRequest = errors.New("tree table: stale child request")
 var ErrTreeTableClosed = errors.New("tree table: state is closed")
 
 type treeTableKey struct {
-	id     string
+	row    *treeTableNode
 	notice bool
 }
+
+// String formats the row ID and notice flag for native inspection.
+func (k treeTableKey) String() string {
+	var id string
+	if k.row != nil {
+		id = k.row.id
+	}
+	return fmt.Sprintf("{%s %t}", id, k.notice)
+}
+
 type treeTableNode struct {
-	label    string
-	parent   string
-	children []string
+	id, label string
+	parent    string
+	children  []string
 	// Refreshing a known snapshot can change status without making it unknown.
 	unknownChildren bool
 	status          TreeTableLoadState
 	message         string
 	request         uint64
+	eligible        int
+	check           ui.CheckState
 	disabled        bool
+	labelDetached   bool
 	depth           int
 }
 
@@ -60,20 +74,18 @@ type treeTableNode struct {
 // ReplaceRows/ReceiveChildren run on the UI thread, as does native input.
 type State struct {
 	Sort                                ui.SortOrder
-	outline                             ui.OutlineState[treeTableKey]
+	outline                             *ui.OutlineState[treeTableKey]
+	pendingCursor                       treeTableKey
+	previousOutline                     weak.Pointer[ui.OutlineState[treeTableKey]]
 	cursor                              int
 	openCount                           int
 	nodes                               map[string]*treeTableNode
 	roots                               []string
-	order                               map[string][]treeTableKey
+	order                               treeTableOrder
 	rootOrder                           []treeTableKey
 	sorted                              ui.SortOrder
 	revision, orderedRevision, sequence uint64
-	on                                  map[string]bool
-	checks                              map[string]ui.CheckState
-	eligible                            map[string]int
 	eligibleTotal                       int
-	all                                 ui.CheckState
 	leafIDs, pendingIDs                 []string
 	hasDisabled                         bool
 	disabledOpen                        []treeTableKey
@@ -89,7 +101,8 @@ func NewTreeTableState(rows []TreeTableRow) (*State, error) {
 	return s, nil
 }
 
-func indexTreeRows(rows []TreeTableRow, parent string, disabled bool, nodes map[string]*treeTableNode) ([]string, error) {
+func (s *State) indexTreeRows(rows []TreeTableRow, parent string, inheritCheck bool, nodes map[string]*treeTableNode) ([]string, error) {
+	ancestor := nodes[parent]
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
 		if row.ID == "" {
@@ -98,8 +111,9 @@ func indexTreeRows(rows []TreeTableRow, parent string, disabled bool, nodes map[
 		if _, exists := nodes[row.ID]; exists {
 			return nil, fmt.Errorf("tree table: duplicate row ID %q", row.ID)
 		}
-		n := &treeTableNode{label: row.Label, parent: parent, disabled: disabled || row.Disabled}
-		if ancestor := nodes[parent]; ancestor != nil {
+		n := &treeTableNode{id: row.ID, label: row.Label, parent: parent, disabled: row.Disabled}
+		if ancestor != nil {
+			n.disabled = n.disabled || ancestor.disabled
 			n.depth = ancestor.depth + 1
 		}
 		if n.label == "" {
@@ -110,11 +124,18 @@ func indexTreeRows(rows []TreeTableRow, parent string, disabled bool, nodes map[
 			n.status = TreeTableUnloaded
 		}
 		nodes[row.ID] = n
-		children, err := indexTreeRows(row.Children, row.ID, n.disabled, nodes)
-		if err != nil {
-			return nil, err
+		if len(row.Children) > 0 {
+			children, err := s.indexTreeRows(row.Children, row.ID, inheritCheck, nodes)
+			if err != nil {
+				return nil, err
+			}
+			n.children = children
+		} else {
+			// The old snapshot remains readable until the new index is valid.
+			inherited := inheritCheck && !n.disabled
+			wasChecked := s.CheckState(row.ID) == ui.CheckOn
+			n.check = checkValue(inherited || wasChecked)
 		}
-		n.children = children
 		ids = append(ids, row.ID)
 	}
 	return ids, nil
@@ -127,20 +148,13 @@ func (s *State) ReplaceRows(rows []TreeTableRow) error {
 	if s.closed {
 		return ErrTreeTableClosed
 	}
-	nodes := make(map[string]*treeTableNode)
-	roots, err := indexTreeRows(rows, "", false, nodes)
+	nodes := make(map[string]*treeTableNode, len(rows))
+	roots, err := s.indexTreeRows(rows, "", false, nodes)
 	if err != nil {
 		return err
 	}
-	previousChecks := s.checks
-	s.nodes, s.roots = nodes, roots
-	s.on = make(map[string]bool, len(nodes))
-	for id := range nodes {
-		if previousChecks[id] == ui.CheckOn {
-			s.on[id] = true
-		}
-	}
-	s.snapshotChanged()
+	s.roots = roots
+	s.adoptSnapshot(nodes)
 	return nil
 }
 
@@ -150,7 +164,10 @@ func (s *State) branch(id string) bool {
 }
 
 // IsExpanded reports whether id is marked expanded, even if an ancestor is collapsed.
-func (s *State) IsExpanded(id string) bool { return s.outline.Open.Has(treeTableKey{id: id}) }
+func (s *State) IsExpanded(id string) bool {
+	outline := s.activeOutline()
+	return outline != nil && outline.Open.Has(treeTableKey{row: s.nodes[id]})
+}
 
 // Label returns the row's label, or its ID if no label was supplied.
 // It returns an empty string for an unknown ID.
@@ -183,162 +200,6 @@ func (s *State) LoadError(id string) string {
 	return ""
 }
 
-// CheckState returns the row's checkbox state. A branch with known children
-// reflects its eligible children's checks. A branch with unknown children
-// keeps its own check. It returns ui.CheckOff for an unknown ID.
-func (s *State) CheckState(id string) ui.CheckState { return s.checks[id] }
-
-// AllCheckState returns the aggregate checkbox state of enabled leaves and
-// enabled branches with unknown children. It returns ui.CheckMixed for a
-// partial selection and ui.CheckOff if none are checked.
-func (s *State) AllCheckState() ui.CheckState { return s.all }
-
-// CheckedLeafIDs returns only known terminal rows, never ancestor rollups.
-// PendingBranchIDs identifies checked branches with unknown child results.
-// Do not infer a total count or spend from unknown descendants.
-func (s *State) CheckedLeafIDs() []string { return slices.Clone(s.leafIDs) }
-
-// CheckedLeafCount counts checked, enabled leaves, including those in collapsed
-// branches. PendingBranchCount counts checked branches with unknown children.
-func (s *State) CheckedLeafCount() int { return len(s.leafIDs) }
-
-// PendingBranchCount counts checked, enabled branches whose children are still
-// unknown, whether or not a load is in progress.
-func (s *State) PendingBranchCount() int { return len(s.pendingIDs) }
-
-// PendingBranchIDs returns a copy of the IDs of checked, enabled branches
-// whose children are still unknown.
-func (s *State) PendingBranchIDs() []string { return slices.Clone(s.pendingIDs) }
-
-func (s *State) setSubtree(id string, on bool) bool {
-	n := s.nodes[id]
-	if n == nil || n.disabled {
-		return false
-	}
-	changed := s.on[id] != on
-	if changed {
-		s.on[id] = on
-	}
-	// Descendants may have been toggled independently of this row.
-	for _, kid := range n.children {
-		if s.setSubtree(kid, on) {
-			changed = true
-		}
-	}
-	return changed
-}
-
-// SetChecked checks or unchecks selectable rows in the subtree rooted at id,
-// skipping disabled rows and their descendants. When a checked branch receives
-// children, its selectable descendants inherit the check. Calls for unknown
-// IDs or after Close have no effect.
-func (s *State) SetChecked(id string, on bool) {
-	if !s.closed && s.setSubtree(id, on) {
-		s.recheck()
-	}
-}
-
-// SetAllChecked checks or unchecks every selectable row, including descendants
-// of collapsed branches and branches with unknown children. It has no effect
-// after Close.
-func (s *State) SetAllChecked(on bool) {
-	if s.closed {
-		return
-	}
-	changed := false
-	for _, id := range s.roots {
-		if s.setSubtree(id, on) {
-			changed = true
-		}
-	}
-	if changed {
-		s.recheck()
-	}
-}
-
-func combineTreeChecks(states []ui.CheckState) ui.CheckState {
-	if len(states) == 0 {
-		return ui.CheckOff
-	}
-	all, any := true, false
-	for _, st := range states {
-		all = all && st == ui.CheckOn
-		any = any || st != ui.CheckOff
-	}
-	if all {
-		return ui.CheckOn
-	}
-	if any {
-		return ui.CheckMixed
-	}
-	return ui.CheckOff
-}
-func (s *State) recheck() {
-	s.checks = make(map[string]ui.CheckState, len(s.nodes))
-	s.eligible = make(map[string]int, len(s.nodes))
-	clear(s.leafIDs)
-	s.leafIDs = s.leafIDs[:0]
-	clear(s.pendingIDs)
-	s.pendingIDs = s.pendingIDs[:0]
-	s.eligibleTotal = 0
-	s.hasDisabled = false
-	var walk func(string) ui.CheckState
-	walk = func(id string) ui.CheckState {
-		n := s.nodes[id]
-		if n.disabled {
-			s.hasDisabled = true
-		}
-		states := make([]ui.CheckState, 0, len(n.children)+1)
-		eligible := 0
-		for _, kid := range n.children {
-			st := walk(kid)
-			if s.eligible[kid] > 0 {
-				states = append(states, st)
-				eligible += s.eligible[kid]
-			}
-		}
-		own := ui.CheckOff
-		if s.on[id] {
-			own = ui.CheckOn
-		}
-		if n.unknownChildren || len(n.children) == 0 {
-			states = append(states, own)
-			eligible++
-		}
-		st := combineTreeChecks(states)
-		if n.disabled {
-			eligible = 0
-		}
-		s.checks[id], s.eligible[id] = st, eligible
-		if st == ui.CheckOn && eligible > 0 {
-			if n.unknownChildren {
-				s.pendingIDs = append(s.pendingIDs, id)
-			}
-			if !s.branch(id) {
-				s.leafIDs = append(s.leafIDs, id)
-			}
-		}
-		return st
-	}
-	states := make([]ui.CheckState, 0, len(s.roots))
-	for _, id := range s.roots {
-		st := walk(id)
-		if s.eligible[id] > 0 {
-			states = append(states, st)
-			s.eligibleTotal += s.eligible[id]
-		}
-	}
-	s.all = combineTreeChecks(states)
-}
-
-// CanSelect reports whether the subtree rooted at id contains an enabled leaf
-// or an enabled branch with unknown children. It returns false after Close.
-func (s *State) CanSelect(id string) bool { return !s.closed && s.eligible[id] > 0 }
-
-// HasSelectableRows reports whether any row in the tree can be checked,
-// including rows under collapsed branches. It returns false after Close.
-func (s *State) HasSelectableRows() bool { return !s.closed && s.eligibleTotal > 0 }
-
 // RequestChildren begins or refreshes one branch without discarding old rows.
 // Dispatch the returned request through the owning host, then ReceiveChildren.
 func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
@@ -367,81 +228,131 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 		s.revision++
 		return nil
 	}
-	inherited := s.CheckState(req.ID) == ui.CheckOn
-	// Keep other branches and validate the entire replacement before committing.
-	next := make(map[string]*treeTableNode, len(s.nodes))
-	for id, node := range s.nodes {
+	// Size for the surviving tree and at least the immediate new children.
+	retained := len(s.nodes) - s.countRows(n.children)
+	next := make(map[string]*treeTableNode, retained+len(rows))
+	var keep func(string)
+	keep = func(id string) {
+		node := s.nodes[id]
 		next[id] = node
-	}
-	var remove func(string)
-	remove = func(id string) {
-		node := next[id]
-		for _, kid := range node.children {
-			remove(kid)
+		if id != req.ID {
+			for _, kid := range node.children {
+				keep(kid)
+			}
 		}
-		delete(next, id)
 	}
-	for _, kid := range n.children {
-		remove(kid)
+	for _, id := range s.roots {
+		keep(id)
 	}
-	ids, err := indexTreeRows(rows, req.ID, n.disabled, next)
+	inherited := n.check == ui.CheckOn
+	ids, err := s.indexTreeRows(rows, n.id, inherited, next)
 	if err != nil {
 		n.status = TreeTableLoadFailed
 		n.message = err.Error()
 		s.revision++
 		return err
 	}
-	for id, node := range next {
-		if s.nodes[id] != node {
-			s.on[id] = s.checks[id] == ui.CheckOn
-		}
-	}
-	s.nodes = next
 	n.children = ids
 	n.unknownChildren = false
 	n.status = TreeTableReady
 	n.message = ""
 	n.request = 0
-	s.on[req.ID] = inherited
-	if inherited {
-		s.setSubtree(req.ID, true)
-	}
-	for id := range s.on {
-		if next[id] == nil {
-			delete(s.on, id)
-		}
-	}
-	s.snapshotChanged()
+	n.check = checkValue(inherited)
+	s.adoptSnapshot(next)
 	return nil
 }
 
-func (s *State) snapshotChanged() {
-	if key, ok := s.currentKey(); ok && s.nodes[key.id] == nil {
-		s.cursor = -1
+func (s *State) countRows(ids []string) int {
+	count := len(ids)
+	for _, id := range ids {
+		count += s.countRows(s.nodes[id].children)
 	}
-	for key := range s.outline.Open.All() {
-		if !s.branch(key.id) {
-			s.outline.Open.Remove(key)
+	return count
+}
+
+// Native keys and deferred input refer to nodes. After validation, preserve
+// surviving identities and release all fields of removed rows.
+func (s *State) adoptSnapshot(next map[string]*treeTableNode) {
+	if s.outline != nil {
+		for id, old := range s.nodes {
+			switch n := next[id]; {
+			case n == nil:
+				*old = treeTableNode{}
+			case n != old:
+				*old = *n
+				next[n.id] = old
+			}
 		}
 	}
+	s.nodes = next
+	s.retireOutline()
+	s.order, s.rootOrder = nil, nil
 	s.revision++
-	s.recheck()
+	s.resetChecks()
+}
+
+func (s *State) activeOutline() *ui.OutlineState[treeTableKey] {
+	if previous := s.previousOutline.Value(); previous != nil {
+		return previous
+	}
+	return s.outline
+}
+
+// A window can still be displaying the previous frame when a snapshot arrives.
+// Let that window finish handling input, while a model retained on its own
+// keeps only the current disclosures, column layout and cursor.
+func (s *State) retireOutline() {
+	old := s.activeOutline()
+	if old == nil {
+		return
+	}
+	key, ok := s.currentKey()
+	if !ok {
+		s.cursor = -1
+		key = treeTableKey{}
+	}
+	s.pendingCursor = key
+	if s.closed {
+		clearTreeExpansionHook(old)
+	}
+	if old.Rows() > 0 {
+		s.previousOutline = weak.Make(old)
+	}
+	var open ui.Selection[treeTableKey]
+	s.disabledOpen = nil
+	for key := range old.Open.All() {
+		if s.branch(key.row.id) {
+			open.Add(key)
+			if key.row.disabled {
+				s.disabledOpen = append(s.disabledOpen, key)
+			}
+		}
+	}
+	old.Open = open
+	s.outline = &ui.OutlineState[treeTableKey]{
+		Open: open,
+		List: ui.ListState{Columns: old.List.Columns},
+	}
 }
 
 func (s *State) currentKey() (treeTableKey, bool) {
-	if s.cursor < 0 || s.cursor >= s.outline.Rows() {
-		return treeTableKey{}, false
+	key := s.pendingCursor
+	if outline := s.activeOutline(); outline != nil && outline.Rows() > 0 {
+		if s.cursor < 0 || s.cursor >= outline.Rows() {
+			return treeTableKey{}, false
+		}
+		key = outline.Item(s.cursor)
 	}
-	return s.outline.Item(s.cursor), true
+	return key, key.row != nil && key.row.id != ""
 }
 
 // CurrentID is the focused/current native row, independent of checkbox selection.
 func (s *State) CurrentID() string {
 	key, ok := s.currentKey()
-	if !ok || key.notice || s.nodes[key.id] == nil {
+	if !ok || key.notice {
 		return ""
 	}
-	return key.id
+	return key.row.id
 }
 
 // SetExpanded changes presentation only; it does not start host I/O.
@@ -449,21 +360,27 @@ func (s *State) SetExpanded(id string, open bool) {
 	if s.closed || !s.branch(id) {
 		return
 	}
-	key := treeTableKey{id: id}
-	if s.outline.Open.Has(key) == open {
+	key := treeTableKey{row: s.nodes[id]}
+	if s.IsExpanded(id) == open {
 		return
 	}
 	// A batch of programmatic changes can leave the open count unchanged.
 	s.openCount = -1
+	if s.outline == nil {
+		s.outline = &ui.OutlineState[treeTableKey]{}
+	}
+	outline := s.activeOutline()
 	if open {
-		s.outline.Open.Add(key)
+		outline.Open.Add(key)
+		s.outline.Open = outline.Open
 		return
 	}
 	if current, ok := s.currentKey(); ok {
-		for parent := current.id; parent != ""; {
+		for parent := current.row.id; parent != ""; {
 			if parent == id {
-				for i := range s.outline.Rows() {
-					if s.outline.Item(i) == key {
+				s.pendingCursor = key
+				for i := range outline.Rows() {
+					if outline.Item(i) == key {
 						s.cursor = i
 						break
 					}
@@ -477,7 +394,8 @@ func (s *State) SetExpanded(id string, open bool) {
 			parent = n.parent
 		}
 	}
-	s.outline.Open.Remove(key)
+	outline.Open.Remove(key)
+	s.outline.Open = outline.Open
 }
 
 // ExpandLoaded opens known branches without fetching unknown descendants.
@@ -485,9 +403,9 @@ func (s *State) ExpandLoaded() {
 	if s.closed {
 		return
 	}
-	for id, n := range s.nodes {
+	for _, n := range s.nodes {
 		if len(n.children) > 0 {
-			s.outline.Open.Add(treeTableKey{id: id})
+			s.SetExpanded(n.id, true)
 		}
 	}
 }
@@ -495,35 +413,47 @@ func (s *State) ExpandLoaded() {
 // CollapseAll collapses every branch, including nested branches, and preserves
 // checkbox selection. It has no effect after Close.
 func (s *State) CollapseAll() {
-	if s.closed {
+	if s.closed || s.outline == nil {
 		return
 	}
 	for _, id := range s.roots {
 		s.SetExpanded(id, false)
 	}
-	s.outline.Open.Clear()
+	outline := s.activeOutline()
+	outline.Open.Clear()
+	s.outline.Open = outline.Open
 }
 
 // Close permanently disables row interaction and rejects new child requests.
 // ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
 // ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
-func (s *State) Close() { s.closed = true; clearTreeExpansionHook(&s.outline) }
+func (s *State) Close() {
+	if s.closed {
+		return
+	}
+	s.closed = true
+	s.retireOutline()
+	s.trimCheckIDs()
+}
 
 func (s *State) prepareRows(compare func(column, a, b string) int) int {
+	if s.outline == nil {
+		s.outline = &ui.OutlineState[treeTableKey]{}
+	}
 	orderChanged := s.order == nil || s.orderedRevision != s.revision || s.sorted != s.Sort
-	openCount := s.outline.Open.Len()
+	openCount := s.activeOutline().Open.Len()
 	if !orderChanged && s.openCount == openCount {
 		return -1
 	}
 	if orderChanged {
 		s.prepareOrder(compare)
 	}
-	s.openCount = s.outline.Open.Len()
+	s.openCount = s.activeOutline().Open.Len()
 	if key, ok := s.currentKey(); ok {
 		// Native list selection searches near the old index. Resolve the key
 		// against the new visible rows so a large move keeps the same row.
 		target := key
-		if key.notice && s.LoadState(key.id) == TreeTableReady {
+		if key.notice && s.LoadState(key.row.id) == TreeTableReady {
 			target.notice = false
 		}
 		next := s.visibleIndex(target)
@@ -541,7 +471,7 @@ func (s *State) prepareRows(compare func(column, a, b string) int) int {
 const maxPrepareOrderAttempts = 4
 
 func (s *State) prepareOrder(compare func(column, a, b string) int) {
-	buildOrder := func(allowCompare bool) (bool, []treeTableKey, map[string][]treeTableKey, ui.SortOrder, uint64) {
+	buildOrder := func(allowCompare bool) (bool, []treeTableKey, treeTableOrder, ui.SortOrder, uint64) {
 		rev := s.revision
 		sortOrder := s.Sort
 		roots := s.roots
@@ -553,14 +483,14 @@ func (s *State) prepareOrder(compare func(column, a, b string) int) {
 		order := func(ids []string) ([]treeTableKey, bool) {
 			keys := make([]treeTableKey, len(ids))
 			for i, id := range ids {
-				keys[i] = treeTableKey{id: id}
+				keys[i] = treeTableKey{row: nodes[id]}
 			}
 			if useCompare && len(keys) > 1 {
 				slices.SortStableFunc(keys, func(a, b treeTableKey) int {
 					if stale() {
 						return 0
 					}
-					n := compare(sortOrder.Column, a.id, b.id)
+					n := compare(sortOrder.Column, a.row.id, b.row.id)
 					if stale() {
 						return 0
 					}
@@ -581,19 +511,22 @@ func (s *State) prepareOrder(compare func(column, a, b string) int) {
 		if !ok {
 			return false, nil, nil, ui.SortOrder{}, 0
 		}
-		childOrder := make(map[string][]treeTableKey, len(nodes))
-		for id, n := range nodes {
+		childOrder := make(treeTableOrder)
+		for _, n := range nodes {
 			if allowCompare && stale() {
 				return false, nil, nil, ui.SortOrder{}, 0
+			}
+			if len(n.children) == 0 && n.status == TreeTableReady {
+				continue
 			}
 			keys, ok := order(n.children)
 			if !ok {
 				return false, nil, nil, ui.SortOrder{}, 0
 			}
 			if n.status != TreeTableReady {
-				keys = append(keys, treeTableKey{id: id, notice: true})
+				keys = append(keys, treeTableKey{row: n, notice: true})
 			}
-			childOrder[id] = keys
+			childOrder[n] = keys
 		}
 		if allowCompare && stale() {
 			return false, nil, nil, ui.SortOrder{}, 0
@@ -618,6 +551,7 @@ func (s *State) prepareOrder(compare func(column, a, b string) int) {
 
 func (s *State) visibleIndex(target treeTableKey) int {
 	index := 0
+	outline := s.activeOutline()
 	var find func([]treeTableKey) bool
 	find = func(keys []treeTableKey) bool {
 		for _, key := range keys {
@@ -625,7 +559,7 @@ func (s *State) visibleIndex(target treeTableKey) int {
 				return true
 			}
 			index++
-			if s.outline.Open.Has(key) && find(s.children(key)) {
+			if outline.Open.Has(key) && find(s.order.children(key)) {
 				return true
 			}
 		}
@@ -636,13 +570,12 @@ func (s *State) visibleIndex(target treeTableKey) int {
 	}
 	return -1
 }
-func (s *State) children(key treeTableKey) []treeTableKey {
+
+type treeTableOrder map[*treeTableNode][]treeTableKey
+
+func (order treeTableOrder) children(key treeTableKey) []treeTableKey {
 	if key.notice {
 		return nil
 	}
-	keys := s.order[key.id]
-	if len(keys) == 0 {
-		return nil
-	}
-	return keys
+	return order[key.row]
 }

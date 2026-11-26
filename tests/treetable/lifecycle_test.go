@@ -2,11 +2,205 @@ package treetable_test
 
 import (
 	"errors"
+	"fmt"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
+	"unsafe"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
+
+func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
+	for _, update := range []string{"replace", "reply"} {
+		t.Run(update, func(t *testing.T) {
+			children := make([]treetable.TreeTableRow, 64)
+			oldIDs := make([]weak.Pointer[byte], len(children))
+			for i := range children {
+				name := fmt.Sprintf("row-%02d", i)
+				data := name + strings.Repeat(".", 4096)
+				children[i].ID = data[:len(name)]
+				oldIDs[i] = weak.Make(unsafe.StringData(data))
+			}
+			s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "root", Children: children}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.SetExpanded("root", true)
+			s.SetAllChecked(true)
+			s.SetChecked("row-63", false)
+			tt := ui.NewTester(func(c *ui.Context) {
+				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+					treetable.Options{Selectable: true, ReduceMotion: true}).Fill()
+			}, 480, 200)
+			if !tt.HasText("row-00") || tt.HasText("row-63") {
+				t.Fatal("expected only the first rows in the viewport")
+			}
+			next := []treetable.TreeTableRow{{ID: "row-00"}, {ID: "new"}}
+			if update == "replace" {
+				err = s.ReplaceRows([]treetable.TreeTableRow{{ID: "root", Children: next}})
+			} else {
+				req, ok := s.RequestChildren("root")
+				if !ok {
+					t.Fatal("could not refresh the root")
+				}
+				err = s.ReceiveChildren(req, next, nil)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText("new") || !slices.Equal(s.CheckedLeafIDs(), []string{"row-00"}) {
+				t.Fatal("replacement did not preserve the surviving choice")
+			}
+			runtime.GC()
+			for i, key := range oldIDs {
+				if key.Value() != nil {
+					t.Errorf("mounted table retained the previous storage for row %d", i)
+				}
+			}
+			runtime.KeepAlive(tt)
+		})
+	}
+}
+
+func TestTreeTableSnapshotKeepsScrolledCursorAndChecks(t *testing.T) {
+	rows := benchmarkTreeRows(200)[0].Children
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+			treetable.Options{Selectable: true, ReduceMotion: true}).Fill()
+	}, 500, 250)
+	clickTreeRow(t, tt, rows[0].Label)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	last := rows[len(rows)-1]
+	before, ok := tt.Find(last.Label)
+	if !ok || s.CurrentID() != last.ID || s.CheckState(last.ID) != ui.CheckOn {
+		t.Fatal("End and Space did not select the last row")
+	}
+	if err := s.ReplaceRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	tt.Frame()
+	after, ok := tt.Find(last.Label)
+	if !ok || after.Y != before.Y || s.CurrentID() != last.ID {
+		t.Fatalf("current %q, last row moved from %v to %v", s.CurrentID(), before, after)
+	}
+	if err := s.ReplaceRows(rows[1:]); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s.CurrentID() != last.ID || s.CheckState(last.ID) != ui.CheckOn || s.CanSelect(last.ID) {
+		t.Fatal("closing before redraw lost the last snapshot")
+	}
+	tt.Frame()
+	if pos, visible := tt.Find(last.Label); !visible || pos.Y != before.Y || s.CurrentID() != last.ID {
+		t.Fatalf("closed viewport has current %q and last row at %v (visible=%t)", s.CurrentID(), pos, visible)
+	}
+}
+
+func TestTreeTableInputAcrossSnapshotBeforeRedraw(t *testing.T) {
+	s := treeState(t)
+	s.SetExpanded("platform", true)
+	s.SetExpanded("api", true)
+	var activated string
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+			Selectable: true, ReduceMotion: true, OnActivate: func(id string) { activated = id },
+		}).Fill()
+	}, 600, 500)
+	replace := func() {
+		t.Helper()
+		if err := s.ReplaceRows(sampleTreeRows()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickTreeRow(t, tt, "Production")
+	replace()
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	if s.CurrentID() != "legacy" || s.CheckState("legacy") != ui.CheckOn || s.CheckState("prod") != ui.CheckOff {
+		t.Fatalf("End and Space after replacement selected %q, checks %v", s.CurrentID(), s.PendingBranchIDs())
+	}
+	stage, ok := tt.Find("Staging")
+	if !ok {
+		t.Fatal("Staging is outside the viewport")
+	}
+	replace()
+	tt.ClickAt(stage.X+120, stage.Y+stage.H/2)
+	activated = ""
+	tt.Key(0, ui.KeyEnter)
+	if s.CurrentID() != "stage" || activated != "stage" {
+		t.Fatalf("row click and Enter after replacement: current %q, activated %q", s.CurrentID(), activated)
+	}
+	platform, ok := tt.Find("Platform")
+	if !ok {
+		t.Fatal("Platform is outside the viewport")
+	}
+	replace()
+	tt.ClickAt(platform.X+18, platform.Y+platform.H/2)
+	tt.Frame()
+	if s.IsExpanded("platform") || tt.HasText("Production") {
+		t.Fatal("native disclosure after replacement did not collapse the branch")
+	}
+}
+
+func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
+	for _, update := range []string{"replace", "reply"} {
+		t.Run(update, func(t *testing.T) {
+			rows := []treetable.TreeTableRow{
+				{ID: "locked", Label: "Locked branch", Disabled: true, Children: []treetable.TreeTableRow{{ID: "child", Label: "Visible child"}}},
+				{ID: "other", HasChildren: true},
+			}
+			s, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.SetExpanded("locked", true)
+			var adopt func()
+			tt := ui.NewTester(func(c *ui.Context) {
+				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, func(id string, _ int) {
+					if f := adopt; f != nil {
+						adopt = nil
+						f()
+					}
+					ui.Text(c, s.Label(id))
+				}, treetable.Options{ReduceMotion: true}).Fill()
+			}, 500, 300)
+			clickTreeRow(t, tt, "Locked branch")
+			if s.CurrentID() != "locked" || !tt.HasText("Visible child") {
+				t.Fatal("expected the expanded disabled branch to have the cursor")
+			}
+			req, ok := s.RequestChildren("other")
+			if !ok {
+				t.Fatal("could not load sibling")
+			}
+			// Adopt the snapshot in the frame handling the native Left key.
+			adopt = func() {
+				if update == "replace" {
+					err = s.ReplaceRows(rows)
+				} else {
+					err = s.ReceiveChildren(req, nil, nil)
+				}
+			}
+			tt.Key(0, ui.KeyLeft)
+			if adopt != nil || err != nil {
+				t.Fatalf("snapshot did not complete during input: %v", err)
+			}
+			if !s.IsExpanded("locked") || !tt.HasText("Visible child") {
+				t.Fatal("late native input collapsed a disabled branch")
+			}
+		})
+	}
+}
 
 func TestTreeTableTerminalSnapshotClearsDisclosure(t *testing.T) {
 	for _, update := range []string{"replace", "reply"} {
