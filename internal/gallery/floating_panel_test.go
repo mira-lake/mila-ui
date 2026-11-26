@@ -537,3 +537,77 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 		t.Fatalf("expected updated Summary after Ctrl+Enter, got %q", d.ProjectSummary)
 	}
 }
+
+func TestFloatingPanelProjectFormCompositionBetweenBuilds(t *testing.T) {
+	if _, live := any(ui.TextKey{}).(interface{ Composing() bool }); !live {
+		t.Skip("SDK exposes composition only during builds")
+	}
+	for _, tc := range []struct {
+		name, preedit string
+		mods          ui.Modifiers
+		key           ui.Key
+	}{
+		{"start/submit", "ni", ui.Ctrl, ui.KeyEnter},
+		{"start/escape", "ni", ui.Ctrl, ui.KeyEscape},
+		{"end/submit", "", ui.Ctrl, ui.KeyEnter},
+		{"end/escape", "", 0, ui.KeyEscape},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			d := &s.FloatingPanels.Forms[2]
+			d.ReduceMotion = true
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/FloatingPanel-03")
+			var tt *ui.Tester
+			dispatch := false
+			builds, keys := 0, 0
+			tt = ui.NewTester(func(c *ui.Context) {
+				builds++
+				s.View(c)
+				if dispatch {
+					dispatch = false
+					frame := builds
+					// The second clipboard completion runs after Compose has sent
+					// its native event and before Tester rebuilds the form.
+					c.WriteClipboardThen("", func(error) { tt.Compose(tc.preedit, len(tc.preedit)) })
+					c.WriteClipboardThen("", func(error) {
+						if frame != builds {
+							t.Fatal("unexpected build between composition and form key")
+						}
+						keys++
+						tt.Key(tc.mods, tc.key)
+					})
+				}
+			}, 390, 844)
+			tt.SetLocale("en")
+			if err := tt.Click("Edit project"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Summary") {
+				t.Fatal("Summary did not receive focus")
+			}
+			wantSaved := d.ProjectSummary
+			const draft = "Updated project summary"
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(draft)
+			wantOpen := tc.preedit != ""
+			if !wantOpen {
+				tt.Compose("ni", 2)
+				if tc.key == ui.KeyEnter {
+					wantSaved = draft
+				}
+			}
+			dispatch = true
+			tt.Frame()
+			if keys != 1 || d.FormState.IsOpen() != wantOpen || d.ProjectSummary != wantSaved {
+				t.Fatalf("keys=%d open=%v saved=%q, want 1, %v, %q", keys, d.FormState.IsOpen(), d.ProjectSummary, wantOpen, wantSaved)
+			}
+			if wantOpen && d.DraftSummary != draft {
+				t.Errorf("composition changed the draft to %q", d.DraftSummary)
+			}
+		})
+	}
+}

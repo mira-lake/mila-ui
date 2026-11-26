@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
@@ -655,7 +656,7 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 		}
 		composing := inp.Composing()
 		inp.OnTextKey(func(k ui.TextKey) bool {
-			if composing && (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) {
+			if (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && overlay.TextKeyComposing(k, composing) {
 				return true
 			}
 			submit := k.Key == ui.KeyEnter && onSubmit != nil && ((!multiline && k.Mods == 0) || (multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super)))

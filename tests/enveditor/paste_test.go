@@ -7,6 +7,70 @@ import (
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 )
 
+func TestPasteEscapeAtCompositionChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, preedit string
+		mods          ui.Modifiers
+		wantOpen      bool
+	}{
+		// Ctrl passes Escape through the input method to the paste editor.
+		{"start", "ni", ui.Ctrl, true},
+		{"end", "", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state enveditor.State
+			var tt *ui.Tester
+			dispatch := false
+			builds, keys := 0, 0
+			escape := func() {
+				keys++
+				tt.Key(tc.mods, ui.KeyEscape)
+			}
+			tt = ui.NewTester(func(c *ui.Context) {
+				builds++
+				enveditor.Editor(c, &state, nil, enveditor.Options{
+					Environment: true,
+					OnChange:    func([]enveditor.Variable) { t.Error("Escape changed the host variables") },
+				})
+				if dispatch {
+					dispatch = false
+					frame := builds
+					c.WriteClipboardThen("", func(error) { tt.Compose(tc.preedit, len(tc.preedit)) })
+					c.WriteClipboardThen("", func(error) {
+						if builds != frame {
+							t.Fatal("unexpected build between composition and Escape")
+						}
+						escape()
+					})
+				}
+			}, 640, 480)
+			tt.SetLocale("en")
+			click(t, tt, "Paste .env")
+			tt.Type("NEW=value")
+			if tc.preedit == "" {
+				tt.Compose("ni", 2)
+			}
+			if _, live := any(ui.TextKey{}).(interface{ Composing() bool }); live {
+				dispatch = true
+				tt.Frame()
+			} else {
+				tt.Compose(tc.preedit, len(tc.preedit))
+				escape()
+			}
+			field, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+			if keys != 1 || open != tc.wantOpen {
+				t.Fatalf("Escape: keys=%d open=%v, want 1 and %v", keys, open, tc.wantOpen)
+			}
+			if open && (!field.Focused || field.Value != "NEW=value") {
+				t.Errorf("Escape during composition lost the focused draft: %+v", field)
+			}
+			if !open && !tt.Focused("Paste .env") {
+				t.Error("cancel did not return focus to Paste .env")
+			}
+		})
+	}
+}
+
 func TestPasteIntoOrdinaryValueIsOneEdit(t *testing.T) {
 	f, tt := setup()
 	f.env = false

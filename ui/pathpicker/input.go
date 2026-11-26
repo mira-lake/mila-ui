@@ -192,8 +192,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		composing = ed.Composing()
 		selStart, selEnd := ed.TextSelection()
 		ed.OnTextKey(func(k ui.TextKey) bool {
-			if overlay.TextKeyComposing(k, composing) {
-				state.compositionEnter = overlay.Preedit(composing).Enter(k)
+			if trackPreeditKey(k, composing, &state.compositionEnter) {
 				return false
 			}
 			handled := sess.handleTextKey(c, k, state, inputOpts, selStart, selEnd, true, nil)
@@ -355,4 +354,17 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	PathPickerDialog(c, &state.dialogOpen, state.dialogDraft, dialogOpts)
 
 	return frame
+}
+
+// trackPreeditKey leaves composing keys to the editor and records whether its
+// next submit should be suppressed. A later Enter can arrive before the build
+// that consumes the flag.
+func trackPreeditKey(k ui.TextKey, snapshot bool, suppressSubmit *bool) bool {
+	composing := overlay.TextKeyComposing(k, snapshot)
+	if k.Key == ui.KeyEnter {
+		*suppressSubmit = composing
+	} else if composing {
+		*suppressSubmit = false
+	}
+	return composing
 }

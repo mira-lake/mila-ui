@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -97,11 +98,10 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 						state.dirty, state.bad = true, false
 					}
 				}
-				suppressSubmit := state.composingEnter
-				state.composingEnter = false
+				suppressSubmit := overlay.TakePreeditSubmit(&state.composingEnter)
 				composing := input.Composing()
 				input.OnTextKey(func(k ui.TextKey) bool {
-					state.composingEnter = composing && k.Key == ui.KeyEnter
+					state.composingEnter = overlay.Preedit(composing).Enter(k)
 					return false
 				}).OnSubmit(func() {
 					if !suppressSubmit {

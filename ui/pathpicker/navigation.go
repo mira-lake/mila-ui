@@ -122,8 +122,7 @@ func renderOmnibar(
 			selStart, selEnd := ed.TextSelection()
 			composing := ed.Composing()
 			ed.OnTextKey(func(k ui.TextKey) bool {
-				if overlay.TextKeyComposing(k, composing) {
-					state.compositionEnter = overlay.Preedit(composing).Enter(k)
+				if trackPreeditKey(k, composing, &state.compositionEnter) {
 					return false
 				}
 				return sess.handleTextKey(c, k, state, o, selStart, selEnd, false, onEscape)

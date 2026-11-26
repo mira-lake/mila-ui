@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -262,7 +263,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 			OnChange(func() { s.importError = "" })
 		composing := editor.Composing()
 		editor.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key == ui.KeyEscape && !composing {
+			if k.Key == ui.KeyEscape && !overlay.TextKeyComposing(k, composing) {
 				close()
 				return true
 			}

@@ -22,17 +22,48 @@ func TestPointerMoved(t *testing.T) {
 }
 
 func TestPreedit(t *testing.T) {
-	enter := ui.TextKey{Key: ui.KeyEnter}
-	pending := Preedit(true).Enter(enter)
-	if !TakePreeditSubmit(&pending) || TakePreeditSubmit(&pending) || Preedit(false).Enter(enter) {
-		t.Fatal("composition confirmation must suppress exactly one submit")
-	}
-	escape := ui.TextKey{Key: ui.KeyEscape}
-	if !Preedit(true).Escape(escape) || Preedit(false).Escape(escape) || Preedit(true).Escape(enter) {
-		t.Fatal("only Escape during preedit should consume plain Escape")
-	}
-	escape.Mods = ui.Shift
-	if Preedit(true).Escape(escape) {
-		t.Fatal("modified Escape must remain available")
+	var draft string
+	active := false
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.TextInputBase(c, &draft).AutoFocus().OnTextKey(func(chord ui.TextKey) bool {
+			calls++
+			// Use a live editor event for each key shape. Tester routes
+			// unmodified keys to the input method while a candidate is active.
+			enter := chord
+			enter.Mods = 0
+			escape := enter
+			escape.Key = ui.KeyEscape
+			shiftEscape := escape
+			shiftEscape.Mods = ui.Shift
+			_, live := any(chord).(interface{ Composing() bool })
+			for _, snapshot := range []Preedit{false, true} {
+				want := bool(snapshot)
+				if live {
+					want = active
+				}
+				pending := snapshot.Enter(enter)
+				if TakePreeditSubmit(&pending) != want || TakePreeditSubmit(&pending) {
+					t.Errorf("active=%t snapshot=%t: Enter suppression should be %t, then false", active, snapshot, want)
+				}
+				if got := snapshot.Enter(chord); got != want {
+					t.Errorf("active=%t snapshot=%t: Ctrl+Enter = %t, want %t", active, snapshot, got, want)
+				}
+				if got := snapshot.Escape(escape); got != want {
+					t.Errorf("active=%t snapshot=%t: Escape = %t, want %t", active, snapshot, got, want)
+				}
+				if snapshot.Escape(enter) || snapshot.Escape(shiftEscape) || snapshot.Enter(escape) {
+					t.Error("preedit matched a different key or modified Escape")
+				}
+			}
+			return true
+		})
+	}, 240, 80)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	active = true
+	tt.Compose("ni", 2)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if calls != 2 {
+		t.Fatalf("received %d text keys, want 2", calls)
 	}
 }

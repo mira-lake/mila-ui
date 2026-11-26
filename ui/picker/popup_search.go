@@ -264,8 +264,8 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 							Placeholder(placeholder).Label(placeholder).FocusRing(false)
 						composing = searchInput.Composing()
 						searchInput.OnTextKey(func(k ui.TextKey) bool {
-							if overlay.Preedit(composing).Enter(k) {
-								st.suppressSubmit = true
+							if k.Key == ui.KeyEnter {
+								st.suppressSubmit = overlay.TextKeyComposing(k, composing)
 							}
 							return false
 						})

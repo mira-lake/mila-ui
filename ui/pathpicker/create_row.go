@@ -96,8 +96,7 @@ func renderInlineCreateRow(
 				}
 				composing := ed.Composing()
 				ed.OnTextKey(func(k ui.TextKey) bool {
-					if overlay.TextKeyComposing(k, composing) {
-						state.createCompEnter = overlay.Preedit(composing).Enter(k)
+					if trackPreeditKey(k, composing, &state.createCompEnter) {
 						return false
 					}
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
