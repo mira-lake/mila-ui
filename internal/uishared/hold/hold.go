@@ -13,14 +13,31 @@ const (
 )
 
 type Gesture struct {
-	start    time.Time
-	duration time.Duration
-	key      ui.Key
-	pointer  bool
-	blocked  bool
+	start       time.Time
+	duration    time.Duration
+	key         ui.Key
+	pointer     bool
+	blocked     bool
+	interrupted bool
 }
 
 func (g *Gesture) cancel() { g.start = time.Time{} }
+
+func (g *Gesture) begin(at time.Time, duration time.Duration, key ui.Key) {
+	g.start, g.duration, g.key = at, duration, key
+	g.pointer, g.interrupted = key == ui.KeyUnknown, false
+}
+
+func localGesture(b ui.Element) *Gesture {
+	return ui.Local(b, "mila-hold", func() Gesture { return Gesture{} })
+}
+
+// Cancel discards the current hold and requires a fresh press after release.
+func Cancel(b ui.Element) {
+	g := localGesture(b)
+	g.cancel()
+	g.blocked, g.interrupted = true, true
+}
 
 func scaledRetractDuration(from float32, base, extra time.Duration) time.Duration {
 	f := min(max(from, 0), 1)
@@ -226,16 +243,23 @@ func scaleAlpha(c ui.Color, factor float32) ui.Color {
 // Input adds a deadline to native capture/focus. Menu items pass the focused
 // panel as keyboardTarget, keeping the menu's roving highlight and dismissal.
 func Input(c *ui.Context, b, keyboardTarget ui.Element, active bool, duration time.Duration) bool {
-	g := ui.Local(b, "mila-hold", func() Gesture { return Gesture{} })
+	g := localGesture(b)
 	menuKeys := keyboardTarget != b
 	disabled := b.IsDisabled()
+	button, pressed := b.PressedButton()
+	pointerDown := pressed && button == 0
+	// A disabled frame masks pointer capture. Check it again before accepting
+	// a shortcut on the rebound button, until a fresh down starts a gesture.
+	if g.interrupted && pointerDown {
+		g.blocked = true
+	}
 	if !disabled && (!menuKeys || active) {
 		// Claim the action keys at the button's focus scope so a host shortcut
 		// cannot fire during the hold. Menu items consume the panel's shortcuts
 		// before MenuBase turns them into clicks.
 		for _, key := range []ui.Key{ui.KeySpace, ui.KeyEnter} {
 			if keyboardTarget.Shortcut(0, key) && active && !c.ShortcutRepeated() && !g.blocked && g.start.IsZero() {
-				g.start, g.duration, g.pointer, g.key = c.Now(), duration, false, key
+				g.begin(c.Now(), duration, key)
 			}
 		}
 	}
@@ -247,13 +271,9 @@ func Input(c *ui.Context, b, keyboardTarget ui.Element, active bool, duration ti
 			}
 		})
 	}
-	pointerDown := false
-	if button, ok := b.PressedButton(); ok {
-		pointerDown = button == 0
-	}
 	keyDown := g.key != ui.KeyUnknown && c.KeyDown(g.key)
-	if !pointerDown && !keyDown {
-		g.blocked = false
+	if g.blocked && !pointerDown && !keyDown {
+		g.blocked = g.interrupted && (c.KeyDown(ui.KeySpace) || c.KeyDown(ui.KeyEnter))
 	}
 	if disabled || !b.InView() || !active || c.WindowHidden() ||
 		(g.pointer && !b.Pressed()) || (!g.pointer && !keyDown) || g.duration != duration {
@@ -273,7 +293,7 @@ func Input(c *ui.Context, b, keyboardTarget ui.Element, active bool, duration ti
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 && !g.blocked && !disabled && g.start.IsZero() {
-				g.start, g.duration, g.pointer, g.key = ev.Time, duration, true, ui.KeyUnknown
+				g.begin(ev.Time, duration, ui.KeyUnknown)
 			}
 		case ui.InputPointerUp:
 			if g.pointer && ev.Button == 0 {
@@ -296,6 +316,5 @@ func Input(c *ui.Context, b, keyboardTarget ui.Element, active bool, duration ti
 
 // Start returns the active hold start timestamp on element b, or zero when idle.
 func Start(b ui.Element) time.Time {
-	g := ui.Local(b, "mila-hold", func() Gesture { return Gesture{} })
-	return g.start
+	return localGesture(b).start
 }

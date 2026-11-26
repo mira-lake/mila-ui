@@ -13,6 +13,7 @@ import (
 const holdConfirmSettleDuration = 220 * time.Millisecond
 
 type holdButtonMotion struct {
+	binding      *bool
 	retract      hold.RetractTracker
 	confirmStart time.Time
 	base         ui.Color
@@ -36,6 +37,7 @@ type HoldButtonOptions struct {
 // HoldButton builds a native button which confirms only after one uninterrupted
 // primary-pointer, Space or Enter hold. Early release, leaving the button,
 // Escape, blur, hiding or disabling cancels; a new press starts from zero.
+// Changing the confirmed pointer cancels an in-flight hold and requires a fresh press.
 // Keep confirmed with the original object and window, initially false. Reset it
 // after undo/failure or to permit another confirmation. Resetting during a hold
 // cannot repeat that hold. Set c.Key before construction and supply a text label.
@@ -49,6 +51,11 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 		style.Disabled = true
 	}
 	b := ui.ButtonBase(c).AlignSelf(ui.Start).Role(ui.RoleButton)
+	m := ui.Local(b, "mila-hold-motion", func() holdButtonMotion { return holdButtonMotion{binding: confirmed} })
+	if m.binding != confirmed {
+		hold.Cancel(b)
+		*m = holdButtonMotion{binding: confirmed}
+	}
 	if style.Disabled || style.Busy {
 		b.Disabled(true)
 	}
@@ -83,7 +90,6 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	}
 	b.Label(shown).Description(i18n.Text(c, "holdHint", map[string]any{"seconds": duration.Seconds()}))
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon})
-	m := ui.Local(b, "mila-hold-motion", func() holdButtonMotion { return holdButtonMotion{} })
 	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	if !done {
 		m.confirmStart = time.Time{}
