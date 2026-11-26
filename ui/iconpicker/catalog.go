@@ -38,6 +38,15 @@ const otherCategoryID = "other"
 
 var canonicalNames = icons.Names()
 
+// canonicalName returns a shared inventory string so a persistent choice or
+// highlight can outlive the catalog without retaining the caller's storage.
+func canonicalName(name string) string {
+	if i, ok := slices.BinarySearch(canonicalNames, name); ok {
+		return canonicalNames[i]
+	}
+	return ""
+}
+
 var embedded = func() *Catalog {
 	var entries []Entry
 	if err := json.Unmarshal(catalogJSON, &entries); err != nil {
@@ -62,9 +71,11 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 	c := &Catalog{index: make(map[string]int)}
 	groups := map[string]bool{}
 	for _, e := range entries {
-		if _, ok := slices.BinarySearch(canonicalNames, e.Name); !ok {
+		name := canonicalName(e.Name)
+		if name == "" {
 			return nil, fmt.Errorf("iconpicker: unknown canonical name %q", e.Name)
 		}
+		e.Name = name
 		if _, ok := c.index[e.Name]; ok {
 			return nil, fmt.Errorf("iconpicker: duplicate name %q", e.Name)
 		}
@@ -98,6 +109,8 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 				return nil, fmt.Errorf("iconpicker: invalid category %q", g.ID)
 			}
 			seen[g.ID] = true
+			// A rendered heading can outlive its catalog in the text cache.
+			g.Label = strings.Clone(g.Label)
 			c.categories = append(c.categories, g)
 		}
 		for id := range groups {

@@ -70,27 +70,30 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			break
 		}
 	}
-	state.updateReveal(c, items, count)
-	state.native.Selected = &state.cursor
 	selected := state.cursor
-	state.native.Label = func(i int) string { return items[i].Title }
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	if o.Bordered && !o.Flush {
 		tok.ApplyPanel(root).Padding(4)
 	}
 	root.Children(func() {
-		if state.revealIssued {
-			// A fresh key gets bounds only once the request's layout commits.
-			// A second build pass can still see the previous list viewport.
-			ui.Box(c.Key(state.revealKey)).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true).Bind(&state.revealLayout)
-		}
 		if count == 0 {
+			// The last native frame retains the row builder and its source.
+			// Keep the window binding across empty builds.
+			state.native = ui.ListState{Handle: state.native.Handle}
+			state.reveal, state.revealPending, state.revealIssued = "", false, false
 			padX := float32(6)
 			if o.Flush {
 				padX = 0
 			}
 			ui.Text(c, o.EmptyMessage).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus).Padding(8, padX)
 		} else {
+			state.updateReveal(c, items, count)
+			if state.revealIssued {
+				// A new key gets bounds only when the requested layout commits.
+				ui.Box(c.Key(state.revealKey)).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true).Bind(&state.revealLayout)
+			}
+			state.native.Selected = &state.cursor
+			state.native.Label = func(i int) string { return items[i].Title }
 			c.Key("items")
 			// Themed scopes also cover rows built later during native layout.
 			// Keep slot controls on the caller's original theme, including when
@@ -139,6 +142,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 						o.OnActivate(items[state.cursor].ID)
 					}
 				})
+				state.watchFocus(c)
 			})
 		}
 		if canExpand {

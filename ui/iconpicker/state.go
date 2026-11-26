@@ -12,21 +12,24 @@ import (
 // Empty Category browses all groups. Keep State outside the view.
 // The zero value is ready to use.
 type State struct {
-	Open                         bool
-	Query, Category              string
-	list                         ui.ListState
-	trigger, search, panel, grid ui.Handle
-	cursor                       int
-	active                       string
-	reveal                       bool
-	results                      []int
-	groups                       []groupRange
-	rows                         []iconRow
-	itemRows                     []int
-	columns                      int
-	catalog                      *Catalog
-	query, category              string
-	shown, hadFocus              bool
+	Open                   bool
+	Query, Category        string
+	trigger, search, panel ui.Handle
+	active, displayValue   string
+	shown, hadFocus        bool
+	catalogGrid
+}
+
+type catalogGrid struct {
+	catalog         *Catalog
+	query, category string
+	results         []int
+	groups          []groupRange
+	rows            []iconRow
+	itemRows        []int
+	columns, cursor int
+	reveal          bool
+	list            ui.ListState
 }
 
 type groupRange struct{ group, from, to int }
@@ -37,6 +40,17 @@ type iconRow struct {
 type rowKey struct {
 	group, first string
 	header       bool
+}
+
+// displayName keeps text handed to the native field independent of host storage.
+func (s *State) displayName(value string) string {
+	if s.displayValue != value {
+		s.displayValue = canonicalName(value)
+		if s.displayValue == "" {
+			s.displayValue = strings.Clone(value)
+		}
+	}
+	return s.displayValue
 }
 
 func (s *State) reconcile(cat *Catalog) {

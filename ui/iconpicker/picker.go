@@ -44,6 +44,11 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if cat == nil {
 		cat = DefaultCatalog()
 	}
+	if s.catalog != nil && s.catalog != cat {
+		// The native frame keeps its row builder even while the panel is closed.
+		// Retire it with its projection, keeping the grid's window focus identity.
+		s.catalogGrid = catalogGrid{list: ui.ListState{Handle: s.list.Handle}, cursor: -1}
+	}
 	text := func(v, f string) string {
 		if v != "" {
 			return v
@@ -51,11 +56,12 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		return f
 	}
 	label := text(o.Label, "Icon")
+	display := s.displayName(*value)
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	c.Key("trigger")
 	b := ui.ButtonBase(c).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
+		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.
 	wasOpen := s.Open
@@ -88,7 +94,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		b.Background(tok.Action.SecondaryHover)
 	}
 	b.Children(func() {
-		glyph, ok := icons.ByName(*value)
+		glyph, ok := icons.ByName(display)
 		if !ok {
 			glyph = icons.CircleHelp()
 			if *value == "" {
@@ -97,7 +103,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		}
 		ui.Icon(c, glyph).Size(16, 16).AccessHidden(true)
 		if !o.IconOnly {
-			v := *value
+			v := display
 			if v == "" {
 				v = text(o.Placeholder, "Choose icon")
 			}
@@ -218,7 +224,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				}
 			}
 			if len(s.results) == 0 {
-				if s.grid.FocusWithin(c) {
+				if s.list.Handle.FocusWithin(c) {
 					s.search.Focus(c)
 				}
 				c.Key("empty")
@@ -226,7 +232,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 				})
 			} else {
-				groupedGrid(c, s, *value, innerWidth, label, tok, confirm)
+				groupedGrid(c, s, display, innerWidth, label, tok, confirm)
 			}
 			c.Key("footer")
 			ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -245,7 +251,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	b.Expanded(s.Open)
 	if s.Open && !s.shown {
 		if s.active == "" {
-			s.active = *value
+			s.active = canonicalName(*value)
 			for j, i := range s.results {
 				if cat.entries[i].Name == s.active {
 					s.cursor = j

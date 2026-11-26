@@ -109,7 +109,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
 			}
 		})
-	}).Bind(&s.grid).FillWidth().Grow(1).MinHeight(0).Focusable().FocusRing(false).Label(label)
+	}).FillWidth().Grow(1).MinHeight(0).Focusable().FocusRing(false).Label(label)
 	if active.Valid() {
 		list.ActiveDescendant(active)
 	}
