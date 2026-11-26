@@ -1,7 +1,6 @@
 package imageviewer
 
 import (
-	"fmt"
 	"math"
 	"time"
 
@@ -9,13 +8,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures a single-image Viewer mount. All callbacks build
-// synchronously during the active frame and must not retain Elements.
+// synchronously during the active frame and must not retain Elements. A host
+// action that targets one opening should capture State.Request when built and
+// compare it with the current request in its activation callback.
 type Options struct {
 	Label        string
 	Actions      func()
@@ -298,14 +298,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	state.panX = clampPanAxis(state.panX, targetW, stageW)
 	state.panY = clampPanAxis(state.panY, targetH, stageH)
 
-	zoomOutScale := clampZoom(scale/zoomStepFactor, scale)
-	zoomInScale := clampZoom(scale*zoomStepFactor, scale)
-	canZoomOut := hasImage && zoomOutScale < scale
-	canZoomIn := hasImage && zoomInScale > scale
 	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
-	atFit := state.mode == zoomFit && math.Abs(float64(state.panX)) < 0.5 && math.Abs(float64(state.panY)) < 0.5
-	// Fit can also display 100%. Choosing 1:1 keeps that scale when the window resizes.
-	atActual := hasImage && state.mode == zoomCustom && scale == 1
 
 	zoomAround := func(px, py, next float32, relative bool) {
 		// An Apply can replace the source before the next input-driven build.
@@ -343,18 +336,16 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	togglePointZoom := func(px, py float32) {
-		if !hasImage {
+		width, height := ui.ImageSize(state.item.Image)
+		if width <= 0 || height <= 0 {
 			return
 		}
-		if math.Abs(float64(scale-fit)) > 0.01 || math.Abs(float64(state.panX)) > 1 || math.Abs(float64(state.panY)) > 1 {
+		fit := fittedScale(width, height, stageW, stageH)
+		if math.Abs(float64(state.currentScale(fit)-fit)) > 0.01 || math.Abs(float64(state.panX)) > 1 || math.Abs(float64(state.panY)) > 1 {
 			state.Fit()
 			return
 		}
-		goal := max(float32(1), fit*2)
-		if goal <= fit*1.15 {
-			goal = min(maxManualScale, fit*2)
-		}
-		zoomAround(px, py, goal, false)
+		zoomAround(px, py, max(float32(1), fit*2), false)
 	}
 
 	tok := theme.TokensFor(c.Theme())
@@ -494,22 +485,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	// Overlay 3 (top): Modal dialog shell for focus trap, Escape dismissal, stage gestures,
 	// and crisp Mila-themed floating controls above both scrim and zoomed image.
-	generation := state.req.Generation
-	dismiss := func() {
-		if !state.open || state.req.Generation != generation {
-			return
-		}
-		// The dialog remembers its original opener; the live occurrence may
-		// have changed. Actions run after all triggers have been built, so
-		// focusing this pass's element never leaves a request on a missing one.
-		if trigger := state.item.Trigger; trigger != nil {
-			control := c.Resolve(*trigger)
-			if control.Valid() && !control.IsDisabled() {
-				control.Focus()
-			}
-		}
-		state.Close()
-	}
+	opening := viewerOpening{state: state, generation: state.req.Generation}
+	dismiss := opening.dismiss(c)
 	panel := ui.DialogBase(c.Key(viewerModalKey{state}), &state.open, func(back, p ui.Element) {
 		// The native modal owns focus. Its chrome disappears with that scope;
 		// only the inert scrim and image flight are retained for exit.
@@ -527,41 +504,26 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	panel.OnShortcut(0, ui.KeyEscape, dismiss)
 
-	if hasImage {
-		if panel.Shortcut(0, ui.KeyEqual) || panel.Shortcut(ui.Shift, ui.KeyEqual) {
-			state.ZoomIn()
+	if canPan {
+		panBy := func(dx, dy float32) func() {
+			return opening.action(func() {
+				tw, th, panable := liveTargetSpan()
+				if panable {
+					state.panX = clampPanAxis(state.panX+dx, tw, stageW)
+					state.panY = clampPanAxis(state.panY+dy, th, stageH)
+					state.immediate = false
+				}
+			})
 		}
-		if panel.Shortcut(0, ui.KeyMinus) {
-			state.ZoomOut()
-		}
-		if panel.Shortcut(0, ui.Key0) {
-			state.Fit()
-		}
-		if panel.Shortcut(0, ui.Key1) {
-			state.ActualSize()
-		}
-		panStep := float32(48)
 		for _, mod := range []ui.Modifiers{0, ui.Shift} {
-			step := panStep
+			step := float32(48)
 			if mod == ui.Shift {
 				step = 144
 			}
-			if canPan && panel.Shortcut(mod, ui.KeyLeft) {
-				state.panX = clampPanAxis(state.panX+step, targetW, stageW)
-				state.immediate = false
-			}
-			if canPan && panel.Shortcut(mod, ui.KeyRight) {
-				state.panX = clampPanAxis(state.panX-step, targetW, stageW)
-				state.immediate = false
-			}
-			if canPan && panel.Shortcut(mod, ui.KeyUp) {
-				state.panY = clampPanAxis(state.panY+step, targetH, stageH)
-				state.immediate = false
-			}
-			if canPan && panel.Shortcut(mod, ui.KeyDown) {
-				state.panY = clampPanAxis(state.panY-step, targetH, stageH)
-				state.immediate = false
-			}
+			panel.OnShortcut(mod, ui.KeyLeft, panBy(step, 0))
+			panel.OnShortcut(mod, ui.KeyRight, panBy(-step, 0))
+			panel.OnShortcut(mod, ui.KeyUp, panBy(0, step))
+			panel.OnShortcut(mod, ui.KeyDown, panBy(0, -step))
 		}
 	}
 
@@ -580,7 +542,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 
 		stage.HandleInput(func(ev ui.InputEvent) bool {
-			if hidden || !state.open || state.req.Generation != generation {
+			if hidden || !opening.current() {
 				return false
 			}
 			switch ev.Kind {
@@ -704,197 +666,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 
-		// Top-right quiet floating toolbar capsule.
-		padX := float32(16)
-		padY := float32(12)
-		if w < 520 {
-			padX, padY = 10, 8
+		toolbar := viewerToolbar{
+			opening: opening, scale: scale, hasImage: hasImage, reduceMotion: reduceMotion,
 		}
-		narrowBar := w <= 420
-		barPadX := float32(6)
-		barGap := float32(2)
-		pctMinW := float32(46)
-		divMargin := float32(3)
-		if narrowBar {
-			barPadX = 4
-			barGap = 1
-			pctMinW = 40
-			divMargin = 1
-		}
-		maxBarW := max(float32(120), w-2*padX)
-		c.Key("viewer-toolbar")
-		bar := ui.Column(c).
-			Absolute().Top(padY).Right(padX).
-			MaxWidth(maxBarW).
-			MinWidth(0).
-			Padding(4, barPadX).Gap(4).
-			AlignItems(ui.End)
-		styleViewerFloating(bar, &tok, o.Appearance)
-
-		barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
-		closeRef := handlepool.Local(c, bar, "close-handle")
-		actionsRef := handlepool.Local(c, bar, "actions-handle")
-		stacked := false
-		if o.Actions != nil {
-			if narrowBar {
-				stacked = true
-			} else {
-				if barState.stacked && w > barState.stackedAtW+24 {
-					barState.stacked = false
-				}
-				stacked = barState.stacked
-			}
-		} else {
-			barState.stacked = false
-		}
-
-		buildPrimary := func() {
-			c.Key("zoom-out")
-			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: reduceMotion,
-				IconOnly:     true,
-				Disabled:     !canZoomOut,
-			}).
-				Shrink(0).
-				Label(i18n.Text(c, "imageViewerZoomOut", nil)).
-				Children(func() { ui.Icon(c, icons.Must("zoom-out")).Size(15, 15) }).
-				OnClick(state.ZoomOut)
-
-			pctText := "—"
-			if hasImage {
-				pctText = fmt.Sprintf("%.0f%%", scale*100)
-			}
-			ui.Box(c).MinWidth(pctMinW).Height(28).Shrink(0).Padding(0, 4).Center().Children(func() {
-				ui.Text(c, pctText).
-					FontSize(theme.FontCaption).
-					FontWeight(500).
-					FontFeatures("tnum").
-					TextColor(tok.Text.Primary).
-					SingleLine()
-			})
-
-			c.Key("zoom-in")
-			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: reduceMotion,
-				IconOnly:     true,
-				Disabled:     !canZoomIn,
-			}).
-				Shrink(0).
-				Label(i18n.Text(c, "imageViewerZoomIn", nil)).
-				Children(func() { ui.Icon(c, icons.Must("zoom-in")).Size(15, 15) }).
-				OnClick(state.ZoomIn)
-
-			toolbarDivider(c, divMargin, tok.Border.Hairline)
-
-			c.Key("zoom-fit")
-			fitVariant := button.Quiet
-			if atFit && hasImage {
-				fitVariant = button.Neutral
-			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerFit", nil)), button.Style{
-				Variant:      fitVariant,
-				Size:         button.Small,
-				ReduceMotion: reduceMotion,
-				Disabled:     !hasImage || atFit,
-			}).
-				Shrink(0).
-				Label(i18n.Text(c, "imageViewerFitHint", nil)).
-				OnClick(state.Fit)
-
-			c.Key("zoom-actual")
-			actualVariant := button.Quiet
-			if atActual {
-				actualVariant = button.Neutral
-			}
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "imageViewerActual", nil)), button.Style{
-				Variant:      actualVariant,
-				Size:         button.Small,
-				ReduceMotion: reduceMotion,
-				Disabled:     !hasImage || atActual,
-			}).
-				Shrink(0).
-				Label(i18n.Text(c, "imageViewerActualHint", nil)).
-				OnClick(state.ActualSize)
-		}
-
-		buildClose := func() {
-			toolbarDivider(c, divMargin, tok.Border.Hairline)
-
-			c.Key("viewer-close")
-			button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: reduceMotion,
-				IconOnly:     true,
-			}).
-				Bind(closeRef).
-				Shrink(0).
-				AutoFocus().
-				Label(i18n.Text(c, "imageViewerClose", nil)).
-				Children(func() { ui.Icon(c, icons.Must("x")).Size(15, 15) }).
-				OnClick(dismiss)
-		}
-
-		bar.Children(func() {
-			if o.Actions == nil {
-				c.Key("toolbar-primary")
-				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(func() {
-					buildPrimary()
-					buildClose()
-				})
-				return
-			}
-			if !stacked {
-				c.Key("toolbar-primary")
-				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Children(func() {
-					buildPrimary()
-					toolbarDivider(c, divMargin, tok.Border.Hairline)
-					c.Key("caller-actions")
-					ui.Row(c).Bind(actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
-					buildClose()
-				})
-				return
-			}
-			c.Key("toolbar-primary")
-			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(func() {
-				buildPrimary()
-				buildClose()
-			})
-			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
-			c.Key("caller-actions")
-			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(o.Actions)
-		})
-
-		if o.Actions != nil && !stacked {
-			services := c.Services()
-			blackBar := tok.Mode == theme.AppearanceBlack
-			var barSpec theme.CornerBracketSpec
-			if blackBar {
-				barSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-			}
-			bar.DrawOver(func(p *ui.Painter, br ui.Rect) {
-				if blackBar {
-					theme.PaintCornerBrackets(p, br, theme.RadiusPanel, barSpec)
-				}
-				closeBox := closeRef.Bounds(c)
-				actionsBox := actionsRef.Bounds(c)
-				overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||
-					actionsBox.X+actionsBox.W > closeBox.X-1 ||
-					br.W > maxBarW+0.5
-				if overflows && !barState.stacked {
-					barState.stacked = true
-					barState.stackedAtW = w
-					services.Invalidate()
-				}
-			})
-		}
+		toolbar.build(c, panel, &tok, o, dismiss)
 
 		// Quiet bottom caption / metadata pill when caller provides descriptive text.
 		if hasFooter {
+			padX, padY := viewerChromePadding(w)
 			c.Key("viewer-footer")
 			pill := ui.Column(c).
 				Absolute().Bottom(padY).Left(w*0.5).TranslatePercent(-50, 0).
@@ -970,13 +749,4 @@ func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float
 		}
 	}
 	return 1
-}
-
-type viewerToolbarState struct {
-	stacked    bool
-	stackedAtW float32
-}
-
-func toolbarDivider(c *ui.Context, margin float32, border ui.Color) {
-	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, margin).Background(border).AccessHidden(true)
 }

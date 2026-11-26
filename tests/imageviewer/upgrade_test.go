@@ -232,6 +232,46 @@ func TestZoomBeforeResolutionUpgradeLayout(t *testing.T) {
 	}
 }
 
+func TestDoubleClickUsesUpdatedFitBeforeLayout(t *testing.T) {
+	var s imageviewer.State
+	req := s.Open(imageviewer.Item{Image: solidBitmap(40, 25)})
+	tt := ui.NewTester(func(c *ui.Context) {
+		imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
+	}, 800, 600)
+	tt.ClickAt(400, 320)
+	tt.Advance(40 * time.Millisecond)
+	if !s.Apply(req, imageviewer.Item{Image: solidBitmap(1600, 1000)}) {
+		t.Fatal("image upgrade rejected")
+	}
+	tt.ClickAt(400, 320)
+	if s.IsFitted() || s.EffectiveScale() != 1 {
+		t.Fatalf("double click on the upgraded image: fitted=%v scale=%v, want 1:1", s.IsFitted(), s.EffectiveScale())
+	}
+}
+
+func TestPanShortcutUsesUpdatedBounds(t *testing.T) {
+	var s imageviewer.State
+	req := s.Open(imageviewer.Item{Image: solidBitmap(1000, 250)})
+	s.ActualSize() // The displayed image can pan horizontally.
+	var afterViewer func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
+		if afterViewer != nil {
+			afterViewer()
+			afterViewer = nil
+		}
+	}, 800, 600)
+	afterViewer = func() {
+		if !s.Apply(req, imageviewer.Item{Image: solidBitmap(1500, 1200)}) {
+			t.Fatal("image upgrade rejected")
+		}
+	}
+	tt.Key(0, ui.KeyDown)
+	if x, y := s.Pan(); x != 0 || y != -48 {
+		t.Fatalf("pan on the updated image = (%v, %v), want (0, -48)", x, y)
+	}
+}
+
 func TestPanClampingUsesLiveImageSizeAfterApply(t *testing.T) {
 	// Stage in 800x600 without footer: stageW = 800 - 48 = 752, stageH = 600 - 64 - 24 = 512.
 	for _, method := range []string{"drag", "scroll"} {
