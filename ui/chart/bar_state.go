@@ -33,11 +33,12 @@ type BarChartSnapshot struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend      LineChartState
-	targets    map[string]BarChartTarget
-	geometry   *areaChartGeometry
-	stackEnds  []barStackEnds
-	categories barCategoryLayout
+	trend       LineChartState
+	targets     []BarChartTarget
+	targetIndex map[string]int
+	geometry    *areaChartGeometry
+	stackEnds   []barStackEnds
+	categories  barCategoryLayout
 }
 
 type barCategoryLayout struct {
@@ -68,29 +69,75 @@ type barStackEnds struct{ positive, negative int }
 
 // Replace validates the whole update before adopting it. Reordering preserves
 // inspection and legend visibility by original IDs, never by rank or label.
+// Repeating a snapshot preserves animation progress.
 func (s *BarChartState) Replace(data BarChartSnapshot) error {
-	points := make([]LineChartPoint, len(data.Categories))
-	ids := make(map[string]bool, len(points))
-	for i, p := range data.Categories {
-		points[i] = LineChartPoint{ID: p.ID, Label: p.Label, X: float64(i)}
-		ids[p.ID] = true
-	}
-	targets := make(map[string]BarChartTarget, len(data.Targets))
-	for _, t := range data.Targets {
-		_, duplicate := targets[t.CategoryID]
-		if !ids[t.CategoryID] || duplicate || !lineFinite(t.Value) || math.Abs(t.Value) > math.MaxFloat64/8 {
-			return fmt.Errorf("bar chart: invalid target for %q", t.CategoryID)
+	points := s.trend.data.Points
+	revision := s.trend.revision
+	sameCategories := revision != 0 && slices.EqualFunc(data.Categories, points, func(c BarChartCategory, p LineChartPoint) bool {
+		return c.ID == p.ID && c.Label == p.Label
+	})
+	if !sameCategories {
+		points = make([]LineChartPoint, len(data.Categories))
+		for i, p := range data.Categories {
+			points[i] = LineChartPoint{ID: p.ID, Label: p.Label, X: float64(i)}
 		}
-		targets[t.CategoryID] = t
+	}
+	sameTargets := slices.EqualFunc(data.Targets, s.targets, func(a, b BarChartTarget) bool {
+		return a.CategoryID == b.CategoryID && a.Label == b.Label && sameChartValue(a.Value, b.Value)
+	})
+	index := s.targetIndex
+	if !sameCategories || !sameTargets {
+		var err error
+		index, err = barTargetIndex(points, data.Targets)
+		if err != nil {
+			return err
+		}
 	}
 	if err := s.trend.Replace(LineChartSnapshot{Points: points, Series: data.Series}); err != nil {
 		return fmt.Errorf("bar chart: %w", err)
 	}
-	s.targets = targets
-	s.geometry = nil
-	s.stackEnds = nil
-	s.categories = barCategories(points)
+	if revision == s.trend.revision && sameTargets {
+		return nil
+	}
+	s.targetIndex = index
+	if !sameTargets {
+		s.targets = slices.Clone(data.Targets)
+	}
+	if !sameCategories {
+		s.categories = barCategories(points)
+	}
+	if s.trend.revision != revision {
+		s.geometry = nil
+		s.stackEnds = nil
+	}
 	return nil
+}
+
+func barTargetIndex(points []LineChartPoint, targets []BarChartTarget) (map[string]int, error) {
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	ids := make(map[string]bool, len(points))
+	for _, p := range points {
+		ids[p.ID] = true
+	}
+	index := make(map[string]int, len(targets))
+	for i, t := range targets {
+		_, duplicate := index[t.CategoryID]
+		if !ids[t.CategoryID] || duplicate || !lineFinite(t.Value) || math.Abs(t.Value) > math.MaxFloat64/8 {
+			return nil, fmt.Errorf("bar chart: invalid target for %q", t.CategoryID)
+		}
+		index[t.CategoryID] = i
+	}
+	return index, nil
+}
+
+func (s *BarChartState) target(id string) (BarChartTarget, bool) {
+	i, ok := s.targetIndex[id]
+	if !ok {
+		return BarChartTarget{}, false
+	}
+	return s.targets[i], true
 }
 
 func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
@@ -32,13 +33,31 @@ const pieValueLimit = math.MaxFloat64 / 8
 
 // Replace atomically adopts categories, preserving reading and visibility by ID.
 // Invalid updates keep the previous snapshot. Empty Items clears the chart.
+// Repeating a snapshot preserves animation progress.
 func (s *PieChartState) Replace(data PieChartSnapshot) error {
+	sameItems := s.legend.revision != 0 && slices.EqualFunc(data.Items, s.legend.data.Series, func(item PieChartItem, series LineChartSeries) bool {
+		return item.ID == series.ID && item.Label == series.Label && item.Color == series.Color && sameChartValue(item.Value, series.Values[0])
+	})
+	if !sameItems {
+		if err := s.replaceLegend(data.Items); err != nil {
+			return err
+		}
+		s.geometry = nil
+	}
+	// A legend click can hide the inspected item between view builds.
+	if s.inspected != "" && !s.ItemVisible(s.inspected) {
+		s.inspected = ""
+	}
+	return nil
+}
+
+func (s *PieChartState) replaceLegend(items []PieChartItem) error {
 	next := LineChartSnapshot{}
-	if len(data.Items) > 0 {
+	if len(items) > 0 {
 		next.Points = []LineChartPoint{{ID: "composition"}}
 	}
 	upper := 0.0
-	for _, item := range data.Items {
+	for _, item := range items {
 		if !math.IsNaN(item.Value) {
 			if item.Value < 0 || item.Value > pieValueLimit {
 				return fmt.Errorf("pie chart: unsupported value for %q", item.ID)
@@ -51,16 +70,12 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 	}
 	// The rounded-up bound handles ordinary data. Near the limit, compare the
 	// exact sum so adding a tiny value to a large one cannot depend on order.
-	if upper > pieValueLimit && pieSumExceedsLimit(data.Items) {
+	if upper > pieValueLimit && pieSumExceedsLimit(items) {
 		return fmt.Errorf("pie chart: sum exceeds supported range")
 	}
 	if err := s.legend.Replace(next); err != nil {
 		return fmt.Errorf("pie chart: %w", err)
 	}
-	if !s.ItemVisible(s.inspected) {
-		s.inspected = ""
-	}
-	s.geometry = nil
 	return nil
 }
 

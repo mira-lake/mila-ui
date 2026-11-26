@@ -18,6 +18,14 @@ func checkRepeatedSnapshot(t *testing.T, window func(float64) (*ui.Tester, func(
 	t.Helper()
 	control, change := window(20)
 	polled, repeat := window(20)
+	control.Advance(60 * time.Millisecond)
+	polled.Advance(60 * time.Millisecond)
+	repeat(20)
+	control.Frame()
+	polled.Frame()
+	if !bytes.Equal(control.Image().Pix, polled.Image().Pix) || control.FramePending() != polled.FramePending() {
+		t.Fatal("polling changed the entrance")
+	}
 	control.Advance(time.Second)
 	polled.Advance(time.Second)
 	repeat(20)
@@ -187,6 +195,7 @@ func TestPieChartRepeatedSnapshotMotion(t *testing.T) {
 		update := func(value float64) {
 			data := pieData()
 			data.Items[1].Value = value
+			data.Items[2].Value = math.Float64frombits(0x7ff8000000000042)
 			if err := state.Replace(data); err != nil {
 				t.Fatal(err)
 			}

@@ -102,7 +102,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			reduced := reduceMotion || o.Disabled || area.IsDisabled()
 			reading := func(i int) string {
 				text := compositionReading(c, s, g, i, format, o.Unit)
-				if target, ok := state.targets[s.data.Points[i].ID]; ok {
+				if target, ok := state.target(s.data.Points[i].ID); ok {
 					text += ", " + barTargetLabel(c, target) + ": " + format(target.Value) + " " + o.Unit
 				}
 				return text
@@ -214,7 +214,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				slot++
 			}
 			for i, point := range s.data.Points {
-				target, ok := state.targets[point.ID]
+				target, ok := state.target(point.ID)
 				if !ok {
 					continue
 				}
@@ -237,7 +237,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				var targetRow *readoutRow
-				if target, ok := state.targets[s.data.Points[s.selected].ID]; ok {
+				if target, ok := state.target(s.data.Points[s.selected].ID); ok {
 					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: t.Chart.Threshold}
 				}
 				readout := newChartReadout(c, s, g, s.selected, format, targetRow)
