@@ -17,8 +17,8 @@ All three Gallery forms live under **Basic Controls → Help Tip**:
 `internal/uikernel/helptipcore`:
 
 - Paragraphs and unordered bullet items (`- `, `* `, `• `)
-- Inline `**bold**`, `*italic*`, and `` `code` `` chips rendered with native `ui.RichText`
-- Explicit horizontal rules (`---`) inside Markdown strings, plus automatic hairline dividers between top summary copy, consecutive `Sections`, and `Footer` actions
+- Inline `**bold**`, `*italic*`, and `` `code` `` chips rendered with native `ui.RichText`, with `\*`, `` \` ``, and `\\` delimiter escapes (while leaving unrelated backslashes such as Windows paths untouched)
+- Explicit horizontal rules (`---`) inside Markdown strings, plus automatic hairline dividers between top summary copy, consecutive non-empty `Sections`, and `Footer` actions
 
 ```go
 package helptipbasicexample
@@ -99,7 +99,7 @@ func (m *ToolbarModel) View(c *ui.Context) {
 
 ## Trigger modes and accessibility
 
-- **`TriggerClick` (default)**: Opens an anchored `surface.PopoverWith` dialog on click, `Enter`, or `Space`, dismissing on `Escape` or outside click. Works consistently on mouse, keyboard, and touch devices without accidental hover occlusion near close buttons, and supports interactive `Footer` links or actions.
-- **`TriggerHover`**: Opens a read-only `hovercard.HoverCard` on hover or keyboard focus (optionally sharing a `*hovercard.Scope` across sibling triggers). Useful for compact read-only help triggers mounted inside an already open popover where opening a second modal popover would dismiss the parent.
-- **Controlled or uncontrolled**: Omit `Open` for automatic component-local state with unmount/hidden/disabled cleanup, or pass `Open: &model.HelpOpen` together with `OnOpenChange` for caller control.
+- **`TriggerClick` (default)**: Opens an anchored `surface.PopoverWith` dialog on click, `Enter`, or `Space`, dismissing on `Escape` or outside click. Works consistently on mouse, keyboard, and touch devices without accidental hover occlusion near close buttons, and supports interactive `Footer` links or actions. `KeepFocus: true` prevents pointer activation from stealing focus from an active editor while preserving keyboard `Tab` reachability to the trigger.
+- **`TriggerHover`**: Opens a read-only `hovercard.HoverCard` on hover or keyboard focus (optionally sharing a `*hovercard.Scope` across sibling triggers). Useful for compact read-only help triggers mounted inside an already open popover where opening a second modal popover would dismiss the parent. Custom `Section.Body` slots in `TriggerHover` mode are enforced read-only and must be reserved for static visuals such as legends; place interactive controls in `TriggerClick`.
+- **Controlled or uncontrolled**: `Open` binds `TriggerClick` state (`TriggerHover` uses `Scope`). Omit `Open` for automatic component-local state with unmount, mode-switch, binding-switch, hidden, and disabled cleanup, or pass `Open: &model.HelpOpen` together with `OnOpenChange` for caller control. `OnOpenChange` reports user- and component-initiated transitions; direct host mutations to `*Open` sync silently without emitting redundant callbacks.
 - **Appearances and motion**: Moon Light, Moon Dark, OLED Pure Black (with pure `#000000` canvas and hairline outlines), High Contrast, and `ReduceMotion` resolve automatically from `ui/theme`.

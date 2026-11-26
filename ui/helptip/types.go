@@ -1,6 +1,8 @@
 package helptip
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -105,11 +107,17 @@ type Section struct {
 	// Shortcuts renders aligned label + keycap rows inside this section.
 	Shortcuts []ShortcutItem
 	// Body optionally builds custom MyGo elements inside this section.
+	// In read-only [TriggerHover] mode, custom Body slots must contain only
+	// static visuals (such as status legends or descriptions); interactive
+	// controls belong in [TriggerClick] mode.
 	Body func()
 }
 
 func (s Section) empty() bool {
-	return s.Heading == "" && s.Markdown == "" && len(s.Shortcuts) == 0 && s.Body == nil
+	return strings.TrimSpace(s.Heading) == "" &&
+		strings.TrimSpace(s.Markdown) == "" &&
+		len(s.Shortcuts) == 0 &&
+		s.Body == nil
 }
 
 // Action configures an optional compact link or callback button rendered in the
@@ -144,11 +152,21 @@ type Options struct {
 	Width        float32
 	MaxHeight    float32
 	TriggerSize  float32
-	KeepFocus    bool
-	Open         *bool
+	// KeepFocus prevents pointer activation from stealing keyboard focus from
+	// an active editor while preserving keyboard Tab reachability to the trigger.
+	KeepFocus bool
+	// Open optionally binds [TriggerClick] open state to a caller-owned boolean.
+	// Ignored in [TriggerHover] mode (which is coordinated via [Scope]).
+	Open *bool
+	// Scope optionally coordinates [TriggerHover] previews across sibling
+	// triggers for shared warm handoff and single-open exclusion.
 	Scope        *hovercard.Scope
 	Appearance   *theme.Appearance
 	Disabled     bool
 	ReduceMotion bool
+	// OnOpenChange reports user- or component-initiated open-state transitions
+	// (click toggle, Escape/outside dismissal, disable/hide retirement,
+	// mode/binding switch, or unmount). Direct host writes to *Open sync state
+	// silently without emitting OnOpenChange.
 	OnOpenChange func(open bool)
 }

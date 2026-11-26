@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,25 +60,6 @@ func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {
 	return tok.Border.Subtle
 }
 
-func insideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
-	if width <= 0 || color.A == 0 {
-		return
-	}
-	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		inset := width / 2
-		box := ui.Rect{
-			X: r.X + inset,
-			Y: r.Y + inset,
-			W: max(0, r.W-width),
-			H: max(0, r.H-width),
-		}
-		p.Stroke(box, color, max(0, radius-inset), width)
-	})
-}
-
 func compactFocusWidth(tok theme.Tokens) float32 {
 	if tok.Focus.Width > theme.BorderWidthStrong {
 		return tok.Focus.Width
@@ -105,7 +87,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius flo
 	}
 	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
-		insideStroke(e, width, edge, radius)
+		paintutil.InsideStroke(e, width, edge, radius)
 	}
 }
 
@@ -118,7 +100,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 	if tok.Mode == theme.AppearanceBlack {
 		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
 		if active {
-			insideStroke(row, theme.BorderWidthBase, tok.Selection.Border, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, theme.RadiusControl)
 			rtl := c.Direction() == ui.RightToLeft
 			row.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
@@ -132,7 +114,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 				p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, tok.Selection.Mark, 1.5)
 			})
 		} else if hovered || pressed {
-			insideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
 		}
 		return
 	}
@@ -148,9 +130,9 @@ func stylePlacesRow(tok theme.Tokens, row ui.Element, active, hovered, pressed, 
 	if tok.Mode == theme.AppearanceBlack {
 		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
 		if active {
-			insideStroke(row, theme.BorderWidthBase, tok.Border.Control, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Control, theme.RadiusControl)
 		} else if hovered || pressed {
-			insideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
 		}
 		return
 	}

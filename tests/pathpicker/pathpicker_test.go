@@ -1486,10 +1486,12 @@ func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
 }
 
 func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
+	// 1. PathPickerDialog: Esc closes HelpTip first, second Esc cancels dialog; F1 toggles HelpTip.
 	fs := newFakeFS()
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	open := true
+	cancels := 0
 
 	tt := newEnTester(func(c *ui.Context) {
 		c.Key("dlg")
@@ -1497,6 +1499,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 			Options: pathpicker.Options{
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
+				OnCancel:        func() { cancels++ },
 			},
 		})
 	}, 840, 620)
@@ -1518,13 +1521,123 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 		}
 	}
 
-	// Clicking the trigger again closes the help bubble while keeping the dialog open.
-	tt.ClickAt(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+	// First Escape while omnibar is focused closes ONLY HelpTip, keeping PathPickerDialog open.
+	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if tt.HasText("Move selection") {
-		t.Fatal("expected toggling '?' trigger to close help popover")
+		t.Fatal("first Escape must close HelpTip popover")
 	}
-	if !open || !tt.HasText("Select Directory") {
-		t.Fatal("closing help popover must keep PathPickerDialog open")
+	if !open || cancels != 0 {
+		t.Fatalf("first Escape must not dismiss PathPickerDialog: open=%v cancels=%d", open, cancels)
+	}
+
+	// F1 from focused omnibar toggles HelpTip open and closed.
+	tt.Key(0, ui.KeyF1)
+	tt.Frame()
+	if !tt.HasText("Move selection") {
+		t.Fatal("F1 must open HelpTip from omnibar")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("Move selection") || !open || cancels != 0 {
+		t.Fatalf("Escape after F1 must close only HelpTip: open=%v cancels=%d", open, cancels)
+	}
+
+	// Second Escape now cancels PathPickerDialog exactly once.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if open || cancels != 1 {
+		t.Fatalf("second Escape must cancel dialog once: open=%v cancels=%d", open, cancels)
+	}
+
+	// 2. Titleless Browser fallback places '?' in breadcrumb toolbar and Esc closes only HelpTip.
+	stInline := pathpicker.NewState("~/workspaces")
+	defer stInline.Close()
+	ttInline := newEnTester(func(c *ui.Context) {
+		c.Key("inline-browser")
+		pathpicker.Browser(c, stInline, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(stInline),
+		})
+	}, 780, 540)
+	inlineHelp, ok := ttInline.AccessByRole(ui.RoleButton, "Navigation & Shortcuts")
+	if !ok {
+		t.Fatal("expected trailing breadcrumb '?' HelpTip in titleless Browser")
+	}
+	ttInline.ClickAt(inlineHelp.Bounds.X+inlineHelp.Bounds.W/2, inlineHelp.Bounds.Y+inlineHelp.Bounds.H/2)
+	ttInline.Frame()
+	if !ttInline.HasText("Move selection") {
+		t.Fatal("expected titleless Browser HelpTip to open")
+	}
+	ttInline.Key(0, ui.KeyEscape)
+	ttInline.Frame()
+	if ttInline.HasText("Move selection") {
+		t.Fatal("Escape must close titleless Browser HelpTip")
+	}
+
+	// 3. PathInput completion popover: hover '?' + Esc closes ONLY help; F1 opens keyboard help.
+	val := "~/workspaces/"
+	stInput := pathpicker.NewState("~/workspaces")
+	defer stInput.Close()
+	ttInput := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			c.Key("path-in")
+			pathpicker.PathInput(c, &val, stInput, pathpicker.InputOptions{
+				Label: "Workspace Path",
+				Options: pathpicker.Options{
+					HomePath:        "~",
+					OnLoadDirectory: fs.load(stInput),
+				},
+			})
+		})
+	}, 700, 500)
+
+	cb, ok := ttInput.AccessByRole(ui.RoleComboBox, "Workspace Path")
+	if !ok {
+		t.Fatal("expected PathInput combobox")
+	}
+	ttInput.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+	ttInput.Frame()
+	if !ttInput.HasText("mila-ui") {
+		t.Fatal("expected completion popover open with entries")
+	}
+	popHelp, ok := ttInput.AccessByRole(ui.RoleButton, "Navigation & Shortcuts")
+	if !ok {
+		t.Fatal("expected compact '?' HelpTip inside PathInput popover header")
+	}
+	ttInput.Move(popHelp.Bounds.X+popHelp.Bounds.W/2, popHelp.Bounds.Y+popHelp.Bounds.H/2)
+	ttInput.Advance(250 * time.Millisecond)
+	if !ttInput.HasText("Move selection") {
+		t.Fatal("hovering '?' inside PathInput completion popover must open help card")
+	}
+	// First Escape closes ONLY the hover help card while keeping completion popover & focus alive.
+	ttInput.Key(0, ui.KeyEscape)
+	ttInput.Frame()
+	if ttInput.HasText("Move selection") {
+		t.Fatal("first Escape must close PathInput hover help card")
+	}
+	if !ttInput.HasText("mila-ui") {
+		t.Fatal("first Escape must keep PathInput completion popover open")
+	}
+	// Keyboard F1 opens help inside PathInput without closing completion popover, and Esc returns to input.
+	ttInput.Move(4, 4)
+	ttInput.Frame()
+	ttInput.Key(0, ui.KeyF1)
+	ttInput.Frame()
+	ttInput.Frame()
+	if !ttInput.HasText("Move selection") || !ttInput.HasText("mila-ui") {
+		t.Fatal("F1 must open PathInput help card while keeping completion popover open")
+	}
+	ttInput.Key(0, ui.KeyEscape)
+	ttInput.Frame()
+	ttInput.Frame()
+	if ttInput.HasText("Move selection") || !ttInput.HasText("mila-ui") {
+		t.Fatal("Escape after F1 must close help card and keep completion popover open")
+	}
+	// Second Escape closes the completion popover cleanly.
+	ttInput.Key(0, ui.KeyEscape)
+	ttInput.Frame()
+	if ttInput.HasText("mila-ui") {
+		t.Fatal("second Escape must close PathInput completion popover")
 	}
 }

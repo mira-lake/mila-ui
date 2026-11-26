@@ -1665,10 +1665,6 @@
   "pathPickerNameInvalid": "Name contains invalid path characters",
   "pathPickerNameReserved": "Reserved name or trailing dot/space is not allowed",
   "pathPickerNameDuplicate": "An entry with this name already exists",
-  "pathPickerHintNav": "Move",
-  "pathPickerHintDrill": "Open",
-  "pathPickerHintConfirm": "Select",
-  "pathPickerHintUp": "Parent",
   "pathPickerPopupLabel": "Path suggestions",
   "pathPickerCreateInlineAction": "Create folder \"{name}\"",
   "@pathPickerCreateInlineAction": {

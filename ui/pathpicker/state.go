@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 )
 
 type entryIndexMeta struct {
@@ -83,17 +85,23 @@ type State struct {
 	createParentDir string
 	createAutoFocus bool
 
-	// Popover and dialog coordination.
-	dialogOpen       bool
-	dialogWasOpen    bool
-	dialogAutoFocus  bool
-	dialogSeeded     bool
-	dialogDraft      *State
-	parent           *State
-	popupOpen        bool
-	popupWasOpen     bool
-	popupDismissed   bool
-	dismissedText    string
+	// Popover, dialog, and contextual help coordination.
+	dialogOpen         bool
+	dialogWasOpen      bool
+	dialogAutoFocus    bool
+	dialogSeeded       bool
+	dialogDraft        *State
+	parent             *State
+	popupOpen          bool
+	popupWasOpen       bool
+	popupDismissed     bool
+	dismissedText      string
+	helpOpen         bool
+	keyboardHelpOpen bool
+	helpLocale       string
+	helpTitle        string
+	helpSummary      string
+	helpSections     []helptip.Section
 	compositionEnter bool
 	createCompEnter  bool
 	pendingSelSet    bool
@@ -208,6 +216,8 @@ func (s *State) Close() {
 	s.popupWasOpen = false
 	s.popupDismissed = false
 	s.dismissedText = ""
+	s.helpOpen = false
+	s.keyboardHelpOpen = false
 	s.relativeBaseDir = ""
 	s.invalidateLoad()
 	s.invalidateCreate(true)
@@ -313,6 +323,8 @@ func (s *State) OpenDialog() {
 	s.dialogSeeded = false
 	s.popupOpen = false
 	s.popupWasOpen = false
+	s.helpOpen = false
+	s.keyboardHelpOpen = false
 }
 
 // CloseDialog closes the attached browse dialog and invalidates transient creation drafts.
@@ -323,6 +335,8 @@ func (s *State) CloseDialog() {
 	s.dialogOpen = false
 	s.dialogWasOpen = false
 	s.dialogSeeded = false
+	s.helpOpen = false
+	s.keyboardHelpOpen = false
 	s.invalidateCreate(true)
 	if s.dialogDraft != nil {
 		s.dialogDraft.Close()
@@ -816,10 +830,45 @@ func (s *State) dismissTransient() {
 	s.dialogOpen = false
 	s.dialogWasOpen = false
 	s.dialogSeeded = false
+	s.helpOpen = false
+	s.keyboardHelpOpen = false
 	s.invalidateCreate(true)
 	if s.dialogDraft != nil {
 		s.dialogDraft.Close()
 	}
+}
+
+var (
+	helpKeysMove    = []string{"↑", "↓"}
+	helpKeysDrill   = []string{"Tab", "/"}
+	helpKeysUp      = []string{"⌫"}
+	helpKeysConfirm = []string{"↵"}
+	helpKeysCancel  = []string{"Esc"}
+)
+
+func (s *State) ensureHelpContent(c *ui.Context) {
+	locale := c.Locale()
+	if s.helpLocale == locale && len(s.helpSections) == 2 {
+		return
+	}
+	s.helpLocale = locale
+	s.helpTitle = i18n.Text(c, "pathPickerHelpTitle", nil)
+	s.helpSummary = i18n.Text(c, "pathPickerHelpSummary", nil)
+	if len(s.helpSections) != 2 {
+		s.helpSections = []helptip.Section{
+			{Shortcuts: make([]helptip.ShortcutItem, 3)},
+			{Shortcuts: make([]helptip.ShortcutItem, 3)},
+		}
+	}
+	s.helpSections[0].Heading = i18n.Text(c, "pathPickerHelpGroupNav", nil)
+	s.helpSections[0].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpMove", nil), Keys: helpKeysMove}
+	s.helpSections[0].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpDrill", nil), Keys: helpKeysDrill}
+	s.helpSections[0].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpUp", nil), Keys: helpKeysUp}
+
+	s.helpSections[1].Heading = i18n.Text(c, "pathPickerHelpGroupConfirm", nil)
+	s.helpSections[1].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpConfirm", nil), Keys: helpKeysConfirm}
+	s.helpSections[1].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpHidden", nil), Note: i18n.Text(c, "pathPickerHelpHiddenKey", nil)}
+	s.helpSections[1].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpCancel", nil), Keys: helpKeysCancel}
 }
 
 func extensionSignature(exts []string) string {

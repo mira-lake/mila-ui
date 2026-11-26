@@ -278,6 +278,8 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	if !canOpenPopup {
 		state.popupOpen = false
 		state.popupWasOpen = false
+		state.helpOpen = false
+		state.keyboardHelpOpen = false
 	} else {
 		// Detect outside-click dismissal from native PopoverBase.
 		if state.popupWasOpen && !state.popupOpen && state.inputText == state.lastInputText {

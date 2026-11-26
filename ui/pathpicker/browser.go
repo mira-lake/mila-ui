@@ -78,7 +78,7 @@ func renderBrowserSurface(
 			Background(headerBg).
 			BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
 			Children(func() {
-				hasTitleRow := renderBrowserTitleRow(c, o, tok, inDialog, reduced, onDismiss)
+				hasTitleRow := renderBrowserTitleRow(c, state, o, tok, inDialog, reduced, onDismiss)
 				renderOmnibar(c, state, o, tok, &sess, autoFocusOmnibar, reduced, onDismiss)
 				renderBreadcrumbAndTools(c, state, o, tok, &sess, reduced, !hasTitleRow)
 			})
@@ -99,7 +99,7 @@ func renderBrowserSurface(
 
 		// 4. Footer commit bar (always present in Dialog; shown by default in Browser unless HideFooter).
 		if inDialog || !o.HideFooter {
-			renderFooterBar(c, state, o, tok, &sess, inDialog, narrow, reduced, highContrast, onDismiss)
+			renderFooterBar(c, state, o, tok, &sess, inDialog, reduced, highContrast, onDismiss)
 		}
 	})
 
@@ -108,6 +108,7 @@ func renderBrowserSurface(
 
 func renderBrowserTitleRow(
 	c *ui.Context,
+	state *State,
 	o Options,
 	tok theme.Tokens,
 	inDialog bool,
@@ -144,7 +145,7 @@ func renderBrowserTitleRow(
 		}
 		ui.Spacer(c).MinWidth(4)
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-			renderPathPickerHelpTip(c, o, reduced, 26, helptip.TriggerClick, helptip.PlacementBelowEnd)
+			renderPathPickerHelpTip(c, state, o, reduced, 26, helptip.TriggerClick, helptip.PlacementBelowEnd)
 			if inDialog && onDismiss != nil {
 				c.Key("dialog-close")
 				button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{
@@ -522,7 +523,6 @@ func renderFooterBar(
 	tok theme.Tokens,
 	sess *pickerSession,
 	inDialog bool,
-	narrow bool,
 	reduced bool,
 	highContrast bool,
 	onDismiss func(),
@@ -533,7 +533,7 @@ func renderFooterBar(
 		Background(footerBg).
 		BorderWidth(1, 0, 0, 0).BorderColor(dividerColor(tok, highContrast)).
 		Padding(10, 14).Gap(8).Children(func() {
-		// Row 1: Resolved target readout on the left + Cancel & Primary CTA on the right.
+		// Resolved target readout on the left + Cancel & Primary CTA on the right.
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
 			ui.Column(c).Grow(1).MinWidth(140).Gap(2).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {

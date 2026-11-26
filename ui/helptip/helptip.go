@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -20,14 +21,40 @@ const (
 	minBubbleWidth     float32 = 180
 )
 
-type localState struct {
-	open    bool
-	wasOpen bool
+type popoverIdentityKey uint64
+
+type clickState struct {
+	inClick      bool
+	localOpen    bool
+	boundPtr     *bool
+	reportedOpen bool
+	onOpenChange func(bool)
 }
 
-func (l *localState) reset() {
-	l.open = false
-	l.wasOpen = false
+func (s *clickState) retire(clearLocal bool) {
+	if !s.inClick {
+		if clearLocal {
+			s.localOpen = false
+		}
+		return
+	}
+	ptr := s.boundPtr
+	if ptr == nil {
+		ptr = &s.localOpen
+	}
+	wasOpen := *ptr || s.reportedOpen
+	*ptr = false
+	if clearLocal {
+		s.localOpen = false
+	}
+	fn := s.onOpenChange
+	s.inClick = false
+	s.boundPtr = nil
+	s.reportedOpen = false
+	s.onOpenChange = nil
+	if wasOpen && fn != nil {
+		fn(false)
+	}
 }
 
 // HelpTip renders a compact circular "?" or "i" icon button anchored to a
@@ -61,21 +88,35 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	if tok.Mode == theme.AppearanceBlack {
 		btnRadius = theme.RadiusSmall
 	}
-	c.Key("helptip-trigger")
+	// Do not call c.Key before creating the root trigger button so the caller's
+	// key directly identifies this instance among siblings under one parent.
 	btn := ui.ButtonBase(c).Size(size, size).Radius(btnRadius).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(o.Disabled)
 	if o.KeepFocus {
-		btn.KeepFocus().TabStop(false)
+		// Keep pointer clicks from stealing focus away from an active editor
+		// while preserving keyboard Tab reachability to the help trigger.
+		btn.KeepFocus()
 	}
-	if !o.Disabled {
+	disabled := o.Disabled || btn.IsDisabled()
+	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
 
+	st := ui.Local(btn, "helptip-local", func() clickState { return clickState{} })
+	mount.Bind(c, btn, "helptip-owner", st, func(s *clickState) {
+		s.retire(true)
+	})
+
 	if o.Trigger == TriggerHover {
-		styleTrigger(tok, btn, false, o.Disabled, highContrast)
+		// Retire any previous TriggerClick session cleanly before switching to
+		// read-only HoverCard mode.
+		if st.inClick {
+			st.retire(true)
+		}
+		styleTrigger(tok, btn, false, disabled, highContrast)
 		btn.Children(func() {
-			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(triggerInk(tok, btn, false, o.Disabled)).AccessHidden(true)
+			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(triggerInk(tok, btn, false, disabled)).AccessHidden(true)
 		})
 
 		width := finitePositive(o.Width, defaultWidth)
@@ -86,7 +127,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 			MaxHeight:    maxH,
 			Scope:        o.Scope,
 			Appearance:   o.Appearance,
-			Disabled:     o.Disabled,
+			Disabled:     disabled,
 			ReduceMotion: reduced,
 			OnOpenChange: o.OnOpenChange,
 		}, func() {
@@ -95,60 +136,58 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 		return btn
 	}
 
-	// TriggerClick mode: local or controlled popover binding with automatic
-	// cleanup on unmount, window hide, or disabled ancestry.
-	st := ui.Local(btn, "helptip-local", func() localState { return localState{} })
-	openPtr := &st.open
+	// TriggerClick mode: if the controlled *bool binding changed (or switched
+	// between controlled and uncontrolled), retire the previous binding cleanly
+	// using its own callback before attaching the new one.
+	if st.inClick && st.boundPtr != o.Open {
+		st.retire(true)
+	}
+	st.inClick = true
+	st.boundPtr = o.Open
+	st.onOpenChange = o.OnOpenChange
+
+	openPtr := &st.localOpen
 	if o.Open != nil {
 		openPtr = o.Open
 	}
-	mount.Bind(c, btn, "helptip-owner", st, (*localState).reset)
+	// Sync direct host mutations to *Open silently without firing OnOpenChange.
+	st.reportedOpen = *openPtr
 
-	setOpen := func(next bool) {
-		if *openPtr == next {
+	emitOpen := func(next bool) {
+		prev := st.reportedOpen
+		*openPtr = next
+		st.reportedOpen = next
+		if prev != next && st.onOpenChange != nil {
+			st.onOpenChange(next)
+			// Re-sync in case a reentrant callback synchronously vetoed the write.
+			st.reportedOpen = *openPtr
+		}
+	}
+
+	if (disabled || c.WindowHidden()) && *openPtr {
+		emitOpen(false)
+	}
+
+	btn.OnClick(func() {
+		if disabled {
 			return
 		}
-		*openPtr = next
-		st.wasOpen = next
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(next)
-		}
-	}
-
-	if o.Disabled || btn.IsDisabled() || c.WindowHidden() {
-		if *openPtr {
-			setOpen(false)
-		}
-	}
-
-	// Detect native PopoverBase dismissal (Escape or outside click).
-	if st.wasOpen && !*openPtr {
-		st.wasOpen = false
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(false)
-		}
-	}
-	st.wasOpen = *openPtr
+		emitOpen(!*openPtr)
+	})
 
 	if o.Tooltip != "" && !*openPtr {
 		btn.Tooltip(o.Tooltip)
 	}
 	btn.HasPopup(ui.PopupDialog).Expanded(*openPtr)
-	styleTrigger(tok, btn, *openPtr, o.Disabled || btn.IsDisabled(), highContrast)
+	styleTrigger(tok, btn, *openPtr, disabled, highContrast)
 	btn.Children(func() {
 		ui.Icon(c, glyph).Size(iconSize, iconSize).
-			TextColor(triggerInk(tok, btn, *openPtr, o.Disabled || btn.IsDisabled())).
+			TextColor(triggerInk(tok, btn, *openPtr, disabled)).
 			AccessHidden(true)
-	})
-	btn.OnClick(func() {
-		if o.Disabled || btn.IsDisabled() {
-			return
-		}
-		setOpen(!*openPtr)
 	})
 
 	if *openPtr {
-		renderClickPopover(c, btn, openPtr, o, setOpen)
+		renderClickPopover(c, btn, openPtr, o, emitOpen)
 	}
 	return btn
 }
@@ -158,10 +197,10 @@ func renderClickPopover(
 	anchor ui.Element,
 	openPtr *bool,
 	o Options,
-	setOpen func(bool),
+	emitOpen func(bool),
 ) {
 	popupAvailable := overlay.WatchAnchor(c, anchor, openPtr, func() {
-		setOpen(false)
+		emitOpen(false)
 	})
 	if popupAvailable == nil {
 		return
@@ -179,7 +218,9 @@ func renderClickPopover(
 		dialogLabel = i18n.Text(c, "helpTipDialogLabel", nil)
 	}
 
-	c.Key(openPtr)
+	// Derive the popover identity key from the trigger element ID so sibling
+	// HelpTip instances never collide even if they reference a shared pointer.
+	c.Key(popoverIdentityKey(anchor.ID()))
 	panel := surface.PopoverWith(c, anchor, openPtr, surface.PopoverOptions{
 		Placement:  o.Placement.toPopover(),
 		Width:      wantW,
@@ -187,9 +228,13 @@ func renderClickPopover(
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
-		renderCardBody(c, o, func() { setOpen(false) }, popupAvailable)
+		renderCardBody(c, o, func() { emitOpen(false) }, popupAvailable)
 	})
 	if panel != (ui.Element{}) {
+		if panel.Dismissed() {
+			emitOpen(false)
+			return
+		}
 		panel.Role(ui.RoleDialog).Label(dialogLabel)
 		if o.KeepFocus {
 			panel.KeepFocus()
@@ -233,25 +278,6 @@ func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {
 	return tok.Border.Subtle
 }
 
-func insideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
-	if width <= 0 || color.A == 0 {
-		return
-	}
-	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		inset := width / 2
-		box := ui.Rect{
-			X: r.X + inset,
-			Y: r.Y + inset,
-			W: max(0, r.W-width),
-			H: max(0, r.H-width),
-		}
-		p.Stroke(box, color, max(0, radius-inset), width)
-	})
-}
-
 func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius float32) {
 	if tok.Mode != theme.AppearanceBlack {
 		return
@@ -274,7 +300,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius flo
 	}
 	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
-		insideStroke(e, width, edge, radius)
+		paintutil.InsideStroke(e, width, edge, radius)
 	}
 }
 

@@ -128,66 +128,201 @@ func stripBulletPrefix(trimmed string) (string, bool) {
 	}
 }
 
+type inlineTokKind uint8
+
+const (
+	tokText inlineTokKind = iota
+	tokCode
+	tokStars
+)
+
+type inlineTok struct {
+	kind  inlineTokKind
+	text  string
+	count int // contiguous '*' count for tokStars
+}
+
 // ParseInline parses inline **strong**, *emphasis*, and `code` spans in O(N)
-// single-pass time. Unclosed markers remain literal text.
+// time. Backslash escapes (\*, \`, \\) emit literal delimiters while leaving
+// unrelated backslashes (such as Windows paths) untouched. Backtick code spans
+// are delimited atomically before matching equal-width asterisk runs so
+// asterisks inside code never close outer emphasis, and unclosed or unsupported
+// marker runs (such as ***) fall back verbatim to literal text.
 func ParseInline(s string) []InlineRun {
 	if s == "" {
 		return nil
 	}
+
+	// Pass 1: tokenize into literal text, atomic single-backtick code spans,
+	// and contiguous asterisk runs.
+	var toks []inlineTok
+	pushText := func(t string) {
+		if t == "" {
+			return
+		}
+		if len(toks) > 0 && toks[len(toks)-1].kind == tokText {
+			toks[len(toks)-1].text += t
+			return
+		}
+		toks = append(toks, inlineTok{kind: tokText, text: t})
+	}
+
+	n := len(s)
+	plainStart := 0
+	flushPlain := func(end int) {
+		if end > plainStart {
+			pushText(s[plainStart:end])
+		}
+	}
+
+	for i := 0; i < n; {
+		switch s[i] {
+		case '\\':
+			if i+1 < n {
+				next := s[i+1]
+				if next == '*' || next == '`' || next == '\\' {
+					flushPlain(i)
+					pushText(s[i+1 : i+2])
+					i += 2
+					plainStart = i
+					continue
+				}
+			}
+			i++
+		case '`':
+			// Consume full contiguous backtick run; only single-backtick
+			// non-empty spans with a matching single closing backtick become code.
+			j := i
+			for j < n && s[j] == '`' {
+				j++
+			}
+			runLen := j - i
+			if runLen == 1 {
+				end := findSingleClosingBacktick(s, j)
+				if end > j {
+					flushPlain(i)
+					toks = append(toks, inlineTok{kind: tokCode, text: s[j:end]})
+					i = end + 1
+					plainStart = i
+					continue
+				}
+			}
+			// Multi-backtick, empty ``, or unclosed `: keep the entire run literal.
+			i = j
+		case '*':
+			j := i
+			for j < n && s[j] == '*' {
+				j++
+			}
+			flushPlain(i)
+			toks = append(toks, inlineTok{kind: tokStars, text: s[i:j], count: j - i})
+			i = j
+			plainStart = i
+		default:
+			i++
+		}
+	}
+	flushPlain(n)
+
+	// Pass 2: match equal-width asterisk delimiters (width 1 or 2) without
+	// consuming partial runs or allowing code-span asterisks to interfere.
 	var runs []InlineRun
 	appendRun := func(kind RunKind, text string) {
 		if text == "" {
 			return
 		}
-		if kind == RunText && len(runs) > 0 && runs[len(runs)-1].Kind == RunText {
+		if len(runs) > 0 && runs[len(runs)-1].Kind == kind && kind != RunCode {
 			runs[len(runs)-1].Text += text
 			return
 		}
 		runs = append(runs, InlineRun{Kind: kind, Text: text})
 	}
 
-	i := 0
-	plainStart := 0
-	n := len(s)
-	for i < n {
-		switch s[i] {
-		case '`':
-			end := strings.IndexByte(s[i+1:], '`')
-			if end > 0 {
-				appendRun(RunText, s[plainStart:i])
-				appendRun(RunCode, s[i+1:i+1+end])
-				i = i + 1 + end + 1
-				plainStart = i
-				continue
-			}
-		case '*':
-			if i+1 < n && s[i+1] == '*' {
-				end := strings.Index(s[i+2:], "**")
-				if end > 0 {
-					appendRun(RunText, s[plainStart:i])
-					appendRun(RunStrong, s[i+2:i+2+end])
-					i = i + 2 + end + 2
-					plainStart = i
+	for i := 0; i < len(toks); {
+		tk := toks[i]
+		switch tk.kind {
+		case tokText:
+			appendRun(RunText, tk.text)
+			i++
+		case tokCode:
+			appendRun(RunCode, tk.text)
+			i++
+		case tokStars:
+			if tk.count == 2 {
+				if closeIdx := findMatchingStars(toks, i, 2); closeIdx > i+1 {
+					for k := i + 1; k < closeIdx; k++ {
+						if toks[k].kind == tokCode {
+							appendRun(RunCode, toks[k].text)
+						} else {
+							appendRun(RunStrong, toks[k].text)
+						}
+					}
+					i = closeIdx + 1
 					continue
 				}
-			} else {
-				// Avoid matching a solitary '*' followed by space (e.g. "2 * 3").
-				if i+1 < n && s[i+1] != ' ' && s[i+1] != '*' {
-					end := strings.IndexByte(s[i+1:], '*')
-					if end > 0 && s[i+end] != ' ' {
-						appendRun(RunText, s[plainStart:i])
-						appendRun(RunEmphasis, s[i+1:i+1+end])
-						i = i + 1 + end + 1
-						plainStart = i
-						continue
+			} else if tk.count == 1 && !startsWithSpace(toks, i+1) {
+				if closeIdx := findMatchingStars(toks, i, 1); closeIdx > i+1 && !endsWithSpace(toks, closeIdx-1) {
+					for k := i + 1; k < closeIdx; k++ {
+						if toks[k].kind == tokCode {
+							appendRun(RunCode, toks[k].text)
+						} else {
+							appendRun(RunEmphasis, toks[k].text)
+						}
 					}
+					i = closeIdx + 1
+					continue
 				}
 			}
+			// Unsupported width (e.g. ***) or unmatched delimiter stays literal.
+			appendRun(RunText, tk.text)
+			i++
 		}
-		i++
 	}
-	appendRun(RunText, s[plainStart:])
 	return runs
+}
+
+func findSingleClosingBacktick(s string, start int) int {
+	n := len(s)
+	for i := start; i < n; {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i
+		for j < n && s[j] == '`' {
+			j++
+		}
+		if j-i == 1 {
+			return i
+		}
+		// Skip multi-backtick runs without splitting them.
+		i = j
+	}
+	return -1
+}
+
+func findMatchingStars(toks []inlineTok, openIdx, width int) int {
+	for j := openIdx + 1; j < len(toks); j++ {
+		if toks[j].kind == tokStars && toks[j].count == width {
+			return j
+		}
+	}
+	return -1
+}
+
+func startsWithSpace(toks []inlineTok, idx int) bool {
+	if idx >= len(toks) || toks[idx].kind != tokText || len(toks[idx].text) == 0 {
+		return false
+	}
+	return toks[idx].text[0] == ' ' || toks[idx].text[0] == '\t'
+}
+
+func endsWithSpace(toks []inlineTok, idx int) bool {
+	if idx < 0 || idx >= len(toks) || toks[idx].kind != tokText || len(toks[idx].text) == 0 {
+		return false
+	}
+	last := toks[idx].text[len(toks[idx].text)-1]
+	return last == ' ' || last == '\t'
 }
 
 // PlainText strips lightweight Markdown delimiters and joins readable content

@@ -368,7 +368,7 @@ func renderBreadcrumbAndTools(
 
 			// Fallback help button placement when Browser omits the title row.
 			if showTrailingHelp {
-				renderPathPickerHelpTip(c, o, reduced, 24, helptip.TriggerClick, helptip.PlacementBelowEnd)
+				renderPathPickerHelpTip(c, state, o, reduced, 24, helptip.TriggerClick, helptip.PlacementBelowEnd)
 			}
 		})
 	})
@@ -376,45 +376,40 @@ func renderBreadcrumbAndTools(
 
 func renderPathPickerHelpTip(
 	c *ui.Context,
+	state *State,
 	o Options,
 	reduced bool,
 	triggerSize float32,
 	trigger helptip.TriggerMode,
 	placement helptip.Placement,
-) {
-	title := i18n.Text(c, "pathPickerHelpTitle", nil)
+) ui.Element {
+	state.ensureHelpContent(c)
+	var openBinding *bool
+	if trigger == helptip.TriggerClick {
+		openBinding = &state.helpOpen
+	}
 	c.Key("pathpicker-help")
-	helptip.HelpTip(c, helptip.Options{
-		Variant:     helptip.VariantHelp,
-		Trigger:     trigger,
-		Placement:   placement,
-		Label:       title,
-		Tooltip:     title,
-		Title:       title,
-		Markdown:    i18n.Text(c, "pathPickerHelpSummary", nil),
-		TriggerSize: triggerSize,
-		Width:       268,
-		KeepFocus:   true,
-		Sections: []helptip.Section{
-			{
-				Heading: i18n.Text(c, "pathPickerHelpGroupNav", nil),
-				Shortcuts: []helptip.ShortcutItem{
-					{Label: i18n.Text(c, "pathPickerHelpMove", nil), Keys: []string{"↑", "↓"}},
-					{Label: i18n.Text(c, "pathPickerHelpDrill", nil), Keys: []string{"Tab", "/"}},
-					{Label: i18n.Text(c, "pathPickerHelpUp", nil), Keys: []string{"⌫"}},
-				},
-			},
-			{
-				Heading: i18n.Text(c, "pathPickerHelpGroupConfirm", nil),
-				Shortcuts: []helptip.ShortcutItem{
-					{Label: i18n.Text(c, "pathPickerHelpConfirm", nil), Keys: []string{"↵"}},
-					{Label: i18n.Text(c, "pathPickerHelpHidden", nil), Note: i18n.Text(c, "pathPickerHelpHiddenKey", nil)},
-					{Label: i18n.Text(c, "pathPickerHelpCancel", nil), Keys: []string{"Esc"}},
-				},
-			},
-		},
+	return helptip.HelpTip(c, helptip.Options{
+		Variant:      helptip.VariantHelp,
+		Trigger:      trigger,
+		Placement:    placement,
+		Label:        state.helpTitle,
+		Tooltip:      state.helpTitle,
+		Title:        state.helpTitle,
+		Markdown:     state.helpSummary,
+		TriggerSize:  triggerSize,
+		Width:        268,
+		KeepFocus:    true,
+		Open:         openBinding,
+		Sections:     state.helpSections,
 		Appearance:   o.Appearance,
-		Disabled:     o.Disabled,
+		Disabled:     o.Disabled || (trigger == helptip.TriggerHover && state.keyboardHelpOpen),
 		ReduceMotion: reduced,
+		OnOpenChange: func(open bool) {
+			if trigger == helptip.TriggerHover && state.keyboardHelpOpen {
+				return
+			}
+			state.helpOpen = open
+		},
 	})
 }

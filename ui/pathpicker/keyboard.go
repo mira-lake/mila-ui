@@ -43,7 +43,33 @@ func (sess *pickerSession) handleTextKey(
 		return false
 	}
 
+	// F1 opens or toggles contextual keyboard shortcut help without stealing
+	// Tab drill-down or disrupting path editing.
+	if k.Key == ui.KeyF1 && k.Mods == 0 {
+		if isInlineInput {
+			if state.keyboardHelpOpen {
+				state.keyboardHelpOpen = false
+				state.helpOpen = false
+			} else {
+				state.popupDismissed = false
+				state.dismissedText = ""
+				state.popupOpen = true
+				state.popupWasOpen = true
+				state.keyboardHelpOpen = true
+				state.helpOpen = true
+			}
+			return true
+		}
+		state.helpOpen = !state.helpOpen
+		return true
+	}
+
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
+		if state.helpOpen {
+			// Yield Escape to the top-most HelpTip overlay (PopoverBase or
+			// HoverCard) first so the dialog or completion popover stays open.
+			return false
+		}
 		if isInlineInput {
 			if state.popupOpen {
 				state.popupOpen = false

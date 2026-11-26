@@ -1,6 +1,8 @@
 package helptip_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,11 @@ func newEnTester(view func(*ui.Context), w, h int) *ui.Tester {
 	tt.SetLocale("en")
 	tt.Frame()
 	return tt
+}
+
+func clickCenter(tt *ui.Tester, b ui.Rect) {
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.Frame()
 }
 
 func TestClickHelpTipMarkdownSectionsDividersAndFooterAction(t *testing.T) {
@@ -63,16 +70,22 @@ func TestClickHelpTipMarkdownSectionsDividersAndFooterAction(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Quota help trigger button")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	tt.Frame()
+	clickCenter(tt, trigger.Bounds)
 
+	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Workspace Quota")
+	if !ok {
+		t.Fatal("expected HelpTip RoleDialog when open")
+	}
+	if dlg.Bounds.H < 120 {
+		t.Fatalf("unexpectedly small dialog height: %v", dlg.Bounds)
+	}
 	for _, want := range []string{"Workspace Quota", "active runs", "cache", "Resets daily", "Navigation", "Move selection", "Custom status legend", "Inspect rules"} {
 		if !tt.HasText(want) {
 			t.Fatalf("expected opened HelpTip to display %q", want)
 		}
 	}
-	if len(openLog) != 1 || !openLog[0] {
-		t.Fatalf("expected OnOpenChange(true), got %v", openLog)
+	if !slices.Equal(openLog, []bool{true}) {
+		t.Fatalf("expected OnOpenChange [true], got %v", openLog)
 	}
 
 	// Clicking footer action runs callback and closes popover.
@@ -80,96 +93,453 @@ func TestClickHelpTipMarkdownSectionsDividersAndFooterAction(t *testing.T) {
 	if !ok {
 		t.Fatal("expected footer action button")
 	}
-	tt.ClickAt(actBtn.Bounds.X+actBtn.Bounds.W/2, actBtn.Bounds.Y+actBtn.Bounds.H/2)
-	tt.Frame()
+	clickCenter(tt, actBtn.Bounds)
 	if actionCount != 1 {
 		t.Fatalf("footer action count = %d, want 1", actionCount)
 	}
 	if tt.HasText("Workspace Quota") {
 		t.Fatal("expected footer action to dismiss popover")
 	}
-	if len(openLog) != 2 || openLog[1] {
-		t.Fatalf("expected OnOpenChange(false) after footer click, got %v", openLog)
+	if !slices.Equal(openLog, []bool{true, false}) {
+		t.Fatalf("expected OnOpenChange [true, false], got %v", openLog)
 	}
 }
 
-func TestControlledBindingEscapeAndDisabledOrHiddenDismissal(t *testing.T) {
+func TestSiblingHelpTipsUnderSameParentPreserveCallerKeys(t *testing.T) {
+	swapped := false
+	mountSecond := true
+	var logA, logB []bool
+
+	renderOne := func(c *ui.Context, key, label, title string, log *[]bool) {
+		c.Key(key)
+		helptip.HelpTip(c, helptip.Options{
+			Label:        label,
+			Title:        title,
+			Markdown:     "Body for " + title,
+			OnOpenChange: func(open bool) { *log = append(*log, open) },
+		})
+	}
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Padding(24).Gap(16).Children(func() {
+			if !swapped {
+				renderOne(c, "help-a", "Help A", "Dialog A", &logA)
+				if mountSecond {
+					renderOne(c, "help-b", "Help B", "Dialog B", &logB)
+				}
+			} else {
+				if mountSecond {
+					renderOne(c, "help-b", "Help B", "Dialog B", &logB)
+				}
+				renderOne(c, "help-a", "Help A", "Dialog A", &logA)
+			}
+		})
+	}, 640, 400)
+
+	btnA, ok := tt.AccessByRole(ui.RoleButton, "Help A")
+	if !ok {
+		t.Fatal("expected Help A button")
+	}
+	btnB, ok := tt.AccessByRole(ui.RoleButton, "Help B")
+	if !ok {
+		t.Fatal("expected Help B button")
+	}
+
+	clickCenter(tt, btnA.Bounds)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog A"); !ok {
+		t.Fatal("expected Dialog A open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog B"); ok {
+		t.Fatal("Dialog B must remain closed when Help A opens")
+	}
+
+	// Swap order while Dialog A is open; state follows key "help-a".
+	swapped = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog A"); !ok {
+		t.Fatal("expected Dialog A to remain open after sibling reorder")
+	}
+
+	// Open B (outside click dismisses A; click B again to open B).
+	btnB, _ = tt.AccessByRole(ui.RoleButton, "Help B")
+	clickCenter(tt, btnB.Bounds)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog B"); !ok {
+		btnB, _ = tt.AccessByRole(ui.RoleButton, "Help B")
+		clickCenter(tt, btnB.Bounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog B"); !ok {
+		t.Fatal("expected Dialog B open")
+	}
+
+	// Unmounting Help B cleanly closes Dialog B and fires OnOpenChange(false).
+	mountSecond = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Dialog B"); ok {
+		t.Fatal("unmounted Help B must dismiss Dialog B")
+	}
+	if len(logA) < 2 || logA[len(logA)-1] {
+		t.Fatalf("unexpected logA: %v", logA)
+	}
+	if len(logB) < 2 || logB[len(logB)-1] {
+		t.Fatalf("expected Help B unmount to report close, got logB=%v", logB)
+	}
+}
+
+func TestControlledLifecycleUnmountModeSwitchBindingSwapAndHostSync(t *testing.T) {
+	// 1. Controlled unmount clears *Open and fires OnOpenChange(false); remount starts closed.
+	mounted := true
+	openA := false
+	openB := false
+	useBinding := "A" // "A", "B", or "none"
+	trigger := helptip.TriggerClick
+	var logA, logB, logNone []bool
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			if !mounted {
+				return
+			}
+			opts := helptip.Options{
+				Trigger:  trigger,
+				Label:    "Lifecycle tip",
+				Title:    "Lifecycle Dialog",
+				Markdown: "Details",
+			}
+			switch useBinding {
+			case "A":
+				opts.Open = &openA
+				opts.OnOpenChange = func(v bool) { logA = append(logA, v) }
+			case "B":
+				opts.Open = &openB
+				opts.OnOpenChange = func(v bool) { logB = append(logB, v) }
+			default:
+				opts.OnOpenChange = func(v bool) { logNone = append(logNone, v) }
+			}
+			c.Key("life")
+			helptip.HelpTip(c, opts)
+		})
+	}, 640, 400)
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Lifecycle tip")
+	if !ok {
+		t.Fatal("expected Lifecycle tip button")
+	}
+	clickCenter(tt, btn.Bounds)
+	if !openA || !slices.Equal(logA, []bool{true}) {
+		t.Fatalf("after click: openA=%v logA=%v", openA, logA)
+	}
+
+	// Unmount while open clears openA and notifies logA once.
+	mounted = false
+	tt.Frame()
+	if openA || !slices.Equal(logA, []bool{true, false}) {
+		t.Fatalf("after unmount: openA=%v logA=%v", openA, logA)
+	}
+
+	// Remount stays closed.
+	mounted = true
+	tt.Frame()
+	if tt.HasText("Lifecycle Dialog") {
+		t.Fatal("remounted HelpTip should start closed")
+	}
+
+	// 2. Open A, swap binding A -> B: A closes via logA, logB stays empty.
+	btn, _ = tt.AccessByRole(ui.RoleButton, "Lifecycle tip")
+	clickCenter(tt, btn.Bounds)
+	if !openA {
+		t.Fatal("expected openA=true")
+	}
+	useBinding = "B"
+	tt.Frame()
+	if openA || openB {
+		t.Fatalf("after A->B swap: openA=%v openB=%v, want both false", openA, openB)
+	}
+	if !slices.Equal(logA, []bool{true, false, true, false}) {
+		t.Fatalf("expected A callback to get close on swap, got logA=%v", logA)
+	}
+	if len(logB) != 0 {
+		t.Fatalf("expected B callback untouched on A->B swap, got logB=%v", logB)
+	}
+
+	// 3. Direct host mutations on *openB sync silently without spurious callbacks.
+	openB = true
+	tt.Frame()
+	if !tt.HasText("Lifecycle Dialog") {
+		t.Fatal("host setting openB=true should open dialog")
+	}
+	openB = false
+	tt.Frame()
+	openB = true
+	tt.Frame()
+	openB = false
+	tt.Frame()
+	if len(logB) != 0 {
+		t.Fatalf("direct host writes must not emit spurious OnOpenChange, got logB=%v", logB)
+	}
+
+	// 4. Uncontrolled open -> TriggerHover -> TriggerClick starts closed.
+	useBinding = "none"
+	tt.Frame()
+	btn, _ = tt.AccessByRole(ui.RoleButton, "Lifecycle tip")
+	clickCenter(tt, btn.Bounds)
+	if !tt.HasText("Lifecycle Dialog") {
+		t.Fatal("expected uncontrolled dialog open")
+	}
+	trigger = helptip.TriggerHover
+	tt.Frame()
+	if tt.HasText("Lifecycle Dialog") {
+		t.Fatal("switching Click->Hover must close Click dialog")
+	}
+	trigger = helptip.TriggerClick
+	tt.Frame()
+	if tt.HasText("Lifecycle Dialog") {
+		t.Fatal("switching Hover->Click must not resurrect old open state")
+	}
+	if !slices.Equal(logNone, []bool{true, false}) {
+		t.Fatalf("expected uncontrolled mode switch log [true, false], got %v", logNone)
+	}
+}
+
+func TestHiddenRouteImmediateCloseNotificationAndReentrantVeto(t *testing.T) {
 	open := false
-	disabled := false
 	hidden := false
+	disabled := false
+	veto := false
+	var log []bool
 
 	tt := newEnTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(24).Hidden(hidden).Disabled(disabled).Children(func() {
-			c.Key("controlled-help")
+			c.Key("watch-help")
 			helptip.HelpTip(c, helptip.Options{
-				Variant:  helptip.VariantInfo,
-				Label:    "Info tip",
-				Title:    "Policy Details",
-				Markdown: "Explains `CreateExplicit` behavior.",
+				Label:    "Watch tip",
+				Title:    "Watched Dialog",
+				Markdown: "Explains `CreateExplicit`.",
 				Open:     &open,
+				OnOpenChange: func(next bool) {
+					log = append(log, next)
+					if veto && next {
+						open = false
+					}
+				},
 			})
 		})
 	}, 640, 480)
 
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "Info tip")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Watch tip")
 	if !ok {
-		t.Fatal("expected Info tip trigger")
+		t.Fatal("expected Watch tip button")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	tt.Frame()
-	if !open || !tt.HasText("Policy Details") {
-		t.Fatal("expected controlled open binding to become true")
-	}
-
-	// Escape dismisses cleanly.
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if open || tt.HasText("Policy Details") {
-		t.Fatal("expected Escape to dismiss controlled HelpTip")
+	clickCenter(tt, btn.Bounds)
+	if !open || !slices.Equal(log, []bool{true}) {
+		t.Fatalf("expected opened, open=%v log=%v", open, log)
 	}
 
-	// Disabled ancestor closes open popover.
-	open = true
-	tt.Frame()
-	if !tt.HasText("Policy Details") {
-		t.Fatal("expected controlled open=true to render popover")
-	}
-	disabled = true
-	tt.Frame()
-	if open || tt.HasText("Policy Details") {
-		t.Fatal("disabled ancestor must close open HelpTip")
-	}
-
-	// Hidden route closes open popover.
-	disabled = false
-	open = true
-	tt.Frame()
+	// Hiding ancestor retires popover and emits OnOpenChange(false) immediately
+	// after invalidation without requiring an unrelated host rebuild.
 	hidden = true
 	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if open || tt.HasText("Watched Dialog") {
+		t.Fatalf("hidden ancestor must close popover, open=%v", open)
+	}
+	if !slices.Equal(log, []bool{true, false}) {
+		t.Fatalf("hidden ancestor must emit OnOpenChange(false) immediately, got %v", log)
+	}
+
+	// Restore and verify Escape dismissal emits once.
+	hidden = false
 	tt.Frame()
-	if tt.HasText("Policy Details") {
-		t.Fatal("hidden route must suspend open HelpTip")
+	btn, _ = tt.AccessByRole(ui.RoleButton, "Watch tip")
+	clickCenter(tt, btn.Bounds)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if open || !slices.Equal(log, []bool{true, false, true, false}) {
+		t.Fatalf("Escape should emit close once, open=%v log=%v", open, log)
+	}
+
+	// Reentrant veto inside OnOpenChange(true) prevents opening without extra false.
+	veto = true
+	btn, _ = tt.AccessByRole(ui.RoleButton, "Watch tip")
+	clickCenter(tt, btn.Bounds)
+	if open || tt.HasText("Watched Dialog") {
+		t.Fatalf("reentrant veto should keep dialog closed, open=%v", open)
+	}
+	if !slices.Equal(log, []bool{true, false, true, false, true}) {
+		t.Fatalf("reentrant veto should not emit spurious false, got %v", log)
 	}
 }
 
-func TestHoverTriggerModeAndKeepFocus(t *testing.T) {
+func TestDisabledRenderContentAndGuardedFooterLink(t *testing.T) {
+	// 1. Standalone RenderContent respects Options.Disabled for both action and URL.
+	cbCount := 0
+	ttDisabled := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
+			c.Key("rc-act")
+			helptip.RenderContent(c, helptip.Options{
+				Title:    "Disabled Action",
+				Disabled: true,
+				Footer: &helptip.Action{
+					Label:   "Run action",
+					OnClick: func() { cbCount++ },
+				},
+			})
+			c.Key("rc-url")
+			helptip.RenderContent(c, helptip.Options{
+				Title:    "Disabled Link",
+				Disabled: true,
+				Footer: &helptip.Action{
+					Label: "Read docs",
+					URL:   "https://example.com/docs",
+				},
+			})
+		})
+	}, 640, 480)
+
+	if btn, ok := ttDisabled.AccessByRole(ui.RoleButton, "Run action"); ok {
+		clickCenter(ttDisabled, btn.Bounds)
+	}
+	if lnk, ok := ttDisabled.AccessByRole(ui.RoleLink, "Read docs"); ok {
+		clickCenter(ttDisabled, lnk.Bounds)
+	}
+	if cbCount != 0 {
+		t.Fatalf("disabled RenderContent action fired %d times, want 0", cbCount)
+	}
+	if urls := ttDisabled.OpenedURLs(); len(urls) != 0 {
+		t.Fatalf("disabled RenderContent link opened %v, want none", urls)
+	}
+
+	// 2. Popover URL link held down while anchor disables on release frame must not navigate.
+	anchorDisabled := false
+	open := true
+	ttPop := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Disabled(anchorDisabled).Children(func() {
+			c.Key("link-tip")
+			helptip.HelpTip(c, helptip.Options{
+				Label: "Link tip",
+				Title: "External Guide",
+				Open:  &open,
+				Footer: &helptip.Action{
+					Label: "Open guide",
+					URL:   "https://example.com/guide",
+				},
+			})
+		})
+	}, 640, 480)
+
+	lnk, ok := ttPop.AccessByRole(ui.RoleLink, "Open guide")
+	if !ok {
+		t.Fatal("expected footer RoleLink")
+	}
+	cx, cy := lnk.Bounds.X+lnk.Bounds.W/2, lnk.Bounds.Y+lnk.Bounds.H/2
+	ttPop.Press(cx, cy)
+	ttPop.Frame()
+	anchorDisabled = true
+	ttPop.Frame()
+	ttPop.Release(cx, cy)
+	ttPop.Frame()
+	if urls := ttPop.OpenedURLs(); len(urls) != 0 {
+		t.Fatalf("disabled anchor on pointer release must block URL open, got %v", urls)
+	}
+
+	// Normal enabled click opens URL exactly once and closes popover.
+	anchorDisabled = false
+	open = true
+	ttPop.Frame()
+	lnk, ok = ttPop.AccessByRole(ui.RoleLink, "Open guide")
+	if !ok {
+		t.Fatal("expected re-enabled footer RoleLink")
+	}
+	clickCenter(ttPop, lnk.Bounds)
+	if urls := ttPop.OpenedURLs(); !slices.Equal(urls, []string{"https://example.com/guide"}) {
+		t.Fatalf("expected single OpenedURL, got %v", urls)
+	}
+	if open {
+		t.Fatal("clicking footer link without KeepOpen should close popover")
+	}
+}
+
+func TestKeepFocusPointerAndKeyboardTabReachability(t *testing.T) {
+	text := "abc"
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Padding(24).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.TextInputBase(c, &text).Width(180).Height(32).Label("Editor")
+			c.Key("kf-help")
+			helptip.HelpTip(c, helptip.Options{
+				Label:     "Editor help",
+				Title:     "Editor Shortcuts",
+				Markdown:  "Type freely.",
+				KeepFocus: true,
+			})
+			ui.Button(c, "Next button")
+		})
+	}, 640, 400)
+
+	ed, ok := tt.AccessByRole(ui.RoleTextField, "Editor")
+	if !ok {
+		t.Fatal("expected Editor text field")
+	}
+	clickCenter(tt, ed.Bounds)
+
+	// Pointer click on KeepFocus trigger opens help WITHOUT stealing editor focus.
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Editor help")
+	if !ok {
+		t.Fatal("expected Editor help button")
+	}
+	clickCenter(tt, btn.Bounds)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Editor Shortcuts"); !ok {
+		t.Fatal("expected Editor Shortcuts dialog open")
+	}
+	tt.Type("d")
+	tt.Frame()
+	if text != "abcd" {
+		t.Fatalf("pointer click with KeepFocus stole focus; text=%q want %q", text, "abcd")
+	}
+
+	// Dismiss via Escape, then Tab from Editor must reach the help trigger (not skip to Next button).
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Editor Shortcuts"); !ok {
+		t.Fatal("keyboard Tab -> Enter must be able to open KeepFocus HelpTip")
+	}
+}
+
+func TestHoverTriggerDelayReadOnlyFooterAndCustomBody(t *testing.T) {
 	var scope hovercard.Scope
-	text := "hello"
+	footerClicks := 0
+	bodyClicks := 0
 
 	tt := newEnTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
-			ui.TextInputBase(c, &text).Width(200).Height(32).Label("Editor")
-			ui.Row(c).Gap(12).Children(func() {
-				c.Key("hover-help")
-				helptip.HelpTip(c, helptip.Options{
-					Variant:  helptip.VariantHelp,
-					Trigger:  helptip.TriggerHover,
-					Label:    "Hover help",
-					Title:    "Hover Cheat Sheet",
-					Markdown: "Press `Tab` to drill in.",
-					Scope:    &scope,
-					Footer:   &helptip.Action{Label: "Read-only footer note"},
-				})
+			c.Key("hover-help")
+			helptip.HelpTip(c, helptip.Options{
+				Variant:  helptip.VariantHelp,
+				Trigger:  helptip.TriggerHover,
+				Label:    "Hover help",
+				Title:    "Hover Cheat Sheet",
+				Markdown: "Press `Tab` to drill in.",
+				Scope:    &scope,
+				Sections: []helptip.Section{
+					{
+						Heading: "Custom Slot",
+						Body: func() {
+							ui.ButtonBase(c).Size(120, 24).Label("Hidden action").OnClick(func() {
+								bodyClicks++
+							}).Children(func() {
+								ui.Text(c, "Hidden action")
+							})
+						},
+					},
+				},
+				Footer: &helptip.Action{
+					Label:   "Read-only footer",
+					URL:     "https://example.com/hover",
+					OnClick: func() { footerClicks++ },
+				},
 			})
 		})
 	}, 640, 480)
@@ -179,13 +549,147 @@ func TestHoverTriggerModeAndKeepFocus(t *testing.T) {
 		t.Fatal("expected Hover help button")
 	}
 	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	tt.Advance(250 * time.Millisecond)
-	if !tt.HasText("Hover Cheat Sheet") || !tt.HasText("Read-only footer note") {
-		t.Fatal("expected TriggerHover HelpTip to open after hover dwell")
+	tt.Frame()
+
+	// Still closed strictly before hovercard.DefaultOpenDelay.
+	tt.Advance(hovercard.DefaultOpenDelay - 10*time.Millisecond)
+	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
+		t.Fatal("hover HelpTip opened before DefaultOpenDelay elapsed")
 	}
-	// Footer inside TriggerHover must stay read-only (no button role).
-	if _, isBtn := tt.AccessByRole(ui.RoleButton, "Read-only footer note"); isBtn {
-		t.Fatal("TriggerHover must not render interactive footer buttons")
+
+	// Opens after DefaultOpenDelay plus one scheduling step.
+	tt.Advance(25 * time.Millisecond)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("expected RoleTooltip after hover dwell")
+	}
+
+	// Click coordinates across the body and footer region inside the hover card:
+	// neither the hidden custom button nor the read-only footer may fire.
+	for _, fracY := range []float32{0.55, 0.72, 0.88} {
+		tt.ClickAt(tip.Bounds.X+tip.Bounds.W/2, tip.Bounds.Y+tip.Bounds.H*fracY)
+		tt.Frame()
+	}
+	if bodyClicks != 0 || footerClicks != 0 || len(tt.OpenedURLs()) != 0 {
+		t.Fatalf("TriggerHover executed interaction: bodyClicks=%d footerClicks=%d urls=%v", bodyClicks, footerClicks, tt.OpenedURLs())
+	}
+}
+
+func TestHairlineDividersWhitespaceSectionAndLongShortcutNote(t *testing.T) {
+	// 1. Hairline divider paints visible pixels and whitespace-only section adds zero extra height.
+	measureHeight := func(extraEmpty bool) float32 {
+		sections := []helptip.Section{
+			{Heading: "Group A", Markdown: "Line A"},
+		}
+		if extraEmpty {
+			sections = append(sections, helptip.Section{Markdown: "   \n\t  "})
+		}
+		sections = append(sections, helptip.Section{Heading: "Group B", Markdown: "Line B"})
+
+		var bounds ui.Rect
+		tt := newEnTester(func(c *ui.Context) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			c.SetTheme(app.Theme)
+			ui.Column(c).Width(264).Padding(8).Children(func() {
+				el := helptip.RenderContent(c, helptip.Options{
+					Title:      "Header",
+					Sections:   sections,
+					Appearance: app,
+				})
+				bounds = el.Bounds()
+			})
+		}, 320, 400)
+		tt.Frame()
+		// Verify divider band between Header and Group A actually painted visible divider pixels.
+		img := tt.Image()
+		if img == nil {
+			t.Fatal("expected rendered image")
+		}
+		hRect, okH := tt.Find("Header")
+		gRect, okG := tt.Find("Group A")
+		if !okH || !okG {
+			t.Fatalf("expected Header and Group A rects, got okH=%v okG=%v", okH, okG)
+		}
+		bg := img.RGBAAt(2, 2)
+		dividerPainted := false
+		for y := int(hRect.Y + hRect.H); y < int(gRect.Y); y++ {
+			px := img.RGBAAt(int(bounds.X+bounds.W/2), y)
+			if px != bg {
+				dividerPainted = true
+				break
+			}
+		}
+		if !dividerPainted {
+			t.Fatalf("expected painted hairline divider between Header (%v) and Group A (%v)", hRect, gRect)
+		}
+		return bounds.H
+	}
+
+	hClean := measureHeight(false)
+	hWithBlank := measureHeight(true)
+	if hClean != hWithBlank {
+		t.Fatalf("whitespace-only Section altered height: clean=%v withBlank=%v", hClean, hWithBlank)
+	}
+
+	// 2. Extreme long shortcut Note never collapses the leading action label to 0 width.
+	longNote := strings.Repeat("x", 200)
+	ttLong := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Width(264).Children(func() {
+			helptip.RenderContent(c, helptip.Options{
+				Sections: []helptip.Section{
+					{
+						Heading: "Shortcuts",
+						Shortcuts: []helptip.ShortcutItem{
+							{Label: "Reveal dotfiles", Note: longNote},
+						},
+					},
+				},
+			})
+		})
+	}, 320, 400)
+	labelBounds, ok := ttLong.Find("Reveal dotfiles")
+	if !ok {
+		t.Fatal("expected Reveal dotfiles label rect")
+	}
+	if labelBounds.W < 60 {
+		t.Fatalf("long shortcut Note squashed action label width to %v DIP (want >= 60)", labelBounds.W)
+	}
+	if !ttLong.HasText(longNote[:40]) {
+		t.Fatal("expected long shortcut Note text to remain readable")
+	}
+}
+
+func TestMarkdownCacheUpdatesOnTextAndThemeChanges(t *testing.T) {
+	md := "Initial **bold** and `code`"
+	mode := theme.AppearanceLight
+	tt := newEnTester(func(c *ui.Context) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		c.SetTheme(app.Theme)
+		ui.Column(c).Width(264).Children(func() {
+			helptip.RenderContent(c, helptip.Options{
+				Title:      "Dynamic",
+				Markdown:   md,
+				Appearance: app,
+			})
+		})
+	}, 320, 300)
+	if !tt.HasText("Initial") || !tt.HasText("bold") || !tt.HasText("code") {
+		t.Fatal("expected initial Markdown content")
+	}
+
+	// Repeated rebuilds with identical input stay stable.
+	tt.Frame()
+	tt.Frame()
+
+	// Changing text and appearance immediately invalidates cached blocks and spans.
+	md = "Updated *italic* and `fresh`"
+	mode = theme.AppearanceBlack
+	tt.Frame()
+	if !tt.HasText("Updated") || !tt.HasText("italic") || !tt.HasText("fresh") {
+		t.Fatal("expected updated Markdown after text and theme change")
+	}
+	if tt.HasText("Initial") {
+		t.Fatal("stale cached Markdown leaked after update")
 	}
 }
 

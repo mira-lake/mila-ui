@@ -116,7 +116,10 @@ func renderPathCompletionPopover(
 
 					// Compact read-only hover help trigger keeps the popover crisp
 					// without dismissing the enclosing completion popover.
-					renderPathPickerHelpTip(c, inputOpts, reduced, 20, helptip.TriggerHover, helptip.PlacementBelowEnd)
+					helpBtn := renderPathPickerHelpTip(c, state, inputOpts, reduced, 20, helptip.TriggerHover, helptip.PlacementBelowEnd)
+					if state.keyboardHelpOpen {
+						renderInlineKeyboardHelpCard(c, helpBtn, state, inputOpts, tok, highContrast)
+					}
 				})
 
 			// Quick-jump Favorites / Recent strip when query is empty and places exist.
@@ -137,6 +140,73 @@ func renderPathCompletionPopover(
 	if panel != (ui.Element{}) {
 		panel.Role(ui.RolePopup).Label(i18n.Text(c, "pathPickerPopupLabel", nil)).KeepFocus()
 	}
+}
+
+type inlineHelpLayerKey uint64
+
+func renderInlineKeyboardHelpCard(
+	c *ui.Context,
+	anchor ui.Element,
+	state *State,
+	o Options,
+	tok theme.Tokens,
+	highContrast bool,
+) {
+	if !anchor.Valid() || o.Disabled || c.WindowHidden() {
+		state.keyboardHelpOpen = false
+		state.helpOpen = false
+		return
+	}
+	state.ensureHelpContent(c)
+	winW, _ := c.Size()
+	cardW := float32(268)
+	if winW > 0 {
+		cardW = min(cardW, max(float32(180), winW-24))
+	}
+	var appearances []*theme.Appearance
+	if o.Appearance != nil {
+		appearances = []*theme.Appearance{o.Appearance}
+	}
+	face := tok.Surface.Canvas
+	if tok.Mode != theme.AppearanceBlack {
+		face = theme.OverlayColor(tok.Surface.Overlay, appearances)
+		face.A = 255
+	}
+	border := tok.Border.Floating
+	if highContrast || tok.Mode == theme.AppearanceBlack {
+		border = tok.Border.Base
+	}
+
+	layer := overlay.Owner(c, inlineHelpLayerKey(anchor.ID()))
+	layer.Children(func() {
+		card := ui.Scroll(c).
+			Role(ui.RoleTooltip).
+			Label(state.helpTitle).
+			KeepFocus().
+			Width(cardW).MaxHeight(360).MinWidth(0).MinHeight(0).
+			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).
+			AttachEdgeMargin(12).
+			Margin(6, 0, 0, 0).
+			Background(face).
+			Border(theme.BorderWidthBase, border).
+			Radius(theme.RadiusPanel).
+			Clip()
+		surface.StyleFloating(c, card, appearances)
+		card.Children(func() {
+			helptip.RenderContent(c, helptip.Options{
+				Trigger:    helptip.TriggerHover,
+				Title:      state.helpTitle,
+				Markdown:   state.helpSummary,
+				Sections:   state.helpSections,
+				Appearance: o.Appearance,
+			})
+		})
+		if card.OverlayShortcut(0, ui.KeyEscape) || card.PressedOutside() {
+			state.keyboardHelpOpen = false
+			state.helpOpen = false
+			c.Invalidate()
+		}
+	})
 }
 
 func renderPopoverQuickPlaces(

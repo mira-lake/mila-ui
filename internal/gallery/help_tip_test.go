@@ -67,43 +67,50 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		{"oled", theme.AppearanceBlack},
 	}
 
-	// Capture HelpTip-01 (opened Markdown bubble) & HelpTip-02 (grouped shortcuts) across themes.
+	mustClickDialog := func(tt *ui.Tester, route, btnLabel, dialogLabel string) {
+		btn, ok := tt.AccessByRole(ui.RoleButton, btnLabel)
+		if !ok {
+			t.Fatalf("%s: trigger button %q not found", route, btnLabel)
+		}
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, dialogLabel); !ok {
+			t.Fatalf("%s: RoleDialog %q did not open after clicking %q", route, dialogLabel, btnLabel)
+		}
+	}
+
+	// Capture HelpTip-01, HelpTip-02, and HelpTip-03 with verified open RoleDialog popovers.
 	for _, m := range modes {
 		s := New()
 		s.fontFamily = galleryfont.Family
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
+
 		s.RestoreBrowserLocation("#components/HelpTip-01")
 		tt := ui.NewTester(s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		if btn, ok := tt.AccessByRole(ui.RoleButton, "配额统计口径"); ok {
-			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-			tt.Frame()
-		}
+		quotaTitle := helpTipCopy("zh-Hans", "QuotaHelpTitle")
+		mustClickDialog(tt, "HelpTip-01/"+m.name, quotaTitle, quotaTitle)
 		shot(t, tt, "helptip-01-"+m.name)
 
 		s.RestoreBrowserLocation("#components/HelpTip-02")
 		tt.Frame()
-		if btn, ok := tt.AccessByRole(ui.RoleButton, "路径导航与快捷键"); ok {
-			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-			tt.Frame()
-		}
+		shortcutTitle := helpTipCopy("zh-Hans", "ShortcutCardTitle")
+		mustClickDialog(tt, "HelpTip-02/"+m.name, shortcutTitle, shortcutTitle)
 		shot(t, tt, "helptip-02-"+m.name)
 
 		if m.mode == theme.AppearanceDark {
 			s.RestoreBrowserLocation("#components/HelpTip-03")
 			tt.Frame()
-			if btn, ok := tt.AccessByRole(ui.RoleButton, "目录同步状态说明"); ok {
-				tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-				tt.Frame()
-			}
+			legendTitle := helpTipCopy("zh-Hans", "LegendCardTitle")
+			mustClickDialog(tt, "HelpTip-03/dark", legendTitle, legendTitle)
 			shot(t, tt, "helptip-03-dark")
 		}
 		s.Close()
 	}
 
-	// Capture PathPicker-01 with clean single-line footer AND opened top-right '?' help popover!
+	// Capture PathPicker-01 with clean single-line footer AND verified open '?' RoleDialog.
 	for _, m := range modes {
 		s := New()
 		s.fontFamily = galleryfont.Family
@@ -113,23 +120,22 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		tt := ui.NewTester(s.View, 1280, 1080)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, ""); ok {
-			tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
-			tt.Key(0, ui.KeyDown)
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
+		cb, ok := tt.AccessByRole(ui.RoleComboBox, "")
+		if !ok {
+			t.Fatalf("PathPicker-01/%s: omnibar combobox not found", m.name)
 		}
+		tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
 		shot(t, tt, "pathpicker-01-clean-"+m.name)
 
-		if helpBtn, ok := tt.AccessByRole(ui.RoleButton, "路径导航与快捷键"); ok {
-			tt.ClickAt(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
-			tt.Frame()
-		}
+		mustClickDialog(tt, "PathPicker-01/"+m.name, "路径导航与快捷键", "路径导航与快捷键")
 		shot(t, tt, "pathpicker-01-help-open-"+m.name)
 		s.Close()
 	}
 
-	// Capture PathPicker-02 clean completion popover (no bottom bar) + '?' hover trigger.
+	// Capture PathPicker-02 clean completion popover + verified open hover RoleTooltip.
 	{
 		s := New()
 		s.fontFamily = galleryfont.Family
@@ -139,16 +145,24 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		tt := ui.NewTester(s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, "工作区目录"); ok {
-			tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
-			tt.Frame()
-			tt.Type("mi")
-			tt.Frame()
+		cb, ok := tt.AccessByRole(ui.RoleComboBox, "工作区目录")
+		if !ok {
+			t.Fatal("PathPicker-02: combobox not found")
 		}
+		tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+		tt.Frame()
+		tt.Type("mi")
+		tt.Frame()
 		shot(t, tt, "pathpicker-02-clean-dark")
-		if helpBtn, ok := tt.AccessByRole(ui.RoleButton, "路径导航与快捷键"); ok {
-			tt.Move(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
-			tt.Advance(250 * time.Millisecond)
+
+		helpBtn, ok := tt.AccessByRole(ui.RoleButton, "路径导航与快捷键")
+		if !ok {
+			t.Fatal("PathPicker-02: '?' hover trigger not found inside completion popover")
+		}
+		tt.Move(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+		tt.Advance(250 * time.Millisecond)
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+			t.Fatal("PathPicker-02: hover HelpTip RoleTooltip did not open")
 		}
 		shot(t, tt, "pathpicker-02-help-hover-dark")
 		s.Close()

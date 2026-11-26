@@ -1807,10 +1807,6 @@
   "pathPickerNameInvalid": "名称包含非法路径字符",
   "pathPickerNameReserved": "不能使用保留名称或以点/空格结尾",
   "pathPickerNameDuplicate": "当前目录已存在同名条目",
-  "pathPickerHintNav": "移动",
-  "pathPickerHintDrill": "进入",
-  "pathPickerHintConfirm": "确认",
-  "pathPickerHintUp": "上级",
   "pathPickerPopupLabel": "路径补全建议",
   "pathPickerCreateInlineAction": "原地新建 “{name}”",
   "@pathPickerCreateInlineAction": {

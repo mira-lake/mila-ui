@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 500 active component forms use named families.
+All 505 active component forms use named families.
 
 ## Current identity index
 
@@ -508,3 +508,8 @@ All 500 active component forms use named families.
 | `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/slider.md) |
 | `Table-03` | Value Bar Ranking Table | `table-value-bars` | 784 | [Usage](../components/table.md#value-bar-ranking) |
 | `TextMotion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
+| `PathPicker-01` | Path Picker Browser & Dialog | `path-picker-dialog` | 786 | [Usage](../components/path-picker.md) |
+| `PathPicker-02` | Inline Path Input | `path-picker-input` | 787 | [Usage](../components/path-picker.md) |
+| `HelpTip-01` | Markdown Help & Info Bubble | `help-tip-basic` | 788 | [Usage](../components/help-tip.md) |
+| `HelpTip-02` | Grouped Shortcuts Cheat Sheet | `help-tip-shortcuts` | 789 | [Usage](../components/help-tip.md) |
+| `HelpTip-03` | Multi-Section & Custom Legend Bubble | `help-tip-sections` | 790 | [Usage](../components/help-tip.md) |

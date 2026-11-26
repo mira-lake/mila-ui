@@ -69,3 +69,86 @@ Final note.
 		t.Fatalf("PlainText = %q", plain)
 	}
 }
+
+func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
+	cases := []struct {
+		name      string
+		input     string
+		wantRuns  []InlineRun
+		wantPlain string
+	}{
+		{
+			name:      "incomplete bold with trailing single star",
+			input:     "**甲*",
+			wantRuns:  []InlineRun{{Kind: RunText, Text: "**甲*"}},
+			wantPlain: "**甲*",
+		},
+		{
+			name:  "code span with double stars inside bold",
+			input: "**甲 `**` 乙**",
+			wantRuns: []InlineRun{
+				{Kind: RunStrong, Text: "甲 "},
+				{Kind: RunCode, Text: "**"},
+				{Kind: RunStrong, Text: " 乙"},
+			},
+			wantPlain: "甲 ** 乙",
+		},
+		{
+			name:      "triple asterisks stay literal",
+			input:     "***triple***",
+			wantRuns:  []InlineRun{{Kind: RunText, Text: "***triple***"}},
+			wantPlain: "***triple***",
+		},
+		{
+			name:  "cross-nested star inside bold stays lossless",
+			input: "**a *b** c*",
+			wantRuns: []InlineRun{
+				{Kind: RunStrong, Text: "a *b"},
+				{Kind: RunText, Text: " c*"},
+			},
+			wantPlain: "a *b c*",
+		},
+		{
+			name:      "empty backticks stay literal",
+			input:     "empty `` ticks",
+			wantRuns:  []InlineRun{{Kind: RunText, Text: "empty `` ticks"}},
+			wantPlain: "empty `` ticks",
+		},
+		{
+			name:      "escaped delimiters stay literal",
+			input:     `\*not italic\* and \` + "`code`" + ` and \\`,
+			wantRuns: []InlineRun{
+				{Kind: RunText, Text: "*not italic* and `code"},
+				{Kind: RunText, Text: "` and \\"},
+			},
+			wantPlain: "*not italic* and `code` and \\",
+		},
+		{
+			name:      "windows path backslashes untouched",
+			input:     `C:\Workspaces\mila-ui`,
+			wantRuns:  []InlineRun{{Kind: RunText, Text: `C:\Workspaces\mila-ui`}},
+			wantPlain: `C:\Workspaces\mila-ui`,
+		},
+		{
+			name:      "math multiplication stays literal",
+			input:     "2 * 3 * 4",
+			wantRuns:  []InlineRun{{Kind: RunText, Text: "2 * 3 * 4"}},
+			wantPlain: "2 * 3 * 4",
+		},
+	}
+
+	// Fix expected merged RunText for escaped delimiters case.
+	cases[5].wantRuns = []InlineRun{{Kind: RunText, Text: "*not italic* and `code` and \\"}}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ParseInline(tc.input)
+			if !slices.Equal(got, tc.wantRuns) {
+				t.Fatalf("ParseInline(%q):\n got: %+v\nwant: %+v", tc.input, got, tc.wantRuns)
+			}
+			if gotPlain := PlainText(tc.input); gotPlain != tc.wantPlain {
+				t.Fatalf("PlainText(%q) = %q, want %q", tc.input, gotPlain, tc.wantPlain)
+			}
+		})
+	}
+}

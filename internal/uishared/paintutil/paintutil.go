@@ -32,3 +32,25 @@ func CosinePulse(now time.Time, period time.Duration) float32 {
 func CosineAtPhase(phase float64) float32 {
 	return float32((1 - math.Cos(phase*2*math.Pi)) / 2)
 }
+
+// InsideStroke paints a rounded stroke strictly inside e's bounds by insetting
+// the stroke rectangle and radius by half the stroke width. Non-positive widths
+// or fully transparent colors are ignored.
+func InsideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
+	if width <= 0 || color.A == 0 {
+		return
+	}
+	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		inset := width / 2
+		box := ui.Rect{
+			X: r.X + inset,
+			Y: r.Y + inset,
+			W: max(0, r.W-width),
+			H: max(0, r.H-width),
+		}
+		p.Stroke(box, color, max(0, radius-inset), width)
+	})
+}
