@@ -599,30 +599,21 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) {
 	tok := composerTokens(c, o.Appearance)
-	hasProviders := len(o.Providers) > 0
-	showFavorites := hasProviders && (o.OnToggleFavorite != nil || anyExecutionModelFavorite(o.Models))
-	activeProvider := resolveActiveExecutionProvider(state, o, showFavorites)
-	if hasProviders && o.ProviderID == "" {
-		state.ActiveProvider = activeProvider
-	}
-
-	queryTrimmed := strings.TrimSpace(state.Query)
-	var scopedModels []ExecutionModel
-	if queryTrimmed != "" {
-		// Global search spans every provider so users never get stranded on a single rail tab.
-		scopedModels = filterExecutionModels(o.Models, queryTrimmed)
-	} else if hasProviders {
-		scopedModels = filterExecutionModelsByProvider(o.Models, activeProvider)
+	scope := state.executionScope(o)
+	c.Key("exec-root")
+	var container ui.Element
+	if narrow || len(o.Models) == 0 {
+		container = ui.Column(c).FillWidth().MinWidth(0)
 	} else {
-		scopedModels = o.Models
+		container = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch)
 	}
-
-	if state.Query != state.lastQuery {
+	catalog := ui.Local(container, "exec-catalog", func() executionCatalog { return executionCatalog{} })
+	rows := catalog.project(o.Models, scope)
+	queryChanged := state.Query != state.lastQuery
+	state.highlightID = rows.highlight(o.Models, state.highlightID, o.ModelID, queryChanged)
+	if queryChanged {
 		state.lastQuery = state.Query
-		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
 		state.revealHighlight = state.highlightID != ""
-	} else if !containsEnabledExecutionModel(scopedModels, state.highlightID) {
-		state.highlightID = firstEnabledExecutionModelID(scopedModels, o.ModelID)
 	}
 
 	closeAndReturn := func() {
@@ -666,32 +657,14 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	}
 
 	moveHighlight := func(delta int) {
-		if len(scopedModels) == 0 {
-			return
-		}
-		cur := -1
-		for i, m := range scopedModels {
-			if m.ID == state.highlightID {
-				cur = i
-				break
-			}
-		}
-		n := len(scopedModels)
-		for step := 1; step <= n; step++ {
-			idx := (cur + delta*step) % n
-			if idx < 0 {
-				idx += n
-			}
-			if !scopedModels[idx].Disabled {
-				state.highlightID = scopedModels[idx].ID
-				state.revealHighlight = true
-				c.Invalidate()
-				return
-			}
+		if id, ok := rows.step(o.Models, state.highlightID, delta); ok {
+			state.highlightID = id
+			state.revealHighlight = true
+			c.Invalidate()
 		}
 	}
 
-	searchExpanded := state.searchOpen || queryTrimmed != ""
+	searchExpanded := state.searchOpen || scope.query != ""
 
 	attachTypeToSearch := func(el ui.Element) {
 		if searchExpanded || o.Disabled || len(o.Models) == 0 {
@@ -717,13 +690,6 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		})
 	}
 
-	c.Key("exec-root")
-	var container ui.Element
-	if narrow || len(o.Models) == 0 {
-		container = ui.Column(c).FillWidth().MinWidth(0)
-	} else {
-		container = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch)
-	}
 	container.Bind(&state.panelRoot).Focusable().TabStop(false).FocusRing(false)
 	if inPopover && !o.Disabled && !searchExpanded {
 		container.AutoFocus()
@@ -750,8 +716,8 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	container.Children(func() {
 		if len(o.Models) > 0 {
 			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
-			if hasProviders {
-				renderExecutionProviderRail(c, state, o, activeProvider, showFavorites, narrow, selectProvider, attachTypeToSearch)
+			if len(o.Providers) > 0 {
+				renderExecutionProviderRail(c, state, o, scope, narrow, selectProvider, attachTypeToSearch)
 				c.Key("exec-provider-divider")
 				if narrow {
 					ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
@@ -764,7 +730,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			c.Key("exec-model-rail")
 			railBg := tok.Surface.Subtle
 			listW := execPopoverLeftWidth
-			if hasProviders {
+			if len(o.Providers) > 0 {
 				listW = execPopoverModelListWidth
 			}
 			rail := ui.Column(c).MinWidth(0).Background(neutralFace(tok, railBg))
@@ -787,10 +753,9 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 					OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
 			}
 			rail.Children(func() {
-				renderExecutionModelHeader(c, state, o, hasProviders, activeProvider, len(scopedModels), searchExpanded, &searchComposing, moveHighlight, selectModel)
+				renderExecutionModelHeader(c, state, o, scope, rows.count, searchExpanded, &searchComposing, moveHighlight, selectModel)
 				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
-				inFavoritesView := queryTrimmed == "" && activeProvider == ExecutionProviderFavorites
-				focusedModel = renderExecutionModelList(c, state, o, scopedModels, selectModel, narrow, queryTrimmed != "" || activeProvider == ExecutionProviderFavorites, inFavoritesView)
+				focusedModel = renderExecutionModelList(c, state, o, rows, scope, selectModel, narrow)
 			})
 
 			c.Key("exec-pane-divider")
@@ -833,8 +798,7 @@ func renderExecutionProviderRail(
 	c *ui.Context,
 	state *ExecutionState,
 	o ExecutionOptions,
-	activeProvider string,
-	showFavorites bool,
+	scope executionScope,
 	narrow bool,
 	selectProvider func(string),
 	attachTypeToSearch func(ui.Element),
@@ -854,30 +818,14 @@ func renderExecutionProviderRail(
 	state.focusNextProvider = ""
 	var focusedProvider string
 	stepProvider := func(delta int) {
-		navProviderIDs := make([]string, 0, len(o.Providers)+1)
-		if showFavorites {
-			navProviderIDs = append(navProviderIDs, ExecutionProviderFavorites)
-		}
-		for _, p := range o.Providers {
-			if !p.Disabled {
-				navProviderIDs = append(navProviderIDs, p.ID)
-			}
-		}
-		if o.Disabled || len(navProviderIDs) < 2 {
-			return
-		}
 		from := focusedProvider
 		if from == "" {
-			from = activeProvider
+			from = scope.providerID
 		}
-		cur := 0
-		for i, id := range navProviderIDs {
-			if id == from {
-				cur = i
-				break
-			}
+		next := scope.stepProvider(o.Providers, from, delta)
+		if o.Disabled || next == "" {
+			return
 		}
-		next := navProviderIDs[(cur+delta+len(navProviderIDs))%len(navProviderIDs)]
 		state.focusNextProvider = next
 		selectProvider(next)
 	}
@@ -902,16 +850,16 @@ func renderExecutionProviderRail(
 		target := state.providerScrollTarget
 		scrollRailTo(target.X, target.Y, true)
 	}
-	if activeProvider != state.lastScrolledProvider {
+	if scope.providerID != state.lastScrolledProvider {
 		activeIdx := -1
 		for i, p := range o.Providers {
-			if p.ID == activeProvider {
+			if p.ID == scope.providerID {
 				activeIdx = i
 				break
 			}
 		}
 		if activeIdx < 0 {
-			state.lastScrolledProvider = activeProvider
+			state.lastScrolledProvider = scope.providerID
 		} else if narrow {
 			if state.providerScroll.MaxX > 0 {
 				itemStart := float32(activeIdx) * providerStride
@@ -924,9 +872,9 @@ func renderExecutionProviderRail(
 					target := min(state.providerScroll.MaxX, itemEnd-viewW+14)
 					scrollRailTo(target, 0, state.lastScrolledProvider == "")
 				}
-				state.lastScrolledProvider = activeProvider
+				state.lastScrolledProvider = scope.providerID
 			} else if float32(len(o.Providers))*providerStride <= 260 {
-				state.lastScrolledProvider = activeProvider
+				state.lastScrolledProvider = scope.providerID
 			}
 		} else {
 			if state.providerScroll.MaxY > 0 {
@@ -939,15 +887,15 @@ func renderExecutionProviderRail(
 					target := min(state.providerScroll.MaxY, itemBottom-verticalMaxH+14)
 					scrollRailTo(0, target, state.lastScrolledProvider == "")
 				}
-				state.lastScrolledProvider = activeProvider
+				state.lastScrolledProvider = scope.providerID
 			} else if float32(len(o.Providers))*providerStride <= verticalMaxH {
-				state.lastScrolledProvider = activeProvider
+				state.lastScrolledProvider = scope.providerID
 			}
 		}
 	}
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
-		active := activeProvider == id
+		active := scope.providerID == id
 		effDisabled := o.Disabled || disabled
 		c.Key("provider-" + id)
 
@@ -1090,7 +1038,7 @@ func renderExecutionProviderRail(
 				OnShortcut(0, ui.KeyLeft, func() { stepProvider(-1) })
 		}
 		bar.Children(func() {
-			if showFavorites {
+			if scope.showFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 				ui.Box(c).Width(1).Height(20).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
 			}
@@ -1120,7 +1068,7 @@ func renderExecutionProviderRail(
 	}
 	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
 	railCol.Children(func() {
-		if showFavorites {
+		if scope.showFavorites {
 			ui.Row(c).FillWidth().Height(execModelHeaderHeight).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 			})
@@ -1193,8 +1141,7 @@ func renderExecutionModelHeader(
 	c *ui.Context,
 	state *ExecutionState,
 	o ExecutionOptions,
-	hasProviders bool,
-	activeProvider string,
+	scope executionScope,
 	count int,
 	searchExpanded bool,
 	searchComposing *bool,
@@ -1275,11 +1222,11 @@ func renderExecutionModelHeader(
 	}
 
 	title := i18n.Text(c, "composerModelLabel", nil)
-	if hasProviders {
+	if len(o.Providers) > 0 {
 		title = i18n.Text(c, "composerExecAllProviders", nil)
-		if activeProvider == ExecutionProviderFavorites {
+		if scope.providerID == ExecutionProviderFavorites {
 			title = i18n.Text(c, "composerExecFavorites", nil)
-		} else if p, ok := findExecutionProvider(o.Providers, activeProvider); ok {
+		} else if p, ok := findExecutionProvider(o.Providers, scope.providerID); ok {
 			title = p.Label
 		}
 	}
@@ -1340,21 +1287,21 @@ func renderExecutionModelList(
 	c *ui.Context,
 	state *ExecutionState,
 	o ExecutionOptions,
-	filtered []ExecutionModel,
+	rows executionRows,
+	scope executionScope,
 	selectModel func(string),
 	narrow bool,
-	crossProvider bool,
-	inFavoritesView bool,
 ) string {
 	var focusedModel string
 	focusModel := state.focusNextModel
 	state.focusNextModel = ""
 	tok := composerTokens(c, o.Appearance)
-	canStar := o.OnToggleFavorite != nil && !o.Disabled
+	toggleFavorite := o.OnToggleFavorite
+	canStar := toggleFavorite != nil && !o.Disabled
 
 	executionModelViewport(c, len(o.Models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
-		if len(filtered) == 0 {
+		if rows.count == 0 {
 			c.Key("exec-model-empty")
 			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
@@ -1362,19 +1309,16 @@ func renderExecutionModelList(
 			})
 			return
 		}
-		var duplicateLabels map[string]bool
-		if crossProvider {
-			duplicateLabels = executionModelDuplicateLabels(filtered)
-		}
-		for _, m := range filtered {
-			model := m
-			selected := model.ID == o.ModelID
-			highlighted := model.ID == state.highlightID && !selected
+		for pos := range rows.count {
+			model := &o.Models[rows.modelIndex(pos)]
+			id := model.ID
+			selected := id == o.ModelID
+			highlighted := id == state.highlightID && !selected
 			disabled := o.Disabled || model.Disabled
 
-			c.Key(model.ID)
+			c.Key(id)
 			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(theme.RadiusControl).AlignItems(ui.Center)
-			if state.revealHighlight && model.ID == state.highlightID {
+			if state.revealHighlight && id == state.highlightID {
 				rowWrap.ScrollIntoView()
 				state.revealHighlight = false
 			}
@@ -1388,14 +1332,21 @@ func renderExecutionModelList(
 			case !disabled && rowWrap.Hovered():
 				rowWrap.Background(tok.Surface.Hover)
 			}
-			oledControl(tok, rowWrap, false, model.ID == state.highlightID || rowWrap.FocusWithin())
-			showFavDot := model.Favorite && !inFavoritesView && !disabled
-			disambiguateSource := duplicateLabels[strings.ToLower(strings.TrimSpace(model.Label))]
+			oledControl(tok, rowWrap, false, id == state.highlightID || rowWrap.FocusWithin())
+			showFavDot := model.Favorite && !scope.favorites() && !disabled
+			ambiguous := rows.sources != nil && rows.sources[pos].ambiguous
 			sourceBadge := ""
-			if crossProvider {
-				sourceBadge = executionModelSourceBadge(model, o.Providers, disambiguateSource)
+			if scope.crossProvider() {
+				sourceBadge = executionModelSourceBadge(model, o.Providers, ambiguous)
 			}
-			meta := executionModelCompactBadge(model, o.Providers, crossProvider, disambiguateSource)
+			meta := formatExecutionCompactMeta(model.Meta)
+			if sourceBadge != "" {
+				if meta == "" {
+					meta = sourceBadge
+				} else {
+					meta = sourceBadge + " · " + meta
+				}
+			}
 
 			rowWrap.Children(func() {
 				c.Key("select")
@@ -1411,9 +1362,9 @@ func renderExecutionModelList(
 					AccessSelected(selected).
 					Label(model.Label)
 				if rowWrap.FocusWithin() {
-					focusedModel = model.ID
+					focusedModel = id
 				}
-				if focusModel == model.ID && focusModel != "" && !disabled {
+				if focusModel == id && focusModel != "" && !disabled {
 					row.Focus()
 				}
 				if meta != "" {
@@ -1427,7 +1378,7 @@ func renderExecutionModelList(
 				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible() || starFocused)
 				displayMeta := meta
 				if showStar {
-					if disambiguateSource && sourceBadge != "" {
+					if ambiguous && sourceBadge != "" {
 						displayMeta = sourceBadge
 					} else {
 						displayMeta = ""
@@ -1443,7 +1394,7 @@ func renderExecutionModelList(
 					row.Opacity(0.55)
 				} else {
 					row.Cursor(ui.CursorPointer)
-					row.OnClick(func() { selectModel(model.ID) })
+					row.OnClick(func() { selectModel(id) })
 				}
 
 				row.Children(func() {
@@ -1503,7 +1454,7 @@ func renderExecutionModelList(
 					}
 					oledControl(tok, starBtn, false, false)
 					starBtn.OnClick(func() {
-						o.OnToggleFavorite(model.ID)
+						toggleFavorite(id)
 						c.Invalidate()
 					})
 					starBtn.Children(func() {
@@ -2022,58 +1973,6 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 	})
 }
 
-func resolveActiveExecutionProvider(state *ExecutionState, o ExecutionOptions, showFavorites bool) string {
-	if len(o.Providers) == 0 {
-		return ""
-	}
-	isValid := func(id string) bool {
-		if id == "" {
-			return false
-		}
-		if id == ExecutionProviderFavorites && showFavorites {
-			return true
-		}
-		_, ok := findExecutionProvider(o.Providers, id)
-		return ok
-	}
-	if isValid(o.ProviderID) {
-		return o.ProviderID
-	}
-	if isValid(state.ActiveProvider) {
-		return state.ActiveProvider
-	}
-	if activeModel, ok := findExecutionModel(o.Models, o.ModelID); ok && isValid(activeModel.ProviderID) {
-		return activeModel.ProviderID
-	}
-	if showFavorites {
-		return ExecutionProviderFavorites
-	}
-	for _, p := range o.Providers {
-		if !p.Disabled {
-			return p.ID
-		}
-	}
-	return o.Providers[0].ID
-}
-
-func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionProvider, bool) {
-	for _, p := range providers {
-		if p.ID == id && id != "" {
-			return p, true
-		}
-	}
-	return ExecutionProvider{}, false
-}
-
-func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, bool) {
-	for _, m := range models {
-		if m.ID == id && id != "" {
-			return m, true
-		}
-	}
-	return ExecutionModel{}, false
-}
-
 func findExecutionEffort(levels []slider.ReasoningLevel, id string) (slider.ReasoningLevel, bool) {
 	for _, l := range levels {
 		if l.ID == id && id != "" {
@@ -2093,79 +1992,8 @@ func findExecutionPermission(perms []ExecutionPermission, id string) (ExecutionP
 }
 
 func anyExecutionModelSupportsFast(models []ExecutionModel) bool {
-	for _, m := range models {
-		if m.SupportsFast {
-			return true
-		}
-	}
-	return false
-}
-
-func anyExecutionModelFavorite(models []ExecutionModel) bool {
-	for _, m := range models {
-		if m.Favorite {
-			return true
-		}
-	}
-	return false
-}
-
-func filterExecutionModelsByProvider(models []ExecutionModel, providerID string) []ExecutionModel {
-	if providerID == "" {
-		return models
-	}
-	out := make([]ExecutionModel, 0, len(models))
-	if providerID == ExecutionProviderFavorites {
-		for _, m := range models {
-			if m.Favorite {
-				out = append(out, m)
-			}
-		}
-		return out
-	}
-	for _, m := range models {
-		if m.ProviderID == providerID {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-func filterExecutionModels(models []ExecutionModel, query string) []ExecutionModel {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return models
-	}
-	out := make([]ExecutionModel, 0, len(models))
-	for _, m := range models {
-		hay := strings.ToLower(m.Label + " " + m.ShortLabel + " " + m.Provider + " " + m.ProviderID + " " + m.Meta + " " + m.ID)
-		if strings.Contains(hay, q) {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-func firstEnabledExecutionModelID(models []ExecutionModel, preferred string) string {
-	for _, m := range models {
-		if !m.Disabled && m.ID == preferred {
-			return m.ID
-		}
-	}
-	for _, m := range models {
-		if !m.Disabled {
-			return m.ID
-		}
-	}
-	return ""
-}
-
-func containsEnabledExecutionModel(models []ExecutionModel, id string) bool {
-	if id == "" {
-		return false
-	}
-	for _, m := range models {
-		if !m.Disabled && m.ID == id {
+	for i := range models {
+		if models[i].SupportsFast {
 			return true
 		}
 	}
@@ -2184,69 +2012,6 @@ func formatExecutionCompactMeta(meta string) string {
 		}
 	}
 	return s
-}
-
-func executionModelDuplicateLabels(models []ExecutionModel) map[string]bool {
-	if len(models) < 2 {
-		return nil
-	}
-	firstSource := make(map[string]string, len(models))
-	var dup map[string]bool
-	for _, m := range models {
-		key := strings.ToLower(strings.TrimSpace(m.Label))
-		if key == "" {
-			continue
-		}
-		src := strings.TrimSpace(m.ProviderID)
-		if src == "" {
-			src = strings.TrimSpace(m.Provider)
-		}
-		prev, seen := firstSource[key]
-		if !seen {
-			firstSource[key] = src
-			continue
-		}
-		if prev != src {
-			if dup == nil {
-				dup = make(map[string]bool)
-			}
-			dup[key] = true
-		}
-	}
-	return dup
-}
-
-func executionModelSourceBadge(m ExecutionModel, providers []ExecutionProvider, disambiguateSource bool) string {
-	var badge string
-	if m.ProviderID != "" {
-		if p, ok := findExecutionProvider(providers, m.ProviderID); ok {
-			badge = strings.TrimSpace(p.Badge)
-			if badge == "" && disambiguateSource {
-				badge = strings.TrimSpace(p.Label)
-			}
-		}
-	}
-	if badge == "" && disambiguateSource {
-		badge = strings.TrimSpace(m.Provider)
-		if badge == "" {
-			badge = strings.TrimSpace(m.ProviderID)
-		}
-	}
-	return badge
-}
-
-func executionModelCompactBadge(m ExecutionModel, providers []ExecutionProvider, crossProvider, disambiguateSource bool) string {
-	meta := formatExecutionCompactMeta(m.Meta)
-	if !crossProvider {
-		return meta
-	}
-	if badge := executionModelSourceBadge(m, providers, disambiguateSource); badge != "" {
-		if meta != "" {
-			return badge + " · " + meta
-		}
-		return badge
-	}
-	return meta
 }
 
 func executionSpeedTone(tok theme.Tokens, speed slider.ReasoningSpeed, ultra bool) theme.Tone {
