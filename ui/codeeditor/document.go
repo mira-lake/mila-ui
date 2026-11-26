@@ -142,9 +142,9 @@ func fileTextReason(s FileSnapshot) string {
 	case s.Kind != "text" && s.Kind != "code" && s.Kind != "markdown":
 		return "此格式不支持文本编辑"
 	case s.Outside:
-		return "工作区外授权仅可只读"
+		return "工作区外文件仅可只读"
 	case !s.Writable:
-		return "没有写入权限"
+		return "当前文件为只读，不可写入"
 	case s.Encoding != "UTF-8" || !utf8.ValidString(s.Text) || strings.ContainsRune(s.Text, 0):
 		return "仅支持无损 UTF-8 文本；此编码或二进制内容只读"
 	}

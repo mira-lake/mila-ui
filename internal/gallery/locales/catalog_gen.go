@@ -62334,11 +62334,11 @@ func (msgs Messages) TcIconsReply() string {
 	return Catalog.Format(msgs.locale, "tcIconsReply", nil)
 }
 
-// TcIconsTarget says "图标施工"
+// TcIconsTarget says "图标整理"
 // in the language the app shows.
 func TcIconsTarget() string { return In(i18n.Locale()).TcIconsTarget() }
 
-// TcIconsTarget says "图标施工"
+// TcIconsTarget says "图标整理"
 // in the language of msgs.
 func (msgs Messages) TcIconsTarget() string {
 	return Catalog.Format(msgs.locale, "tcIconsTarget", nil)
@@ -62474,11 +62474,11 @@ func (msgs Messages) TcReceivedTitle() string {
 	return Catalog.Format(msgs.locale, "tcReceivedTitle", nil)
 }
 
-// TcReply says "键盘操作和图标整理分别交给两个施工会话。"
+// TcReply says "键盘操作和图标整理分别交给两个独立会话。"
 // in the language the app shows.
 func TcReply() string { return In(i18n.Locale()).TcReply() }
 
-// TcReply says "键盘操作和图标整理分别交给两个施工会话。"
+// TcReply says "键盘操作和图标整理分别交给两个独立会话。"
 // in the language of msgs.
 func (msgs Messages) TcReply() string {
 	return Catalog.Format(msgs.locale, "tcReply", nil)
@@ -62534,11 +62534,11 @@ func (msgs Messages) TcStatus() string {
 	return Catalog.Format(msgs.locale, "tcStatus", nil)
 }
 
-// TcTarget says "导航施工"
+// TcTarget says "导航实现"
 // in the language the app shows.
 func TcTarget() string { return In(i18n.Locale()).TcTarget() }
 
-// TcTarget says "导航施工"
+// TcTarget says "导航实现"
 // in the language of msgs.
 func (msgs Messages) TcTarget() string {
 	return Catalog.Format(msgs.locale, "tcTarget", nil)

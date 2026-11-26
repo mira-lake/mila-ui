@@ -133,7 +133,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				}
 				r := row.Bounds
 				if shotDir != "" {
-					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-idle.png", entry.id, mode))
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-idle.png", entry.id, mode))
 				}
 
 				// Press and compare 140ms vs 340ms frames: verify the advancing fill
@@ -142,12 +142,12 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				tt.Advance(140 * time.Millisecond)
 				img140 := cloneRGBA(tt.Image())
 				if shotDir != "" {
-					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-140ms.png", entry.id, mode))
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-140ms.png", entry.id, mode))
 				}
 				tt.Advance(200 * time.Millisecond)
 				img340 := cloneRGBA(tt.Image())
 				if shotDir != "" {
-					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-340ms.png", entry.id, mode))
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-340ms.png", entry.id, mode))
 				}
 
 				minY, maxY, minX, maxX := diffBoundsInRect(img140, img340, r)
@@ -182,7 +182,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				}
 				if shotDir != "" {
 					tt.Advance(200 * time.Millisecond)
-					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-540ms.png", entry.id, mode))
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-540ms.png", entry.id, mode))
 				}
 
 				// Early release must cancel without deleting.
@@ -200,7 +200,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 					t.Fatal("600ms hold did not dispatch delete and close menu")
 				}
 				if shotDir != "" {
-					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("menu-%s-%s-done.png", entry.id, mode))
+					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-done.png", entry.id, mode))
 				}
 				tt.Release(r.X+r.W/2, r.Y+r.H/2)
 			})

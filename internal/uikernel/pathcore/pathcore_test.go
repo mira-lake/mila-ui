@@ -14,8 +14,8 @@ func TestDetectAndNormalizePaths(t *testing.T) {
 		want  string
 	}{
 		{"/", StylePOSIX, "/"},
-		{"///srv//apps/./api/", StylePOSIX, "/srv/apps/api"},
-		{"/srv/apps/../work", StylePOSIX, "/srv/work"},
+		{"///opt//services/./api/", StylePOSIX, "/opt/services/api"},
+		{"/opt/services/../work", StylePOSIX, "/opt/work"},
 		{"/../../etc", StylePOSIX, "/etc"},
 		{"~", StylePOSIX, "~"},
 		{"~/", StylePOSIX, "~"},
@@ -42,8 +42,8 @@ func TestParentAndRoots(t *testing.T) {
 		parent  string
 		canGoUp bool
 	}{
-		{"/srv/apps/api", StylePOSIX, "/srv/apps", true},
-		{"/srv", StylePOSIX, "/", true},
+		{"/opt/services/api", StylePOSIX, "/opt/services", true},
+		{"/opt", StylePOSIX, "/", true},
 		{"/", StylePOSIX, "/", false},
 		{"~/workspaces/app", StylePOSIX, "~/workspaces", true},
 		{"~/workspaces", StylePOSIX, "~", true},
@@ -86,16 +86,16 @@ func TestSplitInput(t *testing.T) {
 		t.Fatalf("unexpected Windows split: %+v", p)
 	}
 
-	p = SplitInput("/", "/srv", StylePOSIX)
+	p = SplitInput("/", "/opt", StylePOSIX)
 	if p.Dir != "/" || p.Query != "" || !p.HasTrailingSep {
 		t.Fatalf("unexpected root split: %+v", p)
 	}
 }
 
 func TestBreadcrumbsAndHomeCollapsing(t *testing.T) {
-	segs := Breadcrumbs("/srv/dev/workspaces/mila-ui", "/srv/dev", StylePOSIX)
+	segs := Breadcrumbs("/opt/dev/workspaces/mila-ui", "/opt/dev", StylePOSIX)
 	wantLabels := []string{"~", "workspaces", "mila-ui"}
-	wantPaths := []string{"/srv/dev", "/srv/dev/workspaces", "/srv/dev/workspaces/mila-ui"}
+	wantPaths := []string{"/opt/dev", "/opt/dev/workspaces", "/opt/dev/workspaces/mila-ui"}
 	if len(segs) != len(wantLabels) {
 		t.Fatalf("got %d segments: %+v", len(segs), segs)
 	}
