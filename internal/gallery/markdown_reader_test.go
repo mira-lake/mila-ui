@@ -75,6 +75,133 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 	}
 }
 
+func longMarkdownPage(t *testing.T, height int) (*State, *ui.Tester) {
+	t.Helper()
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-12")
+	tt := ui.NewTester(s.View, 1440, height)
+	tt.Frame()
+	return s, tt
+}
+
+const section24Paragraph = "第24节说明。原生Markdown缓存解析与文字布局，每帧仍构造文档块；更长历史应由宿主按章节或消息组织。"
+
+func TestMarkdownReaderSectionJump(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		height int
+		outerY float32
+	}{
+		{"link", 900, 0}, {"settings", 900, 0},
+		{"link", 900, 350}, {"settings", 900, 350},
+		{"settings", 720, 500}, {"settings", 720, 540}, {"settings", 720, 565},
+	} {
+		t.Run(fmt.Sprintf("%s/%d/outer-%g", tc.action, tc.height, tc.outerY), func(t *testing.T) {
+			s, tt := longMarkdownPage(t, tc.height)
+			doc := s.documentStateFor(s.Page)
+			firstHeading, headingOK := tt.Find("Section 1")
+			firstBody, bodyOK := tt.Find(strings.Replace(section24Paragraph, "第24节", "第1节", 1))
+			if !headingOK || !bodyOK || firstHeading.H < theme.FontReading || firstBody.H < theme.FontReading {
+				t.Fatal("first section is clipped before navigation")
+			}
+			if tc.outerY != 0 {
+				tt.Wheel(1150, float32(tc.height)-80, 0, tc.outerY)
+				tt.Advance(time.Second)
+			}
+			if doc.Scroll.Y != tc.outerY {
+				t.Fatalf("outer scroll before jump = %g, want %g", doc.Scroll.Y, tc.outerY)
+			}
+			if tc.action == "link" {
+				link, ok := tt.AccessByRole(ui.RoleLink, "跳到第24节")
+				if !ok || link.Bounds.H <= 0 {
+					t.Fatalf("section link missing or clipped: %+v", link)
+				}
+				tt.ClickAt(link.Bounds.X+4, link.Bounds.Y+link.Bounds.H/2)
+			} else if err := tt.Click(markdownCopy(s.locale, "LastSection")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			heading, ok := tt.Find("Section 24")
+			body, found := tt.Find(section24Paragraph)
+			viewport, visible := tt.Find("document")
+			wantBody := min(firstBody.H, viewport.H-(firstBody.Y-firstHeading.Y))
+			if !visible || !ok || !found || heading.Y+1 < viewport.Y || heading.H+1 < firstHeading.H ||
+				body.Y < heading.Y+heading.H || wantBody < theme.FontReading || body.H+1 < wantBody {
+				t.Fatalf("section in %+v: heading=%+v paragraph=%+v, want paragraph height %g", viewport, heading, body, wantBody)
+			}
+			if doc.Scroll.Y != tc.outerY {
+				t.Fatalf("jump moved outer scroll to %g, want %g", doc.Scroll.Y, tc.outerY)
+			}
+		})
+	}
+}
+
+func TestMarkdownReaderSectionJumpBeforeLayout(t *testing.T) {
+	d := newMarkdownReaderDemo(11)
+	d.Reader.Native.OnLink("#section-24")
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 11, d, true) }, 760, 480)
+	tt.Advance(time.Second)
+	body, ok := tt.Find(section24Paragraph)
+	if !ok || body.H < theme.FontReading || d.Reader.Scroll.Y <= 0 {
+		t.Fatalf("jump requested before layout: paragraph=%+v scroll=%g", body, d.Reader.Scroll.Y)
+	}
+}
+
+func TestMarkdownReaderSectionJumpInterruptAndRepeat(t *testing.T) {
+	s, tt := longMarkdownPage(t, 900)
+	reader := &s.MarkdownReaders.Forms[11].Reader
+	link, ok := tt.Find("跳到第24节")
+	if !ok {
+		t.Fatal("section link missing")
+	}
+	x, y := link.X+4, link.Y+link.H/2
+	tt.ClickAt(x, y)
+	tt.Advance(60 * time.Millisecond)
+	if !reader.Scroll.Scrolling() || reader.Scroll.Y <= 0 {
+		t.Fatal("section link did not start a glide")
+	}
+	beforeWheel := reader.Scroll.Y
+	tt.Wheel(x, y, 0, -80)
+	tt.Advance(time.Second)
+	interrupted := reader.Scroll.Y
+	if reader.Scroll.Scrolling() || interrupted >= beforeWheel {
+		t.Fatalf("wheel during glide at %g, reader settled at %g", beforeWheel, interrupted)
+	}
+	if err := tt.Click(markdownCopy(s.locale, "LastSection")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	body, ok := tt.Find(section24Paragraph)
+	if !ok || body.H < theme.FontReading || reader.Scroll.Y <= interrupted {
+		t.Fatalf("repeat jump after wheel: paragraph=%+v inner=%g", body, reader.Scroll.Y)
+	}
+	tt.Press(body.X+2, body.Y+4)
+	tt.Move(body.X+body.W-8, body.Y+body.H-4)
+	tt.Release(body.X+body.W-8, body.Y+body.H-4)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != section24Paragraph {
+		t.Fatalf("copy of the visible paragraph = %q", got)
+	}
+}
+
+func TestMarkdownReaderSectionJumpExternalLink(t *testing.T) {
+	d := newMarkdownReaderDemo(11)
+	const dest = "https://example.test/guide"
+	d.Source = "[Guide](" + dest + ")\n\n" + d.Source
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 11, d, true) }, 760, 480)
+	link, ok := tt.AccessByRole(ui.RoleLink, "Guide")
+	if !ok {
+		t.Fatal("external link missing")
+	}
+	tt.ClickAt(link.Bounds.X+4, link.Bounds.Y+link.Bounds.H/2)
+	tt.Advance(time.Second)
+	if d.Feedback != dest || d.Reader.Scroll.Y != 0 || len(tt.OpenedURLs()) != 0 {
+		t.Fatalf("external link: feedback=%q scroll=%g opened=%v", d.Feedback, d.Reader.Scroll.Y, tt.OpenedURLs())
+	}
+}
+
 func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
 	for _, i := range []int{12, 14, 15} {
 		t.Run(markdownReaderIDs[i], func(t *testing.T) {

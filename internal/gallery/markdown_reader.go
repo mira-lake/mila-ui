@@ -45,6 +45,8 @@ type markdownReaderDemo struct {
 	Handles                                     [3]ui.Handle
 	Source, StreamBase                          string
 	Raw                                         bool
+	section24Requested                          bool
+	outerViewport                               *ui.Handle
 	SourceScroll                                ui.ScrollState
 	Style, Mode, Body, Choice, Reveal, Feedback string
 	Done, Running, Revealed                     bool
@@ -92,6 +94,10 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		d.Source = markdownFindDocument()
 	}
 	d.Reader.Native.OnLink = func(dest string) {
+		if i == 11 && dest == "#section-24" {
+			d.section24Requested = true
+			return
+		}
 		if strings.HasPrefix(dest, "#") {
 			d.Reader.Native.Anchor = dest
 			d.Reader.Native.AnchorVersion++
@@ -221,6 +227,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		}
 	}
 	o := d.options(c, i, active)
+	o.TrackHeadings = i == 11
 	if i >= 12 && i <= 15 {
 		o.Title = "reply.md"
 	}
@@ -265,6 +272,24 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		return
 	}
 	d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
+	if d.section24Requested && d.scrollToSection24(c) {
+		d.section24Requested = false
+	}
+}
+
+func (d *markdownReaderDemo) scrollToSection24(c *ui.Context) bool {
+	for _, heading := range d.Reader.Headings(c) {
+		if heading.Label != "Section 24" {
+			continue
+		}
+		// Align the heading to the visible top of the reader inside the page.
+		var offset float32
+		if d.outerViewport != nil {
+			offset = max(0, d.outerViewport.Bounds(c).Y-d.Reader.Scroll.Bounds(c).Y)
+		}
+		return d.Reader.ScrollToHeading(c, heading.ID, offset)
+	}
+	return false
 }
 
 type markdownReaderCodeKey struct {
@@ -326,12 +351,47 @@ ui.Column(c.Key("source")).Hidden(!showSource).Children(func() {
 // Add only explicitly host-authorized loaders/renderers on reader.Native.
 `
 		case 11:
-			extra = `// In an explicit heading-navigation action:
-reader.Native.Anchor = "section-24"
-reader.Native.AnchorVersion++
-// The native view caches parse/layout; it still builds document blocks.
-// Section/history virtualization remains a separate host responsibility.
-`
+			return fmt.Sprintf(`// Retain both scroll owners and the navigation request outside View.
+reader := markdown.State{}
+reader.Native.WrapCode = %t
+var pageScroll ui.ScrollState
+section24Requested := false
+reader.Native.OnLink = func(dest string) {
+    if dest == "#section-24" {
+        section24Requested = true
+        return
+    }
+    if strings.HasPrefix(dest, "#") {
+        reader.Native.Anchor = dest
+        reader.Native.AnchorVersion++
+        return
+    }
+    openOriginalDocumentLink(dest)
+}
+
+// In View:
+ui.Scroll(c).Fill().TrackScroll(&pageScroll).Children(func() {
+    markdown.MarkdownReader(c.Key("original-document"), &reader, source, markdown.MarkdownReaderOptions{
+        Title:"README.md", Height:%g, Controls:true, CopySource:true, TrackHeadings:true,
+        BodySize:%s, Style:%s, ColorMode:%s, Paused:!active,
+    })
+    if section24Requested {
+        // This document has one heading named "Section 24".
+        for _, heading := range reader.Headings(c) {
+            if heading.Label != "Section 24" {
+                continue
+            }
+            offset := max(0, pageScroll.Bounds(c).Y-reader.Scroll.Bounds(c).Y)
+            if reader.ScrollToHeading(c, heading.ID, offset) {
+                section24Requested = false
+            }
+            break
+        }
+    }
+    button.Button(c, "Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
+        section24Requested = true
+    })
+})`, d.Reader.Native.WrapCode, markdownReaderHeight(i), d.Body, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.Mode)))
 		case 15:
 			return `// Outside View: retain a state per message and the original list owner.
 var readers [3]markdown.State
@@ -386,6 +446,9 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 	} else {
 		d = s.MarkdownReaders.form(i, false)
 	}
+	if i == 11 {
+		d.outerViewport = &s.activeContentsState().Scroll.Handle
+	}
 	active := s.documentStageActive()
 	return []documentSection{{ID: "usage", Title: markdownCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		available := width - 2
@@ -413,7 +476,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
 					picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
 				case 11:
-					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Reader.Native.Anchor = "section-24"; d.Reader.Native.AnchorVersion++ })
+					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.section24Requested = true })
 				case 13:
 					choices := []picker.SelectOption{}
 					for _, p := range markdownPartial {
