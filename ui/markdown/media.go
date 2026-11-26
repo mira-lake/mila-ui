@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	surfacepkg "github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -124,12 +125,12 @@ var previewGeneration atomic.Uint64
 // Invalidate when its original target/window/reference becomes invalid.
 // Publish asynchronous replies through Window.Update and Apply.
 type ImagePreview struct {
-	open       bool
-	request    MediaRequest
-	item       MediaItem
-	scale      float32 // zero means fit
-	Scroll     ui.ScrollState
-	bodyScroll ui.ScrollState
+	open     bool
+	request  MediaRequest
+	item     MediaItem
+	scale    float32 // zero means fit
+	Scroll   ui.ScrollState
+	viewport *previewViewport
 }
 
 // Open freezes the selected occurrence and starts a fresh request incarnation.
@@ -138,13 +139,15 @@ func (p *ImagePreview) Open(item MediaItem) MediaRequest {
 	p.item = item
 	p.open = true
 	p.scale = 0
-	p.Scroll.X, p.Scroll.Y = 0, 0
-	p.bodyScroll.X, p.bodyScroll.Y = 0, 0
+	p.retireViewport()
+	p.resetScroll()
 	return p.request
 }
 
 // Close rejects outstanding replies; native dismissal also makes Apply fail.
 func (p *ImagePreview) Close() {
+	p.retireViewport()
+	stopPreviewScroll(&p.Scroll)
 	p.open = false
 	p.request.Generation = previewGeneration.Add(1)
 	p.item = MediaItem{}
@@ -163,6 +166,9 @@ func (p *ImagePreview) Apply(r MediaRequest, item MediaItem) bool {
 	if !p.open || r != p.request || item.Ref != r.Ref {
 		return false
 	}
+	if item.Picture == nil {
+		p.retireViewport()
+	}
 	p.item = item
 	return true
 }
@@ -176,10 +182,12 @@ func (p *ImagePreview) IsOpen() bool { return p.open }
 // reference and advances the generation.
 func (p *ImagePreview) Request() MediaRequest { return p.request }
 
-// ImagePreviewSurface composes shared modal/header/actions and native Image /
-// ScrollBoth. It never decodes, fetches or scales the enclosing window. 100%
-// maps one source pixel to one DIP, not a measured physical display pixel.
+// ImagePreviewSurface displays the picture in a native two-axis scroll area
+// with a modal header and actions. It never decodes, fetches or scales the
+// enclosing window. At 100%, one source pixel maps to one DIP.
 // Optional actions build caller controls now, including while content is absent.
+// Caller actions targeting one opening should capture Request at construction
+// and check IsOpen and Request again on activation.
 func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.Element {
 	owner := ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true)
 	mount.Bind(c, owner, "preview", p, (*ImagePreview).Close)
@@ -193,10 +201,23 @@ func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.E
 	}
 	anchor := handlepool.Local(c, owner, "preview-anchor")
 	owner.Bind(anchor)
+	// Keep the original opener for native focus return while each opening
+	// gets its own dialog, including its backdrop and all descendant input.
+	layer := overlay.Owner(c, overlay.AnchorKey(owner.ID())).Size(1, 1).
+		AttachTo(owner, ui.AnchorTopLeft, ui.AnchorTopLeft).AttachEdgeMargin(0)
 	var panel ui.Element
-	owner.Children(func() {
-		panel = imagePreviewDialog(c.Key(p), p, actions)
+	layer.Children(func() {
+		panel = imagePreviewDialog(c.Key(p.request.Generation), p, actions)
 	})
+	// Native shortcuts can be retried on a replacement overlay. An Escape
+	// already down when this dialog first appeared belongs to the old view.
+	held := ui.Local(panel, "opening-escape", func() bool { return c.KeyDown(ui.KeyEscape) })
+	if held != nil && *held {
+		*held = c.KeyDown(ui.KeyEscape)
+		if *held {
+			panel.OverlayShortcut(0, ui.KeyEscape)
+		}
+	}
 	services := c.Services()
 	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		// DialogBase portals out of the route, so it can still paint when
@@ -210,11 +231,20 @@ func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.E
 }
 
 func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Element {
-	item, ref := p.item, p.request.Ref
+	item, request := p.item, p.request
+	// OnClick runs after construction. An earlier host action may have
+	// reopened the preview or applied updated content to this request.
+	action := func(fn func()) func() {
+		return func() {
+			if p.open && p.request == request {
+				fn()
+			}
+		}
+	}
 	w, h := c.Size()
 	vw, vh := max(float32(1), min(float32(512), w-72)), max(float32(80), min(float32(280), h-420))
 	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: i18n.Text(c, "mediaImagePreview", nil)}, func() {
-		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: p.Close})
+		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: action(p.Close)})
 	}, func() {
 		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
 		ui.Text(c, item.Metadata).FontSize(theme.FontCaption)
@@ -224,47 +254,87 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 				button.ActionGroup(c).Children(build)
 			}
 		}
-		if item.Picture == nil {
-			return
-		}
-		iw, ih := item.Picture.Size()
-		if iw <= 0 || ih <= 0 {
-			return
-		}
-		fit := min(vw/float32(iw), vh/float32(ih))
-		scale := p.scale
+		iw, ih, scale := p.pictureScale(vw, vh)
 		if scale == 0 {
-			scale = fit
+			p.retireViewport()
+			return
 		}
-		// Fit may lie outside the manual limits. Do not reverse an action
-		// merely to bring it back inside those limits.
-		zoomOut := min(scale, max(float32(.125), scale/1.5))
-		zoomIn := max(scale, min(float32(8), scale*1.5))
 		button.ActionGroup(c).Children(func() {
-			for _, a := range []struct {
-				key, message string
-				scale        float32
-				disabled     bool
-			}{{"fit", "mediaFit", 0, false}, {"actual", "mediaActualSize", 1, false}, {"out", "mediaZoomOut", zoomOut, zoomOut == scale}, {"in", "mediaZoomIn", zoomIn, zoomIn == scale}} {
-				c.Key(a.key)
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, a.message, nil)), button.Style{Size: button.Small, Disabled: a.disabled}).OnClick(func() { p.scale = a.scale; p.Scroll.X, p.Scroll.Y = 0, 0 })
+			control := func(key, message string, disabled bool, run func(float32)) {
+				btn := ui.Button(c.Key(key), i18n.Text(c, message, nil))
+				button.StyleButton(c, btn, button.Style{Size: button.Small, Disabled: disabled}).OnClick(action(func() {
+					if _, _, current := p.pictureScale(vw, vh); current > 0 {
+						run(current)
+					}
+				}))
 			}
-			c.Key("origin")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaResetScroll", nil)), button.Style{Size: button.Small}).OnClick(func() { p.Scroll.X, p.Scroll.Y = 0, 0 })
+			setScale := func(next float32) {
+				p.scale = next
+				p.resetScroll()
+			}
+			control("fit", "mediaFit", false, func(float32) { setScale(0) })
+			control("actual", "mediaActualSize", false, func(float32) { setScale(1) })
+			zoom := func(key, message string, step func(float32) float32) {
+				control(key, message, step(scale) == scale, func(current float32) {
+					if next := step(current); next != current {
+						setScale(next)
+					}
+				})
+			}
+			// Fit can lie outside the manual limits. A zoom step must
+			// still move in the requested direction or stay at the limit.
+			zoom("out", "mediaZoomOut", func(s float32) float32 { return min(s, max(.125, s/1.5)) })
+			zoom("in", "mediaZoomIn", func(s float32) float32 { return max(s, min(8, s*1.5)) })
+			control("origin", "mediaResetScroll", false, func(float32) { p.resetScroll() })
 		})
 		ui.Text(c, i18n.Text(c, "mediaScale", map[string]any{"scale": fmt.Sprintf("%.0f%%", scale*100)})).FontSize(theme.FontCaption).FontFeatures("tnum")
-		c.Key("picture-scroll")
-		ui.ScrollBoth(c).TrackScroll(&p.Scroll).Height(vh).FillWidth().MinWidth(0).KeepScrollbars(true).Children(func() {
-			ui.Image(c, item.Picture).Size(float32(iw)*scale, float32(ih)*scale).Shrink(0).Fit(ui.Contain).Label(item.Name)
+		if p.viewport == nil {
+			p.viewport = &previewViewport{}
+		}
+		owner := p.viewport
+		current := func() bool { return p.open && p.viewport == owner && p.request == request && p.item.Picture != nil }
+		ui.Box(c).Height(vh).FillWidth().MinWidth(0).HandleInput(func(ev ui.InputEvent) bool {
+			return ev.Kind == ui.InputScroll && !current()
+		}).Children(func() {
+			// Static list content uses box layout for the picture. The native
+			// list has a separate scroll request to stop a pending wheel notch
+			// without replacing or queuing a ScrollTo on the caller's binding.
+			viewport := ui.List(c.Key("picture-scroll"), &owner.motion, 0).RowWidth(float32(iw) * scale).
+				Role(ui.RoleScroll).Fill().MinWidth(0).KeepScrollbars(true).Rows(nil)
+			hit := func(_, _ float32, _ ui.Rect) bool { return current() }
+			viewport.HitTest(hit).TrackScroll(&p.Scroll).Children(func() {
+				ui.Image(c, item.Picture).Size(float32(iw)*scale, float32(ih)*scale).Shrink(0).Fit(ui.Contain).Label(item.Name).HitTest(hit)
+			})
+			owner.bind(c, viewport, p, current, float32(iw)*scale, float32(ih)*scale, vh)
 		})
 	}, func() {
 		if item.Download != nil {
 			c.Key("preview-download")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil)), button.Style{}).OnClick(func() { item.Download(ref) })
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil)), button.Style{}).OnClick(action(func() {
+				if download := p.item.Download; download != nil {
+					download(request.Ref)
+				}
+			}))
 		}
-	}, &p.bodyScroll)
+	}, nil)
 	if !p.open {
+		p.retireViewport()
 		p.item = MediaItem{}
 	}
 	return surface
+}
+
+func (p *ImagePreview) pictureScale(vw, vh float32) (width, height int, scale float32) {
+	if p.item.Picture == nil {
+		return 0, 0, 0
+	}
+	width, height = p.item.Picture.Size()
+	if width <= 0 || height <= 0 {
+		return 0, 0, 0
+	}
+	scale = p.scale
+	if scale == 0 {
+		scale = min(vw/float32(width), vh/float32(height))
+	}
+	return width, height, scale
 }
