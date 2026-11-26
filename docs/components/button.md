@@ -369,7 +369,7 @@ Releasing resets progress immediately.
 c.Key("delete-worktree")
 button.SlideConfirm(c, &confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
     Variant:        button.SlideDanger,
-    ArmedLabel:     "Release to permanently delete",
+    ArmedLabel:     "Release to delete",
     ConfirmedLabel: "Deletion confirmed",
     Busy:           running,
     OnConfirm:      requestDeleteWorktree,
@@ -383,19 +383,22 @@ charged energy wake, and a threshold detent cradle at 88% travel by default
 destructive operations and also supports `SlidePrimary` (critical deployments or
 commits) and `SlideNeutral` (high-contrast monochrome interlocks).
 
-Dragging begins only from the thumb handle—tapping the far end of the track
-nudges the handle without confirming. Crossing the threshold arms the control
-with a crisp detent impulse and swaps the prompt and handle glyph; retreating
-before release disarms cleanly, and releasing below threshold springs back to
-rest. Releasing past threshold sets `*confirmed = true` and runs `OnConfirm`
-once during the build pass.
+Dragging begins only from the visible thumb handle—including mid-return while
+springing back—and tapping the empty track nudges the handle without confirming.
+Only releasing the primary pointer button past threshold sets `*confirmed = true`
+and runs `OnConfirm` once during the build pass; secondary button releases are
+ignored while primary capture stays active, retreating before release disarms
+cleanly, and releasing below threshold springs back to rest.
 
 Keyboard users step across the track with the logical forward arrow key
 (`Right` in LTR, `Left` in RTL) in 25% increments or jump to the armed detent
 with `End`, then press `Enter` or `Space` to commit; key auto-repeat is
-blocked, and pressing `Enter`/`Space` before arming never confirms. `Escape`,
-focus loss, pointer cancel, hiding, disabling, `Busy`, or changing the bound
-`confirmed` pointer or `TargetKey` immediately cancels any active gesture.
+blocked, and pressing `Enter`/`Space` before arming never confirms. `ArmedLabel`
+customizes the pointer-drag release prompt while keyboard arming uses
+`KeyArmedLabel` (defaulting to a localized Enter/Space prompt so pointer copy
+never overrides keyboard instructions). `Escape`, focus loss, pointer cancel,
+hiding, disabling, `Busy`, or changing the bound `confirmed` pointer or stable
+`TargetKey` string immediately cancels any active gesture.
 
 The host owns execution, `Busy`, and reset: `Busy` docks the handle with a
 paint-only orbital indicator and blocks re-entry without claiming success or

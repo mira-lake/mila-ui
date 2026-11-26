@@ -137,14 +137,14 @@ func TestAnimatedTagsMultiLineWrapReflowRapidClickAndIdleZeroFrames(t *testing.T
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(16).Width(300).Children(func() {
+		ui.Column(c).Padding(16).Width(320).Children(func() {
 			c.Key("wrap-tags")
 			tag.AnimatedTags(c, &selected, items, tag.AnimatedTagsOptions{
 				ShowClear: true,
 				OnChange:  func(_ []string) { changes++ },
 			})
 		})
-	}, 340, 460)
+	}, 360, 460)
 	tt.SetLocale("en")
 
 	// At rest after mount, zero frames should remain pending.
@@ -152,60 +152,119 @@ func TestAnimatedTagsMultiLineWrapReflowRapidClickAndIdleZeroFrames(t *testing.T
 		t.Fatal("AnimatedTags left FramePending true at initial rest")
 	}
 
-	// Verify multi-line wrapping actually occurred across the 300-DIP width.
-	first, ok1 := tt.AccessByRole(ui.RoleButton, "Remove Code Search")
-	last, ok2 := tt.AccessByRole(ui.RoleButton, "Remove Web Browser")
-	if !ok1 || !ok2 {
-		t.Fatalf("missing selected items: ok1=%v ok2=%v", ok1, ok2)
+	// Verify multi-line wrapping actually occurred across the 320-DIP width:
+	// row 1 holds Code Search + Terminal, row 2 holds Git Worktree + Web Browser.
+	search0, ok1 := tt.AccessByRole(ui.RoleButton, "Remove Code Search")
+	term0, ok2 := tt.AccessByRole(ui.RoleButton, "Remove Terminal")
+	git0, ok3 := tt.AccessByRole(ui.RoleButton, "Remove Git Worktree")
+	browser0, ok4 := tt.AccessByRole(ui.RoleButton, "Remove Web Browser")
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatalf("missing selected items: ok=%v,%v,%v,%v", ok1, ok2, ok3, ok4)
 	}
-	if last.Bounds.Y <= first.Bounds.Y+4 {
-		t.Fatalf("expected multi-line flex wrap in Selected: first=%+v last=%+v", first.Bounds, last.Bounds)
+	if term0.Bounds.Y != search0.Bounds.Y || term0.Bounds.X <= search0.Bounds.X+4 {
+		t.Fatalf("expected Terminal beside Code Search on row 1: search=%+v term=%+v", search0.Bounds, term0.Bounds)
+	}
+	if git0.Bounds.Y <= search0.Bounds.Y+4 || browser0.Bounds.Y <= search0.Bounds.Y+4 {
+		t.Fatalf("expected multi-line flex wrap in Selected: search=%+v git=%+v browser=%+v", search0.Bounds, git0.Bounds, browser0.Bounds)
 	}
 
-	// Remove the first item on row 1 so siblings reflow across lines.
-	if err := tt.Click("Remove Code Search"); err != nil {
+	// 1. Remove the trailing row-2 item (Web Browser) so its blurred ghost fades
+	// out in trailing empty space; clicking its old physical coordinates strictly
+	// inside the 180ms exit window must be completely ignored.
+	if err := tt.Click("Remove Web Browser"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.FramePending() {
 		t.Fatal("expected active transition frames after tag transfer")
 	}
+	if !slices.Equal(selected, []string{"search", "terminal", "git"}) || changes != 1 {
+		t.Fatalf("after removing browser: selected=%v changes=%d", selected, changes)
+	}
+	ghostX := browser0.Bounds.X + browser0.Bounds.W/2
+	ghostY := browser0.Bounds.Y + browser0.Bounds.H/2
+	tt.Advance(45 * time.Millisecond)
+	tt.ClickAt(ghostX, ghostY)
+	tt.Advance(45 * time.Millisecond) // 90ms < 180ms exit duration
+	tt.ClickAt(ghostX, ghostY)
+	if !slices.Equal(selected, []string{"search", "terminal", "git"}) || changes != 1 {
+		t.Fatalf("clicking exiting ghost inside 180ms mutated state: selected=%v changes=%d", selected, changes)
+	}
 
-	// Mid-flight sample shows progressive animation, and exiting ghosts stay
-	// input-inert so clicking rapid transfers never triggers duplicate removal.
+	// 2. Remove the first item on row 1 (Code Search) to force both same-row
+	// horizontal reflow (Terminal slides left) and cross-row promotion (Git Worktree
+	// glides upward from row 2 to row 1).
+	if err := tt.Click("Remove Code Search"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(selected, []string{"terminal", "git"}) || changes != 2 {
+		t.Fatalf("after removing search: selected=%v changes=%d", selected, changes)
+	}
+
+	// Sample progressive animation mid-flight strictly inside the 180ms exit window.
 	mid0 := bytes.Clone(tt.Image().Pix)
 	tt.Advance(45 * time.Millisecond)
 	mid1 := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(mid0, mid1) {
 		t.Fatal("no visual transition observed across 45ms mid-reflow")
 	}
-
-	// Click directly where Code Search just exited while its soft-focus ghost
-	// is still fading out; input passes through the inert ghost without
-	// re-removing Code Search, and clicking another Available tag mid-flight succeeds.
-	if err := tt.Click("Add SQL Query"); err != nil {
-		t.Fatalf("mid-flight add SQL Query failed: %v", err)
+	termMid, okT := tt.AccessByRole(ui.RoleButton, "Remove Terminal")
+	gitMid, okG := tt.AccessByRole(ui.RoleButton, "Remove Git Worktree")
+	if !okT || !okG {
+		t.Fatalf("missing reflowing siblings at 45ms: okT=%v okG=%v", okT, okG)
 	}
-	tt.Advance(140 * time.Millisecond)
-	// Rapidly click Code Search back into Selected while transitions are still active.
+	// Verify smooth continuous displacement mid-flight (moving toward target, not frozen).
+	if termMid.Bounds.X >= term0.Bounds.X-2 {
+		t.Fatalf("Terminal did not move left mid-flight: before=%+v mid=%+v", term0.Bounds, termMid.Bounds)
+	}
+	if gitMid.Bounds.Y >= git0.Bounds.Y-2 {
+		t.Fatalf("Git Worktree did not glide upward from row 2 mid-flight: before=%+v mid=%+v", git0.Bounds, gitMid.Bounds)
+	}
+
+	// 3. Rapid same-ID round-trip strictly within the 180ms exit window:
+	// advance +65ms (110ms total < 180ms exit duration so Code Search's Selected
+	// ghost is still fading out while Available siblings have cleared slot 0),
+	// re-add Code Search, remove it again at +35ms (145ms < 180ms), then add Policy Audit.
+	tt.Advance(65 * time.Millisecond)
 	if err := tt.Click("Add Code Search"); err != nil {
-		t.Fatalf("rapid re-add Code Search failed: %v", err)
+		t.Fatalf("mid-exit re-add Code Search failed: %v", err)
 	}
-	tt.Advance(30 * time.Millisecond)
-	if err := tt.Click("Remove Terminal"); err != nil {
-		t.Fatalf("rapid remove Terminal failed: %v", err)
+	if !slices.Equal(selected, []string{"terminal", "git", "search"}) || changes != 3 {
+		t.Fatalf("after mid-exit re-add: selected=%v changes=%d", selected, changes)
+	}
+	tt.Advance(35 * time.Millisecond)
+	if err := tt.Click("Remove Code Search"); err != nil {
+		t.Fatalf("rapid second remove Code Search failed: %v", err)
+	}
+	if !slices.Equal(selected, []string{"terminal", "git"}) || changes != 4 {
+		t.Fatalf("after second remove search: selected=%v changes=%d", selected, changes)
+	}
+	tt.Advance(35 * time.Millisecond)
+	if err := tt.Click("Add Policy Audit"); err != nil {
+		t.Fatalf("mid-flight add Policy Audit failed: %v", err)
+	}
+	if !slices.Equal(selected, []string{"terminal", "git", "audit"}) || changes != 5 {
+		t.Fatalf("after add Policy Audit: selected=%v changes=%d", selected, changes)
 	}
 
-	// Settle completely and verify exact host truth and zero idle frames.
+	// Settle completely and verify exact host truth, settled cross-row promotion, and zero idle frames.
 	tt.Advance(800 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("AnimatedTags kept scheduling frames after settling")
 	}
-	want := []string{"git", "browser", "sql", "search"}
+	termEnd, okTE := tt.AccessByRole(ui.RoleButton, "Remove Terminal")
+	gitEnd, okGE := tt.AccessByRole(ui.RoleButton, "Remove Git Worktree")
+	if !okTE || !okGE {
+		t.Fatalf("missing settled siblings: okTE=%v okGE=%v", okTE, okGE)
+	}
+	if termEnd.Bounds.X > search0.Bounds.X+1 || gitEnd.Bounds.Y != search0.Bounds.Y {
+		t.Fatalf("siblings did not settle onto row 1: search0=%+v termEnd=%+v gitEnd=%+v", search0.Bounds, termEnd.Bounds, gitEnd.Bounds)
+	}
+	want := []string{"terminal", "git", "audit"}
 	if !slices.Equal(selected, want) {
 		t.Fatalf("selected after rapid transfers = %v, want %v", selected, want)
 	}
-	if changes != 4 {
-		t.Fatalf("OnChange fired %d times, want 4", changes)
+	if changes != 5 {
+		t.Fatalf("OnChange fired %d times, want 5", changes)
 	}
 }
 

@@ -137,7 +137,7 @@ func renderSlideConfirmDanger(c *ui.Context, d *slideConfirmDemo) {
 	if d.Large {
 		size = button.Large
 	}
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
+	ui.Column(c).AlignSelf(ui.Center).Width(336).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(12).Children(func() {
 		c.Key("slide-danger")
 		button.SlideConfirm(c, &d.Confirmed, slideConfirmCopy(locale, "DangerLabel"), button.SlideConfirmOptions{
 			Variant:        button.SlideDanger,
@@ -156,7 +156,7 @@ func renderSlideConfirmDanger(c *ui.Context, d *slideConfirmDemo) {
 func renderSlideConfirmVariants(c *ui.Context, d *slideConfirmDemo) {
 	locale := c.Locale()
 	muted := c.Theme().TextMuted
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(16).Children(func() {
+	ui.Column(c).AlignSelf(ui.Center).Width(336).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Start).Gap(16).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
 			ui.Text(c, slideConfirmCopy(locale, "PrimaryCaption")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			c.Key("slide-primary")

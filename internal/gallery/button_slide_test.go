@@ -84,6 +84,19 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 		t.Fatal("Reset did not rearm SlideConfirm")
 	}
 
+	// Keyboard arming on Gallery's Danger control keeps keyboard Enter/Space copy
+	// instead of being overwritten by the pointer-drag ArmedLabel.
+	readyInfo, ok := tt.AccessByRole(ui.RoleSlider, slideConfirmCopy("en", "DangerLabel"))
+	if !ok {
+		t.Fatal("missing rearmed Danger SlideConfirm")
+	}
+	tt.ClickAt(readyInfo.Bounds.X+readyInfo.Bounds.W-20, readyInfo.Bounds.Y+readyInfo.Bounds.H/2)
+	tt.Key(0, ui.KeyEnd)
+	if !tt.HasText("Press Enter or Space to confirm") || tt.HasText(slideConfirmCopy("en", "DangerArmed")) {
+		t.Fatal("gallery Danger SlideConfirm overwrote keyboard armed prompt with pointer ArmedLabel")
+	}
+	tt.Key(0, ui.KeyEscape)
+
 	// Generated code snippet parses cleanly and updates with settings.
 	d.Disabled, d.ReduceMotion, d.Large = true, true, true
 	src := d.source("en")
