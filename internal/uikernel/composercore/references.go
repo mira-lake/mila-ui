@@ -1,6 +1,8 @@
 package composercore
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -55,71 +57,37 @@ func CloneTrackedRefs(refs []TrackedRef) []TrackedRef {
 	return out
 }
 
-// ValidateRefs validates refs directly against text using each reference's
-// recorded ByteStart/ByteEnd (or RuneStart/RuneEnd when byte offsets are unset),
-// dropping entries whose text slice does not match Token at valid token
-// boundaries or that overlap an earlier valid reference.
+// ValidateRefs returns non-overlapping references whose tokens match text at
+// valid boundaries. A recorded byte span with end > start takes precedence
+// over the rune span, which is clamped to the text. Earlier starts win, then
+// shorter spans, then input order for exact ties. The result is in start order
+// and owns its metadata.
 func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 	if text == "" || len(refs) == 0 {
 		return nil
 	}
-	totalRunes := utf8.RuneCountInString(text)
-	type indexedRef struct {
-		ref   TrackedRef
-		start int
-		end   int
-		index int
-	}
-	candidates := make([]indexedRef, 0, len(refs))
-	for i, ref := range refs {
-		if ref.Token == "" {
-			continue
-		}
-		start, end := ref.ByteStart, ref.ByteEnd
-		if end <= start && ref.RuneEnd > ref.RuneStart {
-			rs := max(0, min(ref.RuneStart, totalRunes))
-			re := max(rs, min(ref.RuneEnd, totalRunes))
-			start, _ = runeToByteOffset(text, rs)
-			end, _ = runeToByteOffset(text, re)
-		}
-		if start < 0 || end > len(text) || start >= end {
-			continue
-		}
-		if !isUTF8Boundary(text, start) || !isUTF8Boundary(text, end) {
-			continue
-		}
-		if text[start:end] != ref.Token {
-			continue
-		}
-		if !validRefBoundaries(text, start, end, ref.Trigger) {
-			continue
-		}
-		candidates = append(candidates, indexedRef{ref: ref, start: start, end: end, index: i})
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].start != candidates[j].start {
-			return candidates[i].start < candidates[j].start
-		}
-		if candidates[i].end != candidates[j].end {
-			return candidates[i].end < candidates[j].end
-		}
-		return candidates[i].index < candidates[j].index
+	candidates := recordedRefSpans(text, refs)
+	candidates = slices.DeleteFunc(candidates, func(span refSpan) bool {
+		ref := &refs[span.index]
+		return !isUTF8Boundary(text, span.start) || !isUTF8Boundary(text, span.end) ||
+			text[span.start:span.end] != ref.Token || !validRefBoundaries(text, span.start, span.end, ref.Trigger)
 	})
-	claimed := make([]byteRange, 0, len(candidates))
+	slices.SortFunc(candidates, func(a, b refSpan) int {
+		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.index, b.index))
+	})
 	out := make([]TrackedRef, 0, len(candidates))
-	for _, c := range candidates {
-		br := byteRange{start: c.start, end: c.end}
-		if overlapsAny(br, claimed) {
+	lastByte, lastRune := 0, 0
+	for _, span := range candidates {
+		if span.start < lastByte {
 			continue
 		}
-		claimed = append(claimed, br)
-		updated := c.ref
-		updated.Meta = cloneMeta(c.ref.Meta)
-		updated.ByteStart = c.start
-		updated.ByteEnd = c.end
-		updated.RuneStart = byteToRuneOffset(text, c.start)
-		updated.RuneEnd = byteToRuneOffset(text, c.end)
-		out = append(out, updated)
+		ref := refs[span.index]
+		ref.ByteStart, ref.ByteEnd = span.start, span.end
+		ref.RuneStart = lastRune + utf8.RuneCountInString(text[lastByte:span.start])
+		ref.RuneEnd = ref.RuneStart + utf8.RuneCountInString(ref.Token)
+		ref.Meta = cloneMeta(ref.Meta)
+		out = append(out, ref)
+		lastByte, lastRune = span.end, ref.RuneEnd
 	}
 	return out
 }
@@ -202,38 +170,18 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		}
 	}
 
-	oldTotalRunes := utf8.RuneCountInString(oldText)
 	shifted := make([]TrackedRef, 0, len(prev))
-	for _, ref := range prev {
-		if ref.Token == "" {
-			continue
+	for _, span := range recordedRefSpans(oldText, prev) {
+		if span.end > beforeLimit {
+			if span.start < afterLimit {
+				continue // Intersects the edited or ambiguous span.
+			}
+			span.start += delta
+			span.end += delta
 		}
-		start, end := ref.ByteStart, ref.ByteEnd
-		if end <= start && ref.RuneEnd > ref.RuneStart {
-			rs := max(0, min(ref.RuneStart, oldTotalRunes))
-			re := max(rs, min(ref.RuneEnd, oldTotalRunes))
-			start, _ = runeToByteOffset(oldText, rs)
-			end, _ = runeToByteOffset(oldText, re)
-		}
-		if start < 0 || end > len(oldText) || start >= end {
-			continue
-		}
-
-		if end <= beforeLimit {
-			cand := ref
-			cand.ByteStart = start
-			cand.ByteEnd = end
-			shifted = append(shifted, cand)
-			continue
-		}
-		if start >= afterLimit {
-			cand := ref
-			cand.ByteStart = start + delta
-			cand.ByteEnd = end + delta
-			shifted = append(shifted, cand)
-			continue
-		}
-		// Intersects edited or ambiguous span: drop cleanly.
+		ref := prev[span.index]
+		ref.ByteStart, ref.ByteEnd = span.start, span.end
+		shifted = append(shifted, ref)
 	}
 
 	return ValidateRefs(newText, shifted)
