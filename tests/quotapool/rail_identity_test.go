@@ -1,0 +1,354 @@
+package quotapool_test
+
+import (
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/quotapool"
+)
+
+type railFixture struct {
+	tt        *ui.Tester
+	state     quotapool.RailState
+	pools     []quotapool.Pool
+	options   quotapool.RailOptions
+	refreshes []quotapool.Pool
+	hidden    bool
+}
+
+func newRailFixture(pools ...quotapool.Pool) *railFixture {
+	f := &railFixture{pools: pools}
+	f.options.ReduceMotion = true
+	f.options.OnRefresh = func(p quotapool.Pool) { f.refreshes = append(f.refreshes, p) }
+	f.tt = ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Hidden(f.hidden).Children(func() {
+			quotapool.Rail(c, &f.state, f.pools, f.options)
+			ui.Box(c).Grow(1).FillHeight()
+		})
+	}, 680, 500)
+	f.tt.SetLocale("en")
+	return f
+}
+
+func (f *railFixture) click(t *testing.T, label string) {
+	t.Helper()
+	if err := f.tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *railFixture) enterCard(t *testing.T, label string) {
+	t.Helper()
+	dialog, ok := f.tt.AccessByRole(ui.RoleDialog, label)
+	if !ok {
+		t.Fatalf("missing dialog %q, OpenID = %q", label, f.state.OpenID)
+	}
+	f.tt.Move(dialog.Bounds.X+16, dialog.Bounds.Y+18)
+}
+
+func (f *railFixture) checkRefreshes(t *testing.T, want ...quotapool.Pool) {
+	t.Helper()
+	if !reflect.DeepEqual(f.refreshes, want) {
+		t.Fatalf("OnRefresh got %+v, want %+v", f.refreshes, want)
+	}
+	f.refreshes = nil
+}
+
+func TestRailOpenSourceAcrossUpdates(t *testing.T) {
+	for _, source := range []string{"anonymous", "duplicate"} {
+		for _, entry := range []string{"click", "hover"} {
+			for _, update := range []string{"values", "reserve-alias", "replace", "reopen", "disable", "hide"} {
+				t.Run(source+"/"+entry+"/"+update, func(t *testing.T) {
+					first := quotapool.Pool{ID: "group", Label: "First"}
+					target := quotapool.Pool{Label: "Second", Primary: 24}
+					if source == "duplicate" {
+						target.ID = first.ID
+					}
+					f := newRailFixture(first, target)
+					if entry == "hover" {
+						f.click(t, first.Label)
+						hoverButton(t, f.tt, target.Label)
+						f.checkRefreshes(t, first)
+					} else {
+						f.click(t, target.Label)
+						f.checkRefreshes(t, target)
+					}
+					f.enterCard(t, target.Label)
+					alias := f.state.OpenID
+					current := target
+					current.Label, current.Primary = "Updated", 72
+					other := quotapool.Pool{ID: alias, Label: "Another", Primary: 15}
+					f.pools[1] = current
+					want, wantID := current, alias
+					wantAuto := entry == "hover"
+					if update != "values" {
+						f.pools = append(f.pools, other)
+						wantID = alias + "#1"
+					}
+					switch update {
+					case "replace":
+						f.pools = []quotapool.Pool{first, other}
+						wantID = ""
+					case "reopen":
+						f.state.Open(alias)
+						want, wantID, wantAuto = other, alias, false
+					case "disable":
+						f.pools[1].Disabled = true
+						wantID = ""
+					case "hide":
+						f.hidden = true
+						wantID = ""
+					}
+					f.tt.Frame()
+					f.tt.Advance(240 * time.Millisecond)
+					if f.state.OpenID != wantID {
+						t.Fatalf("OpenID = %q, want %q", f.state.OpenID, wantID)
+					}
+					if wantID == "" {
+						f.checkRefreshes(t)
+						if _, ok := f.tt.AccessByRole(ui.RoleDialog, ""); ok {
+							t.Fatal("dialog remained after its source became unavailable")
+						}
+						return
+					}
+					if _, ok := f.tt.AccessByRole(ui.RoleDialog, want.Label); !ok {
+						t.Fatalf("missing dialog %q", want.Label)
+					}
+					if label := strconv.Itoa(int(want.Primary)) + "%"; !f.tt.HasText(label) {
+						t.Fatalf("detail card did not show %q", label)
+					}
+					if wantAuto {
+						f.checkRefreshes(t, want)
+					} else {
+						f.checkRefreshes(t)
+					}
+					f.click(t, "Refresh quota")
+					f.checkRefreshes(t, want)
+				})
+			}
+		}
+	}
+}
+
+func TestRailDuplicateFollowsOccurrenceOnReorder(t *testing.T) {
+	first := quotapool.Pool{ID: "pair", Label: "First", Primary: 12}
+	second := quotapool.Pool{ID: "pair", Label: "Second", Primary: 34}
+	f := newRailFixture(first, second)
+	f.click(t, first.Label)
+	hoverButton(t, f.tt, second.Label)
+	f.enterCard(t, second.Label)
+	alias := f.state.OpenID
+	var changes []string
+	f.options.OnOpenChange = func(id string, _ bool) { changes = append(changes, id) }
+	f.pools = []quotapool.Pool{{ID: alias, Label: "New"}, second, first}
+	f.tt.Frame()
+	f.enterCard(t, first.Label)
+	f.tt.Advance(240 * time.Millisecond)
+	if _, ok := f.tt.AccessByRole(ui.RoleDialog, first.Label); !ok || f.state.OpenID != alias+"#1" {
+		t.Fatalf("second occurrence did not follow the reordered data, OpenID = %q", f.state.OpenID)
+	}
+	if !reflect.DeepEqual(changes, []string{f.state.OpenID}) {
+		t.Fatalf("OnOpenChange = %q, want the new public ID", changes)
+	}
+	f.checkRefreshes(t, first, first)
+}
+
+func TestRailOpenIDFieldOverridesSelection(t *testing.T) {
+	f := newRailFixture(quotapool.Pool{Label: "First"}, quotapool.Pool{ID: "next", Label: "Next"})
+	f.state.OpenID, f.state.Pinned = "pool-0", true
+	f.tt.Frame()
+	f.enterCard(t, "First")
+	f.pools = append(f.pools, quotapool.Pool{ID: "pool-0", Label: "New"})
+	f.tt.Frame()
+	f.enterCard(t, "First")
+	f.state.OpenID = "pool-0"
+	f.tt.Frame()
+	f.enterCard(t, "New")
+	f.checkRefreshes(t)
+	f.click(t, "Refresh quota")
+	f.checkRefreshes(t, f.pools[2])
+	f.state.OpenID = ""
+	f.tt.Frame()
+	if _, ok := f.tt.AccessByRole(ui.RoleDialog, ""); ok {
+		t.Fatal("clearing OpenID kept a dialog")
+	}
+}
+
+func TestRailEscapeRestoresSourceAfterUpdate(t *testing.T) {
+	for _, update := range []string{"reserve-alias", "replace"} {
+		t.Run(update, func(t *testing.T) {
+			f := newRailFixture(quotapool.Pool{Label: "First"})
+			f.click(t, "First")
+			f.enterCard(t, "First")
+			other := quotapool.Pool{ID: f.state.OpenID, Label: "New"}
+			f.options.OnOpenChange = func(id string, _ bool) {
+				if id == "" {
+					if update == "reserve-alias" {
+						f.pools = append(f.pools, other)
+					} else {
+						f.pools[0] = other
+					}
+				}
+			}
+			f.tt.Key(0, ui.KeyEscape)
+			if f.state.OpenID != "" || f.tt.Focused("New") || f.tt.Focused("First") != (update == "reserve-alias") {
+				t.Fatalf("after Escape: open=%q, first focused=%t, new focused=%t", f.state.OpenID, f.tt.Focused("First"), f.tt.Focused("New"))
+			}
+		})
+	}
+}
+
+func TestRailHoverDwellAndSuppressionFollowSource(t *testing.T) {
+	for _, update := range []string{"reserve-alias", "replace"} {
+		t.Run(update, func(t *testing.T) {
+			first := quotapool.Pool{Label: "First"}
+			other := quotapool.Pool{ID: "pool-0", Label: "New"}
+			f := newRailFixture(first)
+			f.options.OpenOnHover = true
+			hoverButton(t, f.tt, first.Label)
+			f.tt.Advance(120 * time.Millisecond)
+			if update == "replace" {
+				f.pools[0] = other
+			} else {
+				f.pools = append(f.pools, other)
+			}
+			f.tt.Frame()
+			f.tt.Advance(50 * time.Millisecond)
+			if update == "replace" {
+				if f.state.OpenID != "" {
+					t.Fatal("replacement inherited the first trigger's hover deadline")
+				}
+				f.checkRefreshes(t)
+				return
+			}
+			f.checkRefreshes(t, first)
+			f.tt.Key(0, ui.KeyEscape)
+			f.pools = f.pools[:1]
+			f.tt.Frame()
+			f.tt.Advance(220 * time.Millisecond)
+			if f.state.OpenID != "" {
+				t.Fatal("dismissed trigger reopened while still hovered")
+			}
+			f.checkRefreshes(t)
+		})
+	}
+}
+
+func TestRailCardActionsAfterProgrammaticReopen(t *testing.T) {
+	for _, action := range []string{"Refresh quota", "Close quota details"} {
+		t.Run(action, func(t *testing.T) {
+			first := quotapool.Pool{Label: "First"}
+			f := newRailFixture(first)
+			f.click(t, first.Label)
+			f.checkRefreshes(t, first)
+			alias := f.state.OpenID
+			btn, ok := f.tt.AccessByRole(ui.RoleButton, action)
+			if !ok {
+				t.Fatalf("missing %q", action)
+			}
+			x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+			f.tt.Press(x, y)
+			// The host replaces the selection after card construction, before
+			// the button's deferred click runs.
+			f.options.RenderCardFooter = func(c *ui.Context, _ quotapool.Pool) {
+				f.options.RenderCardFooter = nil
+				f.pools = append(f.pools, quotapool.Pool{ID: alias, Label: "New"})
+				f.state.Open(alias)
+				c.Invalidate()
+			}
+			f.tt.Release(x, y)
+			f.tt.Advance(250 * time.Millisecond)
+			f.enterCard(t, "New")
+			f.checkRefreshes(t)
+		})
+	}
+}
+
+func TestRailHiddenAtInitialHoverDeadline(t *testing.T) {
+	first := quotapool.Pool{Label: "First"}
+	f := newRailFixture(first)
+	f.options.OpenOnHover = true
+	hoverButton(t, f.tt, first.Label)
+	f.tt.Advance(159 * time.Millisecond)
+	f.pools = append(f.pools, quotapool.Pool{ID: "pool-0", Label: "New"})
+	f.hidden = true
+	f.tt.Advance(time.Millisecond)
+	f.tt.Advance(220 * time.Millisecond)
+	if f.state.OpenID != "" {
+		t.Fatalf("hidden trigger opened %q", f.state.OpenID)
+	}
+	f.checkRefreshes(t)
+}
+
+func TestRailOpenChangeCanSelectReassignedID(t *testing.T) {
+	f := newRailFixture(quotapool.Pool{Label: "First"})
+	f.state.Open("pool-0")
+	f.tt.Frame()
+	f.enterCard(t, "First")
+	f.options.OnOpenChange = func(id string, _ bool) {
+		if id == "pool-0#1" {
+			f.state.Open("pool-0")
+		}
+	}
+	f.pools = append(f.pools, quotapool.Pool{ID: "pool-0", Label: "New"})
+	f.tt.Frame()
+	if _, ok := f.tt.AccessByRole(ui.RoleDialog, "New"); !ok {
+		t.Fatalf("missing programmatically reopened card, OpenID = %q", f.state.OpenID)
+	}
+	f.checkRefreshes(t)
+}
+
+func TestRailProgrammaticOpenWhilePointerStaysOnSource(t *testing.T) {
+	first := quotapool.Pool{ID: "first", Label: "First"}
+	second := quotapool.Pool{Label: "Second"}
+	f := newRailFixture(first, second)
+	f.click(t, first.Label)
+	hoverButton(t, f.tt, second.Label)
+	alias := f.state.OpenID
+	other := quotapool.Pool{ID: alias, Label: "New"}
+	f.pools = append(f.pools, other)
+	f.state.Open(alias)
+	f.tt.Frame()
+	f.tt.Advance(220 * time.Millisecond)
+	if _, ok := f.tt.AccessByRole(ui.RoleDialog, other.Label); !ok {
+		t.Fatalf("stationary pointer displaced programmatic selection, OpenID = %q", f.state.OpenID)
+	}
+	f.checkRefreshes(t, first)
+	f.enterCard(t, other.Label)
+	hoverButton(t, f.tt, second.Label)
+	f.tt.Advance(220 * time.Millisecond)
+	f.checkRefreshes(t, second)
+}
+
+func TestRailProgrammaticOpenOnFirstLayout(t *testing.T) {
+	for _, mode := range []string{"visible", "hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var state quotapool.RailState
+			state.Open("pool-0")
+			hidden := mode == "hidden"
+			refreshes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Fill().Hidden(hidden).Children(func() {
+					quotapool.Rail(c, &state, []quotapool.Pool{{Label: "First"}}, quotapool.RailOptions{
+						ReduceMotion: true, OnRefresh: func(quotapool.Pool) { refreshes++ },
+					})
+				})
+			}, 640, 480)
+			tt.Advance(200 * time.Millisecond)
+			_, shown := tt.AccessByRole(ui.RoleDialog, "First")
+			if shown == hidden || (state.OpenID == "") != hidden || refreshes != 0 {
+				t.Fatalf("after first layout: open=%q dialog=%t refreshes=%d", state.OpenID, shown, refreshes)
+			}
+			if hidden {
+				hidden = false
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleDialog, "First"); ok || state.OpenID != "" {
+					t.Fatal("revealing the rail reopened a retired selection")
+				}
+			}
+		})
+	}
+}

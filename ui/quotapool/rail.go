@@ -1,7 +1,6 @@
 package quotapool
 
 import (
-	"fmt"
 	"math"
 	"sync/atomic"
 	"time"
@@ -28,27 +27,16 @@ var (
 
 type railOverlayKey uint64
 type railMountKey struct{}
-type railAnchorSeenKey struct{}
-
-type poolItemKey struct {
-	explicit bool
-	id       string
-	occ      int
-}
-
-type resolvedRailPool struct {
-	pool   Pool
-	key    poolItemKey
-	openID string
-}
+type railAnchorLayoutKey struct{}
 
 type railRefresh struct {
-	id               string
+	key              railSource
 	at               time.Time
 	waitingForLayout bool
 }
 
 type railLocal struct {
+	lastHovered            railSource
 	token                  uint64
 	lastViewportH          float32
 	measuredOnce           bool
@@ -64,18 +52,22 @@ type railLocal struct {
 // when the owning surface is disposed.
 type RailState struct {
 	Scroll ui.ScrollState
+	// OpenID is the current public pool ID. An open card follows its
+	// anonymous position or explicit ID occurrence when its alias changes.
 	OpenID string
 	// Pinned identifies a click-selected or programmatically opened card
 	// with a close button. A click-selected card can still close on pointer exit.
 	Pinned bool
 
-	browsing         bool
-	hoverCandidateID string
-	hoverDeadline    time.Time
-	leaveGrace       overlay.LeaveGrace
-	pendingRefresh   railRefresh
-	suppressHoverID  string
-	restoreFocusID   string
+	openKey        railSource
+	boundID        string
+	browsing       bool
+	hoverCandidate railSource
+	hoverDwell     overlay.HoverDwell
+	leaveGrace     overlay.LeaveGrace
+	pendingRefresh railRefresh
+	suppressHover  railSource
+	restoreFocus   railSource
 }
 
 // Close resets open popover state and transient hover timers. Call it when the
@@ -85,11 +77,12 @@ func (s *RailState) Close() {
 		return
 	}
 	s.Dismiss()
-	s.suppressHoverID = ""
-	s.restoreFocusID = ""
+	s.suppressHover = railSource{}
+	s.restoreFocus = railSource{}
 }
 
-// Open opens and pins the detail card for the given pool ID.
+// Open opens and pins the card addressed by id in the next build, even if
+// the same public ID previously addressed a different pool.
 func (s *RailState) Open(id string) {
 	if s == nil {
 		return
@@ -105,10 +98,12 @@ func (s *RailState) Dismiss() {
 		return
 	}
 	s.OpenID = ""
+	s.boundID = ""
+	s.openKey = railSource{}
 	s.Pinned = false
 	s.browsing = false
-	s.hoverCandidateID = ""
-	s.hoverDeadline = time.Time{}
+	s.hoverCandidate = railSource{}
+	s.hoverDwell.Reset()
 	s.leaveGrace.Reset()
 	s.pendingRefresh = railRefresh{}
 }
@@ -159,46 +154,37 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		return railLocal{token: nextRailToken.Add(1), wasAtBottom: true}
 	})
 
-	resolved, poolIdxByID := resolveRailPools(pools)
+	resolved := resolveRailPools(pools)
+	railDisabled := c.WindowHidden() || o.Disabled || root.IsDisabled()
+	requestedOpen := state.OpenID != "" && state.OpenID != state.boundID
+	if state.reconcileOpen(resolved, o, railDisabled) {
+		local.exitUntil = time.Time{}
+	} else if requestedOpen {
+		// A stationary pointer must leave its trigger before it can switch
+		// away from the host's new selection.
+		state.suppressHover = local.lastHovered
+	}
+	local.lastHovered = railSource{}
 
-	commitOpen := func(id string, pinned bool) bool {
-		prevID, prevPinned := state.OpenID, state.Pinned
-		if id == "" {
+	commitOpen := func(entry *resolvedRailPool, pinned bool) bool {
+		prevKey, prevID, prevPinned := state.openKey, state.OpenID, state.Pinned
+		if entry == nil {
 			state.Dismiss()
 		} else {
-			state.Open(id)
+			state.Close()
+			state.bindOpen(entry)
 			state.Pinned = pinned
 			state.browsing = pinned
 		}
 		if o.OnOpenChange != nil && (state.OpenID != prevID || state.Pinned != prevPinned) {
 			o.OnOpenChange(state.OpenID, state.Pinned)
 		}
-		return id != "" && id != prevID && state.OpenID == id
+		return entry != nil && entry.key != prevKey && state.owns(entry.key)
 	}
-	requestRefresh := func(id string) {
-		if idx, ok := poolIdxByID[id]; ok && o.OnRefresh != nil {
-			o.OnRefresh(resolved[idx].pool)
-		}
-	}
-
-	railDisabled := c.WindowHidden() || o.Disabled || root.IsDisabled()
-
-	// Validate open ID against current pools and window/disabled state.
-	if railDisabled {
-		if state.OpenID != "" {
-			commitOpen("", false)
-		}
-		state.Close()
-		local.exitUntil = time.Time{}
-	} else if !o.OpenOnHover && !state.Pinned && state.OpenID != "" {
-		commitOpen("", false)
-	}
-
-	if state.OpenID != "" {
-		if idx, ok := poolIdxByID[state.OpenID]; !ok || resolved[idx].pool.Disabled {
-			commitOpen("", false)
-			state.restoreFocusID = ""
-			local.exitUntil = time.Time{}
+	requestRefresh := func(entry *resolvedRailPool) {
+		if entry != nil && state.owns(entry.key) && o.OnRefresh != nil {
+			state.pendingRefresh = railRefresh{}
+			o.OnRefresh(entry.pool)
 		}
 	}
 
@@ -210,7 +196,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		if !reduced {
 			local.exitUntil = c.Now().Add(popoverExitDuration)
 		}
-		commitOpen("", false)
+		commitOpen(nil, false)
 		c.Invalidate()
 	}
 	viewportH := root.Bounds().H
@@ -257,11 +243,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	var (
 		openAnchor         ui.Element
-		openPool           Pool
-		openKey            poolItemKey
-		openPoolDisabled   bool
-		hasOpenPool        bool
-		hoveredPoolID      string
+		openRow            *resolvedRailPool
+		hoveredRow         *resolvedRailPool
+		hoveredAnchor      ui.Element
 		clickedAnyPool     bool
 		dismissedThisFrame bool
 		anyFocusVisible    bool
@@ -286,14 +270,14 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				col.MinHeight(viewportH).Justify(ui.End)
 			}
 			col.Children(func() {
-				for _, entry := range resolved {
-					id := entry.openID
+				for i := range resolved {
+					entry := &resolved[i]
 					pool := entry.pool
 					if railDisabled {
 						pool.Disabled = true
 					}
-					c.Key(entry.key)
-					isOpen := state.OpenID == id
+					c.Key(entry.key.native)
+					isOpen := state.owns(entry.key)
 					btn := Indicator(c, pool, IndicatorOptions{
 						Variant:      o.Variant,
 						Size:         poolSize,
@@ -323,38 +307,34 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					} else {
 						btn.Jump("qp-rail-x", 0)
 					}
-					if state.restoreFocusID == id {
-						if !itemDisabled {
-							btn.Focus()
-						}
-						state.restoreFocusID = ""
+					if entry.key == state.restoreFocus && !itemDisabled && !railAnchorUnavailable(c, root, btn) {
+						btn.Focus()
 					}
 					if !itemDisabled {
 						if btnHovered {
-							hoveredPoolID = id
+							local.lastHovered = entry.key
+							hoveredRow = entry
+							hoveredAnchor = btn
 							poolPressed = btn.Pressed()
 						}
 						if btn.Clicked() {
 							clickedAnyPool = true
-							if state.OpenID == id && state.Pinned {
-								state.suppressHoverID = id
+							if state.owns(entry.key) && state.Pinned {
+								state.suppressHover = entry.key
 								dismissPopover()
 							} else {
 								focusCard = btnFocusVis
-								refreshPending := state.pendingRefresh.id == id
-								if commitOpen(id, true) || (refreshPending && state.OpenID == id) {
-									requestRefresh(id)
+								refreshPending := state.pendingRefresh.key == entry.key
+								if commitOpen(entry, true) || refreshPending {
+									requestRefresh(entry)
 								}
 								c.Invalidate()
 							}
 						}
 					}
-					if state.OpenID == id {
+					if state.owns(entry.key) {
 						openAnchor = btn
-						openPool = pool
-						openKey = entry.key
-						openPoolDisabled = itemDisabled
-						hasOpenPool = true
+						openRow = entry
 					}
 				}
 			})
@@ -381,22 +361,24 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		}
 	})
 
+	// Focus restoration applies to the first build after dismissal.
+	state.restoreFocus = railSource{}
+
 	// Validate open anchor visibility and availability after item layout/build.
-	if state.OpenID != "" {
-		if !hasOpenPool || !openAnchor.Valid() || railDisabled || openPoolDisabled || railAnchorUnavailable(root, openAnchor) {
-			commitOpen("", false)
-			state.restoreFocusID = ""
-			local.exitUntil = time.Time{}
-			hasOpenPool = false
-			dismissedThisFrame = true
-		}
+	if openRow != nil && !state.owns(openRow.key) {
+		openRow = nil
+	}
+	if openRow != nil && railAnchorUnavailable(c, root, openAnchor) {
+		commitOpen(nil, false)
+		local.exitUntil = time.Time{}
+		openRow = nil
+		dismissedThisFrame = true
 	}
 
 	// Render anchored detail popover overlay inside a scoped overlay.Owner layer
 	// so native exit copies cleanly finish and never leak or lock pointer input.
 	var pointerOnCard, cardFocused bool
-	showOverlay := hasOpenPool && openAnchor.Valid() && !railDisabled && !openPoolDisabled
-	if showOverlay {
+	if openRow != nil {
 		local.exitUntil = time.Time{}
 		layer := overlay.Owner(c, railOverlayKey(local.token))
 		layer.Children(func() {
@@ -453,7 +435,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			}
 
 			c.Key("quotapool-rail-popover")
-			panel := ui.Box(c).Role(ui.RoleDialog).Label(openPool.Label).TabStop(false)
+			panel := ui.Box(c).Role(ui.RoleDialog).Label(openRow.pool.Label).TabStop(false)
 			if useAnchored {
 				panel.
 					AttachTo(openAnchor, anchorFrom, anchorTo).
@@ -489,29 +471,24 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 			var onRefresh func()
 			if o.OnRefresh != nil {
-				id := state.OpenID
 				onRefresh = func() {
-					if state.OpenID != id {
-						return
-					}
-					state.pendingRefresh = railRefresh{}
-					requestRefresh(id)
+					requestRefresh(openRow)
 					c.Invalidate()
 				}
 			}
 
 			panel.Children(func() {
-				c.Key(openKey)
-				DetailCard(c, openPool, DetailCardOptions{
+				c.Key(openRow.key.native)
+				DetailCard(c, openRow.pool, DetailCardOptions{
 					Width:        effWidth,
 					MaxHeight:    effMaxH,
 					ShowClose:    state.Pinned,
 					ReduceMotion: o.ReduceMotion,
 					OnClose: func() {
-						if state.OpenID == "" {
+						if !state.owns(openRow.key) {
 							return
 						}
-						state.suppressHoverID = state.OpenID
+						state.suppressHover = openRow.key
 						dismissPopover()
 					},
 					OnRefresh:    onRefresh,
@@ -519,13 +496,19 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				})
 			})
 
+			if !state.owns(openRow.key) {
+				return
+			}
+
 			// Register the overlay fallback after the card's tooltips, so a
 			// pointer-opened preview closes on the first Escape as well.
 			c.Key("quotapool-rail-escape")
 			escape := ui.Box(c).Absolute().Size(0, 0).IgnoreInput(true).AccessHidden(true)
 			if panel.Shortcut(0, ui.KeyEscape) || root.Shortcut(0, ui.KeyEscape) || escape.OverlayShortcut(0, ui.KeyEscape) {
-				state.restoreFocusID = state.OpenID
-				state.suppressHoverID = hoveredPoolID
+				state.restoreFocus = openRow.key
+				if hoveredRow != nil {
+					state.suppressHover = hoveredRow.key
+				}
 				dismissPopover()
 				dismissedThisFrame = true
 			} else if !clickedAnyPool && panel.PressedOutside() && root.PressedOutside() {
@@ -540,13 +523,18 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	}
 
 	// Clear hover suppression once the pointer leaves the explicitly dismissed icon.
-	if state.suppressHoverID != "" && hoveredPoolID != state.suppressHoverID {
-		state.suppressHoverID = ""
+	if hoveredRow == nil || hoveredRow.key != state.suppressHover {
+		state.suppressHover = railSource{}
 	}
 
+	if state.OpenID != state.boundID {
+		// A host callback requested another public ID during this build.
+		c.Invalidate()
+		return root
+	}
 	if !canHover || railDisabled || clickedAnyPool || dismissedThisFrame {
-		state.hoverCandidateID = ""
-		state.hoverDeadline = time.Time{}
+		state.hoverCandidate = railSource{}
+		state.hoverDwell.Reset()
 		state.leaveGrace.Reset()
 		state.pendingRefresh = railRefresh{}
 		return root
@@ -556,24 +544,22 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	// another switch or dismissal can discard requests for pass-through pools.
 	canSwitch := (state.OpenID != "" || o.OpenOnHover) && !poolPressed && !pointerOnCard && !cardFocused
 	switch {
-	case !canSwitch || hoveredPoolID == "" || hoveredPoolID == state.OpenID || hoveredPoolID == state.suppressHoverID:
-		state.hoverCandidateID = ""
-		state.hoverDeadline = time.Time{}
+	case !canSwitch || hoveredRow == nil || state.owns(hoveredRow.key) || hoveredRow.key == state.suppressHover:
+		state.hoverCandidate = railSource{}
+		state.hoverDwell.Reset()
 	case state.OpenID != "":
-		if commitOpen(hoveredPoolID, state.Pinned) && o.OnRefresh != nil {
-			state.pendingRefresh = railRefresh{id: hoveredPoolID, at: now.Add(hoverRefreshDelay)}
+		if commitOpen(hoveredRow, state.Pinned) && o.OnRefresh != nil {
+			state.pendingRefresh = railRefresh{key: hoveredRow.key, at: now.Add(hoverRefreshDelay)}
 		}
 		c.Invalidate()
 	default:
-		if state.hoverCandidateID != hoveredPoolID {
-			state.hoverCandidateID = hoveredPoolID
-			state.hoverDeadline = now.Add(hoverOpenDelay)
+		if state.hoverCandidate != hoveredRow.key {
+			state.hoverCandidate = hoveredRow.key
+			state.hoverDwell.Reset()
 		}
-		if wait := state.hoverDeadline.Sub(now); wait > 0 {
-			c.After(wait)
-		} else {
-			if commitOpen(hoveredPoolID, false) {
-				requestRefresh(hoveredPoolID)
+		if state.hoverDwell.Ready(c, now, hoverOpenDelay) && state.hoverDwell.ConfirmAnchor(c, hoveredAnchor) {
+			if commitOpen(hoveredRow, false) {
+				requestRefresh(hoveredRow)
 			}
 			c.Invalidate()
 		}
@@ -581,7 +567,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	// Keep the same card live while crossing the gap. Programmatic opens
 	// remain pinned until a user switches pools or dismisses them.
-	autoClose := state.OpenID != "" && (state.browsing || !state.Pinned)
+	autoClose := openRow != nil && state.owns(openRow.key) && (state.browsing || !state.Pinned)
 	if autoClose && !pointerOnRail && !pointerOnCard && !cardFocused && !openAnchor.FocusVisible() {
 		if !state.leaveGrace.Hold(c, now, hoverCloseDelay) {
 			dismissPopover()
@@ -590,9 +576,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		state.leaveGrace.Reset()
 	}
 
-	if pending := state.pendingRefresh; pending.id != "" {
+	if pending := state.pendingRefresh; pending.key.present {
 		switch {
-		case pending.id != state.OpenID || o.OnRefresh == nil:
+		case !state.owns(pending.key) || o.OnRefresh == nil:
 			state.pendingRefresh = railRefresh{}
 		case now.Before(pending.at):
 			c.After(pending.at.Sub(now))
@@ -604,7 +590,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			c.After(time.Nanosecond)
 		default:
 			state.pendingRefresh = railRefresh{}
-			requestRefresh(pending.id)
+			requestRefresh(openRow)
 			c.Invalidate()
 		}
 	}
@@ -612,77 +598,28 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	return root
 }
 
-func resolveRailPools(pools []Pool) ([]resolvedRailPool, map[string]int) {
-	explicitIDs := make(map[string]bool, len(pools))
-	for _, p := range pools {
-		if p.ID != "" {
-			explicitIDs[p.ID] = true
-		}
-	}
-	explicitOcc := make(map[string]int, len(pools))
-	usedOpenIDs := make(map[string]bool, len(pools))
-	resolved := make([]resolvedRailPool, len(pools))
-	idxByID := make(map[string]int, len(pools))
-
-	allocFallback := func(base string) string {
-		if !explicitIDs[base] && !usedOpenIDs[base] {
-			return base
-		}
-		for n := 1; ; n++ {
-			cand := fmt.Sprintf("%s#%d", base, n)
-			if !explicitIDs[cand] && !usedOpenIDs[cand] {
-				return cand
-			}
-		}
-	}
-
-	for i, p := range pools {
-		var (
-			key    poolItemKey
-			openID string
-		)
-		if p.ID != "" {
-			occ := explicitOcc[p.ID]
-			explicitOcc[p.ID] = occ + 1
-			key = poolItemKey{explicit: true, id: p.ID, occ: occ}
-			if occ == 0 {
-				openID = p.ID
-			} else {
-				openID = allocFallback(fmt.Sprintf("%s#%d", p.ID, occ))
-			}
-		} else {
-			key = poolItemKey{explicit: false, occ: i}
-			openID = allocFallback(fmt.Sprintf("pool-%d", i))
-		}
-		usedOpenIDs[openID] = true
-		idxByID[openID] = i
-		resolved[i] = resolvedRailPool{
-			pool:   p,
-			key:    key,
-			openID: openID,
-		}
-	}
-	return resolved, idxByID
-}
-
-func railAnchorUnavailable(root, anchor ui.Element) bool {
+func railAnchorUnavailable(c *ui.Context, root, anchor ui.Element) bool {
 	if !anchor.Valid() || anchor.IsDisabled() {
 		return true
 	}
-	inView := anchor.InView()
-	rb := root.Bounds()
-	ab := anchor.Bounds()
-	clippedOut := false
-	if rb.H > 0 && ab.H > 0 {
-		clippedOut = ab.Y+ab.H <= rb.Y+0.5 || ab.Y >= rb.Y+rb.H-0.5
-	}
-	visible := inView && !clippedOut
-	seen := ui.Local(anchor, railAnchorSeenKey{}, func() bool { return false })
-	*seen = *seen || visible
-	if clippedOut {
+	rb, ab := root.Bounds(), anchor.Bounds()
+	if rb.H > 0 && ab.H > 0 && (ab.Y+ab.H <= rb.Y+0.5 || ab.Y >= rb.Y+rb.H-0.5) {
 		return true
 	}
-	return *seen && !visible
+	// InView reads the last committed layout. Give a newly built anchor
+	// one frame to acquire bounds, including when it starts hidden.
+	recheckAt := ui.Local(anchor, railAnchorLayoutKey{}, func() time.Time {
+		return c.Now().Add(time.Nanosecond)
+	})
+	if anchor.InView() {
+		*recheckAt = time.Time{}
+		return false
+	}
+	if wait := recheckAt.Sub(c.Now()); wait > 0 {
+		c.After(wait)
+		return false
+	}
+	return true
 }
 
 func railFadeMask(tok theme.Tokens, hasAbove, hasBelow bool) (ui.LinearGradient, bool) {
