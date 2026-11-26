@@ -110,6 +110,7 @@ var navigationEnglishNames = map[string]string{
 	"分页":           "Pagination",
 	"多选操作条":        "Selection Toolbar",
 	"悬浮卡片":         "Hover Card",
+	"帮助气泡":         "Help Tip",
 	"图片查看器":        "Image Viewer",
 	"布局与容器":        "Layout",
 	"活动热力图":        "Activity Heatmap",

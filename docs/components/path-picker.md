@@ -185,6 +185,7 @@ The omnibar and `PathInput` share the same keyboard model as `ui/composer`:
 - `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
 - `Escape` closes the completion popover or dismisses `PathPickerDialog` without confirming.
 - Active IME preedit sessions are preserved without stealing `Enter`, `Escape`, `Tab`, `Backspace`, or arrow keys.
+- A compact circular `?` [`helptip.HelpTip`](help-tip.md) trigger in the browser header (and inside the `PathInput` completion header) discloses the grouped keyboard cheat sheet on demand so the footer stays single-line and uncluttered.
 
 ## Appearances and reduced motion
 

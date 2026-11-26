@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -168,6 +169,7 @@ func renderBreadcrumbAndTools(
 	tok theme.Tokens,
 	sess *pickerSession,
 	reduced bool,
+	showTrailingHelp bool,
 ) {
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	segs := pathcore.Breadcrumbs(sess.parts.Dir, o.HomePath, sess.style)
@@ -363,6 +365,56 @@ func renderBreadcrumbAndTools(
 					state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
 				})
 			}
+
+			// Fallback help button placement when Browser omits the title row.
+			if showTrailingHelp {
+				renderPathPickerHelpTip(c, o, reduced, 24, helptip.TriggerClick, helptip.PlacementBelowEnd)
+			}
 		})
+	})
+}
+
+func renderPathPickerHelpTip(
+	c *ui.Context,
+	o Options,
+	reduced bool,
+	triggerSize float32,
+	trigger helptip.TriggerMode,
+	placement helptip.Placement,
+) {
+	title := i18n.Text(c, "pathPickerHelpTitle", nil)
+	c.Key("pathpicker-help")
+	helptip.HelpTip(c, helptip.Options{
+		Variant:     helptip.VariantHelp,
+		Trigger:     trigger,
+		Placement:   placement,
+		Label:       title,
+		Tooltip:     title,
+		Title:       title,
+		Markdown:    i18n.Text(c, "pathPickerHelpSummary", nil),
+		TriggerSize: triggerSize,
+		Width:       268,
+		KeepFocus:   true,
+		Sections: []helptip.Section{
+			{
+				Heading: i18n.Text(c, "pathPickerHelpGroupNav", nil),
+				Shortcuts: []helptip.ShortcutItem{
+					{Label: i18n.Text(c, "pathPickerHelpMove", nil), Keys: []string{"↑", "↓"}},
+					{Label: i18n.Text(c, "pathPickerHelpDrill", nil), Keys: []string{"Tab", "/"}},
+					{Label: i18n.Text(c, "pathPickerHelpUp", nil), Keys: []string{"⌫"}},
+				},
+			},
+			{
+				Heading: i18n.Text(c, "pathPickerHelpGroupConfirm", nil),
+				Shortcuts: []helptip.ShortcutItem{
+					{Label: i18n.Text(c, "pathPickerHelpConfirm", nil), Keys: []string{"↵"}},
+					{Label: i18n.Text(c, "pathPickerHelpHidden", nil), Note: i18n.Text(c, "pathPickerHelpHiddenKey", nil)},
+					{Label: i18n.Text(c, "pathPickerHelpCancel", nil), Keys: []string{"Esc"}},
+				},
+			},
+		},
+		Appearance:   o.Appearance,
+		Disabled:     o.Disabled,
+		ReduceMotion: reduced,
 	})
 }

@@ -71,6 +71,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "对话框", "dialog", strings.Fields("Dialog-01 Dialog-02 Dialog-03 Dialog-04 Dialog-05 Dialog-06")},
 	{"基础控件", "浮动面板", "floating-panel", strings.Fields("FloatingPanel-01 FloatingPanel-02 FloatingPanel-03")},
 	{"基础控件", "悬浮卡片", "hover-card", strings.Fields("HoverCard-01 HoverCard-02 HoverCard-03")},
+	{"基础控件", "帮助气泡", "help-tip", strings.Fields("HelpTip-01 HelpTip-02 HelpTip-03")},
 	{"基础控件", "图片查看器", "image-viewer", strings.Fields("ImageViewer-01 ImageViewer-02")},
 	{"基础控件", "可折叠面板", "collapsible-panels", strings.Fields("ExpandableCard-01 ExpandableCard-02 ExpandableCard-03 ExpandableCard-04 ExpandableCard-05 ExpandableCard-06 ExpandableCard-07 ExpandableCard-08")},
 	{"基础控件", "可调分栏", "resizable", strings.Fields("Resizable-01 Resizable-02 Resizable-03 Resizable-04 Resizable-05 Resizable-06")},

@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,12 +34,12 @@ func renderPathCompletionPopover(
 	if maxVis <= 0 {
 		maxVis = defaultMaxSuggest
 	}
-	estH := float32(42) + float32(maxVis)*34 + 34
+	estH := float32(38) + float32(maxVis)*34
 	if estH > popoverMaxHeight {
 		estH = popoverMaxHeight
 	}
 	hasQuickPlaces := sess.parts.Query == "" && (len(o.Favorites) > 0 || len(o.Recent) > 0)
-	chromeH := float32(70)
+	chromeH := float32(38)
 	if hasQuickPlaces {
 		chromeH += 34
 	}
@@ -112,6 +113,10 @@ func renderPathCompletionPopover(
 						state.showHidden = !state.showHidden
 						state.inputHandle.Focus(c)
 					})
+
+					// Compact read-only hover help trigger keeps the popover crisp
+					// without dismissing the enclosing completion popover.
+					renderPathPickerHelpTip(c, inputOpts, reduced, 20, helptip.TriggerHover, helptip.PlacementBelowEnd)
 				})
 
 			// Quick-jump Favorites / Recent strip when query is empty and places exist.
@@ -126,17 +131,6 @@ func renderPathCompletionPopover(
 				if o.OnChange != nil {
 					o.OnChange(next)
 				}
-			})
-
-			// Compact footer hint bar inside popover.
-			c.Key("popup-footer")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).
-				Padding(6, 10).
-				BorderWidth(1, 0, 0, 0).BorderColor(dividerColor(tok, highContrast)).
-				AccessHidden(true).Children(func() {
-				legendPair(c, tok, []string{"Tab"}, i18n.Text(c, "pathPickerHintDrill", nil))
-				legendPair(c, tok, []string{"⌫"}, i18n.Text(c, "pathPickerHintUp", nil))
-				legendPair(c, tok, []string{"↵"}, i18n.Text(c, "pathPickerHintConfirm", nil))
 			})
 		})
 	})

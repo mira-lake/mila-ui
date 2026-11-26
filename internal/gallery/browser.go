@@ -1401,6 +1401,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Command()
 	case "抽屉", "对话框", "悬浮卡片":
 		return icons.Layers()
+	case "帮助气泡":
+		return icons.CircleHelp()
 	case "图片查看器":
 		return icons.Image()
 	case "布局与容器":

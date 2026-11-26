@@ -665,6 +665,15 @@
   "Gauge-05": [
     "gauge.Gauge(c, gauge.Options{\n    Label: \"使用比例\", Value: 0,\n    Unknown: true,\n})"
   ],
+  "HelpTip-01": [
+    "// Imports: MyGo ui; Mila ui/helptip.\nc.Key(\"quota-help\")\nhelptip.HelpTip(c, helptip.Options{\n    Variant:  helptip.VariantHelp,\n    Title:    \"Workspace Quota\",\n    Markdown: \"Tracks **active runs** and `cache` layers.\\n\\n- Resets daily at 00:00 UTC\\n- Paused jobs do not consume quota\",\n    Footer:   &helptip.Action{Label: \"View quota policy\", OnClick: openRules},\n})"
+  ],
+  "HelpTip-02": [
+    "// Imports: MyGo ui; Mila ui/helptip.\nc.Key(\"picker-help\")\nhelptip.HelpTip(c, helptip.Options{\n    Variant:   helptip.VariantHelp,\n    Placement: helptip.PlacementBelowEnd,\n    KeepFocus: true,\n    Title:     \"Navigation & Shortcuts\",\n    Markdown:  \"Filter live or drill straight in. **Left and Right arrows** stay with the text cursor.\",\n    Sections: []helptip.Section{\n        {\n            Heading: \"Navigation\",\n            Shortcuts: []helptip.ShortcutItem{\n                {Label: \"Move selection\", Keys: []string{\"↑\", \"↓\"}},\n                {Label: \"Open folder\", Keys: []string{\"Tab\", \"/\"}},\n                {Label: \"Go to parent\", Keys: []string{\"⌫\"}},\n            },\n        },\n        {\n            Heading: \"Selection & Tips\",\n            Shortcuts: []helptip.ShortcutItem{\n                {Label: \"Confirm target\", Keys: []string{\"↵\"}},\n                {Label: \"Reveal dotfiles\", Note: \"Type leading `.`\"},\n                {Label: \"Close / Cancel\", Keys: []string{\"Esc\"}},\n            },\n        },\n    },\n})"
+  ],
+  "HelpTip-03": [
+    "// Imports: MyGo ui; Mila ui/helptip.\nc.Key(\"status-legend\")\nhelptip.HelpTip(c, helptip.Options{\n    Variant:  helptip.VariantInfo,\n    Title:    \"Directory Sync Status\",\n    Markdown: \"Entries reflect the latest confirmed snapshot from the host.\",\n    Sections: []helptip.Section{\n        {Heading: \"Status Legend\", Body: renderStatusLegend},\n        {Heading: \"Concurrency Notes\", Markdown: \"- Older `RequestID` replies are discarded automatically\"},\n    },\n})"
+  ],
   "HoverCard-01": [
     "c.Key(\"ref-file\")\nchip := button.Button(c, \"internal/http/router.go\", button.Options{})\nchip.OnClick(func() { openFile(\"internal/http/router.go\") })\nhovercard.HoverCard(c, chip, hovercard.Options{\n    ID:           \"ref-file\",\n    Scope:        &scope,\n    Disabled:     false,\n    ReduceMotion: false,\n    Appearance:   app,\n}, func() {\n    hovercard.Summary(c, hovercard.SummaryOptions{\n        Icon:       icons.Must(\"file-code\"),\n        Title:      \"HTTP routing and timeout middleware\",\n        Subtitle:   \"internal/http/router.go\",\n        Monospace:  true,\n        Body:       \"Registers health probes, static bundle handlers, and session dispatch routes with unified read/write deadlines.\",\n        Metrics:    []hovercard.Metric{{Value: \"324 lines\", Label: \"Source size\"}},\n        FooterIcon: icons.Must(\"clock\"),\n        Footer:     \"Updated 18m ago · main\",\n    })\n})"
   ],

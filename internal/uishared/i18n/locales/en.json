@@ -1679,5 +1679,19 @@
     }
   },
   "pathPickerBreadcrumbLabel": "Path breadcrumb",
-  "pathPickerClearFilter": "Clear filter"
+  "pathPickerClearFilter": "Clear filter",
+  "pathPickerHelpTitle": "Navigation & Shortcuts",
+  "pathPickerHelpSummary": "Filter live or drill straight in. **Left and Right arrows** stay dedicated to the text cursor.",
+  "pathPickerHelpGroupNav": "Navigation",
+  "pathPickerHelpMove": "Move selection",
+  "pathPickerHelpDrill": "Open folder",
+  "pathPickerHelpUp": "Go to parent (empty filter)",
+  "pathPickerHelpGroupConfirm": "Selection & Tips",
+  "pathPickerHelpConfirm": "Confirm target",
+  "pathPickerHelpHidden": "Reveal hidden dotfiles",
+  "pathPickerHelpHiddenKey": "Type leading `.`",
+  "pathPickerHelpCancel": "Close / Cancel",
+  "helpTipHelpLabel": "Help",
+  "helpTipInfoLabel": "Information",
+  "helpTipDialogLabel": "Contextual help"
 }

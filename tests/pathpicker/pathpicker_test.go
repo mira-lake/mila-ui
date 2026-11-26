@@ -1484,3 +1484,47 @@ func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	open := true
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("dlg")
+		pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+			Options: pathpicker.Options{
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+			},
+		})
+	}, 840, 620)
+
+	// Footer should stay clean (grouped shortcuts live inside the top-right '?' HelpTip).
+	if tt.HasText("Move selection") {
+		t.Fatal("help popover should be closed initially")
+	}
+	helpBtn, ok := tt.AccessByRole(ui.RoleButton, "Navigation & Shortcuts")
+	if !ok {
+		t.Fatal("expected top-right '?' HelpTip trigger in PathPickerDialog")
+	}
+	tt.ClickAt(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+	tt.Frame()
+
+	for _, want := range []string{"Navigation & Shortcuts", "Navigation", "Selection & Tips", "Move selection", "Open folder", "Reveal hidden dotfiles"} {
+		if !tt.HasText(want) {
+			t.Fatalf("expected opened PathPicker HelpTip to display %q", want)
+		}
+	}
+
+	// Clicking the trigger again closes the help bubble while keeping the dialog open.
+	tt.ClickAt(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+	tt.Frame()
+	if tt.HasText("Move selection") {
+		t.Fatal("expected toggling '?' trigger to close help popover")
+	}
+	if !open || !tt.HasText("Select Directory") {
+		t.Fatal("closing help popover must keep PathPickerDialog open")
+	}
+}

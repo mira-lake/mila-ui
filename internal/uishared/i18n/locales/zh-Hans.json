@@ -1821,5 +1821,19 @@
     }
   },
   "pathPickerBreadcrumbLabel": "当前路径导航",
-  "pathPickerClearFilter": "清空筛选"
+  "pathPickerClearFilter": "清空筛选",
+  "pathPickerHelpTitle": "路径导航与快捷键",
+  "pathPickerHelpSummary": "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。",
+  "pathPickerHelpGroupNav": "浏览导航",
+  "pathPickerHelpMove": "移动高亮项",
+  "pathPickerHelpDrill": "钻入高亮目录",
+  "pathPickerHelpUp": "返回上级（空过滤时）",
+  "pathPickerHelpGroupConfirm": "确认与技巧",
+  "pathPickerHelpConfirm": "确认当前目标",
+  "pathPickerHelpHidden": "临时显示隐藏项",
+  "pathPickerHelpHiddenKey": "输入前导 `.`",
+  "pathPickerHelpCancel": "收起浮层 / 取消",
+  "helpTipHelpLabel": "帮助说明",
+  "helpTipInfoLabel": "补充信息",
+  "helpTipDialogLabel": "上下文帮助"
 }

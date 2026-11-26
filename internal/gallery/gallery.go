@@ -42,6 +42,7 @@ type State struct {
 	IconPickers        iconPickerFamily
 	Dropzones          dropzoneFamily
 	HoverCards         hoverCardFamily
+	HelpTips           helpTipFamily
 	Toolbars           toolbarFamily
 	ImageViewers       imageViewerFamily
 	MessageImages      messageImagesFamily

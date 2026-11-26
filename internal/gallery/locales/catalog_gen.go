@@ -65789,3 +65789,655 @@ func PathPickerInputContract() string { return In(i18n.Locale()).PathPickerInput
 func (msgs Messages) PathPickerInputContract() string {
 	return Catalog.Format(msgs.locale, "pathPickerInputContract", nil)
 }
+
+// CatalogHelpTipBasicName says "轻 Markdown 帮助气泡"
+// in the language the app shows.
+func CatalogHelpTipBasicName() string { return In(i18n.Locale()).CatalogHelpTipBasicName() }
+
+// CatalogHelpTipBasicName says "轻 Markdown 帮助气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_basic_name", nil)
+}
+
+// CatalogHelpTipBasicShort says "说明气泡"
+// in the language the app shows.
+func CatalogHelpTipBasicShort() string { return In(i18n.Locale()).CatalogHelpTipBasicShort() }
+
+// CatalogHelpTipBasicShort says "说明气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipBasicShort() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_basic_short", nil)
+}
+
+// CatalogHelpTipBasicPurpose says "以圆圈 ? / i 图标收起轻 Markdown 说明、分割线与底部链接或动作。"
+// in the language the app shows.
+func CatalogHelpTipBasicPurpose() string { return In(i18n.Locale()).CatalogHelpTipBasicPurpose() }
+
+// CatalogHelpTipBasicPurpose says "以圆圈 ? / i 图标收起轻 Markdown 说明、分割线与底部链接或动作。"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_basic_purpose", nil)
+}
+
+// CatalogHelpTipShortcutsName says "分组快捷键速查气泡"
+// in the language the app shows.
+func CatalogHelpTipShortcutsName() string { return In(i18n.Locale()).CatalogHelpTipShortcutsName() }
+
+// CatalogHelpTipShortcutsName says "分组快捷键速查气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipShortcutsName() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_shortcuts_name", nil)
+}
+
+// CatalogHelpTipShortcutsShort says "分组快捷键气泡"
+// in the language the app shows.
+func CatalogHelpTipShortcutsShort() string { return In(i18n.Locale()).CatalogHelpTipShortcutsShort() }
+
+// CatalogHelpTipShortcutsShort says "分组快捷键气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipShortcutsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_shortcuts_short", nil)
+}
+
+// CatalogHelpTipShortcutsPurpose says "将面板底部的常驻键盘提示收纳至右上角 ? 按钮，展开后以分割线呈现概述与分组快捷键。"
+// in the language the app shows.
+func CatalogHelpTipShortcutsPurpose() string {
+	return In(i18n.Locale()).CatalogHelpTipShortcutsPurpose()
+}
+
+// CatalogHelpTipShortcutsPurpose says "将面板底部的常驻键盘提示收纳至右上角 ? 按钮，展开后以分割线呈现概述与分组快捷键。"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipShortcutsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_shortcuts_purpose", nil)
+}
+
+// CatalogHelpTipSectionsName says "多段与自定义图例气泡"
+// in the language the app shows.
+func CatalogHelpTipSectionsName() string { return In(i18n.Locale()).CatalogHelpTipSectionsName() }
+
+// CatalogHelpTipSectionsName says "多段与自定义图例气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipSectionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_sections_name", nil)
+}
+
+// CatalogHelpTipSectionsShort says "多段图例气泡"
+// in the language the app shows.
+func CatalogHelpTipSectionsShort() string { return In(i18n.Locale()).CatalogHelpTipSectionsShort() }
+
+// CatalogHelpTipSectionsShort says "多段图例气泡"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipSectionsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_sections_short", nil)
+}
+
+// CatalogHelpTipSectionsPurpose says "在同一气泡内组合轻 Markdown 说明、自定义状态图例与同作用域悬停热切换。"
+// in the language the app shows.
+func CatalogHelpTipSectionsPurpose() string { return In(i18n.Locale()).CatalogHelpTipSectionsPurpose() }
+
+// CatalogHelpTipSectionsPurpose says "在同一气泡内组合轻 Markdown 说明、自定义状态图例与同作用域悬停热切换。"
+// in the language of msgs.
+func (msgs Messages) CatalogHelpTipSectionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_help_tip_sections_purpose", nil)
+}
+
+// HelpTipBasicSectionTitle says "轻 Markdown 帮助与信息气泡"
+// in the language the app shows.
+func HelpTipBasicSectionTitle() string { return In(i18n.Locale()).HelpTipBasicSectionTitle() }
+
+// HelpTipBasicSectionTitle says "轻 Markdown 帮助与信息气泡"
+// in the language of msgs.
+func (msgs Messages) HelpTipBasicSectionTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipBasicSectionTitle", nil)
+}
+
+// HelpTipShortcutsSectionTitle says "分组快捷键速查气泡"
+// in the language the app shows.
+func HelpTipShortcutsSectionTitle() string { return In(i18n.Locale()).HelpTipShortcutsSectionTitle() }
+
+// HelpTipShortcutsSectionTitle says "分组快捷键速查气泡"
+// in the language of msgs.
+func (msgs Messages) HelpTipShortcutsSectionTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipShortcutsSectionTitle", nil)
+}
+
+// HelpTipSectionsSectionTitle says "多段组合与自定义图例气泡"
+// in the language the app shows.
+func HelpTipSectionsSectionTitle() string { return In(i18n.Locale()).HelpTipSectionsSectionTitle() }
+
+// HelpTipSectionsSectionTitle says "多段组合与自定义图例气泡"
+// in the language of msgs.
+func (msgs Messages) HelpTipSectionsSectionTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipSectionsSectionTitle", nil)
+}
+
+// HelpTipFieldQuota says "工作区运行配额"
+// in the language the app shows.
+func HelpTipFieldQuota() string { return In(i18n.Locale()).HelpTipFieldQuota() }
+
+// HelpTipFieldQuota says "工作区运行配额"
+// in the language of msgs.
+func (msgs Messages) HelpTipFieldQuota() string {
+	return Catalog.Format(msgs.locale, "helpTipFieldQuota", nil)
+}
+
+// HelpTipFieldQuotaDesc says "点击或悬停右侧圆圈 ? 查看口径说明与操作入口。"
+// in the language the app shows.
+func HelpTipFieldQuotaDesc() string { return In(i18n.Locale()).HelpTipFieldQuotaDesc() }
+
+// HelpTipFieldQuotaDesc says "点击或悬停右侧圆圈 ? 查看口径说明与操作入口。"
+// in the language of msgs.
+func (msgs Messages) HelpTipFieldQuotaDesc() string {
+	return Catalog.Format(msgs.locale, "helpTipFieldQuotaDesc", nil)
+}
+
+// HelpTipQuotaHelpTitle says "配额统计口径"
+// in the language the app shows.
+func HelpTipQuotaHelpTitle() string { return In(i18n.Locale()).HelpTipQuotaHelpTitle() }
+
+// HelpTipQuotaHelpTitle says "配额统计口径"
+// in the language of msgs.
+func (msgs Messages) HelpTipQuotaHelpTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipQuotaHelpTitle", nil)
+}
+
+// HelpTipQuotaHelpMarkdown says "统计当前工作区的 **运行任务** 与 `cache` 缓存层占用。\n\n- 每日 `00:00 UTC` 自动重置\n- …"
+// in the language the app shows.
+func HelpTipQuotaHelpMarkdown() string { return In(i18n.Locale()).HelpTipQuotaHelpMarkdown() }
+
+// HelpTipQuotaHelpMarkdown says "统计当前工作区的 **运行任务** 与 `cache` 缓存层占用。\n\n- 每日 `00:00 UTC` 自动重置\n- …"
+// in the language of msgs.
+func (msgs Messages) HelpTipQuotaHelpMarkdown() string {
+	return Catalog.Format(msgs.locale, "helpTipQuotaHelpMarkdown", nil)
+}
+
+// HelpTipOpenPolicyAction says "查看配额规则详情"
+// in the language the app shows.
+func HelpTipOpenPolicyAction() string { return In(i18n.Locale()).HelpTipOpenPolicyAction() }
+
+// HelpTipOpenPolicyAction says "查看配额规则详情"
+// in the language of msgs.
+func (msgs Messages) HelpTipOpenPolicyAction() string {
+	return Catalog.Format(msgs.locale, "helpTipOpenPolicyAction", nil)
+}
+
+// HelpTipPolicyReceipt says "已触发底部操作：查看配额规则详情。"
+// in the language the app shows.
+func HelpTipPolicyReceipt() string { return In(i18n.Locale()).HelpTipPolicyReceipt() }
+
+// HelpTipPolicyReceipt says "已触发底部操作：查看配额规则详情。"
+// in the language of msgs.
+func (msgs Messages) HelpTipPolicyReceipt() string {
+	return Catalog.Format(msgs.locale, "helpTipPolicyReceipt", nil)
+}
+
+// HelpTipFieldCreatePolicy says "目录新建策略"
+// in the language the app shows.
+func HelpTipFieldCreatePolicy() string { return In(i18n.Locale()).HelpTipFieldCreatePolicy() }
+
+// HelpTipFieldCreatePolicy says "目录新建策略"
+// in the language of msgs.
+func (msgs Messages) HelpTipFieldCreatePolicy() string {
+	return Catalog.Format(msgs.locale, "helpTipFieldCreatePolicy", nil)
+}
+
+// HelpTipFieldCreatePolicyDesc says "圆圈 i 适合解释字段默认值与策略差异。"
+// in the language the app shows.
+func HelpTipFieldCreatePolicyDesc() string { return In(i18n.Locale()).HelpTipFieldCreatePolicyDesc() }
+
+// HelpTipFieldCreatePolicyDesc says "圆圈 i 适合解释字段默认值与策略差异。"
+// in the language of msgs.
+func (msgs Messages) HelpTipFieldCreatePolicyDesc() string {
+	return Catalog.Format(msgs.locale, "helpTipFieldCreatePolicyDesc", nil)
+}
+
+// HelpTipPolicyInfoTitle says "三档新建策略"
+// in the language the app shows.
+func HelpTipPolicyInfoTitle() string { return In(i18n.Locale()).HelpTipPolicyInfoTitle() }
+
+// HelpTipPolicyInfoTitle says "三档新建策略"
+// in the language of msgs.
+func (msgs Messages) HelpTipPolicyInfoTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipPolicyInfoTitle", nil)
+}
+
+// HelpTipPolicyInfoMarkdown says "默认采用 `CreateExplicit` 仅允许原地显式新建。\n\n---\n\n- **CreateForbidden**…"
+// in the language the app shows.
+func HelpTipPolicyInfoMarkdown() string { return In(i18n.Locale()).HelpTipPolicyInfoMarkdown() }
+
+// HelpTipPolicyInfoMarkdown says "默认采用 `CreateExplicit` 仅允许原地显式新建。\n\n---\n\n- **CreateForbidden**…"
+// in the language of msgs.
+func (msgs Messages) HelpTipPolicyInfoMarkdown() string {
+	return Catalog.Format(msgs.locale, "helpTipPolicyInfoMarkdown", nil)
+}
+
+// HelpTipPreviewCaption says "点击圆圈 ? 查看轻 Markdown 说明。"
+// in the language the app shows.
+func HelpTipPreviewCaption() string { return In(i18n.Locale()).HelpTipPreviewCaption() }
+
+// HelpTipPreviewCaption says "点击圆圈 ? 查看轻 Markdown 说明。"
+// in the language of msgs.
+func (msgs Messages) HelpTipPreviewCaption() string {
+	return Catalog.Format(msgs.locale, "helpTipPreviewCaption", nil)
+}
+
+// HelpTipShortcutCardTitle says "路径导航与快捷键"
+// in the language the app shows.
+func HelpTipShortcutCardTitle() string { return In(i18n.Locale()).HelpTipShortcutCardTitle() }
+
+// HelpTipShortcutCardTitle says "路径导航与快捷键"
+// in the language of msgs.
+func (msgs Messages) HelpTipShortcutCardTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipShortcutCardTitle", nil)
+}
+
+// HelpTipShortcutCardSummary says "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。"
+// in the language the app shows.
+func HelpTipShortcutCardSummary() string { return In(i18n.Locale()).HelpTipShortcutCardSummary() }
+
+// HelpTipShortcutCardSummary says "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。"
+// in the language of msgs.
+func (msgs Messages) HelpTipShortcutCardSummary() string {
+	return Catalog.Format(msgs.locale, "helpTipShortcutCardSummary", nil)
+}
+
+// HelpTipGroupNav says "浏览导航"
+// in the language the app shows.
+func HelpTipGroupNav() string { return In(i18n.Locale()).HelpTipGroupNav() }
+
+// HelpTipGroupNav says "浏览导航"
+// in the language of msgs.
+func (msgs Messages) HelpTipGroupNav() string {
+	return Catalog.Format(msgs.locale, "helpTipGroupNav", nil)
+}
+
+// HelpTipKeyMove says "移动高亮项"
+// in the language the app shows.
+func HelpTipKeyMove() string { return In(i18n.Locale()).HelpTipKeyMove() }
+
+// HelpTipKeyMove says "移动高亮项"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyMove() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyMove", nil)
+}
+
+// HelpTipKeyDrill says "钻入高亮目录"
+// in the language the app shows.
+func HelpTipKeyDrill() string { return In(i18n.Locale()).HelpTipKeyDrill() }
+
+// HelpTipKeyDrill says "钻入高亮目录"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyDrill() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyDrill", nil)
+}
+
+// HelpTipKeyUp says "返回上级（空过滤时）"
+// in the language the app shows.
+func HelpTipKeyUp() string { return In(i18n.Locale()).HelpTipKeyUp() }
+
+// HelpTipKeyUp says "返回上级（空过滤时）"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyUp() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyUp", nil)
+}
+
+// HelpTipGroupConfirm says "确认与技巧"
+// in the language the app shows.
+func HelpTipGroupConfirm() string { return In(i18n.Locale()).HelpTipGroupConfirm() }
+
+// HelpTipGroupConfirm says "确认与技巧"
+// in the language of msgs.
+func (msgs Messages) HelpTipGroupConfirm() string {
+	return Catalog.Format(msgs.locale, "helpTipGroupConfirm", nil)
+}
+
+// HelpTipKeyConfirm says "确认当前目标"
+// in the language the app shows.
+func HelpTipKeyConfirm() string { return In(i18n.Locale()).HelpTipKeyConfirm() }
+
+// HelpTipKeyConfirm says "确认当前目标"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyConfirm() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyConfirm", nil)
+}
+
+// HelpTipKeyHidden says "临时显示隐藏项"
+// in the language the app shows.
+func HelpTipKeyHidden() string { return In(i18n.Locale()).HelpTipKeyHidden() }
+
+// HelpTipKeyHidden says "临时显示隐藏项"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyHidden() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyHidden", nil)
+}
+
+// HelpTipKeyHiddenNote says "输入前导 `.`"
+// in the language the app shows.
+func HelpTipKeyHiddenNote() string { return In(i18n.Locale()).HelpTipKeyHiddenNote() }
+
+// HelpTipKeyHiddenNote says "输入前导 `.`"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyHiddenNote() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyHiddenNote", nil)
+}
+
+// HelpTipKeyCancel says "收起浮层 / 取消"
+// in the language the app shows.
+func HelpTipKeyCancel() string { return In(i18n.Locale()).HelpTipKeyCancel() }
+
+// HelpTipKeyCancel says "收起浮层 / 取消"
+// in the language of msgs.
+func (msgs Messages) HelpTipKeyCancel() string {
+	return Catalog.Format(msgs.locale, "helpTipKeyCancel", nil)
+}
+
+// HelpTipPanelHeaderTitle says "目录浏览器 · ~/workspaces"
+// in the language the app shows.
+func HelpTipPanelHeaderTitle() string { return In(i18n.Locale()).HelpTipPanelHeaderTitle() }
+
+// HelpTipPanelHeaderTitle says "目录浏览器 · ~/workspaces"
+// in the language of msgs.
+func (msgs Messages) HelpTipPanelHeaderTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipPanelHeaderTitle", nil)
+}
+
+// HelpTipPanelHeaderHint says "点击右上角圆圈 ? 展开浮层；下方同步展示同一卡片结构。"
+// in the language the app shows.
+func HelpTipPanelHeaderHint() string { return In(i18n.Locale()).HelpTipPanelHeaderHint() }
+
+// HelpTipPanelHeaderHint says "点击右上角圆圈 ? 展开浮层；下方同步展示同一卡片结构。"
+// in the language of msgs.
+func (msgs Messages) HelpTipPanelHeaderHint() string {
+	return Catalog.Format(msgs.locale, "helpTipPanelHeaderHint", nil)
+}
+
+// HelpTipSectionsIntro says "同时支持点击式多段图例弹层，以及共享 HoverCard 作用域的只读悬停帮助气泡。"
+// in the language the app shows.
+func HelpTipSectionsIntro() string { return In(i18n.Locale()).HelpTipSectionsIntro() }
+
+// HelpTipSectionsIntro says "同时支持点击式多段图例弹层，以及共享 HoverCard 作用域的只读悬停帮助气泡。"
+// in the language of msgs.
+func (msgs Messages) HelpTipSectionsIntro() string {
+	return Catalog.Format(msgs.locale, "helpTipSectionsIntro", nil)
+}
+
+// HelpTipLegendCardTitle says "目录同步状态"
+// in the language the app shows.
+func HelpTipLegendCardTitle() string { return In(i18n.Locale()).HelpTipLegendCardTitle() }
+
+// HelpTipLegendCardTitle says "目录同步状态"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendCardTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendCardTitle", nil)
+}
+
+// HelpTipLegendSummary says "列表内容始终反映宿主最近一次确认的目录快照。"
+// in the language the app shows.
+func HelpTipLegendSummary() string { return In(i18n.Locale()).HelpTipLegendSummary() }
+
+// HelpTipLegendSummary says "列表内容始终反映宿主最近一次确认的目录快照。"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendSummary() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendSummary", nil)
+}
+
+// HelpTipLegendHeading says "状态图例"
+// in the language the app shows.
+func HelpTipLegendHeading() string { return In(i18n.Locale()).HelpTipLegendHeading() }
+
+// HelpTipLegendHeading says "状态图例"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendHeading() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendHeading", nil)
+}
+
+// HelpTipLegendSynced says "已同步 · 最新目录快照"
+// in the language the app shows.
+func HelpTipLegendSynced() string { return In(i18n.Locale()).HelpTipLegendSynced() }
+
+// HelpTipLegendSynced says "已同步 · 最新目录快照"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendSynced() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendSynced", nil)
+}
+
+// HelpTipLegendStale says "待刷新 · 存在本地待提交变更"
+// in the language the app shows.
+func HelpTipLegendStale() string { return In(i18n.Locale()).HelpTipLegendStale() }
+
+// HelpTipLegendStale says "待刷新 · 存在本地待提交变更"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendStale() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendStale", nil)
+}
+
+// HelpTipLegendDenied says "无权限 · 需返回上级或切换位置"
+// in the language the app shows.
+func HelpTipLegendDenied() string { return In(i18n.Locale()).HelpTipLegendDenied() }
+
+// HelpTipLegendDenied says "无权限 · 需返回上级或切换位置"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendDenied() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendDenied", nil)
+}
+
+// HelpTipLegendTipsHeading says "并发保护"
+// in the language the app shows.
+func HelpTipLegendTipsHeading() string { return In(i18n.Locale()).HelpTipLegendTipsHeading() }
+
+// HelpTipLegendTipsHeading says "并发保护"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendTipsHeading() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendTipsHeading", nil)
+}
+
+// HelpTipLegendTipsMarkdown says "- 携带旧 `RequestID` 的慢网回包会自动丢弃\n- 宿主回调请通过 `Window.Update` 回到 UI 线程"
+// in the language the app shows.
+func HelpTipLegendTipsMarkdown() string { return In(i18n.Locale()).HelpTipLegendTipsMarkdown() }
+
+// HelpTipLegendTipsMarkdown says "- 携带旧 `RequestID` 的慢网回包会自动丢弃\n- 宿主回调请通过 `Window.Update` 回到 UI 线程"
+// in the language of msgs.
+func (msgs Messages) HelpTipLegendTipsMarkdown() string {
+	return Catalog.Format(msgs.locale, "helpTipLegendTipsMarkdown", nil)
+}
+
+// HelpTipRefreshCheckAction says "重新校验同步状态"
+// in the language the app shows.
+func HelpTipRefreshCheckAction() string { return In(i18n.Locale()).HelpTipRefreshCheckAction() }
+
+// HelpTipRefreshCheckAction says "重新校验同步状态"
+// in the language of msgs.
+func (msgs Messages) HelpTipRefreshCheckAction() string {
+	return Catalog.Format(msgs.locale, "helpTipRefreshCheckAction", nil)
+}
+
+// HelpTipRefreshCheckReceipt says "已触发重新校验同步状态。"
+// in the language the app shows.
+func HelpTipRefreshCheckReceipt() string { return In(i18n.Locale()).HelpTipRefreshCheckReceipt() }
+
+// HelpTipRefreshCheckReceipt says "已触发重新校验同步状态。"
+// in the language of msgs.
+func (msgs Messages) HelpTipRefreshCheckReceipt() string {
+	return Catalog.Format(msgs.locale, "helpTipRefreshCheckReceipt", nil)
+}
+
+// HelpTipHoverSiblingTitle says "悬停说明 A"
+// in the language the app shows.
+func HelpTipHoverSiblingTitle() string { return In(i18n.Locale()).HelpTipHoverSiblingTitle() }
+
+// HelpTipHoverSiblingTitle says "悬停说明 A"
+// in the language of msgs.
+func (msgs Messages) HelpTipHoverSiblingTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipHoverSiblingTitle", nil)
+}
+
+// HelpTipHoverSiblingMarkdown says "配置 `TriggerHover` 并共享 `Scope` 时，相邻帮助图标可无缝热切换。"
+// in the language the app shows.
+func HelpTipHoverSiblingMarkdown() string { return In(i18n.Locale()).HelpTipHoverSiblingMarkdown() }
+
+// HelpTipHoverSiblingMarkdown says "配置 `TriggerHover` 并共享 `Scope` 时，相邻帮助图标可无缝热切换。"
+// in the language of msgs.
+func (msgs Messages) HelpTipHoverSiblingMarkdown() string {
+	return Catalog.Format(msgs.locale, "helpTipHoverSiblingMarkdown", nil)
+}
+
+// HelpTipHoverSibling2Title says "悬停说明 B"
+// in the language the app shows.
+func HelpTipHoverSibling2Title() string { return In(i18n.Locale()).HelpTipHoverSibling2Title() }
+
+// HelpTipHoverSibling2Title says "悬停说明 B"
+// in the language of msgs.
+func (msgs Messages) HelpTipHoverSibling2Title() string {
+	return Catalog.Format(msgs.locale, "helpTipHoverSibling2Title", nil)
+}
+
+// HelpTipHoverSibling2Markdown says "适合嵌入在**已打开的弹层内部**，悬停预览不关闭父级浮层也不抢输入焦点。"
+// in the language the app shows.
+func HelpTipHoverSibling2Markdown() string { return In(i18n.Locale()).HelpTipHoverSibling2Markdown() }
+
+// HelpTipHoverSibling2Markdown says "适合嵌入在**已打开的弹层内部**，悬停预览不关闭父级浮层也不抢输入焦点。"
+// in the language of msgs.
+func (msgs Messages) HelpTipHoverSibling2Markdown() string {
+	return Catalog.Format(msgs.locale, "helpTipHoverSibling2Markdown", nil)
+}
+
+// HelpTipSettingTrigger says "触发方式"
+// in the language the app shows.
+func HelpTipSettingTrigger() string { return In(i18n.Locale()).HelpTipSettingTrigger() }
+
+// HelpTipSettingTrigger says "触发方式"
+// in the language of msgs.
+func (msgs Messages) HelpTipSettingTrigger() string {
+	return Catalog.Format(msgs.locale, "helpTipSettingTrigger", nil)
+}
+
+// HelpTipTriggerClick says "点击展开（默认）"
+// in the language the app shows.
+func HelpTipTriggerClick() string { return In(i18n.Locale()).HelpTipTriggerClick() }
+
+// HelpTipTriggerClick says "点击展开（默认）"
+// in the language of msgs.
+func (msgs Messages) HelpTipTriggerClick() string {
+	return Catalog.Format(msgs.locale, "helpTipTriggerClick", nil)
+}
+
+// HelpTipTriggerHover says "悬停预览"
+// in the language the app shows.
+func HelpTipTriggerHover() string { return In(i18n.Locale()).HelpTipTriggerHover() }
+
+// HelpTipTriggerHover says "悬停预览"
+// in the language of msgs.
+func (msgs Messages) HelpTipTriggerHover() string {
+	return Catalog.Format(msgs.locale, "helpTipTriggerHover", nil)
+}
+
+// HelpTipSettingPlacement says "展开方位"
+// in the language the app shows.
+func HelpTipSettingPlacement() string { return In(i18n.Locale()).HelpTipSettingPlacement() }
+
+// HelpTipSettingPlacement says "展开方位"
+// in the language of msgs.
+func (msgs Messages) HelpTipSettingPlacement() string {
+	return Catalog.Format(msgs.locale, "helpTipSettingPlacement", nil)
+}
+
+// HelpTipPlaceBelowEnd says "下方右对齐"
+// in the language the app shows.
+func HelpTipPlaceBelowEnd() string { return In(i18n.Locale()).HelpTipPlaceBelowEnd() }
+
+// HelpTipPlaceBelowEnd says "下方右对齐"
+// in the language of msgs.
+func (msgs Messages) HelpTipPlaceBelowEnd() string {
+	return Catalog.Format(msgs.locale, "helpTipPlaceBelowEnd", nil)
+}
+
+// HelpTipPlaceBelowStart says "下方左对齐"
+// in the language the app shows.
+func HelpTipPlaceBelowStart() string { return In(i18n.Locale()).HelpTipPlaceBelowStart() }
+
+// HelpTipPlaceBelowStart says "下方左对齐"
+// in the language of msgs.
+func (msgs Messages) HelpTipPlaceBelowStart() string {
+	return Catalog.Format(msgs.locale, "helpTipPlaceBelowStart", nil)
+}
+
+// HelpTipPlaceAboveEnd says "上方右对齐"
+// in the language the app shows.
+func HelpTipPlaceAboveEnd() string { return In(i18n.Locale()).HelpTipPlaceAboveEnd() }
+
+// HelpTipPlaceAboveEnd says "上方右对齐"
+// in the language of msgs.
+func (msgs Messages) HelpTipPlaceAboveEnd() string {
+	return Catalog.Format(msgs.locale, "helpTipPlaceAboveEnd", nil)
+}
+
+// HelpTipOptDisabled says "禁用"
+// in the language the app shows.
+func HelpTipOptDisabled() string { return In(i18n.Locale()).HelpTipOptDisabled() }
+
+// HelpTipOptDisabled says "禁用"
+// in the language of msgs.
+func (msgs Messages) HelpTipOptDisabled() string {
+	return Catalog.Format(msgs.locale, "helpTipOptDisabled", nil)
+}
+
+// HelpTipOptReduceMotion says "减弱动态"
+// in the language the app shows.
+func HelpTipOptReduceMotion() string { return In(i18n.Locale()).HelpTipOptReduceMotion() }
+
+// HelpTipOptReduceMotion says "减弱动态"
+// in the language of msgs.
+func (msgs Messages) HelpTipOptReduceMotion() string {
+	return Catalog.Format(msgs.locale, "helpTipOptReduceMotion", nil)
+}
+
+// HelpTipOptShowInline says "同时展示内联结构预览"
+// in the language the app shows.
+func HelpTipOptShowInline() string { return In(i18n.Locale()).HelpTipOptShowInline() }
+
+// HelpTipOptShowInline says "同时展示内联结构预览"
+// in the language of msgs.
+func (msgs Messages) HelpTipOptShowInline() string {
+	return Catalog.Format(msgs.locale, "helpTipOptShowInline", nil)
+}
+
+// HelpTipContractTitle says "交互与架构约定"
+// in the language the app shows.
+func HelpTipContractTitle() string { return In(i18n.Locale()).HelpTipContractTitle() }
+
+// HelpTipContractTitle says "交互与架构约定"
+// in the language of msgs.
+func (msgs Messages) HelpTipContractTitle() string {
+	return Catalog.Format(msgs.locale, "helpTipContractTitle", nil)
+}
+
+// HelpTipBasicContract says "ui/helptip 位于 L2 层，通过零依赖内核 internal/uikernel/helptipcore 解析段落、项目符号、**…"
+// in the language the app shows.
+func HelpTipBasicContract() string { return In(i18n.Locale()).HelpTipBasicContract() }
+
+// HelpTipBasicContract says "ui/helptip 位于 L2 层，通过零依赖内核 internal/uikernel/helptipcore 解析段落、项目符号、**…"
+// in the language of msgs.
+func (msgs Messages) HelpTipBasicContract() string {
+	return Catalog.Format(msgs.locale, "helpTipBasicContract", nil)
+}
+
+// HelpTipShortcutsContract says "通过 Sections 与 ShortcutItem 将快捷键自然拆成多组，组间自动插入发丝分割线；配合 KeepFocu…"
+// in the language the app shows.
+func HelpTipShortcutsContract() string { return In(i18n.Locale()).HelpTipShortcutsContract() }
+
+// HelpTipShortcutsContract says "通过 Sections 与 ShortcutItem 将快捷键自然拆成多组，组间自动插入发丝分割线；配合 KeepFocu…"
+// in the language of msgs.
+func (msgs Messages) HelpTipShortcutsContract() string {
+	return Catalog.Format(msgs.locale, "helpTipShortcutsContract", nil)
+}
+
+// HelpTipSectionsContract says "Section 支持混排轻 Markdown、快捷键行与自定义 Body 插槽；TriggerHover 复用 ui/hovercard …"
+// in the language the app shows.
+func HelpTipSectionsContract() string { return In(i18n.Locale()).HelpTipSectionsContract() }
+
+// HelpTipSectionsContract says "Section 支持混排轻 Markdown、快捷键行与自定义 Body 插槽；TriggerHover 复用 ui/hovercard …"
+// in the language of msgs.
+func (msgs Messages) HelpTipSectionsContract() string {
+	return Catalog.Format(msgs.locale, "helpTipSectionsContract", nil)
+}

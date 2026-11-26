@@ -463,6 +463,18 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			renderPathPickerInputShowcase(c, &s.PathPickers.InputPreview, s.Appearance, true)
 		}
+	case helpTipBasicID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicPreview, s.Appearance, true)
+		}
+	case helpTipShortcutsID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipShortcutsShowcase(c, &s.HelpTips.ShortcutsPreview, s.Appearance, true)
+		}
+	case helpTipSectionsID:
+		return func(s *State, c *ui.Context) {
+			renderHelpTipSectionsShowcase(c, &s.HelpTips.SectionsPreview, s.Appearance, true)
+		}
 	case "env-editor":
 		return func(s *State, c *ui.Context) { renderEnvEditor(c, &s.EnvEditors.Preview) }
 	case "table-value-bars":

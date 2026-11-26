@@ -7,9 +7,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -78,9 +78,9 @@ func renderBrowserSurface(
 			Background(headerBg).
 			BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
 			Children(func() {
-				renderBrowserTitleRow(c, o, tok, inDialog, reduced, onDismiss)
+				hasTitleRow := renderBrowserTitleRow(c, o, tok, inDialog, reduced, onDismiss)
 				renderOmnibar(c, state, o, tok, &sess, autoFocusOmnibar, reduced, onDismiss)
-				renderBreadcrumbAndTools(c, state, o, tok, &sess, reduced)
+				renderBreadcrumbAndTools(c, state, o, tok, &sess, reduced, !hasTitleRow)
 			})
 
 		// 2. Narrow places strip when viewport cannot accommodate a side rail.
@@ -113,7 +113,7 @@ func renderBrowserTitleRow(
 	inDialog bool,
 	reduced bool,
 	onDismiss func(),
-) {
+) bool {
 	title := o.Title
 	if title == "" && inDialog {
 		if o.Mode == ModeFile {
@@ -123,7 +123,7 @@ func renderBrowserTitleRow(
 		}
 	}
 	if title == "" && o.ContextSubtitle == "" && !inDialog {
-		return
+		return false
 	}
 	c.Key("title-row")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -143,15 +143,19 @@ func renderBrowserTitleRow(
 				})
 		}
 		ui.Spacer(c).MinWidth(4)
-		if inDialog && onDismiss != nil {
-			c.Key("dialog-close")
-			button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: reduced,
-			}).Size(26, 26).OnClick(onDismiss)
-		}
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+			renderPathPickerHelpTip(c, o, reduced, 26, helptip.TriggerClick, helptip.PlacementBelowEnd)
+			if inDialog && onDismiss != nil {
+				c.Key("dialog-close")
+				button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					ReduceMotion: reduced,
+				}).Size(26, 26).OnClick(onDismiss)
+			}
+		})
 	})
+	return true
 }
 
 func renderDirectoryViewport(
@@ -625,25 +629,6 @@ func renderFooterBar(
 				})
 			})
 		})
-
-		// Row 2 (wide viewports): Quiet keyboard shortcut legend matching Composer muscle memory.
-		if !narrow {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Wrap().AccessHidden(true).Children(func() {
-				legendPair(c, tok, []string{"↑", "↓"}, i18n.Text(c, "pathPickerHintNav", nil))
-				legendPair(c, tok, []string{"Tab"}, i18n.Text(c, "pathPickerHintDrill", nil))
-				legendPair(c, tok, []string{"⌫"}, i18n.Text(c, "pathPickerHintUp", nil))
-				legendPair(c, tok, []string{"↵"}, i18n.Text(c, "pathPickerHintConfirm", nil))
-			})
-		}
-	})
-}
-
-func legendPair(c *ui.Context, tok theme.Tokens, keys []string, label string) {
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-		for _, k := range keys {
-			shortcut.Kbd(c, k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
-		}
-		ui.Text(c, label).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 	})
 }
 
