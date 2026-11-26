@@ -92,6 +92,7 @@ type ContextCapacityState struct {
 	snapshot       ContextSnapshot
 	open, expanded bool
 	anchor         ui.Handle
+	focusedRead    ui.Handle
 }
 
 // NewContextCapacityState initializes once outside rendering.
@@ -426,6 +427,9 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			Appearance: o.Appearance,
 		}, func() {
 			renderContextCapacityPopover(c, s, v, o, comp, local, ratio, known)
+			if s.focusedRead.Focused(c) && !c.Resolve(s.focusedRead).Valid() {
+				b.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 		})
 	})
 }
@@ -524,24 +528,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
 			for _, row := range data.catRows {
 				r := row
-				c.Key(r.key)
-				rowLabel := r.cat.Name + ", " + r.amount
-				if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
-					rowLabel += ", " + r.cat.Value.Quality
-				}
-				if r.share != "—" {
-					rowLabel += ", " + r.share
-				}
-
-				var rowEl ui.Element
-				clickable := r.addressable && r.cat.Readable && read != nil
-				if clickable {
-					rowEl = ui.ButtonBase(c).FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(6).
-						Label(rowLabel).Cursor(ui.CursorPointer).
-						OnClick(func() { read(ContextRead{Ref: v.Ref, Category: r.cat.ID}) })
-				} else {
-					rowEl = ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(6)
-				}
+				rowEl, clickable := contextCategoryReadRow(c, s, v.Ref, r, read)
 				if r.trackIndex >= 0 {
 					if rowEl.Hovered() {
 						hovered = r.trackIndex
@@ -714,22 +701,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					}
 
 					if canReadFull {
-						c.Key("read-context")
-						readLabel := i18n.Text(c, "capacityRead", nil)
-						rb := ui.ButtonBase(c).Size(28, 28).Radius(c.Theme().Radius).
-							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
-							Label(readLabel).Tooltip(readLabel)
-						fg := tok.Text.Tertiary
-						if rb.Pressed() {
-							rb.Background(tok.Surface.Pressed)
-							fg = tok.Text.Primary
-						} else if rb.Hovered() || rb.Focused() {
-							rb.Background(tok.Surface.Hover)
-							fg = tok.Text.Primary
-						}
-						rb.Children(func() {
-							ui.Icon(c, icons.Maximize2()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
-						}).OnClick(func() { read(ContextRead{Ref: v.Ref}) })
+						contextFullReadButton(c, s, v.Ref, read, &tok)
 					}
 				})
 			}
