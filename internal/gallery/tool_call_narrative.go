@@ -645,7 +645,7 @@ func narrativeRowID(script *narrativeScript, i int) string {
 
 // The category taxonomy follows the shared group order; the recorded web
 // lookups and plan updates appear as their own filter families.
-var narrativeCategoryOrder = [...]string{"thought", "question", "approval", "read", "search", "edit", "command", "web", "mcp", "plan", "media", "other"}
+var narrativeCategoryOrder = [...]string{"approval", "question", "thought", "read", "search", "edit", "command", "web", "mcp", "plan", "media", "other"}
 
 func (e *narrativeEvent) category() string {
 	switch e.Kind {
@@ -753,17 +753,23 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 	story.stepClock(frame.now, frame.active)
 
 	// Human-decision gates stop the clock where the real turn waited: the
-	// recorded question and the inserted approval request.
+	// recorded question and the inserted approval request. Clamp elapsed to the
+	// gate timestamp while waiting so high-speed ticks never leak downstream
+	// prose or a typing caret below an unanswered blocking decision.
 	var nextWakeup time.Duration
+	blockingWait := false
 	if script.question >= 0 && !story.answered && story.elapsed >= script.events[script.question].At {
 		if story.question.phase == questionHistory {
 			story.question = questionReplay{phase: questionPending, open: true, noReplay: true}
 		}
-		story.playing = false
-		story.lastTick = time.Time{}
 		if story.question.phase == questionDelivered || story.question.phase == questionSkipped {
 			story.answered = true
 			story.playing = true
+		} else {
+			story.elapsed = script.events[script.question].At
+			story.playing = false
+			story.lastTick = time.Time{}
+			blockingWait = true
 		}
 	}
 	if script.approval >= 0 {
@@ -772,8 +778,12 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 			if story.approval.outcome == "" {
 				story.approval = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}}
 			}
-			story.playing = false
-			story.lastTick = time.Time{}
+			if story.approval.outcome != "approved" && story.approval.outcome != "denied" {
+				story.elapsed = a.At
+				story.playing = false
+				story.lastTick = time.Time{}
+				blockingWait = true
+			}
 		}
 		if story.decision == "" && (story.approval.outcome == "approved" || story.approval.outcome == "denied") {
 			story.decision = story.approval.outcome
@@ -855,8 +865,9 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { story.replayFromStart() })
 				case story.elapsed < script.endAt:
-					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(t.Warning.Alpha(.12)).Border(1, t.Warning.Alpha(.26)).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(t.Warning.Mix(t.Text, .26))
+					tok := theme.TokensFor(t)
+					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(tok.Status.Warning.Surface).Border(1, tok.Status.Warning.Border).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(tok.Status.Warning.Text)
 					})
 					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
 						Icon:  icons.SkipForward(),
@@ -895,7 +906,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				}
 				e := &script.events[node.event]
 				prose := script.prose(node.event, story.decision, locale)
-				live := story.elapsed < e.At+script.proseDur[node.event]
+				live := !blockingWait && story.elapsed < e.At+script.proseDur[node.event]
 				if step := renderStoryProse(c, fmt.Sprintf("prose-%d", node.event), prose, live, time.Duration(story.elapsed-e.At)*time.Millisecond); step > 0 {
 					nextWakeup = storyScheduleMin(nextWakeup, step)
 				}
@@ -965,34 +976,46 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 	busy := make([]bool, len(visible))
 	running, failed, invocations, requests := 0, 0, 0, 0
 	counts := make(map[string]int)
+	priorities := make(map[string]card.ToolGroupFilterPriority)
 	reading := false
 	var revealIDs []string
 	for j, i := range visible {
 		e := &script.events[i]
+		cat := e.category()
 		isBusy := d.busy(script, i)
 		busy[j] = isBusy
+		prio := card.ToolGroupFilterCompleted
 		if isBusy {
 			running++
+			prio = card.ToolGroupFilterRunning
 			span := script.events[i].At + max(script.busyDur[i], narrativeMinBusyMs) - d.elapsed
 			tick := narrativeDefaultTick - (time.Duration(d.elapsed-script.events[i].At)*time.Millisecond)%narrativeDefaultTick
 			*nextWakeup = storyScheduleMin(*nextWakeup, time.Duration(span)*time.Millisecond)
 			*nextWakeup = storyScheduleMin(*nextWakeup, tick)
 		}
-		counts[e.category()]++
+		counts[cat]++
 		if e.Kind == "approval" {
 			requests++
 		} else if e.countsTowardInvocations() {
 			invocations++
 		}
 		reading = reading || d.row(narrativeRowID(script, i)).open
-		if e.Item != nil && (e.Item.Status == "failed" || e.Item.Exit != nil && *e.Item.Exit != 0) {
-			failed++
+		if !isBusy && e.Item != nil {
+			stopped, _ := stoppedToolOutcome(e.Item.Status)
+			if e.Item.Status == "failed" || (e.Item.Exit != nil && *e.Item.Exit != 0 && stopped == "") {
+				failed++
+				prio = max(prio, card.ToolGroupFilterFailed)
+			}
 		}
 		if e.Kind == "approval" {
 			if d.decision == "" {
 				revealIDs = append(revealIDs, "command-approval")
+				prio = card.ToolGroupFilterPending
 			}
 			reading = reading || d.approval.request.open
+		}
+		if prio > priorities[cat] {
+			priorities[cat] = prio
 		}
 	}
 
@@ -1042,7 +1065,7 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 		RevealIDs:     revealIDs,
 		FilterLabel:   galleryText(locale, "callGroupCategories"),
 		MoreLabel:     galleryText(locale, "callGroupMore"),
-		Filters:       narrativeFilters(locale, counts),
+		Filters:       narrativeFilters(locale, counts, priorities),
 		Rows: func() {
 			for j, i := range visible {
 				e := &script.events[i]
@@ -1055,11 +1078,16 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 	})
 }
 
-func narrativeFilters(locale string, counts map[string]int) []card.ToolGroupFilter {
+func narrativeFilters(locale string, counts map[string]int, priorities map[string]card.ToolGroupFilterPriority) []card.ToolGroupFilter {
 	var filters []card.ToolGroupFilter
 	for _, id := range narrativeCategoryOrder {
 		if n := counts[id]; n > 0 {
-			filters = append(filters, card.ToolGroupFilter{ID: id, Label: galleryText(locale, "callGroupFilter_"+id), Count: n})
+			filters = append(filters, card.ToolGroupFilter{
+				ID:       id,
+				Label:    galleryText(locale, "callGroupFilter_"+id),
+				Count:    n,
+				Priority: priorities[id],
+			})
 		}
 	}
 	return filters

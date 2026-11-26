@@ -464,3 +464,99 @@ func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T)
 		t.Fatalf("open contained attention group should soften its outer attention border relative to collapsed: both %v", openEdge)
 	}
 }
+
+func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
+	cases := []struct {
+		name    string
+		filters []card.ToolGroupFilter
+		keep    string
+		folded  []string
+	}{
+		{
+			name: "pending approval stays visible ahead of completed categories",
+			filters: []card.ToolGroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 1, Priority: card.ToolGroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 2, Priority: card.ToolGroupFilterCompleted},
+				{ID: "approval", Label: "Approvals", Count: 1, Priority: card.ToolGroupFilterPending},
+			},
+			keep:   "Approvals 1",
+			folded: []string{"Thinking 1", "Read 2"},
+		},
+		{
+			name: "failed stays visible ahead of running and completed categories",
+			filters: []card.ToolGroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 2, Priority: card.ToolGroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 3, Priority: card.ToolGroupFilterRunning},
+				{ID: "command", Label: "Command", Count: 1, Priority: card.ToolGroupFilterFailed},
+			},
+			keep:   "Command 1",
+			folded: []string{"Thinking 2"},
+		},
+		{
+			name: "running stays visible ahead of completed categories",
+			filters: []card.ToolGroupFilter{
+				{ID: "thought", Label: "Thinking", Count: 2, Priority: card.ToolGroupFilterCompleted},
+				{ID: "read", Label: "Read", Count: 2, Priority: card.ToolGroupFilterCompleted},
+				{ID: "command", Label: "Command", Count: 1, Priority: card.ToolGroupFilterRunning},
+			},
+			keep:   "Command 1",
+			folded: []string{"Thinking 2", "Read 2"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var state card.ToolGroupState
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+						Header:    card.ToolCallOptions{Name: "Execution", Summary: "Calls · 3", Status: "Approval needed", HideStatusText: true},
+						Filters:   tc.filters,
+						MoreLabel: "More activity types",
+						Rows:      func() { ui.Text(c, "Child row") },
+					})
+				})
+			}, 390, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleToggleButton, tc.keep); !ok {
+				t.Fatalf("urgent category %q folded into overflow at 390px: texts=%v", tc.keep, tt.Texts())
+			}
+			for _, folded := range tc.folded {
+				if _, visible := tt.AccessByRole(ui.RoleToggleButton, folded); visible {
+					t.Fatalf("completed category %q stayed visible outside overflow while space was tight", folded)
+				}
+			}
+		})
+	}
+
+	// Narrow ToolGroup tightens nested child start indentation compared to desktop.
+	measureChildOffset := func(width int) float32 {
+		var state card.ToolGroupState
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+					Style:  card.ToolGroupContained,
+					Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Done", Succeeded: true, HideStatusText: true},
+					Rows: func() {
+						card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+							Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Succeeded: true,
+						})
+					},
+				})
+			})
+		}, width, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		head, ok1 := tt.Find("Execution Calls · 1 Done")
+		child, ok2 := tt.Find("Read")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing group (%v) or child (%v) at width %d", ok1, ok2, width)
+		}
+		return child.X - head.X
+	}
+	narrowOffset := measureChildOffset(390)
+	desktopOffset := measureChildOffset(780)
+	if narrowOffset >= desktopOffset-8 {
+		t.Fatalf("expected narrow ToolGroup child indentation (%.1f) to be substantially tighter than desktop (%.1f)", narrowOffset, desktopOffset)
+	}
+}

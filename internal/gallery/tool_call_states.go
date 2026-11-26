@@ -92,6 +92,21 @@ var toolCallStateGroups = []struct {
 	}},
 }
 
+func toolCallCompactStatus(locale, key string) string {
+	switch key {
+	case "callWaiting":
+		return galleryText(locale, "callWaitingCompact")
+	case "callApprovalAllowedOnce":
+		return galleryText(locale, "callAllowed")
+	case "callAskAsync":
+		return galleryText(locale, "callAskAsyncCompact")
+	case "callAskWait", "callNeedsAnswer":
+		return galleryText(locale, "callAskWaitCompact")
+	default:
+		return ""
+	}
+}
+
 func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCallIconSettings) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
@@ -105,6 +120,7 @@ func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCall
 	}
 	if r.status != "" {
 		o.Status = text(r.status)
+		o.CompactStatus = toolCallCompactStatus(c.Locale(), r.status)
 	}
 	if key, _ := stoppedToolOutcome(r.outcome); key != "" {
 		for _, entry := range stoppedCommands {

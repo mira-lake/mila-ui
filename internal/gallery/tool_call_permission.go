@@ -34,10 +34,11 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 	}
 	view := m
 	view.Status = outcome
+	statusKey := inventoryStatus(view)
 	o := card.ToolCallOptions{
 		Style:     prefs.selectedCardStyle(),
 		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(),
-		Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(view)),
+		Summary: m.headerSummary(c.Locale()), Status: text(statusKey), CompactStatus: toolCallCompactStatus(c.Locale(), statusKey),
 		Detail: func() {
 			description := m.approval.Reason
 			if description == "" {
@@ -45,7 +46,7 @@ func (r *commandApprovalReplay) renderRequest(c *ui.Context, width float32, m in
 			}
 			proposal := permissionProposal{
 				description: description, targetLabel: text("callApprovalDirectory"), target: m.Execution.Item.Cwd,
-				title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt,
+				title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt, wrap: true,
 			}
 			proposal.render(c, row)
 		},

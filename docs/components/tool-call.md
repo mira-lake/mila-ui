@@ -4,7 +4,7 @@
 
 ## Status and disclosure
 
-Use `Busy` while work is running, `Attention` while a decision is pending and `Succeeded` when the host has a successful result. Supply `Status` for the accessible description and hover text. Retain `expanded` as a bool on the host. `HideStatusText` suppresses the visible label while retaining that description. The detail and action callbacks build their elements synchronously for the current frame.
+Use `Busy` while work is running, `Attention` while a blocking decision halts progress, `SoftAttention` for a deferrable or optional prompt (neutral card border/surface, quiet neutral status pill, and a subdued amber indicator dot), and `Succeeded` when the host has a successful result. Supply `Status` for the accessible description and hover text, and optional `CompactStatus` for a shorter complete badge label on narrow rows. Retain `expanded` as a bool on the host. `HideStatusText` suppresses the visible label while retaining that description. Narrow rows compress the summary first, then release `NameWidth` padding or degrade the title to icon-only before truncating the status badge or elapsed readout. The detail and action callbacks build their elements synchronously for the current frame.
 
 ```go
 card.ToolCall(c.Key("compile"), &expanded, card.ToolCallOptions{
@@ -20,7 +20,7 @@ Use separate [code readers](code-block.md) for input and output, or a [Markdown 
 
 ## Execution groups
 
-The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
+The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
 
 ## Icon color
 

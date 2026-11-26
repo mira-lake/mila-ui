@@ -433,6 +433,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	statusKey := inventoryStatus(m)
 	o.Status = text(statusKey)
+	o.CompactStatus = toolCallCompactStatus(c.Locale(), statusKey)
 	if statusKey == "callAwaitingTool" {
 		o.StatusIcon = icons.Circle()
 	} else {

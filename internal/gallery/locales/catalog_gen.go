@@ -4134,6 +4134,16 @@ func (msgs Messages) CallAskAsync() string {
 	return Catalog.Format(msgs.locale, "callAskAsync", nil)
 }
 
+// CallAskAsyncCompact says "可稍后"
+// in the language the app shows.
+func CallAskAsyncCompact() string { return In(i18n.Locale()).CallAskAsyncCompact() }
+
+// CallAskAsyncCompact says "可稍后"
+// in the language of msgs.
+func (msgs Messages) CallAskAsyncCompact() string {
+	return Catalog.Format(msgs.locale, "callAskAsyncCompact", nil)
+}
+
 // CallAskAsyncHint says "工作可以继续。现在回答可补充本轮，也可选择下一轮发送。"
 // in the language the app shows.
 func CallAskAsyncHint() string { return In(i18n.Locale()).CallAskAsyncHint() }
@@ -4636,6 +4646,16 @@ func CallAskWait() string { return In(i18n.Locale()).CallAskWait() }
 // in the language of msgs.
 func (msgs Messages) CallAskWait() string {
 	return Catalog.Format(msgs.locale, "callAskWait", nil)
+}
+
+// CallAskWaitCompact says "待回答"
+// in the language the app shows.
+func CallAskWaitCompact() string { return In(i18n.Locale()).CallAskWaitCompact() }
+
+// CallAskWaitCompact says "待回答"
+// in the language of msgs.
+func (msgs Messages) CallAskWaitCompact() string {
+	return Catalog.Format(msgs.locale, "callAskWaitCompact", nil)
 }
 
 // CallAwaitingOutput says "等待输出"
@@ -8114,6 +8134,30 @@ func (msgs Messages) CallQuestionStoryQueueTopic() string {
 	return Catalog.Format(msgs.locale, "callQuestionStoryQueueTopic", nil)
 }
 
+// CallQuestionStoryRunningOptionalMany says "运行中 · {count} 个可选问题"
+// in the language the app shows.
+func CallQuestionStoryRunningOptionalMany(count string) string {
+	return In(i18n.Locale()).CallQuestionStoryRunningOptionalMany(count)
+}
+
+// CallQuestionStoryRunningOptionalMany says "运行中 · {count} 个可选问题"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryRunningOptionalMany(count string) string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": count})
+}
+
+// CallQuestionStoryRunningOptionalOne says "运行中 · 1 个可选问题"
+// in the language the app shows.
+func CallQuestionStoryRunningOptionalOne() string {
+	return In(i18n.Locale()).CallQuestionStoryRunningOptionalOne()
+}
+
+// CallQuestionStoryRunningOptionalOne says "运行中 · 1 个可选问题"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryRunningOptionalOne() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryRunningOptionalOne", nil)
+}
+
 // CallQuestionStorySkipOpt1 says "点开图片时"
 // in the language the app shows.
 func CallQuestionStorySkipOpt1() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1() }
@@ -9306,6 +9350,16 @@ func CallWaiting() string { return In(i18n.Locale()).CallWaiting() }
 // in the language of msgs.
 func (msgs Messages) CallWaiting() string {
 	return Catalog.Format(msgs.locale, "callWaiting", nil)
+}
+
+// CallWaitingCompact says "待许可"
+// in the language the app shows.
+func CallWaitingCompact() string { return In(i18n.Locale()).CallWaitingCompact() }
+
+// CallWaitingCompact says "待许可"
+// in the language of msgs.
+func (msgs Messages) CallWaitingCompact() string {
+	return Catalog.Format(msgs.locale, "callWaitingCompact", nil)
 }
 
 // CallWriteAction says "请求写入"
