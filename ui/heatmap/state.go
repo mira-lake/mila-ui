@@ -3,6 +3,8 @@ package heatmap
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -29,6 +31,13 @@ type ActivityHeatmapState struct {
 	days     []HeatmapDay
 	dates    []time.Time
 	summary  HeatmapSummary
+}
+
+// dayIndex searches the inclusive range that Replace stores in YYYY-MM-DD order.
+func (s *ActivityHeatmapState) dayIndex(date string) (int, bool) {
+	return slices.BinarySearchFunc(s.days, date, func(day HeatmapDay, key string) int {
+		return strings.Compare(day.Date, key)
+	})
 }
 
 // Replace runs on the owning UI thread and adopts an inclusive range of 1–366 days. Missing dates mean zero;

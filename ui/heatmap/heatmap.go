@@ -47,7 +47,8 @@ type heatmapMotion struct {
 	started            time.Time
 	from, to           [366]ui.Color
 	initial            bool
-	handles            [366]ui.Handle
+	weekTarget         string
+	weekFocus          ui.Handle
 	highlight          int // 0 means no emphasis; 1–5 name the five legend levels.
 	dismissed          string
 	scroll             ui.ScrollState
@@ -56,11 +57,17 @@ type heatmapMotion struct {
 	readoutBlocked     bool
 	pointerKnown       bool
 	pointerX, pointerY float32
-	readoutOwner       *ActivityHeatmapState
+	owner              *ActivityHeatmapState
 	graceDate          string
 	leaveGrace         overlay.LeaveGrace
 	readoutShowing     bool
 	exitUntil          time.Time
+}
+
+func (m *heatmapMotion) moveWeek(s *ActivityHeatmapState, date string, delta int) {
+	if i, ok := s.dayIndex(date); ok {
+		m.weekTarget = s.days[max(0, min(i+delta, len(s.days)-1))].Date
+	}
 }
 
 func (m *heatmapMotion) resetReadoutMotion() {
@@ -161,12 +168,15 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	disabled := root.IsDisabled() || o.Disabled || o.Loading || o.Error != ""
 	windowHidden := c.WindowHidden()
 	readoutAvailable := !windowHidden && !disabled && root.InView()
-	if motion.readoutOwner != s {
-		motion.readoutOwner = s
+	if motion.owner != s {
+		motion.owner = s
+		motion.weekTarget = ""
 		motion.dismissed = ""
 		motion.lastReadout = ""
 		motion.resetReadoutMotion()
 	}
+	weekTarget := motion.weekTarget
+	motion.weekTarget = ""
 	if !readoutAvailable || len(s.days) == 0 {
 		motion.resetReadoutMotion()
 	}
@@ -319,21 +329,32 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						area.FocusGroup(ui.Vertical).Label(o.Label)
 						for i, day := range s.days {
 							col, row := (offset+i)/7, (offset+i)%7
-							c.Key(day.Date)
+							date := day.Date
+							c.Key(date)
 							mark := chart.Rect(c, chart.Span{Lo: float32(col) / float32(columns), Hi: (float32(col) + cellSize/pitch) / float32(columns)}, chart.Span{Lo: 1 - (float32(row)+cellSize/pitch)/7, Hi: 1 - float32(row)/7})
 							mark.Children(func() {
-								cell := ui.ButtonBase(c).Fill().Padding(0).Radius(radius).Label(day.Label).Disabled(disabled).Bind(&motion.handles[i])
+								cell := ui.ButtonBase(c).Fill().Padding(0).Radius(radius).Label(day.Label).Disabled(disabled)
+								// The shortcut's target may have moved to a different index by this build.
+								if date == weekTarget && !disabled {
+									cell.Bind(&motion.weekFocus)
+									motion.weekFocus.Focus(c)
+								}
 								cell.OnClick(func() {
-									s.Selected = day.Date
+									i, ok := s.dayIndex(date)
+									if !ok {
+										return
+									}
+									current := s.days[i]
+									s.Selected = current.Date
 									motion.dismissed = ""
 									if o.OnSelect != nil {
-										o.OnSelect(day)
+										o.OnSelect(current)
 									}
 								})
-								cell.OnShortcut(0, ui.KeyLeft, func() { motion.handles[max(0, i-7)].Focus(c) })
-								cell.OnShortcut(0, ui.KeyRight, func() { motion.handles[min(len(s.days)-1, i+7)].Focus(c) })
+								cell.OnShortcut(0, ui.KeyLeft, func() { motion.moveWeek(s, date, -7) })
+								cell.OnShortcut(0, ui.KeyRight, func() { motion.moveWeek(s, date, 7) })
 								cell.OnShortcut(0, ui.KeyEscape, func() {
-									motion.dismissed = day.Date
+									motion.dismissed = date
 									motion.resetReadoutMotion()
 								})
 								hovered, focused, pressed := cell.Hovered(), cell.Focused(), cell.Pressed()
@@ -346,7 +367,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								if hovered {
 									active = i
 								}
-								selected := s.Selected == day.Date
+								selected := s.Selected == date
 								if selected {
 									cell.Description(i18n.Text(c, "heatmapSelected", nil))
 								}
@@ -395,14 +416,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							motion.graceDate = ""
 							motion.leaveGrace.Reset()
 						} else if active < 0 && readoutAvailable && !motion.readoutBlocked && motion.graceDate != "" && motion.dismissed != motion.graceDate {
-							graceIdx := -1
-							for i, day := range s.days {
-								if day.Date == motion.graceDate {
-									graceIdx = i
-									break
-								}
-							}
-							if graceIdx >= 0 && motion.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
+							if graceIdx, ok := s.dayIndex(motion.graceDate); ok && motion.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
 								active = graceIdx
 							} else {
 								motion.graceDate = ""
