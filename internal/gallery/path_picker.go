@@ -474,41 +474,39 @@ func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, appearance *theme.Ap
 func (d *pathPickerBrowserDemo) applyScenario(scenario string) {
 	d.ScenarioKey = scenario
 	d.pendingLoad = nil
+	loadNow := func(target string) {
+		d.Picker.SetPath(target)
+		d.Picker.Refresh(func(req pathpicker.LoadRequest) {
+			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
+		})
+	}
 	switch scenario {
 	case "ready", "slow":
 		start := "~/workspaces"
 		if d.StyleKey == "windows" {
 			start = `C:\Workspaces`
 		}
-		d.Picker.Navigate(start, func(req pathpicker.LoadRequest) {
-			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
-		})
+		loadNow(start)
 	case "loading":
-		d.Picker.Navigate(d.Picker.CurrentPath(), func(pathpicker.LoadRequest) {})
+		d.Picker.Refresh(func(pathpicker.LoadRequest) {})
 	case "empty":
 		emptyPath := "~/workspaces/empty-sandbox"
 		if d.StyleKey == "windows" {
 			emptyPath = `C:\Workspaces\empty-sandbox`
 		}
-		d.Picker.Navigate(emptyPath, func(req pathpicker.LoadRequest) {
-			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
-		})
+		loadNow(emptyPath)
 	case "denied":
 		deniedPath := "~/restricted"
 		if d.StyleKey == "windows" {
 			deniedPath = `C:\SystemLocked`
 		}
-		d.Picker.Navigate(deniedPath, func(req pathpicker.LoadRequest) {
-			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
-		})
+		loadNow(deniedPath)
 	case "notfound":
 		missingPath := "~/workspaces/new-workspace"
 		if d.StyleKey == "windows" {
 			missingPath = `C:\Workspaces\new-workspace`
 		}
-		d.Picker.Navigate(missingPath, func(req pathpicker.LoadRequest) {
-			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
-		})
+		loadNow(missingPath)
 	}
 }
 

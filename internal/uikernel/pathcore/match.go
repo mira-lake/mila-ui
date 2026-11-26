@@ -12,20 +12,264 @@ type MatchSpan struct {
 	End   int
 }
 
+type preparedQuery struct {
+	empty         bool
+	ascii         bool
+	lowASCII      string
+	lowQueryRunes []rune
+}
+
+func prepareQuery(query string) preparedQuery {
+	if strings.TrimSpace(query) == "" {
+		return preparedQuery{empty: true}
+	}
+	if isASCIIString(query) {
+		return preparedQuery{
+			ascii:    true,
+			lowASCII: strings.ToLower(query),
+		}
+	}
+	return preparedQuery{
+		lowQueryRunes: []rune(strings.ToLower(query)),
+	}
+}
+
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func toLowerASCII(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+func isBoundarySepByte(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '\v', '\f', '/', '\\', '-', '_', '.', ':', '(', ')', '[', ']':
+		return true
+	default:
+		return false
+	}
+}
+
+func isWordBoundaryASCII(raw string, i int) bool {
+	if i <= 0 {
+		return true
+	}
+	prev, cur := raw[i-1], raw[i]
+	if isBoundarySepByte(prev) && !isBoundarySepByte(cur) {
+		return true
+	}
+	return prev >= 'a' && prev <= 'z' && cur >= 'A' && cur <= 'Z'
+}
+
 // FuzzyMatch matches query against name (case-insensitive) and returns a score,
-// merged rune highlight spans, and whether name matched. Empty query always
-// matches with score 0 and no spans.
+// merged rune highlight spans, and whether name matched. Whitespace-only query
+// always matches with score 0 and no spans.
 func FuzzyMatch(name, query string) (int, []MatchSpan, bool) {
-	q := strings.TrimSpace(query)
-	if q == "" {
+	pq := prepareQuery(query)
+	return fuzzyMatchPrepared(name, "", pq)
+}
+
+func fuzzyMatchPrepared(name, lowerName string, pq preparedQuery) (int, []MatchSpan, bool) {
+	if pq.empty {
 		return 0, nil, true
 	}
 	if name == "" {
 		return 0, nil, false
 	}
+	if pq.ascii && isASCIIString(name) {
+		return fuzzyMatchASCII(name, lowerName, pq.lowASCII)
+	}
+	return fuzzyMatchUnicode(name, lowerName, pq)
+}
+
+func fuzzyMatchASCII(name, lowerName, lowQuery string) (int, []MatchSpan, bool) {
+	n := len(name)
+	m := len(lowQuery)
+	if n < m {
+		return 0, nil, false
+	}
+
+	// Fast feasibility check before scoring: avoids any heap allocation for non-matches.
+	hasLower := len(lowerName) == n
+	qi := 0
+	if hasLower {
+		for i := 0; i < n && qi < m; i++ {
+			if lowerName[i] == lowQuery[qi] {
+				qi++
+			}
+		}
+	} else {
+		for i := 0; i < n && qi < m; i++ {
+			if toLowerASCII(name[i]) == lowQuery[qi] {
+				qi++
+			}
+		}
+	}
+	if qi < m {
+		return 0, nil, false
+	}
+
+	byteAt := func(i int) byte {
+		if hasLower {
+			return lowerName[i]
+		}
+		return toLowerASCII(name[i])
+	}
+
+	// 1. Exact match.
+	if n == m {
+		eq := true
+		for i := 0; i < m; i++ {
+			if byteAt(i) != lowQuery[i] {
+				eq = false
+				break
+			}
+		}
+		if eq {
+			return 1000, []MatchSpan{{Start: 0, End: n}}, true
+		}
+	}
+
+	// 2. Prefix match.
+	prefix := true
+	for i := 0; i < m; i++ {
+		if byteAt(i) != lowQuery[i] {
+			prefix = false
+			break
+		}
+	}
+	if prefix {
+		score := 840 - min(n-m, 120)
+		return score, []MatchSpan{{Start: 0, End: m}}, true
+	}
+
+	// 3. Word/segment boundary contiguous match.
+	limit := n - m
+	for i := 1; i <= limit; i++ {
+		if !isWordBoundaryASCII(name, i) {
+			continue
+		}
+		ok := true
+		for j := 0; j < m; j++ {
+			if byteAt(i+j) != lowQuery[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			score := 680 - min(i*3, 120)
+			return score, []MatchSpan{{Start: i, End: i + m}}, true
+		}
+	}
+
+	// 4. Contiguous substring match.
+	if hasLower {
+		if pos := strings.Index(lowerName, lowQuery); pos >= 0 {
+			score := 500 - min(pos*3, 120)
+			return score, []MatchSpan{{Start: pos, End: pos + m}}, true
+		}
+	} else {
+		for i := 0; i <= limit; i++ {
+			ok := true
+			for j := 0; j < m; j++ {
+				if byteAt(i+j) != lowQuery[j] {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				score := 500 - min(i*3, 120)
+				return score, []MatchSpan{{Start: i, End: i + m}}, true
+			}
+		}
+	}
+
+	// 5. Ordered fuzzy subsequence favoring word boundaries and consecutive runs.
+	var posBuf [32]int
+	var bestBuf [32]int
+	var positions, best []int
+	if m <= len(posBuf) {
+		positions = posBuf[:m]
+		best = bestBuf[:m]
+	} else {
+		positions = make([]int, m)
+		best = make([]int, m)
+	}
+	qi = 0
+	for i := 0; i < n && qi < m; i++ {
+		if byteAt(i) == lowQuery[qi] {
+			positions[qi] = i
+			qi++
+		}
+	}
+	copy(best, positions)
+	rightBound := positions[m-1]
+	for k := m - 2; k >= 0; k-- {
+		for i := rightBound - 1; i >= positions[k]; i-- {
+			if byteAt(i) == lowQuery[k] {
+				if i+1 == rightBound || isWordBoundaryASCII(name, i) {
+					best[k] = i
+					break
+				}
+			}
+		}
+		rightBound = best[k]
+	}
+
+	fwdScore := scorePositionsASCII(name, positions)
+	tightScore := scorePositionsASCII(name, best)
+	if tightScore > fwdScore {
+		return tightScore, mergeIndicesToSpans(best), true
+	}
+	return fwdScore, mergeIndicesToSpans(positions), true
+}
+
+func scorePositionsASCII(raw string, pos []int) int {
+	if len(pos) == 0 {
+		return 0
+	}
+	consecutive := 0
+	boundaries := 0
+	for i, p := range pos {
+		if i > 0 && p == pos[i-1]+1 {
+			consecutive++
+		}
+		if p == 0 || isWordBoundaryASCII(raw, p) {
+			boundaries++
+		}
+	}
+	span := pos[len(pos)-1] - pos[0] + 1
+	gaps := span - len(pos)
+	score := 220 + consecutive*24 + boundaries*26 - min(gaps*7, 130) - min(pos[0]*2, 40)
+	if score < 80 {
+		score = 80
+	}
+	if score > 380 {
+		score = 380
+	}
+	return score
+}
+
+func fuzzyMatchUnicode(name, lowerName string, pq preparedQuery) (int, []MatchSpan, bool) {
+	lowQueryRunes := pq.lowQueryRunes
+	if len(lowQueryRunes) == 0 {
+		lowQueryRunes = []rune(pq.lowASCII)
+	}
+	lowStr := lowerName
+	if lowStr == "" {
+		lowStr = strings.ToLower(name)
+	}
 	rawRunes := []rune(name)
-	lowNameRunes := []rune(strings.ToLower(name))
-	lowQueryRunes := []rune(strings.ToLower(q))
+	lowNameRunes := []rune(lowStr)
 
 	if len(lowNameRunes) < len(lowQueryRunes) {
 		return 0, nil, false
@@ -106,7 +350,7 @@ func fuzzySubsequence(raw, low, needle []rune) ([]int, int, bool) {
 	}
 
 	// Backward tighten pass pulls earlier matches closer to the end to produce
-	// more compact, natural contiguous clusters (e.g. matching "picker" in "ui/pathpicker").
+	// more compact, natural contiguous clusters.
 	best := make([]int, m)
 	copy(best, positions)
 	rightBound := positions[m-1]
@@ -122,7 +366,6 @@ func fuzzySubsequence(raw, low, needle []rune) ([]int, int, bool) {
 		rightBound = best[k]
 	}
 
-	// Pick whichever of forward vs tightened yields higher score.
 	fwdScore := scorePositions(raw, positions)
 	tightScore := scorePositions(raw, best)
 	if tightScore > fwdScore {
@@ -178,14 +421,16 @@ func mergeIndicesToSpans(indices []int) []MatchSpan {
 }
 
 // EntryCandidate is the minimal pure view of a directory entry used for
-// filtering, ranking, and sorting.
+// filtering, ranking, and sorting. Supplying pre-lowercased LowerName avoids
+// repeated case-folding allocations across large directories.
 type EntryCandidate struct {
-	Index    int
-	Name     string
-	IsDir    bool
-	Hidden   bool
-	Favorite bool
-	Disabled bool
+	Index     int
+	Name      string
+	LowerName string
+	IsDir     bool
+	Hidden    bool
+	Favorite  bool
+	Disabled  bool
 }
 
 // FilterOptions configures directory entry visibility and ordering.
@@ -207,34 +452,95 @@ type RankedEntry struct {
 	ContextRow bool
 }
 
+type preparedExtensions struct {
+	allowAll bool
+	exts     []string
+}
+
+func prepareExtensions(allowed []string) preparedExtensions {
+	if len(allowed) == 0 {
+		return preparedExtensions{allowAll: true}
+	}
+	out := make([]string, 0, len(allowed))
+	for _, ext := range allowed {
+		e := strings.ToLower(strings.TrimSpace(ext))
+		if e == "" || e == "*" || e == ".*" {
+			return preparedExtensions{allowAll: true}
+		}
+		if !strings.HasPrefix(e, ".") {
+			e = "." + e
+		}
+		out = append(out, e)
+	}
+	return preparedExtensions{exts: out}
+}
+
+func (p preparedExtensions) match(lowerName string) bool {
+	if p.allowAll {
+		return true
+	}
+	trimmed := strings.TrimSpace(lowerName)
+	if trimmed == "" {
+		return false
+	}
+	for _, e := range p.exts {
+		if strings.HasSuffix(trimmed, e) && len(trimmed) > len(e) {
+			return true
+		}
+	}
+	return false
+}
+
+type sortRow struct {
+	ranked    RankedEntry
+	isDir     bool
+	favorite  bool
+	name      string
+	lowerName string
+}
+
 // FilterAndSort filters entries according to hidden rules, mode/extension rules,
 // and fuzzy query matching, returning deterministic display order (directories
 // first, then files; higher match score first; favorites preferred on empty
 // query; case-insensitive alphabetical tie-breaker).
 func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []RankedEntry, hiddenCount int) {
+	if len(entries) == 0 {
+		return nil, 0
+	}
 	revealHidden := ShouldRevealHidden(opts.ShowHidden, opts.Query)
-	hasQuery := strings.TrimSpace(opts.Query) != ""
+	pq := prepareQuery(opts.Query)
+	hasQuery := !pq.empty
+	exts := prepareExtensions(opts.AllowedExtensions)
 
-	results = make([]RankedEntry, 0, len(entries))
+	rows := make([]sortRow, 0, min(len(entries), 64))
 	for _, e := range entries {
 		hidden := e.Hidden || IsHiddenName(e.Name)
 		if hidden && !revealHidden {
 			hiddenCount++
 			continue
 		}
+		lower := e.LowerName
 		if !e.IsDir {
 			if !opts.FileMode {
 				if !opts.ShowFilesInDirectoryMode {
 					continue
 				}
-			} else if !MatchExtension(e.Name, opts.AllowedExtensions) {
-				continue
+			} else {
+				if lower == "" {
+					lower = strings.ToLower(e.Name)
+				}
+				if !exts.match(lower) {
+					continue
+				}
 			}
 		}
 
-		score, spans, ok := FuzzyMatch(e.Name, opts.Query)
+		score, spans, ok := fuzzyMatchPrepared(e.Name, lower, pq)
 		if !ok {
 			continue
+		}
+		if lower == "" {
+			lower = strings.ToLower(e.Name)
 		}
 		selectable := !e.Disabled
 		contextRow := false
@@ -242,50 +548,54 @@ func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []Rank
 			selectable = false
 			contextRow = true
 		}
-		results = append(results, RankedEntry{
-			Index:      e.Index,
-			Score:      score,
-			Spans:      spans,
-			Selectable: selectable,
-			ContextRow: contextRow,
+		rows = append(rows, sortRow{
+			ranked: RankedEntry{
+				Index:      e.Index,
+				Score:      score,
+				Spans:      spans,
+				Selectable: selectable,
+				ContextRow: contextRow,
+			},
+			isDir:     e.IsDir,
+			favorite:  e.Favorite,
+			name:      e.Name,
+			lowerName: lower,
 		})
 	}
 
-	byIndex := make(map[int]EntryCandidate, len(entries))
-	for _, e := range entries {
-		byIndex[e.Index] = e
-	}
-
-	slices.SortStableFunc(results, func(a, b RankedEntry) int {
-		ea, eb := byIndex[a.Index], byIndex[b.Index]
+	slices.SortStableFunc(rows, func(a, b sortRow) int {
 		// Context-only files in directory mode always sit below selectable folders.
-		if a.ContextRow != b.ContextRow {
-			if a.ContextRow {
+		if a.ranked.ContextRow != b.ranked.ContextRow {
+			if a.ranked.ContextRow {
 				return 1
 			}
 			return -1
 		}
 		// Directories precede files at equal tier.
-		if ea.IsDir != eb.IsDir {
-			if ea.IsDir {
+		if a.isDir != b.isDir {
+			if a.isDir {
 				return -1
 			}
 			return 1
 		}
-		if hasQuery && a.Score != b.Score {
-			return cmp.Compare(b.Score, a.Score)
+		if hasQuery && a.ranked.Score != b.ranked.Score {
+			return cmp.Compare(b.ranked.Score, a.ranked.Score)
 		}
-		if !hasQuery && ea.Favorite != eb.Favorite {
-			if ea.Favorite {
+		if !hasQuery && a.favorite != b.favorite {
+			if a.favorite {
 				return -1
 			}
 			return 1
 		}
-		if c := cmp.Compare(strings.ToLower(ea.Name), strings.ToLower(eb.Name)); c != 0 {
+		if c := cmp.Compare(a.lowerName, b.lowerName); c != 0 {
 			return c
 		}
-		return cmp.Compare(ea.Name, eb.Name)
+		return cmp.Compare(a.name, b.name)
 	})
 
+	results = make([]RankedEntry, len(rows))
+	for i := range rows {
+		results[i] = rows[i].ranked
+	}
 	return results, hiddenCount
 }

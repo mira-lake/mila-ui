@@ -14,24 +14,39 @@ picker instance and supply directory contents asynchronously through
 `Options.OnLoadDirectory` and `State.ApplyDirectoryResult`. The package never
 reads or writes the local filesystem directly.
 
-Every navigation request receives a monotonically increasing `RequestID`.
-Echo `RequestID` back in `DirectoryResult` (and `CreateResult` for folder
-creation) so slow out-of-order responses are discarded automatically and never
-overwrite newer navigation.
+`State` is single-threaded UI state: **`State.ApplyDirectoryResult` and
+`State.ApplyCreateResult` must always be called on the original UI thread**,
+never directly from a background goroutine. Perform remote RPC or disk I/O off
+the UI thread and marshal the result back through `Window.Update`, guarding
+against teardown on the UI thread.
+
+Every navigation and folder-creation request receives a monotonically
+increasing `RequestID`. Echo `RequestID` back in `DirectoryResult` and
+`CreateResult` so out-of-order, duplicate terminal, and post-`Close` replies
+are discarded automatically and never overwrite newer navigation or drafts.
+Replies with `RequestID == 0` remain accepted for explicit host pre-loading.
 
 ```go
 package pathpickerdialogexample
 
 import (
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
 
 type Model struct {
+	Window *mygo.Window
+	Closed bool
 	Open   bool
 	Picker pathpicker.State
 	Chosen string
+}
+
+func (m *Model) Close() {
+	m.Closed = true
+	m.Picker.Close()
 }
 
 func (m *Model) View(c *ui.Context) {
@@ -52,23 +67,51 @@ func (m *Model) View(c *ui.Context) {
 			HomePath:        "~",
 			CreatePolicy:    pathpicker.CreateExplicit,
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
-				m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
-					RequestID: req.RequestID,
-					Path:      req.Path,
-					Status:    pathpicker.LoadReady,
-					Entries: []pathpicker.Entry{
+				win := m.Window
+				go func(r pathpicker.LoadRequest) {
+					// Perform async filesystem or RPC listing off the UI thread.
+					entries := []pathpicker.Entry{
 						{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main"},
 						{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync"},
-					},
-				})
+					}
+					if r.IncludeHidden {
+						entries = append(entries, pathpicker.Entry{Name: ".git", IsDir: true, Hidden: true})
+					}
+					if win == nil {
+						return
+					}
+					// Always deliver State updates back on the original UI thread.
+					win.Update(func() {
+						if m.Closed {
+							return
+						}
+						m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
+							RequestID: r.RequestID,
+							Path:      r.Path,
+							Status:    pathpicker.LoadReady,
+							Entries:   entries,
+						})
+					})
+				}(req)
 			},
 			OnCreateDirectory: func(req pathpicker.CreateRequest) {
-				m.Picker.ApplyCreateResult(pathpicker.CreateResult{
-					RequestID:   req.RequestID,
-					ParentPath:  req.ParentPath,
-					CreatedPath: req.FullPath,
-					Entry:       &pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true},
-				})
+				win := m.Window
+				go func(r pathpicker.CreateRequest) {
+					if win == nil {
+						return
+					}
+					win.Update(func() {
+						if m.Closed {
+							return
+						}
+						m.Picker.ApplyCreateResult(pathpicker.CreateResult{
+							RequestID:   r.RequestID,
+							ParentPath:  r.ParentPath,
+							CreatedPath: r.FullPath,
+							Entry:       &pathpicker.Entry{Name: r.Name, Path: r.FullPath, IsDir: true},
+						})
+					})
+				}(req)
 			},
 			OnConfirm: func(ev pathpicker.ConfirmEvent) {
 				m.Chosen = ev.Path

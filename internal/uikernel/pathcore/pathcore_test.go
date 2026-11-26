@@ -1,7 +1,9 @@
 package pathcore
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -202,4 +204,91 @@ func TestMissingSuffixAndCompactSize(t *testing.T) {
 	if got := FormatCompactSize(14540); got != "14.2 KB" {
 		t.Errorf("FormatCompactSize(14540) = %q", got)
 	}
+}
+
+func TestSplitInputRelativeAndTrailingSeparator(t *testing.T) {
+	p := SplitInput("sub/a", "/work", StylePOSIX)
+	if p.Dir != "/work/sub" || p.Query != "a" || p.FullTarget != "/work/sub/a" || !p.IsRelative || p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub/a, /work) = %+v", p)
+	}
+
+	p = SplitInput("sub/", "/work", StylePOSIX)
+	if p.Dir != "/work/sub" || p.Query != "" || p.FullTarget != "/work/sub" || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub/, /work) = %+v", p)
+	}
+
+	p = SplitInput("../other/", "/work/a", StylePOSIX)
+	if p.Dir != "/work/other" || p.Query != "" || p.FullTarget != "/work/other" || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(../other/, /work/a) = %+v", p)
+	}
+
+	p = SplitInput(`sub\`, `C:\Work`, StyleWindows)
+	if p.Dir != `C:\Work\sub` || p.Query != "" || p.FullTarget != `C:\Work\sub` || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub\\, C:\\Work) = %+v", p)
+	}
+}
+
+func TestPOSIXTrailingSpacePreservation(t *testing.T) {
+	if got := Normalize("/dir/log ", StylePOSIX); got != "/dir/log " {
+		t.Fatalf("Normalize POSIX trailing space = %q, want %q", got, "/dir/log ")
+	}
+	if got := Join("/dir", "log", StylePOSIX); got != "/dir/log" {
+		t.Fatalf("Join log = %q", got)
+	}
+	if got := Join("/dir", "log ", StylePOSIX); got != "/dir/log " {
+		t.Fatalf("Join 'log ' = %q, want %q", got, "/dir/log ")
+	}
+	if EqualPath("/dir/log", "/dir/log ", StylePOSIX) {
+		t.Fatal("POSIX paths '/dir/log' and '/dir/log ' must not collide")
+	}
+	if got := BaseName("/dir/log ", StylePOSIX); got != "log " {
+		t.Fatalf("BaseName('/dir/log ') = %q, want %q", got, "log ")
+	}
+	p := SplitInput("/dir/log ", "/dir", StylePOSIX)
+	if p.Dir != "/dir" || p.Query != "log " || p.FullTarget != "/dir/log " {
+		t.Fatalf("SplitInput('/dir/log ') = %+v", p)
+	}
+	if prob := ValidateEntryName("log ", []string{"log"}, StylePOSIX); prob != NameOK {
+		t.Fatalf("POSIX 'log ' should not collide with 'log', got %v", prob)
+	}
+	if prob := ValidateEntryName("log ", []string{"log"}, StyleWindows); prob != NameReserved {
+		t.Fatalf("Windows trailing space should remain NameReserved, got %v", prob)
+	}
+	if score, _, ok := FuzzyMatch("log ", "log "); !ok || score != 1000 {
+		t.Fatalf("FuzzyMatch('log ', 'log ') = (%d, %v)", score, ok)
+	}
+	if _, _, ok := FuzzyMatch("log", "log "); ok {
+		t.Fatal("FuzzyMatch('log', 'log ') should not match")
+	}
+}
+
+func BenchmarkFilterAndSort10k(b *testing.B) {
+	entries := make([]EntryCandidate, 10000)
+	for i := range entries {
+		name := fmt.Sprintf("service-%05d", i)
+		entries[i] = EntryCandidate{
+			Index:     i,
+			Name:      name,
+			LowerName: strings.ToLower(name),
+			IsDir:     true,
+		}
+	}
+	b.Run("EmptyQuery", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, _ := FilterAndSort(entries, FilterOptions{})
+			if len(got) != 10000 {
+				b.Fatalf("got %d", len(got))
+			}
+		}
+	})
+	b.Run("FuzzyQuery", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, _ := FilterAndSort(entries, FilterOptions{Query: "srv999"})
+			if len(got) == 0 {
+				b.Fatal("expected matches")
+			}
+		}
+	})
 }

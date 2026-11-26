@@ -14,6 +14,10 @@ const (
 	placesRailWidth      float32 = 192
 	narrowBreakpoint     float32 = 560
 	entryRowHeight       float32 = 34
+	compactRowHeight     float32 = 32
+	entryRowGap          float32 = 2
+	virtualRowThreshold          = 40
+	virtualOverscan              = 6
 	defaultMaxSuggest            = 7
 	popoverMinWidth      float32 = 340
 	popoverMaxHeight     float32 = 360

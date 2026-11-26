@@ -62,16 +62,20 @@ func MatchExtension(name string, allowed []string) bool {
 }
 
 // ValidateEntryName validates a proposed new child directory name against path
-// syntax rules and existing sibling names.
+// syntax rules and existing sibling names. On POSIX, non-blank names preserve
+// significant spaces so "log" and "log " remain distinct.
 func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
-	name := strings.TrimSpace(raw)
-	if name == "" {
+	if strings.TrimSpace(raw) == "" {
 		return NameEmpty
+	}
+	resolved := ResolveStyle(style)
+	name := raw
+	if resolved == StyleWindows {
+		name = strings.TrimSpace(raw)
 	}
 	if name == "." || name == ".." {
 		return NameDotSegment
 	}
-	resolved := ResolveStyle(style)
 	for _, r := range name {
 		if r == 0 || r < 0x20 || r == '/' || r == '\\' {
 			return NameInvalidChars

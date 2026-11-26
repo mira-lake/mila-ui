@@ -54,6 +54,32 @@ func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
 	}
 }
 
+func TestPathPickerGalleryLoadingScenarioToggle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/PathPicker-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if !tt.HasText("atlas-api") {
+		t.Fatal("expected initial ready directory list to show atlas-api")
+	}
+	// Switching to simulated loading on the same ready directory must enter loading state.
+	s.PathPickers.BrowserForm.applyScenario("loading")
+	tt.Frame()
+	if !tt.HasText("Loading directory") {
+		t.Fatal("expected loading state when switching ready directory to loading scenario")
+	}
+	// Leaving simulated loading must force-reload and restore normal entries.
+	s.PathPickers.BrowserForm.applyScenario("ready")
+	tt.Frame()
+	if !tt.HasText("atlas-api") {
+		t.Fatal("expected normal directory list to restore when leaving loading scenario")
+	}
+}
+
 func TestPathPickerVisualEvidence(t *testing.T) {
 	if os.Getenv("MILA_EVIDENCE") == "" {
 		return

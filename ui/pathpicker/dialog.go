@@ -25,8 +25,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	if !*open || c.WindowHidden() || owner.IsDisabled() || o.Disabled {
 		if state.dialogWasOpen {
 			state.dialogWasOpen = false
-			state.creatingOpen = false
-			state.createPending = false
+			state.invalidateCreate(true)
 		}
 		if c.WindowHidden() || owner.IsDisabled() {
 			*open = false
@@ -76,8 +75,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		}
 		*open = false
 		state.dialogWasOpen = false
-		state.creatingOpen = false
-		state.createPending = false
+		state.invalidateCreate(true)
 		if o.OnCancel != nil {
 			o.OnCancel()
 		}
@@ -112,8 +110,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	if !*open {
 		if state.dialogWasOpen {
 			state.dialogWasOpen = false
-			state.creatingOpen = false
-			state.createPending = false
+			state.invalidateCreate(true)
 			if o.OnCancel != nil {
 				o.OnCancel()
 			}

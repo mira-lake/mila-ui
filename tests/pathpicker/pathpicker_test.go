@@ -1,6 +1,7 @@
 package pathpicker_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -735,5 +736,751 @@ func TestHiddenRouteAndDisabledAncestorSuspendDialog(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("Select Directory") {
 		t.Fatal("hidden route must suspend dialog rendering")
+	}
+}
+
+func TestRelativePathInputDoesNotDriftAcrossRebuilds(t *testing.T) {
+	dirs := map[string][]pathpicker.Entry{
+		"/work": {
+			{Name: "sub", IsDir: true},
+		},
+		"/work/sub": {
+			{Name: "alpha", IsDir: true},
+			{Name: "beta", IsDir: true},
+		},
+	}
+	var reqs []string
+	state := pathpicker.NewState("/work")
+	defer state.Close()
+
+	load := func(req pathpicker.LoadRequest) {
+		reqs = append(reqs, req.Path)
+		entries, ok := dirs[req.Path]
+		st := pathpicker.LoadReady
+		if !ok {
+			st = pathpicker.LoadNotFound
+		}
+		state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			RequestID: req.RequestID,
+			Path:      req.Path,
+			Status:    st,
+			Entries:   entries,
+		})
+	}
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			OnLoadDirectory: load,
+		})
+	}, 780, 540)
+
+	focusOmnibar(t, tt)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("sub/a")
+	for range 5 {
+		tt.Frame()
+	}
+	if state.CurrentPath() != "/work/sub" {
+		t.Fatalf("relative path 'sub/a' drifted to %q, want /work/sub", state.CurrentPath())
+	}
+	if state.SelectedPath() != "/work/sub/alpha" {
+		t.Fatalf("expected alpha matched under /work/sub, got %q", state.SelectedPath())
+	}
+
+	// Trailing separator relative path "sub/" resolves cleanly relative to /work without drifting.
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("sub/")
+	for range 5 {
+		tt.Frame()
+	}
+	if state.CurrentPath() != "/work/sub" {
+		t.Fatalf("relative path 'sub/' drifted to %q, want /work/sub", state.CurrentPath())
+	}
+	for _, r := range reqs {
+		if strings.Contains(r, "/sub/sub") {
+			t.Fatalf("detected drifted directory request: %v", reqs)
+		}
+	}
+}
+
+func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
+	fs := newFakeFS()
+	var state pathpicker.State
+	defer state.Close()
+
+	value := ""
+	var changes []string
+	var confirms []pathpicker.ConfirmEvent
+	cancels := 0
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("path-input")
+			pathpicker.PathInput(c, &value, &state, pathpicker.InputOptions{
+				Label: "Workspace directory",
+				Options: pathpicker.Options{
+					HomePath:        "~",
+					Shortcuts:       []pathpicker.Place{{Label: "workspaces", Path: "~/workspaces"}},
+					OnLoadDirectory: fs.load(&state),
+					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
+					OnCancel:        func() { cancels++ },
+				},
+				OnChange: func(v string) { changes = append(changes, v) },
+			})
+		})
+	}, 840, 620)
+	tt.Frame()
+	tt.Frame()
+
+	// Empty *value mount must NEVER pollute *value or fire OnChange.
+	if value != "" {
+		t.Fatalf("empty PathInput mount polluted value = %q", value)
+	}
+	if len(changes) != 0 {
+		t.Fatalf("empty PathInput mount fired OnChange: %v", changes)
+	}
+
+	// Open modal dialog via Browse, navigate around with Down + Tab, then cancel with Escape.
+	browseBtn, ok := tt.AccessByRole(ui.RoleButton, "Browse")
+	if !ok {
+		t.Fatal("expected Browse button")
+	}
+	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.Frame()
+	if !tt.HasText("Select Directory") {
+		t.Fatal("expected PathPickerDialog to open")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+
+	if tt.HasText("Select Directory") {
+		t.Fatal("expected Escape to close dialog")
+	}
+	if value != "" {
+		t.Fatalf("cancelling browse dialog mutated outer value to %q", value)
+	}
+	if len(changes) != 0 || len(confirms) != 0 || cancels != 1 {
+		t.Fatalf("unexpected callbacks on cancel: changes=%v confirms=%v cancels=%d", changes, confirms, cancels)
+	}
+
+	// Open Browse again, drill into workspaces, and explicitly confirm -> writes back to *value.
+	browseBtn, ok = tt.AccessByRole(ui.RoleButton, "Browse")
+	if !ok {
+		t.Fatal("expected Browse button")
+	}
+	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.Frame()
+	wsPlace, ok := tt.AccessByRole(ui.RoleButton, "workspaces")
+	if !ok {
+		t.Fatal("expected workspaces shortcut in dialog")
+	}
+	tt.ClickAt(wsPlace.Bounds.X+wsPlace.Bounds.W/2, wsPlace.Bounds.Y+wsPlace.Bounds.H/2)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	if value != "~/workspaces" {
+		t.Fatalf("confirmed dialog value = %q, want ~/workspaces", value)
+	}
+	if len(changes) != 1 || changes[0] != "~/workspaces" || len(confirms) != 1 || confirms[0].Path != "~/workspaces" {
+		t.Fatalf("unexpected callbacks on confirm: changes=%v confirms=%+v", changes, confirms)
+	}
+}
+
+func TestCloseAndTerminalLoadTokenConsumption(t *testing.T) {
+	// 1. After Close(), in-flight non-zero RequestID replies are discarded.
+	fs := newFakeFS()
+	fs.deferL = true
+	s1 := pathpicker.NewState("~/workspaces")
+	tt1 := newEnTester(func(c *ui.Context) {
+		c.Key("b1")
+		pathpicker.Browser(c, s1, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(s1),
+		})
+	}, 780, 540)
+	_ = tt1
+	if len(fs.reqs) != 1 {
+		t.Fatalf("expected 1 load request, got %d", len(fs.reqs))
+	}
+	req1 := fs.reqs[0]
+	s1.Close()
+	if fs.deliver(s1, req1) {
+		t.Fatal("in-flight load response must be rejected after Close()")
+	}
+
+	// 2. Duplicate terminal delivery with the same RequestID and path-mismatched
+	// replies are rejected; RequestID == 0 explicit pre-load still succeeds.
+	fs2 := newFakeFS()
+	fs2.deferL = true
+	s2 := pathpicker.NewState("~/workspaces")
+	defer s2.Close()
+	tt2 := newEnTester(func(c *ui.Context) {
+		c.Key("b2")
+		pathpicker.Browser(c, s2, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs2.load(s2),
+		})
+	}, 780, 540)
+	req := fs2.reqs[0]
+
+	// Mismatched directory with matching RequestID must be rejected.
+	if s2.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		RequestID: req.RequestID,
+		Path:      "~/workspaces/mila-ui",
+		Status:    pathpicker.LoadReady,
+		Entries:   []pathpicker.Entry{{Name: "wrong", IsDir: true}},
+	}) {
+		t.Fatal("response with mismatched directory must be rejected")
+	}
+
+	// Valid terminal delivery consumes the token.
+	if !fs2.deliver(s2, req) {
+		t.Fatal("expected valid response to be accepted")
+	}
+	tt2.Frame()
+	if !tt2.HasText("mila-ui") {
+		t.Fatal("expected mila-ui after first terminal response")
+	}
+
+	// Second terminal delivery with the same RequestID must be rejected.
+	if s2.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		RequestID:    req.RequestID,
+		Path:         req.Path,
+		Status:       pathpicker.LoadError,
+		ErrorMessage: "late duplicate",
+	}) {
+		t.Fatal("duplicate terminal response for consumed RequestID must be rejected")
+	}
+	tt2.Frame()
+	if !tt2.HasText("mila-ui") {
+		t.Fatal("duplicate terminal response corrupted ready entries")
+	}
+
+	// Explicit pre-load with RequestID == 0 remains supported.
+	preload := pathpicker.NewState("~/workspaces")
+	defer preload.Close()
+	if !preload.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		Path:    "~/workspaces",
+		Status:  pathpicker.LoadReady,
+		Entries: []pathpicker.Entry{{Name: "preloaded-dir", IsDir: true}},
+	}) {
+		t.Fatal("RequestID == 0 explicit preload should remain accepted")
+	}
+}
+
+func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	var createReqs []pathpicker.CreateRequest
+	open := true
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("dlg")
+		pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+			Options: pathpicker.Options{
+				HomePath:        "~",
+				CreatePolicy:    pathpicker.CreateExplicit,
+				OnLoadDirectory: fs.load(state),
+				OnCreateDirectory: func(req pathpicker.CreateRequest) {
+					createReqs = append(createReqs, req)
+				},
+			},
+		})
+	}, 840, 620)
+
+	// Start create #1 and submit.
+	state.BeginCreateFolder("first-folder")
+	tt.Frame()
+	createBtn, ok := tt.AccessByRole(ui.RoleButton, "Create")
+	if !ok {
+		t.Fatal("expected Create button")
+	}
+	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.Frame()
+	if len(createReqs) != 1 {
+		t.Fatalf("expected 1 create request, got %d", len(createReqs))
+	}
+	req1 := createReqs[0]
+
+	// Case A: Reopening a fresh draft invalidates req1 so its late error is ignored.
+	state.BeginCreateFolder("second-folder")
+	tt.Frame()
+	if state.ApplyCreateResult(pathpicker.CreateResult{
+		RequestID:    req1.RequestID,
+		ParentPath:   req1.ParentPath,
+		ErrorMessage: "stale error from first draft",
+	}) {
+		t.Fatal("stale create response must be rejected after BeginCreateFolder reopen")
+	}
+	tt.Frame()
+	if tt.HasText("stale error from first draft") {
+		t.Fatal("stale create error leaked into reopened draft")
+	}
+
+	// Submit create #2, then change directory by editing the omnibar across directories.
+	createBtn, ok = tt.AccessByRole(ui.RoleButton, "Create")
+	if !ok {
+		t.Fatal("expected Create button for second draft")
+	}
+	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.Frame()
+	if len(createReqs) != 2 {
+		t.Fatalf("expected 2 create requests, got %d", len(createReqs))
+	}
+	req2 := createReqs[1]
+
+	focusOmnibar(t, tt)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("~/workspaces/mila-ui/")
+	tt.Frame()
+	if state.ApplyCreateResult(pathpicker.CreateResult{
+		RequestID:   req2.RequestID,
+		ParentPath:  req2.ParentPath,
+		CreatedPath: req2.FullPath,
+	}) {
+		t.Fatal("stale create response from previous directory must be rejected")
+	}
+
+	// Case C: Submit create #3, then close dialog -> late error must be rejected.
+	state.BeginCreateFolder("third-folder")
+	tt.Frame()
+	createBtn, ok = tt.AccessByRole(ui.RoleButton, "Create")
+	if !ok {
+		t.Fatal("expected Create button for third draft")
+	}
+	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.Frame()
+	if len(createReqs) != 3 {
+		t.Fatalf("expected 3 create requests, got %d", len(createReqs))
+	}
+	req3 := createReqs[2]
+
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if open {
+		t.Fatal("expected Escape to close dialog")
+	}
+	if state.ApplyCreateResult(pathpicker.CreateResult{
+		RequestID:    req3.RequestID,
+		ParentPath:   req3.ParentPath,
+		ErrorMessage: "stale after close",
+	}) {
+		t.Fatal("stale create response after closing dialog must be rejected")
+	}
+}
+
+func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
+	allEntries := []pathpicker.Entry{
+		{Name: "ui", IsDir: true},
+		{Name: ".git", IsDir: true, Hidden: true},
+		{Name: ".env", IsDir: false, Hidden: true},
+	}
+	makeRemoteLoader := func(state *pathpicker.State, reqs *[]pathpicker.LoadRequest) func(pathpicker.LoadRequest) {
+		return func(req pathpicker.LoadRequest) {
+			*reqs = append(*reqs, req)
+			var out []pathpicker.Entry
+			for _, e := range allEntries {
+				if !req.IncludeHidden && (e.Hidden || strings.HasPrefix(e.Name, ".")) {
+					continue
+				}
+				out = append(out, e)
+			}
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: req.RequestID,
+				Path:      req.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   out,
+			})
+		}
+	}
+
+	// Subtest 1: Typing leading '.' re-requests with IncludeHidden: true.
+	sDot := pathpicker.NewState("~/repo")
+	defer sDot.Close()
+	var dotReqs []pathpicker.LoadRequest
+	ttDot := newEnTester(func(c *ui.Context) {
+		c.Key("b-dot")
+		pathpicker.Browser(c, sDot, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: makeRemoteLoader(sDot, &dotReqs),
+		})
+	}, 780, 540)
+	if len(dotReqs) != 1 || dotReqs[0].IncludeHidden {
+		t.Fatalf("initial remote load should request IncludeHidden=false, got %+v", dotReqs)
+	}
+	if ttDot.HasText(".git") {
+		t.Fatal("expected .git absent before hidden reload")
+	}
+	focusOmnibar(t, ttDot)
+	ttDot.Type(".g")
+	ttDot.Frame()
+	if len(dotReqs) != 2 || !dotReqs[1].IncludeHidden {
+		t.Fatalf("typing '.' should re-request with IncludeHidden=true, got %+v", dotReqs)
+	}
+	if !ttDot.HasText(".git") {
+		t.Fatal("expected .git visible after remote hidden reload")
+	}
+
+	// Subtest 2: Clicking Show hidden toggle re-requests once, then toggles locally without redundant loads.
+	sToggle := pathpicker.NewState("~/repo")
+	defer sToggle.Close()
+	var toggleReqs []pathpicker.LoadRequest
+	ttToggle := newEnTester(func(c *ui.Context) {
+		c.Key("b-toggle")
+		pathpicker.Browser(c, sToggle, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: makeRemoteLoader(sToggle, &toggleReqs),
+		})
+	}, 780, 540)
+	btn, ok := ttToggle.AccessByRole(ui.RoleButton, "Show hidden items")
+	if !ok {
+		t.Fatal("expected Show hidden items button")
+	}
+	ttToggle.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	ttToggle.Frame()
+	if len(toggleReqs) != 2 || !toggleReqs[1].IncludeHidden {
+		t.Fatalf("toggle hidden should re-request with IncludeHidden=true, got %+v", toggleReqs)
+	}
+	if !ttToggle.HasText(".git") {
+		t.Fatal("expected .git after toggling hidden on")
+	}
+
+	// Toggling off and back on in the same directory reuses the full snapshot without extra network calls.
+	hideBtn, ok := ttToggle.AccessByRole(ui.RoleButton, "Hide dotfiles")
+	if !ok {
+		t.Fatal("expected Hide dotfiles button")
+	}
+	ttToggle.ClickAt(hideBtn.Bounds.X+hideBtn.Bounds.W/2, hideBtn.Bounds.Y+hideBtn.Bounds.H/2)
+	ttToggle.Frame()
+	showBtn, ok := ttToggle.AccessByRole(ui.RoleButton, "Show hidden items")
+	if !ok {
+		t.Fatal("expected Show hidden items button again")
+	}
+	ttToggle.ClickAt(showBtn.Bounds.X+showBtn.Bounds.W/2, showBtn.Bounds.Y+showBtn.Bounds.H/2)
+	ttToggle.Frame()
+	if len(toggleReqs) != 2 {
+		t.Fatalf("expected no redundant remote reload once full snapshot is loaded, got %d requests", len(toggleReqs))
+	}
+}
+
+func TestCreateAutoNeverMarksExistingFileOrDisabledDirAsWillCreate(t *testing.T) {
+	entries := []pathpicker.Entry{
+		{Name: "app", IsDir: true},
+		{Name: "locked-dir", IsDir: true, Disabled: true},
+		{Name: "README.md", IsDir: false, Size: 512},
+	}
+
+	for _, showFiles := range []bool{false, true} {
+		state := pathpicker.NewState("~/workspaces")
+		var confirmed []pathpicker.ConfirmEvent
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("browser")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				Mode:                     pathpicker.ModeDirectory,
+				ShowFilesInDirectoryMode: showFiles,
+				CreatePolicy:             pathpicker.CreateAuto,
+				HomePath:                 "~",
+				OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: req.RequestID,
+						Path:      req.Path,
+						Status:    pathpicker.LoadReady,
+						Entries:   entries,
+					})
+				},
+				OnConfirm: func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
+			})
+		}, 780, 540)
+
+		// Existing file README.md must NEVER trigger WillCreate or confirm.
+		focusOmnibar(t, tt)
+		tt.Type("README.md")
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if tt.HasText("Create & Select") {
+			t.Fatalf("showFiles=%v: existing file README.md wrongly offered Create & Select", showFiles)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if len(confirmed) != 0 {
+			t.Fatalf("showFiles=%v: existing file README.md confirmed unexpectedly: %+v", showFiles, confirmed)
+		}
+
+		// Existing disabled directory locked-dir must NEVER trigger WillCreate or confirm.
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("~/workspaces/locked-dir")
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if tt.HasText("Create & Select") {
+			t.Fatalf("showFiles=%v: disabled directory locked-dir wrongly offered Create & Select", showFiles)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if len(confirmed) != 0 {
+			t.Fatalf("showFiles=%v: disabled directory locked-dir confirmed unexpectedly: %+v", showFiles, confirmed)
+		}
+
+		// Genuine nonexistent directory still triggers CreateAuto properly.
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("~/workspaces/brand-new")
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if !tt.HasText("Create & Select") {
+			t.Fatalf("showFiles=%v: nonexistent brand-new should offer Create & Select", showFiles)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if len(confirmed) != 1 || confirmed[0].Path != "~/workspaces/brand-new" || !confirmed[0].WillCreate {
+			t.Fatalf("showFiles=%v: expected WillCreate confirm for brand-new, got %+v", showFiles, confirmed)
+		}
+		state.Close()
+	}
+}
+
+func TestPOSIXTrailingSpaceSiblingsStayDistinct(t *testing.T) {
+	state := pathpicker.NewState("/work")
+	defer state.Close()
+	var picked pathpicker.ConfirmEvent
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			PathStyle: pathpicker.PathStylePOSIX,
+			OnLoadDirectory: func(req pathpicker.LoadRequest) {
+				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      req.Path,
+					Status:    pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{
+						{Name: "log", IsDir: true},
+						{Name: "log ", IsDir: true},
+					},
+				})
+			},
+			OnConfirm: func(ev pathpicker.ConfirmEvent) { picked = ev },
+		})
+	}, 780, 540)
+
+	if _, ok := tt.AccessByRole(ui.RoleOption, "log"); !ok {
+		t.Fatal("expected 'log' option")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "log "); !ok {
+		t.Fatal("expected distinct 'log ' option")
+	}
+
+	focusOmnibar(t, tt)
+	tt.Type("log ")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if picked.Path != "/work/log " || picked.Name != "log " {
+		t.Fatalf("expected distinct POSIX trailing-space confirm, got %+v", picked)
+	}
+}
+
+func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
+	const count = 10000
+	entries := make([]pathpicker.Entry, count)
+	for i := range count {
+		entries[i] = pathpicker.Entry{
+			Name:  fmt.Sprintf("dir-%04d", i),
+			IsDir: true,
+		}
+	}
+
+	// 1. Browser virtualizes 10k entries and supports keyboard wrap to the far end.
+	state := pathpicker.NewState("~/big")
+	defer state.Close()
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("big-browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath: "~",
+			OnLoadDirectory: func(req pathpicker.LoadRequest) {
+				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: req.RequestID,
+					Path:      req.Path,
+					Status:    pathpicker.LoadReady,
+					Entries:   entries,
+				})
+			},
+		})
+	}, 780, 540)
+
+	if !tt.HasText("dir-0000") {
+		t.Fatal("expected first virtualized row dir-0000 visible")
+	}
+	if tt.HasText("dir-9999") {
+		t.Fatal("offscreen row dir-9999 should not be materialized on initial render")
+	}
+
+	// KeyUp from no selection wraps straight to last row dir-9999 and scrolls it into view.
+	focusOmnibar(t, tt)
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if state.SelectedPath() != "~/big/dir-9999" {
+		t.Fatalf("after KeyUp wrap, SelectedPath = %q, want ~/big/dir-9999", state.SelectedPath())
+	}
+	if !tt.HasText("dir-9999") {
+		t.Fatal("expected virtualized scroll to materialize dir-9999")
+	}
+
+	// Filtering narrows cleanly on 10k entries.
+	tt.Type("dir-999")
+	tt.Frame()
+	if !tt.HasText("dir-9990") {
+		t.Fatal("expected fuzzy query to match dir-9990")
+	}
+
+	// 2. PathInput completion popover also virtualizes 10k entries.
+	inState := pathpicker.NewState("~/big")
+	defer inState.Close()
+	val := "~/big/"
+	ttIn := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("big-input")
+			pathpicker.PathInput(c, &val, inState, pathpicker.InputOptions{
+				Label: "Big directory",
+				Options: pathpicker.Options{
+					HomePath: "~",
+					OnLoadDirectory: func(req pathpicker.LoadRequest) {
+						inState.ApplyDirectoryResult(pathpicker.DirectoryResult{
+							RequestID: req.RequestID,
+							Path:      req.Path,
+							Status:    pathpicker.LoadReady,
+							Entries:   entries,
+						})
+					},
+				},
+			})
+		})
+	}, 840, 620)
+	cb, ok := ttIn.AccessByRole(ui.RoleComboBox, "Big directory")
+	if !ok {
+		t.Fatal("expected Big directory combobox")
+	}
+	ttIn.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	ttIn.Frame()
+	if !ttIn.HasText("dir-0000") {
+		t.Fatal("expected popover to display dir-0000")
+	}
+	if ttIn.HasText("dir-9999") {
+		t.Fatal("popover materialized offscreen row dir-9999 instead of virtualizing")
+	}
+}
+
+func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
+	// 1. Unfocused Browser and PathInput must request ZERO frames over a long idle window.
+	fs := newFakeFS()
+	bState := pathpicker.NewState("~/workspaces")
+	defer bState.Close()
+	inState := pathpicker.NewState("~/workspaces")
+	defer inState.Close()
+	val := "~/workspaces"
+
+	builds := 0
+	ttIdle := newEnTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Fill().Gap(12).Padding(12).Children(func() {
+			c.Key("idle-browser")
+			pathpicker.Browser(c, bState, pathpicker.Options{
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(bState),
+				Height:          360,
+			})
+			c.Key("idle-input")
+			pathpicker.PathInput(c, &val, inState, pathpicker.InputOptions{
+				Label: "Idle path",
+				Options: pathpicker.Options{
+					HomePath:        "~",
+					OnLoadDirectory: fs.load(inState),
+				},
+			})
+		})
+	}, 820, 640)
+	ttIdle.Advance(500 * time.Millisecond)
+	before := builds
+	ttIdle.Advance(3 * time.Second)
+	if builds != before || ttIdle.FramePending() {
+		t.Fatalf("unfocused idle Browser/PathInput requested spontaneous frames: before=%d after=%d pending=%v", before, builds, ttIdle.FramePending())
+	}
+
+	// 2. Open PathPickerDialog:
+	//    (a) While omnibar holds text focus, only bounded SDK caret-blink frames occur (no 60fps spin).
+	//    (b) Once focus moves to a non-text button (Cancel), ZERO frames occur over 3s.
+	dlgState := pathpicker.NewState("~/workspaces")
+	defer dlgState.Close()
+	open := true
+	dlgBuilds := 0
+	ttDlg := newEnTester(func(c *ui.Context) {
+		dlgBuilds++
+		c.Key("idle-dlg")
+		pathpicker.PathPickerDialog(c, &open, dlgState, pathpicker.DialogOptions{
+			Options: pathpicker.Options{
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(dlgState),
+			},
+		})
+	}, 900, 640)
+	ttDlg.Advance(300 * time.Millisecond)
+	focusedBefore := dlgBuilds
+	ttDlg.Advance(3 * time.Second)
+	focusedDelta := dlgBuilds - focusedBefore
+	if focusedDelta > 15 {
+		t.Fatalf("focused dialog spun beyond SDK caret-blink cadence: %d builds in 3s", focusedDelta)
+	}
+
+	// Move focus away from the text input (Tab to non-text control / clear caret) and verify 0 frames.
+	for range 12 {
+		ttDlg.Key(0, ui.KeyTab)
+		ttDlg.Frame()
+		if cb, ok := ttDlg.AccessByRole(ui.RoleComboBox, ""); ok && !cb.Focused {
+			break
+		}
+	}
+	ttDlg.Advance(300 * time.Millisecond)
+	unfocusedBefore := dlgBuilds
+	ttDlg.Advance(3 * time.Second)
+	if dlgBuilds != unfocusedBefore || ttDlg.FramePending() {
+		t.Fatalf("open dialog without text caret requested spontaneous frames: before=%d after=%d pending=%v", unfocusedBefore, dlgBuilds, ttDlg.FramePending())
+	}
+}
+
+func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
+	const count = 10000
+	entries := make([]pathpicker.Entry, count)
+	for i := range count {
+		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("dir-%04d", i), IsDir: true}
+	}
+	state := pathpicker.NewState("~/big")
+	defer state.Close()
+	opts := pathpicker.Options{
+		HomePath: "~",
+		OnLoadDirectory: func(req pathpicker.LoadRequest) {
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: req.RequestID,
+				Path:      req.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   entries,
+			})
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("bench-browser")
+		pathpicker.Browser(c, state, opts)
+	}, 780, 540)
+	tt.Frame()
+
+	b.ResetTimer()
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
 	}
 }

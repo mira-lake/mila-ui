@@ -1,7 +1,6 @@
 package pathpicker
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -9,29 +8,70 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
+type entryIndexMeta struct {
+	lowerName string
+	pathKey   string
+}
+
+type filterCacheKey struct {
+	entriesVersion           uint64
+	style                    pathcore.Style
+	query                    string
+	showHidden               bool
+	fileMode                 bool
+	showFilesInDirectoryMode bool
+	allowedExtSig            string
+	favVersion               uint64
+}
+
 // State retains navigation, asynchronous load/create sequence guards, filter
 // input, selection, and transient overlay state for one path picker instance.
 // Retain one zero-ready State at a stable address on the window model and call
 // [State.Close] when permanently retiring it.
+//
+// State is single-threaded UI state: mutate it and call [State.ApplyDirectoryResult]
+// or [State.ApplyCreateResult] only on the original UI thread (dispatching
+// background I/O replies back through Window.Update).
 type State struct {
 	currentDir      string
+	relativeBaseDir string
 	inputText       string
 	lastInputText   string
 	externalValue   string
 	hasSyncedValue  bool
+	inlineMode      bool
 	style           pathcore.Style
 	showHidden      bool
-	status          LoadStatus
-	loadedDir       string
-	requestedDir    string
-	entries         []Entry
-	errorMessage    string
-	loadSeq         uint64
-	activeLoadReq   uint64
-	activeRowPath   string
-	activeRowManual bool
-	lastHoverPath   string
-	scrollToActive  bool
+
+	status                 LoadStatus
+	loadedDir              string
+	loadedIncludeHidden    bool
+	requestedDir           string
+	requestedIncludeHidden bool
+	entries                []Entry
+	entryMeta              []entryIndexMeta
+	entriesVersion         uint64
+	errorMessage           string
+	loadSeq                uint64
+	activeLoadReq          uint64
+
+	// Cached favorite lookup and ranked entry projection keyed by snapshot version.
+	favPaths          []string
+	favStyle          pathcore.Style
+	favSet            map[string]struct{}
+	favVersion        uint64
+	hasFilterCache    bool
+	cachedFilterKey   filterCacheKey
+	cachedItems       []rankedItem
+	cachedHiddenCount int
+	cachedIndexByPath map[string]int
+
+	activeRowPath       string
+	activeRowManual     bool
+	lastHoverPath       string
+	scrollToActive      bool
+	viewportHeight      float32
+	popupViewportHeight float32
 
 	// Inline new-folder draft state.
 	creatingOpen    bool
@@ -40,12 +80,16 @@ type State struct {
 	createPending   bool
 	createSeq       uint64
 	activeCreateReq uint64
+	createParentDir string
 	createAutoFocus bool
 
 	// Popover and dialog coordination.
 	dialogOpen       bool
 	dialogWasOpen    bool
 	dialogAutoFocus  bool
+	dialogSeeded     bool
+	dialogDraft      *State
+	parent           *State
 	popupOpen        bool
 	popupWasOpen     bool
 	popupDismissed   bool
@@ -80,27 +124,95 @@ func NewState(initialPath string) *State {
 	return s
 }
 
+func (s *State) nextLoadSeq() uint64 {
+	if s.parent != nil {
+		return s.parent.nextLoadSeq()
+	}
+	s.loadSeq++
+	return s.loadSeq
+}
+
+func (s *State) nextCreateSeq() uint64 {
+	if s.parent != nil {
+		return s.parent.nextCreateSeq()
+	}
+	s.createSeq++
+	return s.createSeq
+}
+
+func (s *State) invalidateLoad() {
+	_ = s.nextLoadSeq()
+	s.activeLoadReq = 0
+	s.requestedDir = ""
+	s.requestedIncludeHidden = false
+}
+
+func (s *State) invalidateCreate(closeRow bool) {
+	_ = s.nextCreateSeq()
+	s.activeCreateReq = 0
+	s.createParentDir = ""
+	s.createPending = false
+	if closeRow {
+		s.creatingOpen = false
+		s.createDraft = ""
+		s.createError = ""
+		s.createCompEnter = false
+	}
+}
+
+func (s *State) setEntries(entries []Entry, style pathcore.Style) {
+	s.entries = entries
+	s.entriesVersion++
+	s.hasFilterCache = false
+	s.cachedItems = nil
+	s.cachedHiddenCount = 0
+	s.cachedIndexByPath = nil
+	if len(entries) == 0 {
+		s.entryMeta = nil
+		return
+	}
+	meta := make([]entryIndexMeta, len(entries))
+	for i, e := range entries {
+		meta[i] = entryIndexMeta{
+			lowerName: strings.ToLower(e.Name),
+			pathKey:   canonicalPathKey(e.Path, style),
+		}
+	}
+	s.entryMeta = meta
+}
+
+func canonicalPathKey(path string, style pathcore.Style) string {
+	norm := pathcore.Normalize(path, style)
+	if style == pathcore.StyleWindows {
+		return strings.ToLower(norm)
+	}
+	return norm
+}
+
 // Close resets transient popups, dialogs, and in-flight request guards when
-// permanently retiring the picker state. Bound native handles are retained so
-// window-scoped handle pools stay bounded if reused.
+// permanently retiring the picker state. Any outstanding non-zero LoadRequest or
+// CreateRequest tokens are invalidated so delayed replies cannot mutate a
+// closed state. Bound native handles are retained so window-scoped handle pools
+// stay bounded if reused.
 func (s *State) Close() {
 	if s == nil {
 		return
 	}
 	s.dialogOpen = false
 	s.dialogWasOpen = false
+	s.dialogSeeded = false
+	if s.dialogDraft != nil {
+		s.dialogDraft.Close()
+	}
 	s.popupOpen = false
 	s.popupWasOpen = false
 	s.popupDismissed = false
-	s.creatingOpen = false
-	s.createPending = false
-	s.createDraft = ""
-	s.createError = ""
-	s.activeLoadReq = 0
-	s.activeCreateReq = 0
+	s.dismissedText = ""
+	s.relativeBaseDir = ""
+	s.invalidateLoad()
+	s.invalidateCreate(true)
 	s.pendingSelSet = false
 	s.compositionEnter = false
-	s.createCompEnter = false
 }
 
 // CurrentPath returns the normalized directory currently displayed by the picker.
@@ -153,18 +265,17 @@ func (s *State) SetPath(raw string) {
 	}
 	s.style = style
 	s.currentDir = norm
+	s.relativeBaseDir = ""
 	s.inputText = pathcore.WithTrailingSep(norm, style)
 	s.lastInputText = s.inputText
 	s.activeRowPath = ""
 	s.activeRowManual = false
-	s.creatingOpen = false
-	s.createPending = false
-	s.createDraft = ""
-	s.createError = ""
+	s.invalidateCreate(true)
 	if !pathcore.EqualPath(s.loadedDir, norm, style) {
-		s.requestedDir = ""
+		s.invalidateLoad()
+		s.loadedIncludeHidden = false
 		s.status = LoadIdle
-		s.entries = nil
+		s.setEntries(nil, style)
 		s.errorMessage = ""
 	}
 }
@@ -199,91 +310,117 @@ func (s *State) OpenDialog() {
 	}
 	s.dialogOpen = true
 	s.dialogAutoFocus = true
+	s.dialogSeeded = false
 	s.popupOpen = false
 	s.popupWasOpen = false
 }
 
-// CloseDialog closes the attached browse dialog and clears transient creation drafts.
+// CloseDialog closes the attached browse dialog and invalidates transient creation drafts.
 func (s *State) CloseDialog() {
 	if s == nil {
 		return
 	}
 	s.dialogOpen = false
 	s.dialogWasOpen = false
-	s.creatingOpen = false
-	s.createDraft = ""
-	s.createError = ""
-	s.createPending = false
+	s.dialogSeeded = false
+	s.invalidateCreate(true)
+	if s.dialogDraft != nil {
+		s.dialogDraft.Close()
+	}
 }
 
-// BeginCreateFolder opens the inline folder-creation row inside the active directory.
+// BeginCreateFolder opens the inline folder-creation row inside the active
+// directory, invalidating any earlier in-flight creation request.
 func (s *State) BeginCreateFolder(initialName string) {
 	if s == nil {
 		return
 	}
+	s.invalidateCreate(false)
 	s.creatingOpen = true
 	s.createDraft = strings.TrimSpace(initialName)
 	s.createError = ""
-	s.createPending = false
 	s.createAutoFocus = true
 }
 
-// CancelCreateFolder closes the inline folder-creation row without committing.
+// CancelCreateFolder closes the inline folder-creation row and invalidates any
+// in-flight creation request without committing.
 func (s *State) CancelCreateFolder() {
 	if s == nil {
 		return
 	}
-	s.creatingOpen = false
-	s.createDraft = ""
-	s.createError = ""
-	s.createPending = false
-	s.activeCreateReq = 0
+	s.invalidateCreate(true)
 }
 
-// ApplyDirectoryResult delivers a host directory response to State. Responses
-// with an older non-zero RequestID than the active request are discarded so
-// slow-network packets never overwrite newer navigation.
+// ApplyDirectoryResult delivers a host directory response to State. Call it
+// only on the original UI thread (for example inside Window.Update after a
+// background goroutine completes I/O).
+//
+// Non-zero RequestID replies must match the currently active in-flight load
+// token and target directory; once a terminal status is delivered or [State.Close]
+// is called, that token is consumed so duplicate or late packets are rejected.
+// Replies with RequestID == 0 remain supported for explicit host pre-loading.
 func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	if s == nil {
 		return false
 	}
-	if res.RequestID != 0 {
-		if s.activeLoadReq != 0 && res.RequestID < s.activeLoadReq {
-			return false
+	// Route replies belonging to PathInput's attached modal dialog draft.
+	if s.dialogDraft != nil && s.dialogOpen {
+		if res.RequestID != 0 && res.RequestID == s.dialogDraft.activeLoadReq {
+			return s.dialogDraft.ApplyDirectoryResult(res)
 		}
-		if s.activeLoadReq != 0 && res.RequestID != s.activeLoadReq {
-			return false
-		}
-		if s.loadSeq != 0 && res.RequestID < s.loadSeq {
-			return false
+		if res.RequestID == 0 && s.dialogDraft.requestedDir != "" {
+			dStyle := pathcore.ResolveStyle(s.dialogDraft.style, res.Path, s.dialogDraft.currentDir)
+			dNorm := pathcore.Normalize(res.Path, dStyle)
+			if dNorm != "" && pathcore.EqualPath(dNorm, s.dialogDraft.requestedDir, dStyle) {
+				return s.dialogDraft.ApplyDirectoryResult(res)
+			}
 		}
 	}
 
 	style := pathcore.ResolveStyle(s.style, res.Path, s.currentDir)
 	normPath := pathcore.Normalize(res.Path, style)
-	if res.RequestID == 0 && s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
-		return false
-	}
 
-	if normPath != "" {
-		s.loadedDir = normPath
-		if s.currentDir == "" {
-			s.currentDir = normPath
-			if s.inputText == "" {
-				s.inputText = pathcore.WithTrailingSep(normPath, style)
-				s.lastInputText = s.inputText
-			}
+	if res.RequestID != 0 {
+		if s.activeLoadReq == 0 || res.RequestID != s.activeLoadReq {
+			return false
 		}
-	}
-	s.style = style
-	if res.RequestID != 0 && res.RequestID == s.activeLoadReq {
-		s.activeLoadReq = 0
+		if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
+			return false
+		}
+	} else {
+		if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
+			return false
+		}
 	}
 
 	status := res.Status
 	if status == LoadIdle {
 		status = LoadReady
 	}
+
+	if normPath != "" {
+		s.loadedDir = normPath
+		if s.currentDir == "" {
+			s.currentDir = normPath
+			if !s.inlineMode && s.inputText == "" {
+				s.inputText = pathcore.WithTrailingSep(normPath, style)
+				s.lastInputText = s.inputText
+			}
+		}
+	}
+	s.style = style
+	if res.RequestID != 0 {
+		s.loadedIncludeHidden = s.requestedIncludeHidden
+		if status != LoadLoading {
+			s.activeLoadReq = 0
+		}
+	} else {
+		s.loadedIncludeHidden = true
+		if status != LoadLoading {
+			s.activeLoadReq = 0
+		}
+	}
+
 	s.status = status
 	s.errorMessage = strings.TrimSpace(res.ErrorMessage)
 
@@ -297,34 +434,32 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 			}
 			cloned[i] = e
 		}
-		s.entries = cloned
+		s.setEntries(cloned, style)
 	} else {
-		s.entries = nil
+		s.setEntries(nil, style)
 		s.activeRowPath = ""
 		s.activeRowManual = false
 	}
 	return true
 }
 
-// ApplyCreateResult delivers a host folder creation response to State. Stale
-// responses whose RequestID does not match the active creation request are
-// ignored. On success, the inline draft closes and the new folder becomes
-// immediately visible and highlighted.
+// ApplyCreateResult delivers a host folder creation response to State. Call it
+// only on the original UI thread (for example inside Window.Update after a
+// background goroutine completes I/O).
+//
+// Responses whose RequestID does not match the active creation token, or whose
+// parent directory no longer matches the active directory, are ignored. On
+// success, the inline draft closes and the new folder becomes immediately
+// visible and highlighted.
 func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if s == nil {
 		return false
 	}
-	if res.RequestID != 0 {
-		if s.activeCreateReq == 0 || res.RequestID != s.activeCreateReq {
-			return false
+	if s.dialogDraft != nil && s.dialogOpen {
+		if (res.RequestID != 0 && res.RequestID == s.dialogDraft.activeCreateReq) ||
+			(res.RequestID == 0 && s.dialogDraft.creatingOpen) {
+			return s.dialogDraft.ApplyCreateResult(res)
 		}
-	}
-	s.createPending = false
-	s.activeCreateReq = 0
-
-	if msg := strings.TrimSpace(res.ErrorMessage); msg != "" {
-		s.createError = msg
-		return true
 	}
 
 	style := pathcore.ResolveStyle(s.style, res.CreatedPath, res.ParentPath, s.currentDir)
@@ -333,6 +468,32 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if parentPath == "" && createdPath != "" {
 		parentPath, _ = pathcore.Parent(createdPath, style)
 	}
+
+	if res.RequestID != 0 {
+		if s.activeCreateReq == 0 || res.RequestID != s.activeCreateReq {
+			return false
+		}
+		if s.createParentDir != "" && parentPath != "" && !pathcore.EqualPath(parentPath, s.createParentDir, style) {
+			return false
+		}
+		if s.createParentDir != "" && s.currentDir != "" && !pathcore.EqualPath(s.currentDir, s.createParentDir, style) {
+			return false
+		}
+	} else {
+		if parentPath != "" && s.currentDir != "" && !pathcore.EqualPath(parentPath, s.currentDir, style) {
+			return false
+		}
+	}
+
+	s.createPending = false
+	s.activeCreateReq = 0
+	s.createParentDir = ""
+
+	if msg := strings.TrimSpace(res.ErrorMessage); msg != "" {
+		s.createError = msg
+		return true
+	}
+
 	name := pathcore.BaseName(createdPath, style)
 	if res.Entry != nil && res.Entry.Name != "" {
 		name = res.Entry.Name
@@ -357,23 +518,30 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		}
 		if entry.Path == "" {
 			entry.Path = createdPath
+		} else {
+			entry.Path = pathcore.Normalize(entry.Path, style)
 		}
 		entry.IsDir = true
 
+		updated := make([]Entry, len(s.entries), len(s.entries)+1)
+		copy(updated, s.entries)
 		replaced := false
-		for i := range s.entries {
-			if pathcore.EqualPath(s.entries[i].Path, entry.Path, style) {
-				s.entries[i] = entry
+		for i := range updated {
+			if pathcore.EqualPath(updated[i].Path, entry.Path, style) {
+				updated[i] = entry
 				replaced = true
 				break
 			}
 		}
 		if !replaced {
-			s.entries = append(s.entries, entry)
+			updated = append(updated, entry)
 		}
+		s.setEntries(updated, style)
+
 		s.activeRowPath = entry.Path
 		s.activeRowManual = true
 		s.scrollToActive = true
+		s.relativeBaseDir = ""
 		// Clear any filter query that pointed at the newly created directory name.
 		if s.currentDir != "" {
 			s.inputText = pathcore.WithTrailingSep(s.currentDir, style)
@@ -384,7 +552,8 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	return true
 }
 
-func (s *State) ensureInitialized(o Options) pathcore.Style {
+func (s *State) ensureInitialized(o Options, isInlineInput bool) pathcore.Style {
+	s.inlineMode = isInlineInput
 	hints := []string{s.inputText, s.currentDir, o.HomePath}
 	for _, p := range o.Shortcuts {
 		hints = append(hints, p.Path)
@@ -406,14 +575,10 @@ func (s *State) ensureInitialized(o Options) pathcore.Style {
 		}
 		norm := pathcore.Normalize(initial, style)
 		s.currentDir = norm
-		if s.inputText == "" {
+		if !isInlineInput && s.inputText == "" {
 			s.inputText = pathcore.WithTrailingSep(norm, style)
 			s.lastInputText = s.inputText
 		}
-	}
-
-	if s.requestedDir == "" && s.status == LoadIdle && o.OnLoadDirectory != nil && s.currentDir != "" {
-		s.requestDirectory(s.currentDir, style, s.showHidden, false, o.OnLoadDirectory)
 	}
 	return style
 }
@@ -426,24 +591,24 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 	sameDir := pathcore.EqualPath(s.currentDir, norm, style)
 	s.style = style
 	s.currentDir = norm
+	s.relativeBaseDir = ""
 	s.activeRowPath = ""
 	s.activeRowManual = false
 	s.lastHoverPath = ""
-	s.creatingOpen = false
-	s.createPending = false
-	s.createDraft = ""
-	s.createError = ""
-	s.activeCreateReq = 0
-	s.listScroll = ui.ScrollState{}
-	s.popupScroll = ui.ScrollState{}
+	s.invalidateCreate(true)
+	s.listScroll = ui.ScrollState{Handle: s.listScroll.Handle}
+	s.popupScroll = ui.ScrollState{Handle: s.popupScroll.Handle}
 	if updateInput {
 		next := pathcore.WithTrailingSep(norm, style)
 		s.inputText = next
 		s.lastInputText = next
 		s.setCaretToEnd(next)
 	}
-	if load != nil && (forceReload || !sameDir || !pathcore.EqualPath(s.loadedDir, norm, style) || s.status == LoadIdle) {
-		s.requestDirectory(norm, style, s.showHidden, forceReload, load)
+	needHidden := s.showHidden
+	loadedCovers := pathcore.EqualPath(s.loadedDir, norm, style) && s.status != LoadIdle &&
+		(s.status != LoadReady || !needHidden || s.loadedIncludeHidden)
+	if load != nil && (forceReload || !sameDir || !loadedCovers) {
+		s.requestDirectory(norm, style, needHidden, forceReload, load)
 	}
 }
 
@@ -452,14 +617,15 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 	if norm == "" {
 		return
 	}
-	s.loadSeq++
-	reqID := s.loadSeq
+	reqID := s.nextLoadSeq()
 	s.activeLoadReq = reqID
 	s.requestedDir = norm
+	s.requestedIncludeHidden = includeHidden
 	s.status = LoadLoading
 	s.errorMessage = ""
 	if !pathcore.EqualPath(s.loadedDir, norm, style) {
-		s.entries = nil
+		s.loadedIncludeHidden = false
+		s.setEntries(nil, style)
 	}
 	if load != nil {
 		load(LoadRequest{
@@ -474,9 +640,9 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 func (s *State) submitCreate(parentDir, name string, style pathcore.Style, create func(CreateRequest)) {
 	trimmed := strings.TrimSpace(name)
 	fullPath := pathcore.Join(parentDir, trimmed, style)
-	s.createSeq++
-	reqID := s.createSeq
+	reqID := s.nextCreateSeq()
 	s.activeCreateReq = reqID
+	s.createParentDir = pathcore.Normalize(parentDir, style)
 	s.createPending = true
 	s.createError = ""
 	if create != nil {
@@ -487,6 +653,70 @@ func (s *State) submitCreate(parentDir, name string, style pathcore.Style, creat
 			FullPath:   fullPath,
 		})
 	}
+}
+
+func (s *State) ensureDialogDraft(currentValue string, o Options, style pathcore.Style) *State {
+	if s.dialogDraft == nil {
+		s.dialogDraft = &State{parent: s}
+	}
+	d := s.dialogDraft
+	if !s.dialogSeeded {
+		s.dialogSeeded = true
+		d.Close()
+		d.parent = s
+		d.inlineMode = false
+		d.style = style
+		d.showHidden = s.showHidden
+		d.dialogAutoFocus = true
+		d.relativeBaseDir = ""
+
+		startDir := s.currentDir
+		draftInput := ""
+		if strings.TrimSpace(currentValue) != "" {
+			parts := pathcore.SplitInput(currentValue, s.currentDir, style)
+			if parts.Dir != "" {
+				startDir = parts.Dir
+			}
+			if parts.HasTrailingSep || parts.Query == "" {
+				draftInput = pathcore.WithTrailingSep(startDir, style)
+			} else {
+				draftInput = parts.FullTarget
+			}
+		} else if startDir != "" {
+			draftInput = pathcore.WithTrailingSep(startDir, style)
+		}
+
+		d.currentDir = startDir
+		d.inputText = draftInput
+		d.lastInputText = draftInput
+		d.activeRowPath = ""
+		d.activeRowManual = false
+		d.listScroll = ui.ScrollState{Handle: d.listScroll.Handle}
+
+		// Reuse ready directory snapshot immediately when it matches the dialog's
+		// starting directory so opening the dialog never flickers.
+		if startDir != "" && s.status == LoadReady && pathcore.EqualPath(s.loadedDir, startDir, style) &&
+			(!d.showHidden || s.loadedIncludeHidden) {
+			cloned := make([]Entry, len(s.entries))
+			copy(cloned, s.entries)
+			d.loadedDir = s.loadedDir
+			d.loadedIncludeHidden = s.loadedIncludeHidden
+			d.requestedDir = s.loadedDir
+			d.requestedIncludeHidden = s.loadedIncludeHidden
+			d.status = LoadReady
+			d.errorMessage = ""
+			d.setEntries(cloned, style)
+		} else {
+			d.loadedDir = ""
+			d.loadedIncludeHidden = false
+			d.requestedDir = ""
+			d.requestedIncludeHidden = false
+			d.status = LoadIdle
+			d.errorMessage = ""
+			d.setEntries(nil, style)
+		}
+	}
+	return d
 }
 
 func (s *State) setCaretToEnd(text string) {
@@ -514,16 +744,70 @@ func (s *State) existingEntryNames() []string {
 	return names
 }
 
-func (s *State) isFavorite(path string, entryFav bool, o Options, style pathcore.Style) bool {
+// findExistingSibling checks the complete unfiltered entries of the loaded
+// directory for an exact name match (case-insensitive on Windows, exact on POSIX).
+func (s *State) findExistingSibling(name string, dir string, style pathcore.Style) (Entry, bool) {
+	if s.status != LoadReady || len(s.entries) == 0 || !pathcore.EqualPath(s.loadedDir, dir, style) {
+		return Entry{}, false
+	}
+	target := name
+	if style == pathcore.StyleWindows {
+		target = strings.TrimSpace(name)
+	}
+	if target == "" {
+		return Entry{}, false
+	}
+	for _, e := range s.entries {
+		if style == pathcore.StyleWindows {
+			if strings.EqualFold(e.Name, target) {
+				return e, true
+			}
+		} else if e.Name == target {
+			return e, true
+		}
+	}
+	return Entry{}, false
+}
+
+func (s *State) syncFavorites(favs []Place, style pathcore.Style) {
+	changed := s.favStyle != style || len(favs) != len(s.favPaths)
+	if !changed {
+		for i, p := range favs {
+			if s.favPaths[i] != p.Path {
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		return
+	}
+	s.favStyle = style
+	s.favVersion++
+	if len(favs) == 0 {
+		s.favPaths = nil
+		s.favSet = nil
+		return
+	}
+	s.favPaths = make([]string, len(favs))
+	s.favSet = make(map[string]struct{}, len(favs))
+	for i, p := range favs {
+		s.favPaths[i] = p.Path
+		if key := canonicalPathKey(p.Path, style); key != "" {
+			s.favSet[key] = struct{}{}
+		}
+	}
+}
+
+func (s *State) isFavoriteKey(pathKey string, entryFav bool) bool {
 	if entryFav {
 		return true
 	}
-	for _, fav := range o.Favorites {
-		if pathcore.EqualPath(fav.Path, path, style) {
-			return true
-		}
+	if len(s.favSet) == 0 || pathKey == "" {
+		return false
 	}
-	return false
+	_, ok := s.favSet[pathKey]
+	return ok
 }
 
 func (s *State) dismissTransient() {
@@ -531,27 +815,64 @@ func (s *State) dismissTransient() {
 	s.popupWasOpen = false
 	s.dialogOpen = false
 	s.dialogWasOpen = false
-	s.creatingOpen = false
-	s.createPending = false
+	s.dialogSeeded = false
+	s.invalidateCreate(true)
+	if s.dialogDraft != nil {
+		s.dialogDraft.Close()
+	}
+}
+
+func extensionSignature(exts []string) string {
+	switch len(exts) {
+	case 0:
+		return ""
+	case 1:
+		return exts[0]
+	default:
+		return strings.Join(exts, "\x00")
+	}
 }
 
 func (s *State) filterEntries(query string, o Options, style pathcore.Style) ([]rankedItem, int) {
 	if len(s.entries) == 0 {
 		return nil, 0
 	}
+	s.syncFavorites(o.Favorites, style)
+	key := filterCacheKey{
+		entriesVersion:           s.entriesVersion,
+		style:                    style,
+		query:                    query,
+		showHidden:               s.showHidden,
+		fileMode:                 o.Mode == ModeFile,
+		showFilesInDirectoryMode: o.ShowFilesInDirectoryMode,
+		allowedExtSig:            extensionSignature(o.AllowedExtensions),
+		favVersion:               s.favVersion,
+	}
+	if s.hasFilterCache && s.cachedFilterKey == key {
+		return s.cachedItems, s.cachedHiddenCount
+	}
+
 	cands := make([]pathcore.EntryCandidate, len(s.entries))
 	for i, e := range s.entries {
-		p := e.Path
-		if p == "" && s.loadedDir != "" {
-			p = pathcore.Join(s.loadedDir, e.Name, style)
+		var lower, pKey string
+		if i < len(s.entryMeta) {
+			lower = s.entryMeta[i].lowerName
+			pKey = s.entryMeta[i].pathKey
+		} else {
+			p := e.Path
+			if p == "" && s.loadedDir != "" {
+				p = pathcore.Join(s.loadedDir, e.Name, style)
+			}
+			pKey = canonicalPathKey(p, style)
 		}
 		cands[i] = pathcore.EntryCandidate{
-			Index:    i,
-			Name:     e.Name,
-			IsDir:    e.IsDir,
-			Hidden:   e.Hidden,
-			Favorite: s.isFavorite(p, e.Favorite, o, style),
-			Disabled: e.Disabled,
+			Index:     i,
+			Name:      e.Name,
+			LowerName: lower,
+			IsDir:     e.IsDir,
+			Hidden:    e.Hidden,
+			Favorite:  s.isFavoriteKey(pKey, e.Favorite),
+			Disabled:  e.Disabled,
 		}
 	}
 	ranked, hiddenCount := pathcore.FilterAndSort(cands, pathcore.FilterOptions{
@@ -562,20 +883,54 @@ func (s *State) filterEntries(query string, o Options, style pathcore.Style) ([]
 		AllowedExtensions:        o.AllowedExtensions,
 	})
 	items := make([]rankedItem, len(ranked))
+	indexByPath := make(map[string]int, len(ranked))
 	for i, r := range ranked {
 		entry := s.entries[r.Index]
+		var pKey string
+		if r.Index < len(s.entryMeta) {
+			pKey = s.entryMeta[r.Index].pathKey
+		}
 		if entry.Path == "" && s.loadedDir != "" {
 			entry.Path = pathcore.Join(s.loadedDir, entry.Name, style)
+			pKey = canonicalPathKey(entry.Path, style)
 		}
 		items[i] = rankedItem{
 			entry:      entry,
 			spans:      r.Spans,
 			selectable: r.Selectable,
 			contextRow: r.ContextRow,
-			favorite:   s.isFavorite(entry.Path, entry.Favorite, o, style),
+			favorite:   s.isFavoriteKey(pKey, entry.Favorite),
+		}
+		if pKey != "" {
+			if _, exists := indexByPath[pKey]; !exists {
+				indexByPath[pKey] = i
+			}
 		}
 	}
+	s.cachedFilterKey = key
+	s.cachedItems = items
+	s.cachedHiddenCount = hiddenCount
+	s.cachedIndexByPath = indexByPath
+	s.hasFilterCache = true
 	return items, hiddenCount
+}
+
+func (s *State) findCachedItemByPath(items []rankedItem, target string, style pathcore.Style) int {
+	if target == "" || len(items) == 0 {
+		return -1
+	}
+	if len(s.cachedIndexByPath) > 0 {
+		if idx, ok := s.cachedIndexByPath[canonicalPathKey(target, style)]; ok && idx < len(items) {
+			return idx
+		}
+		return -1
+	}
+	for i := range items {
+		if pathcore.EqualPath(items[i].entry.Path, target, style) {
+			return i
+		}
+	}
+	return -1
 }
 
 type rankedItem struct {
@@ -595,44 +950,35 @@ func firstSelectableIndex(items []rankedItem) int {
 	return -1
 }
 
-func findItemByPath(items []rankedItem, target string, style pathcore.Style) int {
-	if target == "" {
+func stepSelectableIndex(items []rankedItem, current int, delta int) int {
+	n := len(items)
+	if n == 0 || delta == 0 {
 		return -1
 	}
-	for i := range items {
-		if pathcore.EqualPath(items[i].entry.Path, target, style) {
-			return i
+	step := 1
+	if delta < 0 {
+		step = -1
+	}
+	var start int
+	if current < 0 || current >= n {
+		if step > 0 {
+			start = 0
+		} else {
+			start = n - 1
+		}
+		for i := 0; i < n; i++ {
+			idx := (start + i*step + n) % n
+			if items[idx].selectable {
+				return idx
+			}
+		}
+		return -1
+	}
+	for i := 1; i <= n; i++ {
+		idx := (current + i*step + n) % n
+		if items[idx].selectable {
+			return idx
 		}
 	}
 	return -1
-}
-
-func stepSelectableIndex(items []rankedItem, current int, delta int) int {
-	if len(items) == 0 {
-		return -1
-	}
-	selectable := make([]int, 0, len(items))
-	for i := range items {
-		if items[i].selectable {
-			selectable = append(selectable, i)
-		}
-	}
-	if len(selectable) == 0 {
-		return -1
-	}
-	if current < 0 {
-		if delta > 0 {
-			return selectable[0]
-		}
-		return selectable[len(selectable)-1]
-	}
-	pos := slices.Index(selectable, current)
-	if pos < 0 {
-		if delta > 0 {
-			return selectable[0]
-		}
-		return selectable[len(selectable)-1]
-	}
-	nextPos := (pos + delta + len(selectable)) % len(selectable)
-	return selectable[nextPos]
 }

@@ -83,16 +83,16 @@ func HasTrailingSeparator(raw string, style Style) bool {
 
 // Normalize canonicalizes separators and resolves "." and ".." segments while
 // never escaping the root boundary ("/", "~", "C:\", or "\\server\share").
+// POSIX paths preserve leading and trailing spaces in non-blank segment names.
 func Normalize(raw string, style Style) string {
-	s := strings.TrimSpace(raw)
-	if s == "" {
+	if strings.TrimSpace(raw) == "" {
 		return ""
 	}
-	resolved := ResolveStyle(style, s)
+	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
-		return normalizeWindows(s)
+		return normalizeWindows(strings.TrimSpace(raw))
 	}
-	return normalizePOSIX(s)
+	return normalizePOSIX(raw)
 }
 
 func normalizePOSIX(s string) string {
@@ -230,15 +230,15 @@ func hasUNCPrefix(s string) bool {
 
 // IsAbsolute reports whether raw carries a root, home tilde, drive, or UNC anchor.
 func IsAbsolute(raw string, style Style) bool {
-	s := strings.TrimSpace(raw)
-	if s == "" {
+	if strings.TrimSpace(raw) == "" {
 		return false
 	}
-	resolved := ResolveStyle(style, s)
+	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
+		s := strings.TrimSpace(raw)
 		return hasWindowsDrive(s) || hasUNCPrefix(s) || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "/") || s == "~" || strings.HasPrefix(s, `~\`) || strings.HasPrefix(s, "~/")
 	}
-	return strings.HasPrefix(s, "/") || s == "~" || strings.HasPrefix(s, "~/")
+	return strings.HasPrefix(raw, "/") || raw == "~" || strings.HasPrefix(raw, "~/")
 }
 
 // IsRoot reports whether the normalized path cannot step any higher.
@@ -279,10 +279,14 @@ func WithTrailingSep(raw string, style Style) string {
 }
 
 // Join joins dir and name using the active style's separator and normalizes.
+// On POSIX, name preserves significant leading and trailing spaces.
 func Join(dir, name string, style Style) string {
 	resolved := ResolveStyle(style, dir, name)
 	normDir := Normalize(dir, resolved)
-	cleanName := strings.TrimSpace(name)
+	cleanName := name
+	if resolved == StyleWindows {
+		cleanName = strings.TrimSpace(name)
+	}
 	if cleanName == "" {
 		return normDir
 	}
@@ -389,78 +393,83 @@ func CompactHome(raw, homePath string, style Style) string {
 }
 
 // SplitInput splits editable omnibar/input text into the browsed base directory
-// and the active trailing filter segment.
-func SplitInput(raw, currentDir string, style Style) InputParts {
-	resolved := ResolveStyle(style, raw, currentDir)
-	normCur := Normalize(currentDir, resolved)
+// and the active trailing filter segment. Relative paths (with or without a
+// trailing separator) resolve against baseDir.
+func SplitInput(raw, baseDir string, style Style) InputParts {
+	resolved := ResolveStyle(style, raw, baseDir)
+	normBase := Normalize(baseDir, resolved)
 
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
+	if strings.TrimSpace(raw) == "" {
 		return InputParts{
 			Style:      resolved,
-			Dir:        normCur,
+			Dir:        normBase,
 			Query:      "",
-			FullTarget: normCur,
+			FullTarget: normBase,
 			IsRelative: true,
 		}
 	}
 
-	hasSep := strings.ContainsRune(trimmed, '/')
+	s := raw
 	if resolved == StyleWindows {
-		hasSep = hasSep || strings.ContainsRune(trimmed, '\\') || hasWindowsDrive(trimmed)
+		s = strings.TrimSpace(raw)
 	}
 
-	// Plain filter text with no separator and no root/tilde/drive prefix filters currentDir.
-	if !hasSep && trimmed != "~" && !IsAbsolute(trimmed, resolved) {
-		target := trimmed
-		if normCur != "" {
-			target = Join(normCur, trimmed, resolved)
+	isRel := !IsAbsolute(s, resolved)
+	hasSep := strings.ContainsRune(s, '/')
+	if resolved == StyleWindows {
+		hasSep = hasSep || strings.ContainsRune(s, '\\') || hasWindowsDrive(s)
+	}
+
+	// Plain filter text with no separator and no root/tilde/drive prefix filters baseDir.
+	if !hasSep && s != "~" && isRel {
+		target := s
+		if normBase != "" {
+			target = Join(normBase, s, resolved)
 		}
 		return InputParts{
 			Style:          resolved,
-			Dir:            normCur,
-			Query:          trimmed,
+			Dir:            normBase,
+			Query:          s,
 			HasTrailingSep: false,
 			FullTarget:     target,
 			IsRelative:     true,
 		}
 	}
 
-	trailingSep := HasTrailingSeparator(trimmed, resolved)
-	if trailingSep {
-		dir := Normalize(trimmed, resolved)
+	// Exact root or bare "~" stays browsed at that root.
+	if !isRel && IsRoot(s, resolved) {
+		dir := Normalize(s, resolved)
+		return InputParts{
+			Style:          resolved,
+			Dir:            dir,
+			Query:          "",
+			HasTrailingSep: HasTrailingSeparator(s, resolved) || HasTrailingSeparator(dir, resolved),
+			FullTarget:     dir,
+			IsRelative:     false,
+		}
+	}
+
+	// Relative paths containing separators (including trailing-separator paths
+	// such as "sub/" or "../other/") resolve relative to baseDir before splitting.
+	working := s
+	if isRel && normBase != "" {
+		sep := Separator(resolved)
+		if strings.HasSuffix(normBase, sep) {
+			working = normBase + s
+		} else {
+			working = normBase + sep + s
+		}
+	}
+
+	if HasTrailingSeparator(s, resolved) {
+		dir := Normalize(working, resolved)
 		return InputParts{
 			Style:          resolved,
 			Dir:            dir,
 			Query:          "",
 			HasTrailingSep: true,
 			FullTarget:     dir,
-			IsRelative:     !IsAbsolute(trimmed, resolved),
-		}
-	}
-
-	// Exact root or bare "~" (no trailing slash yet) stays browsed as that root.
-	if IsRoot(trimmed, resolved) {
-		dir := Normalize(trimmed, resolved)
-		return InputParts{
-			Style:          resolved,
-			Dir:            dir,
-			Query:          "",
-			HasTrailingSep: HasTrailingSeparator(dir, resolved),
-			FullTarget:     dir,
-			IsRelative:     false,
-		}
-	}
-
-	// Relative path containing separators resolves relative to currentDir.
-	working := trimmed
-	isRel := !IsAbsolute(trimmed, resolved)
-	if isRel && normCur != "" {
-		sep := Separator(resolved)
-		if strings.HasSuffix(normCur, sep) {
-			working = normCur + trimmed
-		} else {
-			working = normCur + sep + trimmed
+			IsRelative:     isRel,
 		}
 	}
 
@@ -474,9 +483,9 @@ func SplitInput(raw, currentDir string, style Style) InputParts {
 	if lastIdx < 0 {
 		return InputParts{
 			Style:      resolved,
-			Dir:        normCur,
-			Query:      trimmed,
-			FullTarget: Join(normCur, trimmed, resolved),
+			Dir:        normBase,
+			Query:      s,
+			FullTarget: Join(normBase, s, resolved),
 			IsRelative: isRel,
 		}
 	}
@@ -485,8 +494,8 @@ func SplitInput(raw, currentDir string, style Style) InputParts {
 	leaf := working[lastIdx+1:]
 	dir := Normalize(rawBase, resolved)
 
-	// If leaf is "." or "..", keep it as query text unless normalized with trailing sep,
-	// while still computing the normalized FullTarget.
+	// If leaf is "." or "..", keep it as query text until a trailing separator
+	// is typed, while still computing the normalized FullTarget.
 	full := Join(dir, leaf, resolved)
 	return InputParts{
 		Style:          resolved,

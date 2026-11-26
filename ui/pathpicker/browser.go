@@ -2,7 +2,6 @@ package pathpicker
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -13,27 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type resolvedTarget struct {
-	path        string
-	name        string
-	isDir       bool
-	canConfirm  bool
-	willCreate  bool
-	notFound    bool
-	enterDrills bool
-	drillPath   string
-}
-
-type pickerSession struct {
-	style       pathcore.Style
-	parts       pathcore.InputParts
-	items       []rankedItem
-	hiddenCount int
-	activeIdx   int
-	target      resolvedTarget
-	buildText   string
-}
 
 // Browser renders the complete interactive directory and file browser surface
 // inline inside the current layout. Retain state on the window model and key
@@ -116,7 +94,7 @@ func renderBrowserSurface(
 			if !narrow && hasPlaces(o) {
 				renderPlacesRail(c, state, o, tok, &sess, highContrast)
 			}
-			renderDirectoryViewport(c, state, o, tok, &sess, reduced, false, nil, nil)
+			renderDirectoryViewport(c, state, o, tok, &sess, reduced, false, 0, nil, nil)
 		})
 
 		// 4. Footer commit bar (always present in Dialog; shown by default in Browser unless HideFooter).
@@ -184,19 +162,49 @@ func renderDirectoryViewport(
 	sess *pickerSession,
 	reduced bool,
 	compact bool,
+	compactMaxHeight float32,
 	popupAvailable func() bool,
 	onPathSync func(string),
 ) {
+	virtualize := state.status == LoadReady && len(sess.items) > virtualRowThreshold
+	scroll := &state.listScroll
+	vpHeight := &state.viewportHeight
+	rowH := entryRowHeight
+	defaultVpH := float32(360)
+	if compact {
+		scroll = &state.popupScroll
+		vpHeight = &state.popupViewportHeight
+		rowH = compactRowHeight
+		defaultVpH = 220
+		if compactMaxHeight > 0 {
+			defaultVpH = compactMaxHeight
+		}
+	}
+
 	c.Key("entry-viewport")
 	var container ui.Element
 	if compact {
-		// surface.PopoverWith already owns the scrolling host container.
-		container = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 6, 6).Gap(2).
-			Role(ui.RoleListBox).Label(sess.parts.Dir)
+		if virtualize {
+			maxH := compactMaxHeight
+			if maxH <= 0 {
+				maxH = defaultVpH
+			}
+			container = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxH).TrackScroll(scroll).
+				Padding(4, 6, 6, 6).Gap(entryRowGap).
+				Role(ui.RoleListBox).Label(sess.parts.Dir)
+		} else {
+			// surface.PopoverWith already owns the scrolling host container for small lists.
+			container = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 6, 6).Gap(entryRowGap).
+				Role(ui.RoleListBox).Label(sess.parts.Dir)
+		}
 	} else {
-		container = ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).TrackScroll(&state.listScroll).
-			Padding(6, 8).Gap(2).
+		container = ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).TrackScroll(scroll).
+			Padding(6, 8).Gap(entryRowGap).
 			Role(ui.RoleListBox).Label(sess.parts.Dir)
+	}
+
+	if bh := container.Bounds().H; bh > 0 {
+		*vpHeight = bh
 	}
 
 	focusBack := func() {
@@ -315,7 +323,7 @@ func renderDirectoryViewport(
 			return
 		}
 
-		// Render matched rows.
+		// Render matched rows (virtualized window when entry count exceeds threshold).
 		acts := rowActions{
 			available: popupAvailable,
 			onSelect: func(item rankedItem) {
@@ -353,8 +361,40 @@ func renderDirectoryViewport(
 			},
 		}
 
+		startIdx, endIdx := 0, len(sess.items)
+		pitch := rowH + entryRowGap
+		if virtualize {
+			visH := *vpHeight
+			if visH <= 0 {
+				visH = defaultVpH
+			}
+			innerH := max(pitch, visH-12)
+			if state.scrollToActive && sess.activeIdx >= 0 {
+				rowTop := float32(sess.activeIdx) * pitch
+				rowBot := rowTop + rowH
+				if rowTop < scroll.Y {
+					scroll.Y = rowTop
+				} else if rowBot > scroll.Y+innerH {
+					scroll.Y = max(0, rowBot-innerH)
+				}
+			}
+			firstVis := max(0, int(scroll.Y/pitch))
+			visCount := int(visH/pitch) + 2
+			startIdx = max(0, firstVis-virtualOverscan)
+			endIdx = min(len(sess.items), firstVis+visCount+virtualOverscan)
+
+			if startIdx > 0 {
+				topH := float32(startIdx)*pitch - entryRowGap
+				if topH > 0 {
+					c.Key("virt-top")
+					ui.Box(c).FillWidth().Height(topH).Shrink(0).AccessHidden(true)
+				}
+			}
+		}
+
 		var hoveredPath string
-		for i, item := range sess.items {
+		for i := startIdx; i < endIdx; i++ {
+			item := sess.items[i]
 			isActive := i == sess.activeIdx
 			if renderEntryRow(c, state, o, tok, item, isActive, compact, acts) {
 				hoveredPath = item.entry.Path
@@ -364,6 +404,16 @@ func renderDirectoryViewport(
 				}
 			}
 		}
+
+		if virtualize && endIdx < len(sess.items) {
+			rem := len(sess.items) - endIdx
+			botH := float32(rem)*pitch - entryRowGap
+			if botH > 0 {
+				c.Key("virt-bottom")
+				ui.Box(c).FillWidth().Height(botH).Shrink(0).AccessHidden(true)
+			}
+		}
+
 		state.lastHoverPath = hoveredPath
 		state.scrollToActive = false
 	})
@@ -419,6 +469,7 @@ func renderNoMatchState(
 		spec.secondLabel = i18n.Text(c, "pathPickerClearFilter", nil)
 		spec.secondAction = func() {
 			next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
+			state.relativeBaseDir = ""
 			state.inputText = next
 			state.lastInputText = next
 			state.setCaretToEnd(next)
@@ -660,406 +711,4 @@ func truncateLabel(s string, maxRunes int) string {
 		return s
 	}
 	return string(r[:maxRunes-1]) + "…"
-}
-
-func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
-	style := state.ensureInitialized(o)
-
-	// Detect character-level slash drill-down (e.g. typing '/' after filtering a folder).
-	if state.inputText != state.lastInputText {
-		sep := pathcore.Separator(style)
-		typedSep := strings.HasSuffix(state.inputText, "/") || (style == pathcore.StyleWindows && strings.HasSuffix(state.inputText, `\`))
-		if typedSep && len(state.inputText) == len(state.lastInputText)+1 &&
-			strings.HasPrefix(state.inputText, state.lastInputText) &&
-			state.lastActiveFolderPath != "" &&
-			(state.lastQuery != "" || state.lastHadManualActive) {
-			next := pathcore.WithTrailingSep(state.lastActiveFolderPath, style)
-			state.inputText = next
-			state.lastInputText = next
-			state.setCaretToEnd(next)
-			state.navigateTo(state.lastActiveFolderPath, style, false, false, o.OnLoadDirectory)
-		} else {
-			state.lastInputText = state.inputText
-			if isInlineInput {
-				state.popupDismissed = false
-				state.dismissedText = ""
-			}
-		}
-		_ = sep
-	}
-
-	parts := pathcore.SplitInput(state.inputText, state.currentDir, style)
-	if parts.Style != style {
-		style = parts.Style
-		state.style = style
-	}
-
-	// Keep state.currentDir aligned with the parsed base directory and load it if changed.
-	if parts.Dir != "" && !pathcore.EqualPath(parts.Dir, state.currentDir, style) {
-		state.currentDir = parts.Dir
-		state.activeRowPath = ""
-		state.activeRowManual = false
-		state.creatingOpen = false
-		state.createError = ""
-		state.createPending = false
-		state.listScroll = ui.ScrollState{}
-		state.popupScroll = ui.ScrollState{}
-	}
-	if parts.Dir != "" && o.OnLoadDirectory != nil && !pathcore.EqualPath(parts.Dir, state.requestedDir, style) {
-		if !pathcore.EqualPath(parts.Dir, state.loadedDir, style) || state.status == LoadIdle {
-			reveal := pathcore.ShouldRevealHidden(state.showHidden, parts.Query)
-			state.requestDirectory(parts.Dir, style, reveal, false, o.OnLoadDirectory)
-		}
-	}
-
-	var items []rankedItem
-	hiddenCount := 0
-	if state.status == LoadReady && pathcore.EqualPath(state.loadedDir, parts.Dir, style) {
-		items, hiddenCount = state.filterEntries(parts.Query, o, style)
-	}
-
-	// Resolve active highlight index deterministically:
-	// 1. Keep manual selection if still present and selectable.
-	// 2. When filtering with a non-empty query, auto-highlight the top selectable match
-	//    so Tab drills into it and Enter confirms it immediately.
-	// 3. When query is empty and nothing is manually highlighted, leave activeIdx = -1
-	//    in ModeDirectory so Enter targets the current directory itself.
-	activeIdx := -1
-	if idx := findItemByPath(items, state.activeRowPath, style); idx >= 0 && items[idx].selectable {
-		activeIdx = idx
-	} else {
-		state.activeRowPath = ""
-		state.activeRowManual = false
-		if parts.Query != "" {
-			if first := firstSelectableIndex(items); first >= 0 {
-				activeIdx = first
-				state.activeRowPath = items[first].entry.Path
-			}
-		}
-	}
-
-	// Snapshot active folder for character-typed '/' drill-down on the next input delta.
-	state.lastQuery = parts.Query
-	state.lastHadManualActive = state.activeRowManual
-	if activeIdx >= 0 && items[activeIdx].entry.IsDir {
-		state.lastActiveFolderPath = items[activeIdx].entry.Path
-	} else {
-		state.lastActiveFolderPath = ""
-	}
-
-	target := resolveTarget(state, o, style, parts, items, activeIdx)
-	return pickerSession{
-		style:       style,
-		parts:       parts,
-		items:       items,
-		hiddenCount: hiddenCount,
-		activeIdx:   activeIdx,
-		target:      target,
-		buildText:   state.inputText,
-	}
-}
-
-func resolveTarget(
-	state *State,
-	o Options,
-	style pathcore.Style,
-	parts pathcore.InputParts,
-	items []rankedItem,
-	activeIdx int,
-) resolvedTarget {
-	// Blocked while loading or on permission/load errors.
-	switch state.status {
-	case LoadLoading, LoadPermissionDenied, LoadError:
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       pathcore.BaseName(parts.FullTarget, style),
-			isDir:      o.Mode == ModeDirectory,
-			canConfirm: false,
-		}
-	case LoadNotFound:
-		name := pathcore.BaseName(parts.FullTarget, style)
-		if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
-			pathcore.ValidateEntryName(name, nil, style) == pathcore.NameOK {
-			return resolvedTarget{
-				path:       parts.FullTarget,
-				name:       name,
-				isDir:      true,
-				canConfirm: true,
-				willCreate: true,
-			}
-		}
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       name,
-			isDir:      o.Mode == ModeDirectory,
-			canConfirm: false,
-			notFound:   true,
-		}
-	}
-
-	// Active highlighted row takes priority.
-	if activeIdx >= 0 && activeIdx < len(items) {
-		it := items[activeIdx]
-		if o.Mode == ModeDirectory {
-			return resolvedTarget{
-				path:       it.entry.Path,
-				name:       it.entry.Name,
-				isDir:      true,
-				canConfirm: it.selectable,
-			}
-		}
-		// ModeFile: files confirm directly; folders drill in on Enter/Tab.
-		if it.entry.IsDir {
-			return resolvedTarget{
-				path:        it.entry.Path,
-				name:        it.entry.Name,
-				isDir:       true,
-				canConfirm:  false,
-				enterDrills: true,
-				drillPath:   it.entry.Path,
-			}
-		}
-		return resolvedTarget{
-			path:       it.entry.Path,
-			name:       it.entry.Name,
-			isDir:      false,
-			canConfirm: it.selectable,
-		}
-	}
-
-	// Empty query with no child highlighted targets the current directory in ModeDirectory.
-	if parts.Query == "" {
-		if o.Mode == ModeDirectory && parts.Dir != "" {
-			return resolvedTarget{
-				path:       parts.Dir,
-				name:       pathcore.BaseName(parts.Dir, style),
-				isDir:      true,
-				canConfirm: state.status == LoadReady || state.status == LoadIdle,
-			}
-		}
-		return resolvedTarget{
-			path:       parts.Dir,
-			name:       pathcore.BaseName(parts.Dir, style),
-			isDir:      false,
-			canConfirm: false,
-		}
-	}
-
-	// Non-empty query with zero matching entries => typed path does not exist.
-	query := strings.TrimSpace(parts.Query)
-	validName := pathcore.ValidateEntryName(query, nil, style) == pathcore.NameOK
-	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && validName {
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       query,
-			isDir:      true,
-			canConfirm: true,
-			willCreate: true,
-		}
-	}
-	return resolvedTarget{
-		path:       parts.FullTarget,
-		name:       query,
-		isDir:      o.Mode == ModeDirectory,
-		canConfirm: false,
-		notFound:   true,
-	}
-}
-
-func (sess *pickerSession) handleTextKey(
-	c *ui.Context,
-	k ui.TextKey,
-	state *State,
-	o Options,
-	selStart, selEnd int,
-	isInlineInput bool,
-	onEscape func(),
-) bool {
-	// Never intercept Left/Right arrows — native text caret editing always stays intact.
-	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
-		return false
-	}
-
-	if k.Key == ui.KeyEscape && k.Mods == 0 {
-		if isInlineInput {
-			if state.popupOpen {
-				state.popupOpen = false
-				state.popupWasOpen = false
-				state.popupDismissed = true
-				state.dismissedText = k.Text()
-				return true
-			}
-			return false
-		}
-		if state.creatingOpen {
-			state.CancelCreateFolder()
-			return true
-		}
-		if onEscape != nil {
-			onEscape()
-			return true
-		}
-		return false
-	}
-
-	// Up / Down navigate selectable rows (and reopen a dismissed inline completion popover).
-	if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-		if isInlineInput && !state.popupOpen {
-			state.popupDismissed = false
-			state.dismissedText = ""
-			state.popupOpen = true
-			state.popupWasOpen = true
-		}
-		if len(sess.items) == 0 {
-			return true
-		}
-		delta := 1
-		if k.Key == ui.KeyUp {
-			delta = -1
-		}
-		next := stepSelectableIndex(sess.items, sess.activeIdx, delta)
-		if next >= 0 {
-			state.activeRowPath = sess.items[next].entry.Path
-			state.activeRowManual = true
-			state.scrollToActive = true
-		}
-		return true
-	}
-
-	// Tab drills into the highlighted directory while keeping browsing/completion open.
-	if k.Key == ui.KeyTab && k.Mods == 0 {
-		if isInlineInput && !state.popupOpen {
-			return false
-		}
-		if sess.activeIdx >= 0 && sess.activeIdx < len(sess.items) && sess.items[sess.activeIdx].entry.IsDir {
-			targetDir := sess.items[sess.activeIdx].entry.Path
-			nextText := pathcore.WithTrailingSep(targetDir, sess.style)
-			state.navigateTo(targetDir, sess.style, false, false, o.OnLoadDirectory)
-			state.inputText = nextText
-			state.lastInputText = nextText
-			k.SetText(nextText)
-			state.setCaretToEnd(nextText)
-			if isInlineInput {
-				state.popupOpen = true
-				state.popupWasOpen = true
-				state.popupDismissed = false
-			}
-			return true
-		}
-		// In Browser/Dialog, consume Tab when no folder is highlighted if there is a single folder
-		// match; otherwise let Tab move focus naturally across controls.
-		return false
-	}
-
-	// Typing '/' (or '\' in Windows mode) at the end of the text drills into the highlighted directory.
-	isSepKey := k.Mods == 0 && (k.Key == ui.KeySlash || (sess.style == pathcore.StyleWindows && k.Key == ui.KeyBackslash))
-	if isSepKey && sess.activeIdx >= 0 && sess.activeIdx < len(sess.items) && sess.items[sess.activeIdx].entry.IsDir {
-		liveText := k.Text()
-		runeLen := utf8.RuneCountInString(liveText)
-		caretAtEnd := selStart == selEnd && selEnd == runeLen
-		if caretAtEnd && (sess.parts.Query != "" || state.activeRowManual) {
-			targetDir := sess.items[sess.activeIdx].entry.Path
-			nextText := pathcore.WithTrailingSep(targetDir, sess.style)
-			state.navigateTo(targetDir, sess.style, false, false, o.OnLoadDirectory)
-			state.inputText = nextText
-			state.lastInputText = nextText
-			k.SetText(nextText)
-			state.setCaretToEnd(nextText)
-			if isInlineInput {
-				state.popupOpen = true
-				state.popupWasOpen = true
-				state.popupDismissed = false
-			}
-			return true
-		}
-	}
-
-	// Backspace when the filter segment is empty smoothly steps up to the parent directory.
-	if k.Key == ui.KeyBackspace && k.Mods == 0 {
-		liveText := k.Text()
-		runeLen := utf8.RuneCountInString(liveText)
-		caretAtEnd := selStart == selEnd && selEnd == runeLen
-		if caretAtEnd && sess.parts.Query == "" && liveText == sess.buildText {
-			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
-			if canGoUp {
-				nextText := pathcore.WithTrailingSep(parentPath, sess.style)
-				state.navigateTo(parentPath, sess.style, false, false, o.OnLoadDirectory)
-				state.inputText = nextText
-				state.lastInputText = nextText
-				k.SetText(nextText)
-				state.setCaretToEnd(nextText)
-				if isInlineInput {
-					state.popupOpen = true
-					state.popupWasOpen = true
-					state.popupDismissed = false
-				}
-				return true
-			}
-		}
-	}
-
-	// Enter confirms the resolved target directly (or drills into a highlighted folder in ModeFile).
-	if k.Key == ui.KeyEnter && k.Mods == 0 {
-		if k.Text() != sess.buildText {
-			return false
-		}
-		if sess.handleEnter(state, o, isInlineInput) {
-			if isInlineInput && state.inputText != k.Text() {
-				k.SetText(state.inputText)
-				state.setCaretToEnd(state.inputText)
-			}
-			return true
-		}
-		return false
-	}
-
-	return false
-}
-
-func (sess *pickerSession) handleEnter(state *State, o Options, isInlineInput bool) bool {
-	if sess.target.enterDrills && sess.target.drillPath != "" {
-		nextText := pathcore.WithTrailingSep(sess.target.drillPath, sess.style)
-		state.navigateTo(sess.target.drillPath, sess.style, false, false, o.OnLoadDirectory)
-		state.inputText = nextText
-		state.lastInputText = nextText
-		state.setCaretToEnd(nextText)
-		if isInlineInput {
-			state.popupOpen = true
-			state.popupWasOpen = true
-		}
-		return true
-	}
-	if !sess.target.canConfirm {
-		return false
-	}
-	confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, isInlineInput)
-	return true
-}
-
-func confirmItem(state *State, o Options, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {
-	norm := pathcore.Normalize(targetPath, style)
-	if norm == "" {
-		return
-	}
-	if isInlineInput {
-		state.inputText = norm
-		state.lastInputText = norm
-		state.popupOpen = false
-		state.popupWasOpen = false
-		state.popupDismissed = true
-		state.dismissedText = norm
-	} else if state.currentDir != "" {
-		next := pathcore.WithTrailingSep(state.currentDir, style)
-		state.inputText = next
-		state.lastInputText = next
-		state.setCaretToEnd(next)
-	}
-	if o.OnConfirm != nil {
-		o.OnConfirm(ConfirmEvent{
-			Path:       norm,
-			Name:       pathcore.BaseName(norm, style),
-			IsDir:      isDir,
-			WillCreate: willCreate,
-		})
-	}
 }
