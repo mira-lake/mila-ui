@@ -16,14 +16,14 @@ import (
 const composerOrchestrationID = "composer-orchestration"
 
 type composerOrchestrationDemo struct {
-	Composer     composer.State
-	Context      *meter.ContextCapacityState
+	Composer              composer.State
+	Context               *meter.ContextCapacityState
 	PlacementKey          string // "above" (default above TopTray) or "card" (inside top edge)
 	QueuePaused           bool
 	suppressQueueFeedback bool
-	BatchBlockID string
-	BatchStage   int // 0=silent 5/8, 1=attention 7/8 (1 failed), 2=ready 8/8
-	CallbackSeq  int
+	BatchBlockID          string
+	BatchStage            int // 0=silent 5/8, 1=attention 7/8 (1 failed), 2=ready 8/8
+	CallbackSeq           int
 	composerQueuePreferences
 	composerTopTray
 	composerExecutionSettings

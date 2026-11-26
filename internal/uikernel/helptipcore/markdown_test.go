@@ -115,8 +115,8 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 			wantPlain: "empty `` ticks",
 		},
 		{
-			name:      "escaped delimiters stay literal",
-			input:     `\*not italic\* and \` + "`code`" + ` and \\`,
+			name:  "escaped delimiters stay literal",
+			input: `\*not italic\* and \` + "`code`" + ` and \\`,
 			wantRuns: []InlineRun{
 				{Kind: RunText, Text: "*not italic* and `code"},
 				{Kind: RunText, Text: "` and \\"},

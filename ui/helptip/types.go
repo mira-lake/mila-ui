@@ -139,19 +139,19 @@ type Action struct {
 // Zero values select sensible defaults (circled "?" icon, click popover,
 // 264 DIP width, 360 DIP max height, 24 DIP trigger hit target).
 type Options struct {
-	Variant      Variant
-	Trigger      TriggerMode
-	Placement    Placement
-	Icon         *ui.SVG
-	Label        string
-	Tooltip      string
-	Title        string
-	Markdown     string
-	Sections     []Section
-	Footer       *Action
-	Width        float32
-	MaxHeight    float32
-	TriggerSize  float32
+	Variant     Variant
+	Trigger     TriggerMode
+	Placement   Placement
+	Icon        *ui.SVG
+	Label       string
+	Tooltip     string
+	Title       string
+	Markdown    string
+	Sections    []Section
+	Footer      *Action
+	Width       float32
+	MaxHeight   float32
+	TriggerSize float32
 	// KeepFocus prevents pointer activation from stealing keyboard focus from
 	// an active editor while preserving keyboard Tab reachability to the trigger.
 	KeepFocus bool

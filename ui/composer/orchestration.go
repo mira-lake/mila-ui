@@ -15,24 +15,24 @@ import (
 )
 
 const (
-	orchRailHeightGhost float32 = 28
-	orchRailHeightCard  float32 = 38
-	orchRailOutsideGap  float32 = 4
-	orchRailBorder      float32 = 1
-	orchPillHeight      float32 = 24
-	orchPillWidth       float32 = 136
-	orchPillWidthNarrow float32 = 114
-	orchPillInset       float32 = 6
-	orchPillBorder      float32 = 1
-	orchTrackInset      float32 = 4
-	orchTrackGap        float32 = 4
+	orchRailHeightGhost    float32 = 28
+	orchRailHeightCard     float32 = 38
+	orchRailOutsideGap     float32 = 4
+	orchRailBorder         float32 = 1
+	orchPillHeight         float32 = 24
+	orchPillWidth          float32 = 136
+	orchPillWidthNarrow    float32 = 114
+	orchPillInset          float32 = 6
+	orchPillBorder         float32 = 1
+	orchTrackInset         float32 = 4
+	orchTrackGap           float32 = 4
 	orchSeparatorWidth     float32 = 10
 	orchSummaryWidth       float32 = 84
 	orchSummaryWidthNarrow float32 = 62
-	orchMicroBtnSize    float32 = 18
-	orchMicroBtnGap     float32 = 2
-	orchDragThreshold   float32 = 5
-	orchPopoverWidth    float32 = 320
+	orchMicroBtnSize       float32 = 18
+	orchMicroBtnGap        float32 = 2
+	orchDragThreshold      float32 = 5
+	orchPopoverWidth       float32 = 320
 
 	orchRemovalDuration = 150 * time.Millisecond
 )

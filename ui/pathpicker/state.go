@@ -86,16 +86,16 @@ type State struct {
 	createAutoFocus bool
 
 	// Popover, dialog, and contextual help coordination.
-	dialogOpen         bool
-	dialogWasOpen      bool
-	dialogAutoFocus    bool
-	dialogSeeded       bool
-	dialogDraft        *State
-	parent             *State
-	popupOpen          bool
-	popupWasOpen       bool
-	popupDismissed     bool
-	dismissedText      string
+	dialogOpen       bool
+	dialogWasOpen    bool
+	dialogAutoFocus  bool
+	dialogSeeded     bool
+	dialogDraft      *State
+	parent           *State
+	popupOpen        bool
+	popupWasOpen     bool
+	popupDismissed   bool
+	dismissedText    string
 	helpOpen         bool
 	keyboardHelpOpen bool
 	helpLocale       string
