@@ -9,7 +9,8 @@ import (
 
 // DialogOptions describes a short, focused task. Width defaults to 440 DIP and
 // is clamped to the viewport. Title names the native dialog; Description is
-// optional supporting text. Icon is decorative. Appearance follows the host.
+// optional supporting text. Icon is decorative. Appearance follows the package's
+// overlay appearance rules.
 type DialogOptions struct {
 	Title, Description string
 	Icon               *ui.SVG
@@ -57,8 +58,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	height := h - 2*min(12, h/4)
 	border := min(1, width/2, height/2)
 	innerWidth, innerHeight := width-2*border, height-2*border
-	appearance := []*theme.Appearance{o.Appearance}
-	tok := overlayTokens(c, appearance)
+	tok, appearance := resolveOverlay(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	borderColor := tok.Border.Floating
 	if highContrast || tok.Mode == theme.AppearanceDark {

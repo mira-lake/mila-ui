@@ -219,8 +219,9 @@ func TestAlertDialogWithoutEnabledActionsBlocksBackgroundTyping(t *testing.T) {
 }
 
 func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
-	// Light High Contrast must preserve the full adopted border token.
+	// The adopted High Contrast border survives a customized native focus ring.
 	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})
+	hc.Theme.FocusRingWidth = 1
 	open := true
 	ttHC := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(hc.Theme)

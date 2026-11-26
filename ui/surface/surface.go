@@ -72,19 +72,20 @@ const (
 )
 
 // StylePopover styles a native PopoverBase panel as a surface. Size the panel
-// for the available room and build a ui.Scroll child for long content.
+// for the available room and build a ui.Scroll child for long content. The
+// first appearance follows the package's overlay appearance rules.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
 	w, h := c.Size()
 	edge := popoverMargin(w, h)
 	width, height := min(340, max(0, w-2*edge)), max(0, h-2*edge)
 	border, padV, padH := popoverInsets(width, height, popoverPadding)
-	return stylePopover(c, panel, appearance, edge, border).
+	return stylePopover(c, panel, edge, border, appearance...).
 		Width(width).MaxHeight(height).Padding(padV, padH).Gap(theme.SpaceControl)
 }
 
-func stylePopover(c *ui.Context, panel ui.Element, appearance []*theme.Appearance, edge, border float32) ui.Element {
-	tok := overlayTokens(c, appearance)
-	styled := styleFloating(panel, tok, appearance).Column().MinWidth(0).
+func stylePopover(c *ui.Context, panel ui.Element, edge, border float32, appearances ...*theme.Appearance) ui.Element {
+	tok, appearance := resolveOverlay(c, appearances...)
+	styled := tok.ApplyFloatingMaterial(panel, appearance...).Column().MinWidth(0).
 		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel)
 	if tok.Mode == theme.AppearanceBlack {
 		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
@@ -113,6 +114,7 @@ func popoverInsets(w, h, padding float32) (border, vertical, horizontal float32)
 
 // Options selects local dialog/drawer geometry without changing identity.
 // Narrow drawers and Expanded surfaces fill the viewport. Label names the dialog.
+// Appearance follows the package's overlay appearance rules.
 type Options struct {
 	Label            string
 	Drawer, Expanded bool
@@ -159,8 +161,7 @@ func Surface(c *ui.Context, open *bool, o Options, header, body, footer func(), 
 		return ui.Element{}
 	}
 	w, h := c.Size()
-	appearance := []*theme.Appearance{o.Appearance}
-	tok := overlayTokens(c, appearance)
+	tok, appearance := resolveOverlay(c, o.Appearance)
 	panel := ownedDialog(c, owner, nil, open, func(back, panel ui.Element) {
 		back.Background(tok.Surface.Scrim)
 		pw, ph := min(float32(560), max(0, w-24)), min(float32(620), max(0, h-24))
@@ -261,7 +262,8 @@ const (
 // PopoverOptions configures placement, dimensions, spacing and surface
 // appearance for PopoverWith. Zero values use the shared Popover defaults:
 // Padding defaults to 16 DIP unless NoPadding is set, and Gap defaults to
-// theme.SpaceControl (12 DIP).
+// theme.SpaceControl (12 DIP). Appearance follows the package's overlay
+// appearance rules.
 type PopoverOptions struct {
 	Placement        PopoverPlacement
 	MatchAnchorWidth bool
@@ -278,6 +280,7 @@ type PopoverOptions struct {
 // scrolling body limited to the larger available side of the anchor.
 // Key the anchor before building it. Also key the popover if its position
 // among siblings can change. Keep open/draft data on the window model.
+// The first appearance is used as [PopoverOptions.Appearance].
 func Popover(c *ui.Context, anchor ui.Element, open *bool, body func(), appearance ...*theme.Appearance) ui.Element {
 	var app *theme.Appearance
 	if len(appearance) > 0 {
@@ -315,12 +318,8 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	if o.Gap > 0 {
 		gap = min(o.Gap, h)
 	}
-	var appearance []*theme.Appearance
-	if o.Appearance != nil {
-		appearance = []*theme.Appearance{o.Appearance}
-	}
 	panel := ui.PopoverBase(c.Key(popoverKey{identity.ID(), anchor.ID()}), anchor, open, func(panel ui.Element) {
-		stylePopover(c, panel, appearance, edge, border).Width(width).Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
+		stylePopover(c, panel, edge, border, o.Appearance).Width(width).Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
 		switch o.Placement {
 		case PopoverBelowStart:
 			panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
@@ -380,25 +379,25 @@ func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 
 	return min(width, avail)
 }
 
-func overlayTokens(c *ui.Context, appearances []*theme.Appearance) theme.Tokens {
+func resolveOverlay(c *ui.Context, appearances ...*theme.Appearance) (theme.Tokens, []*theme.Appearance) {
 	t := c.Theme()
-	// An overlay-only override leaves the surrounding native theme in charge
-	// of mode and contrast. An adopted appearance carries both explicitly.
-	if len(appearances) > 0 && appearances[0] != nil && appearances[0].Theme == t {
-		return theme.TokensForAppearance(appearances[0])
+	if len(appearances) > 0 && appearances[0] != nil {
+		switch app := appearances[0]; app.Theme {
+		case nil:
+			return theme.TokensFor(t), appearances[:1]
+		case t:
+			return theme.TokensForAppearance(app), appearances[:1]
+		}
 	}
-	return theme.TokensFor(t)
+	return theme.TokensFor(t), nil
 }
 
 // StyleFloating applies shared floating material and elevation to this build's
 // panel. Light mode layers a contact and ambient drop shadow; dark mode adds a
 // 1-DIP top inner highlight above a directional drop shadow; OLED black stays
-// opaque and shadow-free. Appearance overrides control Light and Dark
-// translucency. Border, radius, placement, and content remain with the caller.
+// opaque and shadow-free. The first appearance follows the package's overlay
+// appearance rules. Border, radius, placement, and content remain with the caller.
 func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearance) ui.Element {
-	return styleFloating(panel, overlayTokens(c, appearance), appearance)
-}
-
-func styleFloating(panel ui.Element, tok theme.Tokens, appearance []*theme.Appearance) ui.Element {
-	return tok.ApplyFloatingMaterial(panel, appearance...)
+	tok, accepted := resolveOverlay(c, appearance...)
+	return tok.ApplyFloatingMaterial(panel, accepted...)
 }
