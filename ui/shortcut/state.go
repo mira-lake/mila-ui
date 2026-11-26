@@ -1,7 +1,5 @@
 package shortcut
 
-import "github.com/egoist/mygo/ui"
-
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
 	// ID is the stable caller identifier for this binding (never a filtered row index).
@@ -73,8 +71,7 @@ type RecorderState struct {
 	escapeHeld    bool
 	composing     bool
 	fallbackChord Chord
-	pending       Chord
-	conflict      Conflict
+	pending       *pendingConflict
 	notice        RecorderNotice
 	mount         *recorderMount
 }
@@ -135,8 +132,7 @@ func (s *RecorderState) Cancel() {
 	s.escapeHeld = false
 	s.composing = false
 	s.fallbackChord = Chord{}
-	s.pending = Chord{}
-	s.conflict = Conflict{}
+	s.pending = nil
 	if s.notice == NoticeModifierRequired {
 		s.notice = NoticeNone
 	}
@@ -150,7 +146,7 @@ func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
 
 // HasConflict reports whether a recorded candidate is awaiting conflict confirmation.
 func (s *RecorderState) HasConflict() bool {
-	return s != nil && s.pending.Key != ui.KeyUnknown
+	return s != nil && s.pending != nil
 }
 
 // Candidate returns the unconfirmed chord awaiting conflict resolution, or a zero Chord.
@@ -158,7 +154,7 @@ func (s *RecorderState) Candidate() Chord {
 	if !s.HasConflict() {
 		return Chord{}
 	}
-	return s.pending
+	return s.pending.candidate
 }
 
 // Conflict returns the active conflict metadata and true when HasConflict is true.
@@ -166,7 +162,7 @@ func (s *RecorderState) Conflict() (Conflict, bool) {
 	if !s.HasConflict() {
 		return Conflict{}, false
 	}
-	return s.conflict, true
+	return s.pending.conflict, true
 }
 
 // Notice returns the current inline guidance or platform-reservation notice.

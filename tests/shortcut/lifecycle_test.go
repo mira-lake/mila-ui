@@ -244,10 +244,9 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" || hideRoute {
 				// Populate a real conflict in state via a separate window, then mount only
 				// ConflictBanner in its own window with no Recorder present.
-				seedBound := initial
 				seedTT := ui.NewTester(func(c *ui.Context) {
 					c.Key("seed-recorder")
-					shortcut.Recorder(c, &seedBound, &state, shortcut.RecorderOptions{
+					shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
 						Label:              "Palette",
 						Platform:           shortcut.PlatformStandard,
 						HideConflictBanner: true,
@@ -395,4 +394,128 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 			t.Fatalf("Use anyway failed: conflict=%t bound=%v focused=%t", state.HasConflict(), bound, tt.Focused("Palette: Control + P"))
 		}
 	})
+}
+
+func TestConflictFooterRequiresLiveRecordingOwner(t *testing.T) {
+	for _, retire := range []string{"unmount", "late disable", "hidden", "footer binding"} {
+		t.Run(retire, func(t *testing.T) {
+			original := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			bound, alternate := original, original
+			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			var state shortcut.RecorderState
+			defer state.Close()
+			var retired bool
+			changes := 0
+			opts := shortcut.RecorderOptions{
+				HideConflictBanner: true,
+				Bindings:           []shortcut.Binding{{ID: "print", Chord: candidate}},
+				OnChange:           func(shortcut.ChangeDetail) { changes++ },
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(600).Children(func() {
+					if !(retired && retire == "unmount") {
+						shortcut.Recorder(c.Key("source"), &bound, &state, opts).
+							Disabled(retired && retire == "late disable").
+							Hidden(retired && retire == "hidden")
+					}
+					value := &bound
+					if retired && retire == "footer binding" {
+						value = &alternate
+					}
+					shortcut.ConflictBanner(c.Key("footer"), value, &state, opts)
+				})
+			}, 640, 280)
+			tt.SetLocale("en")
+			state.Start()
+			tt.Frame()
+			tt.Key(candidate.Modifiers, candidate.Key)
+			use, ok := tt.AccessByRole(ui.RoleButton, "Use anyway")
+			if !ok {
+				t.Fatal("missing confirmation")
+			}
+			x, y := use.Bounds.X+8, use.Bounds.Y+8
+			tt.Press(x, y)
+			retired = true
+			if retire == "hidden" || retire == "late disable" {
+				tt.Frame()
+				tt.Frame()
+				if state.HasConflict() {
+					t.Fatal("unavailable recorder retained its confirmation")
+				}
+			}
+			tt.Release(x, y)
+			retired = false
+			tt.Frame()
+			if state.HasConflict() || tt.HasText("Use anyway") || changes != 0 || bound != original || alternate != original {
+				t.Fatalf("retired confirmation: pending=%t bound=%v alternate=%v changes=%d", state.HasConflict(), bound, alternate, changes)
+			}
+		})
+	}
+}
+
+func TestConflictFooterTracksRecorderLookup(t *testing.T) {
+	for _, layout := range []string{"footer before recorder", "independent footer window"} {
+		t.Run(layout, func(t *testing.T) {
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			bound, candidate := initial, shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			current := &shortcut.Conflict{ID: "print", Label: "Print"}
+			var state shortcut.RecorderState
+			defer state.Close()
+			var changes []shortcut.ChangeDetail
+			source := func(c *ui.Context) {
+				shortcut.Recorder(c.Key("recorder"), &bound, &state, shortcut.RecorderOptions{
+					BindingID: "open", HideConflictBanner: true,
+					ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict { return current },
+				})
+			}
+			footer := func(c *ui.Context) {
+				shortcut.ConflictBanner(c.Key("footer"), &bound, &state, shortcut.RecorderOptions{
+					BindingID: "open", OnChange: func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+				})
+			}
+			src := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(600).Children(func() {
+					if layout == "footer before recorder" {
+						footer(c)
+					}
+					source(c)
+				})
+			}, 640, 280)
+			src.SetLocale("en")
+			record := func() {
+				state.Start()
+				src.Frame()
+				src.Key(candidate.Modifiers, candidate.Key)
+			}
+			record()
+			display := src
+			if layout == "independent footer window" {
+				display = ui.NewTester(footer, 640, 280)
+				display.SetLocale("en")
+			}
+			if !display.HasText("Already used by Print") {
+				t.Fatal("original conflict was not shown")
+			}
+			preview := shortcut.Conflict{ID: "preview", Label: "Preview"}
+			current = &preview
+			display.Frame()
+			if !display.HasText("Already used by Preview") || display.HasText("Already used by Print") {
+				t.Fatalf("replacement conflict: %q", display.Texts())
+			}
+			current = nil
+			display.Frame()
+			if state.HasConflict() || display.HasText("Use anyway") || bound != initial || len(changes) != 0 {
+				t.Fatalf("removed conflict: pending=%t texts=%q value=%v changes=%+v", state.HasConflict(), display.Texts(), bound, changes)
+			}
+			current = &preview
+			record()
+			display.Frame()
+			if err := display.Click("Use anyway"); err != nil {
+				t.Fatal(err)
+			}
+			if bound != candidate || len(changes) != 1 || changes[0].Conflict == nil || *changes[0].Conflict != preview {
+				t.Fatalf("footer confirmation: value=%v changes=%+v", bound, changes)
+			}
+		})
+	}
 }

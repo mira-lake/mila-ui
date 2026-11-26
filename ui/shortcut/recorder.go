@@ -2,13 +2,10 @@ package shortcut
 
 import (
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -54,8 +51,8 @@ type RecorderOptions struct {
 	SuppressReservedWarning bool
 	// ReduceMotion disables the recording indicator pulse animation.
 	ReduceMotion bool
-	// ConflictFunc supplies custom host conflict detection. Returning non-nil holds the candidate
-	// until the user chooses "Use anyway" or "Keep current".
+	// ConflictFunc supplies custom host conflict detection. It is queried when recording,
+	// while displaying a pending conflict, and again when confirming it.
 	ConflictFunc func(candidate Chord, selfID, selfScope string) *Conflict
 	// Bindings supplies existing bindings for built-in scope-aware conflict checks when ConflictFunc is nil.
 	Bindings []Binding
@@ -66,54 +63,21 @@ type RecorderOptions struct {
 	OnChange func(ChangeDetail)
 }
 
-// ScopesCollide reports the default scope-overlap rule used when RecorderOptions.ScopesOverlap is nil.
-// Global scopes ("", "Always", "always", "global", "*") overlap all scopes, and identical scope strings overlap.
-func ScopesCollide(scopeA, scopeB string) bool {
-	a := strings.TrimSpace(scopeA)
-	b := strings.TrimSpace(scopeB)
-	if isGlobalScope(a) || isGlobalScope(b) {
-		return true
+func boundChord(value *Chord) Chord {
+	if value == nil {
+		return Chord{}
 	}
-	return strings.EqualFold(a, b)
+	return value.Normalized()
 }
 
-func isGlobalScope(scope string) bool {
-	return scope == "" || scope == "*" || strings.EqualFold(scope, "always") || strings.EqualFold(scope, "global")
-}
-
-func resolveConflict(candidate Chord, o RecorderOptions) *Conflict {
-	if candidate.IsZero() {
-		return nil
-	}
-	if o.ConflictFunc != nil {
-		return o.ConflictFunc(candidate, o.BindingID, o.Scope)
-	}
-	if len(o.Bindings) == 0 {
-		return nil
-	}
-	overlap := o.ScopesOverlap
-	if overlap == nil {
-		overlap = ScopesCollide
-	}
-	for _, b := range o.Bindings {
-		if o.BindingID != "" && b.ID == o.BindingID {
-			continue
-		}
-		if b.Chord.IsZero() || !b.Chord.Equal(candidate) {
-			continue
-		}
-		if overlap(o.Scope, b.Scope) {
-			return &Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope}
-		}
-	}
-	return nil
-}
-
-func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions, next Chord, reason ChangeReason, conflict *Conflict) {
+func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions, next Chord, reason ChangeReason, conflict *Conflict, focusTrigger bool) {
 	next = next.Normalized()
-	prev := *value
-	*value = next
+	prev := boundChord(value)
+	if value != nil {
+		*value = next
+	}
 	state.Cancel()
+	state.focusTrigger = focusTrigger
 	state.applyReservedNotice(next, o.Platform, o.SuppressReservedWarning)
 	if next.IsZero() {
 		c.Announce(i18n.Text(c, "shortcutCleared", nil))
@@ -132,115 +96,15 @@ func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o R
 	}
 }
 
-// ConflictBanner renders the full-width inline confirmation alert when state.HasConflict() is true.
-// Multi-column settings rows can set RecorderOptions.HideConflictBanner and place ConflictBanner
-// as a row-level footer spanning both label and shortcut columns.
-func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
-	var fallbackChord Chord
-	if value == nil {
-		value = &fallbackChord
-	}
-	var fallbackState RecorderState
-	if state == nil {
-		state = &fallbackState
-	}
-	if state.HasConflict() && (o.Disabled || c.WindowHidden()) {
-		state.Cancel()
-	}
-	if !state.HasConflict() {
-		empty := ui.Box(c).Size(0, 0).AccessHidden(true)
-		mount.Bind(c, empty, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
-		return empty
-	}
-	return renderConflictBanner(c, value, state, o)
-}
-
-func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
-	cand := state.Candidate()
-	conf, _ := state.Conflict()
-	msg := conflictText(c, conf)
-	padY, padX := float32(8), float32(12)
-	if o.Size == button.Small {
-		padY, padX = 6, 10
-	}
-	banner := ui.Row(c).
-		FillWidth().
-		MaxWidthPercent(100).
-		MinWidth(0).
-		Wrap().
-		AlignItems(ui.Center).
-		Justify(ui.SpaceBetween).
-		Gap(8).
-		Padding(padY, padX).
-		Radius(t.Radius).
-		Background(tok.Status.Warning.Surface).
-		Border(1, tok.Status.Warning.Border).
-		Role(ui.RoleAlert)
-
-	guard := overlay.WatchAnchor(c, banner, nil, state.Cancel)
-	if guard == nil {
-		mount.Bind(c, banner, "mila-shortcut-conflict-banner", (*RecorderState)(nil), nil)
-		return banner.Hidden(true)
-	}
-	mount.Bind(c, banner, "mila-shortcut-conflict-banner", state, func(s *RecorderState) {
-		if s.HasConflict() {
-			s.Cancel()
-		}
-	})
-	if banner.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
-		state.cancelWithEscape(true)
-	}
-
-	banner.Children(func() {
-		ui.Column(c).Grow(1).MinWidth(180).MaxWidthPercent(100).Gap(4).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Icon(c, icons.TriangleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Status.Warning.Text).Shrink(0).AccessHidden(true)
-				Keys(c, cand, KeysOptions{Platform: o.Platform, Size: CapSmall})
-			})
-			ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(tok.Status.Warning.Text).FillWidth().MinWidth(0)
-		})
-		ui.Row(c).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-			c.Key("use-anyway")
-			useLabel := i18n.Text(c, "shortcutUseAnyway", nil)
-			button.Button(c, useLabel, button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: o.ReduceMotion},
-			}).OnClick(func() {
-				if !guard() {
-					return
-				}
-				conflictCopy := conf
-				commitRecorderChange(c, value, state, o, cand, ChangeUseAnyway, &conflictCopy)
-				state.focusTrigger = true
-			})
-			c.Key("cancel-conflict")
-			keepLabel := i18n.Text(c, "shortcutKeepCurrent", nil)
-			button.Button(c, keepLabel, button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion},
-			}).OnClick(func() {
-				state.Cancel()
-				state.focusTrigger = true
-			})
-		})
-	})
-	return banner
-}
-
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.
 // Key before calling when used inside dynamic lists. Keep value and state in caller-owned storage.
 func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
-	var fallbackChord Chord
-	if value == nil {
-		value = &fallbackChord
-	}
 	var fallbackState RecorderState
 	if state == nil {
 		state = &fallbackState
 	}
 
-	current := value.Normalized()
-	*value = current
+	current := boundChord(value)
 
 	t := c.Theme()
 	tok := theme.TokensFor(t)
@@ -295,15 +159,27 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 	o.Disabled = outer.IsDisabled()
 	windowHidden := c.WindowHidden()
+	pending := state.pending
 	if o.Disabled || windowHidden || hiddenRoute {
 		state.Cancel()
+	} else if pending != nil {
+		if pending.owns(value, o) {
+			pending.options = o
+			pending.refresh(c, state)
+		} else {
+			state.Cancel()
+		}
+	}
+	if o.HideConflictBanner && state.pending != pending {
+		// A footer built earlier in this pass may still show the retired prompt.
+		c.Invalidate()
 	}
 	if state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser {
 		state.applyReservedNotice(current, o.Platform, o.SuppressReservedWarning)
 	}
 
-	commitChange := func(next Chord, reason ChangeReason, conflict *Conflict) {
-		commitRecorderChange(c, value, state, o, next, reason, conflict)
+	commitChange := func(next Chord, reason ChangeReason, focusTrigger bool) {
+		commitRecorderChange(c, value, state, o, next, reason, nil, focusTrigger)
 	}
 
 	if !o.Compact {
@@ -342,8 +218,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				btn.TextColor(tok.Text.Muted)
 			}
 			btn.OnClick(func() {
-				commitChange(Chord{}, ChangeCleared, nil)
-				state.focusTrigger = true
+				commitChange(Chord{}, ChangeCleared, true)
 			})
 		}
 
@@ -358,8 +233,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				btn.TextColor(tok.Text.Muted)
 			}
 			btn.OnClick(func() {
-				commitChange(o.ResetValue, ChangeReset, nil)
-				state.focusTrigger = true
+				commitChange(o.ResetValue, ChangeReset, true)
 			})
 		}
 
@@ -383,10 +257,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				if state.recording {
 					renderCancelRecButton()
 				} else if !o.HideActionButtons {
-					if o.HasReset && !value.Equal(o.ResetValue) {
+					if o.HasReset && !current.Equal(o.ResetValue) {
 						renderResetButton()
 					}
-					if o.Clearable && !value.IsZero() {
+					if o.Clearable && !current.IsZero() {
 						if barActive {
 							renderClearButton()
 						} else if small {
@@ -418,7 +292,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				switch {
 				case state.recording:
 					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
-				case value.IsZero():
+				case current.IsZero():
 					trigger.Padding(padY, 8).MinWidth(emptyMinW).Justify(ui.Center)
 				default:
 					trigger.Padding(padY, 5).Justify(ui.Center)
@@ -498,21 +372,15 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						case capMods == 0 && capKey == ui.KeyEscape:
 							state.cancelWithEscape(false)
 						case capMods == 0 && (capKey == ui.KeyBackspace || capKey == ui.KeyDelete) && o.Clearable:
-							commitChange(Chord{}, ChangeCleared, nil)
+							commitChange(Chord{}, ChangeCleared, false)
 						default:
 							candidate := NewChord(capMods, capKey)
 							if !candidate.IsZero() {
 								if !o.AllowSingleKey && !candidate.HasModifier() && !IsFunctionKey(candidate.Key) {
 									state.notice = NoticeModifierRequired
 									c.Announce(i18n.Text(c, "shortcutModifierRequired", nil))
-								} else if conflict := resolveConflict(candidate, o); conflict != nil && !candidate.Equal(*value) {
-									state.Cancel()
-									state.pending = candidate
-									state.conflict = *conflict
-									state.notice = NoticeNone
-									c.Announce(conflictText(c, *conflict))
 								} else {
-									commitChange(candidate, ChangeRecorded, nil)
+									state.recordCandidate(c, value, o, candidate)
 								}
 							}
 						}
@@ -549,9 +417,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						})
 					}
 				} else {
-					if o.Clearable && !value.IsZero() && trigger.Focused() {
+					if o.Clearable && !current.IsZero() && trigger.Focused() {
 						if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
-							commitChange(Chord{}, ChangeCleared, nil)
+							commitChange(Chord{}, ChangeCleared, false)
 						}
 					}
 				}
@@ -561,7 +429,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			triggerFocused = trigger.Focused()
 
 			// Resolve current visual state after handling clicks and shortcuts in the same frame.
-			activeCurrent := *value
+			activeCurrent := boundChord(value)
 			emphasis := tok.Action.InlineText
 			if o.Compact {
 				bg := ui.Color{}
@@ -720,10 +588,13 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				outer.Shortcut(0, ui.KeyEscape)
 			}
 		}
-		if state.HasConflict() && !o.HideConflictBanner {
+		if p := state.pending; p != nil && o.HideConflictBanner {
+			p.bindRecorder(c, outer, state)
+		} else if p != nil {
+			p.recorder = nil
 			c.Key("conflict")
-			renderConflictBanner(c, value, state, o)
-		} else if !state.HasConflict() && state.Notice() != NoticeNone {
+			renderConflictBanner(c, state, o)
+		} else if state.Notice() != NoticeNone {
 			c.Key("notice")
 			var noteText string
 			tone := tok.Text.Muted
@@ -746,16 +617,4 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		}
 	})
 	return outer
-}
-
-func conflictText(c *ui.Context, conf Conflict) string {
-	action := strings.TrimSpace(conf.Label)
-	if action == "" {
-		action = conf.ID
-	}
-	scope := strings.TrimSpace(conf.Scope)
-	if scope != "" && !isGlobalScope(scope) {
-		return i18n.Text(c, "shortcutConflictScope", map[string]any{"action": action, "scope": scope})
-	}
-	return i18n.Text(c, "shortcutConflict", map[string]any{"action": action})
 }
