@@ -74,12 +74,18 @@ func fileTreeSource(ref FileRef) FileRef {
 	return ref
 }
 
+// Both positions refer to the source preorder. A root has parent -1.
+type fileTreePosition struct {
+	index  int
+	parent int
+}
+
 type fileTreeModel struct {
 	ref             FileRef
 	rootsInput      []*FileNode
 	dirty           bool
 	index           map[Item]*FileNode
-	parent          map[Item]Item
+	positions       map[Item]fileTreePosition
 	order           []Item
 	folded          map[Item]string
 	searchText      map[*FileNode]string
@@ -159,13 +165,13 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	if changed {
 		s.reconcileReads()
 		oldUnique := m.unique
-		m.index, m.parent = map[Item]*FileNode{}, map[Item]Item{}
+		m.index, m.positions = map[Item]*FileNode{}, map[Item]fileTreePosition{}
 		m.folded, m.searchText = map[Item]string{}, map[*FileNode]string{}
 		m.unique = map[fileTreeStableItem]Item{}
 		clear(m.order)
 		m.order = m.order[:0]
-		var visit func([]*FileNode, Item)
-		visit = func(nodes []*FileNode, parent Item) {
+		var visit func([]*FileNode, int)
+		visit = func(nodes []*FileNode, parent int) {
 			for _, n := range nodes {
 				if n == nil {
 					panic("mila: FileTree contains a nil node")
@@ -181,7 +187,9 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 				if _, exists := m.index[key]; exists {
 					panic("mila: FileTree contains a duplicate source, ID and path")
 				}
-				m.index[key], m.parent[key] = n, parent
+				index := len(m.order)
+				m.index[key] = n
+				m.positions[key] = fileTreePosition{index: index, parent: parent}
 				stable := fileTreeStableKey(key)
 				if _, exists := m.unique[stable]; exists {
 					m.unique[stable] = Item{}
@@ -191,10 +199,10 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 				m.folded[key] = strings.ToLower(n.Name)
 				m.searchText[n] = strings.ToLower(n.Name + " " + n.Path)
 				m.order = append(m.order, key)
-				visit(n.Children, key)
+				visit(n.Children, index)
 			}
 		}
-		visit(s.Nodes, Item{})
+		visit(s.Nodes, -1)
 		clear(m.rootsInput)
 		m.rootsInput = append(m.rootsInput[:0], s.Nodes...)
 		follow := func(key Item) Item {
@@ -327,7 +335,7 @@ func (s *State) Reveal(item Item) bool {
 	if !m.revealable(item) {
 		return false
 	}
-	for p := m.parent[item]; p != (Item{}); p = m.parent[p] {
+	for p := m.parent(item); p != (Item{}); p = m.parent(p) {
 		m.index[p].Expanded = true
 	}
 	s.Query, s.Selected = "", item.ID
@@ -340,7 +348,7 @@ func (m *fileTreeModel) revealable(item Item) bool {
 	if m.index[item] == nil {
 		return false
 	}
-	for key := item; key != (Item{}); key = m.parent[key] {
+	for key := item; key != (Item{}); key = m.parent(key) {
 		if m.excluded(m.index[key]) {
 			return false
 		}
@@ -350,13 +358,35 @@ func (m *fileTreeModel) revealable(item Item) bool {
 
 // Selection returns a detached, source-ordered choice. Hidden filtered items
 // remain selected, but permanently removed snapshot items are forgotten.
+// An empty selection returns nil.
 func (s *State) Selection() []Item {
 	m := s.prepare(s.model().compact)
-	var items []Item
-	for _, key := range m.order {
-		if m.Chosen.Has(key) {
-			items = append(items, key)
+	count := m.Chosen.Len()
+	if count == 0 {
+		return nil
+	}
+	items := make([]Item, 0, count)
+	if count > len(m.order)/2 {
+		// With most items chosen, a single source-order pass avoids sorting.
+		for _, key := range m.order {
+			if m.Chosen.Has(key) {
+				items = append(items, key)
+			}
 		}
+	} else {
+		indices := make([]int, 0, count)
+		for key := range m.Chosen.All() {
+			if pos, ok := m.positions[key]; ok {
+				indices = append(indices, pos.index)
+			}
+		}
+		slices.Sort(indices)
+		for _, index := range indices {
+			items = append(items, m.order[index])
+		}
+	}
+	if len(items) == 0 {
+		return nil
 	}
 	return items
 }
@@ -439,10 +469,10 @@ func (s *State) CanMove(items []Item, target Item) bool {
 	}
 	for _, item := range items {
 		n := m.index[item]
-		if n == nil || n.ReadOnly || fileTreeSource(item.Ref) != fileTreeSource(target.Ref) || m.parent[item] == target {
+		if n == nil || n.ReadOnly || fileTreeSource(item.Ref) != fileTreeSource(target.Ref) || m.parent(item) == target {
 			return false
 		}
-		for key := target; key != (Item{}); key = m.parent[key] {
+		for key := target; key != (Item{}); key = m.parent(key) {
 			if key == item {
 				return false
 			}
@@ -483,7 +513,7 @@ func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]b
 func (s *State) CollapseAll() {
 	m := s.prepare(s.model().compact)
 	key := m.projectedCursor()
-	for p := m.parent[key]; p != (Item{}); p = m.parent[key] {
+	for p := m.parent(key); p != (Item{}); p = m.parent(p) {
 		key = p
 	}
 	for _, n := range m.index {
@@ -508,11 +538,19 @@ func (m *fileTreeModel) projectedCursor() Item {
 	return m.current()
 }
 
+func (m *fileTreeModel) parent(key Item) Item {
+	pos, ok := m.positions[key]
+	if !ok || pos.parent < 0 {
+		return Item{}
+	}
+	return m.order[pos.parent]
+}
+
 func (m *fileTreeModel) directory(key Item) Item {
 	if n := m.index[key]; n != nil && n.Directory {
 		return key
 	}
-	return m.parent[key]
+	return m.parent(key)
 }
 
 func (m *fileTreeModel) inlineEdit() bool {
@@ -573,7 +611,7 @@ func (m *fileTreeModel) topItems(items []Item) []Item {
 	var out []Item
 	for _, key := range items {
 		covered := false
-		for p := m.parent[key]; p != (Item{}); p = m.parent[p] {
+		for p := m.parent(key); p != (Item{}); p = m.parent(p) {
 			covered = covered || set[p]
 		}
 		if !covered {
