@@ -295,11 +295,16 @@ func syncInlineAttachmentAnchors(
 		})
 	}
 	if seenKnown < len(state.knownFileIDs) {
-		for prevID := range state.knownFileIDs {
-			if _, stillPresent := current[prevID]; !stillPresent {
-				if anchor, ok := state.attachmentAnchors[prevID]; ok && anchor.Category != "paste" {
-					removeAttachmentAnchorsForID(state, prevID)
-				}
+		removedFile := func(id string) bool {
+			_, known := state.knownFileIDs[id]
+			_, present := current[id]
+			anchor, anchored := state.attachmentAnchors[id]
+			return known && !present && anchored && anchor.Category != "paste"
+		}
+		editAttachmentAnchors(state, removedFile, "")
+		for id := range state.knownFileIDs {
+			if removedFile(id) {
+				delete(state.attachmentAnchors, id)
 			}
 		}
 	}
@@ -406,36 +411,17 @@ func reconcileAttachmentAnchorsFromRefs(state *State) {
 }
 
 func removeAllAttachmentAnchors(state *State) {
-	if state == nil || len(state.refs) == 0 {
-		return
-	}
-	if state.Text != state.lastText {
-		state.reconcileRefsWithCaret(-1)
-	}
-	for i := len(state.refs) - 1; i >= 0; i-- {
-		if state.refs[i].Trigger == composercore.TriggerAttachment {
-			removeTrackedReferenceAt(state, i)
-		}
+	if state != nil && len(state.refs) > 0 {
+		editAttachmentAnchors(state, nil, "")
 	}
 }
 
-func removeAttachmentAnchorsForID(state *State, id string) bool {
+func removeAttachmentAnchorsForID(state *State, id string) {
 	if state == nil || id == "" {
-		return false
+		return
 	}
-	if state.Text != state.lastText {
-		state.reconcileRefsWithCaret(-1)
-	}
-	removed := false
-	for i := len(state.refs) - 1; i >= 0; i-- {
-		ref := state.refs[i]
-		if ref.Trigger == composercore.TriggerAttachment && ref.ID == id {
-			removeTrackedReferenceAt(state, i)
-			removed = true
-		}
-	}
+	editAttachmentAnchors(state, func(candidate string) bool { return candidate == id }, "")
 	delete(state.attachmentAnchors, id)
-	return removed
 }
 
 func hasAttachmentAnchorForID(refs []composercore.TrackedRef, id string) bool {

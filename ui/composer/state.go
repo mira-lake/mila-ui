@@ -428,34 +428,14 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	if s.expandedSnippetID == id {
 		s.expandedSnippetID = ""
 	}
-	if s.Text != s.lastText {
-		s.reconcileRefsWithCaret(-1)
-	}
 	delete(s.attachmentAnchors, id)
-	anchorIdx := -1
-	for i, ref := range s.refs {
-		if ref.Trigger == composercore.TriggerAttachment && ref.ID == id &&
-			ref.ByteStart >= 0 && ref.ByteEnd <= len(s.Text) &&
-			s.Text[ref.ByteStart:ref.ByteEnd] == ref.Token {
-			anchorIdx = i
-			break
-		}
-	}
-	if anchorIdx >= 0 {
-		// Strip any duplicate anchors for the same snippet so restoring never leaves dangling tokens.
-		for i := len(s.refs) - 1; i > anchorIdx; i-- {
-			if s.refs[i].Trigger == composercore.TriggerAttachment && s.refs[i].ID == id {
-				removeTrackedReferenceAt(s, i)
-			}
-		}
+	if editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, snip.Text) {
+		s.ResetHistoryNavigation()
+		return true
 	}
 	oldText := s.Text
 	caretPos := 0
-	if anchorIdx >= 0 {
-		ref := s.refs[anchorIdx]
-		s.Text = oldText[:ref.ByteStart] + snip.Text + oldText[ref.ByteEnd:]
-		caretPos = ref.RuneStart + utf8.RuneCountInString(snip.Text)
-	} else if s.Text == "" {
+	if s.Text == "" {
 		s.Text = snip.Text
 		caretPos = utf8.RuneCountInString(s.Text)
 	} else {
