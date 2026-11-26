@@ -15,8 +15,9 @@ type ContextMenuOptions struct {
 	HeaderIcon           *ui.SVG
 	Width, MaxHeight     float32
 	Disabled             bool
-	Appearance           *theme.Appearance
-	OnAction             func(string)
+	// Appearance supplies menu colors and material only when Appearance.Theme == c.Theme().
+	Appearance *theme.Appearance
+	OnAction   func(string)
 }
 
 // ContextMenu attaches the shared action menu to a current-build target. Right

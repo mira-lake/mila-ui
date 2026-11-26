@@ -13,14 +13,9 @@ const menuItemGap float32 = 10
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, appearance ...*theme.Appearance) {
-	var app *theme.Appearance
-	if len(appearance) > 0 {
-		app = appearance[0]
-	}
-	tok := menuTokens(c, app)
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, tok *theme.Tokens) {
 	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
-	cutout := styleMenuItem(c, item, tok, selected)
+	cutout := styleMenuItem(c, item, *tok, selected)
 	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
@@ -32,13 +27,13 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
 		if e.Danger {
-			bg = resolveDangerRowSurface(tok)
+			bg = resolveDangerRowSurface(*tok)
 			cutout = theme.Composite(bg, tok.Surface.Overlay)
 			foreground = tok.Action.DangerText
 			secondary = tok.Text.Secondary
 		}
 		if e.Highlight != nil {
-			bg, foreground = resolveMenuHighlight(tok, e.Highlight, bg, foreground)
+			bg, foreground = resolveMenuHighlight(*tok, e.Highlight, bg, foreground)
 			cutout = theme.Composite(bg, tok.Surface.Overlay)
 			if e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {
 				secondary = foreground

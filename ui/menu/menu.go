@@ -81,8 +81,9 @@ type Options struct {
 	Placement                       MenuPlacement
 	Width, MaxHeight                float32
 	Hover                           bool
-	Appearance                      *theme.Appearance
-	OnAction                        func(string)
+	// Appearance supplies menu colors and material only when Appearance.Theme == c.Theme().
+	Appearance *theme.Appearance
+	OnAction   func(string)
 }
 
 // DropdownMenu composes native MenuBase parts. It returns the actual menu
@@ -181,7 +182,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			width = menuPanelWidth(c, width, nested)
 		}
 		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, requestedHeight)
-		styleMenuPopup(c, panel, width, maxHeight, o.Appearance)
+		appearance := resolveMenuAppearance(c, o.Appearance)
+		appearance.stylePopup(c, panel, width, maxHeight)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
 		}
@@ -208,7 +210,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					requested = max(float32(280), commandWidth)
 				}
 				width := menuPanelWidth(c, requested, true)
-				styleMenuPopup(c, panel, width, requestedHeight, o.Appearance)
+				appearance.stylePopup(c, panel, width, requestedHeight)
 				attachSubmenu(panel, anchor, width, 0)
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
@@ -250,7 +252,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						if entry.KeepOpen {
 							item.KeepOpen()
 						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, o.Appearance)
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, &appearance.tokens)
 						if len(entry.Children) > 0 {
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true
@@ -334,9 +336,9 @@ func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, p
 	return min(requested, maxPanel, avail)
 }
 
-func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {
+func (a *menuAppearance) stylePopup(c *ui.Context, panel ui.Element, width, height float32) ui.Element {
 	w, h := c.Size()
-	panel = StyleMenuPanel(c, panel, appearance).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
+	panel = a.stylePanel(c, panel).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
 	if width > 0 {
 		width = min(width, max(float32(0), w-24))
 		panel.Width(width).MinWidth(min(120, width)).MaxWidth(width)

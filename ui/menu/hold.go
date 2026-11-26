@@ -8,17 +8,8 @@ import (
 )
 
 type menuHoldMotion struct {
-	retract  hold.RetractTracker
-	fill     ui.Color
-	edge     ui.Color
-	edgeBack ui.Color
-}
-
-func menuTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	if appearance != nil {
-		return theme.TokensForAppearance(appearance)
-	}
-	return theme.TokensFor(c.Theme())
+	retract hold.RetractTracker
+	pressed bool
 }
 
 func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
@@ -57,7 +48,7 @@ func resolveDangerRowSurface(tok theme.Tokens) ui.Color {
 
 // The row remains a native menu item. KeepOpen prevents short clicks from
 // dismissing it; the focused panel retains arrows, typeahead, Tab and Escape.
-func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearance *theme.Appearance) bool {
+func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *theme.Tokens) bool {
 	hint := i18n.Text(c, "holdHint", map[string]any{"seconds": a.HoldDuration.Seconds()})
 	if a.Reason != "" {
 		hint = a.Reason + "\n" + hint
@@ -68,11 +59,18 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
 	reduced := c.Preferences().ReduceMotion
 	radius := c.Theme().Radius
-	if start := hold.Start(item); !start.IsZero() {
-		tok := menuTokens(c, appearance)
-		fill, edge, edgeBack := holdMenuColors(tok, a, item.Pressed() && !item.IsDisabled())
+	start := hold.Start(item)
+	if start.IsZero() {
+		allow := !reduced && !item.IsDisabled() && item.InView() && !c.WindowHidden()
+		if !m.retract.Sync(c.Now(), allow, fired, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
+			return fired
+		}
+	} else {
 		m.retract.TrackActive(start, a.HoldDuration)
-		m.fill, m.edge, m.edgeBack = fill, edge, edgeBack
+		m.pressed = item.Pressed() && !item.IsDisabled()
+	}
+	fill, edge, edgeBack := holdMenuColors(*tok, a, m.pressed)
+	if !start.IsZero() {
 		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
 			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
 			hold.PaintFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1, !reduced)
@@ -81,27 +79,23 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, appearanc
 			}
 		})
 	} else {
-		allow := !reduced && !item.IsDisabled() && item.InView() && !c.WindowHidden()
-		if m.retract.Sync(c.Now(), allow, fired, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
-			retractStart, retractDur, retractFrom := m.retract.RetractTiming()
-			fill, edge, edgeBack := m.fill, m.edge, m.edgeBack
-			item.Draw(func(p *ui.Painter, bounds ui.Rect) {
-				t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
-				if t >= 1 {
-					return
-				}
-				fraction, fillFade, edgeFade := hold.RetractSample(retractFrom, t)
-				hold.PaintFill(
-					p, bounds, radius, fraction,
-					theme.ScaleAlpha(fill, fillFade),
-					theme.ScaleAlpha(edge, edgeFade),
-					theme.ScaleAlpha(edgeBack, edgeFade),
-					true,
-					true,
-				)
-				p.AnimationFrame()
-			})
-		}
+		retractStart, retractDur, retractFrom := m.retract.RetractTiming()
+		item.Draw(func(p *ui.Painter, bounds ui.Rect) {
+			t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
+			if t >= 1 {
+				return
+			}
+			fraction, fillFade, edgeFade := hold.RetractSample(retractFrom, t)
+			hold.PaintFill(
+				p, bounds, radius, fraction,
+				theme.ScaleAlpha(fill, fillFade),
+				theme.ScaleAlpha(edge, edgeFade),
+				theme.ScaleAlpha(edgeBack, edgeFade),
+				true,
+				true,
+			)
+			p.AnimationFrame()
+		})
 	}
 	return fired
 }
