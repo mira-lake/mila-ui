@@ -51,7 +51,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 		} else if *single != "" {
 			ids = []string{*single}
 		}
-		summary := selectSummary(c, ids, choices, o)
+		summary, tags := selectSummary(frame, ids, choices, o.MissingLabels, removable)
 		openPopup := func() {
 			if unavailable {
 				return
@@ -110,9 +110,9 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 				}
 				ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center).Children(func() {
-					for _, id := range ids {
+					for i, id := range ids {
 						c.Key("tag:" + id)
-						label, glyph := selectLabel(c, id, choices, o)
+						label, glyph := tags[i].text, tags[i].icon
 						chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
 						styleSelectChip(c, chip).Children(func() {
 							if glyph != nil {
@@ -129,7 +129,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 					c.Key("trigger")
 					trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
-						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary).Tooltip(summary).
+						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary.text).Tooltip(summary.text).
 						Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
 					if o.Variant == SelectMinimal {
 						trigger.FontSize(theme.FontLabel)
@@ -157,10 +157,13 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				}
 				var glyph *ui.SVG
 				if single != nil {
-					_, glyph = selectLabel(c, *single, choices, o)
+					glyph = summary.icon
+					if len(ids) == 0 {
+						_, glyph = selectLabel(c, *single, choices, o)
+					}
 				}
 				trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).
-					Label(o.Label).Value(summary).Tooltip(summary).
+					Label(o.Label).Value(summary.text).Tooltip(summary.text).
 					Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
 				trigger.OnClick(func() {
 					if st.open {
@@ -175,7 +178,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					if glyph != nil {
 						ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 					}
-					text := summary
+					text := summary.text
 					if len(ids) == 0 {
 						text = selectPlaceholder(c, o)
 					}

@@ -91,24 +91,94 @@ type MultiSelectOptions struct {
 	Removable bool
 }
 
-func selectLabel(c *ui.Context, id string, choices []SelectOption, o SelectOptions) (string, *ui.SVG) {
-	for _, choice := range choices {
-		if choice.ID == id {
-			return choice.Label, choice.Icon
+func firstSelectOption(id string, choices []SelectOption) *SelectOption {
+	for i := range choices {
+		if choices[i].ID == id {
+			return &choices[i]
 		}
 	}
-	if label := o.MissingLabels[id]; label != "" {
-		return label, nil
-	}
-	return id, nil
+	return nil
 }
-func selectSummary(c *ui.Context, ids []string, choices []SelectOption, o SelectOptions) string {
-	names := make([]string, 0, len(ids))
-	for _, id := range ids {
-		label, _ := selectLabel(c, id, choices, o)
-		names = append(names, label)
+
+type selectValueLabel struct {
+	text string
+	icon *ui.SVG
+}
+
+func optionLabel(id string, choice *SelectOption, missing map[string]string) selectValueLabel {
+	if choice != nil {
+		return selectValueLabel{text: choice.Label, icon: choice.Icon}
 	}
-	return strings.Join(names, ", ")
+	if label := missing[id]; label != "" {
+		return selectValueLabel{text: label}
+	}
+	return selectValueLabel{text: id}
+}
+
+func selectLabel(_ *ui.Context, id string, choices []SelectOption, o SelectOptions) (string, *ui.SVG) {
+	label := optionLabel(id, firstSelectOption(id, choices), o.MissingLabels)
+	return label.text, label.icon
+}
+
+// Index only the requested IDs. Keep the first catalog match and stop
+// reading the catalog once every requested ID is accounted for.
+func indexSelectedOptions(matches map[string]*SelectOption, ids []string, choices []SelectOption) {
+	for _, id := range ids {
+		matches[id] = nil
+	}
+	remaining := len(matches)
+	for i := range choices {
+		id := choices[i].ID
+		if first, wanted := matches[id]; wanted && first == nil {
+			matches[id] = &choices[i]
+			remaining--
+			if remaining == 0 {
+				break
+			}
+		}
+	}
+}
+
+func selectSummary(frame ui.Element, ids []string, choices []SelectOption, missing map[string]string, removable bool) (selectValueLabel, []selectValueLabel) {
+	if len(ids) == 1 && !removable {
+		return optionLabel(ids[0], firstSelectOption(ids[0], choices), missing), nil
+	}
+
+	var matches map[string]*SelectOption
+	// A few direct comparisons cost less than setting up a map.
+	if len(ids) > 8 && len(choices) > 8 {
+		const maxReusableIDs = 256
+		if len(ids) <= maxReusableIDs {
+			// The field reuses empty map storage. Never retain host IDs or
+			// options between builds, or a large selection's peak capacity.
+			matches = *ui.Local(frame, "selected-label-index", func() map[string]*SelectOption {
+				return make(map[string]*SelectOption, len(ids))
+			})
+			defer clear(matches)
+		} else {
+			matches = make(map[string]*SelectOption, len(ids))
+		}
+		indexSelectedOptions(matches, ids, choices)
+	}
+	var tags []selectValueLabel
+	if removable {
+		tags = make([]selectValueLabel, len(ids))
+	}
+	names := make([]string, 0, len(ids))
+	for i, id := range ids {
+		var choice *SelectOption
+		if matches == nil {
+			choice = firstSelectOption(id, choices)
+		} else {
+			choice = matches[id]
+		}
+		label := optionLabel(id, choice, missing)
+		names = append(names, label.text)
+		if removable {
+			tags[i] = label
+		}
+	}
+	return selectValueLabel{text: strings.Join(names, ", ")}, tags
 }
 
 // selectField wraps the select frame in a flex-safe row so SelectMinimal stays

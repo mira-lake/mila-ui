@@ -75,7 +75,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		} else if *single != "" {
 			ids = []string{*single}
 		}
-		summary := selectSummary(c, ids, choices, o)
+		summary, tags := selectSummary(frame, ids, choices, o.MissingLabels, removable)
 		font := theme.FontBody
 		inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
 		if o.Variant == SelectMinimal {
@@ -111,15 +111,15 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			if o.Variant != SelectMinimal || single == nil {
 				values.Wrap()
 			}
-			if o.Variant == SelectMinimal && single != nil && summary != "" && *query == "" {
-				values.Tooltip(summary)
+			if o.Variant == SelectMinimal && single != nil && summary.text != "" && *query == "" {
+				values.Tooltip(summary.text)
 			}
 			values.Children(func() {
 				var selectedIcon, selectedText ui.Element
 				if removable {
-					for _, id := range ids {
+					for i, id := range ids {
 						c.Key("tag:" + id)
-						label, glyph := selectLabel(c, id, choices, o)
+						label, glyph := tags[i].text, tags[i].icon
 						chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
 						styleSelectChip(c, chip).Children(func() {
 							if glyph != nil {
@@ -135,13 +135,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						})
 					}
 				} else if len(ids) > 0 && *query == "" {
-					if single != nil {
-						_, glyph := selectLabel(c, *single, choices, o)
-						if glyph != nil {
-							selectedIcon = ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
-						}
+					if single != nil && summary.icon != nil {
+						selectedIcon = ui.Icon(c, summary.icon).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 					}
-					selectedText = ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
+					selectedText = ui.Text(c, summary.text).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
 					if compactEditor {
 						selectedText.MaxWidthPercent(100)
 					}
@@ -152,7 +149,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if len(ids) > 0 {
 					placeholder = ""
 				}
-				cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
+				cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary.text).
 					Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
 				if o.Variant == SelectMinimal {
 					composing := cb.Input.Composing()
