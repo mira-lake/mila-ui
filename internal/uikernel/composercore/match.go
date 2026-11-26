@@ -1,7 +1,8 @@
 package composercore
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -46,7 +47,7 @@ func (seen ItemOccurrences) Next(id string) ItemKey {
 }
 
 // MatchOptions configures candidate filtering, ranking, and inline variant
-// resolution in FilterCandidates.
+// resolution in RankCandidates.
 type MatchOptions struct {
 	Trigger        TriggerKind
 	CategoryFilter string
@@ -55,36 +56,39 @@ type MatchOptions struct {
 	Limit          int
 }
 
-// MatchResult pairs a matched Candidate with its deterministic relevance score,
-// resolved inline variant, and original SourceIndex in the input slice.
-type MatchResult struct {
+// Match identifies a ranked entry in the source slice and its resolved variant.
+type Match struct {
 	Key             ItemKey
-	Candidate       Candidate
 	Score           int
 	SelectedVariant string
 	SourceIndex     int
+	pinned          bool
+	recentRank      int
 }
 
-// FilterCandidates filters and deterministically ranks candidates against
-// query using multi-token fuzzy matching, category filtering, and variant
-// resolution.
+// RankCandidates reads each item through candidate in source order and
+// returns the matches against query after category and variant filtering.
 //
-// Ranking order for non-empty queries prefers exact match > exact prefix >
-// word-boundary/segment prefix > substring > ordered fuzzy subsequence across
-// Label, ShortToken, Subtitle, Keywords, and Description, breaking ties by
-// Pinned, RecentRank, and original input order. For an empty query, Pinned
-// entries appear first, followed by descending RecentRank and original order.
-func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) []MatchResult {
-	if len(candidates) == 0 {
+// Each query token contributes its best weighted score across Label, ShortToken,
+// Subtitle, Keywords, and Description. Fields match by exact text, prefix,
+// segment prefix, substring, or ordered subsequence. A matching variant hint
+// adds to the score. Ties prefer pinned items, higher RecentRank, then source
+// order. A positive Limit truncates the sorted matches.
+func RankCandidates[T any](items []T, candidate func(T) Candidate, query string, opts MatchOptions) []Match {
+	if len(items) == 0 {
 		return nil
 	}
 	categoryFilter := strings.ToLower(strings.TrimSpace(opts.CategoryFilter))
 	variantHint := strings.TrimSpace(opts.VariantHint)
-	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	var tokens []matchToken
+	for text := range strings.FieldsSeq(strings.ToLower(query)) {
+		tokens = append(tokens, matchToken{text: text, runes: []rune(text)})
+	}
 
-	seen := make(ItemOccurrences, len(candidates))
-	matched := make([]MatchResult, 0, len(candidates))
-	for i, cand := range candidates {
+	seen := make(ItemOccurrences, len(items))
+	matched := []Match{}
+	for i := range items {
+		cand := candidate(items[i])
 		key := seen.Next(cand.ID)
 		if opts.Trigger != TriggerNone && cand.Trigger != TriggerNone && cand.Trigger != opts.Trigger {
 			continue
@@ -100,30 +104,33 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 
 		score := variantScore
 		if len(tokens) > 0 {
-			queryScore, ok := scoreCandidateTokens(cand, tokens)
+			queryScore, ok := scoreCandidateTokens(&cand, tokens)
 			if !ok {
 				continue
 			}
 			score += queryScore
 		}
-		matched = append(matched, MatchResult{
+		matched = append(matched, Match{
 			Key:             key,
-			Candidate:       cand,
 			Score:           score,
 			SelectedVariant: selectedVariant,
 			SourceIndex:     i,
+			pinned:          cand.Pinned,
+			recentRank:      cand.RecentRank,
 		})
 	}
 
-	sort.SliceStable(matched, func(i, j int) bool {
-		a, b := matched[i], matched[j]
+	slices.SortStableFunc(matched, func(a, b Match) int {
 		if a.Score != b.Score {
-			return a.Score > b.Score
+			return cmp.Compare(b.Score, a.Score)
 		}
-		if a.Candidate.Pinned != b.Candidate.Pinned {
-			return a.Candidate.Pinned
+		if a.pinned != b.pinned {
+			if a.pinned {
+				return -1
+			}
+			return 1
 		}
-		return a.Candidate.RecentRank > b.Candidate.RecentRank
+		return cmp.Compare(b.recentRank, a.recentRank)
 	})
 
 	if opts.Limit > 0 && len(matched) > opts.Limit {
@@ -292,42 +299,29 @@ func resolveVariantWithScore(cand Candidate, hint, lastUsed string) (string, int
 	return cand.Variants[0], 0
 }
 
-type weightedField struct {
-	text   string
-	weight int
+type matchToken struct {
+	text  string
+	runes []rune
 }
 
-func scoreCandidateTokens(cand Candidate, tokens []string) (int, bool) {
-	fields := make([]weightedField, 0, 4+len(cand.Keywords))
-	if cand.Label != "" {
-		fields = append(fields, weightedField{text: cand.Label, weight: 120})
-	}
-	if cand.ShortToken != "" && cand.ShortToken != cand.Label {
-		fields = append(fields, weightedField{text: cand.ShortToken, weight: 90})
-	}
-	if cand.Subtitle != "" {
-		fields = append(fields, weightedField{text: cand.Subtitle, weight: 60})
-	}
-	for _, kw := range cand.Keywords {
-		if kw != "" {
-			fields = append(fields, weightedField{text: kw, weight: 40})
-		}
-	}
-	if cand.Description != "" {
-		fields = append(fields, weightedField{text: cand.Description, weight: 15})
-	}
-
+func scoreCandidateTokens(cand *Candidate, tokens []matchToken) (int, bool) {
 	total := 0
 	for _, tok := range tokens {
-		tokRunes := []rune(tok)
 		best := 0
-		for _, f := range fields {
-			if s := scoreField(f.text, tok, tokRunes); s > 0 {
-				if weighted := s + f.weight; weighted > best {
-					best = weighted
-				}
+		consider := func(text string, weight int) {
+			if s := scoreField(text, tok.text, tok.runes); s > 0 {
+				best = max(best, s+weight)
 			}
 		}
+		consider(cand.Label, 120)
+		if cand.ShortToken != cand.Label {
+			consider(cand.ShortToken, 90)
+		}
+		consider(cand.Subtitle, 60)
+		for _, kw := range cand.Keywords {
+			consider(kw, 40)
+		}
+		consider(cand.Description, 15)
 		if best == 0 {
 			return 0, false
 		}
@@ -344,7 +338,6 @@ func scoreField(rawField, lowTok string, tokRunes []rune) int {
 	if lowField == lowTok {
 		return 1000
 	}
-	rawRunes := []rune(rawField)
 	lowRunes := []rune(lowField)
 	if len(lowRunes) < len(tokRunes) {
 		return 0
@@ -352,7 +345,7 @@ func scoreField(rawField, lowTok string, tokRunes []rune) int {
 	if strings.HasPrefix(lowField, lowTok) {
 		return 800 - min(len(lowRunes)-len(tokRunes), 100)
 	}
-	if pos := findSegmentMatch(rawRunes, lowRunes, tokRunes); pos >= 0 {
+	if pos := findSegmentMatch([]rune(rawField), lowRunes, tokRunes); pos >= 0 {
 		return 650 - min(pos*2, 100)
 	}
 	if idx := strings.Index(lowField, lowTok); idx >= 0 {

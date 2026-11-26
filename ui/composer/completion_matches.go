@@ -193,23 +193,19 @@ func evaluateCompletionMatches(
 	if len(items) == 0 {
 		return nil
 	}
-	cands := make([]composercore.Candidate, len(items))
-	for i, item := range items {
-		cands[i] = toCoreCandidate(item)
-	}
-	results := composercore.FilterCandidates(cands, trig.Query, composercore.MatchOptions{
+	results := composercore.RankCandidates(items, toCoreCandidate, trig.Query, composercore.MatchOptions{
 		Trigger:        trig.Kind,
 		CategoryFilter: effectiveCategory,
 		VariantHint:    trig.VariantHint,
 		LastVariants:   state.lastVariants,
 	})
-	out := make([]completionMatch, 0, len(results))
-	for _, res := range results {
-		out = append(out, completionMatch{
+	out := make([]completionMatch, len(results))
+	for i, res := range results {
+		out[i] = completionMatch{
 			rowKey:          res.Key,
 			item:            items[res.SourceIndex],
 			selectedVariant: res.SelectedVariant,
-		})
+		}
 	}
 	return out
 }

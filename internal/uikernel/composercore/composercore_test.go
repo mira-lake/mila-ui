@@ -217,7 +217,7 @@ func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
 	}
 }
 
-func TestFilterCandidatesAndVariantResolution(t *testing.T) {
+func TestRankCandidatesAndVariantResolution(t *testing.T) {
 	cands := []Candidate{
 		{
 			ID:             "model-gpt54",
@@ -256,22 +256,22 @@ func TestFilterCandidatesAndVariantResolution(t *testing.T) {
 	}
 
 	// Empty query sorts Pinned first, then RecentRank.
-	empty := FilterCandidates(cands, "", MatchOptions{Trigger: TriggerEntity})
-	if len(empty) != 3 || empty[0].Candidate.ID != "model-opus" || empty[1].Candidate.ID != "model-gpt54" {
+	empty := rankCandidates(cands, "", MatchOptions{Trigger: TriggerEntity})
+	if len(empty) != 3 || empty[0].Key.ID != "model-opus" || empty[1].Key.ID != "model-gpt54" {
 		t.Fatalf("empty query order = %+v", empty)
 	}
 
 	// Inline variant hint resolves xhigh and prefers matching model.
-	byHint := FilterCandidates(cands, "codex", MatchOptions{
+	byHint := rankCandidates(cands, "codex", MatchOptions{
 		Trigger:     TriggerEntity,
 		VariantHint: "xh",
 	})
-	if len(byHint) != 1 || byHint[0].Candidate.ID != "model-gpt54" || byHint[0].SelectedVariant != "xhigh" {
+	if len(byHint) != 1 || byHint[0].Key.ID != "model-gpt54" || byHint[0].SelectedVariant != "xhigh" {
 		t.Fatalf("variant hint match = %+v", byHint)
 	}
 
 	// Last-used variant overrides default when no hint is given.
-	byLast := FilterCandidates(cands, "gpt", MatchOptions{
+	byLast := rankCandidates(cands, "gpt", MatchOptions{
 		Trigger:      TriggerEntity,
 		LastVariants: map[ItemKey]string{{ID: "model-gpt54", Occurrence: 1}: "medium"},
 	})
@@ -280,8 +280,8 @@ func TestFilterCandidatesAndVariantResolution(t *testing.T) {
 	}
 
 	// Category filter narrows to sessions only.
-	sessions := FilterCandidates(cands, "", MatchOptions{Trigger: TriggerEntity, CategoryFilter: "session"})
-	if len(sessions) != 1 || sessions[0].Candidate.ID != "session-router" {
+	sessions := rankCandidates(cands, "", MatchOptions{Trigger: TriggerEntity, CategoryFilter: "session"})
+	if len(sessions) != 1 || sessions[0].Key.ID != "session-router" {
 		t.Fatalf("category filter = %+v", sessions)
 	}
 }
@@ -475,7 +475,7 @@ func TestExplicitVariantRejectionAndResolveVariantMatch(t *testing.T) {
 	if !ok {
 		t.Fatal("expected trigger for #claude:xhigh")
 	}
-	if res := FilterCandidates(cands, trig.Query, MatchOptions{
+	if res := rankCandidates(cands, trig.Query, MatchOptions{
 		Trigger:        trig.Kind,
 		CategoryFilter: trig.CategoryFilter,
 		VariantHint:    trig.VariantHint,
@@ -488,7 +488,7 @@ func TestExplicitVariantRejectionAndResolveVariantMatch(t *testing.T) {
 	if !ok {
 		t.Fatal("expected trigger for #:xhigh")
 	}
-	if res := FilterCandidates(cands, trigEmpty.Query, MatchOptions{
+	if res := rankCandidates(cands, trigEmpty.Query, MatchOptions{
 		Trigger:        trigEmpty.Kind,
 		CategoryFilter: trigEmpty.CategoryFilter,
 		VariantHint:    trigEmpty.VariantHint,
@@ -625,31 +625,22 @@ func TestDuplicateTokenReconciliationAfterEdit(t *testing.T) {
 	}
 }
 
-func TestFilterCandidatesSourceIndexWithDuplicateIDs(t *testing.T) {
-	cands := []Candidate{
-		{ID: "dup", Trigger: TriggerEntity, Label: "alpha", ShortToken: "alpha", Meta: map[string]string{"which": "first"}},
-		{ID: "dup", Trigger: TriggerEntity, Label: "beta", ShortToken: "beta", Meta: map[string]string{"which": "second"}},
+func TestRankCandidatesSourceIndexWithDuplicateIDs(t *testing.T) {
+	items := []Candidate{
+		{ID: "dup", Trigger: TriggerMention},
+		{ID: "dup", Trigger: TriggerEntity, Label: "alpha"},
+		{ID: "dup", Trigger: TriggerEntity, Label: "beta", Pinned: true},
 	}
-	trig, ok := ParseTrigger("#", 1)
-	if !ok {
-		t.Fatal("expected # trigger")
+	got := rankCandidates(items, "", MatchOptions{Trigger: TriggerEntity})
+	want := []int{2, 1}
+	if len(got) != len(want) {
+		t.Fatalf("matches = %+v, want source indices %v", got, want)
 	}
-	res := FilterCandidates(cands, trig.Query, MatchOptions{Trigger: trig.Kind})
-	if len(res) != 2 {
-		t.Fatalf("FilterCandidates len = %d, want 2", len(res))
-	}
-	seen := map[int]bool{}
-	for _, r := range res {
-		if r.SourceIndex < 0 || r.SourceIndex >= len(cands) {
-			t.Fatalf("invalid SourceIndex %d", r.SourceIndex)
+	for i, index := range want {
+		key := ItemKey{ID: "dup", Occurrence: index + 1}
+		if got[i].SourceIndex != index || got[i].Key != key {
+			t.Errorf("match %d = %+v, want source index %d and key %+v", i, got[i], index, key)
 		}
-		if cands[r.SourceIndex].Label != r.Candidate.Label {
-			t.Fatalf("SourceIndex %d mismatched candidate %q", r.SourceIndex, r.Candidate.Label)
-		}
-		seen[r.SourceIndex] = true
-	}
-	if !seen[0] || !seen[1] {
-		t.Fatalf("expected both source indices 0 and 1, got %+v", seen)
 	}
 }
 
