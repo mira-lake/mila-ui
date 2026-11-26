@@ -3,6 +3,7 @@ package notification
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -39,8 +40,12 @@ type NotificationInsets struct {
 // NotificationViewportOptions configures the window's single toast viewport.
 // The zero value renders an expanded column at the top trailing corner.
 type NotificationViewportOptions struct {
-	Stack      NotificationStackMode
-	Placement  NotificationPlacement
+	Stack     NotificationStackMode
+	Placement NotificationPlacement
+	// Appearance supplies the adopted tokens when its Theme matches the window's
+	// theme pointer. An appearance with a nil Theme supplies only Overlay. A nil
+	// Appearance or one from another theme uses the current window tokens.
+	// OLED Black card surfaces always stay opaque black.
 	Appearance *theme.Appearance
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
 	// Zero and negative values add no offset; available width and height shrink accordingly.
@@ -174,15 +179,38 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 }
 
 func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	// The option can supply only the overlay tint while the host owns the theme.
-	if appearance != nil && appearance.Theme == c.Theme() {
+	host := c.Theme()
+	if appearance != nil && appearance.Theme == host {
 		return theme.TokensForAppearance(appearance)
 	}
-	tok := theme.TokensFor(c.Theme())
-	if appearance != nil {
+	tok := theme.TokensFor(host)
+	if appearance != nil && appearance.Theme == nil {
 		tok.Surface.Overlay = appearance.Overlay
 	}
 	return tok
+}
+
+type stackMaterialPalette struct {
+	mode         theme.AppearanceMode // Selects floating elevation and tucked card shadows.
+	highContrast bool
+	surface      theme.SurfaceTokens
+	border       theme.BorderTokens
+}
+
+type stackMaterialTransition struct {
+	palette   stackMaterialPalette
+	changedAt time.Time
+}
+
+func allowStackMaterialTransition(box ui.Element, tok *theme.Tokens, now time.Time) bool {
+	// Text adopts the new theme immediately. Snap the card material for every
+	// build pass of that frame. Equivalent themes can still animate a fold.
+	palette := stackMaterialPalette{mode: tok.Mode, highContrast: tok.HighContrast, surface: tok.Surface, border: tok.Border}
+	s := ui.Local(box, "stack-material", func() stackMaterialTransition { return stackMaterialTransition{palette: palette} })
+	if s.palette != palette {
+		s.palette, s.changedAt = palette, now
+	}
+	return s.changedAt != now
 }
 
 func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
@@ -235,6 +263,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 			_ = box.Hovered()
 			n := len(active)
 			tok := notificationTokens(c, appearance)
+			interpolateMaterial := allowStackMaterialTransition(box, &tok, c.Now())
 			peekSpace := float32(n-1) * collapsiblePeekStep
 			if expanded {
 				box.Gap(collapsibleStackGap)
@@ -289,8 +318,8 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 						root.Transition(ui.ElementTransition{
 							Position:     true,
 							Height:       true,
-							Colors:       true,
-							Shadows:      true,
+							Colors:       interpolateMaterial,
+							Shadows:      interpolateMaterial,
 							Animation:    &collapsibleStackSpring,
 							ExitDuration: theme.DurationNormal,
 							Enter:        &ui.Motion{Y: enterY, Opacity: 1, Scale: .97},
