@@ -25324,6 +25324,42 @@ func (msgs Messages) ComposerSettingsPreviewStreaming() string {
 	return Catalog.Format(msgs.locale, "composerSettingsPreviewStreaming", nil)
 }
 
+// ComposerSettingsPreviewWidthExpanded says "扩展"
+// in the language the app shows.
+func ComposerSettingsPreviewWidthExpanded() string {
+	return In(i18n.Locale()).ComposerSettingsPreviewWidthExpanded()
+}
+
+// ComposerSettingsPreviewWidthExpanded says "扩展"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsPreviewWidthExpanded() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewWidthExpanded", nil)
+}
+
+// ComposerSettingsPreviewWidthLabel says "预览宽度"
+// in the language the app shows.
+func ComposerSettingsPreviewWidthLabel() string {
+	return In(i18n.Locale()).ComposerSettingsPreviewWidthLabel()
+}
+
+// ComposerSettingsPreviewWidthLabel says "预览宽度"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsPreviewWidthLabel() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewWidthLabel", nil)
+}
+
+// ComposerSettingsPreviewWidthRegular says "常规"
+// in the language the app shows.
+func ComposerSettingsPreviewWidthRegular() string {
+	return In(i18n.Locale()).ComposerSettingsPreviewWidthRegular()
+}
+
+// ComposerSettingsPreviewWidthRegular says "常规"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsPreviewWidthRegular() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewWidthRegular", nil)
+}
+
 // ComposerSettingsPurpose says "集中管理输入发送、多槽草稿箱、命令补全、工作状态栏与编排队列的完整设置页。"
 // in the language the app shows.
 func ComposerSettingsPurpose() string { return In(i18n.Locale()).ComposerSettingsPurpose() }

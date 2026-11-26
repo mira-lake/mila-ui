@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,6 +54,7 @@ type composerConversationDemo struct {
 
 	settingsOpen, composing bool
 	queuePaused             bool
+	stageWidthKey           string // "regular" or "expanded"
 	settingsScroll          ui.ScrollState
 	transcriptScroll        ui.ScrollState
 	transcriptOffset        float32
@@ -66,10 +68,15 @@ func (d *composerConversationDemo) hasQueuedWork() bool {
 	return len(d.toolbar.Composer.OrchestrationBlocks()) > 0
 }
 
+func (d *composerConversationDemo) stageMaxWidth() float32 {
+	return composerStageMaxWidth(d.stageWidthKey)
+}
+
 func (d *composerConversationDemo) seed(locale string) {
 	if d.toolbar.Seeded {
 		return
 	}
+	d.stageWidthKey = "regular"
 	d.preferences.DefaultShortcutKey = "enter"
 	d.preferences.seed()
 	d.toolbar.seed(locale)
@@ -386,9 +393,11 @@ func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDe
 			draft.MinHeight(min(budget, draft.LayoutBounds().H)).Justify(ui.End)
 		}
 	}
+	width := d.stageMaxWidth()
 	draft.Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).MinHeight(0).Gap(6).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).MinHeight(0).Gap(6).Children(func() {
 			opts := s.composerConversationOptions(c, d, compact)
+			opts.MaxWidth = width
 			if !compact {
 				opts.ExpandedHeight = conversationExpandedEdit
 				opts.MaxHeight = budget
@@ -410,12 +419,16 @@ func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDe
 
 func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	locale := c.Locale()
+	if d.stageWidthKey == "" {
+		d.stageWidthKey = "regular"
+	}
+	width := d.stageMaxWidth()
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
 	c.Key("conversation-controls")
 	ui.Row(c).FillWidth().Shrink(0).Padding(6, theme.SpaceControl).Justify(ui.Center).
 		Sticky().Top(0).ZIndex(2).Background(c.Theme().Background).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(6).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(width).Gap(6).Children(func() {
 			c.Key("latest-slot")
 			ui.Box(c).Width(button.Small.Height()).Shrink(0).Children(func() {
 				if d.readingHistory {
@@ -429,6 +442,11 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 				}
 			})
 			ui.Row(c).MinWidth(0).Grow(1).Gap(6).Wrap().Justify(ui.End).Children(func() {
+				c.Key("conversation-stage-width")
+				segmented.Segmented(c, &d.stageWidthKey, composerWidthOptions(locale), segmented.Options{
+					Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
+					Size:  button.Small,
+				})
 				c.Key("composer-settings-open")
 				button.Button(c, galleryText(locale, "composerConversationSettingsButton"), button.Options{
 					Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -468,19 +486,31 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 
 func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 	locale := c.Locale()
+	width := d.stageMaxWidth()
+	var userBubbleMax, assistantBubbleMax float32
+	if d.stageWidthKey == "expanded" {
+		userBubbleMax = 760
+		assistantBubbleMax = width
+	}
 	c.Key("conversation-messages")
 	ui.Column(c).FillWidth().Grow(1).
 		Padding(theme.SpaceSection, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl).
 		Role(ui.RoleLog).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).Gap(16).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Gap(16).Children(func() {
 			ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
 				FontSize(theme.FontSection).FontWeight(600)
 			for _, exchange := range conversationExchanges {
 				c.Key(exchange.request)
-				speechbubble.Bubble(c, speechbubble.Options{Text: galleryText(locale, exchange.request)})
+				speechbubble.Bubble(c, speechbubble.Options{
+					Text:     galleryText(locale, exchange.request),
+					MaxWidth: userBubbleMax,
+				})
 				c.Key(exchange.response)
 				speechbubble.Bubble(c, speechbubble.Options{
-					Text: galleryText(locale, exchange.response), Alignment: speechbubble.Start, Unframed: true,
+					Text:      galleryText(locale, exchange.response),
+					Alignment: speechbubble.Start,
+					Unframed:  true,
+					MaxWidth:  assistantBubbleMax,
 				})
 			}
 			renderUserBubble := func(idx int, msg composerConversationMessage, queued bool) {
@@ -491,7 +521,12 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 				} else {
 					c.Key(fmt.Sprintf("message-%d", idx))
 				}
-				opts := speechbubble.Options{Text: msg.text, AttachmentCount: len(msg.attachments), Queued: queued}
+				opts := speechbubble.Options{
+					Text:            msg.text,
+					AttachmentCount: len(msg.attachments),
+					Queued:          queued,
+					MaxWidth:        userBubbleMax,
+				}
 				if len(msg.attachments) != 0 {
 					opts.Attachments = func() {
 						ui.Column(c).FillWidth().Gap(3).Children(func() {
@@ -517,6 +552,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 							Text:            queued.Text,
 							AttachmentCount: len(queued.Attachments),
 							Queued:          true,
+							MaxWidth:        userBubbleMax,
 						}
 						if len(queued.Attachments) != 0 {
 							atts := queued.Attachments
@@ -621,7 +657,7 @@ func composerConversationCatalogEntry() CatalogEntry {
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",
 		Topic:      "composer",
-		sourceFile: "composer_conversation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sourceFile: "composer_conversation.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.composerConversationSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			s.composerConversationSections()[0].Body(c, size.ContentWidth)

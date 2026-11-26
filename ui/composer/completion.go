@@ -22,6 +22,10 @@ const (
 	completionRowEstimateHeight = 36
 	completionHeaderHeight      = 36
 	completionPopupMaxHeightCap = 372
+	// completionPopupMaxWidth caps the completion popover on wide containers so
+	// standard and expanded composers keep flush alignment without stretching
+	// into an overly wide banner on ultrawide hosts.
+	completionPopupMaxWidth = 960
 )
 
 // TriggerKind identifies one of the four symbol-triggered completion families
@@ -827,11 +831,15 @@ func renderCompletionPopup(
 			popupWidth = max(0, w-24)
 		}
 	}
+	if popupWidth > completionPopupMaxWidth {
+		popupWidth = completionPopupMaxWidth
+	}
 
 	c.Key(&state.completionOpen)
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
 		Placement:        surface.PopoverAboveStart,
 		MatchAnchorWidth: true,
+		MaxWidth:         completionPopupMaxWidth,
 		NoPadding:        true,
 		MaxHeight:        maxH,
 		Appearance:       o.Appearance,

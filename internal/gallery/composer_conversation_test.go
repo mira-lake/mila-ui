@@ -761,3 +761,57 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 		t.Fatalf("second Complete Turn did not dispatch B: sent=%+v", d.messages)
 	}
 }
+
+func TestComposerStageWidthToggleRegularAndExpanded(t *testing.T) {
+	// Verify Composer-08 live preview stage toggles Regular (680) <-> Expanded (960)
+	// while keeping draft intact and settings cards bounded below.
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := ui.NewTester(s.View, 1680, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	edReg, ok := tt.Find("Message composer")
+	if !ok {
+		t.Fatal("Composer-08 live editor not found")
+	}
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Type("Preserve across width toggle")
+	tt.Frame()
+	regW := edReg.W
+
+	clickOriginalSize(t, tt, "Expanded")
+	tt.Frame()
+	tt.Frame()
+
+	edExp, ok := tt.Find("Message composer")
+	if !ok {
+		t.Fatal("Composer-08 live editor missing after switching to Expanded")
+	}
+	if edExp.W <= regW+200 {
+		t.Fatalf("Composer-08 editor did not widen in Expanded mode: regular=%.1f expanded=%.1f", regW, edExp.W)
+	}
+	if s.Composers.SettingsForm.Composer.Text != "Preserve across width toggle" {
+		t.Fatalf("Composer-08 draft lost across width switch: %q", s.Composers.SettingsForm.Composer.Text)
+	}
+
+	// Verify Composer-07 original-size conversation stage switches Regular <-> Expanded.
+	s.RestoreBrowserLocation("#components/Composer-07")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	convReg := originalSizeBounds(t, tt, "Message composer")
+	clickOriginalSize(t, tt, "Expanded")
+	tt.Frame()
+	convExp := originalSizeBounds(t, tt, "Message composer")
+	if convExp.W <= convReg.W+200 {
+		t.Fatalf("Composer-07 editor did not widen in Expanded mode: regular=%.1f expanded=%.1f", convReg.W, convExp.W)
+	}
+	clickOriginalSize(t, tt, "Regular")
+	tt.Frame()
+	convBack := originalSizeBounds(t, tt, "Message composer")
+	if convBack.W >= convExp.W-200 {
+		t.Fatalf("Composer-07 editor did not return to Regular width: expanded=%.1f back=%.1f", convExp.W, convBack.W)
+	}
+}

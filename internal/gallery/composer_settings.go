@@ -19,21 +19,39 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-const composerSettingsID = "composer-settings"
+const (
+	composerSettingsID    = "composer-settings"
+	composerExpandedWidth = float32(960)
+)
+
+func composerStageMaxWidth(widthKey string) float32 {
+	if widthKey == "expanded" {
+		return composerExpandedWidth
+	}
+	return composerAttachmentsWidth
+}
+
+func composerWidthOptions(locale string) []segmented.SegmentOption {
+	return []segmented.SegmentOption{
+		{ID: "regular", Label: composerSettingsCopy(locale, "PreviewWidthRegular")},
+		{ID: "expanded", Label: composerSettingsCopy(locale, "PreviewWidthExpanded")},
+	}
+}
 
 type composerSettingsDemo struct {
 	Composer composer.State
 	Files    *dropzone.State
 	Viewer   imageviewer.State
 	composerInputPreferences
-	tray         composerTopTray
-	StreamingKey string // "idle" or "streaming"
-	QueuePaused  bool
-	CaptureCount int
-	LastAction   string
-	LastEvent    composer.SubmitEvent
-	editorHandle ui.Handle
-	DemoSeeded   bool
+	tray          composerTopTray
+	StageWidthKey string // "regular" or "expanded"
+	StreamingKey  string // "idle" or "streaming"
+	QueuePaused   bool
+	CaptureCount  int
+	LastAction    string
+	LastEvent     composer.SubmitEvent
+	editorHandle  ui.Handle
+	DemoSeeded    bool
 }
 
 type composerQueuePreferences struct {
@@ -1044,6 +1062,7 @@ func (d *composerSettingsDemo) seedDemo(locale string) {
 	d.DemoSeeded = true
 	d.DefaultShortcutKey = "enter"
 	d.composerInputPreferences.seed()
+	d.StageWidthKey = "regular"
 	d.StreamingKey = "idle"
 	if d.Files == nil {
 		d.Files = dropzone.NewState()
@@ -1083,34 +1102,48 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 		d.tray.WorkingExecKey = "idle"
 	}
 
+	if d.StageWidthKey == "" {
+		d.StageWidthKey = "regular"
+	}
+	stageMaxWidth := composerStageMaxWidth(d.StageWidthKey)
+
 	c.Key("composer-settings-page")
-	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
-		c.Key("settings-page-header")
-		settings.PageHeader(c, settings.PageHeaderOptions{
-			Title:       composerSettingsCopy(locale, "Title"),
-			Context:     d.overviewSummaryLine(locale),
-			Description: composerSettingsCopy(locale, "Description"),
-			Divider:     true,
-			Actions: func() {
-				c.Key("reset-all-settings")
-				button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
-				}).FontSize(theme.FontCaption).OnClick(func() {
-					d.resetDefaults()
-					d.tray.resetWorkingDefaults()
-					d.tray.reset(locale)
-				})
-			},
+	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(24).Children(func() {
+		c.Key("settings-page-header-wrap")
+		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Children(func() {
+			c.Key("settings-page-header")
+			settings.PageHeader(c, settings.PageHeaderOptions{
+				Title:       composerSettingsCopy(locale, "Title"),
+				Context:     d.overviewSummaryLine(locale),
+				Description: composerSettingsCopy(locale, "Description"),
+				Divider:     true,
+				Actions: func() {
+					c.Key("reset-all-settings")
+					button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
+						Icon:  icons.RotateCcw(),
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
+					}).FontSize(theme.FontCaption).OnClick(func() {
+						d.resetDefaults()
+						d.tray.resetWorkingDefaults()
+						d.tray.reset(locale)
+					})
+				},
+			})
 		})
 
-		// Live sandbox synced with all three settings cards below.
+		// Live sandbox synced with all six settings cards below; stage width
+		// switches between Regular (680 DIP) and Expanded (960 DIP).
 		c.Key("live-composer-stage")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(stageMaxWidth).Gap(10).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, composerSettingsCopy(locale, "LiveStageTitle")).
 					FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine()
 				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+					c.Key("preview-width-seg")
+					segmented.Segmented(c, &d.StageWidthKey, composerWidthOptions(locale), segmented.Options{
+						Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
+						Size:  button.Small,
+					})
 					c.Key("preview-stream-seg")
 					segmented.Segmented(c, &d.StreamingKey, []segmented.SegmentOption{
 						{ID: "idle", Label: composerSettingsCopy(locale, "PreviewIdle")},
@@ -1143,6 +1176,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 
 			c.Key("composer-settings-live")
 			composer.Composer(c, &d.Composer, composer.Options{
+				MaxWidth:           stageMaxWidth,
 				Placeholder:        composerSettingsCopy(locale, "Placeholder"),
 				Status:             status,
 				SendModeVisibility: composer.SendModeHidden,
@@ -1210,23 +1244,26 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
 
-		// Card 1: Input & submission (Composer-01)
-		renderComposerInputSettingsSection(c, &d.composerInputPreferences, true)
+		c.Key("composer-settings-cards")
+		settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
+			// Card 1: Input & submission (Composer-01)
+			renderComposerInputSettingsSection(c, &d.composerInputPreferences, true)
 
-		// Card 2: Multi-slot draft box (Composer-01)
-		renderComposerDraftBoxSettingsSection(c, &d.composerInputPreferences)
+			// Card 2: Multi-slot draft box (Composer-01)
+			renderComposerDraftBoxSettingsSection(c, &d.composerInputPreferences)
 
-		// Card 3: Command palette & completion (Composer-02)
-		renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
+			// Card 3: Command palette & completion (Composer-02)
+			renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
 
-		// Card 4: Attachments & long paste (Composer-03)
-		renderComposerAttachmentsSettingsSection(c, &d.composerInputPreferences)
+			// Card 4: Attachments & long paste (Composer-03)
+			renderComposerAttachmentsSettingsSection(c, &d.composerInputPreferences)
 
-		// Card 5: WorkingBar & top utility rail (Composer-05)
-		renderComposerWorkingSettingsSection(c, &d.tray)
+			// Card 5: WorkingBar & top utility rail (Composer-05)
+			renderComposerWorkingSettingsSection(c, &d.tray)
 
-		// Card 6: Orchestration queue & work batch cards (Composer-06)
-		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences, d.submitShortcut())
+			// Card 6: Orchestration queue & work batch cards (Composer-06)
+			renderComposerQueueSettingsSection(c, &d.composerQueuePreferences, d.submitShortcut())
+		})
 	})
 }
 
@@ -1304,7 +1341,7 @@ func composerSettingsCatalogEntry() CatalogEntry {
 		Category:         "AI 输入",
 		Topic:            "composer",
 		sourceFile:       "composer_settings.go",
-		Measure:          MeasureReading,
+		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) []documentSection { return s.composerSettingsSections() },
