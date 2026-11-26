@@ -166,16 +166,21 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	still := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
 
 	root.Children(func() {
+		// Both springs measure distance from the viewport's logical start.
 		markX := float32(page-windowStart) * pageNavPitch
 		var beltX float32
 		if !still {
 			beltX, markX = pageNavMotionOffsets(c, pageCount, windowStart, maxStart, markX)
 		}
 
+		prevIcon, nextIcon := icons.ChevronLeft(), icons.ChevronRight()
+		if c.Direction() == ui.RightToLeft {
+			prevIcon, nextIcon = nextIcon, prevIcon
+		}
 		c.Key("previous")
 		prevTarget := page - 1
 		prevBoundary := page <= 1
-		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationPrevious", nil), icons.ChevronLeft(), !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
 			onChange(prevTarget)
 		})
 
@@ -192,7 +197,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 			c.Key("belt")
 			clipW := viewportW + pageNavClipPadX*2
 			clipH := pageNavSlotSize + pageNavClipPadY*2
-			belt := ui.Box(c).Absolute().Left(-pageNavClipPadX).Top(-pageNavClipPadY).
+			belt := ui.Box(c).Absolute().Start(-pageNavClipPadX).Top(-pageNavClipPadY).
 				Size(clipW, clipH).Clip().HitTest(pageNavNoHitTest)
 			belt.Children(func() {
 				if !beltSettled {
@@ -230,7 +235,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("next")
 		nextTarget := min(page, pageCount-1) + 1
 		nextBoundary := page >= pageCount
-		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationNext", nil), icons.ChevronRight(), !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
 			onChange(nextTarget)
 		})
 	})
@@ -291,8 +296,7 @@ func pageNavArrowButton(c *ui.Context, tok *theme.Tokens, label string, icon *ui
 }
 
 func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled bool) {
-
-	mark := ui.Box(c).Absolute().Left(markX).Top(0).
+	mark := ui.Box(c).Absolute().Start(markX).Top(0).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize/2).
 		Background(tok.Surface.Raised).Border(1, tok.Border.Control).ZIndex(-1).
 		AccessHidden(true).HitTest(pageNavNoHitTest)
@@ -305,7 +309,7 @@ func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled
 
 func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
 	btn := ui.ButtonBase(c).
-		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
+		Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
 		Center().Shrink(0).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
 		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
@@ -355,7 +359,7 @@ func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha
 		alpha *= .45
 	}
 	ui.Box(c).
-		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
+		Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
 		Size(pageNavSlotSize, pageNavSlotSize).Center().
 		Opacity(alpha).AccessHidden(true).HitTest(pageNavNoHitTest).
 		Children(func() {

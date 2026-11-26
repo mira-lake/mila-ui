@@ -501,7 +501,6 @@ func TestPageNavLargeRangeStaysBounded(t *testing.T) {
 	}
 }
 
-// TestPageNavLargePageGeometry turns the review's logging probe into assertions.
 func TestPageNavLargePageGeometry(t *testing.T) {
 	for _, page := range []int{100, 10_000_000, 1_000_000_000, int(^uint(0) >> 1)} {
 		t.Run(fmt.Sprint(page), func(t *testing.T) {
