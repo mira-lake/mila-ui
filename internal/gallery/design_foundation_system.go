@@ -682,7 +682,10 @@ func (s *State) foundationScalesSections() []documentSection {
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceGroup).Children(func() {
 							for _, r := range rows {
 								c.Key(r.id)
-								rowLabel := fmt.Sprintf("%s · %g DIP (Segmented track adds outer frame)", r.token, r.height)
+								rowLabel := galleryText(c.Locale(), "foundationControlAlignRow", map[string]any{
+									"token":  r.token,
+									"height": fmt.Sprintf("%g", r.height),
+								})
 								ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
 									uitheme.TypeMono.Apply(ui.Text(c, rowLabel)).TextColor(tok.Text.Tertiary)
 									ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
@@ -882,6 +885,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 		{ID: "selection-markers", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkersMeaning")))
 			owner := ui.Column(c).FillWidth()
+			barChoice := ui.Local(owner, "foundation-sel-bar", func() string { return "tokens" })
+			checkChoice := ui.Local(owner, "foundation-sel-check", func() string { return "standard" })
 			segChoice := ui.Local(owner, "foundation-sel-seg", func() string { return "preview" })
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{
@@ -894,35 +899,77 @@ func (s *State) foundationGovernanceSections() []documentSection {
 						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
 							// 1. Leading indicator bar (navigation & list rows)
 							tok.ApplyPanel(ui.Column(c.Key("marker-bar")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
-								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+								barTitle := foundationCopy(c.Locale(), "SelectionMarkerBarTitle")
+								uitheme.TypeLabel.Apply(ui.Text(c, barTitle)).FontWeight(600).TextColor(tok.Text.Primary)
 								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarDesc"))).TextColor(tok.Text.Secondary)
-								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Children(func() {
-									tok.ApplyInteractiveIn(c, ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).AlignItems(ui.Center), false, false, false).Children(func() {
-										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerItemOverview"))).TextColor(tok.Text.Secondary)
-									})
-									tok.ApplyInteractiveIn(c, ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).AlignItems(ui.Center), true, false, false).Children(func() {
-										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerItemTokens"))).FontWeight(500).TextColor(tok.Selection.Text)
-									})
+								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Role(ui.RoleListBox).Label(barTitle).Children(func() {
+									for _, item := range []struct{ id, key string }{
+										{"overview", "SelectionMarkerItemOverview"},
+										{"tokens", "SelectionMarkerItemTokens"},
+									} {
+										c.Key(item.id)
+										selected := *barChoice == item.id
+										label := foundationCopy(c.Locale(), item.key)
+										row := ui.Button(c, "").FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).
+											Role(ui.RoleOption).Selected(selected).Label(label).
+											OnClick(func() { *barChoice = item.id })
+										tok.ApplyInteractiveIn(c, row, selected, row.Hovered(), row.Pressed())
+										tok.ConfigureFocusRing(row, false)
+										fg, weight := tok.Text.Secondary, 400
+										if selected {
+											fg, weight = tok.Selection.Text, 500
+										}
+										row.Children(func() {
+											ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+												uitheme.TypeCaption.Apply(ui.Text(c, label)).FontWeight(weight).TextColor(fg)
+											})
+										})
+									}
 								})
 							})
 							// 2. Checkmark + subtle row fill (dropdown & select items)
 							tok.ApplyPanel(ui.Column(c.Key("marker-check")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
-								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+								checkTitle := foundationCopy(c.Locale(), "SelectionMarkerCheckTitle")
+								uitheme.TypeLabel.Apply(ui.Text(c, checkTitle)).FontWeight(600).TextColor(tok.Text.Primary)
 								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckDesc"))).TextColor(tok.Text.Secondary)
-								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Children(func() {
-									ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).Children(func() {
-										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerOptionCompact"))).TextColor(tok.Text.Secondary)
-									})
-									checkedRow := ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).Justify(ui.SpaceBetween)
-									if black {
-										checkedRow.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base)
-									} else {
-										checkedRow.Background(tok.Selection.Surface)
+								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Role(ui.RoleListBox).Label(checkTitle).Children(func() {
+									for _, item := range []struct{ id, key string }{
+										{"compact", "SelectionMarkerOptionCompact"},
+										{"standard", "SelectionMarkerOptionStandard"},
+									} {
+										c.Key(item.id)
+										selected := *checkChoice == item.id
+										label := foundationCopy(c.Locale(), item.key)
+										row := ui.Button(c, "").FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).
+											Radius(uitheme.RadiusSmall).Role(ui.RoleOption).Selected(selected).Label(label).
+											OnClick(func() { *checkChoice = item.id })
+										tok.ConfigureFocusRing(row, false)
+										fg, weight := tok.Text.Secondary, 400
+										switch {
+										case selected && black:
+											row.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base)
+											fg, weight = tok.Selection.Text, 500
+										case selected:
+											row.Background(tok.Selection.Surface)
+											fg, weight = tok.Selection.Text, 500
+										case row.Pressed():
+											row.Background(tok.Surface.Pressed)
+											fg = tok.Text.Primary
+										case row.Hovered():
+											row.Background(tok.Surface.Hover)
+											fg = tok.Text.Primary
+										default:
+											row.Background(ui.Transparent)
+										}
+										row.Children(func() {
+											ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+												uitheme.TypeCaption.Apply(ui.Text(c, label)).FontWeight(weight).TextColor(fg)
+												if selected {
+													ui.Icon(c, icons.Check()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Selection.Mark)
+												}
+											})
+										})
 									}
-									checkedRow.Children(func() {
-										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerOptionStandard"))).FontWeight(500).TextColor(tok.Selection.Text)
-										ui.Icon(c, icons.Check()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Selection.Mark)
-									})
 								})
 							})
 							// 3. Outlined segment highlight (segmented controls)

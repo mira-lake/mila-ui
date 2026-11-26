@@ -280,6 +280,13 @@ func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
 		}
 	}
 
+	// Menu-02 preview must derive its actual group heading ("Display") and unchecked state from menuDemoGroups.
+	_, menu02Texts := renderCardImageHash(t, "Menu-02")
+	menu02Joined := strings.Join(menu02Texts, "\n")
+	if !strings.Contains(menu02Joined, menuCopy("en", "GroupView")) || strings.Contains(menu02Joined, menuCopy("en", "GroupEdit")) {
+		t.Fatalf("Menu-02 preview mismatched group heading from menuDemoGroups: %q", menu02Joined)
+	}
+
 	// Menu-04..08 must render distinct visual previews instead of identical triggers.
 	menuHashes := map[uint64]string{}
 	for _, tc := range []struct {
@@ -290,7 +297,7 @@ func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
 		{"Menu-05", []string{menuCopy("en", "Settings"), menuCopy("en", "Delete")}},
 		{"Menu-06", []string{"24 · max 224", galleryText("en", "menuCandidate", map[string]any{"number": 1})}},
 		{"Menu-07", []string{"/rename", "F2", "/export", "Alt+E"}},
-		{"Menu-08", []string{menuCopy("en", "Move"), "Mila UI", "Editor"}},
+		{"Menu-08", []string{menuCopy("en", "Move"), "Mila UI", "Editor", menuCopy("en", "MoreProjects")}},
 	} {
 		hash, texts := renderCardImageHash(t, tc.code)
 		if prev, dup := menuHashes[hash]; dup {

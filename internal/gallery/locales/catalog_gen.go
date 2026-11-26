@@ -31526,13 +31526,13 @@ func (msgs Messages) FoundationBusy() string {
 	return Catalog.Format(msgs.locale, "foundationBusy", nil)
 }
 
-// FoundationBusyReduceMotionNote says "处理态（ReduceMotion）说明：本页启用 ReduceMotion，因此 Busy …"
+// FoundationBusyReduceMotionNote says "处理态（ReduceMotion）说明：LoadingButton 常规动效下沿按钮边缘绘制流动描边；本页启用 Red…"
 // in the language the app shows.
 func FoundationBusyReduceMotionNote() string {
 	return In(i18n.Locale()).FoundationBusyReduceMotionNote()
 }
 
-// FoundationBusyReduceMotionNote says "处理态（ReduceMotion）说明：本页启用 ReduceMotion，因此 Busy …"
+// FoundationBusyReduceMotionNote says "处理态（ReduceMotion）说明：LoadingButton 常规动效下沿按钮边缘绘制流动描边；本页启用 Red…"
 // in the language of msgs.
 func (msgs Messages) FoundationBusyReduceMotionNote() string {
 	return Catalog.Format(msgs.locale, "foundationBusyReduceMotionNote", nil)
@@ -31628,6 +31628,22 @@ func FoundationConcentricRadiusTitle() string {
 // in the language of msgs.
 func (msgs Messages) FoundationConcentricRadiusTitle() string {
 	return Catalog.Format(msgs.locale, "foundationConcentricRadiusTitle", nil)
+}
+
+// FoundationControlAlignRow says "{token} · {height} DIP（Segmented 外轨道会额外增加边框与内边距）"
+// in the language the app shows.
+//
+// Design foundation · control alignment tier row label
+func FoundationControlAlignRow(height string, token string) string {
+	return In(i18n.Locale()).FoundationControlAlignRow(height, token)
+}
+
+// FoundationControlAlignRow says "{token} · {height} DIP（Segmented 外轨道会额外增加边框与内边距）"
+// in the language of msgs.
+//
+// Design foundation · control alignment tier row label
+func (msgs Messages) FoundationControlAlignRow(height string, token string) string {
+	return Catalog.Format(msgs.locale, "foundationControlAlignRow", map[string]any{"height": height, "token": token})
 }
 
 // FoundationControlAlignmentMeaning says "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented …"
@@ -42182,14 +42198,14 @@ func (msgs Messages) MenuHoldTitle() string {
 	return Catalog.Format(msgs.locale, "menuHoldTitle", nil)
 }
 
-// MenuHoverContract says "悬停 120ms 打开，离开按钮与菜单 200ms 后关闭；仍支持点击与 Esc 键盘操作。"
+// MenuHoverContract says "悬停短暂停顿后自动展开，指针离开按钮与菜单并经过短暂缓冲后关闭；仍支持点击与 Es…"
 // in the language the app shows.
 //
 // Grouped action menu gallery form, host label or interaction explanation;
 // fixture intents only.
 func MenuHoverContract() string { return In(i18n.Locale()).MenuHoverContract() }
 
-// MenuHoverContract says "悬停 120ms 打开，离开按钮与菜单 200ms 后关闭；仍支持点击与 Esc 键盘操作。"
+// MenuHoverContract says "悬停短暂停顿后自动展开，指针离开按钮与菜单并经过短暂缓冲后关闭；仍支持点击与 Es…"
 // in the language of msgs.
 //
 // Grouped action menu gallery form, host label or interaction explanation;

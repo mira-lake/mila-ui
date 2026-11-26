@@ -267,3 +267,189 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 		})
 	}
 }
+
+func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
+	// Wrap the input-code card renderer with a local mount counter to detect
+	// any ancestor key change across filter, group, and detail round-trips.
+	origCodeRenderer := catalogCardRenderers["input-code"]
+	var codeMounts int
+	catalogCardRenderers["input-code"] = func(s *State, c *ui.Context) {
+		probe := ui.Column(c.Key("mount-probe")).FillWidth().MinWidth(0)
+		ui.Local(probe, "once", func() int {
+			codeMounts++
+			return codeMounts
+		})
+		probe.Children(func() { origCodeRenderer(s, c) })
+	}
+	defer func() { catalogCardRenderers["input-code"] = origCodeRenderer }()
+
+	codeEntry, ok := LookupCatalogCode("CodeInput-01")
+	if !ok {
+		t.Fatal("CodeInput-01 missing from catalog")
+	}
+	numEntry, ok := LookupCatalogCode("NumberInput-01")
+	if !ok {
+		t.Fatal("NumberInput-01 missing from catalog")
+	}
+
+	for _, away := range []string{
+		"#components?q=no-such-component", // Zero results (hidden group retention).
+		"#components?q=NumberInput-01",    // Sibling singleton in the same canonical run.
+		"#components?q=Button-01",         // Different module in the same group.
+		"#components?group=基础控件",          // Unfiltered group containing the full canonical run.
+		"#components?group=专业组件",          // Different category group.
+		"#components/Button-01",           // Detail page.
+	} {
+		t.Run("CodeInput-01/"+away, func(t *testing.T) {
+			codeMounts = 0
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components?q=CodeInput-01")
+			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			if codeMounts != 1 {
+				t.Fatalf("initial CodeInput-01 mounts = %d, want 1", codeMounts)
+			}
+			mustClick(t, tt, "数字验证码第1位")
+			tt.Type("4")
+			card := inputExampleState(&s.InputFamily.Previews, "input-code")
+			if card.Code.Value() != "4" || !s.Browser.InteractedCatalogCards[codeEntry.Index] {
+				t.Fatalf("CodeInput-01 did not record edit/interaction: value=%q interacted=%v", card.Code.Value(), s.Browser.InteractedCatalogCards[codeEntry.Index])
+			}
+			// Select slot 1 text so native selection & undo history are active on the mounted editor.
+			mustClick(t, tt, "数字验证码第1位")
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(ui.Ctrl, ui.KeyC)
+			if tt.Clipboard() != "4" {
+				t.Fatalf("CodeInput-01 slot 1 selection copy = %q, want %q", tt.Clipboard(), "4")
+			}
+
+			s.RestoreBrowserLocation(away)
+			s.Browser.CatalogScroll.Y = 0
+			for range 3 {
+				tt.Frame()
+			}
+			if away != "#components?group=基础控件" && s.Browser.LastFrameHiddenPreviews != 1 {
+				t.Fatalf("away=%s: hidden retained previews = %d, want 1", away, s.Browser.LastFrameHiddenPreviews)
+			}
+			if codeMounts != 1 {
+				t.Fatalf("away=%s: CodeInput-01 remounted when away (mounts=%d)", away, codeMounts)
+			}
+
+			s.RestoreBrowserLocation("#components?q=CodeInput-01")
+			s.Browser.CatalogScroll.Y = 0
+			tt.Frame()
+			if codeMounts != 1 {
+				t.Fatalf("away=%s: CodeInput-01 remounted on return (mounts=%d, want 1)", away, codeMounts)
+			}
+			slot1, ok := tt.AccessByRole(ui.RoleTextField, "数字验证码第1位")
+			if !ok {
+				t.Fatal("CodeInput-01 slot 1 missing on return")
+			}
+			// Shift-click keeps native selection anchor if editor was not remounted.
+			tt.ClickAtWith(ui.Shift, slot1.Bounds.X+slot1.Bounds.W-2, slot1.Bounds.Y+slot1.Bounds.H/2)
+			tt.SetClipboard("selection lost")
+			tt.Key(ui.Ctrl, ui.KeyC)
+			if tt.Clipboard() != "4" {
+				t.Fatalf("away=%s: CodeInput-01 filter round trip lost native selection: copied %q", away, tt.Clipboard())
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			if card.Code.Value() != "" {
+				t.Fatalf("away=%s: CodeInput-01 filter round trip lost native undo: got %q, want empty", away, card.Code.Value())
+			}
+		})
+	}
+
+	// Verify NumberInput-01 (second singleton in the same run) also preserves mount, selection and undo.
+	t.Run("NumberInput-01/round-trip", func(t *testing.T) {
+		origNumRenderer := catalogCardRenderers["input-number"]
+		var numMounts int
+		catalogCardRenderers["input-number"] = func(s *State, c *ui.Context) {
+			probe := ui.Column(c.Key("num-mount-probe")).FillWidth().MinWidth(0)
+			ui.Local(probe, "once", func() int {
+				numMounts++
+				return numMounts
+			})
+			probe.Children(func() { origNumRenderer(s, c) })
+		}
+		defer func() { catalogCardRenderers["input-number"] = origNumRenderer }()
+
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components?q=NumberInput-01")
+		tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		if numMounts != 1 {
+			t.Fatalf("initial NumberInput-01 mounts = %d, want 1", numMounts)
+		}
+		label := galleryText("zh-Hans", "renderInputExample23")
+		mustClick(t, tt, label)
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("8")
+		card := inputExampleState(&s.InputFamily.Previews, "input-number")
+		if card.Value != "8" || !s.Browser.InteractedCatalogCards[numEntry.Index] {
+			t.Fatalf("NumberInput-01 did not record edit: value=%q interacted=%v", card.Value, s.Browser.InteractedCatalogCards[numEntry.Index])
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Key(ui.Ctrl, ui.KeyC)
+		if tt.Clipboard() != "8" {
+			t.Fatalf("NumberInput-01 initial copy = %q, want 8", tt.Clipboard())
+		}
+		for _, away := range []string{"#components?q=no-such-component", "#components?q=CodeInput-01"} {
+			s.RestoreBrowserLocation(away)
+			s.Browser.CatalogScroll.Y = 0
+			for range 3 {
+				tt.Frame()
+			}
+			if s.Browser.LastFrameHiddenPreviews != 1 {
+				t.Fatalf("NumberInput-01 away=%s: hidden=%d, want 1", away, s.Browser.LastFrameHiddenPreviews)
+			}
+			if numMounts != 1 {
+				t.Fatalf("NumberInput-01 away=%s: remounted while hidden (mounts=%d)", away, numMounts)
+			}
+		}
+		s.RestoreBrowserLocation("#components?q=NumberInput-01")
+		s.Browser.CatalogScroll.Y = 0
+		tt.Frame()
+		if numMounts != 1 {
+			t.Fatalf("NumberInput-01 remounted on return (mounts=%d, want 1)", numMounts)
+		}
+		field, ok := tt.Access(label)
+		if !ok {
+			t.Fatal("NumberInput-01 field missing on return")
+		}
+		// Shift-click the center of the numeric text box (away from the +/- steppers).
+		tt.ClickAtWith(ui.Shift, field.Bounds.X+field.Bounds.W/2+4, field.Bounds.Y+field.Bounds.H/2)
+		tt.SetClipboard("selection lost")
+		tt.Key(ui.Ctrl, ui.KeyC)
+		if tt.Clipboard() != "8" {
+			t.Fatalf("NumberInput-01 lost native selection across filter round-trip: copied %q", tt.Clipboard())
+		}
+		tt.Key(ui.Ctrl, ui.KeyZ)
+		if card.Value == "8" {
+			t.Fatalf("NumberInput-01 lost native undo across filter round-trip: value stayed %q", card.Value)
+		}
+	})
+}
+
+func TestPlanCatalogZeroAllocsWarmed(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, category string
+	}{
+		{"all", "", ""},
+		{"filtered", "input", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var b browserState
+			proj := browserCatalogProjection(tc.query, tc.category)
+			// Warm reusable plan backing slices.
+			b.planCatalog(proj, 3, 24)
+			allocs := testing.AllocsPerRun(50, func() {
+				b.planCatalog(proj, 3, 24)
+			})
+			if allocs != 0 {
+				t.Fatalf("planCatalog(%s) allocated %.1f times per call on warmed run, want 0", tc.name, allocs)
+			}
+		})
+	}
+}

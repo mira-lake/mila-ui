@@ -357,6 +357,13 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ControlAlignmentTitle")}))
 				tt.Frame()
 				tt.Frame()
+				wantAlign := galleryText(lang, "foundationControlAlignRow", map[string]any{"token": "ControlHeightMedium", "height": fmt.Sprintf("%g", theme.ControlHeightMedium)})
+				if !tt.HasText(wantAlign) {
+					t.Fatalf("missing localized control alignment row label %q", wantAlign)
+				}
+				if lang == "zh-Hans" && tt.HasText("Segmented track adds outer frame") {
+					t.Fatal("hardcoded English control alignment suffix leaked into zh-Hans")
+				}
 				shot(t, tt, fmt.Sprintf("f03-align-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "MotionScaleTitle")}))
 				tt.Frame()
@@ -382,6 +389,38 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 					if !tt.HasText(foundationCopy(lang, key)) {
 						t.Fatalf("missing selection marker convention %q on DesignFoundation-04", key)
 					}
+				}
+				// Verify all three selection marker panels are genuinely interactive.
+				barOverview := foundationCopy(lang, "SelectionMarkerItemOverview")
+				barTokens := foundationCopy(lang, "SelectionMarkerItemTokens")
+				if opt, ok := tt.AccessByRole(ui.RoleOption, barTokens); !ok || !opt.Selected {
+					t.Fatalf("leading-bar specimen did not expose selected option %q: ok=%v opt=%+v", barTokens, ok, opt)
+				}
+				mustClick(t, tt, barOverview)
+				if opt, ok := tt.AccessByRole(ui.RoleOption, barOverview); !ok || !opt.Selected {
+					t.Fatalf("leading-bar specimen did not switch selection to %q: ok=%v opt=%+v", barOverview, ok, opt)
+				}
+				if opt, _ := tt.AccessByRole(ui.RoleOption, barTokens); opt.Selected {
+					t.Fatalf("leading-bar specimen kept stale selection on %q", barTokens)
+				}
+
+				checkCompact := foundationCopy(lang, "SelectionMarkerOptionCompact")
+				checkStandard := foundationCopy(lang, "SelectionMarkerOptionStandard")
+				if opt, ok := tt.AccessByRole(ui.RoleOption, checkStandard); !ok || !opt.Selected {
+					t.Fatalf("checkmark specimen did not expose selected option %q: ok=%v opt=%+v", checkStandard, ok, opt)
+				}
+				mustClick(t, tt, checkCompact)
+				if opt, ok := tt.AccessByRole(ui.RoleOption, checkCompact); !ok || !opt.Selected {
+					t.Fatalf("checkmark specimen did not switch selection to %q: ok=%v opt=%+v", checkCompact, ok, opt)
+				}
+				if opt, _ := tt.AccessByRole(ui.RoleOption, checkStandard); opt.Selected {
+					t.Fatalf("checkmark specimen kept stale selection on %q", checkStandard)
+				}
+
+				segCode := foundationCopy(lang, "SelectionMarkerSegCode")
+				mustClick(t, tt, segCode)
+				if opt, ok := tt.AccessByRole(ui.RoleRadio, segCode); !ok || !opt.Checked {
+					t.Fatalf("segmented specimen did not switch selection to %q: ok=%v opt=%+v", segCode, ok, opt)
 				}
 				shot(t, tt, fmt.Sprintf("f04-selection-markers-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))

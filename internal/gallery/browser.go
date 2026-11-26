@@ -863,20 +863,14 @@ type catalogLayoutGroup struct {
 }
 
 type catalogLayoutSubsection struct {
-	catalogSubsection
+	catalogSection
 	top, bottom      float32
 	firstRow, endRow int
-	mergedSingles    bool
-	sourceKeys       []string
 }
 
 type catalogLayoutRow struct {
 	entries                    []CatalogEntry
 	top, height, previewHeight float32
-}
-
-func isSingleItemCatalogModule(sub catalogSubsection) bool {
-	return sub.module != "" && len(browserModuleEntries(sub.key)) == 1
 }
 
 func (b *browserState) planCatalog(projection catalogProjection, columns int, top float32) *catalogLayoutPlan {
@@ -886,65 +880,36 @@ func (b *browserState) planCatalog(projection catalogProjection, columns int, to
 	plan.groups, plan.subsections, plan.rows = plan.groups[:0], plan.subsections[:0], plan.rows[:0]
 	y := top
 	for _, name := range projection.groups {
-		entries, subsections := projection.groupSubsections(name)
+		entries, sections := projection.groupCatalogSections(name)
 		group := catalogLayoutGroup{name: name, entryCount: len(entries), firstSub: len(plan.subsections)}
 		if len(entries) > 0 {
 			y += 44 // Group heading and its gap.
-			plannedIdx := 0
-			for i := 0; i < len(subsections); {
-				if plannedIdx > 0 {
+			for i, sec := range sections {
+				if i > 0 {
 					y += 20
 				}
-				plannedIdx++
-				var sub catalogSubsection
-				var mergedSingles bool
-				var sourceKeys []string
-				if isSingleItemCatalogModule(subsections[i]) {
-					// Coalesce consecutive single-item families into one shared responsive grid.
-					end := i + 1
-					for end < len(subsections) && isSingleItemCatalogModule(subsections[end]) {
-						end++
-					}
-					mergedEntries := make([]CatalogEntry, 0, end-i)
-					sourceKeys = make([]string, 0, end-i)
-					for j := i; j < end; j++ {
-						mergedEntries = append(mergedEntries, subsections[j].entries...)
-						sourceKeys = append(sourceKeys, subsections[j].key)
-					}
-					sub = catalogSubsection{
-						key:     name + "\x00singles\x00" + subsections[i].key,
-						entries: mergedEntries,
-					}
-					mergedSingles = true
-					i = end
-				} else {
-					sub = subsections[i]
-					i++
-				}
 				section := catalogLayoutSubsection{
-					catalogSubsection: sub,
-					top:               y,
-					firstRow:          len(plan.rows),
-					mergedSingles:     mergedSingles,
-					sourceKeys:        sourceKeys,
+					catalogSection: sec,
+					top:            y,
+					firstRow:       len(plan.rows),
 				}
-				if sub.module != "" {
+				if sec.module != "" {
 					y += 40 // Module heading and its gap.
 				}
-				for start, row := 0, 0; start < len(sub.entries); start, row = start+columns, row+1 {
+				for start, row := 0, 0; start < len(sec.entries); start, row = start+columns, row+1 {
 					if row > 0 {
 						y += 16
 					}
-					entries := sub.entries[start:min(start+columns, len(sub.entries))]
-					preview := catalogRowPreviewHeight(entries)
-					height := b.CatalogRowHeights[catalogRowKey{subKey: sub.key, row: row}]
+					rowEntries := sec.entries[start:min(start+columns, len(sec.entries))]
+					preview := catalogRowPreviewHeight(rowEntries)
+					height := b.CatalogRowHeights[catalogRowKey{subKey: sec.key, row: row}]
 					if height <= 0 {
 						height = preview + 144
-						if mergedSingles {
+						if sec.mergedSingles {
 							height += 24
 						}
 					}
-					plan.rows = append(plan.rows, catalogLayoutRow{entries, y, height, preview})
+					plan.rows = append(plan.rows, catalogLayoutRow{rowEntries, y, height, preview})
 					y += height
 				}
 				section.bottom, section.endRow = y, len(plan.rows)
@@ -1217,12 +1182,8 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 				modKey := sub.key
 				retentionEntries := sub.entries
 				if len(b.InteractedCatalogCards) > 0 {
-					if sub.mergedSingles {
-						retentionEntries = sub.entries
-					} else if modKey == pendingGroup {
-						retentionEntries = catalogSearch.byGroup[pendingGroup]
-					} else {
-						retentionEntries = browserModuleEntries(modKey)
+					if canonical := catalogSearch.byCatalogSection[modKey]; canonical != nil {
+						retentionEntries = canonical
 					}
 				}
 				subVisible := sub.bottom >= winTop && sub.top <= winBottom
@@ -1299,13 +1260,10 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 					})
 				})
 			}
-			if len(b.InteractedCatalogCards) > 0 {
-				for _, sub := range catalogSearch.byGroupSubsections[group] {
-					visibleMatch := slices.ContainsFunc(subsections, func(visible catalogLayoutSubsection) bool {
-						return visible.key == sub.key || slices.Contains(visible.sourceKeys, sub.key)
-					})
-					if !visibleMatch {
-						s.renderHiddenCatalogSubsection(c, sub)
+			if len(b.InteractedCatalogCards) > 0 && projection.visibleSectionKeys != nil {
+				for _, canon := range catalogSearch.byGroupCatalogSections[group] {
+					if !projection.visibleSectionKeys[canon.key] {
+						s.renderHiddenCatalogSection(c, canon)
 					}
 				}
 			}

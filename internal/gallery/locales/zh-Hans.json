@@ -1662,6 +1662,17 @@
       }
     }
   },
+  "@foundationControlAlignRow": {
+    "description": "Design foundation · control alignment tier row label",
+    "placeholders": {
+      "height": {
+        "type": "String"
+      },
+      "token": {
+        "type": "String"
+      }
+    }
+  },
   "@foundationLarge": {
     "description": "Design foundation · touch control scale label",
     "placeholders": {
@@ -6598,7 +6609,7 @@
   "foundationBodySample": "正文 14 · 解释当前任务与下一步操作。文字换行后，也保留清楚的阅读节奏。",
   "foundationBrand": "品牌 · clay",
   "foundationBusy": "处理中",
-  "foundationBusyReduceMotionNote": "处理态（ReduceMotion）说明：本页启用 ReduceMotion，因此 Busy 按钮以静态外环代替旋转加载动画，便于静态查阅。正常动效下 Busy 会显示动态加载指示器；键盘焦点则始终使用独立高对比度的 Focus.Ring 外环，二者语义与视觉层级互不混用。",
+  "foundationBusyReduceMotionNote": "处理态（ReduceMotion）说明：LoadingButton 常规动效下沿按钮边缘绘制流动描边；本页启用 ReduceMotion，因此 Busy 按钮改为静止边缘描边以便静态查阅。键盘焦点始终使用独立高对比度的 Focus.Ring 外环，二者语义与视觉层级互不混用。",
   "foundationCapacityRailTitle": "容量轨道尺度",
   "foundationChartSeriesMeaning": "Chart.Series 提供 8 档图表序列色与网格坐标色，在三套外观下均保证 >= 3.0:1 图形对比度。",
   "foundationChartSeriesTitle": "图表 8 序列语义调色板",
@@ -6608,6 +6619,7 @@
   "foundationCompositionHint": "切换模式与快速选项后点击应用；仅主操作使用实色强调。",
   "foundationCompositionMeaning": "当前模式、已开启选项和下一步操作放在同一区域，主次仍应清楚。模式原位切换文字和图标，不必一律填成主色。",
   "foundationConcentricRadiusTitle": "同心嵌套圆角公式（theme.NestedRadius）",
+  "foundationControlAlignRow": "{token} · {height} DIP（Segmented 外轨道会额外增加边框与内边距）",
   "foundationControlAlignmentMeaning": "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented 内部选项采用同档高度，外轨道在此基础上增加边框与内边距。",
   "foundationControlAlignmentTitle": "跨控件高度对齐基线",
   "foundationCopiedToken": "已复制令牌",
@@ -7545,7 +7557,7 @@
   "menuHoldHint": "方向键选中「长按删除」后，按住空格或回车 0.6 秒同样生效。",
   "menuHoldPurpose": "菜单内按住危险项 0.6 秒确认，避免误删。",
   "menuHoldTitle": "长按确认操作菜单",
-  "menuHoverContract": "悬停 120ms 打开，离开按钮与菜单 200ms 后关闭；仍支持点击与 Esc 键盘操作。",
+  "menuHoverContract": "悬停短暂停顿后自动展开，指针离开按钮与菜单并经过短暂缓冲后关闭；仍支持点击与 Esc 键盘操作。",
   "menuIdentityAccountActions": "切换账户",
   "menuIdentityAccountPurpose": "头像账户行、当前账户标记与底部快捷操作。",
   "menuIdentityAccountTitle": "账户切换菜单",

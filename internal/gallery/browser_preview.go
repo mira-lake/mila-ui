@@ -81,20 +81,20 @@ func (s *State) renderHiddenCatalogGroup(c *ui.Context, group string) {
 	}
 	c.Key(group)
 	ui.Column(c).Hidden(true).Children(func() {
-		for _, sub := range catalogSearch.byGroupSubsections[group] {
-			s.renderHiddenCatalogSubsection(c, sub)
+		for _, sec := range catalogSearch.byGroupCatalogSections[group] {
+			s.renderHiddenCatalogSection(c, sec)
 		}
 	})
 }
 
-func (s *State) renderHiddenCatalogSubsection(c *ui.Context, sub catalogSubsection) {
-	if !s.hasRetainedCatalogPreview(sub.entries) {
+func (s *State) renderHiddenCatalogSection(c *ui.Context, sec catalogSection) {
+	if !s.hasRetainedCatalogPreview(sec.entries) {
 		return
 	}
-	c.Key(sub.key)
+	c.Key(sec.key)
 	ui.Column(c).Hidden(true).Children(func() {
 		c.Key("cards")
-		ui.Row(c).Children(func() { s.renderExcludedCatalogPreviews(c, sub.entries, nil) })
+		ui.Row(c).Children(func() { s.renderExcludedCatalogPreviews(c, sec.entries, nil) })
 	})
 }
 
