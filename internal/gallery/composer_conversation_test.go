@@ -719,6 +719,7 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 	// Switch WorkingBar to Minimal mode without activity mark and disable orchestration queue.
 	d.tray.WorkingSettings.mode = "minimal"
 	d.tray.WorkingSettings.showActivity = false
+	d.preferences.FollowUpMode = "steer" // Disabled FollowUpMode must not bypass minimal fallback when queue is off.
 	d.preferences.QueueEnabled = false
 	tt.Frame()
 
@@ -731,20 +732,32 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 
 	// Sending while running with QueueEnabled=false queues into B-zone dashed speechbubble fallback.
 	clickOriginalSize(t, tt, "Message composer")
-	tt.Type("Queued in minimal mode")
+	tt.Type("Queued A in minimal mode")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 
-	if len(d.queuedFallback) != 1 || len(d.messages) != 0 || d.toolbar.Composer.OrchestrationTurnCount() != 0 {
-		t.Fatalf("expected minimal queued fallback bubble: queued=%+v sent=%+v rail=%d", d.queuedFallback, d.messages, d.toolbar.Composer.OrchestrationTurnCount())
+	if d.toolbar.Composer.OrchestrationTurnCount() != 1 || len(d.messages) != 0 {
+		t.Fatalf("expected unified queue turn with minimal fallback display: rail=%d sent=%+v", d.toolbar.Composer.OrchestrationTurnCount(), d.messages)
 	}
-	if !tt.HasText("Queued in minimal mode") || !tt.HasText("Queued") {
+	if !tt.HasText("Queued A in minimal mode") || !tt.HasText("Queued") {
 		t.Fatal("B-zone minimal queued bubble did not render text and Queued caption")
 	}
 
-	// Completing the current turn promotes the queued fallback bubble into normal conversation history.
+	// Re-enabling queue and sending B must preserve FIFO order: A dispatches before B.
+	d.preferences.QueueEnabled = true
+	d.preferences.FollowUpMode = "queue"
+	tt.Frame()
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Type("Queued B after re-enable")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
 	clickOriginalSize(t, tt, "Complete Turn")
-	if len(d.queuedFallback) != 0 || len(d.messages) != 1 || d.messages[0].text != "Queued in minimal mode" {
-		t.Fatalf("Complete Turn did not promote queued fallback bubble: queued=%+v sent=%+v", d.queuedFallback, d.messages)
+	if len(d.messages) != 1 || d.messages[0].text != "Queued A in minimal mode" {
+		t.Fatalf("Complete Turn did not preserve FIFO order (A before B): sent=%+v", d.messages)
+	}
+	clickOriginalSize(t, tt, "Complete Turn")
+	if len(d.messages) != 2 || d.messages[1].text != "Queued B after re-enable" {
+		t.Fatalf("second Complete Turn did not dispatch B: sent=%+v", d.messages)
 	}
 }

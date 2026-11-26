@@ -202,6 +202,29 @@ func queuePendingFileAnchor(state *State, selStart, selEnd int) {
 	})
 }
 
+func (s *State) hasBackingAnchorTarget(files *dropzone.State, id, category string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	if category == "paste" {
+		for _, sn := range s.pastedSnippets {
+			if sn.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	if files != nil && files.HasItem(id) {
+		return true
+	}
+	for _, att := range s.draftAttachments {
+		if att.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func queuePendingTextAnchor(state *State, id, category, label string, selStart, selEnd int) {
 	if state == nil || id == "" {
 		return
@@ -236,6 +259,9 @@ func syncInlineAttachmentAnchors(
 		queued := state.pendingTextAnchors
 		state.pendingTextAnchors = nil
 		for _, req := range queued {
+			if !state.hasBackingAnchorTarget(files, req.id, req.category) {
+				continue
+			}
 			insertStart, insertEnd := req.startRune, req.endRune
 			if state.Text != req.textAtPaste {
 				insertStart, insertEnd = selStart, selEnd

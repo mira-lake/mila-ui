@@ -16,7 +16,7 @@ import (
 
 const (
 	orchRailHeightGhost float32 = 28
-	orchRailHeightCard  float32 = 35
+	orchRailHeightCard  float32 = 38
 	orchRailOutsideGap  float32 = 4
 	orchRailBorder      float32 = 1
 	orchPillHeight      float32 = 24
@@ -113,16 +113,19 @@ type orchSlotRect struct {
 }
 
 type orchDragState struct {
-	pressID      string
-	rawDX        float32
-	grabOffsetX  float32
-	visualX      float32
-	lifted       bool
-	canceled     bool
-	slots        []orchSlotRect
-	mergeTarget  string
-	mergeAllowed bool
-	insertIndex  int
+	pressID        string
+	rawDX          float32
+	grabOffsetX    float32
+	visualX        float32
+	lifted         bool
+	canceled       bool
+	slots          []orchSlotRect
+	mergeTarget    string
+	mergeAllowed   bool
+	insertIndex    int
+	insertActive   bool
+	insertBeforeID string
+	insertAfterID  string
 }
 
 func (d *orchDragState) resetActive() {
@@ -136,6 +139,9 @@ func (d *orchDragState) resetActive() {
 	d.mergeTarget = ""
 	d.mergeAllowed = false
 	d.insertIndex = -1
+	d.insertActive = false
+	d.insertBeforeID = ""
+	d.insertAfterID = ""
 }
 
 func (d *orchDragState) resetAll() {
@@ -168,6 +174,7 @@ func renderOrchestrationRail(
 	tok theme.Tokens,
 	palette composerPalette,
 	inCard bool,
+	inCardPadX float32,
 	reduced bool,
 ) {
 	if state == nil {
@@ -203,7 +210,7 @@ func renderOrchestrationRail(
 			// parent layout's gap or outside inset.
 			c.Key("orchestration-exit")
 			if inCard {
-				ui.Box(c).Height(railH*moving).Margin(0, 0, -composerCardGap*(1-moving), 0)
+				ui.Box(c).Height(railH * moving)
 			} else {
 				ui.Box(c).Height((railH + orchRailOutsideGap) * moving)
 			}
@@ -231,9 +238,9 @@ func renderOrchestrationRail(
 		c.Key("orchestration-rail")
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
-			// Flush integrated top header shelf with a single bottom hairline
-			// rather than a nested inset box inside the card padding.
-			rail.Padding(0, 0, 6, 0).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Border.Subtle)
+			// Edge-to-edge integrated top header shelf with a single full-width
+			// bottom hairline inside the card border.
+			rail.Padding(4, inCardPadX, 5, inCardPadX).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Border.Subtle)
 		} else if o.TopTray != nil {
 			rail.Padding(0, 8, 0, 8).Radius(theme.RadiusCard)
 		} else {
@@ -416,7 +423,7 @@ func renderOrchestrationRail(
 	}
 	state.orchFocusID = ""
 
-	renderOrchPreview(c, state, rail, previewTarget, o, tok, reduced)
+	renderOrchPreview(c, state, rail, blocks, previewTarget, o, tok, reduced)
 
 	// Step native horizontal drag-reorder & block-on-block drag-merge
 	stepOrchDrag(c, state, o, trackEl, pillEls, blocks, reduced)
@@ -777,7 +784,7 @@ func renderOrchBlockPill(
 						})
 					return
 				}
-				if o.Status != StatusSubmitting && !isSilentBatch {
+				if o.Orchestration.OnSteer != nil && o.Status != StatusSubmitting && !isSilentBatch {
 					steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 					if isBarrier {
 						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
@@ -1265,11 +1272,26 @@ func stepOrchDrag(
 		return out
 	}
 
+	slotsMatchVisible := func(slots []orchSlotRect) bool {
+		if len(slots) != len(blocks) {
+			return false
+		}
+		for i, sl := range slots {
+			if sl.id != blocks[i].ID {
+				return false
+			}
+		}
+		return true
+	}
+
 	evaluateDropTarget := func(cur int, ptrRelX float32) {
 		d.mergeTarget = ""
 		d.mergeAllowed = false
 		d.insertIndex = -1
-		if len(d.slots) != len(blocks) {
+		d.insertActive = false
+		d.insertBeforeID = ""
+		d.insertAfterID = ""
+		if !slotsMatchVisible(d.slots) {
 			return
 		}
 		// 1. Check whether pointer falls in the middle 64% core of another block -> MERGE
@@ -1285,7 +1307,7 @@ func stepOrchDrag(
 				return
 			}
 		}
-		// 2. Otherwise find the nearest insertion boundary -> REORDER
+		// 2. Otherwise find the nearest insertion boundary -> REORDER anchored by stable neighbor IDs.
 		insert := len(d.slots)
 		for i, sl := range d.slots {
 			midpoint := sl.x + sl.w/2
@@ -1295,6 +1317,13 @@ func stepOrchDrag(
 			}
 		}
 		d.insertIndex = insert
+		d.insertActive = true
+		if insert < len(blocks) {
+			d.insertBeforeID = blocks[insert].ID
+		}
+		if insert > 0 {
+			d.insertAfterID = blocks[insert-1].ID
+		}
 	}
 
 	if d.pressID != "" {
@@ -1319,7 +1348,7 @@ func stepOrchDrag(
 				d.rawDX += dx
 				if !d.lifted && float32(math.Abs(float64(d.rawDX))) >= orchDragThreshold {
 					d.slots = captureSlots()
-					if len(d.slots) == len(blocks) {
+					if slotsMatchVisible(d.slots) {
 						ptrX, _, _ := track.PointerPosition()
 						grab := (ptrX - d.rawDX) - d.slots[cur].x
 						d.grabOffsetX = max(0, min(grab, d.slots[cur].w))
@@ -1327,15 +1356,27 @@ func stepOrchDrag(
 						state.orchMoreOpen = false
 					}
 				}
-				if d.lifted && len(d.slots) == len(blocks) {
-					ptrX, _, _ := track.PointerPosition()
-					d.visualX = ptrX - d.grabOffsetX
-					evaluateDropTarget(cur, ptrX)
-					shift := d.visualX - d.slots[cur].x
-					if reduced {
-						pills[cur].Translate(shift, 0)
+				if d.lifted {
+					if !slotsMatchVisible(d.slots) {
+						d.slots = captureSlots()
+					}
+					if slotsMatchVisible(d.slots) {
+						ptrX, _, _ := track.PointerPosition()
+						d.visualX = ptrX - d.grabOffsetX
+						evaluateDropTarget(cur, ptrX)
+						shift := d.visualX - d.slots[cur].x
+						if reduced {
+							pills[cur].Translate(shift, 0)
+						} else {
+							pills[cur].AnimatePose(ui.Pose{X: shift, Scale: 1.03}, ui.Animation{Duration: 40 * time.Millisecond})
+						}
 					} else {
-						pills[cur].AnimatePose(ui.Pose{X: shift, Scale: 1.03}, ui.Animation{Duration: 40 * time.Millisecond})
+						d.mergeTarget = ""
+						d.mergeAllowed = false
+						d.insertIndex = -1
+						d.insertActive = false
+						d.insertBeforeID = ""
+						d.insertAfterID = ""
 					}
 				}
 			}
@@ -1343,7 +1384,9 @@ func stepOrchDrag(
 			wasLifted := d.lifted && !d.canceled && !sysCanceled
 			srcID := d.pressID
 			mergeTarget := d.mergeTarget
-			insertIdx := d.insertIndex
+			insertActive := d.insertActive
+			insertBeforeID := d.insertBeforeID
+			insertAfterID := d.insertAfterID
 			d.resetActive()
 
 			if wasLifted {
@@ -1355,14 +1398,21 @@ func stepOrchDrag(
 					} else if o.Orchestration.OnReject != nil {
 						o.Orchestration.OnReject(reason)
 					}
-				} else if insertIdx >= 0 {
-					realInsert := len(state.orchestration.Blocks)
-					if insertIdx < len(blocks) {
-						if idx := state.orchestration.IndexOf(blocks[insertIdx].ID); idx >= 0 {
+				} else if insertActive {
+					realInsert := -1
+					switch {
+					case insertBeforeID != "":
+						if idx := state.orchestration.IndexOf(insertBeforeID); idx >= 0 {
 							realInsert = idx
 						}
+					case insertAfterID != "":
+						if idx := state.orchestration.IndexOf(insertAfterID); idx >= 0 {
+							realInsert = idx + 1
+						}
+					default:
+						realInsert = 0
 					}
-					if state.ReorderBlock(srcID, realInsert) && o.Orchestration.OnChange != nil {
+					if realInsert >= 0 && state.ReorderBlock(srcID, realInsert) && o.Orchestration.OnChange != nil {
 						o.Orchestration.OnChange()
 					}
 				}

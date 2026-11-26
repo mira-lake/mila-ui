@@ -211,21 +211,25 @@ type State struct {
 	nextPasteAnchorSeq  int
 	lastEscapeStopAt    time.Time
 
-	orchestration      composercore.OrchestrationQueue
-	activeFiles        *dropzone.State
-	orchMoreOpen       bool
-	orchSelectedIDs    map[string]bool
-	orchFocusID        string
-	orchPreview        orchPreviewState
-	orchRemoval        orchRemovalMotion
-	orchDrag           orchDragState
-	orchScroll         ui.ScrollState
-	orchScrollAnchor   orchScrollAnchor
-	draftAttachments   []QueuedAttachment
-	draftExcludedIDs   map[string]bool
-	dockScopeOpen      bool
-	dockScroll         ui.ScrollState
-	nextDraftAttachSeq uint64
+	orchestration       composercore.OrchestrationQueue
+	activeFiles         *dropzone.State
+	mountedFiles        *dropzone.State
+	checkoutFileStash   draftFileStash
+	checkoutPendingFile []pendingFileAnchor
+	checkoutPendingText []pendingTextAnchor
+	orchMoreOpen        bool
+	orchSelectedIDs     map[string]bool
+	orchFocusID         string
+	orchPreview         orchPreviewState
+	orchRemoval         orchRemovalMotion
+	orchDrag            orchDragState
+	orchScroll          ui.ScrollState
+	orchScrollAnchor    orchScrollAnchor
+	draftAttachments    []QueuedAttachment
+	draftExcludedIDs    map[string]bool
+	dockScopeOpen       bool
+	dockScroll          ui.ScrollState
+	nextDraftAttachSeq  uint64
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -251,6 +255,17 @@ func (s *State) FlushAttachments() bool {
 		return false
 	}
 	return s.internalFiles.FlushAsync()
+}
+
+// retireMount detaches live mount ownership of external attachment containers
+// when the composer unmounts or rebinds to another State, then retires transient UI.
+func (s *State) retireMount() {
+	if s == nil {
+		return
+	}
+	s.activeFiles = nil
+	s.mountedFiles = nil
+	s.retireTransientUI()
 }
 
 // retireTransientUI releases presentation and input state while retaining the
@@ -287,7 +302,8 @@ func (s *State) Close() {
 	if s == nil {
 		return
 	}
-	s.retireTransientUI()
+	s.retireMount()
+	s.discardAllFileStashes()
 	if s.internalFiles != nil {
 		s.internalFiles.Close()
 		s.internalFiles = nil
@@ -302,6 +318,8 @@ func (s *State) Close() {
 	s.knownFilesSynced = false
 	s.pendingFileAnchors = nil
 	s.pendingTextAnchors = nil
+	s.checkoutPendingFile = nil
+	s.checkoutPendingText = nil
 	s.nextImageAnchorSeq = 0
 	s.nextFileAnchorSeq = 0
 	s.nextPasteAnchorSeq = 0
@@ -309,6 +327,7 @@ func (s *State) Close() {
 	s.selectedCommand = nil
 	s.orchestration = composercore.OrchestrationQueue{}
 	s.activeFiles = nil
+	s.mountedFiles = nil
 	s.orchScroll = ui.ScrollState{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
@@ -152,6 +153,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		m.dockedRoots = nil
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Clip().Gap(0)
+	mount.Bind(c, root, "filetree-mount", s, (*State).retireMount)
 	hidden := c.WindowHidden()
 	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
 	if hidden || actions.model != m || actions.embedded != o.HideHeader ||
@@ -227,8 +229,14 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 			}
 			return strings.Join(parts, " · ")
 		}
+		m.mounted = true
+		m.allowExternalDrag = o.AllowExternalDrag
+		m.canMoveInTree = o.Action != nil && !o.ReadOnly
 		m.Outline.List.DragRows = nil
-		if (o.Action != nil && !o.ReadOnly) || o.AllowExternalDrag {
+		if m.canMoveInTree || m.allowExternalDrag {
+			origModel := m
+			origRef := s.Ref
+			origGen := m.dragGen
 			m.Outline.List.DragRows = func(rows []int) any {
 				var items []Item
 				for _, i := range rows {
@@ -253,7 +261,30 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 						Ref:       toFileDragRef(it.Ref),
 					})
 				}
-				return filedrag.Payload{Owner: s, Ref: toFileDragRef(s.Ref), Items: entries}
+				valid := func() bool {
+					if s == nil || s.view != origModel || !origModel.mounted || origModel.dragGen != origGen || s.Ref != origRef {
+						return false
+					}
+					if !origModel.allowExternalDrag && !origModel.canMoveInTree {
+						return false
+					}
+					if len(top) == 0 {
+						return false
+					}
+					for _, it := range top {
+						if origModel.index[it] == nil {
+							return false
+						}
+					}
+					return true
+				}
+				return filedrag.Payload{
+					Owner:    s,
+					Internal: top,
+					Ref:      toFileDragRef(origRef),
+					Items:    entries,
+					Valid:    valid,
+				}
 			}
 		}
 		m.Outline.Prefix = func(r ui.OutlineRow) {
@@ -541,10 +572,13 @@ func (s *State) fileRow(c *ui.Context, key Item, o Options, tok theme.Tokens, do
 	}
 	if o.Action != nil && !o.ReadOnly && n.Directory {
 		valid := func(d filedrag.Payload) ([]Item, bool) {
-			if d.Owner != s || fromFileDragRef(d.Ref) != s.Ref {
+			if d.Owner != s || fromFileDragRef(d.Ref) != s.Ref || !d.IsValid() {
 				return nil, false
 			}
-			items := fromFileDragItems(d.Items)
+			items, ok := d.Internal.([]Item)
+			if !ok {
+				items = fromFileDragItems(d.Items)
+			}
 			if !s.CanMove(items, key) || (o.CanMove != nil && !o.CanMove(items, key)) {
 				return nil, false
 			}

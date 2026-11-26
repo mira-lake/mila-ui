@@ -53,8 +53,7 @@ func (d *composerOrchestrationDemo) seed(locale string) {
 
 func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearOrchestration()
-	d.Composer.ClearDraftAttachments()
-	d.Composer.ClearDraft()
+	d.Composer.ClearAllDraftSlots()
 	d.composerTopTray.reset(locale)
 	d.PlacementKey = "above"
 	d.QueuePaused = false

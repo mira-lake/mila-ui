@@ -32,17 +32,18 @@ const (
 )
 
 // QueuePriority controls where newly enqueued message turns are placed relative
-// to pending user turns and agent callbacks after the last barrier.
+// to pending user turns, agent callbacks, and queued barriers.
 type QueuePriority uint8
 
 const (
-	// QueuePriorityAgentFirst places agent callbacks ahead of pending user turns
-	// while preserving arrival order within each group.
+	// QueuePriorityAgentFirst places agent callbacks at the front of the queue
+	// (ahead of pending user turns and queued barriers, stopping only behind a
+	// checked-out head or earlier front callbacks).
 	QueuePriorityAgentFirst QueuePriority = iota
 	// QueuePriorityFIFO appends every newly enqueued turn at the tail.
 	QueuePriorityFIFO
 	// QueuePriorityUserFirst places user turns ahead of pending agent callbacks
-	// while preserving arrival order within each group.
+	// after the last barrier while preserving arrival order within each group.
 	QueuePriorityUserFirst
 )
 

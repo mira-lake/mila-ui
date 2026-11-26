@@ -92,11 +92,10 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 		t.Fatal("expected floating preview bar immediately after switching slot")
 	}
 
-	// Resuming typing dismisses the floating preview immediately.
+	// Resuming typing dismisses the floating preview immediately on the same frame.
 	tt.Type("slot two text")
-	tt.Advance(220 * time.Millisecond)
 	if _, ok := tt.Access("Draft box"); ok {
-		t.Fatal("typing should immediately dismiss the floating draft preview")
+		t.Fatal("typing should immediately dismiss the floating draft preview on the same frame")
 	}
 
 	// Switch back to slot 0 via Alt+Up -> every piece of slot 0 is restored verbatim.
@@ -167,4 +166,215 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 	if state.DraftSlotIndex() != 1 {
 		t.Fatalf("disabled draft box still switched slots: idx=%d", state.DraftSlotIndex())
 	}
+}
+
+func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
+	t.Run("isolated_undo_across_slots", func(t *testing.T) {
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+		tt := ui.NewTester(func(c *ui.Context) {
+			composer.Composer(c, state, composer.Options{Label: "Prompt"})
+		}, 640, 360)
+		tt.SetLocale("en")
+		click(t, tt, "Prompt")
+		tt.Type("private")
+		tt.Type("!")
+		tt.Key(ui.Alt, ui.KeyDown)
+		if state.DraftSlotIndex() != 1 || state.Text != "" {
+			t.Fatalf("expected empty slot 1, got idx=%d text=%q", state.DraftSlotIndex(), state.Text)
+		}
+		tt.Key(ui.Ctrl, ui.KeyZ)
+		if state.Text != "" {
+			t.Fatalf("Ctrl+Z in empty slot 1 leaked slot 0 text: %q", state.Text)
+		}
+	})
+
+	t.Run("preserve_live_upload_and_thumbnail_across_slots", func(t *testing.T) {
+		state := composer.NewState()
+		files := dropzone.NewState()
+		t.Cleanup(func() {
+			state.Close()
+			files.Close()
+		})
+		starts, cancels := 0, 0
+		var activeAttempt dropzone.UploadAttempt
+		thumb, err := ui.DecodeBitmap(tinyTestPNG(t))
+		if err != nil {
+			t.Fatalf("decode thumb: %v", err)
+		}
+		t.Cleanup(thumb.ReleasePixels)
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			composer.Composer(c, state, composer.Options{
+				Label: "Prompt",
+				Attachments: composer.AttachmentOptions{
+					Enabled: true,
+					Files:   files,
+					Dropzone: dropzone.Options{
+						OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
+							starts++
+							activeAttempt = a
+							return func() { cancels++ }
+						},
+					},
+				},
+			})
+		}, 640, 360)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		added := files.AddCandidates([]dropzone.Candidate{{
+			Name: "preview.png", Size: 128, MIMEType: "image/png", Thumbnail: thumb,
+		}})
+		if len(added) != 1 || starts != 1 || cancels != 0 {
+			t.Fatalf("initial upload start failed: added=%d starts=%d cancels=%d", len(added), starts, cancels)
+		}
+
+		// Switch to slot 1 and back to slot 0 while upload is running: must NOT cancel or lose thumbnail.
+		if !state.SelectDraftSlot(1) || files.Len() != 0 || cancels != 0 {
+			t.Fatalf("slot 1 switch canceled upload or leaked files: len=%d cancels=%d", files.Len(), cancels)
+		}
+		if !activeAttempt.SetProgress(60) {
+			t.Fatal("in-flight upload progress failed while stashed in slot 0")
+		}
+		if !state.SelectDraftSlot(0) {
+			t.Fatal("failed to return to slot 0")
+		}
+		items := files.Items()
+		if len(items) != 1 || items[0].Status != dropzone.StatusUploading || items[0].Thumbnail != thumb || cancels != 0 {
+			t.Fatalf("restored slot 0 lost upload or thumbnail: items=%+v cancels=%d", items, cancels)
+		}
+		if !activeAttempt.Complete() {
+			t.Fatal("UploadAttempt.Complete() failed after round-trip slot switch")
+		}
+		if items := files.Items(); len(items) != 1 || items[0].Status != dropzone.StatusUploaded {
+			t.Fatalf("completed upload did not update item: %+v", items)
+		}
+	})
+
+	t.Run("unmounted_state_cannot_mutate_rebound_dropzone_and_disabled_toggle_isolated", func(t *testing.T) {
+		stateA := composer.NewState()
+		stateB := composer.NewState()
+		sharedDZ := dropzone.NewState()
+		t.Cleanup(func() {
+			stateA.Close()
+			stateB.Close()
+			sharedDZ.Close()
+		})
+		activeState := stateA
+		attEnabled := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			composer.Composer(c, activeState, composer.Options{
+				Label: "Prompt",
+				Attachments: composer.AttachmentOptions{
+					Enabled: attEnabled,
+					Files:   sharedDZ,
+				},
+			})
+		}, 640, 360)
+		tt.Frame()
+
+		// Direction 1: temporary Attachments.Enabled=false while mounted still isolates slot A files from slot B.
+		if _, ok := sharedDZ.AddPNGBytes("a.png", tinyTestPNG(t)); !ok {
+			t.Fatal("add a.png failed")
+		}
+		attEnabled = false
+		tt.Frame()
+		if !stateA.SelectDraftSlot(1) {
+			t.Fatal("SelectDraftSlot(1) while attachments temporarily hidden failed")
+		}
+		attEnabled = true
+		tt.Frame()
+		if sharedDZ.Len() != 0 {
+			t.Fatalf("slot B inherited slot A files across Attachments.Enabled toggle: len=%d", sharedDZ.Len())
+		}
+		if !stateA.SelectDraftSlot(0) || sharedDZ.Len() != 1 {
+			t.Fatalf("slot A did not restore its file: len=%d", sharedDZ.Len())
+		}
+
+		// Direction 2: swapping composer from stateA to stateB revokes stateA's write authority on sharedDZ.
+		sharedDZ.Clear()
+		activeState = stateB
+		tt.Frame()
+		if _, ok := sharedDZ.AddPNGBytes("b.png", tinyTestPNG(t)); !ok {
+			t.Fatal("add b.png failed")
+		}
+		stateA.SelectDraftSlot(1)
+		if sharedDZ.Len() != 1 {
+			t.Fatalf("unmounted stateA mutated stateB's shared dropzone: len=%d", sharedDZ.Len())
+		}
+	})
+
+	t.Run("clear_all_pending_anchors_bounds_and_counts", func(t *testing.T) {
+		state := composer.NewState()
+		files := dropzone.NewState()
+		t.Cleanup(func() {
+			state.Close()
+			files.Close()
+		})
+		tt := ui.NewTester(func(c *ui.Context) {
+			composer.Composer(c, state, composer.Options{
+				Label: "Prompt",
+				Attachments: composer.AttachmentOptions{
+					Enabled:       true,
+					Files:         files,
+					InlineAnchors: true,
+				},
+			})
+		}, 640, 360)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Pending anchor in slot 0 must not leak into slot 1.
+		sn := state.AddPastedSnippet("secret paste\nline2")
+		state.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+		if !state.SelectDraftSlot(1) {
+			t.Fatal("SelectDraftSlot(1) failed")
+		}
+		tt.Frame()
+		if state.Text != "" || len(state.References()) != 0 {
+			t.Fatalf("pending anchor leaked from slot 0 into slot 1: text=%q refs=%+v", state.Text, state.References())
+		}
+
+		// Unchecked draft attachment reports identical AttachmentCount active vs inactive.
+		att := state.AddDraftAttachment(composer.QueuedAttachment{ID: "unchecked-1", Kind: "file", Name: "u.md"})
+		state.ToggleDraftAttachmentIncluded(att.ID)
+		activeSum := state.DraftSlotSummaries(2)[1]
+		if !state.SelectDraftSlot(0) {
+			t.Fatal("SelectDraftSlot(0) failed")
+		}
+		inactiveSum := state.DraftSlotSummaries(2)[1]
+		if activeSum.AttachmentCount != inactiveSum.AttachmentCount || activeSum.AttachmentCount != 1 {
+			t.Fatalf("AttachmentCount drifted active=%d vs inactive=%d", activeSum.AttachmentCount, inactiveSum.AttachmentCount)
+		}
+
+		// Bounds safety: huge index must not overflow or panic, and shrinking to 1 marks slot 0 active.
+		if state.SelectDraftSlot(int(^uint(0) >> 1)) {
+			t.Fatal("SelectDraftSlot(MaxInt) should be rejected")
+		}
+		if !state.SelectDraftSlot(5) {
+			t.Fatal("SelectDraftSlot(5) failed")
+		}
+		if single := state.DraftSlotSummaries(1); len(single) != 1 || !single[0].Active {
+			t.Fatalf("DraftSlotSummaries(1) must report Active:true for current draft: %+v", single)
+		}
+
+		// ClearAllDraftSlots clears unchecked attachments, bound files, and checkout stashed draft while keeping queued turns.
+		state.ReplaceDraft("main draft")
+		if _, ok := files.AddPNGBytes("c.png", tinyTestPNG(t)); !ok {
+			t.Fatal("add c.png failed")
+		}
+		q := state.EnqueueBlock("queued turn", nil, nil)
+		if !state.CheckoutBlock(q.ID) {
+			t.Fatal("CheckoutBlock failed")
+		}
+		state.ClearAllDraftSlots()
+		if !state.CancelCheckout() {
+			t.Fatal("CancelCheckout failed")
+		}
+		if state.Text != "" || files.Len() != 0 || len(state.DraftAttachments()) != 0 || state.OrchestrationTurnCount() != 1 {
+			t.Fatalf("ClearAllDraftSlots left stale data or dropped queue: text=%q files=%d atts=%d turns=%d",
+				state.Text, files.Len(), len(state.DraftAttachments()), state.OrchestrationTurnCount())
+		}
+	})
 }

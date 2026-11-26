@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
@@ -19,6 +18,7 @@ import (
 
 const (
 	defaultDraftBoxSlots             = 2
+	maxDraftBoxSlots                 = 32
 	maxDraftBoxBarSlots              = 4
 	maxDraftBoxPreviewItems          = 4
 	draftPreviewHoldDuration         = 10 * theme.DurationFast
@@ -78,7 +78,11 @@ func DefaultDraftNextShortcut() shortcut.Chord {
 type draftBoxState struct {
 	active          int
 	limit           int
+	editorEpoch     uint64
 	slots           []composercore.DraftSnapshot
+	fileStashes     []draftFileStash
+	pendingTexts    [][]pendingTextAnchor
+	pendingFiles    [][]pendingFileAnchor
 	previewUntil    time.Time
 	previewVisible  bool
 	previewSlots    int
@@ -92,7 +96,7 @@ func resolveDraftBoxSlots(opts DraftBoxOptions) int {
 	if opts.Slots <= 0 {
 		return defaultDraftBoxSlots
 	}
-	return opts.Slots
+	return min(opts.Slots, maxDraftBoxSlots)
 }
 
 func resolveDraftShortcuts(opts DraftBoxOptions) (prev, next shortcut.Chord) {
@@ -109,10 +113,10 @@ func resolveDraftShortcuts(opts DraftBoxOptions) (prev, next shortcut.Chord) {
 
 func (s *State) effectiveDraftLimit(limit int) int {
 	if limit > 0 {
-		return limit
+		return min(limit, maxDraftBoxSlots)
 	}
 	if s != nil && s.draftBox.limit > 0 {
-		return s.draftBox.limit
+		return min(s.draftBox.limit, maxDraftBoxSlots)
 	}
 	return defaultDraftBoxSlots
 }
@@ -132,30 +136,35 @@ func (s *State) DraftSlotSummaries(slots int) []DraftSlotSummary {
 		return nil
 	}
 	count := s.effectiveDraftLimit(slots)
-	out := make([]DraftSlotSummary, count)
-	for i := range count {
-		if i == s.draftBox.active {
-			out[i] = s.activeDraftSlotSummary(i)
+	return s.draftSlotSummariesRange(0, count, count)
+}
+
+func (s *State) draftSlotSummariesRange(start, end, total int) []DraftSlotSummary {
+	if s == nil || start >= end {
+		return nil
+	}
+	out := make([]DraftSlotSummary, 0, end-start)
+	// When the configured view shrinks to 1 slot (for example while disabled or
+	// Slots=1), index 0 always reflects the currently active draft even if a
+	// higher active slot index is remembered for re-enabling.
+	collapsedSingle := total == 1
+	for i := start; i < end; i++ {
+		if i == s.draftBox.active || (collapsedSingle && i == 0) {
+			out = append(out, s.activeDraftSlotSummary(i))
 			continue
 		}
-		var snap composercore.DraftSnapshot
-		if i < len(s.draftBox.slots) {
-			snap = s.draftBox.slots[i]
-		}
-		out[i] = draftSlotSummaryFromSnapshot(i, false, snap)
+		out = append(out, s.inactiveDraftSlotSummary(i))
 	}
 	return out
 }
 
 func (s *State) activeDraftSlotSummary(index int) DraftSlotSummary {
 	fileCount := 0
-	if s.activeFiles != nil {
-		fileCount = s.activeFiles.Len()
-	} else if s.internalFiles != nil {
-		fileCount = s.internalFiles.Len()
+	if files := s.draftFiles(); files != nil {
+		fileCount = files.Len()
 	}
-	attCount := fileCount + len(s.pastedSnippets) + len(s.IncludedDraftAttachments())
-	hasContent := strings.TrimSpace(s.Text) != "" || len(s.refs) > 0 || attCount > 0 || len(s.draftAttachments) > 0
+	attCount := fileCount + len(s.pastedSnippets) + len(s.draftAttachments)
+	hasContent := strings.TrimSpace(s.Text) != "" || len(s.refs) > 0 || attCount > 0
 	return DraftSlotSummary{
 		Index:           index,
 		Active:          true,
@@ -166,48 +175,126 @@ func (s *State) activeDraftSlotSummary(index int) DraftSlotSummary {
 	}
 }
 
-func draftSlotSummaryFromSnapshot(index int, active bool, snap composercore.DraftSnapshot) DraftSlotSummary {
+func (s *State) inactiveDraftSlotSummary(index int) DraftSlotSummary {
+	var snap composercore.DraftSnapshot
+	if index < len(s.draftBox.slots) {
+		snap = s.draftBox.slots[index]
+	}
+	stashedFiles := 0
+	if index < len(s.draftBox.fileStashes) {
+		stashedFiles = s.draftBox.fileStashes[index].count()
+	}
+	attCount := len(snap.Attachments) + stashedFiles
+	hasContent := snap.HasContent() || stashedFiles > 0
 	return DraftSlotSummary{
 		Index:           index,
-		Active:          active,
-		HasContent:      snap.HasContent(),
+		Active:          false,
+		HasContent:      hasContent,
 		Preview:         draftFirstLinePreview(snap.Text, 48),
 		ReferenceCount:  len(snap.References),
-		AttachmentCount: len(snap.Attachments),
+		AttachmentCount: attCount,
 	}
 }
 
+func (s *State) draftSlotHasContent(index int) bool {
+	if s == nil || index < 0 {
+		return false
+	}
+	if index == s.draftBox.active {
+		if strings.TrimSpace(s.Text) != "" || len(s.refs) > 0 || len(s.pastedSnippets) > 0 || len(s.draftAttachments) > 0 {
+			return true
+		}
+		if files := s.draftFiles(); files != nil && files.Len() > 0 {
+			return true
+		}
+		return false
+	}
+	if index < len(s.draftBox.slots) && s.draftBox.slots[index].HasContent() {
+		return true
+	}
+	if index < len(s.draftBox.fileStashes) && s.draftBox.fileStashes[index].count() > 0 {
+		return true
+	}
+	return false
+}
+
+// draftFirstLinePreview normalizes whitespace on the first non-empty line in a
+// single bounded scan, stopping as soon as maxRunes runes are collected.
 func draftFirstLinePreview(text string, maxRunes int) string {
 	for line := range strings.SplitSeq(text, "\n") {
-		trimmed := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-		if trimmed == "" {
+		var b strings.Builder
+		written := 0
+		pendingSpace := false
+		limit := maxRunes
+		if limit > 0 {
+			limit = max(limit, 1)
+		}
+		var prefix []rune
+		if limit > 0 {
+			prefix = make([]rune, 0, limit)
+		}
+		truncated := false
+		for _, r := range line {
+			if r == '\r' {
+				continue
+			}
+			if unicode.IsSpace(r) {
+				if written > 0 {
+					pendingSpace = true
+				}
+				continue
+			}
+			if pendingSpace {
+				if limit > 0 && written >= limit {
+					truncated = true
+					break
+				}
+				if limit > 0 {
+					prefix = append(prefix, ' ')
+				} else {
+					b.WriteByte(' ')
+				}
+				written++
+				pendingSpace = false
+			}
+			if limit > 0 && written >= limit {
+				truncated = true
+				break
+			}
+			if limit > 0 {
+				prefix = append(prefix, r)
+			} else {
+				b.WriteRune(r)
+			}
+			written++
+		}
+		if written == 0 {
 			continue
 		}
-		collapsed := strings.Join(strings.FieldsFunc(trimmed, unicode.IsSpace), " ")
-		if maxRunes <= 0 || utf8.RuneCountInString(collapsed) <= maxRunes {
-			return collapsed
+		if limit <= 0 {
+			return b.String()
 		}
-		n := 0
-		for i := range collapsed {
-			if n == maxRunes-1 {
-				return collapsed[:i] + "…"
+		if truncated {
+			if limit == 1 {
+				return "…"
 			}
-			n++
+			return string(prefix[:limit-1]) + "…"
 		}
-		return collapsed
+		return string(prefix)
 	}
 	return ""
 }
 
 // SelectDraftSlot switches the active editor draft to zero-based slot index,
 // isolating text, structured references, pasted snippets, draft attachments,
-// and attachment files per slot. It returns false when index is already active,
-// negative, an orchestration checkout is active, or attachments are preparing.
+// pending anchors, and live attachment file selections per slot. It returns
+// false when index is already active, out of bounds, an orchestration checkout
+// is active, or attachments are preparing.
 func (s *State) SelectDraftSlot(index int) bool {
-	if s == nil || index < 0 || index == s.draftBox.active || s.HasActiveCheckout() {
+	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
-	if s.activeFiles != nil && s.activeFiles.PendingAsync() {
+	if files := s.draftFiles(); files != nil && files.PendingAsync() {
 		return false
 	}
 	need := max(s.draftBox.active, index) + 1
@@ -216,11 +303,45 @@ func (s *State) SelectDraftSlot(index int) bool {
 		copy(grown, s.draftBox.slots)
 		s.draftBox.slots = grown
 	}
-	s.draftBox.slots[s.draftBox.active] = s.captureDraftSnapshot(true)
+	if len(s.draftBox.fileStashes) < need {
+		grown := make([]draftFileStash, need)
+		copy(grown, s.draftBox.fileStashes)
+		s.draftBox.fileStashes = grown
+	}
+	if len(s.draftBox.pendingTexts) < need {
+		grown := make([][]pendingTextAnchor, need)
+		copy(grown, s.draftBox.pendingTexts)
+		s.draftBox.pendingTexts = grown
+	}
+	if len(s.draftBox.pendingFiles) < need {
+		grown := make([][]pendingFileAnchor, need)
+		copy(grown, s.draftBox.pendingFiles)
+		s.draftBox.pendingFiles = grown
+	}
+
+	cur := s.draftBox.active
+	snap, fileStash := s.captureDraftSnapshotWithStash(true, true)
+	s.draftBox.slots[cur] = snap
+	s.draftBox.fileStashes[cur].discard()
+	s.draftBox.fileStashes[cur] = fileStash
+	s.draftBox.pendingTexts[cur] = s.pendingTextAnchors
+	s.draftBox.pendingFiles[cur] = s.pendingFileAnchors
+	s.pendingTextAnchors = nil
+	s.pendingFileAnchors = nil
+
 	next := s.draftBox.slots[index].Clone()
+	nextFileStash := s.draftBox.fileStashes[index]
+	nextPendingTexts := s.draftBox.pendingTexts[index]
+	nextPendingFiles := s.draftBox.pendingFiles[index]
 	s.draftBox.slots[index] = composercore.DraftSnapshot{}
+	s.draftBox.fileStashes[index] = draftFileStash{}
+	s.draftBox.pendingTexts[index] = nil
+	s.draftBox.pendingFiles[index] = nil
+
 	s.draftBox.active = index
-	s.applyDraftSnapshot(next)
+	s.applyDraftSnapshotWithStash(next, nextFileStash)
+	s.pendingTextAnchors = nextPendingTexts
+	s.pendingFileAnchors = nextPendingFiles
 	return true
 }
 
@@ -238,21 +359,43 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 	if cur < 0 || cur >= count {
 		cur = 0
 	}
-	target := (cur + delta) % count
-	if target < 0 {
-		target += count
-	}
+	step := delta % count
+	target := (cur + step + count) % count
 	return s.SelectDraftSlot(target)
 }
 
-// ClearAllDraftSlots clears the active draft, discards every inactive draft
-// slot, and returns the active slot index to 0.
+// ClearAllDraftSlots completely resets the active draft (including unchecked
+// lightweight attachments and currently bound files), discards every inactive
+// draft slot and any checkout-stashed main draft (while preserving queued
+// orchestration blocks), and returns the active slot index to 0.
 func (s *State) ClearAllDraftSlots() {
 	if s == nil {
 		return
 	}
-	s.ClearDraft()
-	s.draftBox = draftBoxState{limit: s.draftBox.limit}
+	s.discardAllFileStashes()
+	if s.orchestration.Checkout != nil {
+		s.orchestration.Checkout.StashedDraft = nil
+	}
+	s.checkoutPendingFile = nil
+	s.checkoutPendingText = nil
+	s.pendingFileAnchors = nil
+	s.pendingTextAnchors = nil
+	s.attachmentAnchors = nil
+	s.replaceDraft("", nil)
+	s.lastEscapeStopAt = time.Time{}
+	s.draftAttachments = nil
+	s.draftExcludedIDs = nil
+	s.dockScopeOpen = false
+	s.pastedSnippets = nil
+	s.expandedSnippetID = ""
+	if files := s.draftFiles(); files != nil {
+		files.Clear()
+	}
+	s.ClearAttachments(nil)
+	s.draftBox = draftBoxState{
+		limit:       s.draftBox.limit,
+		editorEpoch: s.draftBox.editorEpoch + 1,
+	}
 }
 
 func (s *State) syncDraftBox(opts DraftBoxOptions) {
@@ -306,7 +449,7 @@ func (s *State) hasOtherNonEmptyDraftSlot(slots int) bool {
 		if i == s.draftBox.active {
 			continue
 		}
-		if i < len(s.draftBox.slots) && s.draftBox.slots[i].HasContent() {
+		if s.draftSlotHasContent(i) {
 			return true
 		}
 	}
@@ -344,7 +487,9 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	if !state.StepDraftSlot(delta, slots) {
 		return false
 	}
-	k.SetText(state.Text)
+	// Each slot mounts its own keyed native editor so undo histories stay
+	// strictly isolated; request focus restoration onto the incoming slot.
+	state.pendingFocusEditor = true
 	state.draftBox.pendingAnnounce = true
 	if !o.DraftBox.HidePreview {
 		state.triggerDraftPreview(now, slots)
@@ -386,7 +531,6 @@ func renderDraftSlotIndicator(
 		return
 	}
 
-	summaries := state.DraftSlotSummaries(slots)
 	accent := draftSlotAccent(tok, palette, state.PlanMode)
 	label := i18n.Text(c, "composerDraftIndicatorLabel", map[string]any{
 		"current": active + 1,
@@ -429,12 +573,14 @@ func renderDraftSlotIndicator(
 				filledNeutral = tok.Text.Primary
 				emptyNeutral = tok.Text.Muted
 			}
-			for _, slot := range summaries {
-				c.Key(fmt.Sprintf("draft-bar-%d", slot.Index))
+			for i := range slots {
+				c.Key(fmt.Sprintf("draft-bar-%d", i))
+				isActive := i == active
+				hasContent := state.draftSlotHasContent(i)
 				switch {
-				case slot.Active && slot.HasContent:
+				case isActive && hasContent:
 					ui.Box(c).Size(3.5, 12).Radius(theme.RadiusPill).Background(accent).AccessHidden(true)
-				case slot.Active:
+				case isActive:
 					fill := tok.Selection.Surface
 					if state.PlanMode {
 						fill = palette.plan.Surface
@@ -443,7 +589,7 @@ func renderDraftSlotIndicator(
 						fill = tok.Surface.Canvas
 					}
 					ui.Box(c).Size(3.5, 12).Radius(theme.RadiusPill).Background(fill).Border(1, accent).AccessHidden(true)
-				case slot.HasContent:
+				case hasContent:
 					ui.Box(c).Size(3, 10).Radius(theme.RadiusPill).Background(filledNeutral).AccessHidden(true)
 				default:
 					ui.Box(c).Size(3, 7).Radius(theme.RadiusPill).Background(emptyNeutral).AccessHidden(true)
@@ -469,17 +615,16 @@ func renderDraftSlotIndicator(
 	})
 }
 
-func visibleDraftPreviewWindow(summaries []DraftSlotSummary, active int) (window []DraftSlotSummary, clippedStart, clippedEnd bool) {
-	n := len(summaries)
-	if n <= maxDraftBoxPreviewItems {
-		return summaries, false, false
+func visibleDraftPreviewBounds(total, active int) (start, end int, clippedStart, clippedEnd bool) {
+	if total <= maxDraftBoxPreviewItems {
+		return 0, total, false, false
 	}
-	start := max(0, active-1)
-	if start+maxDraftBoxPreviewItems > n {
-		start = n - maxDraftBoxPreviewItems
+	start = max(0, active-1)
+	if start+maxDraftBoxPreviewItems > total {
+		start = total - maxDraftBoxPreviewItems
 	}
-	end := start + maxDraftBoxPreviewItems
-	return summaries[start:end], start > 0, end < n
+	end = start + maxDraftBoxPreviewItems
+	return start, end, start > 0, end < total
 }
 
 func renderDraftSlotPreview(
@@ -514,9 +659,9 @@ func renderDraftSlotPreview(
 		targetAlpha = 1
 	}
 
-	summaries := state.DraftSlotSummaries(slots)
 	active := state.DraftSlotIndex()
-	window, clippedStart, clippedEnd := visibleDraftPreviewWindow(summaries, active)
+	start, end, clippedStart, clippedEnd := visibleDraftPreviewBounds(slots, active)
+	window := state.draftSlotSummariesRange(start, end, slots)
 	prevChord, nextChord := resolveDraftShortcuts(o.DraftBox)
 	shortcutHint := prevChord.Format(shortcut.PlatformAuto) + " / " + nextChord.Format(shortcut.PlatformAuto)
 

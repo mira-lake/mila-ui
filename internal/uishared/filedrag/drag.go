@@ -21,11 +21,22 @@ type Entry struct {
 	Ref       SourceRef
 }
 
-// Payload carries the dragged entries together with an opaque owner reference
-// so the originating tree can recognize intra-tree moves while external drop
-// targets inspect Items independently.
+// Payload carries the dragged entries together with an opaque owner reference,
+// optional owner-scoped cached items, and a live validation check so external
+// drop targets verify that the originating source, items, and export permission
+// remain authoritative on hover and release.
 type Payload struct {
-	Owner any
-	Ref   SourceRef
-	Items []Entry
+	Owner    any
+	Internal any
+	Ref      SourceRef
+	Items    []Entry
+	Valid    func() bool
+}
+
+// IsValid reports whether the drag payload remains authorized by its source.
+func (p Payload) IsValid() bool {
+	if len(p.Items) == 0 {
+		return false
+	}
+	return p.Valid == nil || p.Valid()
 }

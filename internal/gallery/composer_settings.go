@@ -259,7 +259,50 @@ func (d *composerInputPreferences) draftSlots() int {
 	return 2
 }
 
+func (d *composerInputPreferences) reservedComposerBindings(locale string) []shortcut.Binding {
+	sendLabel := composerSettingsCopy(locale, "SendTitle")
+	out := []shortcut.Binding{
+		{ID: "composer-reserved-enter", Label: sendLabel, Scope: "composer", Chord: shortcut.NewChord(0, ui.KeyEnter)},
+		{ID: "composer-reserved-shift-enter", Label: sendLabel, Scope: "composer", Chord: shortcut.NewChord(ui.Shift, ui.KeyEnter)},
+		{ID: "composer-reserved-ctrl-enter", Label: sendLabel, Scope: "composer", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyEnter)},
+		{ID: "composer-reserved-cmd-enter", Label: sendLabel, Scope: "composer", Chord: shortcut.NewChord(ui.Super, ui.KeyEnter)},
+		{ID: "composer-reserved-plan", Label: "Plan", Scope: "composer", Chord: shortcut.NewChord(ui.Shift, ui.KeyTab)},
+		{ID: "composer-reserved-esc", Label: "Escape", Scope: "composer", Chord: shortcut.NewChord(0, ui.KeyEscape)},
+	}
+	if d.QueueEnabled && d.submitShortcut() == composer.SubmitModEnter {
+		out = append(out, shortcut.Binding{
+			ID: "composer-reserved-alt-enter", Label: composerSettingsCopy(locale, "FollowUpTitle"),
+			Scope: "composer", Chord: shortcut.NewChord(ui.Alt, ui.KeyEnter),
+		})
+	}
+	return out
+}
+
+func (d *composerInputPreferences) isReservedComposerChord(chord shortcut.Chord) bool {
+	if chord.IsZero() {
+		return false
+	}
+	for _, b := range d.reservedComposerBindings("en") {
+		if chord.Equal(b.Chord) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *composerInputPreferences) reconcileDraftShortcuts() {
+	if d.isReservedComposerChord(d.DraftPrevChord) {
+		d.DraftPrevChord = composer.DefaultDraftPrevShortcut()
+		d.DraftPrevRec.Cancel()
+	}
+	if d.isReservedComposerChord(d.DraftNextChord) {
+		d.DraftNextChord = composer.DefaultDraftNextShortcut()
+		d.DraftNextRec.Cancel()
+	}
+}
+
 func (d *composerInputPreferences) draftBoxOptions() composer.DraftBoxOptions {
+	d.reconcileDraftShortcuts()
 	return composer.DraftBoxOptions{
 		Disabled:     !d.DraftBoxEnabled,
 		Slots:        d.draftSlots(),
@@ -636,10 +679,11 @@ func renderComposerDraftBoxSettingsSection(c *ui.Context, d *composerInputPrefer
 			})
 		})
 
-		draftBindings := []shortcut.Binding{
-			{ID: "draft-prev", Label: composerSettingsCopy(locale, "DraftPrevTitle"), Scope: "composer", Chord: d.DraftPrevChord},
-			{ID: "draft-next", Label: composerSettingsCopy(locale, "DraftNextTitle"), Scope: "composer", Chord: d.DraftNextChord},
-		}
+		d.reconcileDraftShortcuts()
+		draftBindings := append(d.reservedComposerBindings(locale),
+			shortcut.Binding{ID: "draft-prev", Label: composerSettingsCopy(locale, "DraftPrevTitle"), Scope: "composer", Chord: d.DraftPrevChord},
+			shortcut.Binding{ID: "draft-next", Label: composerSettingsCopy(locale, "DraftNextTitle"), Scope: "composer", Chord: d.DraftNextChord},
+		)
 
 		s.Row(c.Key("draft-prev-shortcut"), settings.RowOptions{
 			Title:       composerSettingsCopy(locale, "DraftPrevTitle"),
@@ -660,6 +704,14 @@ func renderComposerDraftBoxSettingsSection(c *ui.Context, d *composerInputPrefer
 				ResetValue:      composer.DefaultDraftPrevShortcut(),
 				Disabled:        !d.DraftBoxEnabled,
 				Bindings:        draftBindings,
+				OnChange: func(detail shortcut.ChangeDetail) {
+					if d.isReservedComposerChord(detail.Current) {
+						d.DraftPrevChord = detail.Previous
+						if d.isReservedComposerChord(d.DraftPrevChord) {
+							d.DraftPrevChord = composer.DefaultDraftPrevShortcut()
+						}
+					}
+				},
 			})
 		})
 
@@ -682,6 +734,14 @@ func renderComposerDraftBoxSettingsSection(c *ui.Context, d *composerInputPrefer
 				ResetValue:      composer.DefaultDraftNextShortcut(),
 				Disabled:        !d.DraftBoxEnabled,
 				Bindings:        draftBindings,
+				OnChange: func(detail shortcut.ChangeDetail) {
+					if d.isReservedComposerChord(detail.Current) {
+						d.DraftNextChord = detail.Previous
+						if d.isReservedComposerChord(d.DraftNextChord) {
+							d.DraftNextChord = composer.DefaultDraftNextShortcut()
+						}
+					}
+				},
 			})
 		})
 	})

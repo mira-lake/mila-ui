@@ -520,7 +520,7 @@ func (q *OrchestrationQueue) MergeRange(ids []string) bool {
 	var indices []int
 	for i, block := range q.Blocks {
 		if selected[block.ID] {
-			if q.IsCheckedOut(block.ID) {
+			if block.Kind != TurnBlockMessage || block.IsSystemManaged() || q.IsCheckedOut(block.ID) {
 				return false
 			}
 			indices = append(indices, i)
@@ -584,7 +584,7 @@ func (q *OrchestrationQueue) splittableIndex(blockID string) int {
 		return -1
 	}
 	block := q.Blocks[idx]
-	if block.Kind != TurnBlockMessage || len(block.Messages) < 2 {
+	if block.Kind != TurnBlockMessage || block.IsSystemManaged() || len(block.Messages) < 2 {
 		return -1
 	}
 	return idx
@@ -643,16 +643,11 @@ func (q *OrchestrationQueue) ClearUserBlocks() *DraftSnapshot {
 	if q.Checkout != nil {
 		stashed = q.Checkout.StashedDraft
 	}
-	kept := q.Blocks[:0]
-	for _, blk := range q.Blocks {
-		if blk.IsSystemManaged() {
-			kept = append(kept, blk)
-		}
-	}
-	if len(kept) == 0 {
+	q.Blocks = slices.DeleteFunc(q.Blocks, func(blk TurnBlock) bool {
+		return !blk.IsSystemManaged()
+	})
+	if len(q.Blocks) == 0 {
 		q.Blocks = nil
-	} else {
-		q.Blocks = kept
 	}
 	q.Checkout = nil
 	return stashed

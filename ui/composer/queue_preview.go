@@ -82,7 +82,16 @@ func (p *orchPreviewState) updateHint(c *ui.Context, hint orchActionHint, switch
 	}
 }
 
-func renderOrchPreview(c *ui.Context, state *State, rail ui.Element, target orchPreviewTarget, o Options, tok theme.Tokens, reduced bool) {
+func renderOrchPreview(
+	c *ui.Context,
+	state *State,
+	rail ui.Element,
+	visibleBlocks []composercore.TurnBlock,
+	target orchPreviewTarget,
+	o Options,
+	tok theme.Tokens,
+	reduced bool,
+) {
 	pv := &state.orchPreview
 	if o.Disabled || c.WindowHidden() || rail.IsDisabled() || !rail.InView() || state.orchDrag.lifted || state.orchMoreOpen {
 		*pv = orchPreviewState{}
@@ -104,8 +113,16 @@ func renderOrchPreview(c *ui.Context, state *State, rail ui.Element, target orch
 	case pv.id == "":
 		return
 	case pv.exit != nil:
+		if o.Orchestration.HideBatchCards && pv.exit.block.Kind == composercore.TurnBlockBatch {
+			*pv = orchPreviewState{}
+			return
+		}
 		frame = *pv.exit
 	default:
+		if !orchBlocksContainID(visibleBlocks, pv.id) {
+			*pv = orchPreviewState{}
+			return
+		}
 		i := state.orchestration.IndexOf(pv.id)
 		if i < 0 {
 			*pv = orchPreviewState{}
@@ -124,4 +141,13 @@ func renderOrchPreview(c *ui.Context, state *State, rail ui.Element, target orch
 		}
 	}
 	renderOrchHoverPreviewOverlay(c, rail, pv, panelW, frame, previousID, o, tok, reduced)
+}
+
+func orchBlocksContainID(blocks []composercore.TurnBlock, id string) bool {
+	for i := range blocks {
+		if blocks[i].ID == id {
+			return true
+		}
+	}
+	return false
 }

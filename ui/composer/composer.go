@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -83,7 +84,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		state = &local.state
 	}
 
-	mount.Bind(c, root, "composer-mount", state, (*State).retireTransientUI)
+	mount.Bind(c, root, "composer-mount", state, (*State).retireMount)
 	// InView follows committed layout and requests a rebuild on visibility
 	// changes, including routes whose Hidden children still build.
 	inView := root.InView()
@@ -102,6 +103,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	files, viewer := syncAttachments(c, state, o)
 	state.activeFiles = files
+	state.mountedFiles = o.Attachments.Files
 
 	// Reconcile tracked references against any external text edits before building the editor.
 	if state.Text != state.lastText {
@@ -237,7 +239,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, tok, palette, false, reduced)
+				renderOrchestrationRail(c, state, o, tok, palette, false, 0, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -250,9 +252,14 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if narrow {
 				padTop, padX, padBottom = 8, 10, 8
 			}
+			inCardRail := o.Orchestration.Placement == OrchestrationInsideCardTop
 			c.Key("card")
-			card := ui.Column(c).FillWidth().MinWidth(0).
-				Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
+			card := ui.Column(c).FillWidth().MinWidth(0)
+			if inCardRail {
+				card.Gap(0)
+			} else {
+				card.Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
+			}
 			if bounded {
 				card.MinHeight(0)
 			}
@@ -303,7 +310,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			} else {
 				state.dragActive = false
 			}
-			handleFileTreeDrop(c, card, state, o, focused)
+			handleFileTreeDrop(c, card, state, files, o, focused)
 			if state.dragActive || state.fileRefDragActive {
 				card.Border(1, palette.dropVeilBorder)
 				if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
@@ -312,10 +319,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 
 			armedRefIdx := -1
-			card.Children(func() {
-				if o.Orchestration.Placement == OrchestrationInsideCardTop {
-					renderOrchestrationRail(c, state, o, tok, palette, true, reduced)
-				}
+			renderCardBody := func() {
 				renderCheckoutBanner(c, state, o, tok, narrow)
 
 				if o.Header != nil {
@@ -359,7 +363,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					}
 					editorWrap.Children(func() {
 						syncInlineAttachmentAnchors(c, state, files, o, state.lastSelStart, state.lastSelEnd)
-						c.Key("editor")
+						c.Key(fmt.Sprintf("editor-slot-%d-%d", state.draftBox.active, state.draftBox.editorEpoch))
 						editor := textarea.TextArea(c, &state.Text, textarea.Options{
 							Label:       label,
 							Placeholder: placeholder,
@@ -386,7 +390,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 								caret = selEnd
 							}
 							reconcileTextAndPruneDroppedAnchors(state, files, o, caret)
-							state.dismissDraftPreview()
+							state.clearDraftPreviewImmediate()
 						}
 						if state.hasPendingSel {
 							total := utf8.RuneCountInString(state.Text)
@@ -417,7 +421,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 						editor.OnChange(func() {
 							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
-							state.dismissDraftPreview()
+							state.clearDraftPreviewImmediate()
 						})
 						editor.OnTextKey(func(k ui.TextKey) bool {
 							if overlay.TextKeyComposing(k, composing) {
@@ -476,6 +480,20 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				buildToolbar(c, state, files, viewer, armedRefIdx, o, status, mode, draftEmpty, preparing, tok, palette, narrow, reduced, func() {
 					submitText(state.Text, nil)
 				})
+			}
+
+			card.Children(func() {
+				if inCardRail {
+					renderOrchestrationRail(c, state, o, tok, palette, true, padX, reduced)
+					c.Key("card-body")
+					body := ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
+					if bounded {
+						body.MinHeight(0)
+					}
+					body.Children(renderCardBody)
+				} else {
+					renderCardBody()
+				}
 
 				if state.pendingFocusID != "" {
 					state.pendingFocusID = ""
@@ -663,7 +681,7 @@ func handleTextKey(
 	}
 	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
 		current := k.Text()
-		state.dismissDraftPreview()
+		state.clearDraftPreviewImmediate()
 		if submitText(current, sendMode) && state.Text != current {
 			k.SetText(state.Text)
 		}

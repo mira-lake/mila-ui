@@ -60,7 +60,10 @@ type composerConversationDemo struct {
 	draftScroll             ui.ScrollState
 	nextMsgID               int
 	messages                []composerConversationMessage
-	queuedFallback          []composerConversationMessage
+}
+
+func (d *composerConversationDemo) hasQueuedWork() bool {
+	return len(d.toolbar.Composer.OrchestrationBlocks()) > 0
 }
 
 func (d *composerConversationDemo) seed(locale string) {
@@ -109,18 +112,20 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
+	shouldQueue := compacting || (ev.Mode != composer.SendModeSteer && (running || d.hasQueuedWork() || (d.preferences.QueueEnabled && d.queuePaused)))
 	switch {
-	case d.preferences.QueueEnabled && (compacting || (ev.Mode != composer.SendModeSteer && (running || state.OrchestrationTurnCount() > 0 || d.queuePaused))):
+	case shouldQueue:
 		state.EnqueueSubmission(ev)
-		d.tray.LastDetail = d.queueFeedback(locale)
-		if !running && !compacting && !d.queuePaused {
+		if d.preferences.QueueEnabled {
+			d.tray.LastDetail = d.queueFeedback(locale)
+		} else {
+			d.tray.LastDetail = galleryText(locale, "composerConversationQueuedFallback", map[string]any{
+				"count": state.OrchestrationTurnCount(),
+			})
+		}
+		if !running && !compacting && (!d.preferences.QueueEnabled || !d.queuePaused) {
 			d.dispatchNext(c)
 		}
-	case !d.preferences.QueueEnabled && (compacting || (ev.Mode != composer.SendModeSteer && (running || len(d.queuedFallback) > 0))):
-		d.queuedFallback = append(d.queuedFallback, d.buildMessage(ev))
-		d.tray.LastDetail = galleryText(locale, "composerConversationQueuedFallback", map[string]any{
-			"count": len(d.queuedFallback),
-		})
 	default:
 		d.messages = append(d.messages, d.buildMessage(ev))
 		if !running {
@@ -159,14 +164,6 @@ func (d *composerConversationDemo) dispatchNext(c *ui.Context) {
 	if d.toolbar.Composer.HasActiveCheckout() {
 		d.tray.WorkingExecKey = "waiting"
 		d.tray.LastDetail = composerOrchCopy(c.Locale(), "FeedbackDispatchPaused")
-		return
-	}
-	if len(d.queuedFallback) > 0 {
-		next := d.queuedFallback[0]
-		d.queuedFallback = d.queuedFallback[1:]
-		d.messages = append(d.messages, next)
-		d.tray.startTurn()
-		d.tray.LastDetail = galleryText(c.Locale(), "composerConversationSent")
 	}
 }
 
@@ -206,12 +203,18 @@ func (d *composerConversationDemo) advance(c *ui.Context, active bool) {
 func (s *State) composerConversationOptions(c *ui.Context, d *composerConversationDemo, compact bool) composer.Options {
 	locale := c.Locale()
 	toolbar := &d.toolbar
-	toolbar.Composer.SendMode = d.preferences.sendMode()
+	if d.preferences.QueueEnabled {
+		toolbar.Composer.SendMode = d.preferences.sendMode()
+	} else {
+		toolbar.Composer.SendMode = composer.SendModeQueue
+	}
 	var status composer.Status
-	if _, running := d.tray.workingExecution(); running {
+	_, running := d.tray.workingExecution()
+	if running {
 		status = composer.StatusStreaming
 	}
-	if toolbar.Compaction.Phase == meter.ContextCompactionRunning {
+	compacting := toolbar.Compaction.Phase == meter.ContextCompactionRunning
+	if compacting {
 		status = composer.StatusSubmitting
 	}
 	items := slices.DeleteFunc(composerCompletionItems(locale), func(item composer.CompletionItem) bool {
@@ -308,7 +311,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		OnSubmit: func(ev composer.SubmitEvent) { d.submit(c, ev) },
 		OnStop: func() {
 			d.tray.WorkingExecKey = "stopped"
-			if d.toolbar.Composer.OrchestrationTurnCount() > 0 || d.toolbar.Composer.OrchestrationBatchCount() > 0 {
+			if d.hasQueuedWork() {
 				d.queuePaused = true
 			}
 			d.tray.LastDetail = galleryText(locale, "composerConversationStopped")
@@ -439,7 +442,7 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 						d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
 						d.dispatchNext(c)
 					})
-				} else if !compacting && (d.toolbar.Composer.OrchestrationTurnCount() != 0 || len(d.queuedFallback) != 0) {
+				} else if !compacting && d.hasQueuedWork() {
 					c.Key("run-next")
 					button.Button(c, galleryText(locale, "composerConversationRunNext"), button.Options{
 						Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -503,8 +506,31 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 			for i, msg := range d.messages {
 				renderUserBubble(i, msg, false)
 			}
-			for i, msg := range d.queuedFallback {
-				renderUserBubble(i, msg, true)
+			if !d.preferences.QueueEnabled {
+				for _, blk := range d.toolbar.Composer.OrchestrationBlocks() {
+					if blk.Kind != composer.TurnBlockMessage {
+						continue
+					}
+					for _, queued := range blk.Messages {
+						c.Key("queued-" + blk.ID + "-" + queued.ID)
+						opts := speechbubble.Options{
+							Text:            queued.Text,
+							AttachmentCount: len(queued.Attachments),
+							Queued:          true,
+						}
+						if len(queued.Attachments) != 0 {
+							atts := queued.Attachments
+							opts.Attachments = func() {
+								ui.Column(c).FillWidth().Gap(3).Children(func() {
+									for _, att := range atts {
+										ui.Text(c, att.Name).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
+									}
+								})
+							}
+						}
+						speechbubble.Bubble(c, opts)
+					}
+				}
 			}
 		})
 	})

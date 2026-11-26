@@ -164,7 +164,21 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// Hovering a silent batch card must never expose "Remove block".
+	// Positive control: hovering a normal user turn exposes "Withdraw to edit" and "Remove block".
+	userBounds, ok := tt.Find("#1 user task one")
+	if !ok {
+		t.Fatal("user turn pill not found in inside-card orchestration rail")
+	}
+	tt.Move(userBounds.X+userBounds.W-10, userBounds.Y+userBounds.H/2)
+	tt.Frame()
+	if _, found := tt.Find("Withdraw to edit"); !found {
+		t.Fatal("positive control: user turn should expose 'Withdraw to edit' on hover")
+	}
+	if _, found := tt.Find("Remove block"); !found {
+		t.Fatal("positive control: user turn should expose 'Remove block' on hover")
+	}
+
+	// Hovering a silent batch card must never expose "Remove block" or "Withdraw to edit".
 	batchBounds, ok := tt.Find("Audit batch · 5/8")
 	if !ok {
 		t.Fatal("silent batch pill not found in inside-card orchestration rail")
@@ -174,8 +188,11 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if _, found := tt.Find("Remove block"); found {
 		t.Fatal("silent batch card must not expose Remove block button on hover")
 	}
+	if _, found := tt.Find("Withdraw to edit"); found {
+		t.Fatal("silent batch card must not expose Withdraw to edit button on hover")
+	}
 
-	// Hovering a system callback card must never expose Remove or Checkout buttons.
+	// Hovering a system callback card must never expose Remove or Withdraw buttons.
 	cbBounds, ok := tt.Find("Callback · audit summary ready")
 	if !ok {
 		t.Fatal("callback pill not found in orchestration rail")
@@ -185,8 +202,31 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if _, found := tt.Find("Remove block"); found {
 		t.Fatal("system callback must not expose Remove block button on hover")
 	}
-	if _, found := tt.Find("Check out to editor"); found {
-		t.Fatal("system callback must not expose Check out button on hover")
+	if _, found := tt.Find("Withdraw to edit"); found {
+		t.Fatal("system callback must not expose Withdraw to edit button on hover")
+	}
+
+	// Without OnSteer configured, Ready batch must not expose "Dispatch batch now" (and never delete the batch).
+	if _, ok := state.UpdateBatch(batch.ID, composer.BatchProgress{
+		Completed: 8, Total: 8, Status: composer.BatchReady, Summary: "batch unique summary 8/8",
+	}); !ok {
+		t.Fatal("UpdateBatch ready failed")
+	}
+	tt.Frame()
+	readyBounds, ok := tt.Find("Audit batch · 8/8")
+	if !ok {
+		t.Fatal("ready batch pill not found")
+	}
+	tt.Move(readyBounds.X+readyBounds.W-10, readyBounds.Y+readyBounds.H/2)
+	tt.Frame()
+	if _, found := tt.Find("Dispatch batch now"); found {
+		t.Fatal("Ready batch must not expose Dispatch batch now when OnSteer is nil")
+	}
+	if _, found := tt.Find("Withdraw to edit"); found {
+		t.Fatal("Ready batch must not expose Withdraw to edit")
+	}
+	if _, found := tt.Find("Remove block"); found {
+		t.Fatal("Ready batch must not expose Remove block")
 	}
 
 	// Paused inside-card rail switches toggle cleanly without breaking layout.
@@ -205,5 +245,35 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	remaining := state.OrchestrationBlocks()
 	if len(remaining) != 2 || remaining[0].ID != cb.ID || remaining[1].ID != batch.ID {
 		t.Fatalf("Clear all in overview popover must preserve system callback and batch: got %+v", remaining)
+	}
+
+	// Enabling HideBatchCards mid-hover immediately clears the hidden batch's floating preview.
+	hideBatch := false
+	tt2 := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{
+			Label:        "Prompt",
+			Status:       composer.StatusStreaming,
+			ReduceMotion: true,
+			Orchestration: composer.OrchestrationOptions{
+				Enabled:        true,
+				HideBatchCards: hideBatch,
+			},
+		})
+	}, 860, 480)
+	tt2.SetLocale("en")
+	tt2.Frame()
+	bRect, ok := tt2.Find("Audit batch · 8/8")
+	if !ok {
+		t.Fatal("batch pill not found for hide-preview regression")
+	}
+	tt2.Move(bRect.X+bRect.W/2, bRect.Y+bRect.H/2)
+	tt2.Frame()
+	if !tt2.HasText("batch unique summary 8/8") {
+		t.Fatal("expected hovered batch summary before hiding")
+	}
+	hideBatch = true
+	tt2.Frame()
+	if tt2.HasText("batch unique summary 8/8") {
+		t.Fatal("HideBatchCards did not immediately clear hovered batch preview")
 	}
 }

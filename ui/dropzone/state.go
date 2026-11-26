@@ -181,31 +181,17 @@ type UploadAttempt struct {
 // ItemID returns the unique item ID associated with this upload attempt.
 func (a UploadAttempt) ItemID() string { return a.itemID }
 
-// Active reports whether this upload attempt still matches the live item and selection epoch.
+// Active reports whether this upload attempt still matches a live or stashed
+// item and selection epoch.
 func (a UploadAttempt) Active() bool {
-	return a.activeItem() != nil
-}
-
-func (a UploadAttempt) activeItem() *Item {
-	s := a.state
-	if s == nil || s.closed || s.epoch != a.epoch {
-		return nil
-	}
-	idx := s.indexOf(a.itemID)
-	if idx < 0 {
-		return nil
-	}
-	it := &s.items[idx]
-	if it.attemptSeq != a.seq || it.Status != StatusUploading {
-		return nil
-	}
-	return it
+	it, _, _ := a.activeTarget()
+	return it != nil
 }
 
 // SetProgress monotonically updates the item's upload percentage in [0, 100].
 // It returns false without mutating state if the attempt is no longer active.
 func (a UploadAttempt) SetProgress(percent float32) bool {
-	it := a.activeItem()
+	it, _, _ := a.activeTarget()
 	if it == nil {
 		return false
 	}
@@ -215,28 +201,30 @@ func (a UploadAttempt) SetProgress(percent float32) bool {
 
 // Complete marks the upload as StatusUploaded at 100% if this attempt is still active.
 func (a UploadAttempt) Complete() bool {
-	it := a.activeItem()
+	it, cancels, live := a.activeTarget()
 	if it == nil {
 		return false
 	}
-	s := a.state
-	delete(s.cancels, a.itemID)
+	delete(cancels, a.itemID)
 	it.Status = StatusUploaded
 	it.Progress = 100
 	it.Error = ""
-	s.setAnnouncement(s.msg("dropzoneAnnounceUploaded", map[string]any{"name": it.Name}))
-	s.notifyChange()
+	if live {
+		s := a.state
+		s.setAnnouncement(s.msg("dropzoneAnnounceUploaded", map[string]any{"name": it.Name}))
+		s.notifyChange()
+	}
 	return true
 }
 
 // Fail marks the upload as StatusFailed with reason if this attempt is still active.
 func (a UploadAttempt) Fail(reason string, retryable bool) bool {
-	it := a.activeItem()
+	it, cancels, live := a.activeTarget()
 	if it == nil {
 		return false
 	}
 	s := a.state
-	delete(s.cancels, a.itemID)
+	delete(cancels, a.itemID)
 	msg := strings.TrimSpace(reason)
 	if msg == "" {
 		msg = s.msg("dropzoneFailedDefault", nil)
@@ -245,8 +233,10 @@ func (a UploadAttempt) Fail(reason string, retryable bool) bool {
 	it.Error = msg
 	it.Retryable = retryable
 	it.shakeSeq++
-	s.setAnnouncement(s.msg("dropzoneAnnounceFailed", map[string]any{"name": it.Name, "reason": msg}))
-	s.notifyChange()
+	if live {
+		s.setAnnouncement(s.msg("dropzoneAnnounceFailed", map[string]any{"name": it.Name, "reason": msg}))
+		s.notifyChange()
+	}
 	return true
 }
 
@@ -288,6 +278,9 @@ type State struct {
 	rules        Rules
 	nextID       uint64
 	epoch        uint64
+	nextEpoch    uint64
+	stashed      map[uint64]*stashedSelection
+	nextStashID  uint64
 	errText      string
 	announcement string
 	announceSeq  uint64
@@ -641,7 +634,11 @@ func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
 		return 0
 	}
-	return s.thumbnails.owned
+	total := s.thumbnails.owned
+	for _, st := range s.stashed {
+		total += st.thumbnails.owned
+	}
+	return total
 }
 
 // PendingAsync reports whether background file or image preparation work is in flight
@@ -883,7 +880,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	}
 
 	if single {
-		s.epoch++
+		s.advanceEpoch()
 		// Ordered preparation may still contain newer selections. An imperative
 		// replacement supersedes all preparation already queued by the view.
 		if !fromPreparationQueue {
@@ -1015,7 +1012,7 @@ func (s *State) Replace(items []Item) {
 	if s == nil || s.closed {
 		return
 	}
-	s.epoch++
+	s.advanceEpoch()
 	s.cancelPreparation()
 	s.errText = ""
 	s.pendingFocusID = ""
@@ -1039,13 +1036,14 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
-	s.epoch++
+	s.advanceEpoch()
 	s.cancelPreparation()
 	s.thumbnails.retire(nil)
 	s.items = nil
 	s.itemsGen++
 	s.rules = Rules{}
 	s.cancelAllUploads()
+	s.discardAllStashed()
 }
 
 func (s *State) condLocked() *sync.Cond {
@@ -1246,19 +1244,7 @@ func validBitmapDimensions(w, h int) bool {
 }
 
 func (s *State) cancelAllUploads() {
-	if len(s.cancels) == 0 {
-		return
-	}
-	pending := make([]func(), 0, len(s.cancels))
-	for id, fn := range s.cancels {
-		delete(s.cancels, id)
-		if fn != nil {
-			pending = append(pending, fn)
-		}
-	}
-	for _, fn := range pending {
-		fn()
-	}
+	cancelUploadMap(s.cancels)
 }
 
 func (s *State) effectiveMaxFiles() int {

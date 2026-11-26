@@ -9,9 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
-func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, o Options, editorFocused bool) {
+func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, files *dropzone.State, o Options, editorFocused bool) {
 	if state == nil || o.Disabled || o.ReadOnly {
 		if state != nil {
 			state.fileRefDragActive = false
@@ -19,12 +20,12 @@ func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, o Options,
 		return
 	}
 	payload, over := ui.DragOver[filedrag.Payload](card)
-	state.fileRefDragActive = over && len(payload.Items) > 0
-	if dropped, ok := ui.Drop[filedrag.Payload](card); ok && len(dropped.Items) > 0 {
+	state.fileRefDragActive = over && payload.IsValid()
+	if dropped, ok := ui.Drop[filedrag.Payload](card); ok && dropped.IsValid() {
 		state.fileRefDragActive = false
-		inserted := state.insertDraggedFileReferences(dropped.Items, editorFocused)
-		if len(inserted) > 0 {
-			state.dismissDraftPreview()
+		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
+		if changed {
+			state.clearDraftPreviewImmediate()
 			state.pendingFocusEditor = true
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
@@ -35,9 +36,15 @@ func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, o Options,
 	}
 }
 
-func (s *State) insertDraggedFileReferences(entries []filedrag.Entry, editorFocused bool) []Reference {
+func (s *State) insertDraggedFileReferences(
+	entries []filedrag.Entry,
+	files *dropzone.State,
+	o Options,
+	editorFocused bool,
+	needResult bool,
+) ([]Reference, bool) {
 	if s == nil || len(entries) == 0 {
-		return nil
+		return nil, false
 	}
 	// Build normalized mention specs first, skipping empty entries.
 	type draggedSpec struct {
@@ -121,7 +128,7 @@ func (s *State) insertDraggedFileReferences(entries []filedrag.Entry, editorFocu
 		})
 	}
 	if len(specs) == 0 {
-		return nil
+		return nil, false
 	}
 
 	s.reconcileRefsWithCaret(-1)
@@ -180,6 +187,14 @@ func (s *State) insertDraggedFileReferences(entries []filedrag.Entry, editorFocu
 		insert.WriteByte(' ')
 	}
 
+	var beforeRefs []composercore.TrackedRef
+	for _, ref := range s.refs {
+		if ref.Trigger == composercore.TriggerAttachment {
+			beforeRefs = composercore.CloneTrackedRefs(s.refs)
+			break
+		}
+	}
+
 	insertedStr := insert.String()
 	newText := oldText[:bStart] + insertedStr + oldText[bEnd:]
 	delta := len(newText) - len(oldText)
@@ -189,19 +204,34 @@ func (s *State) insertDraggedFileReferences(entries []filedrag.Entry, editorFocu
 	s.Text = newText
 	s.lastText = newText
 	s.refs = composercore.ValidateRefs(newText, nextRefs)
+	if len(beforeRefs) > 0 {
+		if dropped := collectDroppedAttachmentRefs(beforeRefs, s.refs); len(dropped) > 0 {
+			removeBackingAttachmentsForDroppedAnchors(s, files, o, dropped)
+		}
+	}
 	s.resetCompletionPopup()
 	newCaret := start + utf8.RuneCountInString(insertedStr)
 	s.setPendingCaret(newCaret)
 
-	// Return validated references matching the newly inserted spans.
+	if !needResult {
+		return nil, true
+	}
+
+	// Both newTracked and s.refs are sorted by ByteStart: single linear pass.
 	inserted := make([]Reference, 0, len(newTracked))
+	j := 0
 	for _, want := range newTracked {
-		for _, got := range s.refs {
-			if got.ByteStart == want.ByteStart && got.ByteEnd == want.ByteEnd && got.Token == want.Token {
+		for j < len(s.refs) && s.refs[j].ByteStart < want.ByteStart {
+			j++
+		}
+		for k := j; k < len(s.refs) && s.refs[k].ByteStart == want.ByteStart; k++ {
+			got := s.refs[k]
+			if got.ByteEnd == want.ByteEnd && got.Token == want.Token {
 				inserted = append(inserted, toPublicReference(got))
+				j = k + 1
 				break
 			}
 		}
 	}
-	return inserted
+	return inserted, true
 }

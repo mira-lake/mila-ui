@@ -65,14 +65,55 @@ func queuedPaste(paste PastedSnippet) QueuedAttachment {
 	return QueuedAttachment{ID: paste.ID, Kind: "paste", Name: paste.Preview, content: paste}
 }
 
+type draftFileStash struct {
+	files   *dropzone.State
+	stashID uint64
+}
+
+func (st *draftFileStash) discard() {
+	if st == nil || st.stashID == 0 {
+		return
+	}
+	if st.files != nil {
+		st.files.DiscardSelection(st.stashID)
+	}
+	*st = draftFileStash{}
+}
+
+func (st draftFileStash) count() int {
+	if st.files == nil || st.stashID == 0 {
+		return 0
+	}
+	return st.files.StashedLen(st.stashID)
+}
+
+func (s *State) discardAllFileStashes() {
+	if s == nil {
+		return
+	}
+	s.checkoutFileStash.discard()
+	for i := range s.draftBox.fileStashes {
+		s.draftBox.fileStashes[i].discard()
+	}
+	s.draftBox.fileStashes = nil
+}
+
 func (s *State) draftFiles() *dropzone.State {
 	if s.activeFiles != nil {
 		return s.activeFiles
+	}
+	if s.mountedFiles != nil {
+		return s.mountedFiles
 	}
 	return s.internalFiles
 }
 
 func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
+	snap, _ := s.captureDraftSnapshotWithStash(stash, false)
+	return snap
+}
+
+func (s *State) captureDraftSnapshotWithStash(stash bool, preserveLiveFiles bool) (composercore.DraftSnapshot, draftFileStash) {
 	s.reconcileRefsWithCaret(-1)
 	attachments := s.IncludedDraftAttachments()
 	var excluded []string
@@ -84,9 +125,16 @@ func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
 			}
 		}
 	}
+	var fileStash draftFileStash
 	if files := s.draftFiles(); files != nil {
-		for _, file := range files.Items() {
-			attachments = append(attachments, queuedFile(file))
+		if preserveLiveFiles {
+			if id := files.StashSelection(); id != 0 {
+				fileStash = draftFileStash{files: files, stashID: id}
+			}
+		} else {
+			for _, file := range files.Items() {
+				attachments = append(attachments, queuedFile(file))
+			}
 		}
 	}
 	for _, paste := range s.pastedSnippets {
@@ -95,10 +143,14 @@ func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
 	return composercore.DraftSnapshot{
 		Text: s.Text, References: composercore.CloneTrackedRefs(s.refs),
 		Attachments: toCoreAttachments(attachments), ExcludedAttachmentIDs: excluded,
-	}
+	}, fileStash
 }
 
 func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
+	s.applyDraftSnapshotWithStash(snap, draftFileStash{})
+}
+
+func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {
 	refs := composercore.ValidateRefs(snap.Text, snap.References)
 	s.replaceDraft(snap.Text, refs)
 	s.knownFileIDs = nil
@@ -130,16 +182,35 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 		}
 	}
 	s.dockScopeOpen = false
-	if activeFiles != nil && (len(files) != 0 || activeFiles.Len() != 0 || activeFiles.PendingAsync()) {
-		activeFiles.Replace(files)
+	if activeFiles != nil {
+		if fileStash.stashID != 0 && fileStash.files == activeFiles && activeFiles.RestoreSelection(fileStash.stashID) {
+			return
+		}
+		fileStash.discard()
+		if len(files) != 0 || activeFiles.Len() != 0 || activeFiles.PendingAsync() {
+			activeFiles.Replace(files)
+		}
+	} else {
+		fileStash.discard()
 	}
 }
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
+	fileStash := s.checkoutFileStash
+	s.checkoutFileStash = draftFileStash{}
+	pendingText := s.checkoutPendingText
+	pendingFile := s.checkoutPendingFile
+	s.checkoutPendingText = nil
+	s.checkoutPendingFile = nil
 	if stashed != nil {
-		s.applyDraftSnapshot(*stashed)
+		s.applyDraftSnapshotWithStash(*stashed, fileStash)
+		s.pendingTextAnchors = pendingText
+		s.pendingFileAnchors = pendingFile
 		return
 	}
+	fileStash.discard()
+	s.pendingTextAnchors = nil
+	s.pendingFileAnchors = nil
 	s.ClearDraftAttachments()
 	s.clearDraft(s.draftFiles())
 }

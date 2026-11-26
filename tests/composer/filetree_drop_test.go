@@ -170,3 +170,95 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 		t.Fatalf("intra-tree move broken after filedrag refactor: %+v", moved)
 	}
 }
+
+func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
+	tree := &filetree.State{
+		Ref: filetree.FileRef{Server: "local", Root: "/a", Source: "workspace"},
+		Nodes: []*filetree.FileNode{
+			{ID: "f1", Name: "main.go", Path: "main.go"},
+		},
+	}
+	comp := composer.NewState()
+	t.Cleanup(comp.Close)
+
+	allowDrag := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Gap(12).Padding(12).Children(func() {
+			ui.Column(c).Width(240).FillHeight().Children(func() {
+				c.Key("tree")
+				filetree.FileTree(c, tree, filetree.Options{
+					Label:             "Tree",
+					Height:            300,
+					ReadOnly:          true,
+					AllowExternalDrag: allowDrag,
+				})
+			})
+			ui.Column(c).Grow(1).FillHeight().Children(func() {
+				c.Key("comp")
+				composer.Composer(c, comp, composer.Options{
+					Label: "Prompt",
+					Attachments: composer.AttachmentOptions{
+						Enabled:       true,
+						InlineAnchors: true,
+					},
+				})
+			})
+		})
+	}, 900, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 1. Overwriting a selected [Paste 1] anchor via file drop prunes its backing pasted snippet.
+	sn := comp.AddPastedSnippet("secret long paste\nline 2\nline 3")
+	comp.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+	tt.Frame()
+	if !strings.Contains(comp.Text, "[Paste 1]") || len(comp.PastedSnippets()) != 1 {
+		t.Fatalf("expected [Paste 1] anchor and 1 snippet, got text=%q snippets=%d", comp.Text, len(comp.PastedSnippets()))
+	}
+	click(t, tt, "Prompt")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Frame()
+
+	fileRect, ok := tt.Find("main.go")
+	if !ok {
+		t.Fatal("missing main.go row")
+	}
+	promptRect, ok := tt.Find("Prompt")
+	if !ok {
+		t.Fatal("missing Prompt")
+	}
+	dragBetween(tt, fileRect, promptRect)
+	if len(comp.PastedSnippets()) != 0 {
+		t.Fatalf("overwriting [Paste 1] via file drop left orphaned pasted snippet: %+v", comp.PastedSnippets())
+	}
+
+	// 2. Revoking AllowExternalDrag mid-drag rejects release cleanly.
+	comp.ClearDraft()
+	tt.Frame()
+	fromX, fromY := fileRect.X+fileRect.W/2, fileRect.Y+fileRect.H/2
+	toX, toY := promptRect.X+promptRect.W/2, promptRect.Y+promptRect.H/2
+	tt.Press(fromX, fromY)
+	tt.Move(fromX+16, fromY)
+	tt.Move(toX, toY)
+	allowDrag = false
+	tt.Frame()
+	tt.Release(toX, toY)
+	tt.Frame()
+	if comp.Text != "" {
+		t.Fatalf("revoking AllowExternalDrag mid-drag still inserted mention: %q", comp.Text)
+	}
+
+	// 3. Replacing tree nodes mid-drag rejects stale source release.
+	allowDrag = true
+	tt.Frame()
+	tt.Press(fromX, fromY)
+	tt.Move(fromX+16, fromY)
+	tt.Move(toX, toY)
+	tree.Replace(nil)
+	tt.Frame()
+	tt.Release(toX, toY)
+	tt.Frame()
+	if comp.Text != "" {
+		t.Fatalf("tree.Replace(nil) mid-drag still inserted stale mention: %q", comp.Text)
+	}
+}

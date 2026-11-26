@@ -138,6 +138,54 @@ func TestOrchestrationQueuePriorityAndAutoMerge(t *testing.T) {
 		}
 	})
 
+	t.Run("merge_range_and_split_protect_system_blocks", func(t *testing.T) {
+		var q OrchestrationQueue
+		u1 := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "user A"}, TurnSourceUser, QueuePriorityFIFO, true)
+		cb := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb 1"}, TurnSourceAgentCallback, QueuePriorityFIFO, true)
+		cbMerged := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb 2"}, TurnSourceAgentCallback, QueuePriorityFIFO, true)
+		u2 := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "user B"}, TurnSourceUser, QueuePriorityFIFO, true)
+		batch := q.EnqueueBatch("Audit", BatchProgress{Completed: 2, Total: 4, Status: BatchSilent})
+
+		if cbMerged.ID != cb.ID || len(cbMerged.Messages) != 2 {
+			t.Fatalf("expected auto-merged callback, got %+v", cbMerged)
+		}
+		// MergeRange must reject spans containing a selected system callback or work batch.
+		if q.MergeRange([]string{u1.ID, cb.ID, u2.ID}) {
+			t.Fatal("MergeRange must reject selected system callback")
+		}
+		if q.MergeRange([]string{u1.ID, batch.ID, u2.ID}) {
+			t.Fatal("MergeRange must reject selected work batch")
+		}
+		// Split / SplitMessage must reject system-managed callback blocks.
+		if _, ok := q.Split(cb.ID); ok {
+			t.Fatal("Split must reject system-managed callback block")
+		}
+		if _, ok := q.SplitMessage(cb.ID, cbMerged.Messages[1].ID); ok {
+			t.Fatal("SplitMessage must reject system-managed callback block")
+		}
+
+		// ClearUserBlocks must zero truncated tail elements so large user payloads are GC-eligible.
+		bigPayload := make([]byte, 1024)
+		uBig := q.EnqueueMessage(QueuedMessage{
+			Text:        "big user turn",
+			Attachments: []QueuedAttachment{{ID: "big-1", Kind: "file", Name: "big.bin", Content: bigPayload}},
+		})
+		_ = uBig
+		capBefore := cap(q.Blocks)
+		q.ClearUserBlocks()
+		if len(q.Blocks) != 2 || q.Blocks[0].ID != cb.ID || q.Blocks[1].ID != batch.ID {
+			t.Fatalf("ClearUserBlocks unexpected remaining blocks: %+v", q.Blocks)
+		}
+		if capBefore > len(q.Blocks) {
+			tail := q.Blocks[:capBefore][len(q.Blocks):]
+			for i, cleared := range tail {
+				if cleared.ID != "" || len(cleared.Messages) != 0 || cleared.Batch != nil {
+					t.Fatalf("ClearUserBlocks left stale tail element at %d: %+v", i, cleared)
+				}
+			}
+		}
+	})
+
 	t.Run("user_first", func(t *testing.T) {
 		var q OrchestrationQueue
 		cb := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb"}, TurnSourceAgentCallback, QueuePriorityUserFirst, false)
