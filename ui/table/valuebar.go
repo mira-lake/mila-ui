@@ -85,9 +85,9 @@ type ValueBarOptions struct {
 	// rows) so opening a table reveals column bars smoothly from top to bottom.
 	// Negative values disable stagger delay.
 	RowIndex int
-	// EntranceKey optionally identifies an entrance generation; changing it
-	// (for example on an explicit dataset swap or replay) replays the bar sweep
-	// and numeric count-up entrance without moving rows or alignment.
+	// EntranceKey optionally identifies an entrance generation. Changing it
+	// on a cell with motion enabled replays the bar sweep and count-up (for
+	// example after a dataset swap) without moving rows or alignment.
 	EntranceKey string
 	// EntranceDuration optionally overrides the one-shot entrance duration.
 	// Nonpositive values use the default (2100ms).
@@ -112,8 +112,8 @@ type ValueBarEntranceOptions struct {
 	// RowIndex optionally staggers the one-shot entrance delay (capped at 8
 	// rows). Negative values disable stagger delay.
 	RowIndex int
-	// EntranceKey identifies the entrance generation; changing it restarts the
-	// table's entrance clock from the current frame.
+	// EntranceKey identifies the generation. A changed key restarts the table
+	// clock when motion is enabled. Locally reduced cells leave it running.
 	EntranceKey string
 	// Duration optionally overrides the one-shot entrance duration. Nonpositive
 	// values use the default (2100ms).
@@ -121,7 +121,7 @@ type ValueBarEntranceOptions struct {
 	// Stagger optionally overrides the per-row entrance stagger delay (capped at
 	// 8 rows). Zero uses the default (200ms); negative values disable stagger.
 	Stagger time.Duration
-	// ReduceMotion snaps entrance progress directly to 1. System
+	// ReduceMotion snaps only this cell's entrance progress to 1. System
 	// Preferences.ReduceMotion, Context.Instant(), and hidden windows are also
 	// respected.
 	ReduceMotion bool
@@ -165,6 +165,7 @@ type valueBarEntranceClock struct {
 type valueBarEntranceCellLocal struct {
 	entranceKey string
 	maxProgress float32
+	initialized bool
 }
 
 type valueBarRatioLocal struct {
@@ -195,21 +196,21 @@ func withActiveTableEntranceClock(c *ui.Context, tableEl ui.Element, fn func()) 
 	fn()
 }
 
-func activeTableEntranceClock(c *ui.Context, fallback ui.Element) *valueBarEntranceClock {
+func activeTableEntranceClock(c *ui.Context, fallback ui.Element) (clock *valueBarEntranceClock, shared bool) {
 	if root := c.Root(); root.Valid() {
 		slot := ui.Local(root, activeTableClockKey{}, func() activeTableClockSlot {
 			return activeTableClockSlot{}
 		})
 		if slot != nil && slot.clock != nil {
-			return slot.clock
+			return slot.clock, true
 		}
 	}
 	if fallback.Valid() {
 		return ui.Local(fallback, valueBarClockKey{}, func() valueBarEntranceClock {
 			return valueBarEntranceClock{}
-		})
+		}), false
 	}
-	return nil
+	return nil, false
 }
 
 // ValueBarEntranceProgress returns the eased entrance progress in [0, 1] for a
@@ -222,75 +223,81 @@ func activeTableEntranceClock(c *ui.Context, fallback ui.Element) *valueBarEntra
 // elapsed time advances while hidden, matching native MyGo Hidden semantics;
 // unmounting and remounting the table starts a fresh entrance generation.
 func ValueBarEntranceProgress(c *ui.Context, host ui.Element, o ValueBarEntranceOptions) float32 {
-	instant := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || c.Instant()
-	clock := activeTableEntranceClock(c, host)
-	now := c.Now()
-
-	if clock != nil {
-		switch {
-		case instant:
-			clock.initialized = true
-			clock.entranceKey = o.EntranceKey
-			clock.startedAt = time.Time{}
-		case !clock.initialized || clock.entranceKey != o.EntranceKey:
-			clock.initialized = true
-			clock.entranceKey = o.EntranceKey
-			clock.startedAt = now
-		}
+	progress, delay := valueBarEntrance(c, host, o, valueBarWindowInstant(c))
+	if progress < 1 && !o.Static {
+		requestValueBarFrame(c, delay)
 	}
+	return progress
+}
 
+func valueBarWindowInstant(c *ui.Context) bool {
+	return c.Preferences().ReduceMotion || c.WindowHidden() || c.Instant()
+}
+
+// valueBarEntrance samples the shared clock without scheduling work. A positive
+// delay is the time until this row starts moving.
+func valueBarEntrance(c *ui.Context, host ui.Element, o ValueBarEntranceOptions, windowInstant bool) (progress float32, delay time.Duration) {
 	var cell *valueBarEntranceCellLocal
+	newGeneration := true
 	if host.Valid() {
 		cell = ui.Local(host, "mila-value-bar-entrance", func() valueBarEntranceCellLocal {
 			return valueBarEntranceCellLocal{}
 		})
-		if cell != nil && cell.entranceKey != o.EntranceKey {
-			cell.entranceKey = o.EntranceKey
-			cell.maxProgress = 0
+		if cell != nil {
+			newGeneration = !cell.initialized || cell.entranceKey != o.EntranceKey
+			if newGeneration {
+				*cell = valueBarEntranceCellLocal{initialized: true, entranceKey: o.EntranceKey}
+			} else if cell.maxProgress == 1 && !windowInstant {
+				return 1, 0
+			}
 		}
 	}
 
-	if instant || clock == nil || clock.startedAt.IsZero() {
+	clock, shared := activeTableEntranceClock(c, host)
+	now := c.Now()
+	if clock != nil {
+		snapClock := windowInstant || (!shared && o.ReduceMotion)
+		// The first host establishes the origin even if it opts out. After
+		// that, an unchanged or locally reduced host cannot restart its peers.
+		if !clock.initialized || (newGeneration && (snapClock || !o.ReduceMotion) && clock.entranceKey != o.EntranceKey) {
+			*clock = valueBarEntranceClock{initialized: true, entranceKey: o.EntranceKey, startedAt: now}
+		}
+		if snapClock {
+			clock.startedAt = time.Time{}
+		}
+	}
+
+	if windowInstant || o.ReduceMotion || clock == nil || clock.startedAt.IsZero() {
 		if cell != nil {
 			cell.maxProgress = 1
 		}
-		return 1
+		return 1, 0
 	}
 
-	dur, delay := valueBarEntranceTiming(o.RowIndex, o.Duration, o.Stagger)
-	elapsed := now.Sub(clock.startedAt)
-	if elapsed < 0 {
-		elapsed = 0
-	}
-
-	var progress float32
-	switch {
-	case elapsed < delay:
-		progress = 0
-		if !o.Static {
-			c.After(delay - elapsed)
-		}
-	default:
-		active := elapsed - delay
-		if active >= dur {
-			progress = 1
-		} else {
-			if !o.Static {
-				c.AnimationFrame()
-			}
-			u := float32(float64(active) / float64(dur))
-			progress = clampUnit(valueBarEase(u))
-		}
+	dur, stagger := valueBarEntranceTiming(o.RowIndex, o.Duration, o.Stagger)
+	elapsed := max(0, now.Sub(clock.startedAt))
+	if elapsed < stagger {
+		delay = stagger - elapsed
+	} else if active := elapsed - stagger; active < dur {
+		u := float32(float64(active) / float64(dur))
+		progress = clampUnit(valueBarEase(u))
+	} else {
+		progress = 1
 	}
 
 	if cell != nil {
-		if progress < cell.maxProgress {
-			progress = cell.maxProgress
-		} else {
-			cell.maxProgress = progress
-		}
+		progress = max(progress, cell.maxProgress)
+		cell.maxProgress = progress
 	}
-	return progress
+	return progress, delay
+}
+
+func requestValueBarFrame(c *ui.Context, delay time.Duration) {
+	if delay > 0 {
+		c.After(delay)
+	} else {
+		c.AnimationFrame()
+	}
 }
 
 // ValueBarScale returns the largest finite nonnegative value across n rows for
@@ -348,7 +355,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		minH = valueBarDefaultMinHeight
 	}
 
-	instant := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || c.Instant()
+	windowInstant := valueBarWindowInstant(c)
 	rtl := c.Direction() == ui.RightToLeft
 	anchorRight := (o.Anchor == ValueBarEnd) != rtl
 	fill, edge, hairline := valueBarColors(tok, o.Tone)
@@ -356,18 +363,13 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	root := ui.Row(c).FillWidth().MinWidth(0).MinHeight(minH).
 		Padding(0, 6).AlignItems(ui.Center).Justify(ui.End).Gap(4)
 
-	canAnimateNumber := !isUnknown && !isZero && o.Value > 0 &&
-		(o.FormatValue != nil || canAutoAnimateNumber(o.Text, o.Value))
-	staticCell := !hasPositiveBar && !canAnimateNumber
-
-	entranceP := ValueBarEntranceProgress(c, root, ValueBarEntranceOptions{
+	entranceP, delay := valueBarEntrance(c, root, ValueBarEntranceOptions{
 		RowIndex:     o.RowIndex,
 		EntranceKey:  o.EntranceKey,
 		Duration:     o.EntranceDuration,
 		Stagger:      o.EntranceStagger,
 		ReduceMotion: o.ReduceMotion,
-		Static:       staticCell,
-	})
+	}, windowInstant)
 
 	ratioState := ui.Local(root, "mila-value-bar-ratio-state", func() valueBarRatioLocal {
 		return valueBarRatioLocal{}
@@ -390,7 +392,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		ratioState.mounted = true
 		ratioState.entranceKey = o.EntranceKey
 		ratioState.hasBar = true
-	case instant || !ratioState.mounted || ratioState.entranceKey != o.EntranceKey || !ratioState.hasBar:
+	case windowInstant || o.ReduceMotion || !ratioState.mounted || ratioState.entranceKey != o.EntranceKey || !ratioState.hasBar:
 		// Newly materialized settled rows (for example via virtualized scroll)
 		// and reduced-motion updates jump straight to targetRatio.
 		drawnRatio = root.Jump("mila-value-bar-ratio", targetRatio)
@@ -460,7 +462,14 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 			valueWeight = 400
 			unitColor = tok.Text.Muted
 		}
-		displayText := formatValueBarDisplayText(o, entranceP)
+		displayText := o.Text
+		if entranceP < 1 && !isZero {
+			var animates bool
+			displayText, animates = formatValueBarEntranceText(o, entranceP)
+			if hasPositiveBar || animates {
+				requestValueBarFrame(c, delay)
+			}
+		}
 		valEl := ui.Text(c, displayText).FontSize(theme.FontBody).FontWeight(valueWeight).
 			FontFeatures("tnum").TextColor(valueColor).SingleLine().Ellipsis("…")
 		if o.Text != "" && displayText != o.Text {
@@ -476,18 +485,17 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	return root
 }
 
-func formatValueBarDisplayText(o ValueBarOptions, progress float32) string {
-	if progress >= 1 || o.Value <= 0 || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) {
-		return o.Text
-	}
+// formatValueBarEntranceText reports whether a positive cell has a count-up,
+// including frames where rounding still yields the same text.
+func formatValueBarEntranceText(o ValueBarOptions, progress float32) (string, bool) {
 	current := o.Value * float64(progress)
 	if o.FormatValue != nil {
-		return o.FormatValue(current)
+		return o.FormatValue(current), true
 	}
-	if animated, ok := formatAnimatedNumber(o.Text, o.Value, current); ok {
-		return animated
+	if spec, ok := parseNumberTemplate(o.Text, o.Value); ok {
+		return spec.format(o.Text, current), true
 	}
-	return o.Text
+	return o.Text, false
 }
 
 type numberTemplateSpec struct {
@@ -495,11 +503,6 @@ type numberTemplateSpec struct {
 	end      int
 	decimals int
 	hasComma bool
-}
-
-func canAutoAnimateNumber(template string, target float64) bool {
-	_, ok := parseNumberTemplate(template, target)
-	return ok
 }
 
 // parseNumberTemplate parses a single unambiguous nonnegative decimal readout
@@ -578,55 +581,30 @@ func parseNumberTemplate(template string, target float64) (numberTemplateSpec, b
 		decimals = len(fracPart)
 	}
 
-	hasComma := strings.ContainsRune(intPart, ',')
-	var cleanInt string
-	if hasComma {
-		groups := strings.Split(intPart, ",")
-		if len(groups) < 2 {
-			return numberTemplateSpec{}, false
-		}
-		first := groups[0]
-		if len(first) == 0 || len(first) > 3 || first[0] == '0' {
-			return numberTemplateSpec{}, false
-		}
-		for i := 0; i < len(first); i++ {
-			if first[i] < '0' || first[i] > '9' {
-				return numberTemplateSpec{}, false
-			}
-		}
-		var b strings.Builder
-		b.Grow(len(intPart))
-		b.WriteString(first)
-		for _, g := range groups[1:] {
-			if len(g) != 3 {
-				return numberTemplateSpec{}, false
-			}
-			for i := 0; i < 3; i++ {
-				if g[i] < '0' || g[i] > '9' {
-					return numberTemplateSpec{}, false
-				}
-			}
-			b.WriteString(g)
-		}
-		cleanInt = b.String()
-	} else {
-		if len(intPart) > 1 && intPart[0] == '0' {
-			// Reject zero-padded integers such as "0012.3".
-			return numberTemplateSpec{}, false
-		}
-		for i := 0; i < len(intPart); i++ {
-			if intPart[i] < '0' || intPart[i] > '9' {
-				return numberTemplateSpec{}, false
-			}
-		}
-		cleanInt = intPart
+	if len(intPart) > 1 && intPart[0] == '0' {
+		return numberTemplateSpec{}, false
 	}
-
-	cleanNum := cleanInt
-	if hasDot {
-		cleanNum = cleanInt + "." + fracPart
+	comma := strings.IndexByte(intPart, ',')
+	numeral := token
+	if comma >= 0 {
+		if comma > 3 {
+			return numberTemplateSpec{}, false
+		}
+		// A finite float64 has at most 309 integer digits. Strip grouping
+		// into scratch and let ParseFloat round the complete decimal once.
+		const maxIntegerDigits = 309
+		var buf [maxIntegerDigits + 1 + valueBarMaxInferredDecimals]byte
+		clean := append(buf[:0], intPart[:comma]...)
+		for group := range strings.SplitSeq(intPart[comma+1:], ",") {
+			if len(group) != 3 || len(clean)+3 > maxIntegerDigits {
+				return numberTemplateSpec{}, false
+			}
+			clean = append(clean, group...)
+		}
+		clean = append(clean, token[len(intPart):]...)
+		numeral = string(clean)
 	}
-	parsed, err := strconv.ParseFloat(cleanNum, 64)
+	parsed, err := strconv.ParseFloat(numeral, 64)
 	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return numberTemplateSpec{}, false
 	}
@@ -641,54 +619,32 @@ func parseNumberTemplate(template string, target float64) (numberTemplateSpec, b
 		start:    start,
 		end:      end,
 		decimals: decimals,
-		hasComma: hasComma,
+		hasComma: comma >= 0,
 	}, true
 }
 
-// formatAnimatedNumber formats current using the validated prefix, decimal
-// precision, thousands separator, and suffix inferred from template.
-func formatAnimatedNumber(template string, target, current float64) (string, bool) {
-	if math.IsNaN(current) || math.IsInf(current, 0) {
-		return "", false
+func (s numberTemplateSpec) format(template string, current float64) string {
+	var buf [32]byte
+	number := strconv.AppendFloat(buf[:0], current, 'f', s.decimals, 64)
+	integerDigits := len(number)
+	if s.decimals > 0 {
+		integerDigits -= 1 + s.decimals
 	}
-	spec, ok := parseNumberTemplate(template, target)
-	if !ok {
-		return "", false
+	if !s.hasComma || integerDigits <= 3 {
+		return template[:s.start] + string(number) + template[s.end:]
 	}
-	if current < 0 {
-		current = 0
-	}
-	raw := strconv.FormatFloat(current, 'f', spec.decimals, 64)
-	if spec.hasComma {
-		raw = insertThousandsCommas(raw)
-	}
-	return template[:spec.start] + raw + template[spec.end:], true
-}
 
-func insertThousandsCommas(s string) string {
-	intPart, fracPart, hasDot := strings.Cut(s, ".")
-	if len(intPart) <= 3 {
-		return s
-	}
 	var b strings.Builder
-	b.Grow(len(s) + len(intPart)/3)
-	rem := len(intPart) % 3
-	if rem > 0 {
-		b.WriteString(intPart[:rem])
-		if rem < len(intPart) {
-			b.WriteByte(',')
-		}
+	b.Grow(s.start + len(number) + (integerDigits-1)/3 + len(template[s.end:]))
+	b.WriteString(template[:s.start])
+	first := (integerDigits-1)%3 + 1
+	b.Write(number[:first])
+	for i := first; i < integerDigits; i += 3 {
+		b.WriteByte(',')
+		b.Write(number[i : i+3])
 	}
-	for i := rem; i < len(intPart); i += 3 {
-		if i > rem {
-			b.WriteByte(',')
-		}
-		b.WriteString(intPart[i : i+3])
-	}
-	if hasDot {
-		b.WriteByte('.')
-		b.WriteString(fracPart)
-	}
+	b.Write(number[integerDigits:])
+	b.WriteString(template[s.end:])
 	return b.String()
 }
 

@@ -506,6 +506,12 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 		{"zero-padded", 12.3, "0012.3"},
 		{"excessive-decimals", 1.0, "1.000000000000"},
 		{"scientific", 1.2e5, "1.2e5"},
+		{"multiple-spans", 12, "12 of 30"},
+		{"short-group", 123456, "1,23,456"},
+		{"long-first-group", 1234567, "1234,567"},
+		{"group-leading-zero", 1234, "01,234"},
+		{"group-in-fraction", 12.3456, "12.3,456"},
+		{"outside-rounding-tolerance", 12.351, "12.3"},
 	}
 	for _, tc := range verbatimCases {
 		t.Run("verbatim/"+tc.name, func(t *testing.T) {
@@ -534,6 +540,8 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 	}{
 		{"cny", 1234.50, "¥1,234.50 元", "¥0.00 元"},
 		{"zh-wrap", 12.3, "约 12.3 小时", "约 0.0 小时"},
+		{"multiple-groups", 1234567.89, "$1,234,567.89", "$0.00"},
+		{"inside-rounding-tolerance", 12.349, "12.3", "0.0"},
 	}
 	for _, tc := range animatedCases {
 		t.Run("animated/"+tc.name, func(t *testing.T) {
@@ -551,6 +559,27 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("animated/multiple-groups-midway", func(t *testing.T) {
+		opts := table.ValueBarOptions{Value: 1_234_567.89, Text: "$1,234,567.89 USD"}
+		got := renderCellPixels(opts, time.Second)
+
+		// Sample the public formatter at the same instant for the expected digits.
+		var current float64
+		opts.FormatValue = func(v float64) string {
+			current = v
+			return ""
+		}
+		renderCellPixels(opts, time.Second)
+		if current < 1_000_000 || current >= opts.Value {
+			t.Fatalf("expected a seven-digit intermediate value, got %v", current)
+		}
+		digits := fmt.Sprintf("%.2f", current)
+		want := "$" + digits[:1] + "," + digits[1:4] + "," + digits[4:] + " USD"
+		if !slices.Equal(got, staticRef(want)) {
+			t.Fatalf("intermediate readout did not render %q", want)
+		}
+	})
 
 	// Caller-supplied FormatValue animates rescaled percentages cleanly from 0.0% -> 12.3%.
 	var seen []string
@@ -776,16 +805,18 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 				t.Fatalf("%s: zero vs unknown trailing hairline mismatch: zeroEdgeHit=%v unkEdgeHit=%v", tc.name, zeroEdgeHit, unkEdgeHit)
 			}
 
-			// Verify ValueBarEnd anchors on right half and ValueBarStart anchors on left half.
-			endLeftPx := img.RGBAAt(int(eb.X)+4, int(eb.Y)+3)
-			endRightPx := img.RGBAAt(int(eb.X+eb.W)-6, int(eb.Y)+3)
-			startLeftPx := img.RGBAAt(int(sb.X)+6, int(sb.Y)+3)
-			startRightPx := img.RGBAAt(int(sb.X+sb.W)-4, int(sb.Y)+3)
-			if pixelRGBDiff(endLeftPx, base) >= 8 || pixelRGBDiff(endRightPx, base) < 8 {
-				t.Fatalf("%s: ValueBarEnd did not anchor to trailing edge: left=%v right=%v bg=%v", tc.name, endLeftPx, endRightPx, base)
-			}
-			if pixelRGBDiff(startLeftPx, base) < 8 || pixelRGBDiff(startRightPx, base) >= 8 {
-				t.Fatalf("%s: ValueBarStart did not anchor to leading edge: left=%v right=%v bg=%v", tc.name, startLeftPx, startRightPx, base)
+			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+				tt.SetDirection(dir)
+				for _, label := range []string{"pos-end", "pos-start"} {
+					bounds := mustAccessBounds(t, tt, label)
+					img := tt.Image()
+					left := img.RGBAAt(int(bounds.X)+6, int(bounds.Y)+3)
+					right := img.RGBAAt(int(bounds.X+bounds.W)-6, int(bounds.Y)+3)
+					wantLeft := (label == "pos-start") == (dir == ui.LeftToRight)
+					if (pixelRGBDiff(left, base) >= 8) != wantLeft || (pixelRGBDiff(right, base) >= 8) == wantLeft {
+						t.Fatalf("direction %v, %s: left=%v right=%v bg=%v, want left filled=%v", dir, label, left, right, base, wantLeft)
+					}
+				}
 			}
 		})
 	}
