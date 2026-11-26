@@ -49,6 +49,8 @@ const (
 // intended time.Location. Choosing a preset updates only the local draft.
 // DateReelTime uses only Time.Hour and Time.Minute as wall-clock components,
 // retaining the draft date and Location rather than converting the preset.
+// An empty ID identifies a preset by its position in Presets. Repeated
+// nonempty IDs identify presets by their occurrence order within that ID.
 type DateReelPreset struct {
 	ID, Label string
 	Time      time.Time
@@ -929,12 +931,9 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 				presetsGroup.Wrap().FillWidth()
 			}
 			presetsGroup.Children(func() {
+				seen := make(presetOccurrences, len(o.Presets))
 				for idx, p := range o.Presets {
-					key := p.ID
-					if key == "" {
-						key = fmt.Sprintf("preset-%d", idx)
-					}
-					c.Key(key)
+					c.Key(seen.key(p.ID, idx))
 					target := snapMomentToStep(p.Time.In(refNow.Location()), step)
 					if o.Layout == DateReelTime {
 						// Presets specify a wall-clock time, not a moment to convert.

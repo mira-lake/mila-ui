@@ -34,6 +34,8 @@ type DatePickerOptions struct {
 
 // DateRangePreset is a caller-labelled, inclusive range. The host computes
 // relative dates using its own timezone and clock when refreshing its data.
+// An empty ID identifies a preset by its position in Presets. Repeated
+// nonempty IDs identify presets by their occurrence order within that ID.
 type DateRangePreset struct {
 	ID, Label string
 	Range     DateRange
@@ -169,8 +171,9 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			surface.StylePopover(c, panel).Width(min(width, w-24)).Label(o.Label)
 			if len(presets) > 0 {
 				ui.Row(c.Key("presets")).Shrink(0).Wrap().Gap(theme.SpaceMicro).Children(func() {
-					for _, p := range presets {
-						c.Key(p.ID)
+					seen := make(presetOccurrences, len(presets))
+					for i, p := range presets {
+						c.Key(seen.key(p.ID, i))
 						button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
 							if edit() {
 								s.draft = CalendarValue{DateRange: p.Range}
