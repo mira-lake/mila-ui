@@ -2918,6 +2918,7 @@
   "composerSettingsSiblingTitle": "Include sibling workspace paths",
   "composerSettingsStatusIdle": "Adjust any setting below or type @ / to test completion; switch to Streaming to try WorkingBar, Escape stop, and queueing.",
   "composerSettingsStatusPicked": "Recorded recent selection: {token} (floats to top of its group when MRU is on)",
+  "composerSettingsStatusStreaming": "Streaming active: test WorkingBar styles, Escape stop, or send into the queue; switch back to Idle for normal sending.",
   "composerSettingsSubmitDesc": "Submit with Ctrl/Cmd+Enter or Enter (Shift+Enter adds newline)",
   "composerSettingsSubmitTitle": "Submit shortcut",
   "composerSettingsSummaryAnchorsOff": "Anchors off",

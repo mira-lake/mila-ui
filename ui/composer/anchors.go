@@ -82,6 +82,9 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	if badge == "" {
 		badge = strings.TrimSuffix(strings.TrimPrefix(token, "["), "]")
 	}
+	if s.Text != s.lastText {
+		s.reconcileRefsWithCaret(-1)
+	}
 	total := utf8.RuneCountInString(s.Text)
 	start, end := selStart, selEnd
 	if start < 0 || end < 0 {

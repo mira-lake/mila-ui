@@ -437,18 +437,17 @@ func (s *State) advanceComposerTurnClocks(c *ui.Context) {
 	if s.Mode == "" {
 		pageID = catalogEntry(s.Page).ID
 	}
-	module := s.Mode == "module" && !s.Browser.ModuleStageHidden &&
-		s.Browser.Module == browserModuleKey("AI 组件", "AI 输入框")
+	composerModKey := browserModuleKey("AI 组件", "AI 输入框")
 	now := c.Now()
 	for _, slot := range []struct {
 		tray  *composerTopTray
 		shown bool
 	}{
 		{&s.Composers.ConversationForm.tray, s.Mode == "" && pageID == composerConversationID},
-		{&s.Composers.ConversationModule.tray, module && !s.Browser.OriginalSizeOpen},
+		{&s.Composers.ConversationModule.tray, s.moduleSectionActive(composerModKey, composerConversationID)},
 		{&s.Composers.ConversationPreview.tray, false},
 		{&s.Composers.OrchestrationForm.composerTopTray, s.Mode == "" && pageID == composerOrchestrationID && !s.Browser.OriginalSizeOpen},
-		{&s.Composers.OrchestrationModule.composerTopTray, module && !s.Browser.OriginalSizeOpen},
+		{&s.Composers.OrchestrationModule.composerTopTray, s.moduleSectionActive(composerModKey, composerOrchestrationID)},
 		{&s.Composers.OrchestrationPreview.composerTopTray, false},
 	} {
 		if wait := slot.tray.advanceTurnClock(now, visible && slot.shown); wait > 0 {

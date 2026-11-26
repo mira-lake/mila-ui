@@ -6059,6 +6059,7 @@
   "composerSettingsSiblingTitle": "允许跨工作区路径",
   "composerSettingsStatusIdle": "修改下方任意设置，或输入 @ / 测试补全排序；切到「生成中」可试工作栏、Esc 停止与排队编排。",
   "composerSettingsStatusPicked": "已记录最近选用：{token}（开启 MRU 时下次打开同组将自动置顶）",
+  "composerSettingsStatusStreaming": "生成中可试工作栏样式、Esc 停止或继续发送入编排轨；切回「空闲」可恢复普通发送。",
   "composerSettingsSubmitDesc": "Ctrl/Cmd+Enter / Enter 发送，Shift+Enter 换行",
   "composerSettingsSubmitTitle": "发送快捷键",
   "composerSettingsSummaryAnchorsOff": "行内锚点关",

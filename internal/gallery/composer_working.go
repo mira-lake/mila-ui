@@ -30,6 +30,14 @@ type composerWorkingDetailGroup struct {
 	readings composerWorkingReadingList
 }
 
+type composerWorkingMetricsCacheKey struct {
+	locale string
+	model  string
+	effort string
+	fresh  bool
+	tick   int
+}
+
 type composerWorkingSettings struct {
 	mode          string // "workbench" (default) or "minimal"
 	showActivity  bool
@@ -38,6 +46,9 @@ type composerWorkingSettings struct {
 	details       []*composerWorkingDetailGroup
 	detailOrder   reorderlist.State
 	model, effort string
+	cachedKey     composerWorkingMetricsCacheKey
+	cachedValid   bool
+	cachedMetrics []working.Metric
 }
 
 func newComposerWorkingSettings() *composerWorkingSettings {
@@ -119,47 +130,65 @@ func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef,
 }
 
 func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) working.MetricsOptions {
-	snapshot := d.snapshot(locale)
-	if fresh {
-		delta, speed := 0, 38
-		if tick > 0 {
-			delta, speed = workingSimulatedOutput(tick)
-		}
-		elapsed := formatTurnElapsed(tick)
-		input := 1800
-		read := 1200
-		write := input - read
-		output := 120 + delta
-		reasoning := 60 + delta/2
-		total := input + output
-		speedText := fmt.Sprintf("≈ %d", speed)
-		hitText := fmt.Sprintf("%.1f", float64(read)*100/float64(input))
-		for i := range snapshot.Metrics {
-			m := &snapshot.Metrics[i]
-			switch m.ID {
-			case "elapsed":
-				m.Value, m.Compact = elapsed, elapsed
-			case "total":
-				m.Value, m.Compact = workingInteger(total), fmt.Sprintf("%.1fk", float64(total)/1000)
-			case "speed":
-				m.Value, m.Compact = speedText, speedText
-			case "hit":
-				m.Value, m.Compact = hitText, hitText
-			case "first":
-				m.Value, m.Compact = "0.5", "0.5"
-			case "input":
-				m.Value, m.Compact = workingInteger(input), fmt.Sprintf("%.1fk", float64(input)/1000)
-			case "read":
-				m.Value, m.Compact = workingInteger(read), fmt.Sprintf("%.1fk", float64(read)/1000)
-			case "write":
-				m.Value, m.Compact = workingInteger(write), fmt.Sprint(write)
-			case "output":
-				m.Value, m.Compact = workingInteger(output), fmt.Sprintf("%.1fk", float64(output)/1000)
-			case "reasoning":
-				m.Value, m.Compact = workingInteger(reasoning), fmt.Sprintf("%.1fk", float64(reasoning)/1000)
+	normalizedTick := 0
+	if fresh && tick > 0 {
+		normalizedTick = tick
+	}
+	key := composerWorkingMetricsCacheKey{
+		locale: locale,
+		model:  d.model,
+		effort: d.effort,
+		fresh:  fresh,
+		tick:   normalizedTick,
+	}
+	snapshot := d.data.options(5, locale).Snapshot
+	if !d.cachedValid || d.cachedKey != key {
+		derived := d.snapshot(locale).Metrics
+		if fresh {
+			delta, speed := 0, 38
+			if normalizedTick > 0 {
+				delta, speed = workingSimulatedOutput(normalizedTick)
+			}
+			elapsed := formatTurnElapsed(normalizedTick)
+			input := 1800
+			read := 1200
+			write := input - read
+			output := 120 + delta
+			reasoning := 60 + delta/2
+			total := input + output
+			speedText := fmt.Sprintf("≈ %d", speed)
+			hitText := fmt.Sprintf("%.1f", float64(read)*100/float64(input))
+			for i := range derived {
+				m := &derived[i]
+				switch m.ID {
+				case "elapsed":
+					m.Value, m.Compact = elapsed, elapsed
+				case "total":
+					m.Value, m.Compact = workingInteger(total), fmt.Sprintf("%.1fk", float64(total)/1000)
+				case "speed":
+					m.Value, m.Compact = speedText, speedText
+				case "hit":
+					m.Value, m.Compact = hitText, hitText
+				case "first":
+					m.Value, m.Compact = "0.5", "0.5"
+				case "input":
+					m.Value, m.Compact = workingInteger(input), fmt.Sprintf("%.1fk", float64(input)/1000)
+				case "read":
+					m.Value, m.Compact = workingInteger(read), fmt.Sprintf("%.1fk", float64(read)/1000)
+				case "write":
+					m.Value, m.Compact = workingInteger(write), fmt.Sprint(write)
+				case "output":
+					m.Value, m.Compact = workingInteger(output), fmt.Sprintf("%.1fk", float64(output)/1000)
+				case "reasoning":
+					m.Value, m.Compact = workingInteger(reasoning), fmt.Sprintf("%.1fk", float64(reasoning)/1000)
+				}
 			}
 		}
+		d.cachedKey = key
+		d.cachedValid = true
+		d.cachedMetrics = derived
 	}
+	snapshot.Metrics = d.cachedMetrics
 	snapshot.Ref, snapshot.Terminal, snapshot.Outcome = ref, terminal, outcome
 	// An empty non-nil list suppresses inline readings while retaining Details.
 	ids := make([]string, 0, len(d.inline.rows))

@@ -99,7 +99,6 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		}
 		chipCount := 0
 		hiddenCount := 0
-		anyVisible := false
 		trackChip := func(ch ui.Element) {
 			chipCount++
 			if !overflowsTrack || sr.W <= 0 {
@@ -112,8 +111,6 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 			center := cr.X + cr.W/2
 			if center < sr.X || center > sr.X+sr.W {
 				hiddenCount++
-			} else {
-				anyVisible = true
 			}
 		}
 
@@ -168,9 +165,6 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		})
 
 		if overflowsTrack && chipCount > 1 {
-			if anyVisible && hiddenCount >= chipCount {
-				hiddenCount = chipCount - 1
-			}
 			renderDockOverflowCue(c, state, o, tok, ov, hiddenCount)
 		}
 

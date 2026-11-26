@@ -1244,6 +1244,9 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 			})
 
 			statusLine := composerSettingsCopy(locale, "StatusIdle")
+			if d.StreamingKey == "streaming" {
+				statusLine = composerSettingsCopy(locale, "StatusStreaming")
+			}
 			switch {
 			case d.LastAction == "stopped":
 				statusLine = galleryText(locale, "composerConversationStopped")

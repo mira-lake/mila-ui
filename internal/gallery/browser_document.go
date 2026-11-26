@@ -558,10 +558,14 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 				slot.retained = slot.retained || (moduleRetainsNativeState(entry) && slot.body.FocusWithin(c))
 				visible := section.ID == pending || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
 				inViewport := section.ID == pending || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
-				if slot.active && !inViewport {
+				wasActive := slot.active
+				if wasActive && !inViewport {
 					s.pauseModulePlayback(entry, c.Now())
 				}
 				slot.mounted, slot.active = visible, inViewport
+				if !wasActive && inViewport {
+					s.resumeModulePlayback(c, entry)
+				}
 
 				body := func() {
 					ui.Column(c.Key("module-body")).Bind(&slot.body).Hidden(!visible).FillWidth().Children(func() {
@@ -672,7 +676,48 @@ func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
 		s.Composers.ToolbarModule.pauseCompaction(now)
 	case composerConversationID:
 		s.Composers.ConversationModule.toolbar.pauseCompaction(now)
+		s.Composers.ConversationModule.tray.advanceTurnClock(now, false)
+	case composerOrchestrationID:
+		s.Composers.OrchestrationModule.composerTopTray.advanceTurnClock(now, false)
 	}
+}
+
+func (s *State) resumeModulePlayback(c *ui.Context, entry CatalogEntry) {
+	if s.closed || !c.WindowActive() || c.WindowHidden() || s.Browser.OriginalSizeOpen {
+		return
+	}
+	var tray *composerTopTray
+	switch entry.ID {
+	case composerConversationID:
+		tray = &s.Composers.ConversationModule.tray
+	case composerOrchestrationID:
+		tray = &s.Composers.OrchestrationModule.composerTopTray
+	default:
+		return
+	}
+	if wait := tray.advanceTurnClock(c.Now(), true); wait > 0 {
+		c.After(wait)
+	}
+}
+
+func (s *State) moduleSectionActive(modKey, entryID string) bool {
+	if s.Mode != "module" || s.Browser.OriginalSizeOpen || s.Browser.Module != modKey {
+		return false
+	}
+	d := s.Browser.ModuleDocuments[modKey]
+	if d == nil {
+		return false
+	}
+	entries := browserModuleEntries(modKey)
+	if len(entries) != len(d.moduleSections) {
+		return false
+	}
+	for i, entry := range entries {
+		if entry.ID == entryID {
+			return d.moduleSections[i].active
+		}
+	}
+	return false
 }
 
 func (s *State) activeContentsState() *documentState {

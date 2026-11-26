@@ -25832,6 +25832,18 @@ func (msgs Messages) ComposerSettingsStatusPicked(token string) string {
 	return Catalog.Format(msgs.locale, "composerSettingsStatusPicked", map[string]any{"token": token})
 }
 
+// ComposerSettingsStatusStreaming says "生成中可试工作栏样式、Esc 停止或继续发送入编排轨；切回「空闲」可恢复普通发送。"
+// in the language the app shows.
+func ComposerSettingsStatusStreaming() string {
+	return In(i18n.Locale()).ComposerSettingsStatusStreaming()
+}
+
+// ComposerSettingsStatusStreaming says "生成中可试工作栏样式、Esc 停止或继续发送入编排轨；切回「空闲」可恢复普通发送。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsStatusStreaming() string {
+	return Catalog.Format(msgs.locale, "composerSettingsStatusStreaming", nil)
+}
+
 // ComposerSettingsSubmitDesc says "Ctrl/Cmd+Enter / Enter 发送，Shift+Enter 换行"
 // in the language the app shows.
 func ComposerSettingsSubmitDesc() string { return In(i18n.Locale()).ComposerSettingsSubmitDesc() }

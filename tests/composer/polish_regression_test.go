@@ -410,6 +410,26 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 		if st.Text != "[Image 2][docs](url)" {
 			t.Fatalf("literal '[' in Markdown link caused unsolicited space: %q", st.Text)
 		}
+
+		// Direct host Text mutation replacing an old anchor must reconcile stale spans
+		// before deciding adjacent spacing.
+		st.ReplaceDraft("")
+		st.InsertAttachmentAnchor("a", "image", "a.png", "[A]", "A", 0, 0)
+		st.Text = "cat"
+		st.InsertAttachmentAnchor("b", "image", "b.png", "[B]", "B", 3, 3)
+		if st.Text != "cat[B]" {
+			t.Fatalf("stale ref after direct host text replacement caused unsolicited space: %q", st.Text)
+		}
+
+		// Direct host Text mutation shifting a surviving anchor must still insert a
+		// separating space when appending right after the shifted token.
+		st.ReplaceDraft("")
+		st.InsertAttachmentAnchor("a2", "image", "a2.png", "[A]", "A", 0, 0)
+		st.Text = "hi [A]"
+		st.InsertAttachmentAnchor("b2", "image", "b2.png", "[B]", "B", 6, 6)
+		if st.Text != "hi [A] [B]" {
+			t.Fatalf("shifted surviving anchor missed separator space: %q", st.Text)
+		}
 	})
 
 	t.Run("queued_same_frame_anchors_order_and_spacing", func(t *testing.T) {

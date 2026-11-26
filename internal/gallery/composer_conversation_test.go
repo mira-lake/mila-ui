@@ -832,11 +832,12 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 	if _, ok := tt.Find("Stop"); ok {
 		t.Fatal("Composer-08 Idle state must not show Stop button")
 	}
-	if _, ok := tt.Find("Pause queue"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Pause automatic queue dispatch"); ok {
 		t.Fatal("Composer-08 Idle state with empty queue must not render empty orchestration rail")
 	}
 
-	// Switch to Streaming: WorkingBar appears, Stop button appears, still no empty orchestration rail.
+	// Switch to Streaming: WorkingBar appears, Stop button appears, still no empty orchestration rail,
+	// and fallback status copy matches Streaming mode instead of instructing to switch to Streaming.
 	clickOriginalSize(t, tt, "Streaming")
 	tt.Frame()
 	if !tt.HasText("1m 24s") {
@@ -845,8 +846,11 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 	if _, ok := tt.Find("Stop"); !ok {
 		t.Fatal("Composer-08 Streaming state with empty draft must show Stop button")
 	}
-	if _, ok := tt.Find("Pause queue"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Pause automatic queue dispatch"); ok {
 		t.Fatal("Composer-08 Streaming state with empty queue should not show empty orchestration rail")
+	}
+	if tt.HasText("switch to Streaming") {
+		t.Fatal("Composer-08 Streaming fallback hint still directs the reader to switch to Streaming")
 	}
 
 	// Clicking Stop returns to Idle and hides WorkingBar again.
@@ -856,7 +860,8 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 		t.Fatal("Composer-08 Stop did not return to Idle and report stopped status")
 	}
 
-	// Switching back to Streaming clears the stale stopped status and lets Enter enqueue a message.
+	// Switching back to Streaming clears the stale stopped status and lets Enter enqueue a message,
+	// after which the real orchestration pause button becomes reachable.
 	clickOriginalSize(t, tt, "Streaming")
 	tt.Frame()
 	if tt.HasText("Current turn stopped.") || !tt.HasText("1m 24s") {
@@ -869,6 +874,82 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 	if s.Composers.SettingsForm.Composer.OrchestrationTurnCount() != 1 {
 		t.Fatalf("Composer-08 Streaming submit did not enqueue turn: count=%d",
 			s.Composers.SettingsForm.Composer.OrchestrationTurnCount())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Pause automatic queue dispatch"); !ok {
+		t.Fatal("Composer-08 orchestration pause button was not rendered after enqueueing a turn")
+	}
+}
+
+func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/composer")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	modKey := browserModuleKey("AI 组件", "AI 输入框")
+	doc := s.moduleDocumentState(modKey)
+
+	// Jump to Composer-07 inside the composer module so it enters the viewport.
+	doc.Pending = composerConversationID
+	tt.Frame()
+	doc.Pending = ""
+	tt.Frame()
+	if !s.moduleSectionActive(modKey, composerConversationID) {
+		t.Fatal("Composer-07 section did not become active after scrolling into view")
+	}
+
+	// Start fresh turns on both Composer-07 (visible) and Composer-06 (check visibility independently).
+	convTray := &s.Composers.ConversationModule.tray
+	convTray.startTurn()
+	tt.Frame()
+
+	// Scroll back to the top of the module so Composer-07 leaves the viewport.
+	doc.Scroll.Y = 0
+	tt.Frame()
+	tt.Frame()
+	if s.moduleSectionActive(modKey, composerConversationID) {
+		t.Fatal("Composer-07 section stayed active after scrolling module to top")
+	}
+
+	// Advance clock by 3 seconds while Composer-07 is offscreen: TurnTick must not advance.
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if convTray.TurnTick != 0 {
+		t.Fatalf("offscreen module Composer-07 turn clock advanced to %d, want 0", convTray.TurnTick)
+	}
+
+	// Bring Composer-06 into view and confirm its live clock advances while Composer-07 stays paused.
+	doc.Pending = composerOrchestrationID
+	tt.Frame()
+	doc.Pending = ""
+	tt.Frame()
+	orchTray := &s.Composers.OrchestrationModule.composerTopTray
+	orchTray.startTurn()
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if orchTray.TurnTick < 2 {
+		t.Fatalf("visible module Composer-06 turn clock = %d, want >= 2", orchTray.TurnTick)
+	}
+	if !s.moduleSectionActive(modKey, composerConversationID) && convTray.TurnTick != 0 {
+		t.Fatalf("offscreen Composer-07 accrued ticks (%d) while Composer-06 was visible", convTray.TurnTick)
+	}
+
+	// Return to Composer-07: hidden seconds must not catch up immediately, then 1 visible second ticks to 1.
+	doc.Pending = composerConversationID
+	tt.Frame()
+	doc.Pending = ""
+	tt.Frame()
+	if convTray.TurnTick != 0 {
+		t.Fatalf("returning to Composer-07 caught up hidden seconds: tick=%d", convTray.TurnTick)
+	}
+	tt.Advance(1100 * time.Millisecond)
+	tt.Frame()
+	if convTray.TurnTick != 1 {
+		t.Fatalf("visible Composer-07 turn clock after 1s = %d, want 1", convTray.TurnTick)
 	}
 }
 

@@ -427,35 +427,22 @@ func metricsDetailButton(c *ui.Context, open *bool, compact bool, width float32,
 	return b.OnClick(func() { *open = !*open })
 }
 
+const workingMinFullDetailStatusWidth float32 = 120
+
 type workingBarFitState struct {
 	barW           float32
 	trailingW      float32
 	compact        bool
 	wantFullDetail bool
-	statusKey      string
-	statusLang     string
-	statusFont     string
-	statusActive   bool
-	statusW        float32
 	detailKey      string
 	detailLang     string
 	detailFont     string
 	detailW        float32
 }
 
-func (f *workingBarFitState) measure(c *ui.Context, status string, active bool, detailLabel string) {
+func (f *workingBarFitState) measure(c *ui.Context, detailLabel string) {
 	lang := c.Locale()
 	font := c.Theme().Font
-	if f.statusKey != status || f.statusLang != lang || f.statusFont != font || f.statusActive != active || f.statusW == 0 {
-		w, _ := c.MeasureText(0, ui.Span{Text: status, Size: themepkg.FontBody, Weight: 500})
-		measured := float32(math.Ceil(float64(w))) + 2
-		if active && status != "" && !strings.HasSuffix(status, "...") && !strings.HasSuffix(status, "…") {
-			// Reserve space for the animated trailing dots alongside the active word.
-			dw, _ := c.MeasureText(0, ui.Span{Text: "...", Size: themepkg.FontBody, Weight: 500})
-			measured += float32(math.Ceil(float64(dw))) + 3
-		}
-		f.statusKey, f.statusLang, f.statusFont, f.statusActive, f.statusW = status, lang, font, active, measured
-	}
 	if f.detailKey != detailLabel || f.detailLang != lang || f.detailFont != font || f.detailW == 0 {
 		f.detailKey, f.detailLang, f.detailFont = detailLabel, lang, font
 		f.detailW = metricsDetailButtonWidth(c, detailLabel)
@@ -472,7 +459,10 @@ func (f *workingBarFitState) needsCompactDetail(padX, borderW, leadingFixed floa
 		// Trailing group + 1-DIP hairline divider + two 7-DIP row gaps.
 		trailing = f.trailingW + 15
 	}
-	return leadingFixed+f.statusW+7+f.detailW+trailing > inner
+	// Decide compact Details solely from container and fixed-slot geometry so
+	// status wording transitions never shift the trailing Details control.
+	statusRoom := inner - leadingFixed - 7 - f.detailW - trailing
+	return statusRoom < workingMinFullDetailStatusWidth
 }
 
 type workingFaceKind uint8
@@ -725,7 +715,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			leadingFixed = 28 + 7
 		}
 		hasTrailing := o.Trailing != nil
-		fit.measure(c, status, active, i18n.Text(c, "metricsDetails", nil))
+		fit.measure(c, i18n.Text(c, "metricsDetails", nil))
 		compactDetail := fit.needsCompactDetail(padX, borderW, leadingFixed, hasTrailing)
 		fit.compact = compactDetail
 		fit.wantFullDetail = !compactDetail
