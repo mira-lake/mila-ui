@@ -1,7 +1,6 @@
 package messagenav
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -17,58 +17,6 @@ import (
 )
 
 var rowHoverAnim = ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut}
-
-type directoryProjection struct {
-	input, matches     []Entry
-	query              string
-	numbered, chapters bool
-	maxRound           int
-}
-
-func (p *directoryProjection) apply(entries []Entry, query string, numbered, chapters bool) ([]Entry, int) {
-	if query == "" && !chapters {
-		*p = directoryProjection{}
-		maxRound := 0
-		if numbered {
-			for _, e := range entries {
-				maxRound = max(maxRound, e.Round)
-			}
-		}
-		return entries, maxRound
-	}
-	if p.query == query && p.numbered == numbered && p.chapters == chapters && slices.Equal(p.input, entries) {
-		return p.matches, p.maxRound
-	}
-
-	p.input = resizeEntries(p.input, len(entries))
-	copy(p.input, entries)
-	p.query, p.numbered, p.chapters = query, numbered, chapters
-	if cap(p.matches)/2 > len(entries) {
-		p.matches = nil
-	}
-	matches := p.matches[:0]
-	p.maxRound = 0
-	round, numeric := queryRound(query)
-	for _, e := range entries {
-		if chapters && e.Kind != Chapter {
-			continue
-		}
-		if numbered && numeric {
-			if e.Round != round {
-				continue
-			}
-		} else if query != "" && !strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query) {
-			continue
-		}
-		matches = append(matches, e)
-		p.maxRound = max(p.maxRound, e.Round)
-	}
-	if len(matches) < len(p.matches) {
-		clear(p.matches[len(matches):])
-	}
-	p.matches = matches
-	return matches, p.maxRound
-}
 
 // DirectoryOptions configures the textual navigator. Search filters only the
 // supplied entries, literally and case-insensitively, including Detail and Meta.
@@ -99,6 +47,13 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	chapterInk := tok.Action.InlineText
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
+	var visible []Entry
+	mount.Bind(c, root, "directory-mount", s, func(s *State) {
+		s.directory = directoryProjection{}
+		// The native list retains its row builder and labels after unmount.
+		visible = nil
+		s.list.Key, s.list.Label = nil, nil
+	})
 	root.Children(func() {
 		var editor ui.Element
 		if o.Search {
@@ -108,7 +63,8 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		if o.Search {
 			query = strings.ToLower(strings.TrimSpace(s.Query))
 		}
-		visible, maxRound := s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
+		var maxRound int
+		visible, maxRound = s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
 		var numberWidth float32
 		if o.Numbered {
 			numberWidth = turnNumberWidth(c, root, maxRound)
@@ -281,11 +237,6 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		})
 	})
 	return root
-}
-
-func queryRound(query string) (int, bool) {
-	n, err := strconv.Atoi(strings.TrimPrefix(query, "#"))
-	return n, err == nil && n > 0
 }
 
 func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaque ui.Color) {
