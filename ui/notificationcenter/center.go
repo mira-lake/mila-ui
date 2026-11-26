@@ -31,9 +31,12 @@ type Labels struct {
 type Options struct {
 	Labels                 Labels
 	Disabled, ReduceMotion bool
-	Appearance             *theme.Appearance
-	OnIntent               func(Intent)
-	OnAction               func(string)
+	// Appearance supplies tokens and panel fill when its Theme is the current
+	// window theme. A nil Theme overrides only the fill. A nil or mismatched
+	// Appearance uses the window defaults. OLED Black always uses opaque black.
+	Appearance *theme.Appearance
+	OnIntent   func(Intent)
+	OnAction   func(string)
 }
 
 func labels(l Labels) Labels {
@@ -71,11 +74,17 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if l.ReadCount == "" {
 		l.ReadCount = "{count} read"
 	}
+	t := c.Theme()
 	var tok theme.Tokens
-	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
-		tok = theme.TokensForAppearance(o.Appearance)
+	var appearances []*theme.Appearance
+	if app := o.Appearance; app != nil && app.Theme == t {
+		tok = theme.TokensForAppearance(app)
+		appearances = []*theme.Appearance{app}
 	} else {
-		tok = theme.TokensFor(c.Theme())
+		tok = theme.TokensFor(t)
+		if app != nil && app.Theme == nil {
+			appearances = []*theme.Appearance{app}
+		}
 	}
 
 	var anchor ui.Element
@@ -149,8 +158,8 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		tok.ApplyFloating(panel, o.Appearance)
-		if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
+		tok.ApplyFloating(panel, appearances...)
+		if tok.Mode != theme.AppearanceBlack && (tok.HighContrast || c.Preferences().HighContrast) {
 			panel.BorderColor(tok.Border.Strong)
 		}
 
