@@ -123,7 +123,7 @@ func newPathDemoTree(windows bool) *pathDemoTree {
 		shortcuts: []pathpicker.Place{
 			{Label: "Home", Path: "~", Icon: icons.Home()},
 			{Label: "workspaces", Path: "~/workspaces", Icon: icons.Folder()},
-			{Label: "/srv/apps", Path: "/srv/apps", Icon: icons.HardDrive()},
+			{Label: "/opt/services", Path: "/opt/services", Icon: icons.HardDrive()},
 		},
 		favorites: []pathpicker.Place{
 			{Label: "mila-ui", Path: "~/workspaces/mila-ui", GitBranch: "main"},
@@ -207,14 +207,14 @@ func newPathDemoTree(windows bool) *pathDemoTree {
 				{Name: "theme.toml", IsDir: false, Size: 820},
 			},
 			"/": {
-				{Name: "srv", IsDir: true},
 				{Name: "opt", IsDir: true},
+				{Name: "var", IsDir: true},
 			},
-			"/srv": {
-				{Name: "apps", IsDir: true},
+			"/opt": {
+				{Name: "services", IsDir: true},
 			},
-			"/srv/apps": {
-				{Name: "gateway", IsDir: true, GitRepo: true, GitBranch: "prod"},
+			"/opt/services": {
+				{Name: "api-server", IsDir: true, GitRepo: true, GitBranch: "prod"},
 				{Name: "worker", IsDir: true, GitRepo: true, GitBranch: "main"},
 				{Name: "deploy.yaml", IsDir: false, Size: 1920},
 			},

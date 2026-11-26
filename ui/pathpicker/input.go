@@ -13,7 +13,7 @@ import (
 )
 
 // PathInput renders a single-line form path input with an anchored
-// Composer-style completion popover and a joined trailing browse trigger that
+// completion popover and a joined trailing browse trigger that
 // opens [PathPickerDialog].
 //
 // Bind value to a caller-owned *string and retain state on the window model.
@@ -295,7 +295,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		}
 	}
 
-	// Render Composer-style anchored completion popover.
+	// Render anchored completion popover.
 	if state.popupOpen {
 		renderPathCompletionPopover(c, frame, value, state, o, inputOpts, tok, &sess, reduced, highContrast)
 	}

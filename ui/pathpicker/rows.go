@@ -147,7 +147,7 @@ func renderEntryRow(
 			}
 		}
 
-		// Signature Composer-aligned Tab▸ drill-in button on directory rows.
+		// Inline Tab▸ drill-in button on directory rows.
 		if entry.IsDir && !disabled && act.onDrill != nil {
 			renderDrillButton(c, tok, isActive, rowHovered, func() {
 				if act.available != nil && !act.available() {
