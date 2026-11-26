@@ -37,7 +37,7 @@ import (
 | `button-undo-row` / 412 | Undo archive row | Host-owned row exit after successful feedback |
 | `send-button-standard` / 711 | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
 | `button-pixel` / 741 | Pixel field | Quiet cell texture; pointer light, press ring and a folding Busy state |
-| `button-slide-confirm` / 787 | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
+| `button-slide-confirm` / 792 | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
 
 All use the same palette, sizes, spacing, native focus and input foundations.
 Use stable `c.Key` identity before construction, especially when content changes.

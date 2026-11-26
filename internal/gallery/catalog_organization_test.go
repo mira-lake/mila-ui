@@ -2,6 +2,8 @@ package gallery
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,8 +47,8 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 502 {
-		t.Fatalf("active forms = %d, want 502", got)
+	if got := len(entries); got != 507 {
+		t.Fatalf("active forms = %d, want 507", got)
 	}
 	sortNavigationEntries(entries)
 	prefixModules := make(map[string]string)
@@ -102,6 +104,29 @@ func TestCatalogModulePositions(t *testing.T) {
 			if entry.NavigationOrder != position+1 || sidebarBadge(entry) != fmtModulePosition(position+1) {
 				t.Fatalf("nonconsecutive display positions in %s", module.name)
 			}
+		}
+	}
+}
+
+func TestArchitectureCatalogDocsMatchActiveForms(t *testing.T) {
+	root := filepath.Join("..", "..", "docs", "architecture")
+	identRaw, err := os.ReadFile(filepath.Join(root, "catalog-identities.md"))
+	if err != nil {
+		t.Fatalf("read catalog-identities.md: %v", err)
+	}
+	orderRaw, err := os.ReadFile(filepath.Join(root, "catalog-order.md"))
+	if err != nil {
+		t.Fatalf("read catalog-order.md: %v", err)
+	}
+	identText := string(identRaw)
+	orderText := string(orderRaw)
+	for _, entry := range Catalog() {
+		token := "`" + entry.Code + "`"
+		if !strings.Contains(identText, token) {
+			t.Errorf("docs/architecture/catalog-identities.md is missing %s", token)
+		}
+		if !strings.Contains(orderText, token) {
+			t.Errorf("docs/architecture/catalog-order.md is missing %s", token)
 		}
 	}
 }

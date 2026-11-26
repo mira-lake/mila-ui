@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 500 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 505 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -10,7 +10,7 @@ The inventory lists all 500 active forms in display order. Sidebar positions cou
 
 ### 基础控件
 
-- **按钮**: `Button-01`, `Button-02`, `Button-03`, `Button-04`, `Button-05`, `Button-06`, `Button-07`, `Button-08`, `Button-09`, `Button-10`, `Button-11`, `Button-12`, `Button-13`, `Button-14`, `Button-15`, `Button-16`, `Button-17`, `Button-18`.
+- **按钮**: `Button-01`, `Button-02`, `Button-03`, `Button-04`, `Button-05`, `Button-06`, `Button-07`, `Button-08`, `Button-09`, `Button-10`, `Button-11`, `Button-12`, `Button-13`, `Button-14`, `Button-15`, `Button-16`, `Button-17`, `Button-18`, `Button-19`.
 - **链接**: `Link-01`, `Link-02`, `Link-03`.
 - **菜单**: `Menu-01`, `Menu-02`, `Menu-03`, `Menu-04`, `Menu-05`, `Menu-06`, `Menu-07`, `Menu-08`, `Menu-09`, `Menu-10`, `Menu-11`, `ContextMenu-01`, `ActionMenu-01`, `ActionMenu-02`.
 - **菜单栏**: `MenuBar-01`, `MenuBar-02`, `MenuBar-03`, `MenuBar-04`.
@@ -50,7 +50,7 @@ The inventory lists all 500 active forms in display order. Sidebar positions cou
 - **分页**: `Pagination-01`, `Pagination-02`.
 - **分隔线**: `Divider-01`, `Divider-02`, `Divider-03`, `Divider-04`, `Divider-05`, `Divider-06`.
 - **描述列表**: `Descriptions-01`, `Descriptions-02`, `Descriptions-03`, `Descriptions-04`, `Descriptions-05`, `Descriptions-06`, `Descriptions-07`, `Descriptions-08`, `Descriptions-09`.
-- **标签**: `Tag-01`, `Tag-02`, `Tag-03`, `Tag-04`, `Tag-05`, `Tag-06`.
+- **标签**: `Tag-01`, `Tag-02`, `Tag-03`, `Tag-04`, `Tag-05`, `Tag-06`, `Tag-07`.
 - **徽标**: `Badge-01`, `Badge-02`, `Badge-03`, `Badge-04`, `Badge-05`, `Badge-06`.
 - **用量条**: `UsageMeter-01`, `UsageMeter-02`, `UsageMeter-03`, `UsageMeter-04`, `UsageMeter-05`, `UsageMeter-06`, `CapacityBar-01`, `CapacityBar-02`, `ReadingRow-01`, `ReadingRow-02`, `ReadingRow-03`, `ReadingRow-04`.
 - **计时器**: `Timer-01`, `Timer-02`, `Timer-03`, `Timer-04`, `Timer-05`, `Timer-06`, `Timer-07`.
@@ -67,6 +67,7 @@ The inventory lists all 500 active forms in display order. Sidebar positions cou
 - **对话框**: `Dialog-01`, `Dialog-02`, `Dialog-03`, `Dialog-04`, `Dialog-05`, `Dialog-06`.
 - **浮动面板**: `FloatingPanel-01`, `FloatingPanel-02`, `FloatingPanel-03`.
 - **悬浮卡片**: `HoverCard-01`, `HoverCard-02`, `HoverCard-03`.
+- **帮助气泡**: `HelpTip-01`, `HelpTip-02`, `HelpTip-03`.
 - **图片查看器**: `ImageViewer-01`, `ImageViewer-02`.
 - **可折叠面板**: `ExpandableCard-01`, `ExpandableCard-02`, `ExpandableCard-03`, `ExpandableCard-04`, `ExpandableCard-05`, `ExpandableCard-06`, `ExpandableCard-07`, `ExpandableCard-08`.
 - **可调分栏**: `Resizable-01`, `Resizable-02`, `Resizable-03`, `Resizable-04`, `Resizable-05`, `Resizable-06`.
@@ -75,6 +76,7 @@ The inventory lists all 500 active forms in display order. Sidebar positions cou
 ### 专业组件
 
 - **文件树**: `FileTree-01`, `FileTree-02`, `FileTree-03`, `FileTree-04`, `FileTree-05`, `FileTree-06`, `FileTree-07`, `FileTree-08`, `FileTree-09`, `FileTree-10`.
+- **路径选择器**: `PathPicker-01`, `PathPicker-02`.
 - **文章目录**: `TableOfContents-01`.
 - **Markdown 阅读器**: `MarkdownReader-01`, `MarkdownReader-02`, `MarkdownReader-03`, `MarkdownReader-04`, `MarkdownReader-05`, `MarkdownReader-06`, `MarkdownReader-07`, `MarkdownReader-08`, `MarkdownReader-09`, `MarkdownReader-10`, `MarkdownReader-11`, `MarkdownReader-12`, `MarkdownReader-13`.
 - **代码展示**: `CodeBlock-01`, `CodeBlock-02`, `CodeBlock-03`, `CodeBlock-04`, `CodeBlock-05`, `CodeBlock-06`, `CodeBlock-07`, `CodeBlock-08`, `CodeBlock-09`, `CodeBlock-10`, `CodeBlock-11`.

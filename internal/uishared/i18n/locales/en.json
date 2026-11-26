@@ -1588,6 +1588,108 @@
       }
     }
   },
+  "pathPickerTitleDir": "Select Directory",
+  "pathPickerTitleFile": "Select File",
+  "pathPickerInputPlaceholderDir": "Type a path or filter folder…",
+  "pathPickerInputPlaceholderFile": "Type a file path or filter…",
+  "pathPickerPathInputPlaceholderDir": "Enter or select a directory path…",
+  "pathPickerPathInputPlaceholderFile": "Enter or select a file path…",
+  "pathPickerBrowse": "Browse",
+  "pathPickerUp": "Up to parent directory",
+  "pathPickerHome": "Go to home directory",
+  "pathPickerRefresh": "Refresh directory",
+  "pathPickerShowHidden": "Show hidden items",
+  "pathPickerHideHidden": "Hide dotfiles",
+  "pathPickerHiddenAuto": "Showing dotfiles for leading dot",
+  "pathPickerHiddenBadge": "Dotfiles",
+  "pathPickerNewFolder": "New Folder",
+  "pathPickerNewFolderPlaceholder": "Folder name…",
+  "pathPickerCreateConfirm": "Create",
+  "pathPickerCreating": "Creating…",
+  "pathPickerCancel": "Cancel",
+  "pathPickerConfirmDir": "Select Directory",
+  "pathPickerConfirmNamed": "Select \"{name}\"",
+  "@pathPickerConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelect": "Create & Select \"{name}\"",
+  "@pathPickerCreateAndSelect": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelectGeneric": "Create & Select",
+  "pathPickerSectionQuick": "Quick Access",
+  "pathPickerSectionFavorites": "Favorites",
+  "pathPickerSectionRecent": "Recent",
+  "pathPickerEmptyDir": "This directory is empty",
+  "pathPickerEmptyFiltered": "No matches for \"{query}\"",
+  "@pathPickerEmptyFiltered": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerEmptyHiddenHint": "{count} hidden item(s) omitted",
+  "@pathPickerEmptyHiddenHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pathPickerLoading": "Loading directory…",
+  "pathPickerPermissionDenied": "Permission denied",
+  "pathPickerPermissionHint": "Cannot read this directory. Return to the parent folder or choose another location.",
+  "pathPickerNotFound": "Path does not exist",
+  "pathPickerNotFoundHint": "The entered path does not exist at this location.",
+  "pathPickerWillCreateHint": "Path does not exist yet — confirming will create it",
+  "pathPickerCreateExplicitHint": "Path does not exist — create a folder explicitly or choose an existing directory",
+  "pathPickerLoadFailed": "Failed to load directory",
+  "pathPickerRetry": "Retry",
+  "pathPickerGoParent": "Go to parent",
+  "pathPickerOpenFolder": "Open directory",
+  "pathPickerAddFavorite": "Add to favorites",
+  "pathPickerRemoveFavorite": "Remove from favorites",
+  "pathPickerTargetLabel": "Target",
+  "pathPickerContextFileHint": "Ref",
+  "pathPickerNameEmpty": "Folder name cannot be empty",
+  "pathPickerNameDot": "Cannot use . or .. as a folder name",
+  "pathPickerNameInvalid": "Name contains invalid path characters",
+  "pathPickerNameReserved": "Reserved name or trailing dot/space is not allowed",
+  "pathPickerNameDuplicate": "An entry with this name already exists",
+  "pathPickerPopupLabel": "Path suggestions",
+  "pathPickerCreateInlineAction": "Create folder \"{name}\"",
+  "@pathPickerCreateInlineAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerBreadcrumbLabel": "Path breadcrumb",
+  "pathPickerClearFilter": "Clear filter",
+  "pathPickerHelpTitle": "Navigation & Shortcuts",
+  "pathPickerHelpSummary": "Filter live or drill straight in. **Left and Right arrows** stay dedicated to the text cursor.",
+  "pathPickerHelpGroupNav": "Navigation",
+  "pathPickerHelpMove": "Move selection",
+  "pathPickerHelpDrill": "Open folder",
+  "pathPickerHelpUp": "Go to parent (empty filter)",
+  "pathPickerHelpGroupConfirm": "Selection & Tips",
+  "pathPickerHelpConfirm": "Confirm target",
+  "pathPickerHelpHidden": "Reveal hidden dotfiles",
+  "pathPickerHelpHiddenKey": "Type leading `.`",
+  "pathPickerHelpCancel": "Close / Cancel",
+  "helpTipHelpLabel": "Help",
+  "helpTipInfoLabel": "Information",
+  "helpTipDialogLabel": "Contextual help",
   "animatedTagsSelected": "Selected",
   "animatedTagsAvailable": "Available",
   "animatedTagsSelectedEmpty": "Click tags below to add them here",

@@ -16,6 +16,7 @@ type State struct {
 	Composers      composerFamily
 	ModelSelectors modelSelectorFamily
 	QuotaPools     quotaPoolFamily
+	PathPickers    pathPickerFamily
 	EnvEditors     envEditorFamily
 	Dividers       dividerFamily
 	TagInputs      tagInputFamily
@@ -41,6 +42,7 @@ type State struct {
 	IconPickers        iconPickerFamily
 	Dropzones          dropzoneFamily
 	HoverCards         hoverCardFamily
+	HelpTips           helpTipFamily
 	Toolbars           toolbarFamily
 	ImageViewers       imageViewerFamily
 	MessageImages      messageImagesFamily

@@ -59,3 +59,45 @@ func TestCosinePulse(t *testing.T) {
 		}
 	}
 }
+
+func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
+	strokeColor := ui.RGB(0xFF, 0x00, 0x00)
+	bgColor := ui.RGB(0x00, 0x00, 0x00)
+	var boxBounds, noopBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Background(bgColor).Padding(10).Gap(10).AlignItems(ui.Start).Children(func() {
+			box := ui.Box(c).Size(20, 20).Background(bgColor)
+			paintutil.InsideStroke(box, 2, strokeColor, 4)
+			boxBounds = box.Bounds()
+
+			noop := ui.Box(c).Size(20, 20).Background(bgColor)
+			paintutil.InsideStroke(noop, 0, strokeColor, 4)
+			paintutil.InsideStroke(noop, 2, ui.Transparent, 4)
+			noopBounds = noop.Bounds()
+		})
+	}, 80, 60)
+	tt.Frame()
+	tt.Frame()
+	img := tt.Image()
+	if img == nil {
+		t.Fatal("expected rendered image")
+	}
+	if boxBounds.W != 20 || boxBounds.H != 20 {
+		t.Fatalf("unexpected box bounds: %+v", boxBounds)
+	}
+	// Top-center pixel strictly inside boxBounds must be stroked, while pixel
+	// strictly outside above the top edge and the noop box remain background.
+	cx := int(boxBounds.X + boxBounds.W/2)
+	inside := img.RGBAAt(cx, int(boxBounds.Y+1))
+	outside := img.RGBAAt(cx, int(boxBounds.Y-2))
+	noopPixel := img.RGBAAt(int(noopBounds.X+noopBounds.W/2), int(noopBounds.Y+1))
+	if inside.R < 200 {
+		t.Fatalf("expected inside stroke pixel at (%d,%d) for bounds %+v, got %+v", cx, int(boxBounds.Y+1), boxBounds, inside)
+	}
+	if outside.R > 10 {
+		t.Fatalf("expected outside pixel at (%d,%d) to stay background, got %+v", cx, int(boxBounds.Y-2), outside)
+	}
+	if noopPixel.R > 10 {
+		t.Fatalf("expected zero/transparent stroke box to stay background, got %+v", noopPixel)
+	}
+}

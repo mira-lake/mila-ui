@@ -29,6 +29,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | --- | --- | --- |
 | Short plain hover label | `ui.Element.Tooltip` | Native hint only; no layout or focus |
 | Read-only rich preview on hover/focus | `hovercard.HoverCard` | Never put interactive inputs inside |
+| Contextual `?` / `i` help & shortcut bubble | `helptip.HelpTip` | Lightweight Markdown + divider-separated groups |
 | Anchored interactive controls | `surface.Popover` / `PopoverWith` | Host owns `open *bool` and dismissal |
 | Anchored rename / quick form w/ helpers | `floatingpanel.Panel` / `TextPanel` | Retain `State`; call `State.Close()` |
 | Content-sized modal task or form | `surface.Dialog` | Explicit submit/cancel; host validates |
@@ -45,6 +46,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Free-text or suggested tag chips | `taginput.Input` | Nil `Suggestions` = free entry; non-nil = pick/create |
 | Plaintext `.env` / key-value pairs | `enveditor.Editor` | Unique stable row IDs; sync full list |
 | Dropdown, search, or tree selection | `picker.Select` / `MultiSelect` / `TreeSelect` | Typing filters only; never invents options |
+| Async directory or file path selection | `pathpicker.Browser` / `PathPickerDialog` / `PathInput` | Host loads via `RequestID`; call `State.Close()` |
 | 2–5 exclusive visible modes | `segmented.Segmented` | Generic `T ~string`; preserves unknown IDs |
 | Multi-select compact bordered strip | `button.ToggleGroup` | Direct `*bool` per item; single Tab stop |
 | Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |

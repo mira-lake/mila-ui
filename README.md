@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 500 forms across 82 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 505 forms across 84 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -162,6 +162,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/surface](ui/surface) | Popovers, dialogs, drawers, alert confirmations, panel headers |
 | | [ui/floatingpanel](ui/floatingpanel) | Anchored contextual edit panels for session/project renaming, quick notes, and compact forms with helper actions |
 | | [ui/hovercard](ui/hovercard) | Anchored read-only rich previews with corridor grace, scoped warm handoff, and preserved trigger actions |
+| | [ui/helptip](ui/helptip) | Compact circular `?` / `i` contextual help bubbles with lightweight Markdown, hairline dividers, grouped shortcuts, and optional footer actions |
 | | [ui/card](ui/card) | Info cards, expandable disclosure cards with interactive summary strips, and flat stacked sections |
 | | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
@@ -194,6 +195,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/timer](ui/timer) | Duration readouts, countdowns and caller-controlled timer actions |
 | | [ui/working](ui/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [ui/filetree](ui/filetree) | Explorer file trees with shared file type icons, search, inline rename/create drafts, and toolbar |
+| | [ui/pathpicker](ui/pathpicker) | Host-driven asynchronous directory and file picker (`Browser`, `PathPickerDialog`) plus inline `PathInput` with path completion popover |
 | | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
 | | [ui/tableofcontents](ui/tableofcontents) | Measured hierarchical article navigation |
 | | [ui/markdown](ui/markdown) | Styled Markdown document & stream readers, code fences, raw/JSON viewers |

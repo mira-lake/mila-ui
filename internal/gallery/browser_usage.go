@@ -158,5 +158,7 @@ sidebar.Sidebar(c, nodes, sidebar.Options{
 	"shell-layout":         codeLayoutUsage,
 	"split":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
 	"keybindings-settings": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",
+	"path-picker":          `pathpicker.PathInput(c.Key("workspace-dir"), &model.Dir, &model.Picker, pathpicker.InputOptions{Label: "Workspace directory", BrowserOptions: pathpicker.Options{HomeDir: "~", OnLoadDirectory: loadDir, OnConfirm: selectDir}})`,
+	"help-tip":             "helptip.HelpTip(c.Key(\"help\"), helptip.Options{Title: \"Quick reference\", Markdown: \"Press `Tab` to drill into a folder and `Enter` to confirm.\"})",
 	"settings":             "settings.Section(c.Key(\"general\"), settings.SectionOptions{\n    Title: \"General\", ModifiedCount: modCount, OnReset: resetGroup,\n}, func(s *settings.Scope) {\n    s.Row(c.Key(\"autosave\"), settings.RowOptions{\n        Title: \"Auto save\", Modified: !autoSave, OnReset: func() { autoSave = true },\n    }, func() { toggle.Switch(c.Key(\"sw\"), &autoSave, toggle.SwitchOptions{Label: \"Auto save\"}) })\n})",
 }

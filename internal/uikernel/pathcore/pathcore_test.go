@@ -1,0 +1,294 @@
+package pathcore
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestDetectAndNormalizePaths(t *testing.T) {
+	cases := []struct {
+		raw   string
+		style Style
+		want  string
+	}{
+		{"/", StylePOSIX, "/"},
+		{"///srv//apps/./api/", StylePOSIX, "/srv/apps/api"},
+		{"/srv/apps/../work", StylePOSIX, "/srv/work"},
+		{"/../../etc", StylePOSIX, "/etc"},
+		{"~", StylePOSIX, "~"},
+		{"~/", StylePOSIX, "~"},
+		{"~/workspaces//mila-ui/", StylePOSIX, "~/workspaces/mila-ui"},
+		{"~/../..", StylePOSIX, "~"},
+		{`c:\Projects\mila-ui\`, StyleAuto, `C:\Projects\mila-ui`},
+		{`C:/Projects/a/../b`, StyleAuto, `C:\Projects\b`},
+		{`C:\..\..\`, StyleWindows, `C:\`},
+		{`C:`, StyleWindows, `C:\`},
+		{`\\fileserver\share\team\..\docs\`, StyleAuto, `\\fileserver\share\docs`},
+		{`\\fileserver\share\..`, StyleWindows, `\\fileserver\share`},
+	}
+	for _, tc := range cases {
+		if got := Normalize(tc.raw, tc.style); got != tc.want {
+			t.Errorf("Normalize(%q, %v) = %q, want %q", tc.raw, tc.style, got, tc.want)
+		}
+	}
+}
+
+func TestParentAndRoots(t *testing.T) {
+	cases := []struct {
+		raw     string
+		style   Style
+		parent  string
+		canGoUp bool
+	}{
+		{"/srv/apps/api", StylePOSIX, "/srv/apps", true},
+		{"/srv", StylePOSIX, "/", true},
+		{"/", StylePOSIX, "/", false},
+		{"~/workspaces/app", StylePOSIX, "~/workspaces", true},
+		{"~/workspaces", StylePOSIX, "~", true},
+		{"~", StylePOSIX, "~", false},
+		{`C:\Projects\app`, StyleWindows, `C:\Projects`, true},
+		{`C:\Projects`, StyleWindows, `C:\`, true},
+		{`C:\`, StyleWindows, `C:\`, false},
+		{`\\srv\share\a`, StyleWindows, `\\srv\share`, true},
+		{`\\srv\share`, StyleWindows, `\\srv\share`, false},
+	}
+	for _, tc := range cases {
+		parent, ok := Parent(tc.raw, tc.style)
+		if parent != tc.parent || ok != tc.canGoUp {
+			t.Errorf("Parent(%q) = (%q, %v), want (%q, %v)", tc.raw, parent, ok, tc.parent, tc.canGoUp)
+		}
+		if IsRoot(tc.raw, tc.style) == tc.canGoUp {
+			t.Errorf("IsRoot(%q) = %v, expected %v", tc.raw, !tc.canGoUp, !tc.canGoUp)
+		}
+	}
+}
+
+func TestSplitInput(t *testing.T) {
+	p := SplitInput("~/workspaces/mila-ui/", "~/workspaces", StylePOSIX)
+	if p.Dir != "~/workspaces/mila-ui" || p.Query != "" || !p.HasTrailingSep || p.FullTarget != "~/workspaces/mila-ui" {
+		t.Fatalf("unexpected trailing slash split: %+v", p)
+	}
+
+	p = SplitInput("~/workspaces/mila-ui/pa", "~/workspaces/mila-ui", StylePOSIX)
+	if p.Dir != "~/workspaces/mila-ui" || p.Query != "pa" || p.HasTrailingSep || p.FullTarget != "~/workspaces/mila-ui/pa" {
+		t.Fatalf("unexpected filter split: %+v", p)
+	}
+
+	p = SplitInput(".env", "~/workspaces/mila-ui", StylePOSIX)
+	if p.Dir != "~/workspaces/mila-ui" || p.Query != ".env" || !p.IsRelative || p.FullTarget != "~/workspaces/mila-ui/.env" {
+		t.Fatalf("unexpected relative filter split: %+v", p)
+	}
+
+	p = SplitInput(`D:\Work\mi`, `D:\Work`, StyleAuto)
+	if p.Style != StyleWindows || p.Dir != `D:\Work` || p.Query != "mi" || p.FullTarget != `D:\Work\mi` {
+		t.Fatalf("unexpected Windows split: %+v", p)
+	}
+
+	p = SplitInput("/", "/srv", StylePOSIX)
+	if p.Dir != "/" || p.Query != "" || !p.HasTrailingSep {
+		t.Fatalf("unexpected root split: %+v", p)
+	}
+}
+
+func TestBreadcrumbsAndHomeCollapsing(t *testing.T) {
+	segs := Breadcrumbs("/srv/dev/workspaces/mila-ui", "/srv/dev", StylePOSIX)
+	wantLabels := []string{"~", "workspaces", "mila-ui"}
+	wantPaths := []string{"/srv/dev", "/srv/dev/workspaces", "/srv/dev/workspaces/mila-ui"}
+	if len(segs) != len(wantLabels) {
+		t.Fatalf("got %d segments: %+v", len(segs), segs)
+	}
+	for i := range segs {
+		if segs[i].Label != wantLabels[i] || segs[i].Path != wantPaths[i] {
+			t.Errorf("seg[%d] = %+v, want label=%q path=%q", i, segs[i], wantLabels[i], wantPaths[i])
+		}
+	}
+	if !segs[0].IsHome {
+		t.Error("expected first collapsed segment to be marked IsHome")
+	}
+
+	winSegs := Breadcrumbs(`C:\Work\alpha\ui`, "", StyleWindows)
+	if len(winSegs) != 4 || winSegs[0].Label != `C:\` || !winSegs[0].IsRoot || winSegs[3].Path != `C:\Work\alpha\ui` {
+		t.Fatalf("unexpected Windows breadcrumbs: %+v", winSegs)
+	}
+}
+
+func TestFuzzyMatchAndSpans(t *testing.T) {
+	scoreExact, spansExact, ok := FuzzyMatch("pathpicker", "pathpicker")
+	if !ok || scoreExact < 900 || !slices.Equal(spansExact, []MatchSpan{{0, 10}}) {
+		t.Fatalf("exact match failed: score=%d spans=%v ok=%v", scoreExact, spansExact, ok)
+	}
+
+	scorePrefix, _, ok := FuzzyMatch("pathpicker", "path")
+	scoreSub, spansSub, ok2 := FuzzyMatch("my-path-picker", "pp")
+	if !ok || !ok2 || scorePrefix <= scoreSub {
+		t.Fatalf("ranking broken: prefix=%d sub=%d", scorePrefix, scoreSub)
+	}
+	if len(spansSub) == 0 {
+		t.Fatalf("expected non-empty fuzzy spans for 'pp' in 'my-path-picker'")
+	}
+
+	if _, _, matched := FuzzyMatch("README.md", "xyz"); matched {
+		t.Fatal("unexpected match for non-matching query")
+	}
+}
+
+func TestHiddenAndFilterAndSort(t *testing.T) {
+	entries := []EntryCandidate{
+		{Index: 0, Name: "README.md", IsDir: false},
+		{Index: 1, Name: ".git", IsDir: true},
+		{Index: 2, Name: "ui", IsDir: true, Favorite: true},
+		{Index: 3, Name: "cmd", IsDir: true},
+		{Index: 4, Name: "go.mod", IsDir: false},
+	}
+
+	// Directory mode hiding files and dotfiles.
+	got, hidden := FilterAndSort(entries, FilterOptions{})
+	if hidden != 1 || len(got) != 2 || got[0].Index != 2 || got[1].Index != 3 {
+		t.Fatalf("dir mode default = %+v (hidden=%d)", got, hidden)
+	}
+
+	// Leading dot query reveals dotfiles temporarily.
+	got, hidden = FilterAndSort(entries, FilterOptions{Query: ".g"})
+	if hidden != 0 || len(got) != 1 || got[0].Index != 1 {
+		t.Fatalf("leading dot reveal failed: %+v (hidden=%d)", got, hidden)
+	}
+
+	// Directory mode with context files places files after folders as non-selectable context rows.
+	got, _ = FilterAndSort(entries, FilterOptions{ShowFilesInDirectoryMode: true})
+	if len(got) != 4 || !got[0].Selectable || !got[1].Selectable || got[2].Selectable || !got[2].ContextRow {
+		t.Fatalf("context files ordering wrong: %+v", got)
+	}
+
+	// File mode with extension filter keeps folders for browsing and filters files.
+	got, _ = FilterAndSort(entries, FilterOptions{FileMode: true, AllowedExtensions: []string{"md"}})
+	if len(got) != 3 || got[2].Index != 0 || !got[2].Selectable {
+		t.Fatalf("file mode extension filter failed: %+v", got)
+	}
+}
+
+func TestValidateEntryName(t *testing.T) {
+	existing := []string{"docs", "UI"}
+	if p := ValidateEntryName("   ", existing, StylePOSIX); p != NameEmpty {
+		t.Fatalf("empty got %v", p)
+	}
+	if p := ValidateEntryName("..", existing, StylePOSIX); p != NameDotSegment {
+		t.Fatalf("dot got %v", p)
+	}
+	if p := ValidateEntryName("a/b", existing, StylePOSIX); p != NameInvalidChars {
+		t.Fatalf("slash got %v", p)
+	}
+	if p := ValidateEntryName("docs", existing, StylePOSIX); p != NameDuplicate {
+		t.Fatalf("dup posix got %v", p)
+	}
+	if p := ValidateEntryName("ui", existing, StyleWindows); p != NameDuplicate {
+		t.Fatalf("case-insensitive dup windows got %v", p)
+	}
+	if p := ValidateEntryName("CON", existing, StyleWindows); p != NameReserved {
+		t.Fatalf("reserved windows got %v", p)
+	}
+	if p := ValidateEntryName("feature-1", existing, StylePOSIX); p != NameOK {
+		t.Fatalf("valid name failed: %v", p)
+	}
+}
+
+func TestMissingSuffixAndCompactSize(t *testing.T) {
+	tail, ok := MissingSuffix("~/workspaces/new-app/sub", "~/workspaces", StylePOSIX)
+	if !ok || tail != "new-app/sub" {
+		t.Fatalf("MissingSuffix = (%q, %v)", tail, ok)
+	}
+	if got := FormatCompactSize(512); got != "512 B" {
+		t.Errorf("FormatCompactSize(512) = %q", got)
+	}
+	if got := FormatCompactSize(14540); got != "14.2 KB" {
+		t.Errorf("FormatCompactSize(14540) = %q", got)
+	}
+}
+
+func TestSplitInputRelativeAndTrailingSeparator(t *testing.T) {
+	p := SplitInput("sub/a", "/work", StylePOSIX)
+	if p.Dir != "/work/sub" || p.Query != "a" || p.FullTarget != "/work/sub/a" || !p.IsRelative || p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub/a, /work) = %+v", p)
+	}
+
+	p = SplitInput("sub/", "/work", StylePOSIX)
+	if p.Dir != "/work/sub" || p.Query != "" || p.FullTarget != "/work/sub" || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub/, /work) = %+v", p)
+	}
+
+	p = SplitInput("../other/", "/work/a", StylePOSIX)
+	if p.Dir != "/work/other" || p.Query != "" || p.FullTarget != "/work/other" || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(../other/, /work/a) = %+v", p)
+	}
+
+	p = SplitInput(`sub\`, `C:\Work`, StyleWindows)
+	if p.Dir != `C:\Work\sub` || p.Query != "" || p.FullTarget != `C:\Work\sub` || !p.IsRelative || !p.HasTrailingSep {
+		t.Fatalf("SplitInput(sub\\, C:\\Work) = %+v", p)
+	}
+}
+
+func TestPOSIXTrailingSpacePreservation(t *testing.T) {
+	if got := Normalize("/dir/log ", StylePOSIX); got != "/dir/log " {
+		t.Fatalf("Normalize POSIX trailing space = %q, want %q", got, "/dir/log ")
+	}
+	if got := Join("/dir", "log", StylePOSIX); got != "/dir/log" {
+		t.Fatalf("Join log = %q", got)
+	}
+	if got := Join("/dir", "log ", StylePOSIX); got != "/dir/log " {
+		t.Fatalf("Join 'log ' = %q, want %q", got, "/dir/log ")
+	}
+	if EqualPath("/dir/log", "/dir/log ", StylePOSIX) {
+		t.Fatal("POSIX paths '/dir/log' and '/dir/log ' must not collide")
+	}
+	if got := BaseName("/dir/log ", StylePOSIX); got != "log " {
+		t.Fatalf("BaseName('/dir/log ') = %q, want %q", got, "log ")
+	}
+	p := SplitInput("/dir/log ", "/dir", StylePOSIX)
+	if p.Dir != "/dir" || p.Query != "log " || p.FullTarget != "/dir/log " {
+		t.Fatalf("SplitInput('/dir/log ') = %+v", p)
+	}
+	if prob := ValidateEntryName("log ", []string{"log"}, StylePOSIX); prob != NameOK {
+		t.Fatalf("POSIX 'log ' should not collide with 'log', got %v", prob)
+	}
+	if prob := ValidateEntryName("log ", []string{"log"}, StyleWindows); prob != NameReserved {
+		t.Fatalf("Windows trailing space should remain NameReserved, got %v", prob)
+	}
+	if score, _, ok := FuzzyMatch("log ", "log "); !ok || score != 1000 {
+		t.Fatalf("FuzzyMatch('log ', 'log ') = (%d, %v)", score, ok)
+	}
+	if _, _, ok := FuzzyMatch("log", "log "); ok {
+		t.Fatal("FuzzyMatch('log', 'log ') should not match")
+	}
+}
+
+func BenchmarkFilterAndSort10k(b *testing.B) {
+	entries := make([]EntryCandidate, 10000)
+	for i := range entries {
+		name := fmt.Sprintf("service-%05d", i)
+		entries[i] = EntryCandidate{
+			Index:     i,
+			Name:      name,
+			LowerName: strings.ToLower(name),
+			IsDir:     true,
+		}
+	}
+	b.Run("EmptyQuery", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, _ := FilterAndSort(entries, FilterOptions{})
+			if len(got) != 10000 {
+				b.Fatalf("got %d", len(got))
+			}
+		}
+	})
+	b.Run("FuzzyQuery", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, _ := FilterAndSort(entries, FilterOptions{Query: "srv999"})
+			if len(got) == 0 {
+				b.Fatal("expected matches")
+			}
+		}
+	})
+}

@@ -146,6 +146,6 @@ disabled safely.
 - `Tag-04` (`tag-color`, `-page 190`): Icon and Colored Tag (semantic tones and custom hex colors)
 - `Tag-05` (`tag-checkable`, `-page 191`): Checkable Tag (native checkbox filter pills)
 - `Tag-06` (`tag-editable`, `-page 192`): Dynamic Editable Tags (keyed removal plus inline `New Tag` input)
-- `Tag-07` (`tag-animated`, `-page 786`): Animated Transfer Tags (dual-zone soft-focus transfer and flex-wrap reflow)
+- `Tag-07` (`tag-animated`, `-page 791`): Animated Transfer Tags (dual-zone soft-focus transfer and flex-wrap reflow)
 
 [Implementation](../../ui/tag)

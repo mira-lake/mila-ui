@@ -14,7 +14,7 @@ import (
 
 const (
 	slideConfirmID   = "button-slide-confirm"
-	slideConfirmPage = 787
+	slideConfirmPage = 792
 )
 
 type slideConfirmCodeKey struct {

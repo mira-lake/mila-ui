@@ -1301,6 +1301,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Grid3x3()
 	case "文件树":
 		return icons.FolderTree()
+	case "路径选择器":
+		return icons.FolderSearch()
 	case "按钮":
 		return icons.MousePointerClick()
 	case "切换按钮组":
@@ -1399,6 +1401,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Command()
 	case "抽屉", "对话框", "悬浮卡片":
 		return icons.Layers()
+	case "帮助气泡":
+		return icons.CircleHelp()
 	case "图片查看器":
 		return icons.Image()
 	case "布局与容器":

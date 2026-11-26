@@ -24,7 +24,7 @@ func TestTagGalleryFormsBilingualBoundsAndInteractions(t *testing.T) {
 		entry, ok := LookupCatalogCode(code)
 		wantIndex := 187 + i
 		if i == 6 {
-			wantIndex = 786
+			wantIndex = 791
 		}
 		if !ok || entry.ID != tagIDs[i] || entry.Index != wantIndex {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, entry, ok)
