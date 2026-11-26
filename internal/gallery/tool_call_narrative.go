@@ -1000,9 +1000,12 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 			invocations++
 		}
 		reading = reading || d.row(narrativeRowID(script, i)).open
-		if e.Item != nil && (e.Item.Status == "failed" || e.Item.Exit != nil && *e.Item.Exit != 0) {
-			failed++
-			prio = max(prio, card.ToolGroupFilterFailed)
+		if !isBusy && e.Item != nil {
+			stopped, _ := stoppedToolOutcome(e.Item.Status)
+			if e.Item.Status == "failed" || (e.Item.Exit != nil && *e.Item.Exit != 0 && stopped == "") {
+				failed++
+				prio = max(prio, card.ToolGroupFilterFailed)
+			}
 		}
 		if e.Kind == "approval" {
 			if d.decision == "" {

@@ -489,3 +489,113 @@ func TestToolCallQuestionStoryBlockingGuardOptionalStatusAndDeferNoDeadlock(t *t
 		})
 	}
 }
+
+func TestToolCallQuestionStoryQueueCard2Card3AndMultipleCards(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	const locale = "en"
+	text := func(k string) string { return galleryText(locale, k) }
+	turnReceipt := galleryText(locale, "callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2})
+
+	for _, tc := range []struct {
+		name     string
+		queue2   bool
+		queue3   bool
+		queue4   bool
+		wantMask [3]bool
+	}{
+		{"card2-alone", true, false, false, [3]bool{true, false, false}},
+		{"card3-alone", false, true, false, [3]bool{false, true, false}},
+		{"multiple-queued", true, true, true, [3]bool{true, true, true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			var prefs toolCallIconSettings
+			tt := newQuestionStoryTester(t, &d, &prefs, locale, 780, 3600, true, false)
+
+			mustClick(t, tt, text("callQuestionStoryInteractive"))
+			advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+100)
+			mustClick(t, tt, text("callAskSeriesCustomers"))
+			mustClick(t, tt, text("callAskSend"))
+
+			// Card 2 (qInTurn)
+			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+100)
+			if tc.queue2 {
+				mustClick(t, tt, text("callQuestionStoryInTurnOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qInTurn.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 2 queue failed: phase=%v hasTurn2=%v", d.qInTurn.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+				mustClick(t, tt, text("callAskSend"))
+			}
+
+			// Card 3 (qParkSkip)
+			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+100)
+			if tc.queue3 {
+				mustClick(t, tt, text("callQuestionStorySkipOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qParkSkip.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 3 queue failed: phase=%v hasTurn2=%v", d.qParkSkip.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callAskSkip"))
+			}
+
+			// Card 4 (qQueued)
+			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+100)
+			if tc.queue4 {
+				mustClick(t, tt, text("callQuestionStoryQueueOpt2"))
+				mustClick(t, tt, text("callAskQueue"))
+				if d.qQueued.phase != questionQueued || !d.hasTurn2() {
+					t.Fatalf("card 4 queue failed: phase=%v hasTurn2=%v", d.qQueued.phase, d.hasTurn2())
+				}
+			} else {
+				mustClick(t, tt, text("callAskLater"))
+			}
+
+			// Advance through Turn 2 dispatch and completion, then let handoffs settle.
+			advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
+			tt.Advance(900 * time.Millisecond)
+
+			if d.playing {
+				t.Fatalf("story did not finish cleanly: elapsed=%d", d.elapsed)
+			}
+			if !d.receiptDispatched || d.dispatchedMask != tc.wantMask {
+				t.Fatalf("unexpected Turn 2 dispatch: dispatched=%v mask=%v want=%v", d.receiptDispatched, d.dispatchedMask, tc.wantMask)
+			}
+			if tc.queue2 {
+				if d.qInTurn.phase != questionDelivered || d.qInTurn.receipt != "callAskNext" {
+					t.Fatalf("card 2 did not settle from queued: phase=%v receipt=%q", d.qInTurn.phase, d.qInTurn.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStoryInTurnOpt2") + " · " + text("callQuestionStoryInTurnTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 2 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tc.queue3 {
+				if d.qParkSkip.phase != questionDelivered || d.qParkSkip.receipt != "callAskNext" {
+					t.Fatalf("card 3 did not settle from queued: phase=%v receipt=%q", d.qParkSkip.phase, d.qParkSkip.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStorySkipOpt2") + " · " + text("callQuestionStorySkipTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 3 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tc.queue4 {
+				if d.qQueued.phase != questionDelivered || d.qQueued.receipt != "callAskNext" {
+					t.Fatalf("card 4 did not settle from queued: phase=%v receipt=%q", d.qQueued.phase, d.qQueued.receipt)
+				}
+				wantHead := text("callAskReceiptName") + " " + text("callQuestionStoryQueueOpt2") + " · " + text("callQuestionStoryQueueTopic") + " " + turnReceipt
+				if _, ok := tt.AccessByRole(ui.RoleDisclosure, wantHead); !ok {
+					t.Fatalf("missing card 4 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
+				}
+			}
+			if tt.FramePending() {
+				t.Fatal("completed Turn 2 flow kept FramePending spinning")
+			}
+		})
+	}
+}

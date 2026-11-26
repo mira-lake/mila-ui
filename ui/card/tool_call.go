@@ -580,7 +580,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
 	var rowPlan toolCallRowPlan
 	if !isGroup && filters == nil {
-		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing, disclose)
+		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing)
 		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
 	} else if compactGroup {
 		face.Padding(4, 6).PaddingStart(8).Gap(4)
@@ -650,7 +650,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if !expandableCardWidth(nameWidth) {
 			nameWidth = 92
 		}
-		if !isGroup && filters == nil && rowPlan.hideName {
+		if !isGroup && filters == nil && rowPlan.hideName && o.Name != "" {
 			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).Center().Tooltip(o.Name)
 			iconWrap.Children(func() {
 				renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
@@ -677,7 +677,10 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 		dangerInk := tok.Status.Danger.Text
 		if !isGroup && filters == nil {
-			if !interactiveSummary && !hasDiffStats && !showFailure {
+			if rowPlan.hideSummary {
+				// Summary has zero remaining budget; omit the slot to avoid a
+				// phantom inter-item gap while head.Label retains full summary.
+			} else if !interactiveSummary && !hasDiffStats && !showFailure {
 				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
 					return ui.Text(c, text).FontSize(theme.FontCaption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
 				})
@@ -794,7 +797,11 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 		}
 		if showStatusPill {
-			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, 6).Shrink(0)
+			pillPadX := float32(6)
+			if !isGroup && filters == nil && rowPlan.pillPadX > 0 {
+				pillPadX = rowPlan.pillPadX
+			}
+			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, pillPadX).Shrink(0)
 			theme.ApplyToneSurface(pill, tone, false).Radius(4)
 			if black {
 				pill.Background(tok.Surface.Canvas)

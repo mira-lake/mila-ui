@@ -81,8 +81,12 @@ type toolCallQuestionStoryDemo struct {
 	// Applied auto-play milestones so each scripted action fires once.
 	autoStep int
 
-	// Cross-turn receipt card dropped at the opening of Turn 2.
+	// Cross-turn receipt cards dropped at the opening of Turn 2 for any
+	// deferrable question(s) queued with "Send next turn" during Turn 1.
 	receiptDispatched bool
+	dispatchedMask    [3]bool // [qInTurn, qParkSkip, qQueued]
+	inTurnReceipt     questionTurnReceipt
+	parkSkipReceipt   questionTurnReceipt
 	receipt           questionTurnReceipt
 
 	// Execution groups along the timeline (strictly peers to top-level questions).
@@ -118,6 +122,9 @@ func (d *toolCallQuestionStoryDemo) resetPlayback() {
 	d.qParkSkip = questionReplay{}
 	d.qQueued = questionReplay{}
 	d.receiptDispatched = false
+	d.dispatchedMask = [3]bool{}
+	d.inTurnReceipt = questionTurnReceipt{}
+	d.parkSkipReceipt = questionTurnReceipt{}
 	d.receipt = questionTurnReceipt{}
 	d.prepGroup = card.ToolGroupState{}
 	d.verifyGroup = card.ToolGroupState{}
@@ -141,8 +148,14 @@ func (d *toolCallQuestionStoryDemo) setMode(mode string) {
 	d.ensureInit()
 }
 
+func (d *toolCallQuestionStoryDemo) hasQueuedQuestions() bool {
+	return d.qInTurn.phase == questionQueued ||
+		d.qParkSkip.phase == questionQueued ||
+		d.qQueued.phase == questionQueued
+}
+
 func (d *toolCallQuestionStoryDemo) hasTurn2() bool {
-	if d.receiptDispatched || d.qQueued.phase == questionQueued {
+	if d.receiptDispatched || d.hasQueuedQuestions() {
 		return true
 	}
 	return d.mode == qStoryModeAuto && d.qQueued.phase != questionDelivered && d.qQueued.phase != questionSkipped && d.qQueued.phase != questionParked
@@ -204,6 +217,7 @@ func (d *toolCallQuestionStoryDemo) skipToEnd(now time.Time) {
 	d.qQueued.draft(m4.question.steps()[0]).choice = optionChoice("compact")
 	d.qQueued.submit(m4.question, true, now)
 	d.qQueued.receiveQueued(nil)
+	d.dispatchedMask = [3]bool{false, false, true}
 	d.receiptDispatched = true
 }
 
@@ -406,11 +420,15 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 	}
 
 	// Cross-turn dispatch moment: Turn 1 has finished; Turn 2 opens by dropping
-	// a compact single-line receipt card and settling the spinning original card.
-	if d.elapsed >= qStoryTurn2DispatchMs && !d.receiptDispatched {
-		if d.qQueued.phase == questionQueued {
-			d.qQueued.receiveQueued(nil)
-			d.receiptDispatched = true
+	// a compact single-line receipt card for every queued deferrable question
+	// and settling each spinning original card.
+	if d.elapsed >= qStoryTurn2DispatchMs {
+		for idx, q := range []*questionReplay{&d.qInTurn, &d.qParkSkip, &d.qQueued} {
+			if q.phase == questionQueued {
+				q.receiveQueued(nil)
+				d.dispatchedMask[idx] = true
+				d.receiptDispatched = true
+			}
 		}
 	}
 
@@ -772,33 +790,57 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 		}
 		renderProse("prose-4", text(prose4Key), qStoryProse4Ms)
 
-		// Turn 2 opening: compact single-line cross-turn answer receipt card
+		// Turn 2 opening: compact single-line cross-turn answer receipt card(s)
 		// (separates Turn 1 and Turn 2 assistant replies without a user bubble).
 		if d.receiptDispatched {
-			d.receipt.key = "qstory-turn2-receipt"
-			d.receipt.topic = m4.Summary
-			d.receipt.question = m4.question.Question
-			d.receipt.answer = d.qQueued.submittedSummary(m4.question)
-			if strings.TrimSpace(d.receipt.answer) == "" {
-				d.receipt.answer = text("callQuestionStoryQueueOpt1")
+			slots := [3]struct {
+				key      string
+				q        *questionReplay
+				m        *inventoryMaterial
+				receipt  *questionTurnReceipt
+				fallback string
+			}{
+				{"qstory-turn2-receipt-inturn", &d.qInTurn, &m2, &d.inTurnReceipt, text("callQuestionStoryInTurnOpt1")},
+				{"qstory-turn2-receipt-skip", &d.qParkSkip, &m3, &d.parkSkipReceipt, text("callQuestionStorySkipOpt1")},
+				{"qstory-turn2-receipt", &d.qQueued, &m4, &d.receipt, text("callQuestionStoryQueueOpt1")},
 			}
-			d.receipt.askedTurn = 1
-			d.receipt.answerTurn = 2
-			node := d.receipt.render(c, nameWidth, prefs)
-			storyRowEnterTransition(c, node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
+			primaryAnswer := ""
+			for i, slot := range slots {
+				if !d.dispatchedMask[i] {
+					continue
+				}
+				slot.receipt.key = slot.key
+				slot.receipt.topic = slot.m.Summary
+				slot.receipt.question = slot.m.question.Question
+				slot.receipt.answer = slot.q.submittedSummary(slot.m.question)
+				if strings.TrimSpace(slot.receipt.answer) == "" {
+					slot.receipt.answer = slot.fallback
+				}
+				slot.receipt.askedTurn = 1
+				slot.receipt.answerTurn = 2
+				if primaryAnswer == "" {
+					primaryAnswer = slot.receipt.answer
+				}
+				node := slot.receipt.render(c, nameWidth, prefs)
+				storyRowEnterTransition(c, node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
+			}
 
-			// Turn 2 follow-up work and closing assistant prose adapt to the submitted choice.
-			ans := d.qQueued.submitted["queued"]
+			// Turn 2 follow-up work and closing assistant prose adapt to the queued choice(s).
 			turn2File := "tests/imageviewer/viewport_test.go"
-			turn2Detail := fmt.Sprintf("viewport: compact · answer: %s", d.receipt.answer)
-			prose5Body := text("callQuestionStoryProse5")
-			switch {
-			case slices.Contains(ans.options, "wide"):
-				turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
-				prose5Body = text("callQuestionStoryProse5Wide")
-			case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
-				turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
-				prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
+			turn2Detail := fmt.Sprintf("follow-up · answer: %s", primaryAnswer)
+			prose5Body := galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": primaryAnswer})
+			if d.dispatchedMask[2] {
+				ans := d.qQueued.submitted["queued"]
+				turn2Detail = fmt.Sprintf("viewport: compact · answer: %s", d.receipt.answer)
+				prose5Body = text("callQuestionStoryProse5")
+				switch {
+				case slices.Contains(ans.options, "wide"):
+					turn2Detail = fmt.Sprintf("viewport: wide · answer: %s", d.receipt.answer)
+					prose5Body = text("callQuestionStoryProse5Wide")
+				case !slices.Contains(ans.options, "compact") && strings.TrimSpace(ans.writeIn) != "":
+					turn2Detail = fmt.Sprintf("viewport: custom · answer: %s", d.receipt.answer)
+					prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
+				}
 			}
 			renderSimpleGroup("group-turn2", &d.turn2Group, d.elapsed >= qStoryProse5Ms, []struct {
 				id, nameKey, summary, catID, detail string

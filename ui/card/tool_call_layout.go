@@ -18,12 +18,13 @@ const (
 )
 
 type toolCallRowPlan struct {
-	compactChrome  bool
 	padTop, padEnd float32
 	padStart       float32
 	gap            float32
+	pillPadX       float32
 
 	hideName        bool
+	hideSummary     bool
 	nameWidth       float32
 	nameMaxWidth    float32
 	nameShrink      bool
@@ -81,15 +82,14 @@ func planToolCallRowLayout(
 	showFailure bool,
 	failureText string,
 	hasTrailing bool,
-	disclose bool,
 ) toolCallRowPlan {
 	compact := availW > 0 && availW < toolCallNarrowCardWidth
 	plan := toolCallRowPlan{
-		compactChrome:   compact,
 		padTop:          4,
 		padEnd:          8,
 		padStart:        10,
 		gap:             6,
+		pillPadX:        6,
 		displayStatus:   o.Status,
 		elapsedMinWidth: toolCallMinElapsedReserve,
 	}
@@ -97,42 +97,48 @@ func planToolCallRowLayout(
 		plan.padEnd = 6
 		plan.padStart = 8
 		plan.gap = 5
+		plan.pillPadX = 5
 		plan.elapsedMinWidth = 0
 	}
 
+	// Mount the name slot when a title is present or when the caller explicitly
+	// supplied a positive NameWidth to keep sibling summaries column-aligned.
+	// Omit the empty slot consistently across planner and renderer otherwise.
+	hasExplicitNameWidth := expandableCardWidth(o.NameWidth)
+	mountName := o.Name != "" || hasExplicitNameWidth
 	requestedNameW := o.NameWidth
-	if !expandableCardWidth(requestedNameW) {
+	if !hasExplicitNameWidth {
 		requestedNameW = 92
 	}
-	font := c.Theme().Font
-	measuredNameW := measureToolCallSpanWidth(c, o.Name, font, theme.FontLabel, 600, "") + 2
-	plan.nameWidth = requestedNameW
+	if !mountName {
+		plan.hideName = true
+	} else {
+		plan.nameWidth = requestedNameW
+	}
 	if availW <= 0 {
 		return plan
 	}
 
+	font := c.Theme().Font
 	innerW := availW - plan.padStart - plan.padEnd
 	if hasTrailing && !fromBoxBounds {
 		innerW -= 33 // 1px divider + 6px wrapper padding + 26px action button
 	}
 
-	// Leading icon (14), trailing status slot (16), and chevron/spacer (13) are
-	// always mounted; count gaps for every visible flex sibling.
+	// Leading icon (14), flexible summary slot, trailing status slot (16), and
+	// chevron/spacer (13) are always mounted; count gaps for visible siblings.
 	fixedW := float32(14 + 16 + 13)
-	siblings := 3 // icon, status-slot, chevron
-	if o.Name != "" {
-		siblings++
-	}
-	hasSummarySlot := true // summary roll/row always occupies the flexible middle slot
-	if hasSummarySlot {
+	siblings := 4 // icon, summary, status-slot, chevron
+	if mountName {
 		siblings++
 	}
 	var fullPillW, compactPillW float32
+	pillChromeW := 2*plan.pillPadX + 2 // horizontal padding + 1px border on each side
 	if showStatusPill {
 		siblings++
-		fullPillW = measureToolCallSpanWidth(c, o.Status, font, theme.FontMicro, 500, "") + 14
+		fullPillW = measureToolCallSpanWidth(c, o.Status, font, theme.FontMicro, 500, "") + pillChromeW
 		if o.CompactStatus != "" && o.CompactStatus != o.Status {
-			compactPillW = measureToolCallSpanWidth(c, o.CompactStatus, font, theme.FontMicro, 500, "") + 14
+			compactPillW = measureToolCallSpanWidth(c, o.CompactStatus, font, theme.FontMicro, 500, "") + pillChromeW
 		}
 	}
 	var elapsedW float32
@@ -165,6 +171,31 @@ func planToolCallRowLayout(
 
 	budget := innerW - fixedW - gapsW - elapsedW
 
+	finishWithoutName := func() toolCallRowPlan {
+		if !showStatusPill {
+			return plan
+		}
+		pillW := fullPillW
+		if compactPillW > 0 && compactPillW < fullPillW && fullPillW+inlineMetaW > budget {
+			plan.displayStatus = o.CompactStatus
+			pillW = compactPillW
+		}
+		if pillW > budget {
+			if !hasDiffStats && !showFailure {
+				plan.hideSummary = true
+				budget += plan.gap
+			}
+			if pillW > budget {
+				plan.statusMaxWidth = max(40, budget)
+			}
+		}
+		return plan
+	}
+
+	if !mountName {
+		return finishWithoutName()
+	}
+
 	// Settled/pill-free rows preserve a shared NameWidth column across adjacent
 	// siblings (capped at 30% of the header width) so summaries stay aligned
 	// even when individual rows carry wider elapsed clocks.
@@ -185,10 +216,25 @@ func planToolCallRowLayout(
 		return plan
 	}
 
+	// Measure Name text lazily only when the row enters narrow compression.
+	var measuredNameW float32
+	if o.Name != "" {
+		measuredNameW = measureToolCallSpanWidth(c, o.Name, font, theme.FontLabel, 600, "") + 2
+	}
+
+	// An empty Name with an explicit NameWidth spacer yields completely once the
+	// narrow row needs space for status/elapsed readouts.
+	if o.Name == "" {
+		plan.hideName = true
+		plan.nameWidth = 0
+		budget += plan.gap
+		return finishWithoutName()
+	}
+
 	// Stage 1: Release unused alignment whitespace in NameWidth before shrinking
 	// either the tool title itself or the status badge.
 	naturalNameW := min(requestedNameW, measuredNameW)
-	if showStatusPill && measuredNameW > 0 {
+	if showStatusPill {
 		// When a status pill is present on a narrow row, let the tool title take
 		// only its measured text width (never blank padding from a wider peer).
 		naturalNameW = measuredNameW
@@ -224,12 +270,12 @@ func planToolCallRowLayout(
 	// Stage 2b: Compress type title second; degrade cleanly to icon-only when
 	// remaining width would clip the title into an unreadable stub.
 	remForName := budget - pillW - inlineMetaW
-	if o.Name != "" && o.Icon != nil && remForName < toolCallMinReadableNameW {
+	if o.Icon != nil && remForName < toolCallMinReadableNameW {
 		plan.hideName = true
 		plan.nameWidth = 0
 		// Removing the visible name also frees one inter-item gap.
 		budget += plan.gap
-	} else if o.Name != "" && remForName < naturalNameW {
+	} else if remForName < naturalNameW {
 		plan.nameWidth = 0
 		plan.nameMaxWidth = max(toolCallMinReadableNameW, remForName)
 		plan.nameShrink = true
@@ -237,10 +283,17 @@ func planToolCallRowLayout(
 		plan.nameWidth = naturalNameW
 	}
 
-	// Stage 3: Last-resort safety bound for extremely narrow containers so the
-	// status badge never paints outside the card.
+	// Stage 3: When even icon-only mode leaves no room for summary alongside the
+	// status badge, omit the zero-width summary slot to reclaim its inter-item gap
+	// before applying a last-resort safety bound.
 	if showStatusPill && pillW > budget {
-		plan.statusMaxWidth = max(40, budget)
+		if !hasDiffStats && !showFailure {
+			plan.hideSummary = true
+			budget += plan.gap
+		}
+		if pillW > budget {
+			plan.statusMaxWidth = max(40, budget)
+		}
 	}
 	return plan
 }

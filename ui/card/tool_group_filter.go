@@ -1,9 +1,7 @@
 package card
 
 import (
-	"cmp"
 	"math"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -53,24 +51,57 @@ func toolGroupNameWidth(c *ui.Context, label string) float32 {
 	return float32(math.Ceil(float64(w))) + 2
 }
 
-func orderedGroupFilters(filters []ToolGroupFilter) []ToolGroupFilter {
-	ordered := make([]ToolGroupFilter, 0, len(filters))
-	hasPriority := false
-	for _, f := range filters {
-		if f.Count < 1 || f.ID == "" {
-			continue
-		}
-		if f.Priority > ToolGroupFilterCompleted {
-			hasPriority = true
-		}
-		ordered = append(ordered, f)
-	}
-	if hasPriority {
-		slices.SortStableFunc(ordered, func(a, b ToolGroupFilter) int {
-			return cmp.Compare(b.Priority, a.Priority)
+var toolGroupPriorityBuckets = [...]ToolGroupFilterPriority{
+	ToolGroupFilterPending,
+	ToolGroupFilterFailed,
+	ToolGroupFilterRunning,
+	ToolGroupFilterCompleted,
+}
+
+func buildGroupFilterItems(filters []ToolGroupFilter, selected string) []toolbar.Item {
+	items := make([]toolbar.Item, 0, len(filters))
+	appendFilter := func(f ToolGroupFilter) {
+		active := selected == f.ID
+		items = append(items, toolbar.Item{
+			ID:      f.ID,
+			Label:   f.Label,
+			Checked: &active,
+			Pinned:  active || f.Priority > ToolGroupFilterCompleted,
+			Variant: toolbar.VariantFilter,
+			Badge:   &badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
 		})
 	}
-	return ordered
+	hasPriority := false
+	for _, f := range filters {
+		if f.Count >= 1 && f.ID != "" && f.Priority > ToolGroupFilterCompleted {
+			hasPriority = true
+			break
+		}
+	}
+	if !hasPriority {
+		for _, f := range filters {
+			if f.Count < 1 || f.ID == "" {
+				continue
+			}
+			appendFilter(f)
+		}
+		return items
+	}
+	for _, prio := range toolGroupPriorityBuckets {
+		for _, f := range filters {
+			if f.Count < 1 || f.ID == "" {
+				continue
+			}
+			effective := f.Priority
+			if effective > ToolGroupFilterPending {
+				effective = ToolGroupFilterPending
+			}
+			if effective == prio {
+				appendFilter(f)
+			}
+		}
+	}
+	return items
 }
 
 func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compact bool) {
@@ -83,15 +114,7 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compac
 	}
 	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
-		ordered := orderedGroupFilters(o.Filters)
-		items := make([]toolbar.Item, 0, len(ordered))
-		for _, f := range ordered {
-			active := s.filter == f.ID
-			items = append(items, toolbar.Item{
-				ID: f.ID, Label: f.Label, Checked: &active, Pinned: active || f.Priority > ToolGroupFilterCompleted, Variant: toolbar.VariantFilter,
-				Badge: &badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
-			})
-		}
+		items := buildGroupFilterItems(o.Filters, s.filter)
 		// Bound the strip even in a wide transcript so the categories stay
 		// together and the disclosure retains a generous click target.
 		toolbar.Toolbar(c, &s.bar, []toolbar.Group{{ID: "categories", Items: items}}, toolbar.Options{

@@ -844,16 +844,23 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 }
 
 func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
+	measureLabel := func(c *ui.Context, text, font string, size float32, weight int, features string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size, Weight: weight, Features: features})
+		return w
+	}
+
 	t.Run("390px nested approval keeps full status badge unclipped", func(t *testing.T) {
 		for _, statusText := range []string{"Approval needed", "Allowed · Once"} {
 			var group card.ToolGroupState
 			open := false
+			var wantStatusW float32
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(ui.DarkTheme())
+				wantStatusW = measureLabel(c, statusText, c.Theme().Font, theme.FontMicro, 500, "")
 				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(16).Children(func() {
 					card.ToolGroup(c.Key("grp"), &group, card.ToolGroupOptions{
 						Style:  card.ToolGroupContained,
-						Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Approval needed", Attention: true, HideStatusText: true},
+						Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Pending", Attention: true, HideStatusText: true},
 						Rows: func() {
 							card.ToolCall(c.Key("perm"), &open, card.ToolCallOptions{
 								Style:         card.ToolCallOutlined,
@@ -872,26 +879,31 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			}, 390, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 
-			if !tt.HasText(statusText) {
-				t.Fatalf("status %q missing at 390px nested width: texts=%v", statusText, tt.Texts())
+			cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command "+statusText)
+			statusRect, okStatus := tt.Find(statusText)
+			nameRect, okName := tt.Find("Permission")
+			if !okCard || !okStatus || !okName {
+				t.Fatalf("missing elements for %q at 390px: card=%v status=%v name=%v texts=%v", statusText, okCard, okStatus, okName, tt.Texts())
 			}
-			statusRect, ok := tt.Find(statusText)
-			if !ok {
-				t.Fatalf("could not locate %q bounds", statusText)
+			if statusRect.W < wantStatusW-0.5 {
+				t.Fatalf("status %q truncated at 390px: got width %.1f < measured %.1f", statusText, statusRect.W, wantStatusW)
 			}
-			if statusRect.X+statusRect.W > 390-16 {
-				t.Fatalf("status %q overflowed 390px viewport: rect=%+v", statusText, statusRect)
+			if statusRect.X < cardNode.Bounds.X || statusRect.X+statusRect.W > cardNode.Bounds.X+cardNode.Bounds.W+0.5 {
+				t.Fatalf("status %q escaped card bounds: status=%+v card=%+v", statusText, statusRect, cardNode.Bounds)
 			}
-			if !tt.HasText("Permission") {
-				t.Fatalf("tool title missing at 390px nested width: texts=%v", tt.Texts())
+			if nameRect.X+nameRect.W > statusRect.X+0.5 {
+				t.Fatalf("tool title overlapped status %q: name=%+v status=%+v", statusText, nameRect, statusRect)
 			}
 		}
 	})
 
 	t.Run("tight width switches cleanly to CompactStatus and keeps Elapsed", func(t *testing.T) {
 		open := false
+		var wantCompactW, wantElapsedW float32
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(ui.DarkTheme())
+			wantCompactW = measureLabel(c, "Approve", c.Theme().Font, theme.FontMicro, 500, "")
+			wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
 			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
 				card.ToolCall(c.Key("tight"), &open, card.ToolCallOptions{
 					Style:         card.ToolCallOutlined,
@@ -909,18 +921,33 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 
-		if !tt.HasText("Approve") || !tt.HasText("0.7 s") {
-			t.Fatalf("expected clean CompactStatus 'Approve' and Elapsed '0.7 s', got texts=%v", tt.Texts())
+		cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s")
+		statusRect, okStatus := tt.Find("Approve")
+		elapsedRect, okElapsed := tt.Find("0.7 s")
+		if !okCard || !okStatus || !okElapsed {
+			t.Fatalf("missing compact elements at 260px: card=%v status=%v elapsed=%v texts=%v", okCard, okStatus, okElapsed, tt.Texts())
 		}
-		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s"); !ok {
-			t.Fatal("accessible disclosure label lost full Status when displaying CompactStatus")
+		if statusRect.W < wantCompactW-0.5 {
+			t.Fatalf("CompactStatus 'Approve' truncated: width %.1f < measured %.1f", statusRect.W, wantCompactW)
+		}
+		if elapsedRect.W < wantElapsedW-0.5 {
+			t.Fatalf("Elapsed '0.7 s' truncated: width %.1f < measured %.1f", elapsedRect.W, wantElapsedW)
+		}
+		if statusRect.X+statusRect.W > elapsedRect.X+0.5 {
+			t.Fatalf("CompactStatus overlapped Elapsed: status=%+v elapsed=%+v", statusRect, elapsedRect)
+		}
+		if elapsedRect.X+elapsedRect.W > cardNode.Bounds.X+cardNode.Bounds.W+0.5 {
+			t.Fatalf("Elapsed escaped parent card bounds: elapsed=%+v card=%+v", elapsedRect, cardNode.Bounds)
 		}
 	})
 
 	t.Run("very tight width degrades title to icon-only before clipping status badge", func(t *testing.T) {
 		open := false
+		var wantStatusW, wantElapsedW float32
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(ui.DarkTheme())
+			wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.FontMicro, 500, "")
+			wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
 			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
 				card.ToolCall(c.Key("icon-only"), &open, card.ToolCallOptions{
 					Style:     card.ToolCallOutlined,
@@ -937,17 +964,71 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		}, 240, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 
-		if !tt.HasText("Approval needed") || !tt.HasText("0.7 s") {
-			t.Fatalf("expected full status badge and elapsed time to survive before title: texts=%v", tt.Texts())
+		cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s")
+		statusRect, okStatus := tt.Find("Approval needed")
+		elapsedRect, okElapsed := tt.Find("0.7 s")
+		if !okCard || !okStatus || !okElapsed {
+			t.Fatalf("missing elements at 240px: card=%v status=%v elapsed=%v texts=%v", okCard, okStatus, okElapsed, tt.Texts())
 		}
 		if _, ok := tt.AccessByRole(ui.RoleText, "Permission"); ok {
 			t.Fatalf("expected tool title to degrade cleanly to icon-only at 240px width: texts=%v", tt.Texts())
 		}
-		if statusRect, ok := tt.Find("Approval needed"); !ok || statusRect.X+statusRect.W > 240-8 {
-			t.Fatalf("status badge overflowed 240px viewport: ok=%v rect=%+v", ok, statusRect)
+		if statusRect.W < wantStatusW-0.5 {
+			t.Fatalf("full status badge truncated at 240px: width %.1f < measured %.1f", statusRect.W, wantStatusW)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s"); !ok {
-			t.Fatal("icon-only degradation lost tool title from accessible disclosure label")
+		if elapsedRect.W < wantElapsedW-0.5 {
+			t.Fatalf("elapsed readout truncated at 240px: width %.1f < measured %.1f", elapsedRect.W, wantElapsedW)
+		}
+		if statusRect.X+statusRect.W > elapsedRect.X+0.5 {
+			t.Fatalf("status badge overlapped elapsed readout: status=%+v elapsed=%+v", statusRect, elapsedRect)
+		}
+		if statusRect.X < cardNode.Bounds.X || elapsedRect.X+elapsedRect.W > cardNode.Bounds.X+cardNode.Bounds.W+0.5 {
+			t.Fatalf("readouts escaped card bounds: status=%+v elapsed=%+v card=%+v", statusRect, elapsedRect, cardNode.Bounds)
+		}
+	})
+
+	t.Run("empty Name narrow row accounts cleanly for Status and Elapsed", func(t *testing.T) {
+		for _, explicitWidth := range []float32{0, 92} {
+			open := false
+			var wantStatusW, wantElapsedW float32
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(ui.DarkTheme())
+				wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.FontMicro, 500, "")
+				wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
+				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
+					card.ToolCall(c.Key("empty-name"), &open, card.ToolCallOptions{
+						Style:     card.ToolCallOutlined,
+						Name:      "",
+						NameWidth: explicitWidth,
+						Summary:   "Run a 6-line command",
+						Icon:      icons.Shield(),
+						Status:    "Approval needed",
+						Elapsed:   "0.7 s",
+						Attention: true,
+						Detail:    func() { ui.Text(c, "Details") },
+					})
+				})
+			}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+
+			cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Run a 6-line command Approval needed 0.7 s")
+			statusRect, okStatus := tt.Find("Approval needed")
+			elapsedRect, okElapsed := tt.Find("0.7 s")
+			if !okCard || !okStatus || !okElapsed {
+				t.Fatalf("NameWidth=%.0f: missing elements: card=%v status=%v elapsed=%v texts=%v", explicitWidth, okCard, okStatus, okElapsed, tt.Texts())
+			}
+			if statusRect.W < wantStatusW-0.5 {
+				t.Fatalf("NameWidth=%.0f: status badge truncated: width %.1f < measured %.1f", explicitWidth, statusRect.W, wantStatusW)
+			}
+			if elapsedRect.W < wantElapsedW-0.5 {
+				t.Fatalf("NameWidth=%.0f: elapsed readout truncated: width %.1f < measured %.1f", explicitWidth, elapsedRect.W, wantElapsedW)
+			}
+			if statusRect.X+statusRect.W > elapsedRect.X+0.5 {
+				t.Fatalf("NameWidth=%.0f: status overlapped elapsed: status=%+v elapsed=%+v", explicitWidth, statusRect, elapsedRect)
+			}
+			if statusRect.X < cardNode.Bounds.X || elapsedRect.X+elapsedRect.W > cardNode.Bounds.X+cardNode.Bounds.W+0.5 {
+				t.Fatalf("NameWidth=%.0f: readouts escaped card bounds: status=%+v elapsed=%+v card=%+v", explicitWidth, statusRect, elapsedRect, cardNode.Bounds)
+			}
 		}
 	})
 }

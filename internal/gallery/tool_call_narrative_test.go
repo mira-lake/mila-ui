@@ -941,3 +941,56 @@ func TestToolCallStoryBlockingQuestionClampsStreamAndDeduplicatesHint(t *testing
 		})
 	}
 }
+
+func TestToolCallStoryRunningCommandDoesNotPrematurelyPromoteToFailed(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	script := narrativePlayback()
+	story := toolCallStoryDemo{speed: narrativeSpeed1x}
+	var prefs toolCallIconSettings
+	tt := newStoryTester(t, &story, &prefs, "en", 390, 3400, true, true)
+	text := func(k string) string { return galleryText("en", k) }
+
+	// Answer the blocking question and approve the command to enter the final group.
+	advanceStory(t, tt, &story, script.events[script.question].At)
+	mustClick(t, tt, script.events[script.question].Options[0])
+	mustClick(t, tt, text("callAskSend"))
+	advanceStory(t, tt, &story, script.events[script.approval].At)
+	mustClick(t, tt, text("callApprovalOnce"))
+
+	// Event 43 has a 170ms busy span and exits with code 2.
+	// Step into its running window with fine 20ms ticks so we observe the
+	// in-flight frame strictly before completion.
+	advanceStory(t, tt, &story, script.events[42].At)
+	for guard := 0; guard < 120 && story.elapsed < script.events[43].At; guard++ {
+		tt.Advance(20 * time.Millisecond)
+	}
+	if !story.busy(script, 43) {
+		t.Fatalf("expected event 43 to be running at elapsed=%d (at=%d, busyDur=%d)",
+			story.elapsed, script.events[43].At, script.busyDur[43])
+	}
+	runningHead := text("callGroupName") + " " +
+		galleryText("en", "callGroupRunning", map[string]any{"count": 1}) + " · " +
+		galleryText("en", "callGroupCount", map[string]any{"count": 6}) + " " +
+		text("callBusy")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, runningHead); !ok {
+		t.Fatalf("running command group header %q missing (may have prematurely surfaced failure): texts=%v", runningHead, tt.Texts())
+	}
+	if tt.HasText("exit 2") {
+		t.Fatalf("running command prematurely surfaced exit 2 before completion: texts=%v", tt.Texts())
+	}
+
+	// Once event 43 completes, the failure count and exit code must appear on this group.
+	advanceStory(t, tt, &story, script.events[43].At+script.busyDur[43]+30)
+	if story.busy(script, 43) {
+		t.Fatalf("expected event 43 to have finished at elapsed=%d", story.elapsed)
+	}
+	failedHead := text("callGroupName") + " " +
+		galleryText("en", "callGroupCount", map[string]any{"count": 6}) + " · " +
+		galleryText("en", "callGroupFailures", map[string]any{"count": 1}) + " " +
+		text("callInventoryRecorded")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, failedHead); !ok || !tt.HasText("exit 2") {
+		t.Fatalf("completed failing command did not surface group header %q and exit 2: texts=%v", failedHead, tt.Texts())
+	}
+}
