@@ -28,6 +28,9 @@ const (
 	execPopoverNarrowBreak       float32 = 556
 	execPopoverProviderBreak     float32 = 600
 	execModelHeaderHeight        float32 = 42
+	execModelRowHeight           float32 = 32
+	execModelListPadding         float32 = 6
+	execModelListGap             float32 = 2
 	execModelListMaxHeight       float32 = 240
 	execModelListNarrowMax       float32 = 152
 	execTriggerHeight            float32 = 28
@@ -562,9 +565,9 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 		panelW = defaultW
 	}
 	tok := composerTokens(c, o.Appearance)
-	// Consume the caller's pending c.Key directly on the outer card so sibling
-	// panels with distinct caller keys never collide.
-	card := ui.Column(c).Width(panelW).MaxWidthPercent(100).Clip()
+	// Keep the caller's key on the card. When its host limits the height,
+	// the card scrolls to controls below the model viewport.
+	card := ui.Scroll(c).Width(panelW).MaxWidthPercent(100).Clip()
 	tok.ApplyPanel(card)
 	track := ui.Local(card, "exec-panel-width", func() execPanelWidthTrack {
 		return execPanelWidthTrack{}
@@ -1316,6 +1319,23 @@ func renderExecutionModelHeader(
 	})
 }
 
+// The viewport reserves space from the full catalog so filtering only changes
+// its contents. Side-by-side rails reserve whole rows and can use extra height
+// supplied by the control stage, up to the existing scroll limit.
+func executionModelViewport(c *ui.Context, modelCount int, narrow bool) ui.Element {
+	stride := execModelRowHeight + execModelListGap
+	inset := 2*execModelListPadding - execModelListGap
+	catalogHeight := inset + float32(modelCount)*stride
+	list := ui.Scroll(c.Key("exec-model-scroll")).FillWidth().MinHeight(0).
+		Padding(execModelListPadding).Gap(execModelListGap)
+	if narrow {
+		return list.Height(min(catalogHeight, execModelListNarrowMax))
+	}
+	fullRows := int((execModelListMaxHeight - inset) / stride)
+	return list.Height(min(catalogHeight, inset+float32(fullRows)*stride)).
+		Grow(1).MaxHeight(min(catalogHeight, execModelListMaxHeight))
+}
+
 func renderExecutionModelList(
 	c *ui.Context,
 	state *ExecutionState,
@@ -1330,18 +1350,13 @@ func renderExecutionModelList(
 	focusModel := state.focusNextModel
 	state.focusNextModel = ""
 	tok := composerTokens(c, o.Appearance)
-	maxH := execModelListMaxHeight
-	if narrow {
-		maxH = execModelListNarrowMax
-	}
 	canStar := o.OnToggleFavorite != nil && !o.Disabled
 
-	c.Key("exec-model-scroll")
-	ui.Scroll(c).FillWidth().MaxHeight(maxH).MinHeight(0).Padding(6).Gap(2).
+	executionModelViewport(c, len(o.Models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
 		if len(filtered) == 0 {
 			c.Key("exec-model-empty")
-			ui.Row(c).FillWidth().Padding(16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
 					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 			})
@@ -1358,7 +1373,7 @@ func renderExecutionModelList(
 			disabled := o.Disabled || model.Disabled
 
 			c.Key(model.ID)
-			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(32).Radius(theme.RadiusControl).AlignItems(ui.Center)
+			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(theme.RadiusControl).AlignItems(ui.Center)
 			if state.revealHighlight && model.ID == state.highlightID {
 				rowWrap.ScrollIntoView()
 				state.revealHighlight = false
