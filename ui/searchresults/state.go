@@ -33,6 +33,7 @@ type Batch struct {
 type State struct {
 	Query         string
 	request       Request
+	searchID      *byte // Identifies the displayed search even after its final receipt.
 	ran, observed string
 	results       []Result
 	selected      int
@@ -56,6 +57,7 @@ type State struct {
 func (s *State) Begin(query string) Request {
 	s.Query, s.observed, s.ran = query, query, query
 	s.request = Request{query: query, identity: new(byte)}
+	s.searchID = s.request.identity
 	s.results = nil
 	s.resetList()
 	s.selected = -1
@@ -123,7 +125,7 @@ func (s *State) Apply(request Request, batch Batch) bool {
 	}
 	s.batch++
 	current, _ := s.Selected()
-	if current.id != old.id || current.document != old.document || current.match != old.match {
+	if current.hitKey(s.searchID) != old.hitKey(s.searchID) {
 		s.serial++
 	}
 	if current.id != old.id || s.selected != index {
@@ -151,26 +153,58 @@ func (s *State) Selected() (Result, bool) {
 	return s.results[s.selected], true
 }
 
+type hitKey struct {
+	search   *byte
+	id       string
+	document *Document
+	match    Range
+}
+
+func (r Result) hitKey(search *byte) hitKey {
+	return hitKey{search, r.id, r.document, r.match}
+}
+
+type selectionKey struct {
+	hit    hitKey
+	serial uint64
+}
+
+func (s *State) selectionKey(r Result) selectionKey {
+	return selectionKey{r.hitKey(s.searchID), s.serial}
+}
+
 // Select chooses a stable hit without opening its object. An explicit choice
 // increments the reveal serial even when choosing the same row again.
 func (s *State) Select(id string) bool {
+	if i := s.resultIndex(id); i >= 0 {
+		s.selectIndex(i)
+		return true
+	}
+	return false
+}
+
+func (s *State) resultIndex(id string) int {
 	if s.Query != s.ran {
-		return false
+		return -1
 	}
 	for i, r := range s.results {
 		if r.id == id {
-			s.selected = i
-			s.serial++
-			return true
+			return i
 		}
 	}
-	return false
+	return -1
+}
+
+func (s *State) selectIndex(i int) {
+	s.selected = i
+	s.serial++
 }
 
 // Close retires the owner and releases the batch. Begin may reuse it later;
 // replies from its previous lifetime will still be rejected.
 func (s *State) Close() {
 	s.request = Request{}
+	s.searchID = nil
 	s.results = nil
 	s.input.CancelFocus()
 	s.resetList()

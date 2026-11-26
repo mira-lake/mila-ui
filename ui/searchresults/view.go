@@ -96,10 +96,8 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	}
 	enter := func() {
-		if _, ok := s.Selected(); ok {
-			s.preview = true
-			s.focusReader = true
-		}
+		s.preview = true
+		s.focusReader = true
 	}
 	back := func() {
 		s.preview = false
@@ -108,11 +106,6 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			s.list.Handle.Focus(c)
 		} else {
 			s.input.Focus(c)
-		}
-	}
-	open := func() {
-		if r, ok := s.Selected(); ok && o.OnOpen != nil {
-			o.OnOpen(r)
 		}
 	}
 	root.Children(func() {
@@ -191,6 +184,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				left.Width(width*.40).Shrink(0).BorderWidth(0, 1, 0, 0).BorderColor(dividerColor)
 			}
 			FadePreview(c, left, s.batch, o.ReduceMotion)
+			var list ui.Element
 			left.Children(func() {
 				if !narrow {
 					statusBar()
@@ -242,18 +236,20 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						}
 					})
 				}
+				rows, search := s.results, s.searchID
 				s.list.Selected = &s.selected
 				s.list.Label = func(i int) string {
-					r := s.results[i]
+					r := rows[i]
 					return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
 				}
-				list := ui.List(c.Key("list"), &s.list, len(s.results)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(text("Matches")).Hidden(len(s.results) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return s.results[i].id })
-				list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) }).OnShortcut(ui.Alt, ui.KeyEnter, open)
-				list.OnChange(func() { s.serial++ }).OnSubmit(enter)
+				list = ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(text("Matches")).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return rows[i].id })
+				list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
+				list.OnChange(func() { s.serial++ })
 				list.Rows(func(row ui.ListRow) {
-					r := s.results[row.Index]
+					r := rows[row.Index]
+					target := r.hitKey(search)
 					isSelected := row.Index == s.selected && s.Query == s.ran && s.failure == ""
-					content := ui.ButtonBase(c.Key(r.id)).TabStop(false).KeepFocus().AccessHidden(true)
+					content := ui.ButtonBase(c.Key(target)).TabStop(false).KeepFocus().AccessHidden(true)
 					double := ui.Local(content, "double-click", func() bool { return false })
 					// Use the release count when the row's click is committed.
 					content.HandleInput(func(ev ui.InputEvent) bool {
@@ -262,13 +258,18 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						}
 						return false
 					}).OnClick(func() {
-						s.Select(r.id)
-						if narrow || *double {
+						enterReader := narrow || *double
+						*double = false
+						i := s.resultIndex(r.id)
+						if i < 0 || s.results[i].hitKey(s.searchID) != target {
+							return
+						}
+						s.selectIndex(i)
+						if enterReader {
 							enter()
 						} else {
 							s.list.Handle.Focus(c)
 						}
-						*double = false
 					}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(t.Radius).Border(1, ui.Transparent)
 					if isSelected {
 						fill := tok.Selection.Surface
@@ -330,10 +331,30 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 					s.shown = r.id
 				}
 			})
+			// Native input targets the previously displayed selection. The host
+			// may refresh it before building this panel or before action dispatch.
+			r, ok := s.Selected()
+			target := s.selectionKey(r)
+			shown := ui.Local(root, "action-selection", func() selectionKey { return target })
+			wasShown := *shown == target
+			*shown = target
+			current := func() bool {
+				selected, valid := s.Selected()
+				return wasShown && valid && s.selectionKey(selected) == target
+			}
+			open := func() {
+				if o.OnOpen != nil && current() {
+					o.OnOpen(r)
+				}
+			}
+			list.OnShortcut(ui.Alt, ui.KeyEnter, open).OnSubmit(func() {
+				if current() {
+					enter()
+				}
+			})
 			right := ui.Column(c.Key("reader")).Bind(&s.reader).Grow(1).MinWidth(0).FillHeight().Background(panelBg).Clip().Hidden(narrow && !s.preview)
 			right.OnShortcut(0, ui.KeyEscape, back).OnShortcut(ui.Alt, ui.KeyEnter, open)
 			right.Children(func() {
-				r, ok := s.Selected()
 				var backButton ui.Element
 				ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(readerToolsHeight).Shrink(0).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 					BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
@@ -359,11 +380,19 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 						if step < 0 {
 							label, glyph = text("Previous"), icons.ChevronUp()
 						}
-						button.IconButton(c.Key(step), label, glyph, button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(!ok || s.selected+step < 0 || s.selected+step >= len(s.results)).OnClick(func() { s.Select(s.results[s.selected+step].id); s.focusReader = true })
+						b := button.IconButton(c.Key(step), label, glyph, button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(!ok || s.selected+step < 0 || s.selected+step >= len(s.results))
+						onSelectionClick(b, target, func() {
+							i := s.selected + step
+							if current() && i >= 0 && i < len(s.results) {
+								s.selectIndex(i)
+								s.focusReader = true
+							}
+						})
 					}
 					if o.OnOpen != nil {
 						ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
-						button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.Style{Variant: button.Neutral, Size: button.Small}).Disabled(!ok).OnClick(open)
+						b := button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.Style{Variant: button.Neutral, Size: button.Small}).Disabled(!ok)
+						onSelectionClick(b, target, open)
 					}
 				})
 				ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(readerPadding).Children(func() {
@@ -404,6 +433,44 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		})
 	})
 	return root
+}
+
+// Keep the focus identity of a toolbar button while binding its pointer click
+// to the selection shown on press. Keyboard and accessibility clicks have no
+// pointer release and use the selection shown by the button.
+func onSelectionClick(b ui.Element, target selectionKey, click func()) {
+	type press struct {
+		origin   selectionKey
+		released bool
+	}
+	p := ui.Local(b, "selection-press", func() press { return press{} })
+	b.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Button == 0 {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				*p = press{origin: target}
+			case ui.InputPointerUp:
+				if ev.Canceled {
+					*p = press{}
+				} else {
+					p.released = true
+				}
+			}
+		}
+		return false
+	})
+	matches := !p.released || p.origin == target
+	if p.released {
+		// Native release can wait for a pass that consumes pointer motion.
+		if _, held := b.PressedButton(); !held {
+			*p = press{}
+		}
+	}
+	b.OnClick(func() {
+		if matches {
+			click()
+		}
+	})
 }
 
 func documentIcon(title string) *ui.SVG {
