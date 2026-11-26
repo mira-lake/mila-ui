@@ -54,9 +54,9 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		}
 	}
 
-	var appearances []*theme.Appearance
-	if o.Appearance != nil {
-		appearances = []*theme.Appearance{o.Appearance}
+	face := tok.Surface.Overlay
+	if o.Appearance != nil && o.Appearance.Theme == nil {
+		face = o.Appearance.Overlay
 	}
 
 	borderColor := tok.Border.Floating
@@ -85,7 +85,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		back.AttachTo(owner, ui.AnchorTopLeft, ui.AnchorTopLeft).AttachEdgeMargin(0).
 			Size(w, h).Background(tok.Surface.Scrim)
 		panel.Modal()
-		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Overlay, appearances)).
+		tok.ApplyFloatingFill(panel, face).
 			Column().Width(dialogW).Height(dialogH).MinWidth(0).MinHeight(0).
 			Label(title).Radius(theme.RadiusPanel).
 			Border(theme.BorderWidthBase, borderColor).Clip()

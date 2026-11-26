@@ -163,15 +163,6 @@ func renderInlineKeyboardHelpCard(
 	if winW > 0 {
 		cardW = min(cardW, max(float32(180), winW-24))
 	}
-	var appearances []*theme.Appearance
-	if o.Appearance != nil {
-		appearances = []*theme.Appearance{o.Appearance}
-	}
-	face := tok.Surface.Canvas
-	if tok.Mode != theme.AppearanceBlack {
-		face = theme.OverlayColor(tok.Surface.Overlay, appearances)
-		face.A = 255
-	}
 	border := tok.Border.Floating
 	if highContrast || tok.Mode == theme.AppearanceBlack {
 		border = tok.Border.Base
@@ -187,11 +178,10 @@ func renderInlineKeyboardHelpCard(
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).
 			AttachEdgeMargin(12).
 			Margin(6, 0, 0, 0).
-			Background(face).
 			Border(theme.BorderWidthBase, border).
 			Radius(theme.RadiusPanel).
 			Clip()
-		surface.StyleFloating(c, card, appearances)
+		surface.StyleFloating(c, card, []*theme.Appearance{o.Appearance})
 		card.Children(func() {
 			helptip.RenderContent(c, helptip.Options{
 				Trigger:    helptip.TriggerHover,

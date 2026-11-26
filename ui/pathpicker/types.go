@@ -169,6 +169,10 @@ type ConfirmEvent struct {
 // and host callbacks shared by [Browser], [PathPickerDialog], and [PathInput].
 // Zero values resolve to ModeDirectory, CreateExplicit, and PathStyleAuto.
 type Options struct {
+	// Appearance supplies tokens and the overlay tint when Appearance.Theme == c.Theme().
+	// An appearance with a nil Theme supplies only the tint. A nil Appearance or
+	// a different Theme uses the current theme's tokens and default overlay.
+	// OLED Black floating surfaces stay opaque black.
 	Appearance *theme.Appearance
 
 	Mode                     Mode
