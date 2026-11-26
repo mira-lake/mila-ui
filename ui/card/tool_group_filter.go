@@ -1,7 +1,9 @@
 package card
 
 import (
+	"cmp"
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -11,11 +13,29 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
+// ToolGroupFilterPriority ranks a category filter by urgency when horizontal
+// space is tight. Higher-priority categories appear earlier and remain visible
+// outside the overflow menu while lower-priority completed categories fold first.
+type ToolGroupFilterPriority uint8
+
+const (
+	// ToolGroupFilterCompleted is the default priority for settled categories.
+	ToolGroupFilterCompleted ToolGroupFilterPriority = iota
+	// ToolGroupFilterRunning marks a category with active in-flight rows.
+	ToolGroupFilterRunning
+	// ToolGroupFilterFailed marks a category containing one or more failures.
+	ToolGroupFilterFailed
+	// ToolGroupFilterPending marks a category awaiting a user decision or approval.
+	ToolGroupFilterPending
+)
+
 // ToolGroupFilter describes one populated category with a stable ID, localized
-// name and number of matching rows. Counts are local to this execution group.
+// name, number of matching rows and optional urgency priority. Counts are local
+// to this execution group.
 type ToolGroupFilter struct {
 	ID, Label string
 	Count     int
+	Priority  ToolGroupFilterPriority
 }
 
 // Filter returns the selected category ID. An empty ID shows all rows.
@@ -33,20 +53,42 @@ func toolGroupNameWidth(c *ui.Context, label string) float32 {
 	return float32(math.Ceil(float64(w))) + 2
 }
 
-func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions) {
+func orderedGroupFilters(filters []ToolGroupFilter) []ToolGroupFilter {
+	ordered := make([]ToolGroupFilter, 0, len(filters))
+	hasPriority := false
+	for _, f := range filters {
+		if f.Count < 1 || f.ID == "" {
+			continue
+		}
+		if f.Priority > ToolGroupFilterCompleted {
+			hasPriority = true
+		}
+		ordered = append(ordered, f)
+	}
+	if hasPriority {
+		slices.SortStableFunc(ordered, func(a, b ToolGroupFilter) int {
+			return cmp.Compare(b.Priority, a.Priority)
+		})
+	}
+	return ordered
+}
+
+func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compact bool) {
 	t := c.Theme()
 	quiet := *t
 	quiet.FontSize = theme.FontCaption
-	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(6).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
+	marginStart := float32(6)
+	if compact {
+		marginStart = 2
+	}
+	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
-		items := make([]toolbar.Item, 0, len(o.Filters))
-		for _, f := range o.Filters {
-			if f.Count < 1 || f.ID == "" {
-				continue
-			}
+		ordered := orderedGroupFilters(o.Filters)
+		items := make([]toolbar.Item, 0, len(ordered))
+		for _, f := range ordered {
 			active := s.filter == f.ID
 			items = append(items, toolbar.Item{
-				ID: f.ID, Label: f.Label, Checked: &active, Pinned: active, Variant: toolbar.VariantFilter,
+				ID: f.ID, Label: f.Label, Checked: &active, Pinned: active || f.Priority > ToolGroupFilterCompleted, Variant: toolbar.VariantFilter,
 				Badge: &badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral},
 			})
 		}

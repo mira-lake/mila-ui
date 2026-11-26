@@ -64,7 +64,9 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion, now time.Time)
 		case q.message():
 			return text("callAskReplyHere")
 		default:
-			return text("callAskNativeHint")
+			// Blocking native questions already surface "Awaiting reply" in the
+			// header status pill; keep the footer free of duplicate waiting copy.
+			return ""
 		}
 	case questionParked:
 		if r.turnEnded(now) {
@@ -108,11 +110,7 @@ func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion, prompts []qu
 }
 
 func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion, prompts []questionPrompt, now time.Time) {
-	action := func(key string, primary, enabled bool, icon *ui.SVG, click func()) {
-		variant := button.Quiet
-		if primary {
-			variant = button.Primary
-		}
+	action := func(key string, variant button.Variant, enabled bool, icon *ui.SVG, click func()) {
 		button.Button(c.Key(key), galleryText(c.Locale(), key), button.Options{
 			Icon:  icon,
 			Style: button.Style{Variant: variant, Size: button.Small, Disabled: !enabled},
@@ -122,35 +120,39 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion, prompts []q
 	case questionPending:
 		valid := r.answer(prompts[r.step]).valid()
 		sendLabel := "callAskSend"
+		submitVariant := button.Primary
+		if r.isDeferrable(q, now) {
+			submitVariant = button.Neutral
+		}
 		if len(prompts) > 1 {
 			if r.step > 0 {
-				action("callAskPrevious", false, true, nil, func() { r.step-- })
+				action("callAskPrevious", button.Quiet, true, nil, func() { r.step-- })
 			}
 			if r.step < len(prompts)-1 {
-				action("callAskNextStep", true, valid, nil, func() { r.step++ })
+				action("callAskNextStep", submitVariant, valid, nil, func() { r.step++ })
 				return
 			}
 			valid = r.answeredCount(prompts) == len(prompts)
 			sendLabel = "callAskSubmit"
 		}
 		if r.canQueue(q, now) {
-			action("callAskLater", false, true, nil, func() { r.phase, r.open = questionParked, false })
-			action("callAskQueue", false, valid, nil, func() { r.submit(q, true, now) })
+			action("callAskLater", button.Quiet, true, nil, func() { r.phase, r.open = questionParked, false })
+			action("callAskQueue", button.Quiet, valid, nil, func() { r.submit(q, true, now) })
 		}
 		if q.canDecline {
-			action("callAskSkip", false, true, nil, func() {
+			action("callAskSkip", button.Quiet, true, nil, func() {
 				*r = questionReplay{open: true, phase: questionSkipped, send: r.send}
 			})
 		}
 		if r.failed {
 			sendLabel = "callAskRetry"
 		}
-		action(sendLabel, true, valid, icons.ArrowUp(), func() { r.submit(q, false, now) })
+		action(sendLabel, submitVariant, valid, icons.ArrowUp(), func() { r.submit(q, false, now) })
 	case questionParked:
-		action("callAskResume", true, true, icons.PencilLine(), func() { r.phase = questionPending })
+		action("callAskResume", button.Neutral, true, icons.PencilLine(), func() { r.phase = questionPending })
 	case questionHistory, questionDelivered, questionSkipped:
 		if !r.noReplay {
-			action("callAskReplay", false, true, icons.RotateCcw(), func() {
+			action("callAskReplay", button.Quiet, true, icons.RotateCcw(), func() {
 				*r = questionReplay{open: true, phase: questionPending, send: r.send}
 				if duration := q.independentTurnDuration(); duration > 0 {
 					r.turnEndsAt = now.Add(duration)

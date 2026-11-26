@@ -395,3 +395,78 @@ func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			d := executionGroupDemo{source: "approval"}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(16).Children(func() { d.render(c, nil, true) })
+			}, 390, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			mustClick(t, tt, text("callGroupRequest"))
+			tt.Frame()
+
+			// Approvals category must stay visible outside the overflow menu at 390px.
+			approvalsLabel := text("callGroupFilter_approval") + " 1"
+			if _, ok := tt.AccessByRole(ui.RoleToggleButton, approvalsLabel); !ok {
+				t.Fatalf("Approvals category %q collapsed into overflow at 390px: texts=%v", approvalsLabel, tt.Texts())
+			}
+			// Pending approval status badge must appear unclipped inside the 390px viewport.
+			waitStatus := text("callWaiting")
+			waitRect, ok := tt.Find(waitStatus)
+			if !ok || waitRect.X+waitRect.W > 390-16 {
+				t.Fatalf("pending approval status %q missing or clipped at 390px: ok=%v rect=%+v texts=%v", waitStatus, ok, waitRect, tt.Texts())
+			}
+			// Approval command block must wrap by default so long arguments are never clipped off-screen.
+			proposalBlock := d.approval.request.blocks["proposal"]
+			if proposalBlock == nil || !proposalBlock.Wrap {
+				t.Fatalf("approval command block did not enable soft wrapping by default: %+v", proposalBlock)
+			}
+
+			// Allow once -> settled approval status badge stays unclipped too.
+			mustClick(t, tt, text("callApprovalOnce"))
+			tt.Frame()
+			allowedStatus := text("callApprovalAllowedOnce")
+			allowedRect, ok := tt.Find(allowedStatus)
+			if !ok || allowedRect.X+allowedRect.W > 390-16 {
+				t.Fatalf("settled approval status %q missing or clipped at 390px: ok=%v rect=%+v texts=%v", allowedStatus, ok, allowedRect, tt.Texts())
+			}
+		})
+	}
+
+	// Long chained destructive commands wrap cleanly inside approval cards at both narrow and desktop widths.
+	for _, width := range []int{390, 780} {
+		t.Run(fmt.Sprintf("wrap-long-command-%d", width), func(t *testing.T) {
+			longCmd := "rm -f -- /tmp/mila-ui-preview/temporary-build-artifacts/chart-preview-snapshot-2026.tmp && ls -la /tmp/mila-ui-preview/temporary-build-artifacts"
+			m := inventoryMaterials["callHeadPermission"]
+			m.approval.Prompt = longCmd
+			replay := commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					replay.renderRequest(c, 84, m, &replay.request, false, nil)
+				})
+			}, width, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			block := replay.request.blocks["proposal"]
+			if block == nil || !block.Wrap || block.Source() != longCmd {
+				t.Fatalf("long approval command lost wrapping or source at width %d: %+v", width, block)
+			}
+			editorNode, ok := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callApprovalCommandBlock"))
+			if !ok {
+				t.Fatalf("missing approval command editor at width %d", width)
+			}
+			// At 390px a single long line must wrap across multiple visual rows (height > single-line ~32 DIP).
+			if width == 390 && editorNode.Bounds.H <= 36 {
+				t.Fatalf("long approval command did not wrap vertically at 390px: bounds=%+v", editorNode.Bounds)
+			}
+		})
+	}
+}

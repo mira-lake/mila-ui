@@ -905,3 +905,39 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 			img.RGBAAt(right, bot), img.RGBAAt(right-1, bot), bgPx)
 	}
 }
+
+func TestToolCallStoryBlockingQuestionClampsStreamAndDeduplicatesHint(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	script := narrativePlayback()
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			story := toolCallStoryDemo{speed: narrativeSpeed8x}
+			var prefs toolCallIconSettings
+			tt := newStoryTester(t, &story, &prefs, locale, 780, 3400, true, true)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			// Step right past the blocking question gate at 8x speed (overshoot into nar[35] if unclamped).
+			advanceStory(t, tt, &story, script.events[script.question].At-100)
+			tt.Advance(250 * time.Millisecond) // 2000ms at 8x — would jump past nar[35] without clamping.
+
+			if story.playing || story.elapsed != script.events[script.question].At {
+				t.Fatalf("blocking question did not clamp elapsed: playing=%v elapsed=%d want=%d",
+					story.playing, story.elapsed, script.events[script.question].At)
+			}
+			postQuestionProse := script.events[script.question+1].Text
+			if tt.HasText(postQuestionProse) {
+				t.Fatal("post-question prose leaked below unanswered blocking question")
+			}
+			for _, s := range tt.Texts() {
+				if strings.HasSuffix(s, "|") {
+					t.Fatalf("typing caret stayed active while blocked on question: %q", s)
+				}
+			}
+			if tt.HasText(text("callAskNativeHint")) {
+				t.Fatal("blocking question card repeated redundant waiting hint in footer")
+			}
+		})
+	}
+}

@@ -145,10 +145,12 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		// Once open, the pending request card inside leads the emphasis.
 		containerEdge = tok.Status.Warning.Border
 	}
+	groupW, _ := resolveAvailableWidth(c, root)
+	compactGroup := groupW > 0 && groupW < toolGroupNarrowWidth
 	renderHeader := func() ui.Element {
 		var filters func()
 		if len(o.Filters) != 0 {
-			filters = func() { state.renderFilters(c, o) }
+			filters = func() { state.renderFilters(c, o, compactGroup) }
 		}
 		header := o.Header
 		suppressBusyVisual := state.open && header.Busy
@@ -182,25 +184,44 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
 			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
-			if contained {
+			switch {
+			case contained && compactGroup:
+				rows.Padding(6, 5, 6).PaddingStart(14).Gap(4)
+			case contained:
 				rows.Padding(6, 7, 7).PaddingStart(27).Gap(4)
-			} else {
+			case compactGroup:
+				rows.Padding(6, 0, 0).PaddingStart(12).Gap(5)
+			default:
 				rows.Padding(6, 0, 0).PaddingStart(27).Gap(5)
 			}
 			// Draw a quiet vertical tree rail aligned beneath the parent header's
-			// leading icon center (1px border + 10px inset + 7px half-icon).
+			// leading icon center at desktop widths, tightened on narrow viewports
+			// to avoid nested double-indentation on child cards.
 			rows.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.H <= 14 {
 					return
 				}
-				x := r.X + 18
-				if contained {
+				var x float32
+				switch {
+				case compactGroup && contained:
+					x = r.X + 7
+					if rtl {
+						x = r.X + r.W - 8
+					}
+				case compactGroup:
+					x = r.X + 6
+					if rtl {
+						x = r.X + r.W - 7
+					}
+				case contained:
 					x = r.X + 17
-				}
-				if rtl {
-					x = r.X + r.W - 19
-					if contained {
+					if rtl {
 						x = r.X + r.W - 18
+					}
+				default:
+					x = r.X + 18
+					if rtl {
+						x = r.X + r.W - 19
 					}
 				}
 				topPad, bottomPad := float32(1), float32(9)

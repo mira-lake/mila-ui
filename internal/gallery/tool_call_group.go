@@ -52,7 +52,7 @@ type executionGroupDemo struct {
 
 // Order is independent of event arrival and the active locale. Mixed shell
 // scripts remain commands; structured reads and searches have their own lens.
-var groupCategoryOrder = [...]string{"thought", "approval", "read", "search", "edit", "command", "mcp", "media", "other"}
+var groupCategoryOrder = [...]string{"approval", "thought", "read", "search", "edit", "command", "mcp", "media", "other"}
 
 func (i *sessionItem) commandCategory() string {
 	if len(i.Parsed) == 0 {
@@ -91,15 +91,42 @@ func (i *sessionItem) groupCategory() string {
 	}
 }
 
+func (i *sessionItem) groupFilterPriority() card.ToolGroupFilterPriority {
+	if i.Type == "ApprovalRequest" {
+		if i.Status == "pending" || i.Status == "waiting" {
+			return card.ToolGroupFilterPending
+		}
+		return card.ToolGroupFilterCompleted
+	}
+	stopped, _ := stoppedToolOutcome(i.Status)
+	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0 && stopped == "") {
+		return card.ToolGroupFilterFailed
+	}
+	if sessionRunning(i.Status) {
+		return card.ToolGroupFilterRunning
+	}
+	return card.ToolGroupFilterCompleted
+}
+
 func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter {
 	counts := make(map[string]int)
+	priorities := make(map[string]card.ToolGroupFilterPriority)
 	for j := range entries {
-		counts[entries[j].Item.groupCategory()]++
+		cat := entries[j].Item.groupCategory()
+		counts[cat]++
+		if p := entries[j].Item.groupFilterPriority(); p > priorities[cat] {
+			priorities[cat] = p
+		}
 	}
 	var filters []card.ToolGroupFilter
 	for _, id := range groupCategoryOrder {
 		if n := counts[id]; n > 0 {
-			filters = append(filters, card.ToolGroupFilter{ID: id, Label: galleryText(locale, "callGroupFilter_"+id), Count: n})
+			filters = append(filters, card.ToolGroupFilter{
+				ID:       id,
+				Label:    galleryText(locale, "callGroupFilter_"+id),
+				Count:    n,
+				Priority: priorities[id],
+			})
 		}
 	}
 	return filters

@@ -860,8 +860,8 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 			mustClick(t, tt, header("callApprovalAllowedOnce"))
 			mustClick(t, tt, text("callApprovalReplay"))
 			replay := &d.commandApproval
-			if replay.request.blocks["proposal"].Wrap || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
-				t.Fatal("pending approval lost its payload or exposed an execution")
+			if !replay.request.blocks["proposal"].Wrap || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
+				t.Fatal("pending approval lost its payload, disabled command wrapping, or exposed an execution")
 			}
 			allow, ok := tt.Find(text("callApprovalOnce"))
 			deny, found := tt.Find(text("callDeny"))

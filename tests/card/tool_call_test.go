@@ -792,3 +792,162 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(appearance)
+			renderCard := func(o card.ToolCallOptions) (*ui.Tester, []byte) {
+				open := true
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
+						o.Detail = func() { ui.Text(c, "Prompt body") }
+						card.ToolCall(c.Key("q"), &open, o)
+					})
+				}, 420, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				return tt, bytes.Clone(tt.Image().Pix)
+			}
+
+			neutralTT, _ := renderCard(card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
+				Icon: icons.MessageCircle(), Status: "Can answer later",
+			})
+			softTT, softPix := renderCard(card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
+				Icon: icons.MessageCircle(), Status: "Can answer later", SoftAttention: true,
+			})
+			blockTT, blockPix := renderCard(card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
+				Icon: icons.MessageCircle(), Status: "Can answer later", Attention: true,
+			})
+
+			if bytes.Equal(softPix, blockPix) {
+				t.Fatal("SoftAttention rendered identically to blocking Attention")
+			}
+			// Top card border and body surface of SoftAttention stay neutral (matching
+			// an ordinary open card) instead of escalating to amber Warning chrome.
+			if softTT.Image().RGBAAt(210, 12) != neutralTT.Image().RGBAAt(210, 12) {
+				t.Fatalf("SoftAttention top border %v diverged from neutral open border %v",
+					softTT.Image().RGBAAt(210, 12), neutralTT.Image().RGBAAt(210, 12))
+			}
+			if softTT.Image().RGBAAt(210, 12) == blockTT.Image().RGBAAt(210, 12) {
+				t.Fatalf("SoftAttention top border matched blocking amber border %v", blockTT.Image().RGBAAt(210, 12))
+			}
+			// Trailing indicator dot distinguishes SoftAttention from an ordinary neutral idle dot.
+			if bytes.Equal(neutralTT.Image().Pix, softPix) {
+				t.Fatal("SoftAttention did not render a distinct subdued indicator dot")
+			}
+		})
+	}
+}
+
+func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
+	t.Run("390px nested approval keeps full status badge unclipped", func(t *testing.T) {
+		for _, statusText := range []string{"Approval needed", "Allowed · Once"} {
+			var group card.ToolGroupState
+			open := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(ui.DarkTheme())
+				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(16).Children(func() {
+					card.ToolGroup(c.Key("grp"), &group, card.ToolGroupOptions{
+						Style:  card.ToolGroupContained,
+						Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Approval needed", Attention: true, HideStatusText: true},
+						Rows: func() {
+							card.ToolCall(c.Key("perm"), &open, card.ToolCallOptions{
+								Style:         card.ToolCallOutlined,
+								Name:          "Permission",
+								NameWidth:     96,
+								Summary:       "Run a 6-line command",
+								Icon:          icons.Shield(),
+								Status:        statusText,
+								CompactStatus: "Approve",
+								Attention:     statusText == "Approval needed",
+								Detail:        func() { ui.Text(c, "Details") },
+							})
+						},
+					})
+				})
+			}, 390, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+
+			if !tt.HasText(statusText) {
+				t.Fatalf("status %q missing at 390px nested width: texts=%v", statusText, tt.Texts())
+			}
+			statusRect, ok := tt.Find(statusText)
+			if !ok {
+				t.Fatalf("could not locate %q bounds", statusText)
+			}
+			if statusRect.X+statusRect.W > 390-16 {
+				t.Fatalf("status %q overflowed 390px viewport: rect=%+v", statusText, statusRect)
+			}
+			if !tt.HasText("Permission") {
+				t.Fatalf("tool title missing at 390px nested width: texts=%v", tt.Texts())
+			}
+		}
+	})
+
+	t.Run("tight width switches cleanly to CompactStatus and keeps Elapsed", func(t *testing.T) {
+		open := false
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(ui.DarkTheme())
+			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("tight"), &open, card.ToolCallOptions{
+					Style:         card.ToolCallOutlined,
+					Name:          "Permission",
+					NameWidth:     96,
+					Summary:       "Run a 6-line command",
+					Icon:          icons.Shield(),
+					Status:        "Approval needed",
+					CompactStatus: "Approve",
+					Elapsed:       "0.7 s",
+					Attention:     true,
+					Detail:        func() { ui.Text(c, "Details") },
+				})
+			})
+		}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		if !tt.HasText("Approve") || !tt.HasText("0.7 s") {
+			t.Fatalf("expected clean CompactStatus 'Approve' and Elapsed '0.7 s', got texts=%v", tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s"); !ok {
+			t.Fatal("accessible disclosure label lost full Status when displaying CompactStatus")
+		}
+	})
+
+	t.Run("very tight width degrades title to icon-only before clipping status badge", func(t *testing.T) {
+		open := false
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(ui.DarkTheme())
+			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
+				card.ToolCall(c.Key("icon-only"), &open, card.ToolCallOptions{
+					Style:     card.ToolCallOutlined,
+					Name:      "Permission",
+					NameWidth: 96,
+					Summary:   "Run a 6-line command",
+					Icon:      icons.Shield(),
+					Status:    "Approval needed",
+					Elapsed:   "0.7 s",
+					Attention: true,
+					Detail:    func() { ui.Text(c, "Details") },
+				})
+			})
+		}, 240, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		if !tt.HasText("Approval needed") || !tt.HasText("0.7 s") {
+			t.Fatalf("expected full status badge and elapsed time to survive before title: texts=%v", tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleText, "Permission"); ok {
+			t.Fatalf("expected tool title to degrade cleanly to icon-only at 240px width: texts=%v", tt.Texts())
+		}
+		if statusRect, ok := tt.Find("Approval needed"); !ok || statusRect.X+statusRect.W > 240-8 {
+			t.Fatalf("status badge overflowed 240px viewport: ok=%v rect=%+v", ok, statusRect)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s"); !ok {
+			t.Fatal("icon-only degradation lost tool title from accessible disclosure label")
+		}
+	})
+}

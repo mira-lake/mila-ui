@@ -142,10 +142,31 @@ func (d *toolCallQuestionStoryDemo) setMode(mode string) {
 }
 
 func (d *toolCallQuestionStoryDemo) hasTurn2() bool {
-	if d.receiptDispatched {
+	if d.receiptDispatched || d.qQueued.phase == questionQueued {
 		return true
 	}
-	return d.qQueued.phase != questionDelivered && d.qQueued.phase != questionSkipped
+	return d.mode == qStoryModeAuto && d.qQueued.phase != questionDelivered && d.qQueued.phase != questionSkipped && d.qQueued.phase != questionParked
+}
+
+func (d *toolCallQuestionStoryDemo) blockingWaiting() bool {
+	return d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionPending
+}
+
+func (d *toolCallQuestionStoryDemo) optionalPendingCount() int {
+	count := 0
+	for _, item := range []struct {
+		at int64
+		q  *questionReplay
+	}{
+		{qStoryInTurnAtMs, &d.qInTurn},
+		{qStorySkipAtMs, &d.qParkSkip},
+		{qStoryQueueAtMs, &d.qQueued},
+	} {
+		if d.elapsed >= item.at && item.q.phase == questionPending {
+			count++
+		}
+	}
+	return count
 }
 
 func (d *toolCallQuestionStoryDemo) effectiveEndMs() int64 {
@@ -299,10 +320,20 @@ func questionStoryQueueMaterial(locale string) inventoryMaterial {
 }
 
 func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *inventoryMaterial) {
-	// Ensure each question card initializes as soon as its beat arrives.
+	// Blocking question arrives first; in interactive mode clamp elapsed to its
+	// arrival beat while waiting so downstream prose and deferrable cards never
+	// appear or stream below an unanswered blocking question.
 	if d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionHistory {
 		d.qBlocking = newStoryQuestionReplay(now, false)
 	}
+	if d.mode == qStoryModeInteractive && d.elapsed >= qStoryBlockingAtMs && d.qBlocking.phase == questionPending {
+		d.elapsed = qStoryBlockingAtMs
+		d.playing = false
+		d.lastTick = time.Time{}
+		return
+	}
+
+	// Ensure deferrable question cards initialize as soon as their beats arrive.
 	if d.elapsed >= qStoryInTurnAtMs && d.qInTurn.phase == questionHistory {
 		d.qInTurn = newStoryQuestionReplay(now, true)
 	}
@@ -315,23 +346,13 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 
 	endMs := d.effectiveEndMs()
 	if d.mode == qStoryModeInteractive {
-		// Pause at each pending question gate until the user resolves it.
-		for _, gate := range []struct {
-			at int64
-			q  *questionReplay
-		}{
-			{qStoryBlockingAtMs, &d.qBlocking},
-			{qStoryInTurnAtMs, &d.qInTurn},
-			{qStorySkipAtMs, &d.qParkSkip},
-			{qStoryQueueAtMs, &d.qQueued},
-		} {
-			if d.elapsed >= gate.at && (gate.q.phase == questionPending || gate.q.phase == questionParked) {
-				d.playing = false
-				d.lastTick = time.Time{}
-				return
+		// Once the blocking question is answered, skip past auto-only script
+		// delays so follow-up prose resumes immediately. Deferrable questions
+		// ("Can answer later") never block playback whether pending or parked.
+		if !d.playing && d.elapsed < endMs {
+			if d.qBlocking.phase == questionDelivered && d.elapsed < qStoryProse2Ms-150 {
+				d.elapsed = qStoryProse2Ms - 150
 			}
-		}
-		if d.elapsed < endMs {
 			d.playing = true
 		}
 	} else {
@@ -474,12 +495,13 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 	qFrame := toolReplayFrame{now: frame.now, active: false}
 
 	var nextWakeup time.Duration
+	blockingPending := d.blockingWaiting()
 	renderProse := func(key, body string, at int64) {
 		if d.elapsed < at {
 			return
 		}
 		nt := newNarrativeText(body)
-		live := d.elapsed < endMs && d.elapsed < at+nt.duration().Milliseconds()
+		live := !blockingPending && d.elapsed < endMs && d.elapsed < at+nt.duration().Milliseconds()
 		if step := renderStoryProse(c, key, nt, live, time.Duration(d.elapsed-at)*time.Millisecond); step > 0 {
 			nextWakeup = storyScheduleMin(nextWakeup, step)
 		}
@@ -608,8 +630,22 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 					Label:    text("callStorySpeed"),
 					OnChange: func(string) { d.lastTick = time.Time{} },
 				})
+				tok := theme.TokensFor(t)
+				optionalPending := d.optionalPendingCount()
 				switch {
 				case d.playing:
+					if optionalPending > 0 && !d.paused && !blockingPending {
+						optText := text("callQuestionStoryRunningOptionalOne")
+						if optionalPending > 1 {
+							optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+						}
+						ui.Row(c.Key("running-optional-pill")).Padding(2, 7).Radius(4).Gap(5).
+							Background(tok.Status.Neutral.Surface).Border(1, tok.Status.Neutral.Border).
+							AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(6, 6).Radius(3).Background(tok.Status.Info.Mark).Shrink(0)
+							ui.Text(c, optText).FontSize(11).FontWeight(500).TextColor(tok.Text.Secondary)
+						})
+					}
 					pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
 					if d.paused {
 						pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
@@ -629,9 +665,9 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 						Icon:  icons.RotateCcw(),
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() { d.replayFromStart() })
-				case d.elapsed < endMs:
-					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(t.Warning.Alpha(.12)).Border(1, t.Warning.Alpha(.26)).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(t.Warning.Mix(t.Text, .26))
+				case d.elapsed < endMs && blockingPending:
+					ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(tok.Status.Warning.Surface).Border(1, tok.Status.Warning.Border).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(tok.Status.Warning.Text)
 					})
 					button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
 						Icon:  icons.SkipForward(),
@@ -676,6 +712,9 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 		if d.elapsed >= qStoryBlockingAtMs {
 			node := d.qBlocking.render(c, nameWidth, &m1, prefs, qFrame)
 			storyRowEnterTransition(c, node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
+		}
+		if blockingPending {
+			return
 		}
 
 		audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))

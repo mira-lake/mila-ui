@@ -160,13 +160,18 @@ const (
 
 // ToolCallOptions describes a single invocation. All displayed strings are
 // caller-localized. Detail and Actions build synchronously on this frame.
-// Busy enables a small activity marker; Attention tints a pending decision.
-// Succeeded presents a settled result with a quiet gray session dot. Status
-// supplies its accessible description and hover text.
+// Busy enables a small activity marker; Attention tints a blocking pending
+// decision with warning emphasis; SoftAttention marks a deferrable or optional
+// pending decision with neutral card framing, a quiet neutral status pill, and
+// a subdued amber indicator dot. Succeeded presents a settled result with a
+// quiet gray session dot. Status supplies its accessible description and hover
+// text; CompactStatus optionally supplies a complete shorter badge label for
+// narrow rows before compressing the tool title.
 // HideStatusText leaves Status available to hover and assistive technology.
 // NameWidth sets the preferred tool-name column in DIP (default 92). Supply
-// the same width to adjacent calls to align their summaries. Narrow rows cap
-// the name column at 30 percent.
+// the same width to adjacent calls to align their summaries. Narrow rows
+// compress summary first, then release NameWidth padding or degrade the title
+// to icon-only before truncating the status badge or elapsed readout.
 // ResultMark optionally provides a 16-DIP decorative mark for a successful
 // invocation, such as a segmented plan-progress ring.
 // StatusIcon optionally overrides the symbol for a non-successful idle call.
@@ -182,6 +187,10 @@ const (
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
 	Name, Summary, Status, Elapsed string
+	// CompactStatus optionally provides a complete shorter status label used on
+	// narrow rows when full Status would clip or crowd the header. Hover text
+	// and accessible labels always retain the full Status.
+	CompactStatus string
 	// ExpandedSummary replaces the visible header summary while reading the detail.
 	// The disclosure keeps the original summary in its accessible name.
 	ExpandedSummary string
@@ -210,9 +219,9 @@ type ToolCallOptions struct {
 	// (the default), a non-zero IconColor keeps its category tint while running,
 	// while monochrome icons (zero IconColor) still use the info accent.
 	// Attention and Failed always retain their status tints.
-	BusyIconAccent                     bool
-	Busy, Attention, Failed, Succeeded bool
-	HideStatusText                     bool
+	BusyIconAccent                                    bool
+	Busy, Attention, SoftAttention, Failed, Succeeded bool
+	HideStatusText                                    bool
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
 	ActivityMarkerOnly bool
@@ -247,7 +256,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	case ToolCallOutlined:
 		edge = tok.Border.Subtle
 	}
-	if o.Busy || o.Actions != nil || o.CompactionField {
+	if o.Busy || o.SoftAttention || o.Actions != nil || o.CompactionField {
 		edge = tok.Border.Subtle
 	}
 	if o.CompactionField && fill.A == 0 {
@@ -263,7 +272,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	case o.Failed:
 		fill, edge, divider = tok.Status.Danger.Surface, tok.Status.Danger.Border, tok.Status.Danger.Border
 	default:
-		if !showingDetail && !o.Busy && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() && !root.IsDisabled() {
+		if !showingDetail && !o.Busy && !o.SoftAttention && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() && !root.IsDisabled() {
 			switch o.Style {
 			case ToolCallQuiet:
 				edge = tok.Border.Hairline
@@ -477,7 +486,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 	}
 	statusLabel := o.Status
-	if statusLabel == "" && !visualBusy && !o.Attention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
+	if statusLabel == "" && !visualBusy && !o.Attention && !o.SoftAttention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
 	hovered := disclose && !head.IsDisabled() && head.Hovered()
@@ -563,8 +572,23 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		iconInk = tok.Status.Info.Mark
 	}
 	summaryInk := tok.Text.Tertiary
-	success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
+	success := o.Succeeded && !o.Busy && !o.Attention && !o.SoftAttention && !o.Failed
 	showStatusPill := !success && !o.HideStatusText && o.Status != ""
+	showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
+	hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
+	availW, fromBoxBounds := resolveAvailableWidth(c, box)
+	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
+	var rowPlan toolCallRowPlan
+	if !isGroup && filters == nil {
+		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing, disclose)
+		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
+	} else if compactGroup {
+		face.Padding(4, 6).PaddingStart(8).Gap(4)
+	}
+	displayStatus := o.Status
+	if !isGroup && filters == nil && rowPlan.displayStatus != "" {
+		displayStatus = rowPlan.displayStatus
+	}
 	busyInk := tok.Status.Info.Mark
 	if retry {
 		busyInk = tok.Text.Muted
@@ -612,7 +636,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		})
 	}
 	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
-	statusRoll := statusRollState.Step(c, stateOwner, "status-roll", o.Status, motion.TextSwapStepOptions{
+	statusRoll := statusRollState.Step(c, stateOwner, "status-roll", displayStatus, motion.TextSwapStepOptions{
 		Color:                tone.Text,
 		Visible:              showStatusPill,
 		Suppress:             !completedNow,
@@ -626,11 +650,31 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if !expandableCardWidth(nameWidth) {
 			nameWidth = 92
 		}
-		renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
-		name := ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(theme.FontLabel).FontWeight(600).TextColor(nameInk).
-			Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-		showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
-		hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
+		if !isGroup && filters == nil && rowPlan.hideName {
+			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).Center().Tooltip(o.Name)
+			iconWrap.Children(func() {
+				renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
+			})
+		} else {
+			renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
+		}
+		var name ui.Element
+		if isGroup || filters != nil || !rowPlan.hideName {
+			name = ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(theme.FontLabel).FontWeight(600).TextColor(nameInk).
+				MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
+			if !isGroup && filters == nil {
+				switch {
+				case rowPlan.nameShrink:
+					name.Shrink(1).MaxWidth(rowPlan.nameMaxWidth)
+				case rowPlan.nameWidth > 0:
+					name.Width(rowPlan.nameWidth).Shrink(0)
+				default:
+					name.Width(nameWidth).MaxWidthPercent(30)
+				}
+			} else {
+				name.Width(nameWidth).MaxWidthPercent(30)
+			}
+		}
 		dangerInk := tok.Status.Danger.Text
 		if !isGroup && filters == nil {
 			if !interactiveSummary && !hasDiffStats && !showFailure {
@@ -702,7 +746,11 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		} else {
 			maxNamePct := float32(34)
 			if filters != nil {
-				face.Padding(0, 8).PaddingStart(10)
+				if compactGroup {
+					face.Padding(0, 6).PaddingStart(8)
+				} else {
+					face.Padding(0, 8).PaddingStart(10)
+				}
 				maxNamePct = 23
 			}
 			measuredName := toolGroupNameWidth(c, o.Name)
@@ -746,22 +794,36 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 		}
 		if showStatusPill {
-			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, 6)
+			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, 6).Shrink(0)
 			theme.ApplyToneSurface(pill, tone, false).Radius(4)
 			if black {
 				pill.Background(tok.Surface.Canvas)
 			}
-			pill.MaxWidthPercent(28).MinWidth(0).AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
-				renderToolCallRollText(c.Key("status-roll"), statusRoll, o.Status, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+			if isGroup || filters != nil {
+				pill.MaxWidthPercent(28).MinWidth(0)
+			} else if rowPlan.statusMaxWidth > 0 {
+				pill.MaxWidth(rowPlan.statusMaxWidth).MinWidth(0)
+			}
+			pill.AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
+				renderToolCallRollText(c.Key("status-roll"), statusRoll, displayStatus, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
 					return ui.Text(c, text).FontSize(theme.FontMicro).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			})
 		}
 		if o.Elapsed != "" {
-			// Reserve space for typical sub-minute clocks ("12.8 s") while
-			// right-aligning longer values against the fixed trailing icons.
-			ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).
-				MinWidth(42).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
+			// Reserve space for typical sub-minute clocks ("12.8 s") on wide
+			// rows while releasing extra blank padding on narrow rows.
+			elapsedMin := toolCallMinElapsedReserve
+			if !isGroup && filters == nil {
+				elapsedMin = rowPlan.elapsedMinWidth
+			}
+			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).
+				TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
+			if elapsedMin > 0 {
+				elapsedText.MinWidth(elapsedMin).MaxWidthPercent(35)
+			} else {
+				elapsedText.MinWidth(0)
+			}
 		}
 		renderSettledMark := func() {
 			switch {
@@ -769,6 +831,10 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				o.ResultMark()
 			case !success && o.StatusIcon != nil:
 				ui.Icon(c, o.StatusIcon).Size(13, 13).TextColor(tone.Mark).AccessHidden(true)
+			case !success && !o.Failed && !o.Attention && o.SoftAttention && failureText == "":
+				// Subdued amber indicator dot for deferrable/optional questions
+				// without escalating the card surface or status pill to warning.
+				ui.Box(c).Size(7, 7).Radius(3.5).Background(tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32))
 			case !success && !o.Failed && !o.Attention && failureText == "" && o.StatusColor.A != 0:
 				ui.Box(c).Size(7, 7).Radius(3.5).Background(tone.Mark)
 			case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":
