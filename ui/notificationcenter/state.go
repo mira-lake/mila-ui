@@ -112,6 +112,17 @@ func (s *State) SetItems(items []Item) error {
 // UnreadCount returns the accepted unread total, independently of panel visibility.
 func (s *State) UnreadCount() int { return len(s.unread) }
 
+// visibleItem resolves a deferred row action against the accepted projection.
+func (s *State) visibleItem(id string) *Item {
+	for i := range s.items {
+		item := &s.items[i]
+		if item.ID == id && (!s.UnreadOnly || !item.Read) {
+			return item
+		}
+	}
+	return nil
+}
+
 func (s *State) resetPresentation() {
 	if s.rowPool != nil {
 		for _, row := range s.rows {

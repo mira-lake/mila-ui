@@ -119,7 +119,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 
 	if onIntent := o.OnIntent; onIntent != nil {
 		o.OnIntent = func(intent Intent) {
-			if available() {
+			if available() && len(intent.IDs) > 0 {
 				onIntent(intent)
 			}
 		}

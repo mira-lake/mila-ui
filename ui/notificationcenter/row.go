@@ -59,13 +59,21 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 			} else {
 				b.Description(l.Unread)
 			}
+			id, expand := item.ID, !r.expanded
 			b.OnClick(func() {
-				r.expanded = !r.expanded
+				if !s.Open || s.visibleItem(id) == nil {
+					return
+				}
+				row := s.rows[id]
+				if row.expanded == expand {
+					return
+				}
+				row.expanded = expand
 				s.detailChanging = true
 				s.revealID = ""
 				s.revealFinal = false
-				if r.expanded {
-					s.revealID = item.ID
+				if expand {
+					s.revealID = id
 				}
 			})
 			b.Children(func() {
@@ -119,26 +127,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				tok.Shadow.Card.Apply(toolbar)
 			}
 			toolbar.Children(func() {
-				label := l.MarkRead
-				if item.Read {
-					label = l.MarkUnread
-				}
-				readLostFocus := rowIcon(c, tok, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() {
-					o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read})
-				})
-				dismissLostFocus := rowIcon(c, tok, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() {
-					o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true})
-				})
-				label = item.Action
-				if label == "" {
-					label = l.View
-				}
-				viewLostFocus := rowIcon(c, tok, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() {
-					o.OnAction(item.ID)
-				})
-				if readLostFocus || dismissLostFocus || viewLostFocus {
-					b.Focus()
-				}
+				renderRowActions(c, s, toolbar, b, item, o, l, tok)
 			})
 		})
 
@@ -195,20 +184,63 @@ func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item
 	})
 }
 
-// rowIcon reports whether an action that owned focus is now disabled.
-func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
+func renderRowActions(c *ui.Context, s *State, toolbar, disclosure ui.Element, item Item, o Options, l Labels, tok *theme.Tokens) {
+	id, wantRead := item.ID, !item.Read
+	key, label := "mark-read", l.MarkRead
+	if item.Read {
+		key, label = "mark-unread", l.MarkUnread
+	}
+	read := rowIcon(c, tok, key, label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion).OnClick(func() {
+		if current := s.visibleItem(id); current != nil && current.Read != wantRead {
+			o.OnIntent(Intent{IDs: []string{id}, Read: wantRead})
+		}
+	})
+	dismiss := rowIcon(c, tok, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion).OnClick(func() {
+		if s.visibleItem(id) != nil {
+			o.OnIntent(Intent{IDs: []string{id}, Remove: true})
+		}
+	})
+	label = item.Action
+	if label == "" {
+		label = l.View
+	}
+	view := rowIcon(c, tok, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion).OnClick(func() {
+		if current := s.visibleItem(id); current != nil && current.Action != "" {
+			o.OnAction(id)
+		}
+	})
+
+	if !toolbar.FocusWithin() {
+		return
+	}
+	// The two read directions have separate click targets but share a tab stop.
+	// Keep focus there when the old button is replaced during a press or refresh.
+	target := read
+	switch {
+	case dismiss.Focused():
+		target = dismiss
+	case view.Focused():
+		target = view
+	}
+	if target.IsDisabled() {
+		disclosure.Focus()
+	} else if !target.Focused() {
+		target.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG, disabled, reduced bool) ui.Element {
 	c.Key(key)
 	b := button.IconButton(c, label, glyph, button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		Disabled:     disabled,
 		ReduceMotion: reduced,
-	}).Size(24, 24).Radius(theme.RadiusControl).Padding(0).OnClick(fn)
-	focused := b.Focused()
-	if !b.IsDisabled() && !b.Hovered() && !focused {
+	}).Size(24, 24).Radius(theme.RadiusControl).Padding(0)
+	if !b.IsDisabled() && !b.Hovered() && !b.Focused() {
 		b.TextColor(tok.Text.Muted)
 	}
-	return disabled && focused
+	return b
 }
 
 func itemTone(status *theme.StatusTokens, tone Tone) theme.Tone {
