@@ -19,6 +19,20 @@ type SparklineSnapshot struct {
 	Points []SparklinePoint
 }
 
+func sameSparklinePoints(a, b []SparklinePoint) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	// A live series often changes only its latest sample.
+	for i := len(a) - 1; i >= 0; i-- {
+		p, q := a[i], b[i]
+		if !sameChartValue(p.Value, q.Value) || p.ID != q.ID || p.Label != q.Label {
+			return false
+		}
+	}
+	return true
+}
+
 // SparklineState retains detached sample data and inspection state for one
 // sparkline instance in one window. Use the zero value on the UI thread;
 // inspection and rendering never mutate caller slices.
@@ -31,8 +45,11 @@ type SparklineState struct {
 
 // Replace atomically validates and copies a complete snapshot. Invalid updates
 // leave the previous data and inspection untouched. An empty snapshot clears
-// the sparkline.
+// the sparkline. Repeating a snapshot preserves animation progress.
 func (s *SparklineState) Replace(data SparklineSnapshot) error {
+	if s.revision != 0 && sameSparklinePoints(s.points, data.Points) {
+		return nil
+	}
 	var ids map[string]struct{}
 	if len(data.Points) > 64 {
 		ids = make(map[string]struct{}, len(data.Points))

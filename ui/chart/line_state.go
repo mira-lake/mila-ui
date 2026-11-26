@@ -2,9 +2,10 @@ package chart
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"math"
 	"slices"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // LineChartPoint is a host-labelled position. X must be finite and strictly
@@ -30,6 +31,28 @@ type LineChartSnapshot struct {
 	Series []LineChartSeries
 }
 
+// Formatters can distinguish signed zero, and overlay geometry exposes the
+// original samples, including the bit patterns of missing values.
+func sameChartValue(a, b float64) bool {
+	return math.Float64bits(a) == math.Float64bits(b)
+}
+
+func (a LineChartSnapshot) equal(b LineChartSnapshot) bool {
+	if len(a.Points) != len(b.Points) || len(a.Series) != len(b.Series) {
+		return false
+	}
+	for i, series := range a.Series {
+		other := b.Series[i]
+		if series.ID != other.ID || series.Label != other.Label || series.Color != other.Color ||
+			(series.Values == nil) != (other.Values == nil) || !slices.EqualFunc(series.Values, other.Values, sameChartValue) {
+			return false
+		}
+	}
+	return slices.EqualFunc(a.Points, b.Points, func(p, q LineChartPoint) bool {
+		return sameChartValue(p.X, q.X) && p.ID == q.ID && p.Label == q.Label
+	})
+}
+
 // LineChartState belongs to one chart in one window. Replace detaches snapshots;
 // inspection and legend visibility do not modify the host's data.
 // Use the zero value and update it on the UI thread.
@@ -47,7 +70,11 @@ type LineChartState struct {
 
 // Replace atomically accepts a complete snapshot. Invalid updates keep the last
 // data, selection and visibility. An empty snapshot clears the chart.
+// Repeating a snapshot preserves animation progress.
 func (s *LineChartState) Replace(data LineChartSnapshot) error {
+	if s.revision != 0 && s.data.equal(data) {
+		return nil
+	}
 	ids := make(map[string]bool, len(data.Points))
 	for i, p := range data.Points {
 		if p.ID == "" || ids[p.ID] || math.IsNaN(p.X) || math.IsInf(p.X, 0) || (i > 0 && p.X <= data.Points[i-1].X) {
