@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -813,7 +812,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		}
 
 		it := Item{
-			ID:        s.allocIDAvoiding(nil, nil),
+			ID:        s.allocateID(s.hasItemID),
 			Name:      cand.Name,
 			Size:      cand.Size,
 			MIMEType:  cand.MIMEType,
@@ -1151,64 +1150,6 @@ func (s *State) beginUpload(id string, upload UploadHandler, notifyStart bool) {
 	}
 }
 
-func (s *State) setNormalizedItems(incoming []Item) {
-	previousThumbs := s.ownedThumbs
-	s.ownedThumbs = nil
-	clear(s.items)
-	s.items = s.items[:0]
-	s.itemsGen++
-	// First pass: reserve all explicit non-empty IDs and advance nextID past any "dz-<n>" IDs
-	// so auto-generated IDs never collide with caller-supplied or restored items.
-	reserved := make(map[string]bool, len(incoming))
-	for _, raw := range incoming {
-		trimmedID := strings.TrimSpace(raw.ID)
-		if trimmedID == "" {
-			continue
-		}
-		reserved[trimmedID] = true
-		if n, ok := parseAutoID(trimmedID); ok && n > s.nextID {
-			s.nextID = n
-		}
-	}
-
-	used := make(map[string]bool, len(incoming))
-	for _, raw := range incoming {
-		cp := raw
-		trimmedID := strings.TrimSpace(cp.ID)
-		if trimmedID == "" || used[trimmedID] {
-			trimmedID = s.allocIDAvoiding(reserved, used)
-		}
-		used[trimmedID] = true
-		cp.ID = trimmedID
-		if cp.MIMEType == "" {
-			cp.MIMEType = InferMIMEType(cp.Name)
-		}
-		cp.category = ClassifyFile(cp.Name, cp.MIMEType)
-		cp.Progress = clampPercent(cp.Progress)
-		if cp.Status == StatusUploaded {
-			cp.Progress = 100
-		}
-		if len(cp.Data) > 0 {
-			cp.Data = bytes.Clone(cp.Data)
-		}
-		if cp.Thumbnail == nil && decodableBitmapExtension(cp.Name, cp.MIMEType) {
-			if bmp := decodeCandidateBytes(cp.Path, cp.Data); bmp != nil {
-				cp.Thumbnail = bmp
-				s.retainThumbnail(bmp)
-			}
-		} else if previousThumbs[cp.Thumbnail] > 0 {
-			s.retainThumbnail(cp.Thumbnail)
-		}
-		cp.fresh = false
-		s.items = append(s.items, cp)
-	}
-	for bmp := range previousThumbs {
-		if s.ownedThumbs[bmp] == 0 {
-			bmp.ReleasePixels()
-		}
-	}
-}
-
 func (s *State) resolveThumbnail(cand Candidate) (*ui.Bitmap, bool) {
 	if cand.Thumbnail != nil {
 		return cand.Thumbnail, cand.ownedThumb
@@ -1362,32 +1303,6 @@ func (s *State) effectiveLocale() string {
 		return "zh-Hans"
 	}
 	return s.rules.Locale
-}
-
-func (s *State) allocIDAvoiding(reserved, used map[string]bool) string {
-	for {
-		s.nextID++
-		cand := fmt.Sprintf("dz-%d", s.nextID)
-		if reserved[cand] || used[cand] || s.indexOf(cand) >= 0 {
-			continue
-		}
-		if _, hasCancel := s.cancels[cand]; hasCancel {
-			continue
-		}
-		return cand
-	}
-}
-
-func parseAutoID(id string) (uint64, bool) {
-	rest, ok := strings.CutPrefix(id, "dz-")
-	if !ok || rest == "" {
-		return 0, false
-	}
-	n, err := strconv.ParseUint(rest, 10, 64)
-	if err != nil {
-		return 0, false
-	}
-	return n, true
 }
 
 func (s *State) indexOf(id string) int {
