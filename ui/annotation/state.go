@@ -42,17 +42,6 @@ type noteState struct {
 	preview                                          string
 }
 
-type textRun struct {
-	span  ui.Span
-	notes []uint64
-	draft bool
-}
-
-type paragraphRuns struct {
-	text    []textRun
-	markers []int
-}
-
 type noteLocation struct {
 	id             uint64
 	source, placed bool
@@ -124,17 +113,22 @@ func (s *State) Select(d *Document, r Range) error {
 	}
 	if s.document == nil {
 		s.document = d
+		s.rebuild()
 	}
-	s.selection, s.Draft, s.open = &r, "", true
-	s.rebuild()
+	s.replaceSelection(&r)
 	return nil
 }
 
 // Cancel closes the uncollected selection comment. Existing notes and the overall
 // message remain with this document.
 func (s *State) Cancel() {
-	s.selection, s.Draft, s.open = nil, "", false
-	s.rebuild()
+	s.replaceSelection(nil)
+}
+
+func (s *State) replaceSelection(r *Range) {
+	previous := s.selection
+	s.selection, s.Draft, s.open = r, "", r != nil
+	s.refreshSelection(previous)
 }
 
 // Add collects a nonblank comment against the bound document, without opening
@@ -273,69 +267,6 @@ func (s *State) Feedback(current *Document) (Feedback, error) {
 		return Feedback{}, fmt.Errorf("annotation: add a comment or overall feedback")
 	}
 	return f, nil
-}
-
-func (s *State) rebuild() {
-	s.runs = nil
-	if s.document == nil {
-		return
-	}
-	s.runs = make([]paragraphRuns, len(s.document.paragraphs))
-	windows := make([]rangeWindow, len(s.notes))
-	for n := range s.notes {
-		// Add/Select validate ranges against this immutable source. A styled
-		// equivalent Document keeps the same paragraph identities and order.
-		windows[n], _ = s.document.bounds(s.notes[n].Range)
-		first := windows[n].first
-		s.runs[first].markers = append(s.runs[first].markers, n)
-	}
-	var draft rangeWindow
-	if s.selection != nil {
-		draft, _ = s.document.bounds(*s.selection)
-	}
-	type coverage struct {
-		start, end int
-		id         uint64
-	}
-	var active []coverage
-	var points []int
-	for i, p := range s.document.paragraphs {
-		points = append(points[:0], 0)
-		points = append(points, p.spanEnds...)
-		active = active[:0]
-		for n, window := range windows {
-			start, end := window.paragraph(i, len(p.runes))
-			if start < end {
-				points = append(points, start, end)
-				active = append(active, coverage{start: start, end: end, id: s.notes[n].ID})
-			}
-		}
-		draftStart, draftEnd := 0, 0
-		if s.selection != nil {
-			draftStart, draftEnd = draft.paragraph(i, len(p.runes))
-			points = append(points, draftStart, draftEnd)
-		}
-		slices.Sort(points)
-		points = slices.Compact(points)
-		runs := make([]textRun, 0, len(points)-1)
-		spanIndex := 0
-		for n := 0; n+1 < len(points); n++ {
-			from, to := points[n], points[n+1]
-			for spanIndex+1 < len(p.Spans) && from >= p.spanEnds[spanIndex] {
-				spanIndex++
-			}
-			span := p.Spans[spanIndex]
-			span.Text = string(p.runes[from:to])
-			run := textRun{span: span, draft: draftStart <= from && draftEnd >= to && draftStart != draftEnd}
-			for _, cover := range active {
-				if cover.start <= from && cover.end >= to {
-					run.notes = append(run.notes, cover.id)
-				}
-			}
-			runs = append(runs, run)
-		}
-		s.runs[i].text = runs
-	}
 }
 
 func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Element {

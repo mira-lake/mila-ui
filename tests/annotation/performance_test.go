@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/annotation"
 )
 
-func workload(b *testing.B, count int) (*annotation.Document, *annotation.State, annotation.Range) {
+func workload(b *testing.B, count, noteCount int) (*annotation.Document, *annotation.State, annotation.Range) {
 	b.Helper()
 	paragraphs := make([]annotation.Paragraph, count)
 	for i := range paragraphs {
@@ -20,20 +20,19 @@ func workload(b *testing.B, count int) (*annotation.Document, *annotation.State,
 	}
 	s := new(annotation.State)
 	s.Reset(d)
-	for _, p := range paragraphs {
-		r := annotation.Range{Start: annotation.Position{Paragraph: p.ID, Offset: 0}, End: annotation.Position{Paragraph: p.ID, Offset: 4}}
-		if _, err := s.Add(r, "Keep this passage."); err != nil {
+	for i := range noteCount {
+		p := paragraphs[i*count/noteCount]
+		if _, err := s.Add(selected(p.ID, 0, 4), "Keep this passage."); err != nil {
 			b.Fatal(err)
 		}
 	}
-	r := annotation.Range{Start: annotation.Position{Paragraph: paragraphs[0].ID, Offset: 5}, End: annotation.Position{Paragraph: paragraphs[0].ID, Offset: 8}}
-	return d, s, r
+	return d, s, selected(paragraphs[0].ID, 5, 8)
 }
 
 func BenchmarkAnnotationCollect(b *testing.B) {
 	for _, count := range []int{30, 120} {
 		b.Run(fmt.Sprintf("paragraphs%d-notes%d", count, count), func(b *testing.B) {
-			d, s, r := workload(b, count)
+			d, s, r := workload(b, count, count)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -58,7 +57,7 @@ func BenchmarkAnnotationCollect(b *testing.B) {
 }
 
 func BenchmarkAnnotationReading(b *testing.B) {
-	d, s, _ := workload(b, 30)
+	d, s, _ := workload(b, 30, 30)
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(720).Children(func() {
 			annotation.Reader(c.Key("reader"), s, d, annotation.ReaderOptions{ReduceMotion: true})
@@ -71,5 +70,53 @@ func BenchmarkAnnotationReading(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func BenchmarkAnnotationSelection(b *testing.B) {
+	for _, count := range []int{32, 512} {
+		notes := count / 4
+		b.Run(fmt.Sprintf("paragraphs%d-notes%d", count, notes), func(b *testing.B) {
+			d, s, first := workload(b, count, notes)
+			cross := first
+			cross.End.Paragraph = "p-2"
+			for _, move := range []struct {
+				name string
+				a, b annotation.Range
+			}{
+				{"WithinParagraph", first, selected("p-0", 1, 6)},
+				{"AcrossParagraphs", cross, annotation.Range{Start: first.Start, End: annotation.Position{Paragraph: "p-2", Offset: 12}}},
+				{"DistantParagraphs", first, selected(fmt.Sprintf("p-%d", count-1), 1, 6)},
+			} {
+				b.Run(move.name, func(b *testing.B) {
+					s.Cancel()
+					r, next := move.a, move.b
+					b.ReportAllocs()
+					for b.Loop() {
+						if err := s.Select(d, r); err != nil {
+							b.Fatal(err)
+						}
+						r, next = next, r
+					}
+				})
+			}
+			b.Run("SelectCancel", func(b *testing.B) {
+				s.Cancel()
+				b.ReportAllocs()
+				for b.Loop() {
+					if err := s.Select(d, first); err != nil {
+						b.Fatal(err)
+					}
+					s.Cancel()
+				}
+			})
+			b.Run("CancelIdle", func(b *testing.B) {
+				s.Cancel()
+				b.ReportAllocs()
+				for b.Loop() {
+					s.Cancel()
+				}
+			})
+		})
 	}
 }

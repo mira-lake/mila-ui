@@ -46,7 +46,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				ui.RichText(c, p.Spans...)
 				return
 			}
-			for j, run := range s.runs[index].text {
+			for j, run := range s.runs[index].text() {
 				span := run.span
 				if len(run.notes) > 0 {
 					span.Background = tok.Accent.Blue.SurfaceHover
