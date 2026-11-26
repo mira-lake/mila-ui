@@ -149,6 +149,112 @@ func TestDiffViewerReviewStaleReplyAndAnnotations(t *testing.T) {
 	}
 	diffImage(t, tt, "annotations-draft")
 }
+
+func TestDiffViewerGutterDraftInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, side, line, id string
+		layout               editor.DiffLayout
+		role                 ui.Role
+		zoom                 float32
+		dark                 bool
+	}{
+		{"split/new", "New text", "\treturn true", "1:15", editor.DiffSplit, ui.RoleInsertion, 1, false},
+		{"split/old", "Old text", "\treturn false", "0:15", editor.DiffSplit, ui.RoleDeletion, 1, true},
+		{"unified/new", "New text", "\treturn true", "1:15", editor.DiffUnified, ui.RoleInsertion, 0.85, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly, s.Dark = true, tc.dark
+			s.RestoreBrowserLocation("#components/DiffViewer-09")
+			d := s.DiffViewers.form(8, false)
+			comparison := d.Views[0]
+			comparison.Layout = tc.layout
+			tt := ui.NewTester(s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.SetZoom(tc.zoom)
+			const label = "Comment draft"
+			seed, ok := tt.AccessByRole(ui.RoleTextField, label)
+			if !ok || seed.Focused || seed.Bounds.H <= 0 {
+				t.Fatalf("initial draft: %+v", seed)
+			}
+			mustClick(t, tt, label)
+			tt.Type("Existing")
+
+			openLine := func() {
+				t.Helper()
+				side, ok := tt.AccessByRole(ui.RoleTextField, tc.side)
+				line, found := tt.AccessByRole(tc.role, tc.line)
+				if !ok || !found || line.Bounds.H <= 0 {
+					t.Fatalf("missing %s line %q", tc.side, tc.line)
+				}
+				tt.Move(side.Bounds.X+8*tc.zoom, line.Bounds.Y+line.Bounds.H/2)
+				mustClick(t, tt, "Line 16")
+			}
+			openLine()
+			side, _ := tt.AccessByRole(ui.RoleTextField, tc.side)
+			var focused, existing ui.AccessInfo
+			for _, field := range tt.AccessAll() {
+				if field.Role == ui.RoleTextField && field.Name == label {
+					if field.Focused {
+						focused = field
+					}
+					if field.Value == "Existing" {
+						existing = field
+					}
+				}
+			}
+			box, view := focused.Bounds, side.Bounds
+			if !focused.Focused || focused.Value != "" {
+				t.Fatalf("expected the empty new draft to have focus, got %q", focused.Value)
+			}
+			if box.W <= 0 || box.H < seed.Bounds.H-0.1 ||
+				box.X < max(0, view.X)-0.1 || box.X+box.W > min(1440, view.X+view.W)+0.1 ||
+				box.Y < max(0, view.Y)-0.1 || box.Y+box.H > min(900, view.Y+view.H)+0.1 {
+				t.Fatalf("new draft %v is not fully visible in %s viewport %v", box, tc.side, view)
+			}
+			tt.Type("New comment")
+			note := d.Notes[tc.id]
+			if note == nil || *note != "New comment" || *d.Notes["1:10"] != "Existing" {
+				t.Fatalf("typing did not update only %s", tc.id)
+			}
+			if existing.Bounds.H == 0 {
+				t.Fatal("existing draft missing")
+			}
+			b := existing.Bounds
+			tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			revealed := comparison.ScrollY()
+			tt.Scroll(view.X+8*tc.zoom, view.Y+view.H/2, 0, -20*tc.zoom)
+			scrolled := comparison.ScrollY()
+			tt.Frame()
+			if scrolled >= revealed || comparison.ScrollY() != scrolled {
+				t.Fatalf("manual scroll did not hold: %v → %v → %v", revealed, scrolled, comparison.ScrollY())
+			}
+			openLine()
+			tt.Frame()
+			if got := comparison.ScrollY(); got != scrolled {
+				t.Fatalf("reopening an existing line moved the diff from %v to %v", scrolled, got)
+			}
+			tt.Type(" again")
+			if *note != "New comment" || !strings.Contains(*d.Notes["1:10"], " again") || len(comparison.Annotations) != 2 {
+				t.Fatal("reopening the line duplicated a draft or took focus from the existing field")
+			}
+			s.RestoreBrowserLocation("#components/DiffViewer-01")
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/DiffViewer-09")
+			tt.Frame()
+			for _, field := range tt.AccessAll() {
+				if field.Name == label && field.Focused && field.Value != *d.Notes["1:10"] {
+					t.Fatal("returning to the form focused a different draft")
+				}
+			}
+			if s.DiffViewers.Forms[8].Notes[tc.id] != note || *note != "New comment" {
+				t.Fatal("returning to the form lost the original draft")
+			}
+		})
+	}
+}
+
 func TestDiffViewerPatchAndUsageMatch(t *testing.T) {
 	d := newDiffViewerDemo(12)
 	tt := ui.NewTester(func(c *ui.Context) { renderDiffViewer(c, 12, d) }, 740, 460)

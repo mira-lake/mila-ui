@@ -46,6 +46,8 @@ type diffViewerDemo struct {
 	Editor                                        *editor.State
 	Style, ColorMode, Inline, PatchMode, Feedback string
 	Notes                                         map[string]*string
+	openingNote                                   *string
+	noteViewport                                  ui.Handle
 	Selection                                     editor.DiffLineRange
 	Pending                                       *diffReviewRequest
 	code                                          exampleCodeCache[diffViewerCodeKey]
@@ -113,8 +115,12 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 		v.OnLineSelection = func(r editor.DiffLineRange) { d.Selection = r }
 	case 8:
 		v.LineSelection = true
-		add := func(r editor.DiffLineRange) { d.addNote(r) }
-		v.OnGutterButton = add
+		v.OnGutterButton = func(r editor.DiffLineRange) {
+			if note := d.addNote(r); note != nil {
+				d.openingNote = note
+			}
+		}
+		v.RenderAnnotation = d.renderNote
 		d.addNote(editor.DiffLineRange{Side: editor.DiffNew, Start: 10, End: 10})
 	case 9:
 		v.Editable = true
@@ -145,14 +151,39 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 	return d
 }
 func diffCopy(locale, key string) string { return galleryText(locale, "diffViewer"+key) }
-func (d *diffViewerDemo) addNote(r editor.DiffLineRange) {
+func (d *diffViewerDemo) addNote(r editor.DiffLineRange) *string {
 	id := fmt.Sprintf("%d:%d", r.Side, r.End)
 	if d.Notes[id] != nil {
-		return
+		return nil
 	}
-	text := ""
-	d.Notes[id] = &text
+	note := new(string)
+	d.Notes[id] = note
 	d.Views[0].Annotations = append(d.Views[0].Annotations, editor.DiffAnnotation{Side: r.Side, Line: r.End, Height: 96, Key: id})
+	return note
+}
+
+func (d *diffViewerDemo) renderNote(c *ui.Context, a editor.DiffAnnotation) {
+	note := d.Notes[a.Key.(string)]
+	ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
+		ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		field := textarea.TextArea(c, note, textarea.Options{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
+		if note != d.openingNote {
+			return
+		}
+		field.AutoFocus()
+		bounds := field.LayoutBounds()
+		if bounds.H == 0 {
+			c.Invalidate()
+			return
+		}
+		d.openingNote = nil
+		// Reveal the draft below the clicked line in the diff's own viewport.
+		viewport := d.noteViewport.Bounds(c)
+		if overflow := bounds.Y + bounds.H - (viewport.Y + viewport.H); overflow > 0 {
+			view := d.Views[0]
+			view.SetScrollY(view.ScrollY() + float64(overflow))
+		}
+	})
 }
 func (d *diffViewerDemo) advance(c *ui.Context) {
 	if d.Pending == nil {
@@ -185,15 +216,6 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 	v := d.Views[0]
 	if i == 2 {
 		d.syncInline()
-	}
-	if i == 8 {
-		v.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
-			note := d.Notes[a.Key.(string)]
-			ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
-				ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				textarea.TextArea(c, note, textarea.Options{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
-			})
-		}
 	}
 	o := diffviewer.Options{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.ColorMode)}
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
@@ -232,7 +254,10 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 		if i == 10 {
 			o.Height = 240
 		}
-		diffviewer.DiffViewer(c.Key("comparison"), v, o)
+		view := diffviewer.DiffViewer(c.Key("comparison"), v, o)
+		if i == 8 {
+			view.Bind(&d.noteViewport)
+		}
 		if i == 10 {
 			codeeditor.CodeEditor(c.Key("shared-editor"), d.Editor, codeeditor.Options{Title: "config.go", Height: 200, Controls: true, Copy: true, Style: o.Style, ColorMode: o.ColorMode})
 		}
@@ -293,7 +318,7 @@ comparison := editor.DiffState{
     ContextLines: %d, ExpansionLines: %d, KeepScrollbars: true,
 }
 `, v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, v.Editable, i == 6, v.Inline, v.Indicators, v.ContextLines, v.ExpansionLines)
-		extra := ""
+		extra, binding := "", ""
 		switch i {
 		case 7:
 			extra = `comparison.LineSelection = true
@@ -303,14 +328,43 @@ comparison.OnLineSelection = func(r editor.DiffLineRange) {
 }
 `
 		case 8:
-			extra = `comparison.LineSelection = true
-comparison.OnGutterButton = func(r editor.DiffLineRange) { addNoteToOriginalDocument(r) }
-comparison.Annotations = annotations // Stable keys, side/line and measured height.
+			extra = `drafts := make(map[string]*string)
+var openingDraft *string
+var viewport ui.Handle
+addDraft := func(r editor.DiffLineRange) *string {
+    id := fmt.Sprintf("%d:%d", r.Side, r.End)
+    if drafts[id] != nil { return nil }
+    draft := new(string)
+    drafts[id] = draft
+    comparison.Annotations = append(comparison.Annotations, editor.DiffAnnotation{Side: r.Side, Line: r.End, Height: 96, Key: id})
+    return draft
+}
+addDraft(editor.DiffLineRange{Side: editor.DiffNew, Start: 10, End: 10})
+comparison.LineSelection = true
+comparison.OnGutterButton = func(r editor.DiffLineRange) {
+    if draft := addDraft(r); draft != nil { openingDraft = draft }
+}
 comparison.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
-    // Draft belongs to the original comment ID; no Context/parts in retained data.
-    textarea.TextArea(c, drafts[a.Key], textarea.Options{Label: "Comment draft", MinLines: 2, MaxLines: 2})
+    draft := drafts[a.Key.(string)]
+    ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
+        ui.Text(c, "Line comment · local draft").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+        field := textarea.TextArea(c, draft, textarea.Options{Label: "Comment draft", MinLines: 2, MaxLines: 2})
+        if draft != openingDraft { return }
+        field.AutoFocus()
+        bounds := field.LayoutBounds()
+        if bounds.H == 0 {
+            c.Invalidate()
+            return
+        }
+        openingDraft = nil
+        view := viewport.Bounds(c)
+        if overflow := bounds.Y + bounds.H - (view.Y + view.H); overflow > 0 {
+            comparison.SetScrollY(comparison.ScrollY() + float64(overflow))
+        }
+    })
 }
 `
+			binding = ".Bind(&viewport)"
 		case 9:
 			extra = `comparison.HunkActions = true
 comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
@@ -361,7 +415,7 @@ diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.Options{
     Title: "config.go", OldTitle: "base", NewTitle: "working",
     Controls: true, CopyNew: true, Height: 340,
     Style: %s, ColorMode: %s,
-})`, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.ColorMode)))
+})`, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.ColorMode))) + binding
 	})
 }
 func (s *State) diffViewerSections(i int) []documentSection {
