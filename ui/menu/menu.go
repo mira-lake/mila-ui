@@ -169,14 +169,16 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		if !(requestedHeight > 0) {
 			requestedHeight = 360
 		}
-		prefixWidth, commandPanelWidth := menuCommandLayout(c, groups)
+		rootPrefixWidth, commandPanelWidth := menuCommandLayout(c, groups)
 		requestedWidth := o.Width
 		if !(requestedWidth > 0) && !simpleMenu(groups, o) {
 			requestedWidth = max(float32(280), commandPanelWidth)
 		}
+		// Only a simple menu of leaves can still have an auto-fit width.
+		nested := requestedWidth > 0 && menuHasChildren(groups)
 		width := requestedWidth
 		if width > 0 {
-			width = menuPanelWidth(c, width, menuHasChildren(groups))
+			width = menuPanelWidth(c, width, nested)
 		}
 		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, requestedHeight)
 		styleMenuPopup(c, panel, width, maxHeight, o.Appearance)
@@ -195,11 +197,25 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
-		var build func([]MenuGroup, float32, bool)
-		build = func(groups []MenuGroup, prefixWidth float32, root bool) {
+		var build func([]MenuGroup, ui.Element, ui.Element, bool, overlay.SubmenuSource[MenuGroup])
+		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, source overlay.SubmenuSource[MenuGroup]) {
+			prefixWidth := rootPrefixWidth
+			if !root {
+				var commandWidth float32
+				prefixWidth, commandWidth = menuCommandLayout(c, groups)
+				requested := o.Width
+				if !(requested > 0) {
+					requested = max(float32(280), commandWidth)
+				}
+				width := menuPanelWidth(c, requested, true)
+				styleMenuPopup(c, panel, width, requestedHeight, o.Appearance)
+				attachSubmenu(panel, anchor, width, 0)
+				hover.observePanel(panel)
+				inside = inside || panel.Hovered()
+			}
 			leadingSlot := menuHasLeadingSlot(groups)
 			shown := false
-			for _, group := range groups {
+			for groupIndex, group := range groups {
 				if len(group.Items) == 0 {
 					continue
 				}
@@ -216,7 +232,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					if group.Label != "" {
 						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(400).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 					}
-					for _, entry := range group.Items {
+					for rowIndex, entry := range group.Items {
 						c.Key(entry.ID)
 						var item ui.Element
 						switch {
@@ -240,17 +256,12 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 								rootSubmenu = true
 							}
 							m.Submenu(item, func(panel ui.Element) {
-								prefixWidth, commandWidth := menuCommandLayout(c, entry.Children)
-								requested := o.Width
-								if !(requested > 0) {
-									requested = max(float32(280), commandWidth)
+								children := entry.Children
+								var next overlay.SubmenuSource[MenuGroup]
+								if source != nil {
+									children, next = source(groupIndex, rowIndex)
 								}
-								width := menuPanelWidth(c, requested, true)
-								styleMenuPopup(c, panel, width, requestedHeight, o.Appearance)
-								attachSubmenu(panel, item, width, 0)
-								hover.observePanel(panel)
-								inside = inside || panel.Hovered()
-								build(entry.Children, prefixWidth, false)
+								build(children, panel, item, false, next)
 							})
 						} else {
 							item.OnClick(func() {
@@ -269,7 +280,11 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				})
 			}
 		}
-		build(groups, prefixWidth, true)
+		var source overlay.SubmenuSource[MenuGroup]
+		if nested {
+			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
+		}
+		build(groups, panel, m.Trigger, true, source)
 		menuFooter(c, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)

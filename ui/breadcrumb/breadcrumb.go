@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -235,7 +236,14 @@ func breadcrumbMenu(c *ui.Context, parts ui.MenuParts, item Item, disabled bool)
 	// bridges to the same Router/URL services used by native Link. No Context or
 	// Element is captured by the callback.
 	router, services := c.Router(), c.Services()
-	groups := []menupkg.MenuGroup{{ID: "destinations", Items: breadcrumbEntries(item.Children, disabled)}}
+	entries, children := destinationEntries(item.Children, disabled)
+	if children != nil {
+		slot := overlay.SubmenuSourceFor[menupkg.MenuGroup](parts.Trigger)
+		previous := *slot
+		*slot = children
+		defer func() { *slot = previous }()
+	}
+	groups := []menupkg.MenuGroup{{ID: "destinations", Items: entries}}
 	menupkg.BuildPopup(c, parts, groups, menupkg.Options{Label: item.Label, Width: 240, OnAction: func(id string) {
 		if target, ok := breadcrumbDestination(item.Children, id); ok && target != "" {
 			breadcrumbOpenURL(router, services, target)
@@ -252,15 +260,28 @@ func breadcrumbOpenURL(router *ui.Router, services ui.Services, target string) {
 	}
 }
 
-func breadcrumbEntries(items []Item, disabled bool) []menupkg.Entry {
+// A nonempty group marks an expandable row. Its items come from the native
+// submenu callback only while that panel is open.
+var destinationSubmenu = []menupkg.MenuGroup{{ID: "destinations"}}
+
+func destinationEntries(items []Item, disabled bool) ([]menupkg.Entry, overlay.SubmenuSource[menupkg.MenuGroup]) {
 	entries := make([]menupkg.Entry, len(items))
+	nested := false
 	for i, item := range items {
 		entries[i] = menupkg.Entry{ID: item.ID, Label: item.Label, Icon: item.Icon, Disabled: disabled || item.Disabled || (item.URL == "" && len(item.Children) == 0)}
 		if len(item.Children) > 0 {
-			entries[i].Children = []menupkg.MenuGroup{{ID: "destinations", Items: breadcrumbEntries(item.Children, disabled || item.Disabled)}}
+			entries[i].Children = destinationSubmenu
+			nested = true
 		}
 	}
-	return entries
+	if !nested {
+		return entries, nil
+	}
+	return entries, func(_, row int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
+		parent := items[row]
+		entries, children := destinationEntries(parent.Children, disabled || parent.Disabled)
+		return []menupkg.MenuGroup{{ID: "destinations", Items: entries}}, children
+	}
 }
 
 func breadcrumbDestination(items []Item, id string) (string, bool) {
