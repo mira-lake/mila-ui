@@ -41,7 +41,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"chart":              {directShadow: 0, numericFontSize: 9, rawMillis: 5},
 	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"colorpicker":        {directShadow: 1, numericFontSize: 6, rawMillis: 6},
+	"colorpicker":        {directShadow: 1, numericFontSize: 6, rawMillis: 4},
 	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 11},
 	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"expandabletext":     {directShadow: 0, numericFontSize: 0, rawMillis: 1},

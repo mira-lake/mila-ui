@@ -16,20 +16,15 @@ type spectrumPress struct {
 	active                 bool
 }
 
-type railInput struct {
-	value   float64
-	pressed bool
-}
-
-func (r *railInput) sync(shown float64, pressed bool) railInput {
-	previous := *r
-	// While captured, MyGo updates the binding at every pass. Retain its
-	// last input separately from the color the host displays.
-	if !pressed || !r.pressed {
-		r.value = shown
+func sampleScale(el ui.Element, key string, pressed, reduced bool) float32 {
+	scale := float32(1)
+	if pressed {
+		scale = 1.12
 	}
-	r.pressed = pressed
-	return previous
+	if reduced {
+		return scale
+	}
+	return el.AnimateTo(key, scale, ui.Animation{Duration: 110 * time.Millisecond})
 }
 
 func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color ui.Color, mode theme.AppearanceMode, rim ui.Color) {
@@ -159,13 +154,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 		})
 	}
 
-	activeScale := float32(1)
-	if dragging {
-		activeScale = 1.12
-	}
-	if !reduced {
-		activeScale = sq.AnimateTo("sv-loupe-scale", activeScale, ui.Animation{Duration: 110 * time.Millisecond})
-	}
+	activeScale := sampleScale(sq, "sv-loupe-scale", dragging, reduced)
 
 	pureHue := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 	opaqueSample := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: state.hsv.S, V: state.hsv.V, A: 1}).ToRGBA8())
@@ -196,197 +185,6 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, tok)
 	})
 	return sq
-}
-
-func hueSlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
-	const thumbRadius float32 = 9.5
-	rtl := c.Direction() == ui.RightToLeft
-	editable := !o.Disabled && !o.ReadOnly
-
-	c.Key("hue-slider")
-	input := &state.hueInput
-	hue := state.hsv.H
-	s := ui.SliderBase(c, &input.value, 0, 360).
-		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
-		Step(1).Range(0, 360, hue).FocusRing(false).
-		Label(i18n.Text(c, "colorPickerHueLabel", nil)).
-		Value(fmt.Sprintf("%d°", int(math.Round(hue)))).
-		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
-
-	btn, held := s.PressedButton()
-	previous := input.sync(hue, editable && held && btn == 0)
-	if editable {
-		s.OnChange(func() {
-			if !canEdit() {
-				return
-			}
-			next := state.hsv
-			next.H = input.value
-			state.applyHSV(next, color, o.OnChange)
-		})
-		incKey, decKey := ui.KeyRight, ui.KeyLeft
-		if rtl {
-			incKey, decKey = ui.KeyLeft, ui.KeyRight
-		}
-		stepHue := func(dh float64) {
-			if !canEdit() {
-				return
-			}
-			next := state.hsv
-			next.H = max(0, min(360, next.H+dh))
-			state.applyHSV(next, color, o.OnChange)
-		}
-		s.OnShortcut(ui.Shift, incKey, func() { stepHue(10) })
-		s.OnShortcut(ui.Shift, ui.KeyUp, func() { stepHue(10) })
-		s.OnShortcut(ui.Shift, decKey, func() { stepHue(-10) })
-		s.OnShortcut(ui.Shift, ui.KeyDown, func() { stepHue(-10) })
-	}
-
-	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
-		if b := s.Bounds(); b.W > 2*thumbRadius && canEdit() {
-			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
-			if rtl {
-				f = 1 - f
-			}
-			h := math.Round(f * 360)
-			if (!previous.pressed || previous.value != h) && math.Abs(h-hue) > 1e-6 {
-				next := state.hsv
-				next.H = h
-				state.applyHSV(next, color, o.OnChange)
-			}
-		}
-	}
-	thumbScale := float32(1)
-	if editable && held && btn == 0 {
-		thumbScale = 1.12
-	}
-	if !reduced {
-		thumbScale = s.AnimateTo("hue-thumb-scale", thumbScale, ui.Animation{Duration: 110 * time.Millisecond})
-	}
-
-	frac := float32(colorcore.Clamp01(state.hsv.H / 360))
-	if rtl {
-		frac = 1 - frac
-	}
-	angle := float32(90)
-	if rtl {
-		angle = 270
-	}
-	pureHue := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
-	focusVis := s.FocusVisible()
-
-	s.Draw(func(p *ui.Painter, r ui.Rect) {
-		const trackH float32 = 12
-		track := ui.Rect{X: r.X, Y: r.Y + (r.H-trackH)/2, W: r.W, H: trackH}
-		p.FillGradient(track, ui.LinearGradient{
-			Angle: angle,
-			Stops: hueGradientStops[:],
-		}, trackH/2)
-		p.Stroke(track, tok.Border.Control, trackH/2, 1)
-
-		cx := r.X + thumbRadius + (r.W-2*thumbRadius)*frac
-		cy := r.Y + r.H/2
-		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, pureHue, false, focusVis, tok)
-	})
-	return s
-}
-
-func opacitySlider(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
-	const thumbRadius float32 = 9.5
-	rtl := c.Direction() == ui.RightToLeft
-	editable := !o.Disabled && !o.ReadOnly
-
-	c.Key("opacity-slider")
-	input := &state.opacityInput
-	alphaPct := state.hsv.A * 100
-	s := ui.SliderBase(c, &input.value, 0, 100).
-		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
-		Step(1).Range(0, 100, alphaPct).FocusRing(false).
-		Label(i18n.Text(c, "colorPickerOpacityLabel", nil)).
-		Value(fmt.Sprintf("%d%%", int(math.Round(alphaPct)))).
-		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
-
-	btn, held := s.PressedButton()
-	previous := input.sync(alphaPct, editable && held && btn == 0)
-	if editable {
-		s.OnChange(func() {
-			if !canEdit() {
-				return
-			}
-			next := state.hsv
-			next.A = colorcore.Clamp01(input.value / 100)
-			state.applyHSV(next, color, o.OnChange)
-		})
-		incKey, decKey := ui.KeyRight, ui.KeyLeft
-		if rtl {
-			incKey, decKey = ui.KeyLeft, ui.KeyRight
-		}
-		stepAlpha := func(da float64) {
-			if !canEdit() {
-				return
-			}
-			next := state.hsv
-			next.A = colorcore.Clamp01(next.A + da)
-			state.applyHSV(next, color, o.OnChange)
-		}
-		s.OnShortcut(ui.Shift, incKey, func() { stepAlpha(0.10) })
-		s.OnShortcut(ui.Shift, ui.KeyUp, func() { stepAlpha(0.10) })
-		s.OnShortcut(ui.Shift, decKey, func() { stepAlpha(-0.10) })
-		s.OnShortcut(ui.Shift, ui.KeyDown, func() { stepAlpha(-0.10) })
-	}
-
-	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
-		if b := s.Bounds(); b.W > 2*thumbRadius && canEdit() {
-			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
-			if rtl {
-				f = 1 - f
-			}
-			pct := math.Round(f * 100)
-			if (!previous.pressed || previous.value != pct) && math.Abs(pct-alphaPct) > 1e-6 {
-				next := state.hsv
-				next.A = pct / 100
-				state.applyHSV(next, color, o.OnChange)
-			}
-		}
-	}
-	thumbScale := float32(1)
-	if editable && held && btn == 0 {
-		thumbScale = 1.12
-	}
-	if !reduced {
-		thumbScale = s.AnimateTo("opacity-thumb-scale", thumbScale, ui.Animation{Duration: 110 * time.Millisecond})
-	}
-
-	frac := float32(colorcore.Clamp01(state.hsv.A))
-	if rtl {
-		frac = 1 - frac
-	}
-	angle := float32(90)
-	if rtl {
-		angle = 270
-	}
-	opaqueRGB := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: state.hsv.S, V: state.hsv.V, A: 1}).ToRGBA8())
-	current := color.SRGB()
-	focusVis := s.FocusVisible()
-
-	s.Draw(func(p *ui.Painter, r ui.Rect) {
-		const trackH float32 = 12
-		track := ui.Rect{X: r.X, Y: r.Y + (r.H-trackH)/2, W: r.W, H: trackH}
-		p.Clip(track, trackH/2, func() {
-			paintCheckerPattern(p, track, 6, tok.Mode)
-			p.FillGradient(track, ui.LinearGradient{
-				From:  spectrumTransparent,
-				To:    opaqueRGB,
-				Angle: angle,
-			}, 0)
-		})
-		p.Stroke(track, tok.Border.Control, trackH/2, 1)
-
-		cx := r.X + thumbRadius + (r.W-2*thumbRadius)*frac
-		cy := r.Y + r.H/2
-		paintSliderThumb(p, cx, cy, thumbRadius*thumbScale, current, true, focusVis, tok)
-	})
-	return s
 }
 
 func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, tok *theme.Tokens) {

@@ -22,6 +22,8 @@ var panelExpandSpring = ui.Animation{
 // Options configures one ColorPicker trigger and floating panel.
 // Color values, contrast backgrounds, and saved swatches remain owned by the
 // host; ColorPicker never persists preferences or fabricates contrast grades.
+// The trigger, popup and swatch menu use Appearance when its Theme matches
+// the current window theme. Otherwise they use the window theme directly.
 type Options struct {
 	Label            string
 	Background       *ui.Color
@@ -44,17 +46,21 @@ type Options struct {
 // Set c.Key before calling and retain state and color on the window/object
 // model so label, value, working hue, and active draft survive appearance,
 // locale, and viewport width changes. OnChange reports interactive changes
-// to the 8-bit sRGB value after writing them to color.
+// to the 8-bit sRGB value after writing them to color. Passing a different
+// color pointer discards the previous binding's draft and active input.
 func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Element {
 	if state == nil || color == nil {
 		panic("mila: colorpicker requires non-nil state and color")
 	}
-	state.sync(*color)
+	state.bind(color)
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	tok := theme.TokensFor(c.Theme())
-	if o.Appearance != nil {
+	var tok theme.Tokens
+	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
 		tok = theme.TokensForAppearance(o.Appearance)
+	} else {
+		o.Appearance = nil
+		tok = theme.TokensFor(c.Theme())
 	}
 	label := o.Label
 	if label == "" {
@@ -115,20 +121,12 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		})
 	})
 
-	clearGesture := func() {
-		state.editorFocused = false
-		state.spectrumPress = spectrumPress{}
-		state.hueInput = railInput{}
-		state.opacityInput = railInput{}
-		state.dragSwatchTo = 0
-		state.swatchFocus = nil
-	}
 	retired := ui.Local(trigger, "mila-cp-retired", func() bool { return false })
 	var act func() bool
 	if state.Open {
 		act = overlay.WatchAnchor(c, trigger, &state.Open, func() {
 			*retired = true
-			clearGesture()
+			state.clearInteraction()
 		})
 		if act != nil {
 			*retired = false
@@ -137,7 +135,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	canAct := func() bool { return !disabled && act != nil && act() }
 	canEdit := func() bool { return !disabled && !o.ReadOnly && act != nil && act() }
 
-	buildPanel := func(panel ui.Element) {
+	buildPanel := func(panel, layer ui.Element) {
 		const edgeMargin float32 = 12
 		const idealPanelH float32 = 416
 		w, h := c.Size()
@@ -232,19 +230,20 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 			c.Key("panel-scroll")
 			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
-				c.Key("body")
+				// A new binding starts with fresh native capture, focus and text buffers.
+				c.Key(state.binding)
 				ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, 10, padBottom, 10).Gap(10).Children(func() {
 					spectrumCanvas(c, state, color, o, reduced, &tok, canEdit)
 
 					c.Key("sliders")
 					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-						hueSlider(c, state, color, o, reduced, &tok, canEdit)
-						opacitySlider(c, state, color, o, reduced, &tok, canEdit)
+						channelSlider(c, hueChannel, state, color, o, reduced, &tok, canEdit)
+						channelSlider(c, opacityChannel, state, color, o, reduced, &tok, canEdit)
 					})
 
 					formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
 					contrastSection(c, *color, o, &tok)
-					swatchesStrip(c, state, color, o, reduced, &tok, canEdit)
+					swatchesStrip(c, layer, state, color, o, reduced, &tok, canEdit)
 				})
 			})
 		}
@@ -268,7 +267,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			layer.Children(func() {
 				panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
 				_ = panel.Clicked() // Presses on the panel stay inside it.
-				panel.Children(func() { buildPanel(panel) })
+				panel.Children(func() { buildPanel(panel, layer) })
 				if panel.OverlayShortcut(0, ui.KeyEscape) {
 					focusTrigger := !panel.PressedOutside() && act != nil && act()
 					state.Open = false
@@ -284,7 +283,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	trigger.Expanded(state.Open)
 	if state.Open != state.wasOpen {
 		if !state.Open {
-			clearGesture()
+			state.clearInteraction()
 			if !*retired && !disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
 				state.normalizeDraft(*color)
 			}

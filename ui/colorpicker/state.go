@@ -127,12 +127,18 @@ func ParseColor(input string) (color ui.Color, clamped bool, err error) {
 	return fromCoreRGBA(parsed.RGBA), parsed.Clamped, nil
 }
 
+type colorBinding struct {
+	color    *ui.Color
+	revision uint64
+}
+
 // State holds window-scoped interactive state for one ColorPicker.
 // Retain it per logical field and window; it stores no build-scoped UI nodes.
 type State struct {
 	Open   bool
 	Format Format
 
+	binding       colorBinding
 	seeded        bool
 	wasOpen       bool
 	editorFocused bool
@@ -146,8 +152,6 @@ type State struct {
 	manualDraft   bool
 	invalid       bool
 	gamutClamped  bool
-	dragSwatchTo  int // last proposed destination plus one, zero when idle
-	swatchFocus   *swatchFocus
 }
 
 // Draft returns the current single-line color input text.
@@ -217,6 +221,28 @@ func (s *State) normalizeDraft(color ui.Color) {
 	s.manualDraft = false
 	s.invalid = false
 	s.gamutClamped = false
+}
+
+func (s *State) bind(color *ui.Color) {
+	if s.binding.color != color {
+		if s.binding.color != nil {
+			s.clearInteraction()
+			s.seeded = false
+			s.manualDraft = false
+		}
+		s.binding.color = color
+	}
+	s.sync(*color)
+}
+
+func (s *State) clearInteraction() {
+	// Reopened controls also need fresh native state if a panel was closed
+	// and opened again before the previous frame was pruned.
+	s.binding.revision++
+	s.editorFocused = false
+	s.spectrumPress = spectrumPress{}
+	s.hueInput = railInput{}
+	s.opacityInput = railInput{}
 }
 
 func (s *State) sync(color ui.Color) {
