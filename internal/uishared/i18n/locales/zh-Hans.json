@@ -1729,5 +1729,97 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pathPickerTitleDir": "选择目录",
+  "pathPickerTitleFile": "选择文件",
+  "pathPickerInputPlaceholderDir": "输入路径或筛选当前目录…",
+  "pathPickerInputPlaceholderFile": "输入文件路径或筛选当前目录…",
+  "pathPickerPathInputPlaceholderDir": "输入或选择目录路径…",
+  "pathPickerPathInputPlaceholderFile": "输入或选择文件路径…",
+  "pathPickerBrowse": "浏览目录",
+  "pathPickerUp": "返回上一级",
+  "pathPickerHome": "前往主目录",
+  "pathPickerRefresh": "刷新目录",
+  "pathPickerShowHidden": "显示隐藏项",
+  "pathPickerHideHidden": "隐藏以 . 开头的项",
+  "pathPickerHiddenAuto": "已按 . 前缀临时显示隐藏项",
+  "pathPickerHiddenBadge": "隐藏项",
+  "pathPickerNewFolder": "新建文件夹",
+  "pathPickerNewFolderPlaceholder": "输入新文件夹名称…",
+  "pathPickerCreateConfirm": "创建",
+  "pathPickerCreating": "正在创建…",
+  "pathPickerCancel": "取消",
+  "pathPickerConfirmDir": "选择此目录",
+  "pathPickerConfirmNamed": "选择 “{name}”",
+  "@pathPickerConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelect": "创建并选择 “{name}”",
+  "@pathPickerCreateAndSelect": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelectGeneric": "创建并选择",
+  "pathPickerSectionQuick": "快捷入口",
+  "pathPickerSectionFavorites": "收藏夹",
+  "pathPickerSectionRecent": "最近目录",
+  "pathPickerEmptyDir": "此目录为空",
+  "pathPickerEmptyFiltered": "没有匹配 “{query}” 的条目",
+  "@pathPickerEmptyFiltered": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerEmptyHiddenHint": "已隐藏 {count} 个以 . 开头的条目",
+  "@pathPickerEmptyHiddenHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pathPickerLoading": "正在加载目录…",
+  "pathPickerPermissionDenied": "没有权限访问此目录",
+  "pathPickerPermissionHint": "无法读取当前路径的内容，请返回上级或选择其他目录。",
+  "pathPickerNotFound": "路径不存在",
+  "pathPickerNotFoundHint": "所输入的路径在当前位置中不存在。",
+  "pathPickerWillCreateHint": "路径尚不存在，确认后将自动创建该目录",
+  "pathPickerCreateExplicitHint": "路径尚不存在，请点击新建文件夹或选择已有目录",
+  "pathPickerLoadFailed": "目录加载失败",
+  "pathPickerRetry": "重试",
+  "pathPickerGoParent": "返回上一级",
+  "pathPickerOpenFolder": "进入目录",
+  "pathPickerAddFavorite": "添加到收藏夹",
+  "pathPickerRemoveFavorite": "取消收藏",
+  "pathPickerTargetLabel": "目标路径",
+  "pathPickerContextFileHint": "参照",
+  "pathPickerNameEmpty": "文件夹名称不能为空",
+  "pathPickerNameDot": "不能使用 . 或 .. 作为名称",
+  "pathPickerNameInvalid": "名称包含非法路径字符",
+  "pathPickerNameReserved": "不能使用保留名称或以点/空格结尾",
+  "pathPickerNameDuplicate": "当前目录已存在同名条目",
+  "pathPickerHintNav": "移动",
+  "pathPickerHintDrill": "进入",
+  "pathPickerHintConfirm": "确认",
+  "pathPickerHintUp": "上级",
+  "pathPickerPopupLabel": "路径补全建议",
+  "pathPickerCreateInlineAction": "原地新建 “{name}”",
+  "@pathPickerCreateInlineAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerBreadcrumbLabel": "当前路径导航",
+  "pathPickerClearFilter": "清空筛选"
 }

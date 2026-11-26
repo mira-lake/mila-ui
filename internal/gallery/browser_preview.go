@@ -455,6 +455,14 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			renderQuotaPoolWorkbench(c, &s.QuotaPools.WorkbenchPreview, 320, 196, true)
 		}
+	case pathPickerDialogID:
+		return func(s *State, c *ui.Context) {
+			renderPathPickerBrowserShowcase(c, &s.PathPickers.BrowserPreview, s.Appearance, true)
+		}
+	case pathPickerInputID:
+		return func(s *State, c *ui.Context) {
+			renderPathPickerInputShowcase(c, &s.PathPickers.InputPreview, s.Appearance, true)
+		}
 	case "env-editor":
 		return func(s *State, c *ui.Context) { renderEnvEditor(c, &s.EnvEditors.Preview) }
 	case "table-value-bars":

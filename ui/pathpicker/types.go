@@ -1,0 +1,222 @@
+package pathpicker
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// Mode selects whether the picker targets a directory or a single file.
+// The zero value is ModeDirectory.
+type Mode uint8
+
+const (
+	// ModeDirectory selects a single directory.
+	ModeDirectory Mode = iota
+	// ModeFile selects a single file, optionally filtered by AllowedExtensions.
+	ModeFile
+)
+
+// CreatePolicy controls how new directories may be created within the picker.
+// The zero value is CreateExplicit.
+type CreatePolicy uint8
+
+const (
+	// CreateExplicit exposes an explicit inline "New Folder" button while
+	// refusing to auto-create typed nonexistent paths on confirm.
+	CreateExplicit CreatePolicy = iota
+	// CreateForbidden hides folder creation controls and disables confirmation
+	// when the typed path does not exist.
+	CreateForbidden
+	// CreateAuto exposes inline folder creation and also allows confirming a
+	// typed nonexistent directory path with an explicit "Create & Select" action.
+	CreateAuto
+)
+
+// PathStyle selects POSIX or Windows path syntax rules. The zero value
+// (PathStyleAuto) infers the style from the active path and host hints.
+type PathStyle uint8
+
+const (
+	// PathStyleAuto detects POSIX or Windows syntax from supplied paths.
+	PathStyleAuto PathStyle = iota
+	// PathStylePOSIX enforces '/' separators and POSIX roots ('/' and '~').
+	PathStylePOSIX
+	// PathStyleWindows enforces '\' separators and Windows drive/UNC roots.
+	PathStyleWindows
+)
+
+func (s PathStyle) toCore() pathcore.Style {
+	switch s {
+	case PathStylePOSIX:
+		return pathcore.StylePOSIX
+	case PathStyleWindows:
+		return pathcore.StyleWindows
+	default:
+		return pathcore.StyleAuto
+	}
+}
+
+// LoadStatus reports the host's asynchronous loading outcome for a directory.
+type LoadStatus uint8
+
+const (
+	// LoadIdle indicates no directory load has been started yet.
+	LoadIdle LoadStatus = iota
+	// LoadLoading indicates an asynchronous directory read is in flight.
+	LoadLoading
+	// LoadReady indicates directory entries are available.
+	LoadReady
+	// LoadPermissionDenied indicates the host cannot read the directory due to permissions.
+	LoadPermissionDenied
+	// LoadNotFound indicates the requested directory path does not exist.
+	LoadNotFound
+	// LoadError indicates an unexpected host or transport failure while loading.
+	LoadError
+)
+
+// Entry describes one child directory or file supplied by the host.
+type Entry struct {
+	// Name is the entry's base name (for example "mila-ui" or "go.mod").
+	Name string
+	// Path is the full normalized path; when empty, it is joined from the parent directory and Name.
+	Path string
+	// IsDir marks a directory entry.
+	IsDir bool
+	// Hidden marks an entry as hidden; names starting with '.' are also treated as hidden.
+	Hidden bool
+	// GitRepo marks a directory as a Git repository root.
+	GitRepo bool
+	// GitBranch optionally names the repository's current branch.
+	GitBranch string
+	// Favorite marks a starred path (also merged with Options.Favorites).
+	Favorite bool
+	// Size holds the file size in bytes shown in ModeFile when positive or when SizeKnown is true.
+	Size int64
+	// SizeKnown allows displaying "0 B" for empty files in ModeFile.
+	SizeKnown bool
+	// Disabled marks an entry unavailable for selection.
+	Disabled bool
+}
+
+// Place describes a quick-access shortcut, favorite, or recent location shown
+// in the navigation rail and empty-query suggestions.
+type Place struct {
+	// Label is the display name; when empty, the path's base name is used.
+	Label string
+	// Path is the destination directory path.
+	Path string
+	// Icon optionally overrides the section's default glyph.
+	Icon *ui.SVG
+	// GitBranch optionally annotates a repository place with its branch name.
+	GitBranch string
+}
+
+// LoadRequest carries one host directory read triggered by navigation or refresh.
+// Echo RequestID back in [DirectoryResult] so stale out-of-order responses are
+// ignored automatically.
+type LoadRequest struct {
+	RequestID     uint64
+	Path          string
+	IncludeHidden bool
+	Refresh       bool
+}
+
+// DirectoryResult delivers the asynchronous outcome of a [LoadRequest] to
+// [State.ApplyDirectoryResult].
+type DirectoryResult struct {
+	RequestID    uint64
+	Path         string
+	Status       LoadStatus
+	Entries      []Entry
+	ErrorMessage string
+}
+
+// CreateRequest carries an explicit host folder creation triggered from the
+// inline creation row. Echo RequestID back in [CreateResult].
+type CreateRequest struct {
+	RequestID  uint64
+	ParentPath string
+	Name       string
+	FullPath   string
+}
+
+// CreateResult delivers the asynchronous outcome of a [CreateRequest] to
+// [State.ApplyCreateResult].
+type CreateResult struct {
+	RequestID    uint64
+	ParentPath   string
+	CreatedPath  string
+	Entry        *Entry
+	ErrorMessage string
+}
+
+// ConfirmEvent reports an explicit user confirmation from Enter, file
+// double-click, or the primary confirmation button.
+type ConfirmEvent struct {
+	// Path is the normalized selected path.
+	Path string
+	// Name is the leaf segment of Path.
+	Name string
+	// IsDir reports whether the target is a directory.
+	IsDir bool
+	// WillCreate is true under CreateAuto when Path does not yet exist and the
+	// host should create it before adopting it.
+	WillCreate bool
+}
+
+// Options configures directory browsing, filtering, creation policy, places,
+// and host callbacks shared by [Browser], [PathPickerDialog], and [PathInput].
+// Zero values resolve to ModeDirectory, CreateExplicit, and PathStyleAuto.
+type Options struct {
+	Appearance *theme.Appearance
+
+	Mode                     Mode
+	ShowFilesInDirectoryMode bool
+	AllowedExtensions        []string
+	CreatePolicy             CreatePolicy
+	PathStyle                PathStyle
+
+	Title           string
+	ContextSubtitle string
+	Placeholder     string
+	ConfirmLabel    string
+
+	HomePath  string
+	Shortcuts []Place
+	Favorites []Place
+	Recent    []Place
+
+	OnLoadDirectory   func(LoadRequest)
+	OnCreateDirectory func(CreateRequest)
+	OnToggleFavorite  func(path string, favorite bool)
+	OnConfirm         func(ConfirmEvent)
+	OnCancel          func()
+
+	Width        float32
+	Height       float32
+	HideFooter   bool
+	Disabled     bool
+	ReduceMotion bool
+}
+
+// DialogOptions configures [PathPickerDialog]. Width defaults to 720 DIP and
+// MaxHeight defaults to 520 DIP, both clamped to the viewport.
+type DialogOptions struct {
+	Options
+	MaxHeight float32
+}
+
+// InputOptions configures the inline [PathInput] form field and its anchored
+// completion popover and browse dialog.
+type InputOptions struct {
+	Options
+	Label            string
+	DialogTitle      string
+	Compact          bool
+	ReadOnly         bool
+	Invalid          bool
+	HideBrowseButton bool
+	MaxSuggestions   int
+	OnChange         func(path string)
+}

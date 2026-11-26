@@ -531,4 +531,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("QuotaPool-02", "Submerged Logo Quota Pool", quotaPoolCatalogEntry(1)),
 	catalogIdentity("QuotaPool-03", "Quota Pool Rail & Popover", quotaPoolCatalogEntry(2)),
 	catalogIdentity("QuotaPool-04", "Workbench A1 Rail & Preferences", quotaPoolCatalogEntry(3)),
+	catalogIdentity("PathPicker-01", "Path Picker Browser & Dialog", pathPickerCatalogEntry(0)),
+	catalogIdentity("PathPicker-02", "Inline Path Input", pathPickerCatalogEntry(1)),
 })

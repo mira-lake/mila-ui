@@ -1,0 +1,739 @@
+package pathpicker_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type fakeFS struct {
+	dirs   map[string][]pathpicker.Entry
+	errors map[string]pathpicker.LoadStatus
+	reqs   []pathpicker.LoadRequest
+	deferL bool
+}
+
+func newFakeFS() *fakeFS {
+	return &fakeFS{
+		dirs: map[string][]pathpicker.Entry{
+			"~": {
+				{Name: "workspaces", IsDir: true},
+				{Name: "documents", IsDir: true},
+				{Name: "restricted", IsDir: true},
+				{Name: ".config", IsDir: true, Hidden: true},
+				{Name: ".zshrc", IsDir: false, Hidden: true, Size: 840},
+			},
+			"~/workspaces": {
+				{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main", Favorite: true},
+				{Name: "backend-api", IsDir: true, GitRepo: true, GitBranch: "feat/auth"},
+				{Name: "empty-sandbox", IsDir: true},
+				{Name: ".git-cache", IsDir: true},
+				{Name: "README.md", IsDir: false, Size: 2048},
+				{Name: "config.json", IsDir: false, Size: 512},
+			},
+			"~/workspaces/mila-ui": {
+				{Name: "ui", IsDir: true},
+				{Name: "docs", IsDir: true},
+				{Name: ".git", IsDir: true},
+				{Name: "go.mod", IsDir: false, Size: 1024},
+				{Name: "README.md", IsDir: false, Size: 6144},
+			},
+			"~/workspaces/mila-ui/ui": {
+				{Name: "pathpicker", IsDir: true},
+				{Name: "composer", IsDir: true},
+			},
+			"~/workspaces/empty-sandbox": {},
+		},
+		errors: map[string]pathpicker.LoadStatus{
+			"~/restricted": pathpicker.LoadPermissionDenied,
+		},
+	}
+}
+
+func (f *fakeFS) load(state *pathpicker.State) func(pathpicker.LoadRequest) {
+	return func(req pathpicker.LoadRequest) {
+		f.reqs = append(f.reqs, req)
+		if f.deferL {
+			return
+		}
+		f.deliver(state, req)
+	}
+}
+
+func (f *fakeFS) deliver(state *pathpicker.State, req pathpicker.LoadRequest) bool {
+	if st, ok := f.errors[req.Path]; ok {
+		return state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			RequestID: req.RequestID,
+			Path:      req.Path,
+			Status:    st,
+		})
+	}
+	entries, ok := f.dirs[req.Path]
+	if !ok {
+		return state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			RequestID: req.RequestID,
+			Path:      req.Path,
+			Status:    pathpicker.LoadNotFound,
+		})
+	}
+	return state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+		RequestID: req.RequestID,
+		Path:      req.Path,
+		Status:    pathpicker.LoadReady,
+		Entries:   entries,
+	})
+}
+
+func focusOmnibar(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	ed, ok := tt.AccessByRole(ui.RoleComboBox, "")
+	if !ok {
+		t.Fatal("expected path omnibar combobox")
+	}
+	tt.ClickAt(ed.Bounds.X+ed.Bounds.W-12, ed.Bounds.Y+ed.Bounds.H/2)
+}
+
+func newEnTester(view func(*ui.Context), w, h int) *ui.Tester {
+	tt := ui.NewTester(view, w, h)
+	tt.SetLocale("en")
+	tt.Frame()
+	return tt
+}
+
+func TestStalenessGuardDiscardsOlderDirectoryResponses(t *testing.T) {
+	fs := newFakeFS()
+	fs.deferL = true
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(state),
+		})
+	}, 780, 540)
+
+	if len(fs.reqs) != 1 || fs.reqs[0].Path != "~/workspaces" {
+		t.Fatalf("expected initial request for ~/workspaces, got %+v", fs.reqs)
+	}
+	firstReq := fs.reqs[0]
+	if !tt.HasText("Loading directory") {
+		t.Fatal("expected loading state while request is in flight")
+	}
+
+	// Navigate to a newer directory before the first request returns.
+	state.Navigate("~/workspaces/mila-ui", fs.load(state))
+	tt.Frame()
+	if len(fs.reqs) != 2 || fs.reqs[1].Path != "~/workspaces/mila-ui" {
+		t.Fatalf("expected second request for ~/workspaces/mila-ui, got %+v", fs.reqs)
+	}
+	secondReq := fs.reqs[1]
+
+	// Deliver newer response first.
+	if !fs.deliver(state, secondReq) {
+		t.Fatal("expected newer response to be accepted")
+	}
+	tt.Frame()
+	if !tt.HasText("docs") || tt.HasText("backend-api") {
+		t.Fatal("expected newer directory entries to be displayed")
+	}
+
+	// Now deliver stale older response — must be ignored!
+	if fs.deliver(state, firstReq) {
+		t.Fatal("stale older RequestID should have been rejected")
+	}
+	tt.Frame()
+	if !tt.HasText("docs") || tt.HasText("backend-api") {
+		t.Fatal("stale response overwrote newer directory entries")
+	}
+}
+
+func TestKeyboardFlowMatchesComposerMuscleMemory(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	var confirmed []pathpicker.ConfirmEvent
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(state),
+			OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
+		})
+	}, 780, 540)
+
+	focusOmnibar(t, tt)
+
+	// 1. Enter with no child highlighted confirms current directory ("~/workspaces").
+	tt.Key(0, ui.KeyEnter)
+	if len(confirmed) != 1 || confirmed[0].Path != "~/workspaces" || !confirmed[0].IsDir {
+		t.Fatalf("Enter on current dir = %+v, want ~/workspaces", confirmed)
+	}
+
+	// 2. Down highlights first folder (mila-ui, favorited first), Tab drills into it.
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if state.SelectedPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("after Down, SelectedPath = %q, want ~/workspaces/mila-ui", state.SelectedPath())
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("after Tab drill-down, CurrentPath = %q, want ~/workspaces/mila-ui", state.CurrentPath())
+	}
+	if !tt.HasText("docs") {
+		t.Fatal("expected children of mila-ui after Tab drill-down")
+	}
+
+	// 3. Typing filter "u" + '/' drills into highlighted folder ~/workspaces/mila-ui/ui.
+	tt.Type("u")
+	tt.Frame()
+	tt.Type("/")
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/mila-ui/ui" {
+		t.Fatalf("after filter + '/', CurrentPath = %q, want ~/workspaces/mila-ui/ui", state.CurrentPath())
+	}
+
+	// 4. Backspace with empty filter segment steps cleanly up to parent.
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("after Backspace at empty filter, CurrentPath = %q, want ~/workspaces/mila-ui", state.CurrentPath())
+	}
+
+	// 5. Left/Right arrows are never hijacked — caret moves left and edits normally.
+	tt.Type("do")
+	tt.Frame()
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("Left/Right unexpectedly changed directory to %q", state.CurrentPath())
+	}
+
+	// 6. Enter confirms highlighted filtered match ("docs").
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(confirmed) != 2 || confirmed[1].Path != "~/workspaces/mila-ui/docs" {
+		t.Fatalf("Enter on filtered match = %+v, want ~/workspaces/mila-ui/docs", confirmed)
+	}
+}
+
+func TestHiddenDotfilesToggleAndLeadingDotReveal(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces/mila-ui")
+	defer state.Close()
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(state),
+		})
+	}, 780, 540)
+
+	// .git is hidden by default.
+	if tt.HasText(".git") {
+		t.Fatal("expected .git to be hidden by default")
+	}
+
+	// Typing leading '.' automatically reveals .git without mutating ShowHidden().
+	focusOmnibar(t, tt)
+	tt.Type(".g")
+	tt.Frame()
+	if !tt.HasText(".git") {
+		t.Fatal("expected leading '.' query to auto-reveal .git")
+	}
+	if state.ShowHidden() {
+		t.Fatal("leading '.' reveal must not flip persistent ShowHidden preference")
+	}
+
+	// Clearing filter hides .git immediately from the option list (and from the CTA after swap settles).
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleOption, ".git"); ok {
+		t.Fatal("expected .git option to hide immediately once leading dot query is cleared")
+	}
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText(".git") {
+		t.Fatal("expected .git to be completely gone once CTA text swap settles")
+	}
+
+	// Explicit toggle reveals .git persistently.
+	toggle, ok := tt.AccessByRole(ui.RoleButton, "Show hidden items")
+	if !ok {
+		t.Fatal("expected Show hidden items button")
+	}
+	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.Frame()
+	if !state.ShowHidden() || !tt.HasText(".git") {
+		t.Fatal("expected explicit dotfiles toggle to reveal .git")
+	}
+}
+
+func TestDirectoryContextFilesAndSingleFileExtensionFilter(t *testing.T) {
+	fs := newFakeFS()
+	stateDir := pathpicker.NewState("~/workspaces/mila-ui")
+	defer stateDir.Close()
+
+	ttDir := newEnTester(func(c *ui.Context) {
+		c.Key("dir-ctx")
+		pathpicker.Browser(c, stateDir, pathpicker.Options{
+			Mode:                     pathpicker.ModeDirectory,
+			ShowFilesInDirectoryMode: true,
+			HomePath:                 "~",
+			OnLoadDirectory:          fs.load(stateDir),
+		})
+	}, 780, 540)
+	if !ttDir.HasText("go.mod") || !ttDir.HasText("Ref") {
+		t.Fatal("expected muted context files when ShowFilesInDirectoryMode is true")
+	}
+	// Keyboard Down cycles only selectable folders, never context-only files.
+	focusOmnibar(t, ttDir)
+	ttDir.Key(0, ui.KeyDown)
+	ttDir.Key(0, ui.KeyDown)
+	ttDir.Key(0, ui.KeyDown)
+	ttDir.Frame()
+	if strings.HasSuffix(stateDir.SelectedPath(), "go.mod") || strings.HasSuffix(stateDir.SelectedPath(), "README.md") {
+		t.Fatalf("context file should never become selected: %q", stateDir.SelectedPath())
+	}
+
+	// Single-file mode with AllowedExtensions filters out non-matching files.
+	stateFile := pathpicker.NewState("~/workspaces/mila-ui")
+	defer stateFile.Close()
+	var picked pathpicker.ConfirmEvent
+	ttFile := newEnTester(func(c *ui.Context) {
+		c.Key("file-mode")
+		pathpicker.Browser(c, stateFile, pathpicker.Options{
+			Mode:              pathpicker.ModeFile,
+			AllowedExtensions: []string{".mod"},
+			HomePath:          "~",
+			OnLoadDirectory:   fs.load(stateFile),
+			OnConfirm:         func(ev pathpicker.ConfirmEvent) { picked = ev },
+		})
+	}, 780, 540)
+	if !ttFile.HasText("go.mod") {
+		t.Fatal("expected matching .mod file to be shown")
+	}
+	if ttFile.HasText("README.md") {
+		t.Fatal("expected non-matching .md file to be filtered out")
+	}
+	focusOmnibar(t, ttFile)
+	ttFile.Type("go.mod")
+	ttFile.Frame()
+	ttFile.Key(0, ui.KeyEnter)
+	ttFile.Frame()
+	if picked.Path != "~/workspaces/mila-ui/go.mod" || picked.IsDir {
+		t.Fatalf("expected file confirmation for go.mod, got %+v", picked)
+	}
+}
+
+func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
+	t.Run("CreateForbidden", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		confirmed := false
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("forbid")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				CreatePolicy:    pathpicker.CreateForbidden,
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+				OnConfirm:       func(pathpicker.ConfirmEvent) { confirmed = true },
+			})
+		}, 780, 540)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "New Folder"); ok {
+			t.Fatal("CreateForbidden must hide New Folder button")
+		}
+		focusOmnibar(t, tt)
+		tt.Type("does-not-exist")
+		tt.Frame()
+		if !tt.HasText("Path does not exist") {
+			t.Fatal("expected Path does not exist notice")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if confirmed {
+			t.Fatal("CreateForbidden must block confirm for nonexistent path")
+		}
+	})
+
+	t.Run("CreateExplicit", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		var created []pathpicker.CreateRequest
+		confirmed := false
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("explicit")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				CreatePolicy:    pathpicker.CreateExplicit,
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+				OnCreateDirectory: func(req pathpicker.CreateRequest) {
+					created = append(created, req)
+					state.ApplyCreateResult(pathpicker.CreateResult{
+						RequestID:   req.RequestID,
+						ParentPath:  req.ParentPath,
+						CreatedPath: req.FullPath,
+						Entry:       &pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true},
+					})
+				},
+				OnConfirm: func(pathpicker.ConfirmEvent) { confirmed = true },
+			})
+		}, 780, 540)
+
+		// Typing nonexistent path does NOT auto-create on Enter.
+		focusOmnibar(t, tt)
+		tt.Type("ghost-dir")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if confirmed || len(created) > 0 {
+			t.Fatal("CreateExplicit must not auto-create typed nonexistent path on Enter")
+		}
+
+		// Explicit New Folder button opens inline creation row, validates duplicates, and creates valid name.
+		nfBtn, ok := tt.AccessByRole(ui.RoleButton, "New Folder")
+		if !ok {
+			t.Fatal("expected New Folder button under CreateExplicit")
+		}
+		tt.ClickAt(nfBtn.Bounds.X+nfBtn.Bounds.W/2, nfBtn.Bounds.Y+nfBtn.Bounds.H/2)
+		tt.Frame()
+		tt.Type("mila-ui")
+		tt.Frame()
+		if !tt.HasText("already exists") {
+			t.Fatal("expected duplicate name validation warning")
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("fresh-service")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if len(created) != 1 || created[0].FullPath != "~/workspaces/fresh-service" {
+			t.Fatalf("expected explicit create request, got %+v", created)
+		}
+		if !tt.HasText("fresh-service") {
+			t.Fatal("expected newly created folder to appear immediately in list")
+		}
+	})
+
+	t.Run("CreateAuto", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		var got pathpicker.ConfirmEvent
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("auto")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				CreatePolicy:    pathpicker.CreateAuto,
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+				OnConfirm:       func(ev pathpicker.ConfirmEvent) { got = ev },
+			})
+		}, 780, 540)
+		focusOmnibar(t, tt)
+		tt.Type("auto-new")
+		tt.Frame()
+		if !tt.HasText("Create & Select") {
+			t.Fatal("expected primary CTA to switch to Create & Select under CreateAuto")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if got.Path != "~/workspaces/auto-new" || !got.WillCreate || !got.IsDir {
+			t.Fatalf("expected WillCreate confirm event, got %+v", got)
+		}
+	})
+}
+
+func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/restricted")
+	defer state.Close()
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("perm")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath:        "~",
+			OnLoadDirectory: fs.load(state),
+		})
+	}, 780, 540)
+	if !tt.HasText("Permission denied") {
+		t.Fatal("expected Permission denied card")
+	}
+
+	// Clicking Go to parent recovers cleanly to "~".
+	goParent, ok := tt.AccessByRole(ui.RoleButton, "Go to parent")
+	if !ok {
+		t.Fatal("expected Go to parent recovery action")
+	}
+	tt.ClickAt(goParent.Bounds.X+goParent.Bounds.W/2, goParent.Bounds.Y+goParent.Bounds.H/2)
+	tt.Frame()
+	if state.CurrentPath() != "~" {
+		t.Fatalf("after Go to parent, CurrentPath = %q, want ~", state.CurrentPath())
+	}
+
+	// Windows drive path support.
+	winState := pathpicker.NewState(`C:\Projects`)
+	defer winState.Close()
+	ttWin := newEnTester(func(c *ui.Context) {
+		c.Key("win")
+		pathpicker.Browser(c, winState, pathpicker.Options{
+			PathStyle: pathpicker.PathStyleWindows,
+			OnLoadDirectory: func(req pathpicker.LoadRequest) {
+				if req.Path == `C:\Projects` {
+					winState.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: req.RequestID,
+						Path:      req.Path,
+						Status:    pathpicker.LoadReady,
+						Entries:   []pathpicker.Entry{{Name: "Studio", IsDir: true}},
+					})
+				} else if req.Path == `C:\Projects\Studio` {
+					winState.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: req.RequestID,
+						Path:      req.Path,
+						Status:    pathpicker.LoadReady,
+						Entries:   []pathpicker.Entry{},
+					})
+				}
+			},
+		})
+	}, 780, 540)
+	ttWin.Frame()
+	if !ttWin.HasText(`C:\`) || !ttWin.HasText("Studio") {
+		t.Fatal("expected Windows drive breadcrumb and Studio folder")
+	}
+	focusOmnibar(t, ttWin)
+	ttWin.Key(0, ui.KeyDown)
+	ttWin.Key(0, ui.KeyTab)
+	ttWin.Frame()
+	if winState.CurrentPath() != `C:\Projects\Studio` {
+		t.Fatalf("Windows Tab drill-down gave %q, want C:\\Projects\\Studio", winState.CurrentPath())
+	}
+	if !ttWin.HasText("This directory is empty") {
+		t.Fatal("expected empty directory message in C:\\Projects\\Studio")
+	}
+}
+
+func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	value := "~/workspaces/"
+	var changed []string
+	var confirmed []pathpicker.ConfirmEvent
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("path-input")
+			pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+				Label: "Workspace directory",
+				Options: pathpicker.Options{
+					HomePath:        "~",
+					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
+					OnLoadDirectory: fs.load(state),
+					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
+				},
+				OnChange: func(v string) { changed = append(changed, v) },
+			})
+		})
+	}, 840, 620)
+	tt.Frame()
+
+	// Focusing PathInput opens the completion popover with matching entries.
+	field, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+	if !ok {
+		t.Fatal("expected PathInput combobox")
+	}
+	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.Frame()
+	if !tt.HasText("backend-api") {
+		t.Fatal("expected completion popover to open on focus and show backend-api")
+	}
+
+	// Typing fuzzy filter "back" + Enter selects backend-api and closes popover.
+	tt.Type("back")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if value != "~/workspaces/backend-api" {
+		t.Fatalf("after Enter in PathInput completion, value = %q, want ~/workspaces/backend-api", value)
+	}
+	if len(confirmed) != 1 || confirmed[0].Path != "~/workspaces/backend-api" {
+		t.Fatalf("expected confirm event for backend-api, got %+v", confirmed)
+	}
+
+	// Clicking trailing Browse button launches PathPickerDialog.
+	browseBtn, ok := tt.AccessByRole(ui.RoleButton, "Browse")
+	if !ok {
+		t.Fatal("expected trailing Browse button on PathInput")
+	}
+	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.Frame()
+	if !tt.HasText("Select Directory") {
+		t.Fatal("expected PathPickerDialog to open from Browse trigger")
+	}
+	// Escape closes the dialog cleanly.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("Select Directory") {
+		t.Fatal("expected Escape to close PathPickerDialog")
+	}
+}
+
+func TestAllThreeAppearancesAndReduceMotion(t *testing.T) {
+	modes := []theme.AppearanceMode{
+		theme.AppearanceLight,
+		theme.AppearanceDark,
+		theme.AppearanceBlack,
+	}
+	for _, mode := range modes {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		open := true
+		tt := newEnTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			c.Key("dlg")
+			pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+				Options: pathpicker.Options{
+					Appearance:      app,
+					ContextSubtitle: "Remote · ~/workspaces",
+					HomePath:        "~",
+					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
+					Recent:          []pathpicker.Place{{Label: "backend-api", Path: "~/workspaces/backend-api"}},
+					OnLoadDirectory: fs.load(state),
+					ReduceMotion:    true,
+				},
+			})
+		}, 900, 640)
+		tt.Frame()
+		if !tt.HasText("Remote · ~/workspaces") || !tt.HasText("mila-ui") {
+			t.Fatalf("appearance %v failed to render dialog content", mode)
+		}
+		state.Close()
+	}
+}
+
+func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces/mila-ui")
+	defer state.Close()
+	var favToggles []string
+
+	tt := newEnTester(func(c *ui.Context) {
+		c.Key("browser")
+		pathpicker.Browser(c, state, pathpicker.Options{
+			HomePath:        "~",
+			Shortcuts:       []pathpicker.Place{{Label: "Home", Path: "~"}},
+			Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
+			Recent:          []pathpicker.Place{{Label: "backend-api", Path: "~/workspaces/backend-api"}},
+			OnLoadDirectory: fs.load(state),
+			OnToggleFavorite: func(path string, fav bool) {
+				flag := "off"
+				if fav {
+					flag = "on"
+				}
+				favToggles = append(favToggles, path+":"+flag)
+			},
+		})
+	}, 780, 540)
+
+	// Single click selects "docs" without drilling in.
+	docsOpt, ok := tt.AccessByRole(ui.RoleOption, "docs")
+	if !ok {
+		t.Fatal("expected docs folder option")
+	}
+	tt.ClickAt(docsOpt.Bounds.X+docsOpt.Bounds.W/2, docsOpt.Bounds.Y+docsOpt.Bounds.H/2)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("single click should select rather than drill; CurrentPath = %q", state.CurrentPath())
+	}
+	if state.SelectedPath() != "~/workspaces/mila-ui/docs" {
+		t.Fatalf("single click SelectedPath = %q, want ~/workspaces/mila-ui/docs", state.SelectedPath())
+	}
+
+	// Clicking trailing favorite star on highlighted row toggles favorite without changing directory.
+	favBtn, ok := tt.AccessByRole(ui.RoleButton, "Add to favorites docs")
+	if !ok {
+		t.Fatal("expected favorite star button on active row")
+	}
+	tt.ClickAt(favBtn.Bounds.X+favBtn.Bounds.W/2, favBtn.Bounds.Y+favBtn.Bounds.H/2)
+	tt.Frame()
+	if len(favToggles) != 1 || favToggles[0] != "~/workspaces/mila-ui/docs:on" {
+		t.Fatalf("favorite toggles = %v, want [~/workspaces/mila-ui/docs:on]", favToggles)
+	}
+
+	// Clicking breadcrumb ancestor "workspaces" jumps cleanly to ~/workspaces.
+	crumb, ok := tt.AccessByRole(ui.RoleButton, "workspaces")
+	if !ok {
+		t.Fatal("expected workspaces breadcrumb button")
+	}
+	tt.ClickAt(crumb.Bounds.X+crumb.Bounds.W/2, crumb.Bounds.Y+crumb.Bounds.H/2)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces" {
+		t.Fatalf("breadcrumb click CurrentPath = %q, want ~/workspaces", state.CurrentPath())
+	}
+
+	// Clicking Places rail entry "backend-api" jumps to ~/workspaces/backend-api.
+	placeBtn, ok := tt.AccessByRole(ui.RoleButton, "backend-api")
+	if !ok {
+		t.Fatal("expected backend-api in Places rail")
+	}
+	tt.ClickAt(placeBtn.Bounds.X+placeBtn.Bounds.W/2, placeBtn.Bounds.Y+placeBtn.Bounds.H/2)
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/backend-api" {
+		t.Fatalf("places click CurrentPath = %q, want ~/workspaces/backend-api", state.CurrentPath())
+	}
+}
+
+func TestHiddenRouteAndDisabledAncestorSuspendDialog(t *testing.T) {
+	fs := newFakeFS()
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	open := true
+	hidden := false
+	disabled := false
+
+	tt := newEnTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
+			c.Key("dlg")
+			pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+				Options: pathpicker.Options{
+					HomePath:        "~",
+					OnLoadDirectory: fs.load(state),
+				},
+			})
+		})
+	}, 840, 620)
+	if !tt.HasText("Select Directory") {
+		t.Fatal("expected dialog visible initially")
+	}
+
+	disabled = true
+	tt.Frame()
+	if open || tt.HasText("Select Directory") {
+		t.Fatal("disabled ancestor must close dialog")
+	}
+
+	disabled = false
+	open = true
+	tt.Frame()
+	if !tt.HasText("Select Directory") {
+		t.Fatal("expected dialog to reopen cleanly after ancestor re-enabled")
+	}
+	hidden = true
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("Select Directory") {
+		t.Fatal("hidden route must suspend dialog rendering")
+	}
+}

@@ -65379,3 +65379,413 @@ func TextMotionContract() string { return In(i18n.Locale()).TextMotionContract()
 func (msgs Messages) TextMotionContract() string {
 	return Catalog.Format(msgs.locale, "textMotionContract", nil)
 }
+
+// PathPickerBrowserTitle says "路径浏览器与弹窗"
+// in the language the app shows.
+func PathPickerBrowserTitle() string { return In(i18n.Locale()).PathPickerBrowserTitle() }
+
+// PathPickerBrowserTitle says "路径浏览器与弹窗"
+// in the language of msgs.
+func (msgs Messages) PathPickerBrowserTitle() string {
+	return Catalog.Format(msgs.locale, "pathPickerBrowserTitle", nil)
+}
+
+// PathPickerBrowserShort says "目录浏览器"
+// in the language the app shows.
+func PathPickerBrowserShort() string { return In(i18n.Locale()).PathPickerBrowserShort() }
+
+// PathPickerBrowserShort says "目录浏览器"
+// in the language of msgs.
+func (msgs Messages) PathPickerBrowserShort() string {
+	return Catalog.Format(msgs.locale, "pathPickerBrowserShort", nil)
+}
+
+// PathPickerBrowserPurpose says "宿主驱动异步目录加载的完整路径与目录选择器，支持面包屑、快捷/收藏/…"
+// in the language the app shows.
+func PathPickerBrowserPurpose() string { return In(i18n.Locale()).PathPickerBrowserPurpose() }
+
+// PathPickerBrowserPurpose says "宿主驱动异步目录加载的完整路径与目录选择器，支持面包屑、快捷/收藏/…"
+// in the language of msgs.
+func (msgs Messages) PathPickerBrowserPurpose() string {
+	return Catalog.Format(msgs.locale, "pathPickerBrowserPurpose", nil)
+}
+
+// PathPickerInputTitle says "表单路径输入条"
+// in the language the app shows.
+func PathPickerInputTitle() string { return In(i18n.Locale()).PathPickerInputTitle() }
+
+// PathPickerInputTitle says "表单路径输入条"
+// in the language of msgs.
+func (msgs Messages) PathPickerInputTitle() string {
+	return Catalog.Format(msgs.locale, "pathPickerInputTitle", nil)
+}
+
+// PathPickerInputShort says "路径输入条"
+// in the language the app shows.
+func PathPickerInputShort() string { return In(i18n.Locale()).PathPickerInputShort() }
+
+// PathPickerInputShort says "路径输入条"
+// in the language of msgs.
+func (msgs Messages) PathPickerInputShort() string {
+	return Catalog.Format(msgs.locale, "pathPickerInputShort", nil)
+}
+
+// PathPickerInputPurpose says "…"
+// in the language the app shows.
+func PathPickerInputPurpose() string { return In(i18n.Locale()).PathPickerInputPurpose() }
+
+// PathPickerInputPurpose says "…"
+// in the language of msgs.
+func (msgs Messages) PathPickerInputPurpose() string {
+	return Catalog.Format(msgs.locale, "pathPickerInputPurpose", nil)
+}
+
+// PathPickerOpenDialog says "以模态弹窗打开"
+// in the language the app shows.
+func PathPickerOpenDialog() string { return In(i18n.Locale()).PathPickerOpenDialog() }
+
+// PathPickerOpenDialog says "以模态弹窗打开"
+// in the language of msgs.
+func (msgs Messages) PathPickerOpenDialog() string {
+	return Catalog.Format(msgs.locale, "pathPickerOpenDialog", nil)
+}
+
+// PathPickerModeLabel says "选择模式"
+// in the language the app shows.
+func PathPickerModeLabel() string { return In(i18n.Locale()).PathPickerModeLabel() }
+
+// PathPickerModeLabel says "选择模式"
+// in the language of msgs.
+func (msgs Messages) PathPickerModeLabel() string {
+	return Catalog.Format(msgs.locale, "pathPickerModeLabel", nil)
+}
+
+// PathPickerModeDir says "选择目录"
+// in the language the app shows.
+func PathPickerModeDir() string { return In(i18n.Locale()).PathPickerModeDir() }
+
+// PathPickerModeDir says "选择目录"
+// in the language of msgs.
+func (msgs Messages) PathPickerModeDir() string {
+	return Catalog.Format(msgs.locale, "pathPickerModeDir", nil)
+}
+
+// PathPickerModeFile says "单文件（扩展名过滤）"
+// in the language the app shows.
+func PathPickerModeFile() string { return In(i18n.Locale()).PathPickerModeFile() }
+
+// PathPickerModeFile says "单文件（扩展名过滤）"
+// in the language of msgs.
+func (msgs Messages) PathPickerModeFile() string {
+	return Catalog.Format(msgs.locale, "pathPickerModeFile", nil)
+}
+
+// PathPickerPolicyLabel says "新建策略"
+// in the language the app shows.
+func PathPickerPolicyLabel() string { return In(i18n.Locale()).PathPickerPolicyLabel() }
+
+// PathPickerPolicyLabel says "新建策略"
+// in the language of msgs.
+func (msgs Messages) PathPickerPolicyLabel() string {
+	return Catalog.Format(msgs.locale, "pathPickerPolicyLabel", nil)
+}
+
+// PathPickerPolicyForbidden says "禁止新建"
+// in the language the app shows.
+func PathPickerPolicyForbidden() string { return In(i18n.Locale()).PathPickerPolicyForbidden() }
+
+// PathPickerPolicyForbidden says "禁止新建"
+// in the language of msgs.
+func (msgs Messages) PathPickerPolicyForbidden() string {
+	return Catalog.Format(msgs.locale, "pathPickerPolicyForbidden", nil)
+}
+
+// PathPickerPolicyExplicit says "显式新建（默认）"
+// in the language the app shows.
+func PathPickerPolicyExplicit() string { return In(i18n.Locale()).PathPickerPolicyExplicit() }
+
+// PathPickerPolicyExplicit says "显式新建（默认）"
+// in the language of msgs.
+func (msgs Messages) PathPickerPolicyExplicit() string {
+	return Catalog.Format(msgs.locale, "pathPickerPolicyExplicit", nil)
+}
+
+// PathPickerPolicyAuto says "自动创建"
+// in the language the app shows.
+func PathPickerPolicyAuto() string { return In(i18n.Locale()).PathPickerPolicyAuto() }
+
+// PathPickerPolicyAuto says "自动创建"
+// in the language of msgs.
+func (msgs Messages) PathPickerPolicyAuto() string {
+	return Catalog.Format(msgs.locale, "pathPickerPolicyAuto", nil)
+}
+
+// PathPickerStyleLabel says "路径风格"
+// in the language the app shows.
+func PathPickerStyleLabel() string { return In(i18n.Locale()).PathPickerStyleLabel() }
+
+// PathPickerStyleLabel says "路径风格"
+// in the language of msgs.
+func (msgs Messages) PathPickerStyleLabel() string {
+	return Catalog.Format(msgs.locale, "pathPickerStyleLabel", nil)
+}
+
+// PathPickerScenarioLabel says "异步场景"
+// in the language the app shows.
+func PathPickerScenarioLabel() string { return In(i18n.Locale()).PathPickerScenarioLabel() }
+
+// PathPickerScenarioLabel says "异步场景"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioLabel() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioLabel", nil)
+}
+
+// PathPickerScenarioReady says "正常就绪"
+// in the language the app shows.
+func PathPickerScenarioReady() string { return In(i18n.Locale()).PathPickerScenarioReady() }
+
+// PathPickerScenarioReady says "正常就绪"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioReady() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioReady", nil)
+}
+
+// PathPickerScenarioSlow says "慢网延迟 (450ms)"
+// in the language the app shows.
+func PathPickerScenarioSlow() string { return In(i18n.Locale()).PathPickerScenarioSlow() }
+
+// PathPickerScenarioSlow says "慢网延迟 (450ms)"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioSlow() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioSlow", nil)
+}
+
+// PathPickerScenarioLoading says "加载中"
+// in the language the app shows.
+func PathPickerScenarioLoading() string { return In(i18n.Locale()).PathPickerScenarioLoading() }
+
+// PathPickerScenarioLoading says "加载中"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioLoading() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioLoading", nil)
+}
+
+// PathPickerScenarioEmpty says "空目录"
+// in the language the app shows.
+func PathPickerScenarioEmpty() string { return In(i18n.Locale()).PathPickerScenarioEmpty() }
+
+// PathPickerScenarioEmpty says "空目录"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioEmpty() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioEmpty", nil)
+}
+
+// PathPickerScenarioDenied says "权限拒绝"
+// in the language the app shows.
+func PathPickerScenarioDenied() string { return In(i18n.Locale()).PathPickerScenarioDenied() }
+
+// PathPickerScenarioDenied says "权限拒绝"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioDenied() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioDenied", nil)
+}
+
+// PathPickerScenarioNotFound says "路径不存在"
+// in the language the app shows.
+func PathPickerScenarioNotFound() string { return In(i18n.Locale()).PathPickerScenarioNotFound() }
+
+// PathPickerScenarioNotFound says "路径不存在"
+// in the language of msgs.
+func (msgs Messages) PathPickerScenarioNotFound() string {
+	return Catalog.Format(msgs.locale, "pathPickerScenarioNotFound", nil)
+}
+
+// PathPickerShowFiles says "目录模式灰显参照文件"
+// in the language the app shows.
+func PathPickerShowFiles() string { return In(i18n.Locale()).PathPickerShowFiles() }
+
+// PathPickerShowFiles says "目录模式灰显参照文件"
+// in the language of msgs.
+func (msgs Messages) PathPickerShowFiles() string {
+	return Catalog.Format(msgs.locale, "pathPickerShowFiles", nil)
+}
+
+// PathPickerShowContext says "只读来源副标题"
+// in the language the app shows.
+func PathPickerShowContext() string { return In(i18n.Locale()).PathPickerShowContext() }
+
+// PathPickerShowContext says "只读来源副标题"
+// in the language of msgs.
+func (msgs Messages) PathPickerShowContext() string {
+	return Catalog.Format(msgs.locale, "pathPickerShowContext", nil)
+}
+
+// PathPickerNarrow says "窄容器 (420 DIP)"
+// in the language the app shows.
+func PathPickerNarrow() string { return In(i18n.Locale()).PathPickerNarrow() }
+
+// PathPickerNarrow says "窄容器 (420 DIP)"
+// in the language of msgs.
+func (msgs Messages) PathPickerNarrow() string {
+	return Catalog.Format(msgs.locale, "pathPickerNarrow", nil)
+}
+
+// PathPickerReduceMotion says "减弱动态"
+// in the language the app shows.
+func PathPickerReduceMotion() string { return In(i18n.Locale()).PathPickerReduceMotion() }
+
+// PathPickerReduceMotion says "减弱动态"
+// in the language of msgs.
+func (msgs Messages) PathPickerReduceMotion() string {
+	return Catalog.Format(msgs.locale, "pathPickerReduceMotion", nil)
+}
+
+// PathPickerCompact says "紧凑高度 (28 DIP)"
+// in the language the app shows.
+func PathPickerCompact() string { return In(i18n.Locale()).PathPickerCompact() }
+
+// PathPickerCompact says "紧凑高度 (28 DIP)"
+// in the language of msgs.
+func (msgs Messages) PathPickerCompact() string {
+	return Catalog.Format(msgs.locale, "pathPickerCompact", nil)
+}
+
+// PathPickerReadOnly says "只读"
+// in the language the app shows.
+func PathPickerReadOnly() string { return In(i18n.Locale()).PathPickerReadOnly() }
+
+// PathPickerReadOnly says "只读"
+// in the language of msgs.
+func (msgs Messages) PathPickerReadOnly() string {
+	return Catalog.Format(msgs.locale, "pathPickerReadOnly", nil)
+}
+
+// PathPickerDisabled says "禁用"
+// in the language the app shows.
+func PathPickerDisabled() string { return In(i18n.Locale()).PathPickerDisabled() }
+
+// PathPickerDisabled says "禁用"
+// in the language of msgs.
+func (msgs Messages) PathPickerDisabled() string {
+	return Catalog.Format(msgs.locale, "pathPickerDisabled", nil)
+}
+
+// PathPickerHideBrowse says "隐藏浏览按钮"
+// in the language the app shows.
+func PathPickerHideBrowse() string { return In(i18n.Locale()).PathPickerHideBrowse() }
+
+// PathPickerHideBrowse says "隐藏浏览按钮"
+// in the language of msgs.
+func (msgs Messages) PathPickerHideBrowse() string {
+	return Catalog.Format(msgs.locale, "pathPickerHideBrowse", nil)
+}
+
+// PathPickerWorkspaceField says "工作区目录"
+// in the language the app shows.
+func PathPickerWorkspaceField() string { return In(i18n.Locale()).PathPickerWorkspaceField() }
+
+// PathPickerWorkspaceField says "工作区目录"
+// in the language of msgs.
+func (msgs Messages) PathPickerWorkspaceField() string {
+	return Catalog.Format(msgs.locale, "pathPickerWorkspaceField", nil)
+}
+
+// PathPickerWorkspaceHint says "聚焦输入框或键入名称即可实时模糊匹配，按 Tab 或 / 钻入子目录，Backspace 退回上级。"
+// in the language the app shows.
+func PathPickerWorkspaceHint() string { return In(i18n.Locale()).PathPickerWorkspaceHint() }
+
+// PathPickerWorkspaceHint says "聚焦输入框或键入名称即可实时模糊匹配，按 Tab 或 / 钻入子目录，Backspace 退回上级。"
+// in the language of msgs.
+func (msgs Messages) PathPickerWorkspaceHint() string {
+	return Catalog.Format(msgs.locale, "pathPickerWorkspaceHint", nil)
+}
+
+// PathPickerConfigField says "配置文件路径"
+// in the language the app shows.
+func PathPickerConfigField() string { return In(i18n.Locale()).PathPickerConfigField() }
+
+// PathPickerConfigField says "配置文件路径"
+// in the language of msgs.
+func (msgs Messages) PathPickerConfigField() string {
+	return Catalog.Format(msgs.locale, "pathPickerConfigField", nil)
+}
+
+// PathPickerConfigHint says "单文件模式仅允许选择 .json / .yaml / .toml 文件，并显示文件大小。"
+// in the language the app shows.
+func PathPickerConfigHint() string { return In(i18n.Locale()).PathPickerConfigHint() }
+
+// PathPickerConfigHint says "单文件模式仅允许选择 .json / .yaml / .toml 文件，并显示文件大小。"
+// in the language of msgs.
+func (msgs Messages) PathPickerConfigHint() string {
+	return Catalog.Format(msgs.locale, "pathPickerConfigHint", nil)
+}
+
+// PathPickerKindDir says "目录"
+// in the language the app shows.
+func PathPickerKindDir() string { return In(i18n.Locale()).PathPickerKindDir() }
+
+// PathPickerKindDir says "目录"
+// in the language of msgs.
+func (msgs Messages) PathPickerKindDir() string {
+	return Catalog.Format(msgs.locale, "pathPickerKindDir", nil)
+}
+
+// PathPickerKindFile says "文件"
+// in the language the app shows.
+func PathPickerKindFile() string { return In(i18n.Locale()).PathPickerKindFile() }
+
+// PathPickerKindFile says "文件"
+// in the language of msgs.
+func (msgs Messages) PathPickerKindFile() string {
+	return Catalog.Format(msgs.locale, "pathPickerKindFile", nil)
+}
+
+// PathPickerSelected says "已选择"
+// in the language the app shows.
+func PathPickerSelected() string { return In(i18n.Locale()).PathPickerSelected() }
+
+// PathPickerSelected says "已选择"
+// in the language of msgs.
+func (msgs Messages) PathPickerSelected() string {
+	return Catalog.Format(msgs.locale, "pathPickerSelected", nil)
+}
+
+// PathPickerCreatedAndSelected says "将创建并选择"
+// in the language the app shows.
+func PathPickerCreatedAndSelected() string { return In(i18n.Locale()).PathPickerCreatedAndSelected() }
+
+// PathPickerCreatedAndSelected says "将创建并选择"
+// in the language of msgs.
+func (msgs Messages) PathPickerCreatedAndSelected() string {
+	return Catalog.Format(msgs.locale, "pathPickerCreatedAndSelected", nil)
+}
+
+// PathPickerContractTitle says "交互与架构约定"
+// in the language the app shows.
+func PathPickerContractTitle() string { return In(i18n.Locale()).PathPickerContractTitle() }
+
+// PathPickerContractTitle says "交互与架构约定"
+// in the language of msgs.
+func (msgs Messages) PathPickerContractTitle() string {
+	return Catalog.Format(msgs.locale, "pathPickerContractTitle", nil)
+}
+
+// PathPickerBrowserContract says "ui/pathpicker 与底层文件系统解耦，全部目录读取与文件夹创建均通过 OnLoadDirectory / OnCreateD…"
+// in the language the app shows.
+func PathPickerBrowserContract() string { return In(i18n.Locale()).PathPickerBrowserContract() }
+
+// PathPickerBrowserContract says "ui/pathpicker 与底层文件系统解耦，全部目录读取与文件夹创建均通过 OnLoadDirectory / OnCreateD…"
+// in the language of msgs.
+func (msgs Messages) PathPickerBrowserContract() string {
+	return Catalog.Format(msgs.locale, "pathPickerBrowserContract", nil)
+}
+
+// PathPickerInputContract says "PathInput 直接绑定调用方 *string 并复用同一份纯 Go …"
+// in the language the app shows.
+func PathPickerInputContract() string { return In(i18n.Locale()).PathPickerInputContract() }
+
+// PathPickerInputContract says "PathInput 直接绑定调用方 *string 并复用同一份纯 Go …"
+// in the language of msgs.
+func (msgs Messages) PathPickerInputContract() string {
+	return Catalog.Format(msgs.locale, "pathPickerInputContract", nil)
+}
