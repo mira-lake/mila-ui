@@ -430,9 +430,11 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(22).Children(func() {
 			renderComposerInputSettingsSection(c, &d.preferences, true)
+			renderComposerDraftBoxSettingsSection(c, &d.preferences)
 			renderComposerCompletionSettingsSection(c, &d.preferences)
+			renderComposerAttachmentsSettingsSection(c, &d.preferences)
 			renderComposerWorkingSettingsSection(c, &d.tray)
-			renderComposerQueueSettingsSection(c, &d.preferences.composerQueuePreferences)
+			renderComposerQueueSettingsSection(c, &d.preferences.composerQueuePreferences, d.preferences.submitShortcut())
 		})
 	}, nil, &d.settingsScroll)
 }

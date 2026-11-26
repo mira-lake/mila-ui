@@ -90,7 +90,15 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 		Subtitle: "Directory",
 	})
 
-	// Seed 4-block orchestration rail: Turn #1, Merged Turn #2 (+2), /compact barrier, Turn #3.
+	// Seed a front program callback, user turns, a silent work batch card, and a /compact barrier
+	// so every block type is visible in the rail and overview popover out of the box.
+	d.Composer.EnqueueBlockWithPolicy(
+		composerOrchCopy(locale, "SeedCallback"),
+		nil, nil,
+		composer.TurnSourceAgentCallback,
+		composer.QueuePriorityAgentFirst,
+		true,
+	)
 	d.Composer.EnqueueBlock(
 		composerOrchCopy(locale, "SeedTurn1"),
 		nil,
@@ -107,13 +115,13 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	)
 	b2b := d.Composer.EnqueueBlock(composerOrchCopy(locale, "SeedTurn2B"), nil, nil)
 	d.Composer.MergeBlocks(b2b.ID, b2a.ID)
-	d.Composer.EnqueueBarrier("/compact")
-	d.Composer.EnqueueBlock(composerOrchCopy(locale, "SeedTurn3"), nil, nil)
 	batch := d.Composer.EnqueueBatch(
 		composerOrchCopy(locale, "SeedBatchLabel"),
 		d.batchProgressForStage(locale, 0),
 	)
 	d.BatchBlockID = batch.ID
+	d.Composer.EnqueueBarrier("/compact")
+	d.Composer.EnqueueBlock(composerOrchCopy(locale, "SeedTurn3"), nil, nil)
 
 	if d.Context != nil {
 		d.Context.Close()
@@ -205,6 +213,7 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
+	d.Composer.SendMode = d.sendMode()
 	d.WorkingSettings.model, d.WorkingSettings.effort = d.Model, d.Effort
 
 	status := composer.StatusIdle
@@ -488,7 +497,7 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
 			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 
-		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences)
+		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences, composer.SubmitEnter)
 	})
 }
 

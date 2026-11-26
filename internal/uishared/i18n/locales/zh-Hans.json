@@ -1761,6 +1761,21 @@
       }
     }
   },
+  "composerOrchSummaryWithBatches": "{turns}轮·{batches}批",
+  "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchCallbackBadge": "系统回调",
+  "composerOrchSystemBadge": "程序编排",
+  "composerOrchCallbackTitle": "程序回调 · 自动编排",
+  "composerOrchCallbackProtectedBadge": "系统保护 · 不可删除",
   "composerOrchSteerBatch": "立即汇总此批次",
   "numberInputDecrease": "减少",
   "numberInputIncrease": "增加",

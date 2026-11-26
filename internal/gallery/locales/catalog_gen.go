@@ -23802,6 +23802,16 @@ func (msgs Messages) ComposerOrchSeedBatchSilentSummary() string {
 	return Catalog.Format(msgs.locale, "composerOrchSeedBatchSilentSummary", nil)
 }
 
+// ComposerOrchSeedCallback says "后台巡检完成：已生成 3 处样式对齐检查报告，待当前轮次结束后自动接续"
+// in the language the app shows.
+func ComposerOrchSeedCallback() string { return In(i18n.Locale()).ComposerOrchSeedCallback() }
+
+// ComposerOrchSeedCallback says "后台巡检完成：已生成 3 处样式对齐检查报告，待当前轮次结束后自动接续"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedCallback() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedCallback", nil)
+}
+
 // ComposerOrchSeedDraft says "也把模型选择器胶囊与上下文容量环对齐……"
 // in the language the app shows.
 func ComposerOrchSeedDraft() string { return In(i18n.Locale()).ComposerOrchSeedDraft() }
@@ -24770,11 +24780,11 @@ func (msgs Messages) ComposerSettingsContractTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsContractTitle", nil)
 }
 
-// ComposerSettingsDescription says "以 ui/settings 四张独立设置卡呈现 AI …"
+// ComposerSettingsDescription says "按输入框变种职责拆分为六张独立 ui/settings …"
 // in the language the app shows.
 func ComposerSettingsDescription() string { return In(i18n.Locale()).ComposerSettingsDescription() }
 
-// ComposerSettingsDescription says "以 ui/settings 四张独立设置卡呈现 AI …"
+// ComposerSettingsDescription says "按输入框变种职责拆分为六张独立 ui/settings …"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsDescription() string {
 	return Catalog.Format(msgs.locale, "composerSettingsDescription", nil)
@@ -25350,13 +25360,13 @@ func (msgs Messages) ComposerSettingsQueuePriorityAgentFirst() string {
 	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityAgentFirst", nil)
 }
 
-// ComposerSettingsQueuePriorityDesc says "决定后台回调与用户排队消息在同一段队列中的先后顺序"
+// ComposerSettingsQueuePriorityDesc says "回调优先时，程序回调将直接插入队列最前端；严格顺序与用户优先仅在同段内排序"
 // in the language the app shows.
 func ComposerSettingsQueuePriorityDesc() string {
 	return In(i18n.Locale()).ComposerSettingsQueuePriorityDesc()
 }
 
-// ComposerSettingsQueuePriorityDesc says "决定后台回调与用户排队消息在同一段队列中的先后顺序"
+// ComposerSettingsQueuePriorityDesc says "回调优先时，程序回调将直接插入队列最前端；严格顺序与用户优先仅在同段内排序"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsQueuePriorityDesc() string {
 	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityDesc", nil)
@@ -25418,6 +25428,30 @@ func (msgs Messages) ComposerSettingsResetAll() string {
 	return Catalog.Format(msgs.locale, "composerSettingsResetAll", nil)
 }
 
+// ComposerSettingsSectionAttachmentsDesc says "控制长粘贴文本的卡片折叠策略以及粘贴图片、日志时的行内锚点同步。"
+// in the language the app shows.
+func ComposerSettingsSectionAttachmentsDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionAttachmentsDesc()
+}
+
+// ComposerSettingsSectionAttachmentsDesc says "控制长粘贴文本的卡片折叠策略以及粘贴图片、日志时的行内锚点同步。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionAttachmentsDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionAttachmentsDesc", nil)
+}
+
+// ComposerSettingsSectionAttachmentsTitle says "附件与长粘贴"
+// in the language the app shows.
+func ComposerSettingsSectionAttachmentsTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionAttachmentsTitle()
+}
+
+// ComposerSettingsSectionAttachmentsTitle says "附件与长粘贴"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionAttachmentsTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionAttachmentsTitle", nil)
+}
+
 // ComposerSettingsSectionCompletionDesc says "控制 @、#、$、/ 触发后的分组顺序、最近使用置顶、目录下钻与索引范围。"
 // in the language the app shows.
 func ComposerSettingsSectionCompletionDesc() string {
@@ -25442,13 +25476,37 @@ func (msgs Messages) ComposerSettingsSectionCompletionTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionTitle", nil)
 }
 
-// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
+// ComposerSettingsSectionDraftBoxDesc says "配置多槽草稿工作区开关、槽位上限、切槽悬浮预览条及自定义切换快捷键。"
+// in the language the app shows.
+func ComposerSettingsSectionDraftBoxDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionDraftBoxDesc()
+}
+
+// ComposerSettingsSectionDraftBoxDesc says "配置多槽草稿工作区开关、槽位上限、切槽悬浮预览条及自定义切换快捷键。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionDraftBoxDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionDraftBoxDesc", nil)
+}
+
+// ComposerSettingsSectionDraftBoxTitle says "多槽草稿箱"
+// in the language the app shows.
+func ComposerSettingsSectionDraftBoxTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionDraftBoxTitle()
+}
+
+// ComposerSettingsSectionDraftBoxTitle says "多槽草稿箱"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionDraftBoxTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionDraftBoxTitle", nil)
+}
+
+// ComposerSettingsSectionInputDesc says "控制主发送快捷键、展开后发送自动折叠以及生成中的 Esc 停止策略。"
 // in the language the app shows.
 func ComposerSettingsSectionInputDesc() string {
 	return In(i18n.Locale()).ComposerSettingsSectionInputDesc()
 }
 
-// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
+// ComposerSettingsSectionInputDesc says "控制主发送快捷键、展开后发送自动折叠以及生成中的 Esc 停止策略。"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsSectionInputDesc() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionInputDesc", nil)
@@ -25478,25 +25536,25 @@ func (msgs Messages) ComposerSettingsSectionNavigation() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionNavigation", nil)
 }
 
-// ComposerSettingsSectionQueueDesc says "控制待发编排轨、默认入队优先级、回调合并与工作批次进度卡"
+// ComposerSettingsSectionQueueDesc says "控制待发编排轨、生成中默认排队策略、入队优先级、回调自动合并与工作批次灰卡。"
 // in the language the app shows.
 func ComposerSettingsSectionQueueDesc() string {
 	return In(i18n.Locale()).ComposerSettingsSectionQueueDesc()
 }
 
-// ComposerSettingsSectionQueueDesc says "控制待发编排轨、默认入队优先级、回调合并与工作批次进度卡"
+// ComposerSettingsSectionQueueDesc says "控制待发编排轨、生成中默认排队策略、入队优先级、回调自动合并与工作批次灰卡。"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsSectionQueueDesc() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionQueueDesc", nil)
 }
 
-// ComposerSettingsSectionQueueTitle says "编排队列与批次"
+// ComposerSettingsSectionQueueTitle says "输入编排与批次"
 // in the language the app shows.
 func ComposerSettingsSectionQueueTitle() string {
 	return In(i18n.Locale()).ComposerSettingsSectionQueueTitle()
 }
 
-// ComposerSettingsSectionQueueTitle says "编排队列与批次"
+// ComposerSettingsSectionQueueTitle says "输入编排与批次"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsSectionQueueTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionQueueTitle", nil)

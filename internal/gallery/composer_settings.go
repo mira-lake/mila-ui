@@ -38,6 +38,7 @@ type composerSettingsDemo struct {
 
 type composerQueuePreferences struct {
 	QueueEnabled       bool
+	FollowUpMode       string // "queue" or "steer"
 	QueuePriorityKey   string // "agent-first", "fifo", or "user-first"
 	AutoMergeCallbacks bool
 	ShowBatchCards     bool
@@ -54,6 +55,7 @@ func (q *composerQueuePreferences) seedQueue() {
 
 func (q *composerQueuePreferences) resetQueueDefaults() {
 	q.QueueEnabled = true
+	q.FollowUpMode = "queue"
 	q.QueuePriorityKey = "agent-first"
 	q.AutoMergeCallbacks = true
 	q.ShowBatchCards = true
@@ -62,6 +64,9 @@ func (q *composerQueuePreferences) resetQueueDefaults() {
 func (q *composerQueuePreferences) queueModifiedCount() int {
 	n := 0
 	if !q.QueueEnabled {
+		n++
+	}
+	if q.FollowUpMode != "queue" {
 		n++
 	}
 	if q.QueuePriorityKey != "agent-first" {
@@ -80,6 +85,13 @@ func (q *composerQueuePreferences) isQueueDefault() bool {
 	return q.queueModifiedCount() == 0
 }
 
+func (q *composerQueuePreferences) sendMode() composer.SendMode {
+	if q.FollowUpMode == "steer" {
+		return composer.SendModeSteer
+	}
+	return composer.SendModeQueue
+}
+
 func (q *composerQueuePreferences) queuePriority() composer.QueuePriority {
 	switch q.QueuePriorityKey {
 	case "fifo":
@@ -92,24 +104,23 @@ func (q *composerQueuePreferences) queuePriority() composer.QueuePriority {
 }
 
 type composerInputPreferences struct {
-	// Card 1: Input, submission & draft box preferences
-	FollowUpMode         string // "queue" or "steer"
+	// Card 1: Input & submission preferences
 	DefaultShortcutKey   string
 	ShortcutKey          string // "mod-enter" or "enter"
 	CollapseOnSubmit     bool
-	LongPasteMode        string // "collapse" or "direct"
-	InlineAnchors        bool
 	EscapeStop           string // "double", "single", or "off"
-	DraftBoxEnabled      bool
-	DraftBoxSlotsKey     string // "2", "3", "4", "6"
-	DraftBoxPreview      bool
-	DraftPrevChord       shortcut.Chord
-	DraftNextChord       shortcut.Chord
-	DraftPrevRec         shortcut.RecorderState
-	DraftNextRec         shortcut.RecorderState
 	ShortcutsPopoverOpen bool
 
-	// Card 2: Command palette & completion preferences
+	// Card 2: Multi-slot draft box preferences
+	DraftBoxEnabled  bool
+	DraftBoxSlotsKey string // "2", "3", "4", "6"
+	DraftBoxPreview  bool
+	DraftPrevChord   shortcut.Chord
+	DraftNextChord   shortcut.Chord
+	DraftPrevRec     shortcut.RecorderState
+	DraftNextRec     shortcut.RecorderState
+
+	// Card 3: Command palette & completion preferences
 	MentionOrder            string // "file" or "folder"
 	EntityOrder             string // "model" or "session"
 	PrioritizeRecent        bool
@@ -121,7 +132,11 @@ type composerInputPreferences struct {
 	LastPicked              string
 	Seeded                  bool
 
-	// Card 4: Orchestration queue preferences
+	// Card 4: Attachments & long paste preferences
+	LongPasteMode string // "collapse" or "direct"
+	InlineAnchors bool
+
+	// Card 6: Orchestration queue & batch preferences
 	composerQueuePreferences
 
 	cachedItemsKey   composerItemsCacheKey
@@ -152,17 +167,20 @@ func (d *composerInputPreferences) seed() {
 
 func (d *composerInputPreferences) resetDefaults() {
 	d.resetInputDefaults()
+	d.resetDraftBoxDefaults()
 	d.resetCompletionDefaults()
+	d.resetAttachmentsDefaults()
 	d.resetQueueDefaults()
+	d.QueueSeeded = true
 }
 
 func (d *composerInputPreferences) resetInputDefaults() {
-	d.FollowUpMode = "queue"
 	d.ShortcutKey = d.defaultShortcutKey()
 	d.CollapseOnSubmit = true
-	d.LongPasteMode = "collapse"
-	d.InlineAnchors = true
 	d.EscapeStop = "double"
+}
+
+func (d *composerInputPreferences) resetDraftBoxDefaults() {
 	d.DraftBoxEnabled = true
 	d.DraftBoxSlotsKey = "2"
 	d.DraftBoxPreview = true
@@ -170,6 +188,11 @@ func (d *composerInputPreferences) resetInputDefaults() {
 	d.DraftNextChord = composer.DefaultDraftNextShortcut()
 	d.DraftPrevRec.Cancel()
 	d.DraftNextRec.Cancel()
+}
+
+func (d *composerInputPreferences) resetAttachmentsDefaults() {
+	d.LongPasteMode = "collapse"
+	d.InlineAnchors = true
 }
 
 func (d *composerInputPreferences) resetCompletionDefaults() {
@@ -186,24 +209,20 @@ func (d *composerInputPreferences) resetCompletionDefaults() {
 
 func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) int {
 	n := 0
-	if showOrchestration && d.FollowUpMode != "queue" {
-		n++
-	}
 	if d.ShortcutKey != d.defaultShortcutKey() {
 		n++
 	}
 	if !d.CollapseOnSubmit {
 		n++
 	}
-	if d.LongPasteMode != "collapse" {
-		n++
-	}
-	if !d.InlineAnchors {
-		n++
-	}
 	if showOrchestration && d.EscapeStop != "double" {
 		n++
 	}
+	return n
+}
+
+func (d *composerInputPreferences) draftBoxModifiedCount() int {
+	n := 0
 	if !d.DraftBoxEnabled {
 		n++
 	}
@@ -217,6 +236,17 @@ func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) in
 		n++
 	}
 	if !d.DraftNextChord.Equal(composer.DefaultDraftNextShortcut()) {
+		n++
+	}
+	return n
+}
+
+func (d *composerInputPreferences) attachmentsModifiedCount() int {
+	n := 0
+	if d.LongPasteMode != "collapse" {
+		n++
+	}
+	if !d.InlineAnchors {
 		n++
 	}
 	return n
@@ -269,12 +299,20 @@ func (d *composerInputPreferences) isInputDefault(showOrchestration bool) bool {
 	return d.inputModifiedCount(showOrchestration) == 0
 }
 
+func (d *composerInputPreferences) isDraftBoxDefault() bool {
+	return d.draftBoxModifiedCount() == 0
+}
+
+func (d *composerInputPreferences) isAttachmentsDefault() bool {
+	return d.attachmentsModifiedCount() == 0
+}
+
 func (d *composerInputPreferences) isCompletionDefault() bool {
 	return d.completionModifiedCount() == 0
 }
 
 func (d *composerInputPreferences) isDefault() bool {
-	return d.isInputDefault(true) && d.isCompletionDefault() && d.isQueueDefault()
+	return d.isInputDefault(true) && d.isDraftBoxDefault() && d.isCompletionDefault() && d.isAttachmentsDefault() && d.isQueueDefault()
 }
 
 func (d *composerInputPreferences) defaultShortcutKey() string {
@@ -289,13 +327,6 @@ func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
 		return composer.SubmitEnter
 	}
 	return composer.SubmitModEnter
-}
-
-func (d *composerInputPreferences) sendMode() composer.SendMode {
-	if d.FollowUpMode == "steer" {
-		return composer.SendModeSteer
-	}
-	return composer.SendModeQueue
 }
 
 func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
@@ -464,21 +495,13 @@ func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, rows
 	}).Role(ui.RoleDialog).Label(composerSettingsCopy(locale, "ShortcutsButton"))
 }
 
-// Card 1: Shared Input & Submission interaction settings section.
+// Card 1: Shared Input & Submission interaction settings section (aligned with Composer-01).
 // Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
 func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferences, showOrchestration bool) {
 	d.seed()
 	locale := c.Locale()
-	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration, d.escapeStop())
+	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration && d.QueueEnabled, d.escapeStop())
 	guide = append(guide, composer.DraftBoxShortcutRows(c, d.draftBoxOptions())...)
-	overrideKeys := "Ctrl+Enter"
-	if showOrchestration && len(guide) > 2 {
-		overrideKeys = guide[2].Keys
-	}
-	followUpDesc := galleryText(locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": overrideKeys})
-	if d.FollowUpMode == "steer" {
-		followUpDesc = galleryText(locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": overrideKeys})
-	}
 
 	c.Key("composer-input-settings-card")
 	settings.Section(c, settings.SectionOptions{
@@ -491,28 +514,6 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 			renderShortcutGuidePopover(c, d, guide)
 		},
 	}, func(s *settings.Scope) {
-		if showOrchestration {
-			s.Row(c.Key("follow-up-mode"), settings.RowOptions{
-				Title:       composerSettingsCopy(locale, "FollowUpTitle"),
-				Description: followUpDesc,
-				Leading:     renderSettingsRowIcon(c, icons.ListOrdered()),
-				Modified:    d.FollowUpMode != "queue",
-				OnReset:     func() { d.FollowUpMode = "queue" },
-			}, func() {
-				ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
-					c.Key("follow-up-seg")
-					segmented.Segmented(c, &d.FollowUpMode, []segmented.SegmentOption{
-						{ID: "queue", Label: composerSettingsCopy(locale, "FollowUpQueue")},
-						{ID: "steer", Label: composerSettingsCopy(locale, "FollowUpSteer")},
-					}, segmented.Options{
-						Label: composerSettingsCopy(locale, "FollowUpTitle"),
-						Size:  button.Small,
-						Block: true,
-					})
-				})
-			})
-		}
-
 		s.Row(c.Key("submit-shortcut"), settings.RowOptions{
 			Title:       composerSettingsCopy(locale, "SendTitle"),
 			Description: composerSettingsCopy(locale, "SendDesc"),
@@ -546,39 +547,6 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 			})
 		})
 
-		s.Row(c.Key("long-paste-mode"), settings.RowOptions{
-			Title:       composerSettingsCopy(locale, "LongPasteTitle"),
-			Description: composerSettingsCopy(locale, "LongPasteDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.FileText()),
-			Modified:    d.LongPasteMode != "collapse",
-			OnReset:     func() { d.LongPasteMode = "collapse" },
-		}, func() {
-			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
-				c.Key("long-paste-seg")
-				segmented.Segmented(c, &d.LongPasteMode, []segmented.SegmentOption{
-					{ID: "collapse", Label: composerSettingsCopy(locale, "LongPasteCollapse")},
-					{ID: "direct", Label: composerSettingsCopy(locale, "LongPasteDirect")},
-				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "LongPasteTitle"),
-					Size:  button.Small,
-					Block: true,
-				})
-			})
-		})
-
-		s.Row(c.Key("inline-anchors"), settings.RowOptions{
-			Title:       composerSettingsCopy(locale, "AnchorsTitle"),
-			Description: composerSettingsCopy(locale, "AnchorsDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Anchor()),
-			Modified:    !d.InlineAnchors,
-			OnReset:     func() { d.InlineAnchors = true },
-		}, func() {
-			c.Key("inline-anchors-switch")
-			toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "AnchorsTitle"),
-			})
-		})
-
 		if showOrchestration {
 			s.Row(c.Key("escape-stop-mode"), settings.RowOptions{
 				Title:       composerSettingsCopy(locale, "EscapeStopTitle"),
@@ -601,7 +569,23 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 				})
 			})
 		}
+	})
+}
 
+// Card 2: Multi-slot draft box settings section (aligned with Composer-01).
+// Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
+func renderComposerDraftBoxSettingsSection(c *ui.Context, d *composerInputPreferences) {
+	d.seed()
+	locale := c.Locale()
+
+	c.Key("composer-draftbox-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:         composerSettingsCopy(locale, "SectionDraftBoxTitle"),
+		Description:   composerSettingsCopy(locale, "SectionDraftBoxDesc"),
+		ModifiedCount: d.draftBoxModifiedCount(),
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       d.resetDraftBoxDefaults,
+	}, func(s *settings.Scope) {
 		s.Row(c.Key("draft-box-enabled"), settings.RowOptions{
 			Title:       composerSettingsCopy(locale, "DraftBoxTitle"),
 			Description: composerSettingsCopy(locale, "DraftBoxDesc"),
@@ -698,6 +682,55 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 				ResetValue:      composer.DefaultDraftNextShortcut(),
 				Disabled:        !d.DraftBoxEnabled,
 				Bindings:        draftBindings,
+			})
+		})
+	})
+}
+
+// Card 4: Attachments & long paste settings section (aligned with Composer-03).
+// Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
+func renderComposerAttachmentsSettingsSection(c *ui.Context, d *composerInputPreferences) {
+	d.seed()
+	locale := c.Locale()
+
+	c.Key("composer-attachments-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:         composerSettingsCopy(locale, "SectionAttachmentsTitle"),
+		Description:   composerSettingsCopy(locale, "SectionAttachmentsDesc"),
+		ModifiedCount: d.attachmentsModifiedCount(),
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       d.resetAttachmentsDefaults,
+	}, func(s *settings.Scope) {
+		s.Row(c.Key("long-paste-mode"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "LongPasteTitle"),
+			Description: composerSettingsCopy(locale, "LongPasteDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.FileText()),
+			Modified:    d.LongPasteMode != "collapse",
+			OnReset:     func() { d.LongPasteMode = "collapse" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("long-paste-seg")
+				segmented.Segmented(c, &d.LongPasteMode, []segmented.SegmentOption{
+					{ID: "collapse", Label: composerSettingsCopy(locale, "LongPasteCollapse")},
+					{ID: "direct", Label: composerSettingsCopy(locale, "LongPasteDirect")},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "LongPasteTitle"),
+					Size:  button.Small,
+					Block: true,
+				})
+			})
+		})
+
+		s.Row(c.Key("inline-anchors"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "AnchorsTitle"),
+			Description: composerSettingsCopy(locale, "AnchorsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Anchor()),
+			Modified:    !d.InlineAnchors,
+			OnReset:     func() { d.InlineAnchors = true },
+		}, func() {
+			c.Key("inline-anchors-switch")
+			toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "AnchorsTitle"),
 			})
 		})
 	})
@@ -826,11 +859,21 @@ func renderComposerWorkingSettingsSection(c *ui.Context, tray *composerTopTray) 
 	})
 }
 
-// Card 4: Shared Orchestration Queue settings section.
+// Card 6: Shared Orchestration Queue & Work Batch settings section (aligned with Composer-06).
 // Reused in Composer-06 (in-place tuning), Composer-07 (unified settings dialog), and Composer-08 (settings overview page).
-func renderComposerQueueSettingsSection(c *ui.Context, q *composerQueuePreferences) {
+func renderComposerQueueSettingsSection(c *ui.Context, q *composerQueuePreferences, submitShortcut composer.SubmitShortcut) {
 	q.seedQueue()
 	locale := c.Locale()
+	guide := composer.ShortcutGuide(c, submitShortcut, q.sendMode(), true, composer.EscapeStopDouble)
+	overrideKeys := "Ctrl+Enter"
+	if len(guide) > 2 {
+		overrideKeys = guide[2].Keys
+	}
+	followUpDesc := galleryText(locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": overrideKeys})
+	if q.FollowUpMode == "steer" {
+		followUpDesc = galleryText(locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": overrideKeys})
+	}
+
 	c.Key("composer-queue-settings-card")
 	settings.Section(c, settings.SectionOptions{
 		Title:         composerSettingsCopy(locale, "SectionQueueTitle"),
@@ -849,6 +892,27 @@ func renderComposerQueueSettingsSection(c *ui.Context, q *composerQueuePreferenc
 			c.Key("queue-enabled-switch")
 			toggle.Switch(c, &q.QueueEnabled, toggle.SwitchOptions{
 				Label: composerSettingsCopy(locale, "QueueEnabledTitle"),
+			})
+		})
+
+		s.Row(c.Key("follow-up-mode"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "FollowUpTitle"),
+			Description: followUpDesc,
+			Leading:     renderSettingsRowIcon(c, icons.Zap()),
+			Modified:    q.FollowUpMode != "queue",
+			OnReset:     func() { q.FollowUpMode = "queue" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("follow-up-seg")
+				segmented.Segmented(c, &q.FollowUpMode, []segmented.SegmentOption{
+					{ID: "queue", Label: composerSettingsCopy(locale, "FollowUpQueue")},
+					{ID: "steer", Label: composerSettingsCopy(locale, "FollowUpSteer")},
+				}, segmented.Options{
+					Label:    composerSettingsCopy(locale, "FollowUpTitle"),
+					Size:     button.Small,
+					Block:    true,
+					Disabled: !q.QueueEnabled,
+				})
 			})
 		})
 
@@ -1079,17 +1143,23 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
 
-		// Card 1: Input & submission
+		// Card 1: Input & submission (Composer-01)
 		renderComposerInputSettingsSection(c, &d.composerInputPreferences, true)
 
-		// Card 2: Command palette & completion
+		// Card 2: Multi-slot draft box (Composer-01)
+		renderComposerDraftBoxSettingsSection(c, &d.composerInputPreferences)
+
+		// Card 3: Command palette & completion (Composer-02)
 		renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
 
-		// Card 3: WorkingBar & top utility rail
+		// Card 4: Attachments & long paste (Composer-03)
+		renderComposerAttachmentsSettingsSection(c, &d.composerInputPreferences)
+
+		// Card 5: WorkingBar & top utility rail (Composer-05)
 		renderComposerWorkingSettingsSection(c, &d.tray)
 
-		// Card 4: Orchestration queue & work batch cards
-		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences)
+		// Card 6: Orchestration queue & work batch cards (Composer-06)
+		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences, d.submitShortcut())
 	})
 }
 

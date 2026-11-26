@@ -183,11 +183,17 @@ func renderOrchPreviewContent(c *ui.Context, tok theme.Tokens, frame orchPreview
 			})
 		}
 	default:
-		footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": frame.turn})
-		if len(blk.Messages) > 1 {
-			defaultBadge = i18n.Text(c, "composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
+		if blk.Source == composercore.TurnSourceAgentCallback {
+			footerTitle = i18n.Text(c, "composerOrchCallbackTitle", nil)
+			defaultBadge = i18n.Text(c, "composerOrchCallbackProtectedBadge", nil)
+			defaultBadgeTone = tok.Status.Info
 		} else {
-			defaultBadge = i18n.Text(c, "composerOrchSingleBadge", nil)
+			footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": frame.turn})
+			if len(blk.Messages) > 1 {
+				defaultBadge = i18n.Text(c, "composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
+			} else {
+				defaultBadge = i18n.Text(c, "composerOrchSingleBadge", nil)
+			}
 		}
 
 		for idx, msg := range blk.Messages {

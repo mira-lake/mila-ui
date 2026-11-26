@@ -117,3 +117,93 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 		t.Fatal("disabling orchestration did not hide batch card")
 	}
 }
+
+func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+
+	state.EnqueueBlock("user task one", nil, nil)
+	state.EnqueueBarrier("/compact")
+	cb := state.EnqueueBlockWithPolicy(
+		"audit summary ready",
+		nil, nil,
+		composer.TurnSourceAgentCallback,
+		composer.QueuePriorityAgentFirst,
+		true,
+	)
+	batch := state.EnqueueBatch("Audit batch", composer.BatchProgress{
+		Completed: 5,
+		Total:     8,
+		Status:    composer.BatchSilent,
+		Summary:   "5 subtasks completed silently",
+	})
+
+	// Callback jumped to index 0 ahead of user turn and /compact barrier.
+	blocks := state.OrchestrationBlocks()
+	if len(blocks) != 4 || blocks[0].ID != cb.ID {
+		t.Fatalf("expected callback at index 0, got %+v", blocks)
+	}
+	if state.CheckoutBlock(cb.ID) {
+		t.Fatal("system callback must not allow editor checkout")
+	}
+
+	paused := false
+	placement := composer.OrchestrationInsideCardTop
+	tt := ui.NewTester(func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{
+			Label:  "Prompt",
+			Status: composer.StatusStreaming,
+			Orchestration: composer.OrchestrationOptions{
+				Enabled:        true,
+				Placement:      placement,
+				Paused:         paused,
+				OnPausedChange: func(next bool) { paused = next },
+			},
+		})
+	}, 860, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Hovering a silent batch card must never expose "Remove block".
+	batchBounds, ok := tt.Find("Audit batch · 5/8")
+	if !ok {
+		t.Fatal("silent batch pill not found in inside-card orchestration rail")
+	}
+	tt.Move(batchBounds.X+batchBounds.W-10, batchBounds.Y+batchBounds.H/2)
+	tt.Frame()
+	if _, found := tt.Find("Remove block"); found {
+		t.Fatal("silent batch card must not expose Remove block button on hover")
+	}
+
+	// Hovering a system callback card must never expose Remove or Checkout buttons.
+	cbBounds, ok := tt.Find("Callback · audit summary ready")
+	if !ok {
+		t.Fatal("callback pill not found in orchestration rail")
+	}
+	tt.Move(cbBounds.X+cbBounds.W-10, cbBounds.Y+cbBounds.H/2)
+	tt.Frame()
+	if _, found := tt.Find("Remove block"); found {
+		t.Fatal("system callback must not expose Remove block button on hover")
+	}
+	if _, found := tt.Find("Check out to editor"); found {
+		t.Fatal("system callback must not expose Check out button on hover")
+	}
+
+	// Paused inside-card rail switches toggle cleanly without breaking layout.
+	click(t, tt, "Pause automatic queue dispatch")
+	if !paused {
+		t.Fatal("inside-card pause toggle did not set paused")
+	}
+
+	// Overview popover lists system callback and batch as read-only entries, and
+	// "Clear all" removes only user-authored turns/barriers while preserving system blocks.
+	click(t, tt, "Manage queue and batch merge")
+	if !tt.HasText("Callback") || !tt.HasText("Audit batch") {
+		t.Fatal("overview popover did not list system callback and work batch")
+	}
+	click(t, tt, "Clear all")
+	remaining := state.OrchestrationBlocks()
+	if len(remaining) != 2 || remaining[0].ID != cb.ID || remaining[1].ID != batch.ID {
+		t.Fatalf("Clear all in overview popover must preserve system callback and batch: got %+v", remaining)
+	}
+}

@@ -1619,6 +1619,21 @@
       }
     }
   },
+  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
+  "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchCallbackBadge": "Callback",
+  "composerOrchSystemBadge": "System",
+  "composerOrchCallbackTitle": "Agent callback · Auto-queued",
+  "composerOrchCallbackProtectedBadge": "Protected",
   "composerOrchSteerBatch": "Dispatch batch now",
   "numberInputDecrease": "Decrease",
   "numberInputIncrease": "Increase",

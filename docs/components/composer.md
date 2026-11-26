@@ -617,7 +617,7 @@ func (m *Model) View(c *ui.Context) {
 
 Set `Options.Orchestration.Enabled = true` (`OrchestrationOptions`) to display
 the horizontal single-row orchestration rail above `TopTray` (default) or
-embedded at the top of the card (`OrchestrationInsideCardTop`):
+integrated flush inside the top edge of the card (`OrchestrationInsideCardTop`):
 
 - **Master pause/resume toggle**: Supply `Orchestration.Paused` and
   `Orchestration.OnPausedChange` to show a leftmost pause/resume button on the
@@ -627,16 +627,23 @@ embedded at the top of the card (`OrchestrationInsideCardTop`):
   and resume dispatch when `OnPausedChange(false)` fires. Set
   `HasInFlightWork: true` to keep the pause toggle reachable even before the
   first queued block arrives.
-- **Work batch progress cards (`TurnBlockBatch`)**: Call
-  `State.EnqueueBatch(label, BatchProgress{...})` and `State.UpdateBatch` to
-  track parallel background batches inline alongside user turns and `/compact`
-  barriers. Silent batches (`BatchSilent`) render as calm neutral progress
-  cards (for example `5/8`) and pause automatic head dispatch until updated to
-  `BatchReady` or `BatchAttention`. Hovering reveals full progress counts,
-  summary text, and member items. Set `Orchestration.HideBatchCards = true` to
-  hide batch cards without deleting them from `State`.
+- **Work batch progress cards (`TurnBlockBatch`) and system callbacks (`TurnSourceAgentCallback`)**:
+  Call `State.EnqueueBatch(label, BatchProgress{...})` and `State.UpdateBatch`
+  to track parallel background batches inline alongside user turns, system
+  callbacks, and `/compact` barriers. Silent batches (`BatchSilent`) render as
+  calm neutral progress cards (for example `5/8`) and are skipped by
+  `NextDispatchableBlock` / `PopNextBlock` until updated to `BatchReady` or
+  `BatchAttention` so ready turns behind them are not blocked. Both system
+  callbacks and work batch cards appear as read-only locked entries in the `···`
+  overview popover, omit inline delete and checkout controls, cannot merge with
+  user turns, and are preserved by `State.ClearUserOrchestration` (triggered by
+  the popover's Clear action; call `State.ClearOrchestration` for a full host
+  reset). Set `Orchestration.HideBatchCards = true` to hide batch cards without
+  deleting them from `State`.
 - **Queue policies**: `State.EnqueueBlockWithPolicy` inserts new turns using
-  `QueuePriorityAgentFirst`, `QueuePriorityFIFO`, or `QueuePriorityUserFirst`
-  (never crossing a barrier or displacing a checked-out head) and optionally
-  merges adjacent `TurnSourceAgentCallback` turns while leaving user turns
-  unmerged.
+  `QueuePriorityAgentFirst`, `QueuePriorityFIFO`, or `QueuePriorityUserFirst`.
+  Under `QueuePriorityAgentFirst`, incoming `TurnSourceAgentCallback` turns
+  jump directly to the front of the queue (ahead of pending user turns and
+  queued barriers, stopping only after a checked-out head or earlier front
+  callbacks) and optionally auto-merge adjacent callbacks while leaving user
+  turns unmerged.

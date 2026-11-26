@@ -16,7 +16,7 @@ import (
 
 const (
 	orchRailHeightGhost float32 = 28
-	orchRailHeightCard  float32 = 34
+	orchRailHeightCard  float32 = 35
 	orchRailOutsideGap  float32 = 4
 	orchRailBorder      float32 = 1
 	orchPillHeight      float32 = 24
@@ -148,7 +148,7 @@ func (s *State) checkoutTurnPosition() int {
 	}
 	pos := 0
 	for _, b := range s.orchestration.Blocks {
-		if b.Kind == composercore.TurnBlockMessage {
+		if b.Kind == composercore.TurnBlockMessage && b.Source == composercore.TurnSourceUser {
 			pos++
 			if b.ID == s.orchestration.Checkout.BlockID {
 				return pos
@@ -231,9 +231,9 @@ func renderOrchestrationRail(
 		c.Key("orchestration-rail")
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
-			rail.Padding(0, 8, 0, 10).Radius(theme.NestedRadius(composerCardRadius, 4)).
-				Background(tok.Surface.Inset).
-				Border(orchRailBorder, tok.Border.Subtle)
+			// Flush integrated top header shelf with a single bottom hairline
+			// rather than a nested inset box inside the card padding.
+			rail.Padding(0, 0, 6, 0).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Border.Subtle)
 		} else if o.TopTray != nil {
 			rail.Padding(0, 8, 0, 8).Radius(theme.RadiusCard)
 		} else {
@@ -242,8 +242,12 @@ func renderOrchestrationRail(
 
 		awake := inCard || paused || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
 		if paused {
-			rail.Opacity(1).Border(orchRailBorder, tok.Status.Warning.Border).
-				Background(neutralFace(tok, tok.Status.Warning.Surface))
+			if inCard {
+				rail.Opacity(1).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Status.Warning.Border)
+			} else {
+				rail.Opacity(1).Border(orchRailBorder, tok.Status.Warning.Border).
+					Background(neutralFace(tok, tok.Status.Warning.Surface))
+			}
 		} else if !inCard {
 			targetAwake := float32(0)
 			if awake {
@@ -285,10 +289,19 @@ func renderOrchestrationRail(
 					FontSize(theme.FontCaption).FontWeight(600).TextColor(labelInk).SingleLine().Shrink(0)
 
 				if len(blocks) > 0 {
-					summary := i18n.Text(c, "composerOrchSummary", map[string]any{
-						"turns":    state.orchestration.TurnCount(),
-						"messages": state.orchestration.MessageCount(),
-					})
+					batches := state.orchestration.BatchCount()
+					var summary string
+					if batches > 0 && !o.Orchestration.HideBatchCards {
+						summary = i18n.Text(c, "composerOrchSummaryWithBatches", map[string]any{
+							"turns":   state.orchestration.TurnCount(),
+							"batches": batches,
+						})
+					} else {
+						summary = i18n.Text(c, "composerOrchSummary", map[string]any{
+							"turns":    state.orchestration.TurnCount(),
+							"messages": state.orchestration.MessageCount(),
+						})
+					}
 					pillBg, pillInk := tok.Surface.Subtle, tok.Text.Muted
 					if paused {
 						pillBg, pillInk = neutralFace(tok, tok.Surface.Base), tok.Status.Warning.Text
@@ -324,8 +337,9 @@ func renderOrchestrationRail(
 			}
 
 			// Horizontally scrollable single-row block track (strictly constant height!)
+			trackH := orchRailHeightGhost
 			c.Key("orch-scroll")
-			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(railH).Scrollbars(false).TrackScroll(&state.orchScroll)
+			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(trackH).Scrollbars(false).TrackScroll(&state.orchScroll)
 			maskDockEdges(c, scrollView, state.orchScroll, tok)
 			anchor := &state.orchScrollAnchor
 			if anchor.offset > 0 && (!scrollView.Hovered() || d.lifted || o.Disabled || o.ReadOnly ||
@@ -334,7 +348,7 @@ func renderOrchestrationRail(
 			}
 			scrollView.Children(func() {
 				c.Key("orch-track")
-				track := ui.Row(c).Height(railH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset).Disabled(o.Disabled)
+				track := ui.Row(c).Height(trackH).AlignItems(ui.Center).Gap(orchTrackGap).Padding(0, orchTrackInset).Disabled(o.Disabled)
 				trackEl = track
 				if anchor.offset > 0 {
 					// Clamping the offset after a removal can put the preceding
@@ -352,7 +366,7 @@ func renderOrchestrationRail(
 								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
-						if blk.Kind == composercore.TurnBlockMessage {
+						if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {
 							turnIdx++
 						}
 						curTurnIdx := turnIdx
@@ -371,7 +385,7 @@ func renderOrchestrationRail(
 						const slotPitch = orchPillWidth + orchSeparatorWidth + 2*orchTrackGap
 						c.Key("orch-removal-tail")
 						ui.Box(c).Absolute().Start(orchTrackInset+float32(len(blocks))*slotPitch).
-							Top((railH-orchPillHeight)/2).Size(orchPillWidth, orchPillHeight).
+							Top((trackH-orchPillHeight)/2).Size(orchPillWidth, orchPillHeight).
 							Radius(theme.RadiusControl).Background(neutralFace(tok, tok.Surface.Raised)).Border(orchPillBorder, tok.Border.Subtle).
 							Scale(.94+.06*moving, .92+.08*moving).Opacity(.6 * moving).IgnoreInput(true).AccessHidden(true)
 					}
@@ -489,6 +503,8 @@ func renderOrchBlockPill(
 ) (ui.Element, orchActionHint) {
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
 	isBatch := blk.Kind == composercore.TurnBlockBatch
+	isCallback := blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceAgentCallback
+	isSystem := blk.IsSystemManaged()
 	isMerged := blk.Kind == composercore.TurnBlockMessage && len(blk.Messages) > 1
 	isCheckedOut := state.orchestration.IsCheckedOut(blk.ID)
 	attCount := blockAttachmentCount(blk)
@@ -508,6 +524,8 @@ func renderOrchBlockPill(
 			pillAccLabel = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
 		}
 		pillAccLabel = fmt.Sprintf("%s · %s", pillAccLabel, formatBatchFraction(batchProg))
+	case isCallback:
+		pillAccLabel = i18n.Text(c, "composerOrchCallbackBadge", nil) + " · " + pillAccLabel
 	default:
 		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
 	}
@@ -520,11 +538,11 @@ func renderOrchBlockPill(
 			pill.Focus()
 		}
 	}
-	if !o.Disabled && !o.ReadOnly && !isCheckedOut {
+	if !o.Disabled && !o.ReadOnly && !isCheckedOut && !isSilentBatch && !isCallback {
 		pill.Cursor(ui.CursorPointer)
 	}
 	if pill.Focused() && !o.Disabled && !o.ReadOnly {
-		if !isBarrier && !isBatch && !isCheckedOut {
+		if !isBarrier && !isSystem && !isCheckedOut {
 			checkout := func() {
 				if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
@@ -570,6 +588,8 @@ func renderOrchBlockPill(
 		} else {
 			baseBg, baseBorder, textCol = tok.Surface.Raised, bTone.Border, tok.Text.Primary
 		}
+	} else if isCallback {
+		baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Status.Info.Border, tok.Text.Primary
 	}
 
 	hoverTarget := float32(0)
@@ -625,7 +645,7 @@ func renderOrchBlockPill(
 		})
 	}
 
-	canAct := !o.Disabled && !o.ReadOnly
+	canAct := !o.Disabled && !o.ReadOnly && !isSilentBatch && !isCallback
 	openTarget := float32(0)
 	if hovered && canAct {
 		openTarget = 1
@@ -676,6 +696,21 @@ func renderOrchBlockPill(
 					ui.Text(c, formatBatchFraction(batchProg)).
 						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(fracInk).SingleLine()
 				})
+			case isCallback:
+				ui.Icon(c, icons.Bot()).Size(11, 11).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
+				label := blk.ShortLabel(0)
+				if label == "" {
+					label = i18n.Text(c, "composerOrchCallbackBadge", nil)
+				}
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+				if isMerged {
+					ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(neutralFace(tok, tok.Status.Info.Surface)).
+						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+						ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
+							FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Status.Info.Text).SingleLine()
+					})
+				}
 			default:
 				// Neutral turn number badge
 				ui.Row(c).Size(16, 16).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
@@ -762,7 +797,7 @@ func renderOrchBlockPill(
 							}
 						})
 				}
-				if !isBarrier && !isBatch {
+				if !isBarrier && !isSystem {
 					neutralAction := tok.Status.Neutral
 					neutralAction.SurfaceHover = tok.Surface.Pressed
 					neutralAction.Text = tok.Text.Primary
@@ -781,46 +816,48 @@ func renderOrchBlockPill(
 							})
 					}
 				}
-				action("rm-", icons.X(),
-					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
-						if _, ok := state.RemoveBlock(blk.ID); !ok {
-							return
-						}
-						remaining := state.orchestration.Blocks
-						if o.Orchestration.HideBatchCards {
-							filtered := make([]composercore.TurnBlock, 0, len(remaining))
-							for _, candidate := range remaining {
-								if candidate.Kind != composercore.TurnBlockBatch {
-									filtered = append(filtered, candidate)
+				if !isSystem {
+					action("rm-", icons.X(),
+						i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
+							if _, ok := state.RemoveBlock(blk.ID); !ok {
+								return
+							}
+							remaining := state.orchestration.Blocks
+							if o.Orchestration.HideBatchCards {
+								filtered := make([]composercore.TurnBlock, 0, len(remaining))
+								for _, candidate := range remaining {
+									if candidate.Kind != composercore.TurnBlockBatch {
+										filtered = append(filtered, candidate)
+									}
+								}
+								remaining = filtered
+							}
+							if underPointer && state.orchScroll.X > 0 {
+								state.orchScrollAnchor = orchScrollAnchor{
+									offset: state.orchScroll.X, viewportWidth: state.orchScroll.Bounds(c).W,
 								}
 							}
-							remaining = filtered
-						}
-						if underPointer && state.orchScroll.X > 0 {
-							state.orchScrollAnchor = orchScrollAnchor{
-								offset: state.orchScroll.X, viewportWidth: state.orchScroll.Bounds(c).W,
+							if !reduced {
+								motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
+								if blockIdx < len(remaining) {
+									motion.successor = remaining[blockIdx].ID
+								}
+								state.orchRemoval = motion
 							}
-						}
-						if !reduced {
-							motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
-							if blockIdx < len(remaining) {
-								motion.successor = remaining[blockIdx].ID
+							if focusWithin {
+								if len(remaining) == 0 {
+									state.pendingFocusEditor = true
+								} else {
+									state.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
+								}
 							}
-							state.orchRemoval = motion
-						}
-						if focusWithin {
-							if len(remaining) == 0 {
-								state.pendingFocusEditor = true
-							} else {
-								state.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
+							if o.Orchestration.OnChange != nil {
+								o.Orchestration.OnChange()
 							}
-						}
-						if o.Orchestration.OnChange != nil {
-							o.Orchestration.OnChange()
-						}
-					})
+						})
+				}
 			})
-			if expandT > 0 {
+			if expandT > 0 && actionCount > 0 {
 				// Fade the last few DIPs of the visible title, then clear
 				// only the content underneath the rendered buttons.
 				const contentWidth = orchPillWidth - 2*(orchPillInset+orchPillBorder)
@@ -974,10 +1011,18 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 		})
 
 		turnIdx := 0
+		userBlockCount := 0
 		for _, blk := range state.orchestration.Blocks {
 			isBarrier := blk.Kind == composercore.TurnBlockBarrier
 			isBatch := blk.Kind == composercore.TurnBlockBatch
-			if !isBarrier && !isBatch {
+			if isBatch && o.Orchestration.HideBatchCards {
+				continue
+			}
+			isCallback := blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceAgentCallback
+			if !blk.IsSystemManaged() {
+				userBlockCount++
+			}
+			if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {
 				turnIdx++
 			}
 			curTurnIdx := turnIdx
@@ -1012,14 +1057,31 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 				if silent {
 					iconInk = tok.Text.Muted
 				}
+				sysTag := i18n.Text(c, "composerOrchSystemBadge", nil)
 				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
-					AlignItems(ui.Center).Border(1, ui.Transparent).Label(bTitle + " · " + frac).Disabled(true)
+					AlignItems(ui.Center).Border(1, ui.Transparent).Label(bTitle + " · " + frac + " · " + sysTag).Disabled(true)
 				row.Children(func() {
 					ui.Icon(c, bIcon).Size(12, 12).TextColor(iconInk).Shrink(0).AccessHidden(true)
 					ui.Text(c, bTitle).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+						FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					ui.Text(c, frac).
 						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(iconInk).SingleLine().Shrink(0)
+					ui.Icon(c, icons.Lock()).Size(10, 10).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				})
+				continue
+			}
+			if isCallback {
+				cbTitle := blk.ShortLabel(26)
+				cbBadge := i18n.Text(c, "composerOrchCallbackBadge", nil)
+				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
+					AlignItems(ui.Center).Border(1, ui.Transparent).Label(cbBadge + " · " + cbTitle).Disabled(true)
+				row.Children(func() {
+					ui.Icon(c, icons.Bot()).Size(12, 12).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
+					ui.Text(c, cbTitle).
+						FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, cbBadge).
+						FontSize(theme.FontMicro).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine().Shrink(0)
+					ui.Icon(c, icons.Lock()).Size(10, 10).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				})
 				continue
 			}
@@ -1082,8 +1144,10 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 			c.Key("orch-clear-all")
 			clr := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(theme.RadiusControl).
-				Border(1, tok.Border.Base).AlignItems(ui.Center).Disabled(!available()).KeepFocus()
-			if clr.Hovered() {
+				Border(1, tok.Border.Base).AlignItems(ui.Center).Disabled(!available() || userBlockCount == 0).KeepFocus()
+			if userBlockCount == 0 {
+				clr.Opacity(.45)
+			} else if clr.Hovered() {
 				clr.Background(tok.Action.DangerSurfaceHover).Border(1, tok.Action.DangerBorder)
 			}
 			oledControl(tok, clr, true, false)
@@ -1091,10 +1155,10 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 				ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 			clr.OnClick(func() {
-				if !available() || !act() {
+				if !available() || !act() || userBlockCount == 0 {
 					return
 				}
-				state.ClearOrchestration()
+				state.ClearUserOrchestration()
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}
@@ -1416,7 +1480,7 @@ func blockAttachmentCount(blk composercore.TurnBlock) int {
 func turnNumberAt(blocks []composercore.TurnBlock, targetIdx int) int {
 	n := 0
 	for i := 0; i <= targetIdx && i < len(blocks); i++ {
-		if blocks[i].Kind == composercore.TurnBlockMessage {
+		if blocks[i].Kind == composercore.TurnBlockMessage && blocks[i].Source == composercore.TurnSourceUser {
 			n++
 		}
 	}

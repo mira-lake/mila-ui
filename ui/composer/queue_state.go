@@ -18,8 +18,10 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 }
 
 // EnqueueBlockWithPolicy inserts a message turn according to source, priority,
-// and optional adjacent agent-callback auto-merging. User turns never auto-merge,
-// and insertion never crosses a barrier or displaces a checked-out head.
+// and optional adjacent agent-callback auto-merging. Under
+// QueuePriorityAgentFirst, agent callbacks jump to the front of the queue
+// (stopping only behind a checked-out head or earlier front callbacks);
+// user turns never auto-merge and stay behind queued barriers.
 func (s *State) EnqueueBlockWithPolicy(
 	text string,
 	refs []Reference,
@@ -261,6 +263,27 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 	}
 	delete(s.orchSelectedIDs, b.ID)
 	return snapshotTurnBlock(b), true
+}
+
+// ClearUserOrchestration removes user-authored queued turns and barriers while
+// preserving system-managed agent callbacks and work batch cards, ending any
+// active checkout and restoring any stashed main draft into the editor.
+func (s *State) ClearUserOrchestration() {
+	if s == nil {
+		return
+	}
+	checkedOut := s.HasActiveCheckout()
+	stashed := s.orchestration.ClearUserBlocks()
+	s.orchMoreOpen = false
+	s.orchSelectedIDs = nil
+	s.orchFocusID = ""
+	s.orchPreview = orchPreviewState{}
+	s.orchRemoval = orchRemovalMotion{}
+	s.orchScrollAnchor = orchScrollAnchor{}
+	s.orchDrag.resetAll()
+	if checkedOut {
+		s.restoreDraftAfterCheckout(stashed)
+	}
 }
 
 // ClearOrchestration removes all queued blocks and ends any active checkout,

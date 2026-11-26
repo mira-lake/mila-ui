@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -688,7 +689,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 2200)
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 4600)
 	tt.SetLocale("en")
 
 	s.RestoreBrowserLocation("#components/Composer-08")
@@ -698,11 +699,20 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if inputCard.Y < editor.Y+editor.H {
 		t.Fatal("Card 1 (Input & submission) must follow the live preview composer on Composer-08")
 	}
-	if !tt.HasText("Command palette & completion") || !tt.HasText("WorkingBar & top utility rail") {
-		t.Fatal("Composer-08 overview did not mount all 3 shared settings cards")
+	for _, cardTitle := range []string{
+		"Input & submission",
+		"Multi-slot draft box",
+		"Command palette & completion",
+		"Attachments & long paste",
+		"WorkingBar & top utility rail",
+		"Orchestration queue & batches",
+	} {
+		if !tt.HasText(cardTitle) {
+			t.Fatalf("Composer-08 overview did not mount settings card %q", cardTitle)
+		}
 	}
 
-	// Toggle Card 1 settings and verify owner isolation + live shortcut guide popover.
+	// Toggle Card 6 follow-up mode and verify owner isolation + live shortcut guide popover.
 	if err := tt.Click("Steer now"); err != nil {
 		t.Fatalf("switch follow-up mode to Steer now: %v", err)
 	}
@@ -904,8 +914,19 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 			s.Composers.OrchestrationForm.PlacementKey, s.Composers.OrchestrationModule.PlacementKey)
 	}
 
-	// Checkout head turn #1 and click "Complete Turn" -> dispatch must pause safely.
+	// Seeded head is a protected system callback; checkout must reject it.
 	blocks := s.Composers.OrchestrationForm.Composer.OrchestrationBlocks()
+	if len(blocks) < 2 || blocks[0].Source != composer.TurnSourceAgentCallback {
+		t.Fatalf("expected seeded front callback in Composer-06, got %+v", blocks)
+	}
+	if s.Composers.OrchestrationForm.Composer.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("seeded front system callback must not allow checkout")
+	}
+	// Dispatch the front callback, then check out user turn #1 -> dispatch must pause safely.
+	if _, ok := s.Composers.OrchestrationForm.Composer.PopNextBlock(); !ok {
+		t.Fatal("failed to pop seeded front callback")
+	}
+	blocks = s.Composers.OrchestrationForm.Composer.OrchestrationBlocks()
 	if len(blocks) == 0 || !s.Composers.OrchestrationForm.Composer.CheckoutBlock(blocks[0].ID) {
 		t.Fatal("failed to checkout seeded turn #1")
 	}

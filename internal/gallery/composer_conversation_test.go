@@ -66,8 +66,8 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 		t.Fatal("Keyboard shortcuts popover did not dynamically switch override to Ctrl/⌘+Enter in Enter mode")
 	}
 	tt.Key(0, ui.KeyEscape)
-	// Scroll down inside the unified dialog to Card 3 (WorkingBar) and toggle shared WorkingBar settings.
-	d.settingsScroll.Y = 1200
+	// Scroll down inside the unified 6-card dialog to Card 5 (WorkingBar) and toggle shared WorkingBar settings.
+	d.settingsScroll.Y = 1600
 	tt.Frame()
 	clickComposerSelect(t, tt, "Activity mark")
 	clickOriginalSize(t, tt, "Fluid Orb")

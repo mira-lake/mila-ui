@@ -20,9 +20,10 @@ func TestOrchestrationBatchBlockSemantics(t *testing.T) {
 		t.Fatalf("unexpected batch block: %+v", batch)
 	}
 
-	// Silent batch at head pauses automatic dispatch and rejects steering, checkout, and merging.
-	if _, ok := q.NextDispatchable(); ok {
-		t.Fatal("silent batch at head must not be dispatchable")
+	// Silent batch is skipped by automatic dispatch so ready turns behind it keep running,
+	// while rejecting steering, checkout, and merging.
+	if next, ok := q.NextDispatchable(); !ok || next.ID != turn.ID {
+		t.Fatalf("NextDispatchable should skip silent batch and return ready turn: got (%+v, %v), want %q", next, ok, turn.ID)
 	}
 	if _, ok := q.SteerNow(batch.ID); ok {
 		t.Fatal("silent batch must not be steerable")
@@ -34,12 +35,13 @@ func TestOrchestrationBatchBlockSemantics(t *testing.T) {
 		t.Fatalf("CanMerge(turn, batch) = (%v, %q), want (false, batch)", ok, reason)
 	}
 
-	// Reordering moves user turn ahead of the silent batch cleanly.
-	if !q.Reorder(turn.ID, 0) {
-		t.Fatal("failed to reorder user turn ahead of batch")
-	}
+	// PopNext skips the silent batch and dispatches the ready user turn behind it.
 	if next, ok := q.PopNext(); !ok || next.ID != turn.ID {
 		t.Fatalf("PopNext = (%+v, %v), want %q", next, ok, turn.ID)
+	}
+	// With only the silent batch remaining, automatic dispatch pauses cleanly.
+	if _, ok := q.NextDispatchable(); ok {
+		t.Fatal("silent batch alone must not be dispatchable")
 	}
 
 	// Updating batch to BatchReady makes it dispatchable and steerable.
@@ -79,15 +81,60 @@ func TestOrchestrationQueuePriorityAndAutoMerge(t *testing.T) {
 		}
 	})
 
-	t.Run("barrier_and_checkout_fence", func(t *testing.T) {
+	t.Run("agent_first_jumps_to_front_ahead_of_barriers", func(t *testing.T) {
 		var q OrchestrationQueue
 		u1 := q.EnqueueMessage(QueuedMessage{Text: "before barrier"})
 		q.EnqueueBarrier("/compact")
 		u2 := q.EnqueueMessage(QueuedMessage{Text: "after barrier"})
-		cb := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb after barrier"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, false)
-		// Callback inserts ahead of u2, NOT ahead of barrier or u1.
-		if len(q.Blocks) != 4 || q.Blocks[0].ID != u1.ID || q.Blocks[1].Kind != TurnBlockBarrier || q.Blocks[2].ID != cb.ID || q.Blocks[3].ID != u2.ID {
-			t.Fatalf("callback crossed barrier fence: %+v", q.Blocks)
+		cb1 := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb 1"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, false)
+		// Under QueuePriorityAgentFirst, program callbacks jump directly to the front
+		// ahead of pending user turns and queued /compact barriers.
+		if len(q.Blocks) != 4 || q.Blocks[0].ID != cb1.ID || q.Blocks[1].ID != u1.ID || q.Blocks[2].Kind != TurnBlockBarrier || q.Blocks[3].ID != u2.ID {
+			t.Fatalf("callback did not jump to front: %+v", q.Blocks)
+		}
+		// A second unmerged callback stays right after existing front callbacks.
+		cb2 := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb 2"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, false)
+		if len(q.Blocks) != 5 || q.Blocks[0].ID != cb1.ID || q.Blocks[1].ID != cb2.ID || q.Blocks[2].ID != u1.ID {
+			t.Fatalf("second front callback misplaced: %+v", q.Blocks)
+		}
+	})
+
+	t.Run("agent_first_respects_checked_out_head", func(t *testing.T) {
+		var q OrchestrationQueue
+		u1 := q.EnqueueMessage(QueuedMessage{Text: "head editing"})
+		if _, ok := q.BeginCheckout(u1.ID, DraftSnapshot{}); !ok {
+			t.Fatal("failed to check out head user turn")
+		}
+		cb := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, false)
+		if len(q.Blocks) != 2 || q.Blocks[0].ID != u1.ID || q.Blocks[1].ID != cb.ID {
+			t.Fatalf("callback displaced checked-out head: %+v", q.Blocks)
+		}
+	})
+
+	t.Run("system_protection_and_clear_user_blocks", func(t *testing.T) {
+		var q OrchestrationQueue
+		u1 := q.EnqueueMessage(QueuedMessage{Text: "user 1"})
+		cb := q.EnqueueMessageWithPolicy(QueuedMessage{Text: "cb"}, TurnSourceAgentCallback, QueuePriorityAgentFirst, false)
+		batch := q.EnqueueBatch("Audit", BatchProgress{Completed: 3, Total: 5, Status: BatchSilent})
+		q.EnqueueBarrier("/compact")
+
+		if !cb.IsSystemManaged() || !batch.IsSystemManaged() || u1.IsSystemManaged() {
+			t.Fatal("unexpected IsSystemManaged classification")
+		}
+		if _, ok := q.BeginCheckout(cb.ID, DraftSnapshot{}); ok {
+			t.Fatal("system callback must not be checked out for editing")
+		}
+		if ok, reason := q.CanMerge(u1.ID, cb.ID); ok || reason != "system" {
+			t.Fatalf("CanMerge(user, callback) = (%v, %q), want (false, system)", ok, reason)
+		}
+		if ok, reason := q.CanMerge(cb.ID, u1.ID); ok || reason != "system" {
+			t.Fatalf("CanMerge(callback, user) = (%v, %q), want (false, system)", ok, reason)
+		}
+
+		// ClearUserBlocks removes user turns and barriers while preserving system callbacks and batches.
+		q.ClearUserBlocks()
+		if len(q.Blocks) != 2 || q.Blocks[0].ID != cb.ID || q.Blocks[1].ID != batch.ID {
+			t.Fatalf("ClearUserBlocks did not preserve system blocks: %+v", q.Blocks)
 		}
 	})
 
