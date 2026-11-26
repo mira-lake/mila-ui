@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -69,7 +68,10 @@ type Options struct {
 	Disabled bool
 	// ReduceMotion disables open/close transitions in addition to system ReduceMotion preferences.
 	ReduceMotion bool
-	// Appearance supplies the window appearance whose overlay RGB tone is rendered opaque for preview legibility.
+	// Appearance supplies tokens and the overlay tint when its Theme matches c.Theme().
+	// An appearance with a nil Theme supplies only the tint. A nil Appearance or
+	// one with a different theme pointer uses the current theme's tokens and tint.
+	// The card face is opaque and stays pure black in OLED Black.
 	Appearance *theme.Appearance
 	// OnOpenChange runs when the card transitions between closed and open states,
 	// including when an open trigger unmounts.
@@ -553,23 +555,26 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		}
 
 		t := c.Theme()
+		appearance := o.Appearance
+		if appearance != nil && appearance.Theme != nil && appearance.Theme != t {
+			appearance = nil
+		}
 		var tok theme.Tokens
-		if o.Appearance != nil && o.Appearance.Theme == t {
-			tok = theme.TokensForAppearance(o.Appearance)
+		if appearance != nil && appearance.Theme != nil {
+			tok = theme.TokensForAppearance(appearance)
 		} else {
 			tok = theme.TokensFor(t)
+			if appearance != nil {
+				tok.Surface.Overlay = appearance.Overlay
+			}
 		}
-		face := tok.Surface.Canvas
-		if tok.Mode != theme.AppearanceBlack {
-			face = theme.OverlayColor(tok.Surface.Overlay, []*theme.Appearance{o.Appearance})
-			// A preview's reading surface stays opaque over the page behind it.
-			face.A = 255
-		}
+		// Keep the reading surface opaque over the page behind it.
+		tok.Surface.Overlay.A = 255
 		border := tok.Border.Floating
 		if tok.HighContrast {
 			border = tok.Border.Base
 		}
-		surface.StyleFloating(c, panel, nil).Background(face).
+		tok.ApplyFloatingMaterial(panel).
 			Border(theme.BorderWidthBase, border).
 			Radius(theme.RadiusPanel).
 			Clip()
@@ -578,36 +583,42 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
 			exitDur = -1
 		}
+		var transition ui.ElementTransition
 		if reduced {
-			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
+			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
 		} else if st.instantSwap {
-			panel.Transition(ui.ElementTransition{
+			transition = ui.ElementTransition{
 				Duration:     overlay.HoverSwapDuration,
 				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
 				Exit:         &ui.Motion{Opacity: 0},
-			})
+			}
 		} else if st.warmEntered {
-			panel.Transition(ui.ElementTransition{
+			transition = ui.ElementTransition{
 				Duration:     overlay.HoverWarmEnterDuration,
 				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
 				Exit:         &ui.Motion{Opacity: 0},
-			})
+			}
 		} else {
-			panel.Transition(ui.ElementTransition{
+			transition = ui.ElementTransition{
 				Duration:     theme.DurationNormal,
 				Ease:         overlay.EnterEase,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.97, X: dx, Y: dy, Flip: true},
 				Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
-			})
+			}
 		}
+		if appearance == nil || tok.Mode == theme.AppearanceBlack {
+			// Fallback and pure-black surfaces must match the text on the first frame.
+			transition.Position, transition.Size = true, true
+		}
+		panel.Transition(transition)
 
 		// Attached previews occupy separate native overlay layers. During content
 		// construction, let a hovered child report its pointer to its owner.
