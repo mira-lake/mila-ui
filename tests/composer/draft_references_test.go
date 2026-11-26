@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
-func TestRestoredFileReferenceOwnsMetadataThroughHistory(t *testing.T) {
+func TestRestoredFileReferenceOwnsMetadataThroughDraftSlotSwitch(t *testing.T) {
 	f, tt := setup(680, 480, nil)
 	click(t, tt, "Message composer")
 	const text = "再看 @资料/📄.md"
@@ -39,18 +39,27 @@ func TestRestoredFileReferenceOwnsMetadataThroughHistory(t *testing.T) {
 	refs := f.state.References()
 	check(refs)
 	refs[0].Meta["revision"] = "snapshot edit"
+
+	// Round-trip through slot 2 and back to slot 1: metadata stays owned and isolated.
+	tt.Key(ui.Alt, ui.KeyDown)
+	if f.state.DraftSlotIndex() != 1 || f.state.Text != "" || len(f.state.References()) != 0 {
+		t.Fatalf("slot 2 leaked slot 1 state: idx=%d text=%q refs=%+v", f.state.DraftSlotIndex(), f.state.Text, f.state.References())
+	}
+	tt.Key(ui.Alt, ui.KeyUp)
+	if f.state.DraftSlotIndex() != 0 || f.state.Text != text+"。" {
+		t.Fatalf("slot 1 restored %q", f.state.Text)
+	}
+	check(f.state.References())
+
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if len(f.submits) != 1 {
 		t.Fatalf("submit count = %d, want 1", len(f.submits))
 	}
 	check(f.submits[0].References)
 	f.submits[0].References[0].Meta["revision"] = "submit edit"
-
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != text+"。" {
-		t.Fatalf("history recalled %q", f.state.Text)
+	if len(f.state.References()) != 0 {
+		t.Fatalf("slot 1 did not clear after submit: %+v", f.state.References())
 	}
-	check(f.state.References())
 }
 
 func BenchmarkReplaceDraftWithSparseReferences(b *testing.B) {

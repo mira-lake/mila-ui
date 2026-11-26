@@ -150,7 +150,6 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	s.Text = newText
 	s.refs = composercore.ValidateRefs(newText, reconciled)
 	s.lastText = newText
-	s.ResetHistoryNavigation()
 	s.setPendingCaret(newCaret)
 	return true
 }

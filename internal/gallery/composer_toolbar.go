@@ -908,7 +908,6 @@ func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, com
 		},
 		OnPlanModeChange: onPlanChange,
 		OnSubmit: func(ev composer.SubmitEvent) {
-			d.Composer.PushHistory(ev.Text)
 			d.Composer.ClearDraft()
 			d.Files.Clear()
 			d.LastAction = "submitted"

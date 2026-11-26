@@ -345,7 +345,6 @@ func renderComposerCompletion(c *ui.Context, d *composerCompletionDemo, compactP
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
 				d.LastEvent = ev
-				d.Composer.PushHistory(ev.Text)
 				d.Composer.ClearDraft()
 			},
 		})

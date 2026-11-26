@@ -103,12 +103,86 @@ func renderOrchHoverPreviewOverlay(
 func renderOrchPreviewContent(c *ui.Context, tok theme.Tokens, frame orchPreviewFrame, actionHint orchActionHint) {
 	blk := frame.block
 	var footerTitle, defaultBadge string
-	if blk.Kind == composercore.TurnBlockBarrier {
+	defaultBadgeTone := tok.Status.Neutral
+	switch blk.Kind {
+	case composercore.TurnBlockBarrier:
 		footerTitle = i18n.Text(c, "composerOrchBarrierTitle", nil)
 		defaultBadge = i18n.Text(c, "composerOrchBarrierBadge", nil)
 		desc := i18n.Text(c, "composerOrchBarrierDesc", map[string]any{"label": blk.Label})
 		ui.Text(c, desc).FontSize(theme.FontCaption).LineHeight(1.45).TextColor(tok.Text.Primary).FillWidth().MinWidth(0)
-	} else {
+	case composercore.TurnBlockBatch:
+		bp := composercore.BatchProgress{}
+		if blk.Batch != nil {
+			bp = *blk.Batch
+		}
+		title := blk.ShortLabel(0)
+		if title == "" {
+			title = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+		}
+		footerTitle = i18n.Text(c, "composerOrchBatchTitle", map[string]any{
+			"completed": bp.Completed,
+			"total":     bp.Total,
+		})
+		switch bp.Status {
+		case composercore.BatchReady:
+			defaultBadge = i18n.Text(c, "composerOrchBatchReadyBadge", nil)
+			defaultBadgeTone = tok.Status.Success
+		case composercore.BatchAttention:
+			defaultBadge = i18n.Text(c, "composerOrchBatchAttentionBadge", nil)
+			if bp.Failed > 0 {
+				defaultBadgeTone = tok.Status.Danger
+			} else {
+				defaultBadgeTone = tok.Status.Warning
+			}
+		default:
+			defaultBadge = i18n.Text(c, "composerOrchBatchSilentBadge", nil)
+		}
+
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Text(c, title).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).
+				Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			ui.Text(c, formatBatchFraction(bp)).FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").
+				TextColor(defaultBadgeTone.Text).SingleLine().Shrink(0)
+		})
+
+		if bp.Total > 0 {
+			ratio := float32(min(max(bp.Completed, 0), bp.Total)) / float32(bp.Total)
+			fillColor := tok.Text.Muted
+			if bp.Status != composercore.BatchSilent {
+				fillColor = defaultBadgeTone.Mark
+			}
+			ui.Row(c).FillWidth().Height(4).Radius(theme.RadiusPill).Background(tok.Surface.Subtle).Clip().Children(func() {
+				if ratio > 0 {
+					ui.Box(c).FillHeight().WidthPercent(ratio * 100).Radius(theme.RadiusPill).Background(fillColor).AccessHidden(true)
+				}
+			})
+		}
+
+		if bp.Failed > 0 || bp.PendingAsk > 0 {
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				if bp.Failed > 0 {
+					renderOrchBadge(c, icons.CircleAlert(), i18n.Text(c, "composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
+				}
+				if bp.PendingAsk > 0 {
+					renderOrchBadge(c, icons.Info(), i18n.Text(c, "composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
+				}
+			})
+		}
+
+		if strings.TrimSpace(bp.Summary) != "" {
+			ui.Text(c, bp.Summary).FontSize(theme.FontCaption).LineHeight(1.45).TextColor(tok.Text.Secondary).
+				FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+		}
+		if len(bp.Items) > 0 {
+			limit := min(len(bp.Items), 4)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(3).Children(func() {
+				for _, item := range bp.Items[:limit] {
+					ui.Text(c, "• "+item).FontSize(theme.FontMicro).LineHeight(1.35).TextColor(tok.Text.Muted).
+						FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+				}
+			})
+		}
+	default:
 		footerTitle = i18n.Text(c, "composerOrchTurnTitle", map[string]any{"index": frame.turn})
 		if len(blk.Messages) > 1 {
 			defaultBadge = i18n.Text(c, "composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
@@ -151,7 +225,7 @@ func renderOrchPreviewContent(c *ui.Context, tok theme.Tokens, frame orchPreview
 		if actionHint.label != "" {
 			renderOrchBadge(c, actionHint.icon, actionHint.label, actionHint.tone)
 		} else {
-			renderOrchBadge(c, nil, defaultBadge, tok.Status.Neutral)
+			renderOrchBadge(c, nil, defaultBadge, defaultBadgeTone)
 		}
 	})
 }

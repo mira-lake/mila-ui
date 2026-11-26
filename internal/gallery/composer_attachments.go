@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -160,6 +161,7 @@ func composerAttachmentsChartPNG() []byte {
 type composerAttachmentsDemo struct {
 	Composer      composer.State
 	Files         *dropzone.State
+	Tree          filetree.State
 	Viewer        imageviewer.State
 	ThresholdKey  string
 	InlineAnchors bool
@@ -169,6 +171,38 @@ type composerAttachmentsDemo struct {
 	Seeded        bool
 	SeededLocale  string
 	SeededText    string
+}
+
+func composerAttachmentsSeedTree() []*filetree.FileNode {
+	ref := func(p string) filetree.FileRef {
+		return filetree.FileRef{Root: "workspace", Source: "local", Path: p}
+	}
+	return []*filetree.FileNode{
+		{
+			ID: "dir-pkg", Name: "pkg", Path: "pkg", Ref: ref("pkg"), Directory: true, Loaded: true, Expanded: true,
+			Children: []*filetree.FileNode{
+				{
+					ID: "dir-alpha", Name: "alpha", Path: "pkg/alpha", Ref: ref("pkg/alpha"), Directory: true, Loaded: true, Expanded: true,
+					Children: []*filetree.FileNode{
+						{ID: "alpha-config", Name: "config.go", Path: "pkg/alpha/config.go", Ref: ref("pkg/alpha/config.go")},
+						{ID: "alpha-retry", Name: "retry.go", Path: "pkg/alpha/retry.go", Ref: ref("pkg/alpha/retry.go")},
+					},
+				},
+				{
+					ID: "dir-beta", Name: "beta", Path: "pkg/beta", Ref: ref("pkg/beta"), Directory: true, Loaded: true, Expanded: true,
+					Children: []*filetree.FileNode{
+						{ID: "beta-config", Name: "config.go", Path: "pkg/beta/config.go", Ref: ref("pkg/beta/config.go")},
+					},
+				},
+			},
+		},
+		{
+			ID: "dir-docs", Name: "docs", Path: "docs", Ref: ref("docs"), Directory: true, Loaded: true, Expanded: true,
+			Children: []*filetree.FileNode{
+				{ID: "docs-spec", Name: "spec.md", Path: "docs/spec.md", Ref: ref("docs/spec.md")},
+			},
+		},
+	}
 }
 
 func composerAttachmentsCopy(language, key string) string {
@@ -217,6 +251,8 @@ func (d *composerAttachmentsDemo) seed(locale string) {
 		if d.Files == nil {
 			d.Files = dropzone.NewState()
 		}
+		d.Tree.Ref = filetree.FileRef{Root: "workspace", Source: "local"}
+		d.Tree.Replace(composerAttachmentsSeedTree())
 		d.resetAttachments(locale)
 		return
 	}
@@ -300,8 +336,7 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 	}
 	charThreshold, lineThreshold := d.thresholds()
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth)
-	stage.Children(func() {
+	renderComposerCard := func() {
 		c.Key("composer-attachments")
 		composer.Composer(c, &d.Composer, composer.Options{
 			Placeholder:   composerAttachmentsCopy(locale, "Placeholder"),
@@ -321,12 +356,32 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 			OnSubmit: func(ev composer.SubmitEvent) {
 				d.LastAction = "submitted"
 				d.LastEvent = ev
-				if strings.TrimSpace(ev.Text) != "" {
-					d.Composer.PushHistory(ev.Text)
-				}
 				d.Composer.ClearDraft()
 				d.Files.Clear()
 			},
+		})
+	}
+
+	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth)
+	stage.Children(renderComposerCard)
+}
+
+func renderComposerAttachmentsFileTree(c *ui.Context, d *composerAttachmentsDemo, height float32) {
+	locale := c.Locale()
+	d.seed(locale)
+	c.Key("composer-attachments-tree-pane")
+	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Text(c, composerAttachmentsCopy(locale, "TreeDragHint")).
+			FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FillWidth().MinWidth(0)
+		c.Key("composer-attachments-filetree")
+		filetree.FileTree(c, &d.Tree, filetree.Options{
+			Label:             composerAttachmentsCopy(locale, "TreeLabel"),
+			Height:            height,
+			FitContent:        true,
+			HideHeader:        true,
+			Multiple:          true,
+			ReadOnly:          true,
+			AllowExternalDrag: true,
 		})
 	})
 }
@@ -336,6 +391,15 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 		names := make([]string, 0, len(d.LastEvent.Attachments))
 		for _, att := range d.LastEvent.Attachments {
 			names = append(names, att.Name)
+		}
+		for _, ref := range d.LastEvent.References {
+			if ref.Trigger == composer.TriggerMention {
+				if p := ref.Meta["path"]; p != "" {
+					names = append(names, "@"+p)
+				} else if ref.Token != "" {
+					names = append(names, ref.Token)
+				}
+			}
 		}
 		nameList := strings.Join(names, ", ")
 		if nameList == "" {
@@ -368,10 +432,16 @@ func (d *composerAttachmentsDemo) feedback(locale string) string {
 }
 
 func (d *composerAttachmentsDemo) source() string {
-	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/imageviewer.
-// Retain composer.State, dropzone.State, and imageviewer.State on the host model.
-// Enable InlineAnchors to insert localized [Image N]/[Paste N] cursor anchors
-// synced bidirectionally with the bottom dock chips.
+	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/filetree, ui/imageviewer.
+// Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
+// inserts structured @ references with full FileRef metadata in SubmitEvent.References.
+c.Key("workspace-tree")
+filetree.FileTree(c, &m.Tree, filetree.Options{
+    Multiple:          true,
+    ReadOnly:          true,
+    AllowExternalDrag: true,
+})
+
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{
@@ -381,8 +451,8 @@ composer.Composer(c, &m.Composer, composer.Options{
         InlineAnchors: true,
     },
     OnSubmit: func(ev composer.SubmitEvent) {
-        // Read raw bytes on demand from m.Files.ItemData(att.ID);
-        // ev.References contains exact rune ranges for inline attachment anchors.
+        // ev.References preserves @ file mentions (including Meta["path"] and source)
+        // as well as inline attachment anchors.
         m.sendTurn(ev.Text, ev.Attachments, ev.PastedSnippets, ev.References)
         m.Composer.ClearDraft()
         m.Files.Clear()
@@ -412,7 +482,22 @@ func (s *State) composerAttachmentsSections() []documentSection {
 				Label: composerAttachmentsCopy(c.Locale(), "Title"),
 				Code:  code,
 				Preview: func() {
-					renderComposerAttachments(c, d, false, nil)
+					winW, _ := c.Size()
+					if winW >= 960 {
+						ui.Row(c).FillWidth().MinWidth(0).MaxWidth(940).AlignItems(ui.Start).Gap(14).Children(func() {
+							ui.Box(c).Width(236).Shrink(0).Children(func() {
+								renderComposerAttachmentsFileTree(c, d, 200)
+							})
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+								renderComposerAttachments(c, d, false, nil)
+							})
+						})
+					} else {
+						ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(10).Children(func() {
+							renderComposerAttachmentsFileTree(c, d, 148)
+							renderComposerAttachments(c, d, false, nil)
+						})
+					}
 				},
 				Settings: func() {
 					locale := c.Locale()

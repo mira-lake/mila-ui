@@ -1,0 +1,172 @@
+package composer_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+)
+
+func dragBetween(tt *ui.Tester, from, to ui.Rect) {
+	fx, fy := from.X+min(from.W/2, 60), from.Y+from.H/2
+	tx, ty := to.X+to.W/2, to.Y+to.H/2
+	tt.Press(fx, fy)
+	tt.Move(fx+12, fy)
+	tt.Move(tx, ty)
+	tt.Release(tx, ty)
+}
+
+func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
+	ref := func(p string) filetree.FileRef {
+		return filetree.FileRef{
+			Server:  "local",
+			Session: "sess-1",
+			Root:    "/repo",
+			Source:  "workspace",
+			Window:  "win-1",
+			Path:    p,
+		}
+	}
+
+	tree := filetree.State{
+		Ref: filetree.FileRef{Server: "local", Session: "sess-1", Root: "/repo", Source: "workspace", Window: "win-1"},
+		Nodes: []*filetree.FileNode{
+			{
+				ID: "dir-alpha", Name: "alpha", Path: "pkg/alpha", Ref: ref("pkg/alpha"), Directory: true, Loaded: true, Expanded: true,
+				Children: []*filetree.FileNode{
+					{ID: "alpha-config", Name: "config.go", Path: "pkg/alpha/config.go", Ref: ref("pkg/alpha/config.go")},
+					{ID: "alpha-retry", Name: "retry.go", Path: "pkg/alpha/retry.go", Ref: ref("pkg/alpha/retry.go")},
+				},
+			},
+			{
+				ID: "dir-beta", Name: "beta", Path: "pkg/beta", Ref: ref("pkg/beta"), Directory: true, Loaded: true, Expanded: true,
+				Children: []*filetree.FileNode{
+					{ID: "beta-config", Name: "config.go", Path: "pkg/beta/config.go", Ref: ref("pkg/beta/config.go")},
+				},
+			},
+		},
+	}
+
+	comp := composer.NewState()
+	t.Cleanup(comp.Close)
+	comp.ReplaceDraft("Compare")
+
+	var moved []filetree.FileTreeActionRequest
+	var submitted []composer.SubmitEvent
+	readOnly := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Padding(12).Gap(16).AlignItems(ui.Start).Children(func() {
+			ui.Box(c).Width(240).Shrink(0).Children(func() {
+				c.Key("tree")
+				var action func(filetree.FileTreeActionRequest)
+				if !readOnly {
+					action = func(req filetree.FileTreeActionRequest) { moved = append(moved, req) }
+				}
+				filetree.FileTree(c, &tree, filetree.Options{
+					Label:             "Files",
+					Height:            260,
+					HideHeader:        true,
+					Multiple:          true,
+					ReadOnly:          readOnly,
+					AllowExternalDrag: true,
+					Action:            action,
+				})
+			})
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				c.Key("composer")
+				composer.Composer(c, comp, composer.Options{
+					Label: "Prompt",
+					OnSubmit: func(ev composer.SubmitEvent) {
+						submitted = append(submitted, ev)
+					},
+				})
+			})
+		})
+	}, 860, 420)
+	tt.SetLocale("en")
+
+	// Locate both identically named config.go rows by vertical order (alpha first, beta second).
+	alphaDir, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatal("missing alpha folder row")
+	}
+	betaDir, ok := tt.Find("beta")
+	if !ok {
+		t.Fatal("missing beta folder row")
+	}
+	promptRect, ok := tt.Find("Prompt")
+	if !ok {
+		t.Fatal("missing composer prompt")
+	}
+
+	// Each child row sits directly below its expanded directory row (24 DIP height).
+	alphaConfigRect := ui.Rect{X: alphaDir.X, Y: alphaDir.Y + alphaDir.H + 2, W: alphaDir.W, H: alphaDir.H}
+	betaConfigRect := ui.Rect{X: betaDir.X, Y: betaDir.Y + betaDir.H + 2, W: betaDir.W, H: betaDir.H}
+
+	// 1. Drag pkg/alpha/config.go into Composer while ReadOnly + AllowExternalDrag.
+	dragBetween(tt, alphaConfigRect, promptRect)
+	if !strings.Contains(comp.Text, "Compare") || !strings.Contains(comp.Text, "@pkg/alpha/config.go") {
+		t.Fatalf("first drag did not preserve draft and insert alpha config mention: %q", comp.Text)
+	}
+
+	// 2. Drag pkg/beta/config.go (same basename, different directory) into Composer.
+	dragBetween(tt, betaConfigRect, promptRect)
+	if !strings.Contains(comp.Text, "@pkg/beta/config.go") {
+		t.Fatalf("second drag did not insert beta config mention: %q", comp.Text)
+	}
+
+	// 3. Drag the alpha folder itself into Composer.
+	dragBetween(tt, alphaDir, promptRect)
+	if !strings.Contains(comp.Text, "@pkg/alpha/") {
+		t.Fatalf("folder drag did not insert directory mention: %q", comp.Text)
+	}
+
+	// 4. Submit manually and verify full FileRef provenance distinguishes both config.go files and folder.
+	click(t, tt, "Prompt")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(submitted) != 1 {
+		t.Fatalf("expected 1 submission, got %d", len(submitted))
+	}
+	refs := submitted[0].References
+	if len(refs) != 3 {
+		t.Fatalf("expected 3 structured references, got %d: %+v", len(refs), refs)
+	}
+	if refs[0].ID != "alpha-config" || refs[0].Meta["path"] != "pkg/alpha/config.go" || refs[0].Meta["root"] != "/repo" || refs[0].Meta["server"] != "local" {
+		t.Fatalf("unexpected ref[0]: %+v", refs[0])
+	}
+	if refs[1].ID != "beta-config" || refs[1].Meta["path"] != "pkg/beta/config.go" || refs[1].Meta["source"] != "workspace" {
+		t.Fatalf("unexpected ref[1]: %+v", refs[1])
+	}
+	if refs[2].ID != "dir-alpha" || refs[2].Category != "folder" || refs[2].Meta["directory"] != "true" {
+		t.Fatalf("unexpected folder ref[2]: %+v", refs[2])
+	}
+
+	// 5. Multi-selected files drag inserts all selected files in one drop.
+	comp.ClearDraft()
+	tt.Frame()
+	if err := tt.Click("retry.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyUp)
+	retryRect, ok := tt.Find("retry.go")
+	if !ok {
+		t.Fatal("missing retry.go row")
+	}
+	dragBetween(tt, retryRect, promptRect)
+	if !strings.Contains(comp.Text, "@pkg/alpha/config.go") || !strings.Contains(comp.Text, "@pkg/alpha/retry.go") {
+		t.Fatalf("multi-select drag did not insert both selected files: %q", comp.Text)
+	}
+
+	// 6. Dropping onto an intra-tree folder while writable still dispatches FileTreeMove
+	// (carrying both selected items from the multi-selection above).
+	readOnly = false
+	tt.Frame()
+	dragBetween(tt, alphaConfigRect, betaDir)
+	if len(moved) != 1 || moved[0].Action != filetree.FileTreeMove || moved[0].Target.ID != "dir-beta" ||
+		len(moved[0].Items) != 2 || moved[0].Items[0].ID != "alpha-config" || moved[0].Items[1].ID != "alpha-retry" {
+		t.Fatalf("intra-tree move broken after filedrag refactor: %+v", moved)
+	}
+}

@@ -87,8 +87,8 @@ const (
 )
 
 // SubmitEvent reports an explicit user submission from the composer editor or
-// send button. The host owns clearing the draft, recording history and
-// executing the request. References contains the reconciled structured
+// send button. The host owns clearing the draft and executing the request.
+// References contains the reconciled structured
 // references still intact in Text at submission time; Attachments holds
 // zero-copy file summaries (raw bytes remain readable via
 // SubmitEvent.AttachmentData or dropzone.State.ItemData); PastedSnippets holds
@@ -149,10 +149,9 @@ type State struct {
 	SendMode      SendMode
 	PlanMode      bool
 	Expanded      bool
-	History       []string
 	PinnedActions []string
 
-	history         promptHistory
+	draftBox        draftBoxState
 	sendMenuOpen    bool
 	plusMenuOpen    bool
 	execState       ExecutionState
@@ -192,6 +191,7 @@ type State struct {
 	internalFiles       *dropzone.State
 	internalViewer      *imageviewer.State
 	dragActive          bool
+	fileRefDragActive   bool
 	seenDropAnnounceSeq uint64
 	pendingFocusID      string
 	pendingFocusEditor  bool
@@ -212,7 +212,7 @@ type State struct {
 	lastEscapeStopAt    time.Time
 
 	orchestration      composercore.OrchestrationQueue
-	orchestrationFiles *dropzone.State
+	activeFiles        *dropzone.State
 	orchMoreOpen       bool
 	orchSelectedIDs    map[string]bool
 	orchFocusID        string
@@ -265,6 +265,7 @@ func (s *State) retireTransientUI() {
 	s.expandedSnippetID = ""
 	s.invalidateAttachmentViewer()
 	s.dragActive = false
+	s.fileRefDragActive = false
 	s.pendingFocusID = ""
 	s.pendingFocusEditor = false
 	s.lastEscapeStopAt = time.Time{}
@@ -275,6 +276,7 @@ func (s *State) retireTransientUI() {
 	s.orchRemoval = orchRemovalMotion{}
 	s.orchDrag.resetActive()
 	s.orchScrollAnchor = orchScrollAnchor{}
+	s.clearDraftPreviewImmediate()
 }
 
 // Close permanently disposes internally owned attachment and viewer resources
@@ -306,12 +308,12 @@ func (s *State) Close() {
 	s.refs = nil
 	s.selectedCommand = nil
 	s.orchestration = composercore.OrchestrationQueue{}
-	s.orchestrationFiles = nil
+	s.activeFiles = nil
 	s.orchScroll = ui.ScrollState{}
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScroll = ui.ScrollState{}
-	s.history = promptHistory{}
+	s.draftBox = draftBoxState{}
 }
 
 // IsActionPinned reports whether action ID id is currently present in
@@ -430,7 +432,6 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	}
 	delete(s.attachmentAnchors, id)
 	if editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, snip.Text) {
-		s.ResetHistoryNavigation()
 		return true
 	}
 	oldText := s.Text
@@ -452,7 +453,6 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	}
 	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, caretPos, s.refs)
 	s.lastText = s.Text
-	s.ResetHistoryNavigation()
 	s.setPendingCaret(caretPos)
 	return true
 }
@@ -554,6 +554,7 @@ type Options struct {
 	DisableExpand      bool
 	CollapseOnSubmit   bool
 	EscapeStop         EscapeStopMode
+	DraftBox           DraftBoxOptions
 	Voice              VoiceOptions
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions

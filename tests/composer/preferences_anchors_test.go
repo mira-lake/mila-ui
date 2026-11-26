@@ -116,7 +116,7 @@ func TestComposerSymmetricQueueSteerShortcutsAndGuide(t *testing.T) {
 	}
 }
 
-func TestEditedHistorySubmissionSynchronizesBothShortcuts(t *testing.T) {
+func TestEditedDraftSlotSubmissionSynchronizesBothShortcuts(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		mods ui.Modifiers
@@ -125,7 +125,10 @@ func TestEditedHistorySubmissionSynchronizesBothShortcuts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			state.History = []string{"previous prompt"}
+			state.ReplaceDraft("slot zero draft")
+			state.SelectDraftSlot(1)
+			state.ReplaceDraft("slot one draft")
+			state.SelectDraftSlot(0)
 			state.SendMode = composer.SendModeQueue
 			var submitted composer.SubmitEvent
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -138,17 +141,22 @@ func TestEditedHistorySubmissionSynchronizesBothShortcuts(t *testing.T) {
 			if err := tt.Click("Prompt"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Key(0, ui.KeyUp)
-			if state.Text != "previous prompt" {
-				t.Fatalf("recalled %q", state.Text)
+			tt.Key(ui.Alt, ui.KeyDown)
+			if state.Text != "slot one draft" {
+				t.Fatalf("switched slot text = %q", state.Text)
 			}
 			tt.Type(" changed")
 			draft := state.Text
 			tt.Key(tc.mods, ui.KeyEnter)
 			tt.Frame()
 			editor, ok := tt.Access("Prompt")
-			if draft == "previous prompt" || submitted.Text != draft || submitted.Mode != tc.want || state.Text != "" || !ok || editor.Value != "" {
+			if draft == "slot one draft" || submitted.Text != draft || submitted.Mode != tc.want || state.Text != "" || !ok || editor.Value != "" {
 				t.Fatalf("edited draft=%q sent=%q mode=%v; state=%q editor=%q", draft, submitted.Text, submitted.Mode, state.Text, editor.Value)
+			}
+			// Slot 0 stays untouched after submitting slot 1.
+			tt.Key(ui.Alt, ui.KeyUp)
+			if state.Text != "slot zero draft" {
+				t.Fatalf("slot 0 text = %q, want %q", state.Text, "slot zero draft")
 			}
 		})
 	}

@@ -1,19 +1,74 @@
 package composer
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+import (
+	"slices"
 
-// TurnBlockKind distinguishes an ordinary queued user turn from a hard barrier
-// gate (such as /compact) inside the orchestration rail.
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+)
+
+// TurnBlockKind distinguishes an ordinary queued user turn, a hard barrier
+// gate (such as /compact), and a background work batch progress card inside
+// the orchestration rail.
 type TurnBlockKind uint8
 
 const (
-	// TurnBlockMessage holds one or more queued user messages dispatched in a
-	// single turn.
+	// TurnBlockMessage holds one or more queued messages dispatched in a single turn.
 	TurnBlockMessage TurnBlockKind = iota
 	// TurnBlockBarrier is a hard barrier (such as /compact) that separates
 	// adjacent turns and rejects merges across it.
 	TurnBlockBarrier
+	// TurnBlockBatch tracks a parallel work batch in the orchestration rail.
+	TurnBlockBatch
 )
+
+// TurnBlockSource classifies who originated a queued message turn.
+type TurnBlockSource uint8
+
+const (
+	// TurnSourceUser marks a message submitted by the user.
+	TurnSourceUser TurnBlockSource = iota
+	// TurnSourceAgentCallback marks an asynchronous completion or callback from an agent task.
+	TurnSourceAgentCallback
+)
+
+// QueuePriority controls where newly enqueued message turns are placed relative
+// to pending user turns and agent callbacks after the last barrier.
+type QueuePriority uint8
+
+const (
+	// QueuePriorityAgentFirst places agent callbacks ahead of pending user turns
+	// while preserving arrival order within each group.
+	QueuePriorityAgentFirst QueuePriority = iota
+	// QueuePriorityFIFO appends every newly enqueued turn at the tail.
+	QueuePriorityFIFO
+	// QueuePriorityUserFirst places user turns ahead of pending agent callbacks
+	// while preserving arrival order within each group.
+	QueuePriorityUserFirst
+)
+
+// BatchStatus classifies the readiness of a TurnBlockBatch block.
+type BatchStatus uint8
+
+const (
+	// BatchSilent indicates an in-flight batch quietly accumulating progress
+	// without dispatching yet.
+	BatchSilent BatchStatus = iota
+	// BatchReady indicates all batch work finished and is ready to dispatch.
+	BatchReady
+	// BatchAttention indicates one or more batch items failed or await user input.
+	BatchAttention
+)
+
+// BatchProgress describes the aggregate state of a TurnBlockBatch block.
+type BatchProgress struct {
+	Completed  int
+	Total      int
+	Failed     int
+	PendingAsk int
+	Status     BatchStatus
+	Summary    string
+	Items      []string
+}
 
 // QueuedAttachment describes an attachment carried by a draft or queued turn.
 // File and PastedSnippet expose native payloads adopted by EnqueueSubmission.
@@ -33,13 +88,15 @@ type QueuedMessage struct {
 	Attachments []QueuedAttachment
 }
 
-// TurnBlock represents one dispatchable turn or hard barrier in the
-// orchestration queue.
+// TurnBlock represents one dispatchable turn, hard barrier, or work batch card
+// in the orchestration queue.
 type TurnBlock struct {
 	ID       string
 	Kind     TurnBlockKind
+	Source   TurnBlockSource
 	Label    string
 	Messages []QueuedMessage
+	Batch    *BatchProgress
 }
 
 func toCoreAttachments(atts []QueuedAttachment) []composercore.QueuedAttachment {
@@ -76,12 +133,81 @@ func fromCoreAttachments(atts []composercore.QueuedAttachment) []QueuedAttachmen
 	return out
 }
 
-// snapshotTurnBlock copies message, reference and attachment data into host-owned
-// slices and maps. Attachment payloads retain their opaque content handles.
+func toCoreSource(src TurnBlockSource) composercore.TurnBlockSource {
+	if src == TurnSourceAgentCallback {
+		return composercore.TurnSourceAgentCallback
+	}
+	return composercore.TurnSourceUser
+}
+
+func fromCoreSource(src composercore.TurnBlockSource) TurnBlockSource {
+	if src == composercore.TurnSourceAgentCallback {
+		return TurnSourceAgentCallback
+	}
+	return TurnSourceUser
+}
+
+func toCorePriority(p QueuePriority) composercore.QueuePriority {
+	switch p {
+	case QueuePriorityFIFO:
+		return composercore.QueuePriorityFIFO
+	case QueuePriorityUserFirst:
+		return composercore.QueuePriorityUserFirst
+	default:
+		return composercore.QueuePriorityAgentFirst
+	}
+}
+
+func toCoreBatch(p BatchProgress) composercore.BatchProgress {
+	status := composercore.BatchSilent
+	switch p.Status {
+	case BatchReady:
+		status = composercore.BatchReady
+	case BatchAttention:
+		status = composercore.BatchAttention
+	}
+	return composercore.BatchProgress{
+		Completed:  p.Completed,
+		Total:      p.Total,
+		Failed:     p.Failed,
+		PendingAsk: p.PendingAsk,
+		Status:     status,
+		Summary:    p.Summary,
+		Items:      slices.Clone(p.Items),
+	}
+}
+
+func fromCoreBatch(p *composercore.BatchProgress) *BatchProgress {
+	if p == nil {
+		return nil
+	}
+	status := BatchSilent
+	switch p.Status {
+	case composercore.BatchReady:
+		status = BatchReady
+	case composercore.BatchAttention:
+		status = BatchAttention
+	}
+	return &BatchProgress{
+		Completed:  p.Completed,
+		Total:      p.Total,
+		Failed:     p.Failed,
+		PendingAsk: p.PendingAsk,
+		Status:     status,
+		Summary:    p.Summary,
+		Items:      slices.Clone(p.Items),
+	}
+}
+
+// snapshotTurnBlock copies message, reference, batch, and attachment data into
+// host-owned slices and maps. Attachment payloads retain their opaque content handles.
 func snapshotTurnBlock(b composercore.TurnBlock) TurnBlock {
 	kind := TurnBlockMessage
-	if b.Kind == composercore.TurnBlockBarrier {
+	switch b.Kind {
+	case composercore.TurnBlockBarrier:
 		kind = TurnBlockBarrier
+	case composercore.TurnBlockBatch:
+		kind = TurnBlockBatch
 	}
 	msgs := make([]QueuedMessage, len(b.Messages))
 	for i, m := range b.Messages {
@@ -95,8 +221,10 @@ func snapshotTurnBlock(b composercore.TurnBlock) TurnBlock {
 	return TurnBlock{
 		ID:       b.ID,
 		Kind:     kind,
+		Source:   fromCoreSource(b.Source),
 		Label:    b.Label,
 		Messages: msgs,
+		Batch:    fromCoreBatch(b.Batch),
 	}
 }
 
@@ -128,4 +256,12 @@ func (s *State) OrchestrationMessageCount() int {
 		return 0
 	}
 	return s.orchestration.MessageCount()
+}
+
+// OrchestrationBatchCount returns the number of work batch cards in the queue.
+func (s *State) OrchestrationBatchCount() int {
+	if s == nil {
+		return 0
+	}
+	return s.orchestration.BatchCount()
 }

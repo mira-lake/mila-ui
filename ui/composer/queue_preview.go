@@ -33,6 +33,10 @@ func (f orchPreviewFrame) forExit() *orchPreviewFrame {
 		}
 	}
 	f.block.Messages = messages
+	if f.block.Batch != nil {
+		cp := f.block.Batch.Clone()
+		f.block.Batch = &cp
+	}
 	return &f
 }
 

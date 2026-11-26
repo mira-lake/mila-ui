@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,7 @@ type composerSettingsDemo struct {
 	composerInputPreferences
 	tray         composerTopTray
 	StreamingKey string // "idle" or "streaming"
+	QueuePaused  bool
 	CaptureCount int
 	LastAction   string
 	LastEvent    composer.SubmitEvent
@@ -34,8 +36,63 @@ type composerSettingsDemo struct {
 	DemoSeeded   bool
 }
 
+type composerQueuePreferences struct {
+	QueueEnabled       bool
+	QueuePriorityKey   string // "agent-first", "fifo", or "user-first"
+	AutoMergeCallbacks bool
+	ShowBatchCards     bool
+	QueueSeeded        bool
+}
+
+func (q *composerQueuePreferences) seedQueue() {
+	if q.QueueSeeded {
+		return
+	}
+	q.QueueSeeded = true
+	q.resetQueueDefaults()
+}
+
+func (q *composerQueuePreferences) resetQueueDefaults() {
+	q.QueueEnabled = true
+	q.QueuePriorityKey = "agent-first"
+	q.AutoMergeCallbacks = true
+	q.ShowBatchCards = true
+}
+
+func (q *composerQueuePreferences) queueModifiedCount() int {
+	n := 0
+	if !q.QueueEnabled {
+		n++
+	}
+	if q.QueuePriorityKey != "agent-first" {
+		n++
+	}
+	if !q.AutoMergeCallbacks {
+		n++
+	}
+	if !q.ShowBatchCards {
+		n++
+	}
+	return n
+}
+
+func (q *composerQueuePreferences) isQueueDefault() bool {
+	return q.queueModifiedCount() == 0
+}
+
+func (q *composerQueuePreferences) queuePriority() composer.QueuePriority {
+	switch q.QueuePriorityKey {
+	case "fifo":
+		return composer.QueuePriorityFIFO
+	case "user-first":
+		return composer.QueuePriorityUserFirst
+	default:
+		return composer.QueuePriorityAgentFirst
+	}
+}
+
 type composerInputPreferences struct {
-	// Card 1: Input & submission interaction preferences
+	// Card 1: Input, submission & draft box preferences
 	FollowUpMode         string // "queue" or "steer"
 	DefaultShortcutKey   string
 	ShortcutKey          string // "mod-enter" or "enter"
@@ -43,6 +100,13 @@ type composerInputPreferences struct {
 	LongPasteMode        string // "collapse" or "direct"
 	InlineAnchors        bool
 	EscapeStop           string // "double", "single", or "off"
+	DraftBoxEnabled      bool
+	DraftBoxSlotsKey     string // "2", "3", "4", "6"
+	DraftBoxPreview      bool
+	DraftPrevChord       shortcut.Chord
+	DraftNextChord       shortcut.Chord
+	DraftPrevRec         shortcut.RecorderState
+	DraftNextRec         shortcut.RecorderState
 	ShortcutsPopoverOpen bool
 
 	// Card 2: Command palette & completion preferences
@@ -56,6 +120,9 @@ type composerInputPreferences struct {
 	RecentRanks             map[string]int
 	LastPicked              string
 	Seeded                  bool
+
+	// Card 4: Orchestration queue preferences
+	composerQueuePreferences
 
 	cachedItemsKey   composerItemsCacheKey
 	cachedItemsValid bool
@@ -86,6 +153,7 @@ func (d *composerInputPreferences) seed() {
 func (d *composerInputPreferences) resetDefaults() {
 	d.resetInputDefaults()
 	d.resetCompletionDefaults()
+	d.resetQueueDefaults()
 }
 
 func (d *composerInputPreferences) resetInputDefaults() {
@@ -95,6 +163,13 @@ func (d *composerInputPreferences) resetInputDefaults() {
 	d.LongPasteMode = "collapse"
 	d.InlineAnchors = true
 	d.EscapeStop = "double"
+	d.DraftBoxEnabled = true
+	d.DraftBoxSlotsKey = "2"
+	d.DraftBoxPreview = true
+	d.DraftPrevChord = composer.DefaultDraftPrevShortcut()
+	d.DraftNextChord = composer.DefaultDraftNextShortcut()
+	d.DraftPrevRec.Cancel()
+	d.DraftNextRec.Cancel()
 }
 
 func (d *composerInputPreferences) resetCompletionDefaults() {
@@ -129,7 +204,39 @@ func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) in
 	if showOrchestration && d.EscapeStop != "double" {
 		n++
 	}
+	if !d.DraftBoxEnabled {
+		n++
+	}
+	if d.DraftBoxSlotsKey != "2" {
+		n++
+	}
+	if !d.DraftBoxPreview {
+		n++
+	}
+	if !d.DraftPrevChord.Equal(composer.DefaultDraftPrevShortcut()) {
+		n++
+	}
+	if !d.DraftNextChord.Equal(composer.DefaultDraftNextShortcut()) {
+		n++
+	}
 	return n
+}
+
+func (d *composerInputPreferences) draftSlots() int {
+	if n, err := strconv.Atoi(d.DraftBoxSlotsKey); err == nil && n >= 2 {
+		return n
+	}
+	return 2
+}
+
+func (d *composerInputPreferences) draftBoxOptions() composer.DraftBoxOptions {
+	return composer.DraftBoxOptions{
+		Disabled:     !d.DraftBoxEnabled,
+		Slots:        d.draftSlots(),
+		PrevShortcut: d.DraftPrevChord,
+		NextShortcut: d.DraftNextChord,
+		HidePreview:  !d.DraftBoxPreview,
+	}
 }
 
 func (d *composerInputPreferences) completionModifiedCount() int {
@@ -167,7 +274,7 @@ func (d *composerInputPreferences) isCompletionDefault() bool {
 }
 
 func (d *composerInputPreferences) isDefault() bool {
-	return d.isInputDefault(true) && d.isCompletionDefault()
+	return d.isInputDefault(true) && d.isCompletionDefault() && d.isQueueDefault()
 }
 
 func (d *composerInputPreferences) defaultShortcutKey() string {
@@ -363,6 +470,7 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 	d.seed()
 	locale := c.Locale()
 	guide := composer.ShortcutGuide(c, d.submitShortcut(), d.sendMode(), showOrchestration, d.escapeStop())
+	guide = append(guide, composer.DraftBoxShortcutRows(c, d.draftBoxOptions())...)
 	overrideKeys := "Ctrl+Enter"
 	if showOrchestration && len(guide) > 2 {
 		overrideKeys = guide[2].Keys
@@ -493,6 +601,105 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 				})
 			})
 		}
+
+		s.Row(c.Key("draft-box-enabled"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DraftBoxTitle"),
+			Description: composerSettingsCopy(locale, "DraftBoxDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Layers()),
+			Modified:    !d.DraftBoxEnabled,
+			OnReset:     func() { d.DraftBoxEnabled = true },
+		}, func() {
+			c.Key("draft-box-switch")
+			toggle.Switch(c, &d.DraftBoxEnabled, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "DraftBoxTitle"),
+			})
+		})
+
+		s.Row(c.Key("draft-box-slots"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DraftSlotsTitle"),
+			Description: composerSettingsCopy(locale, "DraftSlotsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.SquareStack()),
+			Modified:    d.DraftBoxSlotsKey != "2",
+			OnReset:     func() { d.DraftBoxSlotsKey = "2" },
+		}, func() {
+			ui.Box(c).Width(216).MaxWidthPercent(100).Children(func() {
+				c.Key("draft-box-slots-seg")
+				segmented.Segmented(c, &d.DraftBoxSlotsKey, []segmented.SegmentOption{
+					{ID: "2", Label: "2"},
+					{ID: "3", Label: "3"},
+					{ID: "4", Label: "4"},
+					{ID: "6", Label: "6"},
+				}, segmented.Options{
+					Label:    composerSettingsCopy(locale, "DraftSlotsTitle"),
+					Size:     button.Small,
+					Block:    true,
+					Disabled: !d.DraftBoxEnabled,
+				})
+			})
+		})
+
+		s.Row(c.Key("draft-box-preview"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DraftPreviewTitle"),
+			Description: composerSettingsCopy(locale, "DraftPreviewDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Eye()),
+			Modified:    !d.DraftBoxPreview,
+			OnReset:     func() { d.DraftBoxPreview = true },
+		}, func() {
+			c.Key("draft-box-preview-switch")
+			toggle.Switch(c, &d.DraftBoxPreview, toggle.SwitchOptions{
+				Label:    composerSettingsCopy(locale, "DraftPreviewTitle"),
+				Disabled: !d.DraftBoxEnabled,
+			})
+		})
+
+		draftBindings := []shortcut.Binding{
+			{ID: "draft-prev", Label: composerSettingsCopy(locale, "DraftPrevTitle"), Scope: "composer", Chord: d.DraftPrevChord},
+			{ID: "draft-next", Label: composerSettingsCopy(locale, "DraftNextTitle"), Scope: "composer", Chord: d.DraftNextChord},
+		}
+
+		s.Row(c.Key("draft-prev-shortcut"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DraftPrevTitle"),
+			Description: composerSettingsCopy(locale, "DraftPrevDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Keyboard()),
+			Modified:    !d.DraftPrevChord.Equal(composer.DefaultDraftPrevShortcut()),
+			OnReset:     func() { d.DraftPrevChord = composer.DefaultDraftPrevShortcut(); d.DraftPrevRec.Cancel() },
+		}, func() {
+			c.Key("draft-prev-rec")
+			shortcut.Recorder(c, &d.DraftPrevChord, &d.DraftPrevRec, shortcut.RecorderOptions{
+				BindingID:       "draft-prev",
+				Scope:           "composer",
+				Label:           composerSettingsCopy(locale, "DraftPrevTitle"),
+				Size:            button.Small,
+				Compact:         true,
+				AutoHideActions: true,
+				HasReset:        true,
+				ResetValue:      composer.DefaultDraftPrevShortcut(),
+				Disabled:        !d.DraftBoxEnabled,
+				Bindings:        draftBindings,
+			})
+		})
+
+		s.Row(c.Key("draft-next-shortcut"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DraftNextTitle"),
+			Description: composerSettingsCopy(locale, "DraftNextDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Keyboard()),
+			Modified:    !d.DraftNextChord.Equal(composer.DefaultDraftNextShortcut()),
+			OnReset:     func() { d.DraftNextChord = composer.DefaultDraftNextShortcut(); d.DraftNextRec.Cancel() },
+		}, func() {
+			c.Key("draft-next-rec")
+			shortcut.Recorder(c, &d.DraftNextChord, &d.DraftNextRec, shortcut.RecorderOptions{
+				BindingID:       "draft-next",
+				Scope:           "composer",
+				Label:           composerSettingsCopy(locale, "DraftNextTitle"),
+				Size:            button.Small,
+				Compact:         true,
+				AutoHideActions: true,
+				HasReset:        true,
+				ResetValue:      composer.DefaultDraftNextShortcut(),
+				Disabled:        !d.DraftBoxEnabled,
+				Bindings:        draftBindings,
+			})
+		})
 	})
 }
 
@@ -619,6 +826,84 @@ func renderComposerWorkingSettingsSection(c *ui.Context, tray *composerTopTray) 
 	})
 }
 
+// Card 4: Shared Orchestration Queue settings section.
+// Reused in Composer-06 (in-place tuning), Composer-07 (unified settings dialog), and Composer-08 (settings overview page).
+func renderComposerQueueSettingsSection(c *ui.Context, q *composerQueuePreferences) {
+	q.seedQueue()
+	locale := c.Locale()
+	c.Key("composer-queue-settings-card")
+	settings.Section(c, settings.SectionOptions{
+		Title:         composerSettingsCopy(locale, "SectionQueueTitle"),
+		Description:   composerSettingsCopy(locale, "SectionQueueDesc"),
+		ModifiedCount: q.queueModifiedCount(),
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       q.resetQueueDefaults,
+	}, func(s *settings.Scope) {
+		s.Row(c.Key("queue-enabled"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "QueueEnabledTitle"),
+			Description: composerSettingsCopy(locale, "QueueEnabledDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.ListOrdered()),
+			Modified:    !q.QueueEnabled,
+			OnReset:     func() { q.QueueEnabled = true },
+		}, func() {
+			c.Key("queue-enabled-switch")
+			toggle.Switch(c, &q.QueueEnabled, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "QueueEnabledTitle"),
+			})
+		})
+
+		s.Row(c.Key("queue-priority"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "QueuePriorityTitle"),
+			Description: composerSettingsCopy(locale, "QueuePriorityDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.ListFilter()),
+			Modified:    q.QueuePriorityKey != "agent-first",
+			OnReset:     func() { q.QueuePriorityKey = "agent-first" },
+		}, func() {
+			ui.Box(c).Width(280).MaxWidthPercent(100).Children(func() {
+				c.Key("queue-priority-seg")
+				segmented.Segmented(c, &q.QueuePriorityKey, []segmented.SegmentOption{
+					{ID: "agent-first", Label: composerSettingsCopy(locale, "QueuePriorityAgentFirst")},
+					{ID: "fifo", Label: composerSettingsCopy(locale, "QueuePriorityFIFO")},
+					{ID: "user-first", Label: composerSettingsCopy(locale, "QueuePriorityUserFirst")},
+				}, segmented.Options{
+					Label:    composerSettingsCopy(locale, "QueuePriorityTitle"),
+					Size:     button.Small,
+					Block:    true,
+					Disabled: !q.QueueEnabled,
+				})
+			})
+		})
+
+		s.Row(c.Key("queue-auto-merge"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "QueueAutoMergeTitle"),
+			Description: composerSettingsCopy(locale, "QueueAutoMergeDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.GitMerge()),
+			Modified:    !q.AutoMergeCallbacks,
+			OnReset:     func() { q.AutoMergeCallbacks = true },
+		}, func() {
+			c.Key("queue-auto-merge-switch")
+			toggle.Switch(c, &q.AutoMergeCallbacks, toggle.SwitchOptions{
+				Label:    composerSettingsCopy(locale, "QueueAutoMergeTitle"),
+				Disabled: !q.QueueEnabled,
+			})
+		})
+
+		s.Row(c.Key("queue-batch-cards"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "QueueBatchCardsTitle"),
+			Description: composerSettingsCopy(locale, "QueueBatchCardsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Boxes()),
+			Modified:    !q.ShowBatchCards,
+			OnReset:     func() { q.ShowBatchCards = true },
+		}, func() {
+			c.Key("queue-batch-cards-switch")
+			toggle.Switch(c, &q.ShowBatchCards, toggle.SwitchOptions{
+				Label:    composerSettingsCopy(locale, "QueueBatchCardsTitle"),
+				Disabled: !q.QueueEnabled,
+			})
+		})
+	})
+}
+
 // --- Composer-08: AI Composer Settings Overview ---
 
 func (d *composerSettingsDemo) seedDemo(locale string) {
@@ -733,6 +1018,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				SubmitShortcut:     d.submitShortcut(),
 				CollapseOnSubmit:   d.CollapseOnSubmit,
 				EscapeStop:         d.escapeStop(),
+				DraftBox:           d.draftBoxOptions(),
 				MinLines:           2,
 				MaxLines:           6,
 				Completion:         d.completionOptions(locale, composerCompletionItems(locale)),
@@ -744,8 +1030,14 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					InlineAnchors:            d.InlineAnchors,
 				},
 				Orchestration: composer.OrchestrationOptions{
-					Enabled:   true,
-					Placement: composer.OrchestrationAboveTopTray,
+					Enabled:         d.QueueEnabled,
+					Placement:       composer.OrchestrationAboveTopTray,
+					Paused:          d.QueuePaused,
+					HasInFlightWork: d.StreamingKey == "streaming",
+					HideBatchCards:  !d.ShowBatchCards,
+					OnPausedChange: func(paused bool) {
+						d.QueuePaused = paused
+					},
 				},
 				TopTray: func(c *ui.Context) {
 					d.tray.renderTopTray(c, locale, "composer-08-settings", false)
@@ -756,15 +1048,15 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				OnSubmit: func(ev composer.SubmitEvent) {
 					d.LastAction = "submitted"
 					d.LastEvent = ev
-					if d.StreamingKey == "streaming" && ev.Mode != composer.SendModeSteer {
+					if d.QueueEnabled && d.StreamingKey == "streaming" && ev.Mode != composer.SendModeSteer {
 						d.Composer.EnqueueSubmission(ev)
 					}
-					d.Composer.PushHistory(ev.Text)
 					d.Composer.ClearDraft()
 					d.Files.Clear()
 				},
 				OnStop: func() {
 					d.StreamingKey = "idle"
+					d.QueuePaused = d.Composer.OrchestrationTurnCount() > 0 || d.Composer.OrchestrationBatchCount() > 0
 					d.LastAction = "stopped"
 				},
 			})
@@ -795,6 +1087,9 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 
 		// Card 3: WorkingBar & top utility rail
 		renderComposerWorkingSettingsSection(c, &d.tray)
+
+		// Card 4: Orchestration queue & work batch cards
+		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences)
 	})
 }
 
@@ -807,6 +1102,19 @@ composer.Composer(c, &m.Composer, composer.Options{
     SubmitShortcut:   m.prefs.SubmitShortcut,
     CollapseOnSubmit: m.prefs.CollapseOnSubmit,
     EscapeStop:       m.prefs.EscapeStop,
+    DraftBox: composer.DraftBoxOptions{
+        Disabled:     !m.prefs.DraftBoxEnabled,
+        Slots:        m.prefs.DraftSlots,
+        PrevShortcut: m.prefs.DraftPrevChord,
+        NextShortcut: m.prefs.DraftNextChord,
+        HidePreview:  !m.prefs.DraftPreview,
+    },
+    Orchestration: composer.OrchestrationOptions{
+        Enabled:        m.prefs.QueueEnabled,
+        Paused:         m.queuePaused,
+        HideBatchCards: !m.prefs.ShowBatchCards,
+        OnPausedChange: m.setQueuePaused,
+    },
     Attachments: composer.AttachmentOptions{
         Enabled:                  true,
         Files:                    m.Files,

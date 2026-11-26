@@ -65,6 +65,13 @@ func queuedPaste(paste PastedSnippet) QueuedAttachment {
 	return QueuedAttachment{ID: paste.ID, Kind: "paste", Name: paste.Preview, content: paste}
 }
 
+func (s *State) draftFiles() *dropzone.State {
+	if s.activeFiles != nil {
+		return s.activeFiles
+	}
+	return s.internalFiles
+}
+
 func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
 	s.reconcileRefsWithCaret(-1)
 	attachments := s.IncludedDraftAttachments()
@@ -77,8 +84,10 @@ func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
 			}
 		}
 	}
-	for _, file := range s.orchestrationFiles.Items() {
-		attachments = append(attachments, queuedFile(file))
+	if files := s.draftFiles(); files != nil {
+		for _, file := range files.Items() {
+			attachments = append(attachments, queuedFile(file))
+		}
 	}
 	for _, paste := range s.pastedSnippets {
 		attachments = append(attachments, queuedPaste(paste))
@@ -97,11 +106,12 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 	s.draftAttachments = nil
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
+	activeFiles := s.draftFiles()
 	var files []dropzone.Item
 	for _, a := range fromCoreAttachments(snap.Attachments) {
 		switch item := a.content.(type) {
 		case *dropzone.Item:
-			if s.orchestrationFiles != nil {
+			if activeFiles != nil {
 				files = append(files, *item)
 			} else {
 				s.draftAttachments = append(s.draftAttachments, a)
@@ -120,8 +130,8 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 		}
 	}
 	s.dockScopeOpen = false
-	if s.orchestrationFiles != nil && (len(files) != 0 || s.orchestrationFiles.Len() != 0 || s.orchestrationFiles.PendingAsync()) {
-		s.orchestrationFiles.Replace(files)
+	if activeFiles != nil && (len(files) != 0 || activeFiles.Len() != 0 || activeFiles.PendingAsync()) {
+		activeFiles.Replace(files)
 	}
 }
 
@@ -131,5 +141,5 @@ func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 		return
 	}
 	s.ClearDraftAttachments()
-	s.clearDraft(s.orchestrationFiles)
+	s.clearDraft(s.draftFiles())
 }

@@ -102,8 +102,7 @@ func (m *Model) View(c *ui.Context) {
 			OnCancel:  func() { m.VoicePhase = recorder.Idle },
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
-			m.Composer.PushHistory(ev.Text)
-			m.Composer.Text = ""
+			m.Composer.ClearDraft()
 			m.Status = composer.StatusStreaming
 		},
 		OnStop: func() {
@@ -115,9 +114,9 @@ func (m *Model) View(c *ui.Context) {
 
 Retain one zero-ready [`State`](../../ui/composer/state.go) at a stable address
 per conversation and window. The host owns session lifecycle (`Status`), draft
-clearing, history persistence (`PushHistory`), voice capture/transcription, and
-actual network or model execution. `Composer` never clears `State.Text`
-implicitly on submit and never starts background work or timers.
+clearing, persistence, voice capture/transcription, and actual network or model
+execution. `Composer` never clears `State.Text` implicitly on submit and never
+starts background work or timers.
 
 ## Editing ergonomics and shortcuts
 
@@ -126,19 +125,26 @@ implicitly on submit and never starts background work or timers.
 - **Chat submit shortcut (`SubmitEnter`)**: plain `Enter` submits; `Shift+Enter`
   inserts a newline.
 - **IME composition guard**: while native input-method preedit is active,
-  submission shortcuts, `Shift+Tab`, `ArrowUp`/`ArrowDown` history traversal,
-  and `Escape` voice cancellation defer to the input method.
+  submission shortcuts, `Shift+Tab`, draft-slot shortcuts, and `Escape` voice
+  cancellation defer to the input method.
 - **Plan mode (`Shift+Tab`)**: toggles `State.PlanMode` and notifies
   `OnPlanModeChange`. The card uses the theme's Plan wash on the conversation
   canvas with a constant 1-DIP border and a clickable Plan pill in the inner
   bottom toolbar.
-- **Prompt history (`ArrowUp` / `ArrowDown`)**: cycles through `State.History`
-  from newest to oldest when the caret is at the start/end of the draft (or
-  already navigating history), preserving the unsent scratch draft until edited
-  or returned to. Call `PushHistory(ev.Text)` from `OnSubmit` to retain each
-  entry’s structured references, including when separate entries use the same text. Hosts can load
-  plain-text history by assigning a new `History` slice. `State.ReplaceDraft` directly overwrites `State.Text`, exits
-  history traversal, and moves the caret to the end on the next build.
+- **Multi-slot draft box (`DraftBoxOptions`)**: enabled by default with 2 cyclic
+  slots switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
+  and `NextShortcut`, or disabled via `Disabled: true`). Each slot isolates its
+  own text, structured references, pasted snippets, draft attachments, and
+  attachment files; calling `ClearDraft()` on submit clears only the active
+  slot. A non-interactive indicator appears in the top-right corner whenever a
+  non-primary slot is active or another slot holds unsent content (micro
+  vertical bars for up to 4 slots, or a compact progress ring and `N/M` counter
+  above 4 slots) and yields smoothly left of the hover-reveal expand button.
+  Switching slots also shows a brief read-only floating preview strip above the
+  composer (unless `HidePreview: true`) that fades out after ~1.2 s or
+  immediately when typing resumes. `State.SelectDraftSlot`,
+  `State.StepDraftSlot`, `State.DraftSlotIndex`, `State.DraftSlotSummaries`,
+  and `State.ClearAllDraftSlots` expose controlled inspection and switching.
 - **Expand and collapse**: a quiet top-right toggle switches between compact
   auto-grow (`MinLines`..`MaxLines`, default 2..8 lines) and an expanded height
   (`ExpandedHeight`, default 280 DIP) while keeping the editor's text, focus,
@@ -235,7 +241,6 @@ func (m *Model) View(c *ui.Context) {
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			m.LastRefs = ev.References
-			m.Composer.PushHistory(ev.Text)
 			m.Composer.ClearDraft()
 		},
 	})
@@ -333,6 +338,14 @@ func (m *Model) View(c *ui.Context) {
 }
 ```
 
+- **Drag-and-drop from `ui/filetree`**: dragging one file, multiple selected
+  files, or folders from a [`FileTree`](file-tree.md) (with `AllowExternalDrag`
+  or `Action` enabled) onto the composer card inserts structured `@` mention
+  tokens (`TriggerMention`) and matching dock reference chips while preserving
+  existing draft text and attachments. Each inserted `Reference.Meta` retains
+  the source `FileRef` fields (`path`, `server`, `session`, `root`, `source`,
+  `window`, `item_id`, and `directory`) so identically named files from
+  different directories remain distinct in `SubmitEvent.References`.
 - **Whole-card drag-and-drop without layout shift**: Dragging files over the
   composer renders an elevated inset veil directly over the card without
   changing editor height. Folder drops and `dropzone.Options` validation
@@ -434,7 +447,6 @@ func (m *Model) View(c *ui.Context) {
 			},
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
-			m.Composer.PushHistory(ev.Text)
 			m.Composer.ClearDraft()
 		},
 	})
@@ -600,3 +612,31 @@ func (m *Model) View(c *ui.Context) {
   28×28 `meter.ContextCapacityWith` control. Its detail popover uses the
   `ContextWindow` read and compaction callbacks. Below 420 DIP,
   `ExecutionPicker` uses a compact trigger to keep trailing controls in view.
+
+## Input orchestration, master pause toggle, and batch progress cards
+
+Set `Options.Orchestration.Enabled = true` (`OrchestrationOptions`) to display
+the horizontal single-row orchestration rail above `TopTray` (default) or
+embedded at the top of the card (`OrchestrationInsideCardTop`):
+
+- **Master pause/resume toggle**: Supply `Orchestration.Paused` and
+  `Orchestration.OnPausedChange` to show a leftmost pause/resume button on the
+  rail. While paused, the rail highlights in warning styling, the button
+  switches to an amber resume control, and `button.SendButton` stays unchanged.
+  Hosts typically set `Paused = true` inside `OnStop` when turns remain queued
+  and resume dispatch when `OnPausedChange(false)` fires. Set
+  `HasInFlightWork: true` to keep the pause toggle reachable even before the
+  first queued block arrives.
+- **Work batch progress cards (`TurnBlockBatch`)**: Call
+  `State.EnqueueBatch(label, BatchProgress{...})` and `State.UpdateBatch` to
+  track parallel background batches inline alongside user turns and `/compact`
+  barriers. Silent batches (`BatchSilent`) render as calm neutral progress
+  cards (for example `5/8`) and pause automatic head dispatch until updated to
+  `BatchReady` or `BatchAttention`. Hovering reveals full progress counts,
+  summary text, and member items. Set `Orchestration.HideBatchCards = true` to
+  hide batch cards without deleting them from `State`.
+- **Queue policies**: `State.EnqueueBlockWithPolicy` inserts new turns using
+  `QueuePriorityAgentFirst`, `QueuePriorityFIFO`, or `QueuePriorityUserFirst`
+  (never crossing a barrier or displacing a checked-out head) and optionally
+  merges adjacent `TurnSourceAgentCallback` turns while leaving user turns
+  unmerged.

@@ -78,8 +78,7 @@ func setup(width, height int, configure func(*fixture)) (*fixture, *ui.Tester) {
 			OnSubmit: func(ev composer.SubmitEvent) {
 				f.submits = append(f.submits, ev)
 				if f.clearOnSubmit {
-					f.state.PushHistory(ev.Text)
-					f.state.Text = ""
+					f.state.ClearDraft()
 				}
 			},
 			OnStop: func() {
@@ -194,7 +193,9 @@ func TestIMECompositionGuards(t *testing.T) {
 		f.shortcut = composer.SubmitEnter
 		f.voiceEnabled = true
 		f.voicePhase = recorder.Recording
-		f.state.History = []string{"earlier prompt"}
+		f.state.SelectDraftSlot(1)
+		f.state.ReplaceDraft("slot two draft")
+		f.state.SelectDraftSlot(0)
 	})
 	click(t, tt, "Message composer")
 	tt.Type("draft")
@@ -204,7 +205,7 @@ func TestIMECompositionGuards(t *testing.T) {
 	tt.Compose("nihao", 5)
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	tt.Compose("nihao", 5)
-	tt.Key(0, ui.KeyUp)
+	tt.Key(ui.Alt, ui.KeyDown)
 	tt.Compose("nihao", 5)
 	tt.Key(0, ui.KeyEscape)
 	tt.Compose("nihao", 5)
@@ -227,8 +228,8 @@ func TestIMECompositionGuards(t *testing.T) {
 	if f.voiceCancels != 0 {
 		t.Fatalf("IME preedit canceled voice recording: %d", f.voiceCancels)
 	}
-	if f.state.Text == "earlier prompt" {
-		t.Fatalf("IME preedit traversed prompt history")
+	if f.state.DraftSlotIndex() != 0 || f.state.Text == "slot two draft" {
+		t.Fatalf("IME preedit switched draft slot: slot=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 
 	// Ending composition without re-clicking restores normal shortcut handling.
@@ -370,76 +371,49 @@ func TestPlanModeShiftTabAndPillToggle(t *testing.T) {
 	}
 }
 
-func TestPromptHistoryScratchAndReplaceDraft(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
-		f.state.History = []string{"first prompt", "second prompt", "third prompt"}
-	})
+func TestDraftBoxCycleAndReplaceDraft(t *testing.T) {
+	f, tt := setup(680, 480, nil)
 	click(t, tt, "Message composer")
-	tt.Type("unsent scratch")
+	tt.Type("slot one text")
 
-	// ArrowUp walks newest -> oldest and clamps at index 0.
+	// Plain ArrowUp/ArrowDown never switches draft slots.
 	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "third prompt" {
-		t.Fatalf("after 1st Up: %q", f.state.Text)
-	}
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "second prompt" {
-		t.Fatalf("after 2nd Up: %q", f.state.Text)
-	}
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "first prompt" {
-		t.Fatalf("after 3rd Up: %q", f.state.Text)
-	}
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "first prompt" {
-		t.Fatalf("4th Up did not clamp: %q", f.state.Text)
+	tt.Key(0, ui.KeyDown)
+	if f.state.DraftSlotIndex() != 0 || f.state.Text != "slot one text" {
+		t.Fatalf("plain arrows unexpectedly switched slot: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 
-	// ArrowDown walks back down and restores the preserved scratch draft.
-	tt.Key(0, ui.KeyDown)
-	if f.state.Text != "second prompt" {
-		t.Fatalf("after 1st Down: %q", f.state.Text)
+	// Default Alt+Down cycles to slot 2 with an isolated empty draft.
+	tt.Key(ui.Alt, ui.KeyDown)
+	if f.state.DraftSlotIndex() != 1 || f.state.Text != "" {
+		t.Fatalf("after Alt+Down: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
-	tt.Key(0, ui.KeyDown)
-	if f.state.Text != "third prompt" {
-		t.Fatalf("after 2nd Down: %q", f.state.Text)
-	}
-	tt.Key(0, ui.KeyDown)
-	if f.state.Text != "unsent scratch" {
-		t.Fatalf("after 3rd Down scratch not restored: %q", f.state.Text)
+	tt.Type("slot two text")
+
+	// Default Alt+Down wraps back to slot 1 and restores slot one text.
+	tt.Key(ui.Alt, ui.KeyDown)
+	if f.state.DraftSlotIndex() != 0 || f.state.Text != "slot one text" {
+		t.Fatalf("wrap to slot 0 failed: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 
-	// Editing a recalled prompt exits history navigation.
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "third prompt" {
-		t.Fatalf("re-entry Up failed: %q", f.state.Text)
-	}
-	tt.Type(" + edit")
-	tt.Key(0, ui.KeyDown)
-	if f.state.Text == "unsent scratch" {
-		t.Fatalf("editing recalled entry should exit history navigation, got %q", f.state.Text)
+	// Alt+Up steps backward cyclically to slot 2.
+	tt.Key(ui.Alt, ui.KeyUp)
+	if f.state.DraftSlotIndex() != 1 || f.state.Text != "slot two text" {
+		t.Fatalf("Alt+Up to slot 1 failed: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 
-	// ReplaceDraft overwrites directly without backup or concatenation.
-	f.state.ReplaceDraft("replaced text")
+	// ReplaceDraft overwrites only the active slot without touching other slots.
+	f.state.ReplaceDraft("replaced slot two")
 	tt.Frame()
-	if f.state.Text != "replaced text" {
+	if f.state.Text != "replaced slot two" {
 		t.Fatalf("ReplaceDraft text = %q", f.state.Text)
 	}
-	if acc, ok := tt.Access("Message composer"); !ok || acc.Value != "replaced text" {
+	if acc, ok := tt.Access("Message composer"); !ok || acc.Value != "replaced slot two" {
 		t.Fatalf("editor value after ReplaceDraft = %q (ok=%v)", acc.Value, ok)
 	}
-
-	// PushHistory deduplicates consecutive identical entries and ignores whitespace.
-	f.state.PushHistory("   ")
-	before := len(f.state.History)
-	f.state.PushHistory("third prompt")
-	if len(f.state.History) != before {
-		t.Fatalf("PushHistory did not deduplicate consecutive entry: %+v", f.state.History)
-	}
-	f.state.PushHistory("fourth prompt")
-	if len(f.state.History) != before+1 || f.state.History[len(f.state.History)-1] != "fourth prompt" {
-		t.Fatalf("PushHistory did not append new entry: %+v", f.state.History)
+	tt.Key(ui.Alt, ui.KeyUp)
+	if f.state.DraftSlotIndex() != 0 || f.state.Text != "slot one text" {
+		t.Fatalf("slot 0 mutated by ReplaceDraft in slot 1: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 }
 
@@ -541,50 +515,6 @@ func TestSlotsOnEditorAndNarrowWidthConvergence(t *testing.T) {
 	click(t, tt, "Steer")
 	if f.state.SendMode != composer.SendModeSteer {
 		t.Fatalf("narrow width mode switch failed: %v", f.state.SendMode)
-	}
-}
-
-func TestSoftWrappedVisualLineHistoryNavigation(t *testing.T) {
-	longDraft := "This is a single logical paragraph without newlines that must wrap across multiple visual rows inside a narrow composer viewport."
-	longHistory := "An earlier single-paragraph prompt that also wraps across multiple visual rows inside a narrow composer viewport when recalled."
-
-	f, tt := setup(360, 480, func(f *fixture) {
-		f.state.History = []string{longHistory}
-	})
-	click(t, tt, "Message composer")
-	tt.Type(longDraft)
-
-	// Caret is on the last visual row of the wrapped single paragraph: first
-	// ArrowUp must move visually upward instead of immediately recalling history (#10).
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != longDraft {
-		t.Fatalf("first ArrowUp on wrapped paragraph prematurely recalled history: %q", f.state.Text)
-	}
-
-	// Repeated ArrowUp eventually reaches visual row 0 and recalls history.
-	recalled := false
-	for i := 0; i < 12; i++ {
-		tt.Key(0, ui.KeyUp)
-		if f.state.Text == longHistory {
-			recalled = true
-			break
-		}
-	}
-	if !recalled {
-		t.Fatalf("ArrowUp never recalled history after reaching first visual row; text=%q", f.state.Text)
-	}
-
-	// Move caret to the start of the wrapped recalled history entry: first
-	// ArrowDown must move visually downward instead of immediately restoring scratch (#10).
-	tt.Key(0, ui.KeyHome)
-	// Ensure we are at rune 0 even if Home moved to start of current visual row.
-	for i := 0; i < 12; i++ {
-		tt.Key(0, ui.KeyUp)
-	}
-	tt.Key(0, ui.KeyHome)
-	tt.Key(0, ui.KeyDown)
-	if f.state.Text != longHistory {
-		t.Fatalf("ArrowDown from visual row 0 of wrapped history prematurely exited history: %q", f.state.Text)
 	}
 }
 
@@ -705,23 +635,25 @@ func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
 	f.state.ReplaceDraftWithReferences(text, refs)
 	tt.Frame()
 
+	// Switch to slot 2, write a separate draft, submit slot 2, and confirm slot 1 retains its references.
 	click(t, tt, "Message composer")
-	tt.Key(ui.Ctrl, ui.KeyEnter)
-	if len(f.submits) != 1 || len(f.submits[0].References) != 1 {
-		t.Fatalf("initial submit failed: %+v", f.submits)
+	tt.Key(ui.Alt, ui.KeyDown)
+	if f.state.DraftSlotIndex() != 1 || len(f.state.References()) != 0 {
+		t.Fatalf("slot 2 inherited slot 1 references: idx=%d refs=%+v", f.state.DraftSlotIndex(), f.state.References())
 	}
-	f.state.PushHistory(f.submits[0].Text)
-	f.state.ClearDraft()
-	tt.Frame()
+	tt.Type("second slot message")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.submits) != 1 || f.submits[0].Text != "second slot message" || f.state.Text != "" {
+		t.Fatalf("slot 2 submit failed: submits=%+v text=%q", f.submits, f.state.Text)
+	}
 
-	click(t, tt, "Message composer")
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != text {
-		t.Fatalf("recalled text = %q, want %q", f.state.Text, text)
+	tt.Key(ui.Alt, ui.KeyUp)
+	if f.state.DraftSlotIndex() != 0 || f.state.Text != text {
+		t.Fatalf("slot 1 text lost after slot 2 submit: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 	gotRefs := f.state.References()
 	if len(gotRefs) != 1 || gotRefs[0].ID != "model-sol" || gotRefs[0].Variant != "xhigh" || gotRefs[0].Meta["provider"] != "openai" {
-		t.Fatalf("history recall lost structured references: %+v", gotRefs)
+		t.Fatalf("slot 1 lost structured references across slot round-trip: %+v", gotRefs)
 	}
 }
 
@@ -745,39 +677,30 @@ func TestVoiceEscapeOwnership(t *testing.T) {
 	}
 }
 
-func TestHistoryReferencesBelongToAnEntry(t *testing.T) {
+func TestDraftSlotReferencesBelongToTheirSlot(t *testing.T) {
 	f, tt := setup(680, 480, nil)
 	const draft = "@issue inspect"
 	click(t, tt, "Message composer")
-	for _, id := range []string{"older", "", "newer"} {
-		var refs []composer.Reference
-		if id != "" {
-			refs = []composer.Reference{{ID: id, Trigger: composer.TriggerMention, Token: "@issue", RuneEnd: 6}}
-		}
-		f.state.ReplaceDraftWithReferences(draft, refs)
-		tt.Frame()
-		tt.Key(ui.Ctrl, ui.KeyEnter)
-		if id != "newer" {
-			f.state.PushHistory("separator")
-		}
-	}
-	for _, want := range []string{"newer", "", "older"} {
-		tt.Key(0, ui.KeyUp)
-		refs := f.state.References()
-		if f.state.Text != draft || (want == "" && len(refs) != 0) || (want != "" && (len(refs) != 1 || refs[0].ID != want)) {
-			t.Fatalf("history entry %q recalled %q with %+v", want, f.state.Text, refs)
-		}
-		if want != "older" {
-			tt.Key(0, ui.KeyUp)
-		}
-	}
-	// A host may load legacy, plain-text history with the same prompt.
-	f.state.History = []string{draft}
-	f.state.ClearDraft()
+
+	// Slot 0 holds tracked reference "slot-a".
+	f.state.ReplaceDraftWithReferences(draft, []composer.Reference{
+		{ID: "slot-a", Trigger: composer.TriggerMention, Token: "@issue", RuneEnd: 6},
+	})
 	tt.Frame()
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != draft || len(f.state.References()) != 0 {
-		t.Fatalf("legacy entry inherited references: %+v", f.state.References())
+
+	// Slot 1 holds identical plain text with NO structured reference.
+	tt.Key(ui.Alt, ui.KeyDown)
+	f.state.ReplaceDraft(draft)
+	tt.Frame()
+	if refs := f.state.References(); len(refs) != 0 {
+		t.Fatalf("plain slot 1 inherited slot 0 references: %+v", refs)
+	}
+
+	// Switching back to slot 0 restores "slot-a".
+	tt.Key(ui.Alt, ui.KeyUp)
+	refs := f.state.References()
+	if f.state.Text != draft || len(refs) != 1 || refs[0].ID != "slot-a" {
+		t.Fatalf("slot 0 lost its reference: text=%q refs=%+v", f.state.Text, refs)
 	}
 }
 

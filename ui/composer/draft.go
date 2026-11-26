@@ -32,8 +32,8 @@ func (s *State) draftEmpty(text string, hasAttachments bool, files *dropzone.Sta
 }
 
 // ClearDraft clears Text, drops tracked references and collapsed pasted cards,
-// clears any internally owned attachment files, resets completion and history
-// navigation state, and moves the caret to the start on the next build.
+// clears any internally owned attachment files, resets completion state for the
+// active draft slot, and moves the caret to the start on the next build.
 func (s *State) ClearDraft() {
 	if s != nil {
 		s.clearDraft(nil)
@@ -49,8 +49,8 @@ func (s *State) clearDraft(files *dropzone.State) {
 }
 
 // ReplaceDraft directly overwrites Text with text without empty checks,
-// backups or concatenation, clears stale tracked references, exits history
-// navigation, and moves the caret to the end of the replacement on the next build.
+// backups or concatenation, clears stale tracked references, resets completion
+// state, and moves the caret to the end of the replacement on the next build.
 func (s *State) ReplaceDraft(text string) {
 	if s == nil {
 		return
@@ -62,8 +62,8 @@ func (s *State) ReplaceDraft(text string) {
 // refs as structured references validated against text. Each reference's
 // RuneStart/RuneEnd span is clamped to text bounds and checked for an exact
 // Token match at valid token boundaries; mismatched, invalid, or overlapping
-// references are filtered out. Any active completion popup and history
-// navigation are reset, and the caret moves to the end of text on the next build.
+// references are filtered out. Any active completion popup is reset, and the
+// caret moves to the end of text on the next build.
 func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 	if s == nil {
 		return
@@ -77,7 +77,6 @@ func (s *State) replaceDraft(text string, refs []composercore.TrackedRef) {
 	reconcileAttachmentAnchorsFromRefs(s)
 	s.selectedCommand = nil
 	s.resetCompletionPopup()
-	s.ResetHistoryNavigation()
 }
 
 func (s *State) setEditorDraft(text string, refs []composercore.TrackedRef) {

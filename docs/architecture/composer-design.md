@@ -6,7 +6,7 @@
 
 The editor, send button and toolbar share the same draft. The host receives submission and chooses when to clear or replace that draft. [Actions](../../ui/composer/actions.go) and [completion](../../ui/composer/completion.go) use caller-provided entries and stable identifiers. The [component guide](../components/composer.md) covers keyboard behavior, slots and usage.
 
-Clearing, replacing or checking out a draft applies its text and references, closes completion, exits history browsing and positions the caret. Browsing earlier prompts keeps the unfinished draft and its references until the user returns to it or edits a recalled prompt. [Draft operations](../../ui/composer/draft.go) · [Prompt history](../../ui/composer/history.go)
+Clearing, replacing, checking out, or switching a draft slot applies its isolated text, references, pasted snippets, and attachments, closes completion, and positions the caret. Switching slots preserves every other slot independently until cleared or replaced. [Draft operations](../../ui/composer/draft.go) · [Multi-slot draft box](../../ui/composer/draftbox.go) · [FileTree drop](../../ui/composer/filedrop.go)
 
 ## Attachments and queued drafts
 

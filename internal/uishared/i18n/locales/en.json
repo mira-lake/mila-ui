@@ -1559,7 +1559,67 @@
   "composerShortcutCollapse": "Collapse expanded editor",
   "composerShortcutStopDouble": "Double-press to stop generating (empty draft)",
   "composerShortcutStopSingle": "Stop generating (empty draft)",
+  "composerShortcutDraftSlots": "Switch draft box slots",
   "composerEscapeStopArmedHint": "Press Esc again to stop generating",
+  "composerDropFileRefs": "Drop to insert @ file references",
+  "composerDraftBoxTitle": "Draft box",
+  "composerDraftEmpty": "Empty draft",
+  "composerDraftAttachmentOnly": "{count} attachments",
+  "@composerDraftAttachmentOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerDraftIndicatorLabel": "Draft box {current}/{total}",
+  "@composerDraftIndicatorLabel": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPauseToggle": "Pause automatic queue dispatch",
+  "composerOrchResumeToggle": "Resume queue dispatch",
+  "composerOrchPausedLabel": "Paused",
+  "composerOrchPausedEmpty": "Queue paused; incoming callbacks will wait",
+  "composerOrchInFlightEmpty": "Background work running; pause queue anytime",
+  "composerOrchBatchDefaultLabel": "Work batch",
+  "composerOrchBatchTitle": "Work batch · {completed}/{total} completed",
+  "@composerOrchBatchTitle": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchSilentBadge": "Silent",
+  "composerOrchBatchReadyBadge": "Ready",
+  "composerOrchBatchAttentionBadge": "Needs attention",
+  "composerOrchBatchFailed": "{count} failed",
+  "@composerOrchBatchFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchPendingAsk": "{count} awaiting input",
+  "@composerOrchBatchPendingAsk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSteerBatch": "Dispatch batch now",
   "numberInputDecrease": "Decrease",
   "numberInputIncrease": "Increase",
   "numberInputInvalid": "Enter a number",

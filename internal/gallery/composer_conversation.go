@@ -51,6 +51,7 @@ type composerConversationDemo struct {
 	voice       composerVoice
 
 	settingsOpen, composing bool
+	queuePaused             bool
 	settingsScroll          ui.ScrollState
 	transcriptScroll        ui.ScrollState
 	transcriptOffset        float32
@@ -88,14 +89,13 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 		return
 	}
 
-	state.PushHistory(ev.Text)
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
 	switch {
-	case compacting || (ev.Mode != composer.SendModeSteer && (running || state.OrchestrationTurnCount() > 0)):
+	case d.preferences.QueueEnabled && (compacting || (ev.Mode != composer.SendModeSteer && (running || state.OrchestrationTurnCount() > 0 || d.queuePaused))):
 		state.EnqueueSubmission(ev)
 		d.tray.LastDetail = d.queueFeedback(locale)
-		if !running && !compacting {
+		if !running && !compacting && !d.queuePaused {
 			d.dispatchNext(c)
 		}
 	default:
@@ -136,6 +136,9 @@ func (d *composerConversationDemo) requestCompaction(c *ui.Context) {
 }
 
 func (d *composerConversationDemo) dispatchNext(c *ui.Context) {
+	if d.queuePaused {
+		return
+	}
 	if block, ok := d.toolbar.Composer.PopNextBlock(); ok {
 		d.dispatch(c, block, false)
 	} else if d.toolbar.Composer.HasActiveCheckout() {
@@ -221,6 +224,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		SubmitShortcut:     d.preferences.submitShortcut(),
 		CollapseOnSubmit:   d.preferences.CollapseOnSubmit,
 		EscapeStop:         d.preferences.escapeStop(),
+		DraftBox:           d.preferences.draftBoxOptions(),
 		MinLines:           2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
 		Attachments: composer.AttachmentOptions{
@@ -245,11 +249,25 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 			},
 		},
 		Orchestration: composer.OrchestrationOptions{
-			Enabled:   true,
-			Placement: composer.OrchestrationAboveTopTray,
-			OnSteer:   func(block composer.TurnBlock) { d.dispatch(c, block, true) },
-			OnChange:  func() { d.tray.LastDetail = d.queueFeedback(locale) },
-			OnReject:  func(string) { d.tray.LastDetail = composerOrchCopy(locale, "FeedbackRejectBarrier") },
+			Enabled:        d.preferences.QueueEnabled,
+			Placement:      composer.OrchestrationAboveTopTray,
+			Paused:         d.queuePaused,
+			HideBatchCards: !d.preferences.ShowBatchCards,
+			OnPausedChange: func(paused bool) {
+				d.queuePaused = paused
+				if paused {
+					d.tray.LastDetail = composerOrchCopy(locale, "FeedbackQueuePaused")
+					return
+				}
+				d.tray.LastDetail = composerOrchCopy(locale, "FeedbackQueueResumed")
+				_, running := d.tray.workingExecution()
+				if !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+					d.dispatchNext(c)
+				}
+			},
+			OnSteer:  func(block composer.TurnBlock) { d.dispatch(c, block, true) },
+			OnChange: func() { d.tray.LastDetail = d.queueFeedback(locale) },
+			OnReject: func(string) { d.tray.LastDetail = composerOrchCopy(locale, "FeedbackRejectBarrier") },
 		},
 		OnEditor: func(el ui.Element) {
 			d.composing = el.Composing()
@@ -266,6 +284,9 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		OnSubmit: func(ev composer.SubmitEvent) { d.submit(c, ev) },
 		OnStop: func() {
 			d.tray.WorkingExecKey = "stopped"
+			if d.toolbar.Composer.OrchestrationTurnCount() > 0 || d.toolbar.Composer.OrchestrationBatchCount() > 0 {
+				d.queuePaused = true
+			}
 			d.tray.LastDetail = galleryText(locale, "composerConversationStopped")
 		},
 	}
@@ -411,6 +432,7 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 			renderComposerInputSettingsSection(c, &d.preferences, true)
 			renderComposerCompletionSettingsSection(c, &d.preferences)
 			renderComposerWorkingSettingsSection(c, &d.tray)
+			renderComposerQueueSettingsSection(c, &d.preferences.composerQueuePreferences)
 		})
 	}, nil, &d.settingsScroll)
 }

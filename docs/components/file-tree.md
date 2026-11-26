@@ -244,6 +244,11 @@ pending directory read. Leaving/cancelling the drag stops that hover intent.
 Linked directories are not move destinations. Drop/menu/focus outlines are
 painted without changing row geometry.
 
+Set `AllowExternalDrag: true` to allow dragging files, multi-selections, or
+directories out of the tree to external drop targets such as
+[`Composer`](composer.md) even when `ReadOnly` is true or `Action` is nil;
+intra-tree moves still require `Action != nil && !ReadOnly`.
+
 `Status`/`StatusLabel`, `ReadOnly` and optional `Icon` are host-supplied facts.
 Automatic extension icons describe file types only. They infer no Git state.
 

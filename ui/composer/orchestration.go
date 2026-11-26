@@ -76,12 +76,26 @@ const (
 )
 
 // OrchestrationOptions configures the visual block orchestration rail,
-// in-place checkout with automatic draft stashing, and Ctrl+Enter immediate
-// steer submission.
+// master pause/resume toggle, work batch progress cards, in-place checkout
+// with automatic draft stashing, and opposite-mode follow-up shortcuts.
 type OrchestrationOptions struct {
 	Enabled   bool
 	Placement OrchestrationPlacement
+	// Paused holds the caller-owned master pause state of the orchestration
+	// queue. While paused, the rail highlights in warning styling and the
+	// leftmost control switches to an amber resume button.
+	Paused bool
+	// HasInFlightWork reports that background work is still running even when
+	// the queue has no blocks yet, keeping the master pause toggle reachable.
+	HasInFlightWork bool
+	// HideBatchCards omits TurnBlockBatch cards from the visual rail while
+	// keeping them intact in State.
+	HideBatchCards bool
 
+	// OnPausedChange is called when the user clicks the leftmost master
+	// pause/resume toggle with the requested next paused state. When non-nil
+	// (or when Paused is true), the toggle is shown at the start of the rail.
+	OnPausedChange func(paused bool)
 	// OnSteer is called when the user triggers immediate send / compaction
 	// directly from a queued block's inline action button.
 	OnSteer func(TurnBlock)
@@ -163,10 +177,22 @@ func renderOrchestrationRail(
 	if inCard {
 		railH = orchRailHeightCard
 	}
-	blocks := state.orchestration.Blocks
+	allBlocks := state.orchestration.Blocks
+	blocks := allBlocks
+	if o.Orchestration.HideBatchCards && len(allBlocks) > 0 {
+		filtered := make([]composercore.TurnBlock, 0, len(allBlocks))
+		for _, blk := range allBlocks {
+			if blk.Kind != composercore.TurnBlockBatch {
+				filtered = append(filtered, blk)
+			}
+		}
+		blocks = filtered
+	}
+	showPauseToggle := o.Orchestration.OnPausedChange != nil || o.Orchestration.Paused
+	showEmptyRail := showPauseToggle && (o.Orchestration.Paused || o.Orchestration.HasInFlightWork)
 	d := &state.orchDrag
 	moving := state.orchRemoval.unsettled(c, len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
-	if !o.Orchestration.Enabled || len(blocks) == 0 {
+	if !o.Orchestration.Enabled || (len(blocks) == 0 && !showEmptyRail) {
 		state.orchMoreOpen = false
 		state.orchFocusID = ""
 		state.orchPreview = orchPreviewState{}
@@ -187,8 +213,11 @@ func renderOrchestrationRail(
 
 	firstMoving := len(blocks)
 	if moving > 0 && state.orchRemoval.successor != "" {
-		if idx := state.orchestration.IndexOf(state.orchRemoval.successor); idx >= 0 {
-			firstMoving = idx
+		for idx, blk := range blocks {
+			if blk.ID == state.orchRemoval.successor {
+				firstMoving = idx
+				break
+			}
 		}
 	}
 
@@ -196,6 +225,7 @@ func renderOrchestrationRail(
 	var trackEl ui.Element
 	pillEls := make([]ui.Element, len(blocks))
 	var previewTarget orchPreviewTarget
+	paused := o.Orchestration.Paused
 
 	buildRail := func() {
 		c.Key("orchestration-rail")
@@ -210,8 +240,11 @@ func renderOrchestrationRail(
 			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(theme.RadiusCard)
 		}
 
-		awake := inCard || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
-		if !inCard {
+		awake := inCard || paused || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
+		if paused {
+			rail.Opacity(1).Border(orchRailBorder, tok.Status.Warning.Border).
+				Background(neutralFace(tok, tok.Status.Warning.Surface))
+		} else if !inCard {
 			targetAwake := float32(0)
 			if awake {
 				targetAwake = 1
@@ -233,26 +266,62 @@ func renderOrchestrationRail(
 		}
 
 		rail.Children(func() {
+			if showPauseToggle {
+				renderOrchPauseToggle(c, o, tok)
+			}
+
 			// Leading label + calm neutral turns/messages summary pill
 			c.Key("orch-label")
+			labelInk := tok.Text.Muted
+			if paused {
+				labelInk = tok.Status.Warning.Text
+			}
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, 6, 0, 0).Children(func() {
-				ui.Text(c, i18n.Text(c, "composerOrchLabel", nil)).
-					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				labelKey := "composerOrchLabel"
+				if paused {
+					labelKey = "composerOrchPausedLabel"
+				}
+				ui.Text(c, i18n.Text(c, labelKey, nil)).
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(labelInk).SingleLine().Shrink(0)
 
-				summary := i18n.Text(c, "composerOrchSummary", map[string]any{
-					"turns":    state.orchestration.TurnCount(),
-					"messages": state.orchestration.MessageCount(),
-				})
-				// Count changes must leave the start of the scroll track in place.
-				ui.Row(c).Size(orchSummaryWidth, 18).Padding(0, 5).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).
-					Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-					ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).
-						MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
-				})
+				if len(blocks) > 0 {
+					summary := i18n.Text(c, "composerOrchSummary", map[string]any{
+						"turns":    state.orchestration.TurnCount(),
+						"messages": state.orchestration.MessageCount(),
+					})
+					pillBg, pillInk := tok.Surface.Subtle, tok.Text.Muted
+					if paused {
+						pillBg, pillInk = neutralFace(tok, tok.Surface.Base), tok.Status.Warning.Text
+					}
+					// Count changes must leave the start of the scroll track in place.
+					pill := ui.Row(c).Size(orchSummaryWidth, 18).Padding(0, 5).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).
+						Background(pillBg).Shrink(0)
+					if paused {
+						pill.Border(1, tok.Status.Warning.Border)
+					}
+					pill.Children(func() {
+						ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(pillInk).
+							MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+					})
+				}
 			})
 
 			// Subtle vertical divider
-			ui.Box(c).Size(1, 14).Background(tok.Border.Subtle).Shrink(0).AccessHidden(true)
+			divCol := tok.Border.Subtle
+			if paused {
+				divCol = tok.Status.Warning.Border
+			}
+			ui.Box(c).Size(1, 14).Background(divCol).Shrink(0).AccessHidden(true)
+
+			if len(blocks) == 0 {
+				emptyKey := "composerOrchInFlightEmpty"
+				if paused {
+					emptyKey = "composerOrchPausedEmpty"
+				}
+				ui.Text(c, i18n.Text(c, emptyKey, nil)).
+					FontSize(theme.FontCaption).TextColor(labelInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				return
+			}
 
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			c.Key("orch-scroll")
@@ -283,8 +352,7 @@ func renderOrchestrationRail(
 								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						}
 
-						isBarrier := blk.Kind == composercore.TurnBlockBarrier
-						if !isBarrier {
+						if blk.Kind == composercore.TurnBlockMessage {
 							turnIdx++
 						}
 						curTurnIdx := turnIdx
@@ -294,7 +362,7 @@ func renderOrchestrationRail(
 						if i >= firstMoving {
 							settle = moving
 						}
-						pill, actionHint := renderOrchBlockPill(c, state, o, blk, i, len(blocks), curTurnIdx, tok, palette, d, reduced, settle, i == firstMoving)
+						pill, actionHint := renderOrchBlockPill(c, state, o, blk, blocks, i, curTurnIdx, tok, palette, d, reduced, settle, i == firstMoving)
 						pillEls[i] = pill
 						previewTarget.consider(pill, blk, curTurnIdx, actionHint)
 					}
@@ -340,12 +408,77 @@ func renderOrchestrationRail(
 	stepOrchDrag(c, state, o, trackEl, pillEls, blocks, reduced)
 }
 
+func renderOrchPauseToggle(c *ui.Context, o Options, tok theme.Tokens) {
+	paused := o.Orchestration.Paused
+	tipKey := "composerOrchPauseToggle"
+	icon := icons.Pause()
+	if paused {
+		tipKey = "composerOrchResumeToggle"
+		icon = icons.Play()
+	}
+	tip := i18n.Text(c, tipKey, nil)
+	disabled := o.Disabled || o.ReadOnly || o.Orchestration.OnPausedChange == nil
+
+	c.Key("orch-pause-toggle")
+	btn := ui.ButtonBase(c).Size(22, orchPillHeight).Radius(theme.RadiusControl).Shrink(0).
+		AlignItems(ui.Center).Justify(ui.Center).
+		Label(tip).Tooltip(tip).AccessSelected(paused).Disabled(disabled).KeepFocus()
+	ink := tok.Text.Muted
+	if paused {
+		bg := tok.Status.Warning.Surface
+		if !disabled && btn.Hovered() {
+			bg = tok.Status.Warning.SurfaceHover
+		}
+		btn.Background(bg).Border(1, tok.Status.Warning.Border)
+		ink = tok.Status.Warning.Text
+		oledToneControl(tok, btn, tok.Status.Warning)
+	} else {
+		bg, edge := tok.Action.Secondary, tok.Border.Control
+		if !disabled && btn.Hovered() {
+			bg, edge = neutralFace(tok, tok.Surface.Hover), tok.Border.Strong
+			ink = tok.Text.Primary
+		}
+		btn.Background(bg).Border(1, edge)
+		oledControl(tok, btn, true, false)
+	}
+	if !disabled {
+		btn.Cursor(ui.CursorPointer)
+	}
+	btn.Children(func() {
+		ui.Icon(c, icon).Size(11, 11).TextColor(ink).AccessHidden(true)
+	})
+	if !disabled {
+		btn.OnClick(func() {
+			o.Orchestration.OnPausedChange(!paused)
+		})
+	}
+}
+
+func formatBatchFraction(bp composercore.BatchProgress) string {
+	return fmt.Sprintf("%d/%d", bp.Completed, bp.Total)
+}
+
+func batchPillTone(tok theme.Tokens, bp composercore.BatchProgress) (icon *ui.SVG, tone theme.Tone, silent bool) {
+	switch bp.Status {
+	case composercore.BatchReady:
+		return icons.Check(), tok.Status.Success, false
+	case composercore.BatchAttention:
+		if bp.Failed > 0 {
+			return icons.CircleAlert(), tok.Status.Danger, false
+		}
+		return icons.CircleAlert(), tok.Status.Warning, false
+	default:
+		return icons.Layers(), tok.Status.Neutral, true
+	}
+}
+
 func renderOrchBlockPill(
 	c *ui.Context,
 	state *State,
 	o Options,
 	blk composercore.TurnBlock,
-	blockIdx, totalBlocks int,
+	visibleBlocks []composercore.TurnBlock,
+	blockIdx int,
 	turnIdx int,
 	tok theme.Tokens,
 	palette composerPalette,
@@ -355,15 +488,27 @@ func renderOrchBlockPill(
 	replacement bool,
 ) (ui.Element, orchActionHint) {
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
-	isMerged := !isBarrier && len(blk.Messages) > 1
+	isBatch := blk.Kind == composercore.TurnBlockBatch
+	isMerged := blk.Kind == composercore.TurnBlockMessage && len(blk.Messages) > 1
 	isCheckedOut := state.orchestration.IsCheckedOut(blk.ID)
 	attCount := blockAttachmentCount(blk)
+	var batchProg composercore.BatchProgress
+	if blk.Batch != nil {
+		batchProg = *blk.Batch
+	}
+	isSilentBatch := isBatch && batchProg.Status == composercore.BatchSilent
 	var activeHint orchActionHint
 
 	pillAccLabel := blk.ShortLabel(24)
-	if isBarrier {
+	switch {
+	case isBarrier:
 		pillAccLabel = blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
-	} else {
+	case isBatch:
+		if pillAccLabel == "" {
+			pillAccLabel = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+		}
+		pillAccLabel = fmt.Sprintf("%s · %s", pillAccLabel, formatBatchFraction(batchProg))
+	default:
 		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
 	}
 
@@ -379,7 +524,7 @@ func renderOrchBlockPill(
 		pill.Cursor(ui.CursorPointer)
 	}
 	if pill.Focused() && !o.Disabled && !o.ReadOnly {
-		if !isBarrier && !isCheckedOut {
+		if !isBarrier && !isBatch && !isCheckedOut {
 			checkout := func() {
 				if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
@@ -387,7 +532,13 @@ func renderOrchBlockPill(
 			}
 			pill.OnShortcut(0, ui.KeyEnter, checkout).OnShortcut(0, ui.KeySpace, checkout)
 		}
-		move := func(insertIdx int) {
+		moveVisible := func(visInsert int) {
+			insertIdx := len(state.orchestration.Blocks)
+			if visInsert < len(visibleBlocks) {
+				if realIdx := state.orchestration.IndexOf(visibleBlocks[visInsert].ID); realIdx >= 0 {
+					insertIdx = realIdx
+				}
+			}
 			if state.ReorderBlock(blk.ID, insertIdx) && o.Orchestration.OnChange != nil {
 				o.Orchestration.OnChange()
 			}
@@ -397,10 +548,10 @@ func renderOrchBlockPill(
 			previous, next = next, previous
 		}
 		if blockIdx > 0 {
-			pill.OnShortcut(ui.Alt, previous, func() { move(blockIdx - 1) })
+			pill.OnShortcut(ui.Alt, previous, func() { moveVisible(blockIdx - 1) })
 		}
-		if blockIdx+1 < totalBlocks {
-			pill.OnShortcut(ui.Alt, next, func() { move(blockIdx + 2) })
+		if blockIdx+1 < len(visibleBlocks) {
+			pill.OnShortcut(ui.Alt, next, func() { moveVisible(blockIdx + 2) })
 		}
 	}
 	focusWithin := pill.FocusWithin()
@@ -412,6 +563,13 @@ func renderOrchBlockPill(
 	baseBg, baseBorder, textCol := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Primary
 	if isCheckedOut {
 		baseBg, baseBorder, textCol = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
+	} else if isBatch {
+		_, bTone, silent := batchPillTone(tok, batchProg)
+		if silent {
+			baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Border.Subtle, tok.Text.Muted
+		} else {
+			baseBg, baseBorder, textCol = tok.Surface.Raised, bTone.Border, tok.Text.Primary
+		}
 	}
 
 	hoverTarget := float32(0)
@@ -428,6 +586,9 @@ func renderOrchBlockPill(
 	hoverBg, hoverBorder := tok.Surface.Hover, tok.Border.Strong
 	if isCheckedOut {
 		hoverBg, hoverBorder = tok.Selection.SurfaceHover, tok.Selection.Border
+	} else if isBatch && !isSilentBatch {
+		_, bTone, _ := batchPillTone(tok, batchProg)
+		hoverBorder = bTone.Mark
 	}
 	bg := baseBg.Mix(hoverBg, hoverT)
 	borderCol := baseBorder.Mix(hoverBorder, hoverT)
@@ -488,6 +649,33 @@ func renderOrchBlockPill(
 				ui.Text(c, blk.ShortLabel(0)).
 					FontSize(theme.FontCaption).FontWeight(600).TextColor(textCol).
 					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			case isBatch:
+				bIcon, bTone, silent := batchPillTone(tok, batchProg)
+				iconCol := bTone.Text
+				if silent {
+					iconCol = tok.Text.Muted
+				}
+				ui.Icon(c, bIcon).Size(11, 11).TextColor(iconCol).Shrink(0).AccessHidden(true)
+				label := blk.ShortLabel(0)
+				if label == "" {
+					label = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+				}
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
+					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+
+				fracBg, fracInk := neutralFace(tok, tok.Surface.Base), tok.Text.Muted
+				if !silent {
+					fracBg, fracInk = neutralFace(tok, bTone.Surface), bTone.Text
+				}
+				fracPill := ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(fracBg).
+					AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
+				if tok.Mode == theme.AppearanceBlack && !silent {
+					fracPill.Border(1, bTone.Border)
+				}
+				fracPill.Children(func() {
+					ui.Text(c, formatBatchFraction(batchProg)).
+						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(fracInk).SingleLine()
+				})
 			default:
 				// Neutral turn number badge
 				ui.Row(c).Size(16, 16).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
@@ -554,10 +742,13 @@ func renderOrchBlockPill(
 						})
 					return
 				}
-				if o.Status != StatusSubmitting {
+				if o.Status != StatusSubmitting && !isSilentBatch {
 					steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 					if isBarrier {
 						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
+					} else if isBatch {
+						steerLabel = "composerOrchSteerBatch"
+						_, steerTone, _ = batchPillTone(tok, batchProg)
 					}
 					action("steer-", icons.Zap(),
 						i18n.Text(c, steerLabel, nil), steerTone, func() {
@@ -571,7 +762,7 @@ func renderOrchBlockPill(
 							}
 						})
 				}
-				if !isBarrier {
+				if !isBarrier && !isBatch {
 					neutralAction := tok.Status.Neutral
 					neutralAction.SurfaceHover = tok.Surface.Pressed
 					neutralAction.Text = tok.Text.Primary
@@ -592,11 +783,19 @@ func renderOrchBlockPill(
 				}
 				action("rm-", icons.X(),
 					i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
-						idx := state.orchestration.IndexOf(blk.ID)
 						if _, ok := state.RemoveBlock(blk.ID); !ok {
 							return
 						}
 						remaining := state.orchestration.Blocks
+						if o.Orchestration.HideBatchCards {
+							filtered := make([]composercore.TurnBlock, 0, len(remaining))
+							for _, candidate := range remaining {
+								if candidate.Kind != composercore.TurnBlockBatch {
+									filtered = append(filtered, candidate)
+								}
+							}
+							remaining = filtered
+						}
 						if underPointer && state.orchScroll.X > 0 {
 							state.orchScrollAnchor = orchScrollAnchor{
 								offset: state.orchScroll.X, viewportWidth: state.orchScroll.Bounds(c).W,
@@ -604,8 +803,8 @@ func renderOrchBlockPill(
 						}
 						if !reduced {
 							motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
-							if idx < len(remaining) {
-								motion.successor = remaining[idx].ID
+							if blockIdx < len(remaining) {
+								motion.successor = remaining[blockIdx].ID
 							}
 							state.orchRemoval = motion
 						}
@@ -613,7 +812,7 @@ func renderOrchBlockPill(
 							if len(remaining) == 0 {
 								state.pendingFocusEditor = true
 							} else {
-								state.orchFocusID = remaining[min(idx, len(remaining)-1)].ID
+								state.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
 							}
 						}
 						if o.Orchestration.OnChange != nil {
@@ -777,7 +976,8 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 		turnIdx := 0
 		for _, blk := range state.orchestration.Blocks {
 			isBarrier := blk.Kind == composercore.TurnBlockBarrier
-			if !isBarrier {
+			isBatch := blk.Kind == composercore.TurnBlockBatch
+			if !isBarrier && !isBatch {
 				turnIdx++
 			}
 			curTurnIdx := turnIdx
@@ -794,6 +994,32 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ui.Text(c, barrierLabel).
 						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				})
+				continue
+			}
+			if isBatch {
+				bp := composercore.BatchProgress{}
+				if blk.Batch != nil {
+					bp = *blk.Batch
+				}
+				bIcon, bTone, silent := batchPillTone(tok, bp)
+				bTitle := blk.ShortLabel(24)
+				if bTitle == "" {
+					bTitle = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+				}
+				frac := formatBatchFraction(bp)
+				iconInk := bTone.Text
+				if silent {
+					iconInk = tok.Text.Muted
+				}
+				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(theme.RadiusControl).Gap(7).
+					AlignItems(ui.Center).Border(1, ui.Transparent).Label(bTitle + " · " + frac).Disabled(true)
+				row.Children(func() {
+					ui.Icon(c, bIcon).Size(12, 12).TextColor(iconInk).Shrink(0).AccessHidden(true)
+					ui.Text(c, bTitle).
+						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, frac).
+						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(iconInk).SingleLine().Shrink(0)
 				})
 				continue
 			}
@@ -1008,7 +1234,13 @@ func stepOrchDrag(
 	}
 
 	if d.pressID != "" {
-		cur := state.orchestration.IndexOf(d.pressID)
+		cur := -1
+		for i, blk := range blocks {
+			if blk.ID == d.pressID {
+				cur = i
+				break
+			}
+		}
 		if cur < 0 || cur >= len(pills) {
 			d.resetActive()
 			return
@@ -1060,7 +1292,13 @@ func stepOrchDrag(
 						o.Orchestration.OnReject(reason)
 					}
 				} else if insertIdx >= 0 {
-					if state.ReorderBlock(srcID, insertIdx) && o.Orchestration.OnChange != nil {
+					realInsert := len(state.orchestration.Blocks)
+					if insertIdx < len(blocks) {
+						if idx := state.orchestration.IndexOf(blocks[insertIdx].ID); idx >= 0 {
+							realInsert = idx
+						}
+					}
+					if state.ReorderBlock(srcID, realInsert) && o.Orchestration.OnChange != nil {
 						o.Orchestration.OnChange()
 					}
 				}
@@ -1146,7 +1384,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 			c.Key("checkout-commit-btn")
 			saveBtn := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(theme.RadiusSmall).
 				Background(tok.Selection.Surface).Border(1, tok.Selection.Border).AlignItems(ui.Center).
-				Label(saveFullTip).Disabled(o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o, state.orchestrationFiles)).KeepFocus()
+				Label(saveFullTip).Disabled(o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o, state.activeFiles)).KeepFocus()
 			if narrow {
 				saveBtn.Tooltip(saveFullTip)
 			}

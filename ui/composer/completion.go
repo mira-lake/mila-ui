@@ -652,7 +652,6 @@ func applyFolderDrillDown(
 	state.lastText = nextText
 	state.refs = composercore.ValidateRefs(nextText,
 		shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(nextText)-len(currentText)))
-	state.ResetHistoryNavigation()
 	if setText != nil {
 		setText(nextText)
 	}
@@ -730,7 +729,6 @@ func applyCompletionSelection(
 		state.refs = composercore.ReconcileRefsAfterEdit(currentText, newText, newCaret, state.refs)
 		state.selectedCommand = nil
 		state.resetCompletionPopup()
-		state.ResetHistoryNavigation()
 		state.setPendingCaret(newCaret)
 		if setText != nil {
 			setText(newText)
@@ -759,7 +757,6 @@ func applyCompletionSelection(
 		state.selectedCommand = &itemCopy
 	}
 	state.resetCompletionPopup()
-	state.ResetHistoryNavigation()
 	state.setPendingCaret(newCaret)
 	if setText != nil {
 		setText(newText)
@@ -1506,7 +1503,7 @@ func handleAtomicRefDeleteKey(
 		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
 		}
-		state.reconcileHistory(state.Text)
+		state.dismissDraftPreview()
 		k.SetText(state.Text)
 		return true
 	}

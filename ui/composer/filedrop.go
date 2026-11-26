@@ -1,0 +1,207 @@
+package composer
+
+import (
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
+)
+
+func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, o Options, editorFocused bool) {
+	if state == nil || o.Disabled || o.ReadOnly {
+		if state != nil {
+			state.fileRefDragActive = false
+		}
+		return
+	}
+	payload, over := ui.DragOver[filedrag.Payload](card)
+	state.fileRefDragActive = over && len(payload.Items) > 0
+	if dropped, ok := ui.Drop[filedrag.Payload](card); ok && len(dropped.Items) > 0 {
+		state.fileRefDragActive = false
+		inserted := state.insertDraggedFileReferences(dropped.Items, editorFocused)
+		if len(inserted) > 0 {
+			state.dismissDraftPreview()
+			state.pendingFocusEditor = true
+			if o.Completion.OnSelect != nil {
+				for _, ref := range inserted {
+					o.Completion.OnSelect(ref)
+				}
+			}
+		}
+	}
+}
+
+func (s *State) insertDraggedFileReferences(entries []filedrag.Entry, editorFocused bool) []Reference {
+	if s == nil || len(entries) == 0 {
+		return nil
+	}
+	// Build normalized mention specs first, skipping empty entries.
+	type draggedSpec struct {
+		id       string
+		category string
+		token    string
+		label    string
+		subtitle string
+		meta     map[string]string
+	}
+	specs := make([]draggedSpec, 0, len(entries))
+	for _, entry := range entries {
+		rawPath := strings.TrimSpace(entry.Ref.Path)
+		displayPath := rawPath
+		if displayPath == "" {
+			displayPath = strings.TrimSpace(entry.Name)
+		}
+		if displayPath == "" {
+			continue
+		}
+		category := "file"
+		if entry.Directory {
+			category = "folder"
+			if !strings.HasSuffix(displayPath, "/") && !strings.HasSuffix(displayPath, "\\") {
+				displayPath += "/"
+			}
+		}
+		label := strings.TrimSpace(entry.Name)
+		if label == "" {
+			label = filepath.Base(strings.TrimRight(displayPath, "/\\"))
+		}
+		subtitle := ""
+		if rawPath != "" {
+			if dir := filepath.Dir(strings.TrimRight(rawPath, "/\\")); dir != "" && dir != "." && dir != rawPath {
+				subtitle = dir
+			}
+		}
+		if subtitle == "" {
+			if entry.Ref.Root != "" {
+				subtitle = entry.Ref.Root
+			} else if entry.Ref.Source != "" {
+				subtitle = entry.Ref.Source
+			}
+		}
+		meta := make(map[string]string, 8)
+		if entry.Ref.Path != "" {
+			meta["path"] = entry.Ref.Path
+		}
+		if entry.Ref.Server != "" {
+			meta["server"] = entry.Ref.Server
+		}
+		if entry.Ref.Session != "" {
+			meta["session"] = entry.Ref.Session
+		}
+		if entry.Ref.Root != "" {
+			meta["root"] = entry.Ref.Root
+		}
+		if entry.Ref.Source != "" {
+			meta["source"] = entry.Ref.Source
+		}
+		if entry.Ref.Window != "" {
+			meta["window"] = entry.Ref.Window
+		}
+		if entry.ID != "" {
+			meta["item_id"] = entry.ID
+		}
+		if entry.Directory {
+			meta["directory"] = "true"
+		}
+		id := entry.ID
+		if id == "" {
+			id = displayPath
+		}
+		specs = append(specs, draggedSpec{
+			id:       id,
+			category: category,
+			token:    "@" + displayPath,
+			label:    label,
+			subtitle: subtitle,
+			meta:     meta,
+		})
+	}
+	if len(specs) == 0 {
+		return nil
+	}
+
+	s.reconcileRefsWithCaret(-1)
+	oldText := s.Text
+	total := utf8.RuneCountInString(oldText)
+	start, end := s.lastSelStart, s.lastSelEnd
+	if !editorFocused && start == 0 && end == 0 && total > 0 {
+		start, end = total, total
+	}
+	if start > end {
+		start, end = end, start
+	}
+	start = min(max(0, start), total)
+	end = min(max(start, end), total)
+
+	bStart := runeByteOffset(oldText, start)
+	bEnd := runeByteOffset(oldText, end)
+
+	var insert strings.Builder
+	if bStart > 0 {
+		prevR, _ := utf8.DecodeLastRuneInString(oldText[:bStart])
+		if !unicode.IsSpace(prevR) {
+			insert.WriteByte(' ')
+		}
+	}
+
+	newTracked := make([]composercore.TrackedRef, 0, len(specs))
+	for i, sp := range specs {
+		if i > 0 {
+			insert.WriteByte(' ')
+		}
+		tokByteStart := bStart + insert.Len()
+		insert.WriteString(sp.token)
+		tokByteEnd := bStart + insert.Len()
+		newTracked = append(newTracked, composercore.TrackedRef{
+			ID:        sp.id,
+			Trigger:   composercore.TriggerMention,
+			Category:  sp.category,
+			Token:     sp.token,
+			Label:     sp.label,
+			Subtitle:  sp.subtitle,
+			Meta:      sp.meta,
+			ByteStart: tokByteStart,
+			ByteEnd:   tokByteEnd,
+		})
+	}
+
+	needTrailingSpace := true
+	if bEnd < len(oldText) {
+		nextR, _ := utf8.DecodeRuneInString(oldText[bEnd:])
+		if unicode.IsSpace(nextR) {
+			needTrailingSpace = false
+		}
+	}
+	if needTrailingSpace {
+		insert.WriteByte(' ')
+	}
+
+	insertedStr := insert.String()
+	newText := oldText[:bStart] + insertedStr + oldText[bEnd:]
+	delta := len(newText) - len(oldText)
+	nextRefs := shiftRefsForCompletion(s.refs, bStart, bEnd, delta)
+	nextRefs = append(nextRefs, newTracked...)
+
+	s.Text = newText
+	s.lastText = newText
+	s.refs = composercore.ValidateRefs(newText, nextRefs)
+	s.resetCompletionPopup()
+	newCaret := start + utf8.RuneCountInString(insertedStr)
+	s.setPendingCaret(newCaret)
+
+	// Return validated references matching the newly inserted spans.
+	inserted := make([]Reference, 0, len(newTracked))
+	for _, want := range newTracked {
+		for _, got := range s.refs {
+			if got.ByteStart == want.ByteStart && got.ByteEnd == want.ByteEnd && got.Token == want.Token {
+				inserted = append(inserted, toPublicReference(got))
+				break
+			}
+		}
+	}
+	return inserted
+}

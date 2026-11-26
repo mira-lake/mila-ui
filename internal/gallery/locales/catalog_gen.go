@@ -1984,22 +1984,6 @@ func (msgs Messages) BreadcrumbDisabled() string {
 	return Catalog.Format(msgs.locale, "breadcrumbDisabled", nil)
 }
 
-// BreadcrumbSource says "组件源码"
-// in the language the app shows.
-//
-// Breadcrumb navigation and gallery presentation; keep component IDs
-// independent of translation.
-func BreadcrumbSource() string { return In(i18n.Locale()).BreadcrumbSource() }
-
-// BreadcrumbSource says "组件源码"
-// in the language of msgs.
-//
-// Breadcrumb navigation and gallery presentation; keep component IDs
-// independent of translation.
-func (msgs Messages) BreadcrumbSource() string {
-	return Catalog.Format(msgs.locale, "breadcrumbSource", nil)
-}
-
 // BreadcrumbHome says "首页"
 // in the language the app shows.
 //
@@ -2046,6 +2030,22 @@ func BreadcrumbRepository() string { return In(i18n.Locale()).BreadcrumbReposito
 // independent of translation.
 func (msgs Messages) BreadcrumbRepository() string {
 	return Catalog.Format(msgs.locale, "breadcrumbRepository", nil)
+}
+
+// BreadcrumbSource says "组件源码"
+// in the language the app shows.
+//
+// Breadcrumb navigation and gallery presentation; keep component IDs
+// independent of translation.
+func BreadcrumbSource() string { return In(i18n.Locale()).BreadcrumbSource() }
+
+// BreadcrumbSource says "组件源码"
+// in the language of msgs.
+//
+// Breadcrumb navigation and gallery presentation; keep component IDs
+// independent of translation.
+func (msgs Messages) BreadcrumbSource() string {
+	return Catalog.Format(msgs.locale, "breadcrumbSource", nil)
 }
 
 // BreadcrumbThemes says "主题"
@@ -4204,6 +4204,16 @@ func (msgs Messages) CallAskNext() string {
 	return Catalog.Format(msgs.locale, "callAskNext", nil)
 }
 
+// CallAskNextStep says "下一题"
+// in the language the app shows.
+func CallAskNextStep() string { return In(i18n.Locale()).CallAskNextStep() }
+
+// CallAskNextStep says "下一题"
+// in the language of msgs.
+func (msgs Messages) CallAskNextStep() string {
+	return Catalog.Format(msgs.locale, "callAskNextStep", nil)
+}
+
 // CallAskOriginal says "已答 · 原请求"
 // in the language the app shows.
 func CallAskOriginal() string { return In(i18n.Locale()).CallAskOriginal() }
@@ -4234,6 +4244,28 @@ func (msgs Messages) CallAskParkedHint() string {
 	return Catalog.Format(msgs.locale, "callAskParkedHint", nil)
 }
 
+// CallAskPrevious says "上一题"
+// in the language the app shows.
+func CallAskPrevious() string { return In(i18n.Locale()).CallAskPrevious() }
+
+// CallAskPrevious says "上一题"
+// in the language of msgs.
+func (msgs Messages) CallAskPrevious() string {
+	return Catalog.Format(msgs.locale, "callAskPrevious", nil)
+}
+
+// CallAskProgress says "已回答 {answered}/{total}"
+// in the language the app shows.
+func CallAskProgress(answered string, total string) string {
+	return In(i18n.Locale()).CallAskProgress(answered, total)
+}
+
+// CallAskProgress says "已回答 {answered}/{total}"
+// in the language of msgs.
+func (msgs Messages) CallAskProgress(answered string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskProgress", map[string]any{"answered": answered, "total": total})
+}
+
 // CallAskQueue says "下一轮发送"
 // in the language the app shows.
 func CallAskQueue() string { return In(i18n.Locale()).CallAskQueue() }
@@ -4262,6 +4294,26 @@ func CallAskQueuedHint() string { return In(i18n.Locale()).CallAskQueuedHint() }
 // in the language of msgs.
 func (msgs Messages) CallAskQueuedHint() string {
 	return Catalog.Format(msgs.locale, "callAskQueuedHint", nil)
+}
+
+// CallAskReceiptDeliveredHint says "答案已在下一回合开头发出，原问答卡同步收口。"
+// in the language the app shows.
+func CallAskReceiptDeliveredHint() string { return In(i18n.Locale()).CallAskReceiptDeliveredHint() }
+
+// CallAskReceiptDeliveredHint says "答案已在下一回合开头发出，原问答卡同步收口。"
+// in the language of msgs.
+func (msgs Messages) CallAskReceiptDeliveredHint() string {
+	return Catalog.Format(msgs.locale, "callAskReceiptDeliveredHint", nil)
+}
+
+// CallAskReceiptName says "问答回执"
+// in the language the app shows.
+func CallAskReceiptName() string { return In(i18n.Locale()).CallAskReceiptName() }
+
+// CallAskReceiptName says "问答回执"
+// in the language of msgs.
+func (msgs Messages) CallAskReceiptName() string {
+	return Catalog.Format(msgs.locale, "callAskReceiptName", nil)
 }
 
 // CallAskRelated says "关联问答原件"
@@ -4304,6 +4356,16 @@ func (msgs Messages) CallAskResume() string {
 	return Catalog.Format(msgs.locale, "callAskResume", nil)
 }
 
+// CallAskRetry says "重试回答"
+// in the language the app shows.
+func CallAskRetry() string { return In(i18n.Locale()).CallAskRetry() }
+
+// CallAskRetry says "重试回答"
+// in the language of msgs.
+func (msgs Messages) CallAskRetry() string {
+	return Catalog.Format(msgs.locale, "callAskRetry", nil)
+}
+
 // CallAskSend says "回答"
 // in the language the app shows.
 func CallAskSend() string { return In(i18n.Locale()).CallAskSend() }
@@ -4312,6 +4374,166 @@ func CallAskSend() string { return In(i18n.Locale()).CallAskSend() }
 // in the language of msgs.
 func (msgs Messages) CallAskSend() string {
 	return Catalog.Format(msgs.locale, "callAskSend", nil)
+}
+
+// CallAskSendFailed says "回答发送失败"
+// in the language the app shows.
+func CallAskSendFailed() string { return In(i18n.Locale()).CallAskSendFailed() }
+
+// CallAskSendFailed says "回答发送失败"
+// in the language of msgs.
+func (msgs Messages) CallAskSendFailed() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailed", nil)
+}
+
+// CallAskSendFailedHint says "草稿已保留，可以继续编辑或重试。"
+// in the language the app shows.
+func CallAskSendFailedHint() string { return In(i18n.Locale()).CallAskSendFailedHint() }
+
+// CallAskSendFailedHint says "草稿已保留，可以继续编辑或重试。"
+// in the language of msgs.
+func (msgs Messages) CallAskSendFailedHint() string {
+	return Catalog.Format(msgs.locale, "callAskSendFailedHint", nil)
+}
+
+// CallAskSeriesAudience says "这份发布说明写给谁？"
+// in the language the app shows.
+func CallAskSeriesAudience() string { return In(i18n.Locale()).CallAskSeriesAudience() }
+
+// CallAskSeriesAudience says "这份发布说明写给谁？"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesAudience() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesAudience", nil)
+}
+
+// CallAskSeriesCustomers says "产品用户"
+// in the language the app shows.
+func CallAskSeriesCustomers() string { return In(i18n.Locale()).CallAskSeriesCustomers() }
+
+// CallAskSeriesCustomers says "产品用户"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesCustomers() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomers", nil)
+}
+
+// CallAskSeriesCustomersDetail says "说明日常使用会有哪些变化。"
+// in the language the app shows.
+func CallAskSeriesCustomersDetail() string { return In(i18n.Locale()).CallAskSeriesCustomersDetail() }
+
+// CallAskSeriesCustomersDetail says "说明日常使用会有哪些变化。"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesCustomersDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesCustomersDetail", nil)
+}
+
+// CallAskSeriesFeatures says "新功能"
+// in the language the app shows.
+func CallAskSeriesFeatures() string { return In(i18n.Locale()).CallAskSeriesFeatures() }
+
+// CallAskSeriesFeatures says "新功能"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesFeatures() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeatures", nil)
+}
+
+// CallAskSeriesFeaturesDetail says "介绍现在可以完成的新操作。"
+// in the language the app shows.
+func CallAskSeriesFeaturesDetail() string { return In(i18n.Locale()).CallAskSeriesFeaturesDetail() }
+
+// CallAskSeriesFeaturesDetail says "介绍现在可以完成的新操作。"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesFeaturesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFeaturesDetail", nil)
+}
+
+// CallAskSeriesFixes says "问题修复"
+// in the language the app shows.
+func CallAskSeriesFixes() string { return In(i18n.Locale()).CallAskSeriesFixes() }
+
+// CallAskSeriesFixes says "问题修复"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesFixes() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixes", nil)
+}
+
+// CallAskSeriesFixesDetail says "列出这一版已解决的问题。"
+// in the language the app shows.
+func CallAskSeriesFixesDetail() string { return In(i18n.Locale()).CallAskSeriesFixesDetail() }
+
+// CallAskSeriesFixesDetail says "列出这一版已解决的问题。"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesFixesDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesFixesDetail", nil)
+}
+
+// CallAskSeriesName says "发布说明"
+// in the language the app shows.
+func CallAskSeriesName() string { return In(i18n.Locale()).CallAskSeriesName() }
+
+// CallAskSeriesName says "发布说明"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesName() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesName", nil)
+}
+
+// CallAskSeriesNote says "更新前，读者需要知道什么？"
+// in the language the app shows.
+func CallAskSeriesNote() string { return In(i18n.Locale()).CallAskSeriesNote() }
+
+// CallAskSeriesNote says "更新前，读者需要知道什么？"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesNote() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesNote", nil)
+}
+
+// CallAskSeriesSections says "发布说明要包含哪些内容？"
+// in the language the app shows.
+func CallAskSeriesSections() string { return In(i18n.Locale()).CallAskSeriesSections() }
+
+// CallAskSeriesSections says "发布说明要包含哪些内容？"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesSections() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesSections", nil)
+}
+
+// CallAskSeriesTeam says "内部团队"
+// in the language the app shows.
+func CallAskSeriesTeam() string { return In(i18n.Locale()).CallAskSeriesTeam() }
+
+// CallAskSeriesTeam says "内部团队"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesTeam() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeam", nil)
+}
+
+// CallAskSeriesTeamDetail says "包含客服和工程同事需要的细节。"
+// in the language the app shows.
+func CallAskSeriesTeamDetail() string { return In(i18n.Locale()).CallAskSeriesTeamDetail() }
+
+// CallAskSeriesTeamDetail says "包含客服和工程同事需要的细节。"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesTeamDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesTeamDetail", nil)
+}
+
+// CallAskSeriesUpgrade says "升级须知"
+// in the language the app shows.
+func CallAskSeriesUpgrade() string { return In(i18n.Locale()).CallAskSeriesUpgrade() }
+
+// CallAskSeriesUpgrade says "升级须知"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesUpgrade() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgrade", nil)
+}
+
+// CallAskSeriesUpgradeDetail says "标明更新前需要完成的步骤。"
+// in the language the app shows.
+func CallAskSeriesUpgradeDetail() string { return In(i18n.Locale()).CallAskSeriesUpgradeDetail() }
+
+// CallAskSeriesUpgradeDetail says "标明更新前需要完成的步骤。"
+// in the language of msgs.
+func (msgs Messages) CallAskSeriesUpgradeDetail() string {
+	return Catalog.Format(msgs.locale, "callAskSeriesUpgradeDetail", nil)
 }
 
 // CallAskSkip says "跳过此题"
@@ -4342,6 +4564,26 @@ func CallAskSkippedHint() string { return In(i18n.Locale()).CallAskSkippedHint()
 // in the language of msgs.
 func (msgs Messages) CallAskSkippedHint() string {
 	return Catalog.Format(msgs.locale, "callAskSkippedHint", nil)
+}
+
+// CallAskStep says "第 {step}/{total} 题"
+// in the language the app shows.
+func CallAskStep(step string, total string) string { return In(i18n.Locale()).CallAskStep(step, total) }
+
+// CallAskStep says "第 {step}/{total} 题"
+// in the language of msgs.
+func (msgs Messages) CallAskStep(step string, total string) string {
+	return Catalog.Format(msgs.locale, "callAskStep", map[string]any{"step": step, "total": total})
+}
+
+// CallAskSubmit says "提交回答"
+// in the language the app shows.
+func CallAskSubmit() string { return In(i18n.Locale()).CallAskSubmit() }
+
+// CallAskSubmit says "提交回答"
+// in the language of msgs.
+func (msgs Messages) CallAskSubmit() string {
+	return Catalog.Format(msgs.locale, "callAskSubmit", nil)
 }
 
 // CallAskTurnReceipt says "第 {asked} 轮问 · 第 {answered} 轮答"
@@ -4566,6 +4808,36 @@ func (msgs Messages) CallEffectBeam() string {
 	return Catalog.Format(msgs.locale, "callEffectBeam", nil)
 }
 
+// CallEffectCanceledSummary says "已取消符号索引"
+// in the language the app shows.
+func CallEffectCanceledSummary() string { return In(i18n.Locale()).CallEffectCanceledSummary() }
+
+// CallEffectCanceledSummary says "已取消符号索引"
+// in the language of msgs.
+func (msgs Messages) CallEffectCanceledSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectCanceledSummary", nil)
+}
+
+// CallEffectCheckFixtures says "正在校验导出基线样本"
+// in the language the app shows.
+func CallEffectCheckFixtures() string { return In(i18n.Locale()).CallEffectCheckFixtures() }
+
+// CallEffectCheckFixtures says "正在校验导出基线样本"
+// in the language of msgs.
+func (msgs Messages) CallEffectCheckFixtures() string {
+	return Catalog.Format(msgs.locale, "callEffectCheckFixtures", nil)
+}
+
+// CallEffectFixturesFailed says "基线校验失败 · 2 项不匹配"
+// in the language the app shows.
+func CallEffectFixturesFailed() string { return In(i18n.Locale()).CallEffectFixturesFailed() }
+
+// CallEffectFixturesFailed says "基线校验失败 · 2 项不匹配"
+// in the language of msgs.
+func (msgs Messages) CallEffectFixturesFailed() string {
+	return Catalog.Format(msgs.locale, "callEffectFixturesFailed", nil)
+}
+
 // CallEffectFold says "点阵由两侧向内收拢"
 // in the language the app shows.
 func CallEffectFold() string { return In(i18n.Locale()).CallEffectFold() }
@@ -4576,6 +4848,240 @@ func (msgs Messages) CallEffectFold() string {
 	return Catalog.Format(msgs.locale, "callEffectFold", nil)
 }
 
+// CallEffectIconApproveSummary says "go test -race ./..."
+// in the language the app shows.
+func CallEffectIconApproveSummary() string { return In(i18n.Locale()).CallEffectIconApproveSummary() }
+
+// CallEffectIconApproveSummary says "go test -race ./..."
+// in the language of msgs.
+func (msgs Messages) CallEffectIconApproveSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconApproveSummary", nil)
+}
+
+// CallEffectIconAskSummary says "确认 14 DIP 图标微动"
+// in the language the app shows.
+func CallEffectIconAskSummary() string { return In(i18n.Locale()).CallEffectIconAskSummary() }
+
+// CallEffectIconAskSummary says "确认 14 DIP 图标微动"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconAskSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconAskSummary", nil)
+}
+
+// CallEffectIconCommandSummary says "go test -race ./ui/card ./ui/icons"
+// in the language the app shows.
+func CallEffectIconCommandSummary() string { return In(i18n.Locale()).CallEffectIconCommandSummary() }
+
+// CallEffectIconCommandSummary says "go test -race ./ui/card ./ui/icons"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconCommandSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconCommandSummary", nil)
+}
+
+// CallEffectIconCompactSummary says "48k → 14k tokens"
+// in the language the app shows.
+func CallEffectIconCompactSummary() string { return In(i18n.Locale()).CallEffectIconCompactSummary() }
+
+// CallEffectIconCompactSummary says "48k → 14k tokens"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconCompactSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconCompactSummary", nil)
+}
+
+// CallEffectIconEditSummary says "ui/card/tool_call_icon.go"
+// in the language the app shows.
+func CallEffectIconEditSummary() string { return In(i18n.Locale()).CallEffectIconEditSummary() }
+
+// CallEffectIconEditSummary says "ui/card/tool_call_icon.go"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconEditSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconEditSummary", nil)
+}
+
+// CallEffectIconFallbackSummary says "custom.archive · 静态回退"
+// in the language the app shows.
+func CallEffectIconFallbackSummary() string { return In(i18n.Locale()).CallEffectIconFallbackSummary() }
+
+// CallEffectIconFallbackSummary says "custom.archive · 静态回退"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconFallbackSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconFallbackSummary", nil)
+}
+
+// CallEffectIconGroup says "工具语义图标"
+// in the language the app shows.
+func CallEffectIconGroup() string { return In(i18n.Locale()).CallEffectIconGroup() }
+
+// CallEffectIconGroup says "工具语义图标"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconGroup() string {
+	return Catalog.Format(msgs.locale, "callEffectIconGroup", nil)
+}
+
+// CallEffectIconMcpSummary says "mila-ui-mcp · get_component_api"
+// in the language the app shows.
+func CallEffectIconMcpSummary() string { return In(i18n.Locale()).CallEffectIconMcpSummary() }
+
+// CallEffectIconMcpSummary says "mila-ui-mcp · get_component_api"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconMcpSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconMcpSummary", nil)
+}
+
+// CallEffectIconPlanName says "更新计划"
+// in the language the app shows.
+func CallEffectIconPlanName() string { return In(i18n.Locale()).CallEffectIconPlanName() }
+
+// CallEffectIconPlanName says "更新计划"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconPlanName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconPlanName", nil)
+}
+
+// CallEffectIconPlanSummary says "已完成 4 / 6 步"
+// in the language the app shows.
+func CallEffectIconPlanSummary() string { return In(i18n.Locale()).CallEffectIconPlanSummary() }
+
+// CallEffectIconPlanSummary says "已完成 4 / 6 步"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconPlanSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconPlanSummary", nil)
+}
+
+// CallEffectIconReadName says "读取文件"
+// in the language the app shows.
+func CallEffectIconReadName() string { return In(i18n.Locale()).CallEffectIconReadName() }
+
+// CallEffectIconReadName says "读取文件"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconReadName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconReadName", nil)
+}
+
+// CallEffectIconReadSummary says "ui/card/tool_call.go"
+// in the language the app shows.
+func CallEffectIconReadSummary() string { return In(i18n.Locale()).CallEffectIconReadSummary() }
+
+// CallEffectIconReadSummary says "ui/card/tool_call.go"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconReadSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconReadSummary", nil)
+}
+
+// CallEffectIconRecapSummary says "会话摘要 · 14 次工具调用"
+// in the language the app shows.
+func CallEffectIconRecapSummary() string { return In(i18n.Locale()).CallEffectIconRecapSummary() }
+
+// CallEffectIconRecapSummary says "会话摘要 · 14 次工具调用"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconRecapSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconRecapSummary", nil)
+}
+
+// CallEffectIconRetrySummary says "HTTP 503 · 退避 1.5 秒"
+// in the language the app shows.
+func CallEffectIconRetrySummary() string { return In(i18n.Locale()).CallEffectIconRetrySummary() }
+
+// CallEffectIconRetrySummary says "HTTP 503 · 退避 1.5 秒"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconRetrySummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconRetrySummary", nil)
+}
+
+// CallEffectIconSearchSummary says "renderToolCallIcon"
+// in the language the app shows.
+func CallEffectIconSearchSummary() string { return In(i18n.Locale()).CallEffectIconSearchSummary() }
+
+// CallEffectIconSearchSummary says "renderToolCallIcon"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconSearchSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSearchSummary", nil)
+}
+
+// CallEffectIconSyncName says "同步工作区"
+// in the language the app shows.
+func CallEffectIconSyncName() string { return In(i18n.Locale()).CallEffectIconSyncName() }
+
+// CallEffectIconSyncName says "同步工作区"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconSyncName() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSyncName", nil)
+}
+
+// CallEffectIconSyncSummary says "origin/main · 快进同步"
+// in the language the app shows.
+func CallEffectIconSyncSummary() string { return In(i18n.Locale()).CallEffectIconSyncSummary() }
+
+// CallEffectIconSyncSummary says "origin/main · 快进同步"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconSyncSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconSyncSummary", nil)
+}
+
+// CallEffectIconTogglePlay says "运行「{name}」"
+// in the language the app shows.
+func CallEffectIconTogglePlay(name string) string {
+	return In(i18n.Locale()).CallEffectIconTogglePlay(name)
+}
+
+// CallEffectIconTogglePlay says "运行「{name}」"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconTogglePlay(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectIconTogglePlay", map[string]any{"name": name})
+}
+
+// CallEffectIconToggleStop says "停止「{name}」"
+// in the language the app shows.
+func CallEffectIconToggleStop(name string) string {
+	return In(i18n.Locale()).CallEffectIconToggleStop(name)
+}
+
+// CallEffectIconToggleStop says "停止「{name}」"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconToggleStop(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectIconToggleStop", map[string]any{"name": name})
+}
+
+// CallEffectIconWebSummary says "原生图标动效配方"
+// in the language the app shows.
+func CallEffectIconWebSummary() string { return In(i18n.Locale()).CallEffectIconWebSummary() }
+
+// CallEffectIconWebSummary says "原生图标动效配方"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconWebSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectIconWebSummary", nil)
+}
+
+// CallEffectIconsHint says "悬停静止卡头触发单次微动，运行即可观察循环微动与停回静帧。"
+// in the language the app shows.
+func CallEffectIconsHint() string { return In(i18n.Locale()).CallEffectIconsHint() }
+
+// CallEffectIconsHint says "悬停静止卡头触发单次微动，运行即可观察循环微动与停回静帧。"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconsHint() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsHint", nil)
+}
+
+// CallEffectIconsRunAll says "运行全部图标"
+// in the language the app shows.
+func CallEffectIconsRunAll() string { return In(i18n.Locale()).CallEffectIconsRunAll() }
+
+// CallEffectIconsRunAll says "运行全部图标"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconsRunAll() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsRunAll", nil)
+}
+
+// CallEffectIconsStopAll says "全部停止"
+// in the language the app shows.
+func CallEffectIconsStopAll() string { return In(i18n.Locale()).CallEffectIconsStopAll() }
+
+// CallEffectIconsStopAll says "全部停止"
+// in the language of msgs.
+func (msgs Messages) CallEffectIconsStopAll() string {
+	return Catalog.Format(msgs.locale, "callEffectIconsStopAll", nil)
+}
+
 // CallEffectIdle says "静止"
 // in the language the app shows.
 func CallEffectIdle() string { return In(i18n.Locale()).CallEffectIdle() }
@@ -4584,6 +5090,46 @@ func CallEffectIdle() string { return In(i18n.Locale()).CallEffectIdle() }
 // in the language of msgs.
 func (msgs Messages) CallEffectIdle() string {
 	return Catalog.Format(msgs.locale, "callEffectIdle", nil)
+}
+
+// CallEffectIndexWorkspace says "正在索引工作区符号"
+// in the language the app shows.
+func CallEffectIndexWorkspace() string { return In(i18n.Locale()).CallEffectIndexWorkspace() }
+
+// CallEffectIndexWorkspace says "正在索引工作区符号"
+// in the language of msgs.
+func (msgs Messages) CallEffectIndexWorkspace() string {
+	return Catalog.Format(msgs.locale, "callEffectIndexWorkspace", nil)
+}
+
+// CallEffectMarkerOnly says "仅保留状态槽标记（ActivityMarkerOnly）"
+// in the language the app shows.
+func CallEffectMarkerOnly() string { return In(i18n.Locale()).CallEffectMarkerOnly() }
+
+// CallEffectMarkerOnly says "仅保留状态槽标记（ActivityMarkerOnly）"
+// in the language of msgs.
+func (msgs Messages) CallEffectMarkerOnly() string {
+	return Catalog.Format(msgs.locale, "callEffectMarkerOnly", nil)
+}
+
+// CallEffectNarrowInterrupted says "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
+// in the language the app shows.
+func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectNarrowInterrupted() }
+
+// CallEffectNarrowInterrupted says "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
+// in the language of msgs.
+func (msgs Messages) CallEffectNarrowInterrupted() string {
+	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
+}
+
+// CallEffectNarrowRunning says "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go"
+// in the language the app shows.
+func CallEffectNarrowRunning() string { return In(i18n.Locale()).CallEffectNarrowRunning() }
+
+// CallEffectNarrowRunning says "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go"
+// in the language of msgs.
+func (msgs Messages) CallEffectNarrowRunning() string {
+	return Catalog.Format(msgs.locale, "callEffectNarrowRunning", nil)
 }
 
 // CallEffectOutline says "沿边流光"
@@ -4604,6 +5150,66 @@ func CallEffectPlay(name string) string { return In(i18n.Locale()).CallEffectPla
 // in the language of msgs.
 func (msgs Messages) CallEffectPlay(name string) string {
 	return Catalog.Format(msgs.locale, "callEffectPlay", map[string]any{"name": name})
+}
+
+// CallEffectReplayAll says "重播全部过渡"
+// in the language the app shows.
+func CallEffectReplayAll() string { return In(i18n.Locale()).CallEffectReplayAll() }
+
+// CallEffectReplayAll says "重播全部过渡"
+// in the language of msgs.
+func (msgs Messages) CallEffectReplayAll() string {
+	return Catalog.Format(msgs.locale, "callEffectReplayAll", nil)
+}
+
+// CallEffectReplayRow says "重播「{name}」"
+// in the language the app shows.
+func CallEffectReplayRow(name string) string { return In(i18n.Locale()).CallEffectReplayRow(name) }
+
+// CallEffectReplayRow says "重播「{name}」"
+// in the language of msgs.
+func (msgs Messages) CallEffectReplayRow(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectReplayRow", map[string]any{"name": name})
+}
+
+// CallEffectRunTests says "正在运行无障碍与交互测试"
+// in the language the app shows.
+func CallEffectRunTests() string { return In(i18n.Locale()).CallEffectRunTests() }
+
+// CallEffectRunTests says "正在运行无障碍与交互测试"
+// in the language of msgs.
+func (msgs Messages) CallEffectRunTests() string {
+	return Catalog.Format(msgs.locale, "callEffectRunTests", nil)
+}
+
+// CallEffectSameSummary says "go test ./tests/card ./tests/spinner"
+// in the language the app shows.
+func CallEffectSameSummary() string { return In(i18n.Locale()).CallEffectSameSummary() }
+
+// CallEffectSameSummary says "go test ./tests/card ./tests/spinner"
+// in the language of msgs.
+func (msgs Messages) CallEffectSameSummary() string {
+	return Catalog.Format(msgs.locale, "callEffectSameSummary", nil)
+}
+
+// CallEffectTestsPassed says "测试通过 · 49 项通过，0 项失败"
+// in the language the app shows.
+func CallEffectTestsPassed() string { return In(i18n.Locale()).CallEffectTestsPassed() }
+
+// CallEffectTestsPassed says "测试通过 · 49 项通过，0 项失败"
+// in the language of msgs.
+func (msgs Messages) CallEffectTestsPassed() string {
+	return Catalog.Format(msgs.locale, "callEffectTestsPassed", nil)
+}
+
+// CallEffectTransitionGroup says "运行到完成过渡"
+// in the language the app shows.
+func CallEffectTransitionGroup() string { return In(i18n.Locale()).CallEffectTransitionGroup() }
+
+// CallEffectTransitionGroup says "运行到完成过渡"
+// in the language of msgs.
+func (msgs Messages) CallEffectTransitionGroup() string {
+	return Catalog.Format(msgs.locale, "callEffectTransitionGroup", nil)
 }
 
 // CallEffectWave says "整条点阵循环扫过"
@@ -6400,6 +7006,26 @@ func (msgs Messages) CallHeadWriteTarget() string {
 	return Catalog.Format(msgs.locale, "callHeadWriteTarget", nil)
 }
 
+// CallIconBusyAccentDesc says "开启后，运行中的工具图标统一切换为执行蓝；关闭时保留各工具分类原色。"
+// in the language the app shows.
+func CallIconBusyAccentDesc() string { return In(i18n.Locale()).CallIconBusyAccentDesc() }
+
+// CallIconBusyAccentDesc says "开启后，运行中的工具图标统一切换为执行蓝；关闭时保留各工具分类原色。"
+// in the language of msgs.
+func (msgs Messages) CallIconBusyAccentDesc() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentDesc", nil)
+}
+
+// CallIconBusyAccentTitle says "运行时切为执行色"
+// in the language the app shows.
+func CallIconBusyAccentTitle() string { return In(i18n.Locale()).CallIconBusyAccentTitle() }
+
+// CallIconBusyAccentTitle says "运行时切为执行色"
+// in the language of msgs.
+func (msgs Messages) CallIconBusyAccentTitle() string {
+	return Catalog.Format(msgs.locale, "callIconBusyAccentTitle", nil)
+}
+
 // CallIconCatAgent says "子代理与派工"
 // in the language the app shows.
 func CallIconCatAgent() string { return In(i18n.Locale()).CallIconCatAgent() }
@@ -7252,6 +7878,312 @@ func (msgs Messages) CallQuestionLabel() string {
 	return Catalog.Format(msgs.locale, "callQuestionLabel", nil)
 }
 
+// CallQuestionStoryAuto says "自动演播"
+// in the language the app shows.
+func CallQuestionStoryAuto() string { return In(i18n.Locale()).CallQuestionStoryAuto() }
+
+// CallQuestionStoryAuto says "自动演播"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryAuto() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryAuto", nil)
+}
+
+// CallQuestionStoryBlockingTopic says "发布说明读者"
+// in the language the app shows.
+func CallQuestionStoryBlockingTopic() string {
+	return In(i18n.Locale()).CallQuestionStoryBlockingTopic()
+}
+
+// CallQuestionStoryBlockingTopic says "发布说明读者"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryBlockingTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryBlockingTopic", nil)
+}
+
+// CallQuestionStoryInTurnOpt1 says "检查浅色和深色"
+// in the language the app shows.
+func CallQuestionStoryInTurnOpt1() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt1() }
+
+// CallQuestionStoryInTurnOpt1 says "检查浅色和深色"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryInTurnOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt1", nil)
+}
+
+// CallQuestionStoryInTurnOpt2 says "仅检查浅色"
+// in the language the app shows.
+func CallQuestionStoryInTurnOpt2() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt2() }
+
+// CallQuestionStoryInTurnOpt2 says "仅检查浅色"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryInTurnOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt2", nil)
+}
+
+// CallQuestionStoryInTurnPrompt says "需要检查哪些外观下的预览图？"
+// in the language the app shows.
+func CallQuestionStoryInTurnPrompt() string { return In(i18n.Locale()).CallQuestionStoryInTurnPrompt() }
+
+// CallQuestionStoryInTurnPrompt says "需要检查哪些外观下的预览图？"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryInTurnPrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnPrompt", nil)
+}
+
+// CallQuestionStoryInTurnTopic says "预览外观"
+// in the language the app shows.
+func CallQuestionStoryInTurnTopic() string { return In(i18n.Locale()).CallQuestionStoryInTurnTopic() }
+
+// CallQuestionStoryInTurnTopic says "预览外观"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryInTurnTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnTopic", nil)
+}
+
+// CallQuestionStoryInteractive says "手动交互"
+// in the language the app shows.
+func CallQuestionStoryInteractive() string { return In(i18n.Locale()).CallQuestionStoryInteractive() }
+
+// CallQuestionStoryInteractive says "手动交互"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryInteractive() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryInteractive", nil)
+}
+
+// CallQuestionStoryMode says "演播模式"
+// in the language the app shows.
+func CallQuestionStoryMode() string { return In(i18n.Locale()).CallQuestionStoryMode() }
+
+// CallQuestionStoryMode says "演播模式"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryMode() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryMode", nil)
+}
+
+// CallQuestionStoryProse1 says "发行说明需要先确定读者。我可以同时检查图片查看器。"
+// in the language the app shows.
+func CallQuestionStoryProse1() string { return In(i18n.Locale()).CallQuestionStoryProse1() }
+
+// CallQuestionStoryProse1 says "发行说明需要先确定读者。我可以同时检查图片查看器。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse1", nil)
+}
+
+// CallQuestionStoryProse2 says "我会为{audience}编写说明，并检查查看器的预览图。"
+// in the language the app shows.
+func CallQuestionStoryProse2(audience string) string {
+	return In(i18n.Locale()).CallQuestionStoryProse2(audience)
+}
+
+// CallQuestionStoryProse2 says "我会为{audience}编写说明，并检查查看器的预览图。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse2(audience string) string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse2", map[string]any{"audience": audience})
+}
+
+// CallQuestionStoryProse3 says "查看器已就绪，请为下一份预览选择窗口宽度。"
+// in the language the app shows.
+func CallQuestionStoryProse3() string { return In(i18n.Locale()).CallQuestionStoryProse3() }
+
+// CallQuestionStoryProse3 says "查看器已就绪，请为下一份预览选择窗口宽度。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse3() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse3", nil)
+}
+
+// CallQuestionStoryProse4 says "查看器测试已通过。你选择的窗口宽度会在下一轮使用。"
+// in the language the app shows.
+func CallQuestionStoryProse4() string { return In(i18n.Locale()).CallQuestionStoryProse4() }
+
+// CallQuestionStoryProse4 says "查看器测试已通过。你选择的窗口宽度会在下一轮使用。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse4() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse4", nil)
+}
+
+// CallQuestionStoryProse4Direct says "查看器测试已通过，已保存窗口宽度。"
+// in the language the app shows.
+func CallQuestionStoryProse4Direct() string { return In(i18n.Locale()).CallQuestionStoryProse4Direct() }
+
+// CallQuestionStoryProse4Direct says "查看器测试已通过，已保存窗口宽度。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse4Direct() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse4Direct", nil)
+}
+
+// CallQuestionStoryProse5 says "下一份预览将使用窄窗口。"
+// in the language the app shows.
+func CallQuestionStoryProse5() string { return In(i18n.Locale()).CallQuestionStoryProse5() }
+
+// CallQuestionStoryProse5 says "下一份预览将使用窄窗口。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse5() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5", nil)
+}
+
+// CallQuestionStoryProse5Custom says "我会按你指定的设置检查预览：{answer}。"
+// in the language the app shows.
+func CallQuestionStoryProse5Custom(answer string) string {
+	return In(i18n.Locale()).CallQuestionStoryProse5Custom(answer)
+}
+
+// CallQuestionStoryProse5Custom says "我会按你指定的设置检查预览：{answer}。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse5Custom(answer string) string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Custom", map[string]any{"answer": answer})
+}
+
+// CallQuestionStoryProse5Wide says "下一份预览将使用宽窗口。"
+// in the language the app shows.
+func CallQuestionStoryProse5Wide() string { return In(i18n.Locale()).CallQuestionStoryProse5Wide() }
+
+// CallQuestionStoryProse5Wide says "下一份预览将使用宽窗口。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryProse5Wide() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Wide", nil)
+}
+
+// CallQuestionStoryQueueOpt1 says "使用窄窗口"
+// in the language the app shows.
+func CallQuestionStoryQueueOpt1() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt1() }
+
+// CallQuestionStoryQueueOpt1 says "使用窄窗口"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryQueueOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt1", nil)
+}
+
+// CallQuestionStoryQueueOpt2 says "使用宽窗口"
+// in the language the app shows.
+func CallQuestionStoryQueueOpt2() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt2() }
+
+// CallQuestionStoryQueueOpt2 says "使用宽窗口"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryQueueOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt2", nil)
+}
+
+// CallQuestionStoryQueuePrompt says "下一份预览使用窄窗口还是宽窗口？"
+// in the language the app shows.
+func CallQuestionStoryQueuePrompt() string { return In(i18n.Locale()).CallQuestionStoryQueuePrompt() }
+
+// CallQuestionStoryQueuePrompt says "下一份预览使用窄窗口还是宽窗口？"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryQueuePrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueuePrompt", nil)
+}
+
+// CallQuestionStoryQueueTopic says "预览宽度"
+// in the language the app shows.
+func CallQuestionStoryQueueTopic() string { return In(i18n.Locale()).CallQuestionStoryQueueTopic() }
+
+// CallQuestionStoryQueueTopic says "预览宽度"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryQueueTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryQueueTopic", nil)
+}
+
+// CallQuestionStorySkipOpt1 says "点开图片时"
+// in the language the app shows.
+func CallQuestionStorySkipOpt1() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1() }
+
+// CallQuestionStorySkipOpt1 says "点开图片时"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1", nil)
+}
+
+// CallQuestionStorySkipOpt1Desc says "从缩略图飞向查看器的打开动画。"
+// in the language the app shows.
+func CallQuestionStorySkipOpt1Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1Desc() }
+
+// CallQuestionStorySkipOpt1Desc says "从缩略图飞向查看器的打开动画。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt1Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1Desc", nil)
+}
+
+// CallQuestionStorySkipOpt2 says "打开后放大时"
+// in the language the app shows.
+func CallQuestionStorySkipOpt2() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2() }
+
+// CallQuestionStorySkipOpt2 says "打开后放大时"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt2() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2", nil)
+}
+
+// CallQuestionStorySkipOpt2Desc says "查看器已打开，再点 +、滚轮或双击放大。"
+// in the language the app shows.
+func CallQuestionStorySkipOpt2Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2Desc() }
+
+// CallQuestionStorySkipOpt2Desc says "查看器已打开，再点 +、滚轮或双击放大。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt2Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2Desc", nil)
+}
+
+// CallQuestionStorySkipOpt3 says "两个阶段都有"
+// in the language the app shows.
+func CallQuestionStorySkipOpt3() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3() }
+
+// CallQuestionStorySkipOpt3 says "两个阶段都有"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt3() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3", nil)
+}
+
+// CallQuestionStorySkipOpt3Desc says "检查打开过渡和缩放控件。"
+// in the language the app shows.
+func CallQuestionStorySkipOpt3Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3Desc() }
+
+// CallQuestionStorySkipOpt3Desc says "检查打开过渡和缩放控件。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipOpt3Desc() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3Desc", nil)
+}
+
+// CallQuestionStorySkipPrompt says "要测试图片查看器的哪个操作？"
+// in the language the app shows.
+func CallQuestionStorySkipPrompt() string { return In(i18n.Locale()).CallQuestionStorySkipPrompt() }
+
+// CallQuestionStorySkipPrompt says "要测试图片查看器的哪个操作？"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipPrompt() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipPrompt", nil)
+}
+
+// CallQuestionStorySkipTopic says "查看器手势"
+// in the language the app shows.
+func CallQuestionStorySkipTopic() string { return In(i18n.Locale()).CallQuestionStorySkipTopic() }
+
+// CallQuestionStorySkipTopic says "查看器手势"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStorySkipTopic() string {
+	return Catalog.Format(msgs.locale, "callQuestionStorySkipTopic", nil)
+}
+
+// CallQuestionStoryTitle says "问答完整对话叙事"
+// in the language the app shows.
+func CallQuestionStoryTitle() string { return In(i18n.Locale()).CallQuestionStoryTitle() }
+
+// CallQuestionStoryTitle says "问答完整对话叙事"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryTitle() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryTitle", nil)
+}
+
+// CallQuestionStoryUserTurn1 says "准备发行说明，并在两种尺寸下测试图片查看器。"
+// in the language the app shows.
+func CallQuestionStoryUserTurn1() string { return In(i18n.Locale()).CallQuestionStoryUserTurn1() }
+
+// CallQuestionStoryUserTurn1 says "准备发行说明，并在两种尺寸下测试图片查看器。"
+// in the language of msgs.
+func (msgs Messages) CallQuestionStoryUserTurn1() string {
+	return Catalog.Format(msgs.locale, "callQuestionStoryUserTurn1", nil)
+}
+
 // CallReasonLabel says "原因"
 // in the language the app shows.
 func CallReasonLabel() string { return In(i18n.Locale()).CallReasonLabel() }
@@ -7280,6 +8212,16 @@ func CallRecapMissing() string { return In(i18n.Locale()).CallRecapMissing() }
 // in the language of msgs.
 func (msgs Messages) CallRecapMissing() string {
 	return Catalog.Format(msgs.locale, "callRecapMissing", nil)
+}
+
+// CallRecapNext says "下一步"
+// in the language the app shows.
+func CallRecapNext() string { return In(i18n.Locale()).CallRecapNext() }
+
+// CallRecapNext says "下一步"
+// in the language of msgs.
+func (msgs Messages) CallRecapNext() string {
+	return Catalog.Format(msgs.locale, "callRecapNext", nil)
 }
 
 // CallRecapReplay says "重放回顾"
@@ -9086,6 +10028,42 @@ func CatalogButtonExpandPurpose() string { return In(i18n.Locale()).CatalogButto
 // Copy and expanding button catalogue metadata.
 func (msgs Messages) CatalogButtonExpandPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_expand_purpose", nil)
+}
+
+// CatalogButtonHoldArchivePurpose says "持续按住确认归档，短按不会触发。"
+// in the language the app shows.
+func CatalogButtonHoldArchivePurpose() string {
+	return In(i18n.Locale()).CatalogButtonHoldArchivePurpose()
+}
+
+// CatalogButtonHoldArchivePurpose says "持续按住确认归档，短按不会触发。"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonHoldArchivePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_hold_archive_purpose", nil)
+}
+
+// CatalogButtonHoldDeletePurpose says "用危险色与持续按住确认删除意图。"
+// in the language the app shows.
+func CatalogButtonHoldDeletePurpose() string {
+	return In(i18n.Locale()).CatalogButtonHoldDeletePurpose()
+}
+
+// CatalogButtonHoldDeletePurpose says "用危险色与持续按住确认删除意图。"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonHoldDeletePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_hold_delete_purpose", nil)
+}
+
+// CatalogButtonHoldDurationPurpose says "为撤销授权等操作设置独立的确认时间。"
+// in the language the app shows.
+func CatalogButtonHoldDurationPurpose() string {
+	return In(i18n.Locale()).CatalogButtonHoldDurationPurpose()
+}
+
+// CatalogButtonHoldDurationPurpose says "为撤销授权等操作设置独立的确认时间。"
+// in the language of msgs.
+func (msgs Messages) CatalogButtonHoldDurationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_hold_duration_purpose", nil)
 }
 
 // CatalogButtonIconName says "图标按钮"
@@ -11114,6 +12092,90 @@ func (msgs Messages) CatalogDateReelTimeShort() string {
 	return Catalog.Format(msgs.locale, "catalog_date_reel_time_short", nil)
 }
 
+// CatalogDescriptionsBasicPurpose says "把对象资料排成清楚的键值对。"
+// in the language the app shows.
+func CatalogDescriptionsBasicPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsBasicPurpose()
+}
+
+// CatalogDescriptionsBasicPurpose says "把对象资料排成清楚的键值对。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_basic_purpose", nil)
+}
+
+// CatalogDescriptionsBorderedPurpose says "用清晰的边框和分隔线核对字段。"
+// in the language the app shows.
+func CatalogDescriptionsBorderedPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsBorderedPurpose()
+}
+
+// CatalogDescriptionsBorderedPurpose says "用清晰的边框和分隔线核对字段。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsBorderedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_bordered_purpose", nil)
+}
+
+// CatalogDescriptionsCompactBorderedPurpose says "带框描述列表的紧凑版，保留浅底标签列与细分隔。"
+// in the language the app shows.
+func CatalogDescriptionsCompactBorderedPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsCompactBorderedPurpose()
+}
+
+// CatalogDescriptionsCompactBorderedPurpose says "带框描述列表的紧凑版，保留浅底标签列与细分隔。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsCompactBorderedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_compact_bordered_purpose", nil)
+}
+
+// CatalogDescriptionsCompactPurpose says "紧凑展示可比较的数值。"
+// in the language the app shows.
+func CatalogDescriptionsCompactPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsCompactPurpose()
+}
+
+// CatalogDescriptionsCompactPurpose says "紧凑展示可比较的数值。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsCompactPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_compact_purpose", nil)
+}
+
+// CatalogDescriptionsFlowPurpose says "按可用空间排列详情字段。"
+// in the language the app shows.
+func CatalogDescriptionsFlowPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsFlowPurpose()
+}
+
+// CatalogDescriptionsFlowPurpose says "按可用空间排列详情字段。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsFlowPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_flow_purpose", nil)
+}
+
+// CatalogDescriptionsGroupedPurpose says "在一个视图里分组展示相关详情。"
+// in the language the app shows.
+func CatalogDescriptionsGroupedPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsGroupedPurpose()
+}
+
+// CatalogDescriptionsGroupedPurpose says "在一个视图里分组展示相关详情。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsGroupedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_grouped_purpose", nil)
+}
+
+// CatalogDescriptionsVerticalPurpose says "让较长的值在标签下方自然换行。"
+// in the language the app shows.
+func CatalogDescriptionsVerticalPurpose() string {
+	return In(i18n.Locale()).CatalogDescriptionsVerticalPurpose()
+}
+
+// CatalogDescriptionsVerticalPurpose says "让较长的值在标签下方自然换行。"
+// in the language of msgs.
+func (msgs Messages) CatalogDescriptionsVerticalPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_descriptions_vertical_purpose", nil)
+}
+
 // CatalogDialogBasicName says "基础对话框"
 // in the language the app shows.
 func CatalogDialogBasicName() string { return In(i18n.Locale()).CatalogDialogBasicName() }
@@ -12320,6 +13382,120 @@ func CatalogFloatingPanelRenameShort() string {
 // in the language of msgs.
 func (msgs Messages) CatalogFloatingPanelRenameShort() string {
 	return Catalog.Format(msgs.locale, "catalog_floating_panel_rename_short", nil)
+}
+
+// CatalogFoundationColorSystemName says "语义色彩系统与对比度"
+// in the language the app shows.
+func CatalogFoundationColorSystemName() string {
+	return In(i18n.Locale()).CatalogFoundationColorSystemName()
+}
+
+// CatalogFoundationColorSystemName says "语义色彩系统与对比度"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationColorSystemName() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_name", nil)
+}
+
+// CatalogFoundationColorSystemPurpose says "三外观对比、状态色族与对比度检查。"
+// in the language the app shows.
+func CatalogFoundationColorSystemPurpose() string {
+	return In(i18n.Locale()).CatalogFoundationColorSystemPurpose()
+}
+
+// CatalogFoundationColorSystemPurpose says "三外观对比、状态色族与对比度检查。"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationColorSystemPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_purpose", nil)
+}
+
+// CatalogFoundationColorSystemShort says "语义色彩系统"
+// in the language the app shows.
+func CatalogFoundationColorSystemShort() string {
+	return In(i18n.Locale()).CatalogFoundationColorSystemShort()
+}
+
+// CatalogFoundationColorSystemShort says "语义色彩系统"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationColorSystemShort() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_short", nil)
+}
+
+// CatalogFoundationGovernanceName says "状态矩阵、样式配方与治理约束"
+// in the language the app shows.
+func CatalogFoundationGovernanceName() string {
+	return In(i18n.Locale()).CatalogFoundationGovernanceName()
+}
+
+// CatalogFoundationGovernanceName says "状态矩阵、样式配方与治理约束"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationGovernanceName() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_governance_name", nil)
+}
+
+// CatalogFoundationGovernancePurpose says "按钮状态矩阵、焦点环与表面令牌规范。"
+// in the language the app shows.
+func CatalogFoundationGovernancePurpose() string {
+	return In(i18n.Locale()).CatalogFoundationGovernancePurpose()
+}
+
+// CatalogFoundationGovernancePurpose says "按钮状态矩阵、焦点环与表面令牌规范。"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationGovernancePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_governance_purpose", nil)
+}
+
+// CatalogFoundationGovernanceShort says "状态与治理"
+// in the language the app shows.
+func CatalogFoundationGovernanceShort() string {
+	return In(i18n.Locale()).CatalogFoundationGovernanceShort()
+}
+
+// CatalogFoundationGovernanceShort says "状态与治理"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationGovernanceShort() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_governance_short", nil)
+}
+
+// CatalogFoundationPurpose says "统一配色、文字、间距与控件尺度。"
+// in the language the app shows.
+func CatalogFoundationPurpose() string { return In(i18n.Locale()).CatalogFoundationPurpose() }
+
+// CatalogFoundationPurpose says "统一配色、文字、间距与控件尺度。"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_purpose", nil)
+}
+
+// CatalogFoundationScalesName says "字体、间距与控件尺度"
+// in the language the app shows.
+func CatalogFoundationScalesName() string { return In(i18n.Locale()).CatalogFoundationScalesName() }
+
+// CatalogFoundationScalesName says "字体、间距与控件尺度"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationScalesName() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_scales_name", nil)
+}
+
+// CatalogFoundationScalesPurpose says "字号、间距、圆角、高度与动效标尺。"
+// in the language the app shows.
+func CatalogFoundationScalesPurpose() string {
+	return In(i18n.Locale()).CatalogFoundationScalesPurpose()
+}
+
+// CatalogFoundationScalesPurpose says "字号、间距、圆角、高度与动效标尺。"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationScalesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_scales_purpose", nil)
+}
+
+// CatalogFoundationScalesShort says "字体与尺度"
+// in the language the app shows.
+func CatalogFoundationScalesShort() string { return In(i18n.Locale()).CatalogFoundationScalesShort() }
+
+// CatalogFoundationScalesShort says "字体与尺度"
+// in the language of msgs.
+func (msgs Messages) CatalogFoundationScalesShort() string {
+	return Catalog.Format(msgs.locale, "catalog_foundation_scales_short", nil)
 }
 
 // CatalogHeatmapColorsName says "自定义配色"
@@ -16208,26 +17384,6 @@ func (msgs Messages) CatalogSidebarArrowlessPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_purpose", nil)
 }
 
-// CatalogSidebarIconTreeName says "带前置图标与树线的侧边栏"
-// in the language the app shows.
-func CatalogSidebarIconTreeName() string { return In(i18n.Locale()).CatalogSidebarIconTreeName() }
-
-// CatalogSidebarIconTreeName says "带前置图标与树线的侧边栏"
-// in the language of msgs.
-func (msgs Messages) CatalogSidebarIconTreeName() string {
-	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_name", nil)
-}
-
-// CatalogSidebarIconTreePurpose says "紧凑导航，父子行均有前置图标，树线沿分组图标的中线连接下级条目。"
-// in the language the app shows.
-func CatalogSidebarIconTreePurpose() string { return In(i18n.Locale()).CatalogSidebarIconTreePurpose() }
-
-// CatalogSidebarIconTreePurpose says "紧凑导航，父子行均有前置图标，树线沿分组图标的中线连接下级条目。"
-// in the language of msgs.
-func (msgs Messages) CatalogSidebarIconTreePurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_purpose", nil)
-}
-
 // CatalogSidebarCollapsibleName says "带线侧栏"
 // in the language the app shows.
 func CatalogSidebarCollapsibleName() string { return In(i18n.Locale()).CatalogSidebarCollapsibleName() }
@@ -16248,6 +17404,26 @@ func CatalogSidebarCollapsiblePurpose() string {
 // in the language of msgs.
 func (msgs Messages) CatalogSidebarCollapsiblePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_collapsible_purpose", nil)
+}
+
+// CatalogSidebarIconTreeName says "带前置图标与树线的侧边栏"
+// in the language the app shows.
+func CatalogSidebarIconTreeName() string { return In(i18n.Locale()).CatalogSidebarIconTreeName() }
+
+// CatalogSidebarIconTreeName says "带前置图标与树线的侧边栏"
+// in the language of msgs.
+func (msgs Messages) CatalogSidebarIconTreeName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_name", nil)
+}
+
+// CatalogSidebarIconTreePurpose says "紧凑导航，父子行均有前置图标，树线沿分组图标的中线连接下级条目。"
+// in the language the app shows.
+func CatalogSidebarIconTreePurpose() string { return In(i18n.Locale()).CatalogSidebarIconTreePurpose() }
+
+// CatalogSidebarIconTreePurpose says "紧凑导航，父子行均有前置图标，树线沿分组图标的中线连接下级条目。"
+// in the language of msgs.
+func (msgs Messages) CatalogSidebarIconTreePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_icon_tree_purpose", nil)
 }
 
 // CatalogSidebarIconsName says "图标分组侧栏"
@@ -17540,6 +18716,26 @@ func (msgs Messages) CatalogTableSortablePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_table_sortable_purpose", nil)
 }
 
+// CatalogTableValueBarsName says "数值横条排序表"
+// in the language the app shows.
+func CatalogTableValueBarsName() string { return In(i18n.Locale()).CatalogTableValueBarsName() }
+
+// CatalogTableValueBarsName says "数值横条排序表"
+// in the language of msgs.
+func (msgs Messages) CatalogTableValueBarsName() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_name", nil)
+}
+
+// CatalogTableValueBarsPurpose says "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。"
+// in the language the app shows.
+func CatalogTableValueBarsPurpose() string { return In(i18n.Locale()).CatalogTableValueBarsPurpose() }
+
+// CatalogTableValueBarsPurpose says "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。"
+// in the language of msgs.
+func (msgs Messages) CatalogTableValueBarsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_table_value_bars_purpose", nil)
+}
+
 // CatalogTabsAccentName says "自定义选中强调"
 // in the language the app shows.
 //
@@ -18446,6 +19642,26 @@ func (msgs Messages) CatalogTextDiffWordsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_text_diff_words_purpose", nil)
 }
 
+// CatalogTextMotionName says "文本动效"
+// in the language the app shows.
+func CatalogTextMotionName() string { return In(i18n.Locale()).CatalogTextMotionName() }
+
+// CatalogTextMotionName says "文本动效"
+// in the language of msgs.
+func (msgs Messages) CatalogTextMotionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_motion_name", nil)
+}
+
+// CatalogTextMotionPurpose says "柔焦上浮入场、忙态文字微光、等宽短标签交接与方向感知数字滚动。"
+// in the language the app shows.
+func CatalogTextMotionPurpose() string { return In(i18n.Locale()).CatalogTextMotionPurpose() }
+
+// CatalogTextMotionPurpose says "柔焦上浮入场、忙态文字微光、等宽短标签交接与方向感知数字滚动。"
+// in the language of msgs.
+func (msgs Messages) CatalogTextMotionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_motion_purpose", nil)
+}
+
 // CatalogTextareaAutoName says "自适应多行输入框"
 // in the language the app shows.
 //
@@ -18712,6 +19928,30 @@ func CatalogToolCallPurpose() string { return In(i18n.Locale()).CatalogToolCallP
 // in the language of msgs.
 func (msgs Messages) CatalogToolCallPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_tool_call_purpose", nil)
+}
+
+// CatalogToolCallQuestionStoryName says "问答完整对话叙事"
+// in the language the app shows.
+func CatalogToolCallQuestionStoryName() string {
+	return In(i18n.Locale()).CatalogToolCallQuestionStoryName()
+}
+
+// CatalogToolCallQuestionStoryName says "问答完整对话叙事"
+// in the language of msgs.
+func (msgs Messages) CatalogToolCallQuestionStoryName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_name", nil)
+}
+
+// CatalogToolCallQuestionStoryPurpose says "自动串联阻塞提问、本轮中途回答、暂缓跳过与跨回合下轮发送回执。"
+// in the language the app shows.
+func CatalogToolCallQuestionStoryPurpose() string {
+	return In(i18n.Locale()).CatalogToolCallQuestionStoryPurpose()
+}
+
+// CatalogToolCallQuestionStoryPurpose says "自动串联阻塞提问、本轮中途回答、暂缓跳过与跨回合下轮发送回执。"
+// in the language of msgs.
+func (msgs Messages) CatalogToolCallQuestionStoryPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_purpose", nil)
 }
 
 // CatalogToolCallStatesName says "卡片状态定义"
@@ -21138,6 +22378,18 @@ func (msgs Messages) ComposerAttachmentsActionsLabel() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsActionsLabel", nil)
 }
 
+// ComposerAttachmentsAnchorToggle says "光标处插入行内锚点"
+// in the language the app shows.
+func ComposerAttachmentsAnchorToggle() string {
+	return In(i18n.Locale()).ComposerAttachmentsAnchorToggle()
+}
+
+// ComposerAttachmentsAnchorToggle says "光标处插入行内锚点"
+// in the language of msgs.
+func (msgs Messages) ComposerAttachmentsAnchorToggle() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsAnchorToggle", nil)
+}
+
 // ComposerAttachmentsClear says "清空附件"
 // in the language the app shows.
 func ComposerAttachmentsClear() string { return In(i18n.Locale()).ComposerAttachmentsClear() }
@@ -21148,11 +22400,21 @@ func (msgs Messages) ComposerAttachmentsClear() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsClear", nil)
 }
 
-// ComposerAttachmentsContract says "…"
+// ComposerAttachmentsClearAll says "清空全部"
+// in the language the app shows.
+func ComposerAttachmentsClearAll() string { return In(i18n.Locale()).ComposerAttachmentsClearAll() }
+
+// ComposerAttachmentsClearAll says "清空全部"
+// in the language of msgs.
+func (msgs Messages) ComposerAttachmentsClearAll() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsClearAll", nil)
+}
+
+// ComposerAttachmentsContract says "外部文件拖入在整卡叠放蒙层不挤压输入区；文件树拖入文件、多选或目录直接生成 @ …"
 // in the language the app shows.
 func ComposerAttachmentsContract() string { return In(i18n.Locale()).ComposerAttachmentsContract() }
 
-// ComposerAttachmentsContract says "…"
+// ComposerAttachmentsContract says "外部文件拖入在整卡叠放蒙层不挤压输入区；文件树拖入文件、多选或目录直接生成 @ …"
 // in the language of msgs.
 func (msgs Messages) ComposerAttachmentsContract() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsContract", nil)
@@ -21170,13 +22432,13 @@ func (msgs Messages) ComposerAttachmentsContractTitle() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsContractTitle", nil)
 }
 
-// ComposerAttachmentsDescription says "拖入文件或粘贴截图与长文本，光标处自动插入 [截图N] / [粘贴N] …"
+// ComposerAttachmentsDescription says "拖入系统文件、从左侧文件树拖入 @ 引用，或粘贴截图与长文本插入双向联动的 [截图N] /…"
 // in the language the app shows.
 func ComposerAttachmentsDescription() string {
 	return In(i18n.Locale()).ComposerAttachmentsDescription()
 }
 
-// ComposerAttachmentsDescription says "拖入文件或粘贴截图与长文本，光标处自动插入 [截图N] / [粘贴N] …"
+// ComposerAttachmentsDescription says "拖入系统文件、从左侧文件树拖入 @ 引用，或粘贴截图与长文本插入双向联动的 [截图N] /…"
 // in the language of msgs.
 func (msgs Messages) ComposerAttachmentsDescription() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsDescription", nil)
@@ -21260,11 +22522,11 @@ func (msgs Messages) ComposerAttachmentsPlaceholder() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsPlaceholder", nil)
 }
 
-// ComposerAttachmentsPurpose says "整卡拖入、截图粘贴、行内锚点双向联动与长文本折叠卡片。"
+// ComposerAttachmentsPurpose says "文件树拖入 @ 引用、整卡文件拖放、截图粘贴、行内锚点与长文本折叠卡片。"
 // in the language the app shows.
 func ComposerAttachmentsPurpose() string { return In(i18n.Locale()).ComposerAttachmentsPurpose() }
 
-// ComposerAttachmentsPurpose says "整卡拖入、截图粘贴、行内锚点双向联动与长文本折叠卡片。"
+// ComposerAttachmentsPurpose says "文件树拖入 @ 引用、整卡文件拖放、截图粘贴、行内锚点与长文本折叠卡片。"
 // in the language of msgs.
 func (msgs Messages) ComposerAttachmentsPurpose() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsPurpose", nil)
@@ -21278,6 +22540,18 @@ func ComposerAttachmentsReset() string { return In(i18n.Locale()).ComposerAttach
 // in the language of msgs.
 func (msgs Messages) ComposerAttachmentsReset() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsReset", nil)
+}
+
+// ComposerAttachmentsSeedDraft says "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 …"
+// in the language the app shows.
+func ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return In(i18n.Locale()).ComposerAttachmentsSeedDraft(image, file, paste)
+}
+
+// ComposerAttachmentsSeedDraft says "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 …"
+// in the language of msgs.
+func (msgs Messages) ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsSeedDraft", map[string]any{"image": image, "file": file, "paste": paste})
 }
 
 // ComposerAttachmentsThresholdCompact says "紧凑（120 字 / 4 行）"
@@ -21336,6 +22610,28 @@ func ComposerAttachmentsTitle() string { return In(i18n.Locale()).ComposerAttach
 // in the language of msgs.
 func (msgs Messages) ComposerAttachmentsTitle() string {
 	return Catalog.Format(msgs.locale, "composerAttachmentsTitle", nil)
+}
+
+// ComposerAttachmentsTreeDragHint says "从工作区文件树拖入文件、多选或目录到输入框生成 @ 引用（内置两个同名 config.go）"
+// in the language the app shows.
+func ComposerAttachmentsTreeDragHint() string {
+	return In(i18n.Locale()).ComposerAttachmentsTreeDragHint()
+}
+
+// ComposerAttachmentsTreeDragHint says "从工作区文件树拖入文件、多选或目录到输入框生成 @ 引用（内置两个同名 config.go）"
+// in the language of msgs.
+func (msgs Messages) ComposerAttachmentsTreeDragHint() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsTreeDragHint", nil)
+}
+
+// ComposerAttachmentsTreeLabel says "工作区文件树"
+// in the language the app shows.
+func ComposerAttachmentsTreeLabel() string { return In(i18n.Locale()).ComposerAttachmentsTreeLabel() }
+
+// ComposerAttachmentsTreeLabel says "工作区文件树"
+// in the language of msgs.
+func (msgs Messages) ComposerAttachmentsTreeLabel() string {
+	return Catalog.Format(msgs.locale, "composerAttachmentsTreeLabel", nil)
 }
 
 // ComposerCompletionActiveRefsLabel says "当前草稿中的结构化引用"
@@ -21948,6 +23244,30 @@ func (msgs Messages) ComposerConversationSent() string {
 	return Catalog.Format(msgs.locale, "composerConversationSent", nil)
 }
 
+// ComposerConversationSettingsButton says "输入框设置"
+// in the language the app shows.
+func ComposerConversationSettingsButton() string {
+	return In(i18n.Locale()).ComposerConversationSettingsButton()
+}
+
+// ComposerConversationSettingsButton says "输入框设置"
+// in the language of msgs.
+func (msgs Messages) ComposerConversationSettingsButton() string {
+	return Catalog.Format(msgs.locale, "composerConversationSettingsButton", nil)
+}
+
+// ComposerConversationSettingsTitle says "AI 输入框设置"
+// in the language the app shows.
+func ComposerConversationSettingsTitle() string {
+	return In(i18n.Locale()).ComposerConversationSettingsTitle()
+}
+
+// ComposerConversationSettingsTitle says "AI 输入框设置"
+// in the language of msgs.
+func (msgs Messages) ComposerConversationSettingsTitle() string {
+	return Catalog.Format(msgs.locale, "composerConversationSettingsTitle", nil)
+}
+
 // ComposerConversationStopped says "当前回合已停止。"
 // in the language the app shows.
 func ComposerConversationStopped() string { return In(i18n.Locale()).ComposerConversationStopped() }
@@ -21988,6 +23308,18 @@ func (msgs Messages) ComposerOrchActionPlan() string {
 	return Catalog.Format(msgs.locale, "composerOrchActionPlan", nil)
 }
 
+// ComposerOrchAddedCallbackText says "后台回调 #{n}：子任务检查完成并生成摘要"
+// in the language the app shows.
+func ComposerOrchAddedCallbackText(n string) string {
+	return In(i18n.Locale()).ComposerOrchAddedCallbackText(n)
+}
+
+// ComposerOrchAddedCallbackText says "后台回调 #{n}：子任务检查完成并生成摘要"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchAddedCallbackText(n string) string {
+	return Catalog.Format(msgs.locale, "composerOrchAddedCallbackText", map[string]any{"n": n})
+}
+
 // ComposerOrchAddedTurnText says "后续任务 #{n}：复核快捷键与深浅主题对比度"
 // in the language the app shows.
 func ComposerOrchAddedTurnText(n string) string {
@@ -22020,6 +23352,16 @@ func (msgs Messages) ComposerOrchBtnAddBarrier() string {
 	return Catalog.Format(msgs.locale, "composerOrchBtnAddBarrier", nil)
 }
 
+// ComposerOrchBtnAddCallback says "模拟回调"
+// in the language the app shows.
+func ComposerOrchBtnAddCallback() string { return In(i18n.Locale()).ComposerOrchBtnAddCallback() }
+
+// ComposerOrchBtnAddCallback says "模拟回调"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchBtnAddCallback() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnAddCallback", nil)
+}
+
 // ComposerOrchBtnAddTurn says "添加轮次"
 // in the language the app shows.
 func ComposerOrchBtnAddTurn() string { return In(i18n.Locale()).ComposerOrchBtnAddTurn() }
@@ -22028,6 +23370,16 @@ func ComposerOrchBtnAddTurn() string { return In(i18n.Locale()).ComposerOrchBtnA
 // in the language of msgs.
 func (msgs Messages) ComposerOrchBtnAddTurn() string {
 	return Catalog.Format(msgs.locale, "composerOrchBtnAddTurn", nil)
+}
+
+// ComposerOrchBtnAdvanceBatch says "推进批次"
+// in the language the app shows.
+func ComposerOrchBtnAdvanceBatch() string { return In(i18n.Locale()).ComposerOrchBtnAdvanceBatch() }
+
+// ComposerOrchBtnAdvanceBatch says "推进批次"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchBtnAdvanceBatch() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnAdvanceBatch", nil)
 }
 
 // ComposerOrchBtnDispatch says "完成本轮"
@@ -22050,11 +23402,11 @@ func (msgs Messages) ComposerOrchBtnReset() string {
 	return Catalog.Format(msgs.locale, "composerOrchBtnReset", nil)
 }
 
-// ComposerOrchContract says "编排轨可置于 WorkingBar 上方或卡片顶部。撤回修改保留原槽位，队首撤回暂停派发；Enter …"
+// ComposerOrchContract says "编排轨可置于 WorkingBar …"
 // in the language the app shows.
 func ComposerOrchContract() string { return In(i18n.Locale()).ComposerOrchContract() }
 
-// ComposerOrchContract says "编排轨可置于 WorkingBar 上方或卡片顶部。撤回修改保留原槽位，队首撤回暂停派发；Enter …"
+// ComposerOrchContract says "编排轨可置于 WorkingBar …"
 // in the language of msgs.
 func (msgs Messages) ComposerOrchContract() string {
 	return Catalog.Format(msgs.locale, "composerOrchContract", nil)
@@ -22080,11 +23432,11 @@ func (msgs Messages) ComposerOrchControlsHeading() string {
 	return Catalog.Format(msgs.locale, "composerOrchControlsHeading", nil)
 }
 
-// ComposerOrchDescription says "输出期间横向编排后续指令：悬停微操，拖拽调序或合并，撤回时自动暂存草稿。"
+// ComposerOrchDescription says "输出期间横向编排后续指令与工作批次卡：左侧总暂停/…"
 // in the language the app shows.
 func ComposerOrchDescription() string { return In(i18n.Locale()).ComposerOrchDescription() }
 
-// ComposerOrchDescription says "输出期间横向编排后续指令：悬停微操，拖拽调序或合并，撤回时自动暂存草稿。"
+// ComposerOrchDescription says "输出期间横向编排后续指令与工作批次卡：左侧总暂停/…"
 // in the language of msgs.
 func (msgs Messages) ComposerOrchDescription() string {
 	return Catalog.Format(msgs.locale, "composerOrchDescription", nil)
@@ -22114,6 +23466,18 @@ func (msgs Messages) ComposerOrchFeedbackAddBarrier() string {
 	return Catalog.Format(msgs.locale, "composerOrchFeedbackAddBarrier", nil)
 }
 
+// ComposerOrchFeedbackBatch says "工作批次状态已更新：{completed}/{total}。"
+// in the language the app shows.
+func ComposerOrchFeedbackBatch(completed int, total int) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackBatch(completed, total)
+}
+
+// ComposerOrchFeedbackBatch says "工作批次状态已更新：{completed}/{total}。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchFeedbackBatch(completed int, total int) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackBatch", map[string]any{"completed": completed, "total": total})
+}
+
 // ComposerOrchFeedbackCheckout says "已原地撤回修改（原草稿已自动暂存 · Enter 原位保存并还原，Esc 取消）。"
 // in the language the app shows.
 func ComposerOrchFeedbackCheckout() string { return In(i18n.Locale()).ComposerOrchFeedbackCheckout() }
@@ -22134,6 +23498,18 @@ func ComposerOrchFeedbackDispatchPaused() string {
 // in the language of msgs.
 func (msgs Messages) ComposerOrchFeedbackDispatchPaused() string {
 	return Catalog.Format(msgs.locale, "composerOrchFeedbackDispatchPaused", nil)
+}
+
+// ComposerOrchFeedbackDispatchPausedLock says "队列总暂停开关已开启：点击轨道最左侧恢复键即可继续派发。"
+// in the language the app shows.
+func ComposerOrchFeedbackDispatchPausedLock() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackDispatchPausedLock()
+}
+
+// ComposerOrchFeedbackDispatchPausedLock says "队列总暂停开关已开启：点击轨道最左侧恢复键即可继续派发。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchFeedbackDispatchPausedLock() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackDispatchPausedLock", nil)
 }
 
 // ComposerOrchFeedbackDispatched says "已派发队首方块：{label}"
@@ -22196,6 +23572,30 @@ func (msgs Messages) ComposerOrchFeedbackQueueEmpty() string {
 	return Catalog.Format(msgs.locale, "composerOrchFeedbackQueueEmpty", nil)
 }
 
+// ComposerOrchFeedbackQueuePaused says "队列已暂停：自动派发锁定，仍可继续排队、编辑或发送新消息。"
+// in the language the app shows.
+func ComposerOrchFeedbackQueuePaused() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackQueuePaused()
+}
+
+// ComposerOrchFeedbackQueuePaused says "队列已暂停：自动派发锁定，仍可继续排队、编辑或发送新消息。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchFeedbackQueuePaused() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackQueuePaused", nil)
+}
+
+// ComposerOrchFeedbackQueueResumed says "队列已恢复派发。"
+// in the language the app shows.
+func ComposerOrchFeedbackQueueResumed() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackQueueResumed()
+}
+
+// ComposerOrchFeedbackQueueResumed says "队列已恢复派发。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchFeedbackQueueResumed() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackQueueResumed", nil)
+}
+
 // ComposerOrchFeedbackRejectBarrier says "已拦截合并：不可跨越 /compact 硬屏障合并轮次。"
 // in the language the app shows.
 func ComposerOrchFeedbackRejectBarrier() string {
@@ -22228,6 +23628,18 @@ func ComposerOrchFeedbackStopped() string { return In(i18n.Locale()).ComposerOrc
 // in the language of msgs.
 func (msgs Messages) ComposerOrchFeedbackStopped() string {
 	return Catalog.Format(msgs.locale, "composerOrchFeedbackStopped", nil)
+}
+
+// ComposerOrchFeedbackStoppedPaused says "已停止当前回复，并自动暂停编排队列以防误发。"
+// in the language the app shows.
+func ComposerOrchFeedbackStoppedPaused() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackStoppedPaused()
+}
+
+// ComposerOrchFeedbackStoppedPaused says "已停止当前回复，并自动暂停编排队列以防误发。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchFeedbackStoppedPaused() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackStoppedPaused", nil)
 }
 
 // ComposerOrchFeedbackUtility says "已触发幽灵工具栏操作：{label}。"
@@ -22282,14 +23694,112 @@ func (msgs Messages) ComposerOrchPlacementLabel() string {
 	return Catalog.Format(msgs.locale, "composerOrchPlacementLabel", nil)
 }
 
-// ComposerOrchPurpose says "横向多轮指令编排轨，支持悬浮微操、合并与暂存。"
+// ComposerOrchPurpose says "横向多轮指令编排轨，含总暂停开关、工作批次灰卡、悬浮微操与草稿暂存。"
 // in the language the app shows.
 func ComposerOrchPurpose() string { return In(i18n.Locale()).ComposerOrchPurpose() }
 
-// ComposerOrchPurpose says "横向多轮指令编排轨，支持悬浮微操、合并与暂存。"
+// ComposerOrchPurpose says "横向多轮指令编排轨，含总暂停开关、工作批次灰卡、悬浮微操与草稿暂存。"
 // in the language of msgs.
 func (msgs Messages) ComposerOrchPurpose() string {
 	return Catalog.Format(msgs.locale, "composerOrchPurpose", nil)
+}
+
+// ComposerOrchSeedBatchAttentionSummary says "7/8 已结束，其中 1 项校验失败并有 1 项待确认。"
+// in the language the app shows.
+func ComposerOrchSeedBatchAttentionSummary() string {
+	return In(i18n.Locale()).ComposerOrchSeedBatchAttentionSummary()
+}
+
+// ComposerOrchSeedBatchAttentionSummary says "7/8 已结束，其中 1 项校验失败并有 1 项待确认。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchAttentionSummary() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchAttentionSummary", nil)
+}
+
+// ComposerOrchSeedBatchItem1 says "ui/composer 单元测试 · 通过"
+// in the language the app shows.
+func ComposerOrchSeedBatchItem1() string { return In(i18n.Locale()).ComposerOrchSeedBatchItem1() }
+
+// ComposerOrchSeedBatchItem1 says "ui/composer 单元测试 · 通过"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchItem1() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchItem1", nil)
+}
+
+// ComposerOrchSeedBatchItem2 says "ui/filetree 拖拽测试 · 通过"
+// in the language the app shows.
+func ComposerOrchSeedBatchItem2() string { return In(i18n.Locale()).ComposerOrchSeedBatchItem2() }
+
+// ComposerOrchSeedBatchItem2 says "ui/filetree 拖拽测试 · 通过"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchItem2() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchItem2", nil)
+}
+
+// ComposerOrchSeedBatchItemDone says "全部架构与双语检查 · 通过"
+// in the language the app shows.
+func ComposerOrchSeedBatchItemDone() string { return In(i18n.Locale()).ComposerOrchSeedBatchItemDone() }
+
+// ComposerOrchSeedBatchItemDone says "全部架构与双语检查 · 通过"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchItemDone() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchItemDone", nil)
+}
+
+// ComposerOrchSeedBatchItemFail says "docs 示例检查 · 失败（待确认）"
+// in the language the app shows.
+func ComposerOrchSeedBatchItemFail() string { return In(i18n.Locale()).ComposerOrchSeedBatchItemFail() }
+
+// ComposerOrchSeedBatchItemFail says "docs 示例检查 · 失败（待确认）"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchItemFail() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchItemFail", nil)
+}
+
+// ComposerOrchSeedBatchItemRunning says "Wasm 展厅构建 · 运行中"
+// in the language the app shows.
+func ComposerOrchSeedBatchItemRunning() string {
+	return In(i18n.Locale()).ComposerOrchSeedBatchItemRunning()
+}
+
+// ComposerOrchSeedBatchItemRunning says "Wasm 展厅构建 · 运行中"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchItemRunning() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchItemRunning", nil)
+}
+
+// ComposerOrchSeedBatchLabel says "并行校验批次"
+// in the language the app shows.
+func ComposerOrchSeedBatchLabel() string { return In(i18n.Locale()).ComposerOrchSeedBatchLabel() }
+
+// ComposerOrchSeedBatchLabel says "并行校验批次"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchLabel() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchLabel", nil)
+}
+
+// ComposerOrchSeedBatchReadySummary says "8/8 全部完成，可直接汇总派发至当前会话。"
+// in the language the app shows.
+func ComposerOrchSeedBatchReadySummary() string {
+	return In(i18n.Locale()).ComposerOrchSeedBatchReadySummary()
+}
+
+// ComposerOrchSeedBatchReadySummary says "8/8 全部完成，可直接汇总派发至当前会话。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchReadySummary() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchReadySummary", nil)
+}
+
+// ComposerOrchSeedBatchSilentSummary says "5 个子任务已静默完成，其余 3 个继续执行中，整批结束后自动汇总。"
+// in the language the app shows.
+func ComposerOrchSeedBatchSilentSummary() string {
+	return In(i18n.Locale()).ComposerOrchSeedBatchSilentSummary()
+}
+
+// ComposerOrchSeedBatchSilentSummary says "5 个子任务已静默完成，其余 3 个继续执行中，整批结束后自动汇总。"
+// in the language of msgs.
+func (msgs Messages) ComposerOrchSeedBatchSilentSummary() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedBatchSilentSummary", nil)
 }
 
 // ComposerOrchSeedDraft says "也把模型选择器胶囊与上下文容量环对齐……"
@@ -23180,6 +24690,26 @@ func (msgs Messages) ComposerRailWorkingHeading() string {
 	return Catalog.Format(msgs.locale, "composerRailWorkingHeading", nil)
 }
 
+// ComposerSettingsAnchorsDesc says "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。"
+// in the language the app shows.
+func ComposerSettingsAnchorsDesc() string { return In(i18n.Locale()).ComposerSettingsAnchorsDesc() }
+
+// ComposerSettingsAnchorsDesc says "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsAnchorsDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsAnchorsDesc", nil)
+}
+
+// ComposerSettingsAnchorsTitle says "光标处插入附件锚点"
+// in the language the app shows.
+func ComposerSettingsAnchorsTitle() string { return In(i18n.Locale()).ComposerSettingsAnchorsTitle() }
+
+// ComposerSettingsAnchorsTitle says "光标处插入附件锚点"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsAnchorsTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsAnchorsTitle", nil)
+}
+
 // ComposerSettingsCatFiles says "文件"
 // in the language the app shows.
 func ComposerSettingsCatFiles() string { return In(i18n.Locale()).ComposerSettingsCatFiles() }
@@ -23198,6 +24728,26 @@ func ComposerSettingsCatFolders() string { return In(i18n.Locale()).ComposerSett
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsCatFolders() string {
 	return Catalog.Format(msgs.locale, "composerSettingsCatFolders", nil)
+}
+
+// ComposerSettingsCollapseDesc says "放大输入长需求并发送后，自动收起回默认高度，让出对话阅读区。"
+// in the language the app shows.
+func ComposerSettingsCollapseDesc() string { return In(i18n.Locale()).ComposerSettingsCollapseDesc() }
+
+// ComposerSettingsCollapseDesc says "放大输入长需求并发送后，自动收起回默认高度，让出对话阅读区。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsCollapseDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsCollapseDesc", nil)
+}
+
+// ComposerSettingsCollapseTitle says "展开后发送自动折叠"
+// in the language the app shows.
+func ComposerSettingsCollapseTitle() string { return In(i18n.Locale()).ComposerSettingsCollapseTitle() }
+
+// ComposerSettingsCollapseTitle says "展开后发送自动折叠"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsCollapseTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsCollapseTitle", nil)
 }
 
 // ComposerSettingsContract says "…"
@@ -23220,14 +24770,126 @@ func (msgs Messages) ComposerSettingsContractTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsContractTitle", nil)
 }
 
-// ComposerSettingsDescription says "以 ui/settings 三张独立设置卡呈现 AI …"
+// ComposerSettingsDescription says "以 ui/settings 四张独立设置卡呈现 AI …"
 // in the language the app shows.
 func ComposerSettingsDescription() string { return In(i18n.Locale()).ComposerSettingsDescription() }
 
-// ComposerSettingsDescription says "以 ui/settings 三张独立设置卡呈现 AI …"
+// ComposerSettingsDescription says "以 ui/settings 四张独立设置卡呈现 AI …"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsDescription() string {
 	return Catalog.Format(msgs.locale, "composerSettingsDescription", nil)
+}
+
+// ComposerSettingsDraftBoxDesc says "开启多槽临时草稿工作区，支持快捷键循环切换；关闭后退回单草稿输入"
+// in the language the app shows.
+func ComposerSettingsDraftBoxDesc() string { return In(i18n.Locale()).ComposerSettingsDraftBoxDesc() }
+
+// ComposerSettingsDraftBoxDesc says "开启多槽临时草稿工作区，支持快捷键循环切换；关闭后退回单草稿输入"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftBoxDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftBoxDesc", nil)
+}
+
+// ComposerSettingsDraftBoxTitle says "启用草稿箱"
+// in the language the app shows.
+func ComposerSettingsDraftBoxTitle() string { return In(i18n.Locale()).ComposerSettingsDraftBoxTitle() }
+
+// ComposerSettingsDraftBoxTitle says "启用草稿箱"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftBoxTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftBoxTitle", nil)
+}
+
+// ComposerSettingsDraftNextDesc says "默认 Alt+↓，点击右侧录入自定义组合键"
+// in the language the app shows.
+func ComposerSettingsDraftNextDesc() string { return In(i18n.Locale()).ComposerSettingsDraftNextDesc() }
+
+// ComposerSettingsDraftNextDesc says "默认 Alt+↓，点击右侧录入自定义组合键"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftNextDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftNextDesc", nil)
+}
+
+// ComposerSettingsDraftNextTitle says "下一个草稿槽快捷键"
+// in the language the app shows.
+func ComposerSettingsDraftNextTitle() string {
+	return In(i18n.Locale()).ComposerSettingsDraftNextTitle()
+}
+
+// ComposerSettingsDraftNextTitle says "下一个草稿槽快捷键"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftNextTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftNextTitle", nil)
+}
+
+// ComposerSettingsDraftPrevDesc says "默认 Alt+↑，点击右侧录入自定义组合键"
+// in the language the app shows.
+func ComposerSettingsDraftPrevDesc() string { return In(i18n.Locale()).ComposerSettingsDraftPrevDesc() }
+
+// ComposerSettingsDraftPrevDesc says "默认 Alt+↑，点击右侧录入自定义组合键"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftPrevDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftPrevDesc", nil)
+}
+
+// ComposerSettingsDraftPrevTitle says "上一个草稿槽快捷键"
+// in the language the app shows.
+func ComposerSettingsDraftPrevTitle() string {
+	return In(i18n.Locale()).ComposerSettingsDraftPrevTitle()
+}
+
+// ComposerSettingsDraftPrevTitle says "上一个草稿槽快捷键"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftPrevTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftPrevTitle", nil)
+}
+
+// ComposerSettingsDraftPreviewDesc says "切换草稿槽瞬间短暂浮现约 1.2s 的只读预览条，继续打字立即淡出"
+// in the language the app shows.
+func ComposerSettingsDraftPreviewDesc() string {
+	return In(i18n.Locale()).ComposerSettingsDraftPreviewDesc()
+}
+
+// ComposerSettingsDraftPreviewDesc says "切换草稿槽瞬间短暂浮现约 1.2s 的只读预览条，继续打字立即淡出"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftPreviewDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftPreviewDesc", nil)
+}
+
+// ComposerSettingsDraftPreviewTitle says "切槽时悬浮显示草稿提示窗"
+// in the language the app shows.
+func ComposerSettingsDraftPreviewTitle() string {
+	return In(i18n.Locale()).ComposerSettingsDraftPreviewTitle()
+}
+
+// ComposerSettingsDraftPreviewTitle says "切槽时悬浮显示草稿提示窗"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftPreviewTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftPreviewTitle", nil)
+}
+
+// ComposerSettingsDraftSlotsDesc says "默认 2 槽循环；超过 4 槽时右上角自动折叠为圆环计数"
+// in the language the app shows.
+func ComposerSettingsDraftSlotsDesc() string {
+	return In(i18n.Locale()).ComposerSettingsDraftSlotsDesc()
+}
+
+// ComposerSettingsDraftSlotsDesc says "默认 2 槽循环；超过 4 槽时右上角自动折叠为圆环计数"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftSlotsDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftSlotsDesc", nil)
+}
+
+// ComposerSettingsDraftSlotsTitle says "草稿箱槽位上限"
+// in the language the app shows.
+func ComposerSettingsDraftSlotsTitle() string {
+	return In(i18n.Locale()).ComposerSettingsDraftSlotsTitle()
+}
+
+// ComposerSettingsDraftSlotsTitle says "草稿箱槽位上限"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsDraftSlotsTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsDraftSlotsTitle", nil)
 }
 
 // ComposerSettingsDrillDownDesc says "文件夹行按 Tab 展开 @dir/ 子项，关闭后按 Tab 直接插入目录"
@@ -23276,6 +24938,118 @@ func (msgs Messages) ComposerSettingsEntityOrderTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsEntityOrderTitle", nil)
 }
 
+// ComposerSettingsEscapeStopDesc says "草稿为空且生成中时按 Esc 的停止策略，推荐双击防止误触。"
+// in the language the app shows.
+func ComposerSettingsEscapeStopDesc() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopDesc()
+}
+
+// ComposerSettingsEscapeStopDesc says "草稿为空且生成中时按 Esc 的停止策略，推荐双击防止误触。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsEscapeStopDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDesc", nil)
+}
+
+// ComposerSettingsEscapeStopDouble says "双击停止"
+// in the language the app shows.
+func ComposerSettingsEscapeStopDouble() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopDouble()
+}
+
+// ComposerSettingsEscapeStopDouble says "双击停止"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsEscapeStopDouble() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDouble", nil)
+}
+
+// ComposerSettingsEscapeStopOff says "关闭"
+// in the language the app shows.
+func ComposerSettingsEscapeStopOff() string { return In(i18n.Locale()).ComposerSettingsEscapeStopOff() }
+
+// ComposerSettingsEscapeStopOff says "关闭"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsEscapeStopOff() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopOff", nil)
+}
+
+// ComposerSettingsEscapeStopSingle says "单击停止"
+// in the language the app shows.
+func ComposerSettingsEscapeStopSingle() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopSingle()
+}
+
+// ComposerSettingsEscapeStopSingle says "单击停止"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsEscapeStopSingle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopSingle", nil)
+}
+
+// ComposerSettingsEscapeStopTitle says "生成中按 Esc 停止"
+// in the language the app shows.
+func ComposerSettingsEscapeStopTitle() string {
+	return In(i18n.Locale()).ComposerSettingsEscapeStopTitle()
+}
+
+// ComposerSettingsEscapeStopTitle says "生成中按 Esc 停止"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsEscapeStopTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopTitle", nil)
+}
+
+// ComposerSettingsFollowUpDescQueue says "生成中发送会先排队等待；按 {override} 可临时立即发送。"
+// in the language the app shows.
+func ComposerSettingsFollowUpDescQueue(override string) string {
+	return In(i18n.Locale()).ComposerSettingsFollowUpDescQueue(override)
+}
+
+// ComposerSettingsFollowUpDescQueue says "生成中发送会先排队等待；按 {override} 可临时立即发送。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsFollowUpDescQueue(override string) string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": override})
+}
+
+// ComposerSettingsFollowUpDescSteer says "生成中发送会立即插队引导；按 {override} 可临时改为排队等待。"
+// in the language the app shows.
+func ComposerSettingsFollowUpDescSteer(override string) string {
+	return In(i18n.Locale()).ComposerSettingsFollowUpDescSteer(override)
+}
+
+// ComposerSettingsFollowUpDescSteer says "生成中发送会立即插队引导；按 {override} 可临时改为排队等待。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsFollowUpDescSteer(override string) string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": override})
+}
+
+// ComposerSettingsFollowUpQueue says "排队等待"
+// in the language the app shows.
+func ComposerSettingsFollowUpQueue() string { return In(i18n.Locale()).ComposerSettingsFollowUpQueue() }
+
+// ComposerSettingsFollowUpQueue says "排队等待"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsFollowUpQueue() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpQueue", nil)
+}
+
+// ComposerSettingsFollowUpSteer says "立即发送"
+// in the language the app shows.
+func ComposerSettingsFollowUpSteer() string { return In(i18n.Locale()).ComposerSettingsFollowUpSteer() }
+
+// ComposerSettingsFollowUpSteer says "立即发送"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsFollowUpSteer() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpSteer", nil)
+}
+
+// ComposerSettingsFollowUpTitle says "排队消息"
+// in the language the app shows.
+func ComposerSettingsFollowUpTitle() string { return In(i18n.Locale()).ComposerSettingsFollowUpTitle() }
+
+// ComposerSettingsFollowUpTitle says "排队消息"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsFollowUpTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsFollowUpTitle", nil)
+}
+
 // ComposerSettingsHiddenFilesDesc says "在 @ 候选中包含 .gitignore、.env.local 等点文件"
 // in the language the app shows.
 func ComposerSettingsHiddenFilesDesc() string {
@@ -23310,6 +25084,52 @@ func ComposerSettingsLiveStageTitle() string {
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsLiveStageTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsLiveStageTitle", nil)
+}
+
+// ComposerSettingsLongPasteCollapse says "折叠为卡片"
+// in the language the app shows.
+func ComposerSettingsLongPasteCollapse() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteCollapse()
+}
+
+// ComposerSettingsLongPasteCollapse says "折叠为卡片"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsLongPasteCollapse() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteCollapse", nil)
+}
+
+// ComposerSettingsLongPasteDesc says "超过阈值的多行日志或代码自动收起为预览卡片，避免撑爆输入框。"
+// in the language the app shows.
+func ComposerSettingsLongPasteDesc() string { return In(i18n.Locale()).ComposerSettingsLongPasteDesc() }
+
+// ComposerSettingsLongPasteDesc says "超过阈值的多行日志或代码自动收起为预览卡片，避免撑爆输入框。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsLongPasteDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDesc", nil)
+}
+
+// ComposerSettingsLongPasteDirect says "直接粘贴"
+// in the language the app shows.
+func ComposerSettingsLongPasteDirect() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteDirect()
+}
+
+// ComposerSettingsLongPasteDirect says "直接粘贴"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsLongPasteDirect() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDirect", nil)
+}
+
+// ComposerSettingsLongPasteTitle says "粘贴长文本"
+// in the language the app shows.
+func ComposerSettingsLongPasteTitle() string {
+	return In(i18n.Locale()).ComposerSettingsLongPasteTitle()
+}
+
+// ComposerSettingsLongPasteTitle says "粘贴长文本"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsLongPasteTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsLongPasteTitle", nil)
 }
 
 // ComposerSettingsMRUDesc says "刚选过的模型、文件或目录自动置顶，回车即可复用"
@@ -23414,14 +25234,168 @@ func (msgs Messages) ComposerSettingsPlaceholder() string {
 	return Catalog.Format(msgs.locale, "composerSettingsPlaceholder", nil)
 }
 
-// ComposerSettingsPurpose says "集中管理输入发送、行内锚点、命令棒补全与工作状态栏的完整设置页。"
+// ComposerSettingsPreviewIdle says "空闲"
+// in the language the app shows.
+func ComposerSettingsPreviewIdle() string { return In(i18n.Locale()).ComposerSettingsPreviewIdle() }
+
+// ComposerSettingsPreviewIdle says "空闲"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsPreviewIdle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewIdle", nil)
+}
+
+// ComposerSettingsPreviewStreaming says "生成中"
+// in the language the app shows.
+func ComposerSettingsPreviewStreaming() string {
+	return In(i18n.Locale()).ComposerSettingsPreviewStreaming()
+}
+
+// ComposerSettingsPreviewStreaming says "生成中"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsPreviewStreaming() string {
+	return Catalog.Format(msgs.locale, "composerSettingsPreviewStreaming", nil)
+}
+
+// ComposerSettingsPurpose says "集中管理输入发送、多槽草稿箱、命令补全、工作状态栏与编排队列的完整设置页。"
 // in the language the app shows.
 func ComposerSettingsPurpose() string { return In(i18n.Locale()).ComposerSettingsPurpose() }
 
-// ComposerSettingsPurpose says "集中管理输入发送、行内锚点、命令棒补全与工作状态栏的完整设置页。"
+// ComposerSettingsPurpose says "集中管理输入发送、多槽草稿箱、命令补全、工作状态栏与编排队列的完整设置页。"
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsPurpose() string {
 	return Catalog.Format(msgs.locale, "composerSettingsPurpose", nil)
+}
+
+// ComposerSettingsQueueAutoMergeDesc says "相邻纯完成回调自动合并为单轮，用户消息永不自动合并"
+// in the language the app shows.
+func ComposerSettingsQueueAutoMergeDesc() string {
+	return In(i18n.Locale()).ComposerSettingsQueueAutoMergeDesc()
+}
+
+// ComposerSettingsQueueAutoMergeDesc says "相邻纯完成回调自动合并为单轮，用户消息永不自动合并"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueAutoMergeDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueAutoMergeDesc", nil)
+}
+
+// ComposerSettingsQueueAutoMergeTitle says "自动合并相邻完成回调"
+// in the language the app shows.
+func ComposerSettingsQueueAutoMergeTitle() string {
+	return In(i18n.Locale()).ComposerSettingsQueueAutoMergeTitle()
+}
+
+// ComposerSettingsQueueAutoMergeTitle says "自动合并相邻完成回调"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueAutoMergeTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueAutoMergeTitle", nil)
+}
+
+// ComposerSettingsQueueBatchCardsDesc says "在编排轨内以静默灰卡展示并行子任务批次进度（如 5/8）"
+// in the language the app shows.
+func ComposerSettingsQueueBatchCardsDesc() string {
+	return In(i18n.Locale()).ComposerSettingsQueueBatchCardsDesc()
+}
+
+// ComposerSettingsQueueBatchCardsDesc says "在编排轨内以静默灰卡展示并行子任务批次进度（如 5/8）"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueBatchCardsDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueBatchCardsDesc", nil)
+}
+
+// ComposerSettingsQueueBatchCardsTitle says "显示工作批次进度卡"
+// in the language the app shows.
+func ComposerSettingsQueueBatchCardsTitle() string {
+	return In(i18n.Locale()).ComposerSettingsQueueBatchCardsTitle()
+}
+
+// ComposerSettingsQueueBatchCardsTitle says "显示工作批次进度卡"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueBatchCardsTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueBatchCardsTitle", nil)
+}
+
+// ComposerSettingsQueueEnabledDesc says "关闭后隐藏待发编排轨与总暂停开关，适合极简输入流程"
+// in the language the app shows.
+func ComposerSettingsQueueEnabledDesc() string {
+	return In(i18n.Locale()).ComposerSettingsQueueEnabledDesc()
+}
+
+// ComposerSettingsQueueEnabledDesc says "关闭后隐藏待发编排轨与总暂停开关，适合极简输入流程"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueEnabledDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueEnabledDesc", nil)
+}
+
+// ComposerSettingsQueueEnabledTitle says "启用编排队列"
+// in the language the app shows.
+func ComposerSettingsQueueEnabledTitle() string {
+	return In(i18n.Locale()).ComposerSettingsQueueEnabledTitle()
+}
+
+// ComposerSettingsQueueEnabledTitle says "启用编排队列"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueueEnabledTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueueEnabledTitle", nil)
+}
+
+// ComposerSettingsQueuePriorityAgentFirst says "回调优先"
+// in the language the app shows.
+func ComposerSettingsQueuePriorityAgentFirst() string {
+	return In(i18n.Locale()).ComposerSettingsQueuePriorityAgentFirst()
+}
+
+// ComposerSettingsQueuePriorityAgentFirst says "回调优先"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueuePriorityAgentFirst() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityAgentFirst", nil)
+}
+
+// ComposerSettingsQueuePriorityDesc says "决定后台回调与用户排队消息在同一段队列中的先后顺序"
+// in the language the app shows.
+func ComposerSettingsQueuePriorityDesc() string {
+	return In(i18n.Locale()).ComposerSettingsQueuePriorityDesc()
+}
+
+// ComposerSettingsQueuePriorityDesc says "决定后台回调与用户排队消息在同一段队列中的先后顺序"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueuePriorityDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityDesc", nil)
+}
+
+// ComposerSettingsQueuePriorityFIFO says "严格顺序"
+// in the language the app shows.
+func ComposerSettingsQueuePriorityFIFO() string {
+	return In(i18n.Locale()).ComposerSettingsQueuePriorityFIFO()
+}
+
+// ComposerSettingsQueuePriorityFIFO says "严格顺序"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueuePriorityFIFO() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityFIFO", nil)
+}
+
+// ComposerSettingsQueuePriorityTitle says "默认入队优先级"
+// in the language the app shows.
+func ComposerSettingsQueuePriorityTitle() string {
+	return In(i18n.Locale()).ComposerSettingsQueuePriorityTitle()
+}
+
+// ComposerSettingsQueuePriorityTitle says "默认入队优先级"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueuePriorityTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityTitle", nil)
+}
+
+// ComposerSettingsQueuePriorityUserFirst says "用户优先"
+// in the language the app shows.
+func ComposerSettingsQueuePriorityUserFirst() string {
+	return In(i18n.Locale()).ComposerSettingsQueuePriorityUserFirst()
+}
+
+// ComposerSettingsQueuePriorityUserFirst says "用户优先"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsQueuePriorityUserFirst() string {
+	return Catalog.Format(msgs.locale, "composerSettingsQueuePriorityUserFirst", nil)
 }
 
 // ComposerSettingsReset says "恢复默认"
@@ -23434,6 +25408,64 @@ func (msgs Messages) ComposerSettingsReset() string {
 	return Catalog.Format(msgs.locale, "composerSettingsReset", nil)
 }
 
+// ComposerSettingsResetAll says "全部恢复默认"
+// in the language the app shows.
+func ComposerSettingsResetAll() string { return In(i18n.Locale()).ComposerSettingsResetAll() }
+
+// ComposerSettingsResetAll says "全部恢复默认"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsResetAll() string {
+	return Catalog.Format(msgs.locale, "composerSettingsResetAll", nil)
+}
+
+// ComposerSettingsSectionCompletionDesc says "控制 @、#、$、/ 触发后的分组顺序、最近使用置顶、目录下钻与索引范围。"
+// in the language the app shows.
+func ComposerSettingsSectionCompletionDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionCompletionDesc()
+}
+
+// ComposerSettingsSectionCompletionDesc says "控制 @、#、$、/ 触发后的分组顺序、最近使用置顶、目录下钻与索引范围。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionCompletionDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionDesc", nil)
+}
+
+// ComposerSettingsSectionCompletionTitle says "命令棒与补全规则"
+// in the language the app shows.
+func ComposerSettingsSectionCompletionTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionCompletionTitle()
+}
+
+// ComposerSettingsSectionCompletionTitle says "命令棒与补全规则"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionCompletionTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionTitle", nil)
+}
+
+// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
+// in the language the app shows.
+func ComposerSettingsSectionInputDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionInputDesc()
+}
+
+// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionInputDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionInputDesc", nil)
+}
+
+// ComposerSettingsSectionInputTitle says "输入框交互与发送"
+// in the language the app shows.
+func ComposerSettingsSectionInputTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionInputTitle()
+}
+
+// ComposerSettingsSectionInputTitle says "输入框交互与发送"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionInputTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionInputTitle", nil)
+}
+
 // ComposerSettingsSectionNavigation says "目录导航与索引范围"
 // in the language the app shows.
 func ComposerSettingsSectionNavigation() string {
@@ -23444,6 +25476,30 @@ func ComposerSettingsSectionNavigation() string {
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsSectionNavigation() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionNavigation", nil)
+}
+
+// ComposerSettingsSectionQueueDesc says "控制待发编排轨、默认入队优先级、回调合并与工作批次进度卡"
+// in the language the app shows.
+func ComposerSettingsSectionQueueDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionQueueDesc()
+}
+
+// ComposerSettingsSectionQueueDesc says "控制待发编排轨、默认入队优先级、回调合并与工作批次进度卡"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionQueueDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionQueueDesc", nil)
+}
+
+// ComposerSettingsSectionQueueTitle says "编排队列与批次"
+// in the language the app shows.
+func ComposerSettingsSectionQueueTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionQueueTitle()
+}
+
+// ComposerSettingsSectionQueueTitle says "编排队列与批次"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionQueueTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionQueueTitle", nil)
 }
 
 // ComposerSettingsSectionSending says "发送与编辑"
@@ -23470,6 +25526,50 @@ func (msgs Messages) ComposerSettingsSectionTriggers() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSectionTriggers", nil)
 }
 
+// ComposerSettingsSectionWorkingDesc says "配置 WorkingBar 动效样式、行内指标排序、详情分组与顶部工具开关。"
+// in the language the app shows.
+func ComposerSettingsSectionWorkingDesc() string {
+	return In(i18n.Locale()).ComposerSettingsSectionWorkingDesc()
+}
+
+// ComposerSettingsSectionWorkingDesc says "配置 WorkingBar 动效样式、行内指标排序、详情分组与顶部工具开关。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionWorkingDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingDesc", nil)
+}
+
+// ComposerSettingsSectionWorkingTitle says "工作状态栏与顶部工具条"
+// in the language the app shows.
+func ComposerSettingsSectionWorkingTitle() string {
+	return In(i18n.Locale()).ComposerSettingsSectionWorkingTitle()
+}
+
+// ComposerSettingsSectionWorkingTitle says "工作状态栏与顶部工具条"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSectionWorkingTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingTitle", nil)
+}
+
+// ComposerSettingsSendDesc says "选择主发送键；Shift+Enter 始终用于换行。"
+// in the language the app shows.
+func ComposerSettingsSendDesc() string { return In(i18n.Locale()).ComposerSettingsSendDesc() }
+
+// ComposerSettingsSendDesc says "选择主发送键；Shift+Enter 始终用于换行。"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSendDesc() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSendDesc", nil)
+}
+
+// ComposerSettingsSendTitle says "发送消息"
+// in the language the app shows.
+func ComposerSettingsSendTitle() string { return In(i18n.Locale()).ComposerSettingsSendTitle() }
+
+// ComposerSettingsSendTitle says "发送消息"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSendTitle() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSendTitle", nil)
+}
+
 // ComposerSettingsSheetSubtitle says "调整后立即作用于下方实时预览区"
 // in the language the app shows.
 func ComposerSettingsSheetSubtitle() string { return In(i18n.Locale()).ComposerSettingsSheetSubtitle() }
@@ -23488,6 +25588,30 @@ func ComposerSettingsSheetTitle() string { return In(i18n.Locale()).ComposerSett
 // in the language of msgs.
 func (msgs Messages) ComposerSettingsSheetTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSheetTitle", nil)
+}
+
+// ComposerSettingsShortcutsButton says "键盘快捷键"
+// in the language the app shows.
+func ComposerSettingsShortcutsButton() string {
+	return In(i18n.Locale()).ComposerSettingsShortcutsButton()
+}
+
+// ComposerSettingsShortcutsButton says "键盘快捷键"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsShortcutsButton() string {
+	return Catalog.Format(msgs.locale, "composerSettingsShortcutsButton", nil)
+}
+
+// ComposerSettingsShortcutsHeading says "当前快捷键映射"
+// in the language the app shows.
+func ComposerSettingsShortcutsHeading() string {
+	return In(i18n.Locale()).ComposerSettingsShortcutsHeading()
+}
+
+// ComposerSettingsShortcutsHeading says "当前快捷键映射"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsShortcutsHeading() string {
+	return Catalog.Format(msgs.locale, "composerSettingsShortcutsHeading", nil)
 }
 
 // ComposerSettingsSiblingDesc says "在 @ 候选中纳入 ../mila-ui/tests/composer/ 等目录"
@@ -23552,6 +25676,50 @@ func (msgs Messages) ComposerSettingsSubmitTitle() string {
 	return Catalog.Format(msgs.locale, "composerSettingsSubmitTitle", nil)
 }
 
+// ComposerSettingsSummaryAnchorsOff says "行内锚点关"
+// in the language the app shows.
+func ComposerSettingsSummaryAnchorsOff() string {
+	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOff()
+}
+
+// ComposerSettingsSummaryAnchorsOff says "行内锚点关"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSummaryAnchorsOff() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOff", nil)
+}
+
+// ComposerSettingsSummaryAnchorsOn says "行内锚点开"
+// in the language the app shows.
+func ComposerSettingsSummaryAnchorsOn() string {
+	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOn()
+}
+
+// ComposerSettingsSummaryAnchorsOn says "行内锚点开"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSummaryAnchorsOn() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOn", nil)
+}
+
+// ComposerSettingsSummaryQueue says "排队"
+// in the language the app shows.
+func ComposerSettingsSummaryQueue() string { return In(i18n.Locale()).ComposerSettingsSummaryQueue() }
+
+// ComposerSettingsSummaryQueue says "排队"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSummaryQueue() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummaryQueue", nil)
+}
+
+// ComposerSettingsSummarySteer says "立即发送"
+// in the language the app shows.
+func ComposerSettingsSummarySteer() string { return In(i18n.Locale()).ComposerSettingsSummarySteer() }
+
+// ComposerSettingsSummarySteer says "立即发送"
+// in the language of msgs.
+func (msgs Messages) ComposerSettingsSummarySteer() string {
+	return Catalog.Format(msgs.locale, "composerSettingsSummarySteer", nil)
+}
+
 // ComposerSettingsTitle says "AI 输入框设置"
 // in the language the app shows.
 func ComposerSettingsTitle() string { return In(i18n.Locale()).ComposerSettingsTitle() }
@@ -23582,24 +25750,68 @@ func (msgs Messages) ComposerShellContractTitle() string {
 	return Catalog.Format(msgs.locale, "composerShellContractTitle", nil)
 }
 
-// ComposerShellDescription says "自适应多行编辑区配底部工具栏，支持 Shift+Tab 切换规划模式与语音录入。"
+// ComposerShellDescription says "自适应多行编辑区配底部工具栏，支持多槽草稿箱（Alt+↑/↓）、Shift+Tab …"
 // in the language the app shows.
 func ComposerShellDescription() string { return In(i18n.Locale()).ComposerShellDescription() }
 
-// ComposerShellDescription says "自适应多行编辑区配底部工具栏，支持 Shift+Tab 切换规划模式与语音录入。"
+// ComposerShellDescription says "自适应多行编辑区配底部工具栏，支持多槽草稿箱（Alt+↑/↓）、Shift+Tab …"
 // in the language of msgs.
 func (msgs Messages) ComposerShellDescription() string {
 	return Catalog.Format(msgs.locale, "composerShellDescription", nil)
 }
 
-// ComposerShellFeedbackIdle says "就绪。按 ↑ 回溯历史、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。"
+// ComposerShellDraftBoxToggle says "启用草稿箱"
+// in the language the app shows.
+func ComposerShellDraftBoxToggle() string { return In(i18n.Locale()).ComposerShellDraftBoxToggle() }
+
+// ComposerShellDraftBoxToggle says "启用草稿箱"
+// in the language of msgs.
+func (msgs Messages) ComposerShellDraftBoxToggle() string {
+	return Catalog.Format(msgs.locale, "composerShellDraftBoxToggle", nil)
+}
+
+// ComposerShellDraftPreviewToggle says "切槽悬浮预览"
+// in the language the app shows.
+func ComposerShellDraftPreviewToggle() string {
+	return In(i18n.Locale()).ComposerShellDraftPreviewToggle()
+}
+
+// ComposerShellDraftPreviewToggle says "切槽悬浮预览"
+// in the language of msgs.
+func (msgs Messages) ComposerShellDraftPreviewToggle() string {
+	return Catalog.Format(msgs.locale, "composerShellDraftPreviewToggle", nil)
+}
+
+// ComposerShellDraftSlotsLabel says "草稿箱槽位上限"
+// in the language the app shows.
+func ComposerShellDraftSlotsLabel() string { return In(i18n.Locale()).ComposerShellDraftSlotsLabel() }
+
+// ComposerShellDraftSlotsLabel says "草稿箱槽位上限"
+// in the language of msgs.
+func (msgs Messages) ComposerShellDraftSlotsLabel() string {
+	return Catalog.Format(msgs.locale, "composerShellDraftSlotsLabel", nil)
+}
+
+// ComposerShellFeedbackIdle says "就绪。按 Alt+↑/↓ 切换多槽草稿箱、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。"
 // in the language the app shows.
 func ComposerShellFeedbackIdle() string { return In(i18n.Locale()).ComposerShellFeedbackIdle() }
 
-// ComposerShellFeedbackIdle says "就绪。按 ↑ 回溯历史、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。"
+// ComposerShellFeedbackIdle says "就绪。按 Alt+↑/↓ 切换多槽草稿箱、Shift+Tab 切换规划模式，或点击麦克风开始语音录入。"
 // in the language of msgs.
 func (msgs Messages) ComposerShellFeedbackIdle() string {
 	return Catalog.Format(msgs.locale, "composerShellFeedbackIdle", nil)
+}
+
+// ComposerShellFeedbackSlot says "已切换至草稿槽 {current}/{total}（其余槽位内容独立保留）。"
+// in the language the app shows.
+func ComposerShellFeedbackSlot(current int, total int) string {
+	return In(i18n.Locale()).ComposerShellFeedbackSlot(current, total)
+}
+
+// ComposerShellFeedbackSlot says "已切换至草稿槽 {current}/{total}（其余槽位内容独立保留）。"
+// in the language of msgs.
+func (msgs Messages) ComposerShellFeedbackSlot(current int, total int) string {
+	return Catalog.Format(msgs.locale, "composerShellFeedbackSlot", map[string]any{"current": current, "total": total})
 }
 
 // ComposerShellFeedbackStopped says "已发出停止当前回复请求。"
@@ -23704,11 +25916,11 @@ func (msgs Messages) ComposerShellPlanOn() string {
 	return Catalog.Format(msgs.locale, "composerShellPlanOn", nil)
 }
 
-// ComposerShellPurpose says "支持规划模式、语音、历史回溯与窄栏适配的输入框。"
+// ComposerShellPurpose says "支持多槽草稿箱、规划模式、语音与窄栏适配的输入框。"
 // in the language the app shows.
 func ComposerShellPurpose() string { return In(i18n.Locale()).ComposerShellPurpose() }
 
-// ComposerShellPurpose says "支持规划模式、语音、历史回溯与窄栏适配的输入框。"
+// ComposerShellPurpose says "支持多槽草稿箱、规划模式、语音与窄栏适配的输入框。"
 // in the language of msgs.
 func (msgs Messages) ComposerShellPurpose() string {
 	return Catalog.Format(msgs.locale, "composerShellPurpose", nil)
@@ -26534,6 +28746,16 @@ func (msgs Messages) DocumentLink01() string {
 	return Catalog.Format(msgs.locale, "documentLink01", nil)
 }
 
+// DocumentReuseTitle says "复用组件"
+// in the language the app shows.
+func DocumentReuseTitle() string { return In(i18n.Locale()).DocumentReuseTitle() }
+
+// DocumentReuseTitle says "复用组件"
+// in the language of msgs.
+func (msgs Messages) DocumentReuseTitle() string {
+	return Catalog.Format(msgs.locale, "documentReuseTitle", nil)
+}
+
 // DocumentSections01 says "交互示例"
 // in the language the app shows.
 //
@@ -29278,6 +31500,106 @@ func (msgs Messages) FoundationAccent() string {
 	return Catalog.Format(msgs.locale, "foundationAccent", nil)
 }
 
+// FoundationAccentAmber says "琥珀 · Amber"
+// in the language the app shows.
+func FoundationAccentAmber() string { return In(i18n.Locale()).FoundationAccentAmber() }
+
+// FoundationAccentAmber says "琥珀 · Amber"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentAmber() string {
+	return Catalog.Format(msgs.locale, "foundationAccentAmber", nil)
+}
+
+// FoundationAccentBlue says "海蓝 · Blue"
+// in the language the app shows.
+func FoundationAccentBlue() string { return In(i18n.Locale()).FoundationAccentBlue() }
+
+// FoundationAccentBlue says "海蓝 · Blue"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentBlue() string {
+	return Catalog.Format(msgs.locale, "foundationAccentBlue", nil)
+}
+
+// FoundationAccentBrand says "陶土 · Brand"
+// in the language the app shows.
+func FoundationAccentBrand() string { return In(i18n.Locale()).FoundationAccentBrand() }
+
+// FoundationAccentBrand says "陶土 · Brand"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentBrand() string {
+	return Catalog.Format(msgs.locale, "foundationAccentBrand", nil)
+}
+
+// FoundationAccentGreen says "翠绿 · Green"
+// in the language the app shows.
+func FoundationAccentGreen() string { return In(i18n.Locale()).FoundationAccentGreen() }
+
+// FoundationAccentGreen says "翠绿 · Green"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentGreen() string {
+	return Catalog.Format(msgs.locale, "foundationAccentGreen", nil)
+}
+
+// FoundationAccentIndigo says "靛蓝 · Indigo"
+// in the language the app shows.
+func FoundationAccentIndigo() string { return In(i18n.Locale()).FoundationAccentIndigo() }
+
+// FoundationAccentIndigo says "靛蓝 · Indigo"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentIndigo() string {
+	return Catalog.Format(msgs.locale, "foundationAccentIndigo", nil)
+}
+
+// FoundationAccentPurple says "星紫 · Purple"
+// in the language the app shows.
+func FoundationAccentPurple() string { return In(i18n.Locale()).FoundationAccentPurple() }
+
+// FoundationAccentPurple says "星紫 · Purple"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentPurple() string {
+	return Catalog.Format(msgs.locale, "foundationAccentPurple", nil)
+}
+
+// FoundationAccentRose says "玫红 · Rose"
+// in the language the app shows.
+func FoundationAccentRose() string { return In(i18n.Locale()).FoundationAccentRose() }
+
+// FoundationAccentRose says "玫红 · Rose"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentRose() string {
+	return Catalog.Format(msgs.locale, "foundationAccentRose", nil)
+}
+
+// FoundationAccentTeal says "青碧 · Teal"
+// in the language the app shows.
+func FoundationAccentTeal() string { return In(i18n.Locale()).FoundationAccentTeal() }
+
+// FoundationAccentTeal says "青碧 · Teal"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentTeal() string {
+	return Catalog.Format(msgs.locale, "foundationAccentTeal", nil)
+}
+
+// FoundationAccentTonesMeaning says "Brand、Blue、Indigo、Purple（AI/规划）、Teal（流式/工具）、Green（执行/运行）、Amber（高亮/…"
+// in the language the app shows.
+func FoundationAccentTonesMeaning() string { return In(i18n.Locale()).FoundationAccentTonesMeaning() }
+
+// FoundationAccentTonesMeaning says "Brand、Blue、Indigo、Purple（AI/规划）、Teal（流式/工具）、Green（执行/运行）、Amber（高亮/…"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentTonesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationAccentTonesMeaning", nil)
+}
+
+// FoundationAccentTonesTitle says "八组分类强调色族（Accent Tones）"
+// in the language the app shows.
+func FoundationAccentTonesTitle() string { return In(i18n.Locale()).FoundationAccentTonesTitle() }
+
+// FoundationAccentTonesTitle says "八组分类强调色族（Accent Tones）"
+// in the language of msgs.
+func (msgs Messages) FoundationAccentTonesTitle() string {
+	return Catalog.Format(msgs.locale, "foundationAccentTonesTitle", nil)
+}
+
 // FoundationApply says "应用更改"
 // in the language the app shows.
 func FoundationApply() string { return In(i18n.Locale()).FoundationApply() }
@@ -29338,6 +31660,26 @@ func (msgs Messages) FoundationCapacityRailTitle() string {
 	return Catalog.Format(msgs.locale, "foundationCapacityRailTitle", nil)
 }
 
+// FoundationChartSeriesMeaning says "Chart.Series 提供 8 档图表序列色与网格坐标色，在三套外观下均保证 >= 3.0:1 图形对比度。"
+// in the language the app shows.
+func FoundationChartSeriesMeaning() string { return In(i18n.Locale()).FoundationChartSeriesMeaning() }
+
+// FoundationChartSeriesMeaning says "Chart.Series 提供 8 档图表序列色与网格坐标色，在三套外观下均保证 >= 3.0:1 图形对比度。"
+// in the language of msgs.
+func (msgs Messages) FoundationChartSeriesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationChartSeriesMeaning", nil)
+}
+
+// FoundationChartSeriesTitle says "图表 8 序列语义调色板"
+// in the language the app shows.
+func FoundationChartSeriesTitle() string { return In(i18n.Locale()).FoundationChartSeriesTitle() }
+
+// FoundationChartSeriesTitle says "图表 8 序列语义调色板"
+// in the language of msgs.
+func (msgs Messages) FoundationChartSeriesTitle() string {
+	return Catalog.Format(msgs.locale, "foundationChartSeriesTitle", nil)
+}
+
 // FoundationColorMeaning says "…"
 // in the language the app shows.
 func FoundationColorMeaning() string { return In(i18n.Locale()).FoundationColorMeaning() }
@@ -29388,6 +31730,42 @@ func (msgs Messages) FoundationCompositionMeaning() string {
 	return Catalog.Format(msgs.locale, "foundationCompositionMeaning", nil)
 }
 
+// FoundationConcentricRadiusTitle says "同心嵌套圆角公式（theme.NestedRadius）"
+// in the language the app shows.
+func FoundationConcentricRadiusTitle() string {
+	return In(i18n.Locale()).FoundationConcentricRadiusTitle()
+}
+
+// FoundationConcentricRadiusTitle says "同心嵌套圆角公式（theme.NestedRadius）"
+// in the language of msgs.
+func (msgs Messages) FoundationConcentricRadiusTitle() string {
+	return Catalog.Format(msgs.locale, "foundationConcentricRadiusTitle", nil)
+}
+
+// FoundationControlAlignmentMeaning says "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented …"
+// in the language the app shows.
+func FoundationControlAlignmentMeaning() string {
+	return In(i18n.Locale()).FoundationControlAlignmentMeaning()
+}
+
+// FoundationControlAlignmentMeaning says "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented …"
+// in the language of msgs.
+func (msgs Messages) FoundationControlAlignmentMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationControlAlignmentMeaning", nil)
+}
+
+// FoundationControlAlignmentTitle says "跨控件高度对齐基线"
+// in the language the app shows.
+func FoundationControlAlignmentTitle() string {
+	return In(i18n.Locale()).FoundationControlAlignmentTitle()
+}
+
+// FoundationControlAlignmentTitle says "跨控件高度对齐基线"
+// in the language of msgs.
+func (msgs Messages) FoundationControlAlignmentTitle() string {
+	return Catalog.Format(msgs.locale, "foundationControlAlignmentTitle", nil)
+}
+
 // FoundationCopiedToken says "已复制令牌"
 // in the language the app shows.
 func FoundationCopiedToken() string { return In(i18n.Locale()).FoundationCopiedToken() }
@@ -29396,6 +31774,16 @@ func FoundationCopiedToken() string { return In(i18n.Locale()).FoundationCopiedT
 // in the language of msgs.
 func (msgs Messages) FoundationCopiedToken() string {
 	return Catalog.Format(msgs.locale, "foundationCopiedToken", nil)
+}
+
+// FoundationCopyFailed says "剪贴板写入失败，请手动复制"
+// in the language the app shows.
+func FoundationCopyFailed() string { return In(i18n.Locale()).FoundationCopyFailed() }
+
+// FoundationCopyFailed says "剪贴板写入失败，请手动复制"
+// in the language of msgs.
+func (msgs Messages) FoundationCopyFailed() string {
+	return Catalog.Format(msgs.locale, "foundationCopyFailed", nil)
 }
 
 // FoundationCopyHint says "点击任意色卡可复制 Go 令牌名与当前色值。"
@@ -29448,6 +31836,30 @@ func (msgs Messages) FoundationEdit() string {
 	return Catalog.Format(msgs.locale, "foundationEdit", nil)
 }
 
+// FoundationElevationShadowsMeaning says "None 到 Modal 共五档阴影；亮面轻柔、暗面稳重，OLED 纯黑自动改用中性细线区分层级。"
+// in the language the app shows.
+func FoundationElevationShadowsMeaning() string {
+	return In(i18n.Locale()).FoundationElevationShadowsMeaning()
+}
+
+// FoundationElevationShadowsMeaning says "None 到 Modal 共五档阴影；亮面轻柔、暗面稳重，OLED 纯黑自动改用中性细线区分层级。"
+// in the language of msgs.
+func (msgs Messages) FoundationElevationShadowsMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationElevationShadowsMeaning", nil)
+}
+
+// FoundationElevationShadowsTitle says "五级海拔阴影体系（Shadow Tokens）"
+// in the language the app shows.
+func FoundationElevationShadowsTitle() string {
+	return In(i18n.Locale()).FoundationElevationShadowsTitle()
+}
+
+// FoundationElevationShadowsTitle says "五级海拔阴影体系（Shadow Tokens）"
+// in the language of msgs.
+func (msgs Messages) FoundationElevationShadowsTitle() string {
+	return Catalog.Format(msgs.locale, "foundationElevationShadowsTitle", nil)
+}
+
 // FoundationEmphasis says "强调层级"
 // in the language the app shows.
 func FoundationEmphasis() string { return In(i18n.Locale()).FoundationEmphasis() }
@@ -29478,6 +31890,28 @@ func (msgs Messages) FoundationFast() string {
 	return Catalog.Format(msgs.locale, "foundationFast", nil)
 }
 
+// FoundationFocusRingSpecimen says "焦点环 · tok.Focus.Ring（键盘可达目标）"
+// in the language the app shows.
+func FoundationFocusRingSpecimen() string { return In(i18n.Locale()).FoundationFocusRingSpecimen() }
+
+// FoundationFocusRingSpecimen says "焦点环 · tok.Focus.Ring（键盘可达目标）"
+// in the language of msgs.
+func (msgs Messages) FoundationFocusRingSpecimen() string {
+	return Catalog.Format(msgs.locale, "foundationFocusRingSpecimen", nil)
+}
+
+// FoundationFullSpacingScaleTitle says "完整 9 级间距标尺（4× 可视预览）"
+// in the language the app shows.
+func FoundationFullSpacingScaleTitle() string {
+	return In(i18n.Locale()).FoundationFullSpacingScaleTitle()
+}
+
+// FoundationFullSpacingScaleTitle says "完整 9 级间距标尺（4× 可视预览）"
+// in the language of msgs.
+func (msgs Messages) FoundationFullSpacingScaleTitle() string {
+	return Catalog.Format(msgs.locale, "foundationFullSpacingScaleTitle", nil)
+}
+
 // FoundationGeometry says "间距、圆角与几何尺度"
 // in the language the app shows.
 func FoundationGeometry() string { return In(i18n.Locale()).FoundationGeometry() }
@@ -29498,6 +31932,252 @@ func (msgs Messages) FoundationGeometryMeaning() string {
 	return Catalog.Format(msgs.locale, "foundationGeometryMeaning", nil)
 }
 
+// FoundationGovRuleExtendDesc says "缺少角色时在 tokens.go 新增令牌并补齐三外观与 Catalog。"
+// in the language the app shows.
+func FoundationGovRuleExtendDesc() string { return In(i18n.Locale()).FoundationGovRuleExtendDesc() }
+
+// FoundationGovRuleExtendDesc says "缺少角色时在 tokens.go 新增令牌并补齐三外观与 Catalog。"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleExtendDesc() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleExtendDesc", nil)
+}
+
+// FoundationGovRuleExtendTitle says "2. 缺角色就扩展 theme"
+// in the language the app shows.
+func FoundationGovRuleExtendTitle() string { return In(i18n.Locale()).FoundationGovRuleExtendTitle() }
+
+// FoundationGovRuleExtendTitle says "2. 缺角色就扩展 theme"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleExtendTitle() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleExtendTitle", nil)
+}
+
+// FoundationGovRuleRatchetDesc says "棘轮测试按包锁定色值上限（新包 0/0），降债后需同步调低基线。"
+// in the language the app shows.
+func FoundationGovRuleRatchetDesc() string { return In(i18n.Locale()).FoundationGovRuleRatchetDesc() }
+
+// FoundationGovRuleRatchetDesc says "棘轮测试按包锁定色值上限（新包 0/0），降债后需同步调低基线。"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleRatchetDesc() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleRatchetDesc", nil)
+}
+
+// FoundationGovRuleRatchetTitle says "4. 存量只减不增（AST 棘轮）"
+// in the language the app shows.
+func FoundationGovRuleRatchetTitle() string { return In(i18n.Locale()).FoundationGovRuleRatchetTitle() }
+
+// FoundationGovRuleRatchetTitle says "4. 存量只减不增（AST 棘轮）"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleRatchetTitle() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleRatchetTitle", nil)
+}
+
+// FoundationGovRuleSemanticDesc says "新代码禁用硬编码色值，统一读取设计令牌。"
+// in the language the app shows.
+func FoundationGovRuleSemanticDesc() string { return In(i18n.Locale()).FoundationGovRuleSemanticDesc() }
+
+// FoundationGovRuleSemanticDesc says "新代码禁用硬编码色值，统一读取设计令牌。"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleSemanticDesc() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleSemanticDesc", nil)
+}
+
+// FoundationGovRuleSemanticTitle says "1. 新组件全部使用设计令牌"
+// in the language the app shows.
+func FoundationGovRuleSemanticTitle() string {
+	return In(i18n.Locale()).FoundationGovRuleSemanticTitle()
+}
+
+// FoundationGovRuleSemanticTitle says "1. 新组件全部使用设计令牌"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleSemanticTitle() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleSemanticTitle", nil)
+}
+
+// FoundationGovRuleWCAGDesc says "在 12 组外观下自动校验文字（>=4.5:1）与图形（>=3.0:1）对比度。"
+// in the language the app shows.
+func FoundationGovRuleWCAGDesc() string { return In(i18n.Locale()).FoundationGovRuleWCAGDesc() }
+
+// FoundationGovRuleWCAGDesc says "在 12 组外观下自动校验文字（>=4.5:1）与图形（>=3.0:1）对比度。"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleWCAGDesc() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleWCAGDesc", nil)
+}
+
+// FoundationGovRuleWCAGTitle says "3. 三外观 × 高对比度 WCAG 2.1 自动门禁"
+// in the language the app shows.
+func FoundationGovRuleWCAGTitle() string { return In(i18n.Locale()).FoundationGovRuleWCAGTitle() }
+
+// FoundationGovRuleWCAGTitle says "3. 三外观 × 高对比度 WCAG 2.1 自动门禁"
+// in the language of msgs.
+func (msgs Messages) FoundationGovRuleWCAGTitle() string {
+	return Catalog.Format(msgs.locale, "foundationGovRuleWCAGTitle", nil)
+}
+
+// FoundationGovernanceContractMeaning says "通过自动化测试门禁把视觉规范沉淀为可复用的共同语言。"
+// in the language the app shows.
+func FoundationGovernanceContractMeaning() string {
+	return In(i18n.Locale()).FoundationGovernanceContractMeaning()
+}
+
+// FoundationGovernanceContractMeaning says "通过自动化测试门禁把视觉规范沉淀为可复用的共同语言。"
+// in the language of msgs.
+func (msgs Messages) FoundationGovernanceContractMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationGovernanceContractMeaning", nil)
+}
+
+// FoundationGovernanceContractTitle says "令牌治理规范"
+// in the language the app shows.
+func FoundationGovernanceContractTitle() string {
+	return In(i18n.Locale()).FoundationGovernanceContractTitle()
+}
+
+// FoundationGovernanceContractTitle says "令牌治理规范"
+// in the language of msgs.
+func (msgs Messages) FoundationGovernanceContractTitle() string {
+	return Catalog.Format(msgs.locale, "foundationGovernanceContractTitle", nil)
+}
+
+// FoundationGroupAccent says "强调色族"
+// in the language the app shows.
+func FoundationGroupAccent() string { return In(i18n.Locale()).FoundationGroupAccent() }
+
+// FoundationGroupAccent says "强调色族"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupAccent() string {
+	return Catalog.Format(msgs.locale, "foundationGroupAccent", nil)
+}
+
+// FoundationGroupAction says "操作"
+// in the language the app shows.
+func FoundationGroupAction() string { return In(i18n.Locale()).FoundationGroupAction() }
+
+// FoundationGroupAction says "操作"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupAction() string {
+	return Catalog.Format(msgs.locale, "foundationGroupAction", nil)
+}
+
+// FoundationGroupAll says "全部"
+// in the language the app shows.
+func FoundationGroupAll() string { return In(i18n.Locale()).FoundationGroupAll() }
+
+// FoundationGroupAll says "全部"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupAll() string {
+	return Catalog.Format(msgs.locale, "foundationGroupAll", nil)
+}
+
+// FoundationGroupBorder says "边框"
+// in the language the app shows.
+func FoundationGroupBorder() string { return In(i18n.Locale()).FoundationGroupBorder() }
+
+// FoundationGroupBorder says "边框"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupBorder() string {
+	return Catalog.Format(msgs.locale, "foundationGroupBorder", nil)
+}
+
+// FoundationGroupBrand says "品牌"
+// in the language the app shows.
+func FoundationGroupBrand() string { return In(i18n.Locale()).FoundationGroupBrand() }
+
+// FoundationGroupBrand says "品牌"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupBrand() string {
+	return Catalog.Format(msgs.locale, "foundationGroupBrand", nil)
+}
+
+// FoundationGroupChart says "图表"
+// in the language the app shows.
+func FoundationGroupChart() string { return In(i18n.Locale()).FoundationGroupChart() }
+
+// FoundationGroupChart says "图表"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupChart() string {
+	return Catalog.Format(msgs.locale, "foundationGroupChart", nil)
+}
+
+// FoundationGroupDiff says "差异"
+// in the language the app shows.
+func FoundationGroupDiff() string { return In(i18n.Locale()).FoundationGroupDiff() }
+
+// FoundationGroupDiff says "差异"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupDiff() string {
+	return Catalog.Format(msgs.locale, "foundationGroupDiff", nil)
+}
+
+// FoundationGroupDisabled says "禁用"
+// in the language the app shows.
+func FoundationGroupDisabled() string { return In(i18n.Locale()).FoundationGroupDisabled() }
+
+// FoundationGroupDisabled says "禁用"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupDisabled() string {
+	return Catalog.Format(msgs.locale, "foundationGroupDisabled", nil)
+}
+
+// FoundationGroupFocus says "焦点"
+// in the language the app shows.
+func FoundationGroupFocus() string { return In(i18n.Locale()).FoundationGroupFocus() }
+
+// FoundationGroupFocus says "焦点"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupFocus() string {
+	return Catalog.Format(msgs.locale, "foundationGroupFocus", nil)
+}
+
+// FoundationGroupProgress says "进度"
+// in the language the app shows.
+func FoundationGroupProgress() string { return In(i18n.Locale()).FoundationGroupProgress() }
+
+// FoundationGroupProgress says "进度"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupProgress() string {
+	return Catalog.Format(msgs.locale, "foundationGroupProgress", nil)
+}
+
+// FoundationGroupSelection says "选区"
+// in the language the app shows.
+func FoundationGroupSelection() string { return In(i18n.Locale()).FoundationGroupSelection() }
+
+// FoundationGroupSelection says "选区"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupSelection() string {
+	return Catalog.Format(msgs.locale, "foundationGroupSelection", nil)
+}
+
+// FoundationGroupStatus says "状态"
+// in the language the app shows.
+func FoundationGroupStatus() string { return In(i18n.Locale()).FoundationGroupStatus() }
+
+// FoundationGroupStatus says "状态"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupStatus() string {
+	return Catalog.Format(msgs.locale, "foundationGroupStatus", nil)
+}
+
+// FoundationGroupSurface says "表面"
+// in the language the app shows.
+func FoundationGroupSurface() string { return In(i18n.Locale()).FoundationGroupSurface() }
+
+// FoundationGroupSurface says "表面"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupSurface() string {
+	return Catalog.Format(msgs.locale, "foundationGroupSurface", nil)
+}
+
+// FoundationGroupText says "文字"
+// in the language the app shows.
+func FoundationGroupText() string { return In(i18n.Locale()).FoundationGroupText() }
+
+// FoundationGroupText says "文字"
+// in the language of msgs.
+func (msgs Messages) FoundationGroupText() string {
+	return Catalog.Format(msgs.locale, "foundationGroupText", nil)
+}
+
 // FoundationHighContrast says "高对比度"
 // in the language the app shows.
 func FoundationHighContrast() string { return In(i18n.Locale()).FoundationHighContrast() }
@@ -29506,6 +32186,16 @@ func FoundationHighContrast() string { return In(i18n.Locale()).FoundationHighCo
 // in the language of msgs.
 func (msgs Messages) FoundationHighContrast() string {
 	return Catalog.Format(msgs.locale, "foundationHighContrast", nil)
+}
+
+// FoundationHighContrastDiff says "高对比度 Diff"
+// in the language the app shows.
+func FoundationHighContrastDiff() string { return In(i18n.Locale()).FoundationHighContrastDiff() }
+
+// FoundationHighContrastDiff says "高对比度 Diff"
+// in the language of msgs.
+func (msgs Messages) FoundationHighContrastDiff() string {
+	return Catalog.Format(msgs.locale, "foundationHighContrastDiff", nil)
 }
 
 // FoundationHighContrastHint says "开启后增强文字、边框与焦点环对比度，跨三套外观保留设置。"
@@ -29528,6 +32218,28 @@ func (msgs Messages) FoundationIconsTitle() string {
 	return Catalog.Format(msgs.locale, "foundationIconsTitle", nil)
 }
 
+// FoundationInteractiveMatrixTitle says "交互行状态组合矩阵（ApplyInteractiveIn × ApplyFocusRing × ApplyDisabled）"
+// in the language the app shows.
+func FoundationInteractiveMatrixTitle() string {
+	return In(i18n.Locale()).FoundationInteractiveMatrixTitle()
+}
+
+// FoundationInteractiveMatrixTitle says "交互行状态组合矩阵（ApplyInteractiveIn × ApplyFocusRing × ApplyDisabled）"
+// in the language of msgs.
+func (msgs Messages) FoundationInteractiveMatrixTitle() string {
+	return Catalog.Format(msgs.locale, "foundationInteractiveMatrixTitle", nil)
+}
+
+// FoundationInvalidRingSpecimen says "校验失败环 · tok.Focus.InvalidRing"
+// in the language the app shows.
+func FoundationInvalidRingSpecimen() string { return In(i18n.Locale()).FoundationInvalidRingSpecimen() }
+
+// FoundationInvalidRingSpecimen says "校验失败环 · tok.Focus.InvalidRing"
+// in the language of msgs.
+func (msgs Messages) FoundationInvalidRingSpecimen() string {
+	return Catalog.Format(msgs.locale, "foundationInvalidRingSpecimen", nil)
+}
+
 // FoundationLarge says "触屏 · 44"
 // in the language the app shows.
 func FoundationLarge() string { return In(i18n.Locale()).FoundationLarge() }
@@ -29536,6 +32248,26 @@ func FoundationLarge() string { return In(i18n.Locale()).FoundationLarge() }
 // in the language of msgs.
 func (msgs Messages) FoundationLarge() string {
 	return Catalog.Format(msgs.locale, "foundationLarge", nil)
+}
+
+// FoundationLiveCatalogMeaning says "从 theme.CatalogForAppearance 实时列出全部令牌及亮/暗/纯黑色值与对比度；点击条目复制 Go …"
+// in the language the app shows.
+func FoundationLiveCatalogMeaning() string { return In(i18n.Locale()).FoundationLiveCatalogMeaning() }
+
+// FoundationLiveCatalogMeaning says "从 theme.CatalogForAppearance 实时列出全部令牌及亮/暗/纯黑色值与对比度；点击条目复制 Go …"
+// in the language of msgs.
+func (msgs Messages) FoundationLiveCatalogMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationLiveCatalogMeaning", nil)
+}
+
+// FoundationLiveCatalogTitle says "实时语义令牌目录"
+// in the language the app shows.
+func FoundationLiveCatalogTitle() string { return In(i18n.Locale()).FoundationLiveCatalogTitle() }
+
+// FoundationLiveCatalogTitle says "实时语义令牌目录"
+// in the language of msgs.
+func (msgs Messages) FoundationLiveCatalogTitle() string {
+	return Catalog.Format(msgs.locale, "foundationLiveCatalogTitle", nil)
 }
 
 // FoundationMainAction says "应用"
@@ -29576,6 +32308,156 @@ func FoundationMetadataSample() string { return In(i18n.Locale()).FoundationMeta
 // in the language of msgs.
 func (msgs Messages) FoundationMetadataSample() string {
 	return Catalog.Format(msgs.locale, "foundationMetadataSample", nil)
+}
+
+// FoundationModeMoonDark says "月之暗面 · Moon Dark"
+// in the language the app shows.
+func FoundationModeMoonDark() string { return In(i18n.Locale()).FoundationModeMoonDark() }
+
+// FoundationModeMoonDark says "月之暗面 · Moon Dark"
+// in the language of msgs.
+func (msgs Messages) FoundationModeMoonDark() string {
+	return Catalog.Format(msgs.locale, "foundationModeMoonDark", nil)
+}
+
+// FoundationModeMoonDarkDesc says "深岩底 #1e1e1c 搭配逐级抬升表面，降低眩光并保持清晰对比。"
+// in the language the app shows.
+func FoundationModeMoonDarkDesc() string { return In(i18n.Locale()).FoundationModeMoonDarkDesc() }
+
+// FoundationModeMoonDarkDesc says "深岩底 #1e1e1c 搭配逐级抬升表面，降低眩光并保持清晰对比。"
+// in the language of msgs.
+func (msgs Messages) FoundationModeMoonDarkDesc() string {
+	return Catalog.Format(msgs.locale, "foundationModeMoonDarkDesc", nil)
+}
+
+// FoundationModeMoonLight says "月之亮面 · Moon Light"
+// in the language the app shows.
+func FoundationModeMoonLight() string { return In(i18n.Locale()).FoundationModeMoonLight() }
+
+// FoundationModeMoonLight says "月之亮面 · Moon Light"
+// in the language of msgs.
+func (msgs Messages) FoundationModeMoonLight() string {
+	return Catalog.Format(msgs.locale, "foundationModeMoonLight", nil)
+}
+
+// FoundationModeMoonLightDesc says "暖石底 #f7f6f2，以轻微冷暖层次和细线区分面板与浮层。"
+// in the language the app shows.
+func FoundationModeMoonLightDesc() string { return In(i18n.Locale()).FoundationModeMoonLightDesc() }
+
+// FoundationModeMoonLightDesc says "暖石底 #f7f6f2，以轻微冷暖层次和细线区分面板与浮层。"
+// in the language of msgs.
+func (msgs Messages) FoundationModeMoonLightDesc() string {
+	return Catalog.Format(msgs.locale, "foundationModeMoonLightDesc", nil)
+}
+
+// FoundationModeOLEDBlack says "OLED 纯黑 · Pure Black"
+// in the language the app shows.
+func FoundationModeOLEDBlack() string { return In(i18n.Locale()).FoundationModeOLEDBlack() }
+
+// FoundationModeOLEDBlack says "OLED 纯黑 · Pure Black"
+// in the language of msgs.
+func (msgs Messages) FoundationModeOLEDBlack() string {
+	return Catalog.Format(msgs.locale, "foundationModeOLEDBlack", nil)
+}
+
+// FoundationModeOLEDBlackDesc says "纯黑画布 #000000，以留白、中性边框与局部高亮建立层级。"
+// in the language the app shows.
+func FoundationModeOLEDBlackDesc() string { return In(i18n.Locale()).FoundationModeOLEDBlackDesc() }
+
+// FoundationModeOLEDBlackDesc says "纯黑画布 #000000，以留白、中性边框与局部高亮建立层级。"
+// in the language of msgs.
+func (msgs Messages) FoundationModeOLEDBlackDesc() string {
+	return Catalog.Format(msgs.locale, "foundationModeOLEDBlackDesc", nil)
+}
+
+// FoundationMotionFastRole says "悬停高亮、焦点环与按钮按压反馈"
+// in the language the app shows.
+func FoundationMotionFastRole() string { return In(i18n.Locale()).FoundationMotionFastRole() }
+
+// FoundationMotionFastRole says "悬停高亮、焦点环与按钮按压反馈"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionFastRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionFastRole", nil)
+}
+
+// FoundationMotionInstantRole says "关闭动效或即时状态切换"
+// in the language the app shows.
+func FoundationMotionInstantRole() string { return In(i18n.Locale()).FoundationMotionInstantRole() }
+
+// FoundationMotionInstantRole says "关闭动效或即时状态切换"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionInstantRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionInstantRole", nil)
+}
+
+// FoundationMotionNormalRole says "开关、标签页指示器与浮层显隐"
+// in the language the app shows.
+func FoundationMotionNormalRole() string { return In(i18n.Locale()).FoundationMotionNormalRole() }
+
+// FoundationMotionNormalRole says "开关、标签页指示器与浮层显隐"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionNormalRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionNormalRole", nil)
+}
+
+// FoundationMotionPressRole says "按下瞬间的微触感缩放与高亮收敛"
+// in the language the app shows.
+func FoundationMotionPressRole() string { return In(i18n.Locale()).FoundationMotionPressRole() }
+
+// FoundationMotionPressRole says "按下瞬间的微触感缩放与高亮收敛"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionPressRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionPressRole", nil)
+}
+
+// FoundationMotionReleaseRole says "松手后的舒缓回弹与状态释放"
+// in the language the app shows.
+func FoundationMotionReleaseRole() string { return In(i18n.Locale()).FoundationMotionReleaseRole() }
+
+// FoundationMotionReleaseRole says "松手后的舒缓回弹与状态释放"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionReleaseRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionReleaseRole", nil)
+}
+
+// FoundationMotionScaleMeaning says "所有状态过渡、按压回弹、浮层显隐与微动效从统一的七档时长常数取值，并配合 ReduceMo…"
+// in the language the app shows.
+func FoundationMotionScaleMeaning() string { return In(i18n.Locale()).FoundationMotionScaleMeaning() }
+
+// FoundationMotionScaleMeaning says "所有状态过渡、按压回弹、浮层显隐与微动效从统一的七档时长常数取值，并配合 ReduceMo…"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionScaleMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationMotionScaleMeaning", nil)
+}
+
+// FoundationMotionScaleTitle says "七档动效时长体系"
+// in the language the app shows.
+func FoundationMotionScaleTitle() string { return In(i18n.Locale()).FoundationMotionScaleTitle() }
+
+// FoundationMotionScaleTitle says "七档动效时长体系"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionScaleTitle() string {
+	return Catalog.Format(msgs.locale, "foundationMotionScaleTitle", nil)
+}
+
+// FoundationMotionSlowRole says "抽屉滑出、折叠面板与页面切换"
+// in the language the app shows.
+func FoundationMotionSlowRole() string { return In(i18n.Locale()).FoundationMotionSlowRole() }
+
+// FoundationMotionSlowRole says "抽屉滑出、折叠面板与页面切换"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionSlowRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionSlowRole", nil)
+}
+
+// FoundationMotionSpringRole says "自然回弹与连续空间位移"
+// in the language the app shows.
+func FoundationMotionSpringRole() string { return In(i18n.Locale()).FoundationMotionSpringRole() }
+
+// FoundationMotionSpringRole says "自然回弹与连续空间位移"
+// in the language of msgs.
+func (msgs Messages) FoundationMotionSpringRole() string {
+	return Catalog.Format(msgs.locale, "foundationMotionSpringRole", nil)
 }
 
 // FoundationOLEDContractTitle says "OLED 纯黑规范"
@@ -29638,6 +32520,30 @@ func (msgs Messages) FoundationOLEDRuleSelection() string {
 	return Catalog.Format(msgs.locale, "foundationOLEDRuleSelection", nil)
 }
 
+// FoundationOverviewPreviewScale says "标题 / 正文 / 辅助"
+// in the language the app shows.
+func FoundationOverviewPreviewScale() string {
+	return In(i18n.Locale()).FoundationOverviewPreviewScale()
+}
+
+// FoundationOverviewPreviewScale says "标题 / 正文 / 辅助"
+// in the language of msgs.
+func (msgs Messages) FoundationOverviewPreviewScale() string {
+	return Catalog.Format(msgs.locale, "foundationOverviewPreviewScale", nil)
+}
+
+// FoundationOverviewPreviewTitle says "Aa  清楚的层级"
+// in the language the app shows.
+func FoundationOverviewPreviewTitle() string {
+	return In(i18n.Locale()).FoundationOverviewPreviewTitle()
+}
+
+// FoundationOverviewPreviewTitle says "Aa  清楚的层级"
+// in the language of msgs.
+func (msgs Messages) FoundationOverviewPreviewTitle() string {
+	return Catalog.Format(msgs.locale, "foundationOverviewPreviewTitle", nil)
+}
+
 // FoundationQuietAction says "更多"
 // in the language the app shows.
 func FoundationQuietAction() string { return In(i18n.Locale()).FoundationQuietAction() }
@@ -29666,6 +32572,98 @@ func FoundationRadiiTitle() string { return In(i18n.Locale()).FoundationRadiiTit
 // in the language of msgs.
 func (msgs Messages) FoundationRadiiTitle() string {
 	return Catalog.Format(msgs.locale, "foundationRadiiTitle", nil)
+}
+
+// FoundationRampSampleBody says "14 · 界面默认正文与表单说明（行高 1.6）。"
+// in the language the app shows.
+func FoundationRampSampleBody() string { return In(i18n.Locale()).FoundationRampSampleBody() }
+
+// FoundationRampSampleBody says "14 · 界面默认正文与表单说明（行高 1.6）。"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleBody() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleBody", nil)
+}
+
+// FoundationRampSampleCaption says "12 · 辅助说明、时间戳与路径元信息"
+// in the language the app shows.
+func FoundationRampSampleCaption() string { return In(i18n.Locale()).FoundationRampSampleCaption() }
+
+// FoundationRampSampleCaption says "12 · 辅助说明、时间戳与路径元信息"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleCaption() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleCaption", nil)
+}
+
+// FoundationRampSampleDisplay says "32 · 数据看板主数字"
+// in the language the app shows.
+func FoundationRampSampleDisplay() string { return In(i18n.Locale()).FoundationRampSampleDisplay() }
+
+// FoundationRampSampleDisplay says "32 · 数据看板主数字"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleDisplay() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleDisplay", nil)
+}
+
+// FoundationRampSampleHeading says "分组标题与设置页二级主标题"
+// in the language the app shows.
+func FoundationRampSampleHeading() string { return In(i18n.Locale()).FoundationRampSampleHeading() }
+
+// FoundationRampSampleHeading says "分组标题与设置页二级主标题"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleHeading() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleHeading", nil)
+}
+
+// FoundationRampSampleLabel says "13 · 字段标签、分段选项与次级操作名称"
+// in the language the app shows.
+func FoundationRampSampleLabel() string { return In(i18n.Locale()).FoundationRampSampleLabel() }
+
+// FoundationRampSampleLabel says "13 · 字段标签、分段选项与次级操作名称"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleLabel() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleLabel", nil)
+}
+
+// FoundationRampSampleReading says "16 · 连续阅读正文（行高 1.7），用于文档与长消息。"
+// in the language the app shows.
+func FoundationRampSampleReading() string { return In(i18n.Locale()).FoundationRampSampleReading() }
+
+// FoundationRampSampleReading says "16 · 连续阅读正文（行高 1.7），用于文档与长消息。"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleReading() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleReading", nil)
+}
+
+// FoundationRampSampleSection says "18 · 区块与卡片标题"
+// in the language the app shows.
+func FoundationRampSampleSection() string { return In(i18n.Locale()).FoundationRampSampleSection() }
+
+// FoundationRampSampleSection says "18 · 区块与卡片标题"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleSection() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleSection", nil)
+}
+
+// FoundationRampSampleSubheading says "15 · 侧栏与抽屉小标题"
+// in the language the app shows.
+func FoundationRampSampleSubheading() string {
+	return In(i18n.Locale()).FoundationRampSampleSubheading()
+}
+
+// FoundationRampSampleSubheading says "15 · 侧栏与抽屉小标题"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleSubheading() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleSubheading", nil)
+}
+
+// FoundationRampSampleTitle says "24 · 页面主标题"
+// in the language the app shows.
+func FoundationRampSampleTitle() string { return In(i18n.Locale()).FoundationRampSampleTitle() }
+
+// FoundationRampSampleTitle says "24 · 页面主标题"
+// in the language of msgs.
+func (msgs Messages) FoundationRampSampleTitle() string {
+	return Catalog.Format(msgs.locale, "foundationRampSampleTitle", nil)
 }
 
 // FoundationReadingMeaning says "这里直接使用同一个 Markdown Reader：正文 16、行高 1.7、阅读面最大 760、内边距 20…"
@@ -29706,6 +32704,68 @@ func FoundationReady() string { return In(i18n.Locale()).FoundationReady() }
 // in the language of msgs.
 func (msgs Messages) FoundationReady() string {
 	return Catalog.Format(msgs.locale, "foundationReady", nil)
+}
+
+// FoundationRecipeControlDesc says "交互控件边框（Border.Control，>= 3:1），区别于装饰凹槽。"
+// in the language the app shows.
+func FoundationRecipeControlDesc() string { return In(i18n.Locale()).FoundationRecipeControlDesc() }
+
+// FoundationRecipeControlDesc says "交互控件边框（Border.Control，>= 3:1），区别于装饰凹槽。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipeControlDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipeControlDesc", nil)
+}
+
+// FoundationRecipeDisabledDesc says "禁用态使用 Disabled.Surface 与 Border。"
+// in the language the app shows.
+func FoundationRecipeDisabledDesc() string { return In(i18n.Locale()).FoundationRecipeDisabledDesc() }
+
+// FoundationRecipeDisabledDesc says "禁用态使用 Disabled.Surface 与 Border。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipeDisabledDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipeDisabledDesc", nil)
+}
+
+// FoundationRecipeFloatingDesc says "亮/暗面支持毛玻璃与阴影，OLED 为纯黑无阴影。"
+// in the language the app shows.
+func FoundationRecipeFloatingDesc() string { return In(i18n.Locale()).FoundationRecipeFloatingDesc() }
+
+// FoundationRecipeFloatingDesc says "亮/暗面支持毛玻璃与阴影，OLED 为纯黑无阴影。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipeFloatingDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipeFloatingDesc", nil)
+}
+
+// FoundationRecipeInsetDesc says "装饰性凹槽与代码底面，使用 Surface.Inset 与柔和细边框。"
+// in the language the app shows.
+func FoundationRecipeInsetDesc() string { return In(i18n.Locale()).FoundationRecipeInsetDesc() }
+
+// FoundationRecipeInsetDesc says "装饰性凹槽与代码底面，使用 Surface.Inset 与柔和细边框。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipeInsetDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipeInsetDesc", nil)
+}
+
+// FoundationRecipeInteractiveDesc says "交互行有六种状态。选中行在阅读起始侧显示内缩的 Selection.Mark 短条。"
+// in the language the app shows.
+func FoundationRecipeInteractiveDesc() string {
+	return In(i18n.Locale()).FoundationRecipeInteractiveDesc()
+}
+
+// FoundationRecipeInteractiveDesc says "交互行有六种状态。选中行在阅读起始侧显示内缩的 Selection.Mark 短条。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipeInteractiveDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipeInteractiveDesc", nil)
+}
+
+// FoundationRecipePanelDesc says "常规卡片用 Surface.Base；OLED 自动转为纯黑描边。"
+// in the language the app shows.
+func FoundationRecipePanelDesc() string { return In(i18n.Locale()).FoundationRecipePanelDesc() }
+
+// FoundationRecipePanelDesc says "常规卡片用 Surface.Base；OLED 自动转为纯黑描边。"
+// in the language of msgs.
+func (msgs Messages) FoundationRecipePanelDesc() string {
+	return Catalog.Format(msgs.locale, "foundationRecipePanelDesc", nil)
 }
 
 // FoundationRegularAction says "保存草稿"
@@ -29808,6 +32868,26 @@ func (msgs Messages) FoundationSmall() string {
 	return Catalog.Format(msgs.locale, "foundationSmall", nil)
 }
 
+// FoundationSpaceRadiusMeaning says "在基础间距上补齐 2/8/16/20 DIP 刻度，与 6 级圆角（Micro 到 Pill）共同约束布局。"
+// in the language the app shows.
+func FoundationSpaceRadiusMeaning() string { return In(i18n.Locale()).FoundationSpaceRadiusMeaning() }
+
+// FoundationSpaceRadiusMeaning says "在基础间距上补齐 2/8/16/20 DIP 刻度，与 6 级圆角（Micro 到 Pill）共同约束布局。"
+// in the language of msgs.
+func (msgs Messages) FoundationSpaceRadiusMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationSpaceRadiusMeaning", nil)
+}
+
+// FoundationSpaceRadiusTitle says "完整间距与圆角标尺"
+// in the language the app shows.
+func FoundationSpaceRadiusTitle() string { return In(i18n.Locale()).FoundationSpaceRadiusTitle() }
+
+// FoundationSpaceRadiusTitle says "完整间距与圆角标尺"
+// in the language of msgs.
+func (msgs Messages) FoundationSpaceRadiusTitle() string {
+	return Catalog.Format(msgs.locale, "foundationSpaceRadiusTitle", nil)
+}
+
 // FoundationSpacingSample says "间距 4 / 6 / 12 / 24 / 32     圆角 6 / 12"
 // in the language the app shows.
 func FoundationSpacingSample() string { return In(i18n.Locale()).FoundationSpacingSample() }
@@ -29826,6 +32906,118 @@ func FoundationSpacingScaleTitle() string { return In(i18n.Locale()).FoundationS
 // in the language of msgs.
 func (msgs Messages) FoundationSpacingScaleTitle() string {
 	return Catalog.Format(msgs.locale, "foundationSpacingScaleTitle", nil)
+}
+
+// FoundationStateDisabled says "不可用 Disabled"
+// in the language the app shows.
+func FoundationStateDisabled() string { return In(i18n.Locale()).FoundationStateDisabled() }
+
+// FoundationStateDisabled says "不可用 Disabled"
+// in the language of msgs.
+func (msgs Messages) FoundationStateDisabled() string {
+	return Catalog.Format(msgs.locale, "foundationStateDisabled", nil)
+}
+
+// FoundationStateFocused says "焦点 Focused"
+// in the language the app shows.
+func FoundationStateFocused() string { return In(i18n.Locale()).FoundationStateFocused() }
+
+// FoundationStateFocused says "焦点 Focused"
+// in the language of msgs.
+func (msgs Messages) FoundationStateFocused() string {
+	return Catalog.Format(msgs.locale, "foundationStateFocused", nil)
+}
+
+// FoundationStateFocusedSelected says "焦点 + 选中"
+// in the language the app shows.
+func FoundationStateFocusedSelected() string {
+	return In(i18n.Locale()).FoundationStateFocusedSelected()
+}
+
+// FoundationStateFocusedSelected says "焦点 + 选中"
+// in the language of msgs.
+func (msgs Messages) FoundationStateFocusedSelected() string {
+	return Catalog.Format(msgs.locale, "foundationStateFocusedSelected", nil)
+}
+
+// FoundationStateHover says "悬停 Hover"
+// in the language the app shows.
+func FoundationStateHover() string { return In(i18n.Locale()).FoundationStateHover() }
+
+// FoundationStateHover says "悬停 Hover"
+// in the language of msgs.
+func (msgs Messages) FoundationStateHover() string {
+	return Catalog.Format(msgs.locale, "foundationStateHover", nil)
+}
+
+// FoundationStateMatrixMeaning says "把 Primary / Neutral / Quiet / Danger 四种视觉权重与 Ready / Busy（静态降噪）/ Disabled …"
+// in the language the app shows.
+func FoundationStateMatrixMeaning() string { return In(i18n.Locale()).FoundationStateMatrixMeaning() }
+
+// FoundationStateMatrixMeaning says "把 Primary / Neutral / Quiet / Danger 四种视觉权重与 Ready / Busy（静态降噪）/ Disabled …"
+// in the language of msgs.
+func (msgs Messages) FoundationStateMatrixMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationStateMatrixMeaning", nil)
+}
+
+// FoundationStateMatrixTitle says "变体 × 状态交互矩阵"
+// in the language the app shows.
+func FoundationStateMatrixTitle() string { return In(i18n.Locale()).FoundationStateMatrixTitle() }
+
+// FoundationStateMatrixTitle says "变体 × 状态交互矩阵"
+// in the language of msgs.
+func (msgs Messages) FoundationStateMatrixTitle() string {
+	return Catalog.Format(msgs.locale, "foundationStateMatrixTitle", nil)
+}
+
+// FoundationStatePressed says "按下 Pressed"
+// in the language the app shows.
+func FoundationStatePressed() string { return In(i18n.Locale()).FoundationStatePressed() }
+
+// FoundationStatePressed says "按下 Pressed"
+// in the language of msgs.
+func (msgs Messages) FoundationStatePressed() string {
+	return Catalog.Format(msgs.locale, "foundationStatePressed", nil)
+}
+
+// FoundationStateRest says "静息 Rest"
+// in the language the app shows.
+func FoundationStateRest() string { return In(i18n.Locale()).FoundationStateRest() }
+
+// FoundationStateRest says "静息 Rest"
+// in the language of msgs.
+func (msgs Messages) FoundationStateRest() string {
+	return Catalog.Format(msgs.locale, "foundationStateRest", nil)
+}
+
+// FoundationStateSelHover says "选中 + 悬停"
+// in the language the app shows.
+func FoundationStateSelHover() string { return In(i18n.Locale()).FoundationStateSelHover() }
+
+// FoundationStateSelHover says "选中 + 悬停"
+// in the language of msgs.
+func (msgs Messages) FoundationStateSelHover() string {
+	return Catalog.Format(msgs.locale, "foundationStateSelHover", nil)
+}
+
+// FoundationStateSelPressed says "选中 + 按下"
+// in the language the app shows.
+func FoundationStateSelPressed() string { return In(i18n.Locale()).FoundationStateSelPressed() }
+
+// FoundationStateSelPressed says "选中 + 按下"
+// in the language of msgs.
+func (msgs Messages) FoundationStateSelPressed() string {
+	return Catalog.Format(msgs.locale, "foundationStateSelPressed", nil)
+}
+
+// FoundationStateSelected says "选中 Selected"
+// in the language the app shows.
+func FoundationStateSelected() string { return In(i18n.Locale()).FoundationStateSelected() }
+
+// FoundationStateSelected says "选中 Selected"
+// in the language of msgs.
+func (msgs Messages) FoundationStateSelected() string {
+	return Catalog.Format(msgs.locale, "foundationStateSelected", nil)
 }
 
 // FoundationStates says "状态组合"
@@ -29856,6 +33048,46 @@ func FoundationStatesMeaning() string { return In(i18n.Locale()).FoundationState
 // in the language of msgs.
 func (msgs Messages) FoundationStatesMeaning() string {
 	return Catalog.Format(msgs.locale, "foundationStatesMeaning", nil)
+}
+
+// FoundationStatusTonesMeaning says "Neutral、Success、Warning、Danger、Info 五组状态均提供 Quiet（静息/悬停/按下 + 边框 + …"
+// in the language the app shows.
+func FoundationStatusTonesMeaning() string { return In(i18n.Locale()).FoundationStatusTonesMeaning() }
+
+// FoundationStatusTonesMeaning says "Neutral、Success、Warning、Danger、Info 五组状态均提供 Quiet（静息/悬停/按下 + 边框 + …"
+// in the language of msgs.
+func (msgs Messages) FoundationStatusTonesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationStatusTonesMeaning", nil)
+}
+
+// FoundationStatusTonesTitle says "五组语义状态色族"
+// in the language the app shows.
+func FoundationStatusTonesTitle() string { return In(i18n.Locale()).FoundationStatusTonesTitle() }
+
+// FoundationStatusTonesTitle says "五组语义状态色族"
+// in the language of msgs.
+func (msgs Messages) FoundationStatusTonesTitle() string {
+	return Catalog.Format(msgs.locale, "foundationStatusTonesTitle", nil)
+}
+
+// FoundationStyleRecipesMeaning says "用 ApplyPanel、ApplyInset、ApplyControl、ApplyFloating、ApplyInteractiveIn、ConfigureFocusRing / ApplyFocusRing…"
+// in the language the app shows.
+func FoundationStyleRecipesMeaning() string { return In(i18n.Locale()).FoundationStyleRecipesMeaning() }
+
+// FoundationStyleRecipesMeaning says "用 ApplyPanel、ApplyInset、ApplyControl、ApplyFloating、ApplyInteractiveIn、ConfigureFocusRing / ApplyFocusRing…"
+// in the language of msgs.
+func (msgs Messages) FoundationStyleRecipesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationStyleRecipesMeaning", nil)
+}
+
+// FoundationStyleRecipesTitle says "共享表面样式配方"
+// in the language the app shows.
+func FoundationStyleRecipesTitle() string { return In(i18n.Locale()).FoundationStyleRecipesTitle() }
+
+// FoundationStyleRecipesTitle says "共享表面样式配方"
+// in the language of msgs.
+func (msgs Messages) FoundationStyleRecipesTitle() string {
+	return Catalog.Format(msgs.locale, "foundationStyleRecipesTitle", nil)
 }
 
 // FoundationSuccess says "成功"
@@ -30000,6 +33232,26 @@ func (msgs Messages) FoundationTextTertiary() string {
 	return Catalog.Format(msgs.locale, "foundationTextTertiary", nil)
 }
 
+// FoundationThreeModesMeaning says "Mila UI 原生支持月之亮面、月之暗面与 OLED 纯黑三套外观，所有令牌实时解析。"
+// in the language the app shows.
+func FoundationThreeModesMeaning() string { return In(i18n.Locale()).FoundationThreeModesMeaning() }
+
+// FoundationThreeModesMeaning says "Mila UI 原生支持月之亮面、月之暗面与 OLED 纯黑三套外观，所有令牌实时解析。"
+// in the language of msgs.
+func (msgs Messages) FoundationThreeModesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationThreeModesMeaning", nil)
+}
+
+// FoundationThreeModesTitle says "三外观设计哲学对比"
+// in the language the app shows.
+func FoundationThreeModesTitle() string { return In(i18n.Locale()).FoundationThreeModesTitle() }
+
+// FoundationThreeModesTitle says "三外观设计哲学对比"
+// in the language of msgs.
+func (msgs Messages) FoundationThreeModesTitle() string {
+	return Catalog.Format(msgs.locale, "foundationThreeModesTitle", nil)
+}
+
 // FoundationTitleSample says "清楚表达当前任务"
 // in the language the app shows.
 func FoundationTitleSample() string { return In(i18n.Locale()).FoundationTitleSample() }
@@ -30120,6 +33372,66 @@ func (msgs Messages) FoundationTokenSurfacePressed() string {
 	return Catalog.Format(msgs.locale, "foundationTokenSurfacePressed", nil)
 }
 
+// FoundationToneDanger says "危险 · Danger"
+// in the language the app shows.
+func FoundationToneDanger() string { return In(i18n.Locale()).FoundationToneDanger() }
+
+// FoundationToneDanger says "危险 · Danger"
+// in the language of msgs.
+func (msgs Messages) FoundationToneDanger() string {
+	return Catalog.Format(msgs.locale, "foundationToneDanger", nil)
+}
+
+// FoundationToneInfo says "信息 · Info"
+// in the language the app shows.
+func FoundationToneInfo() string { return In(i18n.Locale()).FoundationToneInfo() }
+
+// FoundationToneInfo says "信息 · Info"
+// in the language of msgs.
+func (msgs Messages) FoundationToneInfo() string {
+	return Catalog.Format(msgs.locale, "foundationToneInfo", nil)
+}
+
+// FoundationToneNeutral says "中性 · Neutral"
+// in the language the app shows.
+func FoundationToneNeutral() string { return In(i18n.Locale()).FoundationToneNeutral() }
+
+// FoundationToneNeutral says "中性 · Neutral"
+// in the language of msgs.
+func (msgs Messages) FoundationToneNeutral() string {
+	return Catalog.Format(msgs.locale, "foundationToneNeutral", nil)
+}
+
+// FoundationToneSolid says "实心强调"
+// in the language the app shows.
+func FoundationToneSolid() string { return In(i18n.Locale()).FoundationToneSolid() }
+
+// FoundationToneSolid says "实心强调"
+// in the language of msgs.
+func (msgs Messages) FoundationToneSolid() string {
+	return Catalog.Format(msgs.locale, "foundationToneSolid", nil)
+}
+
+// FoundationToneSuccess says "成功 · Success"
+// in the language the app shows.
+func FoundationToneSuccess() string { return In(i18n.Locale()).FoundationToneSuccess() }
+
+// FoundationToneSuccess says "成功 · Success"
+// in the language of msgs.
+func (msgs Messages) FoundationToneSuccess() string {
+	return Catalog.Format(msgs.locale, "foundationToneSuccess", nil)
+}
+
+// FoundationToneWarning says "警示 · Warning"
+// in the language the app shows.
+func FoundationToneWarning() string { return In(i18n.Locale()).FoundationToneWarning() }
+
+// FoundationToneWarning says "警示 · Warning"
+// in the language of msgs.
+func (msgs Messages) FoundationToneWarning() string {
+	return Catalog.Format(msgs.locale, "foundationToneWarning", nil)
+}
+
 // FoundationTypeMeaning says "界面正文用 14，连续阅读用 16…"
 // in the language the app shows.
 func FoundationTypeMeaning() string { return In(i18n.Locale()).FoundationTypeMeaning() }
@@ -30128,6 +33440,26 @@ func FoundationTypeMeaning() string { return In(i18n.Locale()).FoundationTypeMea
 // in the language of msgs.
 func (msgs Messages) FoundationTypeMeaning() string {
 	return Catalog.Format(msgs.locale, "foundationTypeMeaning", nil)
+}
+
+// FoundationTypeRampMeaning says "通过 theme.TypeDisplay 到 theme.TypeMono 十一个命名 TextStyle（含 TypeHeading 20 DIP…"
+// in the language the app shows.
+func FoundationTypeRampMeaning() string { return In(i18n.Locale()).FoundationTypeRampMeaning() }
+
+// FoundationTypeRampMeaning says "通过 theme.TypeDisplay 到 theme.TypeMono 十一个命名 TextStyle（含 TypeHeading 20 DIP…"
+// in the language of msgs.
+func (msgs Messages) FoundationTypeRampMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationTypeRampMeaning", nil)
+}
+
+// FoundationTypeRampTitle says "十一级命名文字样式"
+// in the language the app shows.
+func FoundationTypeRampTitle() string { return In(i18n.Locale()).FoundationTypeRampTitle() }
+
+// FoundationTypeRampTitle says "十一级命名文字样式"
+// in the language of msgs.
+func (msgs Messages) FoundationTypeRampTitle() string {
+	return Catalog.Format(msgs.locale, "foundationTypeRampTitle", nil)
 }
 
 // FoundationTypography says "文字与空间"
@@ -33016,16 +36348,6 @@ func (msgs Messages) InputAPI04() string {
 	return Catalog.Format(msgs.locale, "inputAPI04", nil)
 }
 
-// InputAPI10 says "NumberOptions：Label、Min、Max、Step、Prefix、Suffix、Scrub、ClampOnBlur、Disabled、ReadOnly、ReduceMotion…"
-// in the language the app shows.
-func InputAPI10() string { return In(i18n.Locale()).InputAPI10() }
-
-// InputAPI10 says "NumberOptions：Label、Min、Max、Step、Prefix、Suffix、Scrub、ClampOnBlur、Disabled、ReadOnly、ReduceMotion…"
-// in the language of msgs.
-func (msgs Messages) InputAPI10() string {
-	return Catalog.Format(msgs.locale, "inputAPI10", nil)
-}
-
 // InputAPI05 says "Input(c, value *string, input.Options) → ui.Element"
 // in the language the app shows.
 //
@@ -33104,6 +36426,26 @@ func InputAPI09() string { return In(i18n.Locale()).InputAPI09() }
 // unchanged.
 func (msgs Messages) InputAPI09() string {
 	return Catalog.Format(msgs.locale, "inputAPI09", nil)
+}
+
+// InputAPI10 says "NumberOptions：Label、Min、Max、Step、Prefix、Suffix、Scrub、ClampOnBlur、Disabled、ReadOnly、ReduceMotion…"
+// in the language the app shows.
+func InputAPI10() string { return In(i18n.Locale()).InputAPI10() }
+
+// InputAPI10 says "NumberOptions：Label、Min、Max、Step、Prefix、Suffix、Scrub、ClampOnBlur、Disabled、ReadOnly、ReduceMotion…"
+// in the language of msgs.
+func (msgs Messages) InputAPI10() string {
+	return Catalog.Format(msgs.locale, "inputAPI10", nil)
+}
+
+// InputAddressInitial says "西湖区，杭州"
+// in the language the app shows.
+func InputAddressInitial() string { return In(i18n.Locale()).InputAddressInitial() }
+
+// InputAddressInitial says "西湖区，杭州"
+// in the language of msgs.
+func (msgs Messages) InputAddressInitial() string {
+	return Catalog.Format(msgs.locale, "inputAddressInitial", nil)
 }
 
 // InputContract01 says "支持整段粘贴分配、输入自动前进、退格回退与左右键切换；填满后不自动提交。"
@@ -33680,6 +37022,36 @@ func (msgs Messages) InputOptionsReference() string {
 	return Catalog.Format(msgs.locale, "inputOptionsReference", nil)
 }
 
+// InputProvinceJiangsu says "江苏"
+// in the language the app shows.
+func InputProvinceJiangsu() string { return In(i18n.Locale()).InputProvinceJiangsu() }
+
+// InputProvinceJiangsu says "江苏"
+// in the language of msgs.
+func (msgs Messages) InputProvinceJiangsu() string {
+	return Catalog.Format(msgs.locale, "inputProvinceJiangsu", nil)
+}
+
+// InputProvinceShanghai says "上海"
+// in the language the app shows.
+func InputProvinceShanghai() string { return In(i18n.Locale()).InputProvinceShanghai() }
+
+// InputProvinceShanghai says "上海"
+// in the language of msgs.
+func (msgs Messages) InputProvinceShanghai() string {
+	return Catalog.Format(msgs.locale, "inputProvinceShanghai", nil)
+}
+
+// InputProvinceZhejiang says "浙江"
+// in the language the app shows.
+func InputProvinceZhejiang() string { return In(i18n.Locale()).InputProvinceZhejiang() }
+
+// InputProvinceZhejiang says "浙江"
+// in the language of msgs.
+func (msgs Messages) InputProvinceZhejiang() string {
+	return Catalog.Format(msgs.locale, "inputProvinceZhejiang", nil)
+}
+
 // InputSections01 says "禁用输入"
 // in the language the app shows.
 //
@@ -34222,36 +37594,6 @@ func (msgs Messages) InputSpecNumberTitle() string {
 	return Catalog.Format(msgs.locale, "inputSpecNumberTitle", nil)
 }
 
-// InputSpecRollingDescription says "点按加减、上下键或水平拖拽时逐位滚动数字；点击数值区域可切回原生编辑框直接输入。"
-// in the language the app shows.
-func InputSpecRollingDescription() string { return In(i18n.Locale()).InputSpecRollingDescription() }
-
-// InputSpecRollingDescription says "点按加减、上下键或水平拖拽时逐位滚动数字；点击数值区域可切回原生编辑框直接输入。"
-// in the language of msgs.
-func (msgs Messages) InputSpecRollingDescription() string {
-	return Catalog.Format(msgs.locale, "inputSpecRollingDescription", nil)
-}
-
-// InputSpecRollingTitle says "滚动数字步进"
-// in the language the app shows.
-func InputSpecRollingTitle() string { return In(i18n.Locale()).InputSpecRollingTitle() }
-
-// InputSpecRollingTitle says "滚动数字步进"
-// in the language of msgs.
-func (msgs Messages) InputSpecRollingTitle() string {
-	return Catalog.Format(msgs.locale, "inputSpecRollingTitle", nil)
-}
-
-// InputSpecRollingLabel says "每月预算"
-// in the language the app shows.
-func InputSpecRollingLabel() string { return In(i18n.Locale()).InputSpecRollingLabel() }
-
-// InputSpecRollingLabel says "每月预算"
-// in the language of msgs.
-func (msgs Messages) InputSpecRollingLabel() string {
-	return Catalog.Format(msgs.locale, "inputSpecRollingLabel", nil)
-}
-
 // InputSpecOutlinedDescription says "以弱边界界定字段，焦点与错误状态有明确反馈。"
 // in the language the app shows.
 //
@@ -34484,6 +37826,36 @@ func (msgs Messages) InputSpecPrefixTitle() string {
 	return Catalog.Format(msgs.locale, "inputSpecPrefixTitle", nil)
 }
 
+// InputSpecRollingDescription says "点按加减、上下键或水平拖拽时逐位滚动数字；点击数值区域可切回原生编辑框直接输入。"
+// in the language the app shows.
+func InputSpecRollingDescription() string { return In(i18n.Locale()).InputSpecRollingDescription() }
+
+// InputSpecRollingDescription says "点按加减、上下键或水平拖拽时逐位滚动数字；点击数值区域可切回原生编辑框直接输入。"
+// in the language of msgs.
+func (msgs Messages) InputSpecRollingDescription() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingDescription", nil)
+}
+
+// InputSpecRollingLabel says "每月预算"
+// in the language the app shows.
+func InputSpecRollingLabel() string { return In(i18n.Locale()).InputSpecRollingLabel() }
+
+// InputSpecRollingLabel says "每月预算"
+// in the language of msgs.
+func (msgs Messages) InputSpecRollingLabel() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingLabel", nil)
+}
+
+// InputSpecRollingTitle says "滚动数字步进"
+// in the language the app shows.
+func InputSpecRollingTitle() string { return In(i18n.Locale()).InputSpecRollingTitle() }
+
+// InputSpecRollingTitle says "滚动数字步进"
+// in the language of msgs.
+func (msgs Messages) InputSpecRollingTitle() string {
+	return Catalog.Format(msgs.locale, "inputSpecRollingTitle", nil)
+}
+
 // InputSpecSegmentsDescription says "区号与号码各自编辑，值和焦点分别保留，不是分段选择器。"
 // in the language the app shows.
 //
@@ -34644,6 +38016,16 @@ func InputSpecUnderlinedTitle() string { return In(i18n.Locale()).InputSpecUnder
 // unchanged.
 func (msgs Messages) InputSpecUnderlinedTitle() string {
 	return Catalog.Format(msgs.locale, "inputSpecUnderlinedTitle", nil)
+}
+
+// InputSubmittedEmpty says "已提交空内容。"
+// in the language the app shows.
+func InputSubmittedEmpty() string { return In(i18n.Locale()).InputSubmittedEmpty() }
+
+// InputSubmittedEmpty says "已提交空内容。"
+// in the language of msgs.
+func (msgs Messages) InputSubmittedEmpty() string {
+	return Catalog.Format(msgs.locale, "inputSubmittedEmpty", nil)
 }
 
 // KeybindingsAddDialogDesc says "为自定义动作指定所属分组、When 适用条件与组合键。"
@@ -36696,26 +40078,6 @@ func (msgs Messages) ListWide() string {
 	return Catalog.Format(msgs.locale, "listWide", nil)
 }
 
-// LocalProgramHelp says "保存为 main.go，按用法指南添加依赖，再用 go run . 启动。"
-// in the language the app shows.
-func LocalProgramHelp() string { return In(i18n.Locale()).LocalProgramHelp() }
-
-// LocalProgramHelp says "保存为 main.go，按用法指南添加依赖，再用 go run . 启动。"
-// in the language of msgs.
-func (msgs Messages) LocalProgramHelp() string {
-	return Catalog.Format(msgs.locale, "localProgramHelp", nil)
-}
-
-// LocalProgramTitle says "在本地运行"
-// in the language the app shows.
-func LocalProgramTitle() string { return In(i18n.Locale()).LocalProgramTitle() }
-
-// LocalProgramTitle says "在本地运行"
-// in the language of msgs.
-func (msgs Messages) LocalProgramTitle() string {
-	return Catalog.Format(msgs.locale, "localProgramTitle", nil)
-}
-
 // LoadingSpec01 says "提交"
 // in the language the app shows.
 //
@@ -36774,6 +40136,26 @@ func LoadingSpecDone() string { return In(i18n.Locale()).LoadingSpecDone() }
 // Loading button gallery completion feedback.
 func (msgs Messages) LoadingSpecDone() string {
 	return Catalog.Format(msgs.locale, "loadingSpecDone", nil)
+}
+
+// LocalProgramHelp says "保存为 main.go，按用法指南添加依赖，再用 go run . 启动。"
+// in the language the app shows.
+func LocalProgramHelp() string { return In(i18n.Locale()).LocalProgramHelp() }
+
+// LocalProgramHelp says "保存为 main.go，按用法指南添加依赖，再用 go run . 启动。"
+// in the language of msgs.
+func (msgs Messages) LocalProgramHelp() string {
+	return Catalog.Format(msgs.locale, "localProgramHelp", nil)
+}
+
+// LocalProgramTitle says "在本地运行"
+// in the language the app shows.
+func LocalProgramTitle() string { return In(i18n.Locale()).LocalProgramTitle() }
+
+// LocalProgramTitle says "在本地运行"
+// in the language of msgs.
+func (msgs Messages) LocalProgramTitle() string {
+	return Catalog.Format(msgs.locale, "localProgramTitle", nil)
 }
 
 // MarkdownReaderAtOnce says "直接显示"
@@ -40166,16 +43548,6 @@ func (msgs Messages) ModuleViewAll(count int) string {
 	return Catalog.Format(msgs.locale, "moduleViewAll", map[string]any{"count": count})
 }
 
-// NavSessionActionMenu says "会话动作菜单"
-// in the language the app shows.
-func NavSessionActionMenu() string { return In(i18n.Locale()).NavSessionActionMenu() }
-
-// NavSessionActionMenu says "会话动作菜单"
-// in the language of msgs.
-func (msgs Messages) NavSessionActionMenu() string {
-	return Catalog.Format(msgs.locale, "navSessionActionMenu", nil)
-}
-
 // NavAIComponents says "AI 组件"
 // in the language the app shows.
 func NavAIComponents() string { return In(i18n.Locale()).NavAIComponents() }
@@ -40284,16 +43656,6 @@ func NavButtons() string { return In(i18n.Locale()).NavButtons() }
 // Navigation display label; canonical route/group value remains unchanged.
 func (msgs Messages) NavButtons() string {
 	return Catalog.Format(msgs.locale, "navButtons", nil)
-}
-
-// NavSessionInfoPanel says "会话信息面板"
-// in the language the app shows.
-func NavSessionInfoPanel() string { return In(i18n.Locale()).NavSessionInfoPanel() }
-
-// NavSessionInfoPanel says "会话信息面板"
-// in the language of msgs.
-func (msgs Messages) NavSessionInfoPanel() string {
-	return Catalog.Format(msgs.locale, "navSessionInfoPanel", nil)
 }
 
 // NavCalendar says "日历"
@@ -40470,20 +43832,6 @@ func (msgs Messages) NavComposer() string {
 	return Catalog.Format(msgs.locale, "navComposer", nil)
 }
 
-// NavWorkbenchScenarios says "工作台与场景"
-// in the language the app shows.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func NavWorkbenchScenarios() string { return In(i18n.Locale()).NavWorkbenchScenarios() }
-
-// NavWorkbenchScenarios says "工作台与场景"
-// in the language of msgs.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func (msgs Messages) NavWorkbenchScenarios() string {
-	return Catalog.Format(msgs.locale, "navWorkbenchScenarios", nil)
-}
-
 // NavContents says "文章目录"
 // in the language the app shows.
 func NavContents() string { return In(i18n.Locale()).NavContents() }
@@ -40550,16 +43898,6 @@ func NavDates() string { return In(i18n.Locale()).NavDates() }
 // Navigation display label; canonical route/group value remains unchanged.
 func (msgs Messages) NavDates() string {
 	return Catalog.Format(msgs.locale, "navDates", nil)
-}
-
-// NavWorkbenchLayout says "默认工作台布局"
-// in the language the app shows.
-func NavWorkbenchLayout() string { return In(i18n.Locale()).NavWorkbenchLayout() }
-
-// NavWorkbenchLayout says "默认工作台布局"
-// in the language of msgs.
-func (msgs Messages) NavWorkbenchLayout() string {
-	return Catalog.Format(msgs.locale, "navWorkbenchLayout", nil)
 }
 
 // NavDemoAccount says "示例账户 · 区域服务"
@@ -41260,20 +44598,6 @@ func (msgs Messages) NavFloatingPanel() string {
 	return Catalog.Format(msgs.locale, "navFloatingPanel", nil)
 }
 
-// NavKeybindingsSettings says "快捷键设置"
-// in the language the app shows.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func NavKeybindingsSettings() string { return In(i18n.Locale()).NavKeybindingsSettings() }
-
-// NavKeybindingsSettings says "快捷键设置"
-// in the language of msgs.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func (msgs Messages) NavKeybindingsSettings() string {
-	return Catalog.Format(msgs.locale, "navKeybindingsSettings", nil)
-}
-
 // NavFoundation says "基础控件"
 // in the language the app shows.
 //
@@ -41296,6 +44620,20 @@ func NavGauge() string { return In(i18n.Locale()).NavGauge() }
 // in the language of msgs.
 func (msgs Messages) NavGauge() string {
 	return Catalog.Format(msgs.locale, "navGauge", nil)
+}
+
+// NavHoverCard says "悬浮卡片"
+// in the language the app shows.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func NavHoverCard() string { return In(i18n.Locale()).NavHoverCard() }
+
+// NavHoverCard says "悬浮卡片"
+// in the language of msgs.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func (msgs Messages) NavHoverCard() string {
+	return Catalog.Format(msgs.locale, "navHoverCard", nil)
 }
 
 // NavIconPicker says "图标选择器"
@@ -41340,6 +44678,20 @@ func NavInputs() string { return In(i18n.Locale()).NavInputs() }
 // Navigation display label; canonical route/group value remains unchanged.
 func (msgs Messages) NavInputs() string {
 	return Catalog.Format(msgs.locale, "navInputs", nil)
+}
+
+// NavKeybindingsSettings says "快捷键设置"
+// in the language the app shows.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func NavKeybindingsSettings() string { return In(i18n.Locale()).NavKeybindingsSettings() }
+
+// NavKeybindingsSettings says "快捷键设置"
+// in the language of msgs.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func (msgs Messages) NavKeybindingsSettings() string {
+	return Catalog.Format(msgs.locale, "navKeybindingsSettings", nil)
 }
 
 // NavLayout says "布局与容器"
@@ -41626,20 +44978,6 @@ func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
 
-// NavHoverCard says "悬浮卡片"
-// in the language the app shows.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func NavHoverCard() string { return In(i18n.Locale()).NavHoverCard() }
-
-// NavHoverCard says "悬浮卡片"
-// in the language of msgs.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func (msgs Messages) NavHoverCard() string {
-	return Catalog.Format(msgs.locale, "navHoverCard", nil)
-}
-
 // NavPageTransition says "页面过渡"
 // in the language the app shows.
 //
@@ -41820,6 +45158,26 @@ func NavSelect() string { return In(i18n.Locale()).NavSelect() }
 // choices, without service integration.
 func (msgs Messages) NavSelect() string {
 	return Catalog.Format(msgs.locale, "navSelect", nil)
+}
+
+// NavSessionActionMenu says "会话动作菜单"
+// in the language the app shows.
+func NavSessionActionMenu() string { return In(i18n.Locale()).NavSessionActionMenu() }
+
+// NavSessionActionMenu says "会话动作菜单"
+// in the language of msgs.
+func (msgs Messages) NavSessionActionMenu() string {
+	return Catalog.Format(msgs.locale, "navSessionActionMenu", nil)
+}
+
+// NavSessionInfoPanel says "会话信息面板"
+// in the language the app shows.
+func NavSessionInfoPanel() string { return In(i18n.Locale()).NavSessionInfoPanel() }
+
+// NavSessionInfoPanel says "会话信息面板"
+// in the language of msgs.
+func (msgs Messages) NavSessionInfoPanel() string {
+	return Catalog.Format(msgs.locale, "navSessionInfoPanel", nil)
 }
 
 // NavSessionStatus says "会话状态"
@@ -42098,6 +45456,20 @@ func (msgs Messages) NavTextDiff() string {
 	return Catalog.Format(msgs.locale, "navTextDiff", nil)
 }
 
+// NavTextMotion says "文本动效"
+// in the language the app shows.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func NavTextMotion() string { return In(i18n.Locale()).NavTextMotion() }
+
+// NavTextMotion says "文本动效"
+// in the language of msgs.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func (msgs Messages) NavTextMotion() string {
+	return Catalog.Format(msgs.locale, "navTextMotion", nil)
+}
+
 // NavTimer says "计时器"
 // in the language the app shows.
 func NavTimer() string { return In(i18n.Locale()).NavTimer() }
@@ -42188,6 +45560,30 @@ func NavWorkbench() string { return In(i18n.Locale()).NavWorkbench() }
 // Navigation display label; canonical route/group value remains unchanged.
 func (msgs Messages) NavWorkbench() string {
 	return Catalog.Format(msgs.locale, "navWorkbench", nil)
+}
+
+// NavWorkbenchLayout says "默认工作台布局"
+// in the language the app shows.
+func NavWorkbenchLayout() string { return In(i18n.Locale()).NavWorkbenchLayout() }
+
+// NavWorkbenchLayout says "默认工作台布局"
+// in the language of msgs.
+func (msgs Messages) NavWorkbenchLayout() string {
+	return Catalog.Format(msgs.locale, "navWorkbenchLayout", nil)
+}
+
+// NavWorkbenchScenarios says "工作台与场景"
+// in the language the app shows.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func NavWorkbenchScenarios() string { return In(i18n.Locale()).NavWorkbenchScenarios() }
+
+// NavWorkbenchScenarios says "工作台与场景"
+// in the language of msgs.
+//
+// Navigation display label; canonical route/group value remains unchanged.
+func (msgs Messages) NavWorkbenchScenarios() string {
+	return Catalog.Format(msgs.locale, "navWorkbenchScenarios", nil)
 }
 
 // NavWorkbenchShell says "工作台外壳"
@@ -44662,6 +48058,16 @@ func (msgs Messages) ProgressRingReduced() string {
 	return Catalog.Format(msgs.locale, "progressRingReduced", nil)
 }
 
+// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
+// in the language the app shows.
+func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
+
+// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationReuseSidebar() string {
+	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
+}
+
 // ProjectNavigationactions says "对象操作"
 // in the language the app shows.
 func ProjectNavigationactions() string { return In(i18n.Locale()).ProjectNavigationactions() }
@@ -44874,16 +48280,6 @@ func (msgs Messages) ProjectNavigationnewRequested() string {
 	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
 }
 
-// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
-// in the language the app shows.
-func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
-
-// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationReuseSidebar() string {
-	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
-}
-
 // ProjectNavigationopened says "已打开会话"
 // in the language the app shows.
 func ProjectNavigationopened() string { return In(i18n.Locale()).ProjectNavigationopened() }
@@ -45066,6 +48462,28 @@ func (msgs Messages) QuotaPoolFieldColorModeDesc() string {
 	return Catalog.Format(msgs.locale, "quotaPoolFieldColorModeDesc", nil)
 }
 
+// QuotaPoolFieldCornerPercent says "角标水池显示百分比"
+// in the language the app shows.
+func QuotaPoolFieldCornerPercent() string { return In(i18n.Locale()).QuotaPoolFieldCornerPercent() }
+
+// QuotaPoolFieldCornerPercent says "角标水池显示百分比"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolFieldCornerPercent() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercent", nil)
+}
+
+// QuotaPoolFieldCornerPercentDesc says "仅在角标水池样式下生效；关闭后仅保留纯粹水位与右上角徽标。"
+// in the language the app shows.
+func QuotaPoolFieldCornerPercentDesc() string {
+	return In(i18n.Locale()).QuotaPoolFieldCornerPercentDesc()
+}
+
+// QuotaPoolFieldCornerPercentDesc says "仅在角标水池样式下生效；关闭后仅保留纯粹水位与右上角徽标。"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolFieldCornerPercentDesc() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercentDesc", nil)
+}
+
 // QuotaPoolFieldCustomTint says "自定义水色"
 // in the language the app shows.
 func QuotaPoolFieldCustomTint() string { return In(i18n.Locale()).QuotaPoolFieldCustomTint() }
@@ -45136,6 +48554,16 @@ func (msgs Messages) QuotaPoolFieldSecondaryRing() string {
 	return Catalog.Format(msgs.locale, "quotaPoolFieldSecondaryRing", nil)
 }
 
+// QuotaPoolFieldShowPercent says "显示百分比"
+// in the language the app shows.
+func QuotaPoolFieldShowPercent() string { return In(i18n.Locale()).QuotaPoolFieldShowPercent() }
+
+// QuotaPoolFieldShowPercent says "显示百分比"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolFieldShowPercent() string {
+	return Catalog.Format(msgs.locale, "quotaPoolFieldShowPercent", nil)
+}
+
 // QuotaPoolFieldSize says "直径"
 // in the language the app shows.
 func QuotaPoolFieldSize() string { return In(i18n.Locale()).QuotaPoolFieldSize() }
@@ -45198,6 +48626,16 @@ func (msgs Messages) QuotaPoolFieldVisibleProviders() string {
 	return Catalog.Format(msgs.locale, "quotaPoolFieldVisibleProviders", nil)
 }
 
+// QuotaPoolGroupGemini says "Gemini"
+// in the language the app shows.
+func QuotaPoolGroupGemini() string { return In(i18n.Locale()).QuotaPoolGroupGemini() }
+
+// QuotaPoolGroupGemini says "Gemini"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolGroupGemini() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupGemini", nil)
+}
+
 // QuotaPoolGroupPrimary says "主可用池"
 // in the language the app shows.
 func QuotaPoolGroupPrimary() string { return In(i18n.Locale()).QuotaPoolGroupPrimary() }
@@ -45216,6 +48654,26 @@ func QuotaPoolGroupSecondaryBucket() string { return In(i18n.Locale()).QuotaPool
 // in the language of msgs.
 func (msgs Messages) QuotaPoolGroupSecondaryBucket() string {
 	return Catalog.Format(msgs.locale, "quotaPoolGroupSecondaryBucket", nil)
+}
+
+// QuotaPoolGroupThirdParty says "Claude / GPT"
+// in the language the app shows.
+func QuotaPoolGroupThirdParty() string { return In(i18n.Locale()).QuotaPoolGroupThirdParty() }
+
+// QuotaPoolGroupThirdParty says "Claude / GPT"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolGroupThirdParty() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdParty", nil)
+}
+
+// QuotaPoolGroupThirdPartySub says "共享额度池"
+// in the language the app shows.
+func QuotaPoolGroupThirdPartySub() string { return In(i18n.Locale()).QuotaPoolGroupThirdPartySub() }
+
+// QuotaPoolGroupThirdPartySub says "共享额度池"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolGroupThirdPartySub() string {
+	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdPartySub", nil)
 }
 
 // QuotaPoolInteractiveLabel says "订阅额度"
@@ -45408,6 +48866,16 @@ func (msgs Messages) QuotaPoolReset4h10m() string {
 	return Catalog.Format(msgs.locale, "quotaPoolReset4h10m", nil)
 }
 
+// QuotaPoolResetDec11 says "Resets in 19d"
+// in the language the app shows.
+func QuotaPoolResetDec11() string { return In(i18n.Locale()).QuotaPoolResetDec11() }
+
+// QuotaPoolResetDec11 says "Resets in 19d"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolResetDec11() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetDec11", nil)
+}
+
 // QuotaPoolResetFri says "Resets in 6d"
 // in the language the app shows.
 func QuotaPoolResetFri() string { return In(i18n.Locale()).QuotaPoolResetFri() }
@@ -45426,6 +48894,16 @@ func QuotaPoolResetMon() string { return In(i18n.Locale()).QuotaPoolResetMon() }
 // in the language of msgs.
 func (msgs Messages) QuotaPoolResetMon() string {
 	return Catalog.Format(msgs.locale, "quotaPoolResetMon", nil)
+}
+
+// QuotaPoolResetNov29 says "Resets in 7d"
+// in the language the app shows.
+func QuotaPoolResetNov29() string { return In(i18n.Locale()).QuotaPoolResetNov29() }
+
+// QuotaPoolResetNov29 says "Resets in 7d"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolResetNov29() string {
+	return Catalog.Format(msgs.locale, "quotaPoolResetNov29", nil)
 }
 
 // QuotaPoolResetThu says "Resets in 5d"
@@ -45718,6 +49196,26 @@ func QuotaPoolWinMonthly() string { return In(i18n.Locale()).QuotaPoolWinMonthly
 // in the language of msgs.
 func (msgs Messages) QuotaPoolWinMonthly() string {
 	return Catalog.Format(msgs.locale, "quotaPoolWinMonthly", nil)
+}
+
+// QuotaPoolWinMonthlyCode says "本月 Coding"
+// in the language the app shows.
+func QuotaPoolWinMonthlyCode() string { return In(i18n.Locale()).QuotaPoolWinMonthlyCode() }
+
+// QuotaPoolWinMonthlyCode says "本月 Coding"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolWinMonthlyCode() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyCode", nil)
+}
+
+// QuotaPoolWinMonthlyTotal says "本月总额度"
+// in the language the app shows.
+func QuotaPoolWinMonthlyTotal() string { return In(i18n.Locale()).QuotaPoolWinMonthlyTotal() }
+
+// QuotaPoolWinMonthlyTotal says "本月总额度"
+// in the language of msgs.
+func (msgs Messages) QuotaPoolWinMonthlyTotal() string {
+	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyTotal", nil)
 }
 
 // QuotaPoolWinWeekly says "周额度"
@@ -46464,6 +49962,46 @@ func (msgs Messages) RadioCardUsage() string {
 	return Catalog.Format(msgs.locale, "radioCardUsage", nil)
 }
 
+// RecorderAppearance says "外观"
+// in the language the app shows.
+func RecorderAppearance() string { return In(i18n.Locale()).RecorderAppearance() }
+
+// RecorderAppearance says "外观"
+// in the language of msgs.
+func (msgs Messages) RecorderAppearance() string {
+	return Catalog.Format(msgs.locale, "recorderAppearance", nil)
+}
+
+// RecorderAppearanceOutline says "描边"
+// in the language the app shows.
+func RecorderAppearanceOutline() string { return In(i18n.Locale()).RecorderAppearanceOutline() }
+
+// RecorderAppearanceOutline says "描边"
+// in the language of msgs.
+func (msgs Messages) RecorderAppearanceOutline() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceOutline", nil)
+}
+
+// RecorderAppearanceQuiet says "静默"
+// in the language the app shows.
+func RecorderAppearanceQuiet() string { return In(i18n.Locale()).RecorderAppearanceQuiet() }
+
+// RecorderAppearanceQuiet says "静默"
+// in the language of msgs.
+func (msgs Messages) RecorderAppearanceQuiet() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceQuiet", nil)
+}
+
+// RecorderAppearanceSoft says "柔和"
+// in the language the app shows.
+func RecorderAppearanceSoft() string { return In(i18n.Locale()).RecorderAppearanceSoft() }
+
+// RecorderAppearanceSoft says "柔和"
+// in the language of msgs.
+func (msgs Messages) RecorderAppearanceSoft() string {
+	return Catalog.Format(msgs.locale, "recorderAppearanceSoft", nil)
+}
+
 // RecorderAuto says "自动"
 // in the language the app shows.
 func RecorderAuto() string { return In(i18n.Locale()).RecorderAuto() }
@@ -46542,6 +50080,58 @@ func RecorderDone() string { return In(i18n.Locale()).RecorderDone() }
 // in the language of msgs.
 func (msgs Messages) RecorderDone() string {
 	return Catalog.Format(msgs.locale, "recorderDone", nil)
+}
+
+// RecorderInPlaceCancel says "取消录音"
+// in the language the app shows.
+func RecorderInPlaceCancel() string { return In(i18n.Locale()).RecorderInPlaceCancel() }
+
+// RecorderInPlaceCancel says "取消录音"
+// in the language of msgs.
+func (msgs Messages) RecorderInPlaceCancel() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceCancel", nil)
+}
+
+// RecorderInPlaceContract says "…"
+// in the language the app shows.
+func RecorderInPlaceContract() string { return In(i18n.Locale()).RecorderInPlaceContract() }
+
+// RecorderInPlaceContract says "…"
+// in the language of msgs.
+func (msgs Messages) RecorderInPlaceContract() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceContract", nil)
+}
+
+// RecorderInPlaceDescription says "…"
+// in the language the app shows.
+func RecorderInPlaceDescription() string { return In(i18n.Locale()).RecorderInPlaceDescription() }
+
+// RecorderInPlaceDescription says "…"
+// in the language of msgs.
+func (msgs Messages) RecorderInPlaceDescription() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceDescription", nil)
+}
+
+// RecorderInPlaceListening says "录音中 · {elapsed}（按 Esc 或点取消放弃）"
+// in the language the app shows.
+func RecorderInPlaceListening(elapsed string) string {
+	return In(i18n.Locale()).RecorderInPlaceListening(elapsed)
+}
+
+// RecorderInPlaceListening says "录音中 · {elapsed}（按 Esc 或点取消放弃）"
+// in the language of msgs.
+func (msgs Messages) RecorderInPlaceListening(elapsed string) string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceListening", map[string]any{"elapsed": elapsed})
+}
+
+// RecorderInPlaceTitle says "原位录音"
+// in the language the app shows.
+func RecorderInPlaceTitle() string { return In(i18n.Locale()).RecorderInPlaceTitle() }
+
+// RecorderInPlaceTitle says "原位录音"
+// in the language of msgs.
+func (msgs Messages) RecorderInPlaceTitle() string {
+	return Catalog.Format(msgs.locale, "recorderInPlaceTitle", nil)
 }
 
 // RecorderListening says "录音中 · 声波为演示采样"
@@ -46754,6 +50344,46 @@ func (msgs Messages) RecorderReduced() string {
 	return Catalog.Format(msgs.locale, "recorderReduced", nil)
 }
 
+// RecorderSize says "尺寸"
+// in the language the app shows.
+func RecorderSize() string { return In(i18n.Locale()).RecorderSize() }
+
+// RecorderSize says "尺寸"
+// in the language of msgs.
+func (msgs Messages) RecorderSize() string {
+	return Catalog.Format(msgs.locale, "recorderSize", nil)
+}
+
+// RecorderSizeDefault says "40 DIP"
+// in the language the app shows.
+func RecorderSizeDefault() string { return In(i18n.Locale()).RecorderSizeDefault() }
+
+// RecorderSizeDefault says "40 DIP"
+// in the language of msgs.
+func (msgs Messages) RecorderSizeDefault() string {
+	return Catalog.Format(msgs.locale, "recorderSizeDefault", nil)
+}
+
+// RecorderSizeMedium says "36 DIP"
+// in the language the app shows.
+func RecorderSizeMedium() string { return In(i18n.Locale()).RecorderSizeMedium() }
+
+// RecorderSizeMedium says "36 DIP"
+// in the language of msgs.
+func (msgs Messages) RecorderSizeMedium() string {
+	return Catalog.Format(msgs.locale, "recorderSizeMedium", nil)
+}
+
+// RecorderSizeSmall says "28 DIP"
+// in the language the app shows.
+func RecorderSizeSmall() string { return In(i18n.Locale()).RecorderSizeSmall() }
+
+// RecorderSizeSmall says "28 DIP"
+// in the language of msgs.
+func (msgs Messages) RecorderSizeSmall() string {
+	return Catalog.Format(msgs.locale, "recorderSizeSmall", nil)
+}
+
 // RecorderSlideDescription says "麦克风固定不动，录音条向可用一侧滑出并在结束后收回。"
 // in the language the app shows.
 func RecorderSlideDescription() string { return In(i18n.Locale()).RecorderSlideDescription() }
@@ -46842,138 +50472,6 @@ func RecorderToolbarSend() string { return In(i18n.Locale()).RecorderToolbarSend
 // in the language of msgs.
 func (msgs Messages) RecorderToolbarSend() string {
 	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
-}
-
-// RecorderAppearance says "外观"
-// in the language the app shows.
-func RecorderAppearance() string { return In(i18n.Locale()).RecorderAppearance() }
-
-// RecorderAppearance says "外观"
-// in the language of msgs.
-func (msgs Messages) RecorderAppearance() string {
-	return Catalog.Format(msgs.locale, "recorderAppearance", nil)
-}
-
-// RecorderAppearanceOutline says "描边"
-// in the language the app shows.
-func RecorderAppearanceOutline() string { return In(i18n.Locale()).RecorderAppearanceOutline() }
-
-// RecorderAppearanceOutline says "描边"
-// in the language of msgs.
-func (msgs Messages) RecorderAppearanceOutline() string {
-	return Catalog.Format(msgs.locale, "recorderAppearanceOutline", nil)
-}
-
-// RecorderAppearanceQuiet says "静默"
-// in the language the app shows.
-func RecorderAppearanceQuiet() string { return In(i18n.Locale()).RecorderAppearanceQuiet() }
-
-// RecorderAppearanceQuiet says "静默"
-// in the language of msgs.
-func (msgs Messages) RecorderAppearanceQuiet() string {
-	return Catalog.Format(msgs.locale, "recorderAppearanceQuiet", nil)
-}
-
-// RecorderAppearanceSoft says "柔和"
-// in the language the app shows.
-func RecorderAppearanceSoft() string { return In(i18n.Locale()).RecorderAppearanceSoft() }
-
-// RecorderAppearanceSoft says "柔和"
-// in the language of msgs.
-func (msgs Messages) RecorderAppearanceSoft() string {
-	return Catalog.Format(msgs.locale, "recorderAppearanceSoft", nil)
-}
-
-// RecorderInPlaceCancel says "取消录音"
-// in the language the app shows.
-func RecorderInPlaceCancel() string { return In(i18n.Locale()).RecorderInPlaceCancel() }
-
-// RecorderInPlaceCancel says "取消录音"
-// in the language of msgs.
-func (msgs Messages) RecorderInPlaceCancel() string {
-	return Catalog.Format(msgs.locale, "recorderInPlaceCancel", nil)
-}
-
-// RecorderInPlaceContract says "…"
-// in the language the app shows.
-func RecorderInPlaceContract() string { return In(i18n.Locale()).RecorderInPlaceContract() }
-
-// RecorderInPlaceContract says "…"
-// in the language of msgs.
-func (msgs Messages) RecorderInPlaceContract() string {
-	return Catalog.Format(msgs.locale, "recorderInPlaceContract", nil)
-}
-
-// RecorderInPlaceDescription says "…"
-// in the language the app shows.
-func RecorderInPlaceDescription() string { return In(i18n.Locale()).RecorderInPlaceDescription() }
-
-// RecorderInPlaceDescription says "…"
-// in the language of msgs.
-func (msgs Messages) RecorderInPlaceDescription() string {
-	return Catalog.Format(msgs.locale, "recorderInPlaceDescription", nil)
-}
-
-// RecorderInPlaceListening says "录音中 · {elapsed}（按 Esc 或点取消放弃）"
-// in the language the app shows.
-func RecorderInPlaceListening(elapsed string) string {
-	return In(i18n.Locale()).RecorderInPlaceListening(elapsed)
-}
-
-// RecorderInPlaceListening says "录音中 · {elapsed}（按 Esc 或点取消放弃）"
-// in the language of msgs.
-func (msgs Messages) RecorderInPlaceListening(elapsed string) string {
-	return Catalog.Format(msgs.locale, "recorderInPlaceListening", map[string]any{"elapsed": elapsed})
-}
-
-// RecorderInPlaceTitle says "原位录音"
-// in the language the app shows.
-func RecorderInPlaceTitle() string { return In(i18n.Locale()).RecorderInPlaceTitle() }
-
-// RecorderInPlaceTitle says "原位录音"
-// in the language of msgs.
-func (msgs Messages) RecorderInPlaceTitle() string {
-	return Catalog.Format(msgs.locale, "recorderInPlaceTitle", nil)
-}
-
-// RecorderSize says "尺寸"
-// in the language the app shows.
-func RecorderSize() string { return In(i18n.Locale()).RecorderSize() }
-
-// RecorderSize says "尺寸"
-// in the language of msgs.
-func (msgs Messages) RecorderSize() string {
-	return Catalog.Format(msgs.locale, "recorderSize", nil)
-}
-
-// RecorderSizeDefault says "40 DIP"
-// in the language the app shows.
-func RecorderSizeDefault() string { return In(i18n.Locale()).RecorderSizeDefault() }
-
-// RecorderSizeDefault says "40 DIP"
-// in the language of msgs.
-func (msgs Messages) RecorderSizeDefault() string {
-	return Catalog.Format(msgs.locale, "recorderSizeDefault", nil)
-}
-
-// RecorderSizeMedium says "36 DIP"
-// in the language the app shows.
-func RecorderSizeMedium() string { return In(i18n.Locale()).RecorderSizeMedium() }
-
-// RecorderSizeMedium says "36 DIP"
-// in the language of msgs.
-func (msgs Messages) RecorderSizeMedium() string {
-	return Catalog.Format(msgs.locale, "recorderSizeMedium", nil)
-}
-
-// RecorderSizeSmall says "28 DIP"
-// in the language the app shows.
-func RecorderSizeSmall() string { return In(i18n.Locale()).RecorderSizeSmall() }
-
-// RecorderSizeSmall says "28 DIP"
-// in the language of msgs.
-func (msgs Messages) RecorderSizeSmall() string {
-	return Catalog.Format(msgs.locale, "recorderSizeSmall", nil)
 }
 
 // ReelClock24 says "使用 24 小时制"
@@ -51802,6 +55300,16 @@ func (msgs Messages) ShellPhonePreviewHint() string {
 	return Catalog.Format(msgs.locale, "shellPhonePreviewHint", nil)
 }
 
+// ShellSearchHelp says "输入组件编号后，按回车打开。"
+// in the language the app shows.
+func ShellSearchHelp() string { return In(i18n.Locale()).ShellSearchHelp() }
+
+// ShellSearchHelp says "输入组件编号后，按回车打开。"
+// in the language of msgs.
+func (msgs Messages) ShellSearchHelp() string {
+	return Catalog.Format(msgs.locale, "shellSearchHelp", nil)
+}
+
 // ShellSearchLabel says "搜索名称或用途"
 // in the language the app shows.
 //
@@ -51814,16 +55322,6 @@ func ShellSearchLabel() string { return In(i18n.Locale()).ShellSearchLabel() }
 // Component browser
 func (msgs Messages) ShellSearchLabel() string {
 	return Catalog.Format(msgs.locale, "shellSearchLabel", nil)
-}
-
-// ShellSearchHelp says "输入组件编号后，按回车打开。"
-// in the language the app shows.
-func ShellSearchHelp() string { return In(i18n.Locale()).ShellSearchHelp() }
-
-// ShellSearchHelp says "输入组件编号后，按回车打开。"
-// in the language of msgs.
-func (msgs Messages) ShellSearchHelp() string {
-	return Catalog.Format(msgs.locale, "shellSearchHelp", nil)
 }
 
 // ShellSearchPlaceholder says "搜索名称、用途或编号"
@@ -54722,6 +58220,116 @@ func (msgs Messages) TableUsage() string {
 	return Catalog.Format(msgs.locale, "tableUsage", nil)
 }
 
+// TableValueBarCaption says "模型消耗排行"
+// in the language the app shows.
+func TableValueBarCaption() string { return In(i18n.Locale()).TableValueBarCaption() }
+
+// TableValueBarCaption says "模型消耗排行"
+// in the language of msgs.
+func (msgs Messages) TableValueBarCaption() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCaption", nil)
+}
+
+// TableValueBarContract says "…"
+// in the language the app shows.
+func TableValueBarContract() string { return In(i18n.Locale()).TableValueBarContract() }
+
+// TableValueBarContract says "…"
+// in the language of msgs.
+func (msgs Messages) TableValueBarContract() string {
+	return Catalog.Format(msgs.locale, "tableValueBarContract", nil)
+}
+
+// TableValueBarCost says "估算费用"
+// in the language the app shows.
+func TableValueBarCost() string { return In(i18n.Locale()).TableValueBarCost() }
+
+// TableValueBarCost says "估算费用"
+// in the language of msgs.
+func (msgs Messages) TableValueBarCost() string {
+	return Catalog.Format(msgs.locale, "tableValueBarCost", nil)
+}
+
+// TableValueBarDefaultOrder says "默认排行"
+// in the language the app shows.
+func TableValueBarDefaultOrder() string { return In(i18n.Locale()).TableValueBarDefaultOrder() }
+
+// TableValueBarDefaultOrder says "默认排行"
+// in the language of msgs.
+func (msgs Messages) TableValueBarDefaultOrder() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDefaultOrder", nil)
+}
+
+// TableValueBarDuration says "入场时长 (ms)"
+// in the language the app shows.
+func TableValueBarDuration() string { return In(i18n.Locale()).TableValueBarDuration() }
+
+// TableValueBarDuration says "入场时长 (ms)"
+// in the language of msgs.
+func (msgs Messages) TableValueBarDuration() string {
+	return Catalog.Format(msgs.locale, "tableValueBarDuration", nil)
+}
+
+// TableValueBarHours says "活跃时长"
+// in the language the app shows.
+func TableValueBarHours() string { return In(i18n.Locale()).TableValueBarHours() }
+
+// TableValueBarHours says "活跃时长"
+// in the language of msgs.
+func (msgs Messages) TableValueBarHours() string {
+	return Catalog.Format(msgs.locale, "tableValueBarHours", nil)
+}
+
+// TableValueBarModel says "模型"
+// in the language the app shows.
+func TableValueBarModel() string { return In(i18n.Locale()).TableValueBarModel() }
+
+// TableValueBarModel says "模型"
+// in the language of msgs.
+func (msgs Messages) TableValueBarModel() string {
+	return Catalog.Format(msgs.locale, "tableValueBarModel", nil)
+}
+
+// TableValueBarReplay says "重播入场"
+// in the language the app shows.
+func TableValueBarReplay() string { return In(i18n.Locale()).TableValueBarReplay() }
+
+// TableValueBarReplay says "重播入场"
+// in the language of msgs.
+func (msgs Messages) TableValueBarReplay() string {
+	return Catalog.Format(msgs.locale, "tableValueBarReplay", nil)
+}
+
+// TableValueBarStagger says "逐行间隔 (ms)"
+// in the language the app shows.
+func TableValueBarStagger() string { return In(i18n.Locale()).TableValueBarStagger() }
+
+// TableValueBarStagger says "逐行间隔 (ms)"
+// in the language of msgs.
+func (msgs Messages) TableValueBarStagger() string {
+	return Catalog.Format(msgs.locale, "tableValueBarStagger", nil)
+}
+
+// TableValueBarTokens says "Token 消耗"
+// in the language the app shows.
+func TableValueBarTokens() string { return In(i18n.Locale()).TableValueBarTokens() }
+
+// TableValueBarTokens says "Token 消耗"
+// in the language of msgs.
+func (msgs Messages) TableValueBarTokens() string {
+	return Catalog.Format(msgs.locale, "tableValueBarTokens", nil)
+}
+
+// TableValueBarUsage says "数值横条与排序"
+// in the language the app shows.
+func TableValueBarUsage() string { return In(i18n.Locale()).TableValueBarUsage() }
+
+// TableValueBarUsage says "数值横条与排序"
+// in the language of msgs.
+func (msgs Messages) TableValueBarUsage() string {
+	return Catalog.Format(msgs.locale, "tableValueBarUsage", nil)
+}
+
 // TabsActivity says "动态"
 // in the language the app shows.
 //
@@ -57304,6 +60912,320 @@ func TextDiffUsage() string { return In(i18n.Locale()).TextDiffUsage() }
 // in the language of msgs.
 func (msgs Messages) TextDiffUsage() string {
 	return Catalog.Format(msgs.locale, "textDiffUsage", nil)
+}
+
+// TextMotionBlurHint says "560ms cubic-bezier(0.22, 1, 0.36, 1)…"
+// in the language the app shows.
+func TextMotionBlurHint() string { return In(i18n.Locale()).TextMotionBlurHint() }
+
+// TextMotionBlurHint says "560ms cubic-bezier(0.22, 1, 0.36, 1)…"
+// in the language of msgs.
+func (msgs Messages) TextMotionBlurHint() string {
+	return Catalog.Format(msgs.locale, "textMotionBlurHint", nil)
+}
+
+// TextMotionCadenceLabel says "节奏"
+// in the language the app shows.
+func TextMotionCadenceLabel() string { return In(i18n.Locale()).TextMotionCadenceLabel() }
+
+// TextMotionCadenceLabel says "节奏"
+// in the language of msgs.
+func (msgs Messages) TextMotionCadenceLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionCadenceLabel", nil)
+}
+
+// TextMotionContract says "每个文本动效原语都保持单一可读无障碍文本，遵循实例级与系统级 ReduceMotion…"
+// in the language the app shows.
+func TextMotionContract() string { return In(i18n.Locale()).TextMotionContract() }
+
+// TextMotionContract says "每个文本动效原语都保持单一可读无障碍文本，遵循实例级与系统级 ReduceMotion…"
+// in the language of msgs.
+func (msgs Messages) TextMotionContract() string {
+	return Catalog.Format(msgs.locale, "textMotionContract", nil)
+}
+
+// TextMotionContractTitle says "行为约定"
+// in the language the app shows.
+func TextMotionContractTitle() string { return In(i18n.Locale()).TextMotionContractTitle() }
+
+// TextMotionContractTitle says "行为约定"
+// in the language of msgs.
+func (msgs Messages) TextMotionContractTitle() string {
+	return Catalog.Format(msgs.locale, "textMotionContractTitle", nil)
+}
+
+// TextMotionDescription says "ui/motion 提供桌面与应用界面的原生文本动效原语：BlurOutUp 柔焦上浮入场、TextShimmer …"
+// in the language the app shows.
+func TextMotionDescription() string { return In(i18n.Locale()).TextMotionDescription() }
+
+// TextMotionDescription says "ui/motion 提供桌面与应用界面的原生文本动效原语：BlurOutUp 柔焦上浮入场、TextShimmer …"
+// in the language of msgs.
+func (msgs Messages) TextMotionDescription() string {
+	return Catalog.Format(msgs.locale, "textMotionDescription", nil)
+}
+
+// TextMotionDirDown says "下移"
+// in the language the app shows.
+func TextMotionDirDown() string { return In(i18n.Locale()).TextMotionDirDown() }
+
+// TextMotionDirDown says "下移"
+// in the language of msgs.
+func (msgs Messages) TextMotionDirDown() string {
+	return Catalog.Format(msgs.locale, "textMotionDirDown", nil)
+}
+
+// TextMotionDirLabel says "方向"
+// in the language the app shows.
+func TextMotionDirLabel() string { return In(i18n.Locale()).TextMotionDirLabel() }
+
+// TextMotionDirLabel says "方向"
+// in the language of msgs.
+func (msgs Messages) TextMotionDirLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionDirLabel", nil)
+}
+
+// TextMotionDirUp says "上移"
+// in the language the app shows.
+func TextMotionDirUp() string { return In(i18n.Locale()).TextMotionDirUp() }
+
+// TextMotionDirUp says "上移"
+// in the language of msgs.
+func (msgs Messages) TextMotionDirUp() string {
+	return Catalog.Format(msgs.locale, "textMotionDirUp", nil)
+}
+
+// TextMotionModeGrapheme says "逐字交错"
+// in the language the app shows.
+func TextMotionModeGrapheme() string { return In(i18n.Locale()).TextMotionModeGrapheme() }
+
+// TextMotionModeGrapheme says "逐字交错"
+// in the language of msgs.
+func (msgs Messages) TextMotionModeGrapheme() string {
+	return Catalog.Format(msgs.locale, "textMotionModeGrapheme", nil)
+}
+
+// TextMotionModeLabel says "模式"
+// in the language the app shows.
+func TextMotionModeLabel() string { return In(i18n.Locale()).TextMotionModeLabel() }
+
+// TextMotionModeLabel says "模式"
+// in the language of msgs.
+func (msgs Messages) TextMotionModeLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionModeLabel", nil)
+}
+
+// TextMotionModeStaggered says "分词交错"
+// in the language the app shows.
+func TextMotionModeStaggered() string { return In(i18n.Locale()).TextMotionModeStaggered() }
+
+// TextMotionModeStaggered says "分词交错"
+// in the language of msgs.
+func (msgs Messages) TextMotionModeStaggered() string {
+	return Catalog.Format(msgs.locale, "textMotionModeStaggered", nil)
+}
+
+// TextMotionModeWhole says "整体柔焦"
+// in the language the app shows.
+func TextMotionModeWhole() string { return In(i18n.Locale()).TextMotionModeWhole() }
+
+// TextMotionModeWhole says "整体柔焦"
+// in the language of msgs.
+func (msgs Messages) TextMotionModeWhole() string {
+	return Catalog.Format(msgs.locale, "textMotionModeWhole", nil)
+}
+
+// TextMotionNumericHint says "等宽数字（tnum）按增减方向逐位滚动，支持 Compact 与 Metric 弹簧节奏。"
+// in the language the app shows.
+func TextMotionNumericHint() string { return In(i18n.Locale()).TextMotionNumericHint() }
+
+// TextMotionNumericHint says "等宽数字（tnum）按增减方向逐位滚动，支持 Compact 与 Metric 弹簧节奏。"
+// in the language of msgs.
+func (msgs Messages) TextMotionNumericHint() string {
+	return Catalog.Format(msgs.locale, "textMotionNumericHint", nil)
+}
+
+// TextMotionPhraseEN says "English"
+// in the language the app shows.
+func TextMotionPhraseEN() string { return In(i18n.Locale()).TextMotionPhraseEN() }
+
+// TextMotionPhraseEN says "English"
+// in the language of msgs.
+func (msgs Messages) TextMotionPhraseEN() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseEN", nil)
+}
+
+// TextMotionPhraseLabel says "文案"
+// in the language the app shows.
+func TextMotionPhraseLabel() string { return In(i18n.Locale()).TextMotionPhraseLabel() }
+
+// TextMotionPhraseLabel says "文案"
+// in the language of msgs.
+func (msgs Messages) TextMotionPhraseLabel() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseLabel", nil)
+}
+
+// TextMotionPhraseMixed says "中英混排"
+// in the language the app shows.
+func TextMotionPhraseMixed() string { return In(i18n.Locale()).TextMotionPhraseMixed() }
+
+// TextMotionPhraseMixed says "中英混排"
+// in the language of msgs.
+func (msgs Messages) TextMotionPhraseMixed() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseMixed", nil)
+}
+
+// TextMotionPhraseZH says "中文"
+// in the language the app shows.
+func TextMotionPhraseZH() string { return In(i18n.Locale()).TextMotionPhraseZH() }
+
+// TextMotionPhraseZH says "中文"
+// in the language of msgs.
+func (msgs Messages) TextMotionPhraseZH() string {
+	return Catalog.Format(msgs.locale, "textMotionPhraseZH", nil)
+}
+
+// TextMotionReduceMotion says "减弱动态"
+// in the language the app shows.
+func TextMotionReduceMotion() string { return In(i18n.Locale()).TextMotionReduceMotion() }
+
+// TextMotionReduceMotion says "减弱动态"
+// in the language of msgs.
+func (msgs Messages) TextMotionReduceMotion() string {
+	return Catalog.Format(msgs.locale, "textMotionReduceMotion", nil)
+}
+
+// TextMotionReplay says "重播入场"
+// in the language the app shows.
+func TextMotionReplay() string { return In(i18n.Locale()).TextMotionReplay() }
+
+// TextMotionReplay says "重播入场"
+// in the language of msgs.
+func (msgs Messages) TextMotionReplay() string {
+	return Catalog.Format(msgs.locale, "textMotionReplay", nil)
+}
+
+// TextMotionShimmerActive says "启用微光"
+// in the language the app shows.
+func TextMotionShimmerActive() string { return In(i18n.Locale()).TextMotionShimmerActive() }
+
+// TextMotionShimmerActive says "启用微光"
+// in the language of msgs.
+func (msgs Messages) TextMotionShimmerActive() string {
+	return Catalog.Format(msgs.locale, "textMotionShimmerActive", nil)
+}
+
+// TextMotionShimmerHint says "平滑余弦微光扫过短中文与英文忙态文案，暂停、隐藏或减弱动态时零帧调度。"
+// in the language the app shows.
+func TextMotionShimmerHint() string { return In(i18n.Locale()).TextMotionShimmerHint() }
+
+// TextMotionShimmerHint says "平滑余弦微光扫过短中文与英文忙态文案，暂停、隐藏或减弱动态时零帧调度。"
+// in the language of msgs.
+func (msgs Messages) TextMotionShimmerHint() string {
+	return Catalog.Format(msgs.locale, "textMotionShimmerHint", nil)
+}
+
+// TextMotionSwapHint says "在等宽 1 列裁剪网格内交接短状态标签，保持相邻元素与点击目标不抖动。"
+// in the language the app shows.
+func TextMotionSwapHint() string { return In(i18n.Locale()).TextMotionSwapHint() }
+
+// TextMotionSwapHint says "在等宽 1 列裁剪网格内交接短状态标签，保持相邻元素与点击目标不抖动。"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapHint() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapHint", nil)
+}
+
+// TextMotionSwapNext says "切换状态"
+// in the language the app shows.
+func TextMotionSwapNext() string { return In(i18n.Locale()).TextMotionSwapNext() }
+
+// TextMotionSwapNext says "切换状态"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapNext() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapNext", nil)
+}
+
+// TextMotionSwapStatusConnecting says "连接中"
+// in the language the app shows.
+func TextMotionSwapStatusConnecting() string {
+	return In(i18n.Locale()).TextMotionSwapStatusConnecting()
+}
+
+// TextMotionSwapStatusConnecting says "连接中"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapStatusConnecting() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusConnecting", nil)
+}
+
+// TextMotionSwapStatusIndexing says "索引中"
+// in the language the app shows.
+func TextMotionSwapStatusIndexing() string { return In(i18n.Locale()).TextMotionSwapStatusIndexing() }
+
+// TextMotionSwapStatusIndexing says "索引中"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapStatusIndexing() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusIndexing", nil)
+}
+
+// TextMotionSwapStatusReady says "已就绪"
+// in the language the app shows.
+func TextMotionSwapStatusReady() string { return In(i18n.Locale()).TextMotionSwapStatusReady() }
+
+// TextMotionSwapStatusReady says "已就绪"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapStatusReady() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapStatusReady", nil)
+}
+
+// TextMotionSwapSummaryConnecting says "正在连接构建节点…"
+// in the language the app shows.
+func TextMotionSwapSummaryConnecting() string {
+	return In(i18n.Locale()).TextMotionSwapSummaryConnecting()
+}
+
+// TextMotionSwapSummaryConnecting says "正在连接构建节点…"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapSummaryConnecting() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryConnecting", nil)
+}
+
+// TextMotionSwapSummaryIndexing says "正在索引 42 个工作区文件…"
+// in the language the app shows.
+func TextMotionSwapSummaryIndexing() string { return In(i18n.Locale()).TextMotionSwapSummaryIndexing() }
+
+// TextMotionSwapSummaryIndexing says "正在索引 42 个工作区文件…"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapSummaryIndexing() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryIndexing", nil)
+}
+
+// TextMotionSwapSummaryReady says "已就绪"
+// in the language the app shows.
+func TextMotionSwapSummaryReady() string { return In(i18n.Locale()).TextMotionSwapSummaryReady() }
+
+// TextMotionSwapSummaryReady says "已就绪"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapSummaryReady() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapSummaryReady", nil)
+}
+
+// TextMotionSwapToggle says "快速往返 A ↔ B"
+// in the language the app shows.
+func TextMotionSwapToggle() string { return In(i18n.Locale()).TextMotionSwapToggle() }
+
+// TextMotionSwapToggle says "快速往返 A ↔ B"
+// in the language of msgs.
+func (msgs Messages) TextMotionSwapToggle() string {
+	return Catalog.Format(msgs.locale, "textMotionSwapToggle", nil)
+}
+
+// TextMotionUsage says "交互示例"
+// in the language the app shows.
+func TextMotionUsage() string { return In(i18n.Locale()).TextMotionUsage() }
+
+// TextMotionUsage says "交互示例"
+// in the language of msgs.
+func (msgs Messages) TextMotionUsage() string {
+	return Catalog.Format(msgs.locale, "textMotionUsage", nil)
 }
 
 // ThreadInfoAheadBehind says "领先 %d，落后 %d · %s"
@@ -60174,6 +64096,16 @@ func (msgs Messages) UsageContextOther() string {
 	return Catalog.Format(msgs.locale, "usageContextOther", nil)
 }
 
+// UsageContextReuseStrip says "用量摘要始终可见，明细可以折叠。"
+// in the language the app shows.
+func UsageContextReuseStrip() string { return In(i18n.Locale()).UsageContextReuseStrip() }
+
+// UsageContextReuseStrip says "用量摘要始终可见，明细可以折叠。"
+// in the language of msgs.
+func (msgs Messages) UsageContextReuseStrip() string {
+	return Catalog.Format(msgs.locale, "usageContextReuseStrip", nil)
+}
+
 // UsageContextScope says "演示数据 · 总占用来自同一观测，分类为该快照的可读内容粗估。"
 // in the language the app shows.
 func UsageContextScope() string { return In(i18n.Locale()).UsageContextScope() }
@@ -61970,3412 +65902,4 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 // in the language of msgs.
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
-}
-
-// CatalogFoundationColorSystemName says "语义色彩系统与对比度"
-// in the language the app shows.
-func CatalogFoundationColorSystemName() string {
-	return In(i18n.Locale()).CatalogFoundationColorSystemName()
-}
-
-// CatalogFoundationColorSystemName says "语义色彩系统与对比度"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationColorSystemName() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_name", nil)
-}
-
-// CatalogFoundationColorSystemShort says "语义色彩系统"
-// in the language the app shows.
-func CatalogFoundationColorSystemShort() string {
-	return In(i18n.Locale()).CatalogFoundationColorSystemShort()
-}
-
-// CatalogFoundationColorSystemShort says "语义色彩系统"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationColorSystemShort() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_short", nil)
-}
-
-// CatalogFoundationColorSystemPurpose says "三外观对比、状态色族与对比度检查。"
-// in the language the app shows.
-func CatalogFoundationColorSystemPurpose() string {
-	return In(i18n.Locale()).CatalogFoundationColorSystemPurpose()
-}
-
-// CatalogFoundationColorSystemPurpose says "三外观对比、状态色族与对比度检查。"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationColorSystemPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_color_system_purpose", nil)
-}
-
-// CatalogFoundationScalesName says "字体、间距与控件尺度"
-// in the language the app shows.
-func CatalogFoundationScalesName() string { return In(i18n.Locale()).CatalogFoundationScalesName() }
-
-// CatalogFoundationScalesName says "字体、间距与控件尺度"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationScalesName() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_scales_name", nil)
-}
-
-// CatalogFoundationScalesShort says "字体与尺度"
-// in the language the app shows.
-func CatalogFoundationScalesShort() string { return In(i18n.Locale()).CatalogFoundationScalesShort() }
-
-// CatalogFoundationScalesShort says "字体与尺度"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationScalesShort() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_scales_short", nil)
-}
-
-// CatalogFoundationScalesPurpose says "字号、间距、圆角、高度与动效标尺。"
-// in the language the app shows.
-func CatalogFoundationScalesPurpose() string {
-	return In(i18n.Locale()).CatalogFoundationScalesPurpose()
-}
-
-// CatalogFoundationScalesPurpose says "字号、间距、圆角、高度与动效标尺。"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationScalesPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_scales_purpose", nil)
-}
-
-// CatalogFoundationGovernanceName says "状态矩阵、样式配方与治理约束"
-// in the language the app shows.
-func CatalogFoundationGovernanceName() string {
-	return In(i18n.Locale()).CatalogFoundationGovernanceName()
-}
-
-// CatalogFoundationGovernanceName says "状态矩阵、样式配方与治理约束"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationGovernanceName() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_governance_name", nil)
-}
-
-// CatalogFoundationGovernanceShort says "状态与治理"
-// in the language the app shows.
-func CatalogFoundationGovernanceShort() string {
-	return In(i18n.Locale()).CatalogFoundationGovernanceShort()
-}
-
-// CatalogFoundationGovernanceShort says "状态与治理"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationGovernanceShort() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_governance_short", nil)
-}
-
-// CatalogFoundationGovernancePurpose says "按钮状态矩阵、焦点环与表面令牌规范。"
-// in the language the app shows.
-func CatalogFoundationGovernancePurpose() string {
-	return In(i18n.Locale()).CatalogFoundationGovernancePurpose()
-}
-
-// CatalogFoundationGovernancePurpose says "按钮状态矩阵、焦点环与表面令牌规范。"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationGovernancePurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_governance_purpose", nil)
-}
-
-// FoundationThreeModesTitle says "三外观设计哲学对比"
-// in the language the app shows.
-func FoundationThreeModesTitle() string { return In(i18n.Locale()).FoundationThreeModesTitle() }
-
-// FoundationThreeModesTitle says "三外观设计哲学对比"
-// in the language of msgs.
-func (msgs Messages) FoundationThreeModesTitle() string {
-	return Catalog.Format(msgs.locale, "foundationThreeModesTitle", nil)
-}
-
-// FoundationThreeModesMeaning says "Mila UI 原生支持月之亮面、月之暗面与 OLED 纯黑三套外观，所有令牌实时解析。"
-// in the language the app shows.
-func FoundationThreeModesMeaning() string { return In(i18n.Locale()).FoundationThreeModesMeaning() }
-
-// FoundationThreeModesMeaning says "Mila UI 原生支持月之亮面、月之暗面与 OLED 纯黑三套外观，所有令牌实时解析。"
-// in the language of msgs.
-func (msgs Messages) FoundationThreeModesMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationThreeModesMeaning", nil)
-}
-
-// FoundationModeMoonLight says "月之亮面 · Moon Light"
-// in the language the app shows.
-func FoundationModeMoonLight() string { return In(i18n.Locale()).FoundationModeMoonLight() }
-
-// FoundationModeMoonLight says "月之亮面 · Moon Light"
-// in the language of msgs.
-func (msgs Messages) FoundationModeMoonLight() string {
-	return Catalog.Format(msgs.locale, "foundationModeMoonLight", nil)
-}
-
-// FoundationModeMoonLightDesc says "暖石底 #f7f6f2，以轻微冷暖层次和细线区分面板与浮层。"
-// in the language the app shows.
-func FoundationModeMoonLightDesc() string { return In(i18n.Locale()).FoundationModeMoonLightDesc() }
-
-// FoundationModeMoonLightDesc says "暖石底 #f7f6f2，以轻微冷暖层次和细线区分面板与浮层。"
-// in the language of msgs.
-func (msgs Messages) FoundationModeMoonLightDesc() string {
-	return Catalog.Format(msgs.locale, "foundationModeMoonLightDesc", nil)
-}
-
-// FoundationModeMoonDark says "月之暗面 · Moon Dark"
-// in the language the app shows.
-func FoundationModeMoonDark() string { return In(i18n.Locale()).FoundationModeMoonDark() }
-
-// FoundationModeMoonDark says "月之暗面 · Moon Dark"
-// in the language of msgs.
-func (msgs Messages) FoundationModeMoonDark() string {
-	return Catalog.Format(msgs.locale, "foundationModeMoonDark", nil)
-}
-
-// FoundationModeMoonDarkDesc says "深岩底 #1e1e1c 搭配逐级抬升表面，降低眩光并保持清晰对比。"
-// in the language the app shows.
-func FoundationModeMoonDarkDesc() string { return In(i18n.Locale()).FoundationModeMoonDarkDesc() }
-
-// FoundationModeMoonDarkDesc says "深岩底 #1e1e1c 搭配逐级抬升表面，降低眩光并保持清晰对比。"
-// in the language of msgs.
-func (msgs Messages) FoundationModeMoonDarkDesc() string {
-	return Catalog.Format(msgs.locale, "foundationModeMoonDarkDesc", nil)
-}
-
-// FoundationModeOLEDBlack says "OLED 纯黑 · Pure Black"
-// in the language the app shows.
-func FoundationModeOLEDBlack() string { return In(i18n.Locale()).FoundationModeOLEDBlack() }
-
-// FoundationModeOLEDBlack says "OLED 纯黑 · Pure Black"
-// in the language of msgs.
-func (msgs Messages) FoundationModeOLEDBlack() string {
-	return Catalog.Format(msgs.locale, "foundationModeOLEDBlack", nil)
-}
-
-// FoundationModeOLEDBlackDesc says "纯黑画布 #000000，以留白、中性边框与局部高亮建立层级。"
-// in the language the app shows.
-func FoundationModeOLEDBlackDesc() string { return In(i18n.Locale()).FoundationModeOLEDBlackDesc() }
-
-// FoundationModeOLEDBlackDesc says "纯黑画布 #000000，以留白、中性边框与局部高亮建立层级。"
-// in the language of msgs.
-func (msgs Messages) FoundationModeOLEDBlackDesc() string {
-	return Catalog.Format(msgs.locale, "foundationModeOLEDBlackDesc", nil)
-}
-
-// FoundationStatusTonesTitle says "五组语义状态色族"
-// in the language the app shows.
-func FoundationStatusTonesTitle() string { return In(i18n.Locale()).FoundationStatusTonesTitle() }
-
-// FoundationStatusTonesTitle says "五组语义状态色族"
-// in the language of msgs.
-func (msgs Messages) FoundationStatusTonesTitle() string {
-	return Catalog.Format(msgs.locale, "foundationStatusTonesTitle", nil)
-}
-
-// FoundationStatusTonesMeaning says "Neutral、Success、Warning、Danger、Info 五组状态均提供 Quiet（静息/悬停/按下 + 边框 + …"
-// in the language the app shows.
-func FoundationStatusTonesMeaning() string { return In(i18n.Locale()).FoundationStatusTonesMeaning() }
-
-// FoundationStatusTonesMeaning says "Neutral、Success、Warning、Danger、Info 五组状态均提供 Quiet（静息/悬停/按下 + 边框 + …"
-// in the language of msgs.
-func (msgs Messages) FoundationStatusTonesMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationStatusTonesMeaning", nil)
-}
-
-// FoundationToneNeutral says "中性 · Neutral"
-// in the language the app shows.
-func FoundationToneNeutral() string { return In(i18n.Locale()).FoundationToneNeutral() }
-
-// FoundationToneNeutral says "中性 · Neutral"
-// in the language of msgs.
-func (msgs Messages) FoundationToneNeutral() string {
-	return Catalog.Format(msgs.locale, "foundationToneNeutral", nil)
-}
-
-// FoundationToneInfo says "信息 · Info"
-// in the language the app shows.
-func FoundationToneInfo() string { return In(i18n.Locale()).FoundationToneInfo() }
-
-// FoundationToneInfo says "信息 · Info"
-// in the language of msgs.
-func (msgs Messages) FoundationToneInfo() string {
-	return Catalog.Format(msgs.locale, "foundationToneInfo", nil)
-}
-
-// FoundationToneSuccess says "成功 · Success"
-// in the language the app shows.
-func FoundationToneSuccess() string { return In(i18n.Locale()).FoundationToneSuccess() }
-
-// FoundationToneSuccess says "成功 · Success"
-// in the language of msgs.
-func (msgs Messages) FoundationToneSuccess() string {
-	return Catalog.Format(msgs.locale, "foundationToneSuccess", nil)
-}
-
-// FoundationToneWarning says "警示 · Warning"
-// in the language the app shows.
-func FoundationToneWarning() string { return In(i18n.Locale()).FoundationToneWarning() }
-
-// FoundationToneWarning says "警示 · Warning"
-// in the language of msgs.
-func (msgs Messages) FoundationToneWarning() string {
-	return Catalog.Format(msgs.locale, "foundationToneWarning", nil)
-}
-
-// FoundationToneDanger says "危险 · Danger"
-// in the language the app shows.
-func FoundationToneDanger() string { return In(i18n.Locale()).FoundationToneDanger() }
-
-// FoundationToneDanger says "危险 · Danger"
-// in the language of msgs.
-func (msgs Messages) FoundationToneDanger() string {
-	return Catalog.Format(msgs.locale, "foundationToneDanger", nil)
-}
-
-// FoundationToneSolid says "实心强调"
-// in the language the app shows.
-func FoundationToneSolid() string { return In(i18n.Locale()).FoundationToneSolid() }
-
-// FoundationToneSolid says "实心强调"
-// in the language of msgs.
-func (msgs Messages) FoundationToneSolid() string {
-	return Catalog.Format(msgs.locale, "foundationToneSolid", nil)
-}
-
-// FoundationLiveCatalogTitle says "实时语义令牌目录"
-// in the language the app shows.
-func FoundationLiveCatalogTitle() string { return In(i18n.Locale()).FoundationLiveCatalogTitle() }
-
-// FoundationLiveCatalogTitle says "实时语义令牌目录"
-// in the language of msgs.
-func (msgs Messages) FoundationLiveCatalogTitle() string {
-	return Catalog.Format(msgs.locale, "foundationLiveCatalogTitle", nil)
-}
-
-// FoundationLiveCatalogMeaning says "从 theme.CatalogForAppearance 实时列出全部令牌及亮/暗/纯黑色值与对比度；点击条目复制 Go …"
-// in the language the app shows.
-func FoundationLiveCatalogMeaning() string { return In(i18n.Locale()).FoundationLiveCatalogMeaning() }
-
-// FoundationLiveCatalogMeaning says "从 theme.CatalogForAppearance 实时列出全部令牌及亮/暗/纯黑色值与对比度；点击条目复制 Go …"
-// in the language of msgs.
-func (msgs Messages) FoundationLiveCatalogMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationLiveCatalogMeaning", nil)
-}
-
-// FoundationGroupAll says "全部"
-// in the language the app shows.
-func FoundationGroupAll() string { return In(i18n.Locale()).FoundationGroupAll() }
-
-// FoundationGroupAll says "全部"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupAll() string {
-	return Catalog.Format(msgs.locale, "foundationGroupAll", nil)
-}
-
-// FoundationGroupSurface says "表面"
-// in the language the app shows.
-func FoundationGroupSurface() string { return In(i18n.Locale()).FoundationGroupSurface() }
-
-// FoundationGroupSurface says "表面"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupSurface() string {
-	return Catalog.Format(msgs.locale, "foundationGroupSurface", nil)
-}
-
-// FoundationGroupBorder says "边框"
-// in the language the app shows.
-func FoundationGroupBorder() string { return In(i18n.Locale()).FoundationGroupBorder() }
-
-// FoundationGroupBorder says "边框"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupBorder() string {
-	return Catalog.Format(msgs.locale, "foundationGroupBorder", nil)
-}
-
-// FoundationGroupText says "文字"
-// in the language the app shows.
-func FoundationGroupText() string { return In(i18n.Locale()).FoundationGroupText() }
-
-// FoundationGroupText says "文字"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupText() string {
-	return Catalog.Format(msgs.locale, "foundationGroupText", nil)
-}
-
-// FoundationGroupBrand says "品牌"
-// in the language the app shows.
-func FoundationGroupBrand() string { return In(i18n.Locale()).FoundationGroupBrand() }
-
-// FoundationGroupBrand says "品牌"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupBrand() string {
-	return Catalog.Format(msgs.locale, "foundationGroupBrand", nil)
-}
-
-// FoundationGroupAction says "操作"
-// in the language the app shows.
-func FoundationGroupAction() string { return In(i18n.Locale()).FoundationGroupAction() }
-
-// FoundationGroupAction says "操作"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupAction() string {
-	return Catalog.Format(msgs.locale, "foundationGroupAction", nil)
-}
-
-// FoundationGroupStatus says "状态"
-// in the language the app shows.
-func FoundationGroupStatus() string { return In(i18n.Locale()).FoundationGroupStatus() }
-
-// FoundationGroupStatus says "状态"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupStatus() string {
-	return Catalog.Format(msgs.locale, "foundationGroupStatus", nil)
-}
-
-// FoundationGroupFocus says "焦点"
-// in the language the app shows.
-func FoundationGroupFocus() string { return In(i18n.Locale()).FoundationGroupFocus() }
-
-// FoundationGroupFocus says "焦点"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupFocus() string {
-	return Catalog.Format(msgs.locale, "foundationGroupFocus", nil)
-}
-
-// FoundationGroupSelection says "选区"
-// in the language the app shows.
-func FoundationGroupSelection() string { return In(i18n.Locale()).FoundationGroupSelection() }
-
-// FoundationGroupSelection says "选区"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupSelection() string {
-	return Catalog.Format(msgs.locale, "foundationGroupSelection", nil)
-}
-
-// FoundationGroupChart says "图表"
-// in the language the app shows.
-func FoundationGroupChart() string { return In(i18n.Locale()).FoundationGroupChart() }
-
-// FoundationGroupChart says "图表"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupChart() string {
-	return Catalog.Format(msgs.locale, "foundationGroupChart", nil)
-}
-
-// FoundationGroupDiff says "差异"
-// in the language the app shows.
-func FoundationGroupDiff() string { return In(i18n.Locale()).FoundationGroupDiff() }
-
-// FoundationGroupDiff says "差异"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupDiff() string {
-	return Catalog.Format(msgs.locale, "foundationGroupDiff", nil)
-}
-
-// FoundationGroupProgress says "进度"
-// in the language the app shows.
-func FoundationGroupProgress() string { return In(i18n.Locale()).FoundationGroupProgress() }
-
-// FoundationGroupProgress says "进度"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupProgress() string {
-	return Catalog.Format(msgs.locale, "foundationGroupProgress", nil)
-}
-
-// FoundationChartSeriesTitle says "图表 8 序列语义调色板"
-// in the language the app shows.
-func FoundationChartSeriesTitle() string { return In(i18n.Locale()).FoundationChartSeriesTitle() }
-
-// FoundationChartSeriesTitle says "图表 8 序列语义调色板"
-// in the language of msgs.
-func (msgs Messages) FoundationChartSeriesTitle() string {
-	return Catalog.Format(msgs.locale, "foundationChartSeriesTitle", nil)
-}
-
-// FoundationChartSeriesMeaning says "Chart.Series 提供 8 档图表序列色与网格坐标色，在三套外观下均保证 >= 3.0:1 图形对比度。"
-// in the language the app shows.
-func FoundationChartSeriesMeaning() string { return In(i18n.Locale()).FoundationChartSeriesMeaning() }
-
-// FoundationChartSeriesMeaning says "Chart.Series 提供 8 档图表序列色与网格坐标色，在三套外观下均保证 >= 3.0:1 图形对比度。"
-// in the language of msgs.
-func (msgs Messages) FoundationChartSeriesMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationChartSeriesMeaning", nil)
-}
-
-// FoundationTypeRampTitle says "十一级命名文字样式"
-// in the language the app shows.
-func FoundationTypeRampTitle() string { return In(i18n.Locale()).FoundationTypeRampTitle() }
-
-// FoundationTypeRampTitle says "十一级命名文字样式"
-// in the language of msgs.
-func (msgs Messages) FoundationTypeRampTitle() string {
-	return Catalog.Format(msgs.locale, "foundationTypeRampTitle", nil)
-}
-
-// FoundationTypeRampMeaning says "通过 theme.TypeDisplay 到 theme.TypeMono 十一个命名 TextStyle（含 TypeHeading 20 DIP…"
-// in the language the app shows.
-func FoundationTypeRampMeaning() string { return In(i18n.Locale()).FoundationTypeRampMeaning() }
-
-// FoundationTypeRampMeaning says "通过 theme.TypeDisplay 到 theme.TypeMono 十一个命名 TextStyle（含 TypeHeading 20 DIP…"
-// in the language of msgs.
-func (msgs Messages) FoundationTypeRampMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationTypeRampMeaning", nil)
-}
-
-// FoundationRampSampleDisplay says "32 · 数据看板主数字"
-// in the language the app shows.
-func FoundationRampSampleDisplay() string { return In(i18n.Locale()).FoundationRampSampleDisplay() }
-
-// FoundationRampSampleDisplay says "32 · 数据看板主数字"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleDisplay() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleDisplay", nil)
-}
-
-// FoundationRampSampleTitle says "24 · 页面主标题"
-// in the language the app shows.
-func FoundationRampSampleTitle() string { return In(i18n.Locale()).FoundationRampSampleTitle() }
-
-// FoundationRampSampleTitle says "24 · 页面主标题"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleTitle() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleTitle", nil)
-}
-
-// FoundationRampSampleSection says "18 · 区块与卡片标题"
-// in the language the app shows.
-func FoundationRampSampleSection() string { return In(i18n.Locale()).FoundationRampSampleSection() }
-
-// FoundationRampSampleSection says "18 · 区块与卡片标题"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleSection() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleSection", nil)
-}
-
-// FoundationRampSampleSubheading says "15 · 侧栏与抽屉小标题"
-// in the language the app shows.
-func FoundationRampSampleSubheading() string {
-	return In(i18n.Locale()).FoundationRampSampleSubheading()
-}
-
-// FoundationRampSampleSubheading says "15 · 侧栏与抽屉小标题"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleSubheading() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleSubheading", nil)
-}
-
-// FoundationRampSampleReading says "16 · 连续阅读正文（行高 1.7），用于文档与长消息。"
-// in the language the app shows.
-func FoundationRampSampleReading() string { return In(i18n.Locale()).FoundationRampSampleReading() }
-
-// FoundationRampSampleReading says "16 · 连续阅读正文（行高 1.7），用于文档与长消息。"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleReading() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleReading", nil)
-}
-
-// FoundationRampSampleBody says "14 · 界面默认正文与表单说明（行高 1.6）。"
-// in the language the app shows.
-func FoundationRampSampleBody() string { return In(i18n.Locale()).FoundationRampSampleBody() }
-
-// FoundationRampSampleBody says "14 · 界面默认正文与表单说明（行高 1.6）。"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleBody() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleBody", nil)
-}
-
-// FoundationRampSampleLabel says "13 · 字段标签、分段选项与次级操作名称"
-// in the language the app shows.
-func FoundationRampSampleLabel() string { return In(i18n.Locale()).FoundationRampSampleLabel() }
-
-// FoundationRampSampleLabel says "13 · 字段标签、分段选项与次级操作名称"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleLabel() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleLabel", nil)
-}
-
-// FoundationRampSampleCaption says "12 · 辅助说明、时间戳与路径元信息"
-// in the language the app shows.
-func FoundationRampSampleCaption() string { return In(i18n.Locale()).FoundationRampSampleCaption() }
-
-// FoundationRampSampleCaption says "12 · 辅助说明、时间戳与路径元信息"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleCaption() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleCaption", nil)
-}
-
-// FoundationSpaceRadiusTitle says "完整间距与圆角标尺"
-// in the language the app shows.
-func FoundationSpaceRadiusTitle() string { return In(i18n.Locale()).FoundationSpaceRadiusTitle() }
-
-// FoundationSpaceRadiusTitle says "完整间距与圆角标尺"
-// in the language of msgs.
-func (msgs Messages) FoundationSpaceRadiusTitle() string {
-	return Catalog.Format(msgs.locale, "foundationSpaceRadiusTitle", nil)
-}
-
-// FoundationSpaceRadiusMeaning says "在基础间距上补齐 2/8/16/20 DIP 刻度，与 6 级圆角（Micro 到 Pill）共同约束布局。"
-// in the language the app shows.
-func FoundationSpaceRadiusMeaning() string { return In(i18n.Locale()).FoundationSpaceRadiusMeaning() }
-
-// FoundationSpaceRadiusMeaning says "在基础间距上补齐 2/8/16/20 DIP 刻度，与 6 级圆角（Micro 到 Pill）共同约束布局。"
-// in the language of msgs.
-func (msgs Messages) FoundationSpaceRadiusMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationSpaceRadiusMeaning", nil)
-}
-
-// FoundationFullSpacingScaleTitle says "完整 9 级间距标尺（4× 可视预览）"
-// in the language the app shows.
-func FoundationFullSpacingScaleTitle() string {
-	return In(i18n.Locale()).FoundationFullSpacingScaleTitle()
-}
-
-// FoundationFullSpacingScaleTitle says "完整 9 级间距标尺（4× 可视预览）"
-// in the language of msgs.
-func (msgs Messages) FoundationFullSpacingScaleTitle() string {
-	return Catalog.Format(msgs.locale, "foundationFullSpacingScaleTitle", nil)
-}
-
-// FoundationControlAlignmentTitle says "跨控件高度对齐基线"
-// in the language the app shows.
-func FoundationControlAlignmentTitle() string {
-	return In(i18n.Locale()).FoundationControlAlignmentTitle()
-}
-
-// FoundationControlAlignmentTitle says "跨控件高度对齐基线"
-// in the language of msgs.
-func (msgs Messages) FoundationControlAlignmentTitle() string {
-	return Catalog.Format(msgs.locale, "foundationControlAlignmentTitle", nil)
-}
-
-// FoundationControlAlignmentMeaning says "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented …"
-// in the language the app shows.
-func FoundationControlAlignmentMeaning() string {
-	return In(i18n.Locale()).FoundationControlAlignmentMeaning()
-}
-
-// FoundationControlAlignmentMeaning says "Button、Input 等单行控件共享 28（Small）、36（Medium）、44（Large）三档高度常数；Segmented …"
-// in the language of msgs.
-func (msgs Messages) FoundationControlAlignmentMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationControlAlignmentMeaning", nil)
-}
-
-// FoundationMotionScaleTitle says "七档动效时长体系"
-// in the language the app shows.
-func FoundationMotionScaleTitle() string { return In(i18n.Locale()).FoundationMotionScaleTitle() }
-
-// FoundationMotionScaleTitle says "七档动效时长体系"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionScaleTitle() string {
-	return Catalog.Format(msgs.locale, "foundationMotionScaleTitle", nil)
-}
-
-// FoundationMotionScaleMeaning says "所有状态过渡、按压回弹、浮层显隐与微动效从统一的七档时长常数取值，并配合 ReduceMo…"
-// in the language the app shows.
-func FoundationMotionScaleMeaning() string { return In(i18n.Locale()).FoundationMotionScaleMeaning() }
-
-// FoundationMotionScaleMeaning says "所有状态过渡、按压回弹、浮层显隐与微动效从统一的七档时长常数取值，并配合 ReduceMo…"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionScaleMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationMotionScaleMeaning", nil)
-}
-
-// FoundationMotionInstantRole says "关闭动效或即时状态切换"
-// in the language the app shows.
-func FoundationMotionInstantRole() string { return In(i18n.Locale()).FoundationMotionInstantRole() }
-
-// FoundationMotionInstantRole says "关闭动效或即时状态切换"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionInstantRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionInstantRole", nil)
-}
-
-// FoundationMotionFastRole says "悬停高亮、焦点环与按钮按压反馈"
-// in the language the app shows.
-func FoundationMotionFastRole() string { return In(i18n.Locale()).FoundationMotionFastRole() }
-
-// FoundationMotionFastRole says "悬停高亮、焦点环与按钮按压反馈"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionFastRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionFastRole", nil)
-}
-
-// FoundationMotionNormalRole says "开关、标签页指示器与浮层显隐"
-// in the language the app shows.
-func FoundationMotionNormalRole() string { return In(i18n.Locale()).FoundationMotionNormalRole() }
-
-// FoundationMotionNormalRole says "开关、标签页指示器与浮层显隐"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionNormalRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionNormalRole", nil)
-}
-
-// FoundationMotionSlowRole says "抽屉滑出、折叠面板与页面切换"
-// in the language the app shows.
-func FoundationMotionSlowRole() string { return In(i18n.Locale()).FoundationMotionSlowRole() }
-
-// FoundationMotionSlowRole says "抽屉滑出、折叠面板与页面切换"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionSlowRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionSlowRole", nil)
-}
-
-// FoundationMotionSpringRole says "自然回弹与连续空间位移"
-// in the language the app shows.
-func FoundationMotionSpringRole() string { return In(i18n.Locale()).FoundationMotionSpringRole() }
-
-// FoundationMotionSpringRole says "自然回弹与连续空间位移"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionSpringRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionSpringRole", nil)
-}
-
-// FoundationStateMatrixTitle says "变体 × 状态交互矩阵"
-// in the language the app shows.
-func FoundationStateMatrixTitle() string { return In(i18n.Locale()).FoundationStateMatrixTitle() }
-
-// FoundationStateMatrixTitle says "变体 × 状态交互矩阵"
-// in the language of msgs.
-func (msgs Messages) FoundationStateMatrixTitle() string {
-	return Catalog.Format(msgs.locale, "foundationStateMatrixTitle", nil)
-}
-
-// FoundationStateMatrixMeaning says "把 Primary / Neutral / Quiet / Danger 四种视觉权重与 Ready / Busy（静态降噪）/ Disabled …"
-// in the language the app shows.
-func FoundationStateMatrixMeaning() string { return In(i18n.Locale()).FoundationStateMatrixMeaning() }
-
-// FoundationStateMatrixMeaning says "把 Primary / Neutral / Quiet / Danger 四种视觉权重与 Ready / Busy（静态降噪）/ Disabled …"
-// in the language of msgs.
-func (msgs Messages) FoundationStateMatrixMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationStateMatrixMeaning", nil)
-}
-
-// FoundationFocusRingSpecimen says "焦点环 · tok.Focus.Ring（键盘可达目标）"
-// in the language the app shows.
-func FoundationFocusRingSpecimen() string { return In(i18n.Locale()).FoundationFocusRingSpecimen() }
-
-// FoundationFocusRingSpecimen says "焦点环 · tok.Focus.Ring（键盘可达目标）"
-// in the language of msgs.
-func (msgs Messages) FoundationFocusRingSpecimen() string {
-	return Catalog.Format(msgs.locale, "foundationFocusRingSpecimen", nil)
-}
-
-// FoundationInvalidRingSpecimen says "校验失败环 · tok.Focus.InvalidRing"
-// in the language the app shows.
-func FoundationInvalidRingSpecimen() string { return In(i18n.Locale()).FoundationInvalidRingSpecimen() }
-
-// FoundationInvalidRingSpecimen says "校验失败环 · tok.Focus.InvalidRing"
-// in the language of msgs.
-func (msgs Messages) FoundationInvalidRingSpecimen() string {
-	return Catalog.Format(msgs.locale, "foundationInvalidRingSpecimen", nil)
-}
-
-// FoundationStyleRecipesTitle says "共享表面样式配方"
-// in the language the app shows.
-func FoundationStyleRecipesTitle() string { return In(i18n.Locale()).FoundationStyleRecipesTitle() }
-
-// FoundationStyleRecipesTitle says "共享表面样式配方"
-// in the language of msgs.
-func (msgs Messages) FoundationStyleRecipesTitle() string {
-	return Catalog.Format(msgs.locale, "foundationStyleRecipesTitle", nil)
-}
-
-// FoundationStyleRecipesMeaning says "用 ApplyPanel、ApplyInset、ApplyControl、ApplyFloating、ApplyInteractiveIn、ConfigureFocusRing / ApplyFocusRing…"
-// in the language the app shows.
-func FoundationStyleRecipesMeaning() string { return In(i18n.Locale()).FoundationStyleRecipesMeaning() }
-
-// FoundationStyleRecipesMeaning says "用 ApplyPanel、ApplyInset、ApplyControl、ApplyFloating、ApplyInteractiveIn、ConfigureFocusRing / ApplyFocusRing…"
-// in the language of msgs.
-func (msgs Messages) FoundationStyleRecipesMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationStyleRecipesMeaning", nil)
-}
-
-// FoundationRecipePanelDesc says "常规卡片用 Surface.Base；OLED 自动转为纯黑描边。"
-// in the language the app shows.
-func FoundationRecipePanelDesc() string { return In(i18n.Locale()).FoundationRecipePanelDesc() }
-
-// FoundationRecipePanelDesc says "常规卡片用 Surface.Base；OLED 自动转为纯黑描边。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipePanelDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipePanelDesc", nil)
-}
-
-// FoundationRecipeInsetDesc says "装饰性凹槽与代码底面，使用 Surface.Inset 与柔和细边框。"
-// in the language the app shows.
-func FoundationRecipeInsetDesc() string { return In(i18n.Locale()).FoundationRecipeInsetDesc() }
-
-// FoundationRecipeInsetDesc says "装饰性凹槽与代码底面，使用 Surface.Inset 与柔和细边框。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipeInsetDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipeInsetDesc", nil)
-}
-
-// FoundationRecipeFloatingDesc says "亮/暗面支持毛玻璃与阴影，OLED 为纯黑无阴影。"
-// in the language the app shows.
-func FoundationRecipeFloatingDesc() string { return In(i18n.Locale()).FoundationRecipeFloatingDesc() }
-
-// FoundationRecipeFloatingDesc says "亮/暗面支持毛玻璃与阴影，OLED 为纯黑无阴影。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipeFloatingDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipeFloatingDesc", nil)
-}
-
-// FoundationGovernanceContractTitle says "令牌治理规范"
-// in the language the app shows.
-func FoundationGovernanceContractTitle() string {
-	return In(i18n.Locale()).FoundationGovernanceContractTitle()
-}
-
-// FoundationGovernanceContractTitle says "令牌治理规范"
-// in the language of msgs.
-func (msgs Messages) FoundationGovernanceContractTitle() string {
-	return Catalog.Format(msgs.locale, "foundationGovernanceContractTitle", nil)
-}
-
-// FoundationGovernanceContractMeaning says "通过自动化测试门禁把视觉规范沉淀为可复用的共同语言。"
-// in the language the app shows.
-func FoundationGovernanceContractMeaning() string {
-	return In(i18n.Locale()).FoundationGovernanceContractMeaning()
-}
-
-// FoundationGovernanceContractMeaning says "通过自动化测试门禁把视觉规范沉淀为可复用的共同语言。"
-// in the language of msgs.
-func (msgs Messages) FoundationGovernanceContractMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationGovernanceContractMeaning", nil)
-}
-
-// FoundationGovRuleSemanticTitle says "1. 新组件全部使用设计令牌"
-// in the language the app shows.
-func FoundationGovRuleSemanticTitle() string {
-	return In(i18n.Locale()).FoundationGovRuleSemanticTitle()
-}
-
-// FoundationGovRuleSemanticTitle says "1. 新组件全部使用设计令牌"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleSemanticTitle() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleSemanticTitle", nil)
-}
-
-// FoundationGovRuleSemanticDesc says "新代码禁用硬编码色值，统一读取设计令牌。"
-// in the language the app shows.
-func FoundationGovRuleSemanticDesc() string { return In(i18n.Locale()).FoundationGovRuleSemanticDesc() }
-
-// FoundationGovRuleSemanticDesc says "新代码禁用硬编码色值，统一读取设计令牌。"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleSemanticDesc() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleSemanticDesc", nil)
-}
-
-// FoundationGovRuleExtendTitle says "2. 缺角色就扩展 theme"
-// in the language the app shows.
-func FoundationGovRuleExtendTitle() string { return In(i18n.Locale()).FoundationGovRuleExtendTitle() }
-
-// FoundationGovRuleExtendTitle says "2. 缺角色就扩展 theme"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleExtendTitle() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleExtendTitle", nil)
-}
-
-// FoundationGovRuleExtendDesc says "缺少角色时在 tokens.go 新增令牌并补齐三外观与 Catalog。"
-// in the language the app shows.
-func FoundationGovRuleExtendDesc() string { return In(i18n.Locale()).FoundationGovRuleExtendDesc() }
-
-// FoundationGovRuleExtendDesc says "缺少角色时在 tokens.go 新增令牌并补齐三外观与 Catalog。"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleExtendDesc() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleExtendDesc", nil)
-}
-
-// FoundationGovRuleWCAGTitle says "3. 三外观 × 高对比度 WCAG 2.1 自动门禁"
-// in the language the app shows.
-func FoundationGovRuleWCAGTitle() string { return In(i18n.Locale()).FoundationGovRuleWCAGTitle() }
-
-// FoundationGovRuleWCAGTitle says "3. 三外观 × 高对比度 WCAG 2.1 自动门禁"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleWCAGTitle() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleWCAGTitle", nil)
-}
-
-// FoundationGovRuleWCAGDesc says "在 12 组外观下自动校验文字（>=4.5:1）与图形（>=3.0:1）对比度。"
-// in the language the app shows.
-func FoundationGovRuleWCAGDesc() string { return In(i18n.Locale()).FoundationGovRuleWCAGDesc() }
-
-// FoundationGovRuleWCAGDesc says "在 12 组外观下自动校验文字（>=4.5:1）与图形（>=3.0:1）对比度。"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleWCAGDesc() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleWCAGDesc", nil)
-}
-
-// FoundationGovRuleRatchetTitle says "4. 存量只减不增（AST 棘轮）"
-// in the language the app shows.
-func FoundationGovRuleRatchetTitle() string { return In(i18n.Locale()).FoundationGovRuleRatchetTitle() }
-
-// FoundationGovRuleRatchetTitle says "4. 存量只减不增（AST 棘轮）"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleRatchetTitle() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleRatchetTitle", nil)
-}
-
-// FoundationGovRuleRatchetDesc says "棘轮测试按包锁定色值上限（新包 0/0），降债后需同步调低基线。"
-// in the language the app shows.
-func FoundationGovRuleRatchetDesc() string { return In(i18n.Locale()).FoundationGovRuleRatchetDesc() }
-
-// FoundationGovRuleRatchetDesc says "棘轮测试按包锁定色值上限（新包 0/0），降债后需同步调低基线。"
-// in the language of msgs.
-func (msgs Messages) FoundationGovRuleRatchetDesc() string {
-	return Catalog.Format(msgs.locale, "foundationGovRuleRatchetDesc", nil)
-}
-
-// FoundationAccentTonesTitle says "八组分类强调色族（Accent Tones）"
-// in the language the app shows.
-func FoundationAccentTonesTitle() string { return In(i18n.Locale()).FoundationAccentTonesTitle() }
-
-// FoundationAccentTonesTitle says "八组分类强调色族（Accent Tones）"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentTonesTitle() string {
-	return Catalog.Format(msgs.locale, "foundationAccentTonesTitle", nil)
-}
-
-// FoundationAccentTonesMeaning says "Brand、Blue、Indigo、Purple（AI/规划）、Teal（流式/工具）、Green（执行/运行）、Amber（高亮/…"
-// in the language the app shows.
-func FoundationAccentTonesMeaning() string { return In(i18n.Locale()).FoundationAccentTonesMeaning() }
-
-// FoundationAccentTonesMeaning says "Brand、Blue、Indigo、Purple（AI/规划）、Teal（流式/工具）、Green（执行/运行）、Amber（高亮/…"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentTonesMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationAccentTonesMeaning", nil)
-}
-
-// FoundationAccentBrand says "陶土 · Brand"
-// in the language the app shows.
-func FoundationAccentBrand() string { return In(i18n.Locale()).FoundationAccentBrand() }
-
-// FoundationAccentBrand says "陶土 · Brand"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentBrand() string {
-	return Catalog.Format(msgs.locale, "foundationAccentBrand", nil)
-}
-
-// FoundationAccentBlue says "海蓝 · Blue"
-// in the language the app shows.
-func FoundationAccentBlue() string { return In(i18n.Locale()).FoundationAccentBlue() }
-
-// FoundationAccentBlue says "海蓝 · Blue"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentBlue() string {
-	return Catalog.Format(msgs.locale, "foundationAccentBlue", nil)
-}
-
-// FoundationAccentPurple says "星紫 · Purple"
-// in the language the app shows.
-func FoundationAccentPurple() string { return In(i18n.Locale()).FoundationAccentPurple() }
-
-// FoundationAccentPurple says "星紫 · Purple"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentPurple() string {
-	return Catalog.Format(msgs.locale, "foundationAccentPurple", nil)
-}
-
-// FoundationAccentTeal says "青碧 · Teal"
-// in the language the app shows.
-func FoundationAccentTeal() string { return In(i18n.Locale()).FoundationAccentTeal() }
-
-// FoundationAccentTeal says "青碧 · Teal"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentTeal() string {
-	return Catalog.Format(msgs.locale, "foundationAccentTeal", nil)
-}
-
-// FoundationAccentAmber says "琥珀 · Amber"
-// in the language the app shows.
-func FoundationAccentAmber() string { return In(i18n.Locale()).FoundationAccentAmber() }
-
-// FoundationAccentAmber says "琥珀 · Amber"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentAmber() string {
-	return Catalog.Format(msgs.locale, "foundationAccentAmber", nil)
-}
-
-// FoundationAccentRose says "玫红 · Rose"
-// in the language the app shows.
-func FoundationAccentRose() string { return In(i18n.Locale()).FoundationAccentRose() }
-
-// FoundationAccentRose says "玫红 · Rose"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentRose() string {
-	return Catalog.Format(msgs.locale, "foundationAccentRose", nil)
-}
-
-// FoundationGroupDisabled says "禁用"
-// in the language the app shows.
-func FoundationGroupDisabled() string { return In(i18n.Locale()).FoundationGroupDisabled() }
-
-// FoundationGroupDisabled says "禁用"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupDisabled() string {
-	return Catalog.Format(msgs.locale, "foundationGroupDisabled", nil)
-}
-
-// FoundationGroupAccent says "强调色族"
-// in the language the app shows.
-func FoundationGroupAccent() string { return In(i18n.Locale()).FoundationGroupAccent() }
-
-// FoundationGroupAccent says "强调色族"
-// in the language of msgs.
-func (msgs Messages) FoundationGroupAccent() string {
-	return Catalog.Format(msgs.locale, "foundationGroupAccent", nil)
-}
-
-// FoundationConcentricRadiusTitle says "同心嵌套圆角公式（theme.NestedRadius）"
-// in the language the app shows.
-func FoundationConcentricRadiusTitle() string {
-	return In(i18n.Locale()).FoundationConcentricRadiusTitle()
-}
-
-// FoundationConcentricRadiusTitle says "同心嵌套圆角公式（theme.NestedRadius）"
-// in the language of msgs.
-func (msgs Messages) FoundationConcentricRadiusTitle() string {
-	return Catalog.Format(msgs.locale, "foundationConcentricRadiusTitle", nil)
-}
-
-// FoundationElevationShadowsTitle says "五级海拔阴影体系（Shadow Tokens）"
-// in the language the app shows.
-func FoundationElevationShadowsTitle() string {
-	return In(i18n.Locale()).FoundationElevationShadowsTitle()
-}
-
-// FoundationElevationShadowsTitle says "五级海拔阴影体系（Shadow Tokens）"
-// in the language of msgs.
-func (msgs Messages) FoundationElevationShadowsTitle() string {
-	return Catalog.Format(msgs.locale, "foundationElevationShadowsTitle", nil)
-}
-
-// FoundationElevationShadowsMeaning says "None 到 Modal 共五档阴影；亮面轻柔、暗面稳重，OLED 纯黑自动改用中性细线区分层级。"
-// in the language the app shows.
-func FoundationElevationShadowsMeaning() string {
-	return In(i18n.Locale()).FoundationElevationShadowsMeaning()
-}
-
-// FoundationElevationShadowsMeaning says "None 到 Modal 共五档阴影；亮面轻柔、暗面稳重，OLED 纯黑自动改用中性细线区分层级。"
-// in the language of msgs.
-func (msgs Messages) FoundationElevationShadowsMeaning() string {
-	return Catalog.Format(msgs.locale, "foundationElevationShadowsMeaning", nil)
-}
-
-// FoundationRecipeInteractiveDesc says "交互行有六种状态。选中行在阅读起始侧显示内缩的 Selection.Mark 短条。"
-// in the language the app shows.
-func FoundationRecipeInteractiveDesc() string {
-	return In(i18n.Locale()).FoundationRecipeInteractiveDesc()
-}
-
-// FoundationRecipeInteractiveDesc says "交互行有六种状态。选中行在阅读起始侧显示内缩的 Selection.Mark 短条。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipeInteractiveDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipeInteractiveDesc", nil)
-}
-
-// FoundationRecipeDisabledDesc says "禁用态使用 Disabled.Surface 与 Border。"
-// in the language the app shows.
-func FoundationRecipeDisabledDesc() string { return In(i18n.Locale()).FoundationRecipeDisabledDesc() }
-
-// FoundationRecipeDisabledDesc says "禁用态使用 Disabled.Surface 与 Border。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipeDisabledDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipeDisabledDesc", nil)
-}
-
-// FoundationHighContrastDiff says "高对比度 Diff"
-// in the language the app shows.
-func FoundationHighContrastDiff() string { return In(i18n.Locale()).FoundationHighContrastDiff() }
-
-// FoundationHighContrastDiff says "高对比度 Diff"
-// in the language of msgs.
-func (msgs Messages) FoundationHighContrastDiff() string {
-	return Catalog.Format(msgs.locale, "foundationHighContrastDiff", nil)
-}
-
-// FoundationAccentIndigo says "靛蓝 · Indigo"
-// in the language the app shows.
-func FoundationAccentIndigo() string { return In(i18n.Locale()).FoundationAccentIndigo() }
-
-// FoundationAccentIndigo says "靛蓝 · Indigo"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentIndigo() string {
-	return Catalog.Format(msgs.locale, "foundationAccentIndigo", nil)
-}
-
-// FoundationAccentGreen says "翠绿 · Green"
-// in the language the app shows.
-func FoundationAccentGreen() string { return In(i18n.Locale()).FoundationAccentGreen() }
-
-// FoundationAccentGreen says "翠绿 · Green"
-// in the language of msgs.
-func (msgs Messages) FoundationAccentGreen() string {
-	return Catalog.Format(msgs.locale, "foundationAccentGreen", nil)
-}
-
-// FoundationRampSampleHeading says "分组标题与设置页二级主标题"
-// in the language the app shows.
-func FoundationRampSampleHeading() string { return In(i18n.Locale()).FoundationRampSampleHeading() }
-
-// FoundationRampSampleHeading says "分组标题与设置页二级主标题"
-// in the language of msgs.
-func (msgs Messages) FoundationRampSampleHeading() string {
-	return Catalog.Format(msgs.locale, "foundationRampSampleHeading", nil)
-}
-
-// FoundationCopyFailed says "剪贴板写入失败，请手动复制"
-// in the language the app shows.
-func FoundationCopyFailed() string { return In(i18n.Locale()).FoundationCopyFailed() }
-
-// FoundationCopyFailed says "剪贴板写入失败，请手动复制"
-// in the language of msgs.
-func (msgs Messages) FoundationCopyFailed() string {
-	return Catalog.Format(msgs.locale, "foundationCopyFailed", nil)
-}
-
-// FoundationMotionPressRole says "按下瞬间的微触感缩放与高亮收敛"
-// in the language the app shows.
-func FoundationMotionPressRole() string { return In(i18n.Locale()).FoundationMotionPressRole() }
-
-// FoundationMotionPressRole says "按下瞬间的微触感缩放与高亮收敛"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionPressRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionPressRole", nil)
-}
-
-// FoundationMotionReleaseRole says "松手后的舒缓回弹与状态释放"
-// in the language the app shows.
-func FoundationMotionReleaseRole() string { return In(i18n.Locale()).FoundationMotionReleaseRole() }
-
-// FoundationMotionReleaseRole says "松手后的舒缓回弹与状态释放"
-// in the language of msgs.
-func (msgs Messages) FoundationMotionReleaseRole() string {
-	return Catalog.Format(msgs.locale, "foundationMotionReleaseRole", nil)
-}
-
-// FoundationRecipeControlDesc says "交互控件边框（Border.Control，>= 3:1），区别于装饰凹槽。"
-// in the language the app shows.
-func FoundationRecipeControlDesc() string { return In(i18n.Locale()).FoundationRecipeControlDesc() }
-
-// FoundationRecipeControlDesc says "交互控件边框（Border.Control，>= 3:1），区别于装饰凹槽。"
-// in the language of msgs.
-func (msgs Messages) FoundationRecipeControlDesc() string {
-	return Catalog.Format(msgs.locale, "foundationRecipeControlDesc", nil)
-}
-
-// FoundationInteractiveMatrixTitle says "交互行状态组合矩阵（ApplyInteractiveIn × ApplyFocusRing × ApplyDisabled）"
-// in the language the app shows.
-func FoundationInteractiveMatrixTitle() string {
-	return In(i18n.Locale()).FoundationInteractiveMatrixTitle()
-}
-
-// FoundationInteractiveMatrixTitle says "交互行状态组合矩阵（ApplyInteractiveIn × ApplyFocusRing × ApplyDisabled）"
-// in the language of msgs.
-func (msgs Messages) FoundationInteractiveMatrixTitle() string {
-	return Catalog.Format(msgs.locale, "foundationInteractiveMatrixTitle", nil)
-}
-
-// FoundationStateRest says "静息 Rest"
-// in the language the app shows.
-func FoundationStateRest() string { return In(i18n.Locale()).FoundationStateRest() }
-
-// FoundationStateRest says "静息 Rest"
-// in the language of msgs.
-func (msgs Messages) FoundationStateRest() string {
-	return Catalog.Format(msgs.locale, "foundationStateRest", nil)
-}
-
-// FoundationStateHover says "悬停 Hover"
-// in the language the app shows.
-func FoundationStateHover() string { return In(i18n.Locale()).FoundationStateHover() }
-
-// FoundationStateHover says "悬停 Hover"
-// in the language of msgs.
-func (msgs Messages) FoundationStateHover() string {
-	return Catalog.Format(msgs.locale, "foundationStateHover", nil)
-}
-
-// FoundationStatePressed says "按下 Pressed"
-// in the language the app shows.
-func FoundationStatePressed() string { return In(i18n.Locale()).FoundationStatePressed() }
-
-// FoundationStatePressed says "按下 Pressed"
-// in the language of msgs.
-func (msgs Messages) FoundationStatePressed() string {
-	return Catalog.Format(msgs.locale, "foundationStatePressed", nil)
-}
-
-// FoundationStateSelected says "选中 Selected"
-// in the language the app shows.
-func FoundationStateSelected() string { return In(i18n.Locale()).FoundationStateSelected() }
-
-// FoundationStateSelected says "选中 Selected"
-// in the language of msgs.
-func (msgs Messages) FoundationStateSelected() string {
-	return Catalog.Format(msgs.locale, "foundationStateSelected", nil)
-}
-
-// FoundationStateSelHover says "选中 + 悬停"
-// in the language the app shows.
-func FoundationStateSelHover() string { return In(i18n.Locale()).FoundationStateSelHover() }
-
-// FoundationStateSelHover says "选中 + 悬停"
-// in the language of msgs.
-func (msgs Messages) FoundationStateSelHover() string {
-	return Catalog.Format(msgs.locale, "foundationStateSelHover", nil)
-}
-
-// FoundationStateSelPressed says "选中 + 按下"
-// in the language the app shows.
-func FoundationStateSelPressed() string { return In(i18n.Locale()).FoundationStateSelPressed() }
-
-// FoundationStateSelPressed says "选中 + 按下"
-// in the language of msgs.
-func (msgs Messages) FoundationStateSelPressed() string {
-	return Catalog.Format(msgs.locale, "foundationStateSelPressed", nil)
-}
-
-// FoundationStateFocused says "焦点 Focused"
-// in the language the app shows.
-func FoundationStateFocused() string { return In(i18n.Locale()).FoundationStateFocused() }
-
-// FoundationStateFocused says "焦点 Focused"
-// in the language of msgs.
-func (msgs Messages) FoundationStateFocused() string {
-	return Catalog.Format(msgs.locale, "foundationStateFocused", nil)
-}
-
-// FoundationStateFocusedSelected says "焦点 + 选中"
-// in the language the app shows.
-func FoundationStateFocusedSelected() string {
-	return In(i18n.Locale()).FoundationStateFocusedSelected()
-}
-
-// FoundationStateFocusedSelected says "焦点 + 选中"
-// in the language of msgs.
-func (msgs Messages) FoundationStateFocusedSelected() string {
-	return Catalog.Format(msgs.locale, "foundationStateFocusedSelected", nil)
-}
-
-// FoundationStateDisabled says "不可用 Disabled"
-// in the language the app shows.
-func FoundationStateDisabled() string { return In(i18n.Locale()).FoundationStateDisabled() }
-
-// FoundationStateDisabled says "不可用 Disabled"
-// in the language of msgs.
-func (msgs Messages) FoundationStateDisabled() string {
-	return Catalog.Format(msgs.locale, "foundationStateDisabled", nil)
-}
-
-// QuotaPoolGroupGemini says "Gemini"
-// in the language the app shows.
-func QuotaPoolGroupGemini() string { return In(i18n.Locale()).QuotaPoolGroupGemini() }
-
-// QuotaPoolGroupGemini says "Gemini"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolGroupGemini() string {
-	return Catalog.Format(msgs.locale, "quotaPoolGroupGemini", nil)
-}
-
-// QuotaPoolGroupThirdParty says "Claude / GPT"
-// in the language the app shows.
-func QuotaPoolGroupThirdParty() string { return In(i18n.Locale()).QuotaPoolGroupThirdParty() }
-
-// QuotaPoolGroupThirdParty says "Claude / GPT"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolGroupThirdParty() string {
-	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdParty", nil)
-}
-
-// QuotaPoolGroupThirdPartySub says "共享额度池"
-// in the language the app shows.
-func QuotaPoolGroupThirdPartySub() string { return In(i18n.Locale()).QuotaPoolGroupThirdPartySub() }
-
-// QuotaPoolGroupThirdPartySub says "共享额度池"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolGroupThirdPartySub() string {
-	return Catalog.Format(msgs.locale, "quotaPoolGroupThirdPartySub", nil)
-}
-
-// QuotaPoolWinMonthlyTotal says "本月总额度"
-// in the language the app shows.
-func QuotaPoolWinMonthlyTotal() string { return In(i18n.Locale()).QuotaPoolWinMonthlyTotal() }
-
-// QuotaPoolWinMonthlyTotal says "本月总额度"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolWinMonthlyTotal() string {
-	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyTotal", nil)
-}
-
-// QuotaPoolWinMonthlyCode says "本月 Coding"
-// in the language the app shows.
-func QuotaPoolWinMonthlyCode() string { return In(i18n.Locale()).QuotaPoolWinMonthlyCode() }
-
-// QuotaPoolWinMonthlyCode says "本月 Coding"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolWinMonthlyCode() string {
-	return Catalog.Format(msgs.locale, "quotaPoolWinMonthlyCode", nil)
-}
-
-// QuotaPoolResetNov29 says "Resets in 7d"
-// in the language the app shows.
-func QuotaPoolResetNov29() string { return In(i18n.Locale()).QuotaPoolResetNov29() }
-
-// QuotaPoolResetNov29 says "Resets in 7d"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolResetNov29() string {
-	return Catalog.Format(msgs.locale, "quotaPoolResetNov29", nil)
-}
-
-// QuotaPoolResetDec11 says "Resets in 19d"
-// in the language the app shows.
-func QuotaPoolResetDec11() string { return In(i18n.Locale()).QuotaPoolResetDec11() }
-
-// QuotaPoolResetDec11 says "Resets in 19d"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolResetDec11() string {
-	return Catalog.Format(msgs.locale, "quotaPoolResetDec11", nil)
-}
-
-// QuotaPoolFieldCornerPercent says "角标水池显示百分比"
-// in the language the app shows.
-func QuotaPoolFieldCornerPercent() string { return In(i18n.Locale()).QuotaPoolFieldCornerPercent() }
-
-// QuotaPoolFieldCornerPercent says "角标水池显示百分比"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolFieldCornerPercent() string {
-	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercent", nil)
-}
-
-// QuotaPoolFieldCornerPercentDesc says "仅在角标水池样式下生效；关闭后仅保留纯粹水位与右上角徽标。"
-// in the language the app shows.
-func QuotaPoolFieldCornerPercentDesc() string {
-	return In(i18n.Locale()).QuotaPoolFieldCornerPercentDesc()
-}
-
-// QuotaPoolFieldCornerPercentDesc says "仅在角标水池样式下生效；关闭后仅保留纯粹水位与右上角徽标。"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolFieldCornerPercentDesc() string {
-	return Catalog.Format(msgs.locale, "quotaPoolFieldCornerPercentDesc", nil)
-}
-
-// QuotaPoolFieldShowPercent says "显示百分比"
-// in the language the app shows.
-func QuotaPoolFieldShowPercent() string { return In(i18n.Locale()).QuotaPoolFieldShowPercent() }
-
-// QuotaPoolFieldShowPercent says "显示百分比"
-// in the language of msgs.
-func (msgs Messages) QuotaPoolFieldShowPercent() string {
-	return Catalog.Format(msgs.locale, "quotaPoolFieldShowPercent", nil)
-}
-
-// InputSubmittedEmpty says "已提交空内容。"
-// in the language the app shows.
-func InputSubmittedEmpty() string { return In(i18n.Locale()).InputSubmittedEmpty() }
-
-// InputSubmittedEmpty says "已提交空内容。"
-// in the language of msgs.
-func (msgs Messages) InputSubmittedEmpty() string {
-	return Catalog.Format(msgs.locale, "inputSubmittedEmpty", nil)
-}
-
-// InputAddressInitial says "西湖区，杭州"
-// in the language the app shows.
-func InputAddressInitial() string { return In(i18n.Locale()).InputAddressInitial() }
-
-// InputAddressInitial says "西湖区，杭州"
-// in the language of msgs.
-func (msgs Messages) InputAddressInitial() string {
-	return Catalog.Format(msgs.locale, "inputAddressInitial", nil)
-}
-
-// InputProvinceZhejiang says "浙江"
-// in the language the app shows.
-func InputProvinceZhejiang() string { return In(i18n.Locale()).InputProvinceZhejiang() }
-
-// InputProvinceZhejiang says "浙江"
-// in the language of msgs.
-func (msgs Messages) InputProvinceZhejiang() string {
-	return Catalog.Format(msgs.locale, "inputProvinceZhejiang", nil)
-}
-
-// InputProvinceJiangsu says "江苏"
-// in the language the app shows.
-func InputProvinceJiangsu() string { return In(i18n.Locale()).InputProvinceJiangsu() }
-
-// InputProvinceJiangsu says "江苏"
-// in the language of msgs.
-func (msgs Messages) InputProvinceJiangsu() string {
-	return Catalog.Format(msgs.locale, "inputProvinceJiangsu", nil)
-}
-
-// InputProvinceShanghai says "上海"
-// in the language the app shows.
-func InputProvinceShanghai() string { return In(i18n.Locale()).InputProvinceShanghai() }
-
-// InputProvinceShanghai says "上海"
-// in the language of msgs.
-func (msgs Messages) InputProvinceShanghai() string {
-	return Catalog.Format(msgs.locale, "inputProvinceShanghai", nil)
-}
-
-// CatalogDescriptionsBasicPurpose says "把对象资料排成清楚的键值对。"
-// in the language the app shows.
-func CatalogDescriptionsBasicPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsBasicPurpose()
-}
-
-// CatalogDescriptionsBasicPurpose says "把对象资料排成清楚的键值对。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsBasicPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_basic_purpose", nil)
-}
-
-// CatalogDescriptionsCompactPurpose says "紧凑展示可比较的数值。"
-// in the language the app shows.
-func CatalogDescriptionsCompactPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsCompactPurpose()
-}
-
-// CatalogDescriptionsCompactPurpose says "紧凑展示可比较的数值。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsCompactPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_compact_purpose", nil)
-}
-
-// CatalogDescriptionsBorderedPurpose says "用清晰的边框和分隔线核对字段。"
-// in the language the app shows.
-func CatalogDescriptionsBorderedPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsBorderedPurpose()
-}
-
-// CatalogDescriptionsBorderedPurpose says "用清晰的边框和分隔线核对字段。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsBorderedPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_bordered_purpose", nil)
-}
-
-// CatalogDescriptionsFlowPurpose says "按可用空间排列详情字段。"
-// in the language the app shows.
-func CatalogDescriptionsFlowPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsFlowPurpose()
-}
-
-// CatalogDescriptionsFlowPurpose says "按可用空间排列详情字段。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsFlowPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_flow_purpose", nil)
-}
-
-// CatalogDescriptionsVerticalPurpose says "让较长的值在标签下方自然换行。"
-// in the language the app shows.
-func CatalogDescriptionsVerticalPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsVerticalPurpose()
-}
-
-// CatalogDescriptionsVerticalPurpose says "让较长的值在标签下方自然换行。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsVerticalPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_vertical_purpose", nil)
-}
-
-// CatalogDescriptionsGroupedPurpose says "在一个视图里分组展示相关详情。"
-// in the language the app shows.
-func CatalogDescriptionsGroupedPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsGroupedPurpose()
-}
-
-// CatalogDescriptionsGroupedPurpose says "在一个视图里分组展示相关详情。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsGroupedPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_grouped_purpose", nil)
-}
-
-// CatalogButtonHoldArchivePurpose says "持续按住确认归档，短按不会触发。"
-// in the language the app shows.
-func CatalogButtonHoldArchivePurpose() string {
-	return In(i18n.Locale()).CatalogButtonHoldArchivePurpose()
-}
-
-// CatalogButtonHoldArchivePurpose says "持续按住确认归档，短按不会触发。"
-// in the language of msgs.
-func (msgs Messages) CatalogButtonHoldArchivePurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_button_hold_archive_purpose", nil)
-}
-
-// CatalogButtonHoldDeletePurpose says "用危险色与持续按住确认删除意图。"
-// in the language the app shows.
-func CatalogButtonHoldDeletePurpose() string {
-	return In(i18n.Locale()).CatalogButtonHoldDeletePurpose()
-}
-
-// CatalogButtonHoldDeletePurpose says "用危险色与持续按住确认删除意图。"
-// in the language of msgs.
-func (msgs Messages) CatalogButtonHoldDeletePurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_button_hold_delete_purpose", nil)
-}
-
-// CatalogButtonHoldDurationPurpose says "为撤销授权等操作设置独立的确认时间。"
-// in the language the app shows.
-func CatalogButtonHoldDurationPurpose() string {
-	return In(i18n.Locale()).CatalogButtonHoldDurationPurpose()
-}
-
-// CatalogButtonHoldDurationPurpose says "为撤销授权等操作设置独立的确认时间。"
-// in the language of msgs.
-func (msgs Messages) CatalogButtonHoldDurationPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_button_hold_duration_purpose", nil)
-}
-
-// CatalogDescriptionsCompactBorderedPurpose says "带框描述列表的紧凑版，保留浅底标签列与细分隔。"
-// in the language the app shows.
-func CatalogDescriptionsCompactBorderedPurpose() string {
-	return In(i18n.Locale()).CatalogDescriptionsCompactBorderedPurpose()
-}
-
-// CatalogDescriptionsCompactBorderedPurpose says "带框描述列表的紧凑版，保留浅底标签列与细分隔。"
-// in the language of msgs.
-func (msgs Messages) CatalogDescriptionsCompactBorderedPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_descriptions_compact_bordered_purpose", nil)
-}
-
-// FoundationOverviewPreviewTitle says "Aa  清楚的层级"
-// in the language the app shows.
-func FoundationOverviewPreviewTitle() string {
-	return In(i18n.Locale()).FoundationOverviewPreviewTitle()
-}
-
-// FoundationOverviewPreviewTitle says "Aa  清楚的层级"
-// in the language of msgs.
-func (msgs Messages) FoundationOverviewPreviewTitle() string {
-	return Catalog.Format(msgs.locale, "foundationOverviewPreviewTitle", nil)
-}
-
-// FoundationOverviewPreviewScale says "标题 / 正文 / 辅助"
-// in the language the app shows.
-func FoundationOverviewPreviewScale() string {
-	return In(i18n.Locale()).FoundationOverviewPreviewScale()
-}
-
-// FoundationOverviewPreviewScale says "标题 / 正文 / 辅助"
-// in the language of msgs.
-func (msgs Messages) FoundationOverviewPreviewScale() string {
-	return Catalog.Format(msgs.locale, "foundationOverviewPreviewScale", nil)
-}
-
-// CatalogFoundationPurpose says "统一配色、文字、间距与控件尺度。"
-// in the language the app shows.
-func CatalogFoundationPurpose() string { return In(i18n.Locale()).CatalogFoundationPurpose() }
-
-// CatalogFoundationPurpose says "统一配色、文字、间距与控件尺度。"
-// in the language of msgs.
-func (msgs Messages) CatalogFoundationPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_foundation_purpose", nil)
-}
-
-// DocumentReuseTitle says "复用组件"
-// in the language the app shows.
-func DocumentReuseTitle() string { return In(i18n.Locale()).DocumentReuseTitle() }
-
-// DocumentReuseTitle says "复用组件"
-// in the language of msgs.
-func (msgs Messages) DocumentReuseTitle() string {
-	return Catalog.Format(msgs.locale, "documentReuseTitle", nil)
-}
-
-// UsageContextReuseStrip says "用量摘要始终可见，明细可以折叠。"
-// in the language the app shows.
-func UsageContextReuseStrip() string { return In(i18n.Locale()).UsageContextReuseStrip() }
-
-// UsageContextReuseStrip says "用量摘要始终可见，明细可以折叠。"
-// in the language of msgs.
-func (msgs Messages) UsageContextReuseStrip() string {
-	return Catalog.Format(msgs.locale, "usageContextReuseStrip", nil)
-}
-
-// CatalogTableValueBarsName says "数值横条排序表"
-// in the language the app shows.
-func CatalogTableValueBarsName() string { return In(i18n.Locale()).CatalogTableValueBarsName() }
-
-// CatalogTableValueBarsName says "数值横条排序表"
-// in the language of msgs.
-func (msgs Messages) CatalogTableValueBarsName() string {
-	return Catalog.Format(msgs.locale, "catalog_table_value_bars_name", nil)
-}
-
-// CatalogTableValueBarsPurpose says "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。"
-// in the language the app shows.
-func CatalogTableValueBarsPurpose() string { return In(i18n.Locale()).CatalogTableValueBarsPurpose() }
-
-// CatalogTableValueBarsPurpose says "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。"
-// in the language of msgs.
-func (msgs Messages) CatalogTableValueBarsPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_table_value_bars_purpose", nil)
-}
-
-// TableValueBarCaption says "模型消耗排行"
-// in the language the app shows.
-func TableValueBarCaption() string { return In(i18n.Locale()).TableValueBarCaption() }
-
-// TableValueBarCaption says "模型消耗排行"
-// in the language of msgs.
-func (msgs Messages) TableValueBarCaption() string {
-	return Catalog.Format(msgs.locale, "tableValueBarCaption", nil)
-}
-
-// TableValueBarModel says "模型"
-// in the language the app shows.
-func TableValueBarModel() string { return In(i18n.Locale()).TableValueBarModel() }
-
-// TableValueBarModel says "模型"
-// in the language of msgs.
-func (msgs Messages) TableValueBarModel() string {
-	return Catalog.Format(msgs.locale, "tableValueBarModel", nil)
-}
-
-// TableValueBarHours says "活跃时长"
-// in the language the app shows.
-func TableValueBarHours() string { return In(i18n.Locale()).TableValueBarHours() }
-
-// TableValueBarHours says "活跃时长"
-// in the language of msgs.
-func (msgs Messages) TableValueBarHours() string {
-	return Catalog.Format(msgs.locale, "tableValueBarHours", nil)
-}
-
-// TableValueBarTokens says "Token 消耗"
-// in the language the app shows.
-func TableValueBarTokens() string { return In(i18n.Locale()).TableValueBarTokens() }
-
-// TableValueBarTokens says "Token 消耗"
-// in the language of msgs.
-func (msgs Messages) TableValueBarTokens() string {
-	return Catalog.Format(msgs.locale, "tableValueBarTokens", nil)
-}
-
-// TableValueBarCost says "估算费用"
-// in the language the app shows.
-func TableValueBarCost() string { return In(i18n.Locale()).TableValueBarCost() }
-
-// TableValueBarCost says "估算费用"
-// in the language of msgs.
-func (msgs Messages) TableValueBarCost() string {
-	return Catalog.Format(msgs.locale, "tableValueBarCost", nil)
-}
-
-// TableValueBarReplay says "重播入场"
-// in the language the app shows.
-func TableValueBarReplay() string { return In(i18n.Locale()).TableValueBarReplay() }
-
-// TableValueBarReplay says "重播入场"
-// in the language of msgs.
-func (msgs Messages) TableValueBarReplay() string {
-	return Catalog.Format(msgs.locale, "tableValueBarReplay", nil)
-}
-
-// TableValueBarDefaultOrder says "默认排行"
-// in the language the app shows.
-func TableValueBarDefaultOrder() string { return In(i18n.Locale()).TableValueBarDefaultOrder() }
-
-// TableValueBarDefaultOrder says "默认排行"
-// in the language of msgs.
-func (msgs Messages) TableValueBarDefaultOrder() string {
-	return Catalog.Format(msgs.locale, "tableValueBarDefaultOrder", nil)
-}
-
-// TableValueBarUsage says "数值横条与排序"
-// in the language the app shows.
-func TableValueBarUsage() string { return In(i18n.Locale()).TableValueBarUsage() }
-
-// TableValueBarUsage says "数值横条与排序"
-// in the language of msgs.
-func (msgs Messages) TableValueBarUsage() string {
-	return Catalog.Format(msgs.locale, "tableValueBarUsage", nil)
-}
-
-// TableValueBarContract says "…"
-// in the language the app shows.
-func TableValueBarContract() string { return In(i18n.Locale()).TableValueBarContract() }
-
-// TableValueBarContract says "…"
-// in the language of msgs.
-func (msgs Messages) TableValueBarContract() string {
-	return Catalog.Format(msgs.locale, "tableValueBarContract", nil)
-}
-
-// TableValueBarDuration says "入场时长 (ms)"
-// in the language the app shows.
-func TableValueBarDuration() string { return In(i18n.Locale()).TableValueBarDuration() }
-
-// TableValueBarDuration says "入场时长 (ms)"
-// in the language of msgs.
-func (msgs Messages) TableValueBarDuration() string {
-	return Catalog.Format(msgs.locale, "tableValueBarDuration", nil)
-}
-
-// TableValueBarStagger says "逐行间隔 (ms)"
-// in the language the app shows.
-func TableValueBarStagger() string { return In(i18n.Locale()).TableValueBarStagger() }
-
-// TableValueBarStagger says "逐行间隔 (ms)"
-// in the language of msgs.
-func (msgs Messages) TableValueBarStagger() string {
-	return Catalog.Format(msgs.locale, "tableValueBarStagger", nil)
-}
-
-// CallAskNextStep says "下一题"
-// in the language the app shows.
-func CallAskNextStep() string { return In(i18n.Locale()).CallAskNextStep() }
-
-// CallAskNextStep says "下一题"
-// in the language of msgs.
-func (msgs Messages) CallAskNextStep() string {
-	return Catalog.Format(msgs.locale, "callAskNextStep", nil)
-}
-
-// CallAskPrevious says "上一题"
-// in the language the app shows.
-func CallAskPrevious() string { return In(i18n.Locale()).CallAskPrevious() }
-
-// CallAskPrevious says "上一题"
-// in the language of msgs.
-func (msgs Messages) CallAskPrevious() string {
-	return Catalog.Format(msgs.locale, "callAskPrevious", nil)
-}
-
-// CallAskProgress says "已回答 {answered}/{total}"
-// in the language the app shows.
-func CallAskProgress(answered string, total string) string {
-	return In(i18n.Locale()).CallAskProgress(answered, total)
-}
-
-// CallAskProgress says "已回答 {answered}/{total}"
-// in the language of msgs.
-func (msgs Messages) CallAskProgress(answered string, total string) string {
-	return Catalog.Format(msgs.locale, "callAskProgress", map[string]any{"answered": answered, "total": total})
-}
-
-// CallAskRetry says "重试回答"
-// in the language the app shows.
-func CallAskRetry() string { return In(i18n.Locale()).CallAskRetry() }
-
-// CallAskRetry says "重试回答"
-// in the language of msgs.
-func (msgs Messages) CallAskRetry() string {
-	return Catalog.Format(msgs.locale, "callAskRetry", nil)
-}
-
-// CallAskSendFailed says "回答发送失败"
-// in the language the app shows.
-func CallAskSendFailed() string { return In(i18n.Locale()).CallAskSendFailed() }
-
-// CallAskSendFailed says "回答发送失败"
-// in the language of msgs.
-func (msgs Messages) CallAskSendFailed() string {
-	return Catalog.Format(msgs.locale, "callAskSendFailed", nil)
-}
-
-// CallAskSendFailedHint says "草稿已保留，可以继续编辑或重试。"
-// in the language the app shows.
-func CallAskSendFailedHint() string { return In(i18n.Locale()).CallAskSendFailedHint() }
-
-// CallAskSendFailedHint says "草稿已保留，可以继续编辑或重试。"
-// in the language of msgs.
-func (msgs Messages) CallAskSendFailedHint() string {
-	return Catalog.Format(msgs.locale, "callAskSendFailedHint", nil)
-}
-
-// CallAskSeriesAudience says "这份发布说明写给谁？"
-// in the language the app shows.
-func CallAskSeriesAudience() string { return In(i18n.Locale()).CallAskSeriesAudience() }
-
-// CallAskSeriesAudience says "这份发布说明写给谁？"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesAudience() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesAudience", nil)
-}
-
-// CallAskSeriesCustomers says "产品用户"
-// in the language the app shows.
-func CallAskSeriesCustomers() string { return In(i18n.Locale()).CallAskSeriesCustomers() }
-
-// CallAskSeriesCustomers says "产品用户"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesCustomers() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesCustomers", nil)
-}
-
-// CallAskSeriesCustomersDetail says "说明日常使用会有哪些变化。"
-// in the language the app shows.
-func CallAskSeriesCustomersDetail() string { return In(i18n.Locale()).CallAskSeriesCustomersDetail() }
-
-// CallAskSeriesCustomersDetail says "说明日常使用会有哪些变化。"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesCustomersDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesCustomersDetail", nil)
-}
-
-// CallAskSeriesFeatures says "新功能"
-// in the language the app shows.
-func CallAskSeriesFeatures() string { return In(i18n.Locale()).CallAskSeriesFeatures() }
-
-// CallAskSeriesFeatures says "新功能"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesFeatures() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFeatures", nil)
-}
-
-// CallAskSeriesFeaturesDetail says "介绍现在可以完成的新操作。"
-// in the language the app shows.
-func CallAskSeriesFeaturesDetail() string { return In(i18n.Locale()).CallAskSeriesFeaturesDetail() }
-
-// CallAskSeriesFeaturesDetail says "介绍现在可以完成的新操作。"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesFeaturesDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFeaturesDetail", nil)
-}
-
-// CallAskSeriesFixes says "问题修复"
-// in the language the app shows.
-func CallAskSeriesFixes() string { return In(i18n.Locale()).CallAskSeriesFixes() }
-
-// CallAskSeriesFixes says "问题修复"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesFixes() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFixes", nil)
-}
-
-// CallAskSeriesFixesDetail says "列出这一版已解决的问题。"
-// in the language the app shows.
-func CallAskSeriesFixesDetail() string { return In(i18n.Locale()).CallAskSeriesFixesDetail() }
-
-// CallAskSeriesFixesDetail says "列出这一版已解决的问题。"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesFixesDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesFixesDetail", nil)
-}
-
-// CallAskSeriesName says "发布说明"
-// in the language the app shows.
-func CallAskSeriesName() string { return In(i18n.Locale()).CallAskSeriesName() }
-
-// CallAskSeriesName says "发布说明"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesName() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesName", nil)
-}
-
-// CallAskSeriesNote says "更新前，读者需要知道什么？"
-// in the language the app shows.
-func CallAskSeriesNote() string { return In(i18n.Locale()).CallAskSeriesNote() }
-
-// CallAskSeriesNote says "更新前，读者需要知道什么？"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesNote() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesNote", nil)
-}
-
-// CallAskSeriesSections says "发布说明要包含哪些内容？"
-// in the language the app shows.
-func CallAskSeriesSections() string { return In(i18n.Locale()).CallAskSeriesSections() }
-
-// CallAskSeriesSections says "发布说明要包含哪些内容？"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesSections() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesSections", nil)
-}
-
-// CallAskSeriesTeam says "内部团队"
-// in the language the app shows.
-func CallAskSeriesTeam() string { return In(i18n.Locale()).CallAskSeriesTeam() }
-
-// CallAskSeriesTeam says "内部团队"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesTeam() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesTeam", nil)
-}
-
-// CallAskSeriesTeamDetail says "包含客服和工程同事需要的细节。"
-// in the language the app shows.
-func CallAskSeriesTeamDetail() string { return In(i18n.Locale()).CallAskSeriesTeamDetail() }
-
-// CallAskSeriesTeamDetail says "包含客服和工程同事需要的细节。"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesTeamDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesTeamDetail", nil)
-}
-
-// CallAskSeriesUpgrade says "升级须知"
-// in the language the app shows.
-func CallAskSeriesUpgrade() string { return In(i18n.Locale()).CallAskSeriesUpgrade() }
-
-// CallAskSeriesUpgrade says "升级须知"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesUpgrade() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesUpgrade", nil)
-}
-
-// CallAskSeriesUpgradeDetail says "标明更新前需要完成的步骤。"
-// in the language the app shows.
-func CallAskSeriesUpgradeDetail() string { return In(i18n.Locale()).CallAskSeriesUpgradeDetail() }
-
-// CallAskSeriesUpgradeDetail says "标明更新前需要完成的步骤。"
-// in the language of msgs.
-func (msgs Messages) CallAskSeriesUpgradeDetail() string {
-	return Catalog.Format(msgs.locale, "callAskSeriesUpgradeDetail", nil)
-}
-
-// CallAskStep says "第 {step}/{total} 题"
-// in the language the app shows.
-func CallAskStep(step string, total string) string { return In(i18n.Locale()).CallAskStep(step, total) }
-
-// CallAskStep says "第 {step}/{total} 题"
-// in the language of msgs.
-func (msgs Messages) CallAskStep(step string, total string) string {
-	return Catalog.Format(msgs.locale, "callAskStep", map[string]any{"step": step, "total": total})
-}
-
-// CallAskSubmit says "提交回答"
-// in the language the app shows.
-func CallAskSubmit() string { return In(i18n.Locale()).CallAskSubmit() }
-
-// CallAskSubmit says "提交回答"
-// in the language of msgs.
-func (msgs Messages) CallAskSubmit() string {
-	return Catalog.Format(msgs.locale, "callAskSubmit", nil)
-}
-
-// CallRecapNext says "下一步"
-// in the language the app shows.
-func CallRecapNext() string { return In(i18n.Locale()).CallRecapNext() }
-
-// CallRecapNext says "下一步"
-// in the language of msgs.
-func (msgs Messages) CallRecapNext() string {
-	return Catalog.Format(msgs.locale, "callRecapNext", nil)
-}
-
-// CallEffectMarkerOnly says "仅保留状态槽标记（ActivityMarkerOnly）"
-// in the language the app shows.
-func CallEffectMarkerOnly() string { return In(i18n.Locale()).CallEffectMarkerOnly() }
-
-// CallEffectMarkerOnly says "仅保留状态槽标记（ActivityMarkerOnly）"
-// in the language of msgs.
-func (msgs Messages) CallEffectMarkerOnly() string {
-	return Catalog.Format(msgs.locale, "callEffectMarkerOnly", nil)
-}
-
-// CallEffectTransitionGroup says "运行到完成过渡"
-// in the language the app shows.
-func CallEffectTransitionGroup() string { return In(i18n.Locale()).CallEffectTransitionGroup() }
-
-// CallEffectTransitionGroup says "运行到完成过渡"
-// in the language of msgs.
-func (msgs Messages) CallEffectTransitionGroup() string {
-	return Catalog.Format(msgs.locale, "callEffectTransitionGroup", nil)
-}
-
-// CallEffectReplayAll says "重播全部过渡"
-// in the language the app shows.
-func CallEffectReplayAll() string { return In(i18n.Locale()).CallEffectReplayAll() }
-
-// CallEffectReplayAll says "重播全部过渡"
-// in the language of msgs.
-func (msgs Messages) CallEffectReplayAll() string {
-	return Catalog.Format(msgs.locale, "callEffectReplayAll", nil)
-}
-
-// CallEffectReplayRow says "重播「{name}」"
-// in the language the app shows.
-func CallEffectReplayRow(name string) string { return In(i18n.Locale()).CallEffectReplayRow(name) }
-
-// CallEffectReplayRow says "重播「{name}」"
-// in the language of msgs.
-func (msgs Messages) CallEffectReplayRow(name string) string {
-	return Catalog.Format(msgs.locale, "callEffectReplayRow", map[string]any{"name": name})
-}
-
-// CallEffectRunTests says "正在运行无障碍与交互测试"
-// in the language the app shows.
-func CallEffectRunTests() string { return In(i18n.Locale()).CallEffectRunTests() }
-
-// CallEffectRunTests says "正在运行无障碍与交互测试"
-// in the language of msgs.
-func (msgs Messages) CallEffectRunTests() string {
-	return Catalog.Format(msgs.locale, "callEffectRunTests", nil)
-}
-
-// CallEffectTestsPassed says "测试通过 · 49 项通过，0 项失败"
-// in the language the app shows.
-func CallEffectTestsPassed() string { return In(i18n.Locale()).CallEffectTestsPassed() }
-
-// CallEffectTestsPassed says "测试通过 · 49 项通过，0 项失败"
-// in the language of msgs.
-func (msgs Messages) CallEffectTestsPassed() string {
-	return Catalog.Format(msgs.locale, "callEffectTestsPassed", nil)
-}
-
-// CallEffectSameSummary says "go test ./tests/card ./tests/spinner"
-// in the language the app shows.
-func CallEffectSameSummary() string { return In(i18n.Locale()).CallEffectSameSummary() }
-
-// CallEffectSameSummary says "go test ./tests/card ./tests/spinner"
-// in the language of msgs.
-func (msgs Messages) CallEffectSameSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectSameSummary", nil)
-}
-
-// CallEffectCheckFixtures says "正在校验导出基线样本"
-// in the language the app shows.
-func CallEffectCheckFixtures() string { return In(i18n.Locale()).CallEffectCheckFixtures() }
-
-// CallEffectCheckFixtures says "正在校验导出基线样本"
-// in the language of msgs.
-func (msgs Messages) CallEffectCheckFixtures() string {
-	return Catalog.Format(msgs.locale, "callEffectCheckFixtures", nil)
-}
-
-// CallEffectFixturesFailed says "基线校验失败 · 2 项不匹配"
-// in the language the app shows.
-func CallEffectFixturesFailed() string { return In(i18n.Locale()).CallEffectFixturesFailed() }
-
-// CallEffectFixturesFailed says "基线校验失败 · 2 项不匹配"
-// in the language of msgs.
-func (msgs Messages) CallEffectFixturesFailed() string {
-	return Catalog.Format(msgs.locale, "callEffectFixturesFailed", nil)
-}
-
-// CallEffectIndexWorkspace says "正在索引工作区符号"
-// in the language the app shows.
-func CallEffectIndexWorkspace() string { return In(i18n.Locale()).CallEffectIndexWorkspace() }
-
-// CallEffectIndexWorkspace says "正在索引工作区符号"
-// in the language of msgs.
-func (msgs Messages) CallEffectIndexWorkspace() string {
-	return Catalog.Format(msgs.locale, "callEffectIndexWorkspace", nil)
-}
-
-// CallEffectCanceledSummary says "已取消符号索引"
-// in the language the app shows.
-func CallEffectCanceledSummary() string { return In(i18n.Locale()).CallEffectCanceledSummary() }
-
-// CallEffectCanceledSummary says "已取消符号索引"
-// in the language of msgs.
-func (msgs Messages) CallEffectCanceledSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectCanceledSummary", nil)
-}
-
-// CallEffectNarrowRunning says "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go"
-// in the language the app shows.
-func CallEffectNarrowRunning() string { return In(i18n.Locale()).CallEffectNarrowRunning() }
-
-// CallEffectNarrowRunning says "正在更新 internal/gallery/tool_call_effects_narrow_summary_preview.go"
-// in the language of msgs.
-func (msgs Messages) CallEffectNarrowRunning() string {
-	return Catalog.Format(msgs.locale, "callEffectNarrowRunning", nil)
-}
-
-// CallEffectNarrowInterrupted says "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
-// in the language the app shows.
-func CallEffectNarrowInterrupted() string { return In(i18n.Locale()).CallEffectNarrowInterrupted() }
-
-// CallEffectNarrowInterrupted says "写入 internal/gallery/tool_call_effects_narrow_summary_preview.go 时已中断"
-// in the language of msgs.
-func (msgs Messages) CallEffectNarrowInterrupted() string {
-	return Catalog.Format(msgs.locale, "callEffectNarrowInterrupted", nil)
-}
-
-// CatalogToolCallQuestionStoryName says "问答完整对话叙事"
-// in the language the app shows.
-func CatalogToolCallQuestionStoryName() string {
-	return In(i18n.Locale()).CatalogToolCallQuestionStoryName()
-}
-
-// CatalogToolCallQuestionStoryName says "问答完整对话叙事"
-// in the language of msgs.
-func (msgs Messages) CatalogToolCallQuestionStoryName() string {
-	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_name", nil)
-}
-
-// CatalogToolCallQuestionStoryPurpose says "自动串联阻塞提问、本轮中途回答、暂缓跳过与跨回合下轮发送回执。"
-// in the language the app shows.
-func CatalogToolCallQuestionStoryPurpose() string {
-	return In(i18n.Locale()).CatalogToolCallQuestionStoryPurpose()
-}
-
-// CatalogToolCallQuestionStoryPurpose says "自动串联阻塞提问、本轮中途回答、暂缓跳过与跨回合下轮发送回执。"
-// in the language of msgs.
-func (msgs Messages) CatalogToolCallQuestionStoryPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_tool_call_question_story_purpose", nil)
-}
-
-// CallAskReceiptName says "问答回执"
-// in the language the app shows.
-func CallAskReceiptName() string { return In(i18n.Locale()).CallAskReceiptName() }
-
-// CallAskReceiptName says "问答回执"
-// in the language of msgs.
-func (msgs Messages) CallAskReceiptName() string {
-	return Catalog.Format(msgs.locale, "callAskReceiptName", nil)
-}
-
-// CallAskReceiptDeliveredHint says "答案已在下一回合开头发出，原问答卡同步收口。"
-// in the language the app shows.
-func CallAskReceiptDeliveredHint() string { return In(i18n.Locale()).CallAskReceiptDeliveredHint() }
-
-// CallAskReceiptDeliveredHint says "答案已在下一回合开头发出，原问答卡同步收口。"
-// in the language of msgs.
-func (msgs Messages) CallAskReceiptDeliveredHint() string {
-	return Catalog.Format(msgs.locale, "callAskReceiptDeliveredHint", nil)
-}
-
-// CallQuestionStoryTitle says "问答完整对话叙事"
-// in the language the app shows.
-func CallQuestionStoryTitle() string { return In(i18n.Locale()).CallQuestionStoryTitle() }
-
-// CallQuestionStoryTitle says "问答完整对话叙事"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryTitle() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryTitle", nil)
-}
-
-// CallQuestionStoryMode says "演播模式"
-// in the language the app shows.
-func CallQuestionStoryMode() string { return In(i18n.Locale()).CallQuestionStoryMode() }
-
-// CallQuestionStoryMode says "演播模式"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryMode() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryMode", nil)
-}
-
-// CallQuestionStoryAuto says "自动演播"
-// in the language the app shows.
-func CallQuestionStoryAuto() string { return In(i18n.Locale()).CallQuestionStoryAuto() }
-
-// CallQuestionStoryAuto says "自动演播"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryAuto() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryAuto", nil)
-}
-
-// CallQuestionStoryInteractive says "手动交互"
-// in the language the app shows.
-func CallQuestionStoryInteractive() string { return In(i18n.Locale()).CallQuestionStoryInteractive() }
-
-// CallQuestionStoryInteractive says "手动交互"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryInteractive() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryInteractive", nil)
-}
-
-// CallQuestionStoryUserTurn1 says "准备发行说明，并在两种尺寸下测试图片查看器。"
-// in the language the app shows.
-func CallQuestionStoryUserTurn1() string { return In(i18n.Locale()).CallQuestionStoryUserTurn1() }
-
-// CallQuestionStoryUserTurn1 says "准备发行说明，并在两种尺寸下测试图片查看器。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryUserTurn1() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryUserTurn1", nil)
-}
-
-// CallQuestionStoryProse1 says "发行说明需要先确定读者。我可以同时检查图片查看器。"
-// in the language the app shows.
-func CallQuestionStoryProse1() string { return In(i18n.Locale()).CallQuestionStoryProse1() }
-
-// CallQuestionStoryProse1 says "发行说明需要先确定读者。我可以同时检查图片查看器。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse1() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse1", nil)
-}
-
-// CallQuestionStoryBlockingTopic says "发布说明读者"
-// in the language the app shows.
-func CallQuestionStoryBlockingTopic() string {
-	return In(i18n.Locale()).CallQuestionStoryBlockingTopic()
-}
-
-// CallQuestionStoryBlockingTopic says "发布说明读者"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryBlockingTopic() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryBlockingTopic", nil)
-}
-
-// CallQuestionStoryProse2 says "我会为{audience}编写说明，并检查查看器的预览图。"
-// in the language the app shows.
-func CallQuestionStoryProse2(audience string) string {
-	return In(i18n.Locale()).CallQuestionStoryProse2(audience)
-}
-
-// CallQuestionStoryProse2 says "我会为{audience}编写说明，并检查查看器的预览图。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse2(audience string) string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse2", map[string]any{"audience": audience})
-}
-
-// CallQuestionStoryInTurnTopic says "预览外观"
-// in the language the app shows.
-func CallQuestionStoryInTurnTopic() string { return In(i18n.Locale()).CallQuestionStoryInTurnTopic() }
-
-// CallQuestionStoryInTurnTopic says "预览外观"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryInTurnTopic() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnTopic", nil)
-}
-
-// CallQuestionStoryInTurnPrompt says "需要检查哪些外观下的预览图？"
-// in the language the app shows.
-func CallQuestionStoryInTurnPrompt() string { return In(i18n.Locale()).CallQuestionStoryInTurnPrompt() }
-
-// CallQuestionStoryInTurnPrompt says "需要检查哪些外观下的预览图？"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryInTurnPrompt() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnPrompt", nil)
-}
-
-// CallQuestionStoryInTurnOpt1 says "检查浅色和深色"
-// in the language the app shows.
-func CallQuestionStoryInTurnOpt1() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt1() }
-
-// CallQuestionStoryInTurnOpt1 says "检查浅色和深色"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryInTurnOpt1() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt1", nil)
-}
-
-// CallQuestionStoryInTurnOpt2 says "仅检查浅色"
-// in the language the app shows.
-func CallQuestionStoryInTurnOpt2() string { return In(i18n.Locale()).CallQuestionStoryInTurnOpt2() }
-
-// CallQuestionStoryInTurnOpt2 says "仅检查浅色"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryInTurnOpt2() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryInTurnOpt2", nil)
-}
-
-// CallQuestionStorySkipTopic says "查看器手势"
-// in the language the app shows.
-func CallQuestionStorySkipTopic() string { return In(i18n.Locale()).CallQuestionStorySkipTopic() }
-
-// CallQuestionStorySkipTopic says "查看器手势"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipTopic() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipTopic", nil)
-}
-
-// CallQuestionStorySkipPrompt says "要测试图片查看器的哪个操作？"
-// in the language the app shows.
-func CallQuestionStorySkipPrompt() string { return In(i18n.Locale()).CallQuestionStorySkipPrompt() }
-
-// CallQuestionStorySkipPrompt says "要测试图片查看器的哪个操作？"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipPrompt() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipPrompt", nil)
-}
-
-// CallQuestionStorySkipOpt1 says "点开图片时"
-// in the language the app shows.
-func CallQuestionStorySkipOpt1() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1() }
-
-// CallQuestionStorySkipOpt1 says "点开图片时"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt1() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1", nil)
-}
-
-// CallQuestionStorySkipOpt1Desc says "从缩略图飞向查看器的打开动画。"
-// in the language the app shows.
-func CallQuestionStorySkipOpt1Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt1Desc() }
-
-// CallQuestionStorySkipOpt1Desc says "从缩略图飞向查看器的打开动画。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt1Desc() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt1Desc", nil)
-}
-
-// CallQuestionStorySkipOpt2 says "打开后放大时"
-// in the language the app shows.
-func CallQuestionStorySkipOpt2() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2() }
-
-// CallQuestionStorySkipOpt2 says "打开后放大时"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt2() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2", nil)
-}
-
-// CallQuestionStorySkipOpt2Desc says "查看器已打开，再点 +、滚轮或双击放大。"
-// in the language the app shows.
-func CallQuestionStorySkipOpt2Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt2Desc() }
-
-// CallQuestionStorySkipOpt2Desc says "查看器已打开，再点 +、滚轮或双击放大。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt2Desc() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt2Desc", nil)
-}
-
-// CallQuestionStorySkipOpt3 says "两个阶段都有"
-// in the language the app shows.
-func CallQuestionStorySkipOpt3() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3() }
-
-// CallQuestionStorySkipOpt3 says "两个阶段都有"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt3() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3", nil)
-}
-
-// CallQuestionStorySkipOpt3Desc says "检查打开过渡和缩放控件。"
-// in the language the app shows.
-func CallQuestionStorySkipOpt3Desc() string { return In(i18n.Locale()).CallQuestionStorySkipOpt3Desc() }
-
-// CallQuestionStorySkipOpt3Desc says "检查打开过渡和缩放控件。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStorySkipOpt3Desc() string {
-	return Catalog.Format(msgs.locale, "callQuestionStorySkipOpt3Desc", nil)
-}
-
-// CallQuestionStoryProse3 says "查看器已就绪，请为下一份预览选择窗口宽度。"
-// in the language the app shows.
-func CallQuestionStoryProse3() string { return In(i18n.Locale()).CallQuestionStoryProse3() }
-
-// CallQuestionStoryProse3 says "查看器已就绪，请为下一份预览选择窗口宽度。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse3() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse3", nil)
-}
-
-// CallQuestionStoryQueueTopic says "预览宽度"
-// in the language the app shows.
-func CallQuestionStoryQueueTopic() string { return In(i18n.Locale()).CallQuestionStoryQueueTopic() }
-
-// CallQuestionStoryQueueTopic says "预览宽度"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryQueueTopic() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryQueueTopic", nil)
-}
-
-// CallQuestionStoryQueuePrompt says "下一份预览使用窄窗口还是宽窗口？"
-// in the language the app shows.
-func CallQuestionStoryQueuePrompt() string { return In(i18n.Locale()).CallQuestionStoryQueuePrompt() }
-
-// CallQuestionStoryQueuePrompt says "下一份预览使用窄窗口还是宽窗口？"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryQueuePrompt() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryQueuePrompt", nil)
-}
-
-// CallQuestionStoryQueueOpt1 says "使用窄窗口"
-// in the language the app shows.
-func CallQuestionStoryQueueOpt1() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt1() }
-
-// CallQuestionStoryQueueOpt1 says "使用窄窗口"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryQueueOpt1() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt1", nil)
-}
-
-// CallQuestionStoryQueueOpt2 says "使用宽窗口"
-// in the language the app shows.
-func CallQuestionStoryQueueOpt2() string { return In(i18n.Locale()).CallQuestionStoryQueueOpt2() }
-
-// CallQuestionStoryQueueOpt2 says "使用宽窗口"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryQueueOpt2() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryQueueOpt2", nil)
-}
-
-// CallQuestionStoryProse4 says "查看器测试已通过。你选择的窗口宽度会在下一轮使用。"
-// in the language the app shows.
-func CallQuestionStoryProse4() string { return In(i18n.Locale()).CallQuestionStoryProse4() }
-
-// CallQuestionStoryProse4 says "查看器测试已通过。你选择的窗口宽度会在下一轮使用。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse4() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse4", nil)
-}
-
-// CallQuestionStoryProse4Direct says "查看器测试已通过，已保存窗口宽度。"
-// in the language the app shows.
-func CallQuestionStoryProse4Direct() string { return In(i18n.Locale()).CallQuestionStoryProse4Direct() }
-
-// CallQuestionStoryProse4Direct says "查看器测试已通过，已保存窗口宽度。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse4Direct() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse4Direct", nil)
-}
-
-// CallQuestionStoryProse5 says "下一份预览将使用窄窗口。"
-// in the language the app shows.
-func CallQuestionStoryProse5() string { return In(i18n.Locale()).CallQuestionStoryProse5() }
-
-// CallQuestionStoryProse5 says "下一份预览将使用窄窗口。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse5() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse5", nil)
-}
-
-// CallQuestionStoryProse5Wide says "下一份预览将使用宽窗口。"
-// in the language the app shows.
-func CallQuestionStoryProse5Wide() string { return In(i18n.Locale()).CallQuestionStoryProse5Wide() }
-
-// CallQuestionStoryProse5Wide says "下一份预览将使用宽窗口。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse5Wide() string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Wide", nil)
-}
-
-// CallQuestionStoryProse5Custom says "我会按你指定的设置检查预览：{answer}。"
-// in the language the app shows.
-func CallQuestionStoryProse5Custom(answer string) string {
-	return In(i18n.Locale()).CallQuestionStoryProse5Custom(answer)
-}
-
-// CallQuestionStoryProse5Custom says "我会按你指定的设置检查预览：{answer}。"
-// in the language of msgs.
-func (msgs Messages) CallQuestionStoryProse5Custom(answer string) string {
-	return Catalog.Format(msgs.locale, "callQuestionStoryProse5Custom", map[string]any{"answer": answer})
-}
-
-// ComposerAttachmentsAnchorToggle says "光标处插入行内锚点"
-// in the language the app shows.
-func ComposerAttachmentsAnchorToggle() string {
-	return In(i18n.Locale()).ComposerAttachmentsAnchorToggle()
-}
-
-// ComposerAttachmentsAnchorToggle says "光标处插入行内锚点"
-// in the language of msgs.
-func (msgs Messages) ComposerAttachmentsAnchorToggle() string {
-	return Catalog.Format(msgs.locale, "composerAttachmentsAnchorToggle", nil)
-}
-
-// ComposerConversationSettingsButton says "输入框设置"
-// in the language the app shows.
-func ComposerConversationSettingsButton() string {
-	return In(i18n.Locale()).ComposerConversationSettingsButton()
-}
-
-// ComposerConversationSettingsButton says "输入框设置"
-// in the language of msgs.
-func (msgs Messages) ComposerConversationSettingsButton() string {
-	return Catalog.Format(msgs.locale, "composerConversationSettingsButton", nil)
-}
-
-// ComposerConversationSettingsTitle says "AI 输入框设置"
-// in the language the app shows.
-func ComposerConversationSettingsTitle() string {
-	return In(i18n.Locale()).ComposerConversationSettingsTitle()
-}
-
-// ComposerConversationSettingsTitle says "AI 输入框设置"
-// in the language of msgs.
-func (msgs Messages) ComposerConversationSettingsTitle() string {
-	return Catalog.Format(msgs.locale, "composerConversationSettingsTitle", nil)
-}
-
-// ComposerSettingsSectionInputTitle says "输入框交互与发送"
-// in the language the app shows.
-func ComposerSettingsSectionInputTitle() string {
-	return In(i18n.Locale()).ComposerSettingsSectionInputTitle()
-}
-
-// ComposerSettingsSectionInputTitle says "输入框交互与发送"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionInputTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionInputTitle", nil)
-}
-
-// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
-// in the language the app shows.
-func ComposerSettingsSectionInputDesc() string {
-	return In(i18n.Locale()).ComposerSettingsSectionInputDesc()
-}
-
-// ComposerSettingsSectionInputDesc says "控制对话进行中的消息排队、发送快捷键、长粘贴折叠、行内附件锚点与防误触停止。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionInputDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionInputDesc", nil)
-}
-
-// ComposerSettingsShortcutsButton says "键盘快捷键"
-// in the language the app shows.
-func ComposerSettingsShortcutsButton() string {
-	return In(i18n.Locale()).ComposerSettingsShortcutsButton()
-}
-
-// ComposerSettingsShortcutsButton says "键盘快捷键"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsShortcutsButton() string {
-	return Catalog.Format(msgs.locale, "composerSettingsShortcutsButton", nil)
-}
-
-// ComposerSettingsShortcutsHeading says "当前快捷键映射"
-// in the language the app shows.
-func ComposerSettingsShortcutsHeading() string {
-	return In(i18n.Locale()).ComposerSettingsShortcutsHeading()
-}
-
-// ComposerSettingsShortcutsHeading says "当前快捷键映射"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsShortcutsHeading() string {
-	return Catalog.Format(msgs.locale, "composerSettingsShortcutsHeading", nil)
-}
-
-// ComposerSettingsFollowUpTitle says "排队消息"
-// in the language the app shows.
-func ComposerSettingsFollowUpTitle() string { return In(i18n.Locale()).ComposerSettingsFollowUpTitle() }
-
-// ComposerSettingsFollowUpTitle says "排队消息"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsFollowUpTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsFollowUpTitle", nil)
-}
-
-// ComposerSettingsFollowUpDescQueue says "生成中发送会先排队等待；按 {override} 可临时立即发送。"
-// in the language the app shows.
-func ComposerSettingsFollowUpDescQueue(override string) string {
-	return In(i18n.Locale()).ComposerSettingsFollowUpDescQueue(override)
-}
-
-// ComposerSettingsFollowUpDescQueue says "生成中发送会先排队等待；按 {override} 可临时立即发送。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsFollowUpDescQueue(override string) string {
-	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescQueue", map[string]any{"override": override})
-}
-
-// ComposerSettingsFollowUpDescSteer says "生成中发送会立即插队引导；按 {override} 可临时改为排队等待。"
-// in the language the app shows.
-func ComposerSettingsFollowUpDescSteer(override string) string {
-	return In(i18n.Locale()).ComposerSettingsFollowUpDescSteer(override)
-}
-
-// ComposerSettingsFollowUpDescSteer says "生成中发送会立即插队引导；按 {override} 可临时改为排队等待。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsFollowUpDescSteer(override string) string {
-	return Catalog.Format(msgs.locale, "composerSettingsFollowUpDescSteer", map[string]any{"override": override})
-}
-
-// ComposerSettingsFollowUpQueue says "排队等待"
-// in the language the app shows.
-func ComposerSettingsFollowUpQueue() string { return In(i18n.Locale()).ComposerSettingsFollowUpQueue() }
-
-// ComposerSettingsFollowUpQueue says "排队等待"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsFollowUpQueue() string {
-	return Catalog.Format(msgs.locale, "composerSettingsFollowUpQueue", nil)
-}
-
-// ComposerSettingsFollowUpSteer says "立即发送"
-// in the language the app shows.
-func ComposerSettingsFollowUpSteer() string { return In(i18n.Locale()).ComposerSettingsFollowUpSteer() }
-
-// ComposerSettingsFollowUpSteer says "立即发送"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsFollowUpSteer() string {
-	return Catalog.Format(msgs.locale, "composerSettingsFollowUpSteer", nil)
-}
-
-// ComposerSettingsSendTitle says "发送消息"
-// in the language the app shows.
-func ComposerSettingsSendTitle() string { return In(i18n.Locale()).ComposerSettingsSendTitle() }
-
-// ComposerSettingsSendTitle says "发送消息"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSendTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSendTitle", nil)
-}
-
-// ComposerSettingsSendDesc says "选择主发送键；Shift+Enter 始终用于换行。"
-// in the language the app shows.
-func ComposerSettingsSendDesc() string { return In(i18n.Locale()).ComposerSettingsSendDesc() }
-
-// ComposerSettingsSendDesc says "选择主发送键；Shift+Enter 始终用于换行。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSendDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSendDesc", nil)
-}
-
-// ComposerSettingsCollapseTitle says "展开后发送自动折叠"
-// in the language the app shows.
-func ComposerSettingsCollapseTitle() string { return In(i18n.Locale()).ComposerSettingsCollapseTitle() }
-
-// ComposerSettingsCollapseTitle says "展开后发送自动折叠"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsCollapseTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsCollapseTitle", nil)
-}
-
-// ComposerSettingsCollapseDesc says "放大输入长需求并发送后，自动收起回默认高度，让出对话阅读区。"
-// in the language the app shows.
-func ComposerSettingsCollapseDesc() string { return In(i18n.Locale()).ComposerSettingsCollapseDesc() }
-
-// ComposerSettingsCollapseDesc says "放大输入长需求并发送后，自动收起回默认高度，让出对话阅读区。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsCollapseDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsCollapseDesc", nil)
-}
-
-// ComposerSettingsLongPasteTitle says "粘贴长文本"
-// in the language the app shows.
-func ComposerSettingsLongPasteTitle() string {
-	return In(i18n.Locale()).ComposerSettingsLongPasteTitle()
-}
-
-// ComposerSettingsLongPasteTitle says "粘贴长文本"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsLongPasteTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsLongPasteTitle", nil)
-}
-
-// ComposerSettingsLongPasteDesc says "超过阈值的多行日志或代码自动收起为预览卡片，避免撑爆输入框。"
-// in the language the app shows.
-func ComposerSettingsLongPasteDesc() string { return In(i18n.Locale()).ComposerSettingsLongPasteDesc() }
-
-// ComposerSettingsLongPasteDesc says "超过阈值的多行日志或代码自动收起为预览卡片，避免撑爆输入框。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsLongPasteDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDesc", nil)
-}
-
-// ComposerSettingsLongPasteCollapse says "折叠为卡片"
-// in the language the app shows.
-func ComposerSettingsLongPasteCollapse() string {
-	return In(i18n.Locale()).ComposerSettingsLongPasteCollapse()
-}
-
-// ComposerSettingsLongPasteCollapse says "折叠为卡片"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsLongPasteCollapse() string {
-	return Catalog.Format(msgs.locale, "composerSettingsLongPasteCollapse", nil)
-}
-
-// ComposerSettingsLongPasteDirect says "直接粘贴"
-// in the language the app shows.
-func ComposerSettingsLongPasteDirect() string {
-	return In(i18n.Locale()).ComposerSettingsLongPasteDirect()
-}
-
-// ComposerSettingsLongPasteDirect says "直接粘贴"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsLongPasteDirect() string {
-	return Catalog.Format(msgs.locale, "composerSettingsLongPasteDirect", nil)
-}
-
-// ComposerSettingsAnchorsTitle says "光标处插入附件锚点"
-// in the language the app shows.
-func ComposerSettingsAnchorsTitle() string { return In(i18n.Locale()).ComposerSettingsAnchorsTitle() }
-
-// ComposerSettingsAnchorsTitle says "光标处插入附件锚点"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsAnchorsTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsAnchorsTitle", nil)
-}
-
-// ComposerSettingsAnchorsDesc says "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。"
-// in the language the app shows.
-func ComposerSettingsAnchorsDesc() string { return In(i18n.Locale()).ComposerSettingsAnchorsDesc() }
-
-// ComposerSettingsAnchorsDesc says "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsAnchorsDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsAnchorsDesc", nil)
-}
-
-// ComposerSettingsEscapeStopTitle says "生成中按 Esc 停止"
-// in the language the app shows.
-func ComposerSettingsEscapeStopTitle() string {
-	return In(i18n.Locale()).ComposerSettingsEscapeStopTitle()
-}
-
-// ComposerSettingsEscapeStopTitle says "生成中按 Esc 停止"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsEscapeStopTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopTitle", nil)
-}
-
-// ComposerSettingsEscapeStopDesc says "草稿为空且生成中时按 Esc 的停止策略，推荐双击防止误触。"
-// in the language the app shows.
-func ComposerSettingsEscapeStopDesc() string {
-	return In(i18n.Locale()).ComposerSettingsEscapeStopDesc()
-}
-
-// ComposerSettingsEscapeStopDesc says "草稿为空且生成中时按 Esc 的停止策略，推荐双击防止误触。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsEscapeStopDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDesc", nil)
-}
-
-// ComposerSettingsEscapeStopDouble says "双击停止"
-// in the language the app shows.
-func ComposerSettingsEscapeStopDouble() string {
-	return In(i18n.Locale()).ComposerSettingsEscapeStopDouble()
-}
-
-// ComposerSettingsEscapeStopDouble says "双击停止"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsEscapeStopDouble() string {
-	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopDouble", nil)
-}
-
-// ComposerSettingsEscapeStopSingle says "单击停止"
-// in the language the app shows.
-func ComposerSettingsEscapeStopSingle() string {
-	return In(i18n.Locale()).ComposerSettingsEscapeStopSingle()
-}
-
-// ComposerSettingsEscapeStopSingle says "单击停止"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsEscapeStopSingle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopSingle", nil)
-}
-
-// ComposerSettingsEscapeStopOff says "关闭"
-// in the language the app shows.
-func ComposerSettingsEscapeStopOff() string { return In(i18n.Locale()).ComposerSettingsEscapeStopOff() }
-
-// ComposerSettingsEscapeStopOff says "关闭"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsEscapeStopOff() string {
-	return Catalog.Format(msgs.locale, "composerSettingsEscapeStopOff", nil)
-}
-
-// ComposerSettingsSectionCompletionTitle says "命令棒与补全规则"
-// in the language the app shows.
-func ComposerSettingsSectionCompletionTitle() string {
-	return In(i18n.Locale()).ComposerSettingsSectionCompletionTitle()
-}
-
-// ComposerSettingsSectionCompletionTitle says "命令棒与补全规则"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionCompletionTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionTitle", nil)
-}
-
-// ComposerSettingsSectionCompletionDesc says "控制 @、#、$、/ 触发后的分组顺序、最近使用置顶、目录下钻与索引范围。"
-// in the language the app shows.
-func ComposerSettingsSectionCompletionDesc() string {
-	return In(i18n.Locale()).ComposerSettingsSectionCompletionDesc()
-}
-
-// ComposerSettingsSectionCompletionDesc says "控制 @、#、$、/ 触发后的分组顺序、最近使用置顶、目录下钻与索引范围。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionCompletionDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionCompletionDesc", nil)
-}
-
-// ComposerSettingsSectionWorkingTitle says "工作状态栏与顶部工具条"
-// in the language the app shows.
-func ComposerSettingsSectionWorkingTitle() string {
-	return In(i18n.Locale()).ComposerSettingsSectionWorkingTitle()
-}
-
-// ComposerSettingsSectionWorkingTitle says "工作状态栏与顶部工具条"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionWorkingTitle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingTitle", nil)
-}
-
-// ComposerSettingsSectionWorkingDesc says "配置 WorkingBar 动效样式、行内指标排序、详情分组与顶部工具开关。"
-// in the language the app shows.
-func ComposerSettingsSectionWorkingDesc() string {
-	return In(i18n.Locale()).ComposerSettingsSectionWorkingDesc()
-}
-
-// ComposerSettingsSectionWorkingDesc says "配置 WorkingBar 动效样式、行内指标排序、详情分组与顶部工具开关。"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSectionWorkingDesc() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSectionWorkingDesc", nil)
-}
-
-// ComposerSettingsPreviewIdle says "空闲"
-// in the language the app shows.
-func ComposerSettingsPreviewIdle() string { return In(i18n.Locale()).ComposerSettingsPreviewIdle() }
-
-// ComposerSettingsPreviewIdle says "空闲"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsPreviewIdle() string {
-	return Catalog.Format(msgs.locale, "composerSettingsPreviewIdle", nil)
-}
-
-// ComposerSettingsPreviewStreaming says "生成中"
-// in the language the app shows.
-func ComposerSettingsPreviewStreaming() string {
-	return In(i18n.Locale()).ComposerSettingsPreviewStreaming()
-}
-
-// ComposerSettingsPreviewStreaming says "生成中"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsPreviewStreaming() string {
-	return Catalog.Format(msgs.locale, "composerSettingsPreviewStreaming", nil)
-}
-
-// ComposerSettingsResetAll says "全部恢复默认"
-// in the language the app shows.
-func ComposerSettingsResetAll() string { return In(i18n.Locale()).ComposerSettingsResetAll() }
-
-// ComposerSettingsResetAll says "全部恢复默认"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsResetAll() string {
-	return Catalog.Format(msgs.locale, "composerSettingsResetAll", nil)
-}
-
-// ComposerSettingsSummaryQueue says "排队"
-// in the language the app shows.
-func ComposerSettingsSummaryQueue() string { return In(i18n.Locale()).ComposerSettingsSummaryQueue() }
-
-// ComposerSettingsSummaryQueue says "排队"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSummaryQueue() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryQueue", nil)
-}
-
-// ComposerSettingsSummarySteer says "立即发送"
-// in the language the app shows.
-func ComposerSettingsSummarySteer() string { return In(i18n.Locale()).ComposerSettingsSummarySteer() }
-
-// ComposerSettingsSummarySteer says "立即发送"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSummarySteer() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummarySteer", nil)
-}
-
-// ComposerSettingsSummaryAnchorsOn says "行内锚点开"
-// in the language the app shows.
-func ComposerSettingsSummaryAnchorsOn() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOn()
-}
-
-// ComposerSettingsSummaryAnchorsOn says "行内锚点开"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSummaryAnchorsOn() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOn", nil)
-}
-
-// ComposerSettingsSummaryAnchorsOff says "行内锚点关"
-// in the language the app shows.
-func ComposerSettingsSummaryAnchorsOff() string {
-	return In(i18n.Locale()).ComposerSettingsSummaryAnchorsOff()
-}
-
-// ComposerSettingsSummaryAnchorsOff says "行内锚点关"
-// in the language of msgs.
-func (msgs Messages) ComposerSettingsSummaryAnchorsOff() string {
-	return Catalog.Format(msgs.locale, "composerSettingsSummaryAnchorsOff", nil)
-}
-
-// ComposerAttachmentsSeedDraft says "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 …"
-// in the language the app shows.
-func ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
-	return In(i18n.Locale()).ComposerAttachmentsSeedDraft(image, file, paste)
-}
-
-// ComposerAttachmentsSeedDraft says "帮我对照 {image} 的延迟毛刺，排查 {file} 里的退避逻辑，并结合 {paste} 定位 503 …"
-// in the language of msgs.
-func (msgs Messages) ComposerAttachmentsSeedDraft(image string, file string, paste string) string {
-	return Catalog.Format(msgs.locale, "composerAttachmentsSeedDraft", map[string]any{"image": image, "file": file, "paste": paste})
-}
-
-// ComposerAttachmentsClearAll says "清空全部"
-// in the language the app shows.
-func ComposerAttachmentsClearAll() string { return In(i18n.Locale()).ComposerAttachmentsClearAll() }
-
-// ComposerAttachmentsClearAll says "清空全部"
-// in the language of msgs.
-func (msgs Messages) ComposerAttachmentsClearAll() string {
-	return Catalog.Format(msgs.locale, "composerAttachmentsClearAll", nil)
-}
-
-// CallEffectIconGroup says "工具语义图标"
-// in the language the app shows.
-func CallEffectIconGroup() string { return In(i18n.Locale()).CallEffectIconGroup() }
-
-// CallEffectIconGroup says "工具语义图标"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconGroup() string {
-	return Catalog.Format(msgs.locale, "callEffectIconGroup", nil)
-}
-
-// CallEffectIconsRunAll says "运行全部图标"
-// in the language the app shows.
-func CallEffectIconsRunAll() string { return In(i18n.Locale()).CallEffectIconsRunAll() }
-
-// CallEffectIconsRunAll says "运行全部图标"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconsRunAll() string {
-	return Catalog.Format(msgs.locale, "callEffectIconsRunAll", nil)
-}
-
-// CallEffectIconsStopAll says "全部停止"
-// in the language the app shows.
-func CallEffectIconsStopAll() string { return In(i18n.Locale()).CallEffectIconsStopAll() }
-
-// CallEffectIconsStopAll says "全部停止"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconsStopAll() string {
-	return Catalog.Format(msgs.locale, "callEffectIconsStopAll", nil)
-}
-
-// CallEffectIconsHint says "悬停静止卡头触发单次微动，运行即可观察循环微动与停回静帧。"
-// in the language the app shows.
-func CallEffectIconsHint() string { return In(i18n.Locale()).CallEffectIconsHint() }
-
-// CallEffectIconsHint says "悬停静止卡头触发单次微动，运行即可观察循环微动与停回静帧。"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconsHint() string {
-	return Catalog.Format(msgs.locale, "callEffectIconsHint", nil)
-}
-
-// CallEffectIconTogglePlay says "运行「{name}」"
-// in the language the app shows.
-func CallEffectIconTogglePlay(name string) string {
-	return In(i18n.Locale()).CallEffectIconTogglePlay(name)
-}
-
-// CallEffectIconTogglePlay says "运行「{name}」"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconTogglePlay(name string) string {
-	return Catalog.Format(msgs.locale, "callEffectIconTogglePlay", map[string]any{"name": name})
-}
-
-// CallEffectIconToggleStop says "停止「{name}」"
-// in the language the app shows.
-func CallEffectIconToggleStop(name string) string {
-	return In(i18n.Locale()).CallEffectIconToggleStop(name)
-}
-
-// CallEffectIconToggleStop says "停止「{name}」"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconToggleStop(name string) string {
-	return Catalog.Format(msgs.locale, "callEffectIconToggleStop", map[string]any{"name": name})
-}
-
-// CallEffectIconReadName says "读取文件"
-// in the language the app shows.
-func CallEffectIconReadName() string { return In(i18n.Locale()).CallEffectIconReadName() }
-
-// CallEffectIconReadName says "读取文件"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconReadName() string {
-	return Catalog.Format(msgs.locale, "callEffectIconReadName", nil)
-}
-
-// CallEffectIconSyncName says "同步工作区"
-// in the language the app shows.
-func CallEffectIconSyncName() string { return In(i18n.Locale()).CallEffectIconSyncName() }
-
-// CallEffectIconSyncName says "同步工作区"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconSyncName() string {
-	return Catalog.Format(msgs.locale, "callEffectIconSyncName", nil)
-}
-
-// CallEffectIconPlanName says "更新计划"
-// in the language the app shows.
-func CallEffectIconPlanName() string { return In(i18n.Locale()).CallEffectIconPlanName() }
-
-// CallEffectIconPlanName says "更新计划"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconPlanName() string {
-	return Catalog.Format(msgs.locale, "callEffectIconPlanName", nil)
-}
-
-// CallEffectIconFallbackSummary says "custom.archive · 静态回退"
-// in the language the app shows.
-func CallEffectIconFallbackSummary() string { return In(i18n.Locale()).CallEffectIconFallbackSummary() }
-
-// CallEffectIconFallbackSummary says "custom.archive · 静态回退"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconFallbackSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconFallbackSummary", nil)
-}
-
-// CallEffectIconCompactSummary says "48k → 14k tokens"
-// in the language the app shows.
-func CallEffectIconCompactSummary() string { return In(i18n.Locale()).CallEffectIconCompactSummary() }
-
-// CallEffectIconCompactSummary says "48k → 14k tokens"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconCompactSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconCompactSummary", nil)
-}
-
-// CallEffectIconCommandSummary says "go test -race ./ui/card ./ui/icons"
-// in the language the app shows.
-func CallEffectIconCommandSummary() string { return In(i18n.Locale()).CallEffectIconCommandSummary() }
-
-// CallEffectIconCommandSummary says "go test -race ./ui/card ./ui/icons"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconCommandSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconCommandSummary", nil)
-}
-
-// CallEffectIconSearchSummary says "renderToolCallIcon"
-// in the language the app shows.
-func CallEffectIconSearchSummary() string { return In(i18n.Locale()).CallEffectIconSearchSummary() }
-
-// CallEffectIconSearchSummary says "renderToolCallIcon"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconSearchSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconSearchSummary", nil)
-}
-
-// CallEffectIconReadSummary says "ui/card/tool_call.go"
-// in the language the app shows.
-func CallEffectIconReadSummary() string { return In(i18n.Locale()).CallEffectIconReadSummary() }
-
-// CallEffectIconReadSummary says "ui/card/tool_call.go"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconReadSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconReadSummary", nil)
-}
-
-// CallEffectIconEditSummary says "ui/card/tool_call_icon.go"
-// in the language the app shows.
-func CallEffectIconEditSummary() string { return In(i18n.Locale()).CallEffectIconEditSummary() }
-
-// CallEffectIconEditSummary says "ui/card/tool_call_icon.go"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconEditSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconEditSummary", nil)
-}
-
-// CallEffectIconRetrySummary says "HTTP 503 · 退避 1.5 秒"
-// in the language the app shows.
-func CallEffectIconRetrySummary() string { return In(i18n.Locale()).CallEffectIconRetrySummary() }
-
-// CallEffectIconRetrySummary says "HTTP 503 · 退避 1.5 秒"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconRetrySummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconRetrySummary", nil)
-}
-
-// CallEffectIconSyncSummary says "origin/main · 快进同步"
-// in the language the app shows.
-func CallEffectIconSyncSummary() string { return In(i18n.Locale()).CallEffectIconSyncSummary() }
-
-// CallEffectIconSyncSummary says "origin/main · 快进同步"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconSyncSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconSyncSummary", nil)
-}
-
-// CallEffectIconApproveSummary says "go test -race ./..."
-// in the language the app shows.
-func CallEffectIconApproveSummary() string { return In(i18n.Locale()).CallEffectIconApproveSummary() }
-
-// CallEffectIconApproveSummary says "go test -race ./..."
-// in the language of msgs.
-func (msgs Messages) CallEffectIconApproveSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconApproveSummary", nil)
-}
-
-// CallEffectIconPlanSummary says "已完成 4 / 6 步"
-// in the language the app shows.
-func CallEffectIconPlanSummary() string { return In(i18n.Locale()).CallEffectIconPlanSummary() }
-
-// CallEffectIconPlanSummary says "已完成 4 / 6 步"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconPlanSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconPlanSummary", nil)
-}
-
-// CallEffectIconAskSummary says "确认 14 DIP 图标微动"
-// in the language the app shows.
-func CallEffectIconAskSummary() string { return In(i18n.Locale()).CallEffectIconAskSummary() }
-
-// CallEffectIconAskSummary says "确认 14 DIP 图标微动"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconAskSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconAskSummary", nil)
-}
-
-// CallEffectIconWebSummary says "原生图标动效配方"
-// in the language the app shows.
-func CallEffectIconWebSummary() string { return In(i18n.Locale()).CallEffectIconWebSummary() }
-
-// CallEffectIconWebSummary says "原生图标动效配方"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconWebSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconWebSummary", nil)
-}
-
-// CallEffectIconMcpSummary says "mila-ui-mcp · get_component_api"
-// in the language the app shows.
-func CallEffectIconMcpSummary() string { return In(i18n.Locale()).CallEffectIconMcpSummary() }
-
-// CallEffectIconMcpSummary says "mila-ui-mcp · get_component_api"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconMcpSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconMcpSummary", nil)
-}
-
-// CallEffectIconRecapSummary says "会话摘要 · 14 次工具调用"
-// in the language the app shows.
-func CallEffectIconRecapSummary() string { return In(i18n.Locale()).CallEffectIconRecapSummary() }
-
-// CallEffectIconRecapSummary says "会话摘要 · 14 次工具调用"
-// in the language of msgs.
-func (msgs Messages) CallEffectIconRecapSummary() string {
-	return Catalog.Format(msgs.locale, "callEffectIconRecapSummary", nil)
-}
-
-// CallIconBusyAccentTitle says "运行时切为执行色"
-// in the language the app shows.
-func CallIconBusyAccentTitle() string { return In(i18n.Locale()).CallIconBusyAccentTitle() }
-
-// CallIconBusyAccentTitle says "运行时切为执行色"
-// in the language of msgs.
-func (msgs Messages) CallIconBusyAccentTitle() string {
-	return Catalog.Format(msgs.locale, "callIconBusyAccentTitle", nil)
-}
-
-// CallIconBusyAccentDesc says "开启后，运行中的工具图标统一切换为执行蓝；关闭时保留各工具分类原色。"
-// in the language the app shows.
-func CallIconBusyAccentDesc() string { return In(i18n.Locale()).CallIconBusyAccentDesc() }
-
-// CallIconBusyAccentDesc says "开启后，运行中的工具图标统一切换为执行蓝；关闭时保留各工具分类原色。"
-// in the language of msgs.
-func (msgs Messages) CallIconBusyAccentDesc() string {
-	return Catalog.Format(msgs.locale, "callIconBusyAccentDesc", nil)
-}
-
-// NavTextMotion says "文本动效"
-// in the language the app shows.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func NavTextMotion() string { return In(i18n.Locale()).NavTextMotion() }
-
-// NavTextMotion says "文本动效"
-// in the language of msgs.
-//
-// Navigation display label; canonical route/group value remains unchanged.
-func (msgs Messages) NavTextMotion() string {
-	return Catalog.Format(msgs.locale, "navTextMotion", nil)
-}
-
-// CatalogTextMotionName says "文本动效"
-// in the language the app shows.
-func CatalogTextMotionName() string { return In(i18n.Locale()).CatalogTextMotionName() }
-
-// CatalogTextMotionName says "文本动效"
-// in the language of msgs.
-func (msgs Messages) CatalogTextMotionName() string {
-	return Catalog.Format(msgs.locale, "catalog_text_motion_name", nil)
-}
-
-// CatalogTextMotionPurpose says "柔焦上浮入场、忙态文字微光、等宽短标签交接与方向感知数字滚动。"
-// in the language the app shows.
-func CatalogTextMotionPurpose() string { return In(i18n.Locale()).CatalogTextMotionPurpose() }
-
-// CatalogTextMotionPurpose says "柔焦上浮入场、忙态文字微光、等宽短标签交接与方向感知数字滚动。"
-// in the language of msgs.
-func (msgs Messages) CatalogTextMotionPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_text_motion_purpose", nil)
-}
-
-// TextMotionUsage says "交互示例"
-// in the language the app shows.
-func TextMotionUsage() string { return In(i18n.Locale()).TextMotionUsage() }
-
-// TextMotionUsage says "交互示例"
-// in the language of msgs.
-func (msgs Messages) TextMotionUsage() string {
-	return Catalog.Format(msgs.locale, "textMotionUsage", nil)
-}
-
-// TextMotionDescription says "ui/motion 提供桌面与应用界面的原生文本动效原语：BlurOutUp 柔焦上浮入场、TextShimmer …"
-// in the language the app shows.
-func TextMotionDescription() string { return In(i18n.Locale()).TextMotionDescription() }
-
-// TextMotionDescription says "ui/motion 提供桌面与应用界面的原生文本动效原语：BlurOutUp 柔焦上浮入场、TextShimmer …"
-// in the language of msgs.
-func (msgs Messages) TextMotionDescription() string {
-	return Catalog.Format(msgs.locale, "textMotionDescription", nil)
-}
-
-// TextMotionReduceMotion says "减弱动态"
-// in the language the app shows.
-func TextMotionReduceMotion() string { return In(i18n.Locale()).TextMotionReduceMotion() }
-
-// TextMotionReduceMotion says "减弱动态"
-// in the language of msgs.
-func (msgs Messages) TextMotionReduceMotion() string {
-	return Catalog.Format(msgs.locale, "textMotionReduceMotion", nil)
-}
-
-// TextMotionReplay says "重播入场"
-// in the language the app shows.
-func TextMotionReplay() string { return In(i18n.Locale()).TextMotionReplay() }
-
-// TextMotionReplay says "重播入场"
-// in the language of msgs.
-func (msgs Messages) TextMotionReplay() string {
-	return Catalog.Format(msgs.locale, "textMotionReplay", nil)
-}
-
-// TextMotionBlurHint says "560ms cubic-bezier(0.22, 1, 0.36, 1)…"
-// in the language the app shows.
-func TextMotionBlurHint() string { return In(i18n.Locale()).TextMotionBlurHint() }
-
-// TextMotionBlurHint says "560ms cubic-bezier(0.22, 1, 0.36, 1)…"
-// in the language of msgs.
-func (msgs Messages) TextMotionBlurHint() string {
-	return Catalog.Format(msgs.locale, "textMotionBlurHint", nil)
-}
-
-// TextMotionPhraseLabel says "文案"
-// in the language the app shows.
-func TextMotionPhraseLabel() string { return In(i18n.Locale()).TextMotionPhraseLabel() }
-
-// TextMotionPhraseLabel says "文案"
-// in the language of msgs.
-func (msgs Messages) TextMotionPhraseLabel() string {
-	return Catalog.Format(msgs.locale, "textMotionPhraseLabel", nil)
-}
-
-// TextMotionPhraseZH says "中文"
-// in the language the app shows.
-func TextMotionPhraseZH() string { return In(i18n.Locale()).TextMotionPhraseZH() }
-
-// TextMotionPhraseZH says "中文"
-// in the language of msgs.
-func (msgs Messages) TextMotionPhraseZH() string {
-	return Catalog.Format(msgs.locale, "textMotionPhraseZH", nil)
-}
-
-// TextMotionPhraseEN says "English"
-// in the language the app shows.
-func TextMotionPhraseEN() string { return In(i18n.Locale()).TextMotionPhraseEN() }
-
-// TextMotionPhraseEN says "English"
-// in the language of msgs.
-func (msgs Messages) TextMotionPhraseEN() string {
-	return Catalog.Format(msgs.locale, "textMotionPhraseEN", nil)
-}
-
-// TextMotionPhraseMixed says "中英混排"
-// in the language the app shows.
-func TextMotionPhraseMixed() string { return In(i18n.Locale()).TextMotionPhraseMixed() }
-
-// TextMotionPhraseMixed says "中英混排"
-// in the language of msgs.
-func (msgs Messages) TextMotionPhraseMixed() string {
-	return Catalog.Format(msgs.locale, "textMotionPhraseMixed", nil)
-}
-
-// TextMotionModeLabel says "模式"
-// in the language the app shows.
-func TextMotionModeLabel() string { return In(i18n.Locale()).TextMotionModeLabel() }
-
-// TextMotionModeLabel says "模式"
-// in the language of msgs.
-func (msgs Messages) TextMotionModeLabel() string {
-	return Catalog.Format(msgs.locale, "textMotionModeLabel", nil)
-}
-
-// TextMotionModeStaggered says "分词交错"
-// in the language the app shows.
-func TextMotionModeStaggered() string { return In(i18n.Locale()).TextMotionModeStaggered() }
-
-// TextMotionModeStaggered says "分词交错"
-// in the language of msgs.
-func (msgs Messages) TextMotionModeStaggered() string {
-	return Catalog.Format(msgs.locale, "textMotionModeStaggered", nil)
-}
-
-// TextMotionModeGrapheme says "逐字交错"
-// in the language the app shows.
-func TextMotionModeGrapheme() string { return In(i18n.Locale()).TextMotionModeGrapheme() }
-
-// TextMotionModeGrapheme says "逐字交错"
-// in the language of msgs.
-func (msgs Messages) TextMotionModeGrapheme() string {
-	return Catalog.Format(msgs.locale, "textMotionModeGrapheme", nil)
-}
-
-// TextMotionModeWhole says "整体柔焦"
-// in the language the app shows.
-func TextMotionModeWhole() string { return In(i18n.Locale()).TextMotionModeWhole() }
-
-// TextMotionModeWhole says "整体柔焦"
-// in the language of msgs.
-func (msgs Messages) TextMotionModeWhole() string {
-	return Catalog.Format(msgs.locale, "textMotionModeWhole", nil)
-}
-
-// TextMotionShimmerHint says "平滑余弦微光扫过短中文与英文忙态文案，暂停、隐藏或减弱动态时零帧调度。"
-// in the language the app shows.
-func TextMotionShimmerHint() string { return In(i18n.Locale()).TextMotionShimmerHint() }
-
-// TextMotionShimmerHint says "平滑余弦微光扫过短中文与英文忙态文案，暂停、隐藏或减弱动态时零帧调度。"
-// in the language of msgs.
-func (msgs Messages) TextMotionShimmerHint() string {
-	return Catalog.Format(msgs.locale, "textMotionShimmerHint", nil)
-}
-
-// TextMotionShimmerActive says "启用微光"
-// in the language the app shows.
-func TextMotionShimmerActive() string { return In(i18n.Locale()).TextMotionShimmerActive() }
-
-// TextMotionShimmerActive says "启用微光"
-// in the language of msgs.
-func (msgs Messages) TextMotionShimmerActive() string {
-	return Catalog.Format(msgs.locale, "textMotionShimmerActive", nil)
-}
-
-// TextMotionCadenceLabel says "节奏"
-// in the language the app shows.
-func TextMotionCadenceLabel() string { return In(i18n.Locale()).TextMotionCadenceLabel() }
-
-// TextMotionCadenceLabel says "节奏"
-// in the language of msgs.
-func (msgs Messages) TextMotionCadenceLabel() string {
-	return Catalog.Format(msgs.locale, "textMotionCadenceLabel", nil)
-}
-
-// TextMotionSwapHint says "在等宽 1 列裁剪网格内交接短状态标签，保持相邻元素与点击目标不抖动。"
-// in the language the app shows.
-func TextMotionSwapHint() string { return In(i18n.Locale()).TextMotionSwapHint() }
-
-// TextMotionSwapHint says "在等宽 1 列裁剪网格内交接短状态标签，保持相邻元素与点击目标不抖动。"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapHint() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapHint", nil)
-}
-
-// TextMotionSwapNext says "切换状态"
-// in the language the app shows.
-func TextMotionSwapNext() string { return In(i18n.Locale()).TextMotionSwapNext() }
-
-// TextMotionSwapNext says "切换状态"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapNext() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapNext", nil)
-}
-
-// TextMotionSwapToggle says "快速往返 A ↔ B"
-// in the language the app shows.
-func TextMotionSwapToggle() string { return In(i18n.Locale()).TextMotionSwapToggle() }
-
-// TextMotionSwapToggle says "快速往返 A ↔ B"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapToggle() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapToggle", nil)
-}
-
-// TextMotionDirLabel says "方向"
-// in the language the app shows.
-func TextMotionDirLabel() string { return In(i18n.Locale()).TextMotionDirLabel() }
-
-// TextMotionDirLabel says "方向"
-// in the language of msgs.
-func (msgs Messages) TextMotionDirLabel() string {
-	return Catalog.Format(msgs.locale, "textMotionDirLabel", nil)
-}
-
-// TextMotionDirUp says "上移"
-// in the language the app shows.
-func TextMotionDirUp() string { return In(i18n.Locale()).TextMotionDirUp() }
-
-// TextMotionDirUp says "上移"
-// in the language of msgs.
-func (msgs Messages) TextMotionDirUp() string {
-	return Catalog.Format(msgs.locale, "textMotionDirUp", nil)
-}
-
-// TextMotionDirDown says "下移"
-// in the language the app shows.
-func TextMotionDirDown() string { return In(i18n.Locale()).TextMotionDirDown() }
-
-// TextMotionDirDown says "下移"
-// in the language of msgs.
-func (msgs Messages) TextMotionDirDown() string {
-	return Catalog.Format(msgs.locale, "textMotionDirDown", nil)
-}
-
-// TextMotionSwapStatusConnecting says "连接中"
-// in the language the app shows.
-func TextMotionSwapStatusConnecting() string {
-	return In(i18n.Locale()).TextMotionSwapStatusConnecting()
-}
-
-// TextMotionSwapStatusConnecting says "连接中"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapStatusConnecting() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapStatusConnecting", nil)
-}
-
-// TextMotionSwapSummaryConnecting says "正在连接构建节点…"
-// in the language the app shows.
-func TextMotionSwapSummaryConnecting() string {
-	return In(i18n.Locale()).TextMotionSwapSummaryConnecting()
-}
-
-// TextMotionSwapSummaryConnecting says "正在连接构建节点…"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapSummaryConnecting() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapSummaryConnecting", nil)
-}
-
-// TextMotionSwapStatusIndexing says "索引中"
-// in the language the app shows.
-func TextMotionSwapStatusIndexing() string { return In(i18n.Locale()).TextMotionSwapStatusIndexing() }
-
-// TextMotionSwapStatusIndexing says "索引中"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapStatusIndexing() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapStatusIndexing", nil)
-}
-
-// TextMotionSwapSummaryIndexing says "正在索引 42 个工作区文件…"
-// in the language the app shows.
-func TextMotionSwapSummaryIndexing() string { return In(i18n.Locale()).TextMotionSwapSummaryIndexing() }
-
-// TextMotionSwapSummaryIndexing says "正在索引 42 个工作区文件…"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapSummaryIndexing() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapSummaryIndexing", nil)
-}
-
-// TextMotionSwapStatusReady says "已就绪"
-// in the language the app shows.
-func TextMotionSwapStatusReady() string { return In(i18n.Locale()).TextMotionSwapStatusReady() }
-
-// TextMotionSwapStatusReady says "已就绪"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapStatusReady() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapStatusReady", nil)
-}
-
-// TextMotionSwapSummaryReady says "已就绪"
-// in the language the app shows.
-func TextMotionSwapSummaryReady() string { return In(i18n.Locale()).TextMotionSwapSummaryReady() }
-
-// TextMotionSwapSummaryReady says "已就绪"
-// in the language of msgs.
-func (msgs Messages) TextMotionSwapSummaryReady() string {
-	return Catalog.Format(msgs.locale, "textMotionSwapSummaryReady", nil)
-}
-
-// TextMotionNumericHint says "等宽数字（tnum）按增减方向逐位滚动，支持 Compact 与 Metric 弹簧节奏。"
-// in the language the app shows.
-func TextMotionNumericHint() string { return In(i18n.Locale()).TextMotionNumericHint() }
-
-// TextMotionNumericHint says "等宽数字（tnum）按增减方向逐位滚动，支持 Compact 与 Metric 弹簧节奏。"
-// in the language of msgs.
-func (msgs Messages) TextMotionNumericHint() string {
-	return Catalog.Format(msgs.locale, "textMotionNumericHint", nil)
-}
-
-// TextMotionContractTitle says "行为约定"
-// in the language the app shows.
-func TextMotionContractTitle() string { return In(i18n.Locale()).TextMotionContractTitle() }
-
-// TextMotionContractTitle says "行为约定"
-// in the language of msgs.
-func (msgs Messages) TextMotionContractTitle() string {
-	return Catalog.Format(msgs.locale, "textMotionContractTitle", nil)
-}
-
-// TextMotionContract says "每个文本动效原语都保持单一可读无障碍文本，遵循实例级与系统级 ReduceMotion…"
-// in the language the app shows.
-func TextMotionContract() string { return In(i18n.Locale()).TextMotionContract() }
-
-// TextMotionContract says "每个文本动效原语都保持单一可读无障碍文本，遵循实例级与系统级 ReduceMotion…"
-// in the language of msgs.
-func (msgs Messages) TextMotionContract() string {
-	return Catalog.Format(msgs.locale, "textMotionContract", nil)
 }

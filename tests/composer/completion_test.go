@@ -733,15 +733,17 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 	f, tt := setupCompletion(t, func(f *completionFixture) {
 		f.voiceEnabled = true
 		f.voicePhase = recorder.Recording
-		f.state.History = []string{"previous history entry"}
+		f.state.SelectDraftSlot(1)
+		f.state.ReplaceDraft("slot two draft")
+		f.state.SelectDraftSlot(0)
 	})
 	click(t, tt, "Message composer")
 	tt.Type("#")
 
-	// ArrowDown navigates completion rows rather than prompt history.
+	// ArrowDown navigates completion rows rather than mutating the draft.
 	tt.Key(0, ui.KeyDown)
 	if f.state.Text != "#" {
-		t.Fatalf("ArrowDown with open popup altered draft via history: %q", f.state.Text)
+		t.Fatalf("ArrowDown with open popup altered draft: %q", f.state.Text)
 	}
 
 	// IME composition bypasses popup keys (Tab, Enter, Escape).
@@ -992,42 +994,44 @@ func TestStaleCompletionSessionDoesNotCorruptMultiByteTextOrExecuteStaleCommand(
 	}
 }
 
-func TestHistoryRecallClearsAndRestoresStructuredReferences(t *testing.T) {
+func TestDraftSlotSwitchIsolatesStructuredReferences(t *testing.T) {
 	f, tt := setupCompletion(t, func(f *completionFixture) {
-		f.state.History = []string{"#gpt-5.4(xhigh) earlier plain history"}
+		f.state.SelectDraftSlot(1)
+		f.state.ReplaceDraft("#gpt-5.4(xhigh) plain text in slot two")
+		f.state.SelectDraftSlot(0)
 	})
 	click(t, tt, "Message composer")
 	tt.Type("#codex:xhigh")
 	tt.Key(0, ui.KeyEnter)
-	tt.Type("current scratch")
+	tt.Type("current slot one")
 
 	if refs := f.state.References(); len(refs) != 1 || refs[0].ID != "model-gpt-54" || refs[0].Variant != "xhigh" {
-		t.Fatalf("scratch ref setup failed: %+v", refs)
+		t.Fatalf("slot 0 ref setup failed: %+v", refs)
 	}
 
-	// Recall plain history entry that happens to contain identical "#gpt-5.4(xhigh)" text:
-	// it must NOT inherit the scratch draft's structured metadata (#3).
-	tt.Key(0, ui.KeyUp)
-	if f.state.Text != "#gpt-5.4(xhigh) earlier plain history" {
-		t.Fatalf("history recall text = %q", f.state.Text)
+	// Switch to slot 1 which happens to contain identical "#gpt-5.4(xhigh)" plain text:
+	// it must NOT inherit slot 0's structured metadata.
+	tt.Key(ui.Alt, ui.KeyDown)
+	if f.state.Text != "#gpt-5.4(xhigh) plain text in slot two" {
+		t.Fatalf("slot 1 text = %q", f.state.Text)
 	}
 	if refs := f.state.References(); len(refs) != 0 {
-		t.Fatalf("plain history entry inherited scratch references: %+v", refs)
+		t.Fatalf("plain slot 1 inherited slot 0 references: %+v", refs)
 	}
 
-	// ArrowDown returns to scratch draft and restores its structured references (#3).
-	tt.Key(0, ui.KeyDown)
+	// Alt+Up returns to slot 0 and restores its structured references intact.
+	tt.Key(ui.Alt, ui.KeyUp)
 	if !strings.HasPrefix(f.state.Text, "#gpt-5.4(xhigh) ") {
-		t.Fatalf("scratch text not restored: %q", f.state.Text)
+		t.Fatalf("slot 0 text not restored: %q", f.state.Text)
 	}
 	refs := f.state.References()
 	if len(refs) != 1 || refs[0].ID != "model-gpt-54" || refs[0].Variant != "xhigh" || refs[0].Meta["account"] != "codex-pro" {
-		t.Fatalf("scratch references not restored on ArrowDown: %+v", refs)
+		t.Fatalf("slot 0 references not restored on Alt+Up: %+v", refs)
 	}
 
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "model-gpt-54" {
-		t.Fatalf("submit after history round-trip lost ref: %+v", f.submits)
+		t.Fatalf("submit after slot round-trip lost ref: %+v", f.submits)
 	}
 }
 

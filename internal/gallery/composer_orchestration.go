@@ -19,6 +19,11 @@ type composerOrchestrationDemo struct {
 	Composer     composer.State
 	Context      *meter.ContextCapacityState
 	PlacementKey string // "above" (default above TopTray) or "card" (inside top edge)
+	QueuePaused  bool
+	BatchBlockID string
+	BatchStage   int // 0=silent 5/8, 1=attention 7/8 (1 failed), 2=ready 8/8
+	CallbackSeq  int
+	composerQueuePreferences
 	composerTopTray
 	composerExecutionSettings
 	AddSeq    int
@@ -52,6 +57,11 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.ClearDraft()
 	d.composerTopTray.reset(locale)
 	d.PlacementKey = "above"
+	d.QueuePaused = false
+	d.BatchStage = 0
+	d.CallbackSeq = 0
+	d.resetQueueDefaults()
+	d.QueueSeeded = true
 	d.composerExecutionSettings.reset()
 	d.Composer.PlanMode = true
 	d.AddSeq = 0
@@ -99,6 +109,11 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	d.Composer.MergeBlocks(b2b.ID, b2a.ID)
 	d.Composer.EnqueueBarrier("/compact")
 	d.Composer.EnqueueBlock(composerOrchCopy(locale, "SeedTurn3"), nil, nil)
+	batch := d.Composer.EnqueueBatch(
+		composerOrchCopy(locale, "SeedBatchLabel"),
+		d.batchProgressForStage(locale, 0),
+	)
+	d.BatchBlockID = batch.ID
 
 	if d.Context != nil {
 		d.Context.Close()
@@ -125,6 +140,49 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 76000, Text: "76k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 		},
 	})
+}
+
+func (d *composerOrchestrationDemo) batchProgressForStage(locale string, stage int) composer.BatchProgress {
+	switch stage % 3 {
+	case 1:
+		return composer.BatchProgress{
+			Completed:  7,
+			Total:      8,
+			Failed:     1,
+			PendingAsk: 1,
+			Status:     composer.BatchAttention,
+			Summary:    composerOrchCopy(locale, "SeedBatchAttentionSummary"),
+			Items: []string{
+				composerOrchCopy(locale, "SeedBatchItem1"),
+				composerOrchCopy(locale, "SeedBatchItem2"),
+				composerOrchCopy(locale, "SeedBatchItemFail"),
+			},
+		}
+	case 2:
+		return composer.BatchProgress{
+			Completed: 8,
+			Total:     8,
+			Status:    composer.BatchReady,
+			Summary:   composerOrchCopy(locale, "SeedBatchReadySummary"),
+			Items: []string{
+				composerOrchCopy(locale, "SeedBatchItem1"),
+				composerOrchCopy(locale, "SeedBatchItem2"),
+				composerOrchCopy(locale, "SeedBatchItemDone"),
+			},
+		}
+	default:
+		return composer.BatchProgress{
+			Completed: 5,
+			Total:     8,
+			Status:    composer.BatchSilent,
+			Summary:   composerOrchCopy(locale, "SeedBatchSilentSummary"),
+			Items: []string{
+				composerOrchCopy(locale, "SeedBatchItem1"),
+				composerOrchCopy(locale, "SeedBatchItem2"),
+				composerOrchCopy(locale, "SeedBatchItemRunning"),
+			},
+		}
+	}
 }
 
 func (d *composerOrchestrationDemo) placement() composer.OrchestrationPlacement {
@@ -174,8 +232,21 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				d.renderTopTray(c, locale, "composer-07", compactPreview)
 			},
 			Orchestration: composer.OrchestrationOptions{
-				Enabled:   true,
-				Placement: d.placement(),
+				Enabled:         d.QueueEnabled,
+				Placement:       d.placement(),
+				Paused:          d.QueuePaused,
+				HasInFlightWork: d.WorkingExecKey == "working",
+				HideBatchCards:  !d.ShowBatchCards,
+				OnPausedChange: func(paused bool) {
+					d.QueuePaused = paused
+					if paused {
+						d.LastAction = "pause-queue"
+						d.LastDetail = composerOrchCopy(locale, "FeedbackQueuePaused")
+					} else {
+						d.LastAction = "resume-queue"
+						d.LastDetail = composerOrchCopy(locale, "FeedbackQueueResumed")
+					}
+				},
 				OnSteer: func(blk composer.TurnBlock) {
 					d.LastAction = "steer-block"
 					label := blk.Label
@@ -244,7 +315,18 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					d.Composer.ClearDraft()
 					return
 				}
-				d.Composer.EnqueueSubmission(ev)
+				if !d.QueueEnabled {
+					d.LastAction = "direct-submit"
+					d.LastDetail = galleryText(locale, "composerOrchFeedbackSteer", map[string]any{
+						"label": text,
+					})
+					d.Composer.ClearDraft()
+					return
+				}
+				d.Composer.EnqueueBlockWithPolicy(
+					ev.Text, ev.References, ev.DraftAttachments,
+					composer.TurnSourceUser, d.queuePriority(), d.AutoMergeCallbacks,
+				)
 				d.LastAction = "enqueue"
 				d.LastDetail = galleryText(locale, "composerOrchFeedbackEnqueued", map[string]any{
 					"turns": fmt.Sprint(d.Composer.OrchestrationTurnCount()),
@@ -254,8 +336,9 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			},
 			OnStop: func() {
 				d.WorkingExecKey = "stopped"
+				d.QueuePaused = true
 				d.LastAction = "stop"
-				d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
+				d.LastDetail = composerOrchCopy(locale, "FeedbackStoppedPaused")
 			},
 		})
 	})
@@ -282,6 +365,11 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 					Icon:  icons.Play(),
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
+					if d.QueuePaused {
+						d.LastAction = "dispatch-paused-lock"
+						d.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPausedLock")
+						return
+					}
 					if blk, ok := d.Composer.PopNextBlock(); ok {
 						d.startTurn()
 						d.LastAction = "dispatched"
@@ -307,16 +395,55 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() {
 					d.AddSeq++
-					d.Composer.EnqueueBlock(
+					d.Composer.EnqueueBlockWithPolicy(
 						galleryText(locale, "composerOrchAddedTurnText", map[string]any{
 							"n": fmt.Sprint(d.AddSeq),
 						}),
 						nil, nil,
+						composer.TurnSourceUser, d.queuePriority(), d.AutoMergeCallbacks,
 					)
 					d.LastAction = "add-turn"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
 						"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
 						"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+					})
+				})
+
+				c.Key("sim-add-callback")
+				button.Button(c, composerOrchCopy(locale, "BtnAddCallback"), button.Options{
+					Icon:  icons.GitMerge(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					d.CallbackSeq++
+					d.Composer.EnqueueBlockWithPolicy(
+						galleryText(locale, "composerOrchAddedCallbackText", map[string]any{
+							"n": fmt.Sprint(d.CallbackSeq),
+						}),
+						nil, nil,
+						composer.TurnSourceAgentCallback, d.queuePriority(), d.AutoMergeCallbacks,
+					)
+					d.LastAction = "add-callback"
+					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
+						"turns":    fmt.Sprint(d.Composer.OrchestrationTurnCount()),
+						"messages": fmt.Sprint(d.Composer.OrchestrationMessageCount()),
+					})
+				})
+
+				c.Key("sim-advance-batch")
+				button.Button(c, composerOrchCopy(locale, "BtnAdvanceBatch"), button.Options{
+					Icon:  icons.Layers(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				}).OnClick(func() {
+					d.BatchStage = (d.BatchStage + 1) % 3
+					prog := d.batchProgressForStage(locale, d.BatchStage)
+					if _, ok := d.Composer.UpdateBatch(d.BatchBlockID, prog); !ok {
+						created := d.Composer.EnqueueBatch(composerOrchCopy(locale, "SeedBatchLabel"), prog)
+						d.BatchBlockID = created.ID
+					}
+					d.LastAction = "advance-batch"
+					d.LastDetail = galleryText(locale, "composerOrchFeedbackBatch", map[string]any{
+						"completed": prog.Completed,
+						"total":     prog.Total,
 					})
 				})
 
@@ -360,12 +487,14 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 
 		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
 			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+
+		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences)
 	})
 }
 
 func (d *composerOrchestrationDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer.
-// Default placement: single-row ghost orchestration rail above TopTray with unified toolbar dock.
+// Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
     Status:             composer.StatusStreaming,
@@ -374,10 +503,14 @@ composer.Composer(c, &m.Composer, composer.Options{
     MinLines:           3,
     TopTray:            m.renderWorkingAndUtilityBar,
     Orchestration: composer.OrchestrationOptions{
-        Enabled:   true,
-        Placement: composer.OrchestrationAboveTopTray,
-        OnSteer:   m.dispatchImmediateTurn,
-        OnReject:  m.showBarrierToast,
+        Enabled:         m.prefs.QueueEnabled,
+        Placement:       composer.OrchestrationAboveTopTray,
+        Paused:          m.queuePaused,
+        HasInFlightWork: m.isRunning(),
+        HideBatchCards:  !m.prefs.ShowBatchCards,
+        OnPausedChange:  func(p bool) { m.queuePaused = p },
+        OnSteer:         m.dispatchImmediateTurn,
+        OnReject:        m.showBarrierToast,
     },
     Toolbar: composer.ToolbarOptions{
         Execution:        m.executionOptions(),
@@ -388,8 +521,15 @@ composer.Composer(c, &m.Composer, composer.Options{
             m.steerImmediate(ev)
             return
         }
-        m.Composer.EnqueueSubmission(ev)
+        m.Composer.EnqueueBlockWithPolicy(
+            ev.Text, ev.References, ev.DraftAttachments,
+            composer.TurnSourceUser, m.prefs.Priority, m.prefs.AutoMergeCallbacks,
+        )
         m.Composer.ClearDraft()
+    },
+    OnStop: func() {
+        m.stopActiveTurn()
+        m.queuePaused = true
     },
 })`
 }

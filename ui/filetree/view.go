@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -38,6 +39,10 @@ type Options struct {
 	Compact    bool
 	Search     bool
 	ReadOnly   bool
+	// AllowExternalDrag permits dragging rows out of the tree to external drop
+	// targets (such as Composer) even when ReadOnly is true or Action is nil.
+	// Intra-tree moves still require Action != nil and !ReadOnly.
+	AllowExternalDrag bool
 	// Active is the document shown by the host, independently of selection.
 	Active          Item
 	AutoReveal      bool
@@ -57,10 +62,37 @@ type Options struct {
 	TrailingWidth float32
 }
 
-type fileTreeDrag struct {
-	Owner *State
-	Ref   FileRef
-	Items []Item
+func toFileDragRef(ref FileRef) filedrag.SourceRef {
+	return filedrag.SourceRef{
+		Server:  ref.Server,
+		Session: ref.Session,
+		Root:    ref.Root,
+		Source:  ref.Source,
+		Window:  ref.Window,
+		Path:    ref.Path,
+	}
+}
+
+func fromFileDragRef(ref filedrag.SourceRef) FileRef {
+	return FileRef{
+		Server:  ref.Server,
+		Session: ref.Session,
+		Root:    ref.Root,
+		Source:  ref.Source,
+		Window:  ref.Window,
+		Path:    ref.Path,
+	}
+}
+
+func fromFileDragItems(entries []filedrag.Entry) []Item {
+	if len(entries) == 0 {
+		return nil
+	}
+	items := make([]Item, len(entries))
+	for i, e := range entries {
+		items[i] = Item{Ref: fromFileDragRef(e.Ref), ID: e.ID}
+	}
+	return items
 }
 
 func fileTreeText(c *ui.Context, key string) string {
@@ -196,13 +228,32 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 			return strings.Join(parts, " · ")
 		}
 		m.Outline.List.DragRows = nil
-		if o.Action != nil && !o.ReadOnly {
+		if (o.Action != nil && !o.ReadOnly) || o.AllowExternalDrag {
 			m.Outline.List.DragRows = func(rows []int) any {
 				var items []Item
 				for _, i := range rows {
 					items = append(items, m.Outline.Item(i))
 				}
-				return fileTreeDrag{Owner: s, Ref: s.Ref, Items: m.topItems(items)}
+				top := m.topItems(items)
+				entries := make([]filedrag.Entry, 0, len(top))
+				for _, it := range top {
+					n := m.index[it]
+					name := filepath.Base(it.Ref.Path)
+					dir := false
+					if n != nil {
+						if n.Name != "" {
+							name = n.Name
+						}
+						dir = n.Directory
+					}
+					entries = append(entries, filedrag.Entry{
+						ID:        it.ID,
+						Name:      name,
+						Directory: dir,
+						Ref:       toFileDragRef(it.Ref),
+					})
+				}
+				return filedrag.Payload{Owner: s, Ref: toFileDragRef(s.Ref), Items: entries}
 			}
 		}
 		m.Outline.Prefix = func(r ui.OutlineRow) {
@@ -489,12 +540,19 @@ func (s *State) fileRow(c *ui.Context, key Item, o Options, tok theme.Tokens, do
 		ring = tok.Focus.Ring
 	}
 	if o.Action != nil && !o.ReadOnly && n.Directory {
-		valid := func(d fileTreeDrag) bool {
-			return d.Owner == s && d.Ref == s.Ref && s.CanMove(d.Items, key) && (o.CanMove == nil || o.CanMove(d.Items, key))
+		valid := func(d filedrag.Payload) ([]Item, bool) {
+			if d.Owner != s || fromFileDragRef(d.Ref) != s.Ref {
+				return nil, false
+			}
+			items := fromFileDragItems(d.Items)
+			if !s.CanMove(items, key) || (o.CanMove != nil && !o.CanMove(items, key)) {
+				return nil, false
+			}
+			return items, true
 		}
-		if drag, over := ui.DragOver[fileTreeDrag](content); over {
+		if drag, over := ui.DragOver[filedrag.Payload](content); over {
 			color := tok.Status.Danger.Text
-			if valid(drag) {
+			if _, ok := valid(drag); ok {
 				color = tok.Action.Primary
 				if !m.Outline.Open.Has(key) {
 					if m.hover != key {
@@ -518,9 +576,11 @@ func (s *State) fileRow(c *ui.Context, key Item, o Options, tok theme.Tokens, do
 		} else if m.hover == key {
 			m.hover = Item{}
 		}
-		if drag, dropped := ui.Drop[fileTreeDrag](content); dropped && valid(drag) {
-			if q, ok := s.Request(FileTreeMove, key, drag.Items, ""); ok {
-				o.Action(q)
+		if drag, dropped := ui.Drop[filedrag.Payload](content); dropped {
+			if items, ok := valid(drag); ok {
+				if q, reqOK := s.Request(FileTreeMove, key, items, ""); reqOK {
+					o.Action(q)
+				}
 			}
 		}
 	}

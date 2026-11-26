@@ -57,7 +57,7 @@ func (l *localComposer) Close() error {
 // state. Set c.Key before calling and keep state per object and window. The
 // returned container is valid only during this build.
 //
-// Composer owns no request execution, history storage, file upload or audio
+// Composer owns no request execution, persistence, file upload or audio
 // capture. Keyboard submission respects active IME composition; empty drafts
 // never invoke OnStop. Slot callbacks build synchronously without retaining
 // Elements.
@@ -101,18 +101,24 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
-	state.orchestrationFiles = nil
-	if o.Orchestration.Enabled || state.HasActiveCheckout() {
-		state.orchestrationFiles = files
-	}
+	state.activeFiles = files
 
 	// Reconcile tracked references against any external text edits before building the editor.
 	if state.Text != state.lastText {
 		reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 	}
 
-	// Exit prompt-history traversal if the draft diverged or history shrank.
-	state.reconcileHistory(state.Text)
+	// Keep active draft slot within the configured slot limit.
+	state.syncDraftBox(o.DraftBox)
+	if state.draftBox.pendingAnnounce {
+		state.draftBox.pendingAnnounce = false
+		if slots := resolveDraftBoxSlots(o.DraftBox); !o.DraftBox.Disabled && slots >= 2 {
+			c.Announce(i18n.Text(c, "composerDraftIndicatorLabel", map[string]any{
+				"current": state.DraftSlotIndex() + 1,
+				"total":   slots,
+			}))
+		}
+	}
 
 	layout := ui.Local(root, "composer-layout", func() composerLayoutState { return composerLayoutState{} })
 	width := root.Bounds().W
@@ -188,7 +194,6 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		state.Text = text
 		state.reconcileRefsWithCaret(-1)
-		state.rememberSubmittedReferences()
 		var fileSummaries []dropzone.ItemSummary
 		var readData func(string) ([]byte, bool)
 		if o.Attachments.Enabled && files != nil {
@@ -282,12 +287,6 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if o.Attachments.Enabled && !o.Disabled && !o.ReadOnly && files != nil {
 				dragging := card.FileDragOver()
 				state.dragActive = dragging
-				if dragging {
-					card.Border(1, palette.dropVeilBorder)
-					if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
-						card.DrawOver(nil)
-					}
-				}
 				if dropped := card.DroppedFiles(); len(dropped) > 0 {
 					files.EnqueuePaths(svc, dropped)
 					if o.Attachments.InlineAnchors {
@@ -303,6 +302,13 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				}
 			} else {
 				state.dragActive = false
+			}
+			handleFileTreeDrop(c, card, state, o, focused)
+			if state.dragActive || state.fileRefDragActive {
+				card.Border(1, palette.dropVeilBorder)
+				if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
+					card.DrawOver(nil)
+				}
 			}
 
 			armedRefIdx := -1
@@ -380,7 +386,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 								caret = selEnd
 							}
 							reconcileTextAndPruneDroppedAnchors(state, files, o, caret)
-							state.reconcileHistory(state.Text)
+							state.dismissDraftPreview()
 						}
 						if state.hasPendingSel {
 							total := utf8.RuneCountInString(state.Text)
@@ -403,7 +409,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						composing := editor.Composing()
 						editorFocused := editor.Focused() && c.WindowActive()
 						chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
-						buildText := state.Text
+						now := c.Now()
 						if editorFocused && !composing && !o.Disabled && !o.ReadOnly {
 							armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
 						}
@@ -411,7 +417,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 						editor.OnChange(func() {
 							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
-							state.reconcileHistory(state.Text)
+							state.dismissDraftPreview()
 						})
 						editor.OnTextKey(func(k ui.TextKey) bool {
 							if overlay.TextKeyComposing(k, composing) {
@@ -429,7 +435,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {
 								return true
 							}
-							return handleTextKey(k, state, o, status, buildText, selStart, selEnd, submitText)
+							return handleTextKey(k, now, state, o, status, selStart, selEnd, submitText)
 						})
 						if o.Attachments.Enabled {
 							editor.OnPaste(func(pasted string) bool {
@@ -453,9 +459,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						c.Key("expansion-height")
 						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
 					}
+					expandRevealed := false
 					if !o.DisableExpand {
-						renderExpandButton(c, state, o, tok, palette, regionHovered)
+						expandRevealed = renderExpandButton(c, state, o, tok, palette, regionHovered)
 					}
+					renderDraftSlotIndicator(c, state, o, tok, palette, expandRevealed, reduced)
 				})
 
 				// Refresh draft emptiness after the editor processes same-frame text/paste edits
@@ -480,6 +488,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		})
 
 		renderCompletionPopup(c, shell, state, o, session, tok, palette)
+		renderDraftSlotPreview(c, shell, state, o, tok, palette, reduced)
 
 		if !o.Disabled && state.ownsViewer(viewer) {
 			c.Key("attachment-image-viewer")
@@ -512,7 +521,7 @@ func renderExpandButton(
 	tok theme.Tokens,
 	palette composerPalette,
 	regionHovered bool,
-) {
+) bool {
 	icon := icons.Maximize2()
 	tip := i18n.Text(c, "composerExpand", nil)
 	if state.Expanded {
@@ -574,14 +583,15 @@ func renderExpandButton(
 			}
 		})
 	}
+	return revealed
 }
 
 func handleTextKey(
 	k ui.TextKey,
+	now time.Time,
 	state *State,
 	o Options,
 	status Status,
-	buildText string,
 	selStart, selEnd int,
 	submitText func(string, *SendMode) bool,
 ) bool {
@@ -597,6 +607,7 @@ func handleTextKey(
 	}
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
+		state.dismissDraftPreview()
 		if o.Voice.Enabled && (o.Voice.Phase == recorder.Recording || o.Voice.Phase == recorder.Processing) && o.Voice.OnCancel != nil && !o.Disabled && !o.ReadOnly {
 			o.Voice.OnCancel()
 			return true
@@ -652,15 +663,15 @@ func handleTextKey(
 	}
 	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
 		current := k.Text()
-		state.reconcileHistory(current)
+		state.dismissDraftPreview()
 		if submitText(current, sendMode) && state.Text != current {
 			k.SetText(state.Text)
 		}
 		return true
 	}
 
-	if k.Mods == 0 && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
-		return handleHistoryKey(k, state, o, buildText, selStart, selEnd)
+	if handleDraftBoxKey(k, now, state, o) {
+		return true
 	}
 
 	return false

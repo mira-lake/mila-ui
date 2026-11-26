@@ -1701,7 +1701,67 @@
   "composerShortcutCollapse": "收起展开输入框",
   "composerShortcutStopDouble": "空草稿下双击停止当前生成",
   "composerShortcutStopSingle": "空草稿下停止当前生成",
+  "composerShortcutDraftSlots": "切换草稿箱槽位",
   "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成",
+  "composerDropFileRefs": "松开以插入 @ 文件引用",
+  "composerDraftBoxTitle": "草稿箱",
+  "composerDraftEmpty": "空草稿",
+  "composerDraftAttachmentOnly": "{count} 项附件",
+  "@composerDraftAttachmentOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerDraftIndicatorLabel": "草稿箱 {current}/{total}",
+  "@composerDraftIndicatorLabel": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPauseToggle": "暂停队列自动派发",
+  "composerOrchResumeToggle": "恢复队列派发",
+  "composerOrchPausedLabel": "已暂停",
+  "composerOrchPausedEmpty": "队列已暂停，新回调将先排队等待",
+  "composerOrchInFlightEmpty": "后台任务进行中，可随时暂停队列",
+  "composerOrchBatchDefaultLabel": "工作批次",
+  "composerOrchBatchTitle": "工作批次 · 已完成 {completed}/{total}",
+  "@composerOrchBatchTitle": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchSilentBadge": "静默收集",
+  "composerOrchBatchReadyBadge": "已就绪",
+  "composerOrchBatchAttentionBadge": "待处理",
+  "composerOrchBatchFailed": "{count} 项失败",
+  "@composerOrchBatchFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchPendingAsk": "{count} 项待确认",
+  "@composerOrchBatchPendingAsk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSteerBatch": "立即汇总此批次",
   "numberInputDecrease": "减少",
   "numberInputIncrease": "增加",
   "numberInputInvalid": "请输入有效数字",

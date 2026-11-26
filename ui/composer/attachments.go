@@ -667,11 +667,17 @@ func renderPastedSnippetChip(
 }
 
 func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
-	if !o.Attachments.Enabled || !state.dragActive {
+	fileDrop := o.Attachments.Enabled && state.dragActive
+	refDrop := state.fileRefDragActive
+	if !fileDrop && !refDrop {
 		return
 	}
 	dropLabel := o.Attachments.DropLabel
-	if dropLabel == "" {
+	dropIcon := icons.Upload()
+	if refDrop && !fileDrop {
+		dropLabel = i18n.Text(c, "composerDropFileRefs", nil)
+		dropIcon = icons.AtSign()
+	} else if dropLabel == "" {
 		dropLabel = i18n.Text(c, "composerDropFiles", nil)
 	}
 
@@ -699,7 +705,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(theme.RadiusPill).
 			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
 			Children(func() {
-				ui.Icon(c, icons.Upload()).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
+				ui.Icon(c, dropIcon).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
 				ui.Text(c, dropLabel).FontSize(theme.FontLabel).FontWeight(600).
 					TextColor(tok.Text.Primary).SingleLine()
 			})

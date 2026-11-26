@@ -17,6 +17,34 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 	return snapshotTurnBlock(created)
 }
 
+// EnqueueBlockWithPolicy inserts a message turn according to source, priority,
+// and optional adjacent agent-callback auto-merging. User turns never auto-merge,
+// and insertion never crosses a barrier or displaces a checked-out head.
+func (s *State) EnqueueBlockWithPolicy(
+	text string,
+	refs []Reference,
+	atts []QueuedAttachment,
+	source TurnBlockSource,
+	priority QueuePriority,
+	autoMergeCallbacks bool,
+) TurnBlock {
+	if s == nil {
+		return TurnBlock{}
+	}
+	tracked := restoreTrackedReferences(text, refs)
+	created := s.orchestration.EnqueueMessageWithPolicy(
+		composercore.QueuedMessage{
+			Text:        text,
+			References:  tracked,
+			Attachments: toCoreAttachments(atts),
+		},
+		toCoreSource(source),
+		toCorePriority(priority),
+		autoMergeCallbacks,
+	)
+	return snapshotTurnBlock(created)
+}
+
 // EnqueueBarrier appends a hard barrier block (defaulting blank labels to
 // "/compact") to the orchestration queue and returns it.
 func (s *State) EnqueueBarrier(label string) TurnBlock {
@@ -24,6 +52,28 @@ func (s *State) EnqueueBarrier(label string) TurnBlock {
 		return TurnBlock{}
 	}
 	return snapshotTurnBlock(s.orchestration.EnqueueBarrier(label))
+}
+
+// EnqueueBatch appends a work batch progress card to the orchestration queue
+// and returns a copy of the created block.
+func (s *State) EnqueueBatch(label string, progress BatchProgress) TurnBlock {
+	if s == nil {
+		return TurnBlock{}
+	}
+	return snapshotTurnBlock(s.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+}
+
+// UpdateBatch updates an existing TurnBlockBatch card's progress in place and
+// returns the updated block snapshot.
+func (s *State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, bool) {
+	if s == nil {
+		return TurnBlock{}, false
+	}
+	updated, ok := s.orchestration.UpdateBatch(blockID, toCoreBatch(progress))
+	if !ok {
+		return TurnBlock{}, false
+	}
+	return snapshotTurnBlock(updated), true
 }
 
 // HasActiveCheckout reports whether a queued turn block is currently checked
@@ -139,7 +189,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if s.orchestration.IsCheckedOut(blockID) {
 		return true
 	}
-	if s.orchestrationFiles != nil && s.orchestrationFiles.PendingAsync() {
+	if s.activeFiles != nil && s.activeFiles.PendingAsync() {
 		return false
 	}
 	current := s.captureDraftSnapshot(!s.HasActiveCheckout())
@@ -157,7 +207,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 // draft into the editor.
 func (s *State) CommitCheckout() bool {
 	if s == nil || s.orchestration.Checkout == nil ||
-		(s.orchestrationFiles != nil && s.orchestrationFiles.PendingAsync()) {
+		(s.activeFiles != nil && s.activeFiles.PendingAsync()) {
 		return false
 	}
 	edited := s.captureDraftSnapshot(false)
