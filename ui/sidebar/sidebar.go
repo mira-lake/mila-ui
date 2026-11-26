@@ -112,20 +112,34 @@ func (n *SidebarNode) isDestination() bool {
 	return n.OnActivate == nil
 }
 
-func sidebarContainsDestination(items []SidebarNode, target string) bool {
-	if target == "" {
-		return false
-	}
-	for i := range items {
-		n := &items[i]
-		if n.ID == target {
-			return n.isDestination()
+// selectedAncestors records the branch at each depth on the way back from a
+// match. A missing ID returns nil. A matching non-destination returns an
+// empty, non-nil path. Only paths deeper than scratch need an allocation.
+func selectedAncestors(branch *SidebarNode, target string, depth int, scratch []*SidebarNode) []*SidebarNode {
+	for i := range branch.Children {
+		child := &branch.Children[i]
+		var path []*SidebarNode
+		switch {
+		case child.ID == target:
+			if !child.isDestination() {
+				return []*SidebarNode{}
+			}
+			if depth < len(scratch) {
+				path = scratch[:depth+1]
+			} else {
+				path = make([]*SidebarNode, depth+1)
+			}
+		case len(child.Children) > 0:
+			path = selectedAncestors(child, target, depth+1, scratch)
 		}
-		if sidebarContainsDestination(n.Children, target) {
-			return true
+		if path != nil {
+			if len(path) > 0 {
+				path[depth] = branch
+			}
+			return path
 		}
 	}
-	return false
+	return nil
 }
 
 // Sidebar composes one native TreeBase inside a bounded native scroll pane,
@@ -190,8 +204,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						return guideHandles{pool: handlepool.For(c)}
 					})
 				}
-				var build func([]SidebarNode, int, float32, bool, int)
-				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int) {
+				var scratch [32]*SidebarNode
+				var ancestors []*SidebarNode
+				var build func([]SidebarNode, int, float32, bool, int, bool)
+				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int, mayContainSelection bool) {
 					siblingHasLeafIcon := !o.TreeGuides && sidebarHasLeafIcon(siblings)
 
 					for i := range siblings {
@@ -228,8 +244,19 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							setSidebarOpen(siblings, i, true, o.Accordion)
 						}
 
-						selected := n.ID == o.SelectedID && n.isDestination()
-						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
+						matchesID := n.ID == o.SelectedID
+						selected := matchesID && n.isDestination()
+						plainSection := topSection && !o.TreeGuides
+						activeBranch := false
+						if matchesID {
+							// All ancestors precede this row in tree order.
+							ancestors = []*SidebarNode{}
+						} else if mayContainSelection && branch && !plainSection {
+							if ancestors == nil {
+								ancestors = selectedAncestors(n, o.SelectedID, depth, scratch[:])
+							}
+							activeBranch = depth < len(ancestors) && ancestors[depth] == n
+						}
 						row.Level(depth + 1).Disabled(rowDisabled).Selected(selected)
 						rowFill := ui.Transparent
 						if !o.TreeGuides {
@@ -551,7 +578,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							if !o.TreeGuides {
 								childIndent = plainSidebarChildIndent(n, indent, topSection)
 							}
-							build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
+							// A plain section defers the search to its visible children.
+							build(n.Children, depth+1, childIndent, rowDisabled, guideIndex, activeBranch || (plainSection && mayContainSelection))
 						}
 						var group ui.Element
 						if collapsible && !rowDisabled {
@@ -590,7 +618,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						}
 					}
 				}
-				build(nodes, 0, 0, o.Disabled, -1)
+				build(nodes, 0, 0, o.Disabled, -1, o.SelectedID != "")
 				if o.TreeGuides {
 					drawTreeGuides(c, tree.Root, guideRows, tok)
 				}
