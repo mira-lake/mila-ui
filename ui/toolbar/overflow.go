@@ -44,13 +44,13 @@ func badgeSeverityRank(bo badge.Options) int {
 	}
 }
 
-func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.Options, bool) {
+func summarizeOverflowBadge(layout toolbarLayout, o Options) (badge.Options, bool) {
 	if o.MoreBadge != nil && badge.BadgeVisible(*o.MoreBadge) {
 		bo := *o.MoreBadge
 		bo.Size = badge.BadgeSmall
 		return bo, true
 	}
-	if o.OverflowSummary == OverflowSummaryNone {
+	if o.OverflowSummary == OverflowSummaryNone || o.Disabled {
 		return badge.Options{}, false
 	}
 
@@ -66,9 +66,9 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.Options, b
 			chosen = *cand
 		}
 	}
-	for _, g := range overflowGroups {
-		for _, it := range g.Items {
-			if it.Disabled || it.Busy || o.Disabled {
+	for g := range layout.groups {
+		for it := range g.foldedItems {
+			if it.Disabled || it.Busy {
 				continue
 			}
 			consider(it.IconBadge)
@@ -87,7 +87,7 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.Options, b
 	}, true
 }
 
-func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width float32, o Options) ui.MenuParts {
+func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width float32, o Options) ui.MenuParts {
 	tok := theme.TokensFor(c.Theme())
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
@@ -127,7 +127,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width 
 		}
 	}
 
-	summaryBadge, hasSummary := summarizeOverflowBadge(overflowGroups, o)
+	summaryBadge, hasSummary := summarizeOverflowBadge(layout, o)
 	if hasSummary {
 		desc := badge.AccessibleSummary(c, summaryBadge)
 		if o.MoreBadge == nil || summaryBadge.Label == "" {
@@ -161,7 +161,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width 
 	return parts
 }
 
-func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32 {
+func measureOverflowPanelWidth(c *ui.Context, layout toolbarLayout, o Options) float32 {
 	winW, _ := c.Size()
 	maxAllowed := max(float32(0), winW-24)
 	if o.MenuWidth > 0 {
@@ -170,9 +170,9 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 
 	t := c.Theme()
 	width := float32(180)
-	for _, g := range groups {
+	for g := range layout.groups {
 		leadSlot := groupUsesLeadingSlot(g)
-		for _, it := range g.Items {
+		for it := range g.foldedItems {
 			rowW := float32(28) // panel + row horizontal padding
 			if it.isSwitch() {
 				if it.Icon != nil {
@@ -190,7 +190,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 			rowW += textColW
 
 			if it.Badge != nil && badge.BadgeVisible(*it.Badge) {
-				rowW += measureTrailingBadge(c, it, *it.Badge) + theme.SpaceInline
+				rowW += measureTrailingBadge(c, *it, *it.Badge) + theme.SpaceInline
 			}
 			if it.Icon == nil && it.IconBadge != nil && badge.BadgeVisible(*it.IconBadge) {
 				rowW += measureSmallBadgeWidth(c, *it.IconBadge) + theme.SpaceInline
@@ -210,29 +210,23 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 	return min(width, 320, maxAllowed)
 }
 
-func groupUsesLeadingSlot(g Group) bool {
-	for _, it := range g.Items {
-		if it.isSwitch() {
-			if it.Icon != nil {
-				return true
-			}
-			continue
-		}
-		if it.Icon != nil || it.Checked != nil {
+func groupUsesLeadingSlot(g groupFit) bool {
+	for it := range g.foldedItems {
+		if it.Icon != nil || it.Checked != nil && !it.isSwitch() {
 			return true
 		}
 	}
 	return false
 }
 
-func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options, guard func() bool) bool {
+func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout, o Options, guard func() bool) bool {
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
 	}
 	return parts.Popup(func(panel ui.Element) {
 		winW, winH := c.Size()
-		panelW := measureOverflowPanelWidth(c, overflowGroups, o)
+		panelW := measureOverflowPanelWidth(c, layout, o)
 		maxH := o.MenuMaxHeight
 		if maxH <= 0 {
 			maxH = 360
@@ -244,14 +238,15 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 		panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(4, 0, 0, 0)
 		panel.Label(moreLabel)
 
-		seenGroupKeys := make(map[string]int, len(overflowGroups))
+		seenGroupKeys := make(map[string]int)
 		seenItemKeys := make(map[string]int)
 		shownGroups := 0
 
-		for _, grp := range overflowGroups {
-			if len(grp.Items) == 0 {
+		for g := range layout.groups {
+			if g.kept == len(g.items) {
 				continue
 			}
+			grp := g.source
 			gk := seenGroupKeys[grp.ID]
 			seenGroupKeys[grp.ID] = gk + 1
 			if grp.ID != "" && gk == 0 {
@@ -264,7 +259,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 			if grp.Label != "" {
 				grpBox.Role(ui.RoleGroup).Label(grp.Label)
 			}
-			leadSlot := groupUsesLeadingSlot(grp)
+			leadSlot := groupUsesLeadingSlot(g)
 
 			grpBox.Children(func() {
 				if shownGroups > 0 {
@@ -275,7 +270,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 					ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 				}
 
-				for _, entry := range grp.Items {
+				for entry := range g.foldedItems {
 					dupCount := seenItemKeys[entry.ID]
 					seenItemKeys[entry.ID] = dupCount + 1
 					if entry.ID != "" && dupCount == 0 {
@@ -284,7 +279,9 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 						c.Key(toolbarFallbackKey{id: "ovf-item:" + entry.ID, dup: dupCount})
 					}
 
-					renderOverflowEntry(c, parts, entry, nil, leadSlot, winW, winH, o, guard)
+					// Bind this row's input to the entry as built. The host can
+					// reuse its item slice before OnClick runs.
+					renderOverflowEntry(c, parts, *entry, nil, leadSlot, winW, winH, o, guard)
 				}
 			})
 		}

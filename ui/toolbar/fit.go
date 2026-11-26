@@ -17,12 +17,68 @@ const (
 	toolbarChromeInset  float32 = 8 // 3 DIP padding + 1 DIP border on each side
 )
 
-type flatItem struct {
-	groupIdx int
-	itemIdx  int
-	width    float32
-	kept     bool
-	compact  bool
+type itemFit struct {
+	width   float32
+	kept    bool
+	compact bool
+}
+
+// A groupFit pairs the host's items with decisions from this build pass.
+type groupFit struct {
+	source *Group
+	items  []itemFit
+	kept   int
+}
+
+func (g groupFit) foldedItems(yield func(*Item) bool) {
+	if g.kept == len(g.items) {
+		return
+	}
+	for i, fit := range g.items {
+		if !fit.kept && !yield(&g.source.Items[i]) {
+			return
+		}
+	}
+}
+
+type toolbarLayout struct {
+	source []Group
+	items  []itemFit // one decision per action, in source order across groups
+	folded []int     // per-group counts, allocated on the first fold
+}
+
+func (l toolbarLayout) groups(yield func(groupFit) bool) {
+	remaining := l.items
+	for gi := range l.source {
+		group := &l.source[gi]
+		n := len(group.Items)
+		if n == 0 {
+			continue
+		}
+		kept := n
+		if l.folded != nil {
+			kept -= l.folded[gi]
+		}
+		if !yield(groupFit{source: group, items: remaining[:n:n], kept: kept}) {
+			return
+		}
+		remaining = remaining[n:]
+	}
+}
+
+// visitFromEnd stops when visit reports that the row fits.
+func (l toolbarLayout) visitFromEnd(visit func(group int, item *Item, fit *itemFit) bool) bool {
+	index := len(l.items)
+	for gi := len(l.source) - 1; gi >= 0; gi-- {
+		items := l.source[gi].Items
+		for i := len(items) - 1; i >= 0; i-- {
+			index--
+			if visit(gi, &items[i], &l.items[index]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type itemBadges struct {
@@ -155,7 +211,7 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 
 // partitionToolbar keeps each inline item's measured width with its layout
 // decision. Items fold from the trailing end, with unpinned items going first.
-func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Options) ([]flatItem, []Group) {
+func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Options) toolbarLayout {
 	var keptItems, keptGroups int
 	for _, g := range groups {
 		keptItems += len(g.Items)
@@ -164,21 +220,16 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		}
 	}
 	if keptItems == 0 {
-		return nil, nil
+		return toolbarLayout{}
 	}
 
-	flat := make([]flatItem, 0, keptItems)
+	layout := toolbarLayout{source: groups, items: make([]itemFit, 0, keptItems)}
 	var itemWidths float64
-	for gi, g := range groups {
-		for ii, it := range g.Items {
-			width := measureInlineItemWidth(c, it, o)
+	for _, group := range groups {
+		for _, item := range group.Items {
+			width := measureInlineItemWidth(c, item, o)
 			itemWidths += float64(width)
-			flat = append(flat, flatItem{
-				groupIdx: gi,
-				itemIdx:  ii,
-				width:    width,
-				kept:     true,
-			})
+			layout.items = append(layout.items, itemFit{width: width, kept: true})
 		}
 	}
 
@@ -190,20 +241,19 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 			float64(max(0, keptGroups-1))*float64(toolbarGroupGap-toolbarItemGap)
 	}
 	if rowWidth() <= float64(budget) {
-		return flat, nil
+		return layout
 	}
-	groupCounts := make([]int, len(groups))
-	for i, g := range groups {
-		groupCounts[i] = len(g.Items)
-	}
-	drop := func(item *flatItem) {
-		item.kept = false
-		itemWidths -= float64(item.width)
-		keptItems--
-		groupCounts[item.groupIdx]--
-		if groupCounts[item.groupIdx] == 0 {
+	drop := func(group int, fit *itemFit) {
+		if layout.folded == nil {
+			layout.folded = make([]int, len(groups))
+		}
+		layout.folded[group]++
+		if layout.folded[group] == len(groups[group].Items) {
 			keptGroups--
 		}
+		fit.kept = false
+		itemWidths -= float64(fit.width)
+		keptItems--
 	}
 	fitsMore := func() bool {
 		width := rowWidth() + float64(moreW)
@@ -213,60 +263,38 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		return width <= float64(budget)
 	}
 
-	// Overflow is required: drop unpinned items from trailing end first.
-	for i := len(flat) - 1; i >= 0; i-- {
-		if groups[flat[i].groupIdx].Items[flat[i].itemIdx].Pinned {
-			continue
+	// Fold unpinned actions before compacting pinned labels.
+	if layout.visitFromEnd(func(group int, item *Item, fit *itemFit) bool {
+		if item.Pinned {
+			return false
 		}
-		drop(&flat[i])
-		if fitsMore() {
-			return flat, overflowToolbarGroups(groups, flat)
+		drop(group, fit)
+		return fitsMore()
+	}) {
+		return layout
+	}
+	if layout.visitFromEnd(func(_ int, item *Item, fit *itemFit) bool {
+		if !fit.kept || item.Icon == nil || !item.ShowLabel {
+			return false
 		}
+		compact := *item
+		compact.ShowLabel = false
+		width := measureInlineItemWidth(c, compact, o)
+		itemWidths += float64(width) - float64(fit.width)
+		fit.width = width
+		fit.compact = true
+		return fitsMore()
+	}) {
+		return layout
 	}
 
-	// Compact pinned labeled icons before allowing them to leave the row.
-	for i := len(flat) - 1; i >= 0; i-- {
-		it := groups[flat[i].groupIdx].Items[flat[i].itemIdx]
-		if !flat[i].kept || it.Icon == nil || !it.ShowLabel {
-			continue
+	// Even compact pinned actions may have to fold to leave room for More.
+	layout.visitFromEnd(func(group int, _ *Item, fit *itemFit) bool {
+		if !fit.kept {
+			return false
 		}
-		it.ShowLabel = false
-		width := measureInlineItemWidth(c, it, o)
-		itemWidths += float64(width) - float64(flat[i].width)
-		flat[i].width = width
-		flat[i].compact = true
-		if fitsMore() {
-			return flat, overflowToolbarGroups(groups, flat)
-		}
-	}
-
-	// Still wider than budget: drop pinned items from trailing end so the row
-	// never clips or wraps past available width.
-	for i := len(flat) - 1; i >= 0; i-- {
-		if !flat[i].kept {
-			continue
-		}
-		drop(&flat[i])
-		if fitsMore() {
-			break
-		}
-	}
-	return flat, overflowToolbarGroups(groups, flat)
-}
-
-func overflowToolbarGroups(groups []Group, flat []flatItem) []Group {
-	var out []Group
-	lastGroup := -1
-	for _, layout := range flat {
-		if layout.kept {
-			continue
-		}
-		g := groups[layout.groupIdx]
-		if layout.groupIdx != lastGroup {
-			out = append(out, Group{ID: g.ID, Label: g.Label})
-			lastGroup = layout.groupIdx
-		}
-		out[len(out)-1].Items = append(out[len(out)-1].Items, g.Items[layout.itemIdx])
-	}
-	return out
+		drop(group, fit)
+		return fitsMore()
+	})
+	return layout
 }

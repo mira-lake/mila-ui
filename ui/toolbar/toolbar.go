@@ -240,8 +240,8 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		}
 	}
 	moreW := min(o.Size.Height(), max(0, budget))
-	flat, overflowGroups := partitionToolbar(c, groups, budget, moreW, o)
-	hasMore := len(overflowGroups) > 0
+	layout := partitionToolbar(c, groups, budget, moreW, o)
+	hasMore := layout.folded != nil
 	disabled := root.IsDisabled() || layoutHidden
 	if !hasMore || disabled {
 		*moreOpenPtr = false
@@ -268,7 +268,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	root.Children(func() {
 		seenGroupKeys := make(map[string]int)
 		seenItemKeys := make(map[string]int)
-		shownGroups, lastGroup := 0, -1
+		shownGroups := 0
 		focusIndex := guard.focusIndex
 		nearestDistance := 0
 		focusFolded := false
@@ -277,18 +277,10 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			focusID = prevInlineID
 		}
 
-		for i, layout := range flat {
-			grp := groups[layout.groupIdx]
-			item := grp.Items[layout.itemIdx]
-			if !layout.kept {
-				focusFolded = focusFolded || (focusID != "" && item.ID == focusID && !item.Disabled && !item.Busy)
-				continue
-			}
-			if layout.compact {
-				item.ShowLabel = false
-			}
-			if layout.groupIdx != lastGroup {
-				lastGroup = layout.groupIdx
+		index := -1
+		for g := range layout.groups {
+			grp := g.source
+			if g.kept > 0 {
 				if shownGroups > 0 {
 					c.Key(toolbarFallbackKey{id: "sep:" + grp.ID, dup: shownGroups})
 					divH := float32(16)
@@ -300,56 +292,68 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				}
 				shownGroups++
 			}
-			dupCount := seenItemKeys[item.ID]
-			seenItemKeys[item.ID] = dupCount + 1
-			if item.ID != "" && dupCount == 0 {
-				c.Key(toolbarItemKey{state, item.ID})
-			} else {
-				gk := seenGroupKeys[grp.ID]
-				seenGroupKeys[grp.ID] = gk + 1
-				c.Key(toolbarFallbackKey{id: grp.ID + "/" + item.ID, dup: dupCount + gk})
-			}
-
-			var elem ui.Element
-			switch {
-			case item.hasSubmenu():
-				wasOpen := item.ID != "" && item.ID == prevInlineID
-				available := !disabled && !item.Disabled && !item.Busy
-				prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
-				// MenuBase binds to this pass's open flag for this trigger.
-				open := wasOpen && available && !*moreOpenPtr
-				parts := renderInlineMenuTrigger(c, &open, item, layout.width, o)
-				elem = parts.Trigger
-				if !available || elem.IsDisabled() {
-					open = false
+			for ii, fit := range g.items {
+				index++
+				if !fit.kept {
+					item := &grp.Items[ii]
+					focusFolded = focusFolded || (focusID != "" && item.ID == focusID && !item.Disabled && !item.Busy)
+					continue
 				}
-				if open {
-					if activeInline == nil || item.ID != prevInlineID {
-						if activeInline != nil {
-							*activeInline = false
-						}
-						activeInline, activeItem, activeParts = &open, item, parts
-					} else {
+				item := grp.Items[ii]
+				if fit.compact {
+					item.ShowLabel = false
+				}
+				dupCount := seenItemKeys[item.ID]
+				seenItemKeys[item.ID] = dupCount + 1
+				if item.ID != "" && dupCount == 0 {
+					c.Key(toolbarItemKey{state, item.ID})
+				} else {
+					gk := seenGroupKeys[grp.ID]
+					seenGroupKeys[grp.ID] = gk + 1
+					c.Key(toolbarFallbackKey{id: grp.ID + "/" + item.ID, dup: dupCount + gk})
+				}
+
+				var elem ui.Element
+				switch {
+				case item.hasSubmenu():
+					wasOpen := item.ID != "" && item.ID == prevInlineID
+					available := !disabled && !item.Disabled && !item.Busy
+					prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
+					// MenuBase binds to this pass's open flag for this trigger.
+					open := wasOpen && available && !*moreOpenPtr
+					parts := renderInlineMenuTrigger(c, &open, item, fit.width, o)
+					elem = parts.Trigger
+					if !available || elem.IsDisabled() {
 						open = false
 					}
+					if open {
+						if activeInline == nil || item.ID != prevInlineID {
+							if activeInline != nil {
+								*activeInline = false
+							}
+							activeInline, activeItem, activeParts = &open, item, parts
+						} else {
+							open = false
+						}
+					}
+				case item.isSwitch():
+					elem = renderInlineSwitch(c, item, fit.width, o)
+				default:
+					elem = renderInlineActionOrToggle(c, item, fit.width, o)
 				}
-			case item.isSwitch():
-				elem = renderInlineSwitch(c, item, layout.width, o)
-			default:
-				elem = renderInlineActionOrToggle(c, item, layout.width, o)
-			}
 
-			if !elem.IsDisabled() {
-				lastInline = elem
-				distance := max(i-focusIndex, focusIndex-i)
-				if !nearInline.Valid() || distance <= nearestDistance {
-					nearInline = elem
-					nearestDistance = distance
-				}
-				if elem.Focused() {
-					anyChildFocused = true
-					guard.focusIndex = i
-					guard.focusID = item.ID
+				if !elem.IsDisabled() {
+					lastInline = elem
+					distance := max(index-focusIndex, focusIndex-index)
+					if !nearInline.Valid() || distance <= nearestDistance {
+						nearInline = elem
+						nearestDistance = distance
+					}
+					if elem.Focused() {
+						anyChildFocused = true
+						guard.focusIndex = index
+						guard.focusID = item.ID
+					}
 				}
 			}
 		}
@@ -357,7 +361,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		if hasMore {
 			c.Key(toolbarMoreKey{state})
 			moreOpenLocal = !disabled && *moreOpenPtr
-			moreParts = renderMoreTrigger(c, &moreOpenLocal, overflowGroups, moreW, o)
+			moreParts = renderMoreTrigger(c, &moreOpenLocal, layout, moreW, o)
 			if disabled || moreParts.Trigger.IsDisabled() {
 				moreOpenLocal = false
 			}
@@ -408,7 +412,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 					moreParts.Trigger.Focus()
 					c.After(time.Nanosecond)
 				}
-				built := buildOverflowPopup(c, moreParts, overflowGroups, o, popupGuard)
+				built := buildOverflowPopup(c, moreParts, layout, o, popupGuard)
 				*moreOpenPtr = moreOpenLocal && built
 			}
 		} else {
