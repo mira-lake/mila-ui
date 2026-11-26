@@ -210,15 +210,22 @@ func (s *State) PendingBranchCount() int { return len(s.pendingIDs) }
 // whose children are still unknown.
 func (s *State) PendingBranchIDs() []string { return slices.Clone(s.pendingIDs) }
 
-func (s *State) setSubtree(id string, on bool) {
+func (s *State) setSubtree(id string, on bool) bool {
 	n := s.nodes[id]
 	if n == nil || n.disabled {
-		return
+		return false
 	}
-	s.on[id] = on
+	changed := s.on[id] != on
+	if changed {
+		s.on[id] = on
+	}
+	// Descendants may have been toggled independently of this row.
 	for _, kid := range n.children {
-		s.setSubtree(kid, on)
+		if s.setSubtree(kid, on) {
+			changed = true
+		}
 	}
+	return changed
 }
 
 // SetChecked checks or unchecks selectable rows in the subtree rooted at id,
@@ -226,11 +233,9 @@ func (s *State) setSubtree(id string, on bool) {
 // children, its selectable descendants inherit the check. Calls for unknown
 // IDs or after Close have no effect.
 func (s *State) SetChecked(id string, on bool) {
-	if s.closed {
-		return
+	if !s.closed && s.setSubtree(id, on) {
+		s.recheck()
 	}
-	s.setSubtree(id, on)
-	s.recheck()
 }
 
 // SetAllChecked checks or unchecks every selectable row, including descendants
@@ -240,10 +245,15 @@ func (s *State) SetAllChecked(on bool) {
 	if s.closed {
 		return
 	}
+	changed := false
 	for _, id := range s.roots {
-		s.setSubtree(id, on)
+		if s.setSubtree(id, on) {
+			changed = true
+		}
 	}
-	s.recheck()
+	if changed {
+		s.recheck()
+	}
 }
 
 func combineTreeChecks(states []ui.CheckState) ui.CheckState {

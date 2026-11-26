@@ -37,3 +37,43 @@ func BenchmarkTreeTableRebuild(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkTreeTableSetChecked(b *testing.B) {
+	rows := benchmarkTreeRows(1000)
+	children := rows[0].Children
+	children[0].Disabled = true
+	for _, tc := range []struct {
+		name, id string
+		on       bool
+		toggle   bool
+	}{
+		{name: "Missing", id: "absent"},
+		{name: "Disabled", id: children[0].ID},
+		{name: "LeafOff", id: children[1].ID},
+		{name: "LeafOn", id: children[1].ID, on: true},
+		{name: "LeafToggle", id: children[2].ID, toggle: true},
+		{name: "AllOff"},
+		{name: "AllOn", on: true},
+		{name: "AllToggle", toggle: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				b.Fatal(err)
+			}
+			set := s.SetAllChecked
+			if tc.id != "" {
+				set = func(on bool) { s.SetChecked(tc.id, on) }
+			}
+			on := tc.on
+			set(on)
+			b.ReportAllocs()
+			for b.Loop() {
+				if tc.toggle {
+					on = !on
+				}
+				set(on)
+			}
+		})
+	}
+}
