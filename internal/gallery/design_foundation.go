@@ -339,7 +339,11 @@ func (s *State) designFoundationSections() []documentSection {
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(palette.Tertiary).LineHeight(uitheme.LineHeightCaption)
 						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(uitheme.TokensForAppearance(s.Appearance).Disabled.Text).LineHeight(uitheme.LineHeightCaption)
-						ui.Text(c, foundationCopy(c.Locale(), "SpacingSample")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
+						spaces := fmt.Sprintf("%g / %g / %g / %g / %g",
+							uitheme.SpaceMicro, uitheme.SpaceInline, uitheme.SpaceControl, uitheme.SpaceSection, uitheme.SpacePage)
+						radii := fmt.Sprintf("%g / %g", c.Theme().Radius, uitheme.RadiusPanel)
+						ui.Text(c, galleryText(c.Locale(), "foundationSpacingSample", map[string]any{"spaces": spaces, "radii": radii})).
+							FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
 					})
 				})
 			}})
@@ -398,14 +402,14 @@ func (s *State) designFoundationSections() []documentSection {
 									name string
 									val  float32
 								}{
-									{"CapacityTrackRadius · 4", uitheme.CapacityTrackRadius},
-									{"t.Radius · 6", t.Radius},
-									{"RadiusPanel · 12", uitheme.RadiusPanel},
+									{"CapacityTrackRadius", uitheme.CapacityTrackRadius},
+									{"t.Radius", t.Radius},
+									{"RadiusPanel", uitheme.RadiusPanel},
 								} {
 									c.Key(rad.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Box(c).Size(44, 32).Radius(rad.val).Background(t.Surface).Border(1, t.Border)
-										ui.Text(c, rad.name).Font("monospace").FontSize(11).TextColor(p.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)).Font("monospace").FontSize(11).TextColor(p.Secondary)
 									})
 								}
 							})
@@ -417,14 +421,14 @@ func (s *State) designFoundationSections() []documentSection {
 									name string
 									val  float32
 								}{
-									{"IconSmall · 14", uitheme.IconSmall},
-									{"IconDefault · 16", uitheme.IconDefault},
-									{"IconLarge · 20", uitheme.IconLarge},
+									{"IconSmall", uitheme.IconSmall},
+									{"IconDefault", uitheme.IconDefault},
+									{"IconLarge", uitheme.IconLarge},
 								} {
 									c.Key(ic.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Icon(c, icons.Sparkles()).Size(ic.val, ic.val).TextColor(t.Text)
-										ui.Text(c, ic.name).Font("monospace").FontSize(11).TextColor(p.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", ic.name, ic.val)).Font("monospace").FontSize(11).TextColor(p.Secondary)
 									})
 								}
 							})
@@ -437,13 +441,13 @@ func (s *State) designFoundationSections() []documentSection {
 							name string
 							h    float32
 						}{
-							{"CapacityTrackHeight · 16", uitheme.CapacityTrackHeight},
-							{"CapacityTrackCompactHeight · 6", uitheme.CapacityTrackCompactHeight},
+							{"CapacityTrackHeight", uitheme.CapacityTrackHeight},
+							{"CapacityTrackCompactHeight", uitheme.CapacityTrackCompactHeight},
 						} {
 							c.Key(rail.name)
 							r := min(uitheme.CapacityTrackRadius, rail.h/2)
 							ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, rail.name).Font("monospace").FontSize(11).TextColor(p.Secondary).Width(210)
+								ui.Text(c, fmt.Sprintf("%s · %g", rail.name, rail.h)).Font("monospace").FontSize(11).TextColor(p.Secondary).Width(210)
 								ui.Row(c).Width(160).Height(rail.h).Radius(r).Background(p.Inset).Border(1, t.Border).Clip().Children(func() {
 									ui.Box(c).Width(104).Height(rail.h).Background(t.Accent)
 								})
@@ -454,19 +458,43 @@ func (s *State) designFoundationSections() []documentSection {
 			}})
 		}},
 		{ID: "sizes", Title: foundationCopy(s.locale, "Sizes"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "SizesMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
 			owner := ui.Column(c).FillWidth()
 			last := ui.Local(owner, "size-sample", func() string { return "" })
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{ID: "foundation-sizes", Label: foundationCopy(c.Locale(), "Sizes"), Code: "for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n    button.Button(c, label, button.Options{Style: button.Style{Size: size}})\n}", Preview: func() {
-					button.ActionGroup(c).Children(func() {
-						for _, item := range []struct {
-							size button.Size
-							key  string
-						}{{button.Small, "Small"}, {button.Medium, "Medium"}, {button.Large, "Large"}} {
-							label := foundationCopy(c.Locale(), item.key)
-							c.Key(item.key)
-							button.Button(c, label, button.Options{Style: button.Style{Size: item.size}}).OnClick(func() { *last = label })
-						}
+					tok := uitheme.TokensForAppearance(s.Appearance)
+					scaleItems := []struct {
+						size     button.Size
+						key      string
+						guideKey string
+						token    string
+					}{
+						{button.Small, "Small", "SmallUsage", "button.Small"},
+						{button.Medium, "Medium", "MediumUsage", "button.Medium"},
+						{button.Large, "Large", "LargeUsage", "button.Large"},
+					}
+					ui.Column(c).FillWidth().Gap(uitheme.SpaceControl).Children(func() {
+						button.ActionGroup(c).Children(func() {
+							for _, item := range scaleItems {
+								label := galleryText(c.Locale(), "foundation"+item.key, map[string]any{"height": fmt.Sprintf("%g", item.size.Height())})
+								c.Key(item.key)
+								button.Button(c, label, button.Options{Style: button.Style{Size: item.size}}).OnClick(func() { *last = label })
+							}
+						})
+						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Stretch).Children(func() {
+							for _, item := range scaleItems {
+								c.Key("guide-" + item.key)
+								label := galleryText(c.Locale(), "foundation"+item.key, map[string]any{"height": fmt.Sprintf("%g", item.size.Height())})
+								tok.ApplyPanel(ui.Column(c).Grow(1).MinWidth(176).Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
+									ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(uitheme.SpaceInline).Children(func() {
+										uitheme.TypeLabel.Apply(ui.Text(c, label)).FontWeight(600).TextColor(tok.Text.Primary)
+										uitheme.TypeMono.Apply(ui.Text(c, item.token)).TextColor(tok.Text.Tertiary)
+									})
+									uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), item.guideKey))).TextColor(tok.Text.Secondary)
+								})
+							}
+						})
 					})
 				}, Feedback: func() {
 					if *last != "" {

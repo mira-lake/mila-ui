@@ -43,11 +43,11 @@ func renderSpeechBubble(c *ui.Context, index int, preview bool) {
 }
 
 func renderSpeechBubbleLines(c *ui.Context, index int, preview bool, lines int) {
+	if preview {
+		renderSpeechBubblePreview(c, index)
+		return
+	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
-		if preview {
-			speechbubble.Bubble(c, speechbubble.Options{Text: bubbleCopy(c.Locale(), "ShortBody"), Metadata: bubbleCopy(c.Locale(), "Turn")})
-			return
-		}
 		if index == 1 {
 			for i, placement := range speechBubblePlacements {
 				c.Key(i)
@@ -64,6 +64,53 @@ func renderSpeechBubbleLines(c *ui.Context, index int, preview bool, lines int) 
 		}
 		speechbubble.Bubble(c, o)
 	})
+}
+
+func renderSpeechBubblePreview(c *ui.Context, index int) {
+	locale := c.Locale()
+	switch index {
+	case 1:
+		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+			for i, item := range []struct {
+				alignment speechbubble.Alignment
+				key       string
+			}{
+				{speechbubble.Start, "PreviewStart"},
+				{speechbubble.Center, "PreviewCenter"},
+				{speechbubble.End, "PreviewEnd"},
+			} {
+				c.Key(i)
+				speechbubble.Bubble(c, speechbubble.Options{
+					Text:      bubbleCopy(locale, item.key),
+					Alignment: item.alignment,
+					MaxWidth:  220,
+				})
+			}
+		})
+	case 2:
+		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+			speechbubble.Bubble(c, speechbubble.Options{
+				Text:         bubbleCopy(locale, "LongBody"),
+				Metadata:     bubbleCopy(locale, "Turn"),
+				MaxWidth:     260,
+				PreviewLines: 2,
+			})
+		})
+	default:
+		text := bubbleCopy(locale, "ShortBody")
+		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+			speechbubble.Bubble(c, speechbubble.Options{
+				Text:     text,
+				Metadata: bubbleCopy(locale, "Turn"),
+				MaxWidth: 260,
+				Actions: func() {
+					button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+					})
+				},
+			})
+		})
+	}
 }
 
 var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {

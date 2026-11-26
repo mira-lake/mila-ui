@@ -86,9 +86,13 @@ func renderMessageRailCard(c *ui.Context, selection *string, chapters bool) {
 
 func renderAttachmentCard(_ *State, c *ui.Context) {
 	speechbubble.Bubble(c, speechbubble.Options{
-		MaxWidth: 240, Metadata: messageCopy(c.Locale(), "Meta0"), AttachmentCount: 1, PreviewLines: -1,
+		Text:            messageCopy(c.Locale(), "PreviewCaption"),
+		MaxWidth:        240,
+		Metadata:        messageCopy(c.Locale(), "Meta0"),
+		AttachmentCount: 1,
+		PreviewLines:    -1,
 		Attachments: func() {
-			ui.Column(c).Width(192).MaxWidthPercent(100).Children(func() {
+			ui.Column(c).Width(192).MaxWidthPercent(100).MinWidth(0).Children(func() {
 				speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"})
 			})
 		},

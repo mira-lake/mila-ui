@@ -378,7 +378,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderLink(c, index, &s.Links.Previews[index]) }
 	}
 	if index := menuIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderMenu(c, index, &s.Menus.Previews[index]) }
+		return func(s *State, c *ui.Context) { renderMenuPreview(c, index, &s.Menus.Previews[index]) }
 	}
 	if index := slices.Index(identityMenuIDs[:], id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderIdentityMenu(c, index, &s.IdentityMenus.Previews[index]) }
@@ -735,13 +735,17 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				tok := theme.TokensFor(c.Theme())
-				ui.Text(c, "32 / 28 / 20 / 16 / 14 / 12").Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
+				scaleLine := fmt.Sprintf("%g / %g / %g / %g / %g / %g",
+					theme.FontDisplay, theme.FontTitle, theme.FontHeading, theme.FontReading, theme.FontBody, theme.FontCaption)
+				heightsLine := fmt.Sprintf("%g / %g / %g DIP",
+					theme.ControlHeightSmall, theme.ControlHeightMedium, theme.ControlHeightLarge)
+				ui.Text(c, scaleLine).Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
 				ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
 					for _, h := range []float32{14, 20, 26, 32} {
 						ui.Box(c).Size(28, h).Radius(theme.RadiusSmall).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
 					}
 				})
-				ui.Text(c, "28 / 36 / 44 DIP").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+				ui.Text(c, heightsLine).Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "foundation-governance":

@@ -175,7 +175,12 @@ func (s *State) foundationColorSystemSections() []documentSection {
 			})
 		}},
 		{ID: "accent-tones", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(c *ui.Context, width float32) {
+			tok := uitheme.TokensForAppearance(s.Appearance)
 			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "AccentTonesMeaning")))
+			tok.ApplyInset(ui.Row(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceTight).AlignItems(ui.Start)).Children(func() {
+				ui.Icon(c, icons.Info()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Text.Secondary).Margin(2, 0, 0, 0).Shrink(0)
+				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "StatusVsAccentNote"))).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+			})
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-accent-tones",
 				Label: foundationCopy(c.Locale(), "AccentTonesTitle"),
@@ -491,7 +496,11 @@ func (s *State) foundationScalesSections() []documentSection {
 									}
 									uitheme.TypeMono.Apply(ui.Text(c, specText)).TextColor(tok.Text.Tertiary)
 								})
-								item.style.Apply(ui.Text(c, item.sample)).TextColor(tok.Text.Primary)
+								sampleText := item.sample
+								if !item.style.Mono {
+									sampleText = fmt.Sprintf("%g · %s", item.style.Size, item.sample)
+								}
+								item.style.Apply(ui.Text(c, sampleText)).TextColor(tok.Text.Primary)
 							})
 						}
 					})
@@ -528,12 +537,12 @@ func (s *State) foundationScalesSections() []documentSection {
 						name string
 						val  float32
 					}{
-						{"RadiusMicro · 2", uitheme.RadiusMicro},
-						{"RadiusSmall · 3", uitheme.RadiusSmall},
-						{"RadiusControl · 4", uitheme.RadiusControl},
-						{"RadiusCard · 5", uitheme.RadiusCard},
-						{"RadiusPanel · 6", uitheme.RadiusPanel},
-						{"RadiusPill · 999", uitheme.RadiusPill},
+						{"RadiusMicro", uitheme.RadiusMicro},
+						{"RadiusSmall", uitheme.RadiusSmall},
+						{"RadiusControl", uitheme.RadiusControl},
+						{"RadiusCard", uitheme.RadiusCard},
+						{"RadiusPanel", uitheme.RadiusPanel},
+						{"RadiusPill", uitheme.RadiusPill},
 					}
 					ui.Column(c).FillWidth().Gap(uitheme.SpacePanel).Children(func() {
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
@@ -553,7 +562,7 @@ func (s *State) foundationScalesSections() []documentSection {
 									c.Key(rad.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Box(c).Size(52, 32).Radius(rad.val).Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base)
-										uitheme.TypeMono.Apply(ui.Text(c, rad.name)).TextColor(tok.Text.Secondary)
+										uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val))).TextColor(tok.Text.Secondary)
 									})
 								}
 							})
@@ -563,18 +572,19 @@ func (s *State) foundationScalesSections() []documentSection {
 							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "ConcentricRadiusTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).Children(func() {
 								pairs := []struct {
-									name       string
+									label      string
 									outer, pad float32
 								}{
-									{"Panel 6 - (pad 2 + border 1)", uitheme.RadiusPanel, uitheme.SpaceHairline},
-									{"Card 5 - (pad 2 + border 1)", uitheme.RadiusCard, uitheme.SpaceHairline},
+									{"Panel", uitheme.RadiusPanel, uitheme.SpaceHairline},
+									{"Card", uitheme.RadiusCard, uitheme.SpaceHairline},
 								}
 								for _, p := range pairs {
-									c.Key(p.name)
+									c.Key(p.label)
 									inner := uitheme.NestedRadius(p.outer, p.pad+uitheme.BorderWidthBase)
+									formula := fmt.Sprintf("%s %g - (pad %g + border %g) -> %g", p.label, p.outer, p.pad, uitheme.BorderWidthBase, inner)
 									ui.Box(c).Padding(p.pad).Radius(p.outer).Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 										ui.Box(c).Padding(uitheme.SpaceTight, uitheme.SpaceControl).Radius(inner).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-											uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%s -> %g", p.name, inner))).TextColor(tok.Text.Secondary)
+											uitheme.TypeMono.Apply(ui.Text(c, formula)).TextColor(tok.Text.Secondary)
 										})
 									})
 								}
@@ -646,24 +656,25 @@ func (s *State) foundationScalesSections() []documentSection {
 						tok := uitheme.TokensForAppearance(s.Appearance)
 						rows := []struct {
 							id       string
-							label    string
+							token    string
+							height   float32
 							size     button.Size
 							text     *string
 							seg      *string
 							segItems []segmented.SegmentOption
 						}{
 							{
-								"small", "ControlHeightSmall · 28 DIP (Segmented track adds outer frame)", button.Small,
+								"small", "ControlHeightSmall", uitheme.ControlHeightSmall, button.Small,
 								&bench.smallText, &bench.smallSeg,
 								[]segmented.SegmentOption{{ID: "day", Label: "A"}, {ID: "night", Label: "B"}},
 							},
 							{
-								"medium", "ControlHeightMedium · 36 DIP (Segmented track adds outer frame)", button.Medium,
+								"medium", "ControlHeightMedium", uitheme.ControlHeightMedium, button.Medium,
 								&bench.mediumText, &bench.mediumSeg,
 								[]segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark", Label: "Dark"}},
 							},
 							{
-								"large", "ControlHeightLarge · 44 DIP (Segmented track adds outer frame)", button.Large,
+								"large", "ControlHeightLarge", uitheme.ControlHeightLarge, button.Large,
 								&bench.largeText, &bench.largeSeg,
 								[]segmented.SegmentOption{{ID: "std", Label: "Std"}, {ID: "oled", Label: "OLED"}},
 							},
@@ -671,8 +682,9 @@ func (s *State) foundationScalesSections() []documentSection {
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceGroup).Children(func() {
 							for _, r := range rows {
 								c.Key(r.id)
+								rowLabel := fmt.Sprintf("%s · %g DIP (Segmented track adds outer frame)", r.token, r.height)
 								ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-									uitheme.TypeMono.Apply(ui.Text(c, r.label)).TextColor(tok.Text.Tertiary)
+									uitheme.TypeMono.Apply(ui.Text(c, rowLabel)).TextColor(tok.Text.Tertiary)
 									ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
 										c.Key("btn")
 										button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.Options{
@@ -795,6 +807,11 @@ func (s *State) foundationGovernanceSections() []documentSection {
 								})
 							})
 						}
+						// Clarify ReduceMotion static ring fallback vs normal animated busy indicator and keyboard focus.
+						tok.ApplyInset(ui.Row(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceTight).AlignItems(ui.Start)).Children(func() {
+							ui.Icon(c, icons.Info()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Text.Secondary).Margin(2, 0, 0, 0).Shrink(0)
+							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "BusyReduceMotionNote"))).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+						})
 						// Deterministic interactive row state matrix (Rest/Hover/Pressed/Selected/Focused/Focused+Selected/Disabled)
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
 							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "InteractiveMatrixTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
@@ -860,6 +877,71 @@ func (s *State) foundationGovernanceSections() []documentSection {
 						})
 					})
 				},
+			})
+		}},
+		{ID: "selection-markers", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(c *ui.Context, width float32) {
+			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkersMeaning")))
+			owner := ui.Column(c).FillWidth()
+			segChoice := ui.Local(owner, "foundation-sel-seg", func() string { return "preview" })
+			owner.Children(func() {
+				s.documentExample(c, documentExampleOptions{
+					ID:    "foundation-selection-markers",
+					Label: foundationCopy(c.Locale(), "SelectionMarkersTitle"),
+					Code:  foundationSelectionMarkersCode,
+					Preview: func() {
+						tok := uitheme.TokensForAppearance(s.Appearance)
+						black := tok.Mode == uitheme.AppearanceBlack
+						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
+							// 1. Leading indicator bar (navigation & list rows)
+							tok.ApplyPanel(ui.Column(c.Key("marker-bar")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
+								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarDesc"))).TextColor(tok.Text.Secondary)
+								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Children(func() {
+									tok.ApplyInteractiveIn(c, ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).AlignItems(ui.Center), false, false, false).Children(func() {
+										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerItemOverview"))).TextColor(tok.Text.Secondary)
+									})
+									tok.ApplyInteractiveIn(c, ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).AlignItems(ui.Center), true, false, false).Children(func() {
+										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerItemTokens"))).FontWeight(500).TextColor(tok.Selection.Text)
+									})
+								})
+							})
+							// 2. Checkmark + subtle row fill (dropdown & select items)
+							tok.ApplyPanel(ui.Column(c.Key("marker-check")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
+								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckDesc"))).TextColor(tok.Text.Secondary)
+								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Children(func() {
+									ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).Children(func() {
+										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerOptionCompact"))).TextColor(tok.Text.Secondary)
+									})
+									checkedRow := ui.Row(c).FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+									if black {
+										checkedRow.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base)
+									} else {
+										checkedRow.Background(tok.Selection.Surface)
+									}
+									checkedRow.Children(func() {
+										uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerOptionStandard"))).FontWeight(500).TextColor(tok.Selection.Text)
+										ui.Icon(c, icons.Check()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Selection.Mark)
+									})
+								})
+							})
+							// 3. Outlined segment highlight (segmented controls)
+							tok.ApplyPanel(ui.Column(c.Key("marker-segment")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
+								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentDesc"))).TextColor(tok.Text.Secondary)
+								c.Key("marker-segmented-control")
+								segmented.Segmented(c, segChoice, []segmented.SegmentOption{
+									{ID: "preview", Label: foundationCopy(c.Locale(), "SelectionMarkerSegPreview")},
+									{ID: "code", Label: foundationCopy(c.Locale(), "SelectionMarkerSegCode")},
+								}, segmented.Options{
+									Label:        foundationCopy(c.Locale(), "SelectionMarkerSegmentTitle"),
+									Size:         button.Small,
+									ReduceMotion: true,
+								})
+							})
+						})
+					},
+				})
 			})
 		}},
 		{ID: "style-recipes", Title: foundationCopy(s.locale, "StyleRecipesTitle"), Body: func(c *ui.Context, width float32) {
@@ -998,6 +1080,14 @@ row := tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceTight, theme.Space
 tok.ApplyFocusRing(row, false)
 field := tok.ApplyControl(ui.Box(c).Padding(theme.SpaceTight, theme.SpaceControl))
 tok.ApplyFocusRing(field, true)`
+
+const foundationSelectionMarkersCode = `// Three selection marker conventions aligned across Light, Dark, and OLED Pure Black:
+// 1. Navigation & list rows: leading indicator bar via ApplyInteractiveIn.
+tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceInline, theme.SpaceControl), true, false, false)
+// 2. Dropdown & select items: checkmark paired with subtle row fill (or border in OLED).
+ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Selection.Mark)
+// 3. Segmented controls: outlined active segment thumb.
+segmented.Segmented(c, &mode, options, segmented.Options{Label: "View", Size: button.Small})`
 
 const foundationRecipesCode = `// Shared recipes replace repeated surface, border, radius and elevation chains.
 tok := theme.TokensForAppearance(appearance)

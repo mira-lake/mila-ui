@@ -105,3 +105,43 @@ func TestTextMotionGalleryNarrowAndBilingual(t *testing.T) {
 		})
 	}
 }
+
+func TestTextMotionSwapCopyAndDistinctElapsed(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.TextMotions.Forms[0].Reduced = true
+			s.RestoreBrowserLocation("#components/TextMotion-01")
+			tt := ui.NewTesterWith(s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			wantElapsed := []string{"0.2 s", "1.4 s", "2.1 s"}
+			seen := make(map[string]bool, 3)
+			for phase := range 3 {
+				s.TextMotions.Forms[0].SwapIndex = phase
+				tt.Frame()
+				if !tt.HasText(wantElapsed[phase]) {
+					t.Fatalf("%s phase %d: missing distinct elapsed readout %q", locale, phase, wantElapsed[phase])
+				}
+				seen[wantElapsed[phase]] = true
+				if phase == 2 {
+					status := textMotionCopy(locale, "SwapStatusReady")
+					summary := textMotionCopy(locale, "SwapSummaryReady")
+					if status == summary {
+						t.Fatalf("%s ready phase duplicates status and summary (%q)", locale, status)
+					}
+					if !tt.HasText(status) || !tt.HasText(summary) {
+						t.Fatalf("%s ready phase missing status %q or summary %q", locale, status, summary)
+					}
+				}
+			}
+			if len(seen) != 3 {
+				t.Fatalf("%s: expected 3 distinct elapsed readouts, got %v", locale, seen)
+			}
+		})
+	}
+}
