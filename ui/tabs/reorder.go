@@ -40,6 +40,9 @@ type tabDragState struct {
 	suppressID     string
 	slots          []tabSlot
 	lastAutoScroll time.Time
+	observeInput   func(ui.InputEvent)
+	releasePoint   ui.Point
+	releasedInside bool
 
 	awaitCommitID    string
 	awaitCommitFrom  int
@@ -62,6 +65,7 @@ func (d *tabDragState) resetActive() {
 	d.dragVisualX = 0
 	d.slots = nil
 	d.lastAutoScroll = time.Time{}
+	d.releasedInside = false
 }
 
 func (d *tabDragState) resetAll() {
@@ -81,6 +85,31 @@ func (d *tabDragState) cancelPress() {
 	d.lifted = false
 	d.slots = nil
 	d.suppressID = d.pressID
+}
+
+// The viewport receives the release only when it is hit. A later hover can
+// already be elsewhere by the time DragEnded is delivered to the source tab.
+func (d *tabDragState) observeRelease(ev ui.InputEvent) {
+	if ev.Button != 0 {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		d.releasedInside = false
+	case ui.InputPointerUp:
+		d.releasedInside = !ev.Canceled
+		d.releasePoint = ui.Point{X: ev.X, Y: ev.Y}
+	}
+}
+
+func (d *tabDragState) pointerX(list, viewport ui.Element) (float32, bool) {
+	if d.releasedInside {
+		wx, wy := viewport.LocalToWindow(d.releasePoint.X, d.releasePoint.Y)
+		x, _, ok := list.WindowToLocal(wx, wy)
+		return x, ok
+	}
+	x, _, _ := list.PointerPosition()
+	return x, false
 }
 
 func resolvePostCommitDrag(d *tabDragState, items []TabItem, rtl, reduced bool) {
@@ -123,6 +152,10 @@ func stepTabDrag(
 		return -1, -1
 	}
 
+	if d.observeInput == nil {
+		d.observeInput = d.observeRelease
+	}
+	viewport.ObserveInput(d.observeInput)
 	cur := -1
 	if d.pressID != "" {
 		cur = tabIndexByID(items, d.pressID)
@@ -139,38 +172,44 @@ func stepTabDrag(
 				cur = i
 			}
 		}
-		if cur >= 0 {
-			d.pressID = items[cur].ID
-			d.toIndex = cur
-			d.slots = captureTabSlots(list, elements, items, o.Variant, rtl)
-		}
 	}
 
 	if cur >= 0 {
 		el := elements[cur]
 		dx, _, held := el.Dragged()
 		sysCanceled := el.PressCanceled()
-		if items[cur].Disabled || list.LayoutBounds().W <= 0 ||
-			(len(d.slots) > 0 && !slices.EqualFunc(d.slots, items, func(slot tabSlot, item TabItem) bool {
-				return slot.id == item.ID
-			})) {
-			d.cancelPress()
+		ptrX, releasedInside := d.pointerX(list, viewport)
+		if d.pressID == "" {
+			d.pressID = items[cur].ID
+			d.toIndex = cur
+			d.slots = make([]tabSlot, len(items))
+			for i, item := range items {
+				d.slots[i].id = item.ID
+			}
+			box := el.LayoutBounds()
+			start := box.X - list.LayoutBounds().X
+			d.grabOffsetX = max(0, min(ptrX-dx-start, box.W))
 		}
+		d.trackPress(list, elements, items, cur, dx, held)
 		if held {
-			if !d.canceled {
-				if d.lifted && list.Shortcut(0, ui.KeyEscape) {
+			if d.lifted {
+				if list.Shortcut(0, ui.KeyEscape) {
 					d.settle(d.pressID, d.dragVisualX-d.slots[cur].x, reduced)
 					d.cancelPress()
 				} else {
-					advanceTabDrag(c, &local.strip, list, viewport, elements, items, d, cur, dx, o.Variant, rtl)
+					autoScrollStripOnDrag(c, &local.strip, viewport, d, rtl)
+					d.updatePosition(ptrX, cur, rtl)
 				}
 			}
 		} else {
 			_, _, ended := el.DragEnded()
-			_, _, inside := viewport.PointerPosition()
 			if d.lifted {
+				drop := ended && releasedInside && !sysCanceled
+				if drop {
+					d.updatePosition(ptrX, cur, rtl)
+				}
 				id, to, visX, slots := d.pressID, d.toIndex, d.dragVisualX, d.slots
-				if ended && inside && !sysCanceled && to != cur {
+				if drop && to != cur {
 					d.awaitCommitID = id
 					d.awaitCommitFrom = cur
 					d.awaitCommitTo = to
@@ -199,31 +238,50 @@ func stepTabDrag(
 	return activeIdx, targetIdx
 }
 
-func advanceTabDrag(
-	c *ui.Context, strip *ui.ScrollState, list, viewport ui.Element, elements []ui.Element,
-	items []TabItem, d *tabDragState, from int, dx float32, variant Variant, rtl bool,
-) {
+func (d *tabDragState) trackPress(list ui.Element, elements []ui.Element, items []TabItem, from int, dx float32, held bool) {
+	if d.canceled {
+		return
+	}
+	lb := list.LayoutBounds()
+	if items[from].Disabled || lb.W <= 0 || !slices.EqualFunc(d.slots, items, func(slot tabSlot, item TabItem) bool {
+		return slot.id == item.ID
+	}) {
+		d.cancelPress()
+		return
+	}
 	d.rawDX += dx
-	if !d.lifted {
-		if abs32(d.rawDX) < tabDragThreshold {
+	if !d.lifted && (!held || abs32(d.rawDX) < tabDragThreshold) {
+		return
+	}
+	// LayoutBounds excludes drag and spring translations. Keep the original
+	// IDs and grab point while updating the list-relative slots in place.
+	for i, el := range elements {
+		b := el.LayoutBounds()
+		if b.W <= 0 {
+			if d.lifted {
+				d.cancelPress()
+			}
 			return
 		}
-		if len(d.slots) != len(items) {
-			d.slots = captureTabSlots(list, elements, items, variant, rtl)
-			if len(d.slots) != len(items) {
-				return
-			}
-		}
-		ptrX, _, _ := list.PointerPosition()
-		d.grabOffsetX = max(0, min(ptrX-d.rawDX-d.slots[from].x, d.slots[from].w))
+		slot := &d.slots[i]
+		slot.x, slot.y = b.X-lb.X, b.Y-lb.Y
+		slot.w, slot.h = b.W, b.H
+	}
+	if !d.lifted {
 		d.lifted = true
 		d.suppressID = d.pressID
 		d.settleID = ""
 	}
-	autoScrollStripOnDrag(c, strip, viewport, d, rtl)
-	ptrX, _, _ := list.PointerPosition()
-	minX, maxRight := tabSlotsSpan(d.slots)
-	d.dragVisualX = max(minX-6, min(ptrX-d.grabOffsetX, maxRight-d.slots[from].w+6))
+}
+
+func (d *tabDragState) updatePosition(ptrX float32, from int, rtl bool) {
+	left, right := d.slots[0], d.slots[len(d.slots)-1]
+	if rtl {
+		left, right = right, left
+	}
+	w := d.slots[from].w
+	x := ptrX - min(d.grabOffsetX, w)
+	d.dragVisualX = max(left.x-6, min(x, right.x+right.w-w+6))
 	d.toIndex, _ = draggeom.Nearest(d.slots, from, d.dragVisualX, rtl, tabAxis)
 }
 
@@ -332,58 +390,6 @@ func applyTabPoses(
 		elements[i].AnimatePose(ui.Pose{}, tabNeighborSpring)
 	}
 	d.skipNeighborPose = false
-}
-
-func captureTabSlots(list ui.Element, elements []ui.Element, items []TabItem, variant Variant, rtl bool) []tabSlot {
-	lb := list.LayoutBounds()
-	if lb.W <= 0 || len(elements) != len(items) {
-		return nil
-	}
-	pad := float32(0)
-	if variant == TabsDeck {
-		pad = 3
-	}
-	out := make([]tabSlot, len(items))
-	cursor := pad
-	if rtl {
-		cursor = lb.W - pad
-	}
-	for i, el := range elements {
-		b := el.LayoutBounds()
-		if b.W <= 0 {
-			return nil
-		}
-		var slotX float32
-		if rtl {
-			cursor -= b.W
-			slotX = cursor
-			cursor -= theme.SpaceMicro
-		} else {
-			slotX = cursor
-			cursor += b.W + theme.SpaceMicro
-		}
-		out[i] = tabSlot{
-			id: items[i].ID,
-			x:  slotX,
-			y:  b.Y - lb.Y,
-			w:  b.W,
-			h:  b.H,
-		}
-	}
-	return out
-}
-
-func tabSlotsSpan(slots []tabSlot) (minX, maxRight float32) {
-	if len(slots) == 0 {
-		return 0, 0
-	}
-	minX = slots[0].x
-	maxRight = slots[0].x + slots[0].w
-	for _, s := range slots[1:] {
-		minX = min(minX, s.x)
-		maxRight = max(maxRight, s.x+s.w)
-	}
-	return minX, maxRight
 }
 
 func tabAxis(slot tabSlot) (start, extent float32) {
