@@ -93,7 +93,6 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		at, self = ui.AnchorBottomEnd, ui.AnchorTopEnd
 	}
 	panelWidth := min(float32(368), max(float32(1), w-2*edge))
-	tasks := orderedTasks(opts.Tasks)
 
 	panel := ui.PopoverBase(c.Key(&state.Open), trigger, &state.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
@@ -146,13 +145,11 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		// Scrollable task list
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
-			renderTaskList(c, opts, tasks, title, tok, available).Padding(6, 8, 8, 8)
+			renderTaskList(c, opts, title, tok, available).Padding(6, 8, 8, 8)
 		})
 
 		// Optional footer when finished tasks can be cleared
-		if counts.finished > 0 && opts.OnClearFinished != nil {
-			renderTaskFooter(c, opts, true, tok, available)
-		}
+		renderTaskFooter(c, opts, counts, true, tok, available)
 	})
 
 	if panel.Dismissed() && !trigger.PressedOutside() {
@@ -165,27 +162,50 @@ func statusDot(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(color).AccessHidden(true)
 }
 
-func renderTaskList(c *ui.Context, opts Options, tasks []Task, listLabel string, tok theme.Tokens, available func() bool) ui.Element {
+func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tokens, available func() bool) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(2).Role(ui.RoleList).Label(listLabel).Children(func() {
-		if len(tasks) == 0 {
+		if len(opts.Tasks) == 0 {
 			ui.Text(c, i18n.Text(c, "taskMonitorEmpty", nil)).FontSize(theme.FontCaption).
 				TextColor(tok.Text.Muted).Padding(12, 6)
 			return
 		}
-		type taskRowKey struct {
-			id         string
-			occurrence int
-		}
-		occurrences := make(map[string]int, len(tasks))
-		for _, task := range tasks {
-			c.Key(taskRowKey{task.ID, occurrences[task.ID]})
-			occurrences[task.ID]++
-			renderTaskRow(c, task, opts, tok, available)
-		}
+		visitTaskRows(opts.Tasks, func(task Task, rowKey, target taskRowKey) {
+			renderTaskRow(c.Key(rowKey), target, task, opts, tok, available)
+		})
 	})
 }
 
-func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens, available func() bool) {
+type taskAction string
+
+const (
+	openTask    taskAction = "open"
+	stopTask    taskAction = "stop"
+	dismissTask taskAction = "dismiss"
+)
+
+func (a taskAction) callback(task Task, opts Options) func(string) {
+	switch {
+	case a == openTask && task.CanOpen:
+		return opts.OnOpen
+	case a == stopTask && task.CanStop && (task.Status == TaskRunning || task.Status == TaskWaiting):
+		return opts.OnStop
+	case a == dismissTask && task.CanDismiss && task.Status.isFinished():
+		return opts.OnDismiss
+	}
+	return nil
+}
+
+func (a taskAction) invoke(key taskRowKey, opts Options) {
+	task, ok := key.lookup(opts.Tasks)
+	if !ok {
+		return
+	}
+	if callback := a.callback(task, opts); callback != nil {
+		callback(task.ID)
+	}
+}
+
+func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, tok theme.Tokens, available func() bool) {
 	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
 	rowLabel := i18n.Text(c, "taskMonitorRowAccessible", map[string]any{
 		"title":  task.Title,
@@ -193,9 +213,9 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens, ava
 		"status": statusLabel(c, task.Status),
 	})
 
-	canOpen := task.CanOpen && opts.OnOpen != nil
-	canStop := task.CanStop && opts.OnStop != nil && (task.Status == TaskRunning || task.Status == TaskWaiting)
-	canDismiss := task.CanDismiss && opts.OnDismiss != nil && task.Status.isFinished()
+	canOpen := openTask.callback(task, opts) != nil
+	canStop := stopTask.callback(task, opts) != nil
+	canDismiss := dismissTask.callback(task, opts) != nil
 	hasActions := canOpen || canStop || canDismiss
 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(7).
@@ -231,28 +251,28 @@ func renderTaskRow(c *ui.Context, task Task, opts Options, tok theme.Tokens, ava
 		}
 
 		if hasActions {
-			c.Key("actions")
-			actions := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
+			// A different source occurrence can move into this display slot.
+			actions := ui.Row(c.Key(target)).Shrink(0).Gap(2).AlignItems(ui.Center)
 			actions.Children(func() {
-				action := func(key, label string, icon *ui.SVG, callback func(string)) {
-					button.IconButton(c.Key(key), i18n.Text(c, label, map[string]any{"title": task.Title}), icon, button.Style{
+				action := func(a taskAction, label string, icon *ui.SVG) {
+					button.IconButton(c.Key(string(a)), i18n.Text(c, label, map[string]any{"title": task.Title}), icon, button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: opts.ReduceMotion,
 					}).Size(22, 22).OnClick(func() {
-						if available == nil || available() {
-							callback(task.ID)
+						if available() {
+							a.invoke(target, opts)
 						}
 					})
 				}
 				if canOpen {
-					action("open", "taskMonitorActionOpen", icons.ExternalLink(), opts.OnOpen)
+					action(openTask, "taskMonitorActionOpen", icons.ExternalLink())
 				}
 				if canStop {
-					action("stop", "taskMonitorActionStop", icons.Square(), opts.OnStop)
+					action(stopTask, "taskMonitorActionStop", icons.Square())
 				}
 				if canDismiss {
-					action("dismiss", "taskMonitorActionDismiss", icons.X(), opts.OnDismiss)
+					action(dismissTask, "taskMonitorActionDismiss", icons.X())
 				}
 			})
 			// Task actions have always appeared immediately on pointer or keyboard entry.
@@ -291,14 +311,17 @@ func renderStatusMark(c *ui.Context, status TaskStatus, reduced bool, tok theme.
 	}
 }
 
-func renderTaskFooter(c *ui.Context, opts Options, bordered bool, tok theme.Tokens, available func() bool) ui.Element {
+func renderTaskFooter(c *ui.Context, opts Options, counts taskCounts, bordered bool, tok theme.Tokens, available func() bool) {
+	if !counts.canClear(opts) {
+		return
+	}
 	footer := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).Gap(8)
 	if bordered {
 		footer.Padding(6, 10).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 	} else {
 		footer.Padding(4, 2, 0, 2)
 	}
-	return footer.Children(func() {
+	footer.Children(func() {
 		ui.Box(c).Grow(1)
 		c.Key("clear-finished")
 		button.Button(c, i18n.Text(c, "taskMonitorClearFinished", nil), button.Options{
@@ -308,7 +331,7 @@ func renderTaskFooter(c *ui.Context, opts Options, bordered bool, tok theme.Toke
 				ReduceMotion: opts.ReduceMotion,
 			},
 		}).Height(24).MinHeight(24).OnClick(func() {
-			if available == nil || available() {
+			if available() && countTasks(opts.Tasks).canClear(opts) {
 				opts.OnClearFinished()
 			}
 		})

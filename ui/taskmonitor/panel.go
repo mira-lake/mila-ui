@@ -24,7 +24,6 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 	title := resolveTitle(c, opts)
 	counts := countTasks(opts.Tasks)
 	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
-	tasks := orderedTasks(opts.Tasks)
 
 	cardOpts := card.ExpandableCardOptions{
 		Title:             title,
@@ -50,10 +49,9 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 
 	return card.ExpandableCard(c, &state.Expanded, cardOpts, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			renderTaskList(c, opts, tasks, title, tok, nil)
-			if counts.finished > 0 && opts.OnClearFinished != nil {
-				renderTaskFooter(c, opts, false, tok, nil)
-			}
+			available := func() bool { return state.Expanded }
+			renderTaskList(c, opts, title, tok, available)
+			renderTaskFooter(c, opts, counts, false, tok, available)
 		})
 	})
 }

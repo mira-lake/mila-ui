@@ -133,6 +133,10 @@ type taskCounts struct {
 	finished int
 }
 
+func (counts taskCounts) canClear(opts Options) bool {
+	return counts.finished > 0 && opts.OnClearFinished != nil
+}
+
 func countTasks(tasks []Task) taskCounts {
 	var out taskCounts
 	out.total = len(tasks)
@@ -152,11 +156,20 @@ func countTasks(tasks []Task) taskCounts {
 	return out
 }
 
-// orderedTasks stably sorts tasks by operational priority: running, waiting,
-// failed, completed, then canceled, preserving host order within each group.
-func orderedTasks(tasks []Task) []Task {
-	if len(tasks) <= 1 {
-		return tasks
+type taskRowKey struct {
+	id         string
+	occurrence int
+}
+
+// visitTaskRows groups rows by priority, preserving host order within a group.
+// Row keys count IDs in display order. Action targets count them in host order
+// so that reordering duplicates by status cannot redirect a held action.
+func visitTaskRows(tasks []Task, visit func(task Task, rowKey, target taskRowKey)) {
+	occurrences := make(map[string]int, len(tasks))
+	nextOccurrence := func(id string) int {
+		n := occurrences[id]
+		occurrences[id] = n + 1
+		return n
 	}
 	ordered := true
 	for i := 1; i < len(tasks); i++ {
@@ -166,17 +179,40 @@ func orderedTasks(tasks []Task) []Task {
 		}
 	}
 	if ordered {
-		return tasks
-	}
-	out := make([]Task, 0, len(tasks))
-	for prio := 0; prio <= 5; prio++ {
 		for _, task := range tasks {
+			key := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
+			visit(task, key, key)
+		}
+		return
+	}
+	sourceOccurrences := make([]int, len(tasks))
+	for i, task := range tasks {
+		sourceOccurrences[i] = nextOccurrence(task.ID)
+	}
+	clear(occurrences)
+	for prio := 0; prio <= 5; prio++ {
+		for i, task := range tasks {
 			if task.Status.priority() == prio {
-				out = append(out, task)
+				rowKey := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
+				target := taskRowKey{id: task.ID, occurrence: sourceOccurrences[i]}
+				visit(task, rowKey, target)
 			}
 		}
 	}
-	return out
+}
+
+// lookup resolves the action's target after in-place edits to the host's tasks.
+func (key taskRowKey) lookup(tasks []Task) (Task, bool) {
+	for _, task := range tasks {
+		if task.ID != key.id {
+			continue
+		}
+		if key.occurrence == 0 {
+			return task, true
+		}
+		key.occurrence--
+	}
+	return Task{}, false
 }
 
 func resolveTitle(c *ui.Context, o Options) string {
