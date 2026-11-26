@@ -21,7 +21,9 @@ type Options struct {
 	Actions      func()
 	HideCaption  bool
 	ReduceMotion bool
-	Appearance   *theme.Appearance
+	// Appearance styles the viewer when its Theme is the same pointer returned
+	// by c.Theme(). With a nil or mismatched Appearance, Viewer uses the window theme.
+	Appearance *theme.Appearance
 }
 
 // ThumbnailOptions configures a clickable single-image Thumbnail trigger.
@@ -348,9 +350,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		zoomAround(px, py, max(float32(1), fit*2), false)
 	}
 
-	tok := theme.TokensFor(c.Theme())
-	if o.Appearance != nil {
+	var tok theme.Tokens
+	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
 		tok = theme.TokensForAppearance(o.Appearance)
+	} else {
+		o.Appearance = nil
+		tok = theme.TokensFor(c.Theme())
 	}
 	media := mediaTokens(&tok)
 	matteBorder := media.Border.Subtle

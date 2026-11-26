@@ -32,6 +32,9 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				if highContrast {
+					app.Theme.FocusRingWidth = 2 // Only the Appearance carries the explicit contrast setting.
+				}
 				mediaMode := mode
 				if mediaMode == theme.AppearanceLight {
 					mediaMode = theme.AppearanceDark
@@ -50,6 +53,11 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 				// The transparent center of the fitted image exposes the matte.
 				if got, want := img.RGBAAt(240, 180), tok.Surface.Base; got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 					t.Errorf("media matte = %v, want %v", got, want)
+				}
+				if highContrast {
+					if got, want := img.RGBAAt(200, 180), opaquePixel(tok.Border.Control); got != want {
+						t.Errorf("high-contrast matte edge = %v, want %v", got, want)
+					}
 				}
 				scrim := img.RGBAAt(4, 4)
 				want := tok.Surface.Scrim.Over(backdrop)
