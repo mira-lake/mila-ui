@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -47,10 +46,15 @@ const (
 
 type numberInputKey struct{}
 
-type numberSlotKey struct{}
+type numberMount struct {
+	owner        *string
+	unavailable  bool
+	generation   uint64
+	seenInView   bool
+	lateDisabled bool
+}
 
 type numberInputState struct {
-	owner               *string
 	shown               string
 	draft               string
 	v                   *big.Int
@@ -70,9 +74,8 @@ type numberInputState struct {
 	pendingFocusEditor  bool
 	pendingFocusDisplay bool
 
-	seenInView      bool
-	lateUnavailable bool
-	slotKey         *numberSlotKey
+	editorGeneration uint64
+	displayEvents    []ui.InputEvent
 
 	rollSeq   float64
 	lastRollV *big.Int
@@ -139,6 +142,10 @@ func (s *numberInputState) syncLimits(lo, hi, step string) bool {
 }
 
 func (s *numberInputState) adoptHost(raw string) {
+	s.retireSession()
+	// Even another invalid value can leave an editor in the same slot.
+	// Its pending submit, selection and draft belong to the previous value.
+	s.editorGeneration++
 	s.shown = raw
 	s.draft = raw
 	s.v = nil
@@ -294,187 +301,57 @@ func exactDecimalFloat(v *big.Int, scale int) (float64, bool) {
 // switches cleanly to a native TextInputBase when the user clicks or presses
 // Enter to type directly. Invalid drafts remain editable with localized
 // feedback until corrected, cancelled with Escape, or replaced by stepping.
+// An interaction belongs to the value pointer last passed to NumberInput at
+// this position and ends when a call supplies a different pointer. Relative
+// steps read the bound string when applied. A caller assignment to the string
+// supersedes an active draft or scrub.
 func NumberInput(c *ui.Context, value *string, o NumberOptions) ui.Element {
-	if value == nil {
-		var empty string
-		value = &empty
-	}
-	t := c.Theme()
-	tok := theme.TokensFor(t)
-
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Disabled(o.Disabled).DimDisabled(false)
+	// Validation precedes the control visually. Its accessible error link is
+	// set after building the active editor.
+	root := ui.Column(c).Reverse().Justify(ui.End).FillWidth().MinWidth(0).Disabled(o.Disabled).DimDisabled(false)
 	rootHandle := handlepool.Local(c, root, "number-root")
 	root.Bind(rootHandle)
-	st := ui.Local(root, numberInputKey{}, func() numberInputState { return numberInputState{slotKey: new(numberSlotKey)} })
-	if st.slotKey == nil {
-		st.slotKey = new(numberSlotKey)
+	mount := ui.Local(root, numberInputKey{}, func() numberMount { return numberMount{} })
+	inView := root.InView()
+	mount.seenInView = mount.seenInView || inView
+	disabled := root.IsDisabled()
+	unavailable := disabled || mount.lateDisabled || o.ReadOnly || c.WindowHidden() || (mount.seenInView && !inView)
+	if mount.owner != value || mount.unavailable != unavailable {
+		// A binding can leave and return across build passes in one frame,
+		// before MyGo releases the old control's pointer capture.
+		mount.owner, mount.unavailable = value, unavailable
+		mount.generation++
 	}
-	editorHandle := handlepool.Local(c, root, "number-editor")
-	displayHandle := handlepool.Local(c, root, "number-display")
-
-	ownerChanged := st.owner != value
-	if ownerChanged {
-		st.owner = value
-		st.retireSession()
-		st.hasRollV = false
-		st.lastRollV = nil
-		st.slotKey = new(numberSlotKey)
-		st.syncLimits(o.Min, o.Max, o.Step)
-		st.adoptHost(*value)
-	} else if st.syncLimits(o.Min, o.Max, o.Step) || *value != st.shown {
-		st.adoptHost(*value)
-		st.retireSession()
-	}
-
-	if root.InView() {
-		st.seenInView = true
-	}
-	disabled := o.Disabled || root.IsDisabled()
-	unavailable := disabled || o.ReadOnly || c.WindowHidden()
-	if unavailable {
-		if st.editing || st.scrubbing {
-			st.slotKey = new(numberSlotKey)
-			st.retireSession()
-			st.adoptHost(*value)
-		}
-	} else {
-		st.lateUnavailable = false
-	}
-	if !unavailable && (st.scrubbing || st.editing) {
-		// An overlay probe still paints when an enclosing route sets Hidden(true)
-		// or a parent sets Disabled(true) after Children returns.
-		probe := overlay.Owner(c, overlay.AnchorKey(root.ID())).AccessHidden(true)
-		services := c.Services()
-		probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			target := c.Resolve(*rootHandle)
-			if !target.Valid() {
-				return
-			}
-			inView := target.InView()
-			if inView {
-				st.seenInView = true
-			}
-			if target.IsDisabled() || (st.seenInView && !inView) || c.WindowHidden() {
-				st.lateUnavailable = true
-				st.slotKey = new(numberSlotKey)
-				st.retireSession()
-				services.Invalidate()
+	root.Children(func() {
+		frame := ui.Row(c.Key(mount.generation)).FillWidth().MinWidth(0).
+			Height(o.Size.Height()).AlignItems(ui.Center).Gap(0)
+		frame.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			// Ancestors can set Disabled after building their children.
+			if target := c.Resolve(*rootHandle); target.Valid() && target.IsDisabled() != mount.lateDisabled {
+				mount.lateDisabled = target.IsDisabled()
+				c.Invalidate()
 			}
 		})
-	}
+		buildNumberFrame(c, frame, value, o, disabled, unavailable)
+	})
+	return root
+}
 
-	commit := func(v *big.Int, keepEditing bool) {
-		clamped := st.clamp(v)
-		formatted := formatExactDecimal(clamped, st.scale)
-		changed := formatted != *value
-		*value = formatted
-		st.shown = formatted
-		st.v = clamped
-		st.fault = numberFine
-		st.nowF, st.nowFinite = exactDecimalFloat(clamped, st.scale)
-		st.draft = formatted
-		if !keepEditing {
-			st.editing = false
-			st.hasEditOrigin = false
-			st.editOrigin = ""
-		}
-		if changed && o.OnChange != nil {
-			o.OnChange(formatted)
-		}
+func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOptions, disabled, unavailable bool) {
+	t := c.Theme()
+	tok := theme.TokensFor(t)
+	st := ui.Local(frame, numberInputKey{}, func() numberInputState { return numberInputState{} })
+	editorHadFocus := st.wasEditorFocused
+	if value == nil {
+		value = new(string)
 	}
-
-	isLiveAvailable := func() bool {
-		return !unavailable && !st.lateUnavailable && !c.WindowHidden()
+	b := numberBinding{numberInputState: st, value: value, onChange: o.OnChange}
+	if st.syncLimits(o.Min, o.Max, o.Step) || *value != st.shown {
+		st.adoptHost(*value)
 	}
-
-	stepBy := func(mult int64, keepEditing bool) {
-		if !isLiveAvailable() {
-			return
-		}
-		base := new(big.Int)
-		if st.v != nil {
-			base.Set(st.v)
-		}
-		delta := new(big.Int).Mul(st.unit, big.NewInt(mult))
-		base.Add(base, delta)
-		commit(base, keepEditing)
-	}
-
-	jumpBound := func(bound *big.Int) {
-		if !isLiveAvailable() || bound == nil {
-			return
-		}
-		commit(bound, false)
-	}
-
-	enterEdit := func() {
-		if !isLiveAvailable() {
-			return
-		}
-		st.resetScrub()
-		st.editing = true
-		st.hasEditOrigin = true
-		st.editOrigin = *value
-		st.draft = st.canonical()
-		st.pendingFocusEditor = true
-		c.Invalidate()
-	}
-
-	cancelEdit := func(restoreDisplayFocus bool) {
-		origin := st.canonical()
-		if st.hasEditOrigin {
-			origin = st.editOrigin
-		}
-		changed := *value != origin
-		*value = origin
-		st.adoptHost(origin)
-		st.editing = false
-		st.hasEditOrigin = false
-		st.editOrigin = ""
-		st.pendingFocusDisplay = restoreDisplayFocus && isLiveAvailable()
-		if changed && o.OnChange != nil {
-			o.OnChange(origin)
-		}
-	}
-
-	finishEdit := func(restoreDisplayFocus bool) {
-		if !isLiveAvailable() {
-			st.retireSession()
-			st.adoptHost(*value)
-			return
-		}
-		trimmed := strings.TrimSpace(st.draft)
-		if trimmed == "" {
-			st.draft = st.canonical()
-			st.fault = numberFine
-			st.editing = false
-			st.hasEditOrigin = false
-			st.editOrigin = ""
-			st.pendingFocusDisplay = restoreDisplayFocus
-			return
-		}
-		v, f := parseExactDecimal(trimmed, st.scale)
-		if f == numberFine {
-			f = st.rangeFault(v)
-			if (f == numberBelow || f == numberAbove) && o.ClampOnBlur {
-				commit(v, false)
-				st.pendingFocusDisplay = restoreDisplayFocus
-				return
-			}
-		}
-		if f != numberFine {
-			st.fault = f
-			return
-		}
-		commit(v, false)
-		st.pendingFocusDisplay = restoreDisplayFocus
-	}
-
 	invalid := st.fault != numberFine
 	showEditor := !disabled && !o.ReadOnly && (st.editing || invalid)
 
-	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
-		Disabled(o.Disabled).DimDisabled(false)
 	tok.ApplyControl(frame).Radius(t.Radius)
 
 	edge := tok.Border.Control
@@ -499,252 +376,159 @@ func NumberInput(c *ui.Context, value *string, o NumberOptions) ui.Element {
 	}
 	frame.BorderColor(edge)
 
-	atMin := st.v != nil && st.min != nil && st.v.Cmp(st.min) <= 0
-	atMax := st.v != nil && st.max != nil && st.v.Cmp(st.max) >= 0
-
 	var primaryControl ui.Element
-	root.Children(func() {
-		frame.Children(func() {
+	frame.Children(func() {
+		if o.Prefix != "" {
+			c.Key("prefix")
+			ui.Text(c, o.Prefix).FontSize(theme.FontBody).TextColor(hint).SingleLine().Shrink(0).
+				PaddingStart(12).PaddingEnd(4).AccessHidden(true)
+		}
+
+		if showEditor {
+			c.Key(st.editorGeneration)
+			ed := ui.TextInputBase(c, &st.draft).
+				Grow(1).MinWidth(0).Height(o.Size.Height()-2).
+				Padding(0, 8, 0, 12).
+				FontSize(theme.FontBody).FontFeatures("tnum").TextColor(ink).
+				Label(o.Label).ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false)
 			if o.Prefix != "" {
-				c.Key("prefix")
-				ui.Text(c, o.Prefix).FontSize(theme.FontBody).TextColor(hint).SingleLine().Shrink(0).
-					PaddingStart(12).PaddingEnd(4).AccessHidden(true)
+				ed.PaddingStart(0)
 			}
-
-			if showEditor {
-				c.Key("editor")
-				ed := ui.TextInputBase(c, &st.draft).Bind(editorHandle).
-					Grow(1).MinWidth(0).Height(o.Size.Height()-2).
-					Padding(0, 8, 0, 12).
-					FontSize(theme.FontBody).FontFeatures("tnum").TextColor(ink).
-					Label(o.Label).ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false)
-				if o.Prefix != "" {
-					ed.PaddingStart(0)
-				}
-				if o.Suffix != "" {
-					ed.PaddingEnd(4)
-				}
-				if st.pendingFocusEditor && !disabled && !o.ReadOnly {
-					ed.Focus()
-					st.pendingFocusEditor = false
-				}
-				if ed.Changed() {
-					trimmed := strings.TrimSpace(st.draft)
-					if trimmed == "" {
-						st.fault = numberFine
-					} else {
-						v, f := parseExactDecimal(trimmed, st.scale)
-						if f == numberFine {
-							f = st.rangeFault(v)
-						}
-						st.fault = f
-					}
-				}
-				ed.OnSubmit(func() { finishEdit(true) })
-				ed.OnShortcut(0, ui.KeyEscape, func() { cancelEdit(true) })
-				stepFromEdit := func(mult int64) {
-					if !isLiveAvailable() {
-						return
-					}
-					if trimmed := strings.TrimSpace(st.draft); trimmed != "" {
-						if v, f := parseExactDecimal(trimmed, st.scale); f == numberFine && st.rangeFault(v) == numberFine {
-							commit(v, true)
-						}
-					}
-					stepBy(mult, true)
-				}
-				ed.OnShortcut(0, ui.KeyUp, func() { stepFromEdit(1) })
-				ed.OnShortcut(0, ui.KeyDown, func() { stepFromEdit(-1) })
-				ed.OnShortcut(ui.Shift, ui.KeyUp, func() { stepFromEdit(10) })
-				ed.OnShortcut(ui.Shift, ui.KeyDown, func() { stepFromEdit(-10) })
-				focused := ed.Focused()
-				if st.wasEditorFocused && !focused && st.editing {
-					finishEdit(false)
-				}
-				st.wasEditorFocused = focused
-				primaryControl = ed
-			} else {
-				st.wasEditorFocused = false
-				c.Key(st.slotKey)
-				displayText := st.canonical()
-				slot := ui.ButtonBase(c).Bind(displayHandle).
-					Grow(1).MinWidth(0).Height(o.Size.Height()-2).
-					Padding(0, 8, 0, 12).
-					AlignItems(ui.Center).Justify(ui.Start).
-					FocusRing(false).Disabled(disabled).DimDisabled(false).
-					Role(ui.RoleTextField).ReadOnly(o.ReadOnly).Label(o.Label).Value(displayText)
-				canExposeRange := st.nowFinite &&
-					(st.min == nil || st.minFinite) &&
-					(st.max == nil || st.maxFinite) &&
-					(st.min != nil || st.max != nil)
-				if canExposeRange {
-					slot.Range(st.minF, st.maxF, st.nowF)
-				}
-				if o.Prefix != "" {
-					slot.PaddingStart(0)
-				}
-				if o.Suffix != "" {
-					slot.PaddingEnd(4)
-				}
-				if !disabled && !o.ReadOnly {
-					if o.Scrub {
-						slot.Cursor(ui.CursorResizeEW)
-					} else {
-						slot.Cursor(ui.CursorText)
-					}
-				}
-				if st.pendingFocusDisplay && !disabled {
-					slot.Focus()
-					st.pendingFocusDisplay = false
-				}
-				slot.HandleInput(func(ev ui.InputEvent) bool {
-					if !isLiveAvailable() {
-						st.resetScrub()
-						return false
-					}
-					switch ev.Kind {
-					case ui.InputPointerDown:
-						if ev.Button != 0 {
-							return false
-						}
-						st.scrubbing = true
-						st.scrubMoved = false
-						st.scrubStartX = ev.X
-						st.scrubBase = new(big.Int)
-						if st.v != nil {
-							st.scrubBase.Set(st.v)
-						}
-						return true
-					case ui.InputPointerMove:
-						if !st.scrubbing || !o.Scrub {
-							return st.scrubbing
-						}
-						dx := ev.X - st.scrubStartX
-						if !st.scrubMoved && math.Abs(float64(dx)) >= 4 {
-							st.scrubMoved = true
-						}
-						if st.scrubMoved && st.scrubBase != nil {
-							rawSteps := math.Round(float64(dx) / 8.0)
-							if math.IsNaN(rawSteps) || math.IsInf(rawSteps, 0) {
-								return true
-							}
-							if rawSteps > 1e9 {
-								rawSteps = 1e9
-							} else if rawSteps < -1e9 {
-								rawSteps = -1e9
-							}
-							steps := int64(rawSteps)
-							if ev.Mods&ui.Shift != 0 {
-								steps *= 10
-							}
-							delta := new(big.Int).Mul(st.unit, big.NewInt(steps))
-							next := new(big.Int).Add(st.scrubBase, delta)
-							commit(next, false)
-						}
-						return true
-					case ui.InputPointerUp:
-						if !st.scrubbing {
-							return false
-						}
-						moved := st.scrubMoved
-						canceled := ev.Canceled
-						st.resetScrub()
-						if !moved && !canceled {
-							enterEdit()
-						}
-						return true
-					case ui.InputKeyDown:
-						switch ev.Key {
-						case ui.KeyUp:
-							if ev.Mods&ui.Shift != 0 {
-								stepBy(10, false)
-							} else {
-								stepBy(1, false)
-							}
-							return true
-						case ui.KeyDown:
-							if ev.Mods&ui.Shift != 0 {
-								stepBy(-10, false)
-							} else {
-								stepBy(-1, false)
-							}
-							return true
-						case ui.KeyPageUp:
-							stepBy(10, false)
-							return true
-						case ui.KeyPageDown:
-							stepBy(-10, false)
-							return true
-						case ui.KeyHome:
-							if st.min != nil {
-								jumpBound(st.min)
-								return true
-							}
-						case ui.KeyEnd:
-							if st.max != nil {
-								jumpBound(st.max)
-								return true
-							}
-						case ui.KeyEnter, ui.KeySpace:
-							enterEdit()
-							return true
-						}
-					}
-					return false
-				})
-				slot.Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Clip().AccessHidden(true).Children(func() {
-						rollVal := st.syncRollSeq()
-						motion.NumericText(c, displayText, rollVal, motion.NumericOptions{
-							Tempo:        motion.NumericCompact,
-							ReduceMotion: o.ReduceMotion || disabled || o.ReadOnly,
-						}).FontSize(theme.FontBody).TextColor(ink).SingleLine().AccessHidden(true)
-					})
-				})
-				primaryControl = slot
-			}
-
 			if o.Suffix != "" {
-				c.Key("suffix")
-				ui.Text(c, o.Suffix).FontSize(theme.FontBody).TextColor(hint).SingleLine().Shrink(0).
-					PaddingEnd(6).AccessHidden(true)
+				ed.PaddingEnd(4)
 			}
-
-			c.Key("steppers")
-			btnSide := max(float32(22), o.Size.Height()-8)
-			btnRadius := max(float32(0), t.Radius-2)
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).PaddingEnd(3).Children(func() {
-				c.Key("decrease")
-				button.IconButton(c, i18n.Text(c, "numberInputDecrease", nil), icons.Minus(), button.Style{
-					Variant:      button.Quiet,
-					Size:         o.Size,
-					Disabled:     disabled || o.ReadOnly || atMin,
-					ReduceMotion: o.ReduceMotion,
-				}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent).
-					OnClick(func() { stepBy(-1, false) })
-
-				c.Key("increase")
-				button.IconButton(c, i18n.Text(c, "numberInputIncrease", nil), icons.Plus(), button.Style{
-					Variant:      button.Quiet,
-					Size:         o.Size,
-					Disabled:     disabled || o.ReadOnly || atMax,
-					ReduceMotion: o.ReduceMotion,
-				}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent).
-					OnClick(func() { stepBy(1, false) })
+			if st.pendingFocusEditor && !disabled && !o.ReadOnly {
+				ed.Focus()
+				st.pendingFocusEditor = false
+			}
+			if ed.Changed() {
+				trimmed := strings.TrimSpace(st.draft)
+				if trimmed == "" {
+					st.fault = numberFine
+				} else {
+					v, f := parseExactDecimal(trimmed, st.scale)
+					if f == numberFine {
+						f = st.rangeFault(v)
+					}
+					st.fault = f
+				}
+			}
+			focused := ed.Focused()
+			if !unavailable {
+				ed.OnSubmit(func() { b.finishEdit(true, o.ClampOnBlur) })
+				ed.OnShortcut(0, ui.KeyEscape, b.cancelEdit)
+				if st.wasEditorFocused && !focused && st.editing {
+					ed.SetChanged().OnChange(func() { b.finishEdit(false, o.ClampOnBlur) })
+				}
+			}
+			st.wasEditorFocused = focused
+			primaryControl = ed
+		} else {
+			st.wasEditorFocused = false
+			c.Key("display")
+			displayText := st.canonical()
+			slot := ui.ButtonBase(c).
+				Grow(1).MinWidth(0).Height(o.Size.Height()-2).
+				Padding(0, 8, 0, 12).
+				AlignItems(ui.Center).Justify(ui.Start).
+				FocusRing(false).Disabled(disabled).DimDisabled(false).
+				Role(ui.RoleTextField).ReadOnly(o.ReadOnly).Label(o.Label).Value(displayText)
+			canExposeRange := st.nowFinite &&
+				(st.min == nil || st.minFinite) &&
+				(st.max == nil || st.maxFinite) &&
+				(st.min != nil || st.max != nil)
+			if canExposeRange {
+				slot.Range(st.minF, st.maxF, st.nowF)
+			}
+			if o.Prefix != "" {
+				slot.PaddingStart(0)
+			}
+			if o.Suffix != "" {
+				slot.PaddingEnd(4)
+			}
+			if !disabled && !o.ReadOnly {
+				if o.Scrub {
+					slot.Cursor(ui.CursorResizeEW)
+				} else {
+					slot.Cursor(ui.CursorText)
+				}
+			}
+			if st.pendingFocusDisplay && !disabled {
+				slot.Focus()
+				st.pendingFocusDisplay = false
+			}
+			if !unavailable {
+				slot.HandleInput(st.collectDisplayInput)
+			}
+			slot.Children(func() {
+				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Clip().AccessHidden(true).Children(func() {
+					rollVal := st.syncRollSeq()
+					motion.NumericText(c, displayText, rollVal, motion.NumericOptions{
+						Tempo:        motion.NumericCompact,
+						ReduceMotion: o.ReduceMotion || disabled || o.ReadOnly,
+					}).FontSize(theme.FontBody).TextColor(ink).SingleLine().AccessHidden(true)
+				})
 			})
-		})
-
-		if !disabled && frame.FocusWithin() {
-			tok.ApplyFocusRing(frame.ZIndex(1), invalid)
+			primaryControl = slot
 		}
 
-		if msg := st.faultMessage(c); msg != "" {
-			c.Key("error")
-			errText := ui.Text(c, msg).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Status.Danger.Text)
-			if primaryControl.Valid() {
-				primaryControl.ErrorMessage(errText)
+		if o.Suffix != "" {
+			c.Key("suffix")
+			ui.Text(c, o.Suffix).FontSize(theme.FontBody).TextColor(hint).SingleLine().Shrink(0).
+				PaddingEnd(6).AccessHidden(true)
+		}
+
+		c.Key("steppers")
+		btnSide := max(float32(22), o.Size.Height()-8)
+		btnRadius := max(float32(0), t.Radius-2)
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).PaddingEnd(3).Children(func() {
+			stepper := func(key, label string, icon *ui.SVG, direction int64) {
+				limited := st.atLimit(direction)
+				if limited {
+					key += "-disabled"
+				}
+				c.Key(key)
+				btn := button.IconButton(c, i18n.Text(c, label, nil), icon, button.Style{
+					Variant:      button.Quiet,
+					Size:         o.Size,
+					Disabled:     disabled || o.ReadOnly || limited,
+					ReduceMotion: o.ReduceMotion,
+				}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent)
+				if !unavailable {
+					btn.OnClick(func() { b.stepButton(direction) })
+				}
 			}
-		}
+			stepper("decrease", "numberInputDecrease", icons.Minus(), -1)
+			stepper("increase", "numberInputIncrease", icons.Plus(), 1)
+		})
 	})
-	return root
+
+	if !disabled && frame.FocusWithin() {
+		tok.ApplyFocusRing(frame.ZIndex(1), invalid)
+	}
+
+	if msg := st.faultMessage(c); msg != "" {
+		c.Key("error")
+		errText := ui.Text(c, msg).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Status.Danger.Text)
+		if primaryControl.Valid() {
+			primaryControl.ErrorMessage(errText)
+		}
+	}
+
+	// Keep the step shortcut on the binding if an external value replaced
+	// the focused editor with the display in this build.
+	if !unavailable && (st.wasEditorFocused || editorHadFocus) {
+		frame.OnShortcut(0, ui.KeyUp, func() { b.stepFromEditor(1, showEditor) }).
+			OnShortcut(0, ui.KeyDown, func() { b.stepFromEditor(-1, showEditor) }).
+			OnShortcut(ui.Shift, ui.KeyUp, func() { b.stepFromEditor(10, showEditor) }).
+			OnShortcut(ui.Shift, ui.KeyDown, func() { b.stepFromEditor(-10, showEditor) })
+	}
+	if events := st.displayEvents; len(events) > 0 {
+		st.displayEvents = nil
+		frame.SetChanged().OnChange(func() {
+			for _, ev := range events {
+				b.applyDisplayInput(ev, o.Scrub)
+			}
+		})
+	}
 }
