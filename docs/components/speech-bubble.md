@@ -40,6 +40,11 @@ tool results; ordinary Markdown does not instantiate arbitrary native widgets.
 chrome and padding while retaining the component's disclosure and attachment
 semantics. It does not assign a sender role or define assistant rendering.
 
+`Queued: true` renders a pending user message waiting to dispatch after the
+active turn completes: a neutral dashed border without elevation shadow,
+subdued secondary body ink, and a localized default `"Queued"` caption in the
+footer metadata slot when `Metadata` is empty.
+
 There is no speech tail, avatar or fixed sender label; these are host composition
 choices. Actions remain visible for keyboard and touch access.
 

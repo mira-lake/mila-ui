@@ -5793,6 +5793,14 @@
   "composerConversationHistory8Response": "先看下一轮的 p95。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一回合",
+  "composerConversationQueuedFallback": "已加入对话区极简待发气泡（当前 {count} 条排队中）。",
+  "@composerConversationQueuedFallback": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "composerConversationSent": "消息已发送。",
   "composerConversationSettingsButton": "输入框设置",
   "composerConversationSettingsTitle": "AI 输入框设置",
@@ -5932,6 +5940,10 @@
   "composerRailTitle": "顶部工具轨与快捷入口",
   "composerRailVisibility": "显隐",
   "composerRailWorkingHeading": "WorkingBar 状态条设置",
+  "composerRailWorkingModeLabel": "工作栏样式",
+  "composerRailWorkingModeMinimal": "极简模式",
+  "composerRailWorkingModeWorkbench": "重装工作台",
+  "composerRailWorkingShowActivity": "显示活动指示标记",
   "composerSettingsAnchorsDesc": "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。",
   "composerSettingsAnchorsTitle": "光标处插入附件锚点",
   "composerSettingsCatFiles": "文件",

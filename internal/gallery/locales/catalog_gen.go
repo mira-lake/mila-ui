@@ -23234,6 +23234,18 @@ func (msgs Messages) ComposerConversationRunNext() string {
 	return Catalog.Format(msgs.locale, "composerConversationRunNext", nil)
 }
 
+// ComposerConversationQueuedFallback says "已加入对话区极简待发气泡（当前 {count} 条排队中）。"
+// in the language the app shows.
+func ComposerConversationQueuedFallback(count int) string {
+	return In(i18n.Locale()).ComposerConversationQueuedFallback(count)
+}
+
+// ComposerConversationQueuedFallback says "已加入对话区极简待发气泡（当前 {count} 条排队中）。"
+// in the language of msgs.
+func (msgs Messages) ComposerConversationQueuedFallback(count int) string {
+	return Catalog.Format(msgs.locale, "composerConversationQueuedFallback", map[string]any{"count": count})
+}
+
 // ComposerConversationSent says "消息已发送。"
 // in the language the app shows.
 func ComposerConversationSent() string { return In(i18n.Locale()).ComposerConversationSent() }
@@ -24698,6 +24710,52 @@ func ComposerRailWorkingHeading() string { return In(i18n.Locale()).ComposerRail
 // in the language of msgs.
 func (msgs Messages) ComposerRailWorkingHeading() string {
 	return Catalog.Format(msgs.locale, "composerRailWorkingHeading", nil)
+}
+
+// ComposerRailWorkingModeLabel says "工作栏样式"
+// in the language the app shows.
+func ComposerRailWorkingModeLabel() string { return In(i18n.Locale()).ComposerRailWorkingModeLabel() }
+
+// ComposerRailWorkingModeLabel says "工作栏样式"
+// in the language of msgs.
+func (msgs Messages) ComposerRailWorkingModeLabel() string {
+	return Catalog.Format(msgs.locale, "composerRailWorkingModeLabel", nil)
+}
+
+// ComposerRailWorkingModeMinimal says "极简模式"
+// in the language the app shows.
+func ComposerRailWorkingModeMinimal() string {
+	return In(i18n.Locale()).ComposerRailWorkingModeMinimal()
+}
+
+// ComposerRailWorkingModeMinimal says "极简模式"
+// in the language of msgs.
+func (msgs Messages) ComposerRailWorkingModeMinimal() string {
+	return Catalog.Format(msgs.locale, "composerRailWorkingModeMinimal", nil)
+}
+
+// ComposerRailWorkingModeWorkbench says "重装工作台"
+// in the language the app shows.
+func ComposerRailWorkingModeWorkbench() string {
+	return In(i18n.Locale()).ComposerRailWorkingModeWorkbench()
+}
+
+// ComposerRailWorkingModeWorkbench says "重装工作台"
+// in the language of msgs.
+func (msgs Messages) ComposerRailWorkingModeWorkbench() string {
+	return Catalog.Format(msgs.locale, "composerRailWorkingModeWorkbench", nil)
+}
+
+// ComposerRailWorkingShowActivity says "显示活动指示标记"
+// in the language the app shows.
+func ComposerRailWorkingShowActivity() string {
+	return In(i18n.Locale()).ComposerRailWorkingShowActivity()
+}
+
+// ComposerRailWorkingShowActivity says "显示活动指示标记"
+// in the language of msgs.
+func (msgs Messages) ComposerRailWorkingShowActivity() string {
+	return Catalog.Format(msgs.locale, "composerRailWorkingShowActivity", nil)
 }
 
 // ComposerSettingsAnchorsDesc says "粘贴截图或长文本时在光标处留下 [截图1] / [粘贴1] 锚点，与底栏芯片双向联动删除。"

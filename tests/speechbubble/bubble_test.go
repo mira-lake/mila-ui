@@ -231,3 +231,34 @@ func TestSenderCornerFollowsReadingDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestBubbleQueuedPresentation(t *testing.T) {
+	body := "Follow up after the current reply finishes."
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			palette := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(palette.Theme)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					c.Key("queued-default")
+					speechbubble.Bubble(c, speechbubble.Options{Text: body, Queued: true})
+					c.Key("queued-custom")
+					speechbubble.Bubble(c, speechbubble.Options{Text: "Second queued", Queued: true, Metadata: "Waiting #2"})
+				})
+			}, 520, 320)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if !tt.HasText(body) || !tt.HasText("Queued") {
+				t.Fatal("queued bubble did not render body and default Queued metadata")
+			}
+			if !tt.HasText("Waiting #2") {
+				t.Fatal("queued bubble did not preserve caller custom Metadata")
+			}
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("static queued bubble kept requesting frames")
+			}
+		})
+	}
+}

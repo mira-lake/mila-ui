@@ -4,9 +4,12 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -27,6 +30,8 @@ type composerWorkingDetailGroup struct {
 }
 
 type composerWorkingSettings struct {
+	mode          string // "workbench" (default) or "minimal"
+	showActivity  bool
 	data          workingBarDemo
 	inline        composerWorkingReadingList
 	details       []*composerWorkingDetailGroup
@@ -36,8 +41,10 @@ type composerWorkingSettings struct {
 
 func newComposerWorkingSettings() *composerWorkingSettings {
 	d := &composerWorkingSettings{
-		data:   workingBarDemo{Activity: workingIDs[0]},
-		inline: composerWorkingReadingList{rows: []composerWorkingReading{{"elapsed", true}, {"total", true}, {"speed", false}}},
+		mode:         "workbench",
+		showActivity: true,
+		data:         workingBarDemo{Activity: workingIDs[0]},
+		inline:       composerWorkingReadingList{rows: []composerWorkingReading{{"elapsed", true}, {"total", true}, {"speed", false}}},
 	}
 	for i, id := range workingMetricIDs {
 		if id != "elapsed" && id != "total" && id != "speed" {
@@ -60,6 +67,9 @@ func (d *composerWorkingSettings) isDefault() bool {
 		return true
 	}
 	def := defaultComposerWorkingSnapshot
+	if d.mode != def.mode || d.showActivity != def.showActivity {
+		return false
+	}
 	if d.data.Activity != def.data.Activity || d.data.Reduced != def.data.Reduced {
 		return false
 	}
@@ -146,14 +156,37 @@ func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 	locale := c.Locale()
 	c.Key("working-display-settings")
 	ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Gap(18).Children(func() {
+		workingSettingGroup(c, composerRailCopy(locale, "WorkingModeLabel"), func() {
+			c.Key("working-mode-seg")
+			segmented.Segmented(c, &d.mode, []segmented.SegmentOption{
+				{ID: "minimal", Label: composerRailCopy(locale, "WorkingModeMinimal")},
+				{ID: "workbench", Label: composerRailCopy(locale, "WorkingModeWorkbench")},
+			}, segmented.Options{
+				Label: composerRailCopy(locale, "WorkingModeLabel"),
+				Size:  button.Small,
+			})
+		})
 		workingSettingGroup(c, workCopy(locale, "AppearanceSettings"), func() {
+			showLabel := composerRailCopy(locale, "WorkingShowActivity")
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, showLabel).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine()
+				c.Key("show-activity")
+				toggle.Switch(c, &d.showActivity, toggle.SwitchOptions{
+					Label:        showLabel,
+					ReduceMotion: d.data.Reduced,
+				})
+			})
 			c.Key("activity")
 			picker.Select(c, &d.data.Activity, workingAppearanceOptions(locale), picker.SelectOptions{
-				Label: workCopy(locale, "AppearanceSettings"),
+				Label:    workCopy(locale, "AppearanceSettings"),
+				Disabled: !d.showActivity,
 			})
 			c.Key("reduce-motion")
 			checkbox.Checkbox(c, &d.data.Reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")})
 		})
+		if d.mode == "minimal" {
+			return
+		}
 		metrics := d.snapshot(locale).Metrics
 		inlineLabel := composerRailCopy(locale, "InlineReadings")
 		c.Key("inline-readings")

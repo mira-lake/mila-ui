@@ -590,6 +590,8 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		working.WorkingBar(c, working.WorkingBarOptions{
 			Visible:         true,
 			Docked:          true,
+			Minimal:         settings.mode == "minimal",
+			HideActivity:    !settings.showActivity,
 			Execution:       exec,
 			Activity:        working.WorkingActivityVariant(settings.data.activityIndex(5)),
 			AnimateActivity: isRunning,

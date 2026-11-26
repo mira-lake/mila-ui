@@ -28,6 +28,7 @@ const (
 )
 
 type composerConversationMessage struct {
+	id          int
 	text        string
 	attachments []string
 }
@@ -57,7 +58,9 @@ type composerConversationDemo struct {
 	transcriptOffset        float32
 	readingHistory          bool
 	draftScroll             ui.ScrollState
+	nextMsgID               int
 	messages                []composerConversationMessage
+	queuedFallback          []composerConversationMessage
 }
 
 func (d *composerConversationDemo) seed(locale string) {
@@ -73,6 +76,21 @@ func (d *composerConversationDemo) seed(locale string) {
 func (d *composerConversationDemo) close() {
 	d.toolbar.close()
 	d.tray.close()
+}
+
+func (d *composerConversationDemo) buildMessage(ev composer.SubmitEvent) composerConversationMessage {
+	d.nextMsgID++
+	msg := composerConversationMessage{id: d.nextMsgID, text: ev.Text}
+	for _, file := range ev.Attachments {
+		msg.attachments = append(msg.attachments, file.Name)
+	}
+	for _, paste := range ev.PastedSnippets {
+		msg.attachments = append(msg.attachments, paste.Preview)
+	}
+	for _, att := range ev.DraftAttachments {
+		msg.attachments = append(msg.attachments, att.Name)
+	}
+	return msg
 }
 
 func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent) {
@@ -98,18 +116,13 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 		if !running && !compacting && !d.queuePaused {
 			d.dispatchNext(c)
 		}
+	case !d.preferences.QueueEnabled && (compacting || (ev.Mode != composer.SendModeSteer && (running || len(d.queuedFallback) > 0))):
+		d.queuedFallback = append(d.queuedFallback, d.buildMessage(ev))
+		d.tray.LastDetail = galleryText(locale, "composerConversationQueuedFallback", map[string]any{
+			"count": len(d.queuedFallback),
+		})
 	default:
-		msg := composerConversationMessage{text: ev.Text}
-		for _, file := range ev.Attachments {
-			msg.attachments = append(msg.attachments, file.Name)
-		}
-		for _, paste := range ev.PastedSnippets {
-			msg.attachments = append(msg.attachments, paste.Preview)
-		}
-		for _, att := range ev.DraftAttachments {
-			msg.attachments = append(msg.attachments, att.Name)
-		}
-		d.messages = append(d.messages, msg)
+		d.messages = append(d.messages, d.buildMessage(ev))
 		if !running {
 			d.tray.startTurn()
 		}
@@ -136,14 +149,24 @@ func (d *composerConversationDemo) requestCompaction(c *ui.Context) {
 }
 
 func (d *composerConversationDemo) dispatchNext(c *ui.Context) {
-	if d.queuePaused {
+	if d.preferences.QueueEnabled && d.queuePaused {
 		return
 	}
 	if block, ok := d.toolbar.Composer.PopNextBlock(); ok {
 		d.dispatch(c, block, false)
-	} else if d.toolbar.Composer.HasActiveCheckout() {
+		return
+	}
+	if d.toolbar.Composer.HasActiveCheckout() {
 		d.tray.WorkingExecKey = "waiting"
 		d.tray.LastDetail = composerOrchCopy(c.Locale(), "FeedbackDispatchPaused")
+		return
+	}
+	if len(d.queuedFallback) > 0 {
+		next := d.queuedFallback[0]
+		d.queuedFallback = d.queuedFallback[1:]
+		d.messages = append(d.messages, next)
+		d.tray.startTurn()
+		d.tray.LastDetail = galleryText(c.Locale(), "composerConversationSent")
 	}
 }
 
@@ -155,7 +178,8 @@ func (d *composerConversationDemo) dispatch(c *ui.Context, block composer.TurnBl
 		return
 	}
 	for _, queued := range block.Messages {
-		msg := composerConversationMessage{text: queued.Text}
+		d.nextMsgID++
+		msg := composerConversationMessage{id: d.nextMsgID, text: queued.Text}
 		for _, att := range queued.Attachments {
 			msg.attachments = append(msg.attachments, att.Name)
 		}
@@ -415,7 +439,7 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 						d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
 						d.dispatchNext(c)
 					})
-				} else if !compacting && d.toolbar.Composer.OrchestrationTurnCount() != 0 {
+				} else if !compacting && (d.toolbar.Composer.OrchestrationTurnCount() != 0 || len(d.queuedFallback) != 0) {
 					c.Key("run-next")
 					button.Button(c, galleryText(locale, "composerConversationRunNext"), button.Options{
 						Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -456,9 +480,15 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 					Text: galleryText(locale, exchange.response), Alignment: speechbubble.Start, Unframed: true,
 				})
 			}
-			for i, msg := range d.messages {
-				c.Key(fmt.Sprintf("message-%d", i))
-				opts := speechbubble.Options{Text: msg.text, AttachmentCount: len(msg.attachments)}
+			renderUserBubble := func(idx int, msg composerConversationMessage, queued bool) {
+				if msg.id > 0 {
+					c.Key(fmt.Sprintf("conv-msg-%d", msg.id))
+				} else if queued {
+					c.Key(fmt.Sprintf("queued-%d", idx))
+				} else {
+					c.Key(fmt.Sprintf("message-%d", idx))
+				}
+				opts := speechbubble.Options{Text: msg.text, AttachmentCount: len(msg.attachments), Queued: queued}
 				if len(msg.attachments) != 0 {
 					opts.Attachments = func() {
 						ui.Column(c).FillWidth().Gap(3).Children(func() {
@@ -469,6 +499,12 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 					}
 				}
 				speechbubble.Bubble(c, opts)
+			}
+			for i, msg := range d.messages {
+				renderUserBubble(i, msg, false)
+			}
+			for i, msg := range d.queuedFallback {
+				renderUserBubble(i, msg, true)
 			}
 		})
 	})

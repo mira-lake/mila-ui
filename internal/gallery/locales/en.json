@@ -2652,6 +2652,14 @@
   "composerConversationHistory8Response": "Watch p95 on the next run.",
   "composerConversationResponse": "Compare the retry intervals on either side of the spike. Check whether requests spent most of their time waiting for the fourth attempt.",
   "composerConversationRunNext": "Run next turn",
+  "composerConversationQueuedFallback": "Added to minimal queued bubbles ({count} waiting).",
+  "@composerConversationQueuedFallback": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "composerConversationSent": "Message sent.",
   "composerConversationSettingsButton": "Composer settings",
   "composerConversationSettingsTitle": "AI Composer settings",
@@ -2791,6 +2799,10 @@
   "composerRailTitle": "Top Utility Rail & Quick Controls",
   "composerRailVisibility": "Visibility",
   "composerRailWorkingHeading": "WorkingBar settings",
+  "composerRailWorkingModeLabel": "WorkingBar style",
+  "composerRailWorkingModeMinimal": "Minimal",
+  "composerRailWorkingModeWorkbench": "Workbench",
+  "composerRailWorkingShowActivity": "Show activity indicator",
   "composerSettingsAnchorsDesc": "Insert [Image 1] / [Paste 1] tokens at the cursor when pasting media or long text, synced bidirectionally with dock chips.",
   "composerSettingsAnchorsTitle": "Insert inline attachment anchors",
   "composerSettingsCatFiles": "Files",

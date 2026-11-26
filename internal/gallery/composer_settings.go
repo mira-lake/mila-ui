@@ -844,14 +844,21 @@ func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPref
 	})
 }
 
-// Card 3: Shared WorkingBar & Top Utility Rail settings section wrapper.
+// Card 5: Shared WorkingBar & Top Utility Rail settings section wrapper (aligned with Composer-05).
 // Reused in Composer-07 (unified settings dialog) and Composer-08 (settings overview page).
 func renderComposerWorkingSettingsSection(c *ui.Context, tray *composerTopTray) {
 	locale := c.Locale()
+	modCount := 0
+	if !tray.isWorkingDefault() {
+		modCount = 1
+	}
 	c.Key("composer-working-settings-card")
 	settings.Section(c, settings.SectionOptions{
-		Title:       composerSettingsCopy(locale, "SectionWorkingTitle"),
-		Description: composerSettingsCopy(locale, "SectionWorkingDesc"),
+		Title:         composerSettingsCopy(locale, "SectionWorkingTitle"),
+		Description:   composerSettingsCopy(locale, "SectionWorkingDesc"),
+		ModifiedCount: modCount,
+		ResetLabel:    composerSettingsCopy(locale, "Reset"),
+		OnReset:       tray.resetWorkingDefaults,
 	}, func(s *settings.Scope) {
 		s.Block(c.Key("working-block"), settings.BlockOptions{}, func() {
 			tray.WorkingSettings.render(c, tray)

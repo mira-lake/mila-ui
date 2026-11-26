@@ -972,6 +972,7 @@
   "speechBubbleLess": "Show less",
   "speechBubbleAttachments": "{count, plural, one {# attachment} other {# attachments}}",
   "speechBubbleMoreContent": "Show all",
+  "speechBubbleQueued": "Queued",
   "messageNavSearch": "Search conversation",
   "messageNavPlaceholder": "Find a prompt, chapter, or enter #turn",
   "messageNavCount": "{count} entries",

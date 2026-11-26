@@ -1140,6 +1140,7 @@
   "speechBubbleLess": "收起",
   "speechBubbleAttachments": "附件 {count} 个",
   "speechBubbleMoreContent": "展开全部",
+  "speechBubbleQueued": "排队待发",
   "messageNavSearch": "搜索会话",
   "messageNavPlaceholder": "查找原话、章节，或输入 #轮次",
   "messageNavCount": "{count} 个条目",

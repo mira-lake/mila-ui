@@ -37,6 +37,11 @@ type Options struct {
 	// cropped content uses a plain clip without an opaque preview fade.
 	// Alignment remains independent; use Start for assistant responses.
 	Unframed bool
+	// Queued presents a pending message waiting to dispatch after the active
+	// turn finishes: a restrained dashed neutral frame without elevation shadow,
+	// subdued secondary body ink, and a default localized queued caption when
+	// Metadata is empty.
+	Queued bool
 	// PreviewLines sets the complete message preview budget; zero uses six.
 	// Plain text uses measured lines. Content and attachments share the same
 	// typography-derived reading height. A negative value keeps everything open.
@@ -80,18 +85,28 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 	return root.Children(func() {
 		ui.Column(c).MinWidth(0).MaxWidth(width).Shrink(1).Gap(8).Children(func() {
 			c.Key("body")
-			body := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).TextColor(tok.Text.Primary).
+			bodyInk := tok.Text.Primary
+			if o.Queued {
+				bodyInk = tok.Text.Secondary
+			}
+			body := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).TextColor(bodyInk).
 				FontSize(theme.FontBody).LineHeight(1.6)
 			background := ui.Transparent
 			if !o.Unframed {
 				background = tok.Surface.Raised
 				border := tok.Border.Subtle
+				if o.Queued {
+					background = tok.Surface.Subtle
+					border = tok.Border.Base
+				}
 				if tok.Mode == theme.AppearanceBlack {
 					background = tok.Surface.Base
 					border = tok.OLEDCornerSpec(false, theme.CornerBracketRest).MidBorder
 				}
 				body.Padding(theme.SpaceControl, 16).Radius(theme.RadiusPanel).Background(background).Border(1, border)
-				if tok.Mode != theme.AppearanceBlack {
+				if o.Queued {
+					body.BorderStyle(ui.BorderDashed)
+				} else if tok.Mode != theme.AppearanceBlack {
 					tok.Shadow.Card.Apply(body)
 				}
 				if align != ui.Center {
@@ -122,13 +137,17 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 					})
 				}
 			})
-			if o.Metadata != "" || o.Actions != nil {
+			metadata := o.Metadata
+			if metadata == "" && o.Queued {
+				metadata = i18n.Text(c, "speechBubbleQueued", nil)
+			}
+			if metadata != "" || o.Actions != nil {
 				c.Key("footer")
 				ui.Row(c).MinWidth(0).Wrap().Justify(align).AlignItems(ui.Center).
 					Gap(8).GapY(theme.SpaceMicro).Children(func() {
 					c.Key("metadata")
-					if o.Metadata != "" {
-						ui.Text(c, o.Metadata).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+					if metadata != "" {
+						ui.Text(c, metadata).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 					}
 					c.Key("actions")
 					if o.Actions != nil {

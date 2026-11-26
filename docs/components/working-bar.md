@@ -27,7 +27,11 @@ metric options sit in the collapsed Data settings below the primary controls.
 
 Set `Docked` to seat a 32-DIP bar flush above a composer. The optional
 `Trailing` slot renders host controls at the end of the same bar, including
-when there are no round metrics.
+when there are no round metrics. Set `Minimal: true` for a frameless 28-DIP
+single-line CLI-style status strip (no background surface, border, metrics,
+Details button, or Trailing controls) that still reserves one row above the
+composer so streaming content is never covered. Set `HideActivity: true` to
+omit the leading decorative mark in either Minimal or standard layouts.
 
 ```go
 if hasObservation {

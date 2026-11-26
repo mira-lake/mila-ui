@@ -704,3 +704,47 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 		})
 	}
 }
+
+func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-07")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+
+	d := &s.Composers.ConversationForm
+	// Switch WorkingBar to Minimal mode without activity mark and disable orchestration queue.
+	d.tray.WorkingSettings.mode = "minimal"
+	d.tray.WorkingSettings.showActivity = false
+	d.preferences.QueueEnabled = false
+	tt.Frame()
+
+	if !tt.HasText("Working") {
+		t.Fatal("minimal WorkingBar did not render status line in Composer-07")
+	}
+	if tt.HasText("Details") {
+		t.Fatal("minimal WorkingBar should omit Details button")
+	}
+
+	// Sending while running with QueueEnabled=false queues into B-zone dashed speechbubble fallback.
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Type("Queued in minimal mode")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	if len(d.queuedFallback) != 1 || len(d.messages) != 0 || d.toolbar.Composer.OrchestrationTurnCount() != 0 {
+		t.Fatalf("expected minimal queued fallback bubble: queued=%+v sent=%+v rail=%d", d.queuedFallback, d.messages, d.toolbar.Composer.OrchestrationTurnCount())
+	}
+	if !tt.HasText("Queued in minimal mode") || !tt.HasText("Queued") {
+		t.Fatal("B-zone minimal queued bubble did not render text and Queued caption")
+	}
+
+	// Completing the current turn promotes the queued fallback bubble into normal conversation history.
+	clickOriginalSize(t, tt, "Complete Turn")
+	if len(d.queuedFallback) != 0 || len(d.messages) != 1 || d.messages[0].text != "Queued in minimal mode" {
+		t.Fatalf("Complete Turn did not promote queued fallback bubble: queued=%+v sent=%+v", d.queuedFallback, d.messages)
+	}
+}
