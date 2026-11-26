@@ -47,11 +47,6 @@ type Options struct {
 	OnAccept             func(Change)
 }
 
-type barContentKey struct {
-	owner  *State
-	serial uint64
-}
-
 type barLayerKey uint64
 
 func ignoreCancellation(Request) {}
@@ -96,10 +91,21 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		s.focusBar = false
 		notify(r, pending)
 	}
+	pending := ui.Local(root, "inline-edit-action", func() barAction { return barAction{} })
+	if action := *pending; action.command != 0 {
+		*pending = barAction{}
+		if !unavailable && !o.ReadOnly && s.source == o.Text && action.target == s.interaction() {
+			action.apply(c, s, o)
+			c.After(0)
+		}
+	}
 	// A host cancellation handler may select a different document before
 	// returning. Build this frame against its original Text snapshot.
 	matched := s.phase == Idle || s.source == o.Text
 	interactive := !unavailable && !o.ReadOnly && matched
+	if !interactive || s.pressSource != o.Text {
+		s.pressSource = ""
+	}
 	if s.focusReply && interactive {
 		// Move focus with a replaced bar control only if the user is still
 		// working in the bar. A provider reply can arrive while focus is elsewhere.
@@ -153,10 +159,24 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			})
 		})
 		if canCapture {
-			capture := func() { s.capture = true }
+			target := s.interaction()
+			capture := func() {
+				if target == s.interaction() {
+					s.capture = true
+				}
+			}
 			scope.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputPointerUp && !ev.Canceled {
-					capture()
+				if ev.Button != 0 || target != s.interaction() {
+					return
+				}
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					s.pressSource = o.Text
+				case ui.InputPointerUp:
+					if !ev.Canceled && s.pressSource != "" && s.pressSource == o.Text {
+						capture()
+					}
+					s.pressSource = ""
 				}
 			}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 		}
@@ -175,59 +195,26 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if !anchor.Valid() || !interactive {
 			return
 		}
-		serial := s.serial
-		current := func() bool { return s.serial == serial }
-		run := func() {
-			if !current() || o.OnRequest == nil {
-				return
-			}
-			if r, err := s.Begin(); err == nil {
-				s.focusBar = true
-				s.cancelJob = o.OnCancel
-				if s.cancelJob == nil {
-					s.cancelJob = ignoreCancellation
-				}
-				o.OnRequest(r)
-			}
-		}
-		discard := func() {
-			if current() {
-				notify := s.cancellation(o.OnCancel)
-				r, pending := s.Discard()
-				s.body.Focus(c)
-				notify(r, pending)
-			}
-		}
-		stop := func() {
-			if current() {
-				s.cancellation(o.OnCancel)(s.Stop())
-			}
-		}
-		accept := func() {
-			if current() && o.OnAccept != nil {
-				if change, err := s.Accept(o.Text); err == nil {
-					s.body.Focus(c)
-					o.OnAccept(change)
-				}
-			}
-		}
+		actions := barActions{target: s.interaction(), pending: pending}
 		bar := func() {
-			ui.Column(c.Key(barContentKey{s, serial})).FillWidth().MinWidth(0).Gap(8).Children(func() {
-				renderBar(c, s, o, label, run, stop, discard, accept, tok)
+			content := ui.Column(c.Key(actions.target)).FillWidth().MinWidth(0).Gap(8)
+			input := observeBar(content)
+			controls := actions
+			controls.repeated = input.repeated && !input.fresh
+			var editor ui.Element
+			content.Children(func() {
+				editor = renderBar(c, s, o, label, controls, tok)
 			})
-		}
-		escape := func() {
-			if s.phase == Generating {
-				stop()
-			} else {
-				discard()
+			if editor.Valid() {
+				instructionKeys(c, editor, controls, o.Embedded)
+			}
+			if !editor.Valid() || !editor.Focused() {
+				barShortcuts(content, controls, input.command)
 			}
 		}
 		if o.Embedded {
 			panel := tok.ApplyPanel(ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8)).
-				Bind(&s.bar).
-				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
-				OnShortcut(0, ui.KeyEscape, escape)
+				Bind(&s.bar)
 			barTransition(c, panel, o.ReduceMotion, false)
 			panel.Children(bar)
 		} else {
@@ -240,8 +227,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					w, _ := c.Size()
 					width = w - 24
 				}
-				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(12).Gap(8).
-					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).OnShortcut(0, ui.KeyEscape, escape)
+				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(12).Gap(8)
 				barTransition(c, panel, o.ReduceMotion, true)
 				_, h := c.Size()
 				r := anchor.Bounds()
@@ -249,14 +235,19 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				panel.Children(func() {
 					ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Children(bar)
 				})
-				if panel.PressedOutside() {
-					// The outside press may have focused another control.
-					s.cancellation(o.OnCancel)(s.Discard())
-					c.After(0)
-				} else if panel.OverlayShortcut(0, ui.KeyEscape) {
-					escape()
-					c.After(0)
+				// The animated shell keeps its identity across bar replacements.
+				// Its last frame owns outside presses and unscoped Escape.
+				previous := ui.Local(panel, "interaction", func() interaction { return interaction{} })
+				outside := panel.PressedOutside()
+				escape := panel.OverlayShortcut(0, ui.KeyEscape)
+				if *previous == actions.target {
+					if outside {
+						actions.queue(dismissOutside, "")
+					} else if escape && !c.ShortcutRepeated() {
+						actions.escape()
+					}
 				}
+				*previous = actions.target
 			})
 		}
 	})
@@ -277,7 +268,8 @@ func barTransition(c *ui.Context, panel ui.Element, reduced, floating bool) {
 	panel.Transition(transition)
 }
 
-func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func(), tok theme.Tokens) {
+func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, actions barActions, tok theme.Tokens) ui.Element {
+	var editor ui.Element
 	quiet := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
 	if s.phase == Generating {
 		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
@@ -287,7 +279,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 				ui.Spinner(c).Size(16, 16)
 			}
 			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
-			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.Options{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.Options{Style: quiet, Icon: icons.Square()}).OnClick(actions.click(stopRewrite))
 			// Submitting removes the input or retry button. Keep the new
 			// bar in the keyboard scope so Escape can still stop the attempt.
 			if s.focusBar {
@@ -304,13 +296,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 				ui.Text(c, s.pending.Instruction).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).LineHeight(1.6)
 			}
 		})
-		return
+		return editor
 	}
 	if s.phase != Review {
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Action.InlineText)
 			ui.Text(c, label(o.Labels.Ask, "Ask")).FontWeight(600).Grow(1)
-			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(discard)
+			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(actions.click(dismiss))
 		})
 		if s.phase == Failed {
 			message := s.problem
@@ -321,19 +313,12 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		}
 		var submit func(string)
 		if o.OnRequest != nil && strings.TrimSpace(s.Instruction) != "" {
-			submit = func(string) { run() }
+			submit = actions.submit
 		}
-		editor := input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
+		editor = input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
 			Input:  input.Options{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
 			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
 		})
-		// The OS handles its candidate window. Keep these keys inside the
-		// instruction field while the SDK still reports a composition.
-		if editor.Composing() {
-			consume := func() {}
-			editor.OnShortcut(0, ui.KeyEscape, consume).
-				OnShortcut(ui.Ctrl, ui.KeyEnter, consume).OnShortcut(ui.Super, ui.KeyEnter, consume)
-		}
 		if s.focusBar {
 			editor.Focus()
 			s.focusBar = false
@@ -348,13 +333,17 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 					slot int
 					Preset
 				}{i, preset}
-				button.Button(c.Key(key), preset.Label, button.Options{Style: button.Style{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
+				button.Button(c.Key(key), preset.Label, button.Options{Style: button.Style{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { actions.submit(preset.Instruction) })
 			}
 		})
 	} else {
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
-			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
+			edit := button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(actions.click(editInstruction))
+			if s.focusBar && o.OnAccept == nil {
+				edit.Focus()
+				s.focusBar = false
+			}
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
@@ -362,13 +351,14 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
-			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)
+			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(actions.click(acceptProposal))
 			if s.focusBar {
 				acceptButton.Focus()
 				s.focusBar = false
 			}
-			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.Options{Style: quiet}).OnClick(discard)
-			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(run)
+			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.Options{Style: quiet}).OnClick(actions.click(dismiss))
+			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(func() { actions.submit(s.Instruction) })
 		})
 	}
+	return editor
 }

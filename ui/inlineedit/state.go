@@ -75,6 +75,7 @@ type State struct {
 	proposal    *textdiff.Comparison
 	preview     *textdiff.Comparison
 	problem     string
+	pressSource string
 	capture     bool
 	conflict    bool
 	focusBar    bool
@@ -144,6 +145,7 @@ func (s *State) Begin() (Request, error) {
 		return Request{}, errors.New("inlineedit: select text and supply an instruction before starting")
 	}
 	s.serial++
+	s.pressSource, s.capture = "", false
 	s.attempt++
 	r := Request{ID: s.serial, Text: s.selected, Instruction: s.Instruction, Selection: s.selection, Attempt: s.attempt, owner: s}
 	s.pending, s.phase, s.preview, s.problem = r, Generating, nil, ""
@@ -237,6 +239,7 @@ func (s *State) Discard() (Request, bool) {
 	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
 	s.cancelJob = nil
 	s.proposal, s.preview = nil, nil
+	s.pressSource = ""
 	s.capture, s.conflict, s.focusBar = false, false, false
 	s.focusReply = false
 	return r, pending
@@ -255,6 +258,7 @@ func (s *State) cancellation(fallback func(Request)) func(Request, bool) {
 }
 
 func (s *State) retire() {
+	s.pressSource = ""
 	s.capture, s.focusBar, s.focusReply = false, false, false
 	// A request begun directly by the host may continue across a detach.
 	// A request started by this view belongs to its mounted interaction.
