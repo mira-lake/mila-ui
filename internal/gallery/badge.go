@@ -445,9 +445,9 @@ func renderBadge(c *ui.Context, index int, d *badgeDemo, compact bool) {
 					name     string
 					presence badge.BadgePresence
 				}{
-					{"remy", "Aniseed Alpha", badge.PresenceOnline},
-					{"travis", "Aniseed Beta", badge.PresenceOffline},
-					{"cindy", "Aniseed Gamma", badge.PresenceOnline},
+					{"aniseed-alpha", "Aniseed Alpha", badge.PresenceOnline},
+					{"aniseed-beta", "Aniseed Beta", badge.PresenceOffline},
+					{"aniseed-gamma", "Aniseed Gamma", badge.PresenceOnline},
 				}
 				for _, user := range users {
 					c.Key(user.key)
