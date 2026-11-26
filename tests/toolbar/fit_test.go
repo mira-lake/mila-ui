@@ -88,6 +88,11 @@ func TestToolbarPinnedLabelFitAfterFontChange(t *testing.T) {
 		if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
 			t.Fatalf("size %d: More appeared with no folded actions", size)
 		}
+		width = size.Height()
+		tt.Frame()
+		if got := mustAccess(t, tt, ui.RoleButton, "Run background process").Bounds.W; got != width {
+			t.Fatalf("size %d: icon width = %g, available %g", size, got, width)
+		}
 		width = size.Height() - 1
 		tt.Frame()
 		mustClick(t, tt, "More")
@@ -98,4 +103,62 @@ func TestToolbarPinnedLabelFitAfterFontChange(t *testing.T) {
 			t.Fatalf("size %d: restored width = %g, want %g", size, got, full)
 		}
 	}
+}
+
+func TestToolbarPinnedLabelsCompactOnlyAsNeeded(t *testing.T) {
+	groups := []toolbar.Group{
+		{ID: "file", Items: []toolbar.Item{
+			{ID: "save", Label: "Save", Icon: icons.Save(), Pinned: true, ShowLabel: true},
+		}},
+		{ID: "history", Items: []toolbar.Item{
+			{ID: "undo", Label: "Undo", Icon: icons.Undo2(), Pinned: true},
+			{ID: "redo", Label: "Redo", Icon: icons.Redo2(), Pinned: true},
+		}},
+	}
+	width := float32(600)
+	tt := ui.NewTester(func(c *ui.Context) {
+		toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Actions", Width: width, Chrome: true, MoreLabel: "More", ReduceMotion: true})
+	}, 640, 180)
+
+	// The content-wrapped row includes Chrome, the divider and item spacing.
+	mixedWidth := mustAccess(t, tt, ui.RoleToolbar, "Actions").Bounds.W
+	saveWidth := mustAccess(t, tt, ui.RoleButton, "Save").Bounds.W
+	iconWidth := mustAccess(t, tt, ui.RoleButton, "Undo").Bounds.W
+	iconsWidth := mixedWidth - saveWidth + iconWidth
+	for i := range groups[1].Items {
+		groups[1].Items[i].ShowLabel = true
+	}
+	for _, tc := range []struct{ budget, wantSave float32 }{
+		{mixedWidth, saveWidth},
+		{iconsWidth, iconWidth},
+		{mixedWidth, saveWidth},
+	} {
+		width = tc.budget
+		tt.Frame()
+		if got := mustAccess(t, tt, ui.RoleButton, "Save").Bounds.W; got != tc.wantSave {
+			t.Fatalf("budget %g: Save width = %g, want %g", width, got, tc.wantSave)
+		}
+		for _, label := range []string{"Undo", "Redo"} {
+			if got := mustAccess(t, tt, ui.RoleButton, label).Bounds.W; got != iconWidth {
+				t.Fatalf("budget %g: %s width = %g, want %g", width, label, got, iconWidth)
+			}
+		}
+		if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
+			t.Fatalf("budget %g: More appeared with every action inline", width)
+		}
+	}
+
+	// Once a command folds, the icon row also needs a gap and the More button.
+	groups[0].Items = append(groups[0].Items, toolbar.Item{ID: "settings", Label: "Document settings"})
+	width = iconsWidth + 4 + iconWidth
+	tt.Frame()
+	for _, label := range []string{"Save", "Undo", "Redo"} {
+		mustAccess(t, tt, ui.RoleButton, label)
+	}
+	mustClick(t, tt, "More")
+	mustAccess(t, tt, ui.RoleMenuItem, "Document settings")
+	width -= 0.25
+	tt.Frame()
+	mustAccess(t, tt, ui.RoleButton, "Undo")
+	mustAccess(t, tt, ui.RoleMenuItem, "Redo")
 }

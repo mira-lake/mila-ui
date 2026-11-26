@@ -283,6 +283,10 @@ func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Op
 		itemWidths += float64(width) - float64(fit.width)
 		fit.width = width
 		fit.compact = true
+		// The trigger and its gap take space only after the first fold.
+		if layout.folded == nil {
+			return rowWidth() <= float64(budget)
+		}
 		return fitsMore()
 	}) {
 		return layout

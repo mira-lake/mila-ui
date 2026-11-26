@@ -360,6 +360,63 @@ func TestToolbarClosedMoreReturnsFocusToTrailingActionWhenItDisappears(t *testin
 	}
 }
 
+func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
+	var clicks, actions []string
+	item := func(id, label string, icon *ui.SVG) toolbar.Item {
+		return toolbar.Item{
+			ID: id, Label: label, Icon: icon, Pinned: true, ShowLabel: true,
+			OnClick: func() { clicks = append(clicks, id) },
+		}
+	}
+	groups := []toolbar.Group{{Items: []toolbar.Item{
+		item("save", "Save", icons.Save()),
+		item("undo", "Undo", icons.Undo2()),
+		item("redo", "Redo", icons.Redo2()),
+	}}}
+	var state toolbar.State
+	width := float32(480)
+	tt := ui.NewTester(func(c *ui.Context) {
+		toolbar.Toolbar(c, &state, groups, toolbar.Options{
+			Width: width, MoreLabel: "More", ReduceMotion: true,
+			OnAction: func(id string) { actions = append(actions, id) },
+		})
+	}, 520, 200)
+	tt.SetDirection(ui.RightToLeft)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Undo") {
+		t.Fatal("Left from the first action did not focus Undo in RTL")
+	}
+	const iconsWidth = 3*36 + 2*4
+	width = iconsWidth
+	tt.Frame()
+	if !tt.Focused("Undo") {
+		t.Fatal("Undo lost focus when its label compacted")
+	}
+	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, "Redo")
+	if !tt.Focused("Redo") {
+		t.Fatal("click did not focus the compact Redo button")
+	}
+
+	width = iconsWidth - 0.25
+	tt.Frame()
+	if !tt.Focused("More") {
+		t.Fatal("folding Redo did not move focus to More")
+	}
+	tt.Key(0, ui.KeyEnter)
+	mustAccess(t, tt, ui.RoleMenuItem, "Redo")
+	width = iconsWidth
+	tt.Frame()
+	if state.MoreOpen || !tt.Focused("Redo") {
+		t.Fatal("widening to the icon row did not close More and restore focus to Redo")
+	}
+	want := []string{"undo", "redo"}
+	if !slices.Equal(clicks, want) || !slices.Equal(actions, want) {
+		t.Fatalf("item callbacks = %v, host actions = %v, want %v each", clicks, actions, want)
+	}
+}
+
 func TestToolbarInitiallyHiddenRetiresOpenOverflow(t *testing.T) {
 	state := toolbar.State{MoreOpen: true}
 	hidden := true
