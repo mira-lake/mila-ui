@@ -69,15 +69,14 @@ type Candidate struct {
 	Data []byte
 	// Source records how this candidate originated; zero defaults to SourceMemory or SourcePath.
 	Source SourceKind
-	// Thumbnail optionally supplies a preview bitmap. Caller-supplied bitmaps remain caller-owned;
-	// bitmaps decoded by PreparePaths or PreparePNGBytes transfer ownership to State on AddCandidates.
+	// Thumbnail optionally supplies a preview bitmap. A prepared candidate transfers its original
+	// bitmap to State on AddCandidates. Caller-supplied previews remain caller-owned.
 	Thumbnail *ui.Bitmap
 	// ReadError optionally marks an unreadable local file so the row surfaces a clear failure reason.
 	ReadError string
 
-	preparedPNG  []byte // Private file bytes, also retained by the prepared PNG bitmap.
+	prepared     *candidatePreparation
 	modNano      int64
-	ownedThumb   bool
 	thumbChecked bool
 }
 
@@ -284,7 +283,7 @@ type asyncPreparedBatch struct {
 type State struct {
 	items        []Item
 	itemsGen     uint64
-	ownedThumbs  map[*ui.Bitmap]int // Number of selected rows using each managed bitmap.
+	thumbnails   thumbnailSelection
 	cancels      map[string]func()
 	rules        Rules
 	nextID       uint64
@@ -379,7 +378,7 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 			Path:         path,
 			Source:       SourcePath,
 			Thumbnail:    bmp,
-			ownedThumb:   bmp != nil,
+			prepared:     newCandidatePreparation(bmp, nil),
 			thumbChecked: true,
 			modNano:      info.ModTime().UnixNano(),
 		})
@@ -399,7 +398,7 @@ func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, boo
 		cand.Data = bytes.Clone(cand.Data)
 	} else {
 		// Without a bitmap, the host can take the preparation buffer itself.
-		cand.preparedPNG = nil
+		cand.prepared = nil
 	}
 	return cand, ok
 }
@@ -440,10 +439,9 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 		Size:         int64(len(pngData)),
 		MIMEType:     "image/png",
 		Data:         pngData,
-		preparedPNG:  pngData,
+		prepared:     newCandidatePreparation(bmp, pngData),
 		Source:       SourceClipboardImage,
 		Thumbnail:    bmp,
-		ownedThumb:   bmp != nil,
 		thumbChecked: true,
 	}, true, false
 }
@@ -643,7 +641,7 @@ func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
 		return 0
 	}
-	return len(s.ownedThumbs)
+	return s.thumbnails.owned
 }
 
 // PendingAsync reports whether background file or image preparation work is in flight
@@ -739,7 +737,12 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	firstRejectedName := ""
 	overflow := false
 	added := make([]Item, 0, min(len(incoming), room))
+	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	for _, cand := range incoming {
+		png := cand.handoff(offered)
+		if s.closed {
+			continue
+		}
 		name := strings.TrimSpace(cand.Name)
 		if name == "" && cand.Path != "" {
 			name = filepath.Base(cand.Path)
@@ -756,7 +759,6 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			if rejectedCount == 1 {
 				firstRejectedName = cand.Name
 			}
-			releaseCandidateThumb(&cand)
 			continue
 		}
 		if len(cand.Data) > 0 && cand.Path == "" {
@@ -766,7 +768,6 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		if cand.Path != "" {
 			key := pathIdentity{cand.Path, cand.Size, cand.modNano}
 			if _, duplicate := diskFiles[key]; duplicate {
-				releaseCandidateThumb(&cand)
 				continue
 			}
 			if diskFiles == nil {
@@ -776,7 +777,6 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		}
 		if len(added) == room {
 			overflow = true
-			releaseCandidateThumb(&cand)
 			continue
 		}
 
@@ -792,20 +792,19 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		switch {
 		case len(cand.Data) == 0:
 			cand.Data = nil
-		case bytes.Equal(cand.Data, cand.preparedPNG):
-			cand.Data = cand.preparedPNG
+		case bytes.Equal(cand.Data, png):
+			cand.Data = png
 		default:
 			cand.Data = bytes.Clone(cand.Data)
 		}
-
 		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
 		unreadable := cand.ReadError != ""
-		thumb, owned := cand.Thumbnail, cand.ownedThumb
-		if !tooLarge && !unreadable {
-			thumb, owned = s.resolveThumbnail(cand)
-		}
-		if owned || s.ownedThumbs[thumb] > 0 {
-			s.retainThumbnail(thumb)
+		thumb := cand.Thumbnail
+		if thumb == nil && !tooLarge && !unreadable {
+			thumb = cand.decodeThumbnail()
+			if thumb != nil {
+				offered[thumb] = &candidatePreparation{}
+			}
 		}
 
 		status := StatusNone
@@ -846,6 +845,22 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		added = append(added, it)
 	}
 
+	// A decoder may have cleared or closed the selection. Count the rows
+	// being delivered before disposing of any offered previews, including refusals.
+	if !s.closed {
+		for _, it := range added {
+			s.thumbnails.retain(it.Thumbnail)
+		}
+	}
+	for bmp, owner := range offered {
+		if !s.thumbnails.adopt(bmp, owner) {
+			owner.discard(bmp)
+		}
+	}
+	if s.closed {
+		return nil
+	}
+
 	switch {
 	case rejectedCount > 0:
 		if rejectedCount == 1 && len(incoming) == 1 {
@@ -875,7 +890,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			s.cancelPreparation()
 		}
 		for _, old := range s.items {
-			s.releaseOwnedThumb(old.Thumbnail)
+			s.thumbnails.remove(old.Thumbnail)
 		}
 		clear(s.items)
 		s.items = append(s.items[:0], added...)
@@ -940,7 +955,7 @@ func (s *State) Remove(id string) bool {
 	onRemove := s.rules.OnRemove
 	cancel := s.cancels[id]
 	delete(s.cancels, id)
-	s.releaseOwnedThumb(removed.Thumbnail)
+	s.thumbnails.remove(removed.Thumbnail)
 
 	neighborID := ""
 	if idx+1 < len(s.items) {
@@ -1026,7 +1041,7 @@ func (s *State) Close() {
 	s.closed = true
 	s.epoch++
 	s.cancelPreparation()
-	s.releaseAllOwnedThumbs()
+	s.thumbnails.retire(nil)
 	s.items = nil
 	s.itemsGen++
 	s.rules = Rules{}
@@ -1162,23 +1177,6 @@ func (s *State) beginUpload(id string, upload UploadHandler, notifyStart bool) {
 	}
 }
 
-func (s *State) resolveThumbnail(cand Candidate) (*ui.Bitmap, bool) {
-	if cand.Thumbnail != nil {
-		return cand.Thumbnail, cand.ownedThumb
-	}
-	if cand.thumbChecked || cand.ReadError != "" || !decodableBitmapExtension(cand.Name, cand.MIMEType) {
-		return nil, false
-	}
-	if cand.Size > maxThumbnailDecodeBytes {
-		return nil, false
-	}
-	bmp := decodeCandidateBytes(cand.Path, cand.Data)
-	if bmp == nil {
-		return nil, false
-	}
-	return bmp, true
-}
-
 func decodeCandidateBytes(path string, clonedData []byte) *ui.Bitmap {
 	if len(clonedData) > 0 {
 		return decodeBoundedBitmap(clonedData)
@@ -1247,21 +1245,6 @@ func validBitmapDimensions(w, h int) bool {
 	return int64(w)*int64(h) <= maxThumbnailPixels
 }
 
-func releaseCandidateThumb(cand *Candidate) {
-	cand.preparedPNG = nil
-	if cand.ownedThumb && cand.Thumbnail != nil {
-		cand.Thumbnail.ReleasePixels()
-		cand.Thumbnail = nil
-		cand.ownedThumb = false
-	}
-}
-
-func releasePreparedCandidates(candidates []Candidate) {
-	for i := range candidates {
-		releaseCandidateThumb(&candidates[i])
-	}
-}
-
 func (s *State) cancelAllUploads() {
 	if len(s.cancels) == 0 {
 		return
@@ -1276,29 +1259,6 @@ func (s *State) cancelAllUploads() {
 	for _, fn := range pending {
 		fn()
 	}
-}
-
-func (s *State) retainThumbnail(bmp *ui.Bitmap) {
-	if s.ownedThumbs == nil {
-		s.ownedThumbs = make(map[*ui.Bitmap]int)
-	}
-	s.ownedThumbs[bmp]++
-}
-
-func (s *State) releaseOwnedThumb(bmp *ui.Bitmap) {
-	if n := s.ownedThumbs[bmp]; n == 1 {
-		delete(s.ownedThumbs, bmp)
-		bmp.ReleasePixels()
-	} else if n > 1 {
-		s.ownedThumbs[bmp]--
-	}
-}
-
-func (s *State) releaseAllOwnedThumbs() {
-	for bmp := range s.ownedThumbs {
-		bmp.ReleasePixels()
-	}
-	s.ownedThumbs = nil
 }
 
 func (s *State) effectiveMaxFiles() int {

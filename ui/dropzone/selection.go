@@ -4,15 +4,13 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
-
-	"github.com/egoist/mygo/ui"
 )
 
 const autoIDPrefix = "dz-"
 
 func (s *State) setNormalizedItems(incoming []Item) {
-	previousThumbs := s.ownedThumbs
-	s.ownedThumbs = nil
+	previousThumbs := s.thumbnails
+	s.thumbnails = thumbnailSelection{}
 	clear(s.items)
 	s.items = s.items[:0]
 	s.itemsGen++
@@ -37,6 +35,9 @@ func (s *State) setNormalizedItems(incoming []Item) {
 		return s.itemsGen != gen && s.hasItemID(id)
 	}
 	for _, item := range incoming {
+		if s.closed {
+			break
+		}
 		item.ID = strings.TrimSpace(item.ID)
 		if item.ID == "" || claimed[item.ID] {
 			item.ID = s.allocateID(occupied)
@@ -44,14 +45,10 @@ func (s *State) setNormalizedItems(incoming []Item) {
 		claimed[item.ID] = true
 		s.appendRestoredItem(item, previousThumbs)
 	}
-	for bmp := range previousThumbs {
-		if s.ownedThumbs[bmp] == 0 {
-			bmp.ReleasePixels()
-		}
-	}
+	previousThumbs.retire(&s.thumbnails)
 }
 
-func (s *State) appendRestoredItem(item Item, previousThumbs map[*ui.Bitmap]int) {
+func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection) {
 	if item.MIMEType == "" {
 		item.MIMEType = InferMIMEType(item.Name)
 	}
@@ -63,13 +60,23 @@ func (s *State) appendRestoredItem(item Item, previousThumbs map[*ui.Bitmap]int)
 	if len(item.Data) > 0 {
 		item.Data = bytes.Clone(item.Data)
 	}
+	owner := previousThumbs.uses[item.Thumbnail].owner
 	if item.Thumbnail == nil && decodableBitmapExtension(item.Name, item.MIMEType) {
-		if bmp := decodeCandidateBytes(item.Path, item.Data); bmp != nil {
-			item.Thumbnail = bmp
-			s.retainThumbnail(bmp)
+		bmp := decodeCandidateBytes(item.Path, item.Data)
+		if s.closed {
+			if bmp != nil {
+				bmp.ReleasePixels()
+			}
+			return
 		}
-	} else if previousThumbs[item.Thumbnail] > 0 {
-		s.retainThumbnail(item.Thumbnail)
+		if bmp != nil {
+			item.Thumbnail = bmp
+			owner = &candidatePreparation{}
+		}
+	}
+	s.thumbnails.retain(item.Thumbnail)
+	if owner != nil {
+		s.thumbnails.adopt(item.Thumbnail, owner)
 	}
 	item.fresh = false
 	s.items = append(s.items, item)
