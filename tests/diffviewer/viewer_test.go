@@ -487,6 +487,20 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 			if _, stillOpen := tt.AccessByRole(ui.RoleButton, "Request review"); stillOpen {
 				t.Fatal("floating hunk action remained visible after pointer left and grace elapsed")
 			}
+
+			// Pressing inside a hunk button and releasing outside the viewer must not stick the bar open.
+			tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+			btn, ok = tt.AccessByRole(ui.RoleButton, "Request review")
+			if !ok {
+				t.Fatal("floating hunk action did not reappear for outside-release test")
+			}
+			tt.Press(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Move(10, 10)
+			tt.Release(10, 10)
+			tt.Advance(250 * time.Millisecond)
+			if _, stuck := tt.AccessByRole(ui.RoleButton, "Request review"); stuck {
+				t.Fatal("floating hunk action remained stuck open after pointer release outside viewer")
+			}
 		})
 	}
 }

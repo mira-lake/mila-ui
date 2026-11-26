@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -175,5 +176,43 @@ func TestMessageNavLiveScrollTracking(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Reading turn 1 / 8") || d.active != "turn-1" {
 		t.Fatalf("programmatic scroll to top did not update active turn: active=%q", d.active)
+	}
+}
+
+func TestMessageNavProgrammaticScrollToAfterDirectoryJumpReleasesSelection(t *testing.T) {
+	d := &messageNavDemo{}
+	tt := ui.NewTester(func(c *ui.Context) { d.render(c, 760, 1) }, 760, 520)
+	tt.SetLocale("en")
+	// Navigate to turn 1 through the directory and let it settle.
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, galleryText("en", "messageNavLabel"))
+	if !ok {
+		t.Fatal("missing directory popup")
+	}
+	turn1Label := galleryText("en", "messageNavPrompt1")
+	clicked := false
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && a.Name == turn1Label && a.Bounds.X >= popup.Bounds.X {
+			tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+			clicked = true
+			break
+		}
+	}
+	if !clicked {
+		t.Fatal("missing turn 1 row inside directory popup")
+	}
+	tt.Advance(time.Second)
+	if d.active != "turn-1" {
+		t.Fatalf("after navigating to turn 1: active=%q", d.active)
+	}
+
+	// A subsequent programmatic ScrollTo to the end must release the old selected pin and track to turn 8.
+	d.scroll.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.selected != "" || d.active != "turn-8" || !tt.HasText("Reading turn 8 / 8") {
+		t.Fatalf("programmatic ScrollTo after settled directory jump stayed pinned: selected=%q active=%q y=%g maxY=%g", d.selected, d.active, d.scroll.Y, d.scroll.MaxY)
 	}
 }

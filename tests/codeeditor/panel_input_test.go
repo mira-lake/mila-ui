@@ -131,8 +131,8 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	if !ok || !replace.Focused {
 		t.Fatalf("toggling Replace row did not focus replacement input: %+v", replace)
 	}
-	tt.Type("omega")
-	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || replace.Value != "omega" {
+	tt.Type("替换🙂")
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || replace.Value != "替换🙂" {
 		t.Fatalf("typing after opening Replace did not reach replacement input: %+v", replace)
 	}
 	if state.Buffer.String() != source {
@@ -156,5 +156,15 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	}
 	if query, ok = tt.AccessByRole(ui.RoleTextField, "Find text"); !ok || !query.Focused {
 		t.Fatalf("collapsing Replace did not return focus to Find: %+v", query)
+	}
+
+	// Re-expanding Replace focuses and selects the existing Unicode replacement text so typing overwrites it.
+	clickInlineReplaceToggle()
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || !replace.Focused {
+		t.Fatalf("re-expanding Replace did not focus replacement input: %+v", replace)
+	}
+	tt.Type("新值")
+	if replace, ok = tt.AccessByRole(ui.RoleTextField, "Replacement text"); !ok || replace.Value != "新值" {
+		t.Fatalf("typing after re-expanding Replace did not overwrite selected Unicode text: %+v", replace)
 	}
 }

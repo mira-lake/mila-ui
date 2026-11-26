@@ -265,28 +265,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		tok := theme.TokensFor(c.Theme())
 		reduced := c.Preferences().ReduceMotion
 		atEnd := d.List.AtEnd()
-		if d.resumingFollow {
-			if atEnd {
-				d.resumingFollow = false
-			} else if !d.StreamScroll.Scrolling() {
-				d.List.ScrollToEnd()
-				d.resumingFollow = false
-			} else if d.StreamScroll.MaxY > d.resumeTarget {
-				d.resumeTarget = d.StreamScroll.MaxY
-				d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
-			}
-		}
-		if atEnd || d.StreamScroll.MaxY <= 0 {
-			d.hasNewBelow = false
-			d.seenSourceLen = len(d.Source)
-		} else if len(d.Source) > d.seenSourceLen && !d.resumingFollow {
-			d.hasNewBelow = true
-		}
-		cancelResume := func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-				d.resumingFollow = false
-			}
-		}
+		d.syncStreamFollow(atEnd)
 		ui.Box(c.Key("stream-stage")).FillWidth().Height(380).Clip().Children(func() {
 			ui.Column(c).Fill().Selectable().Children(func() {
 				ui.List(c, &d.List, 3, func(j int) {
@@ -306,7 +285,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 							d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[2]))
 						}
 					})
-				}).TrackScroll(&d.StreamScroll).ObserveInput(cancelResume).Grow(1).FillWidth().MinWidth(0)
+				}).TrackScroll(&d.StreamScroll).ObserveInput(d.cancelStreamResume).Grow(1).FillWidth().MinWidth(0)
 			})
 			if d.hasNewBelow && !atEnd {
 				label := i18n.Text(c, "codeBlockLatest", nil)
@@ -319,18 +298,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 					} else if pill.Hovered() {
 						pill.Background(tok.Surface.Hover).BorderColor(tok.Border.Strong)
 					}
-					pill.OnClick(func() {
-						d.hasNewBelow = false
-						d.seenSourceLen = len(d.Source)
-						if reduced || d.StreamScroll.MaxY <= 0 {
-							d.resumingFollow = false
-							d.List.ScrollToEnd()
-							return
-						}
-						d.resumingFollow = true
-						d.resumeTarget = d.StreamScroll.MaxY
-						d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
-					})
+					pill.OnClick(func() { d.jumpToLatest(reduced) })
 					pill.Children(func() {
 						ui.Icon(c, icons.ArrowDown()).Size(13, 13).TextColor(tok.Text.Secondary).Shrink(0).AccessHidden(true)
 						ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
@@ -343,6 +311,56 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 	d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
 	if d.section24Requested && d.scrollToSection24(c) {
 		d.section24Requested = false
+	}
+}
+
+func (d *markdownReaderDemo) syncStreamFollow(atEnd bool) {
+	if d.resumingFollow {
+		switch {
+		case atEnd:
+			d.resumingFollow = false
+		case !d.StreamScroll.Scrolling():
+			target := min(d.resumeTarget, d.StreamScroll.MaxY)
+			if d.StreamScroll.MaxY > 0 && d.StreamScroll.Y >= target-2 {
+				d.List.ScrollToEnd()
+				d.seenSourceLen = len(d.Source)
+				d.hasNewBelow = false
+			}
+			d.resumingFollow = false
+		case d.StreamScroll.MaxY > d.resumeTarget:
+			d.resumeTarget = d.StreamScroll.MaxY
+			d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
+		}
+	}
+	if atEnd || d.StreamScroll.MaxY <= 0 {
+		d.hasNewBelow = false
+		d.seenSourceLen = len(d.Source)
+	} else if !d.resumingFollow && len(d.Source) > d.seenSourceLen {
+		d.hasNewBelow = true
+	}
+}
+
+func (d *markdownReaderDemo) jumpToLatest(reduced bool) {
+	d.hasNewBelow = false
+	if reduced || d.StreamScroll.MaxY <= 0 {
+		d.resumingFollow = false
+		d.seenSourceLen = len(d.Source)
+		d.List.ScrollToEnd()
+		return
+	}
+	d.resumingFollow = true
+	d.resumeTarget = d.StreamScroll.MaxY
+	d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
+}
+
+func (d *markdownReaderDemo) cancelStreamResume(ev ui.InputEvent) {
+	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+		if d.resumingFollow && ev.Kind == ui.InputScroll && ev.DY < 0 && d.StreamScroll.Y <= 0 && d.StreamScroll.Scrolling() {
+			// When already at scroll top, upward wheel does not start a wheel
+			// glide; stop the pending ScrollTo glide in place.
+			d.StreamScroll.ScrollTo(d.StreamScroll.X, d.StreamScroll.Y, ui.Animation{})
+		}
+		d.resumingFollow = false
 	}
 }
 

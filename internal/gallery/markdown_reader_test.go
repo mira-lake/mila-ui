@@ -596,3 +596,43 @@ func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
 		t.Fatalf("reply markdown reaches into the stage vertical scrollbar track: list=%+v reply=%+v clearance=%g", listBounds, replyBounds, clearance)
 	}
 }
+
+func TestMarkdownStreamUpwardWheelCancelsLatestOutputGlide(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(380).Children(func() { renderMarkdownReader(c, 15, d, true) })
+	}, 420, 460)
+	tt.SetLocale("en")
+	d.start(tt.Now())
+	tt.Frame()
+	for range 5 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	if d.StreamScroll.MaxY <= 0 {
+		t.Fatalf("expected streaming messages to overflow viewport, maxY=%g", d.StreamScroll.MaxY)
+	}
+	// Scroll up mid-stream and let a chunk arrive so Latest output appears.
+	tt.Wheel(190, 200, 0, -240)
+	tt.Advance(200 * time.Millisecond)
+	tt.Advance(200 * time.Millisecond)
+	pill, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok {
+		t.Fatal("floating Latest output pill missing before click")
+	}
+
+	// Click Latest output to begin smooth glide, then immediately wheel upward mid-glide to interrupt.
+	tt.ClickAt(pill.Bounds.X+pill.Bounds.W/2, pill.Bounds.Y+pill.Bounds.H/2)
+	tt.Advance(60 * time.Millisecond)
+	tt.Wheel(190, 200, 0, -240)
+	tt.Advance(250 * time.Millisecond)
+	// Append additional content below while scrolled up and rebuild.
+	d.Source += "\nExtra trailing paragraph after wheel interruption.\n"
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if d.List.AtEnd() || d.StreamScroll.Y >= d.StreamScroll.MaxY-20 {
+		t.Fatalf("upward wheel during Latest output glide was hijacked back to bottom: atEnd=%t y=%g maxY=%g", d.List.AtEnd(), d.StreamScroll.Y, d.StreamScroll.MaxY)
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+		t.Fatalf("Latest output pill did not reappear after interrupting glide with upward wheel: atEnd=%t hasNew=%t resuming=%t y=%g maxY=%g", d.List.AtEnd(), d.hasNewBelow, d.resumingFollow, d.StreamScroll.Y, d.StreamScroll.MaxY)
+	}
+}

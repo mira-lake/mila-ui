@@ -54,17 +54,21 @@ func conversationBlocks(c *ui.Context) []conversationBlock {
 
 func (d *messageNavDemo) syncActive(c *ui.Context, blocks []conversationBlock, variant int) {
 	if d.selected != "" {
-		if d.scroll.Scrolling() {
-			d.selectedSettled = false
-			d.lastScrollY = d.scroll.Y
-			d.active = d.selected
-			return
-		}
-		if d.selectedSettled && d.scroll.Y != d.lastScrollY {
-			d.selected = ""
+		if d.selectedSettled {
+			if d.scroll.Scrolling() || d.scroll.Y != d.lastScrollY {
+				// Release the navigation pin on any subsequent user or
+				// programmatic scroll once the original jump has settled.
+				d.selected = ""
+				d.selectedSettled = false
+			} else {
+				d.active = d.selected
+				return
+			}
 		} else {
-			d.selectedSettled = true
 			d.lastScrollY = d.scroll.Y
+			if !d.scroll.Scrolling() {
+				d.selectedSettled = true
+			}
 			d.active = d.selected
 			return
 		}
@@ -177,6 +181,10 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 					}
 				})
 			})
+			if d.selected != "" && !d.scroll.Scrolling() {
+				d.selectedSettled = true
+				d.lastScrollY = d.scroll.Y
+			}
 			if d.scroll.Y != scrollBefore {
 				d.syncActive(c, blocks, variant)
 				if d.active != activeBefore {

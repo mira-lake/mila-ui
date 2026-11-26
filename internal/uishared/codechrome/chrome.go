@@ -115,8 +115,6 @@ type findBarLocal struct {
 	wasOpen      bool
 	wasReplacing bool
 	focusReplace bool
-	query        ui.Handle
-	replace      ui.Handle
 }
 
 // FindBar builds the shared find controls with the editor's native bindings.
@@ -129,13 +127,11 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	BindPanelFocus(bar, f.Close)
 	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
+		var queryEl, replaceEl ui.Element
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			queryEl := f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil)).Bind(&local.query)
+			queryEl = f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
 			if local.wasOpen && local.wasReplacing && !f.Replacing() {
 				queryEl.Focus()
-			}
-			if f.Replacing() {
-				queryEl.OnShortcut(0, ui.KeyTab, func() { local.replace.Focus(c) })
 			}
 			if f.CanReplace() {
 				replaceMode := QuietTool(c.Key("replace-mode"), i18n.Text(c, "codeEditorReplace", nil), icons.Replace()).Checked(f.Replacing()).Expanded(f.Replacing())
@@ -169,8 +165,9 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			QuietTool(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown()).OnClick(f.Next)
 		})
 		if f.Replacing() {
-			replaceEl := f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil)).Bind(&local.replace)
-			replaceEl.OnShortcut(ui.Shift, ui.KeyTab, func() { local.query.Focus(c) })
+			replaceEl = f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
+			queryEl.OnShortcut(0, ui.KeyTab, func() { replaceEl.Focus() })
+			replaceEl.OnShortcut(ui.Shift, ui.KeyTab, func() { queryEl.Focus() })
 			if local.focusReplace {
 				local.focusReplace = false
 				replaceEl.Focus().SetTextSelection(0, utf8.RuneCountInString(*f.Replacement()))
