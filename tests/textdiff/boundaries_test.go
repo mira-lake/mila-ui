@@ -57,6 +57,31 @@ func TestWordBoundariesKeepSharedBreaksAndGraphemes(t *testing.T) {
 	}
 }
 
+func TestCompareValidatesSharedParagraphs(t *testing.T) {
+	const limit = 256 << 10
+	prefix := strings.Repeat("界\n", limit/len("界\n")-1)
+	before, after := prefix+"甲\n", prefix+"乙\n"
+	for _, mode := range []textdiff.Granularity{textdiff.Words, textdiff.Characters} {
+		cmp, err := textdiff.Compare(before, after, mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmp.Coarse() || cmp.Original() != before || cmp.Replacement() != after {
+			t.Fatal("local edit at the input limit lost its fine comparison or source")
+		}
+		for _, tc := range []struct{ name, old, next string }{
+			{"oversized original", before + "x", after},
+			{"oversized replacement", before, after + "x"},
+			{"invalid shared prefix", "\xff\nA", "\xff\nB"},
+			{"invalid shared suffix", "A\n\xff", "B\n\xff"},
+		} {
+			if cmp, err := textdiff.Compare(tc.old, tc.next, mode); err == nil || cmp != nil {
+				t.Errorf("%s, mode %v: expected an error and no comparison", tc.name, mode)
+			}
+		}
+	}
+}
+
 func TestSourceDisplayHasPlainTextFrameCost(t *testing.T) {
 	const tail = " \t\r\n👩‍💻\n"
 	before := strings.Repeat("甲界", 60) + tail

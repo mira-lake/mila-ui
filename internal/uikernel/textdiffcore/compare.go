@@ -51,14 +51,16 @@ func Compare(old, next string, words bool) (Result, error) {
 		n := utf8.RuneCountInString(old)
 		return Result{Segments: []Segment{{Kind: Equal, Text: old, OldEnd: n, NewEnd: n}}}, nil
 	}
-	a, b := tokens(old, words), tokens(next, words)
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
+	prefix, suffix := commonLineEdges(old, next)
+	a := tokens(old[prefix:len(old)-suffix], words)
+	b := tokens(next[prefix:len(next)-suffix], words)
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		prefix += len(a[0])
+		a, b = a[1:], b[1:]
 	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		suffix += len(a[len(a)-1])
+		a, b = a[:len(a)-1], b[:len(b)-1]
 	}
 	var result Result
 	oldAt, newAt := 0, 0
@@ -77,14 +79,13 @@ func Compare(old, next string, words bool) (Result, error) {
 		s.OldEnd, s.NewEnd = oldAt, newAt
 		result.Segments = append(result.Segments, s)
 	}
-	add(Equal, strings.Join(a[:prefix], ""))
-	aa, bb := a[prefix:len(a)-suffix], b[prefix:len(b)-suffix]
+	add(Equal, old[:prefix])
 	// Bound worst-case work deterministically. Common edges have already been
 	// removed, so long documents with a small local edit still get fine detail.
-	if len(aa)+len(bb) > 8192 || int64(len(aa))*int64(len(bb)) > 1<<20 {
+	if len(a)+len(b) > 8192 || int64(len(a))*int64(len(b)) > 1<<20 {
 		result.Coarse = true
-		add(Delete, strings.Join(aa, ""))
-		add(Insert, strings.Join(bb, ""))
+		add(Delete, old[prefix:len(old)-suffix])
+		add(Insert, next[prefix:len(next)-suffix])
 	} else {
 		ids := map[string]rune{}
 		// The 8,192-token bound keeps IDs below the surrogate range.
@@ -102,7 +103,7 @@ func Compare(old, next string, words bool) (Result, error) {
 			}
 			return out
 		}
-		left, right := encode(aa), encode(bb)
+		left, right := encode(a), encode(b)
 		dmp := diffmatchpatch.New()
 		dmp.DiffTimeout = 0 // The work bound above makes output deterministic.
 		for _, op := range dmp.DiffMainRunes(left, right, false) {
@@ -120,8 +121,40 @@ func Compare(old, next string, words bool) (Result, error) {
 			add(kind, text.String())
 		}
 	}
-	add(Equal, strings.Join(a[len(a)-suffix:], ""))
+	add(Equal, old[len(old)-suffix:])
 	return result, nil
+}
+
+// commonLineEdges returns byte lengths of equal text that can be skipped
+// before tokenization. A hard line break separates both graphemes and words.
+func commonLineEdges(old, next string) (prefix, suffix int) {
+	limit := min(len(old), len(next))
+	head, tail := 0, 0
+	for head < limit && old[head] == next[head] {
+		head++
+	}
+	// Reserve the entire common byte prefix. Its last partial line can still
+	// contain matching tokens, which take precedence over suffix matches.
+	for tail < limit-head && old[len(old)-1-tail] == next[len(next)-1-tail] {
+		tail++
+	}
+
+	// Cut before a hard break, except for LF. Cutting after LF keeps a CRLF
+	// together even when only its CR or LF is shared by both texts.
+	boundary := func(text string, i int) int {
+		if text[i] == '\n' {
+			return i + 1
+		}
+		return i
+	}
+	if i := strings.LastIndexAny(old[:head], lineBreakRunes); i >= 0 {
+		prefix = boundary(old, i)
+	}
+	trailing := old[len(old)-tail:]
+	if i := strings.IndexAny(trailing, lineBreakRunes); i >= 0 {
+		suffix = len(trailing) - boundary(trailing, i)
+	}
+	return prefix, suffix
 }
 
 func tokens(text string, words bool) []string {
@@ -161,10 +194,9 @@ func tokens(text string, words bool) []string {
 	return out
 }
 
+const lineBreakRunes = "\r\n\v\f\u0085\u2028\u2029"
+
 func hardBreak(token string) bool {
-	switch token {
-	case "\r", "\n", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029":
-		return true
-	}
-	return false
+	r, size := utf8.DecodeRuneInString(token)
+	return token == "\r\n" || size == len(token) && strings.ContainsRune(lineBreakRunes, r)
 }

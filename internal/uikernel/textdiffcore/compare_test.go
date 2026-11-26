@@ -103,12 +103,78 @@ func TestFineComparisonBudgetBoundaries(t *testing.T) {
 	}{
 		{8191, 1, false},
 		{8192, 1, true},
+		{8192, 0, false},
+		{0, 8193, true},
 		{1024, 1024, false},
 		{1024, 1025, true},
 	} {
-		r := verify(t, strings.Repeat("甲", tc.oldCount), strings.Repeat("乙", tc.newCount), false)
-		if r.Coarse != tc.coarse {
-			t.Errorf("%d by %d tokens: coarse = %v, want %v", tc.oldCount, tc.newCount, r.Coarse, tc.coarse)
+		old, next := strings.Repeat("甲", tc.oldCount), strings.Repeat("乙", tc.newCount)
+		for _, edges := range [][2]string{{"", ""}, {"heading\r\n共", "同\nending"}} {
+			r := verify(t, edges[0]+old+edges[1], edges[0]+next+edges[1], false)
+			if r.Coarse != tc.coarse {
+				t.Errorf("%d by %d tokens with edges %q: coarse = %v, want %v", tc.oldCount, tc.newCount, edges, r.Coarse, tc.coarse)
+			}
+		}
+	}
+}
+
+func TestParagraphEditRuns(t *testing.T) {
+	for _, tc := range []struct{ name, prefix, deleted, inserted, suffix string }{
+		{"last line", "a\n", "b", "c", ""},
+		{"last CRLF line", "a\r\n", "b", "c", ""},
+		{"last Unicode line", "a\u2028", "b", "c", ""},
+		{"delete entire text", "", "a\nb", "", ""},
+		{"insert entire text", "", "", "a\nb", ""},
+		{"insert blank line", "α\r", "", "\r", "尾"},
+		{"delete blank line", "🇨🇳\n\n", "\n", "", "尾"},
+		{"shared CR", "字\nA", "\r", "\r\n", "\u0301tail"},
+		{"shared LF", "字\n", "\r\n", "\n", " \t尾"},
+		{"combining marks", "中\u2028 \t", "e\u0301", "e\u0308", "\u2029\t尾"},
+		{"flag pairs", "首\u0085", "🇨🇳", "🇨🇦", "🇬🇧\f尾"},
+		{"joined emoji", "首\v", "👩‍💻", "👩‍🔧", "\r尾"},
+		{"shared separator bytes", "首\n", "\u2028", "\u2029", "\n尾"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, words := range []bool{false, true} {
+				old, next := tc.prefix+tc.deleted+tc.suffix, tc.prefix+tc.inserted+tc.suffix
+				r := verify(t, old, next, words)
+				got := r.Segments
+				for _, want := range []Segment{
+					{Kind: Equal, Text: tc.prefix}, {Kind: Delete, Text: tc.deleted},
+					{Kind: Insert, Text: tc.inserted}, {Kind: Equal, Text: tc.suffix},
+				} {
+					if want.Text == "" {
+						continue
+					}
+					if len(got) == 0 || got[0].Kind != want.Kind || got[0].Text != want.Text {
+						t.Fatalf("words=%t: want run %v %q, got %+v", words, want.Kind, want.Text, r.Segments)
+					}
+					got = got[1:]
+				}
+				if len(got) != 0 || r.Coarse {
+					t.Fatalf("words=%t: unexpected result %+v", words, r)
+				}
+			}
+		})
+	}
+}
+
+func TestUnchangedLinesDoNotIncreaseEditAllocations(t *testing.T) {
+	for _, sep := range []string{"\n", "\r\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"} {
+		for _, words := range []bool{false, true} {
+			allocs := func(lines int) float64 {
+				edge := strings.Repeat("same 字 👩‍💻"+sep, lines)
+				old, next := edge+"old"+sep+edge, edge+"new"+sep+edge
+				return testing.AllocsPerRun(3, func() {
+					if _, err := Compare(old, next, words); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+			short, long := allocs(2), allocs(256)
+			if long > short {
+				t.Errorf("break=%q words=%t: extending the equal lines grew allocations from %.0f to %.0f", sep, words, short, long)
+			}
 		}
 	}
 }
