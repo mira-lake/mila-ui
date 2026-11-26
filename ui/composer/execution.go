@@ -606,15 +606,6 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	} else {
 		container = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Stretch)
 	}
-	catalog := ui.Local(container, "exec-catalog", func() executionCatalog { return executionCatalog{} })
-	rows := catalog.project(o.Models, scope)
-	queryChanged := state.Query != state.lastQuery
-	state.highlightID = rows.highlight(o.Models, state.highlightID, o.ModelID, queryChanged)
-	if queryChanged {
-		state.lastQuery = state.Query
-		state.revealHighlight = state.highlightID != ""
-	}
-
 	closeAndReturn := func() {
 		if !inPopover {
 			return
@@ -642,25 +633,6 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 			o.OnProviderChange(id)
 		}
 		c.Invalidate()
-	}
-
-	selectModel := func(id string) {
-		if o.Disabled || id == "" {
-			return
-		}
-		state.highlightID = id
-		if o.OnModelChange != nil {
-			o.OnModelChange(id)
-		}
-		c.Invalidate()
-	}
-
-	moveHighlight := func(delta int) {
-		if id, ok := rows.step(o.Models, state.highlightID, delta); ok {
-			state.highlightID = id
-			state.revealHighlight = true
-			c.Invalidate()
-		}
 	}
 
 	searchExpanded := state.searchOpen || scope.query != ""
@@ -693,24 +665,16 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	if inPopover && !o.Disabled && !searchExpanded {
 		container.AutoFocus()
 	}
-	if !searchExpanded && !o.Disabled && len(o.Models) > 0 {
-		if container.Focused() || (inPopover && !state.wasOpen) {
-			attachTypeToSearch(container)
-		}
-		if container.Focused() {
-			if container.Shortcut(0, ui.KeyDown) {
-				moveHighlight(1)
-			} else if container.Shortcut(0, ui.KeyUp) {
-				moveHighlight(-1)
-			}
-			container.OnShortcut(0, ui.KeyEnter, func() {
-				if state.highlightID != "" {
-					selectModel(state.highlightID)
-				}
-			})
-		}
+	if container.Focused() || (inPopover && !state.wasOpen) {
+		attachTypeToSearch(container)
 	}
 
+	if len(o.Models) == 0 {
+		state.highlightID = ""
+		state.revealHighlight = false
+		state.lastQuery = state.Query
+		state.suppressSubmit = false
+	}
 	searchComposing := false
 	container.Children(func() {
 		if len(o.Models) > 0 {
@@ -739,22 +703,8 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 				rail.Width(listW).Shrink(0)
 			}
 			attachTypeToSearch(rail)
-			var focusedModel string
-			if !searchExpanded && !o.Disabled && len(o.Models) > 0 && rail.FocusWithin() {
-				stepModel := func(delta int) {
-					if focusedModel != "" {
-						state.highlightID = focusedModel
-					}
-					moveHighlight(delta)
-					state.focusNextModel = state.highlightID
-				}
-				rail.OnShortcut(0, ui.KeyDown, func() { stepModel(1) }).
-					OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
-			}
 			rail.Children(func() {
-				renderExecutionModelHeader(c, state, o, scope, rows.count, searchExpanded, &searchComposing, moveHighlight, selectModel)
-				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
-				focusedModel = renderExecutionModelList(c, state, o, rows, scope, selectModel, narrow)
+				searchComposing = renderExecutionModels(c, state, o, scope, container, rail, narrow, searchExpanded)
 			})
 
 			c.Key("exec-pane-divider")
@@ -781,7 +731,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 	// Unified Escape hierarchy: preserve active IME composition inside the search
 	// textbox; otherwise collapse expanded search first regardless of which
 	// descendant holds focus (inline or popup), and close the popup on the next Escape.
-	if !o.Disabled && !searchComposing && container.Shortcut(0, ui.KeyEscape) {
+	if !o.Disabled && container.Shortcut(0, ui.KeyEscape) && !searchComposing {
 		if searchExpanded {
 			state.Query = ""
 			state.searchOpen = false
@@ -1136,89 +1086,146 @@ func renderExecutionProviderRail(
 	})
 }
 
-func renderExecutionModelHeader(
-	c *ui.Context,
-	state *ExecutionState,
-	o ExecutionOptions,
-	scope executionScope,
-	count int,
-	searchExpanded bool,
-	searchComposing *bool,
-	moveHighlight func(int),
-	selectModel func(string),
-) {
-	tok := composerTokens(c, o.Appearance)
+func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, panel, rail ui.Element, narrow, searchExpanded bool) bool {
 	placeholder := o.SearchPlaceholder
 	if placeholder == "" {
 		placeholder = i18n.Text(c, "composerModelSearch", nil)
 	}
+	selectModel := func(id string) {
+		if o.Disabled || id == "" {
+			return
+		}
+		state.highlightID = id
+		if o.OnModelChange != nil {
+			o.OnModelChange(id)
+		}
+		c.Invalidate()
+	}
 
+	submit := func() { selectModel(state.highlightID) }
+	panelFocused := panel.Focused()
+	var input ui.Element
 	if searchExpanded {
-		c.Key("exec-search-row")
-		ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			c.Key("exec-search-input")
-			inp := ui.TextInputBase(c, &state.Query).
-				Bind(&state.searchInput).
-				Grow(1).MinWidth(0).Height(28).
-				Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-				FontSize(theme.FontLabel).
-				TextColor(tok.Text.Primary).
-				Padding(0).
-				FocusRing(false).
-				Disabled(o.Disabled).
-				Label(placeholder)
-			oledControl(tok, inp, false, false)
-			if !o.Disabled {
-				inp.AutoFocus()
+		input = renderExecutionSearch(c, state, o, placeholder, submit)
+		// TextInputBase applies pending committed text as its constructor returns.
+		scope.query = strings.TrimSpace(state.Query)
+	}
+	catalog := ui.Local(rail, "exec-catalog", func() executionCatalog { return executionCatalog{} })
+	rows := catalog.project(o.Models, scope)
+	queryChanged := state.Query != state.lastQuery
+	state.highlightID = rows.highlight(o.Models, state.highlightID, o.ModelID, queryChanged)
+	if queryChanged {
+		state.lastQuery = state.Query
+		state.revealHighlight = state.highlightID != ""
+	}
+
+	moveHighlight := func(delta int) {
+		if id, ok := rows.step(o.Models, state.highlightID, delta); ok {
+			state.highlightID = id
+			state.revealHighlight = true
+			c.Invalidate()
+		}
+	}
+
+	if !searchExpanded {
+		renderExecutionScopeHeader(c, state, o, scope, rows.count, placeholder)
+	}
+	composing := input.Composing()
+	// The panel can still own a key delivered just as type-to-search opens the editor.
+	if panelFocused && !o.Disabled {
+		panel.OnShortcut(0, ui.KeyEnter, submit)
+	}
+	navigation := input
+	if panelFocused {
+		navigation = panel
+	}
+	if navigation.Valid() && !o.Disabled {
+		if navigation.Shortcut(0, ui.KeyDown) && !composing {
+			moveHighlight(1)
+		} else if navigation.Shortcut(0, ui.KeyUp) && !composing {
+			moveHighlight(-1)
+		}
+	}
+
+	focusedModel := renderExecutionModelList(c, state, o, rows, scope, selectModel, narrow)
+	if !searchExpanded && !o.Disabled && rail.FocusWithin() {
+		stepModel := func(delta int) {
+			if focusedModel != "" {
+				state.highlightID = focusedModel
 			}
-			composing := inp.Composing()
-			if searchComposing != nil {
-				*searchComposing = composing
-			}
-			inp.OnTextKey(func(k ui.TextKey) bool {
-				if composing && k.Key == ui.KeyEnter {
-					state.suppressSubmit = true
-				}
-				return false
-			})
-			if !composing && !o.Disabled {
-				if inp.Shortcut(0, ui.KeyDown) {
-					moveHighlight(1)
-				} else if inp.Shortcut(0, ui.KeyUp) {
-					moveHighlight(-1)
-				}
-			}
-			suppress := state.suppressSubmit
-			state.suppressSubmit = false
-			inp.OnSubmit(func() {
-				if !suppress && !composing && !o.Disabled && state.highlightID != "" {
-					selectModel(state.highlightID)
-				}
-			})
-			if !o.Disabled {
-				c.Key("exec-search-clear")
-				clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
-					Label(i18n.Text(c, "selectClear", nil))
-				if clr.Hovered() {
-					clr.Background(tok.Surface.Hover)
-				}
-				oledControl(tok, clr, false, false)
-				clr.OnClick(func() {
-					state.Query = ""
-					state.searchOpen = false
-					state.panelRoot.Focus(c)
-					c.Invalidate()
-				})
-				clr.Children(func() {
-					ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
-				})
+			moveHighlight(delta)
+			state.focusNextModel = state.highlightID
+		}
+		rail.OnShortcut(0, ui.KeyDown, func() { stepModel(1) }).
+			OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
+	}
+	return composing
+}
+
+func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOptions, placeholder string, submit func()) ui.Element {
+	tok := composerTokens(c, o.Appearance)
+	var inp ui.Element
+	c.Key("exec-search-row")
+	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		c.Key("exec-search-input")
+		inp = ui.TextInputBase(c, &state.Query).
+			Bind(&state.searchInput).
+			Grow(1).MinWidth(0).Height(28).
+			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
+			FontSize(theme.FontLabel).
+			TextColor(tok.Text.Primary).
+			Padding(0).
+			FocusRing(false).
+			Disabled(o.Disabled).
+			Label(placeholder)
+		oledControl(tok, inp, false, false)
+		// Surface events can update the last build's preedit before the next key.
+		marked := inp.Composing()
+		inp.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputCompose, ui.InputText:
+				marked = ev.Kind == ui.InputCompose && ev.Text != ""
 			}
 		})
-		return
-	}
+		inp.OnTextKey(func(k ui.TextKey) bool {
+			// Only Enter and Shift+Enter submit a single-line editor. A later
+			// candidate chord must leave an earlier submission in this batch intact.
+			if k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
+				state.suppressSubmit = overlay.TextKeyComposing(k, marked)
+			}
+			return false
+		})
+		if !overlay.TakePreeditSubmit(&state.suppressSubmit) {
+			inp.OnSubmit(submit)
+		}
+		if !o.Disabled {
+			inp.AutoFocus()
+			c.Key("exec-search-clear")
+			clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).
+				AlignItems(ui.Center).Justify(ui.Center).
+				Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
+				Label(i18n.Text(c, "selectClear", nil))
+			if clr.Hovered() {
+				clr.Background(tok.Surface.Hover)
+			}
+			oledControl(tok, clr, false, false)
+			clr.OnClick(func() {
+				state.Query = ""
+				state.searchOpen = false
+				state.panelRoot.Focus(c)
+				c.Invalidate()
+			})
+			clr.Children(func() {
+				ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
+			})
+		}
+	})
+	return inp
+}
+
+func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
+	tok := composerTokens(c, o.Appearance)
 
 	title := i18n.Text(c, "composerModelLabel", nil)
 	if len(o.Providers) > 0 {
@@ -1298,6 +1305,7 @@ func renderExecutionModelList(
 	toggleFavorite := o.OnToggleFavorite
 	canStar := toggleFavorite != nil && !o.Disabled
 
+	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
 	executionModelViewport(c, len(o.Models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
 		if rows.count == 0 {
