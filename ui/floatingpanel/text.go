@@ -88,58 +88,20 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 		maxLines = max(6, minLines)
 	}
 
-	openGen := state.openGeneration
-	current := func() bool { return state.open && state.openGeneration == openGen }
-
-	cancel := func() {
-		if !current() {
-			return
-		}
-		state.Close()
+	actions := draftActions{
+		state: state, source: source, options: o,
+		generation: state.openGeneration, epoch: state.epoch,
 	}
-
-	confirm := func(val string) {
-		if !current() || o.Busy {
-			return
-		}
-		state.draft = val
-		if o.OnConfirm == nil {
-			state.Close()
-			return
-		}
-		if val == source.Value && !o.ConfirmUnchanged {
-			state.errorText = ""
-			state.Close()
-			return
-		}
-		err := o.OnConfirm(Change{
-			ID:       source.ID,
-			Revision: source.Revision,
-			Value:    val,
-		})
-		if !current() {
-			return
-		}
-		if err != nil {
-			state.errorText = err.Error()
-			state.focusInput = true
-			return
-		}
-		state.errorText = ""
-		state.Close()
-	}
-
-	return Panel(c, state, o.PanelOptions, func() {
+	return buildPanel(c, state, o.PanelOptions, func() {
 		tok := panelTokens(c, o.Appearance)
 		var editor ui.Element
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			c.Key(state.epoch)
+			c.Key(actions.epoch)
 			if o.Multiline {
 				editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
 			} else {
 				editor = ui.TextInputBase(c, &state.draft)
 			}
-			composing := editor.Composing()
 			borderColor := tok.Border.Control
 			if state.errorText != "" {
 				borderColor = tok.Focus.InvalidRing
@@ -156,42 +118,11 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				Border(1, borderColor).
 				Invalid(state.errorText != "").
 				OnChange(func() {
-					if current() && state.errorText != "" {
+					if state.errorText != "" && actions.current() {
 						state.errorText = ""
 					}
-				}).
-				OnTextKey(func(k ui.TextKey) bool {
-					if !current() {
-						return false
-					}
-					if k.Key == ui.KeyEscape {
-						if composing {
-							return true
-						}
-						cancel()
-						return true
-					}
-					if k.Key == ui.KeyEnter {
-						if composing {
-							return true
-						}
-						if !o.Multiline && k.Mods == 0 {
-							if o.Busy {
-								return true
-							}
-							confirm(k.Text())
-							return true
-						}
-						if o.Multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
-							if o.Busy {
-								return true
-							}
-							confirm(k.Text())
-							return true
-						}
-					}
-					return false
 				})
+			actions.bindEditor(editor)
 
 			if state.open {
 				editor.Bind(&state.inputHandle)
@@ -253,16 +184,20 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(o.Actions)
 		}
 	}, func() {
-		c.Key("fp-cancel")
+		type cancelKey uint64
+		c.Key(cancelKey(actions.epoch))
 		button.Button(c, cancelLabel, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
 			},
-		}).OnClick(cancel)
+		}).OnClick(actions.cancel)
 
-		c.Key("fp-submit")
+		c.Key(struct {
+			epoch uint64
+			busy  bool
+		}{epoch: actions.epoch, busy: o.Busy})
 		button.LoadingButton(c, submitLabel, button.Options{
 			Style: button.Style{
 				Variant:      button.Primary,
@@ -270,8 +205,6 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				Busy:         o.Busy,
 				ReduceMotion: o.ReduceMotion,
 			},
-		}).OnClick(func() {
-			confirm(state.draft)
-		})
-	})
+		}).OnClick(actions.submit)
+	}, &actions)
 }

@@ -195,6 +195,13 @@ func TestValidationErrorRetainsDraftAndClearsOnEdit(t *testing.T) {
 	if f.state.Error() != "" {
 		t.Fatalf("typing should clear stale error, got %q", f.state.Error())
 	}
+	want := floatingpanel.Change{ID: f.source.ID, Revision: f.source.Revision, Value: "   Valid title"}
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if f.state.IsOpen() || f.closedCount != 1 || len(f.changes) != 1 || f.changes[0] != want || !tt.Focused("Rename session") {
+		t.Fatalf("retry: open=%v closes=%d changes=%+v anchor focused=%v", f.state.IsOpen(), f.closedCount, f.changes, tt.Focused("Rename session"))
+	}
 }
 
 func TestReplaceDraftRejectsStaleSourceID(t *testing.T) {
@@ -358,6 +365,8 @@ func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
 	ttm.Type(" note")
 	ttm.Compose("nihao", 5)
 	ttm.Key(0, ui.KeyEscape)
+	// The input method forwards modified keys to the editor while composing.
+	ttm.Key(ui.Ctrl, ui.KeyEscape)
 	if !fm.state.IsOpen() {
 		t.Fatal("Escape during active IME composition must not close multiline panel")
 	}
@@ -369,13 +378,13 @@ func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
 	if len(fm.changes) != 0 {
 		t.Fatalf("multiline submit chord during active IME composition must not call OnConfirm; got %+v", fm.changes)
 	}
-	ttm.Compose("", 0)
+	ttm.Type("你好")
 	ttm.Key(ui.Ctrl, ui.KeyEnter)
 	if fm.state.IsOpen() {
 		t.Fatal("Ctrl+Enter after IME composition ends should submit and close multiline panel")
 	}
-	if len(fm.changes) != 1 {
-		t.Fatalf("expected 1 multiline change after composition ends, got %d", len(fm.changes))
+	if len(fm.changes) != 1 || fm.changes[0].Value != "Fix login timeout note你好" {
+		t.Fatalf("unexpected multiline change after composition commit: %+v", fm.changes)
 	}
 }
 

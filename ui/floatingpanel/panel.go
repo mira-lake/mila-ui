@@ -111,6 +111,10 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 // immediately while the visual copy glides out inertly via paint-only
 // AnimatePose without rebuilding the surrounding window tree.
 func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.Element {
+	return buildPanel(c, state, o, body, footer, nil)
+}
+
+func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func(), text *draftActions) ui.Element {
 	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
 	mount.Bind(c, owner, "floating-panel", state, func(old *State) {
 		old.Close()
@@ -229,10 +233,16 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		gen   uint64
 	}
 
+	gen := state.openGeneration
 	dismiss := func() {
-		if state.open && guard() {
+		if state.open && state.openGeneration == gen && guard() {
 			state.Close()
 		}
+	}
+	closeKey := any("fp-header-close")
+	if text != nil {
+		dismiss = text.cancel
+		closeKey = text.epoch
 	}
 
 	var dlg ui.Element
@@ -240,11 +250,23 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
-			back.Modal().OnClick(dismiss)
+			back.Modal()
+			target := back
+			shortcut := back
+			if text != nil {
+				// Replace the dismissal target without remounting the modal or its helpers.
+				back.Children(func() {
+					target = ui.Box(c.Key(text.epoch)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
+				})
+				// A shortcut for an unmounted target may be retried on the next one.
+				// Consume Escape at the stable owner even while the new target is mounting.
+				shortcut = owner
+			}
+			target.OnClick(dismiss)
 			// Keep Escape's overlay priority, but read its owner's disabled
 			// state after the host has finished building the route.
-			if back.OverlayShortcut(0, ui.KeyEscape) {
-				back.SetChanged().OnChange(dismiss)
+			if shortcut.OverlayShortcut(0, ui.KeyEscape) && (text == nil || target.InView()) {
+				shortcut.SetChanged().OnChange(dismiss)
 			}
 		}
 
@@ -279,24 +301,25 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 		}
 
 		back.Children(func() {
-			slot := ui.Column(c).
+			slot := ui.Column(c.Key("fp-position")).PassThrough().
 				Absolute().Left(layout.panelX).Top(edgeMarginY).
 				Width(panelW).Height(maxAvailH)
 			if !state.open {
 				slot.IgnoreInput(true).AccessHidden(true)
 			}
 			slot.Children(func() {
+				spacer := func() ui.Element { return ui.Box(c).PassThrough().Shrink(1).MinHeight(0) }
 				switch {
 				case !layout.hasAnchor:
-					ui.Box(c).Grow(36).Shrink(1).MinHeight(0)
+					spacer().Grow(36)
 					dlg = buildCard()
-					ui.Box(c).Grow(64).Shrink(1).MinHeight(0)
+					spacer().Grow(64)
 				case layout.placeAbove:
-					ui.Box(c).Grow(1).Shrink(1).MinHeight(0)
+					spacer().Grow(1)
 					dlg = buildCard()
-					ui.Box(c).Height(layout.bottomGap).Shrink(1).MinHeight(0)
+					spacer().Height(layout.bottomGap)
 				default:
-					ui.Box(c).Height(layout.topGap).Shrink(1).MinHeight(0)
+					spacer().Height(layout.topGap)
 					dlg = buildCard()
 				}
 			})
@@ -344,10 +367,10 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 
 	// Build descendants after Overlay returns so AutoFocus / explicit focus
 	// inside the panel never overwrites MyGo's saved opener target.
-	return dlg.Children(func() {
+	dlg.Children(func() {
 		hasHeader := o.Title != "" || o.Subtitle != "" || o.Icon != nil || o.ShowCloseButton
 		if hasHeader {
-			renderHeader(c, state, o, tok, divider, dismiss)
+			renderHeader(c, state, o, tok, divider, closeKey, dismiss)
 		}
 		if body != nil {
 			topPad := float32(16)
@@ -372,6 +395,10 @@ func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.
 				Background(tok.Surface.Subtle).Children(footer)
 		}
 	})
+	if text != nil {
+		text.dispatch(c, owner, guard)
+	}
+	return dlg
 }
 
 func suspendPanel(c *ui.Context, state *State) {
@@ -439,7 +466,7 @@ func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	return theme.TokensFor(t)
 }
 
-func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, dismiss func()) {
+func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, closeKey any, dismiss func()) {
 	hasSubtitle := o.Subtitle != ""
 	align := ui.Center
 	if hasSubtitle {
@@ -475,7 +502,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 			}
 		})
 		if o.ShowCloseButton {
-			c.Key("fp-header-close")
+			c.Key(closeKey)
 			button.IconButton(c, i18n.Text(c, "floatingPanelClose", nil), icons.X(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,

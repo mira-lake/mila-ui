@@ -127,3 +127,44 @@ func TestPanelDismissalChecksLateAncestorDisable(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldTextPanelSaveWhenUnavailable(t *testing.T) {
+	for _, cause := range []string{"window hidden", "route hidden", "late disable"} {
+		t.Run(cause, func(t *testing.T) {
+			var state floatingpanel.State
+			source := floatingpanel.Source{ID: "doc", Value: "Original"}
+			state.OpenDraft(nil, source)
+			confirms, closes := 0, 0
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Size(400, 200)
+				route.Children(func() {
+					floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
+						PanelOptions: floatingpanel.PanelOptions{
+							Title: "Edit", ReduceMotion: true, OnClose: func() { closes++ },
+						},
+						ConfirmUnchanged: true,
+						OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
+					})
+				})
+				route.Disabled(unavailable && cause == "late disable").Hidden(unavailable && cause == "route hidden")
+			}, 640, 400)
+			tt.SetLocale("en")
+			tt.Type("Pending")
+			release := pressAction(t, tt, "Save")
+			unavailable = true
+			windowHidden := cause == "window hidden"
+			if windowHidden {
+				tt.SetWindowHidden(true)
+				tt.SetWindowHidden(false)
+			}
+			release()
+			if confirms != 0 || state.Draft() != "Pending" || state.IsOpen() != windowHidden {
+				t.Fatalf("release: confirms=%d draft=%q open=%v", confirms, state.Draft(), state.IsOpen())
+			}
+			if windowHidden && closes != 0 || !windowHidden && closes != 1 {
+				t.Fatalf("unexpected close count %d", closes)
+			}
+		})
+	}
+}
