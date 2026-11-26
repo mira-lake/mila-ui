@@ -309,35 +309,6 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 	return false
 }
 
-func commandItemName(item CompletionItem) string {
-	name := strings.TrimPrefix(strings.TrimSpace(item.ShortToken), "/")
-	if name == "" {
-		name = strings.TrimPrefix(strings.TrimSpace(item.Label), "/")
-	}
-	if name == "" {
-		name = strings.TrimPrefix(strings.TrimSpace(item.ID), "/")
-	}
-	return name
-}
-
-func knownCommandNames(items []CompletionItem, selectedCmd *CompletionItem) []string {
-	var names []string
-	for _, item := range items {
-		if item.Trigger != TriggerCommand {
-			continue
-		}
-		if name := commandItemName(item); name != "" {
-			names = append(names, name)
-		}
-	}
-	if selectedCmd != nil {
-		if name := commandItemName(*selectedCmd); name != "" {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 func buildHighlightRanges(
 	text string,
 	refs []composercore.TrackedRef,
@@ -348,7 +319,7 @@ func buildHighlightRanges(
 	if text == "" {
 		return nil
 	}
-	spans := composercore.ComputeHighlights(text, refs, knownCommandNames(items, selectedCmd))
+	spans := composercore.ComputeHighlights(text, refs, commandHighlightLookup(items, selectedCmd))
 	if len(spans) == 0 {
 		return nil
 	}
@@ -1731,79 +1702,6 @@ func renderCompletionRow(
 	})
 
 	return rowHovered
-}
-
-func renderLeadingCommandHint(
-	c *ui.Context,
-	state *State,
-	o Options,
-	session completionSession,
-	tok theme.Tokens,
-	palette composerPalette,
-) {
-	if session.open || state.Text == "" || !completionConfigured(o.Completion) {
-		return
-	}
-	cmd, ok := composercore.DetectLeadingCommand(state.Text)
-	if !ok {
-		state.selectedCommand = nil
-		return
-	}
-	if !cmd.HasSpaceAfterCommand {
-		return
-	}
-
-	var matched composercore.Candidate
-	found := false
-	if state.selectedCommand != nil && strings.EqualFold(commandItemName(*state.selectedCommand), cmd.Command) {
-		matched = toCoreCandidate(*state.selectedCommand)
-		found = true
-	}
-	if !found && len(o.Completion.Items) > 0 {
-		cands := make([]composercore.Candidate, 0, 8)
-		for _, item := range o.Completion.Items {
-			if item.Trigger == TriggerCommand {
-				cands = append(cands, toCoreCandidate(item))
-			}
-		}
-		if _, cand, ok := composercore.MatchLeadingCommand(state.Text, cands); ok {
-			matched = cand
-			found = true
-		}
-	}
-	if !found && o.Completion.Query != nil {
-		items := o.Completion.Query(TriggerCommand, cmd.Command)
-		cands := make([]composercore.Candidate, 0, len(items))
-		for _, item := range items {
-			if item.Trigger == "" || item.Trigger == TriggerCommand {
-				cands = append(cands, toCoreCandidate(item))
-			}
-		}
-		if _, cand, ok := composercore.MatchLeadingCommand(state.Text, cands); ok {
-			matched = cand
-			found = true
-		}
-	}
-	if !found || (matched.ArgHint == "" && matched.Description == "") {
-		return
-	}
-
-	c.Key("command-hint")
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(3, 8).Radius(theme.RadiusControl).Background(neutralFace(tok, tok.Surface.Hover)).
-		Children(func() {
-			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.command.Text).Shrink(0).AccessHidden(true)
-			ui.Text(c, cmd.Token).FontSize(theme.FontCaption).FontWeight(600).
-				TextColor(palette.command.Text).SingleLine().Shrink(0)
-			if matched.ArgHint != "" {
-				ui.Text(c, matched.ArgHint).FontSize(theme.FontCaption).
-					TextColor(tok.Text.Primary).SingleLine().Shrink(0)
-			}
-			if matched.Description != "" {
-				ui.Text(c, "· "+matched.Description).FontSize(theme.FontCaption).
-					TextColor(tok.Text.Muted).SingleLine().Shrink(1)
-			}
-		})
 }
 
 func effectiveEditorSelection(state *State, selStart, selEnd int) (int, int) {

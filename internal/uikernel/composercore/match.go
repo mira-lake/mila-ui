@@ -132,31 +132,6 @@ func FilterCandidates(candidates []Candidate, query string, opts MatchOptions) [
 	return matched
 }
 
-// MatchLeadingCommand detects a leading slash command in text and resolves it
-// against command candidates so callers can render inline parameter hints.
-func MatchLeadingCommand(text string, candidates []Candidate) (LeadingCommand, Candidate, bool) {
-	cmd, ok := DetectLeadingCommand(text)
-	if !ok {
-		return LeadingCommand{}, Candidate{}, false
-	}
-	for _, cand := range candidates {
-		if cand.Trigger != TriggerNone && cand.Trigger != TriggerCommand {
-			continue
-		}
-		name := normalizeCommandName(cand.ShortToken)
-		if name == "" {
-			name = normalizeCommandName(cand.Label)
-		}
-		if name == "" {
-			name = normalizeCommandName(cand.ID)
-		}
-		if strings.EqualFold(name, cmd.Command) {
-			return cmd, cand, true
-		}
-	}
-	return cmd, Candidate{}, false
-}
-
 // ResolveVariantMatch resolves the active variant for cand and reports whether
 // an explicit non-empty hint matched one of cand.Variants. When hint is empty,
 // ok is always true and the resolved default/lastUsed variant is returned. When
@@ -476,10 +451,6 @@ func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
 		score = 340
 	}
 	return score, true
-}
-
-func normalizeCommandName(s string) string {
-	return strings.TrimPrefix(strings.TrimSpace(s), "/")
 }
 
 func cloneMeta(src map[string]string) map[string]string {

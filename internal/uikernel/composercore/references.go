@@ -328,9 +328,9 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 
 // ComputeHighlights returns sorted, non-overlapping HighlightSpans covering:
 //  1. Every valid TrackedRef present in text (preserving its index in refs).
-//  2. Any manually typed leading slash command matching knownCommands.
+//  2. Any manually typed leading slash command recognized by knownCommand, when supplied.
 //  3. Any manually typed '@path' or '$skill' tokens at valid word boundaries.
-func ComputeHighlights(text string, refs []TrackedRef, knownCommands []string) []HighlightSpan {
+func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string) bool) []HighlightSpan {
 	if text == "" {
 		return nil
 	}
@@ -363,10 +363,10 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommands []string) [
 	}
 
 	// 2. Highlight manually typed leading known slash command.
-	if len(knownCommands) > 0 {
-		if cmd, ok := DetectLeadingCommand(text); ok && isKnownCommand(cmd.Command, knownCommands) {
+	if knownCommand != nil {
+		if cmd, ok := DetectLeadingCommand(text); ok {
 			r := byteRange{start: cmd.ByteStart, end: cmd.ByteEnd}
-			if !overlapsAny(r, claimed) {
+			if !overlapsAny(r, claimed) && knownCommand(cmd.Command) {
 				claimed = append(claimed, r)
 				spans = append(spans, HighlightSpan{
 					RuneStart: cmd.RuneStart,
@@ -551,15 +551,6 @@ func isManualTokenBodyRune(r rune, triggerRune rune) bool {
 	default:
 		return true
 	}
-}
-
-func isKnownCommand(cmd string, known []string) bool {
-	for _, k := range known {
-		if strings.EqualFold(normalizeCommandName(k), cmd) {
-			return true
-		}
-	}
-	return false
 }
 
 func overlapsAny(r byteRange, existing []byteRange) bool {

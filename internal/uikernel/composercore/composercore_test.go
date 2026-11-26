@@ -1,6 +1,7 @@
 package composercore
 
 import (
+	"slices"
 	"testing"
 	"unicode/utf8"
 )
@@ -329,7 +330,7 @@ func TestApplyCompletionReconcileAndHighlights(t *testing.T) {
 	}
 
 	// ComputeHighlights covers both tracked entity ref and manually typed @path.
-	spans := ComputeHighlights(edited, refs, []string{"compact", "plan"})
+	spans := ComputeHighlights(edited, refs, nil)
 	if len(spans) != 2 {
 		t.Fatalf("ComputeHighlights len = %d, want 2 (%+v)", len(spans), spans)
 	}
@@ -341,6 +342,42 @@ func TestApplyCompletionReconcileAndHighlights(t *testing.T) {
 	broken := "优先：请用 #gpt-5.4(xhig) 审查"
 	if remaining := ReconcileRefs(broken, refs); len(remaining) != 0 {
 		t.Fatalf("broken token should drop ref, got %+v", remaining)
+	}
+}
+
+func TestComputeHighlightsLooksUpOnlyUnclaimedLeadingCommand(t *testing.T) {
+	const text = "\t/編輯 @文件 $流程"
+	command := HighlightSpan{RuneStart: 1, RuneEnd: 4, ByteStart: 1, ByteEnd: 8, Kind: TriggerCommand, Category: "command", RefIndex: -1}
+	mention := HighlightSpan{RuneStart: 5, RuneEnd: 8, ByteStart: 9, ByteEnd: 16, Kind: TriggerMention, Category: "file", RefIndex: -1}
+	skill := HighlightSpan{RuneStart: 9, RuneEnd: 12, ByteStart: 17, ByteEnd: 24, Kind: TriggerSkill, Category: "skill", RefIndex: -1}
+
+	for _, known := range []bool{true, false} {
+		var queries []string
+		got := ComputeHighlights(text, nil, func(name string) bool {
+			queries = append(queries, name)
+			return known
+		})
+		want := []HighlightSpan{command, mention, skill}
+		if !known {
+			want = want[1:]
+		}
+		if !slices.Equal(queries, []string{"編輯"}) || !slices.Equal(got, want) {
+			t.Fatalf("known=%t: queries %v, spans %+v, want %+v", known, queries, got, want)
+		}
+	}
+
+	unexpectedLookup := func(name string) bool {
+		t.Fatalf("unexpected lookup for %q", name)
+		return false
+	}
+	for _, prose := range []string{"", "   ", "/", "//編輯", "請 /編輯", "\n/編輯", "use @文件 and $流程"} {
+		ComputeHighlights(prose, nil, unexpectedLookup)
+	}
+	ref := TrackedRef{Token: "/編輯", ByteStart: 1, ByteEnd: 8, Trigger: TriggerCommand, Category: "selected"}
+	got := ComputeHighlights(text, []TrackedRef{ref}, unexpectedLookup)
+	command.Category, command.RefIndex = ref.Category, 0
+	if want := []HighlightSpan{command, mention, skill}; !slices.Equal(got, want) {
+		t.Fatalf("tracked command spans %+v, want %+v", got, want)
 	}
 }
 
