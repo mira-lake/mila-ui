@@ -3,6 +3,7 @@ package composer
 import (
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -95,10 +96,24 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	bStart := runeByteOffset(s.Text, start)
 	bEnd := runeByteOffset(s.Text, end)
 	oldText := s.Text
-	newText := oldText[:bStart] + token + oldText[bEnd:]
+	leadSpace, trailSpace := adjacentAnchorSpacing(oldText, bStart, bEnd, s.refs)
+	prefix := ""
+	if leadSpace {
+		prefix = " "
+	}
+	suffix := ""
+	if trailSpace {
+		suffix = " "
+	}
+	inserted := prefix + token + suffix
+	newText := oldText[:bStart] + inserted + oldText[bEnd:]
 
 	tokenRunes := utf8.RuneCountInString(token)
-	newCaret := start + tokenRunes
+	tokenRuneStart := start + len(prefix)
+	tokenRuneEnd := tokenRuneStart + tokenRunes
+	editEndRune := tokenRuneEnd + len(suffix)
+	tokenByteStart := bStart + len(prefix)
+	tokenByteEnd := tokenByteStart + len(token)
 
 	if s.attachmentAnchors == nil {
 		s.attachmentAnchors = make(map[string]attachmentAnchor)
@@ -122,7 +137,7 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	existing.Category = category
 	s.attachmentAnchors[id] = existing
 
-	reconciled := composercore.ReconcileRefsAfterEdit(oldText, newText, newCaret, s.refs)
+	reconciled := composercore.ReconcileRefsAfterEdit(oldText, newText, editEndRune, s.refs)
 	meta := map[string]string{
 		"anchor_kind": category,
 	}
@@ -141,17 +156,52 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 		Token:     token,
 		Label:     label,
 		Meta:      meta,
-		RuneStart: start,
-		RuneEnd:   newCaret,
-		ByteStart: bStart,
-		ByteEnd:   bStart + len(token),
+		RuneStart: tokenRuneStart,
+		RuneEnd:   tokenRuneEnd,
+		ByteStart: tokenByteStart,
+		ByteEnd:   tokenByteEnd,
 	}
 	reconciled = append(reconciled, tracked)
 	s.Text = newText
 	s.refs = composercore.ValidateRefs(newText, reconciled)
 	s.lastText = newText
-	s.setPendingCaret(newCaret)
+	s.setPendingCaret(tokenRuneEnd)
 	return true
+}
+
+// adjacentAnchorSpacing reports whether inserting an anchor token at [bStart, bEnd]
+// requires a separating ASCII space on its leading or trailing edge so adjacent
+// anchors and tracked references stay distinct and wrap cleanly between tokens.
+func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.TrackedRef) (lead, trail bool) {
+	if bStart > 0 {
+		if prevR, _ := utf8.DecodeLastRuneInString(text[:bStart]); !unicode.IsSpace(prevR) {
+			if prevR == ']' {
+				lead = true
+			} else {
+				for _, ref := range refs {
+					if ref.ByteEnd == bStart {
+						lead = true
+						break
+					}
+				}
+			}
+		}
+	}
+	if bEnd < len(text) {
+		if nextR, _ := utf8.DecodeRuneInString(text[bEnd:]); !unicode.IsSpace(nextR) {
+			if nextR == '[' {
+				trail = true
+			} else {
+				for _, ref := range refs {
+					if ref.ByteStart == bEnd {
+						trail = true
+						break
+					}
+				}
+			}
+		}
+	}
+	return lead, trail
 }
 
 func allocateAttachmentAnchor(c *ui.Context, state *State, id, category string) (token, badge string, seq int) {
@@ -267,7 +317,10 @@ func syncInlineAttachmentAnchors(
 				insertStart, insertEnd = selStart, selEnd
 			}
 			token, badge, _ := allocateAttachmentAnchor(c, state, req.id, req.category)
-			state.InsertAttachmentAnchor(req.id, req.category, req.label, token, badge, insertStart, insertEnd)
+			if state.InsertAttachmentAnchor(req.id, req.category, req.label, token, badge, insertStart, insertEnd) {
+				selStart = state.pendingSelEnd
+				selEnd = selStart
+			}
 		}
 	}
 	if files == nil {

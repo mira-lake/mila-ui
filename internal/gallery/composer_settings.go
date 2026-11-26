@@ -1211,6 +1211,14 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					HideBatchCards: !d.ShowBatchCards,
 					OnPausedChange: func(paused bool) {
 						d.QueuePaused = paused
+						if paused {
+							d.LastAction = "paused"
+						} else {
+							d.LastAction = "resumed"
+						}
+					},
+					OnChange: func() {
+						d.LastAction = "queued"
 					},
 				},
 				TopTray: topTray,
@@ -1218,10 +1226,12 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					ed.Bind(&d.editorHandle)
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
-					d.LastAction = "submitted"
 					d.LastEvent = ev
 					if d.QueueEnabled && d.StreamingKey == "streaming" && ev.Mode != composer.SendModeSteer {
 						d.Composer.EnqueueSubmission(ev)
+						d.LastAction = "queued"
+					} else {
+						d.LastAction = "submitted"
 					}
 					d.Composer.ClearDraft()
 					d.Files.Clear()
@@ -1237,6 +1247,19 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 			switch {
 			case d.LastAction == "stopped":
 				statusLine = galleryText(locale, "composerConversationStopped")
+			case d.LastAction == "paused":
+				statusLine = composerOrchCopy(locale, "FeedbackQueuePaused")
+			case d.LastAction == "resumed":
+				statusLine = composerOrchCopy(locale, "FeedbackQueueResumed")
+			case d.LastAction == "queued":
+				if d.Composer.OrchestrationTurnCount() == 0 && d.Composer.OrchestrationBatchCount() == 0 {
+					statusLine = composerOrchCopy(locale, "FeedbackQueueEmpty")
+				} else {
+					statusLine = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
+						"turns":    strconv.Itoa(d.Composer.OrchestrationTurnCount()),
+						"messages": strconv.Itoa(d.Composer.OrchestrationMessageCount()),
+					})
+				}
 			case d.LastAction == "submitted":
 				statusLine = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
 					"count": fmt.Sprint(len(d.LastEvent.References)),

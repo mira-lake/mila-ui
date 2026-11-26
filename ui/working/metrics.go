@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
@@ -12,7 +13,11 @@ import (
 	"time"
 )
 
-const metricGroupGap float32 = 16
+const (
+	metricGroupGap          float32 = 16
+	compactDetailButtonSize float32 = 24
+	metricsReadingGap       float32 = 12
+)
 
 // MetricsRef identifies the original observation and its local ending slot.
 // Window must distinguish simultaneously open windows.
@@ -179,9 +184,9 @@ func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
 }
 
 // renderWorkingReadings builds the fitting prefix in caller order. Each build
-// uses current data and text metrics with the last committed slot width.
-func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids []string, valueColor ui.Color) bool {
-	slotWidth := ui.Local(row, "metric-slot-width", func() float32 { return 0 })
+// uses current data and text metrics with the last committed slot budget.
+func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids []string, valueColor ui.Color, compactDetail bool, fit *workingBarFitState) bool {
+	slotBudget := ui.Local(row, "metric-slot-width", func() float32 { return 0 })
 	lookup := metricLookup{metrics: metrics}
 	var slot ui.Element
 	var used, nextWidth float32
@@ -191,16 +196,17 @@ func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids 
 			continue
 		}
 		if !slot.Valid() {
-			// A selected reading reserves the gap beside Details even if it overflows.
-			row.Basis(64).MinWidth(64)
 			slot = ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(metricGroupGap).AlignItems(ui.Center).Justify(ui.End).Clip()
+		}
+		if compactDetail {
+			break
 		}
 		width := measureMetricGroupWidth(c, *m)
 		end := used + width
 		if used > 0 {
 			end += metricGroupGap
 		}
-		if end > *slotWidth {
+		if end > *slotBudget {
 			nextWidth = end
 			break
 		}
@@ -210,19 +216,29 @@ func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids 
 	if !slot.Valid() {
 		return false
 	}
+	hasVisible := used > 0
 	svc := c.Services()
 	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-		if r.W == *slotWidth {
+		budget := r.W
+		if !hasVisible {
+			budget = max(0, r.W-metricsReadingGap)
+		}
+		if compactDetail && fit != nil && fit.wantFullDetail {
+			// Adjust for the wider full-text Details button before the next pass so
+			// narrow-to-wide resizes settle in at most two builds.
+			budget = max(0, budget-(fit.detailW-compactDetailButtonSize))
+		}
+		if budget == *slotBudget {
 			return
 		}
-		*slotWidth = r.W
+		*slotBudget = budget
 		// A resize changes the prefix only if the last visible reading no
 		// longer fits or the first overflowing reading now fits.
-		if r.W < used || (nextWidth > 0 && r.W >= nextWidth) {
+		if budget < used || (nextWidth > 0 && budget >= nextWidth) {
 			svc.Invalidate()
 		}
 	})
-	return used > 0
+	return hasVisible
 }
 
 // MetricStrip draws one horizontally scrolling row with quiet labels and
@@ -309,7 +325,7 @@ func groupMetricDetails(metrics []Metric) []metricDetailGroup {
 }
 
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
-	if c.WindowHidden() || anchor.IsDisabled() || !anchor.InView() {
+	if *open && (c.WindowHidden() || anchor.IsDisabled() || !anchor.InView()) {
 		*open = false
 	}
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
@@ -375,15 +391,88 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 	})
 }
 
-func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
+func metricsDetailButtonWidth(c *ui.Context, label string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Size: themepkg.FontCaption, Weight: 400})
+	return max(float32(52), float32(math.Ceil(float64(w)))+14)
+}
+
+func metricsDetailButton(c *ui.Context, open *bool, compact bool, width float32, reduceMotion bool) ui.Element {
+	label := i18n.Text(c, "metricsDetails", nil)
 	c.Key("metrics-detail")
-	b := button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsDetails", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).Width(52).Shrink(0).Padding(0, 6).FontSize(themepkg.FontCaption).FontWeight(400)
+	if compact {
+		b := button.StyleButton(c, ui.Button(c, ""), button.Style{
+			Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: reduceMotion,
+		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize).
+			Padding(0).Label(label).Tooltip(label)
+		fg := c.Theme().TextMuted
+		if b.Hovered() || b.Pressed() || *open {
+			fg = c.Theme().Text
+		}
+		b.Children(func() {
+			ui.Icon(c, icons.Info()).Size(13, 13).TextColor(fg).AccessHidden(true)
+		})
+		return b.OnClick(func() { *open = !*open })
+	}
+	if width <= 0 {
+		width = metricsDetailButtonWidth(c, label)
+	}
+	b := button.StyleButton(c, ui.Button(c, label), button.Style{
+		Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+	}).Width(width).Shrink(0).Padding(0, 6).FontSize(themepkg.FontCaption).FontWeight(400)
 	if b.Hovered() || b.Pressed() || *open {
 		b.TextColor(c.Theme().Text)
 	} else {
 		b.TextColor(c.Theme().TextMuted)
 	}
 	return b.OnClick(func() { *open = !*open })
+}
+
+type workingBarFitState struct {
+	barW           float32
+	trailingW      float32
+	compact        bool
+	wantFullDetail bool
+	statusKey      string
+	statusLang     string
+	statusFont     string
+	statusActive   bool
+	statusW        float32
+	detailKey      string
+	detailLang     string
+	detailFont     string
+	detailW        float32
+}
+
+func (f *workingBarFitState) measure(c *ui.Context, status string, active bool, detailLabel string) {
+	lang := c.Locale()
+	font := c.Theme().Font
+	if f.statusKey != status || f.statusLang != lang || f.statusFont != font || f.statusActive != active || f.statusW == 0 {
+		w, _ := c.MeasureText(0, ui.Span{Text: status, Size: themepkg.FontBody, Weight: 500})
+		measured := float32(math.Ceil(float64(w))) + 2
+		if active && status != "" && !strings.HasSuffix(status, "...") && !strings.HasSuffix(status, "…") {
+			// Reserve space for the animated trailing dots alongside the active word.
+			dw, _ := c.MeasureText(0, ui.Span{Text: "...", Size: themepkg.FontBody, Weight: 500})
+			measured += float32(math.Ceil(float64(dw))) + 3
+		}
+		f.statusKey, f.statusLang, f.statusFont, f.statusActive, f.statusW = status, lang, font, active, measured
+	}
+	if f.detailKey != detailLabel || f.detailLang != lang || f.detailFont != font || f.detailW == 0 {
+		f.detailKey, f.detailLang, f.detailFont = detailLabel, lang, font
+		f.detailW = metricsDetailButtonWidth(c, detailLabel)
+	}
+}
+
+func (f *workingBarFitState) needsCompactDetail(padX, borderW, leadingFixed float32, hasTrailing bool) bool {
+	if f.barW <= 0 {
+		return false
+	}
+	inner := f.barW - 2*padX - borderW
+	trailing := float32(0)
+	if hasTrailing && f.trailingW > 0 {
+		// Trailing group + 1-DIP hairline divider + two 7-DIP row gaps.
+		trailing = f.trailingW + 15
+	}
+	return leadingFixed+f.statusW+7+f.detailW+trailing > inner
 }
 
 type workingFaceKind uint8
@@ -509,6 +598,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 	open := ui.Local(root, "metrics-open", func() bool { return false })
 	face := ui.Local(root, "working-face-state", func() workingFaceTransition { return workingFaceTransition{} })
 	clock := ui.Local(root, "working-wave-clock", func() workingBarClock { return workingBarClock{} })
+	fit := ui.Local(root, "working-bar-fit", func() workingBarFitState { return workingBarFitState{} })
 	root.Children(func() {
 		phase, running := o.presentation()
 		wasHidden := face.hidden
@@ -615,6 +705,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		}
 		if len(o.Snapshot.Metrics) == 0 {
 			*open = false
+			fit.compact, fit.wantFullDetail = false, false
 			if o.Trailing != nil {
 				ui.Spacer(c).MinWidth(4)
 				c.Key("working-trailing")
@@ -624,36 +715,82 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			}
 			return
 		}
+		padX := float32(9)
+		if o.Docked {
+			padX = 10
+		}
+		const borderW float32 = 2
+		leadingFixed := float32(0)
+		if !o.HideActivity {
+			leadingFixed = 28 + 7
+		}
+		hasTrailing := o.Trailing != nil
+		fit.measure(c, status, active, i18n.Text(c, "metricsDetails", nil))
+		compactDetail := fit.needsCompactDetail(padX, borderW, leadingFixed, hasTrailing)
+		fit.compact = compactDetail
+		fit.wantFullDetail = !compactDetail
+		detailW := fit.detailW
+		if compactDetail {
+			detailW = compactDetailButtonSize
+		}
+		svc := c.Services()
+		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			if r.W == fit.barW {
+				return
+			}
+			fit.barW = r.W
+			nextCompact := fit.needsCompactDetail(padX, borderW, leadingFixed, hasTrailing)
+			fit.wantFullDetail = !nextCompact
+			if nextCompact != fit.compact {
+				svc.Invalidate()
+			}
+		})
+
 		ids := o.IDs
 		if ids == nil {
 			ids = []string{"elapsed", "total", "speed"}
 		}
 		c.Key(o.Snapshot.Ref)
-		metricsRow := ui.Row(c).Basis(52).Grow(1).MinWidth(52).Shrink(0).Gap(12).Justify(ui.End).AlignItems(ui.Center)
+		metricsRow := ui.Row(c).Basis(detailW).Grow(1).MinWidth(detailW).Shrink(0).Gap(0).Justify(ui.End).AlignItems(ui.Center)
 		metricsRow.Children(func() {
-			if renderWorkingReadings(c, metricsRow, o.Snapshot.Metrics, ids, secondary) {
+			if renderWorkingReadings(c, metricsRow, o.Snapshot.Metrics, ids, secondary, compactDetail, fit) {
+				metricsRow.Gap(metricsReadingGap).Basis(detailW + metricsReadingGap).MinWidth(detailW + metricsReadingGap)
 				divider := tok.Border.Hairline
 				rtl := c.Direction() == ui.RightToLeft
+				dividerOffset := detailW + metricsReadingGap/2
 				metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= 68 {
+					if r.W <= detailW+metricsReadingGap+4 {
 						return
 					}
-					x := r.X + r.W - 58
+					x := r.X + r.W - dividerOffset
 					if rtl {
-						x = r.X + 57
+						x = r.X + dividerOffset - 1
 					}
 					p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 1, H: 14}, divider, 0)
 				})
 			}
-			b := metricsDetailButton(c, open)
+			b := metricsDetailButton(c, open, compactDetail, detailW, o.ReduceMotion)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})
 		if o.Trailing != nil {
 			ui.Box(c).Width(1).Height(14).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
 			c.Key("working-trailing")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+			trailingEl := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 				o.Trailing(c)
 			})
+			trailingEl.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if r.W == fit.trailingW {
+					return
+				}
+				fit.trailingW = r.W
+				nextCompact := fit.needsCompactDetail(padX, borderW, leadingFixed, true)
+				fit.wantFullDetail = !nextCompact
+				if nextCompact != fit.compact {
+					svc.Invalidate()
+				}
+			})
+		} else {
+			fit.trailingW = 0
 		}
 	})
 }
@@ -687,7 +824,7 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 			parts = append([]string{o.Snapshot.Outcome}, parts...)
 		}
 		ui.Text(c, strings.Join(parts, " · ")).SingleLine().TextAlign(ui.End).Grow(1).MinWidth(0).FontSize(themepkg.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-		b := metricsDetailButton(c, open)
+		b := metricsDetailButton(c, open, false, 0, false)
 		metricDetails(c, b, open, o, "round")
 	})
 }

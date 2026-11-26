@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -103,8 +104,51 @@ func (d *composerWorkingSettings) snapshot(locale string) working.MetricsSnapsho
 	return snapshot
 }
 
+func formatTurnElapsed(seconds int) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	if seconds < 60 {
+		return fmt.Sprintf("%ds", seconds)
+	}
+	return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+}
+
 func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef, terminal bool, outcome string, compact bool) working.MetricsOptions {
+	return d.metricsForTurn(locale, ref, terminal, outcome, compact, false, 0)
+}
+
+func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) working.MetricsOptions {
 	snapshot := d.snapshot(locale)
+	if fresh {
+		delta, speed := 0, 38
+		if tick > 0 {
+			delta, speed = workingSimulatedOutput(tick)
+		}
+		elapsed := formatTurnElapsed(tick)
+		input := 1800
+		output := 120 + delta
+		reasoning := 60 + delta/2
+		total := input + output
+		speedText := fmt.Sprintf("≈ %d", speed)
+		for i := range snapshot.Metrics {
+			m := &snapshot.Metrics[i]
+			switch m.ID {
+			case "elapsed":
+				m.Value, m.Compact = elapsed, elapsed
+			case "total":
+				m.Value, m.Compact = workingInteger(total), fmt.Sprintf("%.1fk", float64(total)/1000)
+			case "speed":
+				m.Value, m.Compact = speedText, speedText
+			case "input":
+				m.Value, m.Compact = workingInteger(input), fmt.Sprintf("%.1fk", float64(input)/1000)
+			case "output":
+				m.Value, m.Compact = workingInteger(output), fmt.Sprintf("%.1fk", float64(output)/1000)
+			case "reasoning":
+				m.Value, m.Compact = workingInteger(reasoning), fmt.Sprintf("%.1fk", float64(reasoning)/1000)
+			}
+		}
+	}
 	snapshot.Ref, snapshot.Terminal, snapshot.Outcome = ref, terminal, outcome
 	// An empty non-nil list suppresses inline readings while retaining Details.
 	ids := make([]string, 0, len(d.inline.rows))

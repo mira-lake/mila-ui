@@ -416,8 +416,8 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 				if !ok {
 					t.Fatal("missing Details button")
 				}
-				if detail.Bounds.W < 51.5 {
-					t.Fatalf("Details button shrunk below 52 DIP: %v", detail.Bounds)
+				if detail.Bounds.W < 23.5 || detail.Bounds.W > 28 {
+					t.Fatalf("narrow Details button should compress to compact icon button: %v", detail.Bounds)
 				}
 				if detail.Bounds.X < 0 || detail.Bounds.X+detail.Bounds.W > float32(width)+0.5 {
 					t.Fatalf("Details button escaped %d-DIP host: %v", width, detail.Bounds)
@@ -426,7 +426,7 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 				if !ok {
 					t.Fatal("missing status element")
 				}
-				if status.Bounds.W >= 112 {
+				if status.Bounds.W >= 145 {
 					t.Fatalf("status slot did not yield width in %d-DIP host: %v", width, status.Bounds)
 				}
 				// Status and Details must not overlap horizontally.

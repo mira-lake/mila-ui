@@ -510,6 +510,17 @@ func draftSlotAccent(tok theme.Tokens, palette composerPalette, planMode bool) u
 	return tok.Action.Primary
 }
 
+func draftSlotIndicatorVisible(state *State, o Options) bool {
+	if state == nil || o.DraftBox.Disabled || state.HasActiveCheckout() {
+		return false
+	}
+	slots := resolveDraftBoxSlots(o.DraftBox)
+	if slots < 2 {
+		return false
+	}
+	return state.DraftSlotIndex() != 0 || state.hasOtherNonEmptyDraftSlot(slots)
+}
+
 func renderDraftSlotIndicator(
 	c *ui.Context,
 	state *State,
@@ -519,17 +530,11 @@ func renderDraftSlotIndicator(
 	expandRevealed bool,
 	reduced bool,
 ) {
-	if state == nil || o.DraftBox.Disabled || state.HasActiveCheckout() {
+	if !draftSlotIndicatorVisible(state, o) {
 		return
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
-	if slots < 2 {
-		return
-	}
 	active := state.DraftSlotIndex()
-	if active == 0 && !state.hasOtherNonEmptyDraftSlot(slots) {
-		return
-	}
 
 	accent := draftSlotAccent(tok, palette, state.PlanMode)
 	label := i18n.Text(c, "composerDraftIndicatorLabel", map[string]any{

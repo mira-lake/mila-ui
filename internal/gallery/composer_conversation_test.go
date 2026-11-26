@@ -871,3 +871,195 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 			s.Composers.SettingsForm.Composer.OrchestrationTurnCount())
 	}
 }
+
+func TestComposerTodosRingStillOutsideWorking(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-05")
+
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.Composers.UtilityRailForm
+	// Isolate the Todos ring (keeping its TodoInProgress item active while
+	// clearing unrelated background taskmonitor rows and the bar activity mark).
+	d.Tasks = nil
+	d.WorkingSettings.showActivity = false
+	d.WorkingExecKey = "working"
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("positive control: active Todos ring should animate while Working")
+	}
+
+	for _, phase := range []string{"completed", "stopped", "paused"} {
+		d.WorkingExecKey = phase
+		tt.Frame()
+		// Drain any one-shot phase crossfade/spring transitions before checking idle stillness.
+		tt.Advance(1500 * time.Millisecond)
+		tt.Frame()
+		before := builds
+		tt.Advance(2 * time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("phase %q scheduled idle animation frames on Todos ring: builds %d -> %d pending=%v",
+				phase, before, builds, tt.FramePending())
+		}
+	}
+
+	// Clicking Stop in Composer-05 must emit a localized receipt, never a raw i18n key.
+	d.WorkingExecKey = "working"
+	tt.Frame()
+	mustClick(t, tt, "Stop")
+	tt.Frame()
+	if strings.Contains(d.LastDetail, "composerOrchFeedback") || (!strings.Contains(d.LastDetail, "stop") && !strings.Contains(d.LastDetail, "Stop")) {
+		t.Fatalf("Composer-05 Stop receipt not localized: %q", d.LastDetail)
+	}
+}
+
+func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
+	for _, tc := range []struct {
+		locale          string
+		completeBtn     string
+		wantHandoffPart string
+		wantDoneReceipt string
+		wantQueuedPart  string
+		wantPausedPart  string
+		wantResumedPart string
+		wantStoppedText string
+	}{
+		{
+			locale:          "en",
+			completeBtn:     "Complete Turn",
+			wantHandoffPart: "started round 2",
+			wantDoneReceipt: "Current turn completed.",
+			wantQueuedPart:  "1 turns",
+			wantPausedPart:  "Queue paused",
+			wantResumedPart: "Queue dispatch resumed.",
+			wantStoppedText: "Current turn stopped.",
+		},
+		{
+			locale:          "zh-Hans",
+			completeBtn:     "完成当前回合",
+			wantHandoffPart: "已启动第 2 轮",
+			wantDoneReceipt: "当前回合已完成。",
+			wantQueuedPart:  "1 轮",
+			wantPausedPart:  "队列已暂停",
+			wantResumedPart: "队列已恢复派发。",
+			wantStoppedText: "当前回合已停止。",
+		},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-07")
+
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				s.View(c)
+			}, 1280, 900, reducedMotionTesterOptions)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			openLabel := galleryText(tc.locale, "composerOriginalSizeOpen")
+			clickOriginalSize(t, tt, openLabel)
+
+			d := &s.Composers.ConversationForm
+			if !tt.HasText("1m 24s") {
+				t.Fatalf("%s: expected initial round 1 elapsed 1m 24s", tc.locale)
+			}
+			d.toolbar.Composer.EnqueueBlock("Verify handoff metrics", nil, nil)
+			tt.Frame()
+
+			clickOriginalSize(t, tt, tc.completeBtn)
+			tt.Frame()
+			if d.tray.Round != 2 || !d.tray.TurnFresh {
+				t.Fatalf("%s: expected round 2 fresh turn after handoff, got round=%d fresh=%v", tc.locale, d.tray.Round, d.tray.TurnFresh)
+			}
+			if !tt.HasText("0s") || !tt.HasText("1.9k") {
+				t.Fatalf("%s: handoff did not reset elapsed/tokens visibly; texts=%q", tc.locale, tt.Texts())
+			}
+			if !strings.Contains(d.tray.LastDetail, tc.wantHandoffPart) {
+				t.Fatalf("%s: handoff receipt = %q, want substring %q", tc.locale, d.tray.LastDetail, tc.wantHandoffPart)
+			}
+
+			// Visible fresh turn ticks forward cleanly every second.
+			tt.Advance(2100 * time.Millisecond)
+			tt.Frame()
+			if !tt.HasText("2s") {
+				t.Fatalf("%s: fresh turn elapsed did not tick to 2s; tick=%d", tc.locale, d.tray.TurnTick)
+			}
+
+			// Hidden window freezes turn clock with zero wakeups.
+			tt.SetWindowHidden(true)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			beforeHidden := builds
+			tickBefore := d.tray.TurnTick
+			tt.Advance(3 * time.Second)
+			if builds != beforeHidden || tt.FramePending() || d.tray.TurnTick != tickBefore {
+				t.Fatalf("%s: hidden turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
+					tc.locale, beforeHidden, builds, tt.FramePending(), tickBefore, d.tray.TurnTick)
+			}
+			tt.SetWindowHidden(false)
+			tt.Frame()
+
+			// Completing with empty queue settles cleanly with localized completed receipt.
+			clickOriginalSize(t, tt, tc.completeBtn)
+			tt.Frame()
+			if d.tray.WorkingExecKey != "completed" || d.tray.LastDetail != tc.wantDoneReceipt {
+				t.Fatalf("%s: empty completion got exec=%q detail=%q, want %q", tc.locale, d.tray.WorkingExecKey, d.tray.LastDetail, tc.wantDoneReceipt)
+			}
+
+			// Composer-08 queue/pause/resume/stop receipts stay properly localized in both locales.
+			s.closeOriginalSize()
+			s.RestoreBrowserLocation("#components/Composer-08")
+			tt.Frame()
+			mustClick(t, tt, composerSettingsCopy(tc.locale, "PreviewStreaming"))
+			tt.Frame()
+			sd := &s.Composers.SettingsForm
+			sd.Composer.ReplaceDraft("queued settings turn")
+			tt.Frame()
+			msgLabel := "Message composer"
+			if tc.locale == "zh-Hans" {
+				msgLabel = "消息输入框"
+			}
+			mustClick(t, tt, msgLabel)
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if !tt.HasText(tc.wantQueuedPart) {
+				t.Fatalf("%s: Composer-08 streaming enqueue did not show localized queue receipt containing %q", tc.locale, tc.wantQueuedPart)
+			}
+			pauseTip := "Pause automatic queue dispatch"
+			resumeTip := "Resume queue dispatch"
+			if tc.locale == "zh-Hans" {
+				pauseTip = "暂停队列自动派发"
+				resumeTip = "恢复队列派发"
+			}
+			mustClick(t, tt, pauseTip)
+			tt.Frame()
+			if !tt.HasText(tc.wantPausedPart) {
+				t.Fatalf("%s: Composer-08 pause did not show localized receipt containing %q", tc.locale, tc.wantPausedPart)
+			}
+			mustClick(t, tt, resumeTip)
+			tt.Frame()
+			if !tt.HasText(tc.wantResumedPart) {
+				t.Fatalf("%s: Composer-08 resume did not show localized receipt %q", tc.locale, tc.wantResumedPart)
+			}
+			stopLabel := "Stop"
+			if tc.locale == "zh-Hans" {
+				stopLabel = "停止"
+			}
+			mustClick(t, tt, stopLabel)
+			tt.Frame()
+			if !tt.HasText(tc.wantStoppedText) {
+				t.Fatalf("%s: Composer-08 stop did not show localized receipt %q", tc.locale, tc.wantStoppedText)
+			}
+		})
+	}
+}

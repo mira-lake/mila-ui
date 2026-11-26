@@ -1778,6 +1778,22 @@
   "composerOrchCallbackTitle": "程序回调 · 自动编排",
   "composerOrchCallbackProtectedBadge": "系统保护 · 不可删除",
   "composerOrchSteerBatch": "立即汇总此批次",
+  "composerOrchRemoveItem": "移除 {label}",
+  "@composerOrchRemoveItem": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDockOverflow": "查看其余 {count} 项附件",
+  "@composerDockOverflow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "numberInputDecrease": "减少",
   "numberInputIncrease": "增加",
   "numberInputInvalid": "请输入有效数字",

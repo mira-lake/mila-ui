@@ -2634,6 +2634,28 @@
   "composerCompletionTitle": "Command Palette & Completion",
   "composerConversationComplete": "Complete Turn",
   "composerConversationCompleted": "Current turn completed.",
+  "composerConversationDispatched": "Started round {round}: {label}",
+  "@composerConversationDispatched": {
+    "placeholders": {
+      "round": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerConversationHandoff": "Turn completed · started round {round}: {label}",
+  "@composerConversationHandoff": {
+    "placeholders": {
+      "round": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "composerConversationHistory1Request": "The spike started at 14:07. Did all routes slow down?",
   "composerConversationHistory1Response": "The customer list saw the biggest change. The detail route stayed within its usual range. Compare requests to the same route before and after 14:07 so the mix of endpoints doesn't skew the timing.",
   "composerConversationHistory2Request": "I have two ten-minute windows. What should I pull from the traces?",

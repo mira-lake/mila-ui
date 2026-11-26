@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -17,6 +18,13 @@ import (
 )
 
 const compactDockChipHeight float32 = 24
+
+type dockOverflowState struct {
+	dockW   float32
+	trackW  float32
+	scrollW float32
+	scopeW  float32
+}
 
 func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, o Options, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
 	var images, documents []dropzone.ItemSummary
@@ -54,60 +62,168 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 
 	c.Key("compact-draft-dock")
 	dock := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5)
+	ov := ui.Local(dock, "dock-overflow", func() dockOverflowState { return dockOverflowState{} })
+	svc := c.Services()
+	hasScope := len(state.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly
+	if !hasScope {
+		ov.scopeW = 0
+	}
+	scopeReserve := float32(0)
+	if hasScope && ov.scopeW > 0 {
+		scopeReserve = ov.scopeW + 5
+	}
+	availNoCue := ov.dockW - scopeReserve
+	dock.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+		if math.Abs(float64(r.W-ov.dockW)) > 0.5 {
+			ov.dockW = r.W
+			svc.Invalidate()
+		}
+	})
+
 	dock.Children(func() {
 		c.Key("compact-dock-scroll")
 		scroll := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(compactDockChipHeight + 2).
 			Scrollbars(false).TrackScroll(&state.dockScroll)
 		maskDockEdges(c, scroll, state.dockScroll, tok)
+		scroll.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			if math.Abs(float64(r.W-ov.scrollW)) > 0.5 {
+				ov.scrollW = r.W
+				svc.Invalidate()
+			}
+		})
+		chips := make([]ui.Element, 0, len(images)+len(documents)+len(state.pastedSnippets)+len(state.draftAttachments)+len(state.refs)+1)
 		scroll.Children(func() {
-			ui.Row(c).Height(compactDockChipHeight+2).AlignItems(ui.Center).Gap(4).Padding(0, 2, 0, 0).Children(func() {
+			track := ui.Row(c).Height(compactDockChipHeight+2).AlignItems(ui.Center).Gap(4).Padding(0, 2, 0, 0)
+			track.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if math.Abs(float64(r.W-ov.trackW)) > 0.5 {
+					ov.trackW = r.W
+					svc.Invalidate()
+				}
+			})
+			track.Children(func() {
 				armedAttachmentID := ""
 				if armedRefIdx >= 0 && armedRefIdx < len(state.refs) &&
 					state.refs[armedRefIdx].Trigger == composercore.TriggerAttachment {
 					armedAttachmentID = state.refs[armedRefIdx].ID
 				}
 				for i, item := range images {
-					renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, tok, palette)
+					chips = append(chips, renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "image" {
-						renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, tok, palette)
+						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, tok, palette))
 					}
 				}
 				for i, item := range documents {
-					renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, tok, palette)
+					chips = append(chips, renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind != "image" && att.Kind != "ref" {
-						renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette)
+						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 				if preparing {
-					renderPreparingAttachmentChip(c, tok, palette)
+					chips = append(chips, renderPreparingAttachmentChip(c, tok, palette))
 				}
 				for i, sn := range state.pastedSnippets {
-					renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced)
+					chips = append(chips, renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
 				}
 				for i, ref := range state.refs {
 					if ref.Trigger == composercore.TriggerAttachment {
 						continue
 					}
-					renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette)
+					chips = append(chips, renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "ref" {
-						renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette)
+						chips = append(chips, renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
 				}
 			})
 		})
 
-		if len(state.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly {
-			renderDockScope(c, state, o, tok, palette, dock.Bounds().W > 0 && scroll.Bounds().W < 36)
+		allowCue := ov.dockW >= 44 && (!hasScope || availNoCue >= 36)
+		if allowCue && len(chips) > 1 && ov.trackW > availNoCue+20 {
+			hidden := countOverflowingDockChips(scroll.Bounds(), chips)
+			if hidden <= 0 {
+				hidden = 1
+			}
+			renderDockOverflowCue(c, state, o, tok, ov, hidden)
+		}
+
+		if hasScope {
+			scopeBtn := renderDockScope(c, state, o, tok, palette, dock.Bounds().W > 0 && scroll.Bounds().W < 36)
+			scopeBtn.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if math.Abs(float64(r.W-ov.scopeW)) > 0.5 {
+					ov.scopeW = r.W
+					svc.Invalidate()
+				}
+			})
 		} else {
 			state.dockScopeOpen = false
 		}
 	})
+}
+
+func countOverflowingDockChips(sr ui.Rect, chips []ui.Element) int {
+	if sr.W <= 0 || len(chips) <= 1 {
+		return 0
+	}
+	hidden := 0
+	anyVisible := false
+	for _, ch := range chips {
+		cr := ch.Bounds()
+		if cr.W <= 0 {
+			continue
+		}
+		center := cr.X + cr.W/2
+		if center < sr.X || center > sr.X+sr.W {
+			hidden++
+		} else {
+			anyVisible = true
+		}
+	}
+	if anyVisible && hidden >= len(chips) {
+		hidden = len(chips) - 1
+	}
+	return hidden
+}
+
+func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tokens, ov *dockOverflowState, hidden int) {
+	tip := i18n.Text(c, "composerDockOverflow", map[string]any{"count": hidden})
+	c.Key("dock-overflow-cue")
+	btn := ui.ButtonBase(c).Height(compactDockChipHeight).MinWidth(26).Padding(0, 6).
+		Radius(theme.RadiusControl).Shrink(0).
+		AlignItems(ui.Center).Justify(ui.Center).
+		Label(tip).Tooltip(tip).Disabled(o.Disabled).KeepFocus().
+		Border(1, tok.Border.Control).Background(tok.Action.Secondary)
+	ink := tok.Text.Muted
+	if !o.Disabled {
+		btn.Cursor(ui.CursorPointer)
+		if btn.Hovered() || btn.Focused() || btn.Pressed() {
+			btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
+			ink = tok.Text.Primary
+		}
+	}
+	oledControl(tok, btn, true, false)
+	btn.Children(func() {
+		ui.Text(c, fmt.Sprintf("+%d", hidden)).
+			FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+			TextColor(ink).SingleLine()
+	})
+	if !o.Disabled {
+		btn.OnClick(func() {
+			if state.dockScroll.MaxX <= 0 {
+				return
+			}
+			step := max(float32(80), ov.scrollW*0.75)
+			if state.dockScroll.X >= state.dockScroll.MaxX-4 {
+				state.dockScroll.X = 0
+			} else {
+				state.dockScroll.X = min(state.dockScroll.MaxX, state.dockScroll.X+step)
+			}
+		})
+	}
 }
 
 func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState, tok theme.Tokens) {
@@ -270,7 +386,7 @@ func renderDockIconButton(c *ui.Context, tok theme.Tokens, label string, icon *u
 	return b
 }
 
-func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o Options, tok theme.Tokens, palette composerPalette) {
+func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
 	spec := dockChip{
 		text:     att.Name,
 		label:    att.Name,
@@ -324,7 +440,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		spec.cursor = ui.CursorZoomIn
 		spec.bodyAction = func(handle *ui.Handle) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
 	}
-	renderDockChip(c, state, "draft-"+att.ID, tok, palette, spec)
+	return renderDockChip(c, state, "draft-"+att.ID, tok, palette, spec)
 }
 
 // A lightweight attachment has no text range. Only an unambiguous
@@ -342,7 +458,7 @@ func linkedDraftReferenceIndex(refs []composercore.TrackedRef, att QueuedAttachm
 	return match
 }
 
-func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRef, idx int, armed bool, o Options, tok theme.Tokens, palette composerPalette) {
+func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRef, idx int, armed bool, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
 	tone := referenceTone(ref.Trigger, ref.Category, palette)
 	if armed {
 		tone = tok.Status.Danger
@@ -378,7 +494,7 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
-	renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), tok, palette, spec)
+	return renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), tok, palette, spec)
 }
 
 // Prefer opening above the dock when there is room for the panel, as there is
@@ -393,7 +509,7 @@ func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surf
 	return surface.PopoverAboveStart
 }
 
-func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) {
+func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
 	draftAtts := state.draftAttachments
 	includedCount := len(state.IncludedDraftAttachments())
 	c.Key("dock-scope-btn")
@@ -519,4 +635,5 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 			})
 		})
 	}
+	return btn
 }

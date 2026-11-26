@@ -56,13 +56,23 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 			}
 			requireWorkingReadings(t, tt)
 			narrowStatus := bounds(ui.RoleStatus, status)
+			narrowDetail := bounds(ui.RoleButton, "Details")
+			if narrowDetail.W > 28 {
+				t.Fatalf("narrow host did not compress Details to icon-only: %v", narrowDetail)
+			}
 			width = wide
 			tt.Frame()
 			requireWorkingReadings(t, tt, first, second)
 			a, b := bounds(ui.RoleGroup, first), bounds(ui.RoleGroup, second)
-			// At the narrow width the slot has collapsed and the status has
-			// shrunk. Restore its natural width to find the fixed part of the bar.
-			fixed := narrow + bounds(ui.RoleStatus, status).W - narrowStatus.W
+			wideDetail := bounds(ui.RoleButton, "Details")
+			if wideDetail.W < 51.5 {
+				t.Fatalf("wide host did not restore full-text Details button: %v", wideDetail)
+			}
+			// At the narrow width the readings slot has collapsed (reclaiming its
+			// 12-DIP gap), Details is compact icon-only, and the status has shrunk.
+			// Restore full status, full Details, and readings gap to find the fixed
+			// width needed alongside visible inline readings.
+			fixed := narrow + (bounds(ui.RoleStatus, status).W - narrowStatus.W) + (wideDetail.W - narrowDetail.W) + 12
 			one := fixed + a.W
 			both := fixed + max(a.X+a.W, b.X+b.W) - min(a.X, b.X)
 			for _, step := range []struct {
@@ -223,6 +233,101 @@ func BenchmarkWorkingBarMissingReadings(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(dir.String(), func(t *testing.T) {
+			ref := working.MetricsRef{Round: "2", Window: "narrow-status-priority"}
+			snap := working.MetricsSnapshot{
+				Ref:      ref,
+				Terminal: true,
+				Outcome:  "Completed",
+				Metrics: []working.Metric{
+					{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Compact: "1m 24s", Known: true},
+					{ID: "total", Label: "Total", Value: "24,800", Compact: "24.8k", Unit: "Token", Known: true},
+				},
+			}
+			width := float32(336)
+			builds := 0
+			var measuredStatus, measuredDetail float32
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(true))
+				measuredStatus, _ = c.MeasureText(0, ui.Span{Text: "Completed", Size: theme.FontBody, Weight: 500})
+				measuredDetail, _ = c.MeasureText(0, ui.Span{Text: "Details", Size: theme.FontCaption, Weight: 400})
+				ui.Column(c).Width(width).Children(func() {
+					working.WorkingBar(c, working.WorkingBarOptions{
+						Visible:         true,
+						Docked:          true,
+						Execution:       working.ExecutionCompleted,
+						AnimateActivity: false,
+						ReduceMotion:    true,
+						Trailing: func(c *ui.Context) {
+							for _, item := range []struct {
+								key string
+								w   float32
+							}{{"todos", 28}, {"goal", 58}, {"tasks", 48}} {
+								c.Key(item.key)
+								ui.ButtonBase(c).Size(item.w, 24).Label(item.key)
+							}
+						},
+						MetricsOptions: working.MetricsOptions{
+							Snapshot: snap,
+							Slot:     ref,
+							IDs:      []string{"elapsed", "total"},
+						},
+					})
+				})
+			}, 760, 260)
+			tt.SetDirection(dir)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if tt.FramePending() {
+				t.Fatal("narrow WorkingBar did not settle")
+			}
+			status, ok := tt.AccessByRole(ui.RoleStatus, "Completed")
+			if !ok {
+				t.Fatal("missing Completed status")
+			}
+			detail, ok := tt.AccessByRole(ui.RoleButton, "Details")
+			if !ok {
+				t.Fatal("missing Details button")
+			}
+			if detail.Bounds.W < 23.5 || detail.Bounds.W > 28 {
+				t.Fatalf("expected compact icon-only Details at 340 DIP with trailing icons, got %v", detail.Bounds)
+			}
+			if status.Bounds.W+0.5 < measuredStatus {
+				t.Fatalf("Completed status clipped at narrow width: rendered %.1f < measured %.1f", status.Bounds.W, measuredStatus)
+			}
+			if status.Bounds.X < detail.Bounds.X+detail.Bounds.W && detail.Bounds.X < status.Bounds.X+status.Bounds.W {
+				t.Fatalf("status %v overlapped compact Details %v", status.Bounds, detail.Bounds)
+			}
+			tt.ClickAt(detail.Bounds.X+detail.Bounds.W/2, detail.Bounds.Y+detail.Bounds.H/2)
+			if !tt.HasText("24,800") {
+				t.Fatal("compact Details button did not open metrics popover")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Move(0, 0)
+			tt.Frame()
+
+			// Widening restores full-text Details sized without clipping "Details" and settles cleanly.
+			builds = 0
+			width = 720
+			tt.Frame()
+			if tt.FramePending() || builds > 2 {
+				t.Fatalf("widening did not settle cleanly: pending=%v builds=%d", tt.FramePending(), builds)
+			}
+			wideDetail, ok := tt.AccessByRole(ui.RoleButton, "Details")
+			if !ok {
+				t.Fatal("missing wide Details button")
+			}
+			if wideDetail.Bounds.W < measuredDetail+12 {
+				t.Fatalf("wide Details button too narrow for full label: got %.1f, measured label %.1f", wideDetail.Bounds.W, measuredDetail)
 			}
 		})
 	}

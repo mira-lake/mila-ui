@@ -23234,6 +23234,30 @@ func (msgs Messages) ComposerConversationRunNext() string {
 	return Catalog.Format(msgs.locale, "composerConversationRunNext", nil)
 }
 
+// ComposerConversationDispatched says "已启动第 {round} 轮：{label}"
+// in the language the app shows.
+func ComposerConversationDispatched(round string, label string) string {
+	return In(i18n.Locale()).ComposerConversationDispatched(round, label)
+}
+
+// ComposerConversationDispatched says "已启动第 {round} 轮：{label}"
+// in the language of msgs.
+func (msgs Messages) ComposerConversationDispatched(round string, label string) string {
+	return Catalog.Format(msgs.locale, "composerConversationDispatched", map[string]any{"round": round, "label": label})
+}
+
+// ComposerConversationHandoff says "上一回合已完成 · 已启动第 {round} 轮：{label}"
+// in the language the app shows.
+func ComposerConversationHandoff(round string, label string) string {
+	return In(i18n.Locale()).ComposerConversationHandoff(round, label)
+}
+
+// ComposerConversationHandoff says "上一回合已完成 · 已启动第 {round} 轮：{label}"
+// in the language of msgs.
+func (msgs Messages) ComposerConversationHandoff(round string, label string) string {
+	return Catalog.Format(msgs.locale, "composerConversationHandoff", map[string]any{"round": round, "label": label})
+}
+
 // ComposerConversationQueuedFallback says "已加入对话区极简待发气泡（当前 {count} 条排队中）。"
 // in the language the app shows.
 func ComposerConversationQueuedFallback(count int) string {

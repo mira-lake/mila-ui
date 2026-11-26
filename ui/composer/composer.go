@@ -239,7 +239,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, tok, palette, false, 0, reduced)
+				renderOrchestrationRail(c, state, o, tok, palette, false, 0, narrow, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -375,6 +375,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							FillHeight:  extent > 0 || bounded,
 						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
 							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
+						if !o.DisableExpand || draftSlotIndicatorVisible(state, o) {
+							editor.PaddingEnd(composerExpandBadgeSize + draftIndicatorGap)
+						}
 
 						if state.pendingFocusEditor {
 							state.pendingFocusEditor = false
@@ -484,7 +487,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 			card.Children(func() {
 				if inCardRail {
-					renderOrchestrationRail(c, state, o, tok, palette, true, padX, reduced)
+					renderOrchestrationRail(c, state, o, tok, palette, true, padX, narrow, reduced)
 					c.Key("card-body")
 					body := ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
 					if bounded {

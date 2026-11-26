@@ -373,10 +373,10 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	})
 }
 
-func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette composerPalette) {
+func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette composerPalette) ui.Element {
 	label := i18n.Text(c, "composerAttachmentPreparing", nil)
 	c.Key("att-preparing")
-	ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
+	return ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
 		Radius(theme.RadiusControl).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
 		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
@@ -414,7 +414,7 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
-func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, tok theme.Tokens, palette composerPalette) {
+func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
 	chipText := item.Name
 	chipTip := item.Name
 	if anchor := state.attachmentAnchors[item.ID]; anchor.Badge != "" {
@@ -483,7 +483,7 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			files.Remove(item.ID)
 		}
 	}
-	renderDockChip(c, state, "file-"+item.ID, tok, palette, spec)
+	return renderDockChip(c, state, "file-"+item.ID, tok, palette, spec)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
@@ -505,7 +505,7 @@ func renderPastedSnippetChip(
 	tok theme.Tokens,
 	palette composerPalette,
 	reduced bool,
-) {
+) ui.Element {
 	sn := snip
 	isOpen := state.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
@@ -567,7 +567,7 @@ func renderPastedSnippetChip(
 		}
 	})
 	if available == nil {
-		return
+		return chip
 	}
 	c.Key(&state.expandedSnippetID)
 	panel := surface.PopoverWith(c, chip, &open, surface.PopoverOptions{
@@ -664,6 +664,7 @@ func renderPastedSnippetChip(
 	if !open && state.expandedSnippetID == sn.ID {
 		state.expandedSnippetID = ""
 	}
+	return chip
 }
 
 func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {

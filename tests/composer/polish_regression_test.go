@@ -1,0 +1,378 @@
+package composer_test
+
+import (
+	"image/color"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testing.T) {
+	t.Run("narrow_first_pill_remove_reachable_unpaused_and_paused", func(t *testing.T) {
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+		state.EnqueueBlock("first narrow turn", nil, nil)
+		state.EnqueueBlock("second narrow turn", nil, nil)
+
+		paused := false
+		changes := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				composer.Composer(c, state, composer.Options{
+					Status:       composer.StatusStreaming,
+					ReduceMotion: true,
+					TopTray: func(c *ui.Context) {
+						ui.Text(c, "Working").FontSize(theme.FontCaption)
+					},
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:        true,
+						Placement:      composer.OrchestrationAboveTopTray,
+						Paused:         paused,
+						OnPausedChange: func(next bool) { paused = next },
+						OnSteer:        func(composer.TurnBlock) {},
+						OnChange:       func() { changes++ },
+					},
+				})
+			})
+		}, 390, 480)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Compact counter notation remains intact.
+		if !tt.HasText("2t · 2m") {
+			t.Fatalf("expected compact queue counter '2t · 2m', got texts %q", tt.Texts())
+		}
+
+		for _, stateName := range []string{"unpaused", "paused"} {
+			paused = stateName == "paused"
+			tt.Frame()
+			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 first narrow turn")
+			if !ok || first.Offscreen {
+				t.Fatalf("%s: first narrow pill missing or offscreen: %+v", stateName, first)
+			}
+			if first.Bounds.X+first.Bounds.W > 390 {
+				t.Fatalf("%s: first narrow pill overflows 390px viewport: %+v", stateName, first.Bounds)
+			}
+			tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+			tt.Frame()
+			rm, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
+			if !ok || rm.Offscreen || rm.Bounds.X+rm.Bounds.W > 390 {
+				t.Fatalf("%s: narrow first pill Remove action clipped or offscreen: %+v", stateName, rm)
+			}
+			tt.Move(4, 4)
+			tt.Frame()
+		}
+
+		// Clicking Remove on the narrow paused pill removes only the first turn.
+		first, _ := tt.AccessByRole(ui.RoleGroup, "#1 first narrow turn")
+		tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+		tt.Frame()
+		rm, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
+		if !ok {
+			t.Fatal("missing Remove block on hovered narrow pill")
+		}
+		tt.ClickAt(rm.Bounds.X+rm.Bounds.W/2, rm.Bounds.Y+rm.Bounds.H/2)
+		if changes != 1 || state.OrchestrationTurnCount() != 1 {
+			t.Fatalf("narrow pill delete did not remove first turn: changes=%d turns=%d", changes, state.OrchestrationTurnCount())
+		}
+	})
+
+	t.Run("overview_popover_per_item_delete_protects_system_blocks", func(t *testing.T) {
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+
+		cb := state.EnqueueBlockWithPolicy(
+			"callback report ready",
+			nil, nil,
+			composer.TurnSourceAgentCallback,
+			composer.QueuePriorityAgentFirst,
+			true,
+		)
+		u1 := state.EnqueueBlock("first user turn", nil, nil)
+		u2 := state.EnqueueBlock("second user turn", nil, nil)
+		state.EnqueueBarrier("/compact")
+		batch := state.EnqueueBatch("Audit batch", composer.BatchProgress{
+			Completed: 4,
+			Total:     6,
+			Status:    composer.BatchSilent,
+		})
+
+		changes := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Justify(ui.End).Children(func() {
+				composer.Composer(c, state, composer.Options{
+					Status:       composer.StatusStreaming,
+					ReduceMotion: true,
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:        true,
+						Placement:      composer.OrchestrationAboveTopTray,
+						OnPausedChange: func(bool) {},
+						OnChange:       func() { changes++ },
+					},
+				})
+			})
+		}, 390, 520)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Check out u1 to verify its overview delete button stays disabled while checked out.
+		if !state.CheckoutBlock(u1.ID) {
+			t.Fatal("CheckoutBlock(u1) failed")
+		}
+		tt.Frame()
+
+		click(t, tt, "Manage queue and batch merge")
+
+		// System callback and work batch must not expose per-item remove actions.
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Remove ") {
+				if strings.Contains(node.Name, "callback") || strings.Contains(node.Name, "Audit batch") {
+					t.Fatalf("system-managed block exposed remove button in overview: %q", node.Name)
+				}
+			}
+		}
+
+		rmCheckedOut, ok := tt.AccessByRole(ui.RoleButton, "Remove #1 first user turn")
+		if !ok || !rmCheckedOut.Disabled {
+			t.Fatalf("checked-out turn remove button should be present and disabled: ok=%v node=%+v", ok, rmCheckedOut)
+		}
+
+		// Delete second user turn individually from the overview popover.
+		click(t, tt, "Remove #2 second user turn")
+		if changes != 1 {
+			t.Fatalf("expected 1 OnChange after popover user turn delete, got %d", changes)
+		}
+		for _, blk := range state.OrchestrationBlocks() {
+			if blk.ID == u2.ID {
+				t.Fatal("second user turn was not deleted from overview popover")
+			}
+		}
+
+		// Delete /compact barrier individually from the overview popover.
+		click(t, tt, "Remove /compact · Hard barrier")
+		if changes != 2 {
+			t.Fatalf("expected 2 OnChange calls after barrier delete, got %d", changes)
+		}
+
+		// System callback, checked-out user turn, and batch card must all survive.
+		blocks := state.OrchestrationBlocks()
+		if len(blocks) != 3 || blocks[0].ID != cb.ID || blocks[1].ID != u1.ID || blocks[2].ID != batch.ID {
+			t.Fatalf("unexpected remaining blocks after selective popover deletions: %+v", blocks)
+		}
+	})
+}
+
+func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
+	const longPlaceholder = "Plan mode — describe the architecture changes, edge cases, and acceptance criteria to check next…"
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(dir.String(), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			tok := theme.TokensForAppearance(appearance)
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			var editorBounds ui.Rect
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(appearance.Theme)
+				ui.Column(c).Fill().Direction(dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
+					composer.Composer(c, state, composer.Options{
+						Appearance:   appearance,
+						Placeholder:  longPlaceholder,
+						ReduceMotion: true,
+						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },
+						OnSubmit:     func(composer.SubmitEvent) {},
+					})
+				})
+			}, 390, 360)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			badge, ok := tt.AccessByRole(ui.RoleButton, "Expand composer")
+			if !ok {
+				t.Fatal("missing Expand composer toggle")
+			}
+			send, ok := tt.AccessByRole(ui.RoleButton, "Send")
+			if !ok {
+				t.Fatal("missing Send button")
+			}
+			if dir == ui.LeftToRight {
+				if math.Abs(float64((editorBounds.X+editorBounds.W)-(send.Bounds.X+send.Bounds.W))) > 1 {
+					t.Fatalf("LTR editor right edge %.1f != Send right edge %.1f", editorBounds.X+editorBounds.W, send.Bounds.X+send.Bounds.W)
+				}
+			} else {
+				if math.Abs(float64(editorBounds.X-send.Bounds.X)) > 1 {
+					t.Fatalf("RTL editor left edge %.1f != Send left edge %.1f", editorBounds.X, send.Bounds.X)
+				}
+			}
+
+			// Move pointer away so the expand badge itself paints 0 pixels; any non-surface
+			// pixel inside badge.Bounds would mean placeholder text collided with the badge slot.
+			tt.Move(2, 2)
+			tt.Frame()
+			if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px != 0 {
+				t.Fatalf("%s: placeholder text bled into expand toggle corner (%d non-surface pixels in %+v)", dir, px, badge.Bounds)
+			}
+
+			// Hovering reveals the badge cleanly without shifting editor bounds.
+			before := editorBounds
+			tt.Move(editorBounds.X+editorBounds.W/2, editorBounds.Y+12)
+			tt.Frame()
+			if editorBounds != before {
+				t.Fatalf("%s: hovering expand toggle shifted editor bounds %+v -> %+v", dir, before, editorBounds)
+			}
+			if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px == 0 {
+				t.Fatalf("%s: hovering editor did not reveal expand badge", dir)
+			}
+		})
+	}
+}
+
+func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
+	f, tt := setupAttachments(t, 390, 420, func(f *attachmentFixture) {
+		f.state.ReplaceDraft("check attachments")
+	})
+	f.files.AddPNGBytes("shot-alpha.png", makeTestPNG(t, 20, 20, color.RGBA{R: 210, G: 70, B: 60, A: 255}))
+	f.files.AddPNGBytes("shot-beta.png", makeTestPNG(t, 20, 20, color.RGBA{G: 180, B: 90, A: 255}))
+	f.files.AddCandidates([]dropzone.Candidate{{Name: "trace-report.log", Size: 2048}})
+	f.state.AddPastedSnippet("stack line 1\nstack line 2\nstack line 3")
+	tt.Frame()
+	tt.Frame()
+
+	if tt.FramePending() {
+		t.Fatal("narrow attachment dock with overflow cue did not settle")
+	}
+
+	send, ok := tt.AccessByRole(ui.RoleButton, "Send")
+	if !ok {
+		t.Fatal("missing Send button")
+	}
+	var cue ui.AccessInfo
+	foundCue := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Show ") && strings.HasSuffix(node.Name, "more attachments") {
+			cue = node
+			foundCue = true
+			break
+		}
+	}
+	if !foundCue || cue.Offscreen {
+		t.Fatalf("expected visible +N overflow cue button at 390px, got found=%v node=%+v texts=%q", foundCue, cue, tt.Texts())
+	}
+	if cue.Bounds.X+cue.Bounds.W > send.Bounds.X {
+		t.Fatalf("dock overflow cue %+v overlapped Send button %+v", cue.Bounds, send.Bounds)
+	}
+
+	// Clicking the +N cue scrolls the dock forward to reveal clipped trailing chips without moving Send.
+	firstChipBefore, _ := tt.Find("Remove shot-alpha.png")
+	tt.ClickAt(cue.Bounds.X+cue.Bounds.W/2, cue.Bounds.Y+cue.Bounds.H/2)
+	tt.Frame()
+	firstChipAfter, _ := tt.Find("Remove shot-alpha.png")
+	if firstChipAfter.X >= firstChipBefore.X {
+		t.Fatalf("clicking +N overflow cue did not advance dock scroll: before=%+v after=%+v", firstChipBefore, firstChipAfter)
+	}
+	sendAfter, _ := tt.AccessByRole(ui.RoleButton, "Send")
+	if sendAfter.Bounds != send.Bounds {
+		t.Fatalf("clicking +N overflow cue shifted Send button: %+v -> %+v", send.Bounds, sendAfter.Bounds)
+	}
+
+	// Widening back to 860px removes the overflow cue cleanly.
+	tt.SetSize(860, 420)
+	tt.Frame()
+	tt.Frame()
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Show ") && strings.HasSuffix(node.Name, "more attachments") {
+			t.Fatalf("wide dock should not keep overflow cue: %+v", node)
+		}
+	}
+}
+
+func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T) {
+	t.Run("direct_adjacent_leading_and_trailing", func(t *testing.T) {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+
+		// First anchor inserted after prose gets no extra space.
+		st.ReplaceDraft("Check:")
+		st.InsertAttachmentAnchor("p1", "paste", "log", "[Paste 1]", "Paste 1", -1, -1)
+		if st.Text != "Check:[Paste 1]" {
+			t.Fatalf("unexpected space after plain prose: %q", st.Text)
+		}
+
+		// Second anchor inserted immediately after [Paste 1] gets a clean separating space.
+		st.InsertAttachmentAnchor("i2", "image", "shot.png", "[Image 2]", "Image 2", -1, -1)
+		if st.Text != "Check:[Paste 1] [Image 2]" {
+			t.Fatalf("adjacent trailing anchor missing separating space: %q", st.Text)
+		}
+
+		// Inserting a third anchor immediately before [Paste 1] adds a trailing space without doubling.
+		pastePos := strings.Index(st.Text, "[Paste 1]")
+		st.InsertAttachmentAnchor("f3", "file", "spec.md", "[File 3]", "File 3", pastePos, pastePos)
+		if st.Text != "Check:[File 3] [Paste 1] [Image 2]" {
+			t.Fatalf("adjacent leading anchor spacing wrong: %q", st.Text)
+		}
+
+		refs := st.References()
+		if len(refs) != 3 || refs[0].Token != "[File 3]" || refs[1].Token != "[Paste 1]" || refs[2].Token != "[Image 2]" {
+			t.Fatalf("tracked references out of sync after spaced anchor inserts: %+v", refs)
+		}
+		runes := []rune(st.Text)
+		for _, ref := range refs {
+			if got := string(runes[ref.RuneStart:ref.RuneEnd]); got != ref.Token {
+				t.Fatalf("ref rune slice mismatch for %q: got %q", ref.Token, got)
+			}
+		}
+	})
+
+	t.Run("queued_same_frame_anchors_order_and_spacing", func(t *testing.T) {
+		st := composer.NewState()
+		files := dropzone.NewState()
+		t.Cleanup(func() {
+			st.Close()
+			files.Close()
+		})
+		st.ReplaceDraft("Review ")
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			composer.Composer(c, st, composer.Options{
+				ReduceMotion: true,
+				Attachments: composer.AttachmentOptions{
+					Enabled:       true,
+					Files:         files,
+					InlineAnchors: true,
+				},
+			})
+		}, 640, 320)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		sn := st.AddPastedSnippet("line1\nline2\nline3")
+		st.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+		img, ok := files.AddPNGBytes("shot.png", makeTestPNG(t, 16, 16, color.RGBA{B: 200, A: 255}))
+		if !ok {
+			t.Fatal("AddPNGBytes failed")
+		}
+		st.QueueAttachmentAnchor(img.ID, "image", img.Name)
+		tt.Frame()
+
+		if st.Text != "Review [Paste 1] [Image 1]" {
+			t.Fatalf("same-frame queued anchors order/spacing = %q, want %q", st.Text, "Review [Paste 1] [Image 1]")
+		}
+		if strings.Contains(st.Text, "  ") {
+			t.Fatalf("unexpected double space in %q", st.Text)
+		}
+		// Keep a short delay check to confirm no pending animation frames.
+		tt.Advance(50 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("anchor sync left unexpected pending frame")
+		}
+	})
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -48,6 +49,9 @@ type composerTopTray struct {
 	Todos           []checklist.TodoItem
 	Tasks           []taskmonitor.Task
 	Round           int
+	TurnFresh       bool
+	TurnTick        int
+	turnNextTick    time.Time
 	TaskSeq         int
 	OverflowOpen    bool
 	ShowTaskSidebar bool
@@ -153,6 +157,9 @@ func (d *composerTopTray) reset(locale string) {
 	d.OverflowOpen = false
 	d.WorkingExecKey = "working"
 	d.Round = 1
+	d.TurnFresh = false
+	d.TurnTick = 0
+	d.turnNextTick = time.Time{}
 	d.GoalStatusKey = "active"
 	d.GoalTitle = composerRailCopy(locale, "SeedGoalTitle")
 	if d.WorkingSettings == nil {
@@ -397,6 +404,33 @@ func (d *composerTopTray) hasVisibleUtility() bool {
 func (d *composerTopTray) startTurn() {
 	d.WorkingExecKey = "working"
 	d.Round++
+	d.TurnFresh = true
+	d.TurnTick = 0
+	d.turnNextTick = time.Time{}
+}
+
+func (d *composerTopTray) advanceTurnClock(c *ui.Context, active bool) {
+	_, running := d.workingExecution()
+	if !active || c.WindowHidden() || !running || !d.TurnFresh {
+		d.turnNextTick = time.Time{}
+		return
+	}
+	now := c.Now()
+	if d.turnNextTick.IsZero() {
+		d.turnNextTick = now.Add(time.Second)
+		c.After(time.Second)
+		return
+	}
+	if !now.Before(d.turnNextTick) {
+		steps := int(now.Sub(d.turnNextTick)/time.Second) + 1
+		d.TurnTick += steps
+		d.turnNextTick = d.turnNextTick.Add(time.Duration(steps) * time.Second)
+	}
+	wait := d.turnNextTick.Sub(now)
+	if wait < time.Millisecond {
+		wait = time.Millisecond
+	}
+	c.After(wait)
 }
 
 func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
@@ -467,6 +501,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 			outcome = stateCopy(locale, "Completed")
 		}
 		settings := d.WorkingSettings
+		motionReduced := compactPreview || settings.data.Reduced
 
 		var trailing func(*ui.Context)
 		if hasUtility {
@@ -485,7 +520,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 						checklist.TodoPopover(c, &d.Todo, checklist.TodoOptions{
 							Items:        d.Todos,
 							HideCount:    true,
-							ReduceMotion: compactPreview,
+							ReduceMotion: motionReduced || !isRunning,
 						})
 					case "goal":
 						c.Key("rail-goal")
@@ -498,7 +533,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 							Rounds:           "6 / 12",
 							Usage:            "42.8k tokens",
 							BudgetRatio:      0.48,
-							ReduceMotion:     compactPreview,
+							ReduceMotion:     motionReduced,
 							OnPause: func() {
 								d.GoalStatusKey = "paused"
 								d.LastAction = "goal:pause"
@@ -524,7 +559,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 						c.Key("rail-tasks")
 						opts := d.taskMonitorOptions(locale, false)
 						opts.HideWhenEmpty = item.Mode == "auto"
-						opts.ReduceMotion = compactPreview
+						opts.ReduceMotion = motionReduced
 						taskmonitor.Popover(c, &d.TasksPopover, opts)
 					case "side", "recap":
 						if narrowRail {
@@ -597,9 +632,9 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 			Execution:       exec,
 			Activity:        working.WorkingActivityVariant(settings.data.activityIndex(5)),
 			AnimateActivity: isRunning,
-			ReduceMotion:    compactPreview || settings.data.Reduced,
+			ReduceMotion:    motionReduced,
 			Trailing:        trailing,
-			MetricsOptions:  settings.metrics(locale, ref, terminal, outcome, compactPreview),
+			MetricsOptions:  settings.metricsForTurn(locale, ref, terminal, outcome, compactPreview, d.TurnFresh, d.TurnTick),
 		})
 	})
 }
@@ -730,7 +765,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 			OnStop: func() {
 				d.WorkingExecKey = "stopped"
 				d.LastAction = "stop"
-				d.LastDetail = composerOrchCopy(locale, "FeedbackStop")
+				d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
 			},
 		})
 	})

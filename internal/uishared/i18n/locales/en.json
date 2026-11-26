@@ -1636,6 +1636,22 @@
   "composerOrchCallbackTitle": "Agent callback · Auto-queued",
   "composerOrchCallbackProtectedBadge": "Protected",
   "composerOrchSteerBatch": "Dispatch batch now",
+  "composerOrchRemoveItem": "Remove {label}",
+  "@composerOrchRemoveItem": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDockOverflow": "Show {count} more attachments",
+  "@composerDockOverflow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "numberInputDecrease": "Decrease",
   "numberInputIncrease": "Increase",
   "numberInputInvalid": "Enter a number",

@@ -5793,6 +5793,28 @@
   "composerConversationHistory8Response": "先看下一轮的 p95。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一回合",
+  "composerConversationDispatched": "已启动第 {round} 轮：{label}",
+  "@composerConversationDispatched": {
+    "placeholders": {
+      "round": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerConversationHandoff": "上一回合已完成 · 已启动第 {round} 轮：{label}",
+  "@composerConversationHandoff": {
+    "placeholders": {
+      "round": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "composerConversationQueuedFallback": "已加入对话区极简待发气泡（当前 {count} 条排队中）。",
   "@composerConversationQueuedFallback": {
     "placeholders": {
