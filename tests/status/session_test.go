@@ -511,3 +511,36 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionBadgesTintIntensityAndMonochrome(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(appearance)
+			render := func(tint float32, mono bool) []byte {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Row(c).Fill().Padding(6).Gap(6).Background(tok.Surface.Canvas).AlignItems(ui.Center).Children(func() {
+						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent, TintIntensity: tint, Monochrome: mono})
+						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive, TintIntensity: tint, Monochrome: mono})
+						status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 2, TintIntensity: tint, Monochrome: mono})
+					})
+				}, 240, 34)
+				tt.SetLocale("en")
+				return append([]byte(nil), tt.Image().Pix...)
+			}
+			vivid := render(1.0, false)
+			standard := render(0.60, false)
+			mono := render(0.60, true)
+			if bytes.Equal(vivid, standard) {
+				t.Fatalf("%s: 60%% standard tint rendered identically to 100%% vivid", mode)
+			}
+			if bytes.Equal(standard, mono) {
+				t.Fatalf("%s: monochrome badge rendered identically to 60%% standard tint", mode)
+			}
+			if bytes.Equal(vivid, mono) {
+				t.Fatalf("%s: monochrome badge rendered identically to 100%% vivid", mode)
+			}
+		})
+	}
+}

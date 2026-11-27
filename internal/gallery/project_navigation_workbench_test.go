@@ -196,12 +196,18 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		}
 		capture("worktrees")
 
-		// Capture Peek HUD active state across Light, Dark, and OLED Pure Black.
-		if peekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulatePeek")); ok {
-			tt.ClickAt(peekBtn.Bounds.X+peekBtn.Bounds.W/2, peekBtn.Bounds.Y+peekBtn.Bounds.H/2)
+		// Capture Shortcut A (1..9 jump spotlight) and Shortcut B (worktree perspective spotlight)
+		// across Light, Dark, and OLED Pure Black.
+		if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
+			tt.ClickAt(jumpBtn.Bounds.X+jumpBtn.Bounds.W/2, jumpBtn.Bounds.Y+jumpBtn.Bounds.H/2)
 			tt.Advance(200 * time.Millisecond)
-			capture("peek-hud")
-			tt.ClickAt(peekBtn.Bounds.X+peekBtn.Bounds.W/2, peekBtn.Bounds.Y+peekBtn.Bounds.H/2)
+			capture("jump-spotlight")
+		}
+		if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
+			tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+			tt.Advance(200 * time.Millisecond)
+			capture("wt-spotlight")
+			tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
 			tt.Advance(200 * time.Millisecond)
 		}
 
@@ -224,11 +230,28 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 				capture("hover-session")
 			}
 			tt.Move(0, 0)
-			// Also capture after atomic worktree+session create and flattened ShowWorktrees=false.
-			if btn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActNewWorktreeSession")); ok {
-				tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			// Capture 0% pure monochrome pill badges (status dots keep full semantic color).
+			s.NavWorkbench.Form.BadgeTint = 0
+			tt.Frame()
+			capture("monochrome")
+			s.NavWorkbench.Form.BadgeTint = 60
+			tt.Frame()
+			// Stress-test heavy concurrency (+ Batch create 3) under BOTH spotlight shortcuts!
+			if batchBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActBatchThree")); ok {
+				tt.ClickAt(batchBtn.Bounds.X+batchBtn.Bounds.W/2, batchBtn.Bounds.Y+batchBtn.Bounds.H/2)
 				tt.Advance(300 * time.Millisecond)
-				capture("after-create-wt")
+				if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
+					tt.ClickAt(jumpBtn.Bounds.X+jumpBtn.Bounds.W/2, jumpBtn.Bounds.Y+jumpBtn.Bounds.H/2)
+					tt.Advance(200 * time.Millisecond)
+					capture("batch-jump-spotlight")
+				}
+				if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
+					tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+					tt.Advance(200 * time.Millisecond)
+					capture("batch-wt-spotlight")
+					tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+					tt.Advance(200 * time.Millisecond)
+				}
 			}
 			if sw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowWorktreesToggle")); ok {
 				tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)

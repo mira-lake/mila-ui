@@ -305,11 +305,13 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 	}
 }
 
-func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
+func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	projects := sampleWorkspaceProjects()
 	projects[0].Worktrees[1].Expanded = true
 	hideWorkers := false
-	peek := sidebar.WorkspacePeekOptions{Enabled: true, ForceActive: false}
+	monoBadges := false
+	jump := sidebar.WorkspaceJumpOptions{Enabled: true, ForceActive: false}
+	wtPeek := sidebar.WorkspaceWorktreePeekOptions{Enabled: true, ForceActive: false}
 	selectedID := "s-main"
 	var jumpedID string
 
@@ -320,7 +322,9 @@ func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
 			ShowWorktrees:    true,
 			RuntimeTagMode:   sidebar.RuntimeTagHover,
 			HideWorkerBadges: hideWorkers,
-			Peek:             peek,
+			MonochromeBadges: monoBadges,
+			Jump:             jump,
+			WorktreePeek:     wtPeek,
 			OnSelectSession: func(_, _, sID string) {
 				jumpedID = sID
 				selectedID = sID
@@ -337,24 +341,10 @@ func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
 		t.Fatalf("non-Git session misaligned from Git session axis: git=%.1f nonGit=%.1f", gitSess.X, nonGitSess.X)
 	}
 
-	// 2. Engage Modifier Peek HUD: all runtime tags reveal vertically aligned at
-	// Slot 3 (0.0 DIP right-edge jitter between rows with/without purple workers),
-	// purple [• 3] stays intact (never replaced), 1..9 keycaps appear only on sessions,
-	// and expanded worktree / project rows surface rollup counts.
-	peek.ForceActive = true
-	tt.Frame()
-
-	agentTag, okA := tt.Find("Runtime: Agent")
-	cliTag, okC := tt.Find("Runtime: CLI")
-	if !okA || !okC {
-		t.Fatalf("peek HUD did not reveal runtime tags: agent=%v cli=%v", okA, okC)
-	}
-	// Right edges of Agent (row with workers=3) and CLI (row with workers=0) must align strictly!
+	// 2. Slot 3 vertical alignment: hovering Routing pass (3 workers) vs CLI diag
+	// (0 workers) keeps [• 3] intact and locks Slot 3 right edge within 1 DIP.
 	routingBox, _ := tt.Find("Routing pass")
 	cliBox, _ := tt.Find("CLI diag")
-	// Check specifically the Routing pass row vs CLI diag row by toggling ForceActive off and hovering each.
-	peek.ForceActive = false
-	tt.Frame()
 	tt.Move(routingBox.X+routingBox.W/2, routingBox.Y+routingBox.H/2)
 	routingAgent, okRA := tt.Find("Runtime: Agent")
 	if !okRA {
@@ -369,8 +359,8 @@ func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
 		t.Fatal("hovering CLI diag did not reveal CLI tag")
 	}
 	if diff := (routingAgent.X + routingAgent.W) - (cliTagHover.X + cliTagHover.W); diff < -1 || diff > 1 {
-		t.Fatalf("Slot 3 right edge drifted across rows with/without workers: routingRight=%.1f cliRight=%.1f (agent=%+v cli=%+v)",
-			routingAgent.X+routingAgent.W, cliTagHover.X+cliTagHover.W, agentTag, cliTag)
+		t.Fatalf("Slot 3 right edge drifted across rows with/without workers: routingRight=%.1f cliRight=%.1f",
+			routingAgent.X+routingAgent.W, cliTagHover.X+cliTagHover.W)
 	}
 
 	// 3. Disabling worker badges removes [• 3] and collapses Slot 2 spacer so CLI shifts right snugly.
@@ -384,20 +374,34 @@ func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
 		t.Fatalf("HideWorkerBadges=true did not collapse Slot 2 spacer: before=%.1f after=%.1f", cliTagHover.X, cliTagNoWorkerSlot.X)
 	}
 
-	// 4. Re-enable workers & Peek HUD: verify expanded feat/nav surfaces running rollup
-	// and blind Alt+2 shortcut jumps immediately to the 2nd visible session ("Routing pass").
+	// 4. Shortcut A (Jump spotlight): shows right-edge vertically centered 1..4 keycaps,
+	// NEVER reveals Agent/CLI runtime tags, keeps [• 3] mounted at identical bounds
+	// (dimmed monochrome gray, zero layout shift), and supports both spotlight Alt+2
+	// and blind 0ms Alt+1 jumps.
 	hideWorkers = false
 	tt.Move(0, 0)
-	peek.ForceActive = true
 	tt.Frame()
-	if _, okR := tt.Find("1 running sessions"); !okR {
-		t.Fatal("peek HUD did not surface running rollup on project/expanded worktree")
+	workerRestBox, okWR := tt.Find("3 active background workers")
+	if !okWR {
+		t.Fatal("missing resting worker badge")
+	}
+	restPix := append([]byte(nil), tt.Image().Pix...)
+
+	jump.ForceActive = true
+	tt.Frame()
+	if _, okA := tt.Find("Runtime: Agent"); okA {
+		t.Fatal("Jump spotlight unexpectedly revealed Agent runtime tag")
+	}
+	if _, okC := tt.Find("Runtime: CLI"); okC {
+		t.Fatal("Jump spotlight unexpectedly revealed CLI runtime tag")
+	}
+	workerJumpBox, okWJ := tt.Find("3 active background workers")
+	if !okWJ || workerJumpBox != workerRestBox {
+		t.Fatalf("Jump spotlight removed or shifted worker badge: rest=%+v jump=%+v", workerRestBox, workerJumpBox)
 	}
 	if !tt.HasText("1") || !tt.HasText("2") || !tt.HasText("4") {
-		t.Fatal("peek HUD missing session 1..4 jump keycaps")
+		t.Fatal("Jump spotlight missing session 1..4 keycaps")
 	}
-	// Slot 1 keycap must stay vertically centered with its session row (never pushed
-	// down by sibling observation or tail-action layers in the 28x28 slot).
 	cap2, okCap2 := tt.Find("2")
 	if !okCap2 {
 		t.Fatal("missing jump keycap 2")
@@ -405,16 +409,40 @@ func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
 	rowMid := routingBox.Y + routingBox.H/2
 	capMid := cap2.Y + cap2.H/2
 	if dy := capMid - rowMid; dy < -1.5 || dy > 1.5 {
-		t.Fatalf("Slot 1 jump keycap vertically misaligned with session row: rowMid=%.1f capMid=%.1f (row=%+v cap=%+v)", rowMid, capMid, routingBox, cap2)
+		t.Fatalf("Slot 1 jump keycap vertically misaligned with session row: rowMid=%.1f capMid=%.1f", rowMid, capMid)
 	}
 	tt.Key(ui.Alt, ui.Key2)
 	if jumpedID != "s-agent" {
 		t.Fatalf("Alt+2 jump target = %q, want s-agent", jumpedID)
 	}
-	peek.ForceActive = false
+	jump.ForceActive = false
 	tt.Frame()
 	tt.Key(ui.Alt, ui.Key1)
 	if jumpedID != "s-main" {
 		t.Fatalf("blind 0ms Alt+1 jump target = %q, want s-main", jumpedID)
+	}
+
+	// 5. Shortcut B (Worktree summary perspective): surfaces folded [• 3][● 1] on
+	// expanded feat/nav worktree, NEVER adds rollups to project rows, NEVER shows
+	// 1..4 keycaps or Agent/CLI tags, and visually dims session rows into the backdrop.
+	wtPeek.ForceActive = true
+	tt.Frame()
+	if _, okR := tt.Find("1 running sessions"); !okR {
+		t.Fatal("Worktree perspective did not surface folded running rollup on expanded feat/nav")
+	}
+	if _, okA := tt.Find("Runtime: Agent"); okA {
+		t.Fatal("Worktree perspective unexpectedly revealed Agent runtime tag")
+	}
+	if _, okCap := tt.Find("2"); okCap {
+		t.Fatal("Worktree perspective unexpectedly revealed jump keycaps")
+	}
+	if string(tt.Image().Pix) == string(restPix) {
+		t.Fatal("Worktree perspective produced no visual spotlight change")
+	}
+	wtPeek.ForceActive = false
+	monoBadges = true
+	tt.Frame()
+	if string(tt.Image().Pix) == string(restPix) {
+		t.Fatal("MonochromeBadges=true rendered identically to tinted badges")
 	}
 }

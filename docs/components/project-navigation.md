@@ -214,19 +214,28 @@ persistent session hierarchy with live dynamic creation and removal motion:
   [right-anchored running sessions]`). Entering a worktree workspace uses
   double-click, a caller-injected hover workspace icon placed to the left of the
   rightmost `+` action, or its context menu.
-- **Configurable runtime tags, worker badges, and strict 3-slot alignment**:
+- **Configurable runtime tags, worker badges, tint intensity, and strict 3-slot alignment**:
   session rows align non-Git sessions to the same vertical axis as Git worktree
   sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three
   fixed right-to-left slots: Slot 1 (`28 DIP`, status dot / hover archive /
-  peek jump keycap), Slot 2 (`34 DIP` when purple worker badges are enabled and
+  `1–9` jump keycap), Slot 2 (`34 DIP` when purple worker badges are enabled and
   Slot 3 is visible, collapsing to zero when `HideWorkerBadges` is true), and
-  Slot 3 (`Agent` / `CLI` runtime tag, defaulting to `RuntimeTagHover` without
-  replacing purple worker badges).
-- **Hold-modifier tactical peek HUD (`WorkspacePeekOptions`)**: holding the
-  configured modifier (default `Alt`) for `200ms` reveals restrained `1–9`
-  `shortcut.Kbd` jump keycaps on visible sessions, full-column Slot-3 runtime
-  tags, and project/expanded-worktree count rollups (`[>_ N][• N][● N]`) with
-  three independent switches. Blind `Modifier+1..9` jumps fire immediately.
+  Slot 3 (`Agent` / `CLI` runtime tag, defaulting to `RuntimeTagHover`,
+  independent of keyboard shortcuts, and never replacing purple worker badges).
+  `BadgeTintIntensity` (default `0.60`) and `MonochromeBadges` scale pill badge
+  saturation between `0%` monochrome and `100%` vivid without altering semantic
+  status dots.
+- **Symmetric dual spotlight shortcuts (`WorkspaceJumpOptions` & `WorkspaceWorktreePeekOptions`)**:
+  - **Session `1–9` jump spotlight (`Jump`, default `Alt`)**: pressing
+    `Modifier+1..9` jumps immediately; holding `Modifier` for `200ms` reveals
+    right-edge `shortcut.Kbd` `1–9` keycaps on visible sessions while dimming
+    and desaturating competing pill badges to quiet monochrome gray with zero
+    layout shift.
+  - **Worktree summary perspective (`WorktreePeek`, default `Alt+Shift`)**:
+    holding `Modifier` for `200ms` highlights every worktree row with its folded
+    `[>_ N][• N][● N]` summary while dimming and desaturating child sessions
+    into a quiet backdrop without collapsing the tree or adding project-level
+    rollups.
 - **Single `ShowWorktrees` switch**: disabling `ShowWorktrees` flattens Git
   projects cleanly to `Project -> Session` without layout collisions, attaching
   `status.SessionWorktreeBadge` only to standalone (non-primary) worktree

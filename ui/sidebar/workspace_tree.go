@@ -84,13 +84,28 @@ type WorkspaceTreeOptions struct {
 	// Zero value is [RuntimeTagHover] (reveal on hover/focus).
 	RuntimeTagMode RuntimeTagMode
 	// HideWorkerBadges suppresses the purple active background worker count
-	// badge on session, worktree, and project rows (zero value shows badges).
-	// When true, slot 2 collapses to zero footprint so runtime tags sit flush
-	// beside the trailing status/archive slot.
+	// badge on session and worktree rows (zero value shows badges). When true,
+	// slot 2 collapses to zero footprint so runtime tags sit flush beside the
+	// trailing status/archive slot.
 	HideWorkerBadges bool
-	// Peek configures the optional hold-modifier tactical peek HUD (1..9 jump
-	// keycaps, full-column runtime tags, and project/worktree count rollups).
-	Peek WorkspacePeekOptions
+	// BadgeTintIntensity scales color saturation of pill badges ([• N],
+	// [Agent]/[CLI], [● N]) between neutral monochrome and full accent in
+	// (0, 1]. Zero uses [DefaultWorkspaceBadgeTint] (0.60). Semantic status
+	// dots are unaffected.
+	BadgeTintIntensity float32
+	// MonochromeBadges renders pill badges in 0% neutral monochrome regardless
+	// of BadgeTintIntensity. Semantic status dots keep full semantic color.
+	MonochromeBadges bool
+	// Jump configures the hold-modifier 1..9 session jump spotlight (default
+	// ui.Alt). Pressing Modifier+1..9 jumps immediately; holding Modifier dims
+	// competing badges to quiet monochrome gray while showing right-edge 1..9
+	// keycaps.
+	Jump WorkspaceJumpOptions
+	// WorktreePeek configures the hold-modifier worktree summary perspective
+	// spotlight (default ui.Alt|ui.Shift). Holding Modifier highlights every
+	// worktree with its folded [>_ N][• N][● N] summary while dimming child
+	// sessions into a quiet desaturated backdrop.
+	WorktreePeek WorkspaceWorktreePeekOptions
 	// HideWorktreeGuides omits the subtle vertical hairline connecting an
 	// expanded worktree to its child sessions.
 	HideWorktreeGuides bool
@@ -173,7 +188,8 @@ type workspaceMotionState struct {
 	initialized   bool
 	showWorktrees bool
 	lastRevealSeq uint64
-	peekHoldSince time.Time
+	holdMode      workspaceSpotlightMode
+	holdSince     time.Time
 	openGroups    map[string]bool
 	nextOpen      map[string]bool
 }
@@ -261,7 +277,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 			if shouldReveal {
 				motion.lastRevealSeq = o.RevealSeq
 			}
-			peek := resolveWorkspacePeek(c, motion, o, treeDisabled)
+			spotlight := resolveWorkspaceSpotlight(c, motion, o, treeDisabled)
 			clear(motion.nextOpen)
 
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
@@ -292,6 +308,9 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						row.Margin(theme.SpaceTight, 0, 0, 0)
 					}
 					styleWorkspaceRowSurface(c, row, tok, black, false, !projDisabled, 0)
+					if spotlight.mode == workspaceSpotlightWorktree {
+						row.Opacity(workspaceWorktreeDimProject)
+					}
 					if !projDisabled {
 						row.OnClick(func() { *projOpen = !*projOpen })
 					}
@@ -302,7 +321,6 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					}
 
 					hovered := row.Hovered() && !projDisabled
-					tailRevealed := hovered || row.FocusVisible() || row.FocusWithin()
 					projIcon := proj.Icon
 					if projIcon == nil {
 						if *projOpen {
@@ -329,11 +347,6 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 							FontSize(theme.FontLabel).FontWeight(600).
 							TextColor(textColor).SingleLine().Ellipsis("…")
 
-						if peek.showRollups {
-							pShells, pWorkers, pRunning := workspaceProjectSummary(proj)
-							renderWorkspaceRollupBadges(c, pShells, pWorkers, pRunning, true, o.HideWorkerBadges, o.OnProjectTail != nil && tailRevealed)
-						}
-
 						if o.OnProjectTail != nil {
 							tailBox := ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).
 								Absolute().Top(1).Bottom(1).Center()
@@ -356,7 +369,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						if o.ShowWorktrees && len(proj.Worktrees) > 0 {
 							for wi := range proj.Worktrees {
 								wt := &proj.Worktrees[wi]
-								renderWorkspaceWorktree(c, tree, motion, &peek, tok, black, rtl, proj, wt, projDisabled, o, animate, childAnimate, reduced, shouldReveal)
+								renderWorkspaceWorktree(c, tree, motion, &spotlight, tok, black, rtl, proj, wt, projDisabled, o, animate, childAnimate, reduced, shouldReveal)
 							}
 							return
 						}
@@ -382,7 +395,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						}
 						for fi := range flat {
 							entry := flat[fi]
-							renderWorkspaceSession(c, tree, &peek, tok, black, proj, entry.worktree, entry.session, projDisabled, 2, sessIndent, o, childAnimate, reduced, shouldReveal)
+							renderWorkspaceSession(c, tree, &spotlight, tok, black, proj, entry.worktree, entry.session, projDisabled, 2, sessIndent, o, childAnimate, reduced, shouldReveal)
 						}
 					}
 
@@ -405,7 +418,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				}
 			})
 
-			bindWorkspaceJumpShortcuts(c, &peek, o, treeDisabled)
+			bindWorkspaceJumpShortcuts(c, &spotlight, o, treeDisabled)
 
 			motion.openGroups, motion.nextOpen = motion.nextOpen, motion.openGroups
 			motion.showWorktrees = o.ShowWorktrees
@@ -423,7 +436,7 @@ func renderWorkspaceWorktree(
 	c *ui.Context,
 	tree ui.TreeParts,
 	motion *workspaceMotionState,
-	peek *workspacePeekFrame,
+	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black, rtl bool,
 	proj *WorkspaceProject,
@@ -441,12 +454,15 @@ func renderWorkspaceWorktree(
 		motion.nextOpen[wtKey] = true
 	}
 	running, workers := workspaceWorktreeSummary(wt)
+	wtHero := spotlight.mode == workspaceSpotlightWorktree
+	wtDimmed := spotlight.mode == workspaceSpotlightJump
+	showFoldedStats := hasSessions && (!*wtOpen || wtHero)
 	selected := o.SelectedID == wt.ID
 	wtLabel := wt.Branch
 	if wt.ActiveShells > 0 {
 		wtLabel += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": wt.ActiveShells})
 	}
-	if hasSessions && !*wtOpen {
+	if showFoldedStats {
 		if !o.HideWorkerBadges && workers > 0 {
 			wtLabel += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": workers})
 		}
@@ -532,7 +548,7 @@ func renderWorkspaceWorktree(
 		}
 
 		branchIconColor := tok.Text.Muted
-		if selected || hovered {
+		if selected || hovered || wtHero {
 			branchIconColor = tok.Text.Primary
 		}
 		if wtDisabled {
@@ -545,8 +561,13 @@ func renderWorkspaceWorktree(
 		if selected {
 			textColor = tok.Selection.Text
 			fontWeight = 500
+		} else if wtHero {
+			textColor = tok.Text.Primary
+			fontWeight = 500
 		} else if hovered {
 			textColor = tok.Text.Primary
+		} else if wtDimmed {
+			textColor = tok.Text.Muted
 		}
 		if wtDisabled {
 			textColor = tok.Disabled.Text
@@ -557,9 +578,15 @@ func renderWorkspaceWorktree(
 
 		// Information-conservation trailing badges ordered left-to-right from
 		// rarest to most frequent: active shells -> purple workers -> right-anchored running.
-		// During modifier peek rollups, expanded worktrees also surface live rollups.
-		showFoldedStats := (hasSessions && !*wtOpen) || peek.showRollups
-		renderWorkspaceRollupBadges(c, wt.ActiveShells, workers, running, showFoldedStats, o.HideWorkerBadges, o.OnWorktreeTail != nil && tailRevealed)
+		// During the worktree perspective spotlight, expanded worktrees surface
+		// their exact folded summary; during 1..9 jump spotlight, badges dim to
+		// quiet monochrome gray without layout shift.
+		renderWorkspaceRollupBadges(
+			c, wt.ActiveShells, workers, running,
+			showFoldedStats, o.HideWorkerBadges,
+			spotlight.badgeTint, spotlight.badgeMono, wtDimmed,
+			o.OnWorktreeTail != nil && tailRevealed && !wtHero,
+		)
 
 		if o.OnWorktreeTail != nil {
 			tailRow := ui.Row(c).Height(workspaceTailSlotWidth).Shrink(0).
@@ -585,7 +612,7 @@ func renderWorkspaceWorktree(
 	buildSessions := func() {
 		sessAnimate := animate && wtWasOpen
 		for si := range wt.Sessions {
-			renderWorkspaceSession(c, tree, peek, tok, black, proj, wt, wt.Sessions[si], wtDisabled, 3, workspaceSessionIndent, o, sessAnimate, reduced, shouldReveal)
+			renderWorkspaceSession(c, tree, spotlight, tok, black, proj, wt, wt.Sessions[si], wtDisabled, 3, workspaceSessionIndent, o, sessAnimate, reduced, shouldReveal)
 		}
 	}
 
@@ -623,7 +650,7 @@ func renderWorkspaceWorktree(
 func renderWorkspaceSession(
 	c *ui.Context,
 	tree ui.TreeParts,
-	peek *workspacePeekFrame,
+	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black bool,
 	proj *WorkspaceProject,
@@ -637,6 +664,8 @@ func renderWorkspaceSession(
 ) {
 	sessDisabled := parentDisabled || sess.Disabled
 	selected := o.SelectedID == sess.ID && !sess.Exiting
+	jumpMode := spotlight.mode == workspaceSpotlightJump
+	wtMode := spotlight.mode == workspaceSpotlightWorktree
 	dotOpts := sess.Status
 	dotOpts.ReservePauseSlot = true
 	if reduced {
@@ -650,7 +679,7 @@ func renderWorkspaceSession(
 	}
 	jumpSlot := 0
 	if !sessDisabled && !sess.Exiting {
-		jumpSlot = peek.nextJumpSlot(proj.ID, wtID, sess.ID)
+		jumpSlot = spotlight.nextJumpSlot(proj.ID, wtID, sess.ID)
 	}
 
 	rowLabel := sess.Title
@@ -681,6 +710,9 @@ func renderWorkspaceSession(
 		row.IgnoreInput(true).AccessDisabled(true)
 	}
 	styleWorkspaceRowSurface(c, row, tok, black, selected, !sessDisabled && !sess.Exiting, indent)
+	if wtMode {
+		row.Opacity(workspaceWorktreeDimSession)
+	}
 	if rowAnimate {
 		row.Transition(workspaceRowTransition)
 	} else {
@@ -711,6 +743,9 @@ func renderWorkspaceSession(
 			if unread {
 				iconColor = status.SessionUnreadColor(c.Theme())
 			}
+			if wtMode {
+				iconColor = tok.Text.Muted
+			}
 			if sessDisabled {
 				iconColor = tok.Disabled.Icon
 			}
@@ -720,7 +755,10 @@ func renderWorkspaceSession(
 		// Show compact icon-only worktree membership badge only in flattened
 		// mode for sessions attached to a standalone (non-primary) worktree.
 		if !o.ShowWorktrees && wt != nil && !wt.Primary && wt.Branch != "" {
-			status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt.Branch})
+			wtBadge := status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt.Branch})
+			if jumpMode && wtBadge.Valid() {
+				wtBadge.Opacity(workspaceJumpDimOpacity)
+			}
 		}
 
 		textColor := tok.Text.Primary
@@ -728,6 +766,9 @@ func renderWorkspaceSession(
 		if selected {
 			textColor = tok.Selection.Text
 			fontWeight = 500
+		}
+		if wtMode {
+			textColor = tok.Text.Secondary
 		}
 		if sessDisabled {
 			textColor = tok.Disabled.Text
@@ -738,40 +779,54 @@ func renderWorkspaceSession(
 
 		// Strict 3-slot trailing alignment (left-to-right: Slot 3 runtime tag ->
 		// Slot 2 purple worker badge -> Slot 1 fixed 28-DIP status/archive/keycap).
-		// Runtime tags never replace purple worker badges: when worker badges are
-		// enabled and slot 3 is revealed, slot 2 holds a fixed 34-DIP width so
-		// runtime tags align vertically with 0.0 DIP horizontal jitter.
-		peekRuntime := peek.showRuntime
-		showRuntime := sess.Runtime != "" && (peekRuntime ||
-			o.RuntimeTagMode == RuntimeTagAlways ||
+		// Runtime tags are completely independent of keyboard shortcuts and never
+		// replace purple worker badges: when worker badges are enabled and slot 3
+		// is shown, slot 2 reserves a fixed 34-DIP width for 0.0 DIP jitter.
+		// During either spotlight shortcut, competing pill badges desaturate to
+		// monochrome gray and dim without shifting layout.
+		showRuntime := sess.Runtime != "" && (o.RuntimeTagMode == RuntimeTagAlways ||
 			(o.RuntimeTagMode == RuntimeTagHover && (hovered || row.FocusVisible() || row.FocusWithin())))
 		showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
 		reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
+		pillMono := spotlight.badgeMono || jumpMode || wtMode
 
 		if showRuntime {
 			c.Key("runtime-tag")
-			tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: sess.Runtime})
-			if tag.Valid() && !reduced && (peekRuntime || o.RuntimeTagMode == RuntimeTagHover) {
-				tag.Transition(ui.ElementTransition{
-					Duration:     overlay.ActionRevealDuration,
-					ExitDuration: -1,
-					Ease:         ui.EaseOut,
-					Enter:        &ui.Motion{Opacity: 0},
-				})
+			tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
+				Kind:          sess.Runtime,
+				TintIntensity: spotlight.badgeTint,
+				Monochrome:    pillMono,
+			})
+			if tag.Valid() {
+				if jumpMode {
+					tag.Opacity(workspaceJumpDimOpacity)
+				} else if !reduced && o.RuntimeTagMode == RuntimeTagHover {
+					tag.Transition(ui.ElementTransition{
+						Duration:     overlay.ActionRevealDuration,
+						ExitDuration: -1,
+						Ease:         ui.EaseOut,
+						Enter:        &ui.Motion{Opacity: 0},
+					})
+				}
 			}
 		}
 		if reserveWorkerSlot {
 			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if showWorker {
-					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-						Count: sess.ActiveWorkers,
-						Tone:  status.SessionWorkerActive,
+					wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+						Count:         sess.ActiveWorkers,
+						Tone:          status.SessionWorkerActive,
+						TintIntensity: spotlight.badgeTint,
+						Monochrome:    pillMono,
 					})
+					if jumpMode && wb.Valid() {
+						wb.Opacity(workspaceJumpDimOpacity)
+					}
 				}
 			})
 		}
 
-		showJumpCap := peek.showKeycaps && jumpSlot > 0
+		showJumpCap := jumpMode && jumpSlot > 0
 		ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).Shrink(0).Children(func() {
 			var dotLayer ui.Element
 			if dotOpts.Tone != status.SessionOffline {

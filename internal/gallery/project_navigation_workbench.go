@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -18,39 +19,38 @@ import (
 const projectNavigationWorkbenchID = "project-navigation-workbench"
 
 type navWorkbenchCodeKey struct {
-	showWorktrees    bool
-	showWorkerBadges bool
-	runtimeMode      sidebar.RuntimeTagMode
-	peekEnabled      bool
-	peekKeycaps      bool
-	peekRuntime      bool
-	peekRollups      bool
-	reduced          bool
+	showWorktrees       bool
+	showWorkerBadges    bool
+	badgeTint           int
+	runtimeMode         sidebar.RuntimeTagMode
+	jumpEnabled         bool
+	worktreePeekEnabled bool
+	reduced             bool
 }
 
 type navWorkbenchDemo struct {
-	Projects             []sidebar.WorkspaceProject
-	SelectedID           string
-	ShowWorktrees        bool
-	ShowWorkerBadges     bool
-	ShowRuntimeTag       bool
-	AlwaysShowRuntimeTag bool
-	PeekEnabled          bool
-	PeekSimulated        bool
-	PeekKeycaps          bool
-	PeekRuntime          bool
-	PeekRollups          bool
-	Reduced              bool
-	Scroll               ui.ScrollState
-	RevealID             string
-	RevealSeq            uint64
-	LastEvent            string
-	NextSeq              int
-	Archives             map[string]*button.UndoButtonState
-	Archived             map[string]bool
-	locale               string
-	initialized          bool
-	code                 exampleCodeCache[navWorkbenchCodeKey]
+	Projects              []sidebar.WorkspaceProject
+	SelectedID            string
+	ShowWorktrees         bool
+	ShowWorkerBadges      bool
+	BadgeTint             float64
+	ShowRuntimeTag        bool
+	AlwaysShowRuntimeTag  bool
+	JumpEnabled           bool
+	JumpSimulated         bool
+	WorktreePeekEnabled   bool
+	WorktreePeekSimulated bool
+	Reduced               bool
+	Scroll                ui.ScrollState
+	RevealID              string
+	RevealSeq             uint64
+	LastEvent             string
+	NextSeq               int
+	Archives              map[string]*button.UndoButtonState
+	Archived              map[string]bool
+	locale                string
+	initialized           bool
+	code                  exampleCodeCache[navWorkbenchCodeKey]
 }
 
 type navWorkbenchFamily struct{ Form, Module, Preview navWorkbenchDemo }
@@ -88,13 +88,13 @@ func (d *navWorkbenchDemo) init(locale string) {
 	if !d.initialized {
 		d.ShowWorktrees = true
 		d.ShowWorkerBadges = true
+		d.BadgeTint = float64(sidebar.DefaultWorkspaceBadgeTint * 100)
 		d.ShowRuntimeTag = true
 		d.AlwaysShowRuntimeTag = false
-		d.PeekEnabled = true
-		d.PeekSimulated = false
-		d.PeekKeycaps = true
-		d.PeekRuntime = true
-		d.PeekRollups = true
+		d.JumpEnabled = true
+		d.JumpSimulated = false
+		d.WorktreePeekEnabled = true
+		d.WorktreePeekSimulated = false
 		d.Archives = make(map[string]*button.UndoButtonState)
 		d.Archived = make(map[string]bool)
 		d.Projects = initialWorkbenchProjects(locale)
@@ -113,13 +113,13 @@ func (d *navWorkbenchDemo) reset(locale string) {
 	d.close()
 	d.ShowWorktrees = true
 	d.ShowWorkerBadges = true
+	d.BadgeTint = float64(sidebar.DefaultWorkspaceBadgeTint * 100)
 	d.ShowRuntimeTag = true
 	d.AlwaysShowRuntimeTag = false
-	d.PeekEnabled = true
-	d.PeekSimulated = false
-	d.PeekKeycaps = true
-	d.PeekRuntime = true
-	d.PeekRollups = true
+	d.JumpEnabled = true
+	d.JumpSimulated = false
+	d.WorktreePeekEnabled = true
+	d.WorktreePeekSimulated = false
 	d.Reduced = false
 	d.Scroll = ui.ScrollState{}
 	d.RevealID = ""
@@ -562,18 +562,23 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, compact bool) {
 	if compact {
 		paneW, paneH = 290, 176
 	}
+	monochromeBadges := d.BadgeTint <= 0
+	badgeTint := float32(d.BadgeTint / 100)
 	pane := sidebar.WorkspaceTree(c, d.Projects, sidebar.WorkspaceTreeOptions{
-		Label:            navWorkbenchCopy(locale, "Name"),
-		SelectedID:       d.SelectedID,
-		ShowWorktrees:    d.ShowWorktrees,
-		RuntimeTagMode:   d.runtimeTagMode(),
-		HideWorkerBadges: !d.ShowWorkerBadges,
-		Peek: sidebar.WorkspacePeekOptions{
-			Enabled:            !compact && d.PeekEnabled,
-			ForceActive:        !compact && d.PeekSimulated,
-			HideJumpKeycaps:    !d.PeekKeycaps,
-			HideRuntimeTags:    !d.PeekRuntime,
-			HideSummaryRollups: !d.PeekRollups,
+		Label:              navWorkbenchCopy(locale, "Name"),
+		SelectedID:         d.SelectedID,
+		ShowWorktrees:      d.ShowWorktrees,
+		RuntimeTagMode:     d.runtimeTagMode(),
+		HideWorkerBadges:   !d.ShowWorkerBadges,
+		BadgeTintIntensity: badgeTint,
+		MonochromeBadges:   monochromeBadges,
+		Jump: sidebar.WorkspaceJumpOptions{
+			Enabled:     !compact && d.JumpEnabled,
+			ForceActive: !compact && d.JumpSimulated,
+		},
+		WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+			Enabled:     !compact && d.WorktreePeekEnabled,
+			ForceActive: !compact && d.WorktreePeekSimulated,
 		},
 		AnimateChanges: true,
 		ReduceMotion:   d.Reduced || compact,
@@ -666,9 +671,10 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, compact bool) {
 
 func navWorkbenchSource(d *navWorkbenchDemo) string {
 	mode := d.runtimeTagMode()
+	tintPct := int(d.BadgeTint + 0.5)
 	key := navWorkbenchCodeKey{
-		d.ShowWorktrees, d.ShowWorkerBadges, mode,
-		d.PeekEnabled, d.PeekKeycaps, d.PeekRuntime, d.PeekRollups, d.Reduced,
+		d.ShowWorktrees, d.ShowWorkerBadges, tintPct, mode,
+		d.JumpEnabled, d.WorktreePeekEnabled, d.Reduced,
 	}
 	return d.code.get(key, func() string {
 		modeExpr := "sidebar.RuntimeTagHover"
@@ -678,18 +684,19 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case sidebar.RuntimeTagHidden:
 			modeExpr = "sidebar.RuntimeTagHidden"
 		}
+		tintLines := fmt.Sprintf("    BadgeTintIntensity: %.2f,", float32(tintPct)/100)
+		if tintPct <= 0 {
+			tintLines = "    MonochromeBadges:   true,"
+		}
 		return fmt.Sprintf(`sidebar.WorkspaceTree(c, model.Projects, sidebar.WorkspaceTreeOptions{
     Label:            "Workspace Navigation",
     SelectedID:       model.SelectedID,
     ShowWorktrees:    %t,
     RuntimeTagMode:   %s,
     HideWorkerBadges: %t,
-    Peek: sidebar.WorkspacePeekOptions{
-        Enabled:            %t,
-        HideJumpKeycaps:    %t,
-        HideRuntimeTags:    %t,
-        HideSummaryRollups: %t,
-    },
+%s
+    Jump:             sidebar.WorkspaceJumpOptions{Enabled: %t},
+    WorktreePeek:     sidebar.WorkspaceWorktreePeekOptions{Enabled: %t},
     AnimateChanges:   true,
     ReduceMotion:     %t,
     Scroll:           &model.Scroll,
@@ -698,9 +705,24 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     OnWorktreeTail:   buildWorktreeTailActions, // [Open workspace] [+]
     OnSessionTail:    buildArchiveUndoAction,
 }).Width(340).Height(476)`,
-			d.ShowWorktrees, modeExpr, !d.ShowWorkerBadges,
-			d.PeekEnabled, !d.PeekKeycaps, !d.PeekRuntime, !d.PeekRollups, d.Reduced)
+			d.ShowWorktrees, modeExpr, !d.ShowWorkerBadges, tintLines,
+			d.JumpEnabled, d.WorktreePeekEnabled, d.Reduced)
 	})
+}
+
+func navWorkbenchTintReadout(locale string, pct float64) string {
+	n := int(pct + 0.5)
+	if n <= 0 {
+		return navWorkbenchCopy(locale, "BadgeTintMono")
+	}
+	switch {
+	case n < 50:
+		return fmt.Sprintf("%s %d%%", galleryText(locale, "callIconIntensitySoft"), n)
+	case n < 85:
+		return fmt.Sprintf("%s %d%%", galleryText(locale, "callIconIntensityStandard"), n)
+	default:
+		return fmt.Sprintf("%s %d%%", galleryText(locale, "callIconIntensityVivid"), n)
+	}
 }
 
 func (s *State) projectNavigationWorkbenchSections() []documentSection {
@@ -743,6 +765,16 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 							c.Key("wb-show-worker-badges")
 							toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
+						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+							label := navWorkbenchCopy(locale, "BadgeTintLabel")
+							ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+								ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+								ui.Text(c, navWorkbenchTintReadout(locale, d.BadgeTint)).FontSize(theme.FontCaption).
+									TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().AccessHidden(true)
+							})
+							c.Key("wb-badge-tint")
+							slider.Slider(c, &d.BadgeTint, 0, 100, slider.Options{Label: label, Step: 5})
+						})
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
 							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
@@ -765,49 +797,59 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 						})
 
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-							label := navWorkbenchCopy(locale, "PeekEnabledToggle")
+							label := navWorkbenchCopy(locale, "JumpEnabledToggle")
 							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-							c.Key("wb-peek-enabled")
-							toggle.Switch(c, &d.PeekEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+							c.Key("wb-jump-enabled")
+							toggle.Switch(c, &d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
-						for _, sub := range []struct {
-							key   string
-							label string
-							val   *bool
-						}{
-							{"wb-peek-keycaps", navWorkbenchCopy(locale, "PeekKeycapsToggle"), &d.PeekKeycaps},
-							{"wb-peek-runtime", navWorkbenchCopy(locale, "PeekRuntimeToggle"), &d.PeekRuntime},
-							{"wb-peek-rollups", navWorkbenchCopy(locale, "PeekRollupsToggle"), &d.PeekRollups},
-						} {
-							c.Key(sub.key)
-							ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-								textColor := c.Theme().Text
-								if !d.PeekEnabled {
-									textColor = theme.TokensFor(c.Theme()).Disabled.Text
-								}
-								ui.Text(c, sub.label).FontSize(theme.FontLabel).TextColor(textColor).SingleLine().AccessHidden(true)
-								toggle.Switch(c, sub.val, toggle.SwitchOptions{
-									Label:        sub.label,
-									Disabled:     !d.PeekEnabled,
-									ReduceMotion: d.Reduced,
-								})
+						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+							label := navWorkbenchCopy(locale, "WorktreePeekEnabledToggle")
+							textColor := c.Theme().Text
+							if !d.ShowWorktrees {
+								textColor = theme.TokensFor(c.Theme()).Disabled.Text
+							}
+							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(textColor).SingleLine().AccessHidden(true)
+							c.Key("wb-wt-peek-enabled")
+							toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
+								Label:        label,
+								Disabled:     !d.ShowWorktrees,
+								ReduceMotion: d.Reduced,
 							})
-						}
+						})
 						c.Key("wb-reduced")
 						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
 
 						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 							ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
 							ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
-								c.Key("lab-sim-peek")
-								peekVariant := button.Neutral
-								if d.PeekSimulated {
-									peekVariant = button.Primary
+								c.Key("lab-sim-jump")
+								jumpVariant := button.Neutral
+								if d.JumpSimulated && d.JumpEnabled {
+									jumpVariant = button.Primary
 								}
-								button.Button(c, navWorkbenchCopy(locale, "ActSimulatePeek"), button.Options{
-									Style: button.Style{Variant: peekVariant, Size: button.Small, Disabled: !d.PeekEnabled, ReduceMotion: d.Reduced},
+								button.Button(c, navWorkbenchCopy(locale, "ActSimulateJump"), button.Options{
+									Style: button.Style{Variant: jumpVariant, Size: button.Small, Disabled: !d.JumpEnabled, ReduceMotion: d.Reduced},
+									Icon:  icons.Hash(),
+								}).OnClick(func() {
+									d.JumpSimulated = !d.JumpSimulated
+									if d.JumpSimulated {
+										d.WorktreePeekSimulated = false
+									}
+								})
+								c.Key("lab-sim-wt-peek")
+								wtPeekVariant := button.Neutral
+								if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.ShowWorktrees {
+									wtPeekVariant = button.Primary
+								}
+								button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
+									Style: button.Style{Variant: wtPeekVariant, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.ShowWorktrees, ReduceMotion: d.Reduced},
 									Icon:  icons.Eye(),
-								}).OnClick(func() { d.PeekSimulated = !d.PeekSimulated })
+								}).OnClick(func() {
+									d.WorktreePeekSimulated = !d.WorktreePeekSimulated
+									if d.WorktreePeekSimulated {
+										d.JumpSimulated = false
+									}
+								})
 								c.Key("lab-new-session")
 								button.Button(c, navWorkbenchCopy(locale, "ActNewSession"), button.Options{
 									Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},

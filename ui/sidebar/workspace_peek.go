@@ -10,27 +10,55 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// WorkspacePeekOptions configures the hold-modifier tactical peek HUD on a
-// [WorkspaceTree]. Holding Modifier for ~200ms reveals restrained single-digit
-// jump keycaps, aligned session runtime tags, and project/worktree count
-// rollups without flickering on rapid shortcuts. Pressing Modifier+1..9 jumps
-// immediately without waiting for the visual peek threshold.
-type WorkspacePeekOptions struct {
-	// Enabled turns on the modifier peek HUD and numeric 1..9 session jump.
+// DefaultWorkspaceBadgeTint is the restrained default saturation applied to
+// session and worktree pill badges when BadgeTintIntensity is left zero.
+const DefaultWorkspaceBadgeTint float32 = 0.60
+
+const (
+	workspaceJumpDimOpacity     float32 = 0.22
+	workspaceWorktreeDimSession float32 = 0.26
+	workspaceWorktreeDimProject float32 = 0.52
+)
+
+// WorkspaceJumpOptions configures the hold-modifier 1..9 session jump
+// spotlight on a [WorkspaceTree]. Pressing Modifier+1..9 jumps immediately
+// without waiting for the hold threshold. Holding Modifier for ~200ms reveals
+// right-edge 1..9 keycaps while dimming and desaturating competing pill badges
+// to quiet monochrome gray without shifting layout.
+type WorkspaceJumpOptions struct {
+	// Enabled turns on Modifier+1..9 immediate jump and the 200ms keycap
+	// spotlight.
 	Enabled bool
 	// Modifier selects the held modifier key (default ui.Alt; host-customizable).
 	Modifier ui.Modifiers
-	// ForceActive programmatically engages the peek HUD (useful for touch or
-	// preview simulation controls).
+	// ForceActive programmatically engages the jump keycap spotlight (useful
+	// for touch or preview simulation controls).
 	ForceActive bool
-	// HideJumpKeycaps omits 1..9 keycaps and numeric jump bindings.
-	HideJumpKeycaps bool
-	// HideRuntimeTags omits revealing all session runtime tags during peek.
-	HideRuntimeTags bool
-	// HideSummaryRollups omits showing project and expanded-worktree count
-	// rollups during peek.
-	HideSummaryRollups bool
 }
+
+// WorkspaceWorktreePeekOptions configures the hold-modifier worktree summary
+// perspective spotlight on a [WorkspaceTree]. Holding Modifier for ~200ms
+// surfaces folded-style [>_ N][• N][● N] summaries on every worktree row while
+// dimming and desaturating child sessions into a quiet background without
+// collapsing the tree. Project headers remain free of rollup counts.
+type WorkspaceWorktreePeekOptions struct {
+	// Enabled turns on the 200ms worktree perspective spotlight.
+	Enabled bool
+	// Modifier selects the held modifier chord (default ui.Alt|ui.Shift;
+	// host-customizable).
+	Modifier ui.Modifiers
+	// ForceActive programmatically engages the worktree perspective spotlight
+	// (useful for touch or preview simulation controls).
+	ForceActive bool
+}
+
+type workspaceSpotlightMode uint8
+
+const (
+	workspaceSpotlightNone workspaceSpotlightMode = iota
+	workspaceSpotlightJump
+	workspaceSpotlightWorktree
+)
 
 type workspaceJumpTarget struct {
 	projectID  string
@@ -38,12 +66,11 @@ type workspaceJumpTarget struct {
 	sessionID  string
 }
 
-type workspacePeekFrame struct {
-	active      bool
-	showKeycaps bool
-	showRuntime bool
-	showRollups bool
-	modifier    ui.Modifiers
+type workspaceSpotlightFrame struct {
+	mode        workspaceSpotlightMode
+	jumpMod     ui.Modifiers
+	badgeTint   float32
+	badgeMono   bool
 	jumpCount   int
 	jumpTargets [9]workspaceJumpTarget
 }
@@ -53,44 +80,78 @@ var workspaceJumpKeys = [9]ui.Key{
 	ui.Key6, ui.Key7, ui.Key8, ui.Key9,
 }
 
-func resolveWorkspacePeek(c *ui.Context, motion *workspaceMotionState, o WorkspaceTreeOptions, disabled bool) workspacePeekFrame {
-	mod := o.Peek.Modifier
-	if mod == 0 {
-		mod = ui.Alt
+func resolveWorkspaceSpotlight(c *ui.Context, motion *workspaceMotionState, o WorkspaceTreeOptions, disabled bool) workspaceSpotlightFrame {
+	jumpMod := o.Jump.Modifier
+	if jumpMod == 0 {
+		jumpMod = ui.Alt
 	}
-	f := workspacePeekFrame{modifier: mod}
-	if !o.Peek.Enabled || disabled || c.WindowHidden() {
-		motion.peekHoldSince = time.Time{}
+	wtMod := o.WorktreePeek.Modifier
+	if wtMod == 0 {
+		wtMod = ui.Alt | ui.Shift
+	}
+	tint := o.BadgeTintIntensity
+	if !o.MonochromeBadges && tint <= 0 {
+		tint = DefaultWorkspaceBadgeTint
+	}
+	if tint > 1 {
+		tint = 1
+	}
+
+	f := workspaceSpotlightFrame{
+		jumpMod:   jumpMod,
+		badgeTint: tint,
+		badgeMono: o.MonochromeBadges,
+	}
+	if disabled || c.WindowHidden() {
+		motion.holdMode = workspaceSpotlightNone
+		motion.holdSince = time.Time{}
 		return f
 	}
-	if o.Peek.ForceActive {
-		motion.peekHoldSince = time.Time{}
-		f.active = true
-	} else {
-		held := c.Modifiers() & (ui.Ctrl | ui.Alt | ui.Shift | ui.Super)
-		if held == mod {
-			now := c.Now()
-			if motion.peekHoldSince.IsZero() {
-				motion.peekHoldSince = now
-			}
-			if rem := theme.DurationNormal - now.Sub(motion.peekHoldSince); rem > 0 {
-				c.After(rem)
-			} else {
-				f.active = true
-			}
-		} else {
-			motion.peekHoldSince = time.Time{}
-		}
+
+	canJump := o.Jump.Enabled
+	canWorktree := o.WorktreePeek.Enabled && o.ShowWorktrees
+
+	switch {
+	case canJump && o.Jump.ForceActive:
+		motion.holdMode = workspaceSpotlightNone
+		motion.holdSince = time.Time{}
+		f.mode = workspaceSpotlightJump
+		return f
+	case canWorktree && o.WorktreePeek.ForceActive:
+		motion.holdMode = workspaceSpotlightNone
+		motion.holdSince = time.Time{}
+		f.mode = workspaceSpotlightWorktree
+		return f
 	}
-	if f.active {
-		f.showKeycaps = !o.Peek.HideJumpKeycaps
-		f.showRuntime = !o.Peek.HideRuntimeTags
-		f.showRollups = !o.Peek.HideSummaryRollups
+
+	held := c.Modifiers() & (ui.Ctrl | ui.Alt | ui.Shift | ui.Super)
+	target := workspaceSpotlightNone
+	if canWorktree && held == wtMod {
+		target = workspaceSpotlightWorktree
+	} else if canJump && held == jumpMod {
+		target = workspaceSpotlightJump
+	}
+
+	if target == workspaceSpotlightNone {
+		motion.holdMode = workspaceSpotlightNone
+		motion.holdSince = time.Time{}
+		return f
+	}
+
+	now := c.Now()
+	if motion.holdMode != target || motion.holdSince.IsZero() {
+		motion.holdMode = target
+		motion.holdSince = now
+	}
+	if rem := theme.DurationNormal - now.Sub(motion.holdSince); rem > 0 {
+		c.After(rem)
+	} else {
+		f.mode = target
 	}
 	return f
 }
 
-func (f *workspacePeekFrame) nextJumpSlot(projID, wtID, sessID string) int {
+func (f *workspaceSpotlightFrame) nextJumpSlot(projID, wtID, sessID string) int {
 	if f.jumpCount >= len(f.jumpTargets) {
 		return 0
 	}
@@ -103,49 +164,27 @@ func (f *workspacePeekFrame) nextJumpSlot(projID, wtID, sessID string) int {
 	return f.jumpCount
 }
 
-func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspacePeekFrame, o WorkspaceTreeOptions, disabled bool) {
-	if !o.Peek.Enabled || o.Peek.HideJumpKeycaps || disabled || c.WindowHidden() || o.OnSelectSession == nil {
+func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o WorkspaceTreeOptions, disabled bool) {
+	if !o.Jump.Enabled || disabled || c.WindowHidden() || o.OnSelectSession == nil {
 		return
 	}
 	for i := 0; i < f.jumpCount; i++ {
 		target := f.jumpTargets[i]
-		c.OnWindowShortcut(f.modifier, workspaceJumpKeys[i], func() {
+		c.OnWindowShortcut(f.jumpMod, workspaceJumpKeys[i], func() {
 			o.OnSelectSession(target.projectID, target.worktreeID, target.sessionID)
 		})
 	}
 }
 
-func workspaceProjectSummary(p *WorkspaceProject) (shells, workers, running int) {
-	if len(p.Worktrees) > 0 {
-		for wi := range p.Worktrees {
-			w := &p.Worktrees[wi]
-			if w.ActiveShells > 0 {
-				shells += w.ActiveShells
-			}
-			r, wk := workspaceWorktreeSummary(w)
-			running += r
-			workers += wk
-		}
-		return shells, workers, running
-	}
-	for si := range p.Sessions {
-		s := &p.Sessions[si]
-		if s.Exiting {
-			continue
-		}
-		if s.Status.Tone == status.SessionRunning || s.Status.Tone == status.SessionInterrupting {
-			running++
-		}
-		if s.ActiveWorkers > 0 {
-			workers += s.ActiveWorkers
-		}
-	}
-	return shells, workers, running
-}
-
 // renderWorkspaceRollupBadges renders right-anchored count rollups in strict
 // rarity-to-frequency order: [active shells] -> [purple workers] -> [running].
-func renderWorkspaceRollupBadges(c *ui.Context, shells, workers, running int, showFoldedStats, hideWorkerBadges, fadeOut bool) {
+func renderWorkspaceRollupBadges(
+	c *ui.Context,
+	shells, workers, running int,
+	showFoldedStats, hideWorkerBadges bool,
+	tint float32,
+	monochrome, dimSpotlight, fadeOut bool,
+) {
 	showWorkers := showFoldedStats && !hideWorkerBadges && workers > 0
 	showRunning := showFoldedStats && running > 0
 	if shells <= 0 && !showWorkers && !showRunning {
@@ -154,6 +193,8 @@ func renderWorkspaceRollupBadges(c *ui.Context, shells, workers, running int, sh
 	badges := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
 	if fadeOut {
 		badges.Opacity(0).IgnoreInput(true)
+	} else if dimSpotlight {
+		badges.Opacity(workspaceJumpDimOpacity)
 	}
 	badges.Children(func() {
 		if shells > 0 {
@@ -161,13 +202,19 @@ func renderWorkspaceRollupBadges(c *ui.Context, shells, workers, running int, sh
 		}
 		if showWorkers {
 			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-				Count: workers,
-				Tone:  status.SessionWorkerActive,
+				Count:         workers,
+				Tone:          status.SessionWorkerActive,
+				TintIntensity: tint,
+				Monochrome:    monochrome || dimSpotlight,
 			})
 		}
 		if showRunning {
 			ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: running})
+				status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
+					Count:         running,
+					TintIntensity: tint,
+					Monochrome:    monochrome || dimSpotlight,
+				})
 			})
 		}
 	})

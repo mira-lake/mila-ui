@@ -50884,16 +50884,28 @@ func (msgs Messages) ProjectNavWorkbenchActRemoveWorktree() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchActRemoveWorktree", nil)
 }
 
-// ProjectNavWorkbenchActSimulatePeek says "模拟按住透视（Alt）"
+// ProjectNavWorkbenchActSimulateJump says "模拟 1–9 跳转（Alt）"
 // in the language the app shows.
-func ProjectNavWorkbenchActSimulatePeek() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchActSimulatePeek()
+func ProjectNavWorkbenchActSimulateJump() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActSimulateJump()
 }
 
-// ProjectNavWorkbenchActSimulatePeek says "模拟按住透视（Alt）"
+// ProjectNavWorkbenchActSimulateJump says "模拟 1–9 跳转（Alt）"
 // in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchActSimulatePeek() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchActSimulatePeek", nil)
+func (msgs Messages) ProjectNavWorkbenchActSimulateJump() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActSimulateJump", nil)
+}
+
+// ProjectNavWorkbenchActSimulateWorktreePeek says "模拟工作树透视（Alt+Shift）"
+// in the language the app shows.
+func ProjectNavWorkbenchActSimulateWorktreePeek() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActSimulateWorktreePeek()
+}
+
+// ProjectNavWorkbenchActSimulateWorktreePeek says "模拟工作树透视（Alt+Shift）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActSimulateWorktreePeek() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActSimulateWorktreePeek", nil)
 }
 
 // ProjectNavWorkbenchActToggleHibernate says "休眠 / 唤醒"
@@ -50918,6 +50930,30 @@ func ProjectNavWorkbenchAlwaysShowRuntimeToggle() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchAlwaysShowRuntimeToggle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchAlwaysShowRuntimeToggle", nil)
+}
+
+// ProjectNavWorkbenchBadgeTintLabel says "胶囊徽标染色浓度（不含语义小圆点）"
+// in the language the app shows.
+func ProjectNavWorkbenchBadgeTintLabel() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchBadgeTintLabel()
+}
+
+// ProjectNavWorkbenchBadgeTintLabel says "胶囊徽标染色浓度（不含语义小圆点）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchBadgeTintLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchBadgeTintLabel", nil)
+}
+
+// ProjectNavWorkbenchBadgeTintMono says "单色 0%"
+// in the language the app shows.
+func ProjectNavWorkbenchBadgeTintMono() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchBadgeTintMono()
+}
+
+// ProjectNavWorkbenchBadgeTintMono says "单色 0%"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchBadgeTintMono() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchBadgeTintMono", nil)
 }
 
 // ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git …"
@@ -51122,21 +51158,33 @@ func (msgs Messages) ProjectNavWorkbenchGenWorktreeSession() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenWorktreeSession", nil)
 }
 
-// ProjectNavWorkbenchHint says "按住 Alt 200ms（或点下方「模拟按住透视」）体验 1–9 键帽、全列位置 3 类型与项目/…"
+// ProjectNavWorkbenchHint says "按住 Alt 200ms 切入右侧 1–9 清场跳转，按住 Alt+Shift 200ms …"
 // in the language the app shows.
 func ProjectNavWorkbenchHint() string { return In(i18n.Locale()).ProjectNavWorkbenchHint() }
 
-// ProjectNavWorkbenchHint says "按住 Alt 200ms（或点下方「模拟按住透视」）体验 1–9 键帽、全列位置 3 类型与项目/…"
+// ProjectNavWorkbenchHint says "按住 Alt 200ms 切入右侧 1–9 清场跳转，按住 Alt+Shift 200ms …"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchHint() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchHint", nil)
 }
 
-// ProjectNavWorkbenchLabTitle says "真实动态场景压测（透视 / 单建 / 树+会话 / 批量 / 休眠 / 移除）"
+// ProjectNavWorkbenchJumpEnabledToggle says "开启 1–9 会话跳转聚光灯（按住 Alt · 200ms 清场压暗）"
+// in the language the app shows.
+func ProjectNavWorkbenchJumpEnabledToggle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchJumpEnabledToggle()
+}
+
+// ProjectNavWorkbenchJumpEnabledToggle says "开启 1–9 会话跳转聚光灯（按住 Alt · 200ms 清场压暗）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchJumpEnabledToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchJumpEnabledToggle", nil)
+}
+
+// ProjectNavWorkbenchLabTitle says "真实动态场景压测（双聚光灯 / 单建 / 树+会话 / 批量 / 休眠 / 移除）"
 // in the language the app shows.
 func ProjectNavWorkbenchLabTitle() string { return In(i18n.Locale()).ProjectNavWorkbenchLabTitle() }
 
-// ProjectNavWorkbenchLabTitle says "真实动态场景压测（透视 / 单建 / 树+会话 / 批量 / 休眠 / 移除）"
+// ProjectNavWorkbenchLabTitle says "真实动态场景压测（双聚光灯 / 单建 / 树+会话 / 批量 / 休眠 / 移除）"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchLabTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchLabTitle", nil)
@@ -51162,54 +51210,6 @@ func ProjectNavWorkbenchOpenWorktreeAction() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchOpenWorktreeAction() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchOpenWorktreeAction", nil)
-}
-
-// ProjectNavWorkbenchPeekEnabledToggle says "开启修饰键战术透视（按住 Alt · 200ms 防误闪）"
-// in the language the app shows.
-func ProjectNavWorkbenchPeekEnabledToggle() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchPeekEnabledToggle()
-}
-
-// ProjectNavWorkbenchPeekEnabledToggle says "开启修饰键战术透视（按住 Alt · 200ms 防误闪）"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchPeekEnabledToggle() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchPeekEnabledToggle", nil)
-}
-
-// ProjectNavWorkbenchPeekKeycapsToggle says "透视 1–9 会话快捷跳转键帽"
-// in the language the app shows.
-func ProjectNavWorkbenchPeekKeycapsToggle() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchPeekKeycapsToggle()
-}
-
-// ProjectNavWorkbenchPeekKeycapsToggle says "透视 1–9 会话快捷跳转键帽"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchPeekKeycapsToggle() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchPeekKeycapsToggle", nil)
-}
-
-// ProjectNavWorkbenchPeekRollupsToggle says "透视项目与已展开工作树汇总统计 [>_][•][●]"
-// in the language the app shows.
-func ProjectNavWorkbenchPeekRollupsToggle() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchPeekRollupsToggle()
-}
-
-// ProjectNavWorkbenchPeekRollupsToggle says "透视项目与已展开工作树汇总统计 [>_][•][●]"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchPeekRollupsToggle() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchPeekRollupsToggle", nil)
-}
-
-// ProjectNavWorkbenchPeekRuntimeToggle says "透视全列运行类型（位置 3 齐刷亮出）"
-// in the language the app shows.
-func ProjectNavWorkbenchPeekRuntimeToggle() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchPeekRuntimeToggle()
-}
-
-// ProjectNavWorkbenchPeekRuntimeToggle says "透视全列运行类型（位置 3 齐刷亮出）"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchPeekRuntimeToggle() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchPeekRuntimeToggle", nil)
 }
 
 // ProjectNavWorkbenchProjNotes says "日常对话（非 Git）"
@@ -51330,6 +51330,18 @@ func ProjectNavWorkbenchUsageTitle() string { return In(i18n.Locale()).ProjectNa
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchUsageTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchUsageTitle", nil)
+}
+
+// ProjectNavWorkbenchWorktreePeekEnabledToggle says "开启工作树态势透视（按住 Alt+Shift · 200ms 突出工作树汇总）"
+// in the language the app shows.
+func ProjectNavWorkbenchWorktreePeekEnabledToggle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchWorktreePeekEnabledToggle()
+}
+
+// ProjectNavWorkbenchWorktreePeekEnabledToggle says "开启工作树态势透视（按住 Alt+Shift · 200ms 突出工作树汇总）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchWorktreePeekEnabledToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchWorktreePeekEnabledToggle", nil)
 }
 
 // ProjectNavigationunread says "有未读回复"
