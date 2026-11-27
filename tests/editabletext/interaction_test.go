@@ -62,21 +62,25 @@ func TestPendingConfirmPressCannotActivateReplacement(t *testing.T) {
 }
 
 func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
-	for _, reason := range []string{"window hidden", "route hidden", "ancestor disabled", "unmounted", "state replaced"} {
+	for _, reason := range []string{"window hidden", "route hidden", "ancestor disabled", "ancestor disabled after children", "unmounted", "state replaced"} {
 		t.Run(reason, func(t *testing.T) {
 			var original, replacement editabletext.State
 			state := &original
 			source := editabletext.Source{ID: "project/name", Value: "Original"}
-			var hidden, disabled, removed bool
+			var hidden, disabled, disabledAfter, removed bool
 			var confirms int
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
+				parent := ui.Column(c).Hidden(hidden).Disabled(disabled)
+				parent.Children(func() {
 					if !removed {
 						editabletext.Text(c.Key("name"), state, source, editabletext.Options{
 							Label: "Name", OnConfirm: func(editabletext.Change) error { confirms++; return nil },
 						})
 					}
 				})
+				if disabledAfter {
+					parent.Disabled(true)
+				}
 			}, 360, 320)
 			click(t, tt, "Name")
 			tt.Type("Unconfirmed")
@@ -88,6 +92,8 @@ func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
 				hidden = true
 			case "ancestor disabled":
 				disabled = true
+			case "ancestor disabled after children":
+				disabledAfter = true
 			case "unmounted":
 				removed = true
 			case "state replaced":
@@ -99,7 +105,7 @@ func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
 			if original.Editing() || original.Draft() != source.Value || confirms != 0 {
 				t.Errorf("draft survived %s: editing=%v draft=%q confirmations=%d", reason, original.Editing(), original.Draft(), confirms)
 			}
-			hidden, disabled, removed = false, false, false
+			hidden, disabled, disabledAfter, removed = false, false, false, false
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			click(t, tt, "Name")
@@ -160,7 +166,7 @@ func TestEditableTextInvalidFontSizeUsesDefaultGeometry(t *testing.T) {
 	if !ok {
 		t.Fatal("missing default reader")
 	}
-	for _, size = range []float32{-1, float32(math.NaN()), float32(math.Inf(1))} {
+	for _, size = range []float32{-1, float32(math.NaN()), float32(math.Inf(-1)), float32(math.Inf(1))} {
 		tt.Frame()
 		after, ok := tt.Find("Name")
 		if !ok || before != after {
@@ -170,28 +176,32 @@ func TestEditableTextInvalidFontSizeUsesDefaultGeometry(t *testing.T) {
 }
 
 func TestDraftReplacementCannotOpenInsideHiddenRoute(t *testing.T) {
-	var state editabletext.State
-	source := editabletext.Source{ID: "project/name", Value: "Project"}
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
-			editabletext.Text(c, &state, source, editabletext.Options{
-				Label: "Name", OnConfirm: func(editabletext.Change) error { return nil },
-			})
+	for _, mount := range []string{"visible", "hidden"} {
+		t.Run(mount, func(t *testing.T) {
+			var state editabletext.State
+			source := editabletext.Source{ID: "project/name", Value: "Project"}
+			hidden := mount == "hidden"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Hidden(hidden).Children(func() {
+					editabletext.Text(c, &state, source, editabletext.Options{
+						Label: "Name", OnConfirm: func(editabletext.Change) error { return nil },
+					})
+				})
+			}, 360, 240)
+			hidden = true
+			tt.Frame()
+			if !state.ReplaceDraft(source.ID, "Unconfirmed") {
+				t.Fatal("replacement did not address the current source")
+			}
+			tt.Frame()
+			if state.Editing() || state.Draft() != source.Value {
+				t.Errorf("hidden route retained a draft: editing=%v draft=%q", state.Editing(), state.Draft())
+			}
+			hidden = false
+			tt.Frame()
+			if tt.Focused("Name") {
+				t.Fatal("returning to the route applied the hidden editor's stale focus request")
+			}
 		})
-	}, 360, 240)
-	hidden = true
-	tt.Frame()
-	if !state.ReplaceDraft(source.ID, "Unconfirmed") {
-		t.Fatal("replacement did not address the current source")
-	}
-	tt.Frame()
-	if state.Editing() || state.Draft() != source.Value {
-		t.Errorf("hidden route retained a new draft and deferred focus: editing=%v draft=%q", state.Editing(), state.Draft())
-	}
-	hidden = false
-	tt.Frame()
-	if tt.Focused("Name") {
-		t.Fatal("returning to the route applied the hidden editor's stale focus request")
 	}
 }
