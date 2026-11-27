@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,9 +18,8 @@ const (
 
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
-// OnCommit receives an attempt ticket once the window expires. Like HoldButton's
-// OnConfirm, it runs during construction: enqueue work and collection mutations
-// in the host. Report the result with UndoButtonState.Complete on the UI thread.
+// OnCommit receives an attempt ticket after the deadline build has applied the
+// host's availability. Report the result with UndoButtonState.Complete on the UI thread.
 type UndoButtonOptions struct {
 	Style                                            Style
 	Icon                                             *ui.SVG
@@ -98,10 +98,11 @@ func (s *UndoButtonState) Reset() {
 }
 
 type undoButtonMount struct {
-	state      *UndoButtonState
-	phase      UndoButtonPhase
-	drain      hold.RetractTracker
-	drainColor ui.Color
+	state          *UndoButtonState
+	phase          UndoButtonPhase
+	deadlineQueued bool
+	drain          hold.RetractTracker
+	drainColor     ui.Color
 }
 
 // Close detaches the mounted button and invalidates its outstanding ticket.
@@ -121,6 +122,7 @@ func (m *undoButtonMount) Close() error {
 		m.state.Close()
 	}
 	m.state = nil
+	m.deadlineQueued = false
 	return nil
 }
 
@@ -138,7 +140,7 @@ func (m *undoButtonMount) Close() error {
 // OnClick or Clicked. The returned element supports this build's layout/focus
 // configuration.
 func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButtonOptions) ui.Element {
-	b := ui.ButtonBase(c).Role(ui.RoleButton)
+	b := motionButtonBase(c, o.Style.Busy || state.Phase() == UndoCommitting).Role(ui.RoleButton)
 	m := ui.Local(b, "mila-undo", func() undoButtonMount { return undoButtonMount{} })
 	if m.state != state {
 		_ = m.Close()
@@ -161,15 +163,19 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	}
 	style.Busy = style.Busy || state.Phase() == UndoCommitting
 	style.Disabled = style.Disabled || state.Phase() == UndoSucceeded
-	StyleButton(c, b, style).AlignSelf(ui.Start)
+	styleMotionButton(c, b, style).AlignSelf(ui.Start)
+	availability := watchButton(c, b)
 	if state != nil {
-		if state.phase == UndoPending && (b.IsDisabled() || !b.InView() || c.WindowHidden() || state.duration != duration) {
+		if state.phase == UndoPending && (m.deadlineQueued || style.Busy || b.IsDisabled() || availability.disabled || !b.InView() || c.WindowHidden() || state.duration != duration) {
 			state.Reset()
+			m.drain.Clear()
 		}
-		if b.Clicked() {
+		if !style.Busy && b.Clicked() {
 			switch state.phase {
 			case UndoIdle, UndoFailed:
 				state.Reset()
+				m.deadlineQueued = false
+				availability.disabled = false
 				state.phase, state.start, state.duration = UndoPending, c.Now(), duration
 			case UndoPending:
 				state.Reset()
@@ -181,8 +187,18 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 			} else if remaining := state.duration - c.Now().Sub(state.start); remaining > 0 {
 				c.After(remaining)
 			} else {
-				state.phase = UndoCommitting
-				o.OnCommit(state.ticket)
+				ticket := state.ticket
+				// Offer a ticket once. If the completed tree suppresses the
+				// action even its painter may be skipped. Reconcile on the
+				// following build so re-enabling cannot replay it.
+				m.deadlineQueued = true
+				c.After(0)
+				onButtonDeadline(c, b, func() {
+					if state.phase == UndoPending && state.ticket == ticket {
+						state.phase = UndoCommitting
+						o.OnCommit(ticket)
+					}
+				})
 			}
 		}
 		if state.phase == UndoSucceeded && !state.settled && b.InView() && !c.WindowHidden() {
@@ -198,8 +214,6 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	}
 	phase := state.Phase()
 	labels := undoButtonLabels(c, label, o, phase)
-	style.Busy = o.Style.Busy || phase == UndoCommitting
-	style.Disabled = o.Style.Disabled || state == nil || o.OnCommit == nil || phase == UndoSucceeded
 	shown := labels[phase]
 	icon := o.Icon
 	if icon == nil {
@@ -213,8 +227,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	case UndoFailed:
 		icon = icons.TriangleAlert()
 	}
-	// A synchronous receipt may already have replaced the committing phase.
-	b.Disabled(style.Disabled || style.Busy).Busy(style.Busy).Label(shown).Tooltip(shown)
+	b.Label(shown).Tooltip(shown)
 	tok := theme.TokensFor(c.Theme())
 	if phase == UndoPending {
 		// Keep the whole reservoir legible after the pointer leaves an
@@ -257,14 +270,14 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	case UndoPending:
 		m.drain.TrackActive(state.start, state.duration)
 		m.drainColor = undoFillColor(tok, style, phase, b.Pressed())
-		undoButtonFill(c, b, state, style)
+		undoButtonFill(c, b, state, style, availability)
 	case UndoCommitting, UndoSucceeded:
 		m.drain.Clear()
-		undoButtonFill(c, b, state, style)
+		undoButtonFill(c, b, state, style, availability)
 	case UndoIdle:
-		allow := !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden()
+		allow := !reduced && !style.Busy && !b.IsDisabled() && b.InView() && !c.WindowHidden() && c.WindowActive()
 		if m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration) {
-			undoButtonDrain(c, b, m, style)
+			undoButtonDrain(c, b, m, style, availability)
 		}
 	default:
 		m.drain.Clear()
@@ -358,7 +371,7 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 	})
 }
 
-func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style) {
+func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style, availability *buttonAvailability) {
 	tok := theme.TokensFor(c.Theme())
 	color := undoFillColor(tok, style, s.phase, b.Pressed())
 	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
@@ -374,15 +387,21 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 	start, duration, phase := s.start, s.duration, s.phase
 	radius, reduced := c.Theme().Radius, style.ReduceMotion || c.Preferences().ReduceMotion
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
+			return
+		}
 		fraction := float32(1)
 		if phase == UndoPending {
+			if availability.disabledAtPaint(c) {
+				return
+			}
 			fraction = min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
 		}
 		drawUndoReservoir(p, bounds, radius, fraction, color, !reduced)
 		if strokeBorder.A > 0 {
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
-		if phase == UndoPending && fraction < 1 {
+		if phase == UndoPending && fraction < 1 && !c.WindowHidden() && c.WindowActive() {
 			// Cap the multi-second rising reservoir at 60 FPS so high-refresh
 			// displays (120/240 Hz) do not waste 2-4x paint work or retained
 			// gradient stops on a ~11 DIP/s rise while keeping 60 Hz fluid.
@@ -391,7 +410,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 	})
 }
 
-func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style) {
+func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style, availability *buttonAvailability) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
 	drainStart, drainDur, drainFrom := m.drain.RetractTiming()
@@ -416,6 +435,9 @@ func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Styl
 		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, hovered, pressed)
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.PaintActive(c, bounds, p.Visible()) || availability.disabledAtPaint(c) {
+			return
+		}
 		t := min(max(float32(p.Now().Sub(drainStart))/float32(drainDur), 0), 1)
 		if t >= 1 {
 			return

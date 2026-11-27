@@ -10,12 +10,21 @@ import (
 // menu items, styled with StyleMenuPanel/StyleMenuItem. Native MyGo owns opening,
 // keys, positioning, dismissal and focus return. Parts expire after this build.
 func MenuButton(c *ui.Context, open *bool, label string, o Options) ui.MenuParts {
+	if o.Progress && o.Style.Busy {
+		*open = false
+		trigger := motionButtonBase(c, true).Role(ui.RoleMenuButton).HasPopup(ui.PopupMenu)
+		parts := ui.ContextMenuBase(c, trigger, open)
+		// Discard a secondary-button request delivered to the preceding tree.
+		*open = false
+		parts.Trigger.Expanded(false)
+		return styleMenuButton(c, parts, label, o, o.Style)
+	}
 	return styleMenuButton(c, ui.MenuBase(c, open), label, o, o.Style)
 }
 
 // Content can be icon-only while its face belongs to a joined action.
 func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o Options, face Style) ui.MenuParts {
-	StyleButton(c, p.Trigger, face).Label(label)
+	styleContentButton(c, p.Trigger, Options{Style: face, Progress: o.Progress}).Label(label)
 	if p.Open() && !p.Trigger.IsDisabled() {
 		applyActionFace(p.Trigger, theme.TokensFor(c.Theme()), face, false, false, true)
 	}
@@ -53,7 +62,7 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) 
 		menu := Options{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
 		parts := ui.MenuBase(c, open)
-		if *open && action.IsDisabled() {
+		if *open && (action.IsDisabled() || main.Style.Busy) {
 			// MenuBase handles input against the previously built trigger.
 			// Apply this build's availability before Popup can dispatch a choice.
 			*open = false

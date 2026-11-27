@@ -172,7 +172,7 @@ func commitSlideConfirm(
 	}
 
 	done := confirmed != nil && *confirmed
-	if done {
+	if done && !o.Busy {
 		track.Disabled(true)
 	}
 	if !done && (st.wasDone || fired) {

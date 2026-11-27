@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,8 +25,8 @@ type holdButtonMotion struct {
 // HoldButtonOptions configures a deliberate, continuous press. Duration defaults
 // to 0.6 seconds. ConfirmedLabel describes confirmation, not a business outcome.
 // OnConfirm runs once at the threshold, after confirmed has been set to true.
-// Like an inline Clicked handler, it runs during construction; defer collection
-// mutations to the consuming host. It must not retain build-scoped elements.
+// It runs after the threshold build has applied the host's availability.
+// It must not retain build-scoped elements.
 type HoldButtonOptions struct {
 	Style          Style
 	Icon           *ui.SVG
@@ -46,10 +47,8 @@ type HoldButtonOptions struct {
 func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOptions) ui.Element {
 	style := o.Style
 	style.IconOnly = false
-	style.Disabled = style.Disabled || confirmed == nil
-	if confirmed != nil && *confirmed {
-		style.Disabled = true
-	}
+	done := confirmed != nil && *confirmed
+	style.Disabled = style.Disabled || confirmed == nil || done
 	b := ui.ButtonBase(c).AlignSelf(ui.Start).Role(ui.RoleButton)
 	m := ui.Local(b, "mila-hold-motion", func() holdButtonMotion { return holdButtonMotion{binding: confirmed} })
 	if m.binding != confirmed {
@@ -63,21 +62,31 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	if duration <= 0 {
 		duration = 600 * time.Millisecond
 	}
+	availability := watchButton(c, b)
+	if availability.disabled {
+		hold.Cancel(b)
+		m.retract.Clear()
+	}
+	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	fired := hold.Input(c, b, b, b.Focused(), duration)
 	if fired {
-		*confirmed = true
-		if o.OnConfirm != nil {
-			o.OnConfirm()
-		}
+		now := c.Now()
+		animate := !reduced && b.InView() && !c.WindowHidden() && c.WindowActive()
+		onButtonDeadline(c, b, func() {
+			if *confirmed {
+				return
+			}
+			*confirmed = true
+			if animate {
+				m.confirmStart = now
+			}
+			m.retract.Clear()
+			if o.OnConfirm != nil {
+				o.OnConfirm()
+			}
+		})
 	}
 
-	done := confirmed != nil && *confirmed
-	if done {
-		style.Disabled = true
-	}
-	// Apply the button face and press spring AFTER hold.Input so the threshold
-	// confirmation frame immediately enters the settled confirmed face and
-	// springs smoothly back to 1.0 without a dimmed-pressed flash frame.
 	StyleButton(c, b, style)
 
 	shown, icon := label, o.Icon
@@ -86,40 +95,37 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 		if shown == "" {
 			shown = i18n.Text(c, "holdConfirmed", nil)
 		}
-		b.Disabled(true)
 	}
 	b.Label(shown).Description(i18n.Text(c, "holdHint", map[string]any{"seconds": duration.Seconds()}))
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon})
-	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
 	if !done {
 		m.confirmStart = time.Time{}
+		// Rebuild on re-enable as well, so the native focus shortcuts can
+		// register against the newly committed enabled control.
+		b.DrawOver(func(*ui.Painter, ui.Rect) { availability.disabledAtPaint(c) })
 	}
 	if start := hold.Start(b); !start.IsZero() {
-		base, fill, edge := holdButtonFill(c, b, start, duration, style, reduced)
+		base, fill, edge := holdButtonFill(c, b, start, duration, style, reduced, availability)
 		m.retract.TrackActive(start, duration)
 		m.confirmStart = time.Time{}
 		m.base, m.fill, m.edge = base, fill, edge
-	} else if fired && done && !reduced && b.InView() && !c.WindowHidden() {
-		m.retract.Clear()
-		m.confirmStart = c.Now()
-		holdButtonConfirmSettle(c, b, m, style)
 	} else if !m.confirmStart.IsZero() {
-		if !done || reduced || !b.InView() || c.WindowHidden() || c.Now().Sub(m.confirmStart) >= holdConfirmSettleDuration {
+		if !done || reduced || !b.InView() || c.WindowHidden() || !c.WindowActive() || c.Now().Sub(m.confirmStart) >= holdConfirmSettleDuration {
 			m.confirmStart = time.Time{}
 		} else {
 			holdButtonConfirmSettle(c, b, m, style)
 		}
 	} else {
-		allow := !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden()
+		allow := !reduced && !b.IsDisabled() && b.InView() && !c.WindowHidden() && c.WindowActive()
 		if m.retract.Sync(c.Now(), allow, fired || done, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
-			holdButtonRetract(c, b, m, style)
+			holdButtonRetract(c, b, m, style, availability)
 		}
 	}
 	return b
 }
 
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
-func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style, reduced bool) (base, color, edge ui.Color) {
+func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style, reduced bool, availability *buttonAvailability) (base, color, edge ui.Color) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
 	base, _, _ = resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
@@ -149,19 +155,22 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 		color = tok.Action.PrimaryPressed
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.VisibleOverlap(bounds, p.Visible()) || availability.disabledAtPaint(c) {
+			return
+		}
 		fraction := min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
 		hold.PaintFill(p, bounds, radius, fraction, color, edge, ui.Color{}, fraction < 1, !reduced)
 		if strokeBorder.A > 0 {
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
-		if fraction < 1 {
+		if fraction < 1 && !c.WindowHidden() && c.WindowActive() {
 			p.AnimationFrame()
 		}
 	})
 	return base, color, edge
 }
 
-func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
+func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style, availability *buttonAvailability) {
 	tok := theme.TokensFor(c.Theme())
 	radius := c.Theme().Radius
 	strokeBorder := ui.Transparent
@@ -180,6 +189,9 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 	retractStart, retractDur, retractFrom := m.retract.RetractTiming()
 	baseFrom, fill, edge := m.base, m.fill, m.edge
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.PaintActive(c, bounds, p.Visible()) || availability.disabledAtPaint(c) {
+			return
+		}
 		t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
 		if t >= 1 {
 			if crossfadeBase && targetBase.A > 0 {
@@ -228,6 +240,9 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 		b.Border(theme.BorderWidthBase, ui.Transparent)
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.PaintActive(c, bounds, p.Visible()) {
+			return
+		}
 		t := min(max(float32(p.Now().Sub(confirmStart))/float32(holdConfirmSettleDuration), 0), 1)
 		if t >= 1 {
 			if danger {

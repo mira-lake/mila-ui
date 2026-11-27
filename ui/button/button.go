@@ -86,39 +86,59 @@ type Style struct {
 // Set identity with c.Key before constructing the button. Configure its content,
 // then handle OnClick on the returned element (or query Clicked afterward).
 // IconOnly requires a meaningful Label and Tooltip supplied by the caller.
+// Busy disables the native target. Use LoadingButton for a moving busy outline.
 // Call once per build; never retain the element across build passes.
 func StyleButton(c *ui.Context, b ui.Element, o Style) ui.Element {
-	t := c.Theme()
-	padding, gap := o.Size.spacing(t)
+	sizeButton(c, b, o)
+	return StyleFace(c, b, o)
+}
+
+func sizeButton(c *ui.Context, b ui.Element, o Style) {
+	padding, gap := o.Size.spacing(c.Theme())
 	b.Height(o.Size.Height()).Padding(0, padding).Gap(gap)
 	if o.IconOnly {
 		b.Width(o.Size.Height()).Padding(0)
 	}
-	return StyleFace(c, b, o)
 }
 
 // StyleFace applies button appearance and disabled/busy feedback to this build's
 // element without imposing a fixed height. The caller supplies content, identity
-// and actions. Existing native disabled state is preserved. Busy blocks activation
-// without starting or completing work.
+// and actions. Existing native disabled state is preserved. Busy disables the
+// native target. LoadingButton supplies a busy face with an animated outline.
 func StyleFace(c *ui.Context, b ui.Element, o Style) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
 	unavailable := o.Disabled || b.IsDisabled()
 	if o.Disabled || o.Busy {
 		b.Disabled(true)
 	}
+	return styleActionFace(c, b, o, unavailable)
+}
+
+func styleMotionButton(c *ui.Context, b ui.Element, o Style) ui.Element {
+	sizeButton(c, b, o)
+	if o.Disabled {
+		b.Disabled(true)
+	}
+	styleActionFace(c, b, o, b.IsDisabled())
+	if o.Busy {
+		busyHitTarget(c, b)
+	}
+	return b
+}
+
+func styleActionFace(c *ui.Context, b ui.Element, o Style, unavailable bool) ui.Element {
+	t := c.Theme()
+	tok := theme.TokensFor(t)
 	// Busy alone keeps the action readable. Preserve native dimming for
 	// callers that disable an otherwise available action after styling.
 	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
 	tok.ConfigureFocusRing(b, false)
-	enabled := !b.IsDisabled()
+	enabled := !unavailable && !o.Busy
 	applyActionFace(b, tok, o, unavailable, enabled && b.Hovered(), enabled && b.Pressed())
 	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 		target := float32(1)
 		anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
-		if b.Pressed() && !b.IsDisabled() {
+		if enabled && b.Pressed() {
 			target = .975
 			anim = ui.Animation{Duration: theme.DurationPress}
 		}

@@ -124,13 +124,10 @@ func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
 	f.ripples = append(f.ripples, pixelRipple{x: x, y: y, start: now, strength: strength})
 }
 
-func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
-	if !(r.W > 0 && r.H > 0) || math.IsInf(float64(r.W+r.H), 0) {
-		return
-	}
+func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool) {
 	f.ensureSize(r)
 	now := p.Now()
-	if f.still {
+	if f.still || disabled {
 		f.last = now
 		f.draw(p, r)
 		return

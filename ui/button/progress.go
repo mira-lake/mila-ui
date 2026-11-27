@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,14 +19,20 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 	case Danger:
 		color = tok.Action.DangerText
 	}
-	if style.Disabled {
-		color = tok.Disabled.Icon
-	}
+	disabledColor := tok.Disabled.Icon
 	radius := c.Theme().Radius
 	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
+	availability := watchButton(c, button)
 	button.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
 		const stroke = float32(1.5)
-		if reduced {
+		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
+			return
+		}
+		if availability.disabledAtPaint(c) || style.Disabled {
+			p.Stroke(bounds, disabledColor, radius, stroke)
+			return
+		}
+		if reduced || c.WindowHidden() || !c.WindowActive() {
 			p.Stroke(bounds, color, radius, stroke)
 			return
 		}
@@ -38,7 +45,7 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 		rad := min(max(float64(radius-inset), 0), float64(min(r.W, r.H))/2)
 		perimeter := 2*(float64(r.W+r.H)-4*rad) + 2*math.Pi*rad
 		const period = 2600 * time.Millisecond
-		head := float64(p.Now().UnixNano()%int64(period)) / float64(period) * perimeter
+		head := paintutil.CyclePhase(p.Now(), period) * perimeter
 		const segments = 40
 		tail := perimeter * .24
 		previous := buttonOutlinePoint(r, rad, head-tail, perimeter)

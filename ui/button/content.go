@@ -1,8 +1,9 @@
 package button
 
 import (
-	"github.com/egoist/mygo/ui"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Options selects content for an ordinary action, independently of its face.
@@ -22,12 +23,20 @@ type Options struct {
 // Set c.Key before construction. OnClick runs the caller's action; the library
 // never changes Busy or claims completion.
 func Button(c *ui.Context, label string, o Options) ui.Element {
-	b := StyleButton(c, ui.ButtonBase(c), o.Style).Label(label)
+	b := motionButtonBase(c, o.Progress && o.Style.Busy)
+	styleContentButton(c, b, o).Label(label)
 	RenderContent(c, b, label, o)
 	if o.Style.IconOnly {
 		b.Tooltip(label)
 	}
 	return b
+}
+
+func styleContentButton(c *ui.Context, b ui.Element, o Options) ui.Element {
+	if o.Progress && o.Style.Busy {
+		return styleMotionButton(c, b, o.Style)
+	}
+	return StyleButton(c, b, o.Style)
 }
 
 // IconButton builds a square action with a required meaningful label and tooltip.
@@ -45,7 +54,8 @@ func LoadingButton(c *ui.Context, label string, o Options) ui.Element {
 }
 
 // RenderContent adds label and decorative icons to this build's button, plus
-// outline progress when requested and busy. It sets no action or accessible label.
+// outline progress when requested and busy. A disabled target shows a static
+// outline. It sets no action or accessible label.
 func RenderContent(c *ui.Context, b ui.Element, label string, o Options) {
 	b.Children(func() {
 		if o.Icon != nil || o.Style.IconOnly {
