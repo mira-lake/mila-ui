@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -10,42 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type comboComposition struct {
-	enter          bool
-	filterOnReopen bool
-}
-
-func (s *comboComposition) prepare(cb ui.ComboboxParts) bool {
-	composing := cb.Input.Composing()
-	cb.Input.OnTextKey(func(k ui.TextKey) bool {
-		s.enter = composing && k.Key == ui.KeyEnter
-		return false
-	})
-	suppress := s.enter
-	s.enter = false
-	if suppress {
-		if _, chosen := cb.Chosen(); chosen {
-			// MyGo can commit preedit and confirm an old candidate on the
-			// same Enter. Keep the committed text and restore its results.
-			cb.SetOpen(true)
-			s.filterOnReopen = true
-		}
-	}
-	if !cb.Open() || cb.Filtering() {
-		s.filterOnReopen = false
-	}
-	return suppress
-}
-
-func (s *comboComposition) chosen(cb ui.ComboboxParts, firstEnabled string) (string, bool) {
-	id, chosen := cb.Chosen()
-	if !chosen && s.filterOnReopen && firstEnabled != "" && cb.Input.Submitted() {
-		cb.SetOpen(false)
-		return firstEnabled, true
-	}
-	return id, chosen
-}
 
 // MultiSelect edits an ordered caller-owned set of IDs. Native ComboboxBase
 // keeps arrow navigation, highlight, focus and dismissal (or a popup-hosted
@@ -205,7 +170,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				cb.SetOpen(true)
 			}
 		})
-		suppress := composition.prepare(cb)
+		submit := composition.prepare(cb, *query)
 		if unavailable {
 			cb.SetOpen(false)
 		}
@@ -252,7 +217,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				}
 			})
 		})
-		id, chosen := composition.chosen(cb, firstEnabled)
+		id, chosen := submit.chosen(cb, cmp.Or(highlighted, firstEnabled))
 		// The native read-only editor does not emit Submitted on Enter. Keep its
 		// navigation/highlight, and confirm that highlighted option via its shortcut.
 		if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
@@ -260,7 +225,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			cb.SetOpen(false)
 		}
 		changed := false
-		if chosen && !suppress && !unavailable && !o.Loading && o.Error == "" {
+		if chosen && !unavailable && !o.Loading && o.Error == "" {
 			for _, choice := range choices {
 				if choice.ID != id {
 					continue

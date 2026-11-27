@@ -53,7 +53,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	cb := ui.ComboboxBase(c.Key(searchEditorKey{owner.ID(), query}), query)
 	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "searchSelectPlaceholder")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
 	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
-	suppress := composition.prepare(cb)
+	submit := composition.prepare(cb, *query)
 	unavailable := selectUnavailable(c, in)
 	if unavailable {
 		cb.SetOpen(false)
@@ -61,7 +61,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	width, height := c.Size()
-	firstEnabled := ""
+	candidate := ""
 	cb.Popup(func(panel ui.Element) {
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, tok.Border.Floating)
 		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
@@ -109,10 +109,10 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					count++
 					continue
 				}
-				if firstEnabled == "" {
-					firstEnabled = option.ID
-				}
 				item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
+				if candidate == "" || item.Highlighted() {
+					candidate = option.ID
+				}
 				selected := option.ID == selectedID
 				styleSelectRow(tok, item, selected, item.Highlighted(), false, t.Radius)
 				item.Children(func() {
@@ -133,7 +133,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 			}
 		})
 	})
-	id, chosen := composition.chosen(cb, firstEnabled)
+	id, chosen := submit.chosen(cb, candidate)
 	if chosen {
 		valid := false
 		for _, option := range options {
@@ -142,7 +142,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 				break
 			}
 		}
-		chosen = valid && !suppress && !unavailable && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
+		chosen = valid && !unavailable && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
 	}
 	return in, id, chosen
 }
