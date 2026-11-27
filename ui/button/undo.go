@@ -1,6 +1,7 @@
 package button
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,10 +17,26 @@ const (
 	undoDrainExtraDuration = 100 * time.Millisecond
 )
 
+var undoTicketSequence atomic.Uint64
+
+func allocateUndoTicket() uint64 {
+	for {
+		last := undoTicketSequence.Load()
+		next := last + 1
+		if next == 0 {
+			panic("button: undo ticket sequence exhausted")
+		}
+		if undoTicketSequence.CompareAndSwap(last, next) {
+			return next
+		}
+	}
+}
+
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
-// OnCommit receives an attempt ticket after the deadline build has applied the
-// host's availability. Report the result with UndoButtonState.Complete on the UI thread.
+// OnCommit receives a process-unique attempt ticket after the deadline build has
+// applied the host's availability. Report the result with
+// UndoButtonState.Complete on the UI thread.
 type UndoButtonOptions struct {
 	Style                                            Style
 	Icon                                             *ui.SVG
@@ -77,7 +94,7 @@ func (s *UndoButtonState) Settled() bool { return s != nil && s.settled }
 // false. This updates presentation only; the host owns the actual result and
 // error details. Request a view update after calling outside an input action.
 func (s *UndoButtonState) Complete(ticket uint64, err error) bool {
-	if s == nil || s.phase != UndoCommitting || s.ticket != ticket {
+	if s == nil || s.phase != UndoCommitting || ticket == 0 || s.ticket != ticket {
 		return false
 	}
 	s.phase = UndoSucceeded
@@ -93,7 +110,7 @@ func (s *UndoButtonState) Reset() {
 	if s == nil {
 		return
 	}
-	s.ticket++
+	s.ticket = 0
 	s.phase, s.start, s.feedbackAt, s.settled = UndoIdle, time.Time{}, time.Time{}, false
 }
 
@@ -176,6 +193,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 				state.Reset()
 				m.deadlineQueued = false
 				availability.disabled = false
+				state.ticket = allocateUndoTicket()
 				state.phase, state.start, state.duration = UndoPending, c.Now(), duration
 			case UndoPending:
 				state.Reset()

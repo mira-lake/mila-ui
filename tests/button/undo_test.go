@@ -106,6 +106,57 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 	}
 }
 
+func TestUndoButtonReceiptsAreIsolatedAcrossInstances(t *testing.T) {
+	var first, second button.UndoButtonState
+	var firstTicket, secondTicket uint64
+	duration := time.Second
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			c.Key("archive")
+			button.UndoButton(c, &first, "Archive", button.UndoButtonOptions{
+				Duration: duration,
+				OnCommit: func(ticket uint64) { firstTicket = ticket },
+			})
+			c.Key("remove")
+			button.UndoButton(c, &second, "Remove", button.UndoButtonOptions{
+				Duration: duration,
+				OnCommit: func(ticket uint64) { secondTicket = ticket },
+			})
+		})
+	}, 400, 160)
+	tt.SetLocale("en")
+	for _, label := range []string{"Archive", "Remove"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if first.Phase() != button.UndoPending || second.Phase() != button.UndoPending {
+		t.Fatalf("expected two pending actions, got phases %v and %v", first.Phase(), second.Phase())
+	}
+	tt.Advance(duration)
+	if first.Phase() != button.UndoCommitting || second.Phase() != button.UndoCommitting {
+		t.Fatalf("expected two committing actions, got phases %v and %v", first.Phase(), second.Phase())
+	}
+	if second.Complete(firstTicket, nil) {
+		t.Fatalf("second action Complete(%d, nil) = true for first action's ticket (own ticket %d)", firstTicket, secondTicket)
+	}
+	if first.Complete(secondTicket, nil) {
+		t.Fatalf("first action Complete(%d, nil) = true for second action's ticket (own ticket %d)", secondTicket, firstTicket)
+	}
+	if firstTicket == 0 || secondTicket == 0 {
+		t.Fatalf("OnCommit issued a zero ticket: first=%d second=%d", firstTicket, secondTicket)
+	}
+	if first.Complete(0, nil) || second.Complete(0, nil) {
+		t.Fatal("accepted a zero ticket while committing")
+	}
+	if !first.Complete(firstTicket, nil) || !second.Complete(secondTicket, nil) {
+		t.Fatal("one of the actions rejected its own ticket")
+	}
+	if first.Phase() != button.UndoSucceeded || second.Phase() != button.UndoSucceeded {
+		t.Fatalf("expected two successful actions, got phases %v and %v", first.Phase(), second.Phase())
+	}
+}
+
 func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner", "close"} {
 		t.Run(mode, func(t *testing.T) {
