@@ -152,7 +152,6 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	buildPlot := func(area ui.Element) {
 		area.Disabled(o.Disabled)
 		plotDisabled := o.Disabled || area.IsDisabled()
-		plotReduced := reduced || plotDisabled
 		if invalidRange {
 			s.selected = -1
 			area.Children(func() {
@@ -162,6 +161,8 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		}
 
 		paint := ui.Local(area, "mila.sparkline.paint", newSparklinePaint)
+		guard, still := bindPlotMotion(c, area)
+		plotReduced := reduced || still
 		if paint.owner != s {
 			*paint = newSparklinePaint()
 			paint.owner = s
@@ -200,7 +201,8 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			})
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced, t)
+			active := guard.active(c, r, p.Visible())
+			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced || !active, t)
 		})
 	}
 
@@ -217,7 +219,6 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			root.Label(o.Label)
 		}
 		rootDisabled := o.Disabled || root.IsDisabled()
-		readoutReduced := reduced || rootDisabled
 		root.Children(func() {
 			c.Key("sparkline-plot")
 			area := ui.Box(c).ColumnStart(1).RowStart(1).Width(plotW).Height(plotH)
@@ -234,7 +235,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				readoutRow.MinWidth(minW)
 			}
 			readoutRow.Children(func() {
-				sparklineRenderReadout(c, s, o, format, primaryColor, readoutReduced, true, t)
+				sparklineRenderReadout(c, s, o, format, primaryColor, reduced, true, t)
 			})
 		})
 
@@ -252,7 +253,6 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		} else {
 			grid.FillWidth().MinWidth(0).ColumnTracks(ui.Fr(1))
 		}
-		readoutReduced := reduced || o.Disabled || grid.IsDisabled()
 		grid.Children(func() {
 			// Create header before plot so accessibility tree order matches visual
 			// top-to-bottom order, then populate header children after buildPlot
@@ -270,7 +270,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				}
 				if showReadout || o.Label != "" || len(s.points) > 0 {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
-						sparklineRenderReadout(c, s, o, format, primaryColor, readoutReduced, false, t)
+						sparklineRenderReadout(c, s, o, format, primaryColor, reduced, false, t)
 					})
 				}
 			})
@@ -309,15 +309,19 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	}
 
 	if primaryText != "" {
-		valEl := motion.NumericText(c.Key("sparkline-value"), primaryText, numericVal, motion.NumericOptions{
-			Tempo:        motion.NumericMetric,
-			ReduceMotion: reduced,
-		}).FontSize(valSize).FontWeight(600).NoWrap()
+		color := t.Text.Primary
 		if isMissing {
-			valEl.TextColor(t.Text.Secondary)
-		} else {
-			valEl.TextColor(t.Text.Primary)
+			color = t.Text.Secondary
 		}
+		// Only the digits' bounds control rolling. The adjacent reading
+		// can remain visible after the number has scrolled out of view.
+		value := ui.Row(c.Key("sparkline-value")).AlignItems(ui.Baseline)
+		value.Children(func() {
+			motion.NumericText(c, primaryText, numericVal, motion.NumericOptions{
+				Tempo:        motion.NumericMetric,
+				ReduceMotion: reduced || !c.WindowActive() || !value.InView(),
+			}).FontSize(valSize).FontWeight(600).NoWrap().TextColor(color)
+		})
 	}
 
 	if secondaryText != "" {

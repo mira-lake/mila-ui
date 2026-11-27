@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -99,7 +100,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		var dockReadout *chartReadout
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
-			reduced := reduceMotion || o.Disabled || area.IsDisabled()
+			guard, still := bindPlotMotion(c, area)
+			motion := ui.Local(area, "bar-mark-motion", func() barMarkMotion { return barMarkMotion{} })
+			motion.prepare(c, guard, state, reduceMotion || still)
 			reading := func(i int) string {
 				text := compositionReading(c, s, g, i, format, o.Unit)
 				if target, ok := state.target(s.data.Points[i].ID); ok {
@@ -110,6 +113,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			activated = barSelect(c, area, state, categories.centers, reading, o.Horizontal, o.OnActivate != nil)
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
+				// Marks animate through native element transitions. A late
+				// disable rebuilds them once to settle their geometry.
+				guard.disabledAtPaint(c)
+				if !paintutil.VisibleOverlap(r, p.Visible()) {
+					return
+				}
 				if o.Horizontal {
 					drawAxisGridV(p, r, ticks, t)
 				} else {
@@ -199,9 +208,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 							}
 						}
 					}
-					if !reduced {
-						mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
-					}
+					motion.apply(mark, 280*time.Millisecond)
 					if hi == lo && series.Values[i] == 0 {
 						// A baseline hairline reports true zero without inventing height.
 						if o.Horizontal {
@@ -231,9 +238,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(1.25)
 				}
 				mark.Background(t.Chart.Threshold).Label(barTargetLabel(c, target) + ": " + format(target.Value))
-				if !reduced {
-					mark.Transition(ui.ElementTransition{Duration: 280 * time.Millisecond})
-				}
+				motion.apply(mark, 280*time.Millisecond)
 			}
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				var targetRow *readoutRow

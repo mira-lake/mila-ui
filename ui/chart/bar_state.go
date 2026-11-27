@@ -34,6 +34,7 @@ type BarChartSnapshot struct {
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
 	trend       LineChartState
+	revision    uint64
 	targets     []BarChartTarget
 	targetIndex map[string]int
 	geometry    *areaChartGeometry
@@ -99,6 +100,7 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if revision == s.trend.revision && sameTargets {
 		return nil
 	}
+	s.revision++
 	s.targetIndex = index
 	if !sameTargets {
 		s.targets = slices.Clone(data.Targets)
