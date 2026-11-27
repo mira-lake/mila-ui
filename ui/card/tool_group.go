@@ -113,11 +113,12 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		clear(state.temporary)
 	}
 	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
+	activity := watchToolCallMotion(c, root, o.Header.ReduceMotion)
 	target, motion := float32(0), groupCloseMotion
 	if state.open {
 		target, motion = 1, groupOpenMotion
 	}
-	instant := o.Header.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView()
+	instant := activity.paused()
 	var progress float32
 	if instant {
 		progress = root.Jump("disclosure", target)
@@ -164,7 +165,8 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		if o.Style == ToolGroupSeparated {
 			mode = toolHeadGroupSeparated
 		}
-		_, head := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.open, header, progress, o.FailureText, filters, mode, false, false, suppressBusyVisual, tok)
+		layout := toolHeadLayout{mode: mode, suppressBusy: suppressBusyVisual, failureText: o.FailureText, filters: filters}
+		_, head := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.open, header, progress, layout, tok, activity)
 		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {
@@ -255,15 +257,17 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		})
 	}
 	return root.Children(func() {
+		frame := ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Border(1, containerEdge)
+		activity.observe(c, root, frame)
 		if o.Style == ToolGroupSeparated {
 			var head ui.Element
-			ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(frameFill).Border(1, containerEdge).Children(func() {
+			frame.Background(frameFill).Children(func() {
 				head = renderHeader()
 			})
 			renderPanel(head, false)
 			return
 		}
-		ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Clip().Background(containerFill).Border(1, containerEdge).Children(func() {
+		frame.Clip().Background(containerFill).Children(func() {
 			var head ui.Element
 			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
 			if panelVisible {
