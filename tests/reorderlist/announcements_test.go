@@ -79,18 +79,15 @@ func TestGroupsUntitledAndUnavailableGrips(t *testing.T) {
 	}
 }
 
-func TestCancelBeforeHidingRetainedList(t *testing.T) {
+func TestHidingRetainedListCancelsDrag(t *testing.T) {
 	for _, grouped := range []bool{false, true} {
 		t.Run(map[bool]string{false: "List", true: "Groups"}[grouped], func(t *testing.T) {
 			var state reorderlist.State
 			hidden := false
-			calls := 0
+			calls, escapes := 0, 0
 			items := []reorderlist.Item{{ID: "a", Title: "A"}, {ID: "b", Title: "B"}}
 			tt := ui.NewTester(func(c *ui.Context) {
-				// Hidden preserves native child state. Cancel explicitly before switching panels.
-				if hidden {
-					state.Cancel()
-				}
+				c.OnShortcut(0, ui.KeyEscape, func() { escapes++ })
 				ui.Column(c).Hidden(hidden).Children(func() {
 					c.Key("retained")
 					if grouped {
@@ -106,8 +103,18 @@ func TestCancelBeforeHidingRetainedList(t *testing.T) {
 			_, toY, _ := gripCenter(t, tt, "B", 2, 2)
 			tt.Press(x, y)
 			tt.Move(x, toY)
+			if !state.Dragging() {
+				t.Fatal("drag did not lift")
+			}
 			hidden = true
 			tt.Frame()
+			if state.Dragging() || state.ActiveID() != "" {
+				t.Fatal("hidden list kept the captured row")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if escapes != 1 {
+				t.Fatal("window did not receive Escape while the list was hidden")
+			}
 			tt.Release(x, toY)
 			tt.Advance(time.Second)
 			if calls != 0 || state.Dragging() {

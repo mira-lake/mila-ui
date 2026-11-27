@@ -903,13 +903,13 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 }
 
 func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
-	var state reorderlist.State
+	state := new(reorderlist.State)
 	var rows []reorderlist.Item
 	setRow := func(id string) { rows = []reorderlist.Item{{ID: "retained", Title: "Retained"}, {ID: id, Title: id}} }
 	setRow("Initial row")
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, rows, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}})
+		reorderlist.List(c, state, rows, reorderlist.Options{Height: 180, ReduceMotion: true, OnReorder: func(reorderlist.Move) {}})
 		// MyGo registers native focus handles for the lifetime of the window.
 		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
 	}, 640, 480)
@@ -924,6 +924,13 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		}
 		if registered != want {
 			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		}
+	}
+	for range 10 {
+		state = new(reorderlist.State)
+		tt.Frame()
+		if registered != want {
+			t.Fatalf("replacement State registered %d handles, want %d", registered, want)
 		}
 	}
 }

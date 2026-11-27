@@ -71,9 +71,9 @@ type Item struct {
 }
 
 // Options configures a reorderable priority list. Host state owns the
-// authoritative order, selection and persistence: during pointer drag the list
-// previews neighbor displacement locally and calls OnReorder once on a valid
-// release at a changed slot (or immediately on a keyboard move). If OnReorder
+// authoritative order, selection and persistence. During a drag, the list
+// previews the new slot. A drop or keyboard move calls OnReorder once after
+// layout confirms that the list is still visible and enabled. If OnReorder
 // is nil, Disabled is true, fewer than two items are supplied, or IDs are empty
 // or duplicated, drag handles become non-interactive while body copy, selection
 // and row Actions remain usable.
@@ -148,6 +148,7 @@ type listConfig struct {
 	canStart         func(int) bool
 	movable          []bool
 	headers          []*groupHeaderMeta
+	sourceGroups     []Group
 	itemGroupTitles  []string
 	fullSnapshot     []string
 	groupIDAt        func(slot int, previewActive bool, from, to int) string
@@ -191,20 +192,20 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	guard := ui.Local(root, "reorderlist-layout", func() layoutMemory { return layoutMemory{} })
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "reorderlist-mount", state, func(s *State) {
-		s.retire()
-		for _, handle := range s.handles {
-			pool.Put(*handle)
-		}
-		clear(s.handles)
+		s.retire(pool)
 	})
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	windowHidden := c.WindowHidden()
-	disabled := root.IsDisabled()
-	idsValid := validUniqueIDs(items)
-	state.pruneItems(pool, items)
+	available := !root.IsDisabled() && !c.WindowHidden() && root.InView()
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !available
+	idsValid := state.syncItems(pool, items)
 	pool = handlepool.For(c)
-	resolvePostCommitDrag(c, state, items, reduced, o, config)
+	canReorder := available && o.OnReorder != nil && len(items) > 1 && idsValid && config.prepareMovable(items)
+	if available && idsValid {
+		state.reconcileMove(c, items, o, config, canReorder, reduced)
+	} else {
+		state.drag.commit = nil
+		state.clearIdleGeometry()
+	}
 
 	tok := theme.TokensFor(c.Theme())
 	if len(items) == 0 {
@@ -231,7 +232,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	canReorder := o.OnReorder != nil && !disabled && !windowHidden && len(items) > 1 && idsValid && config.prepareMovable(items)
 	fixedH := finitePositive(o.Height)
 	maxH := finitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
@@ -295,7 +295,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		rows := make([]ui.Element, len(items))
 		grips := make([]ui.Element, len(items))
 		surfaces := make([]ui.Element, len(items))
-		keyDirs := make([]keyMoveDir, len(items))
+		keyFrom := -1
+		var keyDir keyMoveDir
 
 		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
 		minRowHeight := rowMinHeight
@@ -320,7 +321,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			}
 		}
 
-		list := ui.Column(c).
+		// Native capture and row-local state belong to this list owner.
+		list := ui.Column(c.Key(state)).
 			FillWidth().
 			MinWidth(0).
 			Padding(topPad).
@@ -332,11 +334,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			for i, item := range items {
 				item := item
 				i := i
-				rowKey := item.ID
-				if !idsValid || rowKey == "" {
-					rowKey = "idx-" + strconv.Itoa(i)
+				if idsValid {
+					c.Key(item.ID)
+				} else {
+					c.Key(i)
 				}
-				c.Key(rowKey)
 
 				if config.grouped && config.headers[i] != nil {
 					hdr := config.headers[i]
@@ -671,13 +673,13 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						end := grip.Shortcut(0, ui.KeyEnd)
 						switch {
 						case up:
-							keyDirs[i] = keyMoveUp
+							keyFrom, keyDir = i, keyMoveUp
 						case down:
-							keyDirs[i] = keyMoveDown
+							keyFrom, keyDir = i, keyMoveDown
 						case home:
-							keyDirs[i] = keyMoveHome
+							keyFrom, keyDir = i, keyMoveHome
 						case end:
-							keyDirs[i] = keyMoveEnd
+							keyFrom, keyDir = i, keyMoveEnd
 						}
 					}
 					grips[i] = grip
@@ -686,7 +688,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				needSurface := o.DragHandle == HandleRow || o.OnSelect != nil
 				attachSurfaceBehavior := func(el ui.Element) {
 					surfaces[i] = el
-					if disabled {
+					if !available {
 						return
 					}
 					if o.DragHandle == HandleRow && rowReorderable {
@@ -753,39 +755,26 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			}
 
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
-			if canReorder && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
-				for from, dir := range keyDirs {
-					if dir == keyMoveNone {
-						continue
+			if keyFrom >= 0 && state.drag.pressID == "" && state.drag.commit == nil {
+				to := resolveKeyboardTarget(keyFrom, len(items), keyDir, config.allowMove)
+				if to >= 0 {
+					state.drag.commit = &moveCommit{
+						move: Move{ID: items[keyFrom].ID, From: keyFrom, To: to}, snapshot: config.gestureIDs(state),
+						keyboard: true, slots: captureRowSlots(nil, list, rows, items, topPad, gap),
 					}
-					to := resolveKeyboardTarget(from, len(items), dir, config.allowMove)
-					if to < 0 || to == from {
-						continue
+					if !reduced {
+						state.drag.commit.visualYs = captureRowVisualYs(list, rows, items)
 					}
-					movedID := items[from].ID
-					slots := captureRowSlots(list, rows, items, topPad, gap)
-					state.drag.awaitCommitID = movedID
-					state.drag.awaitCommitFrom = from
-					state.drag.awaitCommitTo = to
-					state.drag.awaitSlots = slots
-					state.drag.awaitVisualYs = captureRowVisualYs(list, rows, items)
-					state.drag.awaitKeyboard = true
-					state.pendingFocusID = movedID
-					state.revealID = movedID
-					emitMove := Move{ID: movedID, From: from, To: to}
-					root.SetChanged().OnChange(func() {
-						o.OnReorder(emitMove)
-					})
-					break
 				}
 			}
 
-			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced || windowHidden, o, config)
+			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
 
-			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced || windowHidden, o, config)
+			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, config)
+			state.observeGesture(c, root, items, o, config)
 
-			if idsValid && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
-				state.recordIdleOrder(list, rows, items)
+			if available && idsValid && state.drag.pressID == "" && state.drag.commit == nil {
+				state.recordIdleOrder(list, rows)
 			}
 		})
 
@@ -795,8 +784,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	var rowEls []ui.Element
 	root.Children(func() {
 		if boundedScroll {
-			c.Key("scroll")
-			scroller := ui.Scroll(c).
+			if state.scroll.Handle == (ui.Handle{}) {
+				state.scroll.Handle = pool.Take()
+			}
+			scroller := ui.Scroll(c.Key(&state.scroll)).
 				FillWidth().
 				MinWidth(0).
 				TrackScroll(&state.scroll).
@@ -808,7 +799,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			}
 			var listEl ui.Element
 			scroller.Children(func() {
-				c.Key("list")
 				listEl, rowEls = buildStack()
 			})
 			if o.Surface != SurfaceFlush {
@@ -841,7 +831,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				})
 			}
 		} else {
-			c.Key("list")
 			_, rowEls = buildStack()
 		}
 	})

@@ -83,6 +83,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	config := listConfig{
 		grouped:          true,
 		headers:          headers,
+		sourceGroups:     groups,
 		itemGroupTitles:  itemGroupTitles,
 		fullSnapshot:     fullSnap,
 		onToggleCollapse: o.OnToggleCollapse,
@@ -115,12 +116,17 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	}
 	total := 0
 	// Awaiting host adoption is not a second preview of the adopted sequence.
-	previewing := state.Dragging() && slices.Equal(state.drag.startSnapshot, fullSnap)
+	previewing, from, to := previewVisualOrder(&state.drag, len(items))
+	snapshot := state.drag.startSnapshot
+	if p := state.drag.commit; p != nil {
+		snapshot = p.snapshot
+	}
+	previewing = previewing && slices.Equal(snapshot, fullSnap)
 	groupOrd := 0
 	for i := range items {
 		source := i
 		if previewing {
-			source = movedRowIndex(i, state.drag.fromIndex, state.drag.toIndex)
+			source = movedRowIndex(i, from, to)
 		}
 		if headers[source] != nil {
 			groupOrd = 0
@@ -244,11 +250,7 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string) 
 	itemGroupTitles := make([]string, 0, capRows)
 	fullSnap := make([]string, 0, capSnap)
 	for _, g := range groups {
-		stateTag := "\x00open:"
-		if g.Collapsed {
-			stateTag = "\x00closed:"
-		}
-		fullSnap = append(fullSnap, stateTag+g.ID)
+		fullSnap = append(fullSnap, groupSnapshotTag(g.Collapsed)+g.ID)
 
 		headingLabel := fmt.Sprintf("%s · %d", g.Title, len(g.Items))
 		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: headingLabel, Disabled: true})
@@ -275,6 +277,28 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string) 
 		}
 	}
 	return rows, headers, itemGroupTitles, fullSnap
+}
+
+func groupSnapshotTag(collapsed bool) string {
+	if collapsed {
+		return "\x00closed:"
+	}
+	return "\x00open:"
+}
+
+func groupsMatchSnapshot(groups []Group, snapshot []string) bool {
+	for _, g := range groups {
+		end := 1 + len(g.Items)
+		if end > len(snapshot) {
+			return false
+		}
+		id, ok := strings.CutPrefix(snapshot[0], groupSnapshotTag(g.Collapsed))
+		if !ok || id != g.ID || !equalIDs(snapshot[1:end], g.Items) {
+			return false
+		}
+		snapshot = snapshot[end:]
+	}
+	return len(snapshot) == 0
 }
 
 func groupIntent(rows []Item, headers []*groupHeaderMeta, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
