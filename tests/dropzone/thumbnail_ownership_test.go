@@ -47,6 +47,30 @@ func checkPreviewRedraw(t *testing.T, bmp *ui.Bitmap, wantDecodes int64) {
 	}
 }
 
+func TestDiscardKeepsPreviewSharedWithLiveAndStashedRows(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	path := writeTempFile(t, t.TempDir(), "cover.png", countedPreviewData())
+	items := s.AddPaths([]string{path})
+	if len(items) != 1 || items[0].Thumbnail == nil {
+		t.Fatal("missing owned preview")
+	}
+	item := items[0]
+	owner := s.StashSelection()
+	s.Replace([]dropzone.Item{item})
+	borrower := s.StashSelection()
+	s.Replace([]dropzone.Item{item})
+	s.DiscardSelection(owner)
+	checkPreviewRedraw(t, item.Thumbnail, 0)
+	s.Clear()
+	checkPreviewRedraw(t, item.Thumbnail, 0)
+	if !s.RestoreSelection(borrower) || s.OwnedThumbnailCount() != 1 {
+		t.Fatal("restored row lost preview ownership")
+	}
+	s.Close()
+	checkPreviewRedraw(t, item.Thumbnail, 1)
+}
+
 func candidateWithDecoder(t *testing.T, callback func()) dropzone.Candidate {
 	t.Helper()
 	signature := t.TempDir()

@@ -45,7 +45,7 @@ func (s *State) setNormalizedItems(incoming []Item) {
 		claimed[item.ID] = true
 		s.appendRestoredItem(item, previousThumbs)
 	}
-	previousThumbs.retire(&s.thumbnails)
+	previousThumbs.retire(s)
 }
 
 func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection) {
@@ -76,7 +76,7 @@ func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection)
 	}
 	s.thumbnails.retain(item.Thumbnail)
 	if owner != nil {
-		s.thumbnails.adopt(item.Thumbnail, owner)
+		s.adoptThumbnail(item.Thumbnail, owner)
 	}
 	item.fresh = false
 	s.items = append(s.items, item)
@@ -88,10 +88,22 @@ func (s *State) allocateID(occupied func(string) bool) string {
 	for {
 		s.nextID++
 		id := string(strconv.AppendUint(buf[:len(autoIDPrefix)], s.nextID, 10))
-		if _, pending := s.cancels[id]; !pending && !occupied(id) {
+		if !s.uploadIDReserved(id) && !occupied(id) {
 			return id
 		}
 	}
+}
+
+func (s *State) uploadIDReserved(id string) bool {
+	if _, ok := s.cancels[id]; ok {
+		return true
+	}
+	for _, retiring := range s.retiring {
+		if _, ok := retiring[id]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *State) hasItemID(id string) bool {

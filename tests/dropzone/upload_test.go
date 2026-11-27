@@ -1,0 +1,120 @@
+package dropzone_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+)
+
+func TestRestoreSelectionDetachesSupersededUploadsBeforeCancel(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var restored dropzone.UploadAttempt
+	var stash, epoch uint64
+	var cancels int
+	var changes []string
+	s.Configure(dropzone.Rules{
+		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			if item.Name == "kept.txt" {
+				restored = attempt
+				return nil
+			}
+			return func() {
+				cancels++
+				if s.Epoch() != epoch || s.StashedLen(stash) != 0 || !s.HasItem(restored.ItemID()) || s.HasItem(item.ID) {
+					t.Error("cancel observed the superseded selection")
+				}
+				if attempt.Active() || attempt.SetProgress(90) || attempt.Fail("stopped", true) || attempt.Complete() {
+					t.Error("cancel delivered a receipt to the superseded selection")
+				}
+				if !restored.SetProgress(65) {
+					t.Error("restored attempt was unavailable during cancellation")
+				}
+			}
+		},
+		OnChange: func(items []dropzone.Item) {
+			if len(items) > 0 {
+				changes = append(changes, items[0].Name)
+			}
+		},
+	})
+	s.AddCandidates([]dropzone.Candidate{{Name: "kept.txt"}})
+	epoch = s.Epoch()
+	stash = s.StashSelection()
+	s.AddCandidates([]dropzone.Candidate{{Name: "discarded.txt"}, {Name: "other.txt"}})
+	changes = nil
+	if !s.RestoreSelection(stash) || cancels != 2 || !slices.Equal(changes, []string{"kept.txt"}) {
+		t.Fatalf("restoration canceled %d uploads and published %q", cancels, changes)
+	}
+	if got := s.Items(); len(got) != 1 || got[0].Progress != 65 || got[0].Status != dropzone.StatusUploading || !restored.Complete() {
+		t.Fatalf("restored upload lost its progress or completion: %+v", got)
+	}
+}
+
+func TestUploadStashedDuringStartKeepsItsCancel(t *testing.T) {
+	for _, during := range []string{"upload", "retry notification"} {
+		t.Run(during, func(t *testing.T) {
+			s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "retry", Name: "draft.txt", Status: dropzone.StatusFailed, Retryable: true}})
+			defer s.Close()
+			var stash uint64
+			var attempt dropzone.UploadAttempt
+			var cancels int
+			s.Configure(dropzone.Rules{
+				OnChange: func(items []dropzone.Item) {
+					if during == "retry notification" && len(items) == 1 {
+						stash = s.StashSelection()
+					}
+				},
+				OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
+					attempt = a
+					if during == "upload" {
+						stash = s.StashSelection()
+					}
+					return func() { cancels++ }
+				},
+			})
+			if !s.Retry("retry") || !attempt.Active() || s.StashedLen(stash) != 1 {
+				t.Fatal("upload did not start in the stashed selection")
+			}
+			s.Clear()
+			if cancels != 0 || !attempt.SetProgress(35) {
+				t.Fatal("clearing the live selection canceled the stashed attempt")
+			}
+			s.DiscardSelection(stash)
+			if cancels != 1 || attempt.Active() {
+				t.Fatalf("discard left an active attempt or lost its cancel: cancels = %d", cancels)
+			}
+		})
+	}
+}
+
+func TestReplaceCancelsOnlyUploadsFromPreviousSelection(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var canceled []string
+	var fresh dropzone.UploadAttempt
+	s.Configure(dropzone.Rules{OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+		if item.Name == "new.txt" {
+			fresh = attempt
+		}
+		return func() {
+			canceled = append(canceled, item.Name)
+			if attempt.Fail("stopped", true) {
+				t.Error("canceled upload was still active")
+			}
+		}
+	}})
+	s.AddCandidates([]dropzone.Candidate{{Name: "old.txt"}})
+	trigger := candidateWithDecoder(t, func() {
+		s.AddCandidates([]dropzone.Candidate{{Name: "new.txt"}})
+	})
+	s.Replace([]dropzone.Item{{Name: trigger.Name, Data: trigger.Data}})
+	if !slices.Equal(canceled, []string{"old.txt"}) || !fresh.Active() {
+		t.Fatalf("replacement canceled %q, new upload active = %t", canceled, fresh.Active())
+	}
+	s.Close()
+	if !slices.Equal(canceled, []string{"old.txt", "new.txt"}) || fresh.Active() {
+		t.Fatalf("close canceled %q, new upload active = %t", canceled, fresh.Active())
+	}
+}
