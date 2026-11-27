@@ -15,7 +15,8 @@ type comboComposition struct {
 type comboSubmit uint8
 
 const (
-	nativeChoice comboSubmit = iota
+	noEnter comboSubmit = iota
+	nativeChoice
 	keepEditing
 	confirmFiltered
 )
@@ -30,7 +31,9 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 		}
 		switch {
 		case preedit.Composing(k):
-			s.pending = keepEditing
+			if s.pending == noEnter {
+				s.pending = keepEditing
+			}
 		case k.Text() != query:
 			// The editor is ahead of the rendered rows. Let the edit and any
 			// arrow navigation reach Popup before resolving this Enter.
@@ -42,7 +45,10 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 		return false
 	})
 	submit := s.pending
-	s.pending = nativeChoice
+	s.pending = noEnter
+	if submit == noEnter {
+		submit = nativeChoice
+	}
 	// Before Popup, Chosen can only be a keyboard choice from the previous
 	// rows. The caller may also have replaced the bound query since then.
 	_, chosen := cb.Chosen()
