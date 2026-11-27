@@ -88,7 +88,8 @@ type State struct {
 	eligibleTotal                       int
 	leafIDs, pendingIDs                 []string
 	hasDisabled                         bool
-	disabledOpen                        []treeTableKey
+	lockAll                             bool
+	lockedOpen                          ui.Selection[treeTableKey]
 	closed                              bool
 }
 
@@ -319,12 +320,12 @@ func (s *State) retireOutline() {
 		s.previousOutline = weak.Make(old)
 	}
 	var open ui.Selection[treeTableKey]
-	s.disabledOpen = nil
+	s.lockedOpen = ui.Selection[treeTableKey]{}
 	for key := range old.Open.All() {
 		if s.branch(key.row.id) {
 			open.Add(key)
-			if key.row.disabled {
-				s.disabledOpen = append(s.disabledOpen, key)
+			if s.lockAll || key.row.disabled {
+				s.lockedOpen.Add(key)
 			}
 		}
 	}
@@ -332,6 +333,26 @@ func (s *State) retireOutline() {
 	s.outline = &ui.OutlineState[treeTableKey]{
 		Open: open,
 		List: ui.ListState{Columns: old.List.Columns},
+	}
+}
+
+// Locking a whole table also protects ordinary branches against native
+// input that started before the table was disabled.
+func (s *State) lockDisclosures(outline *ui.OutlineState[treeTableKey], all bool) {
+	if s.lockAll == all {
+		return
+	}
+	s.lockAll = all
+	if all {
+		for key := range outline.Open.All() {
+			s.lockedOpen.Add(key)
+		}
+		return
+	}
+	for key := range s.lockedOpen.All() {
+		if !key.row.disabled {
+			s.lockedOpen.Remove(key)
+		}
 	}
 }
 
@@ -361,6 +382,15 @@ func (s *State) SetExpanded(id string, open bool) {
 		return
 	}
 	key := treeTableKey{row: s.nodes[id]}
+	// Disabled disclosures follow host changes even when the outline
+	// processes native input in the same build.
+	if s.lockAll || key.row.disabled {
+		if open {
+			s.lockedOpen.Add(key)
+		} else {
+			s.lockedOpen.Remove(key)
+		}
+	}
 	if s.IsExpanded(id) == open {
 		return
 	}
@@ -421,6 +451,7 @@ func (s *State) CollapseAll() {
 	}
 	outline := s.activeOutline()
 	outline.Open.Clear()
+	s.lockedOpen.Clear()
 	s.outline.Open = outline.Open
 }
 
@@ -432,6 +463,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.lockAll = true
 	s.retireOutline()
 	s.trimCheckIDs()
 }

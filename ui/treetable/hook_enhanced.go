@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const reportsTreeExpansion = true
+
 func configureTreeExpansion(s *ui.OutlineState[treeTableKey], fn func(treeTableKey, bool), reduced bool) {
 	s.OnOpenChange = fn
 	s.ReduceMotion = reduced

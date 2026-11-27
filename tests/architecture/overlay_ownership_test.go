@@ -11,8 +11,7 @@ import (
 )
 
 func TestOverlayOwnership(t *testing.T) {
-	// A component file leaves this table when its last raw overlay adopts an owner.
-	limits := map[string]int{"ui/diffviewer/viewer.go": 1}
+	// Every non-surface component overlay must go through overlay.Owner.
 	root := repoRoot(t)
 	paths, err := repositoryFiles(root)
 	if err != nil {
@@ -32,20 +31,9 @@ func TestOverlayOwnership(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := rawOverlayUses(file)
-		if got == 0 {
-			continue
+		if got := rawOverlayUses(file); got > 0 {
+			t.Errorf("%s: raw ui.Overlay uses = %d; use overlay.Owner", path, got)
 		}
-		limit := limits[path]
-		if got > limit {
-			t.Errorf("%s: raw ui.Overlay uses = %d, limit %d; use overlay.Owner", path, got, limit)
-		} else if got < limit {
-			t.Errorf("%s: lower the raw ui.Overlay limit from %d to %d", path, limit, got)
-		}
-		delete(limits, path)
-	}
-	for path := range limits {
-		t.Errorf("%s: no raw ui.Overlay uses remain; remove its limit", path)
 	}
 }
 

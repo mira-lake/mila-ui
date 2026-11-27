@@ -310,7 +310,7 @@ func diffViewWithPanels(c *ui.Context, s *editor.DiffState) (ui.Element, diffPan
 		if find != nil {
 			find(c, bar, f)
 		} else {
-			editor.DefaultFindBar(c, bar, f)
+			diffFindBar(c, bar, f)
 		}
 	}
 	s.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
@@ -318,7 +318,7 @@ func diffViewWithPanels(c *ui.Context, s *editor.DiffState) (ui.Element, diffPan
 		if line != nil {
 			line(c, bar, g)
 		} else {
-			editor.DefaultGoToLine(c, bar, g)
+			diffGoToLine(c, bar, g)
 		}
 	}
 	e := editor.DiffView(c, s)
@@ -363,20 +363,57 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 
 type diffToolOverlayKey uint64
 
+type diffToolInput struct{ pending, suspended bool }
+
 // Native diff separators paint after the two editor roots. Mount the default
 // native tool face in an anchored Overlay so a separator cannot cover its query
 // or intercept its clicks. Parts and anchors remain current-build values.
 func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui.Element)) {
-	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
-	if anchor.IsDisabled() || c.WindowHidden() {
+	// The native slot has no face. Give its visibility watch an area and
+	// let pointer input through to the editor beneath it.
+	anchor.Left(6).Right(6).MinWidth(1).Height(1).PassThrough().AccessHidden(true)
+	// The document retains the native query during suspension. Observe the
+	// completed tree even while the panel is absent, to resume on enable.
+	if c.WindowHidden() || !overlay.WatchAnchorLayout(c, anchor, anchor, nil) {
+		return
+	}
+	available := overlay.WatchAnchor(c, anchor, nil, nil)
+	if available == nil || !available() {
 		return
 	}
 	width, _ := c.Size()
-	ui.Overlay(c, func() {
-		panel := ui.Box(c.Key(diffToolOverlayKey(anchor.ID()))).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
-		build(panel)
-		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
+	layer := overlay.Owner(c, diffToolOverlayKey(anchor.ID()))
+	input := ui.Local(layer, "input", func() diffToolInput { return diffToolInput{} })
+	if input.suspended {
+		return
+	}
+	layer.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerUp, ui.InputKeyDown, ui.InputText, ui.InputCompose, ui.InputCommand:
+			input.pending = true
+		}
 	})
+	present := func() {
+		layer.Children(func() {
+			panel := ui.Box(c).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
+			build(panel)
+			panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
+		})
+	}
+	if input.pending {
+		input.pending = false
+		// Native controls consume bound input as they are built. For an
+		// input event, resolve the document's final enabled state first.
+		layer.SetChanged().OnChange(func() {
+			if !available() {
+				input.suspended = true
+				return
+			}
+			present()
+		})
+		return
+	}
+	present()
 }
 func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), func(panel ui.Element) { codechrome.FindBar(c, panel, f) })

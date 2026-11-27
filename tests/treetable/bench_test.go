@@ -2,10 +2,11 @@ package treetable_test
 
 import (
 	"fmt"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
-	"testing"
 )
 
 func benchmarkTreeRows(n int) []treetable.TreeTableRow {
@@ -73,6 +74,34 @@ func BenchmarkTreeTableSetChecked(b *testing.B) {
 					on = !on
 				}
 				set(on)
+			}
+		})
+	}
+}
+
+func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
+	for _, n := range []int{100, 1000, 2000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			rows := benchmarkTreeRows(n)
+			for i := range rows[0].Children {
+				child := &rows[0].Children[i]
+				child.Disabled, child.HasChildren = true, true
+			}
+			s, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				b.Fatal(err)
+			}
+			// Keep the parent collapsed so every size renders one native row.
+			for _, child := range rows[0].Children {
+				s.SetExpanded(child.ID, true)
+			}
+			columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
+			}, 320, 120)
+			b.ReportAllocs()
+			for b.Loop() {
+				tt.Frame()
 			}
 		})
 	}

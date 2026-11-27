@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -165,7 +166,13 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	if !interactive || root.IsDisabled() {
 		*open = false
 	}
-	if !*open {
+	// A hidden route suspends its mounted disclosure. A laid-out trigger
+	// scrolled outside its clip retires the disclosure.
+	var available func() bool
+	if *open && (root.InView() || root.LayoutBounds().H > 0) {
+		available = overlay.WatchAnchor(c, root, open, nil)
+	}
+	if available == nil {
 		root.Tooltip(detail)
 	} else {
 		root.Background(tok.Selection.Surface)
@@ -227,11 +234,16 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	})
 	if interactive {
 		toggle := func() { *open = !*open }
-		root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-		if !*open {
+		root.Expanded(available != nil).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+		if available == nil {
 			return root
 		}
-		closeDetail := func() { *open = false }
+		closeDetail := func() {
+			if available() {
+				*open = false
+				root.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		}
 		// Pointer/keyboard opening keeps focus on the trigger. Consume
 		// Escape here before an enclosing collapsible section sees it.
 		root.OnShortcut(0, ui.KeyEscape, closeDetail)
@@ -241,6 +253,9 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		ui.PopoverBase(c, root, open, func(panel ui.Element) {
 			// Focus within this panel takes Escape before the topmost overlay.
 			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				closeDetail()
+			}
 			w, _ := c.Size()
 			tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
 				Padding(10, 12).Gap(6).Radius(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
@@ -256,9 +271,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			}
 			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
-			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, func() bool {
-				return *open && !c.WindowHidden() && !root.IsDisabled() && root.InView()
-			})
+			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, available)
 			if key := status.FeedbackKey(); key != "" {
 				copy.Description(i18n.Text(c, key, nil))
 			}
