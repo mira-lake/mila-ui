@@ -34,6 +34,7 @@ type State struct {
 	Spoilers             spoilerFamily
 	SessionStatuses      sessionStatusFamily
 	SessionRuntimeBadges sessionRuntimeBadgesFamily
+	NavRows              navRowsFamily
 	SessionHoverCards    sessionHoverCardsFamily
 	ContextPercents      contextPercentFamily
 	ContextWindows       contextWindowFamily

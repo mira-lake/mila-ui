@@ -372,6 +372,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 			status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: "future", Profile: "zsh"})
 			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 0, Tone: status.SessionWorkerActive})
 			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: -3, Tone: status.SessionWorkerFamily})
+			status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 0})
+			status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: -1})
 			ui.Box(c).Size(10, 10).Role(ui.RoleRegion).Label("after")
 		})
 	}, 200, 40)
@@ -390,11 +392,13 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		runtimePrefix string
 		active120     string
 		family12      string
+		running2      string
+		shell1        string
 		wtBranch      string
 		wtPlain       string
 	}{
-		{"zh-Hans", "运行类型：", "120 个活跃后台子任务", "家族累计 12 个子任务", "独立工作树：feat/nav", "独立工作树会话"},
-		{"en", "Runtime: ", "120 active background workers", "12 total family workers", "Worktree: feat/nav", "Standalone worktree session"},
+		{"zh-Hans", "运行类型：", "120 个活跃后台子任务", "家族累计 12 个子任务", "2 个运行中会话", "1 个活跃终端", "独立工作树：feat/nav", "独立工作树会话"},
+		{"en", "Runtime: ", "120 active background workers", "12 total family workers", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
 	} {
 		t.Run(locale.tag, func(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -408,13 +412,15 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: -3, Tone: status.SessionWorkerFamily})
 					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 120, Tone: status.SessionWorkerActive})
 					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
+					status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 2})
+					status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: 1})
 					status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: "feat/nav"})
 					status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{})
 				})
 			}, 520, 48)
 			tt.SetLocale(locale.tag)
 
-			for _, text := range []string{"Agent", "CLI", "Exec", "zsh", "99+", "12"} {
+			for _, text := range []string{"Agent", "CLI", "Exec", "zsh", "99+", "12", "2", "1"} {
 				if !tt.HasText(text) {
 					t.Errorf("%s: missing expected universal text %q", locale.tag, text)
 				}
@@ -426,6 +432,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 				locale.runtimePrefix + "zsh",
 				locale.active120,
 				locale.family12,
+				locale.running2,
+				locale.shell1,
 			} {
 				info, ok := tt.AccessByRole(ui.RoleGroup, label)
 				if !ok || info.Focusable || info.Bounds.H != 18 {
@@ -455,9 +463,11 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "pwsh"})
 						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 4, Tone: status.SessionWorkerActive})
 						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 4, Tone: status.SessionWorkerFamily})
+						status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 2})
+						status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: 1})
 						status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: "feat/nav"})
 					})
-				}, 380, 44)
+				}, 460, 44)
 				tt.SetLocale("en")
 				img := tt.Image()
 				for _, tc := range []struct {
@@ -470,6 +480,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					{"Exec", "Runtime: Exec", tok.Accent.Amber},
 					{"Shell", "Runtime: pwsh", tok.Status.Neutral},
 					{"ActiveWorkers", "4 active background workers", tok.Accent.Purple},
+					{"RunningSessions", "2 running sessions", tok.Status.Info},
+					{"ActiveShells", "1 active shells", tok.Status.Neutral},
 				} {
 					info, ok := tt.AccessByRole(ui.RoleGroup, tc.label)
 					if !ok {

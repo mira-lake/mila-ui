@@ -516,4 +516,5 @@ All 505 active component forms use named families.
 | `Tag-07` | Animated Transfer Tags | `tag-animated` | 791 | [Usage](../components/tag.md#dual-zone-animated-transfer-tags) |
 | `Button-19` | Slide to Confirm Button | `button-slide-confirm` | 792 | [Usage](../components/button.md#slide-to-confirm) |
 | `SessionStatus-02` | Session Runtime and Badges | `session-runtime-badges` | 793 | [Usage](../components/session-status.md#runtime-kinds-and-navigation-badges) |
-| `ProjectNavigation-02` | Session & Worktree Hover Cards | `project-navigation-hover-cards` | 794 | [Usage](../components/project-navigation.md#session-and-worktree-hover-cards) |
+| `ProjectNavigation-02` | Navigation Row Elements | `project-navigation-row-elements` | 794 | [Usage](../components/project-navigation.md#navigation-row-elements) |
+| `ProjectNavigation-03` | Session & Worktree Hover Cards | `project-navigation-hover-cards` | 795 | [Usage](../components/project-navigation.md#session-and-worktree-hover-cards) |

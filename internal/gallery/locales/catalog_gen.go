@@ -50436,11 +50436,11 @@ func (msgs Messages) ProjectNavHoverGitClean() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverGitClean", nil)
 }
 
-// ProjectNavHoverHoverHint says "提示：悬停任意会话或工作树行 380ms …"
+// ProjectNavHoverHoverHint says "提示：悬停任意触发按钮 380ms …"
 // in the language the app shows.
 func ProjectNavHoverHoverHint() string { return In(i18n.Locale()).ProjectNavHoverHoverHint() }
 
-// ProjectNavHoverHoverHint says "提示：悬停任意会话或工作树行 380ms …"
+// ProjectNavHoverHoverHint says "提示：悬停任意触发按钮 380ms …"
 // in the language of msgs.
 func (msgs Messages) ProjectNavHoverHoverHint() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverHoverHint", nil)
@@ -50536,6 +50536,28 @@ func (msgs Messages) ProjectNavHoverSessionSelectedPrefix() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverSessionSelectedPrefix", nil)
 }
 
+// ProjectNavHoverTriggerSession says "会话"
+// in the language the app shows.
+func ProjectNavHoverTriggerSession() string { return In(i18n.Locale()).ProjectNavHoverTriggerSession() }
+
+// ProjectNavHoverTriggerSession says "会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverTriggerSession() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverTriggerSession", nil)
+}
+
+// ProjectNavHoverTriggerWorktree says "工作树"
+// in the language the app shows.
+func ProjectNavHoverTriggerWorktree() string {
+	return In(i18n.Locale()).ProjectNavHoverTriggerWorktree()
+}
+
+// ProjectNavHoverTriggerWorktree says "工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverTriggerWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverTriggerWorktree", nil)
+}
+
 // ProjectNavHoverWarmCalm says "80ms 微防抖"
 // in the language the app shows.
 func ProjectNavHoverWarmCalm() string { return In(i18n.Locale()).ProjectNavHoverWarmCalm() }
@@ -50556,11 +50578,11 @@ func (msgs Messages) ProjectNavHoverWarmInstant() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverWarmInstant", nil)
 }
 
-// ProjectNavHoverWarmLabel says "相邻行暖切换"
+// ProjectNavHoverWarmLabel says "相邻触发暖切换"
 // in the language the app shows.
 func ProjectNavHoverWarmLabel() string { return In(i18n.Locale()).ProjectNavHoverWarmLabel() }
 
-// ProjectNavHoverWarmLabel says "相邻行暖切换"
+// ProjectNavHoverWarmLabel says "相邻触发暖切换"
 // in the language of msgs.
 func (msgs Messages) ProjectNavHoverWarmLabel() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverWarmLabel", nil)
@@ -50616,6 +50638,160 @@ func ProjectNavHoverWorktreeSelectedPrefix() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavHoverWorktreeSelectedPrefix() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverWorktreeSelectedPrefix", nil)
+}
+
+// ProjectNavRowsAlignmentDesc says "…"
+// in the language the app shows.
+func ProjectNavRowsAlignmentDesc() string { return In(i18n.Locale()).ProjectNavRowsAlignmentDesc() }
+
+// ProjectNavRowsAlignmentDesc says "…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsAlignmentDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsAlignmentDesc", nil)
+}
+
+// ProjectNavRowsAlignmentTitle says "工作树折叠行与会话单行逐列对齐"
+// in the language the app shows.
+func ProjectNavRowsAlignmentTitle() string { return In(i18n.Locale()).ProjectNavRowsAlignmentTitle() }
+
+// ProjectNavRowsAlignmentTitle says "工作树折叠行与会话单行逐列对齐"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsAlignmentTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsAlignmentTitle", nil)
+}
+
+// ProjectNavRowsContract says "工作树容器行遵循「信息守恒」：折叠时按从左到右 [活跃终端数] → [紫色后台数] → […"
+// in the language the app shows.
+func ProjectNavRowsContract() string { return In(i18n.Locale()).ProjectNavRowsContract() }
+
+// ProjectNavRowsContract says "工作树容器行遵循「信息守恒」：折叠时按从左到右 [活跃终端数] → [紫色后台数] → […"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsContract() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsContract", nil)
+}
+
+// ProjectNavRowsContractTitle says "列表元素约定"
+// in the language the app shows.
+func ProjectNavRowsContractTitle() string { return In(i18n.Locale()).ProjectNavRowsContractTitle() }
+
+// ProjectNavRowsContractTitle says "列表元素约定"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsContractTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsContractTitle", nil)
+}
+
+// ProjectNavRowsDescription says "工作树容器行（展开/…"
+// in the language the app shows.
+func ProjectNavRowsDescription() string { return In(i18n.Locale()).ProjectNavRowsDescription() }
+
+// ProjectNavRowsDescription says "工作树容器行（展开/…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsDescription() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsDescription", nil)
+}
+
+// ProjectNavRowsExpandedToggle says "展开工作树（对比折叠 ↔ 展开）"
+// in the language the app shows.
+func ProjectNavRowsExpandedToggle() string { return In(i18n.Locale()).ProjectNavRowsExpandedToggle() }
+
+// ProjectNavRowsExpandedToggle says "展开工作树（对比折叠 ↔ 展开）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsExpandedToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsExpandedToggle", nil)
+}
+
+// ProjectNavRowsName says "列表行元素标准"
+// in the language the app shows.
+func ProjectNavRowsName() string { return In(i18n.Locale()).ProjectNavRowsName() }
+
+// ProjectNavRowsName says "列表行元素标准"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsName() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsName", nil)
+}
+
+// ProjectNavRowsQueuePausedToggle says "队列已暂停（|| 并排共显）"
+// in the language the app shows.
+func ProjectNavRowsQueuePausedToggle() string {
+	return In(i18n.Locale()).ProjectNavRowsQueuePausedToggle()
+}
+
+// ProjectNavRowsQueuePausedToggle says "队列已暂停（|| 并排共显）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsQueuePausedToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsQueuePausedToggle", nil)
+}
+
+// ProjectNavRowsRunningLabel says "运行中会话数（蓝 · 锚最右）"
+// in the language the app shows.
+func ProjectNavRowsRunningLabel() string { return In(i18n.Locale()).ProjectNavRowsRunningLabel() }
+
+// ProjectNavRowsRunningLabel says "运行中会话数（蓝 · 锚最右）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsRunningLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsRunningLabel", nil)
+}
+
+// ProjectNavRowsSampleAgentTitle says "并发路由与状态机收敛"
+// in the language the app shows.
+func ProjectNavRowsSampleAgentTitle() string {
+	return In(i18n.Locale()).ProjectNavRowsSampleAgentTitle()
+}
+
+// ProjectNavRowsSampleAgentTitle says "并发路由与状态机收敛"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsSampleAgentTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsSampleAgentTitle", nil)
+}
+
+// ProjectNavRowsSampleCLITitle says "交互终端联调与构建校验"
+// in the language the app shows.
+func ProjectNavRowsSampleCLITitle() string { return In(i18n.Locale()).ProjectNavRowsSampleCLITitle() }
+
+// ProjectNavRowsSampleCLITitle says "交互终端联调与构建校验"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsSampleCLITitle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsSampleCLITitle", nil)
+}
+
+// ProjectNavRowsShellsLabel says "活跃终端数（灰 · 稀缺靠左）"
+// in the language the app shows.
+func ProjectNavRowsShellsLabel() string { return In(i18n.Locale()).ProjectNavRowsShellsLabel() }
+
+// ProjectNavRowsShellsLabel says "活跃终端数（灰 · 稀缺靠左）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsShellsLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsShellsLabel", nil)
+}
+
+// ProjectNavRowsWorkersLabel says "活跃后台任务数（紫 · 居中）"
+// in the language the app shows.
+func ProjectNavRowsWorkersLabel() string { return In(i18n.Locale()).ProjectNavRowsWorkersLabel() }
+
+// ProjectNavRowsWorkersLabel says "活跃后台任务数（紫 · 居中）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsWorkersLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsWorkersLabel", nil)
+}
+
+// ProjectNavRowsWorktreeHint says "点击 feat/session-nav 左侧箭头或切换下方「展开工作树」，观察 [●] 与 [•] …"
+// in the language the app shows.
+func ProjectNavRowsWorktreeHint() string { return In(i18n.Locale()).ProjectNavRowsWorktreeHint() }
+
+// ProjectNavRowsWorktreeHint says "点击 feat/session-nav 左侧箭头或切换下方「展开工作树」，观察 [●] 与 [•] …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsWorktreeHint() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsWorktreeHint", nil)
+}
+
+// ProjectNavRowsWorktreeTitle says "工作树行展开/折叠信息守恒"
+// in the language the app shows.
+func ProjectNavRowsWorktreeTitle() string { return In(i18n.Locale()).ProjectNavRowsWorktreeTitle() }
+
+// ProjectNavRowsWorktreeTitle says "工作树行展开/折叠信息守恒"
+// in the language of msgs.
+func (msgs Messages) ProjectNavRowsWorktreeTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavRowsWorktreeTitle", nil)
 }
 
 // ProjectNavigationunread says "有未读回复"

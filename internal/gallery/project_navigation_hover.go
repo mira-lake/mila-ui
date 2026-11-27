@@ -19,9 +19,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-const projectNavigationHoverID = "project-navigation-hover-cards"
-
-const sessionHoverFieldCount = 6
+const (
+	projectNavigationHoverID = "project-navigation-hover-cards"
+	sessionHoverFieldCount   = 6
+)
 
 type sessionHoverFieldSetting struct {
 	id      string
@@ -40,7 +41,6 @@ type sessionHoverCardsDemo struct {
 	Enabled           bool
 	WarmMode          string
 	Reduced           bool
-	SelectedID        string
 	LastEvent         string
 	OpenCount         int
 	Fields            []sessionHoverFieldSetting
@@ -48,11 +48,11 @@ type sessionHoverCardsDemo struct {
 	initialized       bool
 	code              exampleCodeCache[sessionHoverCodeKey]
 	cachedLocale      string
-	cachedSamples     []sessionHoverSample
-	cachedWorktrees   []sidebar.WorktreeHoverCardOptions
+	cachedSession     sessionHoverSample
+	cachedWorktree    sidebar.WorktreeHoverCardOptions
 	cachedFieldLocale string
 	cachedFieldKey    [sessionHoverFieldCount]sessionHoverFieldSetting
-	cachedFields      [][]sidebar.SessionHoverField
+	cachedFields      []sidebar.SessionHoverField
 }
 
 type sessionHoverCardsFamily struct{ Form, Module, Preview sessionHoverCardsDemo }
@@ -74,7 +74,6 @@ func (d *sessionHoverCardsDemo) init() {
 	if !d.initialized {
 		d.Enabled = true
 		d.WarmMode = "calm"
-		d.SelectedID = "session-routing"
 		d.Fields = defaultSessionHoverFields()
 		d.initialized = true
 	}
@@ -85,7 +84,6 @@ func (d *sessionHoverCardsDemo) reset() {
 	d.Enabled = true
 	d.WarmMode = "calm"
 	d.Reduced = false
-	d.SelectedID = "session-routing"
 	d.LastEvent = ""
 	d.OpenCount = 0
 	d.Fields = defaultSessionHoverFields()
@@ -118,9 +116,10 @@ type sessionHoverSample struct {
 	workers        []sidebar.SessionHoverWorker
 }
 
-func sessionHoverSamples(locale string) []sessionHoverSample {
-	return []sessionHoverSample{
-		{
+func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample, sidebar.WorktreeHoverCardOptions) {
+	if d.cachedLocale != locale || d.cachedSession.id == "" {
+		d.cachedLocale = locale
+		d.cachedSession = sessionHoverSample{
 			id:             "session-routing",
 			titleKey:       "SessionRoutingTitle",
 			program:        "Codex",
@@ -143,46 +142,28 @@ func sessionHoverSamples(locale string) []sessionHoverSample {
 				{ID: "w2", Title: navHoverCopy(locale, "WorkerTests"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "48s"},
 				{ID: "w3", Title: navHoverCopy(locale, "WorkerDiff"), Runtime: status.RuntimeAgent, Tone: status.SessionWaiting, Detail: "5m 02s"},
 			},
-		},
-		{
-			id:         "session-cli-build",
-			titleKey:   "SessionCLITitle",
-			program:    "Claude",
-			icon:       brands.Claude(),
-			runtime:    status.RuntimeCLI,
-			statusOpts: status.SessionStatusOptions{Tone: status.SessionHibernated, ReservePauseSlot: true},
-			values: map[string]string{
-				"worktree": "feat/session-nav",
-				"node":     "node-west-01",
-				"model":    "Claude · high",
-				"activity": navHoverCopy(locale, "ActivityHibernated"),
-				"git":      navHoverCopy(locale, "GitClean"),
-				"queue":    "",
-			},
-			familyWorkers: 4,
-		},
-		{
-			id:            "session-main-audit",
-			titleKey:      "SessionAuditTitle",
-			program:       "Gemini",
-			icon:          brands.Gemini(),
-			runtime:       status.RuntimeAgent,
-			statusOpts:    status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true, ReservePauseSlot: true},
-			activeWorkers: 1,
-			familyWorkers: 6,
-			values: map[string]string{
-				"worktree": "main",
-				"node":     "node-east-02",
-				"model":    "Gemini · medium",
-				"activity": navHoverCopy(locale, "ActivityRecent"),
-				"git":      navHoverCopy(locale, "GitClean"),
-				"queue":    "",
-			},
-			workers: []sidebar.SessionHoverWorker{
-				{ID: "w4", Title: navHoverCopy(locale, "WorkerContrast"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "19s"},
-			},
-		},
+		}
+		d.cachedWorktree = sidebar.WorktreeHoverCardOptions{
+			ID:            "wt-session-nav",
+			Branch:        "feat/session-nav",
+			SyncSummary:   navHoverCopy(locale, "FeatSync"),
+			ChangeSummary: navHoverCopy(locale, "FeatChanges"),
+			Clean:         false,
+			SessionCount:  2,
+			RunningCount:  1,
+			ActiveShells:  []string{"zsh"},
+			Node:          "node-west-01",
+			Path:          "/srv/worktrees/mila-ui/session-nav",
+		}
+		d.cachedFieldLocale = ""
 	}
+	fieldKey := d.fieldKey()
+	if d.cachedFieldLocale != locale || d.cachedFieldKey != fieldKey {
+		d.cachedFieldLocale = locale
+		d.cachedFieldKey = fieldKey
+		d.cachedFields = d.buildFields(locale, d.cachedSession.values)
+	}
+	return d.cachedSession, d.cachedWorktree
 }
 
 func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]string) []sidebar.SessionHoverField {
@@ -222,60 +203,13 @@ func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]str
 	return fields
 }
 
-func (d *sessionHoverCardsDemo) ensureSamples(locale string) ([]sessionHoverSample, []sidebar.WorktreeHoverCardOptions) {
-	if d.cachedLocale != locale || len(d.cachedSamples) == 0 {
-		d.cachedLocale = locale
-		d.cachedSamples = sessionHoverSamples(locale)
-		d.cachedWorktrees = []sidebar.WorktreeHoverCardOptions{
-			{
-				ID:           "wt-main",
-				Branch:       "main",
-				SyncSummary:  navHoverCopy(locale, "MainSync"),
-				Clean:        true,
-				SessionCount: 1,
-				RunningCount: 0,
-				Node:         "node-east-02",
-				Path:         "/srv/workspaces/mila-ui",
-			},
-			{
-				ID:            "wt-session-nav",
-				Branch:        "feat/session-nav",
-				SyncSummary:   navHoverCopy(locale, "FeatSync"),
-				ChangeSummary: navHoverCopy(locale, "FeatChanges"),
-				Clean:         false,
-				SessionCount:  2,
-				RunningCount:  1,
-				ActiveShells:  []string{"zsh"},
-				Node:          "node-west-01",
-				Path:          "/srv/worktrees/mila-ui/session-nav",
-			},
-		}
-		d.cachedFieldLocale = ""
-	}
-	fieldKey := d.fieldKey()
-	if d.cachedFieldLocale != locale || d.cachedFieldKey != fieldKey || len(d.cachedFields) != len(d.cachedSamples) {
-		d.cachedFieldLocale = locale
-		d.cachedFieldKey = fieldKey
-		if cap(d.cachedFields) < len(d.cachedSamples) {
-			d.cachedFields = make([][]sidebar.SessionHoverField, len(d.cachedSamples))
-		} else {
-			d.cachedFields = d.cachedFields[:len(d.cachedSamples)]
-		}
-		for i, sample := range d.cachedSamples {
-			d.cachedFields[i] = d.buildFields(locale, sample.values)
-		}
-	}
-	return d.cachedSamples, d.cachedWorktrees
-}
-
-func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, index int, appearance *theme.Appearance) sidebar.SessionHoverCardOptions {
-	samples, _ := d.ensureSamples(locale)
-	sample := samples[index]
+func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, appearance *theme.Appearance) sidebar.SessionHoverCardOptions {
+	sample, _ := d.ensureSample(locale)
 	title := navHoverCopy(locale, sample.titleKey)
 	return sidebar.SessionHoverCardOptions{
 		ID:             sample.id,
 		Scope:          &d.Scope,
-		Placement:      hovercard.EndStart,
+		Placement:      sidebar.HoverPlacementBottomStart,
 		OpenDelay:      hovercard.SlowOpenDelay,
 		WarmDelay:      d.warmDelay(),
 		Disabled:       !d.Enabled,
@@ -287,7 +221,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, index int, app
 		Runtime:        sample.runtime,
 		Status:         sample.statusOpts,
 		WorktreeBranch: sample.worktreeBranch,
-		Fields:         d.cachedFields[index],
+		Fields:         d.cachedFields,
 		Workers:        sample.workers,
 		ActiveWorkers:  sample.activeWorkers,
 		FamilyWorkers:  sample.familyWorkers,
@@ -298,11 +232,10 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, index int, app
 	}
 }
 
-func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string, index int, appearance *theme.Appearance) sidebar.WorktreeHoverCardOptions {
-	_, worktrees := d.ensureSamples(locale)
-	wt := worktrees[index]
+func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string, appearance *theme.Appearance) sidebar.WorktreeHoverCardOptions {
+	_, wt := d.ensureSample(locale)
 	wt.Scope = &d.Scope
-	wt.Placement = hovercard.EndStart
+	wt.Placement = sidebar.HoverPlacementBottomStart
 	wt.OpenDelay = hovercard.SlowOpenDelay
 	wt.WarmDelay = d.warmDelay()
 	wt.Disabled = !d.Enabled
@@ -311,105 +244,32 @@ func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string, index int, ap
 	return wt
 }
 
-func renderSessionHoverNavPane(c *ui.Context, d *sessionHoverCardsDemo, appearance *theme.Appearance, compact bool) {
+func renderSessionHoverTriggers(c *ui.Context, d *sessionHoverCardsDemo, appearance *theme.Appearance, compact bool) {
 	d.init()
 	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	samples, worktrees := d.ensureSamples(locale)
-
-	paneBG := tok.Surface.Subtle
-	if tok.Mode == theme.AppearanceBlack {
-		paneBG = tok.Surface.Canvas
-	}
-	paneW := float32(340)
+	size := button.Medium
 	if compact {
-		paneW = 290
+		size = button.Small
 	}
-	ui.Column(c).Width(paneW).MaxWidthPercent(100).Padding(14, 12).Gap(theme.SpaceMicro).
-		Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.RadiusPanel).
-		Children(func() {
-			// Project group header (0px flush).
-			ui.Row(c).FillWidth().Height(26).Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-				ui.Icon(c, icons.Folder()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-				ui.Text(c, "mila-ui").FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
-			})
-
-			// Worktree rows (hover 380ms for 4-line WorktreeHoverCard).
-			for i, wt := range worktrees {
-				c.Key(wt.ID)
-				selected := d.SelectedID == wt.ID
-				rowBG := ui.Transparent
-				if selected {
-					rowBG = tok.Surface.Hover
-				}
-				row := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, theme.SpaceTight).
-					Radius(theme.RadiusControl).Background(rowBG).
-					AlignItems(ui.Center).Gap(theme.SpaceInline).Label(wt.Branch)
-				wtID, branch := wt.ID, wt.Branch
-				row.OnClick(func() {
-					d.SelectedID = wtID
-					d.LastEvent = navHoverCopy(locale, "WorktreeSelectedPrefix") + " · " + branch
-				})
-				row.Children(func() {
-					ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, wt.Branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.FontCaption).
-						TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").AccessHidden(true)
-					for j, sh := range wt.ActiveShells {
-						c.Key(fmt.Sprintf("wt-sh-%d", j))
-						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: sh})
-					}
-				})
-				if !compact {
-					sidebar.WorktreeHoverCard(c, row, d.worktreeCardOptions(locale, i, appearance))
-				}
-			}
-
-			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Margin(4, 0).Background(tok.Border.Hairline)
-
-			// Interactive Session rows (strictly Agent / CLI; hover 380ms for SessionHoverCard).
-			for i, sample := range samples {
-				c.Key(sample.id)
-				title := navHoverCopy(locale, sample.titleKey)
-				selected := d.SelectedID == sample.id
-				rowBG := ui.Transparent
-				if selected {
-					rowBG = tok.Surface.Hover
-				}
-				unread := status.SessionHasUnread(sample.statusOpts.Tone, sample.statusOpts.Unread)
-				row := ui.ButtonBase(c).FillWidth().Height(34).Padding(0, theme.SpaceTight).
-					Radius(theme.RadiusControl).Background(rowBG).
-					AlignItems(ui.Center).Gap(theme.SpaceInline).Label(title)
-				sampleID := sample.id
-				row.OnClick(func() {
-					d.SelectedID = sampleID
-					d.LastEvent = navHoverCopy(locale, "SessionSelectedPrefix") + " · " + title
-				})
-				row.Children(func() {
-					iconColor := tok.Text.Secondary
-					if unread {
-						iconColor = status.SessionUnreadColor(c.Theme())
-					}
-					ui.Icon(c, sample.icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
-					if sample.worktreeBranch != "" {
-						status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: sample.worktreeBranch})
-					}
-					weight := 400
-					if selected {
-						weight = 500
-					}
-					ui.Text(c, title).Grow(1).MinWidth(0).FontSize(theme.FontLabel).FontWeight(weight).
-						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
-					status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: sample.runtime})
-					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: sample.activeWorkers, Tone: status.SessionWorkerActive})
-					dotOpts := sample.statusOpts
-					dotOpts.ReduceMotion = d.Reduced || compact
-					status.SessionStatusDot(c, dotOpts)
-				})
-				if !compact {
-					sidebar.SessionHoverCard(c, row, d.sessionCardOptions(locale, i, appearance))
-				}
-			}
+	ui.Row(c).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
+		c.Key("trigger-session")
+		sessBtn := button.Button(c, navHoverCopy(locale, "TriggerSession"), button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: size, ReduceMotion: d.Reduced || compact},
+			Icon:  icons.Sparkles(),
 		})
+		if !compact {
+			sidebar.SessionHoverCard(c, sessBtn, d.sessionCardOptions(locale, appearance))
+		}
+
+		c.Key("trigger-worktree")
+		wtBtn := button.Button(c, navHoverCopy(locale, "TriggerWorktree"), button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: size, ReduceMotion: d.Reduced || compact},
+			Icon:  icons.GitBranch(),
+		})
+		if !compact {
+			sidebar.WorktreeHoverCard(c, wtBtn, d.worktreeCardOptions(locale, appearance))
+		}
+	})
 }
 
 func sessionHoverSource(d *sessionHoverCardsDemo) string {
@@ -426,8 +286,8 @@ func sessionHoverSource(d *sessionHoverCardsDemo) string {
 				visibleIDs = append(visibleIDs, fmt.Sprintf("%q", f.id))
 			}
 		}
-		return fmt.Sprintf(`// Shared scope coordinates single-open exclusivity and warm handoff.
-sidebar.SessionHoverCard(c, sessionRow, sidebar.SessionHoverCardOptions{
+		return fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
+sidebar.SessionHoverCard(c, sessionTrigger, sidebar.SessionHoverCardOptions{
     ID: "session-routing", Scope: &navScope,
     OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %s,
     Disabled: %t, ReduceMotion: %t,
@@ -437,7 +297,7 @@ sidebar.SessionHoverCard(c, sessionRow, sidebar.SessionHoverCardOptions{
     ActiveWorkers: 3, FamilyWorkers: 12,
     OnOpenFamily: openFamilyPanel,
 })
-sidebar.WorktreeHoverCard(c, worktreeRow, sidebar.WorktreeHoverCardOptions{
+sidebar.WorktreeHoverCard(c, worktreeTrigger, sidebar.WorktreeHoverCardOptions{
     ID: "wt-session-nav", Scope: &navScope,
     Branch: "feat/session-nav", ActiveShells: []string{"zsh"},
 })`, warmExpr, !d.Enabled, d.Reduced, strings.Join(visibleIDs, ", "))
@@ -465,7 +325,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 				Code:  sessionHoverSource(d),
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						renderSessionHoverNavPane(c, d, s.Appearance, false)
+						renderSessionHoverTriggers(c, d, s.Appearance, false)
 						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					})
 				},
@@ -473,7 +333,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navHoverCopy(locale, "EnableSlowHover")
-							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine()
+							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 							c.Key("enable-slow-hover")
 							toggle.Switch(c, &d.Enabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
@@ -530,7 +390,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 			if tok.HighContrast {
 				border = tok.Border.Base
 			}
-			d.ensureSamples(locale)
+			d.ensureSample(locale)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "session-hover-anatomy",
 				Label: navHoverCopy(locale, "AnatomyTitle"),
@@ -541,14 +401,14 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 						sFrame := ui.Box(c).Width(352).MaxWidthPercent(100).Padding(16).
 							Border(theme.BorderWidthBase, border).Radius(theme.RadiusPanel)
 						tok.ApplyFloatingMaterial(sFrame).Children(func() {
-							sidebar.SessionHoverCardContent(c, d.sessionCardOptions(locale, 0, s.Appearance))
+							sidebar.SessionHoverCardContent(c, d.sessionCardOptions(locale, s.Appearance))
 						})
 
 						c.Key("worktree-card-frame")
 						wFrame := ui.Box(c).Width(352).MaxWidthPercent(100).Padding(16).
 							Border(theme.BorderWidthBase, border).Radius(theme.RadiusPanel)
 						tok.ApplyFloatingMaterial(wFrame).Children(func() {
-							sidebar.WorktreeHoverCardContent(c, d.worktreeCardOptions(locale, 1, s.Appearance))
+							sidebar.WorktreeHoverCardContent(c, d.worktreeCardOptions(locale, s.Appearance))
 						})
 					})
 				},
@@ -562,7 +422,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 
 func projectNavigationHoverCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            794,
+		Index:            795,
 		ID:               projectNavigationHoverID,
 		Name:             navHoverCopy("zh-Hans", "Name"),
 		ShortName:        navHoverCopy("zh-Hans", "Name"),

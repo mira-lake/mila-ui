@@ -159,13 +159,31 @@ normal native reflow and clamps only when the remaining content is shorter.
 
 The composition keeps scroll and selection state with the host. Offscreen rows can leave the native tree while their data stays available. The [project navigation benchmarks](../../internal/gallery/project_navigation_performance_test.go) exercise rendering and filtering. See [animation pacing](../architecture/performance.md#animation-pacing) for continuously animated rows.
 
+## Navigation row elements
+
+`ProjectNavigation-02` (`project-navigation-row-elements`, `-page 794`)
+isolates the trailing badge rules for worktree container rows and persistent
+session rows before combining them with hover cards:
+
+- Worktree rows follow information conservation across collapsed and expanded
+  states using uniform count badges (`status.SessionShellBadge`,
+  `status.SessionWorkerBadge`, `status.SessionRunningBadge`):
+  - **Collapsed**: trailing counts render left-to-right from rarest to most
+    frequent (`[active shells] -> [purple workers] -> [right-anchored running sessions]`),
+    omitting zeros so rare active shells never shift frequent states and
+    aligning column-for-column with session rows (`[Agent/CLI] -> [purple workers] -> [status dot]`).
+  - **Expanded**: running sessions and active workers appear on child rows
+    underneath, leaving only short-lived active shell counts (if any) on the
+    worktree row. Idle worktrees without active shells remain completely clear.
+
 ## Session and worktree hover cards
 
-`ProjectNavigation-02` (`project-navigation-hover-cards`, `-page 794`) showcases
-`sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard`, which compose
-`hovercard.HoverCard` with the shared `hovercard.SlowOpenDelay` (`380ms`) cold
-dwell and `hovercard.SlowWarmDelay` (`80ms`) warm-handoff debounce so pointer
-sweeps across dense navigation rows do not flash heavy overlays.
+`ProjectNavigation-03` (`project-navigation-hover-cards`, `-page 795`) showcases
+`sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard` on clean minimal
+triggers, composing `hovercard.HoverCard` with the shared
+`hovercard.SlowOpenDelay` (`380ms`) cold dwell and `hovercard.SlowWarmDelay`
+(`80ms`) warm-handoff debounce so pointer sweeps across dense navigation rows
+do not flash heavy overlays.
 
 - `sidebar.SessionHoverCard` renders three structured sections: identity and
   status (including unread and orthogonal `QueuePaused` indicators),

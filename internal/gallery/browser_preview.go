@@ -516,9 +516,11 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderSessionStatus(c, &s.SessionStatuses.Preview) }
 	case sessionRuntimeBadgesID:
 		return func(s *State, c *ui.Context) { renderSessionRuntimeBadges(c, &s.SessionRuntimeBadges.Preview) }
+	case projectNavigationRowsID:
+		return func(s *State, c *ui.Context) { renderNavRowsPreview(c, &s.NavRows.Preview, true) }
 	case projectNavigationHoverID:
 		return func(s *State, c *ui.Context) {
-			renderSessionHoverNavPane(c, &s.SessionHoverCards.Preview, s.Appearance, true)
+			renderSessionHoverTriggers(c, &s.SessionHoverCards.Preview, s.Appearance, true)
 		}
 	case sendButtonID:
 		return func(s *State, c *ui.Context) { renderSendButtonPreview(c) }
