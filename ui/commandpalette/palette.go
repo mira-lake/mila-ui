@@ -133,20 +133,10 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(tok.Text.Muted).AccessHidden(true)
 			c.Key("query")
-			suppressSubmit := overlay.TakePreeditSubmit(&s.compositionEnter)
 			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(theme.FontBody).
 				Label(title).Placeholder(text(o.Placeholder, "palettePlaceholder")).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
-				OnSubmit(func() {
-					if !suppressSubmit {
-						choose(s.active)
-					}
-				})
-			composing := editor.Composing()
-			editor.OnTextKey(func(k ui.TextKey) bool {
-				s.compositionEnter = overlay.Preedit(composing).Enter(k)
-				return false
-			})
+				OnSubmit(func() { choose(s.active) })
 			keycap(c, "Esc")
 		})
 		// TextInputBase edits before the results are projected, preserving CJK input.
@@ -157,10 +147,24 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		}
 		selectedRow := s.reconcile(items, results, !s.wasOpen || s.query != s.Query)
 		s.query, s.wasOpen = s.Query, true
-		panel.OnShortcut(0, ui.KeyDown, func() { s.move(items, results, 1) }).
-			OnShortcut(0, ui.KeyUp, func() { s.move(items, results, -1) })
+		keys := overlay.TrackPreedit(editor)
+		editor.OnTextKey(func(k ui.TextKey) bool {
+			return (k.Key == ui.KeyEnter || k.Key == ui.KeyTab) && keys.Composing(k)
+		})
+		if keys.Shortcut(editor, 0, ui.KeyEscape) {
+			editor.SetChanged().OnChange(s.dismiss)
+		}
+		bind := func(key ui.Key, action func()) {
+			if keys.Shortcut(editor, 0, key) {
+				editor.SetChanged().OnChange(action)
+			}
+			// The panel also handles navigation when focus is in the results.
+			panel.OnShortcut(0, key, action)
+		}
+		bind(ui.KeyDown, func() { s.move(items, results, 1) })
+		bind(ui.KeyUp, func() { s.move(items, results, -1) })
 		if o.OnSearch != nil {
-			panel.OnShortcut(0, ui.KeyTab, func() {
+			bind(ui.KeyTab, func() {
 				if s.Open {
 					s.dismiss()
 					o.OnSearch(s.Query)

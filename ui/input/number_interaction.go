@@ -137,6 +137,9 @@ func (s *numberInputState) collectDisplayInput(ev ui.InputEvent) bool {
 			return false
 		}
 	case ui.InputKeyDown:
+		if ev.Mods != 0 && !(ev.Mods == ui.Shift && (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown)) {
+			return false
+		}
 		switch ev.Key {
 		case ui.KeyHome:
 			if s.min == nil {
@@ -182,7 +185,7 @@ func (b numberBinding) applyDisplayInput(ev ui.InputEvent, scrub bool) {
 		switch ev.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
 			mult := int64(1)
-			if ev.Key == ui.KeyPageUp || ev.Key == ui.KeyPageDown || ev.Mods&ui.Shift != 0 {
+			if ev.Key == ui.KeyPageUp || ev.Key == ui.KeyPageDown || ev.Mods == ui.Shift {
 				mult = 10
 			}
 			if ev.Key == ui.KeyDown || ev.Key == ui.KeyPageDown {

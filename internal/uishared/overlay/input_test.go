@@ -254,3 +254,43 @@ func TestPreedit(t *testing.T) {
 		t.Fatalf("received %d text keys, want 2", calls)
 	}
 }
+
+func TestTrackPreeditOnFrame(t *testing.T) {
+	var value string
+	var seen, keys []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		frame := ui.Row(c)
+		frame.Children(func() {
+			field := ui.TextInputBase(c, &value).AutoFocus()
+			tracker := TrackPreeditOn(field, frame, func(ev ui.InputEvent, marked bool) {
+				if ev.Kind == ui.InputKeyDown {
+					seen = append(seen, marked)
+				}
+			})
+			field.ObserveInput(func(ui.InputEvent) {}).OnTextKey(func(k ui.TextKey) bool {
+				keys = append(keys, tracker.Composing(k))
+				return true
+			})
+		})
+	}, 240, 80)
+	tt.Compose("ni", 2)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Command("selectAll")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if want := []bool{true, false}; !slices.Equal(seen, want) || !slices.Equal(keys, want) || value != "ni" {
+		t.Fatalf("surface marks=%v key marks=%v text=%q", seen, keys, value)
+	}
+}
+
+func TestPendingShortcutReadsBothQueues(t *testing.T) {
+	p := PreeditTracker{
+		pressed: []preeditPress{{preeditChord{ui.Shift, ui.KeyUp}, true}},
+		waiting: []preeditPress{{preeditChord{0, ui.KeyDown}, false}},
+	}
+	for range 2 {
+		if !p.PendingShortcut(ui.Shift, ui.KeyUp) || !p.PendingShortcut(0, ui.KeyDown) ||
+			p.PendingShortcut(0, ui.KeyUp) || p.PendingShortcut(ui.Ctrl, ui.KeyDown) {
+			t.Fatal("pending shortcut lookup changed or mismatched a chord")
+		}
+	}
+}

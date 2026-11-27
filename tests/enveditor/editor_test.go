@@ -473,6 +473,19 @@ func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
 	}
 }
 
+func windowHandleCount(t *testing.T, c *ui.Context) int {
+	t.Helper()
+	rt := reflect.ValueOf(c).Elem().FieldByName("rt")
+	if rt.Kind() != reflect.Pointer || rt.IsNil() || rt.Elem().Kind() != reflect.Struct {
+		t.Fatal("window runtime is unavailable for handle accounting")
+	}
+	refs := rt.Elem().FieldByName("refs")
+	if refs.Kind() != reflect.Slice {
+		t.Fatal("window handle registry is unavailable for handle accounting")
+	}
+	return refs.Len()
+}
+
 func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	var state enveditor.State
 	var rows []enveditor.Variable
@@ -481,8 +494,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		enveditor.Editor(c, &state, rows, enveditor.Options{})
-		// MyGo registers native focus handles for the lifetime of the window.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = windowHandleCount(t, c)
 	}, 640, 480)
 	tt.SetLocale("en")
 	want := registered
@@ -598,5 +610,40 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 			}
 			checkDangerText("duplicate ID alert", idErr.Bounds)
 		})
+	}
+}
+
+func TestEditorUnmountReusesWindowHandles(t *testing.T) {
+	var state *enveditor.State
+	rows := []enveditor.Variable{{ID: "entry", Key: "ENTRY"}}
+	registered := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		if state != nil {
+			enveditor.Editor(c, state, rows, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) {}})
+		}
+		registered = windowHandleCount(t, c)
+	}, 640, 480)
+	tt.SetLocale("en")
+	mount := func() {
+		state = new(enveditor.State)
+		tt.Frame()
+		click(t, tt, "Paste .env")
+		tt.Type("NEW=value")
+	}
+	mount()
+	warm := registered
+	for range 4 {
+		previous := state
+		state = nil
+		tt.Frame()
+		mount()
+		if registered != warm {
+			t.Fatalf("fresh mount registered %d window handles, want %d", registered, warm)
+		}
+		state = previous
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); ok {
+			t.Fatal("remounted owner retained a retired paste draft")
+		}
 	}
 }

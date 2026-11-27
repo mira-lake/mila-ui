@@ -50,6 +50,13 @@ type preeditPress struct {
 // TrackPreedit installs the field's ObserveInput callback. It samples native
 // composition each build and follows surface edits until the next build.
 func TrackPreedit(field ui.Element) *PreeditTracker {
+	return TrackPreeditOn(field, field, nil)
+}
+
+// TrackPreeditOn samples field and installs the observer on surface, which
+// may be the field or its enclosing frame. If supplied, after receives each
+// surface event with the mark updated for that event.
+func TrackPreeditOn(field, surface ui.Element, after func(ui.InputEvent, bool)) *PreeditTracker {
 	p := ui.Local(field, "preedit-tracker", func() PreeditTracker { return PreeditTracker{} })
 	if p == nil {
 		return &PreeditTracker{}
@@ -63,7 +70,14 @@ func TrackPreedit(field ui.Element) *PreeditTracker {
 	p.delivered = false
 	p.newBatch = true
 	p.chords = p.chords[:0]
-	field.ObserveInput(p.observe)
+	if after == nil {
+		surface.ObserveInput(p.observe)
+	} else {
+		surface.ObserveInput(func(ev ui.InputEvent) {
+			p.observe(ev)
+			after(ev, p.marked)
+		})
+	}
 	return p
 }
 
@@ -97,14 +111,30 @@ func (p *PreeditTracker) Composing(k ui.TextKey) bool {
 	return TextKeyComposing(k, p.marked)
 }
 
-// Shortcut claims an exact chord on field and reports an ordinary press there.
-// Call it each build on the tracked field, before any native shortcut binding.
+// PendingShortcut reports whether a press observed on the field still awaits
+// delivery. A retiring focus scope can drain its own keys without claiming
+// shortcuts pressed on the control that now has focus.
+func (p *PreeditTracker) PendingShortcut(mods ui.Modifiers, key ui.Key) bool {
+	chord := preeditChord{mods, key}
+	for _, batch := range [...][]preeditPress{p.pressed, p.waiting} {
+		for _, press := range batch {
+			if press.preeditChord == chord {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Shortcut claims an exact chord in scope and reports an ordinary press seen
+// by the tracked field. Use the field or an enclosing focus scope. Call it
+// each build before any other native binding for the chord.
 // Scoped shortcuts precede OnTextKey and may arrive a build apart even when
 // both keys were pressed before the same build.
-func (p *PreeditTracker) Shortcut(field ui.Element, mods ui.Modifiers, key ui.Key) bool {
+func (p *PreeditTracker) Shortcut(scope ui.Element, mods ui.Modifiers, key ui.Key) bool {
 	chord := preeditChord{mods, key}
 	p.chords = append(p.chords, chord)
-	if !field.Shortcut(mods, key) {
+	if !scope.Shortcut(mods, key) {
 		return false
 	}
 	p.waiting = append(p.waiting, p.pressed...)

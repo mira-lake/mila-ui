@@ -112,17 +112,17 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(searchBarHeight).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).
 			Background(panelBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
 			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(theme.FontBody).Label(text("Query")).Placeholder(text("Placeholder")).OnSubmit(submit)
-			input.OnShortcut(0, ui.KeyDown, func() {
-				if _, ok := s.Selected(); ok {
-					back()
-				}
-			})
+			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(theme.FontBody).Label(text("Query")).Placeholder(text("Placeholder"))
 			submitVariant := button.Quiet
 			if s.Query != s.ran && o.OnSearch != nil {
 				submitVariant = button.Primary
 			}
-			button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.Style{Variant: submitVariant, Size: button.Small}).Disabled(o.OnSearch == nil).OnClick(submit)
+			search := button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.Style{Variant: submitVariant, Size: button.Small}).Disabled(o.OnSearch == nil)
+			bindQuery(input, search, submit, func() {
+				if _, ok := s.Selected(); ok {
+					back()
+				}
+			})
 		})
 		s.observeQuery()
 		readerFocused := s.reader.FocusWithin(c)

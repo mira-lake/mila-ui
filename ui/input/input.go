@@ -51,17 +51,6 @@ func PasswordInput(c *ui.Context, value *string, o Options) ui.Element {
 	return Input(c, value, o)
 }
 
-// preeditAfter updates the build-time fallback in surface event order.
-func preeditAfter(marked bool, ev ui.InputEvent) bool {
-	switch ev.Kind {
-	case ui.InputCompose:
-		return ev.Text != ""
-	case ui.InputText:
-		return false
-	}
-	return marked
-}
-
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
