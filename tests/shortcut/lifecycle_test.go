@@ -564,3 +564,40 @@ func TestUnavailableRecorderRejectsStart(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderPulseRestsWhenLateDisabled(t *testing.T) {
+	var state shortcut.RecorderState
+	var bound shortcut.Chord
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Disabled(disabled)
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("expected armed pulse")
+	}
+	disabled = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabled recorder scheduled a pulse")
+	}
+}
+
+func TestRecorderPulseRestsWhenDotClipped(t *testing.T) {
+	var state shortcut.RecorderState
+	var bound shortcut.Chord
+	width := float32(320)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(width).Height(100).Clip().Children(func() {
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Width(320)
+		})
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	width = 1
+	tt.Frame()
+	if !state.Recording() || tt.FramePending() {
+		t.Fatalf("clipped dot: recording=%t pending=%t", state.Recording(), tt.FramePending())
+	}
+}

@@ -37,15 +37,17 @@ func (w DisabledWatch) read(c *ui.Context) (disabled, found bool) {
 	return false, false
 }
 
-// Sample reports whether to suppress motion and whether the completed tree
-// changed last. A change requests one rebuild. If the primary or any supplied
-// nonzero watch has lost its target, Sample returns (true, false) so an
-// exiting draw can rest without changing the owner's state. All watches
-// must belong to the same window.
-func (w DisabledWatch) Sample(c *ui.Context, last *bool, others ...DisabledWatch) (disabled, changed bool) {
-	disabled, found := w.read(c)
+// Disabled reports whether the primary target or any supplied nonzero watch is
+// disabled or missing from the completed tree. It does not request a rebuild.
+func (w DisabledWatch) Disabled(c *ui.Context, others ...DisabledWatch) bool {
+	disabled, found := w.readAll(c, others)
+	return !found || disabled
+}
+
+func (w DisabledWatch) readAll(c *ui.Context, others []DisabledWatch) (disabled, found bool) {
+	disabled, found = w.read(c)
 	if !found {
-		return true, false
+		return false, false
 	}
 	for _, other := range others {
 		if other.handle == nil || other.handle == w.handle {
@@ -53,9 +55,22 @@ func (w DisabledWatch) Sample(c *ui.Context, last *bool, others ...DisabledWatch
 		}
 		d, ok := other.read(c)
 		if !ok {
-			return true, false
+			return false, false
 		}
 		disabled = disabled || d
+	}
+	return disabled, true
+}
+
+// Sample reports whether to suppress motion and whether the completed tree
+// changed last. A change requests one rebuild. If the primary or any supplied
+// nonzero watch has lost its target, Sample returns (true, false) so an
+// exiting draw can rest without changing the owner's state. All watches
+// must belong to the same window.
+func (w DisabledWatch) Sample(c *ui.Context, last *bool, others ...DisabledWatch) (disabled, changed bool) {
+	disabled, found := w.readAll(c, others)
+	if !found {
+		return true, false
 	}
 	if *last == disabled {
 		return disabled, false

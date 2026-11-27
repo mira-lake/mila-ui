@@ -277,3 +277,28 @@ func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
 		t.Fatalf("expected zero/transparent stroke box to stay background, got %+v", noopPixel)
 	}
 }
+
+func TestDisabledReadLeavesCompletedTreeIdle(t *testing.T) {
+	var disabled, retired, suppressed bool
+	var owner paintutil.DisabledWatch
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		renderer := ui.Box(c.Key("renderer")).Size(8, 8)
+		watch := paintutil.BindDisabledWatch(c, renderer)
+		if !retired {
+			el := ui.Box(c.Key("owner")).Size(8, 8)
+			owner = paintutil.BindDisabledWatch(c, el)
+			el.Disabled(disabled)
+		}
+		renderer.Draw(func(_ *ui.Painter, _ ui.Rect) { suppressed = watch.Disabled(c, owner) })
+	}, 32, 32)
+	for _, step := range []struct{ disabled, retired bool }{{}, {disabled: true}, {}, {retired: true}} {
+		disabled, retired = step.disabled, step.retired
+		before := builds
+		tt.Frame()
+		if suppressed != (disabled || retired) || builds != before+1 || tt.FramePending() {
+			t.Fatalf("disabled=%t retired=%t: suppressed=%t builds=%d pending=%t", disabled, retired, suppressed, builds-before, tt.FramePending())
+		}
+	}
+}

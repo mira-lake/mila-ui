@@ -501,3 +501,25 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 		t.Fatal("the replacement owner stayed open after unmount")
 	}
 }
+
+func TestTodoRailPaintEligibility(t *testing.T) {
+	for _, mode := range []string{"option", "ancestor", "touching", "inactive"} {
+		t.Run(mode, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Size(200, 32).Clip().Children(func() {
+					if mode == "touching" {
+						ui.Box(c).Height(32).Shrink(0)
+					}
+					checklist.TodoRail(c, checklist.TodoOptions{Disabled: mode == "option", Items: []checklist.TodoItem{{ID: "a", Status: checklist.TodoInProgress}}})
+				}).Disabled(mode == "ancestor")
+			}, 200, 64)
+			if mode == "inactive" {
+				tt.SetWindowActive(false)
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("rail scheduled a breathing frame")
+			}
+		})
+	}
+}

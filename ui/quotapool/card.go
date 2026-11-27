@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -74,12 +75,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 			if owner.disabledAtPaint(c) || refreshOwner == nil || !paintutil.VisibleOverlap(strip, p.Visible()) {
 				return
 			}
-			const cycleMs = 950.0
-			ms := math.Mod(float64(p.Now().UnixMilli()), cycleMs)
-			if ms < 0 {
-				ms += cycleMs
-			}
-			prog := float32(ms / cycleMs)
+			prog := float32(paintutil.CyclePhase(p.Now(), 950*time.Millisecond))
 			p.Clip(r, theme.RadiusPanel, func() {
 				segW := r.W * 0.38
 				x0 := r.X - segW + (r.W+segW)*prog
@@ -281,12 +277,7 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 				p.Icon(glyph, r, fg)
 				return
 			}
-			const turnMs = 720.0
-			ms := math.Mod(float64(p.Now().UnixMilli()), turnMs)
-			if ms < 0 {
-				ms += turnMs
-			}
-			angle := float32(ms / turnMs * 360.0)
+			angle := float32(360 * paintutil.CyclePhase(p.Now(), 720*time.Millisecond))
 			p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
 				p.Icon(glyph, r, fg)
 			})

@@ -295,17 +295,22 @@ func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			active := false
 			reduced := false
+			distinct := false
 			boxW := tc.width
 			tt := ui.NewTester(func(c *ui.Context) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 				c.SetTheme(app.Theme)
 				tok := theme.TokensForAppearance(app)
 				ui.Row(c).Fill().Direction(tc.dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
+					highlight := tok.Text.Primary
+					if distinct {
+						highlight = tok.Text.Muted
+					}
 					c.Key("shimmer")
 					motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
 						Active:         active,
 						BaseColor:      tok.Text.Primary,
-						HighlightColor: tok.Text.Primary,
+						HighlightColor: highlight,
 						FontSize:       14,
 						SingleLine:     true,
 						Ellipsis:       tc.ellipsis,
@@ -337,6 +342,11 @@ func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.
 			if tc.name == "narrow-ltr" {
 				reduced = false
 				boxW = 240
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatal("equal colors scheduled a shimmer frame")
+				}
+				distinct = true
 				tt.Frame()
 				if !tt.FramePending() {
 					t.Fatal("widening single-line TextShimmer did not resume shimmer")
@@ -496,4 +506,21 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 			t.Fatalf("transformed TextShimmer rebuilt view %d times during sweep", builds-buildsBefore)
 		}
 	})
+}
+
+func TestTextShimmerRestsWhenClipMissesText(t *testing.T) {
+	width := float32(12)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(width).Height(40).Clip().Children(func() {
+			motion.TextShimmer(c, "Ready", motion.TextShimmerOptions{Active: true, TextAlign: ui.End, BaseColor: ui.RGB(70, 70, 70), HighlightColor: ui.RGB(220, 220, 220)}).Width(180).Shrink(0)
+		})
+	}, 200, 40)
+	if tt.FramePending() {
+		t.Fatal("clip outside text scheduled a shimmer frame")
+	}
+	width = 180
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("revealing the text did not resume shimmer")
+	}
 }

@@ -830,10 +830,8 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			if !reduced {
 				now := p.Now()
 				p.AnimationFrameRate(60)
-				sec := float64(now.UnixNano()) / 1e9
-				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.6)
-				const orbitPeriod = 1.45
-				head = -math.Pi/2 + (sec/orbitPeriod)*2*math.Pi
+				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*paintutil.CyclePhase(now, 1600*time.Millisecond))
+				head = -math.Pi/2 + 2*math.Pi*paintutil.CyclePhase(now, 1450*time.Millisecond)
 			}
 
 			// Soft breathing halo around the ring while compaction runs.

@@ -1,12 +1,12 @@
 package shortcut
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -416,12 +416,12 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					}
 					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 						dot := ui.Box(c).Size(dotSize, dotSize).Shrink(0).AccessHidden(true)
+						watch := paintutil.BindDisabledWatch(c, dot)
 						dot.Draw(func(p *ui.Painter, r ui.Rect) {
 							alpha := float32(1)
-							if animatePulse {
-								const cycle = 1000 * time.Millisecond
-								phase := float64(p.Now().UnixMilli()%cycle.Milliseconds()) / float64(cycle.Milliseconds())
-								alpha = float32(0.42 + 0.58*(0.5-0.5*math.Cos(phase*2*math.Pi)))
+							if animatePulse && paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
+								wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
+								alpha = 0.42 + 0.58*wave
 								p.AnimationFrameRate(30)
 							}
 							p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)

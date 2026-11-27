@@ -119,10 +119,12 @@ func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
+	busy, ok := tt.AccessByRole(ui.RoleButton, "正在生成摘要")
+	if !ok || !busy.Disabled {
+		t.Fatal("expected a disabled running action")
+	}
 	for range 3 {
-		if err := tt.Click("正在生成摘要"); err != nil {
-			t.Fatal(err)
-		}
+		tt.ClickAt(busy.Bounds.X+busy.Bounds.W/2, busy.Bounds.Y+busy.Bounds.H/2)
 		tt.Key(0, ui.KeySpace)
 	}
 	if oldCalls != 0 || calls != 1 {

@@ -297,6 +297,16 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 			}
 			vis := intersectRect(r, clip)
 
+			visInkLeft := max(vis.X, spanX)
+			visInkRight := min(vis.X+vis.W, spanX+spanW)
+			visInkTop := max(vis.Y, inkTop)
+			visInkBottom := min(vis.Y+vis.H, inkBottom)
+
+			if base == highlight || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
+				p.TextLayout(layout, drawX, drawY, base)
+				return
+			}
+
 			elapsed := max(time.Duration(0), p.Now().Sub(started))
 			phase := float32(elapsed%period) / float32(period)
 			spread := spreadOpt
@@ -311,25 +321,8 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 				beamX = spanX + spanW - travel
 			}
 
-			// Intersect the highlight beam with the painter-visible text bounds so
-			// offscreen text and calm inter-sweep gaps emit zero highlight strips.
-			// Partition horizontally into non-overlapping base and beam regions
-			// so every glyph pixel is painted exactly once (no double-blended
-			// anti-aliased edge thickening under the sheen).
-			visInkLeft := max(vis.X, spanX)
-			visInkRight := min(vis.X+vis.W, spanX+spanW)
-			visInkTop := max(vis.Y, inkTop)
-			visInkBottom := min(vis.Y+vis.H, inkBottom)
-
-			if base == highlight || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
-				p.TextLayout(layout, drawX, drawY, base)
-				p.AnimationFrameRate(30)
-				return
-			}
-			// Preserve negative glyph side-bearings and vertical overhangs outside
-			// r (matching native ui.Text, which relies on enclosing clips rather
-			// than clipping its own ink box) while partitioning horizontally into
-			// non-overlapping base and beam regions so every pixel paints once.
+			// Include glyph overhang outside the text box and paint each strip
+			// once to preserve anti-aliased edges.
 			const overhang = float32(4)
 			outerLeft := min(r.X, drawX+st.minX) - overhang
 			outerRight := max(r.X+r.W, drawX+st.maxX) + overhang

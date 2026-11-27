@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -97,7 +98,7 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			if clock != nil {
 				motion.phase = clock.step(now, period, active, animate)
 			} else if active {
-				motion.phase = workingPhase(now, 2*time.Second)
+				motion.phase = paintutil.CyclePhase(now, 2*time.Second)
 			}
 			glow := motion.fade.Step(now, active, animate)
 			if active || glow > 0 {
@@ -143,18 +144,6 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func workingPhase(now time.Time, period time.Duration) float64 {
-	if period <= 0 {
-		return 0
-	}
-	rem := now.UnixNano() % int64(period)
-	if rem < 0 {
-		rem += int64(period)
-	}
-	// Keep a remainder just below a very long period from rounding up to 1.
-	return min(float64(rem)/float64(period), math.Nextafter(1, 0))
-}
-
 func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
@@ -164,7 +153,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 	case WorkingClaude:
 		frame := 5
 		if active {
-			frame = int(workingPhase(now, 2*time.Second) * 10)
+			frame = int(paintutil.CyclePhase(now, 2*time.Second) * 10)
 			p.After(200 * time.Millisecond)
 		}
 		p.Icon(workingStarGlyphs()[frame], mark, tok.Accent.Brand.Mark)
@@ -173,9 +162,9 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 		frame := 0
 		ink := tok.Accent.Blue.Mark
 		if active {
-			frame = int(workingPhase(now, 800*time.Millisecond) * 10)
+			frame = int(paintutil.CyclePhase(now, 800*time.Millisecond) * 10)
 			colors := [6]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
-			phase := workingPhase(now, 4*time.Second) * 6
+			phase := paintutil.CyclePhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
 			p.AnimationFrameRate(30)
@@ -197,7 +186,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 	default:
 		var cycle float64
 		if active {
-			cycle = workingPhase(now, 4800*time.Millisecond)
+			cycle = paintutil.CyclePhase(now, 4800*time.Millisecond)
 			p.AnimationFrameRate(30)
 		}
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
