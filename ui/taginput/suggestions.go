@@ -79,7 +79,8 @@ func suggestionChoice(choice string, directory, selected []string, draft string)
 	return query, create && choice == createPrefix+query
 }
 
-func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selected, directory []string, draft string) {
+func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selected, directory []string, draft string) string {
+	var active string
 	cb.Popup(func(panel ui.Element) {
 		query := strings.TrimSpace(draft)
 		matches, create := suggestionValues(directory, selected, query)
@@ -102,6 +103,7 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(7, 11).Radius(t.Radius).
 					Border(1, ui.Transparent)
 				if item.Highlighted() {
+					active = choice
 					item.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).BorderColor(tok.Selection.Border)
 				}
 				item.Children(func() { ui.Text(c, label).FontSize(theme.FontBody).MinWidth(0).LineHeight(1.5).AccessHidden(true) })
@@ -117,4 +119,5 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 			}
 		})
 	})
+	return active
 }

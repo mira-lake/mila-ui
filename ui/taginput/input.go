@@ -21,7 +21,7 @@ type State struct {
 	field     ui.Handle
 	tags      map[string]*ui.Handle
 	duplicate string
-	composing bool
+	input     editorInput
 }
 
 // Options configures free-text entry. The host owns validation and persistence.
@@ -75,6 +75,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		pool.Put(s.field)
 		pool.Put(s.editor)
 		s.field, s.editor = ui.Handle{}, ui.Handle{}
+		s.input = editorInput{}
 	})
 	for value, handle := range state.tags {
 		if !slices.Contains(*values, value) {
@@ -136,18 +137,16 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			tagHandle((*values)[next]).Focus(c)
 		}
 	}
-	commit := func(comma bool) {
+	commit := func(draft string, allowNew bool) {
 		if !canEdit() {
 			return
 		}
-		draft := state.Draft
-		if comma {
-			draft = strings.TrimSuffix(draft, ",")
-		}
 		value := strings.TrimSpace(draft)
 		if value == "" {
-			state.Draft = ""
-			state.duplicate = ""
+			if allowNew {
+				state.Draft = ""
+				state.duplicate = ""
+			}
 			return
 		}
 		for _, existing := range *values {
@@ -157,6 +156,9 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				return
 			}
 		}
+		if !allowNew {
+			return
+		}
 		*values = append(slices.Clone(*values), value)
 		state.Draft = ""
 		state.duplicate = ""
@@ -165,6 +167,9 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	root.Bind(&state.field)
 	var cb ui.ComboboxParts
 	var field ui.Element
+	var composing bool
+	submittedQuery := state.input.submittedQuery
+	state.input.submittedQuery = nil
 	completion := o.Suggestions != nil
 	root.Children(func() {
 		var label ui.Element
@@ -247,33 +252,33 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			if label.Valid() {
 				editor.LabelledBy(label)
 			}
-			composing := state.composing || editor.Composing()
-			state.composing = editor.Composing()
+			composing = editor.Composing()
+			var suppressComma bool
+			if editable {
+				suppressComma = state.input.bindKeys(editor, composing, state.Draft, completion, func() bool {
+					if len(*values) == 0 {
+						return false
+					}
+					tagHandle((*values)[len(*values)-1]).Focus(c)
+					return true
+				})
+			} else {
+				state.input = editorInput{}
+			}
 			editor.OnChange(func() {
 				state.duplicate = ""
-				if !completion && !composing && o.Comma && strings.HasSuffix(state.Draft, ",") {
-					commit(true)
+				if completion {
+					return
+				}
+				if o.Comma && !suppressComma && strings.HasSuffix(state.Draft, ",") {
+					commit(strings.TrimSuffix(state.Draft, ","), true)
+				} else if submittedQuery != nil && *submittedQuery == state.Draft && !composing {
+					commit(state.Draft, true)
 				}
 			}).OnSubmit(func() {
 				if !composing {
-					if !completion {
-						commit(false)
-					} else {
-						for _, value := range *values {
-							if strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(state.Draft)) {
-								commit(false)
-								break
-							}
-						}
-					}
+					commit(state.Draft, !completion)
 				}
-			})
-			editor.OnTextKey(func(k ui.TextKey) bool {
-				if !composing && editable && k.Mods == 0 && k.Text() == "" && len(*values) > 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft) {
-					tagHandle((*values)[len(*values)-1]).Focus(c)
-					return true
-				}
-				return false
 			})
 		})
 		if state.editor.Focused(c) && !disabled {
@@ -294,28 +299,41 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		}
 	})
 	if completion {
-		if !editable || state.composing {
+		if !editable || composing {
 			cb.SetOpen(false)
 		}
 		var popupGuard func() bool
 		if cb.Open() {
 			popupGuard = overlay.WatchAnchor(c, field, nil, func() {
 				cb.SetOpen(false)
-				state.composing = false
 			})
 			if popupGuard == nil && cb.Open() {
 				cb.SetOpen(false)
 			}
 		}
-		suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
-		if choice, chosen := cb.Chosen(); chosen && editable && !state.composing && (popupGuard == nil || popupGuard()) {
+		active := suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
+		canChoose := func() bool { return editable && !composing && (popupGuard == nil || popupGuard()) }
+		choose := func(choice string) {
 			value, valid := suggestionChoice(choice, o.Suggestions, *values, state.Draft)
 			if !valid {
-				return root
+				return
 			}
-			state.Draft = value
-			commit(false)
+			cb.SetOpen(false)
+			commit(value, true)
 			state.editor.Focus(c)
+		}
+		if choice, chosen := cb.Chosen(); chosen && canChoose() {
+			choose(choice)
+		} else if submittedQuery != nil && cb.Open() {
+			cb.Input.OnChange(func() {
+				if cb.Open() && *submittedQuery == state.Draft && canChoose() {
+					if active == "" {
+						commit(state.Draft, false)
+						return
+					}
+					choose(active)
+				}
+			})
 		}
 	}
 	return root
