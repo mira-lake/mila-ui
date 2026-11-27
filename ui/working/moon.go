@@ -45,9 +45,11 @@ func drawWorkingMoon(p *ui.Painter, mark ui.Rect, dark, active bool) {
 		frame = int(workingPhase(p.Now(), workingMoonPeriod)*workingMoonFrames) % workingMoonFrames
 		p.AnimationFrameRate(30)
 	}
-	sheet := workingMoonLight()
+	var sheet *ui.Bitmap
 	if dark {
 		sheet = workingMoonDark()
+	} else {
+		sheet = workingMoonLight()
 	}
 	col := frame % workingMoonCols
 	row := frame / workingMoonCols

@@ -229,13 +229,13 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 		root.Grow(1)
 	}
 	return root.TextColor(ink).ClipX().Draw(func(p *ui.Painter, r ui.Rect) {
-		if !workingPaintVisible(p, r) {
+		if !workingPaintVisible(c, p, r) {
 			m.previous, m.entering = nil, false
 			m.moving, m.fade = false, workingAfterglow{}
 			frame.Active = false
 			return
 		}
-		frame.Active = m.paint(p, r, active, thinking, animate, clock)
+		frame.Active = m.paint(p, r, active, thinking, animate && workingPaintEnabled(root), clock)
 	})
 }
 
@@ -313,7 +313,7 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 		if m.current.trailingDots > 0 && ordinal >= wordCount {
 			pose = workingDotPose(cycleMs, dotStartMs, periodMs, ordinal-wordCount, glow, thinking, false)
 		} else {
-			lift := workingHopLift(cycleMs, workingWordStartMs+float64(ordinal)*letterStepMs, periodMs)
+			lift := workingPulse(cycleMs, workingWordStartMs+float64(ordinal)*letterStepMs, periodMs, workingHopDurMs)
 			pose = ui.TextGlyphMotion{
 				Opacity: 1 - restDim*(1-lift)*glow,
 				OffsetY: -hopHeight * lift * glow,
@@ -389,24 +389,15 @@ func workingSmoothstep(t float32) float32 {
 	return t * t * (3 - 2*t)
 }
 
-func workingHopLift(cycleMs, startMs, periodMs float64) float32 {
-	delta := math.Mod(cycleMs-startMs+periodMs, periodMs)
-	if delta <= 0 || delta >= workingHopDurMs {
+func workingPulse(cycleMs, startMs, periodMs, durationMs float64) float32 {
+	if !(periodMs > 0) {
 		return 0
 	}
-	u := delta / workingHopDurMs
-	if u < .38 {
-		return float32(math.Sin(u / .38 * math.Pi / 2))
-	}
-	return float32(.5 * (1 + math.Cos((u-.38)/.62*math.Pi)))
-}
-
-func workingDotPulse(cycleMs, startMs, periodMs float64) float32 {
 	delta := math.Mod(cycleMs-startMs+periodMs, periodMs)
-	if delta <= 0 || delta >= workingDotDurMs {
+	if !(delta > 0 && delta < durationMs) {
 		return 0
 	}
-	u := delta / workingDotDurMs
+	u := delta / durationMs
 	if u < .38 {
 		return float32(math.Sin(u / .38 * math.Pi / 2))
 	}
@@ -420,7 +411,7 @@ func workingDotPose(cycleMs, dotStartMs, periodMs float64, dot int, glow float32
 		}
 		return ui.TextGlyphMotion{Opacity: 1}
 	}
-	pulse := workingDotPulse(cycleMs, dotStartMs+float64(dot)*workingDotGapMs, periodMs)
+	pulse := workingPulse(cycleMs, dotStartMs+float64(dot)*workingDotGapMs, periodMs, workingDotDurMs)
 	// Keep all three dots quietly anchored in muted gray and highlight one dot
 	// to crisp primary ink at a time as the status wave glides out of the word.
 	rest, span := float32(.28), float32(.72)
