@@ -42,6 +42,10 @@ type rowKey struct {
 	header       bool
 }
 
+func (s *State) dismiss() {
+	s.Open, s.shown, s.hadFocus = false, false, false
+}
+
 // displayName keeps text handed to the native field independent of host storage.
 func (s *State) displayName(value string) string {
 	if s.displayValue != value {

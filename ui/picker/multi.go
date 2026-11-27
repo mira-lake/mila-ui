@@ -171,9 +171,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			}
 		})
 		submit := composition.prepare(cb, *query)
-		if unavailable {
-			cb.SetOpen(false)
-		}
+		watchNativePopup(c, frame, cb.Open(), cb.SetOpen)
 		highlighted, firstEnabled := "", ""
 		cb.Popup(func(panel ui.Element) {
 			panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
@@ -224,8 +222,9 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			id, chosen = highlighted, true
 			cb.SetOpen(false)
 		}
+		id, chosen = composition.confirmed(c, frame, frame, id, chosen)
 		changed := false
-		if chosen && !unavailable && !o.Loading && o.Error == "" {
+		if chosen && !unavailable && frame.InView() && !o.Loading && o.Error == "" {
 			for _, choice := range choices {
 				if choice.ID != id {
 					continue

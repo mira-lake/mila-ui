@@ -54,10 +54,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "searchSelectPlaceholder")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
 	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
 	submit := composition.prepare(cb, *query)
-	unavailable := selectUnavailable(c, in)
-	if unavailable {
-		cb.SetOpen(false)
-	}
+	watchNativePopup(c, in, cb.Open(), cb.SetOpen)
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	width, height := c.Size()
@@ -134,6 +131,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		})
 	})
 	id, chosen := submit.chosen(cb, candidate)
+	id, chosen = composition.confirmed(c, owner, in, id, chosen)
 	if chosen {
 		valid := false
 		for _, option := range options {
@@ -142,7 +140,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 				break
 			}
 		}
-		chosen = valid && !unavailable && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
+		chosen = valid && !selectUnavailable(c, in) && in.InView() && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
 	}
 	return in, id, chosen
 }

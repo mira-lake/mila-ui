@@ -13,6 +13,7 @@ type comboSubmitTest struct {
 	query, value string
 	ids          []string
 	changes      int
+	disabled     bool
 	events       []func()
 	onEnter      func()
 }
@@ -51,7 +52,7 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 					f.changes++
 				}
 			}
-		})
+		}).Disabled(f.disabled)
 		// Clipboard completions dispatch queued input after this build, before the next.
 		frame := builds
 		for _, event := range f.events {
@@ -66,6 +67,38 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 	}, 560, 420)
 	pickerClickRole(t, f.Tester, ui.RoleComboBox, "Choice")
 	return f
+}
+
+func TestComboChoiceAfterAncestorDisables(t *testing.T) {
+	for _, kind := range []string{"Select", "MultiSelect", "SearchSelect"} {
+		for _, action := range []string{"release", "Enter"} {
+			t.Run(kind+"/"+action, func(t *testing.T) {
+				f := newComboSubmitTest(t, kind)
+				f.Type("Be")
+				if action == "release" {
+					role := ui.RoleOption
+					if kind == "SearchSelect" {
+						role = ui.RoleListItem
+					}
+					row, ok := f.AccessByRole(role, "Beta")
+					if !ok {
+						t.Fatal("missing filtered candidate")
+					}
+					x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+					f.Press(x, y)
+					f.disabled = true
+					f.Release(x, y)
+				} else {
+					f.disabled = true
+					f.Key(0, ui.KeyEnter)
+				}
+				f.checkSelection(t)
+				if field, ok := f.AccessByRole(ui.RoleComboBox, "Choice"); !ok || field.Expanded {
+					t.Fatal("disabled combobox kept its candidates open")
+				}
+			})
+		}
+	}
 }
 
 func (f *comboSubmitTest) betweenBuilds(events ...func()) {

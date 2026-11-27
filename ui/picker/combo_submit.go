@@ -9,6 +9,7 @@ type comboComposition struct {
 	pending        comboSubmit
 	filterOnReopen bool
 	lastQuery      string
+	confirmedID    string
 }
 
 type comboSubmit uint8
@@ -20,13 +21,7 @@ const (
 )
 
 func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmit {
-	marked := cb.Input.Composing()
-	cb.Input.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputCompose, ui.InputText:
-			marked = ev.Kind == ui.InputCompose && ev.Text != ""
-		}
-	})
+	preedit := overlay.TrackPreedit(cb.Input)
 	cb.Input.OnTextKey(func(k ui.TextKey) bool {
 		// A candidate chord such as Ctrl+Enter can follow a submission
 		// before the next build. Keep the earlier Enter pending.
@@ -34,7 +29,7 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 			return false
 		}
 		switch {
-		case overlay.TextKeyComposing(k, marked):
+		case preedit.Composing(k):
 			s.pending = keepEditing
 		case k.Text() != query:
 			// The editor is ahead of the rendered rows. Let the edit and any
@@ -81,4 +76,20 @@ func (submit comboSubmit) chosen(cb ui.ComboboxParts, candidate string) (string,
 	default:
 		return cb.Chosen()
 	}
+}
+
+// A native choice can arrive before the caller finishes configuring the
+// field's ancestors. Deliver it on the rebuild after the enabled scope
+// accepts the notice. Callers then validate the ID against their current rows.
+func (s *comboComposition) confirmed(c *ui.Context, scope, anchor ui.Element, id string, chosen bool) (string, bool) {
+	ready := s.confirmedID
+	s.confirmedID = ""
+	if chosen && id != "" {
+		scope.SetChanged().OnChange(func() {
+			if !selectUnavailable(c, anchor) && anchor.InView() {
+				s.confirmedID = id
+			}
+		})
+	}
+	return ready, ready != ""
 }

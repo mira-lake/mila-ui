@@ -67,30 +67,36 @@ func TestPickerHostDisableDismissesOpenPopup(t *testing.T) {
 	}
 }
 
-func TestWavePickerScopeDismissal(t *testing.T) {
-	for _, cause := range []string{"window", "route"} {
+func TestPickerScopeDismissal(t *testing.T) {
+	for _, cause := range []string{"window", "route", "scroll", "late-disable"} {
 		t.Run(cause, func(t *testing.T) { testPickerScopeDismissal(t, cause) })
 	}
 }
 
 func testPickerScopeDismissal(t *testing.T, cause string) {
-	for _, mode := range []string{"flat", "combo", "multi", "popup", "popup-multi", "tree", "tree-multi", "search"} {
+	for _, mode := range []string{"flat", "combo", "multi", "readonly-multi", "popup", "popup-multi", "tree", "tree-multi", "search"} {
 		t.Run(mode, func(t *testing.T) {
 			var value, query string
 			var ids []string
 			var tree picker.TreeSelectState
-			var hidden bool
+			var unavailable bool
+			var scroll ui.ScrollState
+			escapes := 0
 			tree.SetExpanded("group", true)
 			role, optionRole, label := ui.RolePopUpButton, ui.RoleOption, "Gamma"
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(280).Hidden(hidden).Children(func() {
+				c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
+				route := ui.Scroll(c).Size(280, 180).TrackScroll(&scroll).Hidden(unavailable && cause == "route")
+				route.Children(func() {
 					o := picker.SelectOptions{Label: "Choice"}
 					switch mode {
 					case "flat":
 						picker.Select(c, &value, pickerChoices(), o)
-					case "combo", "multi":
+					case "combo", "multi", "readonly-multi":
 						role = ui.RoleComboBox
-						o.Query = &query
+						if mode != "readonly-multi" {
+							o.Query = &query
+						}
 						if mode == "combo" {
 							picker.Select(c, &value, pickerChoices(), o)
 						} else {
@@ -118,27 +124,41 @@ func testPickerScopeDismissal(t *testing.T, cause string) {
 							value = id
 						}
 					}
+					ui.Box(c).Height(600).Shrink(0)
 				})
+				route.Disabled(unavailable && cause == "late-disable")
 			}, 320, 400)
 			pickerClickRole(t, tt, role, "Choice")
 			if _, ok := tt.AccessByRole(optionRole, label); !ok {
 				t.Fatalf("popup did not open: %v", tt.Texts())
 			}
-			if role == ui.RoleComboBox || mode == "popup" || mode == "popup-multi" {
+			if role == ui.RoleComboBox && mode != "readonly-multi" || mode == "popup" || mode == "popup-multi" {
 				tt.Type("Gam")
 			}
-			if cause == "window" {
+			switch cause {
+			case "window":
 				tt.SetWindowHidden(true)
 				tt.SetWindowHidden(false)
-			} else {
-				hidden = true
-				tt.Frame()
-				tt.Frame()
-				hidden = false
+			case "scroll":
+				scroll.Y = 300
+			default:
+				unavailable = true
 			}
 			tt.Frame()
 			if _, ok := tt.AccessByRole(optionRole, label); ok {
-				t.Fatal("popup survived the window hide")
+				t.Fatal("popup survived its anchor becoming unavailable")
+			}
+			if cause == "scroll" {
+				if anchor, ok := tt.AccessByRole(role, "Choice"); !ok || !anchor.Offscreen {
+					t.Fatal("anchor did not scroll out of view")
+				}
+			}
+			if editing, _ := tt.TextInputActive(); editing && cause != "window" {
+				t.Fatal("retired picker retained text focus")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if escapes != 1 {
+				t.Fatal("retired picker did not release Escape to the window")
 			}
 			wantQuery := ""
 			if mode == "search" {
@@ -146,6 +166,11 @@ func testPickerScopeDismissal(t *testing.T, cause string) {
 			}
 			if value != "" || len(ids) != 0 || query != wantQuery {
 				t.Fatalf("after hide value=%q IDs=%v query=%q, want query %q", value, ids, query, wantQuery)
+			}
+			unavailable, scroll.Y = false, 0
+			tt.Frame()
+			if _, open := tt.AccessByRole(optionRole, label); open {
+				t.Fatal("restoring the anchor reopened the popup")
 			}
 			pickerClickRole(t, tt, role, "Choice")
 			if _, ok := tt.AccessByRole(optionRole, label); !ok {
