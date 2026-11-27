@@ -3,10 +3,108 @@ package floatingpanel_test
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 )
+
+func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
+	for _, cause := range []string{"clipped", "outside window", "hidden", "unmounted", "disabled", "zero width"} {
+		t.Run(cause, func(t *testing.T) {
+			var state floatingpanel.State
+			var anchor, fallback ui.Handle
+			unavailable := false
+			closes, builds := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Button(c, "Outside").Bind(&fallback)
+				floatingpanel.Panel(c.Key("panel"), &state, floatingpanel.PanelOptions{
+					Title: "Editor", FallbackFocus: &fallback, OnClose: func() { closes++ },
+				}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
+				// The positioning anchor can be on a different route built after the panel.
+				if unavailable && cause == "unmounted" {
+					return
+				}
+				y := float32(8)
+				if unavailable && cause == "clipped" {
+					y = 52
+				}
+				x := float32(40)
+				if unavailable && cause == "outside window" {
+					x = 520
+				}
+				route := ui.Box(c.Key("route")).Absolute().Left(x).Top(60).Size(120, 50).Clip()
+				route.Children(func() {
+					row := ui.Box(c).Absolute().Top(y).Size(90, 25).Bind(&anchor)
+					if unavailable && cause == "zero width" {
+						row.Width(0)
+					}
+				})
+				route.Hidden(unavailable && cause == "hidden").Disabled(unavailable && cause == "disabled")
+			}, 480, 320)
+			state.Open(&anchor)
+			state.SetDraft("Unsaved")
+			tt.Frame()
+			tt.Advance(time.Second)
+			if !state.IsOpen() || !tt.Focused("Inside") {
+				t.Fatal("visible anchor did not open its panel")
+			}
+			unavailable = true
+			tt.Frame()
+			if state.IsOpen() || closes != 1 || !tt.Focused("Outside") || state.Draft() != "Unsaved" || tt.HasText("Inside") {
+				t.Fatalf("after anchor loss: open=%t closes=%d fallback=%t draft=%q texts=%v",
+					state.IsOpen(), closes, tt.Focused("Outside"), state.Draft(), tt.Texts())
+			}
+			idle := builds
+			tt.Advance(time.Second)
+			if builds != idle || tt.FramePending() {
+				t.Fatalf("retirement scheduled %d more builds, pending=%t", builds-idle, tt.FramePending())
+			}
+			unavailable = false
+			tt.Frame()
+			if state.IsOpen() || closes != 1 || !tt.Focused("Outside") {
+				t.Fatal("returning anchor reopened the panel or stole focus")
+			}
+		})
+	}
+}
+
+func TestPanelTracksAnchorUntilItScrollsFullyOutOfView(t *testing.T) {
+	var state floatingpanel.State
+	var anchor ui.Handle
+	var scroll ui.ScrollState
+	closes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Size(200, 100).TrackScroll(&scroll).Children(func() {
+			ui.Box(c).Height(40).Shrink(0).Bind(&anchor)
+			ui.Box(c).Height(400).Shrink(0)
+		})
+		floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+			Title: "Edit", ReduceMotion: true, OnClose: func() { closes++ },
+		}, nil, nil)
+	}, 480, 320)
+	for _, resize := range []bool{false, true} {
+		closes = 0
+		scroll.Y = 0
+		state.Open(&anchor)
+		tt.Frame()
+		scroll.Y = 20
+		tt.Frame()
+		if !state.IsOpen() || closes != 0 {
+			t.Fatal("partly visible anchor dismissed the panel")
+		}
+		scroll.Y = 80
+		if resize {
+			tt.SetSize(440, 300)
+		} else {
+			tt.Frame()
+		}
+		if state.IsOpen() || closes != 1 {
+			t.Fatalf("scrolled-away anchor: resize=%t open=%t closes=%d", resize, state.IsOpen(), closes)
+		}
+	}
+}
 
 func TestPanelRetiresUnavailableOwner(t *testing.T) {
 	for _, cause := range []string{"disabled", "late disable", "hidden", "unmounted", "replaced"} {

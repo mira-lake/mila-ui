@@ -68,7 +68,7 @@ func (a *draftActions) bindEditor(editor ui.Element) {
 	})
 }
 
-func (a *draftActions) dispatch(c *ui.Context, owner ui.Element, available func() bool) {
+func (a *draftActions) dispatch(c *ui.Context, probe ui.Element, available func() bool) {
 	if a.pending == nil || a.pending.kind == noAction {
 		return
 	}
@@ -80,7 +80,7 @@ func (a *draftActions) dispatch(c *ui.Context, owner ui.Element, available func(
 	if !a.pending.ready {
 		// An ancestor can be hidden after TextPanel returns. Let layout commit
 		// before arming the action for delivery in the next frame.
-		owner.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			if !a.pending.ready {
 				a.pending.ready = true
 				services.Invalidate()
@@ -88,22 +88,26 @@ func (a *draftActions) dispatch(c *ui.Context, owner ui.Element, available func(
 		})
 		return
 	}
-	// The route can also disappear in the delivery frame. Only a painted
-	// owner can accept the action after this frame's edits and layout.
-	owner.Draw(func(_ *ui.Painter, _ ui.Rect) {
+	// The route or the anchor can disappear in the delivery frame. Check
+	// both after the current frame's edits and layout have committed.
+	probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		kind := a.pending.kind
 		if kind == noAction {
 			return
 		}
 		*a.pending = draftAction{}
-		if a.current() && available() {
-			if kind == cancelAction {
-				a.state.Close()
-			} else {
-				a.confirm(a.state.draft)
-			}
+		defer services.Invalidate()
+		if !a.current() || !available() {
+			return
 		}
-		services.Invalidate()
+		if _, ok := a.state.readAnchor(c); !ok {
+			return
+		}
+		if kind == cancelAction {
+			a.state.Close()
+		} else {
+			a.confirm(a.state.draft)
+		}
 	})
 }
 

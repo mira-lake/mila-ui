@@ -9,7 +9,7 @@ import (
 )
 
 func TestQueuedTextPanelSave(t *testing.T) {
-	for _, event := range []string{"available", "edit", "correct invalid text", "busy", "hidden", "disabled"} {
+	for _, event := range []string{"available", "edit", "correct invalid text", "busy", "hidden", "disabled", "anchor offscreen"} {
 		t.Run(event, func(t *testing.T) {
 			var state floatingpanel.State
 			var anchor ui.Handle
@@ -20,7 +20,10 @@ func TestQueuedTextPanelSave(t *testing.T) {
 			var changes []floatingpanel.Change
 			closes := 0
 			tt = ui.NewTester(func(c *ui.Context) {
-				ui.Button(c, "Anchor").Bind(&anchor)
+				origin := ui.Button(c, "Anchor").Bind(&anchor)
+				if delivered && event == "anchor offscreen" {
+					origin.Translate(700, 0)
+				}
 				route := ui.Column(c).Size(400, 160)
 				route.Children(func() {
 					floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
@@ -80,7 +83,7 @@ func TestQueuedTextPanelSave(t *testing.T) {
 				if state.IsOpen() || closes != 1 || !tt.Focused("Anchor") {
 					t.Fatal("Cancel while busy did not close once and return focus")
 				}
-			case "hidden", "disabled":
+			case "hidden", "disabled", "anchor offscreen":
 				if state.IsOpen() || closes != 1 || len(changes) != 0 || state.Draft() != source.Value {
 					t.Fatalf("unavailable: open=%v closes=%d changes=%+v draft=%q", state.IsOpen(), closes, changes, state.Draft())
 				}

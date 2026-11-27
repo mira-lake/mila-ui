@@ -90,7 +90,9 @@ type State struct {
 	closingUntil    time.Time
 	anchor          ui.Handle
 	activeAnchor    *ui.Handle
-	anchorRect      ui.Rect
+	lastAnchor      anchorLayout
+	lastOwner       anchorLayout
+	anchorLost      bool
 	panelHandle     ui.Handle
 	lastPanelH      float32
 	bodyScroll      ui.ScrollState
@@ -148,7 +150,9 @@ func (s *State) Open(anchor *ui.Handle) {
 		s.pendingFocus = nil
 	}
 	s.activeAnchor = nextAnchor
-	s.anchorRect = ui.Rect{}
+	s.lastAnchor = anchorLayout{}
+	s.lastOwner = anchorLayout{}
+	s.anchorLost = false
 	s.bodyScroll.X = 0
 	s.bodyScroll.Y = 0
 	s.open = true
