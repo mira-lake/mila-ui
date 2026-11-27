@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,7 +71,24 @@ type subNavLocal struct {
 	panelScroll ui.ScrollState
 	navScroll   ui.ScrollState
 	lastTabID   string
-	pillAnchor  ui.Handle
+	pool        *handlepool.Pool
+}
+
+// TrackScroll binds the embedded Handle. A caller's Scroll keeps its binding
+// across mounts, so only the two internal scroll states use these leases.
+func (s *subNavLocal) ownedScroll(scroll *ui.ScrollState) *ui.ScrollState {
+	if scroll.Handle == (ui.Handle{}) {
+		scroll.Handle = s.pool.Take()
+	}
+	return scroll
+}
+
+// Close returns both mount-owned scroll handles to their window.
+func (s *subNavLocal) Close() error {
+	s.pool.Put(s.navScroll.Handle)
+	s.pool.Put(s.panelScroll.Handle)
+	s.navScroll.Handle, s.panelScroll.Handle = ui.Handle{}, ui.Handle{}
+	return nil
 }
 
 var subNavPillSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .06}}
@@ -87,19 +105,19 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	items = slices.Clone(items)
 	tok := theme.TokensFor(c.Theme())
 	rtl := c.Direction() == ui.RightToLeft
-	reduced := c.Preferences().ReduceMotion
 
 	bounded := o.ViewportHeight > 0 || o.FillHeight
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
+	disabled, sampleDisabled := effectiveDisabled(c, root, false)
 	if o.FillHeight {
 		root.FillHeight().MinHeight(0)
 	} else if o.ViewportHeight > 0 {
 		root.Height(o.ViewportHeight).MinHeight(0)
 	}
-	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{} })
+	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{pool: handlepool.For(c)} })
 	panelScroll := o.Scroll
-	if panelScroll == nil {
-		panelScroll = &local.panelScroll
+	if bounded && panelScroll == nil {
+		panelScroll = local.ownedScroll(&local.panelScroll)
 	}
 
 	if activeID == nil {
@@ -155,7 +173,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	// Single unified container keyed identically in both orientations so crossing
 	// the SubNavAuto breakpoint preserves tab focus and active panel local state.
 	return root.Children(func() {
-		layout := ui.Column(c.Key("layout")).FillWidth().MinWidth(0)
+		layout := ui.Column(c.Key("layout")).FillWidth().MinWidth(0).Draw(sampleDisabled)
 		if bounded {
 			layout.Grow(1).MinHeight(0)
 		}
@@ -169,7 +187,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 		layout.Children(func() {
 			var navFrame ui.Element
 			if bounded {
-				navFrame = ui.Scroll(c.Key("nav-frame")).TrackScroll(&local.navScroll)
+				navFrame = ui.Scroll(c.Key("nav-frame")).TrackScroll(local.ownedScroll(&local.navScroll))
 			} else {
 				navFrame = ui.Column(c.Key("nav-frame"))
 			}
@@ -220,7 +238,8 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					for i, item := range items {
 						active := resolvedIdx >= 0 && i == index && !item.Disabled
 						c.Key(item.ID)
-						tab := tabs.Tab(i)
+						tab := tabs.Tab(i).Disabled(item.Disabled)
+						item.Disabled = disabled || item.Disabled
 						styleSubNavTab(c, &tok, tab, item, active, vertical, rtl)
 						tabEls[i] = tab
 					}
@@ -262,7 +281,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				local.lastIndex = selectedIdx
 
 				if activeTab.Valid() {
-					renderSubNavActivePill(c, deck, activeTab, &local.pillAnchor, &tok, vertical, rtl, reduced)
+					renderSubNavActivePill(c, root, deck, activeTab, &tok, vertical, rtl, disabled)
 				}
 			}
 
@@ -337,16 +356,11 @@ func subNavRelativeBounds(tab, deck ui.Rect) ui.Rect {
 	return ui.Rect{X: tab.X - deck.X, Y: tab.Y - deck.Y, W: tab.W, H: tab.H}
 }
 
-func renderSubNavActivePill(c *ui.Context, deck, tab ui.Element, anchor *ui.Handle, tok *theme.Tokens, vertical, rtl, reduced bool) {
+func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *theme.Tokens, vertical, rtl, disabled bool) {
+	anchor := handlepool.Local(c, root, "pill-anchor")
 	tab.Bind(anchor)
-	tabBounds, deckBounds := tab.Bounds(), deck.Bounds()
-	tabLayout, deckLayout := tab.LayoutBounds(), deck.LayoutBounds()
-	// The pill inherits any transform on the deck, so place it in the
-	// untransformed layout space when the host transforms the navigation.
-	if tabBounds != tabLayout || deckBounds != deckLayout {
-		tabBounds, deckBounds = tabLayout, deckLayout
-	}
-	target := subNavRelativeBounds(tabBounds, deckBounds)
+	// The pill inherits the deck's transforms, so place it in layout space.
+	target := subNavRelativeBounds(tab.LayoutBounds(), deck.LayoutBounds())
 	services := c.Services()
 	deck.DrawOver(func(_ *ui.Painter, currentDeck ui.Rect) {
 		// Build sees the last commit. Check the new geometry after layout,
@@ -360,21 +374,24 @@ func renderSubNavActivePill(c *ui.Context, deck, tab ui.Element, anchor *ui.Hand
 	}
 
 	black := tok.Mode == theme.AppearanceBlack
+	face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
+	if disabled {
+		face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
+	}
 	pill := ui.Box(c.Key("active-pill")).Absolute().Left(target.X).Top(target.Y).Size(target.W, target.H).
-		ZIndex(-1).Radius(theme.RadiusCard).Background(tok.Selection.Surface).
+		ZIndex(-1).Radius(theme.RadiusCard).Background(face).
 		AccessHidden(true).PassThrough()
 
 	// In the OLED rail the leading bar carries selection. The horizontal pill
 	// has no leading bar, so its perimeter carries selection instead.
 	if !black || !vertical {
-		pill.Border(theme.BorderWidthBase, tok.Selection.Border)
+		pill.Border(theme.BorderWidthBase, edge)
 	}
 	if !vertical || tok.Mode == theme.AppearanceLight {
 		tok.Shadow.Subtle.Apply(pill)
 	}
 
 	if vertical {
-		barInk := tok.Selection.Mark
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			barH := min(float32(16), max(float32(10), r.H-16))
 			y := r.Y + (r.H-barH)/2
@@ -386,22 +403,25 @@ func renderSubNavActivePill(c *ui.Context, deck, tab ui.Element, anchor *ui.Hand
 			if rtl {
 				x = r.X + r.W - inset - 2.5
 			}
-			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, barInk, 1.25)
+			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, mark, 1.25)
 		})
 	}
 
-	transition := ui.ElementTransition{Animation: &subNavPillSpring}
-	if reduced {
-		transition.Animation = nil
-		transition.Duration = -1
+	switch {
+	case !disabled && canAnimate(c, root) && deck.InView():
+		pill.Transition(ui.ElementTransition{Animation: &subNavPillSpring})
+	case pill.Transitioning():
+		// Drop the running spring, then register its resting box for the next move.
+		services.Invalidate()
+	default:
+		pill.Transition(ui.ElementTransition{Position: true, Size: true, Duration: -1})
 	}
-	pill.Transition(transition)
 }
 
 func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
 	black := tok.Mode == theme.AppearanceBlack
 	tab.AlignItems(ui.Center).MinWidth(0).Radius(theme.RadiusCard).
-		Selected(active).Disabled(item.Disabled).DimDisabled(false).Label(item.Label).
+		Selected(active).DimDisabled(false).Label(item.Label).
 		Background(ui.Transparent)
 	if vertical {
 		tab.FillWidth().MinHeight(34).Padding(7, 10).PaddingStart(12).Gap(8).Justify(ui.Start)
@@ -468,11 +488,12 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 	black := tok.Mode == theme.AppearanceBlack
 	ink, iconInk, dotInk := tok.Text.Tertiary, tok.Text.Muted, tok.Selection.Mark
 	weight := 500
-	if item.Disabled {
-		ink, iconInk, dotInk = tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Icon
-	} else if active {
+	if active {
 		ink, iconInk = tok.Selection.Text, tok.Selection.Text
 		weight = 600
+	}
+	if item.Disabled {
+		ink, iconInk, dotInk = tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Icon
 	}
 
 	if item.Icon != nil {
