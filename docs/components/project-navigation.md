@@ -202,20 +202,26 @@ do not flash heavy overlays.
 `sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
 persistent session hierarchy with live dynamic creation and removal motion:
 
-- **Flush project headers and compact worktree nesting**: top-level projects
+- **Flush project headers and flat sibling worktrees**: top-level projects
   render as 0-DIP collapsible headers without outer tree lines. Git projects
-  keep primary `main` stable at the top alongside standalone worktrees, drawing
-  a single subtle vertical guide under expanded worktrees so titles keep wide
-  horizontal room inside narrow sidebars. Non-Git projects mount sessions
-  directly at two levels.
+  keep primary `main` first alongside all standalone worktrees as flat siblings
+  (empty 0-session worktrees stay visible with their disclosure chevron hidden),
+  drawing a single subtle vertical guide under expanded worktrees so titles keep
+  wide horizontal room. Non-Git projects mount sessions directly at two levels.
+- **Single-click fold, double-click and tail workspace entry**: clicking any
+  non-empty worktree row folds or expands it just like a project header while
+  updating trailing conservation badges (`[active shells] -> [purple workers] ->
+  [right-anchored running sessions]`). Entering a worktree workspace uses
+  double-click, a caller-injected hover workspace icon placed to the left of the
+  rightmost `+` action, or its context menu.
+- **Configurable runtime tags (`RuntimeTagMode`)**: session runtime tags
+  (`Agent` / `CLI`) default to `RuntimeTagHover` (revealed on row hover or
+  focus so resting lists stay calm and wide), and can be switched to
+  `RuntimeTagAlways` or `RuntimeTagHidden`.
 - **Single `ShowWorktrees` switch**: disabling `ShowWorktrees` flattens Git
   projects cleanly to `Project -> Session` without layout collisions, attaching
   `status.SessionWorktreeBadge` only to standalone (non-primary) worktree
   sessions.
-- **Separate worktree disclosure and selection**: clicking the leading chevron
-  toggles worktree expansion and updates trailing conservation badges
-  (`[active shells] -> [purple workers] -> [right-anchored running sessions]`),
-  while clicking the branch title invokes `OnSelectWorktree`.
 - **Smooth single, atomic, and batch transitions**: `WorkspaceTree` coordinates
   group and row transitions so single session inserts, atomic worktree +
   session creation, concurrent multi-item batches, archive undo removal, and

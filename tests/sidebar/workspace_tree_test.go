@@ -94,7 +94,12 @@ func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
 
 func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 	projects := sampleWorkspaceProjects()
+	// Add a 0-session empty worktree to verify it remains rendered without a chevron.
+	projects[0].Worktrees = append(projects[0].Worktrees, sidebar.WorkspaceWorktree{
+		ID: "wt-empty", Branch: "feat/empty", Expanded: false,
+	})
 	showWorktrees := true
+	runtimeMode := sidebar.RuntimeTagHover
 	selectedID := "s-main"
 	var selectedWt, selectedSess string
 
@@ -103,6 +108,7 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 			Label:            "Workspace",
 			SelectedID:       selectedID,
 			ShowWorktrees:    showWorktrees,
+			RuntimeTagMode:   runtimeMode,
 			AnimateChanges:   true,
 			OnSelectWorktree: func(_, wtID string) { selectedWt = wtID; selectedID = wtID },
 			OnSelectSession:  func(_, _, sID string) { selectedSess = sID; selectedID = sID },
@@ -110,11 +116,48 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 	}, 360, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
+	// Empty worktree stays visible even with 0 sessions.
+	if !tt.HasText("feat/empty") {
+		t.Fatal("empty 0-session worktree was omitted")
+	}
+
+	// Default RuntimeTagHover hides runtime tags at rest and reveals them on hover.
+	if tt.HasText("Agent") {
+		t.Fatal("RuntimeTagHover unexpectedly showed Agent tag at rest")
+	}
+	mainSessBox, ok := tt.Find("Main audit")
+	if !ok {
+		t.Fatal("missing Main audit row")
+	}
+	tt.Move(mainSessBox.X+mainSessBox.W/2, mainSessBox.Y+mainSessBox.H/2)
+	if !tt.HasText("Agent") {
+		t.Fatal("RuntimeTagHover did not reveal Agent tag on hover")
+	}
+	tt.Move(0, 0)
+	if tt.HasText("Agent") {
+		t.Fatal("RuntimeTagHover did not hide Agent tag after pointer left")
+	}
+
+	// RuntimeTagAlways displays runtime tags continuously; RuntimeTagHidden suppresses even on hover.
+	runtimeMode = sidebar.RuntimeTagAlways
+	tt.Frame()
+	if !tt.HasText("Agent") {
+		t.Fatal("RuntimeTagAlways did not show Agent tag at rest")
+	}
+	runtimeMode = sidebar.RuntimeTagHidden
+	tt.Frame()
+	tt.Move(mainSessBox.X+mainSessBox.W/2, mainSessBox.Y+mainSessBox.H/2)
+	if tt.HasText("Agent") {
+		t.Fatal("RuntimeTagHidden unexpectedly revealed Agent tag on hover")
+	}
+	tt.Move(0, 0)
+	runtimeMode = sidebar.RuntimeTagHover
+	tt.Frame()
+
 	// Collapsed feat/nav exposes conservation summary in its tree-item accessible name
 	// and renders badges left-to-right: [shell] < [workers] < [running].
 	collapsedLabel := "feat/nav · 1 active shells · 3 active background workers · 1 running sessions"
-	wtRow, ok := tt.AccessByRole(ui.RoleTreeItem, collapsedLabel)
-	if !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, collapsedLabel); !ok {
 		t.Fatalf("missing collapsed worktree item with conservation label %q", collapsedLabel)
 	}
 	shellBox, okS := tt.Find("1 active shells")
@@ -127,22 +170,16 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 		t.Fatalf("collapsed badge order wrong: shell=%.1f worker=%.1f run=%.1f", shellBox.X, workerBox.X, runBox.X)
 	}
 
-	// Clicking worktree title selects worktree without expanding it.
+	// Single click anywhere on feat/nav row expands it directly (matching project header ergonomics)
+	// without firing OnSelectWorktree.
 	wtText, ok := tt.Find("feat/nav")
 	if !ok {
 		t.Fatal("missing feat/nav row")
 	}
 	tt.ClickAt(wtText.X+wtText.W/2, wtText.Y+wtText.H/2)
-	if selectedWt != "wt-feat" || projects[0].Worktrees[1].Expanded {
-		t.Fatalf("clicking worktree title failed separation: selectedWt=%q expanded=%v", selectedWt, projects[0].Worktrees[1].Expanded)
-	}
-
-	// Clicking leading chevron expands feat/nav without changing selection;
-	// running/worker badges unfold onto child session while active shell badge stays.
-	tt.ClickAt(wtRow.Bounds.X+18, wtRow.Bounds.Y+wtRow.Bounds.H/2)
 	tt.Frame()
-	if !projects[0].Worktrees[1].Expanded {
-		t.Fatal("clicking worktree chevron did not expand feat/nav")
+	if !projects[0].Worktrees[1].Expanded || selectedWt != "" {
+		t.Fatalf("single click on worktree failed direct fold: expanded=%v selectedWt=%q", projects[0].Worktrees[1].Expanded, selectedWt)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · 1 active shells"); !ok {
 		t.Fatal("expanded worktree did not drop running/worker summary while keeping active shells")
@@ -155,6 +192,19 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 	}
 	if !tt.HasText("Routing pass") || !tt.HasText("Quick memo") {
 		t.Fatal("expanded worktree child or non-git direct session missing")
+	}
+
+	// Double clicking empty worktree opens its workspace via OnSelectWorktree.
+	emptyBox, ok := tt.Find("feat/empty")
+	if !ok {
+		t.Fatal("missing feat/empty row")
+	}
+	tt.Advance(600 * time.Millisecond)
+	tt.ClickAt(emptyBox.X+emptyBox.W/2, emptyBox.Y+emptyBox.H/2)
+	tt.Advance(50 * time.Millisecond)
+	tt.ClickAt(emptyBox.X+emptyBox.W/2, emptyBox.Y+emptyBox.H/2)
+	if selectedWt != "wt-empty" {
+		t.Fatalf("double-clicking empty worktree did not open workspace: selectedWt=%q", selectedWt)
 	}
 
 	// Switching ShowWorktrees=false flattens Git projects to 2 levels and shows

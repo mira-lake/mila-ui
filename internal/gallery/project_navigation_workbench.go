@@ -19,24 +19,27 @@ const projectNavigationWorkbenchID = "project-navigation-workbench"
 
 type navWorkbenchCodeKey struct {
 	showWorktrees bool
+	runtimeMode   sidebar.RuntimeTagMode
 	reduced       bool
 }
 
 type navWorkbenchDemo struct {
-	Projects      []sidebar.WorkspaceProject
-	SelectedID    string
-	ShowWorktrees bool
-	Reduced       bool
-	Scroll        ui.ScrollState
-	RevealID      string
-	RevealSeq     uint64
-	LastEvent     string
-	NextSeq       int
-	Archives      map[string]*button.UndoButtonState
-	Archived      map[string]bool
-	locale        string
-	initialized   bool
-	code          exampleCodeCache[navWorkbenchCodeKey]
+	Projects             []sidebar.WorkspaceProject
+	SelectedID           string
+	ShowWorktrees        bool
+	ShowRuntimeTag       bool
+	AlwaysShowRuntimeTag bool
+	Reduced              bool
+	Scroll               ui.ScrollState
+	RevealID             string
+	RevealSeq            uint64
+	LastEvent            string
+	NextSeq              int
+	Archives             map[string]*button.UndoButtonState
+	Archived             map[string]bool
+	locale               string
+	initialized          bool
+	code                 exampleCodeCache[navWorkbenchCodeKey]
 }
 
 type navWorkbenchFamily struct{ Form, Module, Preview navWorkbenchDemo }
@@ -60,9 +63,21 @@ func navWorkbenchCopy(locale, key string) string {
 	return galleryText(locale, "projectNavWorkbench"+key)
 }
 
+func (d *navWorkbenchDemo) runtimeTagMode() sidebar.RuntimeTagMode {
+	if !d.ShowRuntimeTag {
+		return sidebar.RuntimeTagHidden
+	}
+	if d.AlwaysShowRuntimeTag {
+		return sidebar.RuntimeTagAlways
+	}
+	return sidebar.RuntimeTagHover
+}
+
 func (d *navWorkbenchDemo) init(locale string) {
 	if !d.initialized {
 		d.ShowWorktrees = true
+		d.ShowRuntimeTag = true
+		d.AlwaysShowRuntimeTag = false
 		d.Archives = make(map[string]*button.UndoButtonState)
 		d.Archived = make(map[string]bool)
 		d.Projects = initialWorkbenchProjects(locale)
@@ -80,6 +95,8 @@ func (d *navWorkbenchDemo) init(locale string) {
 func (d *navWorkbenchDemo) reset(locale string) {
 	d.close()
 	d.ShowWorktrees = true
+	d.ShowRuntimeTag = true
+	d.AlwaysShowRuntimeTag = false
 	d.Reduced = false
 	d.Scroll = ui.ScrollState{}
 	d.RevealID = ""
@@ -130,6 +147,9 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
 						},
 					},
+				},
+				{
+					ID: "wb-wt-mila-empty", Branch: "chore/sandbox", Primary: false, Expanded: false,
 				},
 			},
 		},
@@ -523,6 +543,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, compact bool) {
 		Label:          navWorkbenchCopy(locale, "Name"),
 		SelectedID:     d.SelectedID,
 		ShowWorktrees:  d.ShowWorktrees,
+		RuntimeTagMode: d.runtimeTagMode(),
 		AnimateChanges: true,
 		ReduceMotion:   d.Reduced || compact,
 		Scroll:         &d.Scroll,
@@ -551,10 +572,20 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, compact bool) {
 			if compact {
 				return
 			}
+			// Inject workspace entry to the left while keeping "+" anchored at
+			// the exact rightmost 28-DIP edge matching project rows.
+			c.Key("wt-open")
+			openLabel := navWorkbenchCopy(locale, "OpenWorktreeAction")
+			sidebar.RowAction(c, row, openLabel, icons.AppWindow()).
+				Label(openLabel + " · " + wt.Branch).
+				OnClick(func() {
+					d.SelectedID = wt.ID
+					d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), wt.Branch)
+				})
 			c.Key("wt-new")
-			label := projectNavigationText(locale, "new")
-			sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
-				Label(label + " · " + wt.Branch).
+			newLabel := projectNavigationText(locale, "new")
+			sidebar.RowAction(c, row, newLabel, icons.MessageSquarePlus()).
+				Label(newLabel + " · " + wt.Branch).
 				OnClick(func() { d.createSessionInTarget(locale, project.ID, wt.ID) })
 		},
 		OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
@@ -603,22 +634,31 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, compact bool) {
 }
 
 func navWorkbenchSource(d *navWorkbenchDemo) string {
-	key := navWorkbenchCodeKey{d.ShowWorktrees, d.Reduced}
+	mode := d.runtimeTagMode()
+	key := navWorkbenchCodeKey{d.ShowWorktrees, mode, d.Reduced}
 	return d.code.get(key, func() string {
+		modeExpr := "sidebar.RuntimeTagHover"
+		switch mode {
+		case sidebar.RuntimeTagAlways:
+			modeExpr = "sidebar.RuntimeTagAlways"
+		case sidebar.RuntimeTagHidden:
+			modeExpr = "sidebar.RuntimeTagHidden"
+		}
 		return fmt.Sprintf(`sidebar.WorkspaceTree(c, model.Projects, sidebar.WorkspaceTreeOptions{
     Label:            "Workspace Navigation",
     SelectedID:       model.SelectedID,
     ShowWorktrees:    %t,
+    RuntimeTagMode:   %s,
     AnimateChanges:   true,
     ReduceMotion:     %t,
     Scroll:           &model.Scroll,
     RevealID:         model.RevealID,
     RevealSeq:        model.RevealSeq,
-    OnSelectWorktree: openWorktreeTabGroup,
+    OnSelectWorktree: openWorktreeTabGroup, // triggered on double-click
     OnSelectSession:  openSessionAndConfirmRead,
-    OnWorktreeTail:   buildNewSessionAction,
+    OnWorktreeTail:   buildWorktreeTailActions, // [Open workspace] [+]
     OnSessionTail:    buildArchiveUndoAction,
-}).Width(340).Height(430)`, d.ShowWorktrees, d.Reduced)
+}).Width(340).Height(430)`, d.ShowWorktrees, modeExpr, d.Reduced)
 	})
 }
 
@@ -655,6 +695,26 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 							c.Key("wb-show-worktrees")
 							toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+						})
+						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+							label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
+							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+							c.Key("wb-show-runtime-tag")
+							toggle.Switch(c, &d.ShowRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+						})
+						ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+							label := navWorkbenchCopy(locale, "AlwaysShowRuntimeToggle")
+							textColor := c.Theme().Text
+							if !d.ShowRuntimeTag {
+								textColor = theme.TokensFor(c.Theme()).Disabled.Text
+							}
+							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(textColor).SingleLine().AccessHidden(true)
+							c.Key("wb-always-runtime-tag")
+							toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
+								Label:        label,
+								Disabled:     !d.ShowRuntimeTag,
+								ReduceMotion: d.Reduced,
+							})
 						})
 						c.Key("wb-reduced")
 						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})

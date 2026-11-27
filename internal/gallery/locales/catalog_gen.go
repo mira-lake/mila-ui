@@ -50896,11 +50896,23 @@ func (msgs Messages) ProjectNavWorkbenchActToggleHibernate() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchActToggleHibernate", nil)
 }
 
-// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git 项目：Git 项目稳定置顶主分支 main …"
+// ProjectNavWorkbenchAlwaysShowRuntimeToggle says "始终常亮显示运行类型（关则仅悬停显现）"
+// in the language the app shows.
+func ProjectNavWorkbenchAlwaysShowRuntimeToggle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchAlwaysShowRuntimeToggle()
+}
+
+// ProjectNavWorkbenchAlwaysShowRuntimeToggle says "始终常亮显示运行类型（关则仅悬停显现）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchAlwaysShowRuntimeToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchAlwaysShowRuntimeToggle", nil)
+}
+
+// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git …"
 // in the language the app shows.
 func ProjectNavWorkbenchContract() string { return In(i18n.Locale()).ProjectNavWorkbenchContract() }
 
-// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git 项目：Git 项目稳定置顶主分支 main …"
+// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git …"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchContract() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchContract", nil)
@@ -50918,13 +50930,13 @@ func (msgs Messages) ProjectNavWorkbenchContractTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchContractTitle", nil)
 }
 
-// ProjectNavWorkbenchDescription says "顶格项目头、稳定 main 与独立工作树紧凑树线、ShowWorktrees 拍平开关，以及单条/工作树+…"
+// ProjectNavWorkbenchDescription says "顶格项目头、平级工作树单点折/展与双击/行尾进现场、默认悬停显示运行类型标签、Show…"
 // in the language the app shows.
 func ProjectNavWorkbenchDescription() string {
 	return In(i18n.Locale()).ProjectNavWorkbenchDescription()
 }
 
-// ProjectNavWorkbenchDescription says "顶格项目头、稳定 main 与独立工作树紧凑树线、ShowWorktrees 拍平开关，以及单条/工作树+…"
+// ProjectNavWorkbenchDescription says "顶格项目头、平级工作树单点折/展与双击/行尾进现场、默认悬停显示运行类型标签、Show…"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchDescription() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchDescription", nil)
@@ -51098,11 +51110,11 @@ func (msgs Messages) ProjectNavWorkbenchGenWorktreeSession() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenWorktreeSession", nil)
 }
 
-// ProjectNavWorkbenchHint says "点工作树左侧箭头折/展看 [>_][•][●] 信息守恒，点分支名选工作树；悬停行尾可新建或 …"
+// ProjectNavWorkbenchHint says "单击工作树整行折/展看 [>_][•][●] …"
 // in the language the app shows.
 func ProjectNavWorkbenchHint() string { return In(i18n.Locale()).ProjectNavWorkbenchHint() }
 
-// ProjectNavWorkbenchHint says "点工作树左侧箭头折/展看 [>_][•][●] 信息守恒，点分支名选工作树；悬停行尾可新建或 …"
+// ProjectNavWorkbenchHint says "单击工作树整行折/展看 [>_][•][●] …"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchHint() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchHint", nil)
@@ -51126,6 +51138,18 @@ func ProjectNavWorkbenchName() string { return In(i18n.Locale()).ProjectNavWorkb
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchName() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchName", nil)
+}
+
+// ProjectNavWorkbenchOpenWorktreeAction says "打开工作树现场"
+// in the language the app shows.
+func ProjectNavWorkbenchOpenWorktreeAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchOpenWorktreeAction()
+}
+
+// ProjectNavWorkbenchOpenWorktreeAction says "打开工作树现场"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchOpenWorktreeAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchOpenWorktreeAction", nil)
 }
 
 // ProjectNavWorkbenchProjNotes says "日常对话（非 Git）"
@@ -51200,6 +51224,18 @@ func ProjectNavWorkbenchSessRouting() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchSessRouting() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessRouting", nil)
+}
+
+// ProjectNavWorkbenchShowRuntimeTagToggle says "显示运行类型标签（Agent / CLI）"
+// in the language the app shows.
+func ProjectNavWorkbenchShowRuntimeTagToggle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchShowRuntimeTagToggle()
+}
+
+// ProjectNavWorkbenchShowRuntimeTagToggle says "显示运行类型标签（Agent / CLI）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchShowRuntimeTagToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchShowRuntimeTagToggle", nil)
 }
 
 // ProjectNavWorkbenchShowWorktreesToggle says "显示工作树层级（关后拍平为两层会话）"

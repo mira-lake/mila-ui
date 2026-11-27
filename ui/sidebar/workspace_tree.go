@@ -52,6 +52,21 @@ type WorkspaceSession struct {
 	Exiting bool
 }
 
+// RuntimeTagMode controls when persistent session rows in a [WorkspaceTree]
+// display their runtime kind badge (such as "Agent" or "CLI"). The zero value
+// is [RuntimeTagHover], keeping resting rows calm and wide while revealing the
+// runtime kind on pointer hover or keyboard focus.
+type RuntimeTagMode uint8
+
+const (
+	// RuntimeTagHover reveals the runtime tag only when its row is hovered or focused.
+	RuntimeTagHover RuntimeTagMode = iota
+	// RuntimeTagAlways displays the runtime tag continuously on every session row.
+	RuntimeTagAlways
+	// RuntimeTagHidden omits the runtime tag completely.
+	RuntimeTagHidden
+)
+
 // WorkspaceTreeOptions configures [WorkspaceTree] presentation, disclosure,
 // dynamic change animations, and row-level callbacks. Callers retain project
 // slices, Scroll state, selection, and per-row action state.
@@ -63,6 +78,9 @@ type WorkspaceTreeOptions struct {
 	// (Project -> Session, attaching a compact worktree icon badge to
 	// standalone worktree sessions). Non-Git projects always render 2 levels.
 	ShowWorktrees bool
+	// RuntimeTagMode selects when session rows show their runtime tag.
+	// Zero value is [RuntimeTagHover] (reveal on hover/focus).
+	RuntimeTagMode RuntimeTagMode
 	// HideWorktreeGuides omits the subtle vertical hairline connecting an
 	// expanded worktree to its child sessions.
 	HideWorktreeGuides bool
@@ -78,14 +96,19 @@ type WorkspaceTreeOptions struct {
 	Header    func(*ui.Context)
 	Footer    func(*ui.Context)
 
+	// OnSelectWorktree runs when the user double-clicks a worktree row (or when
+	// caller-injected tail/menu actions open the worktree workspace). Single
+	// clicking a non-empty worktree row toggles its disclosure directly.
 	OnSelectWorktree func(projectID, worktreeID string)
 	OnSelectSession  func(projectID, worktreeID, sessionID string)
 
 	// OnProjectTail builds an optional quiet right-edge action revealed on
 	// project row hover or keyboard focus (for example "+ New session").
 	OnProjectTail func(c *ui.Context, project WorkspaceProject, row ui.Element)
-	// OnWorktreeTail builds an optional quiet right-edge action revealed on
-	// worktree row hover or keyboard focus (for example "+ New session").
+	// OnWorktreeTail builds optional quiet right-edge actions revealed on
+	// worktree row hover or keyboard focus (for example "[Open workspace] [+]"),
+	// laid out in a right-aligned row so the rightmost primary action aligns
+	// vertically with project and session rows.
 	OnWorktreeTail func(c *ui.Context, project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	// OnSessionTail builds an optional primary tail action (such as an archive
 	// UndoButton) that replaces the resting 28-DIP status slot on hover, focus,
@@ -374,10 +397,11 @@ func renderWorkspaceWorktree(
 	animate, rowAnimate, reduced, shouldReveal bool,
 ) {
 	wtDisabled := parentDisabled || wt.Disabled
+	hasSessions := len(wt.Sessions) > 0
 	wtOpen := workspaceWorktreeOpen(wt)
 	wtKey := "w:" + wt.ID
 	wtWasOpen := motion.initialized && motion.openGroups[wtKey]
-	if *wtOpen {
+	if hasSessions && *wtOpen {
 		motion.nextOpen[wtKey] = true
 	}
 	running, workers := workspaceWorktreeSummary(wt)
@@ -386,7 +410,7 @@ func renderWorkspaceWorktree(
 	if wt.ActiveShells > 0 {
 		wtLabel += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": wt.ActiveShells})
 	}
-	if !*wtOpen {
+	if hasSessions && !*wtOpen {
 		if workers > 0 {
 			wtLabel += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": workers})
 		}
@@ -399,9 +423,12 @@ func renderWorkspaceWorktree(
 	var part ui.TreeItemParts
 	var row ui.Element
 	if wtDisabled {
-		row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true).Expanded(*wtOpen)
-	} else {
+		row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true).Expanded(hasSessions && *wtOpen)
+	} else if hasSessions {
 		part = tree.Item(wtOpen)
+		row = part.Row
+	} else {
+		part = tree.Item(nil)
 		row = part.Row
 	}
 	row.Level(2).Disabled(wtDisabled).Selected(selected).
@@ -419,53 +446,54 @@ func renderWorkspaceWorktree(
 		row.ScrollIntoView()
 	}
 
-	chevronToggled := false
+	// Single click on the worktree row toggles disclosure (matching project headers);
+	// double click opens the worktree workspace and restores the fold state from
+	// click #1 so double-clicking never leaves a worktree unintentionally folded.
 	if !wtDisabled {
 		projID, wtID := proj.ID, wt.ID
-		row.OnClick(func() {
-			if chevronToggled {
-				return
+		if row.DoubleClicked() {
+			if hasSessions {
+				*wtOpen = !*wtOpen
 			}
 			if o.OnSelectWorktree != nil {
 				o.OnSelectWorktree(projID, wtID)
 			}
-		})
+		} else if hasSessions && row.Clicked() {
+			*wtOpen = !*wtOpen
+		}
 	}
 
 	hovered := row.Hovered() && !wtDisabled
-	tailRevealed := hovered || row.FocusVisible()
+	tailRevealed := hovered || row.FocusVisible() || row.FocusWithin()
 	row.Children(func() {
-		progress := float32(0)
-		if *wtOpen {
-			progress = 1
-		}
-		if !reduced {
-			progress = row.AnimateTo("wt-disclosure", progress, ui.Smooth)
-		} else {
-			row.Jump("wt-disclosure", progress)
-		}
-		angle := -90 * (1 - progress)
-		if rtl {
-			angle = -angle
-		}
-		chevColor := tok.Text.Muted
-		if hovered || selected {
-			chevColor = tok.Text.Secondary
-		}
-		if wtDisabled {
-			chevColor = tok.Disabled.Icon
-		}
-		c.Key("disclosure")
-		chevBtn := ui.Box(c).Size(16, 16).Shrink(0).Center().Radius(theme.RadiusSmall).AccessHidden(true)
-		if !wtDisabled {
-			chevBtn.OnClick(func() {
-				chevronToggled = true
-				*wtOpen = !*wtOpen
+		if hasSessions {
+			progress := float32(0)
+			if *wtOpen {
+				progress = 1
+			}
+			if !reduced {
+				progress = row.AnimateTo("wt-disclosure", progress, ui.Smooth)
+			} else {
+				row.Jump("wt-disclosure", progress)
+			}
+			angle := -90 * (1 - progress)
+			if rtl {
+				angle = -angle
+			}
+			chevColor := tok.Text.Muted
+			if hovered || selected {
+				chevColor = tok.Text.Secondary
+			}
+			if wtDisabled {
+				chevColor = tok.Disabled.Icon
+			}
+			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
+				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).Rotate(angle).TextColor(chevColor).AccessHidden(true)
 			})
+		} else {
+			// Empty worktree retains its 16-DIP leading gutter so branch glyphs stay aligned.
+			ui.Box(c).Size(16, 16).Shrink(0).AccessHidden(true)
 		}
-		chevBtn.Children(func() {
-			ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).Rotate(angle).TextColor(chevColor).AccessHidden(true)
-		})
 
 		branchIconColor := tok.Text.Muted
 		if selected || hovered {
@@ -493,7 +521,7 @@ func renderWorkspaceWorktree(
 
 		// Information-conservation trailing badges ordered left-to-right from
 		// rarest to most frequent: active shells -> purple workers -> right-anchored running.
-		hasBadges := wt.ActiveShells > 0 || (!*wtOpen && (workers > 0 || running > 0))
+		hasBadges := wt.ActiveShells > 0 || (hasSessions && !*wtOpen && (workers > 0 || running > 0))
 		if hasBadges {
 			badges := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
 			if o.OnWorktreeTail != nil && tailRevealed {
@@ -503,7 +531,7 @@ func renderWorkspaceWorktree(
 				if wt.ActiveShells > 0 {
 					status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: wt.ActiveShells})
 				}
-				if !*wtOpen {
+				if hasSessions && !*wtOpen {
 					if workers > 0 {
 						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
 							Count: workers,
@@ -520,20 +548,24 @@ func renderWorkspaceWorktree(
 		}
 
 		if o.OnWorktreeTail != nil {
-			tailBox := ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).
-				Absolute().Top(1).Bottom(1).Center()
+			tailRow := ui.Row(c).Height(workspaceTailSlotWidth).Shrink(0).
+				Absolute().Top(1).Bottom(1).AlignItems(ui.Center).Gap(theme.SpaceHairline)
 			if rtl {
-				tailBox.Left(theme.SpaceTight)
+				tailRow.Left(theme.SpaceTight)
 			} else {
-				tailBox.Right(theme.SpaceTight)
+				tailRow.Right(theme.SpaceTight)
 			}
-			tailBox.Children(func() {
+			tailRow.Children(func() {
 				o.OnWorktreeTail(c, *proj, *wt, row)
 			})
 		}
 	})
 	if o.OnWorktreeRow != nil {
 		o.OnWorktreeRow(c, *proj, *wt, row)
+	}
+
+	if !hasSessions {
+		return
 	}
 
 	buildSessions := func() {
@@ -546,7 +578,7 @@ func renderWorkspaceWorktree(
 	var group ui.Element
 	if !wtDisabled {
 		group = part.Group(buildSessions)
-	} else if *wtOpen && len(wt.Sessions) > 0 {
+	} else if *wtOpen {
 		c.Key(row.ID())
 		group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
 		group.Children(buildSessions)
@@ -680,8 +712,19 @@ func renderWorkspaceSession(
 			FontSize(theme.FontLabel).FontWeight(fontWeight).
 			TextColor(textColor).SingleLine().Ellipsis("…")
 
-		if sess.Runtime != "" {
-			status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: sess.Runtime})
+		showRuntime := sess.Runtime != "" && (o.RuntimeTagMode == RuntimeTagAlways ||
+			(o.RuntimeTagMode == RuntimeTagHover && (hovered || row.FocusVisible() || row.FocusWithin())))
+		if showRuntime {
+			c.Key("runtime-tag")
+			tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: sess.Runtime})
+			if tag.Valid() && o.RuntimeTagMode == RuntimeTagHover && !reduced {
+				tag.Transition(ui.ElementTransition{
+					Duration:     overlay.ActionRevealDuration,
+					ExitDuration: -1,
+					Ease:         ui.EaseOut,
+					Enter:        &ui.Motion{Opacity: 0},
+				})
+			}
 		}
 		if sess.ActiveWorkers > 0 {
 			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{

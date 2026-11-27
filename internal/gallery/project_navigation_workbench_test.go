@@ -23,12 +23,73 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-	tt := ui.NewTesterWith(s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
-	// Collapsed fix/scroll-clip worktree exposes its right-anchored running count badge.
+	// Collapsed fix/scroll-clip worktree exposes its right-anchored running count badge,
+	// empty chore/sandbox stays visible, and Agent/CLI tags stay hidden at rest (hover-only default).
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 个运行中会话"); !ok {
 		t.Fatal("collapsed fix/scroll-clip worktree missing running count badge")
 	}
+	if !tt.HasText("chore/sandbox") {
+		t.Fatal("empty 0-session worktree chore/sandbox missing")
+	}
+	if _, okA := tt.Find("运行类型：Agent"); okA {
+		t.Fatal("Agent runtime tag unexpectedly shown at rest under default RuntimeTagHover mode")
+	}
+	if _, okC := tt.Find("运行类型：CLI"); okC {
+		t.Fatal("CLI runtime tag unexpectedly shown at rest under default RuntimeTagHover mode")
+	}
+
+	// Hovering a worktree reveals [Open workspace] to the left of rightmost [+ New session],
+	// and clicking [Open workspace] opens the worktree without collapsing it.
+	wtBox, ok := tt.Find("feat/session-nav")
+	if !ok {
+		t.Fatal("missing feat/session-nav row")
+	}
+	tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+	openWTBox, okO := tt.Find(navWorkbenchCopy("zh-Hans", "OpenWorktreeAction") + " · feat/session-nav")
+	newWTBox, okN := tt.Find(projectNavigationText("zh-Hans", "new") + " · feat/session-nav")
+	if !okO || !okN || !(openWTBox.X < newWTBox.X) {
+		t.Fatalf("worktree tail order wrong (want open < new): open=%v(%+v) new=%v(%+v)", okO, openWTBox, okN, newWTBox)
+	}
+	tt.ClickAt(openWTBox.X+openWTBox.W/2, openWTBox.Y+openWTBox.H/2)
+	tt.Frame()
+	if s.NavWorkbench.Form.SelectedID != "wb-wt-mila-nav" || !s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
+		t.Fatalf("worktree tail open action failed or collapsed row: sel=%q exp=%v",
+			s.NavWorkbench.Form.SelectedID, s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded)
+	}
+	tt.Move(0, 0)
+
+	// Toggle "Always show runtime tags" on -> Agent/CLI appear continuously;
+	// toggle "Show runtime tags" off -> suppressed completely.
+	alwaysSw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "AlwaysShowRuntimeToggle"))
+	if !ok {
+		t.Fatal("missing AlwaysShowRuntimeToggle switch")
+	}
+	tt.ClickAt(alwaysSw.Bounds.X+alwaysSw.Bounds.W/2, alwaysSw.Bounds.Y+alwaysSw.Bounds.H/2)
+	tt.Frame()
+	if _, okA := tt.Find("运行类型：Agent"); !okA {
+		t.Fatal("AlwaysShowRuntimeToggle did not pin Agent tag visible")
+	}
+	if _, okC := tt.Find("运行类型：CLI"); !okC {
+		t.Fatal("AlwaysShowRuntimeToggle did not pin CLI tag visible")
+	}
+	showTagSw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowRuntimeTagToggle"))
+	if !ok {
+		t.Fatal("missing ShowRuntimeTagToggle switch")
+	}
+	tt.ClickAt(showTagSw.Bounds.X+showTagSw.Bounds.W/2, showTagSw.Bounds.Y+showTagSw.Bounds.H/2)
+	tt.Frame()
+	if _, okA := tt.Find("运行类型：Agent"); okA {
+		t.Fatal("ShowRuntimeTagToggle=false did not hide Agent tag")
+	}
+	if _, okC := tt.Find("运行类型：CLI"); okC {
+		t.Fatal("ShowRuntimeTagToggle=false did not hide CLI tag")
+	}
+	// Restore ShowRuntimeTag=true, Always=false for subsequent action tests.
+	tt.ClickAt(showTagSw.Bounds.X+showTagSw.Bounds.W/2, showTagSw.Bounds.Y+showTagSw.Bounds.H/2)
+	tt.ClickAt(alwaysSw.Bounds.X+alwaysSw.Bounds.W/2, alwaysSw.Bounds.Y+alwaysSw.Bounds.H/2)
+	tt.Frame()
 
 	// Atomic worktree + session creation adds a new worktree and selects its running session.
 	wtBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActNewWorktreeSession"))
@@ -120,7 +181,7 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		tt := ui.NewTesterWith(s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Advance(300 * time.Millisecond)
 
 		capture := func(suffix string) {
@@ -136,6 +197,18 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		capture("worktrees")
 
 		if m.mode == theme.AppearanceDark {
+			// Capture hovered worktree tail ([Open workspace] [+]) and hovered session ([Agent] reveal).
+			if wtBox, ok := tt.Find("feat/session-nav"); ok {
+				tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+				tt.Advance(200 * time.Millisecond)
+				capture("hover-wt")
+			}
+			if sBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessRouting")); ok {
+				tt.Move(sBox.X+sBox.W/2, sBox.Y+sBox.H/2)
+				tt.Advance(200 * time.Millisecond)
+				capture("hover-session")
+			}
+			tt.Move(0, 0)
 			// Also capture after atomic worktree+session create and flattened ShowWorktrees=false.
 			if btn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActNewWorktreeSession")); ok {
 				tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
