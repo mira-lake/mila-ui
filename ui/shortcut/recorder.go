@@ -501,13 +501,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			if outer.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 				state.cancelWithEscape(true)
 			}
-		} else if state.escapeHeld {
+		} else if overlay.HoldEscapeUntilRelease(&state.escapeHeld, func() bool { return c.KeyDown(ui.KeyEscape) }) {
 			// Repeats from the press that canceled capture or a conflict must
 			// not dismiss the enclosing overlay as soon as the recorder is idle.
-			state.escapeHeld = c.KeyDown(ui.KeyEscape)
-			if state.escapeHeld {
-				outer.Shortcut(0, ui.KeyEscape)
-			}
+			outer.Shortcut(0, ui.KeyEscape)
 		}
 		if p := state.pending; p != nil && o.HideConflictBanner {
 			p.bindRecorder(c, outer, state)

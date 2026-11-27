@@ -247,6 +247,40 @@ func TestMediaCardAndPreviewFollowLocale(t *testing.T) {
 	}
 }
 
+func TestMediaCardFullNameClosesWhenScrolledAway(t *testing.T) {
+	var scroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Size(400, 160).TrackScroll(&scroll).Children(func() {
+			markdown.MediaCard(c, markdown.MediaItem{Name: "tile.png"}).Shrink(0)
+			ui.Box(c).Height(400).Shrink(0)
+		})
+	}, 480, 320)
+	tt.SetLocale("en")
+	const label = "Show full name: tile.png"
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+		t.Fatal("full name did not open")
+	}
+	scroll.Y = scroll.MaxY
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok {
+		t.Fatal("full name remained open after its button scrolled out of view")
+	}
+	scroll.Y = 0
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok {
+		t.Fatal("returning to the card reopened the full name")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+		t.Fatal("the returned button could not reopen the full name")
+	}
+}
+
 func TestMediaAvailabilityIndependentCapabilities(t *testing.T) {
 	for i, label := range []string{"已有内容", "读取中", "内容缺失", "读取失败", "无权限", "不支持预览", "部分内容"} {
 		t.Run(label, func(t *testing.T) {

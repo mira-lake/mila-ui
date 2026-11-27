@@ -265,8 +265,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 
 	var dlg ui.Element
-	ui.Overlay(c, func() {
-		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
+	overlay.Owner(c, fpOverlayKey{state: state, gen: gen}).Children(func() {
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
 			back.Modal()

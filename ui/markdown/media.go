@@ -89,6 +89,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 				b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label(i18n.Text(c, "mediaFullName", map[string]any{"name": item.Name}))
 				full := ui.Local(b, "full-name", func() bool { return false })
 				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
+				overlay.WatchAnchor(c, b, full, nil)
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
 				ui.Text(c, item.Metadata).FontSize(theme.FontCaption).TextColor(muted)
 			})
@@ -211,12 +212,9 @@ func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.E
 	})
 	// Native shortcuts can be retried on a replacement overlay. An Escape
 	// already down when this dialog first appeared belongs to the old view.
-	held := ui.Local(panel, "opening-escape", func() bool { return c.KeyDown(ui.KeyEscape) })
-	if held != nil && *held {
-		*held = c.KeyDown(ui.KeyEscape)
-		if *held {
-			panel.OverlayShortcut(0, ui.KeyEscape)
-		}
+	held := ui.Local(panel, "opening-escape", func() bool { return true })
+	if overlay.HoldEscapeUntilRelease(held, func() bool { return c.KeyDown(ui.KeyEscape) }) {
+		panel.OverlayShortcut(0, ui.KeyEscape)
 	}
 	services := c.Services()
 	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
