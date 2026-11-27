@@ -2,6 +2,7 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -77,7 +78,7 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 			o.Submit(*value)
 		}
 	}
-	_, input := inputControl(c, value, o.Input, nil, func() {
+	frame, input := inputControl(c, value, o.Input, nil, func() {
 		c.Key("action")
 		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
 		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
@@ -96,11 +97,39 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		// The read-only native editor leaves Enter to scoped shortcuts.
 		input.OnShortcut(0, ui.KeyEnter, submit)
 	}
-	wasComposing := ui.Local(input, "action-input-composing", func() bool { return false })
-	composing := *wasComposing || input.Composing()
-	*wasComposing = input.Composing()
-	return input.OnSubmit(func() {
-		if !composing {
+	bindActionEnter(frame, input, submit)
+	return input
+}
+
+func submitKey(key ui.Key, mods ui.Modifiers) bool {
+	// Both Enter and Shift+Enter submit a native single-line editor.
+	return key == ui.KeyEnter && mods&^ui.Shift == 0
+}
+
+func bindActionEnter(frame, editor ui.Element, submit func()) {
+	pending := ui.Local(editor, "action-input-preedit-submit", func() bool { return false })
+	suppress := overlay.TakePreeditSubmit(pending)
+	marked := editor.Composing()
+	// A caller may replace both input hooks on the returned editor. Keep
+	// the surface fallback on its frame for any native submit it leaves.
+	frame.ObserveInput(func(ev ui.InputEvent) {
+		marked = preeditAfter(marked, ev)
+		if ev.Kind == ui.InputKeyDown && submitKey(ev.Key, ev.Mods) {
+			// The native notice coalesces. With caller-owned key routing,
+			// use the last submit-capable key's observed composition state.
+			*pending = marked
+		}
+	})
+	editor.OnTextKey(func(k ui.TextKey) bool {
+		if !submitKey(k.Key, k.Mods) {
+			return false
+		}
+		// This handler lets only ordinary Enter reach the native submit.
+		// A later candidate key cannot cancel an earlier native notice.
+		*pending = false
+		return overlay.TextKeyComposing(k, marked)
+	}).OnSubmit(func() {
+		if !suppress {
 			submit()
 		}
 	})

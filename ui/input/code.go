@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 // CodeInputState retains one current set of slots and native focus handles.
@@ -110,12 +111,6 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 			if newlyFocused && focused == i {
 				input.SetTextSelection(0, len([]rune(s.Cells[i])))
 			}
-			composing := input.Composing()
-			move := func(index int) {
-				if !o.Disabled && !o.ReadOnly && index >= 0 && index < len(handles) {
-					handles[index].Focus(c)
-				}
-			}
 			input.OnPaste(func(text string) bool {
 				if o.Disabled || o.ReadOnly {
 					return true
@@ -128,39 +123,8 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 				// otherwise the focused editor can write its old value over a slot.
 				s.pasteText, s.pasteAt = code, i
 				return true
-			}).OnTextKey(func(k ui.TextKey) bool {
-				// Preedit can leave the committed cell empty. Let the native
-				// editor handle its keys instead of clearing a neighboring slot.
-				if composing || o.Disabled || o.ReadOnly || k.Mods != 0 {
-					return false
-				}
-				switch {
-				case k.Key == ui.KeyBackspace && k.Text() == "" && i > 0:
-					s.Cells[i-1] = ""
-					move(i - 1)
-					return true
-				case k.Key == towardPrevious && i > 0:
-					move(i - 1)
-					return true
-				case k.Key == towardNext && i+1 < len(s.Cells):
-					move(i + 1)
-					return true
-				}
-				return false
-			}).OnChange(func() {
-				if composing || o.Disabled || o.ReadOnly {
-					return
-				}
-				normalized, ok := normalizeCode(s.Cells[i], o)
-				if !ok {
-					s.Cells[i] = ""
-					return
-				}
-				s.Cells[i] = normalized
-				if len(normalized) == 1 && i+1 < len(s.Cells) {
-					move(i + 1)
-				}
 			})
+			s.bindCell(c, input, i, o, towardPrevious, towardNext)
 		}
 	})
 	if s.pasteText != "" {
@@ -184,4 +148,74 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 		c.After(0)
 	}
 	return root
+}
+
+type deferredCodeEdit struct {
+	cell  *string
+	value string
+}
+
+func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o CodeInputOptions, previous, next ui.Key) {
+	handles := s.handles[:len(s.Cells)]
+	cell := &s.Cells[i]
+	marked := editor.Composing()
+	hadPreedit := marked
+	deferred := ui.Local(editor, "code-deferred-value", func() deferredCodeEdit { return deferredCodeEdit{} })
+	if deferred.cell != nil && (!marked || deferred.cell != cell) {
+		// Replay only the same committed value in the same caller binding.
+		if deferred.cell == cell && deferred.value != "" && deferred.value == *cell {
+			editor.SetChanged()
+		}
+		*deferred = deferredCodeEdit{}
+	}
+	editor.ObserveInput(func(ev ui.InputEvent) {
+		marked = preeditAfter(marked, ev)
+		hadPreedit = hadPreedit || marked
+		if ev.Kind == ui.InputText {
+			// Replacing a selection with the same character can coalesce to
+			// no native change, even when preedit was cleared before commit.
+			if hadPreedit && len(ev.Text) == 1 && ev.Text == *cell {
+				*deferred = deferredCodeEdit{cell: cell, value: ev.Text}
+			}
+			hadPreedit = false
+		}
+	}).OnTextKey(func(k ui.TextKey) bool {
+		if o.Disabled || o.ReadOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
+			return false
+		}
+		if overlay.TextKeyComposing(k, marked) {
+			// Let the input method deliver the candidate as text. A raw
+			// navigation key would otherwise commit it in the native editor.
+			return k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft || k.Key == ui.KeyRight
+		}
+		if k.Mods != 0 {
+			return false
+		}
+		switch {
+		case k.Key == ui.KeyBackspace && k.Text() == "" && i > 0:
+			s.Cells[i-1] = ""
+			handles[i-1].Focus(c)
+		case k.Key == previous && i > 0:
+			handles[i-1].Focus(c)
+		case k.Key == next && i+1 < min(len(handles), len(s.Cells)):
+			handles[i+1].Focus(c)
+		default:
+			return false
+		}
+		return true
+	}).OnChange(func() {
+		if o.Disabled || o.ReadOnly {
+			return
+		}
+		if editor.Composing() {
+			// A new candidate can precede the notice for a committed cell.
+			*deferred = deferredCodeEdit{cell: cell, value: *cell}
+			return
+		}
+		normalized, _ := normalizeCode(*cell, o)
+		*cell = normalized
+		if len(normalized) == 1 && i+1 < min(len(handles), len(s.Cells)) && editor.Focused() {
+			handles[i+1].Focus(c)
+		}
+	})
 }
