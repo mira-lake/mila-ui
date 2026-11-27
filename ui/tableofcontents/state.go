@@ -3,7 +3,8 @@ package tableofcontents
 import "math"
 
 // Item is a heading in document order. Position is its measured content Y in
-// DIPs. ID must be unique within the host's current document revision.
+// DIPs. Use a unique, nonempty ID to navigate to a specific heading. Rows
+// with the same ID keep separate focus slots in document order.
 type Item struct {
 	ID, Label string
 	Level     int

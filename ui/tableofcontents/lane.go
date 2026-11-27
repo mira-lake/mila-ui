@@ -1,10 +1,32 @@
 package tableofcontents
 
 import (
+	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
+
+func (s *State) advanceMarker(c *ui.Context, target float32, reduced bool) {
+	now := c.Now()
+	elapsed := now.Sub(s.stamp)
+	goal := float64(target)
+	switch {
+	case s.stamp.IsZero(), reduced, target < 0, elapsed < 0, elapsed >= time.Second:
+		s.value = goal
+	case s.value != goal:
+		// Only bounded, nonnegative durations reach the exponential.
+		s.value += (goal - s.value) * -math.Expm1(-22*elapsed.Seconds())
+		if math.Abs(goal-s.value) < .002 {
+			s.value = goal
+		} else {
+			c.AnimationFrame()
+		}
+	}
+	s.stamp = now
+}
 
 type lanePoint struct{ x, y float32 }
 
@@ -91,6 +113,17 @@ func (g *laneGeometry) measure(c *ui.Context, originY float32) {
 	for _, pt := range g.points[1:] {
 		g.path.LineTo(pt.x, pt.y)
 	}
+}
+
+func (g *laneGeometry) paint(p *ui.Painter, box ui.Rect, rtl bool, value float32, base, accent ui.Color) {
+	if !paintutil.VisibleOverlap(box, p.Visible()) {
+		return
+	}
+	transform := ui.Translation(box.X, box.Y)
+	if rtl {
+		transform = ui.Scaling(-1, 1).Then(ui.Translation(box.X+box.W, box.Y))
+	}
+	p.Transform(transform, 0, 0, func() { g.draw(p, value, base, accent) })
 }
 
 func (g *laneGeometry) draw(p *ui.Painter, value float32, base, accent ui.Color) {

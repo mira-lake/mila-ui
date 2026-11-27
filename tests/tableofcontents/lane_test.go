@@ -231,35 +231,46 @@ func TestReadingLaneDuringHostReplacement(t *testing.T) {
 }
 
 func TestReadingChangeDuringDirectoryGlide(t *testing.T) {
-	var state tableofcontents.State
-	items := chapters("Section")
-	r := tableofcontents.Reading{Max: 1900, Height: 100}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, r, tableofcontents.Options{Height: 155, ReduceMotion: true})
-	}, 250, 220)
-	r.Y = r.Max
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	viewport, ok := tt.AccessByRole(ui.RoleScroll, "")
-	if !ok {
-		t.Fatal("missing directory viewport")
+	for _, reduce := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduce=%t", reduce), func(t *testing.T) {
+			var state tableofcontents.State
+			items := chapters("Section")
+			r := tableofcontents.Reading{Max: 1900, Height: 100}
+			o := tableofcontents.Options{Height: 155}
+			tt := ui.NewTester(func(c *ui.Context) {
+				tableofcontents.Navigation(c, &state, items, r, o)
+			}, 250, 220)
+			r.Y = r.Max
+			tt.Frame()
+			tt.Advance(100 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("expected an intermediate directory glide")
+			}
+			viewport, ok := tt.AccessByRole(ui.RoleScroll, "")
+			if !ok {
+				t.Fatal("missing directory viewport")
+			}
+			visible := func(row ui.Rect) bool {
+				return row.Y >= viewport.Bounds.Y+6 && row.Y+row.H <= viewport.Bounds.Y+viewport.Bounds.H-6
+			}
+			for _, item := range items[1 : len(items)-1] {
+				if !visible(directoryButton(t, tt, item.Label).Bounds) {
+					continue
+				}
+				// The reader changes sections before the directory finishes revealing the last row.
+				o.ReduceMotion = reduce
+				r.Y = item.Position
+				tt.Frame()
+				if !reduce {
+					tt.Advance(5 * time.Second)
+				}
+				row := directoryButton(t, tt, item.Label)
+				if row.Current != ui.CurrentLocation || !visible(row.Bounds) || tt.FramePending() {
+					t.Fatalf("new current heading did not settle inside %v: %+v, pending=%v", viewport.Bounds, row, tt.FramePending())
+				}
+				return
+			}
+			t.Fatal("no intermediate heading was visible during the glide")
+		})
 	}
-	visible := func(row ui.Rect) bool {
-		return row.Y >= viewport.Bounds.Y+6 && row.Y+row.H <= viewport.Bounds.Y+viewport.Bounds.H-6
-	}
-	for _, item := range items[1 : len(items)-1] {
-		if !visible(directoryButton(t, tt, item.Label).Bounds) {
-			continue
-		}
-		// The reader changes sections before the directory finishes revealing the last row.
-		r.Y = item.Position
-		tt.Frame()
-		tt.Advance(5 * time.Second)
-		row := directoryButton(t, tt, item.Label)
-		if row.Current != ui.CurrentLocation || !visible(row.Bounds) || tt.FramePending() {
-			t.Fatalf("new current heading did not settle inside %v: %+v, pending=%v", viewport.Bounds, row, tt.FramePending())
-		}
-		return
-	}
-	t.Fatal("no intermediate heading was visible during the glide")
 }

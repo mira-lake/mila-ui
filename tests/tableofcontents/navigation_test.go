@@ -227,3 +227,63 @@ func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigationFocusForRepeatedAndEmptyIDs(t *testing.T) {
+	items := []tableofcontents.Item{
+		{ID: "part", Label: "Overview"},
+		{Label: "First untitled section"},
+		{ID: "part", Label: "Details"},
+		{Label: "Second untitled section"},
+		{ID: "part#2", Label: "Appendix"},
+	}
+	var state tableofcontents.State
+	var chosen []string
+	o := tableofcontents.Options{Height: 210, OnNavigate: func(id string) { chosen = append(chosen, id) }}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{}, o)
+	}, 320, 280)
+	if err := tt.Click("Overview"); err != nil {
+		t.Fatal(err)
+	}
+	for i, item := range items {
+		if i > 0 {
+			tt.Key(0, ui.KeyDown)
+		}
+		chosen = nil
+		tt.Key(0, ui.KeyEnter)
+		if !tt.Focused(item.Label) || len(chosen) != 1 || chosen[0] != item.ID {
+			t.Fatalf("row %q: focused=%v, navigation=%q", item.Label, tt.Focused(item.Label), chosen)
+		}
+	}
+	// Move an unrelated heading before the focused second occurrence.
+	tt.Key(0, ui.KeyUp)
+	items = append([]tableofcontents.Item{items[4]}, items[:4]...)
+	tt.Frame()
+	if !tt.Focused("Second untitled section") {
+		t.Fatal("moving a different ID lost the focused heading")
+	}
+	tt.Key(0, ui.KeyHome)
+	if !tt.Focused("Appendix") {
+		t.Fatal("Home did not follow the new order")
+	}
+}
+
+func TestReplacedHeadingDoesNotReceivePendingClick(t *testing.T) {
+	var state tableofcontents.State
+	items := []tableofcontents.Item{{ID: "start", Label: "Introduction"}}
+	var chosen []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{}, tableofcontents.Options{
+			OnNavigate: func(id string) { chosen = append(chosen, id) },
+		})
+	}, 260, 180)
+	box := directoryButton(t, tt, "Introduction").Bounds
+	x, y := box.X+box.W/2, box.Y+box.H/2
+	tt.Press(x, y)
+	items[0] = tableofcontents.Item{ID: "end", Label: "Conclusion"}
+	tt.Frame()
+	tt.Release(x, y)
+	if len(chosen) != 0 {
+		t.Fatalf("replacing a pressed heading navigated to %q", chosen)
+	}
+}

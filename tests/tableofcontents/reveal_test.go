@@ -140,3 +140,71 @@ func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
 		t.Fatalf("restored directory did not reveal the active heading: %+v", row)
 	}
 }
+
+func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Max: 1900},
+			tableofcontents.Options{Height: 112, ReduceMotion: true})
+	}, 250, 220)
+	if err := tt.Click(items[0].Label); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		key   ui.Key
+		index int
+	}{{ui.KeyEnd, 19}, {ui.KeyHome, 0}} {
+		tt.Key(0, step.key)
+		label := items[step.index].Label
+		row := directoryButton(t, tt, label)
+		if !tt.Focused(label) || !directoryRowVisible(tt, row) || tt.FramePending() {
+			t.Fatalf("keyboard reveal of %q: %+v, pending=%v", label, row, tt.FramePending())
+		}
+	}
+}
+
+func TestManualScrollAtBoundaryCancelsPendingReveal(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	r := tableofcontents.Reading{Max: 1900, Height: 100}
+	o := tableofcontents.Options{Height: 112}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, r, o)
+	}, 250, 220)
+	first := directoryButton(t, tt, items[0].Label)
+	r.Y = r.Max
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("expected a pending reveal")
+	}
+	// The viewport is still at the top when the reader scrolls toward it.
+	tt.Scroll(first.Bounds.X+20, first.Bounds.Y+8, 0, -40)
+	o.ReduceMotion = true
+	tt.Frame()
+	if row := directoryButton(t, tt, items[0].Label); row.Bounds != first.Bounds || tt.FramePending() {
+		t.Fatalf("automatic reveal overrode manual scroll: %v, want %v", row.Bounds, first.Bounds)
+	}
+}
+
+func TestReducingMotionDuringKeyboardRevealKeepsFocusTarget(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	o := tableofcontents.Options{Height: 112}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Max: 1900}, o)
+	}, 250, 220)
+	if err := tt.Click(items[0].Label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if !tt.FramePending() {
+		t.Fatal("expected a pending keyboard reveal")
+	}
+	o.ReduceMotion = true
+	tt.Frame()
+	label := items[len(items)-1].Label
+	if !tt.Focused(label) || !directoryRowVisible(tt, directoryButton(t, tt, label)) || tt.FramePending() {
+		t.Fatal("reducing motion lost the keyboard reveal target")
+	}
+}
