@@ -21,32 +21,33 @@ type State struct {
 	Dividers       dividerFamily
 	TagInputs      tagInputFamily
 
-	EditableTexts      [2]editableTextDemo
-	EditableModules    [2]editableTextDemo
-	EditablePreviews   [2]editableTextDemo
-	SearchResults      searchResultsFamily
-	CommandPalettes    commandPaletteFamily
-	ThreadInfoNavigate func(string)
-	ThreadInfos        [2]threadInfoModel
-	Recorders          recorderFamily
-	Drawers            drawerFamily
-	Dialogs            dialogFamily
-	Spoilers           spoilerFamily
+	EditableTexts        [2]editableTextDemo
+	EditableModules      [2]editableTextDemo
+	EditablePreviews     [2]editableTextDemo
+	SearchResults        searchResultsFamily
+	CommandPalettes      commandPaletteFamily
+	ThreadInfoNavigate   func(string)
+	ThreadInfos          [2]threadInfoModel
+	Recorders            recorderFamily
+	Drawers              drawerFamily
+	Dialogs              dialogFamily
+	Spoilers             spoilerFamily
 	SessionStatuses      sessionStatusFamily
 	SessionRuntimeBadges sessionRuntimeBadgesFamily
-	ContextPercents    contextPercentFamily
-	ContextWindows     contextWindowFamily
-	UsageMeters        usageFamily
-	ExpandableCards    expandableCardFamily
-	Metadata           metadataFamily
-	ColorPickers       colorPickerFamily
-	IconPickers        iconPickerFamily
-	Dropzones          dropzoneFamily
-	HoverCards         hoverCardFamily
-	HelpTips           helpTipFamily
-	Toolbars           toolbarFamily
-	ImageViewers       imageViewerFamily
-	MessageImages      messageImagesFamily
+	SessionHoverCards    sessionHoverCardsFamily
+	ContextPercents      contextPercentFamily
+	ContextWindows       contextWindowFamily
+	UsageMeters          usageFamily
+	ExpandableCards      expandableCardFamily
+	Metadata             metadataFamily
+	ColorPickers         colorPickerFamily
+	IconPickers          iconPickerFamily
+	Dropzones            dropzoneFamily
+	HoverCards           hoverCardFamily
+	HelpTips             helpTipFamily
+	Toolbars             toolbarFamily
+	ImageViewers         imageViewerFamily
+	MessageImages        messageImagesFamily
 
 	locale         string
 	setLocale      func(string)

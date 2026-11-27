@@ -83,6 +83,11 @@ status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: unrea
 	"session-runtime-badges": `status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: branch})
 status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
 status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: activeWorkers, Tone: status.SessionWorkerActive})`,
+	"project-navigation-hover-cards": `sidebar.SessionHoverCard(c, row, sidebar.SessionHoverCardOptions{
+    ID: sessionID, Scope: &navScope, Title: title, Runtime: status.RuntimeAgent,
+    Status: observation, Fields: orderedFields, ActiveWorkers: activeWorkers, FamilyWorkers: familyTotal,
+    OnOpenFamily: openFamilyPanel,
+})`,
 	"context-percent": `meter.ContextPercent(c, snapshot)
 tone := meter.ContextPercentColor(c, snapshot)`,
 	"context-window":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

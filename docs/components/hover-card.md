@@ -8,14 +8,15 @@
 | --- | --- | --- |
 | Short plain hint | `ui.Element.Tooltip` | Brief text label on hover/focus; pointer passes through (`IgnoreInput`). |
 | Read-only rich preview | `hovercard.HoverCard` | Multi-line summary, path, diff statistics, metrics, or scrollable read-only log; pointer can enter card to read/select text or scroll without stealing focus or blocking trigger click. |
-| Interactive anchored popup | `surface.Popover` | Contains buttons, text inputs, pickers, or editable drafts; opens on explicit click/toggle with modal/top-layer focus restoration. |
+| Interactive hover detail card | `hovercard.HoverCard` (`Interactive: true`, `OpenDelay: hovercard.SlowOpenDelay`) | Heavy hover intelligence card with deliberate 380ms dwell and a single navigation action (exposes `RoleDialog`, stays open while focused inside, restores focus on Escape). |
+| Interactive anchored popup | `surface.Popover` | Contains form fields, text inputs, pickers, or editable drafts; opens on explicit click/toggle with modal/top-layer focus restoration. |
 
-Never place interactive buttons, inputs, or stateful form drafts inside `HoverCard`.
+Keep default `HoverCard` content read-only, and reserve `Interactive: true` for minimal navigation actions inside slow hover intelligence cards rather than forms or management menus.
 
 ## Behavioral Contract
 
 - **Hover & Corridor Timing**:
-  - Cold hover rests for `DefaultOpenDelay` (`160ms`) before opening so sweeping across dense interfaces never triggers accidental popups.
+  - Cold hover rests for `DefaultOpenDelay` (`160ms`) before opening so sweeping across dense interfaces never triggers accidental popups. Heavy intelligence cards use `SlowOpenDelay` (`380ms`) paired with `SlowWarmDelay` (`80ms`) warm-handoff debounce.
   - Moving the pointer off the trigger starts `DefaultCloseDelay` (`150ms`), giving a flicker-free corridor across the gap into the card and back onto the trigger without closing or restarting animations, followed by a `110ms` exit fade. A read-only reference inside the card can own a child HoverCard in a separate scope. Reading that child keeps its parent open.
 - **Scoped Warm Handoff (`hovercard.Scope`)**:
   - Sibling triggers that share a caller-owned `*hovercard.Scope` guarantee at most one open preview in that scope.

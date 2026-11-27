@@ -12,6 +12,16 @@ const (
 	// hover overlay (HoverCard, QuotaPool rail popover, hover-triggered Menu).
 	HoverOpenDelay = 160 * time.Millisecond
 
+	// HoverSlowOpenDelay is the deliberate cold-hover dwell before opening a
+	// heavy intelligence hover card (such as dense navigation session or
+	// worktree detail cards) so rapid pointer sweeps never trigger accidental
+	// overlays.
+	HoverSlowOpenDelay = 380 * time.Millisecond
+
+	// HoverSlowWarmDelay is the calm warm-handoff debounce when moving across
+	// sibling triggers after a heavy intelligence hover card is already open.
+	HoverSlowWarmDelay = 80 * time.Millisecond
+
 	// HoverWarmWindow is how long sibling triggers stay warm after a hover
 	// overlay closes so subsequent hovers switch without repeating cold dwell.
 	HoverWarmWindow = 320 * time.Millisecond

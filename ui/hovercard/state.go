@@ -11,6 +11,12 @@ import (
 const (
 	// DefaultOpenDelay is the hover rest duration before a cold preview opens.
 	DefaultOpenDelay = overlay.HoverOpenDelay
+	// SlowOpenDelay is the deliberate cold-hover dwell before opening heavy
+	// intelligence hover cards in dense navigation lists.
+	SlowOpenDelay = overlay.HoverSlowOpenDelay
+	// SlowWarmDelay is the calm warm-handoff debounce between adjacent heavy
+	// intelligence hover cards once one is open.
+	SlowWarmDelay = overlay.HoverSlowWarmDelay
 	// DefaultCloseDelay is the pointer grace window allowing transit between trigger and card.
 	DefaultCloseDelay = overlay.HoverPanelCloseDelay
 	// DefaultWarmWindow is how long after closing a scoped card sibling triggers stay warm.

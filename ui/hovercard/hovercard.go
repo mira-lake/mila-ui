@@ -64,6 +64,11 @@ type Options struct {
 	WarmDelay time.Duration
 	// Label overrides the card's accessible text. Leave empty to expose all read-only card copy via DescribedBy.
 	Label string
+	// Interactive allows pointer-clickable and keyboard-focusable controls inside
+	// the hover panel (such as a navigation button to a detail panel). When true,
+	// the overlay uses RoleDialog without KeepFocus or DescribedBy, stays open
+	// while focus remains inside the panel, and returns focus to anchor on Escape.
+	Interactive bool
 	// Disabled prevents opening and closes the card if currently shown.
 	Disabled bool
 	// ReduceMotion disables open/close transitions in addition to system ReduceMotion preferences.
@@ -82,29 +87,30 @@ type previewParentKey struct{}
 type previewLayerKey uint64
 
 type cardLocal struct {
-	token           uint64
-	defaultID       string
-	scope           *Scope
-	scopeCloseEpoch uint64
-	warmWindow      time.Duration
-	onOpenChange    func(bool)
-	services        ui.Services
-	open            bool
-	openedByFocus   bool
-	focusSuppressed bool
-	hoverSuppressed bool
-	warmEntered     bool
-	instantSwap     bool
-	handoffDY       float32
-	dismissed       bool
-	dismissedFocus  bool
-	panelWasHovered bool
-	hoverDwell      overlay.HoverDwell
-	leaveGrace      overlay.LeaveGrace
-	exitUntil       time.Time
-	openAnchor      ui.Rect
-	openWinW        float32
-	openWinH        float32
+	token            uint64
+	defaultID        string
+	scope            *Scope
+	scopeCloseEpoch  uint64
+	warmWindow       time.Duration
+	onOpenChange     func(bool)
+	services         ui.Services
+	open             bool
+	openedByFocus    bool
+	focusSuppressed  bool
+	hoverSuppressed  bool
+	warmEntered      bool
+	instantSwap      bool
+	handoffDY        float32
+	dismissed        bool
+	dismissedFocus   bool
+	panelWasHovered  bool
+	panelFocusWithin bool
+	hoverDwell       overlay.HoverDwell
+	leaveGrace       overlay.LeaveGrace
+	exitUntil        time.Time
+	openAnchor       ui.Rect
+	openWinW         float32
+	openWinH         float32
 }
 
 // Close releases active or pending Scope state when the trigger element unmounts,
@@ -135,6 +141,7 @@ func (l *cardLocal) resetPreview() {
 	l.open = false
 	l.openedByFocus = false
 	l.panelWasHovered = false
+	l.panelFocusWithin = false
 	l.hoverDwell.Reset()
 	l.leaveGrace.Reset()
 }
@@ -215,7 +222,7 @@ func previewLayer(c *ui.Context, st *cardLocal, build func()) {
 	layer.Children(build)
 }
 
-// HoverCard attaches a read-only rich preview overlay to anchor.
+// HoverCard attaches an anchored preview overlay to anchor.
 //
 // Call HoverCard immediately after building a keyed trigger element. Hovering
 // the trigger on hover-capable pointers or focusing it via keyboard navigation
@@ -224,8 +231,10 @@ func previewLayer(c *ui.Context, st *cardLocal, build func()) {
 // activation so tapping the trigger performs its primary action directly.
 //
 // HoverCard returns the overlay panel element while open, or a zero ui.Element
-// while closed. Content must remain read-only; use surface.Popover for buttons,
-// inputs, or interactive forms.
+// while closed. By default content is read-only (RoleTooltip with KeepFocus).
+// Set Options.Interactive to true for slow hover intelligence cards that host
+// a small clickable action such as opening a detail panel; use surface.Popover
+// for forms, inputs, or click-toggled dialogs.
 func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.Element {
 	st := ui.Local(anchor, "mila.hovercard", func() cardLocal {
 		token := nextCardToken.Add(1)
@@ -466,7 +475,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	// Expire close grace before building the overlay when neither anchor, focus, nor last-frame panel held it.
-	if !anchorHovered && !focusHeld && !st.panelWasHovered && st.leaveGrace.Expired(now, closeDelay) {
+	if !anchorHovered && !focusHeld && !st.panelWasHovered && !st.panelFocusWithin && st.leaveGrace.Expired(now, closeDelay) {
 		setOpen(false, false)
 		return ui.Element{}
 	}
@@ -527,8 +536,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		// A directly attached Scroll lets MyGo measure, constrain and place
 		// the preview against the same current-frame anchor geometry.
 		panel = ui.Scroll(c).
-			Role(ui.RoleTooltip).
-			KeepFocus().
 			Cursor(ui.CursorDefault).
 			Width(cardW).
 			MaxHeight(maxH).
@@ -538,6 +545,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			AttachEdgeMargin(edge).
 			AttachedOrigin().
 			Padding(padY, padX).Gap(12).Scrollbars(true)
+		if o.Interactive {
+			panel.Role(ui.RoleDialog)
+		} else {
+			panel.Role(ui.RoleTooltip).KeepFocus()
+		}
 		if scroll != nil {
 			panel.TrackScroll(scroll)
 		}
@@ -631,7 +643,22 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			content()
 		})
 
-		if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
+		if o.Scope != nil && st.scopeCloseEpoch != o.Scope.closeEpoch {
+			st.scopeCloseEpoch = o.Scope.closeEpoch
+			dismiss()
+			c.Invalidate()
+			return
+		}
+		if panel.OverlayShortcut(0, ui.KeyEscape) {
+			hadFocus := o.Interactive && panel.FocusWithin()
+			dismiss()
+			if hadFocus && anchor.Valid() && !anchor.IsDisabled() {
+				anchor.Focus()
+			}
+			c.Invalidate()
+			return
+		}
+		if panel.PressedOutside() {
 			dismiss()
 			c.Invalidate()
 			return
@@ -639,10 +666,12 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 		panelHovered := canHover && (panel.Hovered() || st.panelWasHovered)
 		st.panelWasHovered = panelHovered
+		panelFocusWithin := o.Interactive && panel.FocusWithin()
+		st.panelFocusWithin = panelFocusWithin
 		if enclosing != nil && panelHovered {
 			enclosing.panelWasHovered = true
 		}
-		if anchorHovered || panelHovered || focusHeld {
+		if anchorHovered || panelHovered || focusHeld || panelFocusWithin {
 			st.leaveGrace.Reset()
 		} else if !st.leaveGrace.Hold(c, now, closeDelay) {
 			setOpen(false, false)
@@ -654,7 +683,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if !st.open {
 		return ui.Element{}
 	}
-	if panel.Valid() {
+	if panel.Valid() && !o.Interactive {
 		anchor.DescribedBy(panel)
 	}
 	return panel

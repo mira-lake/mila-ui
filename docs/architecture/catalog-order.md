@@ -111,7 +111,7 @@ The inventory lists all 505 active forms in display order. Sidebar positions cou
 
 ### AI 组件
 
-- **项目与会话导航**: `ProjectNavigation-01`.
+- **项目与会话导航**: `ProjectNavigation-01`, `ProjectNavigation-02`.
 - **会话状态**: `SessionStatus-01`, `SessionStatus-02`.
 - **工具调用**: `ToolCall-01`, `ToolCall-02`, `ToolCall-03`, `ToolCall-04`, `ToolCall-05`, `ToolCall-06`, `ToolCall-07`.
 - **AI 任务清单**: `TodoList-01`.

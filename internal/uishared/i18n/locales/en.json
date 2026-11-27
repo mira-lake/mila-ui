@@ -1815,5 +1815,42 @@
   "slideConfirmKeyArmed": "Press Enter or Space to confirm",
   "slideConfirmConfirmed": "Confirmed",
   "slideConfirmBusy": "Processing…",
-  "slideConfirmHint": "Drag handle across the track to confirm. With keyboard, press an arrow key or End to arm, then Enter or Space to confirm; press Escape to cancel."
+  "slideConfirmHint": "Drag handle across the track to confirm. With keyboard, press an arrow key or End to arm, then Enter or Space to confirm; press Escape to cancel.",
+  "sessionHoverWorkersHeading": "Background workers",
+  "sessionHoverWorkersMore": "+{count} more workers",
+  "@sessionHoverWorkersMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionHoverOpenFamily": "Open family task panel",
+  "worktreeHoverClean": "Clean",
+  "worktreeHoverDirty": "Modified",
+  "worktreeHoverSyncLabel": "Branch sync",
+  "worktreeHoverChangesLabel": "Working tree",
+  "worktreeHoverSessionsLabel": "Attached sessions",
+  "worktreeHoverPathLabel": "Node & path",
+  "worktreeHoverSessionsRunning": "{total} sessions ({running} running)",
+  "@worktreeHoverSessionsRunning": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeHoverSessionsIdle": "{total} sessions (all idle)",
+  "@worktreeHoverSessionsIdle": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeHoverSessionsEmpty": "No AI sessions",
+  "worktreeHoverCleanText": "Working tree clean"
 }

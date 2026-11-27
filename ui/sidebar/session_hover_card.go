@@ -1,0 +1,324 @@
+package sidebar
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// SessionHoverField describes one configurable metadata row rendered inside
+// SessionHoverCard. Callers own field order and visibility.
+type SessionHoverField struct {
+	ID        string
+	Label     string
+	Value     string
+	Icon      *ui.SVG
+	Monospace bool
+	Muted     bool
+}
+
+// SessionHoverWorker summarizes one active or recent background worker inside
+// SessionHoverCard.
+type SessionHoverWorker struct {
+	ID      string
+	Title   string
+	Runtime status.SessionRuntimeKind
+	Tone    status.SessionTone
+	Detail  string
+}
+
+// SessionHoverCardOptions configures a slow, interactive session intelligence
+// hover card anchored to a navigation row. It defaults to hovercard.EndStart,
+// hovercard.SlowOpenDelay (380ms), and hovercard.SlowWarmDelay (80ms) so
+// pointer sweeps across dense session lists do not trigger accidental popups.
+//
+// Fields render in caller-supplied order and omit entries with empty Values.
+// OnOpenFamily is the card's sole interactive entry (opening the full family
+// task panel); management actions such as pin, rename, or archive remain on the
+// row context menu.
+type SessionHoverCardOptions struct {
+	ID              string
+	Scope           *hovercard.Scope
+	Placement       hovercard.Placement
+	Width           float32
+	MaxHeight       float32
+	OpenDelay       time.Duration
+	WarmDelay       time.Duration
+	Disabled        bool
+	ReduceMotion    bool
+	Appearance      *theme.Appearance
+	Program         string
+	ProgramIcon     *ui.SVG
+	Title           string
+	Runtime         status.SessionRuntimeKind
+	Status          status.SessionStatusOptions
+	StatusSummary   string
+	WorktreeBranch  string
+	Fields          []SessionHoverField
+	Workers         []SessionHoverWorker
+	ActiveWorkers   int
+	FamilyWorkers   int
+	OpenFamilyLabel string
+	OnOpenFamily    func()
+}
+
+const (
+	sessionHoverDefaultWidth     float32 = 352
+	sessionHoverDefaultMaxHeight float32 = 420
+	sessionHoverMaxWorkers               = 4
+)
+
+func resolveHoverPlacement(p hovercard.Placement) hovercard.Placement {
+	if p == 0 {
+		return hovercard.EndStart
+	}
+	return p
+}
+
+func resolveSlowOpenDelay(d time.Duration) time.Duration {
+	if d == 0 {
+		return hovercard.SlowOpenDelay
+	}
+	return d
+}
+
+func resolveSlowWarmDelay(d time.Duration) time.Duration {
+	if d == 0 {
+		return hovercard.SlowWarmDelay
+	}
+	return d
+}
+
+type hoverIndexedKey struct {
+	kind  string
+	name  string
+	index int
+}
+
+// SessionHoverCard attaches a slow, interactive session intelligence card to
+// anchor. Call it immediately after building a keyed navigation row element.
+func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOptions) ui.Element {
+	width := o.Width
+	if width <= 0 {
+		width = sessionHoverDefaultWidth
+	}
+	maxHeight := o.MaxHeight
+	if maxHeight <= 0 {
+		maxHeight = sessionHoverDefaultMaxHeight
+	}
+	interactive := o.OnOpenFamily != nil
+	label := ""
+	if interactive {
+		label = o.Title
+	}
+	return hovercard.HoverCard(c, anchor, hovercard.Options{
+		ID:           o.ID,
+		Scope:        o.Scope,
+		Placement:    resolveHoverPlacement(o.Placement),
+		Width:        width,
+		MaxHeight:    maxHeight,
+		OpenDelay:    resolveSlowOpenDelay(o.OpenDelay),
+		WarmDelay:    resolveSlowWarmDelay(o.WarmDelay),
+		Label:        label,
+		Interactive:  interactive,
+		Disabled:     o.Disabled,
+		ReduceMotion: o.ReduceMotion,
+		Appearance:   o.Appearance,
+	}, func() {
+		SessionHoverCardContent(c, o)
+	})
+}
+
+// SessionHoverCardContent renders the three-section body of a session
+// intelligence card (identity and status, caller-ordered metadata fields, and
+// background worker digest with an optional family panel link). It can be used
+// directly inside settings previews or custom overlays.
+func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Element {
+	tok := theme.TokensFor(c.Theme())
+	unread := status.SessionHasUnread(o.Status.Tone, o.Status.Unread)
+
+	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+		// Section 1: Identity, runtime kind, and complete execution status.
+		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+				if o.ProgramIcon != nil {
+					iconColor := tok.Text.Secondary
+					if unread {
+						iconColor = status.SessionUnreadColor(c.Theme())
+					}
+					ui.Icon(c, o.ProgramIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
+				} else if o.Program != "" {
+					status.SessionProgramTag(c, o.Program, unread)
+				}
+				if o.WorktreeBranch != "" {
+					status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: o.WorktreeBranch})
+				}
+				ui.Text(c, o.Title).Grow(1).MinWidth(0).
+					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.32).
+					TextColor(tok.Text.Primary).MaxLines(2).Selectable()
+				if o.Runtime != "" {
+					status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: o.Runtime})
+				}
+			})
+
+			statusOpts := o.Status
+			statusOpts.ReduceMotion = statusOpts.ReduceMotion || o.ReduceMotion
+			if statusOpts.QueuePaused {
+				statusOpts.ReservePauseSlot = true
+			}
+			summary := o.StatusSummary
+			if summary == "" {
+				tone := statusOpts.Tone
+				if tone == status.SessionIdle && statusOpts.Unread {
+					tone = status.SessionUnread
+				}
+				summary = status.SessionStatusText(c, tone)
+				if unread && tone != status.SessionUnread {
+					summary = i18n.Text(c, "sessionWithUnread", map[string]any{"status": summary})
+				}
+				if statusOpts.QueuePaused {
+					summary = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": summary})
+				}
+			}
+			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+				status.SessionStatusDot(c, statusOpts)
+				ui.Text(c, summary).Grow(1).MinWidth(0).
+					FontSize(theme.FontCaption).LineHeight(1.4).
+					TextColor(tok.Text.Secondary).Selectable()
+			})
+		})
+
+		// Section 2: Caller-ordered metadata fields.
+		hasFields := false
+		for _, f := range o.Fields {
+			if f.Value != "" {
+				hasFields = true
+				break
+			}
+		}
+		if hasFields {
+			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+				for i, f := range o.Fields {
+					if f.Value == "" {
+						continue
+					}
+					key := f.ID
+					if key == "" {
+						key = f.Label
+					}
+					c.Key(hoverIndexedKey{"field", key, i})
+					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+							if f.Icon != nil {
+								ui.Icon(c, f.Icon).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+							}
+							ui.Text(c, f.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+						})
+						valColor := tok.Text.Primary
+						if f.Muted {
+							valColor = tok.Text.Secondary
+						}
+						val := ui.Text(c, f.Value).Grow(1).MinWidth(0).
+							FontSize(theme.FontCaption).FontFeatures("tnum").
+							TextColor(valColor).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
+						if f.Monospace {
+							val.Font("monospace")
+						}
+					})
+				}
+			})
+		}
+
+		// Section 3: Background worker digest and sole interactive family link.
+		hasWorkers := len(o.Workers) > 0 || o.ActiveWorkers > 0 || o.FamilyWorkers > 0
+		if hasWorkers || o.OnOpenFamily != nil {
+			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+				if hasWorkers {
+					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, i18n.Text(c, "sessionHoverWorkersHeading", nil)).
+							Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
+						if o.ActiveWorkers > 0 {
+							status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+								Count: o.ActiveWorkers,
+								Tone:  status.SessionWorkerActive,
+							})
+						}
+						if o.FamilyWorkers > 0 {
+							status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+								Count: o.FamilyWorkers,
+								Tone:  status.SessionWorkerFamily,
+							})
+						}
+					})
+					if len(o.Workers) > 0 {
+						shown := min(len(o.Workers), sessionHoverMaxWorkers)
+						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+							for i := range shown {
+								w := o.Workers[i]
+								key := w.ID
+								if key == "" {
+									key = w.Title
+								}
+								c.Key(hoverIndexedKey{"worker", key, i})
+								ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+									status.SessionStatusDot(c, status.SessionStatusOptions{
+										Tone:         w.Tone,
+										ReduceMotion: o.ReduceMotion,
+									})
+									ui.Text(c, w.Title).Grow(1).MinWidth(0).
+										FontSize(theme.FontCaption).TextColor(tok.Text.Primary).
+										SingleLine().Ellipsis("…").Selectable()
+									if w.Detail != "" {
+										ui.Text(c, w.Detail).Shrink(0).
+											FontSize(theme.FontMicro).FontFeatures("tnum").
+											TextColor(tok.Text.Muted).SingleLine()
+									}
+									if w.Runtime != "" {
+										status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: w.Runtime})
+									}
+								})
+							}
+							if extra := len(o.Workers) - shown; extra > 0 {
+								ui.Text(c, i18n.Text(c, "sessionHoverWorkersMore", map[string]any{"count": extra})).
+									FontSize(theme.FontMicro).TextColor(tok.Text.Muted)
+							}
+						})
+					}
+				}
+
+				if o.OnOpenFamily != nil {
+					actionLabel := o.OpenFamilyLabel
+					if actionLabel == "" {
+						actionLabel = i18n.Text(c, "sessionHoverOpenFamily", nil)
+					}
+					c.Key("open-family")
+					action := button.StyleButton(c, ui.ButtonBase(c), button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Small,
+						ReduceMotion: o.ReduceMotion,
+					}).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Label(actionLabel)
+					action.Children(func() {
+						ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Action.InlineText).AccessHidden(true)
+							ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Action.InlineText).SingleLine().Ellipsis("…").AccessHidden(true)
+						})
+						ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+					}).OnClick(func() {
+						if o.Scope != nil {
+							o.Scope.Close()
+						}
+						o.OnOpenFamily()
+					})
+				}
+			})
+		}
+	})
+}

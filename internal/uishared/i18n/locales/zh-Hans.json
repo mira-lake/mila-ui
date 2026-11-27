@@ -1957,5 +1957,42 @@
   "slideConfirmKeyArmed": "按回车或空格确认",
   "slideConfirmConfirmed": "已确认",
   "slideConfirmBusy": "执行中…",
-  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。"
+  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。",
+  "sessionHoverWorkersHeading": "后台子任务",
+  "sessionHoverWorkersMore": "另有 {count} 个子任务",
+  "@sessionHoverWorkersMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionHoverOpenFamily": "查看家族任务大面板",
+  "worktreeHoverClean": "干净",
+  "worktreeHoverDirty": "有改动",
+  "worktreeHoverSyncLabel": "分支同步",
+  "worktreeHoverChangesLabel": "目录状态",
+  "worktreeHoverSessionsLabel": "挂载会话",
+  "worktreeHoverPathLabel": "节点与路径",
+  "worktreeHoverSessionsRunning": "{total} 个会话（{running} 个运行中）",
+  "@worktreeHoverSessionsRunning": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeHoverSessionsIdle": "{total} 个会话（全部空闲）",
+  "@worktreeHoverSessionsIdle": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeHoverSessionsEmpty": "暂无 AI 会话",
+  "worktreeHoverCleanText": "工作区目录干净"
 }

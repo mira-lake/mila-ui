@@ -101,6 +101,10 @@ func TestUnifiedTimingHierarchy(t *testing.T) {
 		t.Fatalf("unexpected timing baseline: open=%v warm=%v exit=%v",
 			HoverOpenDelay, HoverWarmWindow, ExitDuration)
 	}
+	if HoverSlowOpenDelay <= HoverOpenDelay || HoverSlowWarmDelay <= 0 || HoverSlowWarmDelay >= HoverOpenDelay {
+		t.Fatalf("unexpected slow hover timing: slowOpen=%v slowWarm=%v open=%v",
+			HoverSlowOpenDelay, HoverSlowWarmDelay, HoverOpenDelay)
+	}
 	if HoverSwapDuration <= 0 || HoverSwapDuration >= HoverWarmEnterDuration || ActionRevealDuration <= 0 {
 		t.Fatalf("unexpected reveal/handoff durations: swap=%v warmEnter=%v reveal=%v",
 			HoverSwapDuration, HoverWarmEnterDuration, ActionRevealDuration)

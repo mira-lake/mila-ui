@@ -158,3 +158,22 @@ normal native reflow and clamps only when the remaining content is shorter.
 ## Rendering cost
 
 The composition keeps scroll and selection state with the host. Offscreen rows can leave the native tree while their data stays available. The [project navigation benchmarks](../../internal/gallery/project_navigation_performance_test.go) exercise rendering and filtering. See [animation pacing](../architecture/performance.md#animation-pacing) for continuously animated rows.
+
+## Session and worktree hover cards
+
+`ProjectNavigation-02` (`project-navigation-hover-cards`, `-page 794`) showcases
+`sidebar.SessionHoverCard` and `sidebar.WorktreeHoverCard`, which compose
+`hovercard.HoverCard` with the shared `hovercard.SlowOpenDelay` (`380ms`) cold
+dwell and `hovercard.SlowWarmDelay` (`80ms`) warm-handoff debounce so pointer
+sweeps across dense navigation rows do not flash heavy overlays.
+
+- `sidebar.SessionHoverCard` renders three structured sections: identity and
+  status (including unread and orthogonal `QueuePaused` indicators),
+  caller-ordered metadata `Fields`, and a background worker digest paired with
+  a single optional interactive `OnOpenFamily` action (`hovercard.Options.Interactive: true`).
+  Row management actions (pin, rename, archive) stay on the row context menu.
+- `sidebar.WorktreeHoverCard` renders a slow read-only card with four plain-language
+  facts: branch sync summary, working tree cleanliness or uncommitted changes,
+  attached sessions (plus any active short-lived shell tags), and host node path.
+- `sidebar.SessionHoverCardContent` and `sidebar.WorktreeHoverCardContent` expose
+  the inner card layouts for settings previews or custom containers.

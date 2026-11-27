@@ -50228,6 +50228,396 @@ func (msgs Messages) ProjectNavigationundo() string {
 	return Catalog.Format(msgs.locale, "projectNavigationundo", nil)
 }
 
+// ProjectNavHoverActivityActive says "刚刚 · 已运行 14m"
+// in the language the app shows.
+func ProjectNavHoverActivityActive() string { return In(i18n.Locale()).ProjectNavHoverActivityActive() }
+
+// ProjectNavHoverActivityActive says "刚刚 · 已运行 14m"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverActivityActive() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverActivityActive", nil)
+}
+
+// ProjectNavHoverActivityHibernated says "2 小时前休眠（点击恢复）"
+// in the language the app shows.
+func ProjectNavHoverActivityHibernated() string {
+	return In(i18n.Locale()).ProjectNavHoverActivityHibernated()
+}
+
+// ProjectNavHoverActivityHibernated says "2 小时前休眠（点击恢复）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverActivityHibernated() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverActivityHibernated", nil)
+}
+
+// ProjectNavHoverActivityRecent says "6 分钟前完成本轮"
+// in the language the app shows.
+func ProjectNavHoverActivityRecent() string { return In(i18n.Locale()).ProjectNavHoverActivityRecent() }
+
+// ProjectNavHoverActivityRecent says "6 分钟前完成本轮"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverActivityRecent() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverActivityRecent", nil)
+}
+
+// ProjectNavHoverAnatomyTitle says "静态展开结构对照（实时联动上方字段排序）"
+// in the language the app shows.
+func ProjectNavHoverAnatomyTitle() string { return In(i18n.Locale()).ProjectNavHoverAnatomyTitle() }
+
+// ProjectNavHoverAnatomyTitle says "静态展开结构对照（实时联动上方字段排序）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverAnatomyTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverAnatomyTitle", nil)
+}
+
+// ProjectNavHoverContract says "重型情报悬浮卡统一走全局慢速弹出（380ms）与 80ms …"
+// in the language the app shows.
+func ProjectNavHoverContract() string { return In(i18n.Locale()).ProjectNavHoverContract() }
+
+// ProjectNavHoverContract says "重型情报悬浮卡统一走全局慢速弹出（380ms）与 80ms …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverContract() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverContract", nil)
+}
+
+// ProjectNavHoverContractTitle says "悬浮情报卡约定"
+// in the language the app shows.
+func ProjectNavHoverContractTitle() string { return In(i18n.Locale()).ProjectNavHoverContractTitle() }
+
+// ProjectNavHoverContractTitle says "悬浮情报卡约定"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverContractTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverContractTitle", nil)
+}
+
+// ProjectNavHoverDescription says "慢速 380ms 弹出、80ms …"
+// in the language the app shows.
+func ProjectNavHoverDescription() string { return In(i18n.Locale()).ProjectNavHoverDescription() }
+
+// ProjectNavHoverDescription says "慢速 380ms 弹出、80ms …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverDescription() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverDescription", nil)
+}
+
+// ProjectNavHoverEnableSlowHover says "开启慢速悬浮详情卡（380ms）"
+// in the language the app shows.
+func ProjectNavHoverEnableSlowHover() string {
+	return In(i18n.Locale()).ProjectNavHoverEnableSlowHover()
+}
+
+// ProjectNavHoverEnableSlowHover says "开启慢速悬浮详情卡（380ms）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverEnableSlowHover() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverEnableSlowHover", nil)
+}
+
+// ProjectNavHoverExample says "慢速悬浮与暖切换实测"
+// in the language the app shows.
+func ProjectNavHoverExample() string { return In(i18n.Locale()).ProjectNavHoverExample() }
+
+// ProjectNavHoverExample says "慢速悬浮与暖切换实测"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverExample() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverExample", nil)
+}
+
+// ProjectNavHoverFamilyOpenedPrefix says "已从悬浮卡点击直达家族任务大面板"
+// in the language the app shows.
+func ProjectNavHoverFamilyOpenedPrefix() string {
+	return In(i18n.Locale()).ProjectNavHoverFamilyOpenedPrefix()
+}
+
+// ProjectNavHoverFamilyOpenedPrefix says "已从悬浮卡点击直达家族任务大面板"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFamilyOpenedPrefix() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverFamilyOpenedPrefix", nil)
+}
+
+// ProjectNavHoverFeatChanges says "4 个文件未提交改动"
+// in the language the app shows.
+func ProjectNavHoverFeatChanges() string { return In(i18n.Locale()).ProjectNavHoverFeatChanges() }
+
+// ProjectNavHoverFeatChanges says "4 个文件未提交改动"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFeatChanges() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverFeatChanges", nil)
+}
+
+// ProjectNavHoverFeatSync says "领先 main 3 个提交 · 落后 0"
+// in the language the app shows.
+func ProjectNavHoverFeatSync() string { return In(i18n.Locale()).ProjectNavHoverFeatSync() }
+
+// ProjectNavHoverFeatSync says "领先 main 3 个提交 · 落后 0"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFeatSync() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverFeatSync", nil)
+}
+
+// ProjectNavHoverFieldOrderTitle says "元数据字段排序与开关（拖拽调序）"
+// in the language the app shows.
+func ProjectNavHoverFieldOrderTitle() string {
+	return In(i18n.Locale()).ProjectNavHoverFieldOrderTitle()
+}
+
+// ProjectNavHoverFieldOrderTitle says "元数据字段排序与开关（拖拽调序）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldOrderTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverFieldOrderTitle", nil)
+}
+
+// ProjectNavHoverFieldActivity says "最近活跃 / 耗时"
+// in the language the app shows.
+func ProjectNavHoverFieldActivity() string { return In(i18n.Locale()).ProjectNavHoverFieldActivity() }
+
+// ProjectNavHoverFieldActivity says "最近活跃 / 耗时"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldActivity() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_activity", nil)
+}
+
+// ProjectNavHoverFieldGit says "Git 变更线索"
+// in the language the app shows.
+func ProjectNavHoverFieldGit() string { return In(i18n.Locale()).ProjectNavHoverFieldGit() }
+
+// ProjectNavHoverFieldGit says "Git 变更线索"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldGit() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_git", nil)
+}
+
+// ProjectNavHoverFieldModel says "模型与思考档"
+// in the language the app shows.
+func ProjectNavHoverFieldModel() string { return In(i18n.Locale()).ProjectNavHoverFieldModel() }
+
+// ProjectNavHoverFieldModel says "模型与思考档"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldModel() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_model", nil)
+}
+
+// ProjectNavHoverFieldNode says "所在节点"
+// in the language the app shows.
+func ProjectNavHoverFieldNode() string { return In(i18n.Locale()).ProjectNavHoverFieldNode() }
+
+// ProjectNavHoverFieldNode says "所在节点"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldNode() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_node", nil)
+}
+
+// ProjectNavHoverFieldQueue says "排队消息明细"
+// in the language the app shows.
+func ProjectNavHoverFieldQueue() string { return In(i18n.Locale()).ProjectNavHoverFieldQueue() }
+
+// ProjectNavHoverFieldQueue says "排队消息明细"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldQueue() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_queue", nil)
+}
+
+// ProjectNavHoverFieldWorktree says "工作树 / 分支"
+// in the language the app shows.
+func ProjectNavHoverFieldWorktree() string { return In(i18n.Locale()).ProjectNavHoverFieldWorktree() }
+
+// ProjectNavHoverFieldWorktree says "工作树 / 分支"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_worktree", nil)
+}
+
+// ProjectNavHoverGitClean says "工作区干净"
+// in the language the app shows.
+func ProjectNavHoverGitClean() string { return In(i18n.Locale()).ProjectNavHoverGitClean() }
+
+// ProjectNavHoverGitClean says "工作区干净"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverGitClean() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverGitClean", nil)
+}
+
+// ProjectNavHoverHoverHint says "提示：悬停任意会话或工作树行 380ms …"
+// in the language the app shows.
+func ProjectNavHoverHoverHint() string { return In(i18n.Locale()).ProjectNavHoverHoverHint() }
+
+// ProjectNavHoverHoverHint says "提示：悬停任意会话或工作树行 380ms …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverHoverHint() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverHoverHint", nil)
+}
+
+// ProjectNavHoverMainSync says "与 origin/main 同步"
+// in the language the app shows.
+func ProjectNavHoverMainSync() string { return In(i18n.Locale()).ProjectNavHoverMainSync() }
+
+// ProjectNavHoverMainSync says "与 origin/main 同步"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverMainSync() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverMainSync", nil)
+}
+
+// ProjectNavHoverName says "会话与工作树悬浮情报卡"
+// in the language the app shows.
+func ProjectNavHoverName() string { return In(i18n.Locale()).ProjectNavHoverName() }
+
+// ProjectNavHoverName says "会话与工作树悬浮情报卡"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverName() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverName", nil)
+}
+
+// ProjectNavHoverQueuePausedDetail says "队列已暂停 · 2 条待发送"
+// in the language the app shows.
+func ProjectNavHoverQueuePausedDetail() string {
+	return In(i18n.Locale()).ProjectNavHoverQueuePausedDetail()
+}
+
+// ProjectNavHoverQueuePausedDetail says "队列已暂停 · 2 条待发送"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverQueuePausedDetail() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverQueuePausedDetail", nil)
+}
+
+// ProjectNavHoverReduced says "减少动态效果"
+// in the language the app shows.
+func ProjectNavHoverReduced() string { return In(i18n.Locale()).ProjectNavHoverReduced() }
+
+// ProjectNavHoverReduced says "减少动态效果"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverReduced() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverReduced", nil)
+}
+
+// ProjectNavHoverSessionAuditTitle says "主仓主题对比度与纯黑复核"
+// in the language the app shows.
+func ProjectNavHoverSessionAuditTitle() string {
+	return In(i18n.Locale()).ProjectNavHoverSessionAuditTitle()
+}
+
+// ProjectNavHoverSessionAuditTitle says "主仓主题对比度与纯黑复核"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverSessionAuditTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverSessionAuditTitle", nil)
+}
+
+// ProjectNavHoverSessionCLITitle says "交互终端联调与构建校验"
+// in the language the app shows.
+func ProjectNavHoverSessionCLITitle() string {
+	return In(i18n.Locale()).ProjectNavHoverSessionCLITitle()
+}
+
+// ProjectNavHoverSessionCLITitle says "交互终端联调与构建校验"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverSessionCLITitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverSessionCLITitle", nil)
+}
+
+// ProjectNavHoverSessionRoutingTitle says "并发路由与状态机收敛"
+// in the language the app shows.
+func ProjectNavHoverSessionRoutingTitle() string {
+	return In(i18n.Locale()).ProjectNavHoverSessionRoutingTitle()
+}
+
+// ProjectNavHoverSessionRoutingTitle says "并发路由与状态机收敛"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverSessionRoutingTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverSessionRoutingTitle", nil)
+}
+
+// ProjectNavHoverSessionSelectedPrefix says "已选中会话"
+// in the language the app shows.
+func ProjectNavHoverSessionSelectedPrefix() string {
+	return In(i18n.Locale()).ProjectNavHoverSessionSelectedPrefix()
+}
+
+// ProjectNavHoverSessionSelectedPrefix says "已选中会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverSessionSelectedPrefix() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverSessionSelectedPrefix", nil)
+}
+
+// ProjectNavHoverWarmCalm says "80ms 微防抖"
+// in the language the app shows.
+func ProjectNavHoverWarmCalm() string { return In(i18n.Locale()).ProjectNavHoverWarmCalm() }
+
+// ProjectNavHoverWarmCalm says "80ms 微防抖"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWarmCalm() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWarmCalm", nil)
+}
+
+// ProjectNavHoverWarmInstant says "0ms 即时切"
+// in the language the app shows.
+func ProjectNavHoverWarmInstant() string { return In(i18n.Locale()).ProjectNavHoverWarmInstant() }
+
+// ProjectNavHoverWarmInstant says "0ms 即时切"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWarmInstant() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWarmInstant", nil)
+}
+
+// ProjectNavHoverWarmLabel says "相邻行暖切换"
+// in the language the app shows.
+func ProjectNavHoverWarmLabel() string { return In(i18n.Locale()).ProjectNavHoverWarmLabel() }
+
+// ProjectNavHoverWarmLabel says "相邻行暖切换"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWarmLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWarmLabel", nil)
+}
+
+// ProjectNavHoverWorkerContrast says "三套外观对比度复核"
+// in the language the app shows.
+func ProjectNavHoverWorkerContrast() string { return In(i18n.Locale()).ProjectNavHoverWorkerContrast() }
+
+// ProjectNavHoverWorkerContrast says "三套外观对比度复核"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWorkerContrast() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWorkerContrast", nil)
+}
+
+// ProjectNavHoverWorkerDiff says "边界条件回归补齐"
+// in the language the app shows.
+func ProjectNavHoverWorkerDiff() string { return In(i18n.Locale()).ProjectNavHoverWorkerDiff() }
+
+// ProjectNavHoverWorkerDiff says "边界条件回归补齐"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWorkerDiff() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWorkerDiff", nil)
+}
+
+// ProjectNavHoverWorkerReview says "异构只读代码评审"
+// in the language the app shows.
+func ProjectNavHoverWorkerReview() string { return In(i18n.Locale()).ProjectNavHoverWorkerReview() }
+
+// ProjectNavHoverWorkerReview says "异构只读代码评审"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWorkerReview() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWorkerReview", nil)
+}
+
+// ProjectNavHoverWorkerTests says "双 SDK 测试验证"
+// in the language the app shows.
+func ProjectNavHoverWorkerTests() string { return In(i18n.Locale()).ProjectNavHoverWorkerTests() }
+
+// ProjectNavHoverWorkerTests says "双 SDK 测试验证"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWorkerTests() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWorkerTests", nil)
+}
+
+// ProjectNavHoverWorktreeSelectedPrefix says "已切入工作树现场"
+// in the language the app shows.
+func ProjectNavHoverWorktreeSelectedPrefix() string {
+	return In(i18n.Locale()).ProjectNavHoverWorktreeSelectedPrefix()
+}
+
+// ProjectNavHoverWorktreeSelectedPrefix says "已切入工作树现场"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverWorktreeSelectedPrefix() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverWorktreeSelectedPrefix", nil)
+}
+
 // ProjectNavigationunread says "有未读回复"
 // in the language the app shows.
 func ProjectNavigationunread() string { return In(i18n.Locale()).ProjectNavigationunread() }
