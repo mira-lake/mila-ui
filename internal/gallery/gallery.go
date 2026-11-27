@@ -32,7 +32,8 @@ type State struct {
 	Drawers            drawerFamily
 	Dialogs            dialogFamily
 	Spoilers           spoilerFamily
-	SessionStatuses    sessionStatusFamily
+	SessionStatuses      sessionStatusFamily
+	SessionRuntimeBadges sessionRuntimeBadgesFamily
 	ContextPercents    contextPercentFamily
 	ContextWindows     contextWindowFamily
 	UsageMeters        usageFamily

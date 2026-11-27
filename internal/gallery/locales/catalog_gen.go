@@ -55646,11 +55646,259 @@ func (msgs Messages) SendButtonVariantsTitle() string {
 	return Catalog.Format(msgs.locale, "sendButtonVariantsTitle", nil)
 }
 
-// SessionStandardContract says "…"
+// SessionRuntimeBadgeActiveDesc says "紫色计数徽标 · 仅统计当前未静默或运行中的后台子任务，计数为 0 时自动隐藏不占位"
+// in the language the app shows.
+func SessionRuntimeBadgeActiveDesc() string { return In(i18n.Locale()).SessionRuntimeBadgeActiveDesc() }
+
+// SessionRuntimeBadgeActiveDesc says "紫色计数徽标 · 仅统计当前未静默或运行中的后台子任务，计数为 0 时自动隐藏不占位"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeBadgeActiveDesc() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeBadgeActiveDesc", nil)
+}
+
+// SessionRuntimeBadgeFamilyDesc says "中性灰计数徽标 · 统计所属会话家族累计子任务总数，用于回看完整历史"
+// in the language the app shows.
+func SessionRuntimeBadgeFamilyDesc() string { return In(i18n.Locale()).SessionRuntimeBadgeFamilyDesc() }
+
+// SessionRuntimeBadgeFamilyDesc says "中性灰计数徽标 · 统计所属会话家族累计子任务总数，用于回看完整历史"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeBadgeFamilyDesc() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeBadgeFamilyDesc", nil)
+}
+
+// SessionRuntimeBadgeWorktreeDesc says "18×18 纯图标工作树微标 · …"
+// in the language the app shows.
+func SessionRuntimeBadgeWorktreeDesc() string {
+	return In(i18n.Locale()).SessionRuntimeBadgeWorktreeDesc()
+}
+
+// SessionRuntimeBadgeWorktreeDesc says "18×18 纯图标工作树微标 · …"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeBadgeWorktreeDesc() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeBadgeWorktreeDesc", nil)
+}
+
+// SessionRuntimeBadgesTitle says "双色子任务徽标与工作树微标"
+// in the language the app shows.
+func SessionRuntimeBadgesTitle() string { return In(i18n.Locale()).SessionRuntimeBadgesTitle() }
+
+// SessionRuntimeBadgesTitle says "双色子任务徽标与工作树微标"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeBadgesTitle() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeBadgesTitle", nil)
+}
+
+// SessionRuntimeContract says "四类运行类型统一以英文短卡呈现，不省略默认项、不硬译术语；Shell …"
+// in the language the app shows.
+func SessionRuntimeContract() string { return In(i18n.Locale()).SessionRuntimeContract() }
+
+// SessionRuntimeContract says "四类运行类型统一以英文短卡呈现，不省略默认项、不硬译术语；Shell …"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeContract() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeContract", nil)
+}
+
+// SessionRuntimeContractTitle says "徽标约定"
+// in the language the app shows.
+func SessionRuntimeContractTitle() string { return In(i18n.Locale()).SessionRuntimeContractTitle() }
+
+// SessionRuntimeContractTitle says "徽标约定"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeContractTitle() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeContractTitle", nil)
+}
+
+// SessionRuntimeDescription says "统一英文运行类型短卡、紫/灰双色子任务计数徽标与独立工作树纯图标微标。"
+// in the language the app shows.
+func SessionRuntimeDescription() string { return In(i18n.Locale()).SessionRuntimeDescription() }
+
+// SessionRuntimeDescription says "统一英文运行类型短卡、紫/灰双色子任务计数徽标与独立工作树纯图标微标。"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeDescription() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeDescription", nil)
+}
+
+// SessionRuntimeExample says "会话行尾徽标组合"
+// in the language the app shows.
+func SessionRuntimeExample() string { return In(i18n.Locale()).SessionRuntimeExample() }
+
+// SessionRuntimeExample says "会话行尾徽标组合"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeExample() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeExample", nil)
+}
+
+// SessionRuntimeKindAgent says "Agent · 走完整富组件对话流的主力智能体会话"
+// in the language the app shows.
+func SessionRuntimeKindAgent() string { return In(i18n.Locale()).SessionRuntimeKindAgent() }
+
+// SessionRuntimeKindAgent says "Agent · 走完整富组件对话流的主力智能体会话"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindAgent() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindAgent", nil)
+}
+
+// SessionRuntimeKindCLI says "CLI · 直接挂载交互式终端视口的原生命令行会话"
+// in the language the app shows.
+func SessionRuntimeKindCLI() string { return In(i18n.Locale()).SessionRuntimeKindCLI() }
+
+// SessionRuntimeKindCLI says "CLI · 直接挂载交互式终端视口的原生命令行会话"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindCLI() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindCLI", nil)
+}
+
+// SessionRuntimeKindExec says "Exec · 非交互一次性或只读后台命令任务，点击直接查看输出日志"
+// in the language the app shows.
+func SessionRuntimeKindExec() string { return In(i18n.Locale()).SessionRuntimeKindExec() }
+
+// SessionRuntimeKindExec says "Exec · 非交互一次性或只读后台命令任务，点击直接查看输出日志"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindExec() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindExec", nil)
+}
+
+// SessionRuntimeKindLabel says "运行类型"
+// in the language the app shows.
+func SessionRuntimeKindLabel() string { return In(i18n.Locale()).SessionRuntimeKindLabel() }
+
+// SessionRuntimeKindLabel says "运行类型"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindLabel() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindLabel", nil)
+}
+
+// SessionRuntimeKindShell says "Shell 真实短名 · 交互式系统终端（如 zsh / pwsh / cmd / bash），宿主可按实际配置扩展"
+// in the language the app shows.
+func SessionRuntimeKindShell() string { return In(i18n.Locale()).SessionRuntimeKindShell() }
+
+// SessionRuntimeKindShell says "Shell 真实短名 · 交互式系统终端（如 zsh / pwsh / cmd / bash），宿主可按实际配置扩展"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindShell() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindShell", nil)
+}
+
+// SessionRuntimeKindsTitle says "四类运行类型短卡"
+// in the language the app shows.
+func SessionRuntimeKindsTitle() string { return In(i18n.Locale()).SessionRuntimeKindsTitle() }
+
+// SessionRuntimeKindsTitle says "四类运行类型短卡"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeKindsTitle() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeKindsTitle", nil)
+}
+
+// SessionRuntimeName says "运行类型与导航徽标"
+// in the language the app shows.
+func SessionRuntimeName() string { return In(i18n.Locale()).SessionRuntimeName() }
+
+// SessionRuntimeName says "运行类型与导航徽标"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeName() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeName", nil)
+}
+
+// SessionRuntimeProfileLabel says "Shell 短名"
+// in the language the app shows.
+func SessionRuntimeProfileLabel() string { return In(i18n.Locale()).SessionRuntimeProfileLabel() }
+
+// SessionRuntimeProfileLabel says "Shell 短名"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeProfileLabel() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeProfileLabel", nil)
+}
+
+// SessionRuntimeSample says "并发路由与子任务协同"
+// in the language the app shows.
+func SessionRuntimeSample() string { return In(i18n.Locale()).SessionRuntimeSample() }
+
+// SessionRuntimeSample says "并发路由与子任务协同"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeSample() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeSample", nil)
+}
+
+// SessionRuntimeTermRule says "运行类型短卡在中英文界面保持统一英文术语；活跃子任务为 0 时自动隐藏。"
+// in the language the app shows.
+func SessionRuntimeTermRule() string { return In(i18n.Locale()).SessionRuntimeTermRule() }
+
+// SessionRuntimeTermRule says "运行类型短卡在中英文界面保持统一英文术语；活跃子任务为 0 时自动隐藏。"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeTermRule() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeTermRule", nil)
+}
+
+// SessionRuntimeWorkerActiveOption says "活跃子任务（紫）"
+// in the language the app shows.
+func SessionRuntimeWorkerActiveOption() string {
+	return In(i18n.Locale()).SessionRuntimeWorkerActiveOption()
+}
+
+// SessionRuntimeWorkerActiveOption says "活跃子任务（紫）"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorkerActiveOption() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorkerActiveOption", nil)
+}
+
+// SessionRuntimeWorkerCountLabel says "子任务计数"
+// in the language the app shows.
+func SessionRuntimeWorkerCountLabel() string {
+	return In(i18n.Locale()).SessionRuntimeWorkerCountLabel()
+}
+
+// SessionRuntimeWorkerCountLabel says "子任务计数"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorkerCountLabel() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorkerCountLabel", nil)
+}
+
+// SessionRuntimeWorkerCountZero says "0（隐藏不占位）"
+// in the language the app shows.
+func SessionRuntimeWorkerCountZero() string { return In(i18n.Locale()).SessionRuntimeWorkerCountZero() }
+
+// SessionRuntimeWorkerCountZero says "0（隐藏不占位）"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorkerCountZero() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorkerCountZero", nil)
+}
+
+// SessionRuntimeWorkerFamilyOption says "家族累计（灰）"
+// in the language the app shows.
+func SessionRuntimeWorkerFamilyOption() string {
+	return In(i18n.Locale()).SessionRuntimeWorkerFamilyOption()
+}
+
+// SessionRuntimeWorkerFamilyOption says "家族累计（灰）"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorkerFamilyOption() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorkerFamilyOption", nil)
+}
+
+// SessionRuntimeWorkerToneLabel says "计数口径"
+// in the language the app shows.
+func SessionRuntimeWorkerToneLabel() string { return In(i18n.Locale()).SessionRuntimeWorkerToneLabel() }
+
+// SessionRuntimeWorkerToneLabel says "计数口径"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorkerToneLabel() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorkerToneLabel", nil)
+}
+
+// SessionRuntimeWorktreeToggle says "显示独立工作树图标卡"
+// in the language the app shows.
+func SessionRuntimeWorktreeToggle() string { return In(i18n.Locale()).SessionRuntimeWorktreeToggle() }
+
+// SessionRuntimeWorktreeToggle says "显示独立工作树图标卡"
+// in the language of msgs.
+func (msgs Messages) SessionRuntimeWorktreeToggle() string {
+	return Catalog.Format(msgs.locale, "sessionRuntimeWorktreeToggle", nil)
+}
+
+// SessionStandardContract says "未读绿标与队列暂停双竖线（||）均独立于主执行态：暂停槽固定 28×14 DIP …"
 // in the language the app shows.
 func SessionStandardContract() string { return In(i18n.Locale()).SessionStandardContract() }
 
-// SessionStandardContract says "…"
+// SessionStandardContract says "未读绿标与队列暂停双竖线（||）均独立于主执行态：暂停槽固定 28×14 DIP …"
 // in the language of msgs.
 func (msgs Messages) SessionStandardContract() string {
 	return Catalog.Format(msgs.locale, "sessionStandardContract", nil)
@@ -55666,21 +55914,21 @@ func (msgs Messages) SessionStandardContractTitle() string {
 	return Catalog.Format(msgs.locale, "sessionStandardContractTitle", nil)
 }
 
-// SessionStandardDescription says "程序标签识别来源，小点表达会话状态；未读与执行独立呈现。"
+// SessionStandardDescription says "程序标签识别来源，十态小点表达会话状态；未读与队列暂停正交共显且零抖动。"
 // in the language the app shows.
 func SessionStandardDescription() string { return In(i18n.Locale()).SessionStandardDescription() }
 
-// SessionStandardDescription says "程序标签识别来源，小点表达会话状态；未读与执行独立呈现。"
+// SessionStandardDescription says "程序标签识别来源，十态小点表达会话状态；未读与队列暂停正交共显且零抖动。"
 // in the language of msgs.
 func (msgs Messages) SessionStandardDescription() string {
 	return Catalog.Format(msgs.locale, "sessionStandardDescription", nil)
 }
 
-// SessionStandardExample says "程序、状态与未读"
+// SessionStandardExample says "程序、状态、未读与队列暂停"
 // in the language the app shows.
 func SessionStandardExample() string { return In(i18n.Locale()).SessionStandardExample() }
 
-// SessionStandardExample says "程序、状态与未读"
+// SessionStandardExample says "程序、状态、未读与队列暂停"
 // in the language of msgs.
 func (msgs Messages) SessionStandardExample() string {
 	return Catalog.Format(msgs.locale, "sessionStandardExample", nil)
@@ -55696,11 +55944,33 @@ func (msgs Messages) SessionStandardName() string {
 	return Catalog.Format(msgs.locale, "sessionStandardName", nil)
 }
 
-// SessionStandardReadRule says "切进会话不自动标为已读，确认看到最新内容后再消点。"
+// SessionStandardQueuePaused says "队列已暂停（|| 并排共显）"
+// in the language the app shows.
+func SessionStandardQueuePaused() string { return In(i18n.Locale()).SessionStandardQueuePaused() }
+
+// SessionStandardQueuePaused says "队列已暂停（|| 并排共显）"
+// in the language of msgs.
+func (msgs Messages) SessionStandardQueuePaused() string {
+	return Catalog.Format(msgs.locale, "sessionStandardQueuePaused", nil)
+}
+
+// SessionStandardQueuePausedShort says "队列已暂停"
+// in the language the app shows.
+func SessionStandardQueuePausedShort() string {
+	return In(i18n.Locale()).SessionStandardQueuePausedShort()
+}
+
+// SessionStandardQueuePausedShort says "队列已暂停"
+// in the language of msgs.
+func (msgs Messages) SessionStandardQueuePausedShort() string {
+	return Catalog.Format(msgs.locale, "sessionStandardQueuePausedShort", nil)
+}
+
+// SessionStandardReadRule says "…"
 // in the language the app shows.
 func SessionStandardReadRule() string { return In(i18n.Locale()).SessionStandardReadRule() }
 
-// SessionStandardReadRule says "切进会话不自动标为已读，确认看到最新内容后再消点。"
+// SessionStandardReadRule says "…"
 // in the language of msgs.
 func (msgs Messages) SessionStandardReadRule() string {
 	return Catalog.Format(msgs.locale, "sessionStandardReadRule", nil)
@@ -55736,11 +56006,11 @@ func (msgs Messages) SessionStandardState() string {
 	return Catalog.Format(msgs.locale, "sessionStandardState", nil)
 }
 
-// SessionStandardStates says "九种状态"
+// SessionStandardStates says "十种状态"
 // in the language the app shows.
 func SessionStandardStates() string { return In(i18n.Locale()).SessionStandardStates() }
 
-// SessionStandardStates says "九种状态"
+// SessionStandardStates says "十种状态"
 // in the language of msgs.
 func (msgs Messages) SessionStandardStates() string {
 	return Catalog.Format(msgs.locale, "sessionStandardStates", nil)
@@ -55774,6 +56044,16 @@ func SessionStandarderror() string { return In(i18n.Locale()).SessionStandarderr
 // in the language of msgs.
 func (msgs Messages) SessionStandarderror() string {
 	return Catalog.Format(msgs.locale, "sessionStandarderror", nil)
+}
+
+// SessionStandardhibernated says "虚线 · 空闲已休眠，打开后可恢复继续"
+// in the language the app shows.
+func SessionStandardhibernated() string { return In(i18n.Locale()).SessionStandardhibernated() }
+
+// SessionStandardhibernated says "虚线 · 空闲已休眠，打开后可恢复继续"
+// in the language of msgs.
+func (msgs Messages) SessionStandardhibernated() string {
+	return Catalog.Format(msgs.locale, "sessionStandardhibernated", nil)
 }
 
 // SessionStandardidle says "灰色 · 空闲、本轮完成或已中断"
@@ -55816,11 +56096,11 @@ func (msgs Messages) SessionStandardrunning() string {
 	return Catalog.Format(msgs.locale, "sessionStandardrunning", nil)
 }
 
-// SessionStandardunknown says "虚线 · 连接或运行事实待确认"
+// SessionStandardunknown says "中性旋转弧 · 节点失联重连中，或运行状态待确认"
 // in the language the app shows.
 func SessionStandardunknown() string { return In(i18n.Locale()).SessionStandardunknown() }
 
-// SessionStandardunknown says "虚线 · 连接或运行事实待确认"
+// SessionStandardunknown says "中性旋转弧 · 节点失联重连中，或运行状态待确认"
 // in the language of msgs.
 func (msgs Messages) SessionStandardunknown() string {
 	return Catalog.Format(msgs.locale, "sessionStandardunknown", nil)

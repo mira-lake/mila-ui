@@ -515,3 +515,4 @@ All 505 active component forms use named families.
 | `HelpTip-03` | Multi-Section & Custom Legend Bubble | `help-tip-sections` | 790 | [Usage](../components/help-tip.md) |
 | `Tag-07` | Animated Transfer Tags | `tag-animated` | 791 | [Usage](../components/tag.md#dual-zone-animated-transfer-tags) |
 | `Button-19` | Slide to Confirm Button | `button-slide-confirm` | 792 | [Usage](../components/button.md#slide-to-confirm) |
+| `SessionStatus-02` | Session Runtime and Badges | `session-runtime-badges` | 793 | [Usage](../components/session-status.md#runtime-kinds-and-navigation-badges) |

@@ -107,7 +107,7 @@ var catalogModules = []catalogModule{
 	{"工作台与场景", "快捷键设置", "keybindings-settings", strings.Fields("Keybindings-01")},
 	{"工作台与场景", "可撤销操作", "reversible-actions", strings.Fields("ReversibleAction-01")},
 	{"AI 组件", "项目与会话导航", "projects-sessions", strings.Fields("ProjectNavigation-01")},
-	{"AI 组件", "会话状态", "session-status", strings.Fields("SessionStatus-01")},
+	{"AI 组件", "会话状态", "session-status", strings.Fields("SessionStatus-01 SessionStatus-02")},
 	{"AI 组件", "工具调用", "tool-calls", strings.Fields("ToolCall-01 ToolCall-02 ToolCall-03 ToolCall-04 ToolCall-05 ToolCall-06 ToolCall-07")},
 	{"AI 组件", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
 	{"AI 组件", "后台任务", "task-monitor", strings.Fields("TaskMonitor-01")},

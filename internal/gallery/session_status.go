@@ -15,18 +15,18 @@ const sessionStatusID = "session-status-standard"
 var sessionStatusTones = []status.SessionTone{
 	status.SessionRunning, status.SessionWaiting, status.SessionInterrupting,
 	status.SessionAgents, status.SessionUnread, status.SessionIdle,
-	status.SessionOffline, status.SessionError, status.SessionUnknown,
+	status.SessionHibernated, status.SessionOffline, status.SessionError, status.SessionUnknown,
 }
 
 type sessionStatusCodeKey struct {
-	Tone            string
-	Unread, Reduced bool
+	Tone                         string
+	Unread, QueuePaused, Reduced bool
 }
 type sessionStatusDemo struct {
-	Tone            string
-	Unread, Reduced bool
-	initialized     bool
-	code            exampleCodeCache[sessionStatusCodeKey]
+	Tone                         string
+	Unread, QueuePaused, Reduced bool
+	initialized                  bool
+	code                         exampleCodeCache[sessionStatusCodeKey]
 }
 type sessionStatusFamily struct{ Form, Module, Preview sessionStatusDemo }
 
@@ -49,16 +49,26 @@ func renderSessionStatus(c *ui.Context, d *sessionStatusDemo) {
 			if tone == status.SessionIdle && d.Unread {
 				captionTone = status.SessionUnread
 			}
-			ui.Text(c, status.SessionStatusText(c, captionTone)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			caption := status.SessionStatusText(c, captionTone)
+			if d.QueuePaused {
+				caption += " · " + sessionStatusCopy(c.Locale(), "QueuePausedShort")
+			}
+			ui.Text(c, caption).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
-		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: d.Unread, ReduceMotion: d.Reduced})
+		status.SessionStatusDot(c, status.SessionStatusOptions{
+			Tone:             tone,
+			Unread:           d.Unread,
+			QueuePaused:      d.QueuePaused,
+			ReservePauseSlot: true,
+			ReduceMotion:     d.Reduced,
+		})
 	})
 }
 
 func sessionStatusSource(d *sessionStatusDemo) string {
 	d.init()
-	return d.code.get(sessionStatusCodeKey{d.Tone, d.Unread, d.Reduced}, func() string {
-		return fmt.Sprintf("status.SessionProgramTag(c, \"Codex\", %t)\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, ReduceMotion: %t,\n})", d.Unread || d.Tone == string(status.SessionUnread), d.Tone, d.Unread, d.Reduced)
+	return d.code.get(sessionStatusCodeKey{d.Tone, d.Unread, d.QueuePaused, d.Reduced}, func() string {
+		return fmt.Sprintf("status.SessionProgramTag(c, \"Codex\", %t)\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, QueuePaused: %t, ReservePauseSlot: true, ReduceMotion: %t,\n})", d.Unread || d.Tone == string(status.SessionUnread), d.Tone, d.Unread, d.QueuePaused, d.Reduced)
 	})
 }
 
@@ -84,17 +94,23 @@ func (s *State) sessionStatusSections() []documentSection {
 						d.Tone = string(status.SessionIdle)
 					}
 				})
+				checkbox.Checkbox(c, &d.QueuePaused, checkbox.Options{Label: sessionStatusCopy(c.Locale(), "QueuePaused")})
 				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sessionStatusCopy(c.Locale(), "Reduced")})
 				ui.Text(c, sessionStatusCopy(c.Locale(), "ReadRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}})
 		}},
 		{ID: "states", Title: sessionStatusCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone; the marker does not infer execution.\nstatus.SessionStatusDot(c, status.SessionStatusOptions{Tone: observedTone})\nui.Text(c, status.SessionStatusText(c, observedTone))", Preview: func() {
+			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone and optional queue pause flag.\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: observedTone, QueuePaused: queuePaused, ReservePauseSlot: true,\n})\nui.Text(c, status.SessionStatusText(c, observedTone))", Preview: func() {
 				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 					for _, tone := range sessionStatusTones {
 						c.Key(tone)
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-							status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, ReduceMotion: d.Reduced}).Margin(3, 0, 0, 0)
+							status.SessionStatusDot(c, status.SessionStatusOptions{
+								Tone:             tone,
+								QueuePaused:      d.QueuePaused,
+								ReservePauseSlot: true,
+								ReduceMotion:     d.Reduced,
+							}).Margin(3, 0, 0, 0)
 							ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 					}

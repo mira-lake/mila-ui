@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (507 forms, 109 modules)
+## Gallery showroom (508 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -213,7 +213,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Module | Catalog codes | Topics | Gallery source |
 | --- | --- | --- | --- |
 | Projects & Sessions | `ProjectNavigation-01` | `project-navigation` | [sidebar.go](../../../../internal/gallery/sidebar.go) |
-| Session Status | `SessionStatus-01` | `session-status` | [session_status.go](../../../../internal/gallery/session_status.go) |
+| Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | [session_runtime_badges.go](../../../../internal/gallery/session_runtime_badges.go), [session_status.go](../../../../internal/gallery/session_status.go) |
 | Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool_call.go](../../../../internal/gallery/tool_call.go), [tool_call_effects.go](../../../../internal/gallery/tool_call_effects.go), [tool_call_group.go](../../../../internal/gallery/tool_call_group.go), [tool_call_narrative.go](../../../../internal/gallery/tool_call_narrative.go), [tool_call_question_story.go](../../../../internal/gallery/tool_call_question_story.go), [tool_call_settings.go](../../../../internal/gallery/tool_call_settings.go), [tool_call_states.go](../../../../internal/gallery/tool_call_states.go) |
 | AI Todo List | `TodoList-01` | `task-checklist` | [todo.go](../../../../internal/gallery/todo.go) |
 | Background Tasks | `TaskMonitor-01` | `task-monitor` | [taskmonitor.go](../../../../internal/gallery/taskmonitor.go) |

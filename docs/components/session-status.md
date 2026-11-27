@@ -1,7 +1,8 @@
 # Session status standard
 
-Find **AI Components → Session Status → SessionStatus-01** for the nine-tone
-reference and an interactive program/status/unread combination. Application
+Find **AI Components → Session Status → SessionStatus-01** for the ten-tone
+reference with orthogonal queue-pause presentation, and **SessionStatus-02**
+for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.
 
 Example imports for this page:
@@ -14,10 +15,13 @@ import (
 ```
 
 ```go
-// Program identity and unread are independent of the execution observation.
+// Program identity, unread and queue pause are independent of execution.
 status.SessionProgramTag(c, "Codex", hasUnread)
 status.SessionStatusDot(c, status.SessionStatusOptions{
-    Tone: observedTone, Unread: hasUnread,
+    Tone:             observedTone,
+    Unread:           hasUnread,
+    QueuePaused:      queuePaused,
+    ReservePauseSlot: true,
 })
 ui.Text(c, status.SessionStatusText(c, observedTone))
 ```
@@ -30,36 +34,77 @@ ui.Text(c, status.SessionStatusText(c, observedTone))
 | `SessionAgents` | Purple: main session idle with known running subtasks |
 | `SessionUnread` | Green: idle with unread replies |
 | `SessionIdle` | Gray: idle, round finished or interrupted |
-| `SessionOffline` | Hollow: confirmed released or not started |
+| `SessionHibernated` | Dashed neutral ring: idle and hibernated, resumable on open |
+| `SessionOffline` | Solid hollow neutral ring: confirmed released or not started |
 | `SessionError` | Red: a known execution error |
-| `SessionUnknown` | Dashed: connection or execution facts awaiting confirmation |
+| `SessionUnknown` | Neutral spinning arc (static open arc under reduced motion): reconnecting or execution status awaiting confirmation |
 
-The original `SessionOffline` value remains compatible; it does not mean an
-unverified connection loss. Empty/unrecognized tones display unknown. A known
-idle tone with `Unread: true` uses the green dot; active, waiting, interrupting,
-subtask, error, released and unknown dots retain their primary meaning while
-the program tag can independently stay green. `SessionUnread` is also accepted
-as the earlier explicit idle/unread observation.
+The original `SessionOffline` value remains compatible; it represents a
+confirmed released or not-started session rather than an unverified connection
+loss. `SessionHibernated` represents an idle hibernated session that can resume
+when opened. Empty or unrecognized tones display `SessionUnknown`. A known idle
+tone with `Unread: true` uses the green dot; active, waiting, interrupting,
+subtask, hibernated, released, error and unknown marks retain their primary
+meaning while the program tag can independently stay green. `SessionUnread` is
+also accepted as the earlier explicit idle/unread observation.
+
+`QueuePaused` is orthogonal to every primary tone and renders two amber
+vertical pause bars beside the primary mark without obscuring it. When
+`QueuePaused` or `ReservePauseSlot` is true, `SessionStatusDot` uses a fixed
+28×14 DIP slot with the primary mark locked at horizontal center so toggling
+`QueuePaused` causes zero horizontal shift across a list. Without either flag,
+the slot stays 12×14 DIP.
 
 `SessionProgramTag` is neutral unless the host explicitly supplies unread. Neutral
 does not assert an unavailable read receipt. `SessionStatusOptions.Label` can
-provide the host's exact description; the default is localized. Text and shape
-support the colors, including a static amber ring/core for interrupt-pending.
+provide the host's exact description; the default is localized and automatically
+retains unread and queue-paused suffixes in the accessible name and tooltip.
+Text and shape support the colors, including a static amber ring/core for
+interrupt-pending and a static open arc for unknown under reduced motion.
 
 The host supplies the actual program identity, never a title-derived guess.
-Selecting a conversation does not clear unread. A product
-acknowledges reading only after the newest content is actually read; a rendered
-row, hover, selection or elapsed animation is not a receipt.
+Selecting a conversation does not clear unread. A product acknowledges reading
+only after the newest content is actually read; a rendered row, hover,
+selection or elapsed animation is not a receipt.
 
-Breathing is paint-only, requesting 30 fps on a stable 12×14 DIP marker slot, with no
-timer, polling, goroutine or per-frame view rebuild. Hidden/offscreen markers
-schedule no animation. Both `SessionStatusOptions.ReduceMotion` and native
-system preferences disable movement. Motion never advances execution or confirms an outcome.
+Motion for running, interrupt-pending and unknown marks is paint-only,
+requesting 30 fps with no timer, polling, goroutine or per-frame view rebuild.
+Hidden and offscreen marks schedule no animation. Both
+`SessionStatusOptions.ReduceMotion` and native system preferences disable
+movement. Motion never advances execution or confirms an outcome.
 
-The nine tones describe compact conversation navigation. Detailed tasks,
-requests, native Working indicators and authoritative outcomes retain their
-own components and facts. No application session protocol or backend collector
-is included in this standard.
+## Runtime kinds and navigation badges
+
+Find **AI Components → Session Status → SessionStatus-02** for compact 18-DIP
+navigation badges that pair with `SessionStatusDot` and `SessionProgramTag`:
+
+```go
+status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: "feat/session-nav"})
+status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
+status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
+status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive})
+status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
+```
+
+- `SessionRuntimeTag` renders uniform 18-DIP chips for `RuntimeAgent` (`Agent`),
+  `RuntimeCLI` (`CLI`), `RuntimeExec` (`Exec`) and `RuntimeShell` (the
+  host-supplied short profile name such as `zsh`, `pwsh`, `cmd` or `bash`,
+  falling back to `Shell`). Display text uses universal English terminology
+  across locales. Empty or unrecognized kinds return a zero `ui.Element`.
+- `SessionWorkerBadge` distinguishes `SessionWorkerActive` (purple dot and
+  active unsettled worker count) from `SessionWorkerFamily` (neutral network
+  icon and cumulative family total). Non-positive counts return a zero
+  `ui.Element` with no layout footprint. Counts above `Max` (default `99`)
+  display `99+` while preserving the exact count in the accessible label and
+  tooltip.
+- `SessionWorktreeBadge` renders an 18×18 DIP icon-only micro-badge with zero
+  visible text and a localized accessible name and tooltip that optionally
+  includes `Branch`.
+
+The ten tones and navigation badges describe compact conversation navigation.
+Detailed tasks, requests, native Working indicators and authoritative outcomes
+retain their own components and facts. No application session protocol or
+backend collector is included in this standard.
 
 Detail links distinguish single-task Status Indicator, ongoing Activity Indicator and the work phases/readings in Working from this session lifecycle standard.
 

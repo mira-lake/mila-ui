@@ -275,6 +275,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Context-03", "Advanced Context Window", contextWindowCatalogEntry()),
 	catalogIdentity("Context-01", "Context Percent", contextPercentCatalogEntry()),
 	catalogIdentity("SessionStatus-01", "Session Status", sessionStatusCatalogEntry()),
+	catalogIdentity("SessionStatus-02", "Session Runtime and Badges", sessionRuntimeBadgesCatalogEntry()),
 	catalogIdentity("Button-13", "Icon Copy Button", actionButtonCatalogEntry(252, "button-copy-icon", "CopyIcon")),
 	catalogIdentity("Button-14", "Copy Button with Text", actionButtonCatalogEntry(253, "button-copy-text", "CopyText")),
 	catalogIdentity("Button-15", "Expanding Icon Button", actionButtonCatalogEntry(254, "button-expand", "Expand")),

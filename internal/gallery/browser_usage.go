@@ -79,7 +79,10 @@ skeleton.Group(c, "Loading report", func() {
 	"working-bar":   `if hasObservation { working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: status, Activity: working.WorkingCodex, AnimateActivity: connected && active && working}) }`,
 	"working-state": `working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWaiting, AnimateActivity: true})`,
 	"session-status": `status.SessionProgramTag(c, program, unread)
-status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: unread})`,
+status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: unread, QueuePaused: queuePaused, ReservePauseSlot: true})`,
+	"session-runtime-badges": `status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: branch})
+status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
+status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: activeWorkers, Tone: status.SessionWorkerActive})`,
 	"context-percent": `meter.ContextPercent(c, snapshot)
 tone := meter.ContextPercentColor(c, snapshot)`,
 	"context-window":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

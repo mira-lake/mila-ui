@@ -1,41 +1,60 @@
 package status
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // SessionTone is the host-supplied primary observation for a conversation.
-// Unread is independent of execution. Empty and unrecognized tones are unknown.
+// Unread and queue pause are independent of execution. Empty and unrecognized
+// tones render as SessionUnknown.
 type SessionTone string
 
 const (
-	SessionIdle         SessionTone = "idle"
-	SessionRunning      SessionTone = "running"
-	SessionWaiting      SessionTone = "waiting"
+	// SessionIdle means idle, round finished or interrupted.
+	SessionIdle SessionTone = "idle"
+	// SessionRunning means the session is actively executing.
+	SessionRunning SessionTone = "running"
+	// SessionWaiting means a question or approval needs attention; execution may continue.
+	SessionWaiting SessionTone = "waiting"
+	// SessionInterrupting means an interruption request is awaiting confirmation.
 	SessionInterrupting SessionTone = "interrupting"
-	SessionAgents       SessionTone = "agents"
-	SessionUnread       SessionTone = "unread"
+	// SessionAgents means the main session is idle while known subtasks are running.
+	SessionAgents SessionTone = "agents"
+	// SessionUnread means idle with unread replies.
+	SessionUnread SessionTone = "unread"
+	// SessionHibernated means idle and hibernated; the session can resume when opened.
+	SessionHibernated SessionTone = "hibernated"
 	// SessionOffline means confirmed released or not started, not an unverified
 	// connection loss. The original value is retained for existing consumers.
 	SessionOffline SessionTone = "offline"
+	// SessionUnknown means disconnected, reconnecting, or awaiting status confirmation.
 	SessionUnknown SessionTone = "unknown"
-	SessionError   SessionTone = "error"
+	// SessionError means a known execution error occurred.
+	SessionError SessionTone = "error"
 )
 
 // SessionStatusOptions describes presentation of a supplied observation.
-// Label optionally replaces the localized status wording. Unread remains
-// part of the accessible name and tooltip. Neither motion nor viewing changes
-// execution or acknowledges unread replies.
+// QueuePaused renders an orthogonal amber pause mark beside the primary status
+// indicator without obscuring or shifting it. ReservePauseSlot reserves the
+// wider 28-by-14 DIP slot even when QueuePaused is false so toggling QueuePaused
+// produces zero horizontal shift across a vertical list. Label optionally
+// replaces the localized primary status wording while preserving unread and
+// paused suffixes in the accessible name and tooltip. Neither motion nor viewing
+// changes execution or acknowledges unread replies.
 type SessionStatusOptions struct {
-	Tone         SessionTone
-	Unread       bool
-	Label        string
-	ReduceMotion bool
+	Tone             SessionTone
+	Unread           bool
+	QueuePaused      bool
+	ReservePauseSlot bool
+	Label            string
+	ReduceMotion     bool
 }
 
 // SessionHasUnread reports unread content from either the independent unread
@@ -47,7 +66,7 @@ func sessionEffectiveTone(tone SessionTone, unread bool) SessionTone {
 		return SessionUnread
 	}
 	switch tone {
-	case SessionIdle, SessionRunning, SessionWaiting, SessionInterrupting, SessionAgents, SessionUnread, SessionOffline, SessionError:
+	case SessionIdle, SessionRunning, SessionWaiting, SessionInterrupting, SessionAgents, SessionUnread, SessionHibernated, SessionOffline, SessionError:
 		return tone
 	default:
 		return SessionUnknown
@@ -71,6 +90,8 @@ func SessionStatusText(c *ui.Context, tone SessionTone) string {
 		key = "sessionAgents"
 	case SessionUnread:
 		key = "sessionUnread"
+	case SessionHibernated:
+		key = "sessionHibernated"
 	case SessionOffline:
 		key = "sessionReleased"
 	case SessionError:
@@ -96,11 +117,14 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 		})
 }
 
-// SessionStatusDot presents the shared nine-tone conversation standard in a
-// stable 12-by-14 DIP slot. Blue and interrupt-pending amber breathe only while
-// painted; hidden, offscreen and reduced-motion marks schedule no animation.
-// An amber ring/core also identifies interrupt-pending without motion. Unknown
-// is dashed; only confirmed released/not-started is a complete hollow circle.
+// SessionStatusDot presents the shared ten-tone conversation standard in a
+// stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
+// ReservePauseSlot is set, keeping the center mark horizontally locked while
+// amber pause bars appear beside it). Running, interrupt-pending and unknown
+// motion are paint-only; hidden, offscreen and reduced-motion marks schedule no
+// animation. Hibernated uses a dashed circle, confirmed released/not-started
+// uses a complete hollow circle, and unknown/reconnecting uses a neutral
+// spinning arc (or static open arc under reduced motion).
 func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	tone := sessionEffectiveTone(o.Tone, o.Unread)
 	label := o.Label
@@ -110,6 +134,9 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	// The default SessionUnread text already names unread replies.
 	if SessionHasUnread(o.Tone, o.Unread) && (o.Label != "" || tone != SessionUnread) {
 		label = i18n.Text(c, "sessionWithUnread", map[string]any{"status": label})
+	}
+	if o.QueuePaused {
+		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
 	}
 	tok := theme.TokensFor(c.Theme())
 	color := tok.Status.Neutral.Mark
@@ -127,16 +154,49 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	case SessionError:
 		color = tok.Status.Danger.Mark
 	}
+	pauseColor := tok.Status.Warning.Mark
+	rtl := c.Direction() == ui.RightToLeft
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	dot := ui.Box(c).Size(12, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
+	slotW := float32(12)
+	if o.QueuePaused || o.ReservePauseSlot {
+		slotW = 28
+	}
+	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
-		box := ui.Rect{X: r.X + (r.W-7)/2, Y: r.Y + (r.H-7)/2, W: 7, H: 7}
-		if tone == SessionUnknown {
+		cx := r.X + r.W/2
+		cy := r.Y + r.H/2
+		if o.QueuePaused {
+			const barW, barH, barRadius float32 = 1.6, 8, 0.8
+			barY := cy - barH/2
+			bar1X, bar2X := r.X+2.0, r.X+5.6
+			if rtl {
+				bar1X, bar2X = r.X+r.W-7.2, r.X+r.W-3.6
+			}
+			p.Fill(ui.Rect{X: bar1X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
+			p.Fill(ui.Rect{X: bar2X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
+		}
+		box := ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}
+		if tone == SessionHibernated {
 			p.StrokeDashed(box, color, 3.5, 1)
 			return
 		}
 		if tone == SessionOffline {
 			p.Stroke(box, color, 3.5, 1)
+			return
+		}
+		if tone == SessionUnknown {
+			spinRect := ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}
+			if reduced {
+				spinnerpaint.PaintArc(p, spinRect, color, ui.Color{}, -math.Pi/4)
+				return
+			}
+			// MyGo can call Draw just beyond the clip. Schedule only when
+			// some of the animated arc intersects the visible area.
+			if !paintutil.VisibleOverlap(spinRect, p.Visible()) {
+				return
+			}
+			spinnerpaint.PaintArc(p, spinRect, color, ui.Color{}, spinnerpaint.ArcHead(p.Now(), false))
+			p.AnimationFrameRate(30)
 			return
 		}
 		ink := color
