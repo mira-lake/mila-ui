@@ -118,16 +118,15 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 				// and undo belong to this stable note rather than its list index.
 				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.Options{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Hidden(!editing)
 				s.bindNote(c, input, &note.editor)
-				composing := inputComposing(input)
-				done := func() {
-					if !composing && s.editing == note.ID {
-						s.finishEditing()
-						note.reading.Focus(c)
-					}
-				}
-				input.OnShortcut(ui.Ctrl, ui.KeyEnter, done).OnShortcut(ui.Super, ui.KeyEnter, done).OnShortcut(0, ui.KeyEscape, done)
 				if editing {
-					button.Button(c.Key("done"), i18n.Text(c, "annotationDone", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).AlignSelf(ui.End).OnClick(done)
+					done := func() {
+						if s.editing == note.ID {
+							s.finishEditing()
+							note.reading.Focus(c)
+						}
+					}
+					doneButton := button.Button(c.Key("done"), i18n.Text(c, "annotationDone", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).AlignSelf(ui.End)
+					commentActions(input, doneButton, done, done)
 				} else {
 					comment := note.Comment
 					if comment == "" {
