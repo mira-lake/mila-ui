@@ -1,0 +1,38 @@
+package markdown
+
+import (
+	"os"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type nativeFind struct {
+	query          string
+	total, ordinal int
+}
+
+func FindAvailable() bool { return true }
+
+func (s *State) configureFind(enabled bool) {
+	f := &s.find.native
+	if !enabled || s.find.query == f.query {
+		return
+	}
+	f.query, f.total, f.ordinal = s.find.query, 0, 0
+	if f.query != "" {
+		f.total = strings.Count(os.Getenv("MARKDOWN_FIND_TEST_SOURCE"), f.query)
+		if f.total > 0 {
+			f.ordinal = 1
+		}
+	}
+}
+
+func (f *nativeFind) count() int   { return f.total }
+func (f *nativeFind) current() int { return f.ordinal }
+func (f *nativeFind) move(delta int) {
+	if f.total > 0 {
+		f.ordinal = (f.ordinal-1+delta%f.total+f.total)%f.total + 1
+	}
+}
+func (*nativeFind) focusReading(ui.Element) {}

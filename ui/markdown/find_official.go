@@ -14,6 +14,4 @@ func (*nativeFind) move(int)     {}
 func FindAvailable() bool         { return false }
 func (*State) configureFind(bool) {}
 
-func findComposing(k ui.TextKey) bool { return false }
-
 func (*nativeFind) focusReading(ui.Element) {}

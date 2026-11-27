@@ -174,12 +174,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		}
 
-		if (state.invalid || state.draft != formatted) && panel.Shortcut(0, ui.KeyEscape) {
-			// Cancel an unnormalized or invalid draft anywhere in the panel
-			// before the overlay's Escape shortcut dismisses it.
-			state.ResetDraft(*color)
-		}
-
+		var editor ui.Element
 		buildHeader := func() {
 			// Header mirrors trigger swatch/title geometry pixel-for-pixel at
 			// (5, 5) inside the 1-DIP border at whichever edge sits over trigger.
@@ -228,7 +223,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			if openUp {
 				padTop, padBottom = 10, 4
 			}
-			c.Key("panel-scroll")
+			c.Key(state)
 			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
 				// A new binding starts with fresh native capture, focus and text buffers.
 				c.Key(state.binding)
@@ -241,7 +236,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 						channelSlider(c, opacityChannel, state, color, o, reduced, &tok, canEdit)
 					})
 
-					formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
+					editor = formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
 					contrastSection(c, *color, o, &tok)
 					swatchesStrip(c, layer, state, color, o, reduced, &tok, canEdit)
 				})
@@ -255,6 +250,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			buildHeader()
 			buildScrollableBody()
 		}
+		bindDraftKeys(panel, editor, state, color, canAct)
 	}
 
 	if !*retired && !disabled && !c.WindowHidden() {
@@ -268,13 +264,14 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 				panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
 				_ = panel.Clicked() // Presses on the panel stay inside it.
 				panel.Children(func() { buildPanel(panel, layer) })
-				if panel.OverlayShortcut(0, ui.KeyEscape) {
-					focusTrigger := !panel.PressedOutside() && act != nil && act()
-					state.Open = false
-					if focusTrigger {
+				outside := panel.PressedOutside()
+				if layer.OverlayShortcut(0, ui.KeyEscape) && canAct() {
+					escapeDraft(state, color)
+					if !state.Open && !outside {
 						trigger.Focus()
 					}
-				} else if panel.PressedOutside() {
+				}
+				if outside {
 					state.Open = false
 				}
 			})
@@ -304,14 +301,13 @@ func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.App
 	return panel
 }
 
-func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canAct, canEdit func() bool) {
+func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canAct, canEdit func() bool) ui.Element {
+	var editor ui.Element
 	radius := c.Theme().Radius
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("input-section")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		var editor ui.Element
-
 		c.Key("input-row")
 		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			c.Key("format-btn")
@@ -381,17 +377,6 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				}
 				state.editorFocused = focused
 
-				editor.OnTextKey(func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEscape && k.Mods == 0 {
-						if state.invalid || k.Text() != FormatColor(*color, state.Format) {
-							state.ResetDraft(*color)
-							k.SetText(state.Draft())
-							return true
-						}
-					}
-					return false
-				})
-
 				if editable {
 					editor.OnChange(func() {
 						if !canEdit() {
@@ -453,6 +438,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 			editor.DescribedBy(noteNode)
 		}
 	})
+	return editor
 }
 
 func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.Tokens) {

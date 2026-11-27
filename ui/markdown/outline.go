@@ -110,9 +110,9 @@ func (s *State) Headings(c *ui.Context) []Heading {
 	return result
 }
 
-// ScrollToHeading smoothly reveals a measured heading in this reader's own
-// bounded viewport. A new call can repeat the same target; native manual input
-// cancels the glide. Unknown identities return false. Offset is shared with the
+// ScrollToHeading smoothly reveals a measured heading in the bounded reader viewport.
+// Reduced motion and instant frames position it before returning. Manual input
+// cancels a glide. Unknown identities return false. Offset is shared with the
 // consuming scroll spy. Focus remains with the navigation control.
 func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
@@ -123,18 +123,26 @@ func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 		if h.ID == id {
 			s.outline.pinned = id
 			s.outline.target = max(0, min(s.Scroll.MaxY, h.Position-offset))
-			s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)
+			if c.Preferences().ReduceMotion || c.Instant() {
+				s.setScrollPosition(0, s.outline.target)
+			} else {
+				s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)
+			}
 			return true
 		}
 	}
 	return false
 }
 
+// Replacing the scroll state discards a glide while retaining the viewport binding and range.
+func (s *State) setScrollPosition(x, y float32) {
+	scroll := &s.Scroll
+	*scroll = ui.ScrollState{Handle: scroll.Handle, X: x, Y: y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+}
+
 func (s *State) stopHeadingJump() {
 	if s.outline.pinned != "" && s.Scroll.Scrolling() {
-		// Retain the viewport binding and committed offset, clearing its glide.
-		scroll := &s.Scroll
-		*scroll = ui.ScrollState{Handle: scroll.Handle, X: scroll.X, Y: scroll.Y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+		s.setScrollPosition(s.Scroll.X, s.Scroll.Y)
 	}
 	s.outline.pinned = ""
 }
