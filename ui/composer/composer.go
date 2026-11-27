@@ -98,7 +98,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || o.Disabled
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
@@ -239,7 +239,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, tok, palette, false, 0, narrow, reduced)
+				renderOrchestrationRail(c, state, o, tok, false, 0, narrow, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -420,23 +420,27 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							editor.TextRanges(ranges...)
 						}
 
-						preedit := composerPreedit{marked: editor.Composing()}
-						// This wrapper contains only the editor and leaves its own
-						// ObserveInput hook available to OnEditor.
-						editorWrap.ObserveInput(preedit.observe)
+						// Observe on the wrapper so OnEditor keeps the field's input hook.
+						now := c.Now()
+						preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, _ bool) {
+							if ev.Kind == ui.InputKeyDown {
+								// The field may have been idle since the last build.
+								now = ev.Time
+							}
+						})
+						marked := editor.Composing()
 						editorFocused := editor.Focused() && c.WindowActive()
 						chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
-						now := c.Now()
-						if editorFocused && !preedit.marked && !o.Disabled && !o.ReadOnly {
+						if editorFocused && !marked && !o.Disabled && !o.ReadOnly {
 							armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
 						}
-						session = resolveCompletionSession(state, o, selStart, selEnd, preedit.marked, editorFocused || chooserFocused)
+						session = resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
 							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 							state.clearDraftPreviewImmediate()
 						})
-						preedit.onTextKey(editor, func(k ui.TextKey) bool {
+						onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
 							if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
 								return true
 							}
@@ -491,7 +495,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 			card.Children(func() {
 				if inCardRail {
-					renderOrchestrationRail(c, state, o, tok, palette, true, padX, narrow, reduced)
+					renderOrchestrationRail(c, state, o, tok, true, padX, narrow, reduced)
 					c.Key("card-body")
 					body := ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
 					if bounded {
@@ -611,22 +615,9 @@ func renderExpandButton(
 	return revealed
 }
 
-// composerPreedit follows surface input between builds for SDKs without live
-// composition on TextKey. Each editor owns its sample for one input batch.
-type composerPreedit struct {
-	marked bool
-}
-
-func (p *composerPreedit) observe(ev ui.InputEvent) {
-	switch ev.Kind {
-	case ui.InputCompose, ui.InputText:
-		p.marked = ev.Kind == ui.InputCompose && ev.Text != ""
-	}
-}
-
-func (p *composerPreedit) onTextKey(editor ui.Element, handle func(ui.TextKey) bool) {
+func onUnmarkedTextKey(editor ui.Element, preedit *overlay.PreeditTracker, handle func(ui.TextKey) bool) {
 	editor.OnTextKey(func(k ui.TextKey) bool {
-		if overlay.TextKeyComposing(k, p.marked) {
+		if preedit.Composing(k) {
 			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
 		}
 		return handle(k)
@@ -690,7 +681,6 @@ func handleTextKey(
 				o.OnStop()
 				return true
 			case EscapeStopDouble:
-				now := time.Now()
 				if state.EscapeStopArmed(now) {
 					state.lastEscapeStopAt = time.Time{}
 					o.OnStop()

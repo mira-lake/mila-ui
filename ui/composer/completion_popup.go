@@ -182,16 +182,14 @@ func renderChooserFilterInput(
 }
 
 func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, session completionSession) {
-	preedit := composerPreedit{marked: input.Composing()}
 	available := session.popupAvailable
 	// A scoped Escape takes precedence over a shortcut on the enclosing window.
 	// Record the mark at the press, before later text or composition in the batch.
 	dismiss := ui.Local(input, "dismiss-on-escape", func() bool { return false })
 	dismissOnDelivery := *dismiss
 	*dismiss = false
-	input.ObserveInput(func(ev ui.InputEvent) {
-		preedit.observe(ev)
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 && !preedit.marked {
+	preedit := overlay.TrackPreeditOn(input, input, func(ev ui.InputEvent, marked bool) {
+		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 && !marked {
 			*dismiss = true
 		}
 	})
@@ -201,7 +199,7 @@ func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, s
 			state.editorHandle.Focus(c)
 		}
 	})
-	preedit.onTextKey(input, func(k ui.TextKey) bool {
+	onUnmarkedTextKey(input, preedit, func(k ui.TextKey) bool {
 		if *dismiss {
 			return false
 		}

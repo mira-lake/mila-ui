@@ -720,6 +720,28 @@ func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
 	}
 }
 
+func TestComposerDoubleEscapeUsesWindowClock(t *testing.T) {
+	var state composer.State
+	stops := 0
+	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
+		composer.Composer(c, &state, composer.Options{
+			Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+			OnStop: func() { stops++ },
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(2 * time.Second)
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || !state.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("late Escape should start a new confirmation window, stops=%d", stops)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if stops != 1 || state.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("fresh double Escape should stop once, stops=%d", stops)
+	}
+}
+
 func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
 		t.Run(mode, func(t *testing.T) {
@@ -742,7 +764,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			})
 			click(t, tt, "Message composer")
 			tt.Key(0, ui.KeyEscape)
-			if !state.EscapeStopArmed(time.Time{}) || stops != 0 {
+			if !state.EscapeStopArmed(tt.Now()) || stops != 0 {
 				t.Fatalf("first Escape failed to arm cancellation, stops=%d", stops)
 			}
 
@@ -751,7 +773,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 				tt.SetWindowHidden(true)
 			}
 			tt.Frame()
-			if state.EscapeStopArmed(time.Time{}) {
+			if state.EscapeStopArmed(tt.Now()) {
 				t.Fatal("unavailable Composer retained its armed Escape")
 			}
 			before := builds
@@ -767,7 +789,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			tt.Frame()
 			click(t, tt, "Message composer")
 			tt.Key(0, ui.KeyEscape)
-			if !state.EscapeStopArmed(time.Time{}) || stops != 0 || len(state.OrchestrationBlocks()) != 1 {
+			if !state.EscapeStopArmed(tt.Now()) || stops != 0 || len(state.OrchestrationBlocks()) != 1 {
 				t.Fatalf("return did not require a fresh confirmation or lost queued data, stops=%d blocks=%v", stops, state.OrchestrationBlocks())
 			}
 		})

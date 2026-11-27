@@ -1155,21 +1155,24 @@ func TestQueueKeyboardReorderRTL(t *testing.T) {
 }
 
 func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
-	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
+	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden", "read only", "rail disabled"} {
 		t.Run(mode, func(t *testing.T) {
 			var state composer.State
-			state.EnqueueBlock("alpha", nil, nil)
-			state.EnqueueBlock("beta", nil, nil)
+			alpha := state.EnqueueBlock("alpha", nil, nil)
+			beta := state.EnqueueBlock("beta", nil, nil)
 			unavailable := false
-			changes := 0
+			changes, rejects := 0, 0
 			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
 				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
 					Hidden(unavailable && mode == "hidden route").Children(func() {
 					composer.Composer(c, &state, composer.Options{
 						Disabled:     unavailable && mode == "disabled",
+						ReadOnly:     unavailable && mode == "read only",
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
-							Enabled: true, OnChange: func() { changes++ },
+							Enabled:  !(unavailable && mode == "rail disabled"),
+							OnChange: func() { changes++ },
+							OnReject: func(string) { rejects++ },
 						},
 					})
 				})
@@ -1197,9 +1200,20 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
+			// Move the still-held pointer inside the merge target after restoring the rail.
+			tt.Move(x+12, y)
+			tt.Release(x+12, y)
+			if got := state.OrchestrationBlocks(); len(got) != 2 || got[0].ID != alpha.ID || changes != 0 || rejects != 0 {
+				t.Fatalf("retired drag: blocks=%v changes=%d rejects=%d", got, changes, rejects)
+			}
+
+			// A fresh press can still move the first block past the second.
+			x = b.X + b.W - 2
+			tt.Press(a.X+12, y)
+			tt.Move(x, y)
 			tt.Release(x, y)
-			if len(state.OrchestrationBlocks()) != 2 || changes != 0 {
-				t.Fatalf("stale drag committed after the Composer returned: blocks=%v changes=%d", state.OrchestrationBlocks(), changes)
+			if got := state.OrchestrationBlocks(); len(got) != 2 || got[0].ID != beta.ID || changes != 1 || rejects != 0 {
+				t.Fatalf("fresh drag: blocks=%v changes=%d rejects=%d", got, changes, rejects)
 			}
 		})
 	}
