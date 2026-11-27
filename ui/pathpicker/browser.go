@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,7 +37,6 @@ func renderBrowserSurface(
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	sess := prepareSession(state, o, false)
 
 	winW, _ := c.Size()
 	width := o.Width
@@ -50,15 +51,18 @@ func renderBrowserSurface(
 
 	height := finitePositive(o.Height, defaultBrowserHeight)
 
-	var root ui.Element
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
+	root.Disabled(o.Disabled || c.WindowHidden() || clipped(root)).DimDisabled(false)
 	if inDialog {
-		root = ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Gap(0).
-			Disabled(o.Disabled).DimDisabled(false)
+		root.Grow(1).MinHeight(0)
 	} else {
-		root = ui.Column(c).FillWidth().MinWidth(0).Height(height).Gap(0).
-			Disabled(o.Disabled).DimDisabled(false).Clip()
+		root.Height(height).Clip()
 		if width > 0 {
 			root.MaxWidth(width)
+		}
+		mount.Bind(c, root, "browser-owner", state, (*State).dismissTransient)
+		if state.creatingOpen || state.helpOpen || state.dialogOpen {
+			overlay.WatchAnchor(c, root, nil, state.dismissTransient)
 		}
 		tok.ApplyPanel(root)
 		if highContrast && tok.Mode != theme.AppearanceBlack {
@@ -66,6 +70,8 @@ func renderBrowserSurface(
 		}
 	}
 
+	o.Disabled = root.IsDisabled()
+	sess := prepareSession(state, o, false)
 	root.Children(func() {
 		// 1. Header zone: Title + optional read-only ContextSubtitle + Omnibar + Breadcrumb ribbon.
 		c.Key("browser-header")
@@ -79,7 +85,7 @@ func renderBrowserSurface(
 			BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
 			Children(func() {
 				hasTitleRow := renderBrowserTitleRow(c, state, o, tok, inDialog, reduced, onDismiss)
-				renderOmnibar(c, state, o, tok, &sess, autoFocusOmnibar, reduced, onDismiss)
+				renderOmnibar(c, state, o, tok, &sess, autoFocusOmnibar, reduced)
 				renderBreadcrumbAndTools(c, state, o, tok, &sess, reduced, !hasTitleRow)
 			})
 
@@ -94,7 +100,7 @@ func renderBrowserSurface(
 			if !narrow && hasPlaces(o) {
 				renderPlacesRail(c, state, o, tok, &sess, highContrast)
 			}
-			renderDirectoryViewport(c, state, o, tok, &sess, reduced, false, 0, nil, nil)
+			renderDirectoryViewport(c, state, o, tok, &sess, reduced, false, 0, nil)
 		})
 
 		// 4. Footer commit bar (always present in Dialog; shown by default in Browser unless HideFooter).
@@ -148,11 +154,12 @@ func renderBrowserTitleRow(
 			renderPathPickerHelpTip(c, state, o, reduced, 26, helptip.TriggerClick, helptip.PlacementBelowEnd)
 			if inDialog && onDismiss != nil {
 				c.Key("dialog-close")
-				button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{
+				closeButton := button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: reduced,
-				}).Size(26, 26).OnClick(onDismiss)
+				}).Size(26, 26)
+				onVisibleClick(closeButton, onDismiss)
 			}
 		})
 	})
@@ -169,7 +176,6 @@ func renderDirectoryViewport(
 	compact bool,
 	compactMaxHeight float32,
 	popupAvailable func() bool,
-	onPathSync func(string),
 ) {
 	virtualize := state.status == LoadReady && len(sess.items) > virtualRowThreshold
 	scroll := &state.listScroll
@@ -219,10 +225,8 @@ func renderDirectoryViewport(
 			state.omnibarHandle.Focus(c)
 		}
 	}
-	syncPath := func(next string) {
-		if onPathSync != nil {
-			onPathSync(next)
-		}
+	showStatus := func(spec statusCardSpec) {
+		renderStatusCard(c, tok, spec, reduced, compact, popupAvailable)
 	}
 
 	container.Children(func() {
@@ -253,7 +257,6 @@ func renderDirectoryViewport(
 				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
-					syncPath(state.inputText)
 					focusBack()
 				}
 			}
@@ -264,7 +267,7 @@ func renderDirectoryViewport(
 					focusBack()
 				}
 			}
-			renderStatusCard(c, tok, spec, reduced, compact)
+			showStatus(spec)
 			return
 		case LoadNotFound:
 			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
@@ -289,11 +292,10 @@ func renderDirectoryViewport(
 				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
-					syncPath(state.inputText)
 					focusBack()
 				}
 			}
-			renderStatusCard(c, tok, spec, reduced, compact)
+			showStatus(spec)
 			return
 		case LoadError:
 			detail := state.errorMessage
@@ -314,16 +316,16 @@ func renderDirectoryViewport(
 					focusBack()
 				}
 			}
-			renderStatusCard(c, tok, spec, reduced, compact)
+			showStatus(spec)
 			return
 		}
 
 		// Ready state with zero matching entries.
 		if len(sess.items) == 0 {
 			if sess.parts.Query != "" {
-				renderNoMatchState(c, state, o, tok, sess, reduced, compact, focusBack, syncPath)
+				showStatus(noMatchStatus(c, state, o, tok, sess, compact, focusBack))
 			} else {
-				renderEmptyDirectoryState(c, state, o, tok, sess, reduced, compact, focusBack)
+				showStatus(emptyDirectoryStatus(c, state, o, tok, sess, compact, focusBack))
 			}
 			return
 		}
@@ -339,7 +341,6 @@ func renderDirectoryViewport(
 					// chevron drills into folders while keeping completion open.
 					if o.Mode == ModeFile && item.entry.IsDir {
 						state.navigateTo(item.entry.Path, sess.style, true, false, o.OnLoadDirectory)
-						syncPath(state.inputText)
 						focusBack()
 						return
 					}
@@ -353,7 +354,6 @@ func renderDirectoryViewport(
 			},
 			onDrill: func(item rankedItem) {
 				state.navigateTo(item.entry.Path, sess.style, true, false, o.OnLoadDirectory)
-				syncPath(state.inputText)
 				focusBack()
 			},
 			onConfirm: func(item rankedItem) {
@@ -424,17 +424,15 @@ func renderDirectoryViewport(
 	})
 }
 
-func renderNoMatchState(
+func noMatchStatus(
 	c *ui.Context,
 	state *State,
 	o Options,
 	tok theme.Tokens,
 	sess *pickerSession,
-	reduced bool,
 	compact bool,
 	focusBack func(),
-	syncPath func(string),
-) {
+) statusCardSpec {
 	query := strings.TrimSpace(sess.parts.Query)
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && sess.target.willCreate {
 		spec := statusCardSpec{
@@ -450,8 +448,7 @@ func renderNoMatchState(
 				confirmItem(state, o, sess.style, sess.target.path, true, true, true)
 			}
 		}
-		renderStatusCard(c, tok, spec, reduced, compact)
-		return
+		return spec
 	}
 
 	spec := statusCardSpec{
@@ -463,7 +460,7 @@ func renderNoMatchState(
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
 		spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
-		if !compact && o.OnCreateDirectory != nil && pathcore.ValidateEntryName(query, state.existingEntryNames(), sess.style) == pathcore.NameOK {
+		if !compact && o.OnCreateDirectory != nil && pathcore.ValidateEntryName(query, state.entryNames, sess.style) == pathcore.NameOK {
 			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
 				state.BeginCreateFolder(query)
@@ -478,23 +475,21 @@ func renderNoMatchState(
 			state.inputText = next
 			state.lastInputText = next
 			state.setCaretToEnd(next)
-			syncPath(next)
 			focusBack()
 		}
 	}
-	renderStatusCard(c, tok, spec, reduced, compact)
+	return spec
 }
 
-func renderEmptyDirectoryState(
+func emptyDirectoryStatus(
 	c *ui.Context,
 	state *State,
 	o Options,
 	tok theme.Tokens,
 	sess *pickerSession,
-	reduced bool,
 	compact bool,
 	focusBack func(),
-) {
+) statusCardSpec {
 	spec := statusCardSpec{
 		icon:  icons.FolderOpen(),
 		tone:  tok.Status.Neutral,
@@ -513,7 +508,7 @@ func renderEmptyDirectoryState(
 			state.BeginCreateFolder("")
 		}
 	}
-	renderStatusCard(c, tok, spec, reduced, compact)
+	return spec
 }
 
 func renderFooterBar(
@@ -574,14 +569,15 @@ func renderFooterBar(
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
 				if inDialog || o.OnCancel != nil {
 					c.Key("footer-cancel")
-					button.Button(c, i18n.Text(c, "pathPickerCancel", nil), button.Options{
+					cancelButton := button.Button(c, i18n.Text(c, "pathPickerCancel", nil), button.Options{
 						Style: button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
 							Disabled:     o.Disabled,
 							ReduceMotion: reduced,
 						},
-					}).OnClick(func() {
+					})
+					onVisibleClick(cancelButton, func() {
 						if onDismiss != nil {
 							onDismiss()
 						} else if o.OnCancel != nil {
@@ -622,7 +618,7 @@ func renderFooterBar(
 						},
 					})
 				})
-				confirmBtn.OnClick(func() {
+				onVisibleClick(confirmBtn, func() {
 					if sess.target.canConfirm {
 						confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, false)
 					}

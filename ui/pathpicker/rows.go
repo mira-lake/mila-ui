@@ -78,7 +78,7 @@ func renderEntryRow(
 		}
 
 		// Check double-click on folders (drill in) and files (confirm in ModeFile).
-		if !disabled && mainBtn.DoubleClicked() {
+		if !disabled && !clipped(mainBtn) && mainBtn.DoubleClicked() {
 			if act.available == nil || act.available() {
 				handledDouble = true
 				if entry.IsDir {
@@ -111,7 +111,7 @@ func renderEntryRow(
 			}
 		})
 
-		mainBtn.OnClick(func() {
+		onVisibleClick(mainBtn, func() {
 			if handledDouble || disabled {
 				return
 			}
@@ -283,7 +283,7 @@ func renderFavoriteButton(c *ui.Context, tok theme.Tokens, name string, favorite
 	btn.Children(func() {
 		ui.Icon(c, icons.Star()).Size(13, 13).TextColor(ink).AccessHidden(true)
 	})
-	btn.OnClick(onClick)
+	onVisibleClick(btn, onClick)
 }
 
 func renderDrillButton(c *ui.Context, tok theme.Tokens, isActive, rowHovered bool, onClick func()) {
@@ -319,7 +319,7 @@ func renderDrillButton(c *ui.Context, tok theme.Tokens, isActive, rowHovered boo
 		}
 		ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(ink).AccessHidden(true)
 	})
-	drill.OnClick(onClick)
+	onVisibleClick(drill, onClick)
 }
 
 func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compact bool) {
@@ -369,7 +369,7 @@ type statusCardSpec struct {
 	secondAction  func()
 }
 
-func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced bool, compact bool) {
+func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced, compact bool, available func() bool) {
 	padV := float32(28)
 	if compact {
 		padV = 14
@@ -410,26 +410,22 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 
 		if spec.primaryAction != nil || spec.secondAction != nil {
 			ui.Row(c).Wrap().Gap(8).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				if spec.primaryAction != nil {
-					c.Key("status-primary")
-					button.Button(c, spec.primaryLabel, button.Options{
-						Style: button.Style{
-							Variant:      button.Neutral,
-							Size:         button.Small,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(spec.primaryAction)
+				action := func(key, label string, variant button.Variant, run func()) {
+					if run == nil {
+						return
+					}
+					c.Key(key)
+					btn := button.Button(c, label, button.Options{Style: button.Style{
+						Variant: variant, Size: button.Small, ReduceMotion: reduced,
+					}})
+					onVisibleClick(btn, func() {
+						if available == nil || available() {
+							run()
+						}
+					})
 				}
-				if spec.secondAction != nil {
-					c.Key("status-secondary")
-					button.Button(c, spec.secondLabel, button.Options{
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(spec.secondAction)
-				}
+				action("status-primary", spec.primaryLabel, button.Neutral, spec.primaryAction)
+				action("status-secondary", spec.secondLabel, button.Quiet, spec.secondAction)
 			})
 		}
 	})

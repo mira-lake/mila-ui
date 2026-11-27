@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -21,7 +20,6 @@ func renderOmnibar(
 	sess *pickerSession,
 	autoFocus bool,
 	reduced bool,
-	onEscape func(),
 ) {
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
@@ -31,12 +29,13 @@ func renderOmnibar(
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 		// Up to parent directory.
 		c.Key("nav-up")
-		button.IconButton(c, i18n.Text(c, "pathPickerUp", nil), icons.ArrowUp(), button.Style{
+		up := button.IconButton(c, i18n.Text(c, "pathPickerUp", nil), icons.ArrowUp(), button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Small,
 			Disabled:     o.Disabled || !canGoUp,
 			ReduceMotion: reduced,
-		}).Tooltip(i18n.Text(c, "pathPickerUp", nil)).OnClick(func() {
+		}).Tooltip(i18n.Text(c, "pathPickerUp", nil))
+		onVisibleClick(up, func() {
 			if canGoUp {
 				state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
 				state.omnibarHandle.Focus(c)
@@ -46,12 +45,13 @@ func renderOmnibar(
 		// Home shortcut when configured.
 		if o.HomePath != "" {
 			c.Key("nav-home")
-			button.IconButton(c, i18n.Text(c, "pathPickerHome", nil), icons.Home(), button.Style{
+			home := button.IconButton(c, i18n.Text(c, "pathPickerHome", nil), icons.Home(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				Disabled:     o.Disabled || !hasHome,
 				ReduceMotion: reduced,
-			}).Tooltip(i18n.Text(c, "pathPickerHome", nil)).OnClick(func() {
+			}).Tooltip(i18n.Text(c, "pathPickerHome", nil))
+			onVisibleClick(home, func() {
 				state.navigateTo(o.HomePath, sess.style, true, false, o.OnLoadDirectory)
 				state.omnibarHandle.Focus(c)
 			})
@@ -96,7 +96,6 @@ func renderOmnibar(
 			}
 
 			c.Key("omnibar-input")
-			suppressSubmit := overlay.TakePreeditSubmit(&state.compositionEnter)
 			ed := ui.TextInputBase(c, &state.inputText).
 				Bind(&state.omnibarHandle).
 				Grow(1).MinWidth(0).Height(theme.ControlHeightMedium - 2).
@@ -108,25 +107,15 @@ func renderOmnibar(
 				FocusRing(false).
 				Role(ui.RoleComboBox).
 				AutoComplete(ui.AutoCompleteList).
-				Label(placeholder).
-				OnSubmit(func() {
-					if suppressSubmit {
-						return
-					}
-					sess.handleEnter(state, o, false)
-				})
+				Label(placeholder)
 			if autoFocus {
 				ed.AutoFocus()
 			}
 			state.applyPendingSelection(ed)
 			selStart, selEnd := ed.TextSelection()
-			composing := ed.Composing()
-			ed.OnTextKey(func(k ui.TextKey) bool {
-				if trackPreeditKey(k, composing, &state.compositionEnter) {
-					return false
-				}
-				return sess.handleTextKey(c, k, state, o, selStart, selEnd, false, onEscape)
-			})
+			bindEditorKeys(ed, &state.compositionEnter, func(k ui.TextKey) bool {
+				return sess.handleTextKey(k, state, o, selStart, selEnd, false)
+			}, func() { sess.submit(state, o, false) })
 
 			// Quick clear filter button when a query tail is active.
 			if sess.parts.Query != "" && !o.Disabled {
@@ -143,7 +132,7 @@ func renderOmnibar(
 				clearBtn.Children(func() {
 					ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
-				clearBtn.OnClick(func() {
+				onVisibleClick(clearBtn, func() {
 					next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
 					state.relativeBaseDir = ""
 					state.inputText = next
@@ -211,7 +200,7 @@ func renderBreadcrumbAndTools(
 						elBtn.Children(func() {
 							ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 						})
-						elBtn.OnClick(func() {
+						onVisibleClick(elBtn, func() {
 							state.navigateTo(parentTarget, sess.style, true, false, o.OnLoadDirectory)
 							state.omnibarHandle.Focus(c)
 						})
@@ -253,7 +242,7 @@ func renderBreadcrumbAndTools(
 							TextColor(ink).SingleLine().AccessHidden(true)
 					})
 					if !isLast {
-						btn.OnClick(func() {
+						onVisibleClick(btn, func() {
 							state.navigateTo(segCopy.Path, sess.style, true, false, o.OnLoadDirectory)
 							state.omnibarHandle.Focus(c)
 						})
@@ -304,7 +293,7 @@ func renderBreadcrumbAndTools(
 				ui.Text(c, ".").Font("monospace").FontSize(theme.FontCaption).FontWeight(700).
 					TextColor(hInk).SingleLine().AccessHidden(true)
 			})
-			hBtn.OnClick(func() {
+			onVisibleClick(hBtn, func() {
 				state.showHidden = !state.showHidden
 			})
 
@@ -342,7 +331,7 @@ func renderBreadcrumbAndTools(
 					ui.Text(c, i18n.Text(c, "pathPickerNewFolder", nil)).
 						FontSize(theme.FontCaption).FontWeight(500).TextColor(nfInk).SingleLine().AccessHidden(true)
 				})
-				nfBtn.OnClick(func() {
+				onVisibleClick(nfBtn, func() {
 					if state.creatingOpen {
 						state.CancelCreateFolder()
 						state.omnibarHandle.Focus(c)
@@ -355,12 +344,13 @@ func renderBreadcrumbAndTools(
 			// Refresh button when host provides a loader.
 			if o.OnLoadDirectory != nil {
 				c.Key("refresh-dir")
-				button.IconButton(c, i18n.Text(c, "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
+				refresh := button.IconButton(c, i18n.Text(c, "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					Disabled:     o.Disabled || state.status == LoadLoading,
 					ReduceMotion: reduced,
-				}).Size(24, 24).Tooltip(i18n.Text(c, "pathPickerRefresh", nil)).OnClick(func() {
+				}).Size(24, 24).Tooltip(i18n.Text(c, "pathPickerRefresh", nil))
+				onVisibleClick(refresh, func() {
 					state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
 				})
 			}
