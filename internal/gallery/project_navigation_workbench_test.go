@@ -23,7 +23,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-	tt := ui.NewTesterWith(s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Collapsed fix/scroll-clip worktree exposes its right-anchored running count badge,
 	// empty chore/sandbox stays visible, and Agent/CLI tags stay hidden at rest (hover-only default).
@@ -181,7 +181,7 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		tt := ui.NewTesterWith(s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Advance(300 * time.Millisecond)
 
 		capture := func(suffix string) {
@@ -196,7 +196,22 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		}
 		capture("worktrees")
 
+		// Capture Peek HUD active state across Light, Dark, and OLED Pure Black.
+		if peekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulatePeek")); ok {
+			tt.ClickAt(peekBtn.Bounds.X+peekBtn.Bounds.W/2, peekBtn.Bounds.Y+peekBtn.Bounds.H/2)
+			tt.Advance(200 * time.Millisecond)
+			capture("peek-hud")
+			tt.ClickAt(peekBtn.Bounds.X+peekBtn.Bounds.W/2, peekBtn.Bounds.Y+peekBtn.Bounds.H/2)
+			tt.Advance(200 * time.Millisecond)
+		}
+
 		if m.mode == theme.AppearanceDark {
+			// Capture hovered CLI row (0 workers) vs Agent row (3 workers) to verify Slot 3 vertical alignment!
+			if cliBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessCLI")); ok {
+				tt.Move(cliBox.X+cliBox.W/2, cliBox.Y+cliBox.H/2)
+				tt.Advance(200 * time.Millisecond)
+				capture("hover-cli")
+			}
 			// Capture hovered worktree tail ([Open workspace] [+]) and hovered session ([Agent] reveal).
 			if wtBox, ok := tt.Find("feat/session-nav"); ok {
 				tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)

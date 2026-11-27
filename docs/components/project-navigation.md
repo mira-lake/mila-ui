@@ -214,10 +214,19 @@ persistent session hierarchy with live dynamic creation and removal motion:
   [right-anchored running sessions]`). Entering a worktree workspace uses
   double-click, a caller-injected hover workspace icon placed to the left of the
   rightmost `+` action, or its context menu.
-- **Configurable runtime tags (`RuntimeTagMode`)**: session runtime tags
-  (`Agent` / `CLI`) default to `RuntimeTagHover` (revealed on row hover or
-  focus so resting lists stay calm and wide), and can be switched to
-  `RuntimeTagAlways` or `RuntimeTagHidden`.
+- **Configurable runtime tags, worker badges, and strict 3-slot alignment**:
+  session rows align non-Git sessions to the same vertical axis as Git worktree
+  sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three
+  fixed right-to-left slots: Slot 1 (`28 DIP`, status dot / hover archive /
+  peek jump keycap), Slot 2 (`34 DIP` when purple worker badges are enabled and
+  Slot 3 is visible, collapsing to zero when `HideWorkerBadges` is true), and
+  Slot 3 (`Agent` / `CLI` runtime tag, defaulting to `RuntimeTagHover` without
+  replacing purple worker badges).
+- **Hold-modifier tactical peek HUD (`WorkspacePeekOptions`)**: holding the
+  configured modifier (default `Alt`) for `200ms` reveals restrained `1–9`
+  `shortcut.Kbd` jump keycaps on visible sessions, full-column Slot-3 runtime
+  tags, and project/expanded-worktree count rollups (`[>_ N][• N][● N]`) with
+  three independent switches. Blind `Modifier+1..9` jumps fire immediately.
 - **Single `ShowWorktrees` switch**: disabling `ShowWorktrees` flattens Git
   projects cleanly to `Project -> Session` without layout collisions, attaching
   `status.SessionWorktreeBadge` only to standalone (non-primary) worktree

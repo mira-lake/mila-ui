@@ -304,3 +304,117 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 		tt.Frame()
 	}
 }
+
+func TestWorkspaceTreeAlignedAxisSlot3AndModifierPeekHUD(t *testing.T) {
+	projects := sampleWorkspaceProjects()
+	projects[0].Worktrees[1].Expanded = true
+	hideWorkers := false
+	peek := sidebar.WorkspacePeekOptions{Enabled: true, ForceActive: false}
+	selectedID := "s-main"
+	var jumpedID string
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:            "Workspace",
+			SelectedID:       selectedID,
+			ShowWorktrees:    true,
+			RuntimeTagMode:   sidebar.RuntimeTagHover,
+			HideWorkerBadges: hideWorkers,
+			Peek:             peek,
+			OnSelectSession: func(_, _, sID string) {
+				jumpedID = sID
+				selectedID = sID
+			},
+		}).Width(340).Height(420)
+	}, 360, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// 1. Non-Git session ("Quick memo") aligns to the exact same vertical X axis
+	// as Git worktree sessions ("Main audit", "Routing pass") when ShowWorktrees=true.
+	gitSess, okG := tt.Find("Main audit")
+	nonGitSess, okN := tt.Find("Quick memo")
+	if !okG || !okN || gitSess.X != nonGitSess.X {
+		t.Fatalf("non-Git session misaligned from Git session axis: git=%.1f nonGit=%.1f", gitSess.X, nonGitSess.X)
+	}
+
+	// 2. Engage Modifier Peek HUD: all runtime tags reveal vertically aligned at
+	// Slot 3 (0.0 DIP right-edge jitter between rows with/without purple workers),
+	// purple [• 3] stays intact (never replaced), 1..9 keycaps appear only on sessions,
+	// and expanded worktree / project rows surface rollup counts.
+	peek.ForceActive = true
+	tt.Frame()
+
+	agentTag, okA := tt.Find("Runtime: Agent")
+	cliTag, okC := tt.Find("Runtime: CLI")
+	if !okA || !okC {
+		t.Fatalf("peek HUD did not reveal runtime tags: agent=%v cli=%v", okA, okC)
+	}
+	// Right edges of Agent (row with workers=3) and CLI (row with workers=0) must align strictly!
+	routingBox, _ := tt.Find("Routing pass")
+	cliBox, _ := tt.Find("CLI diag")
+	// Check specifically the Routing pass row vs CLI diag row by toggling ForceActive off and hovering each.
+	peek.ForceActive = false
+	tt.Frame()
+	tt.Move(routingBox.X+routingBox.W/2, routingBox.Y+routingBox.H/2)
+	routingAgent, okRA := tt.Find("Runtime: Agent")
+	if !okRA {
+		t.Fatal("hovering Routing pass did not reveal Agent tag")
+	}
+	if _, okW := tt.Find("3 active background workers"); !okW {
+		t.Fatal("hovering Routing pass unexpectedly hid purple worker badge")
+	}
+	tt.Move(cliBox.X+cliBox.W/2, cliBox.Y+cliBox.H/2)
+	cliTagHover, okCH := tt.Find("Runtime: CLI")
+	if !okCH {
+		t.Fatal("hovering CLI diag did not reveal CLI tag")
+	}
+	if diff := (routingAgent.X + routingAgent.W) - (cliTagHover.X + cliTagHover.W); diff < -1 || diff > 1 {
+		t.Fatalf("Slot 3 right edge drifted across rows with/without workers: routingRight=%.1f cliRight=%.1f (agent=%+v cli=%+v)",
+			routingAgent.X+routingAgent.W, cliTagHover.X+cliTagHover.W, agentTag, cliTag)
+	}
+
+	// 3. Disabling worker badges removes [• 3] and collapses Slot 2 spacer so CLI shifts right snugly.
+	hideWorkers = true
+	tt.Frame()
+	if _, okW := tt.Find("3 active background workers"); okW {
+		t.Fatal("HideWorkerBadges=true did not hide purple worker badge")
+	}
+	cliTagNoWorkerSlot, okCN := tt.Find("Runtime: CLI")
+	if !okCN || cliTagNoWorkerSlot.X <= cliTagHover.X+20 {
+		t.Fatalf("HideWorkerBadges=true did not collapse Slot 2 spacer: before=%.1f after=%.1f", cliTagHover.X, cliTagNoWorkerSlot.X)
+	}
+
+	// 4. Re-enable workers & Peek HUD: verify expanded feat/nav surfaces running rollup
+	// and blind Alt+2 shortcut jumps immediately to the 2nd visible session ("Routing pass").
+	hideWorkers = false
+	tt.Move(0, 0)
+	peek.ForceActive = true
+	tt.Frame()
+	if _, okR := tt.Find("1 running sessions"); !okR {
+		t.Fatal("peek HUD did not surface running rollup on project/expanded worktree")
+	}
+	if !tt.HasText("1") || !tt.HasText("2") || !tt.HasText("4") {
+		t.Fatal("peek HUD missing session 1..4 jump keycaps")
+	}
+	// Slot 1 keycap must stay vertically centered with its session row (never pushed
+	// down by sibling observation or tail-action layers in the 28x28 slot).
+	cap2, okCap2 := tt.Find("2")
+	if !okCap2 {
+		t.Fatal("missing jump keycap 2")
+	}
+	rowMid := routingBox.Y + routingBox.H/2
+	capMid := cap2.Y + cap2.H/2
+	if dy := capMid - rowMid; dy < -1.5 || dy > 1.5 {
+		t.Fatalf("Slot 1 jump keycap vertically misaligned with session row: rowMid=%.1f capMid=%.1f (row=%+v cap=%+v)", rowMid, capMid, routingBox, cap2)
+	}
+	tt.Key(ui.Alt, ui.Key2)
+	if jumpedID != "s-agent" {
+		t.Fatalf("Alt+2 jump target = %q, want s-agent", jumpedID)
+	}
+	peek.ForceActive = false
+	tt.Frame()
+	tt.Key(ui.Alt, ui.Key1)
+	if jumpedID != "s-main" {
+		t.Fatalf("blind 0ms Alt+1 jump target = %q, want s-main", jumpedID)
+	}
+}
