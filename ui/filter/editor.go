@@ -1,6 +1,9 @@
 package filter
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -9,8 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
 )
 
 // Labels localizes toolbar actions. Empty labels use library locale defaults.
@@ -67,6 +68,10 @@ type facetMenuKey struct {
 	Stage uint64
 }
 type facetMotionKey struct{ Owner *State }
+type mutationKey struct {
+	Owner *State
+	Epoch uint64
+}
 
 // Editor renders controlled finite facets with click-through or cascading menus.
 // ClickMenu follows Add, field, value; CascadingMenu keeps both levels visible.
@@ -77,7 +82,8 @@ type facetMotionKey struct{ Owner *State }
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
 	wasOpen := s.open
-	s.sync(o.Scope, o.Revision, conditions)
+	conditionsEdited := s.sync(o.Scope, o.Revision, conditions)
+	mutation := mutationKey{s, s.sourceEpoch}
 	width, _ := c.Size()
 	menuStyle := o.MenuStyle
 	if menuStyle != CascadingMenu || width < 800 {
@@ -91,26 +97,30 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	l := labels(c, o.Labels)
 	// Mutation actions supply detached snapshots. Finish the editor's response
 	// before handing ownership to the host, which can reuse or edit the slice.
-	emit := func(next []Condition, announcement string) {
+	emit := func(next []Condition, announcement string, focusRemove conditionKey) {
+		if s.sourceEpoch != mutation.Epoch {
+			return
+		}
 		s.open = false
 		s.field = ""
+		s.focusRemove = focusRemove
 		s.focusAdd = true
 		s.announcement = announcement
 		o.OnChange(next)
 	}
 	chooseValue := func(f Field, row facetRow) {
 		if next, ok := s.selectValue(conditions, f, row.id); ok {
-			emit(next, f.Label+": "+row.label)
+			emit(next, f.Label+": "+row.label, conditionKey{})
 		}
 	}
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
-	mount.Bind(c, root, "filter-mount", s, func(s *State) { *s = State{} })
+	mount.Bind(c, root, "filter-mount", s, func(s *State) { *s = State{sourceEpoch: s.sourceEpoch + 1} })
 	effectiveDisabled := root.IsDisabled()
 	addDisabled := effectiveDisabled || len(fields) == 0
 	if addDisabled || c.WindowHidden() {
-		s.open = false
+		s.discardMenu()
 	}
 
 	layoutWidth := root.LayoutBounds().W
@@ -135,7 +145,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		}
 		problems[index] = issue
 	})
-	var add, focusRemove ui.Element
+	keepActionFocus := conditionsEdited && !s.focusAdd
+	var add, focusAction ui.Element
 	var cascadeMenu ui.MenuParts
 	root.Children(func() {
 		chips := ui.Row(c).Wrap().MinWidth(0).Gap(6).AlignItems(ui.Center)
@@ -194,9 +205,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					}
 					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(theme.FontLabel).MinWidth(0).Shrink(1).LineHeight(1.3)
-					removeBtn := ui.ButtonBase(c.Key("remove")).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || o.OnChange == nil)
-					if key == s.focusRemove {
-						focusRemove = removeBtn
+					removeBtn := ui.ButtonBase(c.Key(mutation)).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || o.OnChange == nil)
+					if key == s.focusRemove || (keepActionFocus && chip.FocusWithin()) {
+						focusAction = removeBtn
 					}
 					removeInk := tok.Text.Muted
 					tok.ConfigureFocusRing(removeBtn, false)
@@ -218,10 +229,11 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 							return
 						}
 						out := slices.Delete(copyConditions(conditions), index, index+1)
+						var neighbor conditionKey
 						if len(out) > 0 {
-							s.focusRemove = keyAt(out, min(index, len(out)-1))
+							neighbor = keyAt(out, min(index, len(out)-1))
 						}
-						emit(out, l.Remove+": "+f.Label)
+						emit(out, l.Remove+": "+f.Label, neighbor)
 					})
 				})
 			}
@@ -278,21 +290,31 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c, l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(theme.FontCaption)
+				clearBtn := button.StyleButton(c, ui.Button(c.Key(mutation), l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(theme.FontCaption)
+				if keepActionFocus && actions.FocusWithin() && !add.Focused() {
+					focusAction = clearBtn
+				}
 				if clearBtn.Hovered() && !clearBtn.IsDisabled() {
 					clearBtn.TextColor(tok.Text.Primary)
 				} else {
 					clearBtn.TextColor(tok.Text.Muted)
 				}
-				clearBtn.OnClick(func() { emit(nil, l.Clear) })
+				clearBtn.OnClick(func() { emit(nil, l.Clear, conditionKey{}) })
 			}
 		})
 	})
+	var available func() bool
+	if s.open {
+		// MenuBase can close before dispatching a leaf. Check its anchor
+		// independently of the open flag when the action runs.
+		available = overlay.WatchAnchor(c, add, nil, s.discardMenu)
+		add.Expanded(s.open)
+	}
 	if !s.open {
 		s.field = ""
 	}
-	if focusRemove.Valid() && !focusRemove.IsDisabled() {
-		focusRemove.Focus()
+	if focusAction.Valid() && !focusAction.IsDisabled() {
+		focusAction.Focus()
 	} else if s.focusAdd && !addDisabled {
 		add.Focus()
 	}
@@ -303,15 +325,25 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.announcement = ""
 	}
 	if cascade {
-		if !addDisabled {
-			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, l, chooseValue)
+		if available != nil {
+			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, l, func(f Field, row facetRow) {
+				if available() {
+					chooseValue(f, row)
+				}
+			})
 		}
 		return root
 	}
 
+	if available != nil {
+		s.keepLayer = true
+	}
+	if !s.keepLayer || !add.InView() {
+		return root
+	}
 	layer := overlay.Owner(c, facetMotionKey{s})
 	if !s.open {
-		if !addDisabled && layer.FocusWithin() {
+		if layer.FocusWithin() {
 			add.Focus()
 		}
 		return root
@@ -342,11 +374,12 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			s.focusAdd = true
 			return
 		}
-		rows := []facetRow{}
+		var rows []facetRow
 		title := l.Field
-		listState, active := &s.fieldsList, &s.fieldIndex
+		active := &s.fieldIndex
 		if s.field == "" {
 			facetMenuHeader(c, tok, l.Add)
+			rows = make([]facetRow, 0, len(fields))
 			for _, f := range fields {
 				hint, disabled := fieldHint(c, f, conditions)
 				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled || effectiveDisabled})
@@ -359,7 +392,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				return
 			}
 			title = f.Label
-			listState, active = &s.valuesList, &s.valueIndex
+			active = &s.valueIndex
 			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
 					backIcon := icons.ChevronLeft()
@@ -371,16 +404,21 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 					}
 					ui.Text(c, f.Label).FontSize(theme.FontLabel).FontWeight(500)
-				}).OnClick(s.back)
+				}).OnClick(func() {
+					if available() {
+						s.back()
+					}
+				})
 			})
 			_, disabled := fieldHint(c, f, conditions)
 			current, _ := fieldCondition(conditions, f.ID)
+			rows = make([]facetRow, 0, len(f.Options))
 			for _, v := range f.Options {
 				rows = append(rows, valueRow(v, current, disabled || effectiveDisabled || o.OnChange == nil))
 			}
 		}
 		choose := func(index int) {
-			if index < 0 || index >= len(rows) || rows[index].disabled {
+			if index < 0 || index >= len(rows) || rows[index].disabled || !available() {
 				return
 			}
 			r := rows[index]
@@ -409,6 +447,20 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		if moved {
 			s.keyboard = false
 		}
+		// Native List paints its own unrounded selection and hover faces. Keep
+		// them transparent here so each rounded row owns one clean highlight.
+		menuTheme := *t
+		menuTheme.Accent, menuTheme.AccentText = ui.Transparent, menuTheme.Text
+		menuTheme.SurfaceHover, menuTheme.SurfacePressed = ui.Transparent, ui.Transparent
+		c.Key(facetMenuKey{s, s.stage})
+		stage := ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent)
+		// Keep the field cursor for Back. A value page owns its list only
+		// until the user leaves that field.
+		owner := panel
+		if s.field != "" {
+			owner = stage
+		}
+		listState := nativeFacetList(c, owner)
 		listState.Selected = active
 		listState.Label = func(i int) string {
 			if rows[i].disabled {
@@ -416,16 +468,16 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			}
 			return rows[i].label
 		}
-		// Native List paints its own unrounded selection and hover faces. Keep
-		// them transparent here so each rounded row owns one clean highlight.
-		menuTheme := *t
-		menuTheme.Accent, menuTheme.AccentText = ui.Transparent, menuTheme.Text
-		menuTheme.SurfaceHover, menuTheme.SurfacePressed = ui.Transparent, ui.Transparent
-		c.Key(facetMenuKey{s, s.stage})
-		ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent).Children(func() {
+		stage.Children(func() {
 			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*filterRowHeight, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; reconcileActive(rows, active) })
-			// Register every key on the list itself before Rows builds native list
-			// input. This preserves native typeahead while owning facet navigation.
+			activate := func() { choose(*active) }
+			list.OnSubmit(activate).OnShortcut(0, ui.KeySpace, activate)
+			if len(rows) == 0 {
+				// Native list submission takes Enter only when there are rows.
+				list.Shortcut(0, ui.KeyEnter)
+			}
+			// Handle facet navigation before Rows runs native list input.
+			// The list delivers Enter through OnSubmit after construction.
 			down, up := list.Shortcut(0, ui.KeyDown), list.Shortcut(0, ui.KeyUp)
 			home, end := list.Shortcut(0, ui.KeyHome), list.Shortcut(0, ui.KeyEnd)
 			into, back := ui.KeyRight, ui.KeyLeft
@@ -433,7 +485,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				into, back = back, into
 			}
 			forward, backward := list.Shortcut(0, into), list.Shortcut(0, back)
-			enter, space := list.Shortcut(0, ui.KeyEnter), list.Shortcut(0, ui.KeySpace)
 			tab, shiftTab := list.Shortcut(0, ui.KeyTab), list.Shortcut(ui.Shift, ui.KeyTab)
 			switch {
 			case down:
@@ -457,9 +508,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if s.field != "" {
 					s.back()
 				}
-				return
-			case enter || space:
-				choose(*active)
 				return
 			case tab || shiftTab:
 				s.open = false
