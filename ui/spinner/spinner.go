@@ -64,30 +64,32 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 	if label == "" {
 		label = i18n.Text(c, "spinnerLoading", nil)
 	}
-	paused := c.WindowHidden() || !c.WindowActive()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	return ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			// MyGo allows an extra paint margin around element bounds.
-			// The spinner has no ink outside its box that needs a frame.
-			if !paintutil.VisibleOverlap(r, p.Visible()) {
-				return
+	box := ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
+	watch := paintutil.BindDisabledWatch(c, box)
+	lastDisabled := ui.Local(box, "spinner-disabled", func() bool { return false })
+	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		// MyGo allows an extra paint margin around element bounds.
+		// The spinner has no ink outside its box that needs a frame.
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			return
+		}
+		head := -math.Pi / 2
+		disabled, _ := watch.Sample(c, lastDisabled)
+		if !disabled && paintutil.PaintActive(c, r, p.Visible()) {
+			now := p.Now()
+			if reduced {
+				const step = spinnerpaint.ArcReducedStep
+				// Other animations can repaint this window before After.
+				// Use the same phase until the next clock step.
+				sample := now.Truncate(step)
+				p.After(sample.Add(step).Sub(now))
+				now = sample
+			} else {
+				p.AnimationFrameRate(60)
 			}
-			head := -math.Pi / 2
-			if !paused {
-				now := p.Now()
-				if reduced {
-					const step = spinnerpaint.ArcReducedStep
-					// Other animations can repaint this window before After.
-					// Use the same phase until the next clock step.
-					sample := now.Truncate(step)
-					p.After(sample.Add(step).Sub(now))
-					now = sample
-				} else {
-					p.AnimationFrameRate(60)
-				}
-				head = spinnerpaint.ArcHead(now, reduced)
-			}
-			spinnerpaint.PaintArc(p, r, ink, track, head)
-		})
+			head = spinnerpaint.ArcHead(now, reduced)
+		}
+		spinnerpaint.PaintArc(p, r, ink, track, head)
+	})
 }

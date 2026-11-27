@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,14 +57,7 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
 		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(tone.Surface).AccessHidden(true)
-		if o.State == StatusRunning && !reduced {
-			marker.Jump("completion", 0)
-			marker.Children(func() {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: tone.Mark}).AccessHidden(true)
-			})
-		} else {
-			Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, reduced)
-		}
+		Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, reduced)
 		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
 	return row
@@ -94,7 +88,7 @@ func presentation(tok theme.Tokens, state State) (string, *ui.SVG, theme.Tone) {
 }
 
 func skipRevealMotion(c *ui.Context, marker ui.Element, reduced bool) bool {
-	return reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !marker.InView()
+	return reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || marker.IsDisabled() || !marker.InView()
 }
 
 // Symbol builds a decorative status glyph or text inside this build's marker.
@@ -108,14 +102,23 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 		target = 1
 	}
 	reveal := target
-	if state != StatusDone || skipRevealMotion(c, marker, reduced) {
+	lateDisabled := ui.Local(marker, "completion-disabled", func() bool { return false })
+	if state != StatusDone || *lateDisabled || skipRevealMotion(c, marker, reduced) {
 		marker.Jump("completion", target)
+		*lateDisabled = false
 	} else {
 		reveal = marker.AnimateTo("completion", target, ui.Animation{Duration: 160 * time.Millisecond})
 	}
 	marker.Children(func() {
 		if state == StatusRunning && !reduced {
-			ui.Spinner(c).Size(size, size).TextColor(color).AccessHidden(true)
+			ink := color
+			ink.A = 255
+			orbit := spinner.Spinner(c, spinner.Options{Color: ink}).Size(size, size).AccessHidden(true)
+			if color.A == 0 {
+				orbit.Invisible()
+			} else if color.A != 255 {
+				orbit.Opacity(float32(color.A) / 255)
+			}
 			return
 		}
 		var symbol ui.Element
@@ -127,6 +130,10 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 		if state == StatusDone {
 			scale := .85 + .15*reveal
 			symbol.Scale(scale, scale).Opacity(.5 + .5*reveal)
+			if reveal < 1 {
+				watch := paintutil.BindDisabledWatch(c, symbol)
+				symbol.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) })
+			}
 		}
 	})
 }

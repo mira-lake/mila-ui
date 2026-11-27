@@ -114,12 +114,34 @@ func TestKeyboardRevealStartsAtReadingEdge(t *testing.T) {
 	}
 }
 
+func TestEnablingAndRevealingTogetherStartsTransition(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		var state spoiler.State
+		disabled := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			e := spoiler.Text(c, &state, "A concealed field", spoiler.Options{Variant: spoiler.Veil, Disabled: disabled && !late})
+			if disabled && late {
+				e.Disabled(true)
+			}
+		}, 250, 60)
+		disabled, state.Revealed = false, true
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatalf("late=%t: previous disabled cover suppressed the new reveal", late)
+		}
+		tt.Advance(time.Second)
+		if tt.FramePending() || !state.Revealed {
+			t.Fatal("enabled reveal did not finish")
+		}
+	}
+}
+
 func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
-	for _, scenario := range []string{"reduced", "disabled", "retained hidden", "offscreen", "unmounted"} {
+	for _, scenario := range []string{"reduced", "disabled", "late disabled", "inactive", "retained hidden", "offscreen", "unmounted"} {
 		t.Run(scenario, func(t *testing.T) {
 			var state spoiler.State
 			options := spoiler.Options{Label: "Field", Variant: spoiler.Veil}
-			hidden, offscreen, unmounted := false, false, false
+			hidden, offscreen, unmounted, lateDisabled := false, false, false, false
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
@@ -131,7 +153,10 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 						}
 						c.Key("host")
 						ui.Column(c).Hidden(hidden).Children(func() {
-							spoiler.Text(c, &state, "Original value", options)
+							control := spoiler.Text(c, &state, "Original value", options)
+							if lateDisabled {
+								control.Disabled(true)
+							}
 						})
 					}
 				})
@@ -147,6 +172,10 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 				options.ReduceMotion = true
 			case "disabled":
 				options.Disabled = true
+			case "late disabled":
+				lateDisabled = true
+			case "inactive":
+				tt.SetWindowActive(false)
 			case "retained hidden":
 				hidden = true
 			case "offscreen":
@@ -163,6 +192,8 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 				t.Fatal("interrupted reveal kept requesting builds")
 			}
 			options.ReduceMotion, options.Disabled = false, false
+			lateDisabled = false
+			tt.SetWindowActive(true)
 			hidden, offscreen, unmounted = false, false, false
 			tt.Frame()
 			info, ok := tt.AccessByRole(ui.RoleButton, "Hide Field")

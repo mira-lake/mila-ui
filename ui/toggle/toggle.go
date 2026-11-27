@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,17 +34,30 @@ type SwitchOptions struct {
 // An immediate value change is an intent, not a receipt of persistence.
 func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
-	e, unavailable := switchInput(c, tok, on, o)
-	e.Tooltip(o.Label).Width(switchWidth(c, o)).MinHeight(36).AlignSelf(ui.Start).Center()
+	e, unavailable := switchInput(c, tok, on, o, o.Label)
+	e.Width(switchWidth(c, o)).MinHeight(36).AlignSelf(ui.Start).Center()
 	e.Children(func() { switchFace(c, e, tok, *on, unavailable, o) })
 	return e
 }
 
-func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions) (ui.Element, bool) {
-	e := choiceinput.Switch(c, on, o.Disabled || o.Busy).Label(o.Label)
-	unavailable := o.Disabled || e.IsDisabled()
+func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions, tooltip string) (ui.Element, bool) {
+	var e ui.Element
+	if o.Busy {
+		e = ui.Row(c).Role(ui.RoleSwitch).Checked(*on).AccessDisabled(true)
+	} else {
+		e = choiceinput.Switch(c, on, o.Disabled)
+	}
+	e.Label(o.Label).Disabled(o.Disabled)
+	unavailable := e.IsDisabled()
+	// A closing keyboard tooltip can return focus to its opener.
+	if tooltip != "" && (!o.Busy || !e.Focused()) {
+		e.Tooltip(tooltip)
+	}
+	if o.Busy {
+		lockBusyInput(c, e)
+	}
 	tok.ConfigureFocusRing(e, o.Invalid)
-	return e.Disabled(o.Disabled || o.Busy).DimDisabled(false).
+	return e.DimDisabled(false).
 		Invalid(o.Invalid).Busy(o.Busy).Radius(switchTrackRadius).Shrink(0), unavailable
 }
 
@@ -66,8 +80,10 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	}
 	pos := target
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	if reduced {
+	stopThumb := ui.Local(owner, "stop-thumb", func() bool { return false })
+	if reduced || unavailable || *stopThumb || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
 		owner.Jump("switch-thumb", target)
+		*stopThumb = false
 	} else {
 		pos = owner.AnimateTo("switch-thumb", target, ui.Animation{Duration: 140 * time.Millisecond})
 	}
@@ -96,6 +112,10 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 		trackColor, ink, thumb, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Border
 	}
 	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(switchTrackRadius).Background(trackColor).AccessHidden(true)
+	if pos != target && !owner.IsDisabled() {
+		watch := paintutil.BindDisabledWatch(c, track)
+		track.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, stopThumb) })
+	}
 	if edge.A != 0 {
 		// Paint the perimeter without changing the thumb's positioning box.
 		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, switchTrackRadius, theme.BorderWidthBase) })
@@ -121,7 +141,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 				if reduced {
 					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(trackColor).AccessHidden(true)
 				} else {
-					ui.Spinner(c).Size(14, 14).TextColor(trackColor).AccessHidden(true)
+					busyArc(c, trackColor)
 				}
 			} else if !o.TrackIcon && glyph != nil {
 				ui.Icon(c, glyph).Size(14, 14).TextColor(trackColor).AccessHidden(true)

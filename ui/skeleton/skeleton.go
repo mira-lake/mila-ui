@@ -3,6 +3,7 @@ package skeleton
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 // Animation selects a loading appearance; it never represents numerical progress.
@@ -61,12 +62,12 @@ func Block(c *ui.Context, o BlockOptions) ui.Element {
 	if width > 0 {
 		box.Width(width)
 	}
-	paint := appearance(c, o.Style)
+	paint := appearance(c, box, o.Style)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !overlaps(r, p.Visible()) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		paint.frame(p).fill(p, r, radius)
+		paint.frame(c, p, r).fill(p, r, radius)
 	})
 	return box
 }
@@ -109,37 +110,37 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 	}
 	last := min(positive(o.LastLineWidth, .64), 1)
 	rtl := c.Direction() == ui.RightToLeft
-	paint := appearance(c, o.Style)
-	return ui.Box(c).FillWidth().MinWidth(0).Height(total).AccessHidden(true).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			clip := p.Visible()
-			if !overlaps(r, clip) {
-				return
+	box := ui.Box(c).FillWidth().MinWidth(0).Height(total).AccessHidden(true)
+	paint := appearance(c, box, o.Style)
+	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		clip := p.Visible()
+		if !paintutil.VisibleOverlap(r, clip) {
+			return
+		}
+		var frame placeholderFrame
+		painted := false
+		var offset float32
+		for i := range lines {
+			remaining := r.H - offset
+			if remaining <= 0 {
+				break
 			}
-			var frame placeholderFrame
-			painted := false
-			var offset float32
-			for i := range lines {
-				remaining := r.H - offset
-				if remaining <= 0 {
-					break
+			line := ui.Rect{X: r.X, Y: r.Y + offset, W: r.W, H: min(height, remaining)}
+			offset += height + gap
+			if i == lines-1 {
+				line.W *= last
+				if rtl {
+					line.X += r.W - line.W
 				}
-				line := ui.Rect{X: r.X, Y: r.Y + offset, W: r.W, H: min(height, remaining)}
-				offset += height + gap
-				if i == lines-1 {
-					line.W *= last
-					if rtl {
-						line.X += r.W - line.W
-					}
-				}
-				if !overlaps(line, clip) {
-					continue
-				}
-				if !painted {
-					frame = paint.frame(p)
-					painted = true
-				}
-				frame.fill(p, line, height/2)
 			}
-		})
+			if !paintutil.VisibleOverlap(line, clip) {
+				continue
+			}
+			if !painted {
+				frame = paint.frame(c, p, line)
+				painted = true
+			}
+			frame.fill(p, line, height/2)
+		}
+	})
 }
