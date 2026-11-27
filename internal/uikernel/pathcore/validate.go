@@ -35,32 +35,6 @@ func ShouldRevealHidden(showHiddenPref bool, query string) bool {
 	return strings.HasPrefix(trimmed, ".")
 }
 
-// MatchExtension reports whether name matches one of the allowed extensions.
-// Empty allowed slice permits all files. Extensions may be passed with or
-// without a leading dot (e.g. ".go" or "go"), matched case-insensitively.
-func MatchExtension(name string, allowed []string) bool {
-	if len(allowed) == 0 {
-		return true
-	}
-	lowerName := strings.ToLower(strings.TrimSpace(name))
-	if lowerName == "" {
-		return false
-	}
-	for _, ext := range allowed {
-		e := strings.ToLower(strings.TrimSpace(ext))
-		if e == "" || e == "*" || e == ".*" {
-			return true
-		}
-		if !strings.HasPrefix(e, ".") {
-			e = "." + e
-		}
-		if strings.HasSuffix(lowerName, e) && len(lowerName) > len(e) {
-			return true
-		}
-	}
-	return false
-}
-
 // ValidateEntryName validates a proposed new child directory name against path
 // syntax rules and existing sibling names. On POSIX, non-blank names preserve
 // significant spaces so "log" and "log " remain distinct.

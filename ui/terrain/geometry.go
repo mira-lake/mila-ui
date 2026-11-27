@@ -56,20 +56,12 @@ func (c *terrainSceneCache) prepareNative() {
 		return
 	}
 	c.native = true
-	view := terrainTransform(c.Projection)
-	c.floor = terrainPlane(view, 4, -12, 0, -3.5, 24, 7)
+	view := terrainnative.View(c.Projection)
+	c.floor = terrainnative.Plane(view, 4, -12, 0, -3.5, 24, 7)
 	for day := range c.rows {
-		c.rows[day] = terrainPlane(view, 4, -12, 0, float32(day)-3.5, 24, 1)
+		c.rows[day] = terrainnative.Plane(view, 4, -12, 0, float32(day)-3.5, 24, 1)
 	}
 	c.planes = terrainnative.Faces(c.planes, view, c.Faces, &c.heights)
-}
-
-func terrainTransform(p terrainProjection) ui.Transform {
-	return terrainnative.View(p)
-}
-
-func terrainPlane(view ui.Transform, side int, x, y, z, width, height float32) ui.Transform {
-	return terrainnative.Plane(view, side, x, y, z, width, height)
 }
 
 func terrainFloorPoints(p terrainProjection, near, far float64) [4]terrainPoint {
