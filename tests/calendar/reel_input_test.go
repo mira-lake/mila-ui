@@ -1,0 +1,287 @@
+package calendar_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/calendar"
+)
+
+func TestDateReelCompositionOrdersBatchedKeys(t *testing.T) {
+	initial := calDay(2026, 1, 31).Add(9 * time.Hour)
+	value := initial
+	var state calendar.DateReelState
+	var confirmed []int
+	var events []func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: initial,
+			OnConfirm: func(moment time.Time) { confirmed = append(confirmed, moment.Hour()) },
+		})
+		for _, event := range events {
+			c.WriteClipboardThen("", func(error) { event() })
+		}
+		events = nil
+	}, 520, 540)
+	tt.SetLocale("en")
+	calClick(t, tt, "Hour")
+	enter := func() { tt.Key(0, ui.KeyEnter) }
+	down := func() { tt.Key(0, ui.KeyDown) }
+	events = []func(){
+		func() { tt.Compose("12", 2) }, enter, down,
+		func() { tt.Type("12") }, enter, down, enter,
+		func() { tt.Compose("1", 1) }, down, enter,
+	}
+	tt.Frame()
+	if !slices.Equal(confirmed, []int{12, 13}) || value.Hour() != 13 || state.Draft() != value {
+		t.Fatalf("batched keys: confirmed=%v value=%v draft=%v", confirmed, value, state.Draft())
+	}
+}
+
+func TestDateReelConfirmChecksCompletedTree(t *testing.T) {
+	for _, change := range []string{"state", "value", "late disable"} {
+		t.Run(change, func(t *testing.T) {
+			initial := calDay(2026, 1, 31)
+			first, second := initial, initial
+			var a, b calendar.DateReelState
+			state, value := &a, &first
+			confirmed, disabled := 0, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c.Key("schedule"), state, value, calendar.DateReelOptions{
+					Layout: calendar.DateReelTime, Today: initial, OnConfirm: func(time.Time) { confirmed++ },
+				}).Disabled(disabled)
+			}, 520, 540)
+			tt.SetLocale("en")
+			calClick(t, tt, "Hour")
+			tt.Key(0, ui.KeyDown)
+			if a.Draft() == first {
+				t.Fatal("hour did not advance before confirmation")
+			}
+			switch change {
+			case "state":
+				state = &b
+			case "value":
+				value = &second
+			case "late disable":
+				disabled = true
+			}
+			// Enter reaches the previous column before the host rebuilds.
+			tt.Key(0, ui.KeyEnter)
+			if confirmed != 0 || first != initial || second != initial {
+				t.Fatalf("stale confirmation reached a binding: callbacks=%d values=%v/%v", confirmed, first, second)
+			}
+		})
+	}
+}
+
+func TestDateReelPickerComposition(t *testing.T) {
+	for _, end := range []string{"unmark", "commit", "refocus"} {
+		t.Run(end, func(t *testing.T) {
+			today := calDay(2026, 1, 31).Add(9 * time.Hour)
+			var value time.Time
+			var field calendar.DateReelFieldState
+			var confirmed, changed int
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReelPicker(c, &field, &value, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label: "When", Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+						Today: today, ReduceMotion: true, OnConfirm: func(time.Time) { confirmed++ },
+					},
+					OnChange: func(time.Time) { changed++ },
+				})
+			}, 560, 640)
+			tt.SetLocale("en")
+			clickDateField(t, tt, "When")
+			calClick(t, tt, "Hour")
+			tt.Compose("12", 2)
+			tt.Frame()
+			for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyPageDown, ui.KeyPageUp, ui.KeyEnd, ui.KeyHome, ui.KeyRight, ui.KeyLeft, ui.KeyEnter} {
+				tt.Key(0, key)
+				if !field.Open || !tt.Focused("Hour") || field.Draft() != today || !value.IsZero() || confirmed != 0 || changed != 0 {
+					t.Fatalf("key %v during composition: open=%t hour focused=%t draft=%v value=%v callbacks=%d/%d",
+						key, field.Open, tt.Focused("Hour"), field.Draft(), value, confirmed, changed)
+				}
+			}
+			want := today.Add(time.Hour)
+			switch end {
+			case "unmark":
+				tt.Compose("", 0)
+			case "commit":
+				tt.Type("12")
+				want = today.Add(4 * time.Hour)
+			case "refocus":
+				calClick(t, tt, "Minute")
+				calClick(t, tt, "Hour")
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if field.Open || value != want || confirmed != 1 || changed != 1 {
+				t.Fatalf("after %s: open=%t value=%v want=%v callbacks=%d/%d", end, field.Open, value, want, confirmed, changed)
+			}
+		})
+	}
+}
+
+func TestDateReelRebindingDuringDrag(t *testing.T) {
+	for _, releaseOn := range []string{"original", "replacement"} {
+		t.Run(releaseOn, func(t *testing.T) {
+			initial := calDay(2026, 1, 30)
+			values := [2]time.Time{initial, calDay(2026, 10, 5)}
+			var states [2]calendar.DateReelState
+			owner := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c.Key("schedule"), &states[owner], &values[owner], calendar.DateReelOptions{
+					Layout: calendar.DateReelCalendar, Clock: calendar.DateReelClock24, Today: initial, ReduceMotion: true,
+				})
+			}, 600, 540)
+			tt.SetLocale("en")
+			calClick(t, tt, "Day")
+			tt.Key(0, ui.KeyEnd)
+			origin := initial.AddDate(0, 0, 1)
+			month, ok := tt.Find("Month")
+			if !ok || states[0].Draft() != origin {
+				t.Fatalf("missing month or January 31 draft: %v", states[0].Draft())
+			}
+			x, y := month.X+month.W/2, month.Y+month.H/2
+			tt.Press(x, y)
+			tt.Move(x, y-42)
+			if got := states[0].Draft(); got.Month() != time.February || got.Day() != 28 {
+				t.Fatalf("drag did not preview the clamped day: %v", got)
+			}
+			owner = 1
+			tt.Frame()
+			if got := states[0].Draft(); got != origin {
+				t.Errorf("replaced state still holds the preview: %v", got)
+			}
+			tt.Move(x, y-84)
+			if got := states[1].Draft(); got != values[1] {
+				t.Fatalf("held pointer moved the replacement draft: %v", got)
+			}
+			if releaseOn == "original" {
+				owner = 0
+				tt.Frame()
+			}
+			tt.Release(x, y-84)
+			owner = 0
+			tt.Frame()
+			if states[0].Draft() != origin || states[1].Draft() != values[1] || values[0] != initial {
+				t.Fatalf("retired gesture affected a binding: drafts=%v/%v values=%v", states[0].Draft(), states[1].Draft(), values)
+			}
+			calClick(t, tt, "Day")
+			tt.Key(0, ui.KeyUp)
+			if got := states[0].Draft(); got != initial {
+				t.Fatalf("day drum stepped from the retired target: %v", got)
+			}
+			tt.ClickAt(x, y+42)
+			if got := states[0].Draft(); got.Month() != time.February {
+				t.Fatalf("new month press did not take effect: %v", got)
+			}
+		})
+	}
+}
+
+func TestDateReelDragReleasedBeforeBuild(t *testing.T) {
+	value := calDay(2026, 1, 31).Add(9 * time.Hour)
+	var state calendar.DateReelState
+	var events []func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Clock: calendar.DateReelClock24, Today: value, ReduceMotion: true,
+		})
+		for _, event := range events {
+			c.WriteClipboardThen("", func(error) { event() })
+		}
+		events = nil
+	}, 560, 540)
+	tt.SetLocale("en")
+	hour, ok := tt.Find("Hour")
+	if !ok {
+		t.Fatal("missing hour drum")
+	}
+	x, y := hour.X+hour.W/2, hour.Y+hour.H/2
+	for _, start := range []float32{y + 84, y} {
+		want := state.Draft().Add(2 * time.Hour)
+		events = []func(){
+			func() { tt.Press(x, start) },
+			func() { tt.Move(x, start-84) },
+			func() { tt.Release(x, start-84) },
+		}
+		tt.Frame()
+		if got := state.Draft(); got != want {
+			t.Fatalf("drag released at y=%v: draft=%v, want %v", start-84, got, want)
+		}
+	}
+}
+
+func TestDateReelTapDuringSpringPreservesDraft(t *testing.T) {
+	today := calDay(2026, 1, 31)
+	value := today.Add(9 * time.Hour)
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Today: today, Clock: calendar.DateReelClock24,
+		})
+	}, 520, 540)
+	tt.SetLocale("en")
+	value = today.Add(15 * time.Hour)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("expected the hour drum to be moving toward the new value")
+	}
+	hour, ok := tt.Find("Hour")
+	if !ok {
+		t.Fatal("missing hour drum")
+	}
+	x, y := hour.X+hour.W/2, hour.Y+hour.H/2
+	tt.Press(x, y)
+	tt.Move(x, y-2)
+	tt.Release(x, y-2)
+	if got := state.Draft(); got != value {
+		t.Fatalf("small pointer movement changed the moving drum: draft=%v, want %v", got, value)
+	}
+}
+
+func TestDateReelPickerWithLocalState(t *testing.T) {
+	value := calDay(2026, 1, 31).Add(9 * time.Hour)
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReelPicker(c.Key("picker"), nil, &value, calendar.DateReelPickerOptions{
+			DateReelOptions: calendar.DateReelOptions{Label: "When", Layout: calendar.DateReelTime, Today: value},
+		})
+	}, 540, 620)
+	tt.SetLocale("en")
+	for _, hour := range []int{10, 11} {
+		clickDateField(t, tt, "When")
+		calClick(t, tt, "Hour")
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyEnter)
+		if _, open := tt.Find("Hour"); open || value.Hour() != hour {
+			t.Fatalf("local picker after Enter: open=%t value=%v", open, value)
+		}
+	}
+}
+
+func TestDateReelAnnouncesNavigationAfterConfirm(t *testing.T) {
+	value := calDay(2026, 1, 31).Add(9 * time.Hour)
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{Layout: calendar.DateReelTime, Today: value})
+	}, 520, 540)
+	tt.SetLocale("en")
+	calClick(t, tt, "Hour")
+	tt.Announcements()
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(time.Second)
+	first := tt.Announcements()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	confirmed := tt.Announcements()
+	tt.Key(0, ui.KeyUp)
+	tt.Advance(time.Second)
+	back := tt.Announcements()
+	if len(first) != 1 || len(confirmed) != 1 || !slices.Equal(back, first) {
+		t.Fatalf("announcements before and after confirming: first=%q confirmed=%q back=%q", first, confirmed, back)
+	}
+}

@@ -1546,17 +1546,23 @@ func TestInlineReelFitsCommittedParent(t *testing.T) {
 }
 
 func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
-	for _, cause := range []string{"disabled", "window", "route"} {
+	for _, cause := range []string{"disabled", "chained", "late parent", "inactive", "window", "route"} {
 		t.Run(cause, func(t *testing.T) {
 			today := calDay(2026, 11, 12)
 			value := today
 			var state calendar.DateReelState
 			unavailable := false
 			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Disabled(unavailable && cause == "disabled").
+				parent := ui.Column(c).Disabled(unavailable && cause == "disabled").
 					Hidden(unavailable && cause == "route").Children(func() {
-					calendar.DateReel(c, &state, &value, calendar.DateReelOptions{Today: today})
+					card := calendar.DateReel(c, &state, &value, calendar.DateReelOptions{Today: today})
+					if cause == "chained" {
+						card.Disabled(unavailable)
+					}
 				})
+				if cause == "late parent" {
+					parent.Disabled(unavailable)
+				}
 			}, 620, 600)
 			tt.SetLocale("en")
 			// A host value change moves the drum without focus/style animations.
@@ -1569,6 +1575,9 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			if cause == "window" {
 				tt.SetWindowHidden(true)
 			}
+			if cause == "inactive" {
+				tt.SetWindowActive(false)
+			}
 			tt.Frame()
 			if tt.FramePending() {
 				t.Fatal("unavailable reel retained animation work")
@@ -1576,6 +1585,9 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			unavailable = false
 			if cause == "window" {
 				tt.SetWindowHidden(false)
+			}
+			if cause == "inactive" {
+				tt.SetWindowActive(true)
 			}
 			tt.Frame()
 			if !state.Draft().Equal(value) || tt.FramePending() {
