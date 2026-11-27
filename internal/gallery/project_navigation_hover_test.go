@@ -100,8 +100,12 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	}
 
 	source := sessionHoverSource(&s.SessionHoverCards.Form)
-	if !strings.Contains(source, "Disabled: true") || !strings.Contains(source, "hovercard.SlowOpenDelay") {
+	if !strings.Contains(source, "Disabled: true") || !strings.Contains(source, "hovercard.SlowOpenDelay") ||
+		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
 		t.Fatalf("unexpected generated hover source: %s", source)
+	}
+	if len(s.SessionHoverCards.Form.Fields) != 8 || s.SessionHoverCards.Form.Fields[6].id != "context" || s.SessionHoverCards.Form.Fields[7].id != "plan" {
+		t.Fatalf("unexpected default hover field pool: %+v", s.SessionHoverCards.Form.Fields)
 	}
 	if allocations := testing.AllocsPerRun(20, func() { sessionHoverSource(&s.SessionHoverCards.Form) }); allocations != 0 {
 		t.Fatal("unchanged hover card source regenerated on steady frames")

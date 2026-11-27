@@ -21,7 +21,7 @@ import (
 
 const (
 	projectNavigationHoverID = "project-navigation-hover-cards"
-	sessionHoverFieldCount   = 6
+	sessionHoverFieldCount   = 8
 )
 
 type sessionHoverFieldSetting struct {
@@ -61,12 +61,14 @@ func navHoverCopy(locale, key string) string { return galleryText(locale, "proje
 
 func defaultSessionHoverFields() []sessionHoverFieldSetting {
 	return []sessionHoverFieldSetting{
-		{id: "worktree", visible: true},
 		{id: "node", visible: true},
-		{id: "model", visible: true},
-		{id: "activity", visible: true},
+		{id: "worktree", visible: true},
 		{id: "git", visible: true},
 		{id: "queue", visible: true},
+		{id: "model", visible: false},
+		{id: "activity", visible: false},
+		{id: "context", visible: false},
+		{id: "plan", visible: false},
 	}
 }
 
@@ -130,12 +132,14 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 			activeWorkers:  3,
 			familyWorkers:  12,
 			values: map[string]string{
-				"worktree": "feat/session-nav",
 				"node":     "node-west-01",
-				"model":    "Sol · medium",
-				"activity": navHoverCopy(locale, "ActivityActive"),
+				"worktree": "feat/session-nav",
 				"git":      "+184 / -42 · 4 files",
 				"queue":    navHoverCopy(locale, "QueuePausedDetail"),
+				"model":    "Sol · medium",
+				"activity": navHoverCopy(locale, "ActivityActive"),
+				"context":  "68% · 136k / 200k",
+				"plan":     navHoverCopy(locale, "PlanProgress"),
 			},
 			workers: []sidebar.SessionHoverWorker{
 				{ID: "w1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "2m 14s"},
@@ -191,6 +195,10 @@ func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]str
 			icon, mono = icons.FileDiff(), true
 		case "queue":
 			icon = icons.ListOrdered()
+		case "context":
+			icon, mono = icons.Gauge(), true
+		case "plan":
+			icon = icons.ListChecks()
 		}
 		fields = append(fields, sidebar.SessionHoverField{
 			ID:        setting.id,

@@ -50376,6 +50376,16 @@ func (msgs Messages) ProjectNavHoverFieldActivity() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverField_activity", nil)
 }
 
+// ProjectNavHoverFieldContext says "上下文占用"
+// in the language the app shows.
+func ProjectNavHoverFieldContext() string { return In(i18n.Locale()).ProjectNavHoverFieldContext() }
+
+// ProjectNavHoverFieldContext says "上下文占用"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldContext() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_context", nil)
+}
+
 // ProjectNavHoverFieldGit says "Git 变更线索"
 // in the language the app shows.
 func ProjectNavHoverFieldGit() string { return In(i18n.Locale()).ProjectNavHoverFieldGit() }
@@ -50404,6 +50414,16 @@ func ProjectNavHoverFieldNode() string { return In(i18n.Locale()).ProjectNavHove
 // in the language of msgs.
 func (msgs Messages) ProjectNavHoverFieldNode() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverField_node", nil)
+}
+
+// ProjectNavHoverFieldPlan says "当前计划进度"
+// in the language the app shows.
+func ProjectNavHoverFieldPlan() string { return In(i18n.Locale()).ProjectNavHoverFieldPlan() }
+
+// ProjectNavHoverFieldPlan says "当前计划进度"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverFieldPlan() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverField_plan", nil)
 }
 
 // ProjectNavHoverFieldQueue says "排队消息明细"
@@ -50464,6 +50484,16 @@ func ProjectNavHoverName() string { return In(i18n.Locale()).ProjectNavHoverName
 // in the language of msgs.
 func (msgs Messages) ProjectNavHoverName() string {
 	return Catalog.Format(msgs.locale, "projectNavHoverName", nil)
+}
+
+// ProjectNavHoverPlanProgress says "进行中 · 3/5 步"
+// in the language the app shows.
+func ProjectNavHoverPlanProgress() string { return In(i18n.Locale()).ProjectNavHoverPlanProgress() }
+
+// ProjectNavHoverPlanProgress says "进行中 · 3/5 步"
+// in the language of msgs.
+func (msgs Messages) ProjectNavHoverPlanProgress() string {
+	return Catalog.Format(msgs.locale, "projectNavHoverPlanProgress", nil)
 }
 
 // ProjectNavHoverQueuePausedDetail says "队列已暂停 · 2 条待发送"
