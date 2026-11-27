@@ -4,9 +4,36 @@ import (
 	"bytes"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestArcHead(t *testing.T) {
+	for _, tc := range []struct {
+		at               time.Time
+		regular, reduced time.Duration // elapsed within each revolution
+	}{
+		{time.Unix(0, -1), ArcPeriod - 1, ArcReducedPeriod - ArcReducedStep},
+		{time.Unix(0, 0), 0, 0},
+		{time.Unix(0, 1), 1, 0},
+		{time.Unix(0, int64(ArcReducedStep)-1), ArcReducedStep - 1, 0},
+		{time.Unix(0, int64(ArcReducedStep)), ArcReducedStep, ArcReducedStep},
+		{time.Time{}, 0, 0},
+		{time.Date(9999, 12, 31, 0, 0, 0, 350000000, time.UTC), 350 * time.Millisecond, 300 * time.Millisecond},
+	} {
+		for _, reduced := range []bool{false, true} {
+			elapsed, period := tc.regular, ArcPeriod
+			if reduced {
+				elapsed, period = tc.reduced, ArcReducedPeriod
+			}
+			want := -math.Pi/2 + float64(elapsed)/float64(period)*2*math.Pi
+			if got := ArcHead(tc.at, reduced); got != want {
+				t.Errorf("ArcHead(%v, %t) = %v, want %v", tc.at, reduced, got, want)
+			}
+		}
+	}
+}
 
 func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
 	base := ui.Rect{X: 4, Y: 5, W: 20, H: 20}

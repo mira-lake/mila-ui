@@ -326,6 +326,110 @@ func TestTextSwapOwnerScopedHiddenRouteAndLateDisable(t *testing.T) {
 	}
 }
 
+func TestTextSwapDisabledAcrossSeparateOwnerAndRenderTrees(t *testing.T) {
+	label := "First"
+	var ownerDisabled, renderDisabled bool
+	var frame motion.TextSwapFrame
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			owner := ui.Box(c.Key("owner")).Size(24, 24)
+			st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
+			frame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
+			motion.RenderTextSwap(c.Key("label"), frame, label, motion.TextSwapOptions{}).Disabled(renderDisabled)
+			owner.Disabled(ownerDisabled)
+		})
+	}, 160, 40)
+	check := func(wantActive bool) {
+		t.Helper()
+		tt.Frame()
+		if frame.Active() != wantActive || tt.FramePending() != wantActive {
+			t.Fatalf("label %q, owner disabled=%t, render disabled=%t: active=%t pending=%t, want %t",
+				label, ownerDisabled, renderDisabled, frame.Active(), tt.FramePending(), wantActive)
+		}
+	}
+	label = "Second"
+	check(true)
+	ownerDisabled = true
+	check(false)
+	renderDisabled, ownerDisabled = true, false
+	check(false)
+	renderDisabled = false
+	check(false)
+	label = "Third"
+	check(true)
+	renderDisabled = true
+	check(false)
+}
+
+func TestTextSwapExitingOwnerDoesNotCancelReplacement(t *testing.T) {
+	key, label := "old", "One"
+	var frame motion.TextSwapFrame
+	tt := ui.NewTester(func(c *ui.Context) {
+		root := ui.Row(c).Fill()
+		st := ui.Local(root, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
+		root.Children(func() {
+			owner := ui.Box(c.Key(key)).Fill().Transition(ui.ElementTransition{
+				Exit: &ui.Motion{Opacity: 0}, ExitDuration: time.Second,
+			})
+			owner.Children(func() {
+				frame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
+				motion.RenderTextSwap(c, frame, label, motion.TextSwapOptions{})
+			})
+		})
+	}, 160, 40)
+	label = "Two"
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if !frame.Active() {
+		t.Fatal("expected the old label to be rolling when its owner leaves")
+	}
+	key = "new"
+	tt.Frame()
+	label = "Three"
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	if !frame.Active() {
+		t.Fatal("exiting paint cancelled the replacement label's swap")
+	}
+}
+
+func TestTextSwapExitingRendererLeavesDisabledReplacementIdle(t *testing.T) {
+	key, label := "old", "One"
+	disabled := false
+	activeBuilds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			owner := ui.Box(c.Key("owner")).Size(24, 24)
+			st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
+			frame := st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
+			if frame.Active() {
+				activeBuilds++
+			}
+			wrap := motion.RenderTextSwap(c.Key(key), frame, label, motion.TextSwapOptions{}).
+				Disabled(disabled).Transition(ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: time.Second})
+			if key == "old" {
+				// The exiting copy paints after its replacement.
+				wrap.ZIndex(1)
+			}
+		})
+	}, 160, 40)
+	label = "Two"
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if activeBuilds == 0 {
+		t.Fatal("expected an active label before replacing its renderer")
+	}
+	key, disabled = "new", true
+	tt.Frame()
+	activeBuilds = 0
+	label = "Three"
+	tt.Frame()
+	if activeBuilds != 0 {
+		t.Fatal("exiting renderer let a changed label roll inside its disabled replacement")
+	}
+}
+
 func TestTextSwapExitGhostExcludedFromSelectionAndFocus(t *testing.T) {
 	t.Run("select-all-copy", func(t *testing.T) {
 		label := "OLD"

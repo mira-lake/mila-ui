@@ -158,6 +158,36 @@ func TestBlurOutUpRevealOnMountAndHiddenRoute(t *testing.T) {
 	}
 }
 
+func TestBlurOutUpPendingMountSettlesWhenRevealedInInactiveWindow(t *testing.T) {
+	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
+		t.Run(modeName(mode), func(t *testing.T) {
+			shown := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Children(func() {
+					ui.Box(c).Hidden(!shown).Children(func() {
+						motion.BlurOutUp(c, "Ready", motion.BlurOutUpOptions{
+							Mode: mode, RevealOnMount: true,
+						}).TextColor(ui.RGB(255, 255, 255))
+					})
+				})
+			}, 120, 40)
+			empty := bytes.Clone(tt.Image().Pix)
+			tt.SetWindowActive(false)
+			shown = true
+			tt.Frame()
+			rest := bytes.Clone(tt.Image().Pix)
+			if bytes.Equal(empty, rest) || tt.FramePending() {
+				t.Fatal("pending reveal did not show the resting label in the inactive window")
+			}
+			tt.SetWindowActive(true)
+			tt.Frame()
+			if !bytes.Equal(rest, tt.Image().Pix) || tt.FramePending() {
+				t.Fatal("restoring window activation replayed the settled reveal")
+			}
+		})
+	}
+}
+
 func TestBlurOutUpMotionGuardsAndLateDisable(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		for _, tc := range []struct {

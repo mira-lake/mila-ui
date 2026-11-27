@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 const (
@@ -83,17 +83,16 @@ type TextSwapStepOptions struct {
 // TextSwapFrame is an immutable per-frame pose returned by TextSwapState.Step
 // and consumed by RenderTextSwap.
 type TextSwapFrame struct {
-	rolling           bool
-	progress          float32
-	oldText           string
-	oldColor          ui.Color
-	reserve           []string
-	shift             float32
-	direction         TextSwapDirection
-	fadeInNew         bool
-	state             *TextSwapState
-	ownerRef          *ui.Handle
-	probeLateDisabled bool
+	rolling    bool
+	progress   float32
+	oldText    string
+	oldColor   ui.Color
+	reserve    []string
+	shift      float32
+	direction  TextSwapDirection
+	fadeInNew  bool
+	state      *TextSwapState
+	ownerWatch paintutil.DisabledWatch
 }
 
 // Active reports whether a directional text swap is currently animating.
@@ -152,8 +151,6 @@ func (st *TextSwapState) retainWidthReservation(label string) {
 }
 
 type textSwapStateKey struct{}
-type textSwapHandleKey struct{}
-type textSwapOwnerHandleKey struct{}
 
 // Step advances an owner-scoped text swap on owner under channel key and
 // returns the current frame pose for RenderTextSwap. It gates automatically on
@@ -182,8 +179,6 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 	ownerHidden := !inView
 	unavailable := o.Cancel || !o.Visible || ownerHidden || reduced || c.WindowHidden() || !c.WindowActive() || disabledNow || st.lateDisabled
 
-	var ownerRef *ui.Handle
-	probeLate := st.lateDisabled && !disabledNow
 	if unavailable {
 		st.lastText = text
 		st.lastColor = o.Color
@@ -193,13 +188,10 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		st.oldText = ""
 		st.reserve = st.reserve[:0]
 		owner.Jump(key, 1)
-		if probeLate {
-			ownerRef = handlepool.Local(c, owner, textSwapOwnerHandleKey{})
-			owner.Bind(ownerRef)
+		if st.lateDisabled && !disabledNow {
 			return TextSwapFrame{
-				state:             st,
-				ownerRef:          ownerRef,
-				probeLateDisabled: true,
+				state:      st,
+				ownerWatch: paintutil.BindDisabledWatch(c, owner),
 			}
 		}
 		return TextSwapFrame{}
@@ -243,19 +235,17 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		st.reserve = st.reserve[:0]
 		return TextSwapFrame{}
 	}
-	ownerRef = handlepool.Local(c, owner, textSwapOwnerHandleKey{})
-	owner.Bind(ownerRef)
 	return TextSwapFrame{
-		rolling:   true,
-		progress:  progress,
-		oldText:   st.oldText,
-		oldColor:  st.oldColor,
-		reserve:   st.reserve,
-		shift:     swapShift(o.Shift),
-		direction: o.Direction,
-		fadeInNew: st.fadeInOnly,
-		state:     st,
-		ownerRef:  ownerRef,
+		rolling:    true,
+		progress:   progress,
+		oldText:    st.oldText,
+		oldColor:   st.oldColor,
+		reserve:    st.reserve,
+		shift:      swapShift(o.Shift),
+		direction:  o.Direction,
+		fadeInNew:  st.fadeInOnly,
+		state:      st,
+		ownerWatch: paintutil.BindDisabledWatch(c, owner),
 	}
 }
 
@@ -296,34 +286,15 @@ func RenderTextSwap(c *ui.Context, frame TextSwapFrame, text string, o TextSwapO
 }
 
 func populateTextSwap(c *ui.Context, wrap ui.Element, frame TextSwapFrame, current string, o TextSwapOptions) ui.Element {
-	if frame.state != nil && (frame.rolling || frame.probeLateDisabled) {
-		st := frame.state
-		ownerRef := frame.ownerRef
-		wrapRef := handlepool.Local(c, wrap, textSwapHandleKey{})
-		wrap.Bind(wrapRef)
-		services := c.Services()
+	if st := frame.state; st != nil {
+		owner := frame.ownerWatch
+		watch := paintutil.BindDisabledWatch(c, wrap)
 		wrap.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			d := false
-			hasTarget := false
-			if target := c.Resolve(*wrapRef); target.Valid() {
-				hasTarget = true
-				d = d || target.IsDisabled()
-			}
-			if ownerRef != nil {
-				if target := c.Resolve(*ownerRef); target.Valid() {
-					hasTarget = true
-					d = d || target.IsDisabled()
-				}
-			}
-			if hasTarget && d != st.lateDisabled {
-				st.lateDisabled = d
-				if d {
-					st.rolling = false
-					st.fadeInOnly = false
-					st.oldText = ""
-					st.reserve = st.reserve[:0]
-				}
-				services.Invalidate()
+			if disabled, changed := watch.Sample(c, &st.lateDisabled, owner); changed && disabled {
+				st.rolling = false
+				st.fadeInOnly = false
+				st.oldText = ""
+				st.reserve = st.reserve[:0]
 			}
 		})
 	}

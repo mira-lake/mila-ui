@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -272,7 +273,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		} else {
 			sc.TrackScroll(&state.Scroll)
 		}
-		local.owner.handle = &state.Scroll.Handle
+		local.owner.watch = paintutil.WatchDisabledHandle(c, &state.Scroll.Handle)
 		sc.Draw(func(_ *ui.Painter, _ ui.Rect) { local.owner.disabledAtPaint(c) })
 		mount.Bind(c, sc, railMountKey{}, state, (*RailState).Close)
 		if grad, ok := railFadeMask(tok, hasAbove, hasBelow); ok {

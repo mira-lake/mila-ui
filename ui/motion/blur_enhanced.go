@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type blurMotionKey struct{}
@@ -298,30 +298,20 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 	}
 
 	if st.active || (st.lateDisabled && !disabledNow) {
-		ref := handlepool.Local(c, root, blurHandleKey{})
-		root.Bind(ref)
-		services := c.Services()
+		watch := paintutil.BindDisabledWatch(c, root)
 		root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if target := c.Resolve(*ref); target.Valid() {
-				if d := target.IsDisabled(); d != st.lateDisabled {
-					st.lateDisabled = d
-					if d {
-						st.pendingMount = false
-						st.active = false
-						st.pendingStart = false
-						frame.Active = false
-						frame.Glyphs = nil
-					}
-					services.Invalidate()
-					return
-				}
+			disabled, changed := watch.Sample(c, &st.lateDisabled)
+			if changed && disabled {
+				st.pendingMount = false
+				st.active = false
+				st.pendingStart = false
 			}
-			if !st.active || st.segmentCount == 0 {
+			if disabled || !st.active || st.segmentCount == 0 {
 				frame.Active = false
 				frame.Glyphs = nil
 				return
 			}
-			if !rectVisible(p, r) {
+			if !paintutil.PaintActive(c, r, p.Visible()) {
 				st.active = false
 				st.pendingStart = false
 				frame.Active = false

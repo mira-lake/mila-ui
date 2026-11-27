@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 const (
@@ -109,7 +109,6 @@ func blurSigma(o BlurOutUpOptions) float32 {
 }
 
 type blurWholeKey struct{}
-type blurHandleKey struct{}
 
 const blurWholeChannel = "blur-out-up"
 
@@ -205,19 +204,11 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 	}
 
 	if st.active || (st.lateDisabled && !disabledNow) {
-		ref := handlepool.Local(c, el, blurHandleKey{})
-		el.Bind(ref)
-		services := c.Services()
+		watch := paintutil.BindDisabledWatch(c, el)
 		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if target := c.Resolve(*ref); target.Valid() {
-				if d := target.IsDisabled(); d != st.lateDisabled {
-					st.lateDisabled = d
-					if d {
-						st.pendingMount = false
-						st.active = false
-					}
-					services.Invalidate()
-				}
+			if disabled, changed := watch.Sample(c, &st.lateDisabled); changed && disabled {
+				st.pendingMount = false
+				st.active = false
 			}
 		})
 	}

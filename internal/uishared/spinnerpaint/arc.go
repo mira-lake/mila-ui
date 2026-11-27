@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 const (
@@ -23,7 +24,7 @@ func ArcHead(at time.Time, reduced bool) float64 {
 		period = ArcReducedPeriod
 		at = at.Truncate(ArcReducedStep)
 	}
-	return -math.Pi/2 + float64(at.UnixNano()%int64(period))/float64(period)*2*math.Pi
+	return -math.Pi/2 + paintutil.CyclePhase(at, period)*2*math.Pi
 }
 
 // PaintArc draws the 32-segment, three-layer glow Arc indicator at the given

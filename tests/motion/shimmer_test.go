@@ -228,6 +228,36 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 	})
 }
 
+func TestTextShimmerExitingTextRemainsVisibleInInactiveWindow(t *testing.T) {
+	shown := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Children(func() {
+			if shown {
+				motion.TextShimmer(c, "Loading", motion.TextShimmerOptions{
+					Active: true, BaseColor: ui.RGB(220, 220, 220), HighlightColor: ui.RGB(255, 255, 255),
+				}).Transition(ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: time.Second})
+			}
+		})
+	}, 120, 40)
+	empty := bytes.Clone(tt.Image().Pix)
+	shown = true
+	tt.Frame()
+	shown = false
+	tt.Frame()
+	if bytes.Equal(empty, tt.Image().Pix) {
+		t.Fatal("expected visible text during the exit")
+	}
+	tt.SetWindowActive(false)
+	tt.Advance(50 * time.Millisecond)
+	if bytes.Equal(empty, tt.Image().Pix) {
+		t.Fatal("visible exiting text disappeared when the window lost activation")
+	}
+	tt.Advance(time.Second)
+	if !bytes.Equal(empty, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("exit did not finish at rest")
+	}
+}
+
 func TestTextShimmerNonFiniteAndZeroDefaults(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))

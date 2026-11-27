@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type actionKind uint8
@@ -73,13 +74,10 @@ type actionLayerKey uint64
 // Hosts may set Disabled after building their children. Once the tree is
 // complete, repaint the prompt with the same palette as an explicit disable.
 func (v *view) watchInheritedDisable(c *ui.Context, zone ui.Element) {
-	l, services := v.local, c.Services()
+	l := v.local
+	watch := paintutil.WatchDisabledHandle(c, &l.scope)
 	zone.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		disabled := c.Resolve(l.scope).IsDisabled()
-		if disabled != l.lateDisabled {
-			l.lateDisabled = disabled
-			services.Invalidate()
-		}
+		watch.Sample(c, &l.lateDisabled)
 	})
 }
 

@@ -1,4 +1,4 @@
-// Package paintutil provides geometry and phase calculations for native paint.
+// Package paintutil provides geometry, motion guards and phase calculations for native paint.
 package paintutil
 
 import (
@@ -21,11 +21,7 @@ func VisibleOverlap(r, visible ui.Rect) bool {
 // CosinePulse returns a 0-to-1-to-0 wave over each period, aligned to Unix time.
 // A nonpositive period returns the resting value of zero.
 func CosinePulse(now time.Time, period time.Duration) float32 {
-	if period <= 0 {
-		return 0
-	}
-	phase := float64(now.UnixNano()%int64(period)) / float64(period)
-	return CosineAtPhase(phase)
+	return CosineAtPhase(CyclePhase(now, period))
 }
 
 // CosineAtPhase evaluates the pulse for a caller-supplied phase in cycles.

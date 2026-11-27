@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 // NumericTempo selects the shared rolling spring cadence for dynamic numeric readouts.
@@ -52,7 +52,6 @@ type NumericOptions struct {
 }
 
 type numericRollKey struct{}
-type numericHandleKey struct{}
 
 type numericRollState struct {
 	valid        bool
@@ -148,21 +147,10 @@ func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value
 		st.animUntil = time.Time{}
 	}
 	if (!st.animUntil.IsZero() && now.Before(st.animUntil)) || (st.lateDisabled && !disabledNow) {
-		ref := handlepool.Local(c, el, numericHandleKey{})
-		el.Bind(ref)
-		services := c.Services()
+		watch := paintutil.BindDisabledWatch(c, el)
 		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			target := c.Resolve(*ref)
-			if !target.Valid() {
-				return
-			}
-			d := target.IsDisabled()
-			if d != st.lateDisabled {
-				st.lateDisabled = d
-				if d {
-					st.animUntil = time.Time{}
-				}
-				services.Invalidate()
+			if disabled, changed := watch.Sample(c, &st.lateDisabled); changed && disabled {
+				st.animUntil = time.Time{}
 			}
 		})
 	}
