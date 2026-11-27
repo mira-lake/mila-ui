@@ -152,6 +152,15 @@ func TestEventChordPhysicalFallbackAndIMENonInterference(t *testing.T) {
 		t.Fatal("expected USB HID Code fallback to match Ctrl+P")
 	}
 
+	codeEv.Repeat = true
+	if _, ok := shortcut.EventChord(codeEv); ok {
+		t.Fatal("repeated raw key produced a chord")
+	}
+	codeEv.Kind, codeEv.Repeat = ui.InputKeyUp, false
+	if _, ok := shortcut.EventChord(codeEv); ok {
+		t.Fatal("raw key release produced a chord")
+	}
+
 	if shortcut.MatchEvent(ui.InputEvent{Kind: ui.InputKeyDown, Mods: ui.Ctrl, Key: ui.KeyP, Repeat: true}, shortcut.NewChord(ui.Ctrl, ui.KeyP)) {
 		t.Fatal("repeated key event should not match")
 	}
