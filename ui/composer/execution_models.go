@@ -1,0 +1,411 @@
+package composer
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	execModelHeaderHeight  float32 = 42
+	execModelRowHeight     float32 = 32
+	execModelListPadding   float32 = 6
+	execModelListGap       float32 = 2
+	execModelListMaxHeight float32 = 240
+	execModelListNarrowMax float32 = 152
+)
+
+func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, panel, rail ui.Element, narrow, searchExpanded bool) (escape bool) {
+	placeholder := o.SearchPlaceholder
+	if placeholder == "" {
+		placeholder = i18n.Text(c, "composerModelSearch", nil)
+	}
+	selectModel := func(id string) {
+		if o.Disabled || id == "" {
+			return
+		}
+		state.highlightID = id
+		if o.OnModelChange != nil {
+			o.OnModelChange(id)
+		}
+		c.Invalidate()
+	}
+
+	submit := func() { selectModel(state.highlightID) }
+	// Binding the new search input can move focus from the panel mid-build.
+	panelFocused := panel.Focused()
+	var step int
+	if searchExpanded {
+		step, escape = renderExecutionSearch(c, state, o, placeholder, submit)
+		// TextInputBase applies pending committed text as its constructor returns.
+		scope.query = strings.TrimSpace(state.Query)
+	}
+	catalog := ui.Local(rail, "exec-catalog", func() executionCatalog { return executionCatalog{} })
+	rows := catalog.project(o.Models, scope)
+	queryChanged := state.Query != state.lastQuery
+	state.highlightID = rows.highlight(o.Models, state.highlightID, o.ModelID, queryChanged)
+	if queryChanged {
+		state.lastQuery = state.Query
+		state.revealHighlight = state.highlightID != ""
+	}
+
+	moveHighlight := func(delta int) {
+		if id, ok := rows.step(o.Models, state.highlightID, delta); ok {
+			state.highlightID = id
+			state.revealHighlight = true
+			c.Invalidate()
+		}
+	}
+
+	if !searchExpanded {
+		renderExecutionScopeHeader(c, state, o, scope, rows.count, placeholder)
+	}
+	// The panel can still own a key delivered just as type-to-search opens the editor.
+	if panelFocused && !o.Disabled {
+		panel.OnShortcut(0, ui.KeyEnter, submit)
+		if panel.Shortcut(0, ui.KeyDown) {
+			step = 1
+		}
+		if panel.Shortcut(0, ui.KeyUp) {
+			step = -1
+		}
+	}
+	if step != 0 {
+		moveHighlight(step)
+	}
+
+	focusedModel := renderExecutionModelList(c, state, o, rows, scope, selectModel, narrow)
+	if !searchExpanded && !o.Disabled && rail.FocusWithin() {
+		stepModel := func(delta int) {
+			if focusedModel != "" {
+				state.highlightID = focusedModel
+			}
+			moveHighlight(delta)
+			state.focusNextModel = state.highlightID
+		}
+		rail.OnShortcut(0, ui.KeyDown, func() { stepModel(1) }).
+			OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
+	}
+	return escape
+}
+
+func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOptions, placeholder string, submit func()) (step int, escape bool) {
+	tok := composerTokens(c, o.Appearance)
+	c.Key("exec-search-row")
+	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		c.Key("exec-search-input")
+		inp := ui.TextInputBase(c, &state.Query).
+			Bind(&state.searchInput).
+			Grow(1).MinWidth(0).Height(28).
+			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
+			FontSize(theme.FontLabel).
+			TextColor(tok.Text.Primary).
+			Padding(0).
+			FocusRing(false).
+			Disabled(o.Disabled).
+			Label(placeholder)
+		oledControl(tok, inp, false, false)
+		keys := overlay.TrackPreedit(inp)
+		if o.Disabled {
+			return
+		}
+		inp.OnTextKey(func(k ui.TextKey) bool {
+			return k.Key == ui.KeyEnter && keys.Composing(k)
+		}).OnSubmit(submit).AutoFocus()
+		if keys.Shortcut(inp, 0, ui.KeyDown) {
+			step = 1
+		}
+		if keys.Shortcut(inp, 0, ui.KeyUp) {
+			step = -1
+		}
+		escape = keys.Shortcut(inp, 0, ui.KeyEscape)
+
+		c.Key("exec-search-clear")
+		clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).
+			AlignItems(ui.Center).Justify(ui.Center).
+			Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
+			Label(i18n.Text(c, "selectClear", nil))
+		if clr.Hovered() {
+			clr.Background(tok.Surface.Hover)
+		}
+		oledControl(tok, clr, false, false)
+		clr.OnClick(func() { state.collapseSearch(c) })
+		clr.Children(func() {
+			ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
+		})
+	})
+	return step, escape
+}
+
+func (s *ExecutionState) collapseSearch(c *ui.Context) {
+	s.Query = ""
+	s.searchOpen = false
+	s.panelRoot.Focus(c)
+	c.Invalidate()
+}
+
+func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
+	tok := composerTokens(c, o.Appearance)
+
+	title := i18n.Text(c, "composerModelLabel", nil)
+	if len(o.Providers) > 0 {
+		title = i18n.Text(c, "composerExecAllProviders", nil)
+		if scope.providerID == ExecutionProviderFavorites {
+			title = i18n.Text(c, "composerExecFavorites", nil)
+		} else if p, ok := findExecutionProvider(o.Providers, scope.providerID); ok {
+			title = p.Label
+		}
+	}
+
+	c.Key("exec-scope-header")
+	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
+			ui.Text(c, title).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+			if count > 0 {
+				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+			}
+		})
+		if !o.Disabled {
+			c.Key("exec-search-trigger")
+			btn := ui.ButtonBase(c).Size(26, 26).Radius(theme.RadiusControl).Shrink(0).
+				AlignItems(ui.Center).Justify(ui.Center).
+				Cursor(ui.CursorPointer).
+				Label(placeholder)
+			icColor := tok.Text.Muted
+			if btn.Pressed() {
+				btn.Background(tok.Surface.Pressed)
+				icColor = tok.Text.Primary
+			} else if btn.Hovered() || btn.Focused() {
+				btn.Background(tok.Surface.Hover)
+				icColor = tok.Text.Primary
+			}
+			oledControl(tok, btn, false, false)
+			btn.OnClick(func() {
+				state.searchOpen = true
+				state.searchInput.Focus(c)
+				c.Invalidate()
+			})
+			btn.Children(func() {
+				ui.Icon(c, icons.Search()).Size(13.5, 13.5).TextColor(icColor).AccessHidden(true)
+			})
+		}
+	})
+}
+
+// The viewport reserves space from the full catalog so filtering only changes
+// its contents. Side-by-side rails reserve whole rows and can use extra height
+// supplied by the control stage, up to the existing scroll limit.
+func executionModelViewport(c *ui.Context, modelCount int, narrow bool) ui.Element {
+	stride := execModelRowHeight + execModelListGap
+	inset := 2*execModelListPadding - execModelListGap
+	catalogHeight := inset + float32(modelCount)*stride
+	list := ui.Scroll(c.Key("exec-model-scroll")).FillWidth().MinHeight(0).
+		Padding(execModelListPadding).Gap(execModelListGap)
+	if narrow {
+		return list.Height(min(catalogHeight, execModelListNarrowMax))
+	}
+	fullRows := int((execModelListMaxHeight - inset) / stride)
+	return list.Height(min(catalogHeight, inset+float32(fullRows)*stride)).
+		Grow(1).MaxHeight(min(catalogHeight, execModelListMaxHeight))
+}
+
+func renderExecutionModelList(
+	c *ui.Context,
+	state *ExecutionState,
+	o ExecutionOptions,
+	rows executionRows,
+	scope executionScope,
+	selectModel func(string),
+	narrow bool,
+) string {
+	var focusedModel string
+	focusModel := state.focusNextModel
+	state.focusNextModel = ""
+	tok := composerTokens(c, o.Appearance)
+	toggleFavorite := o.OnToggleFavorite
+	canStar := toggleFavorite != nil && !o.Disabled
+
+	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+	executionModelViewport(c, len(o.Models), narrow).
+		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
+		if rows.count == 0 {
+			c.Key("exec-model-empty")
+			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
+					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+			})
+			return
+		}
+		for pos := range rows.count {
+			model := &o.Models[rows.modelIndex(pos)]
+			id := model.ID
+			selected := id == o.ModelID
+			highlighted := id == state.highlightID && !selected
+			disabled := o.Disabled || model.Disabled
+
+			c.Key(id)
+			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(theme.RadiusControl).AlignItems(ui.Center)
+			if state.revealHighlight && id == state.highlightID {
+				rowWrap.ScrollIntoView()
+				state.revealHighlight = false
+			}
+			switch {
+			case !disabled && rowWrap.Pressed():
+				rowWrap.Background(tok.Surface.Pressed)
+			case selected:
+				rowWrap.Background(tok.Selection.Surface)
+			case highlighted:
+				rowWrap.Background(tok.Surface.Hover)
+			case !disabled && rowWrap.Hovered():
+				rowWrap.Background(tok.Surface.Hover)
+			}
+			oledControl(tok, rowWrap, false, id == state.highlightID || rowWrap.FocusWithin())
+			showFavDot := model.Favorite && !scope.favorites() && !disabled
+			ambiguous := rows.sources != nil && rows.sources[pos].ambiguous
+			sourceBadge := ""
+			if scope.crossProvider() {
+				sourceBadge = executionModelSourceBadge(model, o.Providers, ambiguous)
+			}
+			meta := formatExecutionCompactMeta(model.Meta)
+			if sourceBadge != "" {
+				if meta == "" {
+					meta = sourceBadge
+				} else {
+					meta = sourceBadge + " · " + meta
+				}
+			}
+
+			rowWrap.Children(func() {
+				c.Key("select")
+				row := ui.ButtonBase(c).
+					Grow(1).MinWidth(0).FillHeight().
+					Gap(7).
+					Radius(theme.RadiusControl).
+					Background(ui.Transparent).
+					AlignItems(ui.Center).
+					Justify(ui.Start).
+					Disabled(disabled).
+					Role(ui.RoleOption).
+					AccessSelected(selected).
+					Label(model.Label)
+				if rowWrap.FocusWithin() {
+					focusedModel = id
+				}
+				if focusModel == id && focusModel != "" && !disabled {
+					row.Focus()
+				}
+				if meta != "" {
+					row.Description(meta)
+				}
+
+				// Show star toggle on hover or keyboard focus (either on the row or
+				// while Tab-focused on the star button itself, which uses KeepFocus
+				// so pointer clicks never focus it).
+				starFocused := rowWrap.FocusWithin() && !row.Focused()
+				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible() || starFocused)
+				displayMeta := meta
+				if showStar {
+					if ambiguous && sourceBadge != "" {
+						displayMeta = sourceBadge
+					} else {
+						displayMeta = ""
+					}
+				}
+				if showStar {
+					row.Padding(0, 2, 0, 8)
+				} else {
+					row.Padding(0, 8, 0, 8)
+				}
+
+				if disabled {
+					row.Opacity(0.55)
+				} else {
+					row.Cursor(ui.CursorPointer)
+					row.OnClick(func() { selectModel(id) })
+				}
+
+				row.Children(func() {
+					if model.Icon != nil {
+						c.Key("icon")
+						icColor := tok.Text.Secondary
+						if disabled {
+							icColor = tok.Text.Muted
+						} else if selected {
+							icColor = tok.Text.Primary
+						}
+						ui.Icon(c, model.Icon).Size(14, 14).TextColor(icColor).Shrink(0).AccessHidden(true)
+					}
+					weight := 500
+					if selected {
+						weight = 600
+					}
+					txtColor := tok.Text.Primary
+					if disabled {
+						txtColor = tok.Text.Muted
+					}
+					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+						ui.Text(c, model.Label).MinWidth(0).FontSize(theme.FontLabel).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+						if showFavDot {
+							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
+						}
+					})
+					if displayMeta != "" {
+						ui.Text(c, displayMeta).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+					}
+				})
+
+				// Hover/keyboard-focus favorite star toggle aligned flush with the right spec margin.
+				if showStar {
+					c.Key("fav")
+					favLabel := i18n.Text(c, "composerExecPinFavorite", map[string]any{"label": model.Label})
+					if model.Favorite {
+						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
+					}
+					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(theme.RadiusSmall).Shrink(0).
+						Background(ui.Transparent).
+						AlignItems(ui.Center).Justify(ui.Center).
+						Cursor(ui.CursorPointer).KeepFocus().
+						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
+					starIcon := icons.Star()
+					starColor := tok.Text.Muted
+					starActiveVisual := starBtn.Hovered() || starBtn.FocusVisible()
+					if model.Favorite {
+						starIcon = execFilledStarIcon()
+						starColor = tok.Accent.Amber.Mark
+						if starActiveVisual {
+							starBtn.Background(tok.Surface.Hover)
+						}
+					} else if starActiveVisual {
+						starColor = tok.Text.Primary
+						starBtn.Background(tok.Surface.Hover)
+					}
+					oledControl(tok, starBtn, false, false)
+					starBtn.OnClick(func() {
+						toggleFavorite(id)
+						c.Invalidate()
+					})
+					starBtn.Children(func() {
+						ui.Icon(c, starIcon).Size(12, 12).TextColor(starColor).AccessHidden(true)
+					})
+				}
+			})
+		}
+	})
+	return focusedModel
+}
+
+func formatExecutionCompactMeta(meta string) string {
+	s := strings.TrimSpace(meta)
+	for _, suffix := range []string{" context", " ctx"} {
+		if i := len(s) - len(suffix); i >= 0 && strings.EqualFold(s[i:], suffix) {
+			return strings.TrimSpace(s[:i])
+		}
+	}
+	return s
+}

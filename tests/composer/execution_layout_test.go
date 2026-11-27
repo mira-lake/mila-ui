@@ -19,6 +19,118 @@ func executionBounds(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui
 	return node.Bounds
 }
 
+func TestExecutionPanelLayoutUnderScaledParent(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		width, scale float32
+		verticalRail bool
+	}{{"wide", 640, 0.7, true}, {"narrow", 400, 1.4, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state composer.ExecutionState
+			opts := composer.ExecutionOptions{
+				Providers: []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}},
+				Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
+			}
+			tt := newComposerTester(900, 680, false, func(c *ui.Context) {
+				ui.Column(c).Width(tc.width).Scale(tc.scale, tc.scale).Children(func() {
+					composer.ExecutionPanel(c, &state, opts, tc.width)
+				})
+			})
+			tt.Frame()
+			a := executionBounds(t, tt, ui.RoleButton, "First")
+			b := executionBounds(t, tt, ui.RoleButton, "Second")
+			vertical := b.Y > a.Y && a.X == b.X
+			horizontal := b.X > a.X && a.Y == b.Y
+			if tc.verticalRail && !vertical || !tc.verticalRail && !horizontal {
+				t.Fatalf("panel width %v at scale %v: provider positions %v, %v", tc.width, tc.scale, a, b)
+			}
+		})
+	}
+}
+
+func TestExecutionPanelSettlesAfterWidthChange(t *testing.T) {
+	var state composer.ExecutionState
+	opts := composer.ExecutionOptions{
+		Providers: []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}},
+		Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
+	}
+	host, width := float32(640), float32(640)
+	tt := newComposerTester(800, 640, false, func(c *ui.Context) {
+		ui.Column(c).Width(host).Children(func() {
+			composer.ExecutionPanel(c, &state, opts, width)
+		})
+	})
+	for _, dims := range [][2]float32{{640, 400}, {640, 640}, {400, 640}, {640, 640}} {
+		host, width = dims[0], dims[1]
+		tt.Frame()
+		a := executionBounds(t, tt, ui.RoleButton, "First")
+		b := executionBounds(t, tt, ui.RoleButton, "Second")
+		if horizontal := b.X > a.X && a.Y == b.Y; horizontal != (min(host, width) == 400) || tt.FramePending() {
+			t.Fatalf("host %v panel %v: providers at %v, %v, pending frame=%t", host, width, a, b, tt.FramePending())
+		}
+	}
+}
+
+func TestExecutionSelectedProviderVisibleAfterRailRemount(t *testing.T) {
+	opts := composer.ExecutionOptions{
+		Models: []composer.ExecutionModel{{ID: "model", Label: "Model"}}, ModelID: "model", ReduceMotion: true,
+	}
+	for i := range 18 {
+		id := fmt.Sprintf("Provider %d", i)
+		opts.Providers = append(opts.Providers, composer.ExecutionProvider{ID: id, Label: id})
+	}
+	opts.ProviderID = opts.Providers[len(opts.Providers)-1].ID
+	opts.Models[0].ProviderID = opts.ProviderID
+	for _, entry := range []string{"panel", "picker"} {
+		t.Run(entry, func(t *testing.T) {
+			var state composer.ExecutionState
+			var panel ui.Rect
+			width := float32(640)
+			tt := newComposerTester(820, 680, false, func(c *ui.Context) {
+				if entry == "panel" {
+					panel = composer.ExecutionPanel(c, &state, opts, width).LayoutBounds()
+				} else {
+					composer.ExecutionPicker(c, &state, opts)
+				}
+			})
+			if entry == "picker" {
+				click(t, tt, "Model")
+			}
+			providerVisible := func() (ui.Rect, bool) {
+				t.Helper()
+				r := executionBounds(t, tt, ui.RoleButton, opts.ProviderID)
+				frame := panel
+				if entry == "picker" {
+					frame = executionBounds(t, tt, ui.RolePopup, "")
+				}
+				return r, frame.Contains(r.X, r.Y) && frame.Contains(r.X+r.W-1, r.Y+r.H-1)
+			}
+			r, visible := providerVisible()
+			if !visible {
+				t.Fatalf("initial active provider outside the panel at %v", r)
+			}
+			if entry == "panel" {
+				width = 400
+				tt.Frame()
+			} else {
+				tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, -1000)
+				tt.Advance(time.Second)
+				if after, visible := providerVisible(); visible {
+					t.Fatalf("active provider still visible at %v after scrolling away from %v", after, r)
+				}
+				tt.ClickAt(2, 2)
+				if state.Open {
+					t.Fatal("outside press left popup open")
+				}
+				click(t, tt, "Model")
+			}
+			if r, visible := providerVisible(); !visible {
+				t.Fatalf("remounted active provider outside the panel at %v", r)
+			}
+		})
+	}
+}
+
 func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 	providers := []composer.ExecutionProvider{
 		{ID: "four", Label: "Four models"}, {ID: "six", Label: "Six models"}, {ID: "long", Label: "Long catalog"},
