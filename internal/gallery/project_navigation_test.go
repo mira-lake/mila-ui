@@ -873,3 +873,63 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectNavigationScrollClipsInsidePane(t *testing.T) {
+	d := newProjectNavigationForm()
+	d.ShowAll["project-studio"] = true
+	d.Nodes[1].Expanded = true
+	for id, o := range d.Observations {
+		o.ReduceMotion = true
+		d.Observations[id] = o
+	}
+	var paneBox ui.Rect
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Background(c.Theme().Surface).Padding(24).Children(func() {
+			d.render(c, false)
+		})
+	}, 420, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Advance(200 * time.Millisecond)
+	shot(t, tt, "pn01-scroll-0")
+
+	// Scroll partially so the first project row crosses the top border of the 360-DIP pane.
+	tt.Scroll(180, 200, 0, 28)
+	tt.Frame()
+	shot(t, tt, "pn01-scroll-28")
+	if d.Scroll.Y <= 0 {
+		t.Fatalf("ProjectNavigation-01 did not scroll: scrollY=%g", d.Scroll.Y)
+	}
+	tt.Scroll(180, 200, 0, 120)
+	tt.Frame()
+	shot(t, tt, "pn01-scroll-148")
+
+	// Verify scrolled content stays strictly inside the rounded pane border:
+	// neither outside the top/bottom edges nor piercing the 14-DIP rounded corners.
+	img := tt.Image()
+	bg := img.RGBAAt(4, 4)
+	paneBox = ui.Rect{X: 24, Y: 24, W: 340, H: 360}
+	for _, corner := range [][2]int{
+		{int(paneBox.X) + 1, int(paneBox.Y) + 1},
+		{int(paneBox.X+paneBox.W) - 2, int(paneBox.Y) + 1},
+		{int(paneBox.X) + 1, int(paneBox.Y+paneBox.H) - 2},
+		{int(paneBox.X+paneBox.W) - 2, int(paneBox.Y+paneBox.H) - 2},
+	} {
+		if got := img.RGBAAt(corner[0], corner[1]); got != bg {
+			t.Fatalf("scrolled content pierced rounded corner at (%d,%d): got=%v want=%v", corner[0], corner[1], got, bg)
+		}
+	}
+	for y := 0; y < int(paneBox.Y)-1; y++ {
+		for x := int(paneBox.X); x < int(paneBox.X+paneBox.W); x++ {
+			if got := img.RGBAAt(x, y); got != bg {
+				t.Fatalf("scrolled content leaked above pane top border at (%d,%d): got=%v want=%v", x, y, got, bg)
+			}
+		}
+	}
+	for y := int(paneBox.Y + paneBox.H + 1); y < 440; y++ {
+		for x := int(paneBox.X); x < int(paneBox.X+paneBox.W); x++ {
+			if got := img.RGBAAt(x, y); got != bg {
+				t.Fatalf("scrolled content leaked below pane bottom border at (%d,%d): got=%v want=%v", x, y, got, bg)
+			}
+		}
+	}
+}

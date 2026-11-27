@@ -50824,6 +50824,406 @@ func (msgs Messages) ProjectNavRowsWorktreeTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavRowsWorktreeTitle", nil)
 }
 
+// ProjectNavWorkbenchActBatchThree says "+ 批量并发 3 条"
+// in the language the app shows.
+func ProjectNavWorkbenchActBatchThree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActBatchThree()
+}
+
+// ProjectNavWorkbenchActBatchThree says "+ 批量并发 3 条"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActBatchThree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActBatchThree", nil)
+}
+
+// ProjectNavWorkbenchActNewSession says "+ 新建会话"
+// in the language the app shows.
+func ProjectNavWorkbenchActNewSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActNewSession()
+}
+
+// ProjectNavWorkbenchActNewSession says "+ 新建会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActNewSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActNewSession", nil)
+}
+
+// ProjectNavWorkbenchActNewWorktreeSession says "+ 工作树 + 会话"
+// in the language the app shows.
+func ProjectNavWorkbenchActNewWorktreeSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActNewWorktreeSession()
+}
+
+// ProjectNavWorkbenchActNewWorktreeSession says "+ 工作树 + 会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActNewWorktreeSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActNewWorktreeSession", nil)
+}
+
+// ProjectNavWorkbenchActRemoveSession says "移除当前会话"
+// in the language the app shows.
+func ProjectNavWorkbenchActRemoveSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActRemoveSession()
+}
+
+// ProjectNavWorkbenchActRemoveSession says "移除当前会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActRemoveSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActRemoveSession", nil)
+}
+
+// ProjectNavWorkbenchActRemoveWorktree says "移除工作树"
+// in the language the app shows.
+func ProjectNavWorkbenchActRemoveWorktree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActRemoveWorktree()
+}
+
+// ProjectNavWorkbenchActRemoveWorktree says "移除工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActRemoveWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActRemoveWorktree", nil)
+}
+
+// ProjectNavWorkbenchActToggleHibernate says "休眠 / 唤醒"
+// in the language the app shows.
+func ProjectNavWorkbenchActToggleHibernate() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActToggleHibernate()
+}
+
+// ProjectNavWorkbenchActToggleHibernate says "休眠 / 唤醒"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActToggleHibernate() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActToggleHibernate", nil)
+}
+
+// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git 项目：Git 项目稳定置顶主分支 main …"
+// in the language the app shows.
+func ProjectNavWorkbenchContract() string { return In(i18n.Locale()).ProjectNavWorkbenchContract() }
+
+// ProjectNavWorkbenchContract says "工作树导航树以顶格 0px 项目折叠头承载 Git 与非 Git 项目：Git 项目稳定置顶主分支 main …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchContract() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchContract", nil)
+}
+
+// ProjectNavWorkbenchContractTitle says "工作树导航与动效约定"
+// in the language the app shows.
+func ProjectNavWorkbenchContractTitle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchContractTitle()
+}
+
+// ProjectNavWorkbenchContractTitle says "工作树导航与动效约定"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchContractTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchContractTitle", nil)
+}
+
+// ProjectNavWorkbenchDescription says "顶格项目头、稳定 main 与独立工作树紧凑树线、ShowWorktrees 拍平开关，以及单条/工作树+…"
+// in the language the app shows.
+func ProjectNavWorkbenchDescription() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchDescription()
+}
+
+// ProjectNavWorkbenchDescription says "顶格项目头、稳定 main 与独立工作树紧凑树线、ShowWorktrees 拍平开关，以及单条/工作树+…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDescription() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDescription", nil)
+}
+
+// ProjectNavWorkbenchEventCreatedBatch says "已并发批量创建工作树与会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventCreatedBatch() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventCreatedBatch()
+}
+
+// ProjectNavWorkbenchEventCreatedBatch says "已并发批量创建工作树与会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventCreatedBatch() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedBatch", nil)
+}
+
+// ProjectNavWorkbenchEventCreatedSession says "已新建运行中会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventCreatedSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventCreatedSession()
+}
+
+// ProjectNavWorkbenchEventCreatedSession says "已新建运行中会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventCreatedSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedSession", nil)
+}
+
+// ProjectNavWorkbenchEventCreatedWorktree says "已一次性新建工作树与首条会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventCreatedWorktree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventCreatedWorktree()
+}
+
+// ProjectNavWorkbenchEventCreatedWorktree says "已一次性新建工作树与首条会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventCreatedWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedWorktree", nil)
+}
+
+// ProjectNavWorkbenchEventHibernated says "已关闭进程并转入虚线休眠"
+// in the language the app shows.
+func ProjectNavWorkbenchEventHibernated() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventHibernated()
+}
+
+// ProjectNavWorkbenchEventHibernated says "已关闭进程并转入虚线休眠"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventHibernated() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventHibernated", nil)
+}
+
+// ProjectNavWorkbenchEventNoSessionSelected says "请先选中一条会话行再执行该操作"
+// in the language the app shows.
+func ProjectNavWorkbenchEventNoSessionSelected() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventNoSessionSelected()
+}
+
+// ProjectNavWorkbenchEventNoSessionSelected says "请先选中一条会话行再执行该操作"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventNoSessionSelected() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventNoSessionSelected", nil)
+}
+
+// ProjectNavWorkbenchEventOpenedSession says "已打开会话并确认已读"
+// in the language the app shows.
+func ProjectNavWorkbenchEventOpenedSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventOpenedSession()
+}
+
+// ProjectNavWorkbenchEventOpenedSession says "已打开会话并确认已读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventOpenedSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventOpenedSession", nil)
+}
+
+// ProjectNavWorkbenchEventOpenedWorktree says "已切入工作树现场"
+// in the language the app shows.
+func ProjectNavWorkbenchEventOpenedWorktree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventOpenedWorktree()
+}
+
+// ProjectNavWorkbenchEventOpenedWorktree says "已切入工作树现场"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventOpenedWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventOpenedWorktree", nil)
+}
+
+// ProjectNavWorkbenchEventProtectPrimary says "主工作区 main 受保护不可移除，请先选中独立工作树"
+// in the language the app shows.
+func ProjectNavWorkbenchEventProtectPrimary() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventProtectPrimary()
+}
+
+// ProjectNavWorkbenchEventProtectPrimary says "主工作区 main 受保护不可移除，请先选中独立工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventProtectPrimary() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventProtectPrimary", nil)
+}
+
+// ProjectNavWorkbenchEventRemovedSession says "已移除会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventRemovedSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventRemovedSession()
+}
+
+// ProjectNavWorkbenchEventRemovedSession says "已移除会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventRemovedSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventRemovedSession", nil)
+}
+
+// ProjectNavWorkbenchEventRemovedWorktree says "已移除工作树及其下会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventRemovedWorktree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventRemovedWorktree()
+}
+
+// ProjectNavWorkbenchEventRemovedWorktree says "已移除工作树及其下会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventRemovedWorktree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventRemovedWorktree", nil)
+}
+
+// ProjectNavWorkbenchEventResumed says "已唤醒休眠会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEventResumed() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventResumed()
+}
+
+// ProjectNavWorkbenchEventResumed says "已唤醒休眠会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventResumed() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventResumed", nil)
+}
+
+// ProjectNavWorkbenchGenBatchSession says "并发任务会话"
+// in the language the app shows.
+func ProjectNavWorkbenchGenBatchSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchGenBatchSession()
+}
+
+// ProjectNavWorkbenchGenBatchSession says "并发任务会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchGenBatchSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenBatchSession", nil)
+}
+
+// ProjectNavWorkbenchGenSessionPrefix says "新建会话"
+// in the language the app shows.
+func ProjectNavWorkbenchGenSessionPrefix() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchGenSessionPrefix()
+}
+
+// ProjectNavWorkbenchGenSessionPrefix says "新建会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchGenSessionPrefix() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenSessionPrefix", nil)
+}
+
+// ProjectNavWorkbenchGenWorktreeSession says "新工作树主会话"
+// in the language the app shows.
+func ProjectNavWorkbenchGenWorktreeSession() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchGenWorktreeSession()
+}
+
+// ProjectNavWorkbenchGenWorktreeSession says "新工作树主会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchGenWorktreeSession() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenWorktreeSession", nil)
+}
+
+// ProjectNavWorkbenchHint says "点工作树左侧箭头折/展看 [>_][•][●] 信息守恒，点分支名选工作树；悬停行尾可新建或 …"
+// in the language the app shows.
+func ProjectNavWorkbenchHint() string { return In(i18n.Locale()).ProjectNavWorkbenchHint() }
+
+// ProjectNavWorkbenchHint says "点工作树左侧箭头折/展看 [>_][•][●] 信息守恒，点分支名选工作树；悬停行尾可新建或 …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchHint() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchHint", nil)
+}
+
+// ProjectNavWorkbenchLabTitle says "真实动态场景压测（单建 / 树+会话 / 批量 / 休眠 / 移除）"
+// in the language the app shows.
+func ProjectNavWorkbenchLabTitle() string { return In(i18n.Locale()).ProjectNavWorkbenchLabTitle() }
+
+// ProjectNavWorkbenchLabTitle says "真实动态场景压测（单建 / 树+会话 / 批量 / 休眠 / 移除）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchLabTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchLabTitle", nil)
+}
+
+// ProjectNavWorkbenchName says "工作树与会话导航"
+// in the language the app shows.
+func ProjectNavWorkbenchName() string { return In(i18n.Locale()).ProjectNavWorkbenchName() }
+
+// ProjectNavWorkbenchName says "工作树与会话导航"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchName() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchName", nil)
+}
+
+// ProjectNavWorkbenchProjNotes says "日常对话（非 Git）"
+// in the language the app shows.
+func ProjectNavWorkbenchProjNotes() string { return In(i18n.Locale()).ProjectNavWorkbenchProjNotes() }
+
+// ProjectNavWorkbenchProjNotes says "日常对话（非 Git）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchProjNotes() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchProjNotes", nil)
+}
+
+// ProjectNavWorkbenchSessAudit says "主仓主题对比度与纯黑复核"
+// in the language the app shows.
+func ProjectNavWorkbenchSessAudit() string { return In(i18n.Locale()).ProjectNavWorkbenchSessAudit() }
+
+// ProjectNavWorkbenchSessAudit says "主仓主题对比度与纯黑复核"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessAudit() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessAudit", nil)
+}
+
+// ProjectNavWorkbenchSessCLI says "交互终端联调与构建校验"
+// in the language the app shows.
+func ProjectNavWorkbenchSessCLI() string { return In(i18n.Locale()).ProjectNavWorkbenchSessCLI() }
+
+// ProjectNavWorkbenchSessCLI says "交互终端联调与构建校验"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessCLI() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessCLI", nil)
+}
+
+// ProjectNavWorkbenchSessChecklist says "发布前核对清单"
+// in the language the app shows.
+func ProjectNavWorkbenchSessChecklist() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessChecklist()
+}
+
+// ProjectNavWorkbenchSessChecklist says "发布前核对清单"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessChecklist() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessChecklist", nil)
+}
+
+// ProjectNavWorkbenchSessClip says "滚动裁剪回归与边界复核"
+// in the language the app shows.
+func ProjectNavWorkbenchSessClip() string { return In(i18n.Locale()).ProjectNavWorkbenchSessClip() }
+
+// ProjectNavWorkbenchSessClip says "滚动裁剪回归与边界复核"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessClip() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessClip", nil)
+}
+
+// ProjectNavWorkbenchSessGuide says "组件指南与用法同步"
+// in the language the app shows.
+func ProjectNavWorkbenchSessGuide() string { return In(i18n.Locale()).ProjectNavWorkbenchSessGuide() }
+
+// ProjectNavWorkbenchSessGuide says "组件指南与用法同步"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessGuide() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessGuide", nil)
+}
+
+// ProjectNavWorkbenchSessRouting says "并发路由与状态机收敛"
+// in the language the app shows.
+func ProjectNavWorkbenchSessRouting() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessRouting()
+}
+
+// ProjectNavWorkbenchSessRouting says "并发路由与状态机收敛"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessRouting() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessRouting", nil)
+}
+
+// ProjectNavWorkbenchShowWorktreesToggle says "显示工作树层级（关后拍平为两层会话）"
+// in the language the app shows.
+func ProjectNavWorkbenchShowWorktreesToggle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchShowWorktreesToggle()
+}
+
+// ProjectNavWorkbenchShowWorktreesToggle says "显示工作树层级（关后拍平为两层会话）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchShowWorktreesToggle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchShowWorktreesToggle", nil)
+}
+
+// ProjectNavWorkbenchUsageTitle says "工作树导航树与实时增删动效"
+// in the language the app shows.
+func ProjectNavWorkbenchUsageTitle() string { return In(i18n.Locale()).ProjectNavWorkbenchUsageTitle() }
+
+// ProjectNavWorkbenchUsageTitle says "工作树导航树与实时增删动效"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchUsageTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchUsageTitle", nil)
+}
+
 // ProjectNavigationunread says "有未读回复"
 // in the language the app shows.
 func ProjectNavigationunread() string { return In(i18n.Locale()).ProjectNavigationunread() }

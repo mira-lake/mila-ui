@@ -522,6 +522,10 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			renderSessionHoverTriggers(c, &s.SessionHoverCards.Preview, s.Appearance, true)
 		}
+	case projectNavigationWorkbenchID:
+		return func(s *State, c *ui.Context) {
+			renderNavWorkbenchPane(c, &s.NavWorkbench.Preview, true)
+		}
 	case sendButtonID:
 		return func(s *State, c *ui.Context) { renderSendButtonPreview(c) }
 	case "tag-input-suggestions":

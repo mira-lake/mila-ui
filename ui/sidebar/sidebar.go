@@ -169,7 +169,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 
 	guideRowHeight := max(32, o.GuideRowHeight)
 	var pendingSelect string
-	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
+	root := ui.Column(c).FillWidth().MinWidth(0).Clip().Disabled(o.Disabled)
 	root.Children(func() {
 		if o.Header != nil {
 			c.Key("header")

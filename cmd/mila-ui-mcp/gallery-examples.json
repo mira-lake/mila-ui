@@ -965,6 +965,9 @@
     "// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.\nsidebar.SessionHoverCard(c, sessionTrigger, sidebar.SessionHoverCardOptions{\n    ID: \"session-routing\", Scope: &navScope,\n    OpenDelay: hovercard.SlowOpenDelay, WarmDelay: hovercard.SlowWarmDelay,\n    Disabled: false, ReduceMotion: false,\n    Title: title, Runtime: status.RuntimeAgent,\n    Status: status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true},\n    Fields: orderedFields([]string{\"node\", \"worktree\", \"git\", \"queue\"}),\n    ActiveWorkers: 3, FamilyWorkers: 12,\n    OnOpenFamily: openFamilyPanel,\n})\nsidebar.WorktreeHoverCard(c, worktreeTrigger, sidebar.WorktreeHoverCardOptions{\n    ID: \"wt-session-nav\", Scope: &navScope,\n    Branch: \"feat/session-nav\", ActiveShells: []string{\"zsh\"},\n})",
     "sidebar.SessionHoverCardContent(c, sessionCardOpts)\nsidebar.WorktreeHoverCardContent(c, worktreeCardOpts)"
   ],
+  "ProjectNavigation-04": [
+    "sidebar.WorkspaceTree(c, model.Projects, sidebar.WorkspaceTreeOptions{\n    Label:            \"Workspace Navigation\",\n    SelectedID:       model.SelectedID,\n    ShowWorktrees:    true,\n    AnimateChanges:   true,\n    ReduceMotion:     false,\n    Scroll:           &model.Scroll,\n    RevealID:         model.RevealID,\n    RevealSeq:        model.RevealSeq,\n    OnSelectWorktree: openWorktreeTabGroup,\n    OnSelectSession:  openSessionAndConfirmRead,\n    OnWorktreeTail:   buildNewSessionAction,\n    OnSessionTail:    buildArchiveUndoAction,\n}).Width(340).Height(430)"
+  ],
   "QuotaPool-01": [
     "quotapool.Indicator(c, quotapool.Pool{\n    ID: \"codex\", Label: \"Codex\", Icon: brands.OpenAI(),\n    Primary: 72, HasSecondary: true, Secondary: 58,\n}, quotapool.IndicatorOptions{\n    Variant: quotapool.VariantCornerBadge,\n    Size:    quotapool.DefaultSize,\n})"
   ],

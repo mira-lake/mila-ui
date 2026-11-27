@@ -36,6 +36,7 @@ type State struct {
 	SessionRuntimeBadges sessionRuntimeBadgesFamily
 	NavRows              navRowsFamily
 	SessionHoverCards    sessionHoverCardsFamily
+	NavWorkbench         navWorkbenchFamily
 	ContextPercents      contextPercentFamily
 	ContextWindows       contextWindowFamily
 	UsageMeters          usageFamily

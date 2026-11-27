@@ -195,3 +195,28 @@ do not flash heavy overlays.
   attached sessions (plus any active short-lived shell tags), and host node path.
 - `sidebar.SessionHoverCardContent` and `sidebar.WorktreeHoverCardContent` expose
   the inner card layouts for settings previews or custom containers.
+
+## Worktree and session tree
+
+`ProjectNavigation-04` (`project-navigation-workbench`, `-page 796`) composes
+`sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
+persistent session hierarchy with live dynamic creation and removal motion:
+
+- **Flush project headers and compact worktree nesting**: top-level projects
+  render as 0-DIP collapsible headers without outer tree lines. Git projects
+  keep primary `main` stable at the top alongside standalone worktrees, drawing
+  a single subtle vertical guide under expanded worktrees so titles keep wide
+  horizontal room inside narrow sidebars. Non-Git projects mount sessions
+  directly at two levels.
+- **Single `ShowWorktrees` switch**: disabling `ShowWorktrees` flattens Git
+  projects cleanly to `Project -> Session` without layout collisions, attaching
+  `status.SessionWorktreeBadge` only to standalone (non-primary) worktree
+  sessions.
+- **Separate worktree disclosure and selection**: clicking the leading chevron
+  toggles worktree expansion and updates trailing conservation badges
+  (`[active shells] -> [purple workers] -> [right-anchored running sessions]`),
+  while clicking the branch title invokes `OnSelectWorktree`.
+- **Smooth single, atomic, and batch transitions**: `WorkspaceTree` coordinates
+  group and row transitions so single session inserts, atomic worktree +
+  session creation, concurrent multi-item batches, archive undo removal, and
+  whole-worktree removal reflow smoothly without nested double-collapse.

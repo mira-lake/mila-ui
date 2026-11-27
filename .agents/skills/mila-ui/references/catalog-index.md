@@ -64,7 +64,7 @@
 | `ui/selectionbar` | Provides a contextual bulk-action bar for a host-owned selection. | `Options`, `Bar` | [doc.go](../../../../ui/selectionbar/doc.go) |
 | `ui/settings` | Provides composable native primitives for structured settings pages: page headers, optional in-page secondary navigation (horizontal tabs or a vertical sub-rail). | `Block`, `DisclosureRow`, `Nested`, `BlockOptions`, `DisclosureRowOptions`, `Page`, `PageHeader`, `PinnedStage` | [doc.go](../../../../ui/settings/doc.go) |
 | `ui/shortcut` | Provides keyboard shortcut keycap displays, chord normalization, and capture-scoped shortcut recorders for MyGo. | `NewChord`, `ConflictBanner`, `Kbd`, `Keys`, `KbdOptions`, `KeysOptions`, `Recorder`, `EventChord` | [doc.go](../../../../ui/shortcut/doc.go) |
-| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorktreeHoverCardOptions`, `StyleNavigationRow` | [doc.go](../../../../ui/sidebar/doc.go) |
+| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorkspaceTreeOptions`, `StyleNavigationRow` | [doc.go](../../../../ui/sidebar/doc.go) |
 | `ui/skeleton` | Provides decorative loading placeholders and named loading groups for MyGo. | `Style`, `Block`, `Circle`, `Group`, `BlockOptions`, `ParagraphOptions`, `Paragraph` | [doc.go](../../../../ui/skeleton/doc.go) |
 | `ui/slider` | Provides continuous, stepped, range, elastic, and numeric-input synchronized sliders. | `Slider`, `Options`, `BasicReasoningSlider`, `ElasticSlider`, `RangeSlider`, `BasicReasoningSliderOptions`, `ElasticSliderOptions`, `ReasoningSlider` | [doc.go](../../../../ui/slider/doc.go) |
 | `ui/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `AttachmentOptions` | [doc.go](../../../../ui/speechbubble/doc.go) |
@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (510 forms, 109 modules)
+## Gallery showroom (511 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -212,7 +212,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Gallery source |
 | --- | --- | --- | --- |
-| Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-03` | `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation` | [project_navigation_hover.go](../../../../internal/gallery/project_navigation_hover.go), [project_navigation_rows.go](../../../../internal/gallery/project_navigation_rows.go), [sidebar.go](../../../../internal/gallery/sidebar.go) |
+| Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-04` | `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-workbench`, `project-navigation` | [project_navigation_hover.go](../../../../internal/gallery/project_navigation_hover.go), [project_navigation_rows.go](../../../../internal/gallery/project_navigation_rows.go), [project_navigation_workbench.go](../../../../internal/gallery/project_navigation_workbench.go), [sidebar.go](../../../../internal/gallery/sidebar.go) |
 | Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | [session_runtime_badges.go](../../../../internal/gallery/session_runtime_badges.go), [session_status.go](../../../../internal/gallery/session_status.go) |
 | Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool_call.go](../../../../internal/gallery/tool_call.go), [tool_call_effects.go](../../../../internal/gallery/tool_call_effects.go), [tool_call_group.go](../../../../internal/gallery/tool_call_group.go), [tool_call_narrative.go](../../../../internal/gallery/tool_call_narrative.go), [tool_call_question_story.go](../../../../internal/gallery/tool_call_question_story.go), [tool_call_settings.go](../../../../internal/gallery/tool_call_settings.go), [tool_call_states.go](../../../../internal/gallery/tool_call_states.go) |
 | AI Todo List | `TodoList-01` | `task-checklist` | [todo.go](../../../../internal/gallery/todo.go) |

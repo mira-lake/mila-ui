@@ -38,6 +38,7 @@ func (s *State) Close() {
 	s.PathPickers.close()
 	s.Recorders.stopMicrophones()
 	s.Switches.close()
+	s.NavWorkbench.close()
 	s.toolCallModule = nil
 	s.ContextWindows.Module = nil
 	clear(s.Selects.Modules[:])

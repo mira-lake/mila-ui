@@ -93,6 +93,11 @@ if !expanded {
     Status: observation, Fields: orderedFields, ActiveWorkers: activeWorkers, FamilyWorkers: familyTotal,
     OnOpenFamily: openFamilyPanel,
 })`,
+	"project-navigation-workbench": `sidebar.WorkspaceTree(c, model.Projects, sidebar.WorkspaceTreeOptions{
+    Label: "Workspace Navigation", SelectedID: model.SelectedID,
+    ShowWorktrees: model.ShowWorktrees, AnimateChanges: true, Scroll: &model.Scroll,
+    OnSelectWorktree: openWorktreeTabGroup, OnSelectSession: openSessionAndConfirmRead,
+}).Width(340).Height(430)`,
 	"context-percent": `meter.ContextPercent(c, snapshot)
 tone := meter.ContextPercentColor(c, snapshot)`,
 	"context-window":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,
