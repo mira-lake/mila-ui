@@ -1,0 +1,371 @@
+package composer
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	defaultCompletionMaxVisible = 7
+	completionRowEstimateHeight = 36
+	completionHeaderHeight      = 36
+	completionPopupMaxHeightCap = 372
+	// completionPopupMaxWidth caps the completion popover on wide containers so
+	// standard and expanded composers keep flush alignment without stretching
+	// into an overly wide banner on ultrawide hosts.
+	completionPopupMaxWidth = 960
+)
+
+func renderCompletionPopup(
+	c *ui.Context,
+	card ui.Element,
+	state *State,
+	o Options,
+	session completionSession,
+	tok theme.Tokens,
+	palette composerPalette,
+) {
+	if !session.open || o.Completion.Query == nil {
+		state.queryCatalog.keys(nil, state.lastVariants, state.activeVariants)
+	}
+	if !session.open {
+		return
+	}
+
+	session.popupAvailable = overlay.WatchAnchor(c, card, &state.completionOpen, nil)
+	if session.popupAvailable == nil {
+		return
+	}
+
+	maxVisible := o.Completion.MaxVisible
+	if maxVisible <= 0 {
+		maxVisible = defaultCompletionMaxVisible
+	}
+	groupExtra := float32(session.groupHeaders) * 24
+	maxH := float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
+	if maxH > completionPopupMaxHeightCap {
+		maxH = completionPopupMaxHeightCap
+	}
+
+	popupWidth := card.Bounds().W
+	if popupWidth <= 0 {
+		w, _ := c.Size()
+		if o.MaxWidth > 0 && o.MaxWidth < w {
+			popupWidth = o.MaxWidth
+		} else {
+			popupWidth = max(0, w-24)
+		}
+	}
+	if popupWidth > completionPopupMaxWidth {
+		popupWidth = completionPopupMaxWidth
+	}
+
+	c.Key(&state.completionOpen)
+	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
+		Placement:        surface.PopoverAboveStart,
+		MatchAnchorWidth: true,
+		MaxWidth:         completionPopupMaxWidth,
+		NoPadding:        true,
+		MaxHeight:        maxH,
+		Appearance:       o.Appearance,
+	}, func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+			renderCompletionHeader(c, state, o, session, tok)
+			renderCompletionList(c, state, o, session, palette, popupWidth, tok)
+		})
+	})
+	if panel != (ui.Element{}) {
+		panel.Role(ui.RolePopup).Label(i18n.Text(c, "composerCompletionPopupLabel", nil))
+		if !session.trigger.Explicit {
+			panel.KeepFocus()
+		}
+	}
+}
+
+func renderCompletionHeader(
+	c *ui.Context,
+	state *State,
+	o Options,
+	session completionSession,
+	tok theme.Tokens,
+) {
+	c.Key("completion-header")
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
+		Padding(6, 10, 6, 10).
+		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
+		Children(func() {
+			if len(session.categories) > 0 {
+				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, tok)
+				for ci, cat := range session.categories {
+					label := cat.Label
+					if label == "" && session.trigger.Kind == composercore.TriggerMention {
+						label = categoryGroupLabel(c, strings.ToLower(cat.ID), nil)
+					}
+					renderCategoryTab(c, state, session, ci+1, cat.ID, label, cat.Icon, tok)
+				}
+			} else {
+				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
+					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+			}
+
+			ui.Spacer(c).MinWidth(4)
+
+			if session.trigger.Explicit {
+				renderChooserFilterInput(c, state, o, session, tok)
+			} else if session.trigger.RawQuery != "" {
+				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
+				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(theme.RadiusSmall).
+					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
+					Children(func() {
+						ui.Text(c, queryText).
+							Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
+							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+					})
+			} else if len(session.matches) > 0 {
+				item := session.matches[state.activeIndex].item
+				hint := ""
+				if isFolderMention(item) {
+					if !o.Completion.DisableFolderDrillDown {
+						hint = "composerCompletionFolderDrillHint"
+					}
+				} else if len(item.Variants) > 1 {
+					hint = "composerCompletionVariantHint"
+				}
+				if hint != "" {
+					ui.Text(c, i18n.Text(c, hint, nil)).
+						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+				}
+			}
+		})
+}
+
+func renderChooserFilterInput(
+	c *ui.Context,
+	state *State,
+	o Options,
+	session completionSession,
+	tok theme.Tokens,
+) {
+	placeholder := i18n.Text(c, "composerCompletionFilterPlaceholder", nil)
+	c.Key("chooser-filter-wrap")
+	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).Height(24).Padding(0, 6).Gap(4).
+		AlignItems(ui.Center)
+	tok.ApplyControl(box)
+	box.Children(func() {
+		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		c.Key("chooser-filter-input")
+		inp := ui.TextInputBase(c, &state.chooserQuery).
+			Bind(&state.chooserFilterInput).
+			Grow(1).MinWidth(0).Height(22).
+			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
+			FontSize(theme.FontCaption).
+			TextColor(tok.Text.Primary).
+			Padding(0).
+			FocusRing(false).
+			Label(placeholder)
+		oledControl(tok, inp, false, false)
+		if !state.chooserAutoFocused {
+			inp.AutoFocus()
+			state.chooserAutoFocused = true
+		}
+		bindChooserKeys(c, inp, state, o, session)
+	})
+}
+
+func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, session completionSession) {
+	preedit := composerPreedit{marked: input.Composing()}
+	available := session.popupAvailable
+	// A scoped Escape takes precedence over a shortcut on the enclosing window.
+	// Record the mark at the press, before later text or composition in the batch.
+	dismiss := ui.Local(input, "dismiss-on-escape", func() bool { return false })
+	dismissOnDelivery := *dismiss
+	*dismiss = false
+	input.ObserveInput(func(ev ui.InputEvent) {
+		preedit.observe(ev)
+		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 && !preedit.marked {
+			*dismiss = true
+		}
+	})
+	input.OnShortcut(0, ui.KeyEscape, func() {
+		if dismissOnDelivery && available() {
+			state.resetCompletionPopup()
+			state.editorHandle.Focus(c)
+		}
+	})
+	preedit.onTextKey(input, func(k ui.TextKey) bool {
+		if *dismiss {
+			return false
+		}
+		handled := session.navigateChooser(k, state, o)
+		if handled && state.chooserKind == "" {
+			state.editorHandle.Focus(c)
+		}
+		return handled
+	})
+}
+
+func renderCategoryTab(
+	c *ui.Context,
+	state *State,
+	session completionSession,
+	tabIdx int,
+	catID string,
+	label string,
+	icon *ui.SVG,
+	tok theme.Tokens,
+) {
+	selected := strings.EqualFold(session.effectiveCategory, catID)
+	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
+	tab := ui.ButtonBase(c).Height(24).Radius(theme.RadiusControl).Shrink(0).
+		AlignItems(ui.Center).
+		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
+	if icon != nil {
+		tab.Padding(0, 8, 0, 6).Gap(5)
+	} else {
+		tab.Padding(0, 9)
+	}
+	if selected {
+		tab.Background(tok.Selection.Surface).Border(1, tok.Selection.Border).TextColor(tok.Selection.Text)
+	} else if tab.Hovered() {
+		tab.Background(neutralFace(tok, tok.Surface.Hover)).TextColor(tok.Text.Primary)
+	} else {
+		tab.TextColor(tok.Text.Muted)
+	}
+	oledControl(tok, tab, selected, false)
+	tab.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(12, 12).Shrink(0).AccessHidden(true)
+		}
+		weight := 500
+		if selected {
+			weight = 600
+		}
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).SingleLine()
+	})
+	tab.OnClick(func() {
+		if !session.popupAvailable() {
+			return
+		}
+		selectCompletionCategory(state, session, catID, nil)
+		if session.trigger.Explicit {
+			state.chooserFilterInput.Focus(c)
+		} else {
+			state.editorHandle.Focus(c)
+		}
+	})
+}
+
+func renderCompletionList(
+	c *ui.Context,
+	state *State,
+	o Options,
+	session completionSession,
+	palette composerPalette,
+	popupWidth float32,
+	tok theme.Tokens,
+) {
+	c.Key("completion-list")
+	list := ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(2)
+	measureCache := ui.Local(list, "measure-cache", func() completionMeasureCache { return completionMeasureCache{} })
+	list.Children(func() {
+		if o.Completion.Loading && len(session.matches) == 0 {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
+				ui.Text(c, i18n.Text(c, "composerCompletionLoading", nil)).
+					FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			})
+			return
+		}
+		if len(session.matches) == 0 {
+			empty := o.Completion.EmptyText
+			if empty == "" {
+				empty = i18n.Text(c, "composerCompletionEmpty", nil)
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(10, 8).Children(func() {
+				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			})
+			return
+		}
+
+		rows := completionRows{
+			state: state, options: o, session: session, palette: palette, tokens: tok,
+			measure: measureCache, font: completionMeasureFont(c), width: popupWidth,
+		}
+		var hoveredKey composercore.ItemKey
+		lastGroup := ""
+		for i := range session.matches {
+			m := &session.matches[i]
+			if session.groupHeaders > 0 {
+				catKey := completionGroupKey(m.item.Category)
+				if catKey != lastGroup {
+					lastGroup = catKey
+					renderGroupCaption(c, catKey, session.categories, i > 0, tok)
+				}
+			}
+			if rows.render(c, i) {
+				hoveredKey = m.rowKey
+			}
+		}
+		state.lastHoveredKey = hoveredKey
+	})
+	state.scrollToActive = false
+}
+
+func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCategory, topSpace bool, tok theme.Tokens) {
+	title := categoryGroupLabel(c, catKey, categories)
+	if title == "" {
+		return
+	}
+	padTop := float32(4)
+	if topSpace {
+		padTop = 7
+	}
+	c.Key("group-" + catKey)
+	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
+		ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+	})
+}
+
+func triggerSectionTitle(c *ui.Context, kind composercore.TriggerKind) string {
+	switch kind {
+	case composercore.TriggerMention:
+		return i18n.Text(c, "composerCompletionFiles", nil)
+	case composercore.TriggerEntity:
+		return i18n.Text(c, "composerCompletionEntities", nil)
+	case composercore.TriggerSkill:
+		return i18n.Text(c, "composerCompletionSkills", nil)
+	case composercore.TriggerCommand:
+		return i18n.Text(c, "composerCompletionCommands", nil)
+	default:
+		return i18n.Text(c, "composerCompletionEntities", nil)
+	}
+}
+
+func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCategory) string {
+	for _, cat := range categories {
+		if strings.EqualFold(strings.TrimSpace(cat.ID), catKey) && cat.Label != "" {
+			return cat.Label
+		}
+	}
+	switch catKey {
+	case "file":
+		return i18n.Text(c, "composerCompletionFileCategory", nil)
+	case "folder":
+		return i18n.Text(c, "composerCompletionFolderCategory", nil)
+	case "model":
+		return i18n.Text(c, "composerCompletionModels", nil)
+	case "session":
+		return i18n.Text(c, "composerCompletionSessions", nil)
+	default:
+		return catKey
+	}
+}

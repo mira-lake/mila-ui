@@ -92,6 +92,7 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 			t.Fatalf("parse %s: %v", path, err)
 		}
 		baseName := filepath.Base(path)
+		floatingThemeArgs := map[ast.Expr]bool{}
 
 		var checkBlock func(stmts []ast.Stmt, funcName string)
 		checkExpr := func(expr ast.Expr, funcName string) {
@@ -107,6 +108,12 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 				pos := fset.Position(call.Pos())
 
 				switch sel.Sel.Name {
+				case "ApplyFloating":
+					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "theme" && len(call.Args) >= 2 {
+						floatingThemeArgs[call.Args[1]] = true
+					} else if len(call.Args) > 1 {
+						t.Errorf("%s:%d: use the theme-resolved floating recipe with an Appearance", baseName, pos.Line)
+					}
 				case "Radius":
 					// 1. Forbid chained post-recipe .Radius(...) overrides.
 					if inner, ok := sel.X.(*ast.CallExpr); ok {
@@ -121,14 +128,17 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 							t.Errorf("%s:%d: non-theme radius argument in .Radius(...)", baseName, pos.Line)
 						}
 					}
-				case "TokensFor":
+				case "TokensFor", "TokensForAppearance":
 					// 3. Preserve resolved adopted Appearance tokens everywhere
 					// outside appearance.go:composerTokens.
 					if !(baseName == "appearance.go" && funcName == "composerTokens") {
-						t.Errorf("%s:%d: direct TokensFor(...) in %s bypasses adopted Appearance tokens", baseName, pos.Line, funcName)
+						t.Errorf("%s:%d: direct %s(...) in %s bypasses adopted Appearance tokens", baseName, pos.Line, sel.Sel.Name, funcName)
 					}
 				case "Theme":
-					if !(baseName == "appearance.go" && funcName == "composerTokens") {
+					// Floating recipes validate the theme themselves. Row measurement
+					// reads the window font to key its text-width cache.
+					fontRead := baseName == "completion_row.go" && funcName == "completionMeasureFont"
+					if !floatingThemeArgs[call] && !fontRead && !(baseName == "appearance.go" && funcName == "composerTokens") {
 						t.Errorf("%s:%d: direct Theme() access in %s bypasses adopted Appearance tokens", baseName, pos.Line, funcName)
 					}
 				}

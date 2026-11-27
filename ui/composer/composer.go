@@ -420,26 +420,23 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							editor.TextRanges(ranges...)
 						}
 
-						composing := editor.Composing()
+						preedit := composerPreedit{marked: editor.Composing()}
+						// This wrapper contains only the editor and leaves its own
+						// ObserveInput hook available to OnEditor.
+						editorWrap.ObserveInput(preedit.observe)
 						editorFocused := editor.Focused() && c.WindowActive()
 						chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
 						now := c.Now()
-						if editorFocused && !composing && !o.Disabled && !o.ReadOnly {
+						if editorFocused && !preedit.marked && !o.Disabled && !o.ReadOnly {
 							armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
 						}
-						session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused || chooserFocused)
+						session = resolveCompletionSession(state, o, selStart, selEnd, preedit.marked, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
 							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 							state.clearDraftPreviewImmediate()
 						})
-						editor.OnTextKey(func(k ui.TextKey) bool {
-							if overlay.TextKeyComposing(k, composing) {
-								if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
-									return true
-								}
-								return false
-							}
+						preedit.onTextKey(editor, func(k ui.TextKey) bool {
 							if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
 								return true
 							}
@@ -612,6 +609,28 @@ func renderExpandButton(
 		})
 	}
 	return revealed
+}
+
+// composerPreedit follows surface input between builds for SDKs without live
+// composition on TextKey. Each editor owns its sample for one input batch.
+type composerPreedit struct {
+	marked bool
+}
+
+func (p *composerPreedit) observe(ev ui.InputEvent) {
+	switch ev.Kind {
+	case ui.InputCompose, ui.InputText:
+		p.marked = ev.Kind == ui.InputCompose && ev.Text != ""
+	}
+}
+
+func (p *composerPreedit) onTextKey(editor ui.Element, handle func(ui.TextKey) bool) {
+	editor.OnTextKey(func(k ui.TextKey) bool {
+		if overlay.TextKeyComposing(k, p.marked) {
+			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
+		}
+		return handle(k)
+	})
 }
 
 func handleTextKey(

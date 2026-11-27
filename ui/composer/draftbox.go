@@ -703,7 +703,7 @@ func renderDraftSlotPreview(
 		c.Key("draft-slot-preview")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleStatus).
 			Width(panelW).Padding(8, 10).Gap(6).Clip()
-		tok.ApplyFloating(panel, o.Appearance)
+		theme.ApplyFloating(panel, c.Theme(), o.Appearance)
 
 		alpha := targetAlpha
 		if reduced {

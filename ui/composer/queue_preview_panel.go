@@ -45,7 +45,7 @@ func renderOrchHoverPreviewOverlay(
 		c.Key("orch-preview-panel")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
 			Width(panelW).Padding(10, 12).Gap(6).Clip()
-		tok.ApplyFloating(panel, o.Appearance)
+		theme.ApplyFloating(panel, c.Theme(), o.Appearance)
 
 		// Start a newly mounted panel transparent. A returning pointer can
 		// reverse an in-flight fade from its current opacity.
