@@ -1,5 +1,5 @@
 // Package choiceinput builds native selection controls from the current availability
-// of their host bindings.
+// of their host bindings. An absent binding presents an unchecked control.
 package choiceinput
 
 import "github.com/egoist/mygo/ui"
@@ -14,7 +14,7 @@ func readOnlyRow(c *ui.Context, role ui.Role, checked bool) ui.Element {
 
 // Checkbox builds a native checkbox, or presents its unavailable value.
 func Checkbox(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable {
+	if unavailable || value == nil {
 		return readOnlyRow(c, ui.RoleCheckBox, value != nil && *value)
 	}
 	return ui.CheckboxBase(c, value)
@@ -22,9 +22,9 @@ func Checkbox(c *ui.Context, value *bool, unavailable bool) ui.Element {
 
 // CheckboxState preserves the mixed state when a checkbox becomes unavailable.
 func CheckboxState(c *ui.Context, value *ui.CheckState, unavailable bool) ui.Element {
-	if unavailable {
-		row := readOnlyRow(c, ui.RoleCheckBox, *value == ui.CheckOn)
-		if *value == ui.CheckMixed {
+	if unavailable || value == nil {
+		row := readOnlyRow(c, ui.RoleCheckBox, value != nil && *value == ui.CheckOn)
+		if value != nil && *value == ui.CheckMixed {
 			row.Mixed()
 		}
 		return row
@@ -34,15 +34,15 @@ func CheckboxState(c *ui.Context, value *ui.CheckState, unavailable bool) ui.Ele
 
 // Switch builds a native switch, or presents its unavailable value.
 func Switch(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable {
-		return readOnlyRow(c, ui.RoleSwitch, *value)
+	if unavailable || value == nil {
+		return readOnlyRow(c, ui.RoleSwitch, value != nil && *value)
 	}
 	return ui.SwitchBase(c, value)
 }
 
 // Toggle builds a native toggle button, or presents its unavailable value.
 func Toggle(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable {
+	if unavailable || value == nil {
 		return readOnlyRow(c, ui.RoleToggleButton, value != nil && *value).Center()
 	}
 	return ui.ToggleBase(c, value)
@@ -50,8 +50,8 @@ func Toggle(c *ui.Context, value *bool, unavailable bool) ui.Element {
 
 // Radio builds a native radio choice, or presents its unavailable selection.
 func Radio[T comparable](c *ui.Context, selected *T, option T, unavailable bool) ui.Element {
-	if unavailable {
-		return readOnlyRow(c, ui.RoleRadio, *selected == option)
+	if unavailable || selected == nil {
+		return readOnlyRow(c, ui.RoleRadio, selected != nil && *selected == option)
 	}
 	return ui.RadioBase(c, selected, option)
 }

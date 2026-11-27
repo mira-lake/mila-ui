@@ -4,9 +4,9 @@
 per week. Use it for daily rhythm and quiet weeks, such as contributions, token
 usage or exercise. Exact rankings across people need a separate comparison.
 
-MyGo v0.10.0 has no complete activity-calendar widget. This component composes
-native `ui/chart.Plot` and `chart.Rect`, `ButtonBase`, `FocusGroup`, `ToggleBase`
-and horizontal scrolling; calendar mapping and finite effects belong to Mila.
+The horizontally scrolling grid uses `Plot` and `Rect` from MyGo's
+`github.com/egoist/mygo/ui/chart` package. Each day is a native `ui.ButtonBase`
+in the plot's focus group. The legend uses `ui.ToggleBase`.
 
 Example imports for this page:
 
