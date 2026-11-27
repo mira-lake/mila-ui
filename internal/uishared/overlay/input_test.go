@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -18,6 +19,192 @@ func TestPointerMoved(t *testing.T) {
 		if got := PointerMoved(tc.x, tc.y, 10, 20, tc.tolerance); got != tc.moved {
 			t.Errorf("sample %+v: moved = %v", tc, got)
 		}
+	}
+}
+
+type trackedInputTest struct {
+	*ui.Tester
+	batch, beforeKey func()
+	marks            []bool
+	submits, escapes int
+	tabs             int
+	trackTab         bool
+	skipEscape       bool
+	text             string
+}
+
+func newTrackedInputTest() *trackedInputTest {
+	f := &trackedInputTest{}
+	f.Tester = ui.NewTester(func(c *ui.Context) {
+		if batch := f.batch; batch != nil {
+			f.batch = nil
+			batch()
+		}
+		ui.Column(c).ObserveInput(func(ev ui.InputEvent) {
+			if fn := f.beforeKey; ev.Kind == ui.InputKeyDown && fn != nil {
+				f.beforeKey = nil
+				fn()
+			}
+		}).Children(func() {
+			in := ui.TextInputBase(c, &f.text).AutoFocus()
+			keys := TrackPreedit(in)
+			if !f.skipEscape && keys.Shortcut(in, 0, ui.KeyEscape) {
+				f.escapes++
+			}
+			if f.trackTab && keys.Shortcut(in, 0, ui.KeyTab) {
+				f.tabs++
+			}
+			in.OnTextKey(func(k ui.TextKey) bool {
+				marked := keys.Composing(k)
+				f.marks = append(f.marks, marked)
+				return marked
+			}).OnSubmit(func() { f.submits++ })
+		})
+	}, 240, 80)
+	return f
+}
+
+func (f *trackedInputTest) betweenBuilds(fn func()) {
+	f.batch = fn
+	f.Frame()
+}
+
+func TestTrackPreeditTextKeys(t *testing.T) {
+	for _, k := range []ui.Key{ui.KeyEnter, ui.KeyEscape, ui.KeyTab, ui.KeyUp, ui.KeyDown} {
+		f := newTrackedInputTest()
+		f.Compose("ni", 2)
+		f.Key(ui.Ctrl, k)
+		f.betweenBuilds(func() {
+			f.Compose("", 0)
+			f.Key(ui.Ctrl, k)
+			f.Compose("ni", 2)
+			f.Key(ui.Ctrl, k)
+			f.Type("你")
+			f.Key(ui.Ctrl, k)
+		})
+		if !slices.Equal(f.marks, []bool{true, false, true, false}) || f.text != "你" {
+			t.Errorf("key %v: marks=%v text=%q", k, f.marks, f.text)
+		}
+	}
+}
+
+func TestTrackPreeditRawNavigation(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyTab, ui.KeyUp, ui.KeyDown} {
+		f := newTrackedInputTest()
+		f.betweenBuilds(func() {
+			f.beforeKey = func() { f.Compose("ni", 2) }
+			f.Key(0, key)
+			f.Compose("", 0)
+			f.Key(0, key)
+		})
+		if !slices.Equal(f.marks, []bool{true, false}) {
+			t.Errorf("raw key %v: marks=%v", key, f.marks)
+		}
+	}
+}
+
+func TestTrackPreeditCoalescedSubmit(t *testing.T) {
+	for _, ordinaryFirst := range []bool{false, true} {
+		f := newTrackedInputTest()
+		f.betweenBuilds(func() {
+			if ordinaryFirst {
+				f.Key(0, ui.KeyEnter)
+			}
+			// Start a composition after Tester's platform filter and before
+			// the focused editor sees the unmodified key.
+			f.beforeKey = func() { f.Compose("wen", 3) }
+			f.Key(0, ui.KeyEnter)
+			f.Key(ui.Ctrl, ui.KeyUp)
+			f.Type("文")
+			if !ordinaryFirst {
+				f.Key(0, ui.KeyEnter)
+			}
+		})
+		if f.submits != 1 || f.text != "文" {
+			t.Errorf("ordinary first=%t: submits=%d text=%q", ordinaryFirst, f.submits, f.text)
+		}
+	}
+	f := newTrackedInputTest()
+	f.betweenBuilds(func() {
+		f.beforeKey = func() { f.Compose("ni", 2) }
+		f.Key(0, ui.KeyEnter)
+		f.Compose("", 0)
+		f.Key(0, ui.KeyDown)
+	})
+	if f.submits != 0 {
+		t.Fatal("a navigation key after cancellation submitted the earlier candidate")
+	}
+	f.Key(0, ui.KeyEnter)
+	if f.submits != 1 {
+		t.Fatal("ordinary Enter after cancellation did not submit")
+	}
+}
+
+func TestTrackPreeditRoutedEscapeOrder(t *testing.T) {
+	f := newTrackedInputTest()
+	f.betweenBuilds(func() {
+		f.beforeKey = func() { f.Compose("ni", 2) }
+		f.Key(0, ui.KeyEscape)
+		f.Type("你")
+		f.Key(ui.Shift, ui.KeyEscape)
+		f.Key(0, ui.KeyEscape)
+	})
+	if f.escapes != 1 || f.text != "你" || !slices.Equal(f.marks, []bool{false}) {
+		t.Fatalf("escapes=%d text=%q text-key marks=%v", f.escapes, f.text, f.marks)
+	}
+}
+
+func TestTrackPreeditShortcutOrder(t *testing.T) {
+	f := newTrackedInputTest()
+	f.trackTab = true
+	f.Frame()
+	f.betweenBuilds(func() {
+		f.Key(0, ui.KeyTab)
+		f.beforeKey = func() { f.Compose("ni", 2) }
+		f.Key(0, ui.KeyEscape)
+		f.Type("你")
+		f.Key(0, ui.KeyEscape)
+	})
+	if f.tabs != 1 || f.escapes != 1 {
+		t.Fatalf("ordinary Tab and Escape fired %d and %d times", f.tabs, f.escapes)
+	}
+}
+
+func TestTrackPreeditRetiredShortcut(t *testing.T) {
+	f := newTrackedInputTest()
+	f.trackTab = true
+	f.Frame()
+	f.betweenBuilds(func() {
+		f.Key(0, ui.KeyTab)
+		f.Key(0, ui.KeyEscape)
+		f.skipEscape = true
+	})
+	f.Frame()
+	f.skipEscape = false
+	f.Frame()
+	f.betweenBuilds(func() {
+		f.beforeKey = func() { f.Compose("ni", 2) }
+		f.Key(0, ui.KeyEscape)
+		f.Compose("", 0)
+	})
+	if f.tabs != 1 || f.escapes != 0 {
+		t.Fatalf("retired shortcut escaped into the new composition: tabs=%d escapes=%d", f.tabs, f.escapes)
+	}
+	f.Key(0, ui.KeyEscape)
+	if f.escapes != 1 {
+		t.Fatal("the next ordinary Escape was suppressed")
+	}
+}
+
+func TestTrackPreeditNativeEditCommand(t *testing.T) {
+	f := newTrackedInputTest()
+	f.betweenBuilds(func() {
+		f.Compose("ni", 2)
+		f.Command("selectAll")
+		f.Key(ui.Ctrl, ui.KeyUp)
+	})
+	if f.text != "ni" || !slices.Equal(f.marks, []bool{false}) {
+		t.Fatalf("edit command left text=%q, marks=%v", f.text, f.marks)
 	}
 }
 

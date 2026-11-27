@@ -76,7 +76,7 @@ func (s *State) setSource(source string, prefixBytes int) {
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
 			Font: ui.Font{Family: "monospace", Size: 13}, LineHeight: 1.5,
-			RenderFindBar: codechrome.FindBar, RenderGoToLine: readerGoToLine}
+			RenderFindBar: codechrome.FindBar, RenderGoToLine: codechrome.ReaderGoToLine}
 	} else {
 		s.view.Buffer.Reset(source)
 	}
@@ -88,11 +88,6 @@ func (s *State) setSource(source string, prefixBytes int) {
 		s.view.SetSelections(selections...)
 		s.readingScroll, s.restoreReadingScroll = scroll, true
 	}
-}
-
-func readerGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
-	codechrome.BindPanelFocus(bar, g.Close)
-	editor.DefaultGoToLine(c, bar, g)
 }
 
 func (s *State) atEnd() bool {
