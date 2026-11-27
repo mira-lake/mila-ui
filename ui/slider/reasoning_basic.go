@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -68,8 +69,14 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		e := selection.track(c, root, o.Label, o.Disabled, basicReasoningTrackInset)
 		control = e
 
-		disabled := e.IsDisabled()
+		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
+			return basicReasoningPixelField{}
+		})
+		watch := paintutil.BindDisabledWatch(c, e)
+		disabled := e.IsDisabled() || pixels.disabled
 		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
+		still := reduced || c.WindowHidden() || !c.WindowActive()
+		snap := still || !e.InView()
 		focused := e.FocusVisible() && !disabled
 		btn, held := e.PressedButton()
 		dragging := held && btn == 0 && !disabled
@@ -91,7 +98,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				raw = 1 - raw
 			}
 			frac = e.Jump("basic-reasoning-frac", raw)
-		} else if reduced {
+		} else if snap {
 			frac = e.Jump("basic-reasoning-frac", targetFrac)
 		} else {
 			frac = e.AnimateTo("basic-reasoning-frac", targetFrac, basicReasoningGlideAnim)
@@ -99,51 +106,37 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		frac = max(float32(0), min(float32(1), frac))
 
 		targetHandleH := basicReasoningHandleRest
-		if dragging && !reduced {
+		if dragging && !snap {
 			targetHandleH = basicReasoningHandleDrag
 		}
 		var handleH float32
-		if reduced {
+		if snap {
 			handleH = e.Jump("basic-reasoning-handle-h", basicReasoningHandleRest)
 		} else {
 			handleH = e.AnimateTo("basic-reasoning-handle-h", targetHandleH, basicReasoningHandleAnim)
 		}
 
 		tok := theme.TokensFor(c.Theme())
-		trackSurface := tok.Surface.Inset
-		// Always use Border.Control so unfilled tracks maintain a crisp
-		// V3-compliant control boundary across Light, Dark, OLED, and HC.
-		trackRim := tok.Border.Control
-		fillColor := tok.Status.Neutral.SurfacePressed
-		tickUnfilled := tok.Border.Control
-		tickFilled := tok.Text.Muted
-		if tok.HighContrast {
-			// Keep strong contrast (>= 3:1) for both filled and unfilled stop
-			// dots in High Contrast across Light, Dark, and OLED Black.
-			tickUnfilled = tok.Text.Secondary
-			tickFilled = tok.Text.Primary
-		}
-		handleColor := tok.Text.Primary
-		if disabled {
-			trackSurface = tok.Disabled.Surface
-			trackRim = tok.Disabled.Border
-			fillColor = tok.Disabled.Border
-			tickUnfilled = tok.Disabled.Border
-			tickFilled = tok.Disabled.Icon
-			handleColor = tok.Disabled.Icon
-		}
 		nStops := len(levels)
 
 		atMax := hasSelection && len(levels) > 1 && selection.index == len(levels)-1
-		pixelStill := reduced || c.WindowHidden() || !c.WindowActive()
-		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
-			return basicReasoningPixelField{}
-		})
-		pixels.prepare(c.Now(), e, tok, hasSelection, atMax, pixelStill, disabled, rtl)
+		pixels.prepare(c.Now(), e, hasSelection, atMax, still, rtl)
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
+			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
+			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
+			}
+			trackSurface, trackRim := tok.Surface.Inset, tok.Border.Control
+			fillColor, handleColor := tok.Status.Neutral.SurfacePressed, tok.Text.Primary
+			tickUnfilled, tickFilled := tok.Border.Control, tok.Text.Muted
+			if tok.HighContrast {
+				tickUnfilled, tickFilled = tok.Text.Secondary, tok.Text.Primary
+			}
+			if paintDisabled {
+				trackSurface, trackRim = tok.Disabled.Surface, tok.Disabled.Border
+				fillColor, handleColor = tok.Disabled.Border, tok.Disabled.Icon
+				tickUnfilled, tickFilled = tok.Disabled.Border, tok.Disabled.Icon
 			}
 			trackY := r.Y + (r.H-basicReasoningTrackHeight)/2
 			trackRect := ui.Rect{
@@ -190,7 +183,8 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 						fillRadius := min(trackRadius, fillRect.W/2)
 						p.Fill(fillRect, fillColor, fillRadius)
 						if pixels.shouldPaint() {
-							pixels.paint(p, trackRect, fillRect, r.Y)
+							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(tok, paintDisabled)
+							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive())
 						}
 					})
 				}
@@ -236,7 +230,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			}
 
 			// 6. Keyboard focus outline around the rounded track.
-			if focused {
+			if focused && !paintDisabled {
 				paintSliderFocus(p, trackRect, trackRadius, tok.Focus)
 			}
 		})

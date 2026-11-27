@@ -21,14 +21,13 @@ type SliderInputOptions struct {
 }
 
 type sliderInputState struct {
-	source         *float64
-	text           string
-	last           float64
-	focused        bool
-	dirty          bool
-	bad            bool
-	sliderIntent   bool
-	composingEnter bool
+	source       *float64
+	text         string
+	last         float64
+	focused      bool
+	dirty        bool
+	bad          bool
+	sliderIntent bool
 }
 
 // SliderInput shares one host value between a slider and a labelled native input.
@@ -98,16 +97,10 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 						state.dirty, state.bad = true, false
 					}
 				}
-				suppressSubmit := overlay.TakePreeditSubmit(&state.composingEnter)
-				composing := input.Composing()
+				preedit := overlay.TrackPreedit(input)
 				input.OnTextKey(func(k ui.TextKey) bool {
-					state.composingEnter = overlay.Preedit(composing).Enter(k)
-					return false
-				}).OnSubmit(func() {
-					if !suppressSubmit {
-						commit()
-					}
-				})
+					return (k.Key == ui.KeyEnter || (k.Key == ui.KeyEscape && k.Mods == 0)) && preedit.Composing(k)
+				}).OnSubmit(commit)
 				// FocusWithin also tracks the editor while its window has
 				// temporarily lost keyboard focus.
 				focused := input.FocusWithin()
@@ -148,7 +141,6 @@ func (s *sliderInputState) observeSlider(e ui.InputEvent) {
 
 func (s *sliderInputState) replace(v float64) {
 	s.text, s.last, s.dirty, s.bad = sliderNumber(v), v, false, false
-	s.composingEnter = false
 }
 
 func parseSliderNumber(text string, min, max, step float64) (float64, bool) {

@@ -5,23 +5,25 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	basicPixelPitch       float32 = 4
-	basicPixelCellSize    float32 = 3
-	basicPixelMaxCols             = 512
-	basicPixelMaxRows             = 16
-	basicPixelFadeIn              = 180 * time.Millisecond
-	basicPixelFadeOut             = 220 * time.Millisecond
-	basicPixelDecayActive         = 340 * time.Millisecond
-	basicPixelDecayExit           = 150 * time.Millisecond
-	basicPixelSurgeDur            = 460 * time.Millisecond
-	basicPixelImpactDur           = 360 * time.Millisecond
-	basicPixelSweepDur            = 1120 * time.Millisecond
-	basicPixelEchoDur             = 260 * time.Millisecond
-	basicPixelHoverRange  float32 = 28
+	basicPixelPitch         float32 = 4
+	basicPixelCellSize      float32 = 3
+	basicPixelMaxCols               = 512
+	basicPixelMaxRows               = 16
+	basicPixelFadeIn                = 180 * time.Millisecond
+	basicPixelFadeOut               = 220 * time.Millisecond
+	basicPixelDecayActive           = 340 * time.Millisecond
+	basicPixelDecayExit             = 150 * time.Millisecond
+	basicPixelSurgeDur              = 460 * time.Millisecond
+	basicPixelImpactDur             = 360 * time.Millisecond
+	basicPixelSweepDur              = 1120 * time.Millisecond
+	basicPixelEchoDur               = 260 * time.Millisecond
+	basicPixelShimmerPeriod         = 1_847_995_679 * time.Nanosecond // One turn at 3.4 radians per second.
+	basicPixelHoverRange    float32 = 28
 )
 
 type basicReasoningPixelKey struct{}
@@ -49,6 +51,7 @@ type basicReasoningPixelField struct {
 	intensity float32
 	maxAlpha  float32
 
+	disabled    bool // Sampled from the completed track.
 	initialized bool
 	atMax       bool
 	still       bool
@@ -103,15 +106,13 @@ func (f *basicReasoningPixelField) reset() {
 func (f *basicReasoningPixelField) prepare(
 	now time.Time,
 	el ui.Element,
-	tok theme.Tokens,
-	hasSelection, atMax, still, disabled, rtl bool,
+	hasSelection, atMax, still, rtl bool,
 ) {
 	wasInit, wasMax, wasStill := f.initialized, f.atMax, f.still
 	f.initialized = true
 	f.atMax = atMax
 	f.still = still
 	f.rtl = rtl
-	f.baseInk, f.litInk, f.intensity, f.maxAlpha = basicPixelPalette(tok, disabled)
 
 	if !hasSelection {
 		// Clearing the selection immediately drops all residual glow so a
@@ -215,16 +216,9 @@ func (f *basicReasoningPixelField) shouldPaint() bool {
 	return f.atMax || f.fade > 0.004
 }
 
-func (f *basicReasoningPixelField) awake() bool {
-	if f.still {
-		return false
-	}
-	return f.atMax || f.fade > 0.004
-}
-
 // paint advances and renders the neutral pixel field inside trackRect, clipped
 // to fillRect (caller already clips to trackRect with trackRadius).
-func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.Rect, controlTopY float32) {
+func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.Rect, controlTopY float32, paused bool) {
 	if !(trackRect.W > 0 && trackRect.H > 0 && fillRect.W > 0 && fillRect.H > 0) ||
 		math.IsInf(float64(trackRect.W+trackRect.H), 0) {
 		return
@@ -238,15 +232,13 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 	}
 	// Cull against the actual filled region so exposing only the unfilled track
 	// cannot keep a fading or hidden pixel field scheduling frames.
-	vis := p.Visible()
-	if max(vis.X, fillRect.X) >= min(vis.X+vis.W, fillRect.X+fillRect.W) ||
-		max(vis.Y, fillRect.Y) >= min(vis.Y+vis.H, fillRect.Y+fillRect.H) {
+	if !paintutil.VisibleOverlap(fillRect, p.Visible()) {
 		return
 	}
 
 	f.ensureSize(trackRect)
 
-	if f.still {
+	if f.still || paused {
 		f.last = now
 		if f.atMax {
 			f.applyStillSnapshot()
@@ -292,7 +284,7 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 	if f.fade > 0.004 {
 		f.draw(p, trackRect, fillRect)
 	}
-	if f.awake() {
+	if f.shouldPaint() {
 		p.AnimationFrameRate(30)
 	}
 }
@@ -440,7 +432,7 @@ func (f *basicReasoningPixelField) animate(now time.Time, norm, trackOffsetY flo
 
 	// 4. Subtle Charged High-Zone Shimmer near the maxed handle so the full-power
 	//    end stays subtly alive even during the brief breath between sweeps.
-	sec := float64(now.UnixNano()) / float64(time.Second)
+	phase := paintutil.CyclePhase(now, basicPixelShimmerPeriod)
 	for i := range f.cells {
 		cell := &f.cells[i]
 		if cell.level < 0.28 {
@@ -450,7 +442,7 @@ func (f *basicReasoningPixelField) animate(now time.Time, norm, trackOffsetY flo
 		if normX < 0.64 {
 			continue
 		}
-		pulse := float32(math.Sin(sec*3.4 + float64(cell.jitter)*2*math.Pi))
+		pulse := float32(math.Sin(2 * math.Pi * (phase + float64(cell.jitter))))
 		if pulse > 0.90 {
 			endWeight := (normX - 0.64) / 0.36
 			peak := (pulse - 0.90) / 0.10
