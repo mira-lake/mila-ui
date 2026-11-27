@@ -38,8 +38,7 @@ type ActivityHeatmapOptions struct {
 const heatmapSweep = 600 * time.Millisecond
 
 type heatmapMotion struct {
-	first              *time.Time // First date in the last immutable snapshot.
-	count              int
+	snapshot           *calendarSnapshot
 	offset, columns    int
 	pitch, gap         float32
 	colors             [5]ui.Color
@@ -65,8 +64,9 @@ type heatmapMotion struct {
 }
 
 func (m *heatmapMotion) moveWeek(s *ActivityHeatmapState, date string, delta int) {
-	if i, ok := s.dayIndex(date); ok {
-		m.weekTarget = s.days[max(0, min(i+delta, len(s.days)-1))].Date
+	snapshot := s.current()
+	if i, ok := snapshot.dayIndex(date); ok {
+		m.weekTarget = snapshot.days[max(0, min(i+delta, len(snapshot.days)-1))].Date
 	}
 }
 
@@ -83,12 +83,11 @@ type heatmapReadoutKey struct {
 	reduced bool
 }
 
-func heatmapScale(s *ActivityHeatmapState, requested [3]float64) [3]float64 {
+func heatmapScale(peak float64, requested [3]float64) [3]float64 {
 	valid := requested[0] > 0 && requested[0] < requested[1] && requested[1] < requested[2] && !math.IsInf(requested[2], 0)
 	if valid {
 		return requested
 	}
-	peak := s.summary.Peak.Value
 	return [3]float64{peak / 4, peak / 2, peak * .75}
 }
 func heatmapLevel(value float64, thresholds [3]float64) int {
@@ -119,27 +118,28 @@ func heatmapProgress(now, start time.Time, column, columns int, reduced bool) fl
 	return ui.EaseOut(max(0, min(1, progress)))
 }
 
-func (m *heatmapMotion) adopt(s *ActivityHeatmapState, first *time.Time, offset, columns int, colors [5]ui.Color, thresholds [3]float64, now time.Time, reduced bool) {
-	if m.first == first && m.offset == offset && m.colors == colors && m.thresholds == thresholds {
+func (m *heatmapMotion) adopt(snapshot *calendarSnapshot, offset, columns int, colors [5]ui.Color, thresholds [3]float64, now time.Time, reduced bool) {
+	if m.snapshot == snapshot && m.offset == offset && m.colors == colors && m.thresholds == thresholds {
 		return
 	}
 	var from, to [366]ui.Color
 	shift := 0
-	if m.first != nil && first != nil {
-		shift = int(first.Sub(*m.first) / (24 * time.Hour))
+	previous := m.snapshot.days
+	if len(previous) > 0 && len(snapshot.days) > 0 {
+		shift = int(snapshot.days[0].date.Sub(previous[0].date) / (24 * time.Hour))
 	}
-	for i, day := range s.days {
+	for i, day := range snapshot.days {
 		from[i] = colors[0]
 		// Overlap is by civil date. Sample the old wave where that date was painted.
-		if old := i + shift; old >= 0 && old < m.count {
+		if old := i + shift; old >= 0 && old < len(previous) {
 			progress := heatmapProgress(now, m.started, (m.offset+old)/7, m.columns, reduced)
 			from[i] = m.from[old].Mix(m.to[old], progress)
 		}
 		to[i] = colors[heatmapLevel(day.Value, thresholds)]
 	}
 	m.from, m.to = from, to
-	m.initial = m.first == nil
-	m.first, m.count, m.offset, m.columns = first, len(s.days), offset, columns
+	m.initial = len(previous) == 0
+	m.snapshot, m.offset, m.columns = snapshot, offset, columns
 	m.started, m.colors, m.thresholds = now, colors, thresholds
 }
 
@@ -168,16 +168,19 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	disabled := root.IsDisabled() || o.Disabled || o.Loading || o.Error != ""
 	windowHidden := c.WindowHidden()
 	readoutAvailable := !windowHidden && !disabled && root.InView()
-	if motion.owner != s {
-		motion.owner = s
-		motion.weekTarget = ""
-		motion.dismissed = ""
-		motion.lastReadout = ""
-		motion.resetReadoutMotion()
+	snapshot := s.current()
+	days := snapshot.days
+	if motion.owner != s || (len(days) == 0 && motion.snapshot != snapshot) {
+		motion.weekFocus.CancelFocus(c)
+		// Keep the window's handle bindings across changes of chart owner.
+		*motion = heatmapMotion{
+			owner: s, snapshot: &emptySnapshot,
+			weekFocus: motion.weekFocus, scroll: ui.ScrollState{Handle: motion.scroll.Handle},
+		}
 	}
 	weekTarget := motion.weekTarget
 	motion.weekTarget = ""
-	if !readoutAvailable || len(s.days) == 0 {
+	if !readoutAvailable || len(days) == 0 {
 		motion.resetReadoutMotion()
 	}
 	if !readoutAvailable && motion.pointerKnown {
@@ -210,34 +213,34 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	})
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
 	colors := heatmapPalette(c, o.Color)
-	thresholds := heatmapScale(s, o.Thresholds)
+	thresholds := heatmapScale(snapshot.summary.Peak.Value, o.Thresholds)
 	week := o.WeekStartsOn
 	if week != time.Monday {
 		week = time.Sunday
 	}
 	offset, columns := 0, 1
-	var first *time.Time
-	if len(s.days) > 0 {
-		first = &s.dates[0]
+	var first time.Time
+	layoutChanged := motion.pitch != pitch
+	if len(days) > 0 {
+		first = days[0].date
 		offset = (int(first.Weekday()) - int(week) + 7) % 7
-		columns = (offset + len(s.days) + 6) / 7
+		columns = (offset + len(days) + 6) / 7
+		layoutChanged = layoutChanged || motion.offset != offset || !motion.snapshot.hasRange(days[0].Date, days[len(days)-1].Date)
 	}
 	previousPitch, previousGap := motion.pitch, motion.gap
-	layoutChanged := previousPitch != pitch || motion.offset != offset ||
-		(first != nil && (motion.first == nil || *first != *motion.first))
 	motion.pitch, motion.gap = pitch, gap
-	motion.adopt(s, first, offset, columns, colors, thresholds, c.Now(), reduced)
+	motion.adopt(snapshot, offset, columns, colors, thresholds, c.Now(), reduced)
 	if reduced {
 		motion.started = c.Now().Add(-heatmapSweep)
 	}
 	root.Children(func() {
-		if len(s.days) > 0 {
+		if len(days) > 0 {
 			ui.Row(c).Wrap().MinHeight(24).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 				format := o.FormatValue
 				if format == nil {
 					format = func(value float64) string { return fmt.Sprintf("%g", value) }
 				}
-				motionui.NumericText(c, format(s.summary.Total), s.summary.Total, motionui.NumericOptions{
+				motionui.NumericText(c.Key(s), format(snapshot.summary.Total), snapshot.summary.Total, motionui.NumericOptions{
 					Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
 					InheritFontFeatures:  true,
 					AnimateFormatChanges: true,
@@ -254,7 +257,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			status = i18n.Text(c, "heatmapLoading", nil)
 		}
 		ui.Text(c, status).FillWidth().MinWidth(0).Height(18).MaxLines(1).FontSize(theme.FontCaption).TextColor(statusColor).Tooltip(status)
-		if len(s.days) == 0 {
+		if len(days) == 0 {
 			ui.Text(c, i18n.Text(c, "heatmapEmpty", nil)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Padding(theme.SpaceSection, 0)
 			return
 		}
@@ -288,7 +291,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			})
 			viewWidth := motion.scroll.Bounds(c).W
 			width := float32(columns) * pitch
-			firstLabel, firstWidth := heatmapDateLabel(c, *first, locale, "MMM")
+			firstLabel, firstWidth := heatmapDateLabel(c, first, locale, "MMM")
 			contentWidth := max(width, firstWidth)
 			if previousPitch > 0 && previousPitch != pitch && motion.scroll.MaxX > 0 {
 				// Preserve the visible weeks when an external size control takes focus.
@@ -298,7 +301,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					motion.scroll.X *= pitch / previousPitch
 				}
 			}
-			viewport := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&motion.scroll)
+			viewport := ui.ScrollHorizontal(c.Key(s)).Grow(1).MinWidth(0).TrackScroll(&motion.scroll)
 			viewport.Children(func() {
 				ui.Column(c).Width(contentWidth).Shrink(0).Gap(theme.SpaceInline).Padding(0, 0, t.ScrollbarWidth+theme.SpaceInline, 0).Children(func() {
 					months := ui.Box(c).Width(contentWidth).Height(18)
@@ -312,12 +315,12 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						}
 						showLabel(firstLabel, 0, firstWidth)
 						labelEnd := firstWidth
-						for i, date := range s.dates[1:] {
+						for i, day := range days[1:] {
 							left := float32((offset+i+1)/7) * pitch
-							if date.Day() != 1 || left < labelEnd+theme.SpaceInline {
+							if day.date.Day() != 1 || left < labelEnd+theme.SpaceInline {
 								continue
 							}
-							label, labelWidth := heatmapDateLabel(c, date, locale, "MMM")
+							label, labelWidth := heatmapDateLabel(c, day.date, locale, "MMM")
 							if left+labelWidth <= contentWidth {
 								showLabel(label, left, labelWidth)
 								labelEnd = left + labelWidth
@@ -327,7 +330,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					active, focusedDay := -1, -1
 					chart.Plot(c, chart.Axes{}, func(area ui.Element) {
 						area.FocusGroup(ui.Vertical).Label(o.Label)
-						for i, day := range s.days {
+						for i, day := range days {
 							col, row := (offset+i)/7, (offset+i)%7
 							date := day.Date
 							c.Key(date)
@@ -340,11 +343,12 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 									motion.weekFocus.Focus(c)
 								}
 								cell.OnClick(func() {
-									i, ok := s.dayIndex(date)
+									latest := s.current()
+									i, ok := latest.dayIndex(date)
 									if !ok {
 										return
 									}
-									current := s.days[i]
+									current := latest.days[i].HeatmapDay
 									s.Selected = current.Date
 									motion.dismissed = ""
 									if o.OnSelect != nil {
@@ -408,7 +412,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						}
 						now := c.Now()
 						if active >= 0 {
-							motion.graceDate = s.days[active].Date
+							motion.graceDate = days[active].Date
 							motion.leaveGrace.Reset()
 						}
 						if focusedDay >= 0 && (motion.keyboardReadout || active < 0) {
@@ -416,7 +420,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							motion.graceDate = ""
 							motion.leaveGrace.Reset()
 						} else if active < 0 && readoutAvailable && !motion.readoutBlocked && motion.graceDate != "" && motion.dismissed != motion.graceDate {
-							if graceIdx, ok := s.dayIndex(motion.graceDate); ok && motion.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
+							if graceIdx, ok := snapshot.dayIndex(motion.graceDate); ok && motion.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
 								active = graceIdx
 							} else {
 								motion.graceDate = ""
@@ -428,13 +432,13 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						}
 						activeDate := ""
 						if active >= 0 {
-							activeDate = s.days[active].Date
+							activeDate = days[active].Date
 						}
 						if motion.lastReadout != activeDate {
 							motion.dismissed = ""
 							motion.lastReadout = activeDate
 						}
-						showReadout := readoutAvailable && !motion.readoutBlocked && active >= 0 && motion.dismissed != s.days[active].Date
+						showReadout := readoutAvailable && !motion.readoutBlocked && active >= 0 && motion.dismissed != days[active].Date
 						if showReadout {
 							motion.readoutShowing = true
 							motion.exitUntil = time.Time{}
@@ -447,7 +451,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							}
 						}
 						if showReadout {
-							day := s.days[active]
+							day := days[active]
 							col := (offset + active) / 7
 							// Float above the months, outside the scroller's clip and all seven rows.
 							tooltipWidth := float32(220)
@@ -490,7 +494,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			})
 		})
 		if o.ShowLegend {
-			ui.Row(c).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key(s)).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "heatmapLess", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Margin(0, theme.SpaceMicro, 0, 0)
 				for level, color := range colors {
 					c.Key(level)
