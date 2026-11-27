@@ -32,14 +32,21 @@ func measureTrailingBadge(c *ui.Context, item Item, b badge.Options) float32 {
 	return measureSmallBadgeWidth(c, b)
 }
 
-func filterCounter(c *ui.Context, value string) {
+func filterCounter(c *ui.Context, value string, disabled bool) {
+	tok := theme.TokensFor(c.Theme())
+	ink := tok.Text.Muted
+	if disabled {
+		ink = tok.Disabled.Text
+	}
 	ui.Text(c.Key("filter-value"), value).FontSize(filterValueSize).FontWeight(400).FontFeatures("tnum").
-		TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+		TextColor(ink).SingleLine().Shrink(0).AccessHidden(true)
 }
 
 func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 	ink := tok.Text.Secondary
-	if selected || open || !elem.IsDisabled() && (elem.Hovered() || elem.Focused()) {
+	if elem.IsDisabled() {
+		ink = tok.Disabled.Text
+	} else if selected || open || elem.Hovered() || elem.Focused() {
 		ink = tok.Text.Primary
 	}
 	elem.Background(ui.Transparent).Border(1, ui.Transparent).TextColor(ink)
@@ -65,6 +72,9 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 	}
 	if selected || open {
 		mark := tok.Selection.Mark
+		if elem.IsDisabled() {
+			mark = tok.Disabled.Icon
+		}
 		paintOLEDFocus := tok.Mode == theme.AppearanceBlack && !elem.IsDisabled() && elem.FocusVisible()
 		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			w := min(float32(24), r.W-10)

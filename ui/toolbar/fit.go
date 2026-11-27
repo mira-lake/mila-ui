@@ -66,7 +66,7 @@ func (l toolbarLayout) groups(yield func(groupFit) bool) {
 	}
 }
 
-// visitFromEnd stops when visit reports that the row fits.
+// visitFromEnd walks the source items backwards until visit reports it is done.
 func (l toolbarLayout) visitFromEnd(visit func(group int, item *Item, fit *itemFit) bool) bool {
 	index := len(l.items)
 	for gi := len(l.source) - 1; gi >= 0; gi-- {
@@ -79,6 +79,19 @@ func (l toolbarLayout) visitFromEnd(visit func(group int, item *Item, fit *itemF
 		}
 	}
 	return false
+}
+
+// indexInlineSlots records each visible or focused ID's first source slot,
+// including a predecessor folded into More. Other folded IDs need no storage.
+func (l toolbarLayout) indexInlineSlots(first map[string]int, focusID string) {
+	slot := len(l.items)
+	l.visitFromEnd(func(_ int, item *Item, fit *itemFit) bool {
+		if item.ID != "" && (fit.kept || item.ID == focusID || first[item.ID] != 0) {
+			first[item.ID] = slot
+		}
+		slot--
+		return false
+	})
 }
 
 type itemBadges struct {
