@@ -28,7 +28,9 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 		expanded = &s.categoriesOpen
 	}
 	c.Key("categories")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+	group := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
+	reduced = reduced || motionPaused(c, group)
+	group.Children(func() {
 		c.Key("trigger")
 		trigger := ui.ButtonBase(c).Bind(s.categoryTrigger).Role(ui.RoleDisclosure).
 			Label(i18n.Text(c, "windowCategories", nil)).Expanded(*expanded).

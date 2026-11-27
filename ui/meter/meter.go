@@ -126,7 +126,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(tok.Text.Tertiary)
 				ink := tok.Border.Control
 				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
-					p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
+					paintUnknownTrack(p, r, ink)
 				})
 			}
 			if o.Layout == nil {
@@ -158,6 +158,9 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		}
 		items := usageTrackItems(c, o, comparable)
 		state.reconcile(items)
+		disabled, observe := watchDisabled(c, root)
+		defer observe()
+		reduced := c.Preferences().ReduceMotion || disabled || motionPaused(c, root)
 		clearInspection := func() {
 			if o.Layout != nil && !state.hasPinned {
 				return
@@ -184,7 +187,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
 					Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
 					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
-					WatchWidth: true,
+					WatchWidth: true, ReduceMotion: reduced,
 				})
 				ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
 				if len(o.Segments) > 0 && !comparable {
@@ -228,8 +231,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			o.Layout(overview, breakdown)
 		}
 		active := state.active(items, hovered, focused)
-		reduced := c.Preferences().ReduceMotion
-		usageInspectionHeadline(c, headline, o, items, active, state)
+		usageInspectionHeadline(c, headline, o, items, active, reduced)
 		for i, cell := range cells {
 			usageHighlight(cell, active >= 0 && i != active, reduced)
 		}

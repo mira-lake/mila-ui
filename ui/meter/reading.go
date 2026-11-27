@@ -48,10 +48,14 @@ func capacityRatio(o CapacityBarOptions) (float64, bool) {
 // Geometry clamps to capacity while the native value and text retain overage.
 // Fill changes use finite paint-only translation; no timer or View loop is added.
 func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
-	return capacityBar(c, o, false)
+	root := ui.Box(c)
+	disabled, observe := watchDisabled(c, root)
+	defer observe()
+	o.ReduceMotion = o.ReduceMotion || disabled
+	return capacityBar(c, root, o, false)
 }
 
-func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Element {
+func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlighted bool) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	geometry := capacityGeometry(o.Size)
 	trackTop := (geometry.lane - geometry.track) / 2
@@ -66,7 +70,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	if o.Text != "" {
 		label += " · " + o.Text
 	}
-	root := ui.Box(c).FillWidth().MinWidth(0).Height(geometry.lane).Role(ui.RoleGroup).Label(label)
+	root.FillWidth().MinWidth(0).Height(geometry.lane).Role(ui.RoleGroup).Label(label)
 	if known {
 		root.Role(ui.RoleMeter).Range(0, math.Max(o.Capacity, o.Value), o.Value)
 	}
@@ -83,7 +87,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	if known {
 		share = float32(math.Min(1, ratio))
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || motionPaused(c, root)
 	root.Children(func() {
 		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
@@ -106,7 +110,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 		} else {
 			dashed := tok.Border.Control
 			track.Draw(func(p *ui.Painter, r ui.Rect) {
-				p.StrokeDashed(r, dashed, radius, 1)
+				paintUnknownTrack(p, r, dashed)
 			})
 		}
 	})
@@ -163,7 +167,9 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	if hovered {
 		fade = 0
 	}
-	reduced := o.Bar.ReduceMotion || c.Preferences().ReduceMotion
+	disabled, observe := watchDisabled(c, root)
+	defer observe()
+	reduced := o.Bar.ReduceMotion || c.Preferences().ReduceMotion || disabled || motionPaused(c, root)
 	return root.Children(func() {
 		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(tok.Surface.Hover).IgnoreInput(true).AccessHidden(true)
 		if reduced {
@@ -175,6 +181,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 		// Keep the track visible when the text columns need to truncate.
 		ui.Box(c).Grow(1).Basis(0).MinWidthPercent(8).Children(func() {
 			bar := o.Bar
+			bar.ReduceMotion = reduced
 			bar.Label = o.Label
 			if bar.Text == "" {
 				bar.Text = text
@@ -182,7 +189,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 					bar.Text = o.ValueLabel + " " + text
 				}
 			}
-			capacityBar(c, bar, hovered)
+			capacityBar(c, ui.Box(c), bar, hovered)
 		})
 		if o.ValueLabel == "" {
 			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(fontSize).LineHeight(theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
