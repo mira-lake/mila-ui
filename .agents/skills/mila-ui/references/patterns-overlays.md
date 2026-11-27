@@ -59,7 +59,7 @@ floatingpanel.Panel(c, &w.renameState, floatingpanel.PanelOptions{
 ### Read-Only Preview (`ui/hovercard`) & Menus (`ui/menu`)
 
 - Share a `*hovercard.Scope` across sibling rows/links (`Scope.Close()` on teardown) to get single-open exclusivity and fast warm handoff (`WarmWindow`).
-- For row actions, prefer `menu.ActionMenu` with `ActionItem.Hold` for destructive items (`ActionMenu-02`) and `MenuIdentity` headers (`Menu-09`..`10`).
+- For row actions, prefer `menu.ActionMenu` with `ActionItem.Hold` for destructive items (`ActionMenu-02`) and `MenuIdentity` headers (`Menu-09` and `Menu-10`).
 
 ### Toasts & Persistent Inbox (`ui/notification`, `ui/notificationcenter`)
 

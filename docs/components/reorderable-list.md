@@ -91,10 +91,11 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - During a pointer drag on a grip handle, `reorderlist.List` previews neighbor
     displacement locally without mutating caller data (`State.Dragging()`,
     `State.ActiveID()`, `State.TargetIndex()`).
-  - `Options.OnReorder(Move{ID, From, To})` fires **once** when the pointer is
-    released over a changed slot (`From != To`), or immediately when a keyboard
-    command moves an item. `reorderlist.MoveSlice(slice, mv.From, mv.To)`
-    applies the index move to a shallow copy of the host slice.
+  - A drop on a different slot or a keyboard move queues a reorder request.
+    `Options.OnReorder(Move{ID, From, To})` fires once after layout confirms
+    the list is visible and enabled and the move is still valid. In the callback,
+    `reorderlist.MoveSlice(slice, mv.From, mv.To)` applies the move to a shallow
+    copy of the host slice.
   - If the host adopts the new order on the next build, displaced and dropped
     cards settle smoothly from their residual preview offsets into their new
     slots with zero visual jump, and the trailing ordinal badge rolls via
@@ -105,7 +106,7 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - Pressing `Escape` during a grip press or drag, receiving `PressCanceled`,
     calling `State.Cancel()`, disabling the list or active item mid-drag, or
     unmounting `List` aborts the gesture immediately without calling `OnReorder`.
-  - Before invoking `OnReorder` on release, `List` verifies that the host's
+  - Before delivering a drop, `List` verifies that the host's
     `Item.ID` sequence still matches the snapshot captured at press start; if an
     external update inserted, removed, or reordered rows mid-drag, the stale
     pointer gesture is discarded rather than writing indices onto the wrong item.
@@ -293,16 +294,13 @@ another accepting group exists, including an empty or collapsed group. Unnamed
 items use their item position, excluding headers, in accessible labels and live
 announcements. Pointer-drop announcements report the adopted host order.
 
-Before hiding a still-mounted parent with native `Hidden`, the host must call
-`State.Cancel()`. Hidden retains native child state and does not unmount the list;
-there is no public SDK query for an ancestor's Hidden state. Unmount cancels
-through the component's existing mount guard. A host panel can preserve values
-and cancel its gesture together:
+`List` and `Groups` automatically cancel an active press, drag, or pending
+move when a parent becomes hidden, invisible, or disabled, when the list
+leaves the viewport, or when it unmounts. A canceled move emits neither
+`OnReorder` nor `OnMove`. Call `State.Cancel()` to explicitly abandon a
+gesture or pending move while the panel remains available.
 
 ```go
-if !panelVisible {
-    listState.Cancel()
-}
 ui.Column(c).Hidden(!panelVisible).Children(func() {
     reorderlist.List(c, &listState, items, options)
 })

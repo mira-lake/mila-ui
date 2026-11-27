@@ -24,7 +24,9 @@ const skillIndex = skillDirectory + "/references/catalog-index.md"
 var indexPackageRow = regexp.MustCompile("(?m)^\\| `(ui/[^ `]+)` \\|")
 var indexCodeRange = regexp.MustCompile(`([A-Za-z]+)-(\d+)(?:\.\.([A-Za-z]+)-(\d+))?`)
 var skillPackageReference = regexp.MustCompile("`(?:github\\.com/mira-lake/mila-ui/)?(ui/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)`")
-var skillFormCode = regexp.MustCompile(`\b[A-Z][A-Za-z]+-[0-9]{2,}\b`)
+
+// Range endpoints may share a Markdown code span or use separate spans.
+var skillFormCode = regexp.MustCompile("\\b([A-Z][A-Za-z0-9]*-[0-9]{2,})(?:`?\\.\\.`?([0-9]+))?\\b")
 var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
 
 func strictSkillIndex() bool {
@@ -172,12 +174,13 @@ func expandIndexCodes(t *testing.T, item string) []string {
 func TestSkillReferencesValid(t *testing.T) {
 	root := repoRoot(t)
 	exports := loadPublicUIExports(t, root)
+	forms := newSkillFormCatalog(t, gallery.Catalog())
 	err := filepath.WalkDir(filepath.Join(root, skillDirectory), func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !entry.IsDir() && filepath.Ext(path) == ".md" {
-			checkSkillMarkdownFile(t, root, path, exports)
+			checkSkillMarkdownFile(t, root, path, exports, forms)
 		}
 		return nil
 	})
@@ -247,7 +250,7 @@ func loadPublicUIExports(t *testing.T, root string) map[string]map[string]bool {
 	return exports
 }
 
-func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]map[string]bool) {
+func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]map[string]bool, forms skillFormCatalog) {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -266,12 +269,77 @@ func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]
 			t.Errorf("%s refers to missing package %q", path, match[1])
 		}
 	}
-	for _, code := range skillFormCode.FindAllString(text, -1) {
-		if _, ok := gallery.LookupCatalogCode(code); !ok {
-			t.Errorf("%s refers to unknown Gallery form %q", path, code)
-		}
+	for _, msg := range forms.errorsIn(text) {
+		t.Errorf("%s: %s", path, msg)
 	}
 	checkSkillSymbols(t, path, text, exports)
+}
+
+type skillFormCatalog struct {
+	numberByCode map[string]int
+	maxByName    map[string]int
+}
+
+func newSkillFormCatalog(t *testing.T, entries []gallery.CatalogEntry) skillFormCatalog {
+	t.Helper()
+	forms := skillFormCatalog{numberByCode: map[string]int{}, maxByName: map[string]int{}}
+	for _, entry := range entries {
+		code := strings.ToLower(entry.Code)
+		name, suffix, _ := strings.Cut(code, "-")
+		n, err := strconv.Atoi(suffix)
+		if err != nil {
+			t.Fatalf("invalid Gallery form %q: %v", entry.Code, err)
+		}
+		forms.numberByCode[code] = n
+		forms.maxByName[name] = max(forms.maxByName[name], n)
+	}
+	return forms
+}
+
+func (forms skillFormCatalog) errorsIn(text string) []string {
+	var errs []string
+	for _, match := range skillFormCode.FindAllStringSubmatch(text, -1) {
+		if _, ok := forms.numberByCode[strings.ToLower(match[1])]; !ok {
+			errs = append(errs, fmt.Sprintf("unknown Gallery form %q", match[1]))
+			continue
+		}
+		if match[2] == "" {
+			continue
+		}
+		name, _, _ := strings.Cut(match[1], "-")
+		end := name + "-" + match[2]
+		number, ok := forms.numberByCode[strings.ToLower(end)]
+		if !ok {
+			errs = append(errs, fmt.Sprintf("unknown Gallery form %q in range %q", end, match[0]))
+			continue
+		}
+		if want := forms.maxByName[strings.ToLower(name)]; number != want {
+			errs = append(errs, fmt.Sprintf("Gallery range %q must end at %s-%02d", match[0], name, want))
+		}
+	}
+	return errs
+}
+
+func TestSkillFormRanges(t *testing.T) {
+	forms := newSkillFormCatalog(t, []gallery.CatalogEntry{
+		{Code: "Menu-100"}, {Code: "Menu-01"}, {Code: "Menu-99"}, {Code: "Tag-01"}, {Code: "Tag-02"},
+	})
+	if got := forms.errorsIn("`Menu-01`..`100`, Menu-99..100, `Tag-01..02`, `Tag-01`"); len(got) != 0 {
+		t.Errorf("valid Gallery forms: %v", got)
+	}
+	for _, tc := range []struct{ text, wantError string }{
+		{"`Menu-01`..`99`", "must end at Menu-100"},
+		{"Tag-01..02, `Menu-01..99`", "must end at Menu-100"},
+		{"Menu-02..100", "unknown Gallery form \"Menu-02\""},
+		{"Menu-01..02", "unknown Gallery form \"Menu-02\""},
+		{"Menu-01..101", "unknown Gallery form \"Menu-101\""},
+		{"Tag-01, Menu-00", "unknown Gallery form \"Menu-00\""},
+	} {
+		got := forms.errorsIn(tc.text)
+		if len(got) != 1 || !strings.Contains(got[0], tc.wantError) {
+			t.Errorf("checking %q: got %v, want %q", tc.text, got, tc.wantError)
+		}
+	}
 }
 
 func checkSkillSymbols(t *testing.T, path, text string, exports map[string]map[string]bool) {
