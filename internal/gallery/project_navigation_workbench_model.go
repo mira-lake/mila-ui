@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -90,14 +89,23 @@ type navWorkbenchDemo struct {
 	WorktreePeekSimulated bool
 	Reduced               bool
 
-	// Top-bar quick search, structured view filter, and quick settings popover state.
-	SearchOpen          bool
-	SearchQuery         string
-	FilterOpen          bool
-	FilterState         filter.State
-	FilterConditions    []filter.Condition
-	FilterRevision      uint64
-	SettingsPopoverOpen bool
+	// Top-bar quick search and composable view/filter control menu state.
+	SearchOpen           bool
+	SearchQuery          string
+	ViewMenuOpen         bool
+	HideHibernated       bool
+	HideEmptyWorktrees   bool
+	FilterStatRunning    bool
+	FilterStatWaiting    bool
+	FilterStatIdle       bool
+	FilterStatHibernated bool
+	FilterTypeAgent      bool
+	FilterTypeCLI        bool
+	FilterUnreadYes      bool
+	FilterUnreadNo       bool
+	FilterWorkersYes     bool
+	FilterWorkersNo      bool
+	ProjectVisible       map[string]*bool
 
 	// Retained interactive states (disposed in close).
 	HoverScope    hovercard.Scope
@@ -217,9 +225,31 @@ func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.Reduced = false
 }
 
+func (d *navWorkbenchDemo) applyDefaultFilters() {
+	d.HideHibernated = false
+	d.HideEmptyWorktrees = false
+	d.FilterStatRunning = true
+	d.FilterStatWaiting = true
+	d.FilterStatIdle = true
+	d.FilterStatHibernated = true
+	d.FilterTypeAgent = true
+	d.FilterTypeCLI = true
+	d.FilterUnreadYes = true
+	d.FilterUnreadNo = true
+	d.FilterWorkersYes = true
+	d.FilterWorkersNo = true
+	for _, ptr := range d.ProjectVisible {
+		if ptr != nil {
+			*ptr = true
+		}
+	}
+}
+
 func (d *navWorkbenchDemo) init(locale string) {
 	if !d.initialized {
 		d.applyDefaultPrefs()
+		d.ProjectVisible = make(map[string]*bool)
+		d.applyDefaultFilters()
 		d.WorktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.SessionMenus = make(map[string]*menu.ActionMenuState)
 		d.Archives = make(map[string]*button.UndoButtonState)
@@ -240,10 +270,9 @@ func (d *navWorkbenchDemo) reset(locale string) {
 	d.applyDefaultPrefs()
 	d.SearchOpen = false
 	d.SearchQuery = ""
-	d.FilterOpen = false
-	d.FilterConditions = nil
-	d.FilterRevision++
-	d.SettingsPopoverOpen = false
+	d.ViewMenuOpen = false
+	clear(d.ProjectVisible)
+	d.applyDefaultFilters()
 	d.Scroll = ui.ScrollState{}
 	d.RevealID = ""
 	d.LastEvent = ""
@@ -979,59 +1008,164 @@ func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess
 	}
 }
 
-func (d *navWorkbenchDemo) hasActiveFilter() bool {
-	return strings.TrimSpace(d.SearchQuery) != "" || len(d.FilterConditions) > 0
+func (d *navWorkbenchDemo) sortLabel(locale string) string {
+	switch d.SortMode {
+	case "name":
+		return navWorkbenchCopy(locale, "SortName")
+	case "status":
+		return navWorkbenchCopy(locale, "SortStatus")
+	default:
+		return navWorkbenchCopy(locale, "SortRecent")
+	}
+}
+
+func (d *navWorkbenchDemo) projectVisiblePtr(projectID string) *bool {
+	if d.ProjectVisible == nil {
+		d.ProjectVisible = make(map[string]*bool)
+	}
+	ptr := d.ProjectVisible[projectID]
+	if ptr == nil {
+		v := true
+		ptr = &v
+		d.ProjectVisible[projectID] = ptr
+	}
+	return ptr
+}
+
+func (d *navWorkbenchDemo) isProjectVisible(projectID string) bool {
+	if d.ProjectVisible == nil {
+		return true
+	}
+	if ptr := d.ProjectVisible[projectID]; ptr != nil {
+		return *ptr
+	}
+	return true
+}
+
+func (d *navWorkbenchDemo) hiddenProjectCount() int {
+	n := 0
+	for i := range d.Projects {
+		if !d.isProjectVisible(d.Projects[i].ID) {
+			n++
+		}
+	}
+	return n
+}
+
+func (d *navWorkbenchDemo) showAllProjects() {
+	for i := range d.Projects {
+		*d.projectVisiblePtr(d.Projects[i].ID) = true
+	}
+}
+
+func (d *navWorkbenchDemo) visibleDisplayPropCount() int {
+	n := 0
+	for _, on := range []bool{d.ShowWorktreeGuides, d.ShowWorkerBadges, d.ShowRuntimeTag, d.HoverEnabled} {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
+func (d *navWorkbenchDemo) showAllDisplayProps() {
+	d.ShowWorktreeGuides = true
+	d.ShowWorkerBadges = true
+	d.ShowRuntimeTag = true
+	d.HoverEnabled = true
+}
+
+func (d *navWorkbenchDemo) activeFacetCount() int {
+	n := 0
+	if !d.FilterStatRunning || !d.FilterStatWaiting || !d.FilterStatIdle || !d.FilterStatHibernated {
+		n++
+	}
+	if !d.FilterTypeAgent || !d.FilterTypeCLI {
+		n++
+	}
+	if !d.FilterUnreadYes || !d.FilterUnreadNo {
+		n++
+	}
+	if !d.FilterWorkersYes || !d.FilterWorkersNo {
+		n++
+	}
+	return n
+}
+
+func (d *navWorkbenchDemo) activeViewFilterCount() int {
+	n := d.activeFacetCount()
+	if d.HideHibernated {
+		n++
+	}
+	if d.HideEmptyWorktrees && d.ShowWorktrees {
+		n++
+	}
+	if d.hiddenProjectCount() > 0 {
+		n++
+	}
+	return n
+}
+
+func (d *navWorkbenchDemo) isViewMenuModified() bool {
+	return (d.SortMode != "" && d.SortMode != "recent") ||
+		d.activeViewFilterCount() > 0 ||
+		!d.ShowWorktrees || d.visibleDisplayPropCount() < 4
+}
+
+func (d *navWorkbenchDemo) resetViewMenu(locale string) {
+	d.SortMode = "recent"
+	d.ShowWorktrees = true
+	d.showAllDisplayProps()
+	d.applyDefaultFilters()
+	d.LastEvent = navWorkbenchCopy(locale, "EventViewReset")
 }
 
 func (d *navWorkbenchDemo) clearFilters() {
 	d.SearchQuery = ""
 	d.SearchOpen = false
-	d.FilterConditions = nil
-	d.FilterOpen = false
-	d.FilterRevision++
+	d.applyDefaultFilters()
 }
 
-func workbenchFilterFields(locale string) []filter.Field {
-	eq := []filter.Operator{
-		{ID: "eq", Label: filterCopy(locale, "filterDemoIs")},
-		{ID: "neq", Label: filterCopy(locale, "filterDemoIsNot")},
+func (d *navWorkbenchDemo) expandAllWorktrees(locale string) {
+	for pi := range d.Projects {
+		d.Projects[pi].Expanded = true
+		for wi := range d.Projects[pi].Worktrees {
+			d.Projects[pi].Worktrees[wi].Expanded = true
+		}
 	}
-	return []filter.Field{
-		{
-			ID: "status", Label: filterCopy(locale, "filterDemoRunStatus"), Kind: filter.Choice,
-			Icon: icons.CircleDot(), Operators: eq, DefaultOperator: "eq",
-			Options: []filter.Option{
-				{ID: string(status.SessionRunning), Label: navWorkbenchCopy(locale, "FilterStatusRunning")},
-				{ID: string(status.SessionWaiting), Label: navWorkbenchCopy(locale, "FilterStatusWaiting")},
-				{ID: string(status.SessionHibernated), Label: navWorkbenchCopy(locale, "FilterStatusHibernated")},
-				{ID: string(status.SessionIdle), Label: navWorkbenchCopy(locale, "FilterStatusIdle")},
-			},
-		},
-		{
-			ID: "unread", Label: filterCopy(locale, "filterDemoUnread"), Kind: filter.Choice,
-			Icon: icons.Mail(), Operators: eq, DefaultOperator: "eq",
-			Options: []filter.Option{
-				{ID: "true", Label: filterCopy(locale, "filterDemoYes")},
-				{ID: "false", Label: filterCopy(locale, "filterDemoNo")},
-			},
-		},
-		{
-			ID: "runtime", Label: navWorkbenchCopy(locale, "FilterRuntime"), Kind: filter.Choice,
-			Icon: icons.Terminal(), Operators: eq, DefaultOperator: "eq",
-			Options: []filter.Option{
-				{ID: string(status.RuntimeAgent), Label: "Agent"},
-				{ID: string(status.RuntimeCLI), Label: "CLI"},
-			},
-		},
-		{
-			ID: "workers", Label: navWorkbenchCopy(locale, "FilterWorkers"), Kind: filter.Choice,
-			Icon: icons.Network(), Operators: eq, DefaultOperator: "eq",
-			Options: []filter.Option{
-				{ID: "active", Label: navWorkbenchCopy(locale, "FilterWorkersActive")},
-				{ID: "none", Label: navWorkbenchCopy(locale, "FilterWorkersNone")},
-			},
-		},
+	d.LastEvent = navWorkbenchCopy(locale, "EventExpandedAll")
+}
+
+func (d *navWorkbenchDemo) hasUnreadSessions() bool {
+	for pi := range d.Projects {
+		for _, s := range d.Projects[pi].Sessions {
+			if status.SessionHasUnread(s.Status.Tone, s.Status.Unread) {
+				return true
+			}
+		}
+		for wi := range d.Projects[pi].Worktrees {
+			for _, s := range d.Projects[pi].Worktrees[wi].Sessions {
+				if status.SessionHasUnread(s.Status.Tone, s.Status.Unread) {
+					return true
+				}
+			}
+		}
 	}
+	return false
+}
+
+func (d *navWorkbenchDemo) markAllSessionsRead(locale string) {
+	for pi := range d.Projects {
+		for si := range d.Projects[pi].Sessions {
+			d.Projects[pi].Sessions[si].Status.Unread = false
+		}
+		for wi := range d.Projects[pi].Worktrees {
+			for si := range d.Projects[pi].Worktrees[wi].Sessions {
+				d.Projects[pi].Worktrees[wi].Sessions[si].Status.Unread = false
+			}
+		}
+	}
+	d.LastEvent = navWorkbenchCopy(locale, "EventMarkedAllRead")
 }
 
 func (d *navWorkbenchDemo) sessionMatches(sess sidebar.WorkspaceSession, projLabel, branch, query string) bool {
@@ -1043,30 +1177,51 @@ func (d *navWorkbenchDemo) sessionMatches(sess sidebar.WorkspaceSession, projLab
 			return false
 		}
 	}
-	for _, cond := range d.FilterConditions {
-		if len(cond.Values) == 0 {
-			continue
-		}
-		want := cond.Values[0]
-		matched := false
-		switch cond.Field {
-		case "status":
-			matched = string(sess.Status.Tone) == want
-		case "unread":
-			matched = status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread) == (want == "true")
-		case "runtime":
-			matched = string(sess.Runtime) == want
-		case "workers":
-			matched = (sess.ActiveWorkers > 0) == (want == "active")
-		default:
-			matched = true
-		}
-		if cond.Operator == "neq" {
-			matched = !matched
-		}
-		if !matched {
+	if d.HideHibernated && sess.Status.Tone == status.SessionHibernated {
+		return false
+	}
+	switch sess.Status.Tone {
+	case status.SessionRunning:
+		if !d.FilterStatRunning {
 			return false
 		}
+	case status.SessionWaiting, status.SessionInterrupting:
+		if !d.FilterStatWaiting {
+			return false
+		}
+	case status.SessionIdle, status.SessionUnread:
+		if !d.FilterStatIdle {
+			return false
+		}
+	case status.SessionHibernated:
+		if !d.FilterStatHibernated {
+			return false
+		}
+	default:
+		if !d.FilterStatRunning && !d.FilterStatWaiting && !d.FilterStatIdle && !d.FilterStatHibernated {
+			return false
+		}
+	}
+	if sess.Runtime == status.RuntimeCLI {
+		if !d.FilterTypeCLI {
+			return false
+		}
+	} else if !d.FilterTypeAgent {
+		return false
+	}
+	unread := status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread)
+	if unread && !d.FilterUnreadYes {
+		return false
+	}
+	if !unread && !d.FilterUnreadNo {
+		return false
+	}
+	hasWorkers := sess.ActiveWorkers > 0
+	if hasWorkers && !d.FilterWorkersYes {
+		return false
+	}
+	if !hasWorkers && !d.FilterWorkersNo {
+		return false
 	}
 	return true
 }
@@ -1118,36 +1273,50 @@ func sortWorkbenchSessions(sessions []sidebar.WorkspaceSession, mode string) []s
 	return out
 }
 
-// visibleProjects projects d.Projects through active search, filter, and sort
-// criteria while binding every projected project and worktree Open pointer back
-// to the authoritative model so disclosure toggles are never lost.
+// visibleProjects projects d.Projects through active search, filter, visibility,
+// and sort criteria while binding every projected project and worktree Open
+// pointer back to the authoritative model so disclosure toggles are never lost.
 func (d *navWorkbenchDemo) visibleProjects() ([]sidebar.WorkspaceProject, bool) {
 	query := strings.ToLower(strings.TrimSpace(d.SearchQuery))
-	filtering := query != "" || len(d.FilterConditions) > 0
+	revealMatches := query != "" || d.activeFacetCount() > 0
+	sessionFilter := revealMatches || d.HideHibernated
+	hideEmpty := d.HideEmptyWorktrees && d.ShowWorktrees
+	projectHidden := d.hiddenProjectCount() > 0
+	filtering := sessionFilter || hideEmpty || projectHidden
 	if !filtering && (d.SortMode == "" || d.SortMode == "recent") {
 		return d.Projects, false
 	}
 	out := make([]sidebar.WorkspaceProject, 0, len(d.Projects))
 	for pi := range d.Projects {
 		origP := &d.Projects[pi]
+		if !d.isProjectVisible(origP.ID) {
+			continue
+		}
 		proj := *origP
 		proj.Open = &origP.Expanded
 		if len(origP.Worktrees) > 0 {
 			proj.Worktrees = nil
 			for wi := range origP.Worktrees {
 				origW := &origP.Worktrees[wi]
+				if hideEmpty && len(origW.Sessions) == 0 {
+					continue
+				}
 				wt := *origW
 				wt.Open = &origW.Expanded
-				wtBranchMatch := query != "" && len(d.FilterConditions) == 0 && strings.Contains(strings.ToLower(origW.Branch), query)
+				wtBranchMatch := query != "" && d.activeFacetCount() == 0 && !d.HideHibernated &&
+					strings.Contains(strings.ToLower(origW.Branch), query)
 				var matched []sidebar.WorkspaceSession
 				for _, s := range origW.Sessions {
-					if !filtering || wtBranchMatch || d.sessionMatches(s, origP.Label, origW.Branch, query) {
+					if !sessionFilter || wtBranchMatch || d.sessionMatches(s, origP.Label, origW.Branch, query) {
 						matched = append(matched, s)
 					}
 				}
-				if !filtering || wtBranchMatch || len(matched) > 0 {
+				if hideEmpty && len(matched) == 0 {
+					continue
+				}
+				if !revealMatches || wtBranchMatch || len(matched) > 0 {
 					wt.Sessions = sortWorkbenchSessions(matched, d.SortMode)
-					if filtering && len(wt.Sessions) > 0 {
+					if revealMatches && len(wt.Sessions) > 0 {
 						forceOpen := true
 						wt.Open = &forceOpen
 					}
@@ -1155,7 +1324,7 @@ func (d *navWorkbenchDemo) visibleProjects() ([]sidebar.WorkspaceProject, bool) 
 				}
 			}
 			if !filtering || len(proj.Worktrees) > 0 {
-				if filtering {
+				if revealMatches {
 					forceOpen := true
 					proj.Open = &forceOpen
 				}
@@ -1165,13 +1334,13 @@ func (d *navWorkbenchDemo) visibleProjects() ([]sidebar.WorkspaceProject, bool) 
 		}
 		var matched []sidebar.WorkspaceSession
 		for _, s := range origP.Sessions {
-			if !filtering || d.sessionMatches(s, origP.Label, "", query) {
+			if !sessionFilter || d.sessionMatches(s, origP.Label, "", query) {
 				matched = append(matched, s)
 			}
 		}
-		if !filtering || len(matched) > 0 {
+		if !sessionFilter || len(matched) > 0 {
 			proj.Sessions = sortWorkbenchSessions(matched, d.SortMode)
-			if filtering {
+			if revealMatches {
 				forceOpen := true
 				proj.Open = &forceOpen
 			}

@@ -2,180 +2,20 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
-
-func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *theme.Appearance, openSettings func()) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	filterCount := len(d.FilterConditions)
-
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).
-		Padding(theme.SpaceTight, theme.SpaceTight, theme.SpaceTight).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Height(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, navWorkbenchCopy(locale, "TopBarTitle")).
-				FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
-
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
-				searchVariant := button.Quiet
-				if d.SearchOpen || strings.TrimSpace(d.SearchQuery) != "" {
-					searchVariant = button.Neutral
-				}
-				c.Key("wb-top-search")
-				button.Button(c, navWorkbenchCopy(locale, "TopSearchAction"), button.Options{
-					Icon:  icons.Search(),
-					Style: button.Style{Variant: searchVariant, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-				}).Tooltip(navWorkbenchCopy(locale, "TopSearchAction")).OnClick(func() {
-					d.SearchOpen = !d.SearchOpen
-					if !d.SearchOpen {
-						d.SearchQuery = ""
-					}
-				})
-
-				filterVariant := button.Quiet
-				if d.FilterOpen || filterCount > 0 {
-					filterVariant = button.Neutral
-				}
-				filterLabel := navWorkbenchCopy(locale, "TopFilterAction")
-				if filterCount > 0 {
-					filterLabel = fmt.Sprintf("%s (%d)", filterLabel, filterCount)
-				}
-				c.Key("wb-top-filter")
-				button.Button(c, filterLabel, button.Options{
-					Icon:  icons.ListFilter(),
-					Style: button.Style{Variant: filterVariant, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-				}).Tooltip(filterLabel).OnClick(func() {
-					d.FilterOpen = !d.FilterOpen
-				})
-
-				settingsVariant := button.Quiet
-				if d.SettingsPopoverOpen {
-					settingsVariant = button.Neutral
-				}
-				c.Key("wb-top-settings")
-				settingsBtn := button.Button(c, navWorkbenchCopy(locale, "TopDisplayAction"), button.Options{
-					Icon:  icons.SlidersHorizontal(),
-					Style: button.Style{Variant: settingsVariant, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-				}).Tooltip(navWorkbenchCopy(locale, "TopDisplayAction")).
-					HasPopup(ui.PopupDialog).Expanded(d.SettingsPopoverOpen).
-					OnClick(func() { d.SettingsPopoverOpen = !d.SettingsPopoverOpen })
-
-				c.Key("wb-top-settings-popover")
-				surface.Popover(c, settingsBtn, &d.SettingsPopoverOpen, func() {
-					renderNavQuickDisplayPopover(c, d, openSettings)
-				}, appearance).Role(ui.RoleDialog).Label(navWorkbenchCopy(locale, "TopDisplayAction"))
-
-				c.Key("wb-top-new-project")
-				button.Button(c, navWorkbenchCopy(locale, "TopNewProjectAction"), button.Options{
-					Icon:  icons.FolderPlus(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-				}).Tooltip(navWorkbenchCopy(locale, "TopNewProjectAction")).OnClick(func() {
-					d.createProject(locale)
-				})
-
-				c.Key("wb-top-new-session")
-				button.Button(c, navWorkbenchCopy(locale, "TopNewSessionAction"), button.Options{
-					Icon:  icons.MessageSquarePlus(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-				}).Tooltip(navWorkbenchCopy(locale, "TopNewSessionAction")).OnClick(func() {
-					pID, wID := d.targetProjectAndWorktree()
-					d.createSessionInTarget(locale, pID, wID)
-				})
-			})
-		})
-
-		if d.SearchOpen {
-			ui.Row(c.Key("wb-search-row")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-				c.Key("wb-search-input")
-				input.Input(c, &d.SearchQuery, input.Options{
-					Label:       navWorkbenchCopy(locale, "TopSearchAction"),
-					Placeholder: navWorkbenchCopy(locale, "TopSearchPlaceholder"),
-					Icon:        icons.Search(),
-					Size:        button.Small,
-				}).FillWidth()
-				if d.SearchQuery != "" {
-					c.Key("wb-search-clear")
-					button.Button(c, navWorkbenchCopy(locale, "TopClearFilter"), button.Options{
-						Icon:  icons.X(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
-					}).OnClick(func() { d.SearchQuery = "" })
-				}
-			})
-		}
-
-		if d.FilterOpen || filterCount > 0 {
-			c.Key("wb-filter-editor")
-			filter.Editor(c, &d.FilterState, d.FilterConditions, workbenchFilterFields(locale), filter.Options{
-				Scope:    "workspace-tree",
-				Revision: d.FilterRevision,
-				Stacked:  true,
-				OnChange: func(next []filter.Condition) {
-					d.FilterConditions = next
-				},
-			})
-		}
-	})
-}
-
-func renderNavQuickDisplayPopover(c *ui.Context, d *navWorkbenchDemo, openSettings func()) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-		ui.Text(c, navWorkbenchCopy(locale, "QuickPopoverTitle")).
-			FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
-
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			label := navWorkbenchCopy(locale, "SortLabel")
-			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
-			c.Key("quick-sort-seg")
-			segmented.Segmented(c, &d.SortMode, navSortOptions(locale), segmented.Options{
-				Label: label,
-				Size:  button.Small,
-				Block: true,
-			})
-		})
-
-		popSwitch := func(key, label string, val *bool) {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, label).FontSize(theme.FontLabel).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
-				c.Key(key)
-				toggle.Switch(c, val, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
-			})
-		}
-		popSwitch("quick-wt", navWorkbenchCopy(locale, "QuickShowWorktrees"), &d.ShowWorktrees)
-		popSwitch("quick-workers", navWorkbenchCopy(locale, "QuickShowWorkers"), &d.ShowWorkerBadges)
-		popSwitch("quick-hover", navWorkbenchCopy(locale, "QuickShowHover"), &d.HoverEnabled)
-
-		if openSettings != nil {
-			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
-			c.Key("quick-open-full-settings")
-			button.Button(c, navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
-				Icon:  icons.ExternalLink(),
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
-			}).FillWidth().Justify(ui.Start).OnClick(func() {
-				d.SettingsPopoverOpen = false
-				openSettings()
-			})
-		}
-	})
-}
 
 func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *theme.Appearance, openSettings func(), compact bool) {
 	locale := c.Locale()
@@ -521,7 +361,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     AnimateChanges:      true,
     ReduceMotion:        %t,
     Scroll:              &model.Scroll,
-    Header:              renderSidebarTopBar, // search, filter.Editor, display popover
+    Header:              renderSidebarTopBar, // quick search + composable view/filter menu
     OnWorktreeRow:       attachWorktreeHoverAndMenu,
     OnSessionRow:        attachSessionHoverAndMenu,
 }).Width(340).Height(512)`,

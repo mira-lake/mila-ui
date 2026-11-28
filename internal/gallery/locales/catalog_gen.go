@@ -52170,6 +52170,30 @@ func (msgs Messages) ProjectNavWorkbenchActToggleHibernate() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchActToggleHibernate", nil)
 }
 
+// ProjectNavWorkbenchActiveFilterPrefix says "已筛选"
+// in the language the app shows.
+func ProjectNavWorkbenchActiveFilterPrefix() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActiveFilterPrefix()
+}
+
+// ProjectNavWorkbenchActiveFilterPrefix says "已筛选"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActiveFilterPrefix() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActiveFilterPrefix", nil)
+}
+
+// ProjectNavWorkbenchActiveFilterSuffix says "项"
+// in the language the app shows.
+func ProjectNavWorkbenchActiveFilterSuffix() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchActiveFilterSuffix()
+}
+
+// ProjectNavWorkbenchActiveFilterSuffix says "项"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchActiveFilterSuffix() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchActiveFilterSuffix", nil)
+}
+
 // ProjectNavWorkbenchAlwaysShowRuntimeToggle says "始终常亮显示运行类型（关则仅悬停显现）"
 // in the language the app shows.
 func ProjectNavWorkbenchAlwaysShowRuntimeToggle() string {
@@ -52378,6 +52402,18 @@ func (msgs Messages) ProjectNavWorkbenchEventCreatedWorktree() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedWorktree", nil)
 }
 
+// ProjectNavWorkbenchEventExpandedAll says "已展开全部项目与工作树"
+// in the language the app shows.
+func ProjectNavWorkbenchEventExpandedAll() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventExpandedAll()
+}
+
+// ProjectNavWorkbenchEventExpandedAll says "已展开全部项目与工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventExpandedAll() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventExpandedAll", nil)
+}
+
 // ProjectNavWorkbenchEventHibernated says "已关闭进程并转入虚线休眠"
 // in the language the app shows.
 func ProjectNavWorkbenchEventHibernated() string {
@@ -52388,6 +52424,18 @@ func ProjectNavWorkbenchEventHibernated() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchEventHibernated() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventHibernated", nil)
+}
+
+// ProjectNavWorkbenchEventMarkedAllRead says "已将全部会话标为已读"
+// in the language the app shows.
+func ProjectNavWorkbenchEventMarkedAllRead() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventMarkedAllRead()
+}
+
+// ProjectNavWorkbenchEventMarkedAllRead says "已将全部会话标为已读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventMarkedAllRead() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventMarkedAllRead", nil)
 }
 
 // ProjectNavWorkbenchEventMarkedRead says "已标为已读"
@@ -52486,6 +52534,18 @@ func (msgs Messages) ProjectNavWorkbenchEventResumed() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventResumed", nil)
 }
 
+// ProjectNavWorkbenchEventViewReset says "已重置顶栏筛选与显示项"
+// in the language the app shows.
+func ProjectNavWorkbenchEventViewReset() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventViewReset()
+}
+
+// ProjectNavWorkbenchEventViewReset says "已重置顶栏筛选与显示项"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventViewReset() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventViewReset", nil)
+}
+
 // ProjectNavWorkbenchEventWorktreeMenu says "已触发工作树动作"
 // in the language the app shows.
 func ProjectNavWorkbenchEventWorktreeMenu() string {
@@ -52556,6 +52616,42 @@ func ProjectNavWorkbenchFilterStatusWaiting() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchFilterStatusWaiting() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterStatusWaiting", nil)
+}
+
+// ProjectNavWorkbenchFilterUnread says "未读状态"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterUnread() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterUnread()
+}
+
+// ProjectNavWorkbenchFilterUnread says "未读状态"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterUnread() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterUnread", nil)
+}
+
+// ProjectNavWorkbenchFilterUnreadNo says "已读"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterUnreadNo() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterUnreadNo()
+}
+
+// ProjectNavWorkbenchFilterUnreadNo says "已读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterUnreadNo() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterUnreadNo", nil)
+}
+
+// ProjectNavWorkbenchFilterUnreadYes says "仅未读"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterUnreadYes() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterUnreadYes()
+}
+
+// ProjectNavWorkbenchFilterUnreadYes says "仅未读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterUnreadYes() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterUnreadYes", nil)
 }
 
 // ProjectNavWorkbenchFilterWorkers says "后台子任务"
@@ -52630,11 +52726,11 @@ func (msgs Messages) ProjectNavWorkbenchGenWorktreeSession() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenWorktreeSession", nil)
 }
 
-// ProjectNavWorkbenchHint says "顶栏支持快速搜索、条件筛选与显示弹卡；悬停行满 380ms …"
+// ProjectNavWorkbenchHint says "顶栏支持快速搜索与视图/…"
 // in the language the app shows.
 func ProjectNavWorkbenchHint() string { return In(i18n.Locale()).ProjectNavWorkbenchHint() }
 
-// ProjectNavWorkbenchHint says "顶栏支持快速搜索、条件筛选与显示弹卡；悬停行满 380ms …"
+// ProjectNavWorkbenchHint says "顶栏支持快速搜索与视图/…"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchHint() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchHint", nil)
@@ -52728,18 +52824,6 @@ func ProjectNavWorkbenchProjNotes() string { return In(i18n.Locale()).ProjectNav
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchProjNotes() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchProjNotes", nil)
-}
-
-// ProjectNavWorkbenchQuickPopoverTitle says "列表显示与排序"
-// in the language the app shows.
-func ProjectNavWorkbenchQuickPopoverTitle() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchQuickPopoverTitle()
-}
-
-// ProjectNavWorkbenchQuickPopoverTitle says "列表显示与排序"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchQuickPopoverTitle() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchQuickPopoverTitle", nil)
 }
 
 // ProjectNavWorkbenchQuickShowHover says "慢速悬浮情报卡"
@@ -53026,30 +53110,6 @@ func (msgs Messages) ProjectNavWorkbenchTopClearFilter() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopClearFilter", nil)
 }
 
-// ProjectNavWorkbenchTopDisplayAction says "显示与排序设置"
-// in the language the app shows.
-func ProjectNavWorkbenchTopDisplayAction() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchTopDisplayAction()
-}
-
-// ProjectNavWorkbenchTopDisplayAction says "显示与排序设置"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchTopDisplayAction() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopDisplayAction", nil)
-}
-
-// ProjectNavWorkbenchTopFilterAction says "条件筛选"
-// in the language the app shows.
-func ProjectNavWorkbenchTopFilterAction() string {
-	return In(i18n.Locale()).ProjectNavWorkbenchTopFilterAction()
-}
-
-// ProjectNavWorkbenchTopFilterAction says "条件筛选"
-// in the language of msgs.
-func (msgs Messages) ProjectNavWorkbenchTopFilterAction() string {
-	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopFilterAction", nil)
-}
-
 // ProjectNavWorkbenchTopNewProjectAction says "新建项目"
 // in the language the app shows.
 func ProjectNavWorkbenchTopNewProjectAction() string {
@@ -53106,6 +53166,76 @@ func ProjectNavWorkbenchUsageTitle() string { return In(i18n.Locale()).ProjectNa
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchUsageTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchUsageTitle", nil)
+}
+
+// ProjectNavWorkbenchViewExpandAll says "展开全部工作树"
+// in the language the app shows.
+func ProjectNavWorkbenchViewExpandAll() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchViewExpandAll()
+}
+
+// ProjectNavWorkbenchViewExpandAll says "展开全部工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewExpandAll() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewExpandAll", nil)
+}
+
+// ProjectNavWorkbenchViewGuides says "工作树连线"
+// in the language the app shows.
+func ProjectNavWorkbenchViewGuides() string { return In(i18n.Locale()).ProjectNavWorkbenchViewGuides() }
+
+// ProjectNavWorkbenchViewGuides says "工作树连线"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewGuides() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewGuides", nil)
+}
+
+// ProjectNavWorkbenchViewHideEmpty says "隐藏空工作树"
+// in the language the app shows.
+func ProjectNavWorkbenchViewHideEmpty() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchViewHideEmpty()
+}
+
+// ProjectNavWorkbenchViewHideEmpty says "隐藏空工作树"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewHideEmpty() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewHideEmpty", nil)
+}
+
+// ProjectNavWorkbenchViewOpenSettings says "全部侧边栏设置…"
+// in the language the app shows.
+func ProjectNavWorkbenchViewOpenSettings() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchViewOpenSettings()
+}
+
+// ProjectNavWorkbenchViewOpenSettings says "全部侧边栏设置…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewOpenSettings() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewOpenSettings", nil)
+}
+
+// ProjectNavWorkbenchViewProjects says "项目显隐"
+// in the language the app shows.
+func ProjectNavWorkbenchViewProjects() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchViewProjects()
+}
+
+// ProjectNavWorkbenchViewProjects says "项目显隐"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewProjects() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewProjects", nil)
+}
+
+// ProjectNavWorkbenchViewRuntimeTag says "运行类型标签"
+// in the language the app shows.
+func ProjectNavWorkbenchViewRuntimeTag() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchViewRuntimeTag()
+}
+
+// ProjectNavWorkbenchViewRuntimeTag says "运行类型标签"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchViewRuntimeTag() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchViewRuntimeTag", nil)
 }
 
 // ProjectNavWorkbenchWorktreePeekEnabledToggle says "开启工作树态势透视（按住 Alt+Shift · 200ms 突出工作树汇总）"

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,19 +56,143 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 		t.Fatal("clearing search did not restore full session list")
 	}
 
-	// Structured filter via ui/filter hides non-CLI rows without jumping SelectedID.
-	s.NavWorkbench.Form.FilterConditions = []filter.Condition{
-		{ID: "rt", Field: "runtime", Operator: "eq", Values: []string{"cli"}},
+	// Open the composable view & filter control menu from the top bar.
+	viewBtn, ok := tt.AccessByRole(ui.RoleMenuButton, controlMenuCopy("zh-Hans", "TriggerLabel"))
+	if !ok {
+		t.Fatal("missing top-bar view & filter menu button")
 	}
+	tt.ClickAt(viewBtn.Bounds.X+viewBtn.Bounds.W/2, viewBtn.Bounds.Y+viewBtn.Bounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !s.NavWorkbench.Form.ViewMenuOpen {
+		t.Fatal("clicking top-bar view & filter button did not open control menu")
+	}
+
+	// Toggle inline switches "隐藏休眠项" and "隐藏空工作树": menu stays open,
+	// hibernated CLI session & empty chore/sandbox hide immediately without blowing open collapsed worktrees.
+	hideHib, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "HideHibernated"))
+	if !ok {
+		t.Fatal("missing HideHibernated inline switch inside top-bar menu")
+	}
+	tt.ClickAt(hideHib.Bounds.X+hideHib.Bounds.W/2, hideHib.Bounds.Y+hideHib.Bounds.H/2)
 	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || !s.NavWorkbench.Form.HideHibernated {
+		t.Fatalf("HideHibernated switch closed menu or did not toggle: open=%v hide=%v",
+			s.NavWorkbench.Form.ViewMenuOpen, s.NavWorkbench.Form.HideHibernated)
+	}
+	if tt.HasText(navWorkbenchCopy("zh-Hans", "SessCLI")) {
+		t.Fatal("HideHibernated did not hide hibernated CLI session")
+	}
+
+	hideEmpty, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, navWorkbenchCopy("zh-Hans", "ViewHideEmpty"))
+	if !ok {
+		t.Fatal("missing ViewHideEmpty inline switch inside top-bar menu")
+	}
+	tt.ClickAt(hideEmpty.Bounds.X+hideEmpty.Bounds.W/2, hideEmpty.Bounds.Y+hideEmpty.Bounds.H/2)
+	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || !s.NavWorkbench.Form.HideEmptyWorktrees {
+		t.Fatal("ViewHideEmpty did not stay open and toggle")
+	}
+	if tt.HasText("chore/sandbox") {
+		t.Fatal("ViewHideEmpty did not hide empty chore/sandbox worktree")
+	}
+
+	// Group header Reset restores defaults while keeping menu open.
+	resetBtn, ok := tt.AccessByRole(ui.RoleButton, controlMenuCopy("zh-Hans", "Reset"))
+	if !ok {
+		t.Fatal("missing group-header Reset action after modifying menu state")
+	}
+	tt.ClickAt(resetBtn.Bounds.X+resetBtn.Bounds.W/2, resetBtn.Bounds.Y+resetBtn.Bounds.H/2)
+	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || s.NavWorkbench.Form.HideHibernated || s.NavWorkbench.Form.HideEmptyWorktrees {
+		t.Fatal("group-header Reset closed menu or failed to restore filters")
+	}
+
+	// Hover "项目显隐" -> hide docs-site via eye toggle without closing menu, then click "显示全部".
+	projEntry, ok := tt.AccessByRole(ui.RoleMenuItem, navWorkbenchCopy("zh-Hans", "ViewProjects"))
+	if !ok {
+		t.Fatal("missing Projects visibility submenu entry")
+	}
+	tt.Move(projEntry.Bounds.X+projEntry.Bounds.W/2, projEntry.Bounds.Y+projEntry.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	docsEye, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "docs-site")
+	if !ok {
+		t.Fatal("missing docs-site visibility toggle inside Projects submenu")
+	}
+	tt.ClickAt(docsEye.Bounds.X+docsEye.Bounds.W/2, docsEye.Bounds.Y+docsEye.Bounds.H/2)
+	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || s.NavWorkbench.Form.isProjectVisible("wb-proj-docs") {
+		t.Fatal("hiding docs-site closed menu or did not update visibility")
+	}
+	showAllBtn, ok := tt.AccessByRole(ui.RoleButton, controlMenuCopy("zh-Hans", "ShowAll"))
+	if !ok {
+		t.Fatal("missing ShowAll header action after hiding a project")
+	}
+	tt.ClickAt(showAllBtn.Bounds.X+showAllBtn.Bounds.W/2, showAllBtn.Bounds.Y+showAllBtn.Bounds.H/2)
+	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || !s.NavWorkbench.Form.isProjectVisible("wb-proj-docs") {
+		t.Fatal("ShowAll closed menu or failed to restore hidden project")
+	}
+
+	// Hover "筛选" -> hover "运行类型" -> uncheck Agent to keep only CLI rows without jumping SelectedID.
+	filterEntry, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter"))
+	if !ok {
+		t.Fatal("missing Filter cascading entry")
+	}
+	tt.Move(filterEntry.Bounds.X+filterEntry.Bounds.W/2, filterEntry.Bounds.Y+filterEntry.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	rtFacet, ok := tt.AccessByRole(ui.RoleMenuItem, navWorkbenchCopy("zh-Hans", "FilterRuntime"))
+	if !ok {
+		t.Fatal("missing Runtime facet inside Filter submenu")
+	}
+	tt.Move(rtFacet.Bounds.X+rtFacet.Bounds.W/2, rtFacet.Bounds.Y+rtFacet.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	agentOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Agent")
+	if !ok {
+		t.Fatal("missing Agent checkbox inside 3rd-level Runtime submenu")
+	}
+	tt.ClickAt(agentOpt.Bounds.X+agentOpt.Bounds.W/2, agentOpt.Bounds.Y+agentOpt.Bounds.H/2)
+	tt.Frame()
+	if !s.NavWorkbench.Form.ViewMenuOpen || s.NavWorkbench.Form.FilterTypeAgent {
+		t.Fatal("3rd-level Agent checkbox did not toggle while keeping menu open")
+	}
 	if !tt.HasText(navWorkbenchCopy("zh-Hans", "SessCLI")) || tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
-		t.Fatal("structured runtime=cli filter did not narrow session rows")
+		t.Fatal("unchecking Agent did not narrow session rows to CLI")
 	}
 	if s.NavWorkbench.Form.SelectedID != "wb-sess-routing" {
-		t.Fatalf("structured filter auto-jumped SelectedID to %q", s.NavWorkbench.Form.SelectedID)
+		t.Fatalf("multi-select filter auto-jumped SelectedID to %q", s.NavWorkbench.Form.SelectedID)
 	}
-	s.NavWorkbench.Form.clearFilters()
+
+	// Dismiss 3-level cascade back to closed -> compact active-filter bar appears with 1-click clear.
+	for range 3 {
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+	}
+	if s.NavWorkbench.Form.ViewMenuOpen {
+		t.Fatal("Escape did not close view & filter menu")
+	}
+	clearBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "TopClearFilter"))
+	if !ok {
+		t.Fatal("active filter summary bar missing 1-click clear button")
+	}
+	tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
 	tt.Frame()
+	if s.NavWorkbench.Form.activeViewFilterCount() != 0 || !tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
+		t.Fatal("active filter bar clear button did not restore all rows")
+	}
+
+	// Reopen menu and invoke one-shot "全部标为已读": clears unread flags and auto-closes menu.
+	tt.ClickAt(viewBtn.Bounds.X+viewBtn.Bounds.W/2, viewBtn.Bounds.Y+viewBtn.Bounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	markAll, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ActMarkDone"))
+	if !ok {
+		t.Fatal("missing Mark all as read one-shot action")
+	}
+	tt.ClickAt(markAll.Bounds.X+markAll.Bounds.W/2, markAll.Bounds.Y+markAll.Bounds.H/2)
+	tt.Frame()
+	if s.NavWorkbench.Form.ViewMenuOpen || s.NavWorkbench.Form.hasUnreadSessions() {
+		t.Fatalf("Mark all as read did not close menu or clear unread flags: open=%v unread=%v",
+			s.NavWorkbench.Form.ViewMenuOpen, s.NavWorkbench.Form.hasUnreadSessions())
+	}
 
 	// Right-click a standalone worktree row opens WorktreeActionMenu without changing selection.
 	wtBox, ok := tt.Find("feat/session-nav")
@@ -83,17 +206,6 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-
-	// Quick display popover opens from top bar gear/sliders icon and exposes Sort + ShowWorktrees.
-	dispBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "TopDisplayAction"))
-	if !ok {
-		t.Fatal("missing top-bar display settings button")
-	}
-	tt.ClickAt(dispBtn.Bounds.X+dispBtn.Bounds.W/2, dispBtn.Bounds.Y+dispBtn.Bounds.H/2)
-	tt.Advance(200 * time.Millisecond)
-	if !s.NavWorkbench.Form.SettingsPopoverOpen || !tt.HasText(navWorkbenchCopy("zh-Hans", "QuickPopoverTitle")) {
-		t.Fatal("clicking display settings button did not open quick popover")
-	}
 }
 
 func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
@@ -174,6 +286,27 @@ func TestProjectNavigationBrick3BEvidence(t *testing.T) {
 			}
 		}
 		savePNG(tt4, fmt.Sprintf("nav04-%s-default.png", m.name))
+		// Capture open top-bar composable view & filter menu across Light, Dark, and OLED Black
+		if viewBtn, ok := tt4.AccessByRole(ui.RoleMenuButton, controlMenuCopy("zh-Hans", "TriggerLabel")); ok {
+			tt4.ClickAt(viewBtn.Bounds.X+viewBtn.Bounds.W/2, viewBtn.Bounds.Y+viewBtn.Bounds.H/2)
+			tt4.Advance(200 * time.Millisecond)
+			savePNG(tt4, fmt.Sprintf("nav04-%s-view-menu.png", m.name))
+			if m.mode == theme.AppearanceDark {
+				if filt, ok := tt4.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter")); ok {
+					tt4.Move(filt.Bounds.X+filt.Bounds.W/2, filt.Bounds.Y+filt.Bounds.H/2)
+					tt4.Advance(250 * time.Millisecond)
+					if st, ok := tt4.AccessByRole(ui.RoleMenuItem, filterCopy("zh-Hans", "filterDemoRunStatus")); ok {
+						tt4.Move(st.Bounds.X+st.Bounds.W/2, st.Bounds.Y+st.Bounds.H/2)
+						tt4.Advance(250 * time.Millisecond)
+						savePNG(tt4, "nav04-dark-filter-cascade.png")
+					}
+				}
+			}
+			for range 3 {
+				tt4.Key(0, ui.KeyEscape)
+				tt4.Frame()
+			}
+		}
 		if m.mode == theme.AppearanceDark {
 			// Capture right-click WorktreeActionMenu directly inside ProjectNavigation-04
 			if wtBox, ok := tt4.Find("feat/session-nav"); ok {
@@ -183,12 +316,10 @@ func TestProjectNavigationBrick3BEvidence(t *testing.T) {
 				tt4.Key(0, ui.KeyEscape)
 				tt4.Frame()
 			}
-			// Capture active top-bar search + structured filter
+			// Capture active top-bar search + active filter summary strip
 			s4.NavWorkbench.Form.SearchOpen = true
-			s4.NavWorkbench.Form.FilterOpen = true
-			s4.NavWorkbench.Form.FilterConditions = []filter.Condition{
-				{ID: "st", Field: "status", Operator: "eq", Values: []string{"running"}},
-			}
+			s4.NavWorkbench.Form.HideHibernated = true
+			s4.NavWorkbench.Form.HideEmptyWorktrees = true
 			tt4.Frame()
 			savePNG(tt4, "nav04-dark-filtered.png")
 		}
