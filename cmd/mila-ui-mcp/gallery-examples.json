@@ -1566,5 +1566,8 @@
   ],
   "Working-11": [
     "working.WorkingBar(c, working.WorkingBarOptions{\n    OrbPhase: working.OrbWorking,\n    Visible: true, Status: \"Working\", Execution: working.ExecutionWorking,\n    Disconnected: false, Activity: working.WorkingParticleRing,\n    AnimateActivity: true, ReduceMotion: false,\n})"
+  ],
+  "WorktreeMenu-01": [
+    "// Retain one *menu.ActionMenuState per worktree ID and window.\nc.Key(wt.ID)\nsidebar.WorktreeActionMenu(c, &model.WorktreeMenus[wt.ID], sidebar.WorktreeMenuOptions{\n    ObjectID:        \"wt-clean\",\n    Branch:          \"feat/session-nav\",\n    BaseBranch:      \"main\",\n    Ahead: 0, Behind: 1,\n    HasRemote:       true,\n    HasUpstream:     true,\n    ExternalApps:    externalTargets,\n    OnOpenExternal:  openExternalTarget,\n    OnAction:        dispatchWorktreeAction,\n}, worktreeRow)"
   ]
 }

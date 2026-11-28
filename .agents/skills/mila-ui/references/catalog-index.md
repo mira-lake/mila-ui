@@ -64,7 +64,7 @@
 | `ui/selectionbar` | Provides a contextual bulk-action bar for a host-owned selection. | `Options`, `Bar` | [doc.go](../../../../ui/selectionbar/doc.go) |
 | `ui/settings` | Provides composable native primitives for structured settings pages: page headers, optional in-page secondary navigation (horizontal tabs or a vertical sub-rail). | `Block`, `DisclosureRow`, `Nested`, `BlockOptions`, `DisclosureRowOptions`, `Page`, `PageHeader`, `PinnedStage` | [doc.go](../../../../ui/settings/doc.go) |
 | `ui/shortcut` | Provides keyboard shortcut keycap displays, chord normalization, and capture-scoped shortcut recorders for MyGo. | `NewChord`, `ConflictBanner`, `Kbd`, `Keys`, `KbdOptions`, `KeysOptions`, `Recorder`, `EventChord` | [doc.go](../../../../ui/shortcut/doc.go) |
-| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorkspaceTreeOptions`, `StyleNavigationRow` | [doc.go](../../../../ui/sidebar/doc.go) |
+| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorkspaceJumpOptions`, `StyleNavigationRow` | [doc.go](../../../../ui/sidebar/doc.go) |
 | `ui/skeleton` | Provides decorative loading placeholders and named loading groups for MyGo. | `Style`, `Block`, `Circle`, `Group`, `BlockOptions`, `ParagraphOptions`, `Paragraph` | [doc.go](../../../../ui/skeleton/doc.go) |
 | `ui/slider` | Provides continuous, stepped, range, elastic, and numeric-input synchronized sliders. | `Slider`, `Options`, `BasicReasoningSlider`, `ElasticSlider`, `RangeSlider`, `BasicReasoningSliderOptions`, `ElasticSliderOptions`, `ReasoningSlider` | [doc.go](../../../../ui/slider/doc.go) |
 | `ui/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `AttachmentOptions` | [doc.go](../../../../ui/speechbubble/doc.go) |
@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (511 forms, 109 modules)
+## Gallery showroom (512 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -201,7 +201,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Module | Catalog codes | Topics | Gallery source |
 | --- | --- | --- | --- |
 | Workbench Layout | `ShellLayout-01` | `shell-layout` | [shell_layout.go](../../../../internal/gallery/shell_layout.go) |
-| Session Action Menu | `SessionMenu-01` | `menu` | [menu.go](../../../../internal/gallery/menu.go) |
+| Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_worktree.go](../../../../internal/gallery/menu_worktree.go) |
 | Session Info Panel | `ThreadInfo-01` | `thread-info` | [threadinfo.go](../../../../internal/gallery/threadinfo.go) |
 | Appearance Settings | `AppearanceCards-01` | `radio-cards` | [radio_cards.go](../../../../internal/gallery/radio_cards.go) |
 | Setting Switch | `SettingSwitch-01..SettingSwitch-03` | `toggle` | [toggle.go](../../../../internal/gallery/toggle.go) |

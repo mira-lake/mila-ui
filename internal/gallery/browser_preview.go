@@ -540,6 +540,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview") }
 	case holdMenuID:
 		return func(s *State, c *ui.Context) { renderHoldMenu(c, &s.HoldMenus.Preview) }
+	case worktreeMenuID:
+		return func(s *State, c *ui.Context) { renderWorktreeMenu(c, &s.WorktreeMenus.Preview, s.Appearance, true) }
 	case descriptiveMenuID:
 		return func(s *State, c *ui.Context) { renderDescriptiveMenu(c, &s.DescriptiveMenus.Preview) }
 	case keybindingsSettingsID:

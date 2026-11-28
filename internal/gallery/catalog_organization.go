@@ -100,7 +100,7 @@ var catalogModules = []catalogModule{
 	{"专业组件", "活动地形", "activity-terrain", strings.Fields("ActivityTerrain-01 ActivityTerrain-02 ActivityTerrain-03 ActivityTerrain-04")},
 	{"专业组件", "活动指示器", "activity-indicator", strings.Fields("ActivityIndicator-01 ActivityIndicator-02")},
 	{"工作台与场景", "默认工作台布局", "workbench-layout", strings.Fields("ShellLayout-01")},
-	{"工作台与场景", "会话动作菜单", "session-action-menu", strings.Fields("SessionMenu-01")},
+	{"工作台与场景", "会话动作菜单", "session-action-menu", strings.Fields("SessionMenu-01 WorktreeMenu-01")},
 	{"工作台与场景", "会话信息面板", "session-info-panel", strings.Fields("ThreadInfo-01")},
 	{"工作台与场景", "外观设置", "appearance-settings", strings.Fields("AppearanceCards-01")},
 	{"工作台与场景", "设置开关", "setting-switch", strings.Fields("SettingSwitch-01 SettingSwitch-02 SettingSwitch-03")},

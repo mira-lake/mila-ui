@@ -97,7 +97,13 @@ if !expanded {
     Label: "Workspace Navigation", SelectedID: model.SelectedID,
     ShowWorktrees: model.ShowWorktrees, AnimateChanges: true, Scroll: &model.Scroll,
     OnSelectWorktree: openWorktreeTabGroup, OnSelectSession: openSessionAndConfirmRead,
-}).Width(340).Height(430)`,
+}).Width(340).Height(476)`,
+	"menu-worktree": `sidebar.WorktreeActionMenu(c, &model.WorktreeMenus[wt.ID], sidebar.WorktreeMenuOptions{
+    ObjectID: wt.ID, Branch: wt.Branch, BaseBranch: wt.BaseBranch,
+    DirtyFiles: wt.DirtyFiles, RunningSessions: wt.RunningSessions,
+    HasRemote: wt.HasRemote, HasUpstream: wt.HasUpstream,
+    OnAction: dispatchWorktreeAction,
+}, worktreeRow)`,
 	"context-percent": `meter.ContextPercent(c, snapshot)
 tone := meter.ContextPercentColor(c, snapshot)`,
 	"context-window":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

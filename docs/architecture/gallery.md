@@ -17,7 +17,7 @@ Workbench & Scenarios groups application compositions by purpose.
 | Module | Slug | Forms |
 | --- | --- | --- |
 | 默认工作台布局 / Workbench Layout | `workbench-layout` | `ShellLayout-01` |
-| 会话动作菜单 / Session Action Menu | `session-action-menu` | `SessionMenu-01` |
+| 会话动作菜单 / Session Action Menu | `session-action-menu` | `SessionMenu-01`, `WorktreeMenu-01` |
 | 会话信息面板 / Session Info Panel | `session-info-panel` | `ThreadInfo-01` |
 | 外观设置 / Appearance Settings | `appearance-settings` | `AppearanceCards-01` |
 | 设置开关 / Setting Switch | `setting-switch` | `SettingSwitch-01` through `SettingSwitch-03` |

@@ -145,6 +145,7 @@ type State struct {
 	IdentityMenus           identityMenuFamily
 	DescriptiveMenus        descriptiveMenuFamily
 	HoldMenus               holdMenuFamily
+	WorktreeMenus           worktreeMenuFamily
 	Sliders                 sliderFamily
 	Selects                 selectFamily
 	Switches                switchFamily
@@ -178,6 +179,7 @@ func New() *State {
 		Links:           newLinkFamily(),
 		Menus:           newMenuFamily(),
 		HoldMenus:       newHoldMenuFamily(),
+		WorktreeMenus:   newWorktreeMenuFamily(),
 		Sliders:         newSliderFamily(),
 		Selects:         newSelectFamily(),
 		Switches:        newSwitchFamily(),

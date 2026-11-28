@@ -55,6 +55,10 @@ const (
 	// row and header actions (ExpandableCard, List Row, TaskMonitor, NotificationCenter).
 	// Matches theme.DurationFast.
 	ActionRevealDuration = 120 * time.Millisecond
+
+	// HoldConfirmDuration is the standard continuous press duration for
+	// destructive hold-to-confirm menu and action items (600 ms).
+	HoldConfirmDuration = 600 * time.Millisecond
 )
 
 // EnterEase is the shared deceleration curve for floating overlay and toast

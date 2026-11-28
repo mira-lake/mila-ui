@@ -1854,5 +1854,76 @@
     }
   },
   "worktreeHoverSessionsEmpty": "No AI sessions",
-  "worktreeHoverCleanText": "Working tree clean"
+  "worktreeHoverCleanText": "Working tree clean",
+  "worktreeMenuTrigger": "Worktree actions · {branch}",
+  "@worktreeMenuTrigger": {
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeMenuDetailPrimary": "Primary",
+  "worktreeMenuDetailBase": "vs {base}",
+  "@worktreeMenuDetailBase": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeMenuDetailNoUpstream": "No upstream",
+  "worktreeMenuDetailClean": "Clean",
+  "worktreeMenuDetailDirty": "{count} uncommitted",
+  "@worktreeMenuDetailDirty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuDetailLocked": "Locked",
+  "worktreeMenuOpenWorkspace": "Open worktree workspace",
+  "worktreeMenuNewSession": "New session here",
+  "worktreeMenuViewDiff": "View changes",
+  "worktreeMenuOpenTerminal": "Open terminal",
+  "worktreeMenuCopyPath": "Copy path",
+  "worktreeMenuOpenExternal": "Open in",
+  "worktreeMenuCommit": "Commit changes",
+  "worktreeMenuMerge": "Merge into base",
+  "worktreeMenuMergeDirtyReason": "Commit or ask AI to wrap up uncommitted changes first",
+  "worktreeMenuSync": "Sync with base",
+  "worktreeMenuSyncDirtyReason": "Commit uncommitted changes before syncing",
+  "worktreeMenuPublish": "Publish branch",
+  "worktreeMenuPush": "Push branch",
+  "worktreeMenuPR": "Create / view PR",
+  "worktreeMenuPRNoUpstreamReason": "Publish branch first to configure upstream",
+  "worktreeMenuAskAI": "Ask AI to wrap up / resolve",
+  "worktreeMenuRename": "Rename branch",
+  "worktreeMenuRemove": "Hold to remove worktree",
+  "worktreeMenuRemoveLockedReason": "Worktree is locked; unlock before removing",
+  "worktreeMenuRemoveRunningReason": "{count} active session(s) running; stop them first",
+  "@worktreeMenuRemoveRunningReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuRemoveDirtyReason": "{count} uncommitted change(s); commit or ask AI first",
+  "@worktreeMenuRemoveDirtyReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuRemoveUnmergedReason": "{count} unmerged commit(s); merge or push before removing",
+  "@worktreeMenuRemoveUnmergedReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

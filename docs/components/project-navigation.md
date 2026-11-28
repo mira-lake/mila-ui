@@ -244,3 +244,29 @@ persistent session hierarchy with live dynamic creation and removal motion:
   group and row transitions so single session inserts, atomic worktree +
   session creation, concurrent multi-item batches, archive undo removal, and
   whole-worktree removal reflow smoothly without nested double-collapse.
+
+## Worktree and Git action menu
+
+`WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases
+`sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
+header identity bar, aligned monospace command column, inline disabled reasons,
+and `600ms` continuous hold-to-confirm danger fill as `SessionMenu-01`:
+
+- **Comparison-base header identity**: `sidebar.WorktreeMenuHeaderDetail`
+  summarizes primary checkout status, comparison base (`BaseBranch`),
+  ahead/behind commit counts, missing upstream state, working tree cleanliness,
+  and lock state directly in the menu header.
+- **Three-section capability structure**:
+  - **Section 0 (Workspace & daily work)**: open worktree workspace, new
+    session, view changes (`git diff`), open terminal, copy path, and optional
+    external-app submenu (`ExternalApps`).
+  - **Section 1 (Sync & delivery)**: conditional `git commit` when dirty,
+    merge into base (`git merge`, omitted on primary checkouts), sync with base
+    (`SyncCommand`, default `git rebase`), upstream-aware `Publish branch`
+    (`git push -u`) vs `Push branch` (`git push`), Pull Request (guarded until
+    upstream is published), and an always-enabled AI wrap-up/conflict action.
+  - **Section 2 (Standalone lifecycle)**: `Rename branch` (`git branch -m`) and
+    `Hold to remove worktree` (`git worktree remove`, `600ms` hold), both
+    omitted on primary checkouts. Removal enforces prioritized safety guards
+    for locked worktrees, active running sessions, uncommitted dirty files, and
+    unmerged commits.

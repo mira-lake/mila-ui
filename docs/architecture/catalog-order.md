@@ -102,7 +102,7 @@ The inventory lists all 505 active forms in display order. Sidebar positions cou
 ### 工作台与场景
 
 - **默认工作台布局**: `ShellLayout-01`.
-- **会话动作菜单**: `SessionMenu-01`.
+- **会话动作菜单**: `SessionMenu-01`, `WorktreeMenu-01`.
 - **会话信息面板**: `ThreadInfo-01`.
 - **外观设置**: `AppearanceCards-01`.
 - **设置开关**: `SettingSwitch-01`, `SettingSwitch-02`, `SettingSwitch-03`.

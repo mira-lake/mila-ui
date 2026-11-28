@@ -340,15 +340,18 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 				t.Fatalf("%s: rendered redundant single-item link %q", tc.name, forbidden)
 			}
 			if tc.category == "工作台与场景" {
-				// Consecutive single-item families ShellLayout-01, SessionMenu-01, ThreadInfo-01 share row 0.
-				r1, ok1 := tt.Find("ShellLayout-01")
-				r2, ok2 := tt.Find("SessionMenu-01")
-				r3, ok3 := tt.Find("ThreadInfo-01")
-				if !ok1 || !ok2 || !ok3 {
-					t.Fatalf("missing workbench single-item cards: ok=%v,%v,%v", ok1, ok2, ok3)
+				// Consecutive single-item families ThreadInfo-01 and AppearanceCards-01 share a grid row.
+				r1, ok1 := tt.Find("ThreadInfo-01")
+				r2, ok2 := tt.Find("AppearanceCards-01")
+				if !ok1 || !ok2 {
+					t.Fatalf("missing workbench single-item cards: ok=%v,%v", ok1, ok2)
 				}
-				if math.Abs(float64(r1.Y-r2.Y)) > 2 || math.Abs(float64(r2.Y-r3.Y)) > 2 {
-					t.Fatalf("consecutive single-item families did not share a grid row: y1=%g y2=%g y3=%g", r1.Y, r2.Y, r3.Y)
+				if math.Abs(float64(r1.Y-r2.Y)) > 2 {
+					t.Fatalf("consecutive single-item families did not share a grid row: y1=%g y2=%g", r1.Y, r2.Y)
+				}
+				// Multi-item Session Action Menu family renders its View all 2 header.
+				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 2})) {
+					t.Fatal("multi-item Session Action Menu family missing View all 2 header")
 				}
 				// Each merged card displays its family tag cleanly.
 				if !tt.HasText(navigationText(tc.locale, "默认工作台布局")) || !tt.HasText(navigationText(tc.locale, "会话信息面板")) {

@@ -1996,5 +1996,76 @@
     }
   },
   "worktreeHoverSessionsEmpty": "暂无 AI 会话",
-  "worktreeHoverCleanText": "工作区目录干净"
+  "worktreeHoverCleanText": "工作区目录干净",
+  "worktreeMenuTrigger": "工作树操作 · {branch}",
+  "@worktreeMenuTrigger": {
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeMenuDetailPrimary": "主仓",
+  "worktreeMenuDetailBase": "相对 {base}",
+  "@worktreeMenuDetailBase": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeMenuDetailNoUpstream": "未配置上游",
+  "worktreeMenuDetailClean": "干净",
+  "worktreeMenuDetailDirty": "{count} 处未提交改动",
+  "@worktreeMenuDetailDirty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuDetailLocked": "已锁定",
+  "worktreeMenuOpenWorkspace": "打开工作树现场",
+  "worktreeMenuNewSession": "在此工作树新建会话",
+  "worktreeMenuViewDiff": "查看改动",
+  "worktreeMenuOpenTerminal": "打开终端",
+  "worktreeMenuCopyPath": "复制路径",
+  "worktreeMenuOpenExternal": "在外部打开",
+  "worktreeMenuCommit": "提交当前改动",
+  "worktreeMenuMerge": "本地合回主线",
+  "worktreeMenuMergeDirtyReason": "存在未提交改动，请先提交或交给 AI 收口",
+  "worktreeMenuSync": "同步主线最新进度",
+  "worktreeMenuSyncDirtyReason": "存在未提交改动，请先提交后再同步",
+  "worktreeMenuPublish": "发布分支",
+  "worktreeMenuPush": "推送分支",
+  "worktreeMenuPR": "创建 / 查看 PR",
+  "worktreeMenuPRNoUpstreamReason": "请先发布分支以配置远程上游",
+  "worktreeMenuAskAI": "交给 AI 收口 / 处理冲突",
+  "worktreeMenuRename": "重命名分支",
+  "worktreeMenuRemove": "长按移除工作树",
+  "worktreeMenuRemoveLockedReason": "工作树已锁定，请先解锁再移除",
+  "worktreeMenuRemoveRunningReason": "仍有 {count} 个运行中会话，请先停止后再移除",
+  "@worktreeMenuRemoveRunningReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuRemoveDirtyReason": "存在 {count} 处未提交改动，请先提交或交给 AI 收口",
+  "@worktreeMenuRemoveDirtyReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "worktreeMenuRemoveUnmergedReason": "尚有 {count} 笔未合入提交，请先合回主线或推送",
+  "@worktreeMenuRemoveUnmergedReason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

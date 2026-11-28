@@ -78,6 +78,7 @@ All 505 active component forms use named families.
 | `Menu-07` | Menu Decorations | `menu-decoration` | 151 | [Usage](../components/menu.md) |
 | `Menu-08` | Nested Menu | `menu-submenu` | 152 | [Usage](../components/menu.md) |
 | `SessionMenu-01` | Session Action Menu | `menu-session` | 153 | [Usage](../components/menu.md) |
+| `WorktreeMenu-01` | Worktree & Git Action Menu | `menu-worktree` | 797 | [Usage](../components/project-navigation.md#worktree-and-git-action-menu) |
 | `ContextMenu-01` | Context Menu | `menu-context` | 154 | [Usage](../components/menu.md) |
 | `ActionMenu-01` | Row Action Menu | `menu-session-context` | 155 | [Usage](../components/menu.md) |
 | `MenuBar-01` | Basic Menu Bar | `menubar-basic` | 156 | [Usage](../components/menubar.md) |

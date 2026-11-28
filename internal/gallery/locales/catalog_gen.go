@@ -42964,6 +42964,382 @@ func (msgs Messages) MenuHoldTitle() string {
 	return Catalog.Format(msgs.locale, "menuHoldTitle", nil)
 }
 
+// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
+// in the language the app shows.
+func MenuWorktreeActionAskAI() string { return In(i18n.Locale()).MenuWorktreeActionAskAI() }
+
+// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionAskAI() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionAskAI", nil)
+}
+
+// MenuWorktreeActionCommit says "已提交当前改动"
+// in the language the app shows.
+func MenuWorktreeActionCommit() string { return In(i18n.Locale()).MenuWorktreeActionCommit() }
+
+// MenuWorktreeActionCommit says "已提交当前改动"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionCommit() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionCommit", nil)
+}
+
+// MenuWorktreeActionCopyPath says "已复制工作树路径"
+// in the language the app shows.
+func MenuWorktreeActionCopyPath() string { return In(i18n.Locale()).MenuWorktreeActionCopyPath() }
+
+// MenuWorktreeActionCopyPath says "已复制工作树路径"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionCopyPath() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionCopyPath", nil)
+}
+
+// MenuWorktreeActionMerge says "已请求本地合回主线"
+// in the language the app shows.
+func MenuWorktreeActionMerge() string { return In(i18n.Locale()).MenuWorktreeActionMerge() }
+
+// MenuWorktreeActionMerge says "已请求本地合回主线"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionMerge() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionMerge", nil)
+}
+
+// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
+// in the language the app shows.
+func MenuWorktreeActionNewSession() string { return In(i18n.Locale()).MenuWorktreeActionNewSession() }
+
+// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionNewSession() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionNewSession", nil)
+}
+
+// MenuWorktreeActionOpenExternal says "已在外部应用打开"
+// in the language the app shows.
+func MenuWorktreeActionOpenExternal() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenExternal()
+}
+
+// MenuWorktreeActionOpenExternal says "已在外部应用打开"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenExternal() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenExternal", nil)
+}
+
+// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
+// in the language the app shows.
+func MenuWorktreeActionOpenTerminal() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenTerminal()
+}
+
+// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenTerminal() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenTerminal", nil)
+}
+
+// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
+// in the language the app shows.
+func MenuWorktreeActionOpenWorkspace() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenWorkspace()
+}
+
+// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenWorkspace() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenWorkspace", nil)
+}
+
+// MenuWorktreeActionPR says "已打开 PR 流程"
+// in the language the app shows.
+func MenuWorktreeActionPR() string { return In(i18n.Locale()).MenuWorktreeActionPR() }
+
+// MenuWorktreeActionPR says "已打开 PR 流程"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPR() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPR", nil)
+}
+
+// MenuWorktreeActionPublish says "已发布分支并配置上游"
+// in the language the app shows.
+func MenuWorktreeActionPublish() string { return In(i18n.Locale()).MenuWorktreeActionPublish() }
+
+// MenuWorktreeActionPublish says "已发布分支并配置上游"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPublish() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPublish", nil)
+}
+
+// MenuWorktreeActionPush says "已推送到远程分支"
+// in the language the app shows.
+func MenuWorktreeActionPush() string { return In(i18n.Locale()).MenuWorktreeActionPush() }
+
+// MenuWorktreeActionPush says "已推送到远程分支"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPush() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPush", nil)
+}
+
+// MenuWorktreeActionRemove says "已长按确认移除工作树"
+// in the language the app shows.
+func MenuWorktreeActionRemove() string { return In(i18n.Locale()).MenuWorktreeActionRemove() }
+
+// MenuWorktreeActionRemove says "已长按确认移除工作树"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionRemove() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionRemove", nil)
+}
+
+// MenuWorktreeActionRename says "已请求重命名分支"
+// in the language the app shows.
+func MenuWorktreeActionRename() string { return In(i18n.Locale()).MenuWorktreeActionRename() }
+
+// MenuWorktreeActionRename says "已请求重命名分支"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionRename() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionRename", nil)
+}
+
+// MenuWorktreeActionSync says "已请求同步主线最新进度"
+// in the language the app shows.
+func MenuWorktreeActionSync() string { return In(i18n.Locale()).MenuWorktreeActionSync() }
+
+// MenuWorktreeActionSync says "已请求同步主线最新进度"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionSync() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionSync", nil)
+}
+
+// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
+// in the language the app shows.
+func MenuWorktreeActionViewDiff() string { return In(i18n.Locale()).MenuWorktreeActionViewDiff() }
+
+// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionViewDiff() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionViewDiff", nil)
+}
+
+// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
+// in the language the app shows.
+func MenuWorktreeContract() string { return In(i18n.Locale()).MenuWorktreeContract() }
+
+// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeContract() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeContract", nil)
+}
+
+// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
+// in the language the app shows.
+func MenuWorktreeDescription() string { return In(i18n.Locale()).MenuWorktreeDescription() }
+
+// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeDescription() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeDescription", nil)
+}
+
+// MenuWorktreeExtEditor says "外部代码编辑器"
+// in the language the app shows.
+func MenuWorktreeExtEditor() string { return In(i18n.Locale()).MenuWorktreeExtEditor() }
+
+// MenuWorktreeExtEditor says "外部代码编辑器"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeExtEditor() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeExtEditor", nil)
+}
+
+// MenuWorktreeExtFiles says "系统文件管理器"
+// in the language the app shows.
+func MenuWorktreeExtFiles() string { return In(i18n.Locale()).MenuWorktreeExtFiles() }
+
+// MenuWorktreeExtFiles says "系统文件管理器"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeExtFiles() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeExtFiles", nil)
+}
+
+// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
+// in the language the app shows.
+func MenuWorktreeHint() string { return In(i18n.Locale()).MenuWorktreeHint() }
+
+// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeHint() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeHint", nil)
+}
+
+// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
+// in the language the app shows.
+func MenuWorktreeIdleFeedback() string { return In(i18n.Locale()).MenuWorktreeIdleFeedback() }
+
+// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeIdleFeedback() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeIdleFeedback", nil)
+}
+
+// MenuWorktreeName says "工作树与 Git 动作菜单"
+// in the language the app shows.
+func MenuWorktreeName() string { return In(i18n.Locale()).MenuWorktreeName() }
+
+// MenuWorktreeName says "工作树与 Git 动作菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeName() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeName", nil)
+}
+
+// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
+// in the language the app shows.
+func MenuWorktreeOptExternalApps() string { return In(i18n.Locale()).MenuWorktreeOptExternalApps() }
+
+// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptExternalApps() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptExternalApps", nil)
+}
+
+// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
+// in the language the app shows.
+func MenuWorktreeOptHasRemote() string { return In(i18n.Locale()).MenuWorktreeOptHasRemote() }
+
+// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptHasRemote() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptHasRemote", nil)
+}
+
+// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
+// in the language the app shows.
+func MenuWorktreeOptLocked() string { return In(i18n.Locale()).MenuWorktreeOptLocked() }
+
+// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptLocked() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptLocked", nil)
+}
+
+// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
+// in the language the app shows.
+func MenuWorktreeOutcomeCommitted() string { return In(i18n.Locale()).MenuWorktreeOutcomeCommitted() }
+
+// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeCommitted() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeCommitted", nil)
+}
+
+// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
+// in the language the app shows.
+func MenuWorktreeOutcomeMerged() string { return In(i18n.Locale()).MenuWorktreeOutcomeMerged() }
+
+// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeMerged() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeMerged", nil)
+}
+
+// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
+// in the language the app shows.
+func MenuWorktreeOutcomePublished() string { return In(i18n.Locale()).MenuWorktreeOutcomePublished() }
+
+// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomePublished() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomePublished", nil)
+}
+
+// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
+// in the language the app shows.
+func MenuWorktreeOutcomeRemoved() string { return In(i18n.Locale()).MenuWorktreeOutcomeRemoved() }
+
+// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeRemoved() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeRemoved", nil)
+}
+
+// MenuWorktreePresetClean says "干净已发布"
+// in the language the app shows.
+func MenuWorktreePresetClean() string { return In(i18n.Locale()).MenuWorktreePresetClean() }
+
+// MenuWorktreePresetClean says "干净已发布"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetClean() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetClean", nil)
+}
+
+// MenuWorktreePresetDirty says "有未提交改动"
+// in the language the app shows.
+func MenuWorktreePresetDirty() string { return In(i18n.Locale()).MenuWorktreePresetDirty() }
+
+// MenuWorktreePresetDirty says "有未提交改动"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetDirty() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetDirty", nil)
+}
+
+// MenuWorktreePresetNoUpstream says "未配置上游"
+// in the language the app shows.
+func MenuWorktreePresetNoUpstream() string { return In(i18n.Locale()).MenuWorktreePresetNoUpstream() }
+
+// MenuWorktreePresetNoUpstream says "未配置上游"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetNoUpstream() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetNoUpstream", nil)
+}
+
+// MenuWorktreePresetPrimary says "主工作区 main"
+// in the language the app shows.
+func MenuWorktreePresetPrimary() string { return In(i18n.Locale()).MenuWorktreePresetPrimary() }
+
+// MenuWorktreePresetPrimary says "主工作区 main"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetPrimary() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetPrimary", nil)
+}
+
+// MenuWorktreePresetRunning says "有运行中会话"
+// in the language the app shows.
+func MenuWorktreePresetRunning() string { return In(i18n.Locale()).MenuWorktreePresetRunning() }
+
+// MenuWorktreePresetRunning says "有运行中会话"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetRunning() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetRunning", nil)
+}
+
+// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
+// in the language the app shows.
+func MenuWorktreePurpose() string { return In(i18n.Locale()).MenuWorktreePurpose() }
+
+// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePurpose() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePurpose", nil)
+}
+
+// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
+// in the language the app shows.
+func MenuWorktreeScenarioHeading() string { return In(i18n.Locale()).MenuWorktreeScenarioHeading() }
+
+// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeScenarioHeading() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeScenarioHeading", nil)
+}
+
+// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
+// in the language the app shows.
+func MenuWorktreeUsageTitle() string { return In(i18n.Locale()).MenuWorktreeUsageTitle() }
+
+// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeUsageTitle() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeUsageTitle", nil)
+}
+
 // MenuHoverContract says "悬停短暂停顿后自动展开，指针离开按钮与菜单并经过短暂缓冲后关闭；仍支持点击与 Es…"
 // in the language the app shows.
 //
