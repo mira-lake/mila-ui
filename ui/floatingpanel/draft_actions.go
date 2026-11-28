@@ -47,12 +47,12 @@ func (a *draftActions) submit() {
 
 func (a *draftActions) bindEditor(editor ui.Element) {
 	a.pending = ui.Local(editor, "fp-action", func() draftAction { return draftAction{} })
-	composing := editor.Composing()
+	preedit := overlay.TrackPreedit(editor)
 	editor.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter && k.Key != ui.KeyEscape {
 			return false
 		}
-		if !a.current() || overlay.TextKeyComposing(k, composing) {
+		if !a.current() || preedit.Composing(k) {
 			return true
 		}
 		if k.Key == ui.KeyEscape {

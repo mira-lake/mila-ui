@@ -738,3 +738,39 @@ func TestAllThreeAppearancesAndIdleZeroFrames(t *testing.T) {
 		}
 	}
 }
+
+func TestHoverOpenDelay(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		delay, want time.Duration
+	}{
+		{"default", 0, hovercard.DefaultOpenDelay},
+		{"custom", 2 * hovercard.DefaultOpenDelay, 2 * hovercard.DefaultOpenDelay},
+		{"immediate", -time.Millisecond, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := newEnTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					helptip.HelpTip(c, helptip.Options{Label: "Help", Markdown: "Details", Trigger: helptip.TriggerHover, OpenDelay: tc.delay, ReduceMotion: true})
+				})
+			}, 400, 240)
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "Help")
+			if !ok {
+				t.Fatal("missing help trigger")
+			}
+			tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+			tt.Frame()
+			if tc.want > 0 {
+				tt.Advance(tc.want - time.Millisecond)
+				if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
+					t.Fatal("tooltip opened early")
+				}
+				tt.Advance(time.Millisecond)
+			}
+			tt.Advance(time.Millisecond)
+			if _, open := tt.AccessByRole(ui.RoleTooltip, ""); !open {
+				t.Fatal("tooltip did not open after dwell and layout confirmation")
+			}
+		})
+	}
+}

@@ -171,7 +171,7 @@ func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
 	}
 }
 
-func TestHoverDwellConfirmAnchorCancelsOnSameBuildRouteHide(t *testing.T) {
+func TestHoverDwellReadyOnCancelsOnSameBuildRouteHide(t *testing.T) {
 	var dwell HoverDwell
 	hovered := false
 	hidden := false
@@ -184,7 +184,7 @@ func TestHoverDwellConfirmAnchorCancelsOnSameBuildRouteHide(t *testing.T) {
 				dwell.Reset()
 				return
 			}
-			if dwell.Ready(c, c.Now(), HoverOpenDelay) && dwell.ConfirmAnchor(c, anchor) {
+			if dwell.ReadyOn(c, anchor, HoverOpenDelay) {
 				opened++
 			}
 		})
@@ -216,7 +216,7 @@ func TestHoverDwellConfirmAnchorCancelsOnSameBuildRouteHide(t *testing.T) {
 	}
 }
 
-func TestHoverDwellConfirmAnchorOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
+func TestHoverDwellReadyOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		paintRep bool
@@ -243,7 +243,7 @@ func TestHoverDwellConfirmAnchorOpensOnTimeDuringConcurrentAnimation(t *testing.
 						dwell.Reset()
 						return
 					}
-					if dwell.Ready(c, c.Now(), HoverOpenDelay) && dwell.ConfirmAnchor(c, anchor) {
+					if dwell.ReadyOn(c, anchor, HoverOpenDelay) {
 						opened++
 					}
 				})

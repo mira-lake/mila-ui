@@ -115,6 +115,11 @@ func (d *HoverDwell) Ready(c *ui.Context, now time.Time, delay time.Duration) bo
 	return true
 }
 
+// ReadyOn reports whether the dwell has elapsed and layout confirmed the anchor.
+func (d *HoverDwell) ReadyOn(c *ui.Context, anchor ui.Element, delay time.Duration) bool {
+	return d.Ready(c, c.Now(), delay) && d.ConfirmAnchor(c, anchor)
+}
+
 // ConfirmAnchor verifies that anchor remains mounted, enabled, and visible
 // after the current build's layout commits before allowing a matured pointer
 // claim to open an overlay. On the first build where a dwell matures, it arms

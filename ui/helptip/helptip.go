@@ -31,11 +31,9 @@ type clickState struct {
 	onOpenChange func(bool)
 }
 
-func (s *clickState) retire(clearLocal bool) {
+func (s *clickState) retire() {
 	if !s.inClick {
-		if clearLocal {
-			s.localOpen = false
-		}
+		s.localOpen = false
 		return
 	}
 	ptr := s.boundPtr
@@ -44,9 +42,7 @@ func (s *clickState) retire(clearLocal bool) {
 	}
 	wasOpen := *ptr || s.reportedOpen
 	*ptr = false
-	if clearLocal {
-		s.localOpen = false
-	}
+	s.localOpen = false
 	fn := s.onOpenChange
 	s.inClick = false
 	s.boundPtr = nil
@@ -105,14 +101,14 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 
 	st := ui.Local(btn, "helptip-local", func() clickState { return clickState{} })
 	mount.Bind(c, btn, "helptip-owner", st, func(s *clickState) {
-		s.retire(true)
+		s.retire()
 	})
 
 	if o.Trigger == TriggerHover {
 		// Retire any previous TriggerClick session cleanly before switching to
 		// read-only HoverCard mode.
 		if st.inClick {
-			st.retire(true)
+			st.retire()
 		}
 		styleTrigger(tok, btn, false, disabled, highContrast)
 		btn.Children(func() {
@@ -126,6 +122,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 			Width:        width,
 			MaxHeight:    maxH,
 			Scope:        o.Scope,
+			OpenDelay:    o.OpenDelay,
 			Appearance:   o.Appearance,
 			Disabled:     disabled,
 			ReduceMotion: reduced,
@@ -140,7 +137,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	// between controlled and uncontrolled), retire the previous binding cleanly
 	// using its own callback before attaching the new one.
 	if st.inClick && st.boundPtr != o.Open {
-		st.retire(true)
+		st.retire()
 	}
 	st.inClick = true
 	st.boundPtr = o.Open

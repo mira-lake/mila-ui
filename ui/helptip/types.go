@@ -2,6 +2,7 @@ package helptip
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -158,6 +159,9 @@ type Options struct {
 	// Open optionally binds [TriggerClick] open state to a caller-owned boolean.
 	// Ignored in [TriggerHover] mode (which is coordinated via [Scope]).
 	Open *bool
+	// OpenDelay sets the pointer dwell for [TriggerHover]. Zero uses
+	// [hovercard.DefaultOpenDelay]. A negative duration opens immediately.
+	OpenDelay time.Duration
 	// Scope optionally coordinates [TriggerHover] previews across sibling
 	// triggers for shared warm handoff and single-open exclusion.
 	Scope        *hovercard.Scope
