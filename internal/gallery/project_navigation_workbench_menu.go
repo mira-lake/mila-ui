@@ -53,7 +53,7 @@ func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *th
 				c.Key("wb-top-view-menu")
 				trigger := menu.DropdownMenu(c, &d.ViewMenuOpen, d.viewMenuGroups(locale, openSettings), menu.Options{
 					Label:     viewLabel,
-					Placement: menu.MenuBelowEnd,
+					Placement: menu.MenuBelowStart,
 					Width:     264,
 					MaxHeight: 520,
 					Trigger: button.Options{

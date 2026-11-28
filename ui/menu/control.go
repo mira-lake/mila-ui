@@ -196,3 +196,47 @@ func filterMenuGroups(groups []MenuGroup, query string) []MenuGroup {
 	}
 	return out
 }
+
+func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
+	if searchPlaceholder != "" {
+		return true
+	}
+	for _, g := range groups {
+		if g.ActionLabel != "" {
+			return true
+		}
+		for _, e := range g.Items {
+			if e.Control != MenuControlDefault || e.Value != "" || e.SearchPlaceholder != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth float32, searchPlaceholder string) float32 {
+	leadingSlot := menuHasLeadingSlot(groups)
+	minW := float32(160)
+	if searchPlaceholder != "" {
+		minW = 204
+	}
+	w := minW
+	for _, g := range groups {
+		if g.Label != "" || g.ActionLabel != "" {
+			hw := float32(28)
+			if g.Label != "" {
+				lw, _ := c.MeasureText(0, ui.Span{Text: g.Label, Font: c.Theme().Font, Size: theme.FontCaption})
+				hw += lw
+			}
+			if g.ActionLabel != "" {
+				aw, _ := c.MeasureText(0, ui.Span{Text: g.ActionLabel, Font: c.Theme().Font, Size: theme.FontCaption, Weight: 500})
+				hw += aw + 20
+			}
+			w = max(w, hw)
+		}
+		for _, e := range g.Items {
+			w = max(w, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+		}
+	}
+	return w
+}

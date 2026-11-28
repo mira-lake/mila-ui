@@ -223,7 +223,9 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				var commandWidth float32
 				prefixWidth, commandWidth = menuCommandLayout(c, groups)
 				requested := o.Width
-				if !(requested > 0) {
+				if isControlSubmenu(groups, searchPlaceholder) {
+					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder)
+				} else if !(requested > 0) {
 					requested = max(float32(280), commandWidth)
 				}
 				width := menuPanelWidth(c, requested, true)
