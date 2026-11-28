@@ -24,11 +24,24 @@ Each compact pool focuses on at most two dimensions:
 3. **Anchored detail card (`Groups`)**: deeper cycles (such as monthly quotas)
    and secondary provider buckets (such as an Opus/Codex bucket) live in the
    anchored `DetailCard`. Each window uses a compact 2-row layout — `Label ·
-   Resets in …` with a right-aligned tabular percentage above a 6-DIP
-   `meter.CapacityBarCompact` with optional elapsed-time reference ticks — and
-   consolidates full window telemetry into the bar's hover tooltip and
-   accessible label (distinguishing consumed percentage, remaining percentage,
-   and elapsed cycle).
+   Resets in …` with a right-aligned tabular percentage (overrideable via
+   `Window.ValueText`) above a 6-DIP `meter.CapacityBarCompact` with optional
+   elapsed-time reference ticks. The bar's accessible label announces the active
+   scale, complement percentage, and elapsed cycle, while its hover tooltip also
+   appends optional `Detail` and `Meta` notes.
+   - **`DisplayMode`**: defaults to `DisplayUsed` (zero value and any
+     unrecognized enum value fall back to `DisplayUsed`: bar length
+     `100 - Remaining`, elapsed tick at `Elapsed`, and tabular consumed
+     percentage). Switch to `DisplayRemaining` to plot remaining percentage
+     (`Remaining`) with the elapsed tick at `100 - Elapsed`. Compact rail
+     indicators always represent remaining water level regardless of
+     `DisplayMode`.
+   - **Header mode tag (`OnDisplayModeChange`)**: when set on
+     `DetailCardOptions` or `RailOptions`, the card header renders a compact
+     clickable status tag beside the refresh button to toggle between `Used`
+     and `Left`. The widget does not persist the active mode internally; store
+     the `next` mode delivered to `OnDisplayModeChange` in host state and pass
+     it back through `DisplayMode`.
 
 ## Two visual variants
 

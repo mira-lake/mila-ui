@@ -135,7 +135,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 							wKey = cardWindowKey{explicit: false, occ: wi}
 						}
 						c.Key(wKey)
-						renderWindowRow(c, pool, w, rowReduced)
+						renderWindowRow(c, pool, w, o.DisplayMode, rowReduced)
 					}
 				})
 			}
@@ -195,22 +195,31 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				}
 			})
 
+			hasModeToggle := o.OnDisplayModeChange != nil
 			hasRefresh := o.OnRefresh != nil || refreshing
 			hasClose := o.ShowClose && o.OnClose != nil
-			if hasRefresh || hasClose {
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
-					if hasRefresh {
-						c.Key("quotapool-card-refresh")
-						renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, o.OnRefresh)
+			if hasModeToggle || hasRefresh || hasClose {
+				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+					if hasModeToggle {
+						c.Key("quotapool-card-display-mode")
+						renderCardDisplayModeTag(c, tok, o.DisplayMode, disabled, o.OnDisplayModeChange)
 					}
-					if hasClose {
-						c.Key("quotapool-card-close")
-						closeLabel := i18n.Text(c, "quotaPoolCloseDetail", nil)
-						button.IconButton(c, closeLabel, icons.X(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: rowReduced,
-						}).OnClick(o.OnClose)
+					if hasRefresh || hasClose {
+						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
+							if hasRefresh {
+								c.Key("quotapool-card-refresh")
+								renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, o.OnRefresh)
+							}
+							if hasClose {
+								c.Key("quotapool-card-close")
+								closeLabel := i18n.Text(c, "quotaPoolCloseDetail", nil)
+								button.IconButton(c, closeLabel, icons.X(), button.Style{
+									Variant:      button.Quiet,
+									Size:         button.Small,
+									ReduceMotion: rowReduced,
+								}).OnClick(o.OnClose)
+							}
+						})
 					}
 				})
 			}
@@ -233,6 +242,65 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	})
 
 	return card
+}
+
+func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode, disabled bool, onChange func(DisplayMode)) {
+	isRemaining := mode == DisplayRemaining
+	shortKey := "quotaPoolModeUsed"
+	actionKey := "quotaPoolModeSwitchToRemaining"
+	nextMode := DisplayRemaining
+	tone := tok.Status.Neutral
+	dotColor := tok.Text.Muted
+	if isRemaining {
+		shortKey = "quotaPoolModeRemaining"
+		actionKey = "quotaPoolModeSwitchToUsed"
+		nextMode = DisplayUsed
+		tone = tok.Status.Info
+		dotColor = tone.Fill
+	}
+	shortText := i18n.Text(c, shortKey, nil)
+	actionLabel := i18n.Text(c, actionKey, nil)
+
+	btn := ui.ButtonBase(c).Height(22).Shrink(0).
+		Padding(0, 7).PaddingStart(6).Gap(5).
+		Radius(theme.RadiusSmall).AlignItems(ui.Center).Justify(ui.Center).
+		Label(actionLabel).Tooltip(actionLabel).KeepFocus().
+		Disabled(disabled || onChange == nil).DimDisabled(false)
+
+	bg, fg, edge := tone.Surface, tone.Text, tone.Border
+	switch {
+	case btn.IsDisabled():
+		bg = tok.Disabled.Surface
+		fg = tok.Text.Muted
+		edge = tok.Disabled.Border
+		dotColor = tok.Text.Muted
+	case btn.Pressed():
+		bg = tone.SurfacePressed
+		if !isRemaining {
+			fg = tok.Text.Primary
+		}
+	case btn.Hovered():
+		bg = tone.SurfaceHover
+		if !isRemaining {
+			fg = tok.Text.Primary
+		}
+	}
+	if !btn.IsDisabled() {
+		btn.Cursor(ui.CursorPointer).OnClick(func() {
+			onChange(nextMode)
+		})
+	}
+	btn.Background(bg)
+	if btn.FocusVisible() {
+		btn.Border(1.5, tok.Focus.Ring)
+	} else {
+		btn.Border(theme.BorderWidthBase, edge)
+	}
+	btn.Children(func() {
+		ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(dotColor).AccessHidden(true)
+		ui.Text(c, shortText).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).
+			TextColor(fg).SingleLine().AccessHidden(true)
+	})
 }
 
 func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled bool, onRefresh func()) {
@@ -286,7 +354,7 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 	})
 }
 
-func renderWindowRow(c *ui.Context, pool Pool, w Window, reduced bool) {
+func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduced bool) {
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	warnAt := w.WarnAt
@@ -298,56 +366,84 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, reduced bool) {
 		dangerAt = pool.DangerAt
 	}
 	rem, tier := classifyHealth(w.Remaining, w.Unknown, warnAt, dangerAt)
-
-	valText := w.ValueText
-	if valText == "" {
-		if tier == healthUnknown {
-			valText = "—"
-		} else {
-			valText = formatWindowPercent(rem)
-		}
-	}
+	used := clampPercent(100 - rem)
+	isRemaining := mode == DisplayRemaining
 
 	barColor := detailBarTone(tok, tier, w.Color)
-	consumed := 100 - rem
+	barValue := used
+	if isRemaining {
+		barValue = rem
+	}
 	if tier == healthUnknown {
-		consumed = 0
+		barValue = 0
 	}
 
+	var elapsedPct float64
+	hasElapsed := w.Elapsed != nil && isFinite(*w.Elapsed)
 	var ref *float64
-	if w.Elapsed != nil && isFinite(*w.Elapsed) {
-		e := clampPercent(*w.Elapsed)
-		ref = &e
+	var elapsedText string
+	if hasElapsed {
+		elapsedPct = clampPercent(*w.Elapsed)
+		marker := elapsedPct
+		if isRemaining {
+			marker = clampPercent(100 - elapsedPct)
+		}
+		ref = &marker
+		elapsedText = i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": int(math.Round(elapsedPct))})
+	}
+
+	var (
+		valText     = w.ValueText
+		activeTip   string
+		otherTip    string
+		activeScale string
+	)
+	if tier == healthUnknown {
+		if valText == "" {
+			valText = "—"
+		}
+	} else {
+		activeStr := formatWindowPercent(barValue)
+		if valText == "" {
+			valText = activeStr
+		}
+		if isRemaining {
+			activeScale = i18n.Text(c, "quotaPoolLeft", nil)
+			activeTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": activeStr})
+			otherTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": formatWindowPercent(used)})
+		} else {
+			activeScale = i18n.Text(c, "quotaPoolUsed", nil)
+			activeTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": activeStr})
+			otherTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": formatWindowPercent(rem)})
+		}
 	}
 
 	// Explicit semantic reading for CapacityBar so screen readers unambiguously
-	// distinguish consumed capacity (Value/Now) from remaining quota and cycle elapsed.
-	var barText string
+	// match the plotted scale (used vs remaining) with its complement and cycle elapsed.
+	readingParts := make([]string, 0, 3)
 	if tier == healthUnknown {
-		barText = i18n.Text(c, "quotaPoolUnknown", nil)
+		readingParts = append(readingParts, i18n.Text(c, "quotaPoolUnknown", nil))
 	} else {
-		readingParts := make([]string, 0, 3)
-		readingParts = append(readingParts, i18n.Text(c, "quotaPoolUsed", nil))
-		readingParts = append(readingParts, i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": valText}))
-		if ref != nil {
-			readingParts = append(readingParts, i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": int(math.Round(*ref))}))
-		}
-		barText = strings.Join(readingParts, " · ")
+		readingParts = append(readingParts, activeScale, otherTip)
 	}
+	if hasElapsed {
+		readingParts = append(readingParts, elapsedText)
+	}
+	barText := strings.Join(readingParts, " · ")
 
 	// Single consolidated hover tooltip on the bar itself (preserving full
-	// label, remaining/unknown status, cycle elapsed, detail, and reset meta).
-	tipParts := make([]string, 0, 5)
+	// label, active metric and complement, cycle elapsed, detail, and reset meta).
+	tipParts := make([]string, 0, 6)
 	if w.Label != "" {
 		tipParts = append(tipParts, w.Label)
 	}
 	if tier == healthUnknown {
 		tipParts = append(tipParts, i18n.Text(c, "quotaPoolUnknown", nil))
 	} else {
-		tipParts = append(tipParts, i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": valText}))
+		tipParts = append(tipParts, activeTip, otherTip)
 	}
-	if ref != nil {
-		tipParts = append(tipParts, i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": int(math.Round(*ref))}))
+	if hasElapsed {
+		tipParts = append(tipParts, elapsedText)
 	}
 	if w.Detail != "" {
 		tipParts = append(tipParts, w.Detail)
@@ -390,7 +486,7 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, reduced bool) {
 		bar := meter.CapacityBar(c, meter.CapacityBarOptions{
 			Label:        w.Label,
 			Text:         barText,
-			Value:        consumed,
+			Value:        barValue,
 			Capacity:     100,
 			Unknown:      tier == healthUnknown,
 			Reference:    ref,
@@ -403,11 +499,10 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, reduced bool) {
 }
 
 func formatWindowPercent(v float64) string {
-	rounded := math.Round(v*10) / 10
-	if math.Abs(rounded-math.Round(rounded)) < 0.05 {
-		return fmt.Sprintf("%d%%", int(math.Round(rounded)))
-	}
-	return fmt.Sprintf("%.1f%%", rounded)
+	v = clampPercent(v)
+	s := fmt.Sprintf("%.1f", v)
+	s = strings.TrimSuffix(s, ".0")
+	return s + "%"
 }
 
 func resolvedGroups(c *ui.Context, pool Pool) []Group {

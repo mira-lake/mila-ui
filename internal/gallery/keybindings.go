@@ -271,29 +271,35 @@ func (d *keybindingsDemo) submitAddDialog(locale string) bool {
 
 func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 	t := c.Theme()
+	tok := theme.TokensFor(t)
 	locale := c.Locale()
 	txt := func(k string) string { return keybindingsCopy(locale, k) }
 	plat := d.platform()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-			Padding(6, 10).Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
+			Padding(6, 10).Radius(t.Radius).Background(tok.Surface.Inset).Border(1, tok.Border.Base).
 			Children(func() {
-				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
-				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
 			})
-		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Base).Children(func() {
 			limit := min(3, len(d.Items))
 			for idx := range limit {
 				it := d.Items[idx]
 				c.Key(it.ID)
-				row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Padding(8, 12)
+				row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Padding(7, 12)
 				if idx > 0 {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
+					row.BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 				}
 				row.Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, it.title(locale)).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
-						ui.Text(c, txt("WhenLabel")+" "+it.Scope).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+						ui.Text(c, it.title(locale)).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…")
+						ui.Box(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).
+							Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
+							Tooltip(txt("WhenLabel") + ": " + it.Scope).
+							Children(func() {
+								ui.Text(c, it.Scope).Font("monospace").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+							})
 					})
 					shortcut.Keys(c, it.Chord, shortcut.KeysOptions{Platform: plat, Size: shortcut.CapSmall})
 				})
@@ -484,9 +490,14 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					})
 				})
 		} else {
+			tok := theme.TokensFor(t)
 			padX := float32(18)
+			padY := float32(7)
+			rowGap := float32(6)
 			if isNarrow {
 				padX = 14
+				padY = 9
+				rowGap = 7
 			}
 			c.Key("kb-scroll")
 			ui.Scroll(c).TrackScroll(&d.Scroll).FillWidth().MaxHeight(520).Padding(0, 0, 4, 0).Gap(20).Children(func() {
@@ -515,12 +526,12 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 									itemTitle := item.title(locale)
 									c.Key(item.ID)
 
-									row := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, padX)
+									row := ui.Column(c).FillWidth().MinWidth(0).Gap(rowGap).Padding(padY, padX)
 									if pos > 0 {
-										row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
+										row.BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 									}
 									if !isNarrow && !item.State.HasConflict() && row.Hovered() {
-										row.Background(t.Text.Alpha(0.035))
+										row.Background(tok.Surface.Hover)
 									}
 
 									recOpts := shortcut.RecorderOptions{
@@ -542,35 +553,33 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 									}
 
 									row.Children(func() {
-										renderTitleBadge := func() {
-											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-												ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
-												if item.Custom {
-													ui.Box(c).Padding(1, 6).Radius(4).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).Children(func() {
-														ui.Text(c, txt("CustomBadge")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+										renderTitleContent := func() {
+											ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
+											if item.Custom {
+												ui.Box(c).Shrink(0).Padding(1, 6).Radius(theme.RadiusSmall).
+													Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
+													Children(func() {
+														ui.Text(c, txt("CustomBadge")).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
 													})
-												}
-											})
+											}
 										}
 
-										renderWhenRow := func() {
-											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-												ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0)
-												c.Key("when")
-												scope := item.Scope
-												sel := picker.Select(c, &scope, whenChoices, picker.SelectOptions{
-													Variant: picker.SelectMinimal,
-													Label:   itemTitle + " " + txt("WhenLabel"),
-													OnChange: func() {
-														d.changeScope(locale, item, scope)
-													},
-												}).Font("monospace").FontSize(theme.FontCaption).Radius(5)
-												if !sel.Hovered() && !sel.FocusWithin() {
-													sel.Background(theme.PaletteFor(t).Inset).Border(1, t.Border.Alpha(0.5)).TextColor(t.TextMuted)
-												} else {
-													sel.Border(1, t.Border)
-												}
-											})
+										renderWhenSelect := func() {
+											c.Key("when")
+											scope := item.Scope
+											whenTip := txt("WhenLabel") + ": " + item.Scope
+											sel := picker.Select(c, &scope, whenChoices, picker.SelectOptions{
+												Variant: picker.SelectMinimal,
+												Label:   itemTitle + " " + txt("WhenLabel"),
+												OnChange: func() {
+													d.changeScope(locale, item, scope)
+												},
+											}).Font("monospace").FontSize(theme.FontMicro).Radius(theme.RadiusSmall).Tooltip(whenTip)
+											if !sel.Hovered() && !sel.FocusWithin() {
+												sel.Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).TextColor(tok.Text.Muted)
+											} else {
+												sel.Background(tok.Surface.Hover).Border(theme.BorderWidthBase, tok.Border.Control).TextColor(tok.Text.Primary)
+											}
 										}
 
 										renderControl := func() {
@@ -580,11 +589,11 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 
 										if isNarrow {
 											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-												renderTitleBadge()
+												ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(renderTitleContent)
 												renderControl()
 											})
 											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-												renderWhenRow()
+												ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(renderWhenSelect)
 												if !item.State.Recording() && ((!item.Custom && !item.Chord.Equal(item.Default)) || !item.Chord.IsZero()) {
 													ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
 														if !item.Custom && !item.Chord.Equal(item.Default) {
@@ -621,10 +630,10 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 												}
 											})
 										} else {
-											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-												ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-													renderTitleBadge()
-													renderWhenRow()
+											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
+												ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+													renderTitleContent()
+													renderWhenSelect()
 												})
 												renderControl()
 											})

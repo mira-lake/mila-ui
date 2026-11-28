@@ -586,3 +586,75 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatal("the narrow row clear action did not clear the first binding")
 	}
 }
+
+func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
+	d := newKeybindingsDemo()
+	d.Query = "Editor: Find"
+	tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 1040, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	titleNode, ok := tt.AccessByRole(ui.RoleText, "Editor: Find")
+	if !ok {
+		t.Fatal("missing Editor: Find title node")
+	}
+	whenNode, ok := tt.AccessByRole(ui.RolePopUpButton, "Editor: Find When")
+	if !ok {
+		t.Fatal("missing Editor: Find When selector")
+	}
+	titleMidY := titleNode.Bounds.Y + titleNode.Bounds.H/2
+	whenMidY := whenNode.Bounds.Y + whenNode.Bounds.H/2
+	if dy := titleMidY - whenMidY; dy < -6 || dy > 6 {
+		t.Fatalf("desktop When selector should sit inline on the same row as the title: title=%+v when=%+v", titleNode.Bounds, whenNode.Bounds)
+	}
+	gap := whenNode.Bounds.X - (titleNode.Bounds.X + titleNode.Bounds.W)
+	if gap < 0 || gap > 16 {
+		t.Fatalf("desktop When selector should sit immediately to the right of the title (gap 0..16), got gap=%v title=%+v when=%+v", gap, titleNode.Bounds, whenNode.Bounds)
+	}
+	if _, hasPrefix := tt.AccessByRole(ui.RoleText, "When"); hasPrefix {
+		t.Fatal("desktop keybinding row should not render redundant inline When prefix text")
+	}
+
+	// Long custom title + Custom badge + long real scope + conflict banner stay within desktop width.
+	customItem := &keybindingItem{
+		ID:           "custom.long_workflow_command",
+		Group:        "navigation",
+		CustomTitle:  "Workspace Automation: Toggle Secondary Split Terminal Panel",
+		DefaultScope: "rightPanelOpen && !terminalFocus",
+		Scope:        "rightPanelOpen && !terminalFocus",
+		Chord:        shortcut.NewChord(ui.Cmd, ui.KeyU),
+		Custom:       true,
+	}
+	d.Items = append(d.Items, customItem)
+	d.Query = "Workspace Automation"
+	tt.Frame()
+	longWhen, ok := tt.AccessByRole(ui.RolePopUpButton, customItem.CustomTitle+" When")
+	if !ok || longWhen.Bounds.X < 0 || longWhen.Bounds.X+longWhen.Bounds.W > 1040 {
+		t.Fatalf("long custom row When selector escaped bounds: ok=%v bounds=%+v", ok, longWhen.Bounds)
+	}
+	if !tt.HasText("Custom") {
+		t.Fatal("long custom row missing Custom badge")
+	}
+	// Trigger a conflict banner on the long custom row and verify it renders cleanly without breaking layout.
+	recLabel := customItem.CustomTitle + ": " + customItem.Chord.Spoken(shortcut.PlatformAuto)
+	clickKeybindingsControl(t, tt, ui.RoleButton, recLabel)
+	tt.Key(ui.Cmd, ui.KeyK)
+	if !customItem.State.HasConflict() || !tt.HasText("Use anyway") {
+		t.Fatal("long custom row failed to display conflict banner")
+	}
+
+	// Narrow 390px viewport keeps the inline When selector inside bounds and clickable.
+	narrow := newKeybindingsDemo()
+	narrow.Query = "Editor: Find"
+	nt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, narrow, 360) }, 390, 844)
+	nt.SetLocale("en")
+	nt.Frame()
+	nWhen, ok := nt.AccessByRole(ui.RolePopUpButton, "Editor: Find When")
+	if !ok || nWhen.Bounds.X < 0 || nWhen.Bounds.X+nWhen.Bounds.W > 390 {
+		t.Fatalf("narrow 390px When selector out of bounds: ok=%v bounds=%+v", ok, nWhen.Bounds)
+	}
+	nt.ClickAt(nWhen.Bounds.X+nWhen.Bounds.W/2, nWhen.Bounds.Y+nWhen.Bounds.H/2)
+	if _, ok := nt.AccessByRole(ui.RoleOption, "diffFocus"); !ok {
+		t.Fatal("clicking narrow 390px When selector did not open scope options")
+	}
+}

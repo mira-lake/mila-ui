@@ -308,7 +308,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 		})
 	}, 420, 520)
 
-	for _, want := range []string{"Antigravity", "Primary pool", "Secondary bucket", "Opus · Codex", "5-hour window", "7-day cycle", "74%", "62%", "18%"} {
+	for _, want := range []string{"Antigravity", "Primary pool", "Secondary bucket", "Opus · Codex", "5-hour window", "7-day cycle", "26%", "38%", "82%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("detail card missing expected text %q", want)
 		}
@@ -318,7 +318,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 		t.Fatal("footer action callback did not fire")
 	}
 
-	// Fallback when Groups is omitted: builds default primary + secondary rows.
+	// Fallback when Groups is omitted: builds default primary + secondary rows in default DisplayUsed mode.
 	ttFallback := ui.NewTester(func(c *ui.Context) {
 		quotapool.DetailCard(c, quotapool.Pool{
 			ID:           "plain",
@@ -328,8 +328,8 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 			Secondary:    31,
 		}, quotapool.DetailCardOptions{})
 	}, 400, 300)
-	if !ttFallback.HasText("64%") || !ttFallback.HasText("31%") {
-		t.Fatal("fallback detail card should render primary and secondary rows")
+	if !ttFallback.HasText("36%") || !ttFallback.HasText("69%") {
+		t.Fatal("fallback detail card should render primary and secondary rows in default used mode")
 	}
 }
 
@@ -363,9 +363,9 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	tt.Frame()
 
 	// Narrow layout: percentage stays inside the 200 DIP card and label shrinks without overflowing it.
-	pctNode, ok := tt.AccessByRole(ui.RoleText, "8%")
+	pctNode, ok := tt.AccessByRole(ui.RoleText, "92%")
 	if !ok {
-		t.Fatal("missing 8% percentage text in narrow detail card")
+		t.Fatal("missing 92% used percentage text in narrow detail card")
 	}
 	if pctNode.Bounds.X+pctNode.Bounds.W > 200 {
 		t.Fatalf("percentage overflowed 200 DIP card: %+v", pctNode.Bounds)
@@ -394,6 +394,237 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("DetailCardOptions.ReduceMotion should settle CapacityBar immediately with zero pending frames")
+	}
+}
+
+func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
+	elapsed := 42.0
+	var mode quotapool.DisplayMode
+	var changes []quotapool.DisplayMode
+
+	pool := quotapool.Pool{
+		ID:      "codex",
+		Label:   "Codex",
+		Primary: 8,
+		Groups: []quotapool.Group{{
+			ID: "g",
+			Windows: []quotapool.Window{{
+				ID:        "5h",
+				Label:     "5-hour window",
+				Remaining: 8,
+				Elapsed:   &elapsed,
+				Meta:      "Resets in 48m",
+			}},
+		}},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		quotapool.DetailCard(c, pool, quotapool.DetailCardOptions{
+			Width:        320,
+			ReduceMotion: true,
+			DisplayMode:  mode,
+			OnDisplayModeChange: func(next quotapool.DisplayMode) {
+				changes = append(changes, next)
+				mode = next
+			},
+		})
+	}, 360, 220)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Zero-value DisplayMode defaults to DisplayUsed: 92% text, Now=92, elapsed tick at 42%.
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
+		t.Fatal("expected default DisplayUsed mode to display 92%")
+	}
+	usedMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 92.0% · used · 8% left · 42% elapsed")
+	if !ok || usedMeter.Now != 92 {
+		t.Fatalf("expected DisplayUsed meter Now=92, ok=%v meter=%+v", ok, usedMeter)
+	}
+	usedImg := tt.Image()
+
+	// Click header mode tag to switch from DisplayUsed -> DisplayRemaining.
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
+	if !ok {
+		t.Fatal("missing header display mode toggle tag in DisplayUsed mode")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if mode != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
+		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode, changes)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "8%"); !ok {
+		t.Fatal("expected DisplayRemaining mode to display 8%")
+	}
+	remMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 8.0% · Left · 92% used · 42% elapsed")
+	if !ok || remMeter.Now != 8 {
+		t.Fatalf("expected DisplayRemaining meter Now=8, ok=%v meter=%+v", ok, remMeter)
+	}
+	remImg := tt.Image()
+	if imagesEqual(usedImg, remImg) {
+		t.Fatal("switching DisplayMode between DisplayUsed and DisplayRemaining must visibly change bar fill and elapsed tick")
+	}
+
+	// Click header mode tag again to switch back to DisplayUsed.
+	tagBtn, ok = tt.AccessByRole(ui.RoleButton, "Showing remaining percentage; click to switch to used")
+	if !ok {
+		t.Fatal("missing header display mode toggle tag in DisplayRemaining mode")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if mode != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
+		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode, changes)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
+		t.Fatal("expected returning to DisplayUsed mode to display 92%")
+	}
+}
+
+func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
+	elapsed := 42.0
+	negZero := math.Copysign(0, -1)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		quotapool.DetailCard(c, quotapool.Pool{
+			ID:    "edge",
+			Label: "Edge",
+			Groups: []quotapool.Group{{
+				ID: "g",
+				Windows: []quotapool.Window{
+					{ID: "unk", Label: "Unknown win", Unknown: true, Elapsed: &elapsed},
+					{ID: "nz", Label: "Neg zero", Remaining: negZero},
+					{ID: "tie", Label: "Tie win", Remaining: 10.25},
+				},
+			}},
+		}, quotapool.DetailCardOptions{
+			Width:        320,
+			DisplayMode:  quotapool.DisplayRemaining,
+			ReduceMotion: true,
+		})
+	}, 360, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Unknown reading with finite elapsed still announces cycle elapsed in accessible bar label.
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Unknown win · — · Unavailable · 42% elapsed"); !ok {
+		t.Fatal("unknown window with finite Elapsed must keep elapsed cycle in accessible bar label")
+	}
+	// Negative zero normalizes to +0.0 (never "-0.0%").
+	if _, ok := tt.AccessByRole(ui.RoleText, "0%"); !ok {
+		t.Fatal("negative zero remaining should render 0%")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMeter, "Neg zero · 0.0% · Left · 100% used"); !ok {
+		t.Fatal("negative zero remaining should normalize to 0.0% in meter label")
+	}
+	// 10.25 uses round-half-to-even ("10.2%") consistently across row text and meter label.
+	if _, ok := tt.AccessByRole(ui.RoleText, "10.2%"); !ok {
+		t.Fatal("10.25 remaining should format as 10.2% to match meter label rounding")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMeter, "Tie win · 10.2% · Left · 89.8% used"); !ok {
+		t.Fatal("10.25 remaining meter label mismatch")
+	}
+}
+
+func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
+	renderBarCrop := func(mode quotapool.DisplayMode, elapsed *float64, wantMeterLabel string) *image.RGBA {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			quotapool.DetailCard(c, quotapool.Pool{
+				ID:    "tick",
+				Label: "Tick",
+				Groups: []quotapool.Group{{
+					ID: "g",
+					Windows: []quotapool.Window{{
+						ID:        "5h",
+						Label:     "5-hour window",
+						Remaining: 50,
+						Elapsed:   elapsed,
+					}},
+				}},
+			}, quotapool.DetailCardOptions{
+				Width:        300,
+				DisplayMode:  mode,
+				ReduceMotion: true,
+			})
+		}, 320, 160)
+		tt.SetLocale("en")
+		tt.Frame()
+		node, ok := tt.AccessByRole(ui.RoleMeter, wantMeterLabel)
+		if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
+			t.Fatalf("missing meter %q: ok=%v bounds=%+v", wantMeterLabel, ok, node.Bounds)
+		}
+		bounds := node.Bounds
+		img := tt.Image()
+		rect := image.Rect(
+			max(0, int(math.Floor(float64(bounds.X)))-2),
+			max(0, int(math.Floor(float64(bounds.Y)))-2),
+			min(img.Bounds().Dx(), int(math.Ceil(float64(bounds.X+bounds.W)))+2),
+			min(img.Bounds().Dy(), int(math.Ceil(float64(bounds.Y+bounds.H)))+2),
+		)
+		crop := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+		for y := rect.Min.Y; y < rect.Max.Y; y++ {
+			for x := rect.Min.X; x < rect.Max.X; x++ {
+				crop.SetRGBA(x-rect.Min.X, y-rect.Min.Y, img.RGBAAt(x, y))
+			}
+		}
+		return crop
+	}
+
+	e42 := 42.0
+	e0 := 0.0
+	e100 := 100.0
+	eNaN := math.NaN()
+
+	noTick := renderBarCrop(quotapool.DisplayUsed, nil, "5-hour window · 50.0% · used · 50% left")
+	nanTick := renderBarCrop(quotapool.DisplayUsed, &eNaN, "5-hour window · 50.0% · used · 50% left")
+	used42 := renderBarCrop(quotapool.DisplayUsed, &e42, "5-hour window · 50.0% · used · 50% left · 42% elapsed")
+	rem42 := renderBarCrop(quotapool.DisplayRemaining, &e42, "5-hour window · 50.0% · Left · 50% used · 42% elapsed")
+	tick0 := renderBarCrop(quotapool.DisplayUsed, &e0, "5-hour window · 50.0% · used · 50% left · 0% elapsed")
+	tick100 := renderBarCrop(quotapool.DisplayUsed, &e100, "5-hour window · 50.0% · used · 50% left · 100% elapsed")
+
+	if !imagesEqual(noTick, nanTick) {
+		t.Fatal("NaN Elapsed should render identically to nil Elapsed (no reference tick)")
+	}
+	if imagesEqual(noTick, used42) {
+		t.Fatal("finite Elapsed=42 must paint a visible reference tick on the bar track")
+	}
+	if imagesEqual(used42, rem42) {
+		t.Fatal("at Remaining=50, switching DisplayUsed (tick 42%) to DisplayRemaining (tick 58%) must move the reference tick")
+	}
+	if imagesEqual(noTick, tick0) || imagesEqual(noTick, tick100) || imagesEqual(tick0, tick100) {
+		t.Fatal("boundary Elapsed=0 and Elapsed=100 ticks must render visibly at opposite track ends")
+	}
+}
+
+func TestRailStaleDisplayModeCallbackIgnoredAfterHostSwitchOrDismiss(t *testing.T) {
+	var state quotapool.RailState
+	pools := samplePools()
+	calls := 0
+	dismissAfterBuild := false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+				ReduceMotion: true,
+				OnDisplayModeChange: func(quotapool.DisplayMode) {
+					calls++
+				},
+			})
+			ui.Box(c).Grow(1).FillHeight()
+		})
+		if dismissAfterBuild {
+			state.Dismiss()
+		}
+	}, 640, 480)
+	tt.SetLocale("en")
+	state.Open("agy")
+	tt.Frame()
+
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
+	if !ok {
+		t.Fatal("missing display mode tag in rail popover")
+	}
+	dismissAfterBuild = true
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if calls != 0 {
+		t.Fatalf("stale display mode callback fired %d times after host dismissed RailState", calls)
 	}
 }
 

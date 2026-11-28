@@ -123,6 +123,7 @@ type quotaPoolRailDemo struct {
 	Rail        quotapool.RailState
 	Refresh     quotaPoolRefreshState
 	Variant     quotapool.Variant
+	DisplayMode quotapool.DisplayMode
 	ShowPercent bool
 	OpenOnHover bool
 	LastAction  string
@@ -134,6 +135,7 @@ func (d *quotaPoolRailDemo) seed() {
 	}
 	d.Seeded = true
 	d.Variant = quotapool.VariantSubmergedLogo
+	d.DisplayMode = quotapool.DisplayUsed
 	d.ShowPercent = false
 	d.OpenOnHover = false
 }
@@ -144,6 +146,7 @@ type quotaPoolWorkbenchDemo struct {
 	Refresh            quotaPoolRefreshState
 	SettingsScroll     ui.ScrollState
 	Variant            quotapool.Variant
+	DisplayMode        quotapool.DisplayMode
 	ShowCornerPercent  bool
 	OpenOnHover        bool
 	CustomTint         bool
@@ -172,6 +175,7 @@ func (d *quotaPoolWorkbenchDemo) seed() {
 
 func (d *quotaPoolWorkbenchDemo) reset() {
 	d.Variant = quotapool.VariantSubmergedLogo
+	d.DisplayMode = quotapool.DisplayUsed
 	d.ShowCornerPercent = false
 	d.OpenOnHover = false
 	d.CustomTint = false
@@ -736,6 +740,10 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 							HidePercent: !d.ShowPercent,
 							AlignBottom: true,
 							OpenOnHover: d.OpenOnHover,
+							DisplayMode: d.DisplayMode,
+							OnDisplayModeChange: func(mode quotapool.DisplayMode) {
+								d.DisplayMode = mode
+							},
 							OnRefresh: func(pool quotapool.Pool) {
 								d.Refresh.start(pool.ID, c.Now())
 								d.LastAction = galleryText(locale, "quotaPoolRefreshed", map[string]any{"name": pool.Label})
@@ -872,6 +880,9 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 	if d.Variant != quotapool.VariantSubmergedLogo {
 		displayModified++
 	}
+	if d.DisplayMode != quotapool.DisplayUsed {
+		displayModified++
+	}
 	if d.ShowCornerPercent {
 		displayModified++
 	}
@@ -917,6 +928,10 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 							HidePercent: !d.ShowCornerPercent,
 							AlignBottom: true,
 							OpenOnHover: d.OpenOnHover,
+							DisplayMode: d.DisplayMode,
+							OnDisplayModeChange: func(mode quotapool.DisplayMode) {
+								d.DisplayMode = mode
+							},
 							OnRefresh: func(pool quotapool.Pool) {
 								d.Refresh.start(pool.ID, c.Now())
 								d.LastFooterFeedback = galleryText(locale, "quotaPoolRefreshed", map[string]any{"name": pool.Label})
@@ -956,6 +971,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 							ModifiedCount: displayModified,
 							OnReset: func() {
 								d.Variant = quotapool.VariantSubmergedLogo
+								d.DisplayMode = quotapool.DisplayUsed
 								d.ShowCornerPercent = false
 								d.OpenOnHover = false
 								d.CustomTint = false
@@ -982,6 +998,32 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 											d.Variant = quotapool.VariantCornerBadge
 										} else {
 											d.Variant = quotapool.VariantSubmergedLogo
+										}
+									},
+								})
+							})
+
+							modeKey := "used"
+							if d.DisplayMode == quotapool.DisplayRemaining {
+								modeKey = "remaining"
+							}
+							sc.Row(c.Key("row-display-mode"), settings.RowOptions{
+								Title:       quotaPoolCopy(locale, "FieldDisplayMode"),
+								Description: quotaPoolCopy(locale, "FieldDisplayModeDesc"),
+								Modified:    d.DisplayMode != quotapool.DisplayUsed,
+								OnReset:     func() { d.DisplayMode = quotapool.DisplayUsed },
+							}, func() {
+								segmented.Segmented(c, &modeKey, []segmented.SegmentOption{
+									{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
+									{ID: "remaining", Label: quotaPoolCopy(locale, "DisplayModeRemaining")},
+								}, segmented.Options{
+									Label: quotaPoolCopy(locale, "FieldDisplayMode"),
+									Size:  button.Small,
+									OnChange: func(id string) {
+										if id == "remaining" {
+											d.DisplayMode = quotapool.DisplayRemaining
+										} else {
+											d.DisplayMode = quotapool.DisplayUsed
 										}
 									},
 								})

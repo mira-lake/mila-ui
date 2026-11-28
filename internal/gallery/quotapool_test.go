@@ -240,6 +240,11 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			tt.Key(0, ui.KeyTab)
 			tt.Advance(350 * time.Millisecond)
+			if rail.OpenID != "agy" || !tt.Focused("Showing used percentage; click to switch to remaining") {
+				t.Fatal("keyboard-opened card should reach the header display mode tag on first Tab")
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Advance(350 * time.Millisecond)
 			if rail.OpenID != "agy" || !tt.Focused("Refresh quota") {
 				t.Fatal("keyboard-opened card should retain its focused refresh control")
 			}
@@ -351,17 +356,17 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// Verify Antigravity shows all 4 real bars (Gemini 5h+7d and Claude / GPT 5h+7d).
+	// Verify Antigravity shows all 4 real bars in default DisplayUsed mode (100 - remaining).
 	if err := tt.Click("Antigravity"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Gemini", "Claude / GPT", "85%", "94%", "18%", "60%"} {
+	for _, want := range []string{"Gemini", "Claude / GPT", "15%", "6%", "82%", "40%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("QuotaPool-03 Antigravity detail card missing %q", want)
 		}
 	}
 
-	// Click Kimi: immediately triggers refresh animation and displays all 3 real Kimi bars.
+	// Click Kimi: immediately triggers refresh animation and displays all 3 real Kimi bars in default DisplayUsed mode.
 	kimi, ok := tt.AccessByRole(ui.RoleButton, "Kimi")
 	if !ok {
 		t.Fatal("missing Kimi button in QuotaPool-03")
@@ -374,7 +379,7 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	if !tt.HasText("Refreshing…") {
 		t.Fatal("clicking Kimi should immediately trigger refresh animation state")
 	}
-	for _, want := range []string{"5-hour window", "Monthly total", "Monthly Coding", "68%", "39%", "52%"} {
+	for _, want := range []string{"5-hour window", "Monthly total", "Monthly Coding", "32%", "61%", "48%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("QuotaPool-03 Kimi detail card missing 3-bar entry %q", want)
 		}
@@ -438,5 +443,75 @@ func TestQuotaPoolTwelvePoolsCustomTintAppliesToAll(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+
+	// 1. QuotaPool-04: card header tag and Display settings segmented control stay two-way synced.
+	s.RestoreBrowserLocation("#components/QuotaPool-04")
+	tt.Frame()
+	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayUsed {
+		t.Fatalf("expected WorkbenchForm to default to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	}
+	if err := tt.Click("Codex"); err != nil {
+		t.Fatalf("open Codex card: %v", err)
+	}
+	if !tt.HasText("92%") || !tt.HasText("61%") {
+		t.Fatal("Codex detail card should show 92% and 61% in default DisplayUsed mode")
+	}
+
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
+	if !ok {
+		t.Fatal("missing display mode toggle tag in QuotaPool-04 card header")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayRemaining {
+		t.Fatalf("clicking card header tag should switch WorkbenchForm to DisplayRemaining, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	}
+	if !tt.HasText("8%") || !tt.HasText("39%") {
+		t.Fatal("Codex detail card should show 8% and 39% after switching to DisplayRemaining")
+	}
+
+	// Dismiss card, toggle back via Display settings segmented control, reopen and verify sync.
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("Used"); err != nil {
+		t.Fatalf("click Used in settings segmented control: %v", err)
+	}
+	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayUsed {
+		t.Fatalf("clicking Used in settings should switch WorkbenchForm back to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	}
+	if err := tt.Click("Codex"); err != nil {
+		t.Fatalf("reopen Codex card: %v", err)
+	}
+	if !tt.HasText("92%") || !tt.HasText("61%") {
+		t.Fatal("reopened Codex card did not reflect DisplayUsed chosen in settings")
+	}
+
+	// 2. QuotaPool-03: clicking the card header tag toggles mode immediately.
+	s.RestoreBrowserLocation("#components/QuotaPool-03")
+	tt.Frame()
+	if err := tt.Click("Antigravity"); err != nil {
+		t.Fatalf("open Antigravity card in QuotaPool-03: %v", err)
+	}
+	if !tt.HasText("15%") || !tt.HasText("6%") {
+		t.Fatal("QuotaPool-03 Antigravity card should start in DisplayUsed mode")
+	}
+	tagBtn, ok = tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
+	if !ok {
+		t.Fatal("missing display mode toggle tag in QuotaPool-03 card header")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if s.QuotaPools.RailForm.DisplayMode != quotapool.DisplayRemaining {
+		t.Fatalf("expected RailForm to switch to DisplayRemaining, got %v", s.QuotaPools.RailForm.DisplayMode)
+	}
+	if !tt.HasText("85%") || !tt.HasText("94%") {
+		t.Fatal("QuotaPool-03 Antigravity card should display remaining percentages after toggle")
 	}
 }
