@@ -61,6 +61,7 @@ func (a LineChartSnapshot) equal(b LineChartSnapshot) bool {
 type LineChartState struct {
 	data       LineChartSnapshot
 	revision   uint64
+	pointsRev  uint64
 	xs         []float32
 	xRegular   bool
 	extent     lineExtent
@@ -138,10 +139,11 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		colors[v.ID], hidden[v.ID] = color, s.hidden[v.ID]
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
-	if !samePoints {
+	if !samePoints || s.pointsRev == 0 {
 		// Existing plots can still read the previous positions and labels.
 		// Compute new slices on demand for the next trend plot.
 		s.xs = nil
+		s.pointsRev++
 	}
 	s.extent, s.hasValues = extent, hasValues
 	s.selected, s.ready = -1, true

@@ -213,6 +213,77 @@ func TestBarChartWideWeekdaysAndCompactDecimalTicks(t *testing.T) {
 	tt.Frame()
 }
 
+func TestBarChartDisabledAndHorizontalWidthAdaptation(t *testing.T) {
+	var s chart.BarChartState
+	data := chart.BarChartSnapshot{
+		Series: []chart.BarChartSeries{{ID: "usage", Label: "Usage", Values: []float64{10000, 25000, 50000, 75000, 100000, 125000}}},
+	}
+	for i := range 6 {
+		data.Categories = append(data.Categories, chart.BarChartCategory{
+			ID:    fmt.Sprint(i),
+			Label: fmt.Sprintf("Category %d", i+1),
+		})
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+
+	colW := float32(220)
+	disabled := true
+	horizontal := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(colW).Children(func() {
+			chart.BarChart(c, &s, chart.BarChartOptions{
+				Horizontal:   horizontal,
+				Disabled:     disabled,
+				HideLegend:   true,
+				ReduceMotion: true,
+			})
+		})
+	}, 800, 420)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabled narrow bar chart did not settle")
+	}
+	if _, ok := tt.Find("Category 2"); ok {
+		t.Fatalf("disabled narrow vertical bar chart did not thin category ticks: %v", tt.Texts())
+	}
+
+	// Expanding while disabled restores full category labels cleanly.
+	colW = 760
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("Category 2"); !ok || tt.FramePending() {
+		t.Fatalf("disabled wide vertical bar chart did not restore ticks or settle: pending=%v texts=%v", tt.FramePending(), tt.Texts())
+	}
+
+	// Switching from wide vertical to narrow horizontal observes horizontal plot width
+	// (accounting for the left category rail) instead of reusing vertical's plotW.
+	disabled = false
+	horizontal = true
+	colW = 240
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("narrow horizontal bar chart did not settle")
+	}
+	// Verify bottom numeric ticks stay non-overlapping inside the narrow horizontal plot.
+	var prev ui.Rect
+	found := 0
+	for _, label := range []string{"0", "50000", "100000", "150000"} {
+		if r, ok := tt.Find(label); ok {
+			if found > 0 && r.X < prev.X+prev.W {
+				t.Fatalf("narrow horizontal numeric tick %q overlapped previous tick: prev=%+v curr=%+v", label, prev, r)
+			}
+			prev = r
+			found++
+		}
+	}
+	if found == 0 {
+		t.Fatalf("narrow horizontal bar chart lost all numeric ticks: %v", tt.Texts())
+	}
+}
+
 func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 	var s chart.BarChartState
 	data := chart.BarChartSnapshot{Categories: []chart.BarChartCategory{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}, Series: []chart.BarChartSeries{{ID: "first", Label: "Input", Values: []float64{10, math.NaN()}}, {ID: "second", Label: "Output", Values: []float64{30, 5}}}}

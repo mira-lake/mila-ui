@@ -59,10 +59,14 @@ All-hidden, all-zero, missing, empty, loading and failed refresh are distinct;
 failed refresh leaves accepted data readable.
 
 `Donut` uses an inner radius of 63% of the outer radius. `ShowTotal` adds a
-central total only to a donut. `CenterLabel`, `FormatValue` and `Unit` describe
-that visible total; keep supplied formatting short enough for the center.
-`HideLegend` and `HideReadout` support compact uses. The intended workload is a
-small set of categories; use Bar for dense or accurately ranked comparisons.
+central readout only to a donut. At rest, `CenterLabel`, `FormatValue` and
+`Unit` describe the visible total; when a visible category is inspected or
+selected, the donut center switches to that category's label, formatted value,
+unit and share, and returns to the visible total once selection and inspection
+clear or the category is hidden. Keep supplied formatting short enough for the
+center. `HideLegend` and `HideReadout` support compact uses. The intended
+workload is a small set of categories; use Bar for dense or accurately ranked
+comparisons.
 
 ## Reading and host selection
 
@@ -77,10 +81,15 @@ message moves the plot.
 
 `OnInspect` reports local reading. Only a sector click or Enter emits
 `OnActivate`, carrying the original item ID. `SelectedID` is a separate,
-host-owned choice; its sector gets an outline. The linked example holds this
-choice and filters its own detail list, toggling the same ID or clearing it to
-show all categories. The library performs no I/O or filtering on the host's
-behalf. Disabled charts do not accept pointer, keyboard or legend input.
+host-owned choice; its sector gets an outline. The donut center, readout strip
+and native accessibility `Value` follow the same precedence: the currently
+inspected visible category first, then the visible `SelectedID`, and otherwise
+the visible total. When another visible category has an unknown value so shares
+are undefined, inspecting or selecting a known category still reports its
+formatted value alongside `—` for the share. The linked example holds
+`SelectedID` and filters its own detail list, toggling the same ID or clearing
+it to show all categories. The library performs no I/O or filtering on the
+host's behalf. Disabled charts do not accept pointer, keyboard or legend input.
 
 Value updates use a finite paint-only angle transition and rapid replacements
 resume from current angles. Changes in category order or visibility snap the

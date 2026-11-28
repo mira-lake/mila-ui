@@ -89,14 +89,17 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		value, ticks := state.barScale(g, o)
 		categories := state.categories
 		band := categories.band
-		plotW := axisFit.estimatedWidth(c, root)
-		var bottomTicks []chart.Tick
+		plotW := axisFit.estimatedWidth(c, root, o.Horizontal)
+		var sourceBottomTicks, bottomTicks []chart.Tick
+		var bottomWidths []float32
 		var axis chart.Axes
 		if o.Horizontal {
-			bottomTicks = fitNumericBottomTicks(c, ticks, plotW)
+			sourceBottomTicks = ticks
+			bottomTicks, bottomWidths = axisFit.fitNumericBottom(c, state, ticks, plotW)
 			axis = chart.Axes{Left: categories.left, Bottom: bottomTicks}
 		} else {
-			bottomTicks = axisFit.fitCategories(c, state, state.revision, categories.bottom, plotW)
+			sourceBottomTicks = categories.bottom
+			bottomTicks, bottomWidths = axisFit.fitCategories(c, state, state.categoriesRev, categories.bottom, plotW)
 			axis = chart.Axes{Left: ticks, Bottom: bottomTicks}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
@@ -123,7 +126,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			selected := s.selected
 			services := c.Services()
 			winW, _ := c.Size()
-			areaDisabled := o.Disabled || area.IsDisabled()
+			horizontal := o.Horizontal
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				// Marks animate through native element transitions. A late
 				// disable rebuilds them once to settle their geometry.
@@ -131,9 +134,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				if !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
-				if !o.Horizontal && !areaDisabled && !c.WindowHidden() &&
-					axisFit.observePlotWidth(r, winW, bottomTicks, func(w float32) []chart.Tick {
-						return selectCategoryTicks(categories.bottom, axisFit.widths, w)
+				if !c.WindowHidden() &&
+					axisFit.observePlotWidth(r, winW, horizontal, bottomTicks, func(w float32) []chart.Tick {
+						return selectCategoryTicks(sourceBottomTicks, bottomWidths, w)
 					}) {
 					services.Invalidate()
 				}

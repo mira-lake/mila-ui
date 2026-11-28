@@ -344,3 +344,188 @@ func TestLineChartRegularAxisEqualIntervalsAndCompactTicks(t *testing.T) {
 	}
 	tt.Frame()
 }
+
+func TestLineChartActivateReplaceGrowthAndResizeNoPanic(t *testing.T) {
+	for _, area := range []bool{false, true} {
+		name := "line"
+		if area {
+			name = "area"
+		}
+		t.Run(name, func(t *testing.T) {
+			var s chart.LineChartState
+			small := chart.LineChartSnapshot{
+				Points: []chart.LineChartPoint{
+					{ID: "p0", Label: "08:00", X: 0},
+					{ID: "p1", Label: "09:00", X: 1},
+					{ID: "p2", Label: "10:00", X: 2},
+				},
+				Series: []chart.LineChartSeries{{ID: "s", Label: "Rate", Values: []float64{10, 20, 30}}},
+			}
+			if err := s.Replace(small); err != nil {
+				t.Fatal(err)
+			}
+			large := chart.LineChartSnapshot{
+				Series: []chart.LineChartSeries{{ID: "s", Label: "Rate", Values: make([]float64, 20)}},
+			}
+			for i := range 20 {
+				large.Points = append(large.Points, chart.LineChartPoint{
+					ID:    fmt.Sprintf("n%d", i),
+					Label: fmt.Sprintf("%02d:00", i),
+					X:     float64(i),
+				})
+				large.Series[0].Values[i] = float64(i * 5)
+			}
+
+			colW := float32(720)
+			activated := ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(colW).Children(func() {
+					o := chart.LineChartOptions{
+						Label:        "Growth",
+						HideLegend:   true,
+						ReduceMotion: true,
+						OnActivate: func(id string) {
+							activated = id
+							colW = 240
+							if err := s.Replace(large); err != nil {
+								t.Fatal(err)
+							}
+						},
+					}
+					if area {
+						chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: o})
+					} else {
+						chart.LineChart(c, &s, o)
+					}
+				})
+			}, 800, 420)
+
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			tt.Frame()
+			if activated != "p0" {
+				t.Fatalf("expected activation of p0, got %q", activated)
+			}
+			if !tt.HasText("00:00") {
+				t.Fatalf("replaced 20-point chart missing first tick: %v", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestLineChartSmallStepIrregularAndUltraNarrowSingleTick(t *testing.T) {
+	// Tiny-step irregular X = [0, 1e-9, 1e-6] must not be misclassified as regular.
+	var irregular chart.LineChartState
+	if err := irregular.Replace(chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "a", Label: "TinyStart", X: 0},
+			{ID: "b", Label: "TinyMid", X: 1e-9},
+			{ID: "c", Label: "TinyEnd", X: 1e-6},
+		},
+		Series: []chart.LineChartSeries{{ID: "s", Label: "Signal", Values: []float64{1, 2, 3}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.LineChart(c, &irregular, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+	}, 420, 320)
+	if !tt.HasText("TinyStart") || !tt.HasText("TinyEnd") || tt.HasText("TinyMid") {
+		t.Fatalf("tiny-step irregular axis misclassified intermediate colliding tick: %v", tt.Texts())
+	}
+
+	// Ultra-narrow width degrades cleanly to one start tick for both regular and irregular axes.
+	for _, tc := range []struct {
+		name   string
+		points []chart.LineChartPoint
+	}{
+		{
+			name: "regular",
+			points: []chart.LineChartPoint{
+				{ID: "a", Label: "2026-11-29 08:00", X: 0},
+				{ID: "b", Label: "2026-11-29 12:00", X: 1},
+				{ID: "c", Label: "2026-11-29 16:00", X: 2},
+			},
+		},
+		{
+			name: "irregular",
+			points: []chart.LineChartPoint{
+				{ID: "a", Label: "2026-11-29 08:00", X: 0},
+				{ID: "b", Label: "2026-11-29 09:00", X: 1},
+				{ID: "c", Label: "2026-11-29 18:00", X: 10},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s chart.LineChartState
+			if err := s.Replace(chart.LineChartSnapshot{
+				Points: tc.points,
+				Series: []chart.LineChartSeries{{ID: "s", Label: "Signal", Values: []float64{1, 2, 3}}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			narrow := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(110).Children(func() {
+					chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+				})
+			}, 400, 320)
+			narrow.Frame()
+			if !narrow.HasText(tc.points[0].Label) {
+				t.Fatalf("%s ultra-narrow chart lost start tick: %v", tc.name, narrow.Texts())
+			}
+			if narrow.HasText(tc.points[len(tc.points)-1].Label) {
+				t.Fatalf("%s ultra-narrow chart kept overlapping end tick: %v", tc.name, narrow.Texts())
+			}
+		})
+	}
+}
+
+func TestLineChartDisabledAdaptsPlotWidthAndSettles(t *testing.T) {
+	var s chart.LineChartState
+	data := chart.LineChartSnapshot{
+		Series: []chart.LineChartSeries{{ID: "s", Label: "Latency", Values: make([]float64, 12)}},
+	}
+	for i := range 12 {
+		data.Points = append(data.Points, chart.LineChartPoint{
+			ID:    fmt.Sprint(i),
+			Label: fmt.Sprintf("%02d:00", i+8),
+			X:     float64(i),
+		})
+		data.Series[0].Values[i] = float64(i + 1)
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	colW := float32(210)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(colW).Children(func() {
+			chart.LineChart(c, &s, chart.LineChartOptions{
+				HideLegend:   true,
+				Disabled:     true,
+				ReduceMotion: true,
+			})
+		})
+	}, 800, 400)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabled line chart did not settle after initial narrow width sync")
+	}
+	countTicks := func() int {
+		n := 0
+		for _, p := range data.Points {
+			if _, ok := tt.Find(p.Label); ok {
+				n++
+			}
+		}
+		return n
+	}
+	narrowCount := countTicks()
+	colW = 760
+	tt.Frame()
+	tt.Frame()
+	wideCount := countTicks()
+	if wideCount <= narrowCount || tt.FramePending() {
+		t.Fatalf("disabled line chart did not adapt ticks to container width: narrow=%d wide=%d pending=%v", narrowCount, wideCount, tt.FramePending())
+	}
+}

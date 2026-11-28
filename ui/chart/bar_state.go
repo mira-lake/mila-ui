@@ -33,13 +33,14 @@ type BarChartSnapshot struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend       LineChartState
-	revision    uint64
-	targets     []BarChartTarget
-	targetIndex map[string]int
-	geometry    *areaChartGeometry
-	stackEnds   []barStackEnds
-	categories  barCategoryLayout
+	trend         LineChartState
+	revision      uint64
+	categoriesRev uint64
+	targets       []BarChartTarget
+	targetIndex   map[string]int
+	geometry      *areaChartGeometry
+	stackEnds     []barStackEnds
+	categories    barCategoryLayout
 }
 
 type barCategoryLayout struct {
@@ -105,8 +106,9 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if !sameTargets {
 		s.targets = slices.Clone(data.Targets)
 	}
-	if !sameCategories {
+	if !sameCategories || s.categoriesRev == 0 {
 		s.categories = barCategories(points)
+		s.categoriesRev++
 	}
 	if s.trend.revision != revision {
 		s.geometry = nil

@@ -37,30 +37,38 @@ func trimDefaultTicks(ticks []chart.Tick) []chart.Tick {
 	return ticks
 }
 
-type plotAxisFit struct {
+type axisMeasureKey struct {
 	owner      any
-	plotW      float32
-	winW       float32
-	rev        uint64
+	labelRev   uint64
+	font       string
+	locale     string
 	horizontal bool
-	widths     []float32
-	maxW       float32
-	fittedW    float32
-	fitted     []chart.Tick
+}
+
+type plotAxisFit struct {
+	plotW         float32
+	winW          float32
+	plotHoriz     bool
+	measureKey    axisMeasureKey
+	numericLabels []string
+	widths        []float32
+	maxW          float32
+	fittedW       float32
+	fitted        []chart.Tick
 }
 
 func (f *plotAxisFit) reset() {
-	f.owner = nil
-	f.rev = 0
+	f.measureKey = axisMeasureKey{}
+	f.numericLabels = nil
 	f.widths = nil
 	f.maxW = 0
 	f.fittedW = -1
 	f.fitted = nil
 }
 
-func (f *plotAxisFit) estimatedWidth(c *ui.Context, root ui.Element) float32 {
+func (f *plotAxisFit) estimatedWidth(c *ui.Context, root ui.Element, horizontal bool) float32 {
 	winW, _ := c.Size()
-	if f.plotW > 0 && f.winW == winW {
+	if f.plotW > 0 && f.winW == winW && f.plotHoriz == horizontal {
 		return f.plotW
 	}
 	w := root.LayoutBounds().W
@@ -70,92 +78,139 @@ func (f *plotAxisFit) estimatedWidth(c *ui.Context, root ui.Element) float32 {
 	if w <= 0 {
 		return 600
 	}
-	return max(float32(60), w-40)
+	leftEstimate := float32(40)
+	if horizontal {
+		leftEstimate = 108
+	}
+	return max(float32(60), w-leftEstimate)
 }
 
-func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, rev uint64, ticks []chart.Tick, plotW float32) []chart.Tick {
-	if len(ticks) <= 1 {
-		f.owner, f.rev, f.horizontal, f.fittedW, f.fitted = owner, rev, false, plotW, ticks
-		return ticks
+func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, ticks []chart.Tick, plotW float32) ([]chart.Tick, []float32) {
+	key := axisMeasureKey{
+		owner:      owner,
+		labelRev:   labelRev,
+		font:       c.Theme().Font,
+		locale:     c.Locale(),
+		horizontal: false,
 	}
-	if f.owner != owner || f.rev != rev || f.horizontal || len(f.widths) != len(ticks) {
-		if cap(f.widths) < len(ticks) {
-			f.widths = make([]float32, len(ticks))
-		} else {
-			f.widths = f.widths[:len(ticks)]
-		}
-		f.maxW = 0
+	if len(ticks) <= 1 {
+		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
+		return ticks, nil
+	}
+	if f.measureKey != key || len(f.widths) != len(ticks) {
+		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
+		// its own immutable measurement snapshot.
+		widths := make([]float32, len(ticks))
+		maxW := float32(0)
 		for i, tick := range ticks {
 			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
-			f.widths[i] = w
-			f.maxW = max(f.maxW, w)
+			widths[i] = w
+			maxW = max(maxW, w)
 		}
-		f.owner = owner
-		f.rev = rev
-		f.horizontal = false
+		f.measureKey = key
+		f.numericLabels = nil
+		f.widths = widths
+		f.maxW = maxW
 		f.fittedW = -1
 	}
 	if f.fittedW == plotW && f.fitted != nil {
-		return f.fitted
+		return f.fitted, f.widths
 	}
 	f.fitted = selectCategoryTicks(ticks, f.widths, plotW)
 	f.fittedW = plotW
-	return f.fitted
+	return f.fitted, f.widths
 }
 
-func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, rev uint64, points []LineChartPoint, xs []float32, regular bool, plotW float32) []chart.Tick {
-	if len(points) == 0 {
-		f.reset()
-		return nil
+func sameTickLabels(labels []string, ticks []chart.Tick) bool {
+	if len(labels) != len(ticks) {
+		return false
 	}
-	if len(points) == 1 {
-		out := []chart.Tick{{At: xs[0], Label: points[0].Label}}
-		f.owner, f.rev, f.fittedW, f.fitted = owner, rev, plotW, out
-		return out
+	for i, tick := range ticks {
+		if labels[i] != tick.Label {
+			return false
+		}
 	}
-	if f.owner != owner || f.rev != rev || len(f.widths) != len(points) {
-		if cap(f.widths) < len(points) {
-			f.widths = make([]float32, len(points))
-		} else {
-			f.widths = f.widths[:len(points)]
+	return true
+}
+
+func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.Tick, plotW float32) ([]chart.Tick, []float32) {
+	key := axisMeasureKey{
+		owner:      owner,
+		font:       c.Theme().Font,
+		locale:     c.Locale(),
+		horizontal: true,
+	}
+	if len(ticks) <= 1 {
+		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
+		return ticks, nil
+	}
+	if f.measureKey != key || !sameTickLabels(f.numericLabels, ticks) || len(f.widths) != len(ticks) {
+		widths := make([]float32, len(ticks))
+		labels := make([]string, len(ticks))
+		maxW := float32(0)
+		for i, tick := range ticks {
+			labels[i] = tick.Label
+			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
+			widths[i] = w
+			maxW = max(maxW, w)
 		}
-		f.maxW = 0
-		for i, p := range points {
-			w, _ := c.MeasureText(0, ui.Span{Text: p.Label, Size: theme.FontMicro, Features: "tnum"})
-			f.widths[i] = w
-			f.maxW = max(f.maxW, w)
-		}
-		f.owner = owner
-		f.rev = rev
+		f.measureKey = key
+		f.numericLabels = labels
+		f.widths = widths
+		f.maxW = maxW
 		f.fittedW = -1
 	}
 	if f.fittedW == plotW && f.fitted != nil {
-		return f.fitted
+		return f.fitted, f.widths
+	}
+	f.fitted = selectCategoryTicks(ticks, f.widths, plotW)
+	f.fittedW = plotW
+	return f.fitted, f.widths
+}
+
+func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, points []LineChartPoint, xs []float32, regular bool, plotW float32) ([]chart.Tick, []float32, float32) {
+	if len(points) == 0 {
+		f.reset()
+		return nil, nil, 0
+	}
+	key := axisMeasureKey{
+		owner:    owner,
+		labelRev: labelRev,
+		font:     c.Theme().Font,
+		locale:   c.Locale(),
+	}
+	if len(points) == 1 {
+		out := []chart.Tick{{At: xs[0], Label: points[0].Label}}
+		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, out
+		return out, nil, 0
+	}
+	if f.measureKey != key || len(f.widths) != len(points) {
+		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
+		// its own immutable measurement snapshot.
+		widths := make([]float32, len(points))
+		maxW := float32(0)
+		for i, p := range points {
+			w, _ := c.MeasureText(0, ui.Span{Text: p.Label, Size: theme.FontMicro, Features: "tnum"})
+			widths[i] = w
+			maxW = max(maxW, w)
+		}
+		f.measureKey = key
+		f.numericLabels = nil
+		f.widths = widths
+		f.maxW = maxW
+		f.fittedW = -1
+	}
+	if f.fittedW == plotW && f.fitted != nil {
+		return f.fitted, f.widths, f.maxW
 	}
 	f.fitted = selectTrendXTicks(points, xs, f.widths, f.maxW, regular, plotW)
 	f.fittedW = plotW
-	return f.fitted
-}
-
-func fitNumericBottomTicks(c *ui.Context, ticks []chart.Tick, plotW float32) []chart.Tick {
-	if len(ticks) <= 1 || plotW <= 0 {
-		return ticks
-	}
-	var inline [12]float32
-	widths := inline[:0]
-	if len(ticks) > len(inline) {
-		widths = make([]float32, 0, len(ticks))
-	}
-	for _, tick := range ticks {
-		w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
-		widths = append(widths, w)
-	}
-	return selectCategoryTicks(ticks, widths, plotW)
+	return f.fitted, f.widths, f.maxW
 }
 
 func selectCategoryTicks(ticks []chart.Tick, widths []float32, plotW float32) []chart.Tick {
 	n := len(ticks)
-	if n <= 1 || plotW <= 0 {
+	if n <= 1 || plotW <= 0 || len(widths) < n {
 		return ticks
 	}
 	const minGap = float32(8)
@@ -191,7 +246,7 @@ func isRegularX(points []LineChartPoint) bool {
 	if dx <= 0 {
 		return false
 	}
-	tol := 1e-6 * max(1, math.Abs(dx))
+	tol := 1e-6 * math.Abs(dx)
 	for i := 2; i < len(points); i++ {
 		if math.Abs((points[i].X-points[i-1].X)-dx) > tol {
 			return false
@@ -205,7 +260,7 @@ func selectTrendXTicks(points []LineChartPoint, xs []float32, widths []float32, 
 	if n == 0 {
 		return nil
 	}
-	if n == 1 {
+	if n == 1 || len(xs) < n || len(widths) < n {
 		return []chart.Tick{{At: xs[0], Label: points[0].Label}}
 	}
 	if plotW <= 0 {
@@ -213,9 +268,10 @@ func selectTrendXTicks(points []LineChartPoint, xs []float32, widths []float32, 
 	}
 	const minGap = float32(6)
 	minPitch := max(maxW+minGap, 28)
+	last := n - 1
+	spanPx := (xs[last] - xs[0]) * plotW
+	endNeed := (widths[0]+widths[last])/2 + minGap
 	if regular && n >= 3 {
-		last := n - 1
-		spanPx := (xs[last] - xs[0]) * plotW
 		if spanPx <= 0 {
 			return []chart.Tick{{At: xs[0], Label: points[0].Label}}
 		}
@@ -224,6 +280,9 @@ func selectTrendXTicks(points []LineChartPoint, xs []float32, widths []float32, 
 		densityStep := max(1, (last+7)/8)
 		baseStep := max(minStep, densityStep)
 		if baseStep >= last {
+			if spanPx < endNeed {
+				return []chart.Tick{{At: xs[0], Label: points[0].Label}}
+			}
 			return []chart.Tick{
 				{At: xs[0], Label: points[0].Label},
 				{At: xs[last], Label: points[last].Label},
@@ -247,14 +306,14 @@ func selectTrendXTicks(points []LineChartPoint, xs []float32, widths []float32, 
 	lastIdx := 0
 	for i := 1; i < n-1; i++ {
 		needPrev := (widths[lastIdx]+widths[i])/2 + minGap
-		needEnd := (widths[i]+widths[n-1])/2 + minGap
-		if (xs[i]-xs[lastIdx])*plotW >= needPrev && (xs[n-1]-xs[i])*plotW >= needEnd {
+		needEnd := (widths[i]+widths[last])/2 + minGap
+		if (xs[i]-xs[lastIdx])*plotW >= needPrev && (xs[last]-xs[i])*plotW >= needEnd {
 			out = append(out, chart.Tick{At: xs[i], Label: points[i].Label})
 			lastIdx = i
 		}
 	}
-	if (xs[n-1]-xs[lastIdx])*plotW >= (widths[lastIdx]+widths[n-1])/2+minGap || len(out) == 1 {
-		out = append(out, chart.Tick{At: xs[n-1], Label: points[n-1].Label})
+	if (xs[last]-xs[lastIdx])*plotW >= (widths[lastIdx]+widths[last])/2+minGap {
+		out = append(out, chart.Tick{At: xs[last], Label: points[last].Label})
 	}
 	return out
 }
@@ -271,14 +330,14 @@ func sameTickSlice(a, b []chart.Tick) bool {
 	return true
 }
 
-func (f *plotAxisFit) observePlotWidth(r ui.Rect, winW float32, rendered []chart.Tick, next func(float32) []chart.Tick) bool {
+func (f *plotAxisFit) observePlotWidth(r ui.Rect, winW float32, horizontal bool, rendered []chart.Tick, next func(float32) []chart.Tick) bool {
 	if r.W <= 0 {
 		return false
 	}
-	if f.plotW == r.W && f.winW == winW {
+	if f.plotW == r.W && f.winW == winW && f.plotHoriz == horizontal {
 		return false
 	}
-	f.plotW, f.winW = r.W, winW
+	f.plotW, f.winW, f.plotHoriz = r.W, winW, horizontal
 	return !sameTickSlice(rendered, next(r.W))
 }
 

@@ -97,9 +97,10 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			}
 			y, ticks = areaGeometry.scale(*areaOptions)
 		}
+		points := s.data.Points
 		xs, xRegular := s.xPositions()
-		plotW := axisFit.estimatedWidth(c, root)
-		xTicks := axisFit.fitTrendX(c, s, s.revision, s.data.Points, xs, xRegular, plotW)
+		plotW := axisFit.estimatedWidth(c, root, false)
+		xTicks, xWidths, xMaxW := axisFit.fitTrendX(c, s, s.pointsRev, points, xs, xRegular, plotW)
 		footer, hasMarks := trendFooter(s, areaOptions)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
@@ -135,7 +136,6 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			selected := s.selected
 			services := c.Services()
 			winW, _ := c.Size()
-			areaDisabled := o.Disabled || area.IsDisabled()
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if !guard.active(c, r, p.Visible()) {
 					paint.started = time.Time{}
@@ -143,9 +143,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						return
 					}
 				}
-				if !areaDisabled && !c.WindowHidden() && paintutil.VisibleOverlap(r, p.Visible()) &&
-					axisFit.observePlotWidth(r, winW, xTicks, func(w float32) []chart.Tick {
-						return selectTrendXTicks(s.data.Points, xs, axisFit.widths, axisFit.maxW, xRegular, w)
+				if !c.WindowHidden() && paintutil.VisibleOverlap(r, p.Visible()) &&
+					axisFit.observePlotWidth(r, winW, false, xTicks, func(w float32) []chart.Tick {
+						return selectTrendXTicks(points, xs, xWidths, xMaxW, xRegular, w)
 					}) {
 					services.Invalidate()
 				}
