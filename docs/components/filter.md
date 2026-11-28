@@ -48,6 +48,11 @@ filter.Editor(c, &editor, conditions, fields, filter.Options{
 })
 ```
 
+`Options.Stacked` forces the narrow, stacked layout. With it unset, the toolbar
+adapts to its width. `Options.Labels` can override `Add`, `Clear`, `Remove`,
+`Field`, `All`, `Empty`, and `Invalid`. Empty fields use the library's localized
+defaults.
+
 Keep one `State` and stable `c.Key` per mounted instance. Accept `OnChange`
 synchronously into host state. It receives a detached **complete snapshot** once
 per value selection, removal or clear. Opening, navigation, typeahead,
@@ -96,8 +101,10 @@ remain validated. `Condition.Text` stores nonblank text or an ISO civil date;
 `Values` stores option IDs. Unused storage must be empty. Their value editing
 belongs to the host; the basic toolbar does not provide free-text,
 calendar, multiselect or operator editors. Nil `OnChange` allows
-inspection and blocks mutation; `Disabled` blocks user interaction while still
-accepting host updates.
+inspection and blocks mutation. `Disabled` blocks user interaction while
+still accepting host updates. Disabling the editor or an ancestor, hiding the
+window, losing a valid menu anchor, or unmounting the editor dismisses the
+menu without emitting condition changes.
 
 ## Session compatibility verified
 

@@ -172,11 +172,10 @@ func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool
 	return true
 }
 
-// PasteClipboard inspects clipboard formats and enqueues attachable files or PNG
-// bytes off the UI thread without consuming plain-text-only paste.
-// File lists (transfer.FileList or transfer.URIList) always enqueue and return true.
-// PNG data enqueues unless allowWithText is false and transfer.Text is also present,
-// in which case PasteClipboard returns false so text editors receive normal paste.
+// PasteClipboard reads files or PNG bytes for off-thread preparation. It
+// returns true after a successful nonempty file list or PNG read, even if the
+// preparation queue refuses the payload. It prefers files and only reads PNG
+// when allowWithText is true or the clipboard does not also offer plain text.
 func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
 	if s == nil || s.closed {
 		return false

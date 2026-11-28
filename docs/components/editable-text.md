@@ -22,6 +22,7 @@ package editableexample
 import (
     "errors"
     "strings"
+    "unicode/utf8"
 
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/editabletext"
@@ -42,6 +43,9 @@ func (m *ProjectTitle) View(c *ui.Context) {
             if strings.TrimSpace(q.Value) == "" {
                 return errors.New("Enter a project name")
             }
+            if utf8.RuneCountInString(q.Value) > 160 {
+                return errors.New("Use 160 characters or fewer")
+            }
             if q.ID != m.Source.ID || q.Revision != m.Source.Revision {
                 return errors.New("Project changed; review the latest name")
             }
@@ -59,8 +63,10 @@ or external replacement clears the stale error. Returning nil ends editing;
 only updating `Source` changes the displayed business value. No success message,
 optimistic saved value, pending job, retry storage or automatic persistence is
 created. Confirming an unchanged value closes without invoking the host. Empty
-and whitespace text are allowed by the control; the example host rejects blank
-names, accepts empty descriptions, and limits both to 160 Unicode code points.
+and whitespace text are allowed by the control. The host callback above rejects
+blank names and limits names to 160 Unicode code points. The Gallery examples
+and their copyable usage apply the same limit to names and descriptions, and
+accept empty descriptions.
 
 For asynchronous persistence, the host owns the request, pending/error display,
 and adoption policy. Carry `Change.ID` and `Change.Revision` to the result and

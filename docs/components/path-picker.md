@@ -25,6 +25,7 @@ increasing `RequestID`. Echo `RequestID` back in `DirectoryResult` and
 `CreateResult` so out-of-order, duplicate terminal, and post-`Close` replies
 are discarded automatically and never overwrite newer navigation or drafts.
 Replies with `RequestID == 0` remain accepted for explicit host pre-loading.
+Call `State.Close()` when disposing of the picker state.
 
 ```go
 package pathpickerdialogexample
@@ -127,7 +128,10 @@ Bind a caller-owned `*string` and retained `*pathpicker.State` to
 `pathpicker.PathInput`. Focusing the field or typing path separators opens an
 anchored completion popover with fuzzy match highlighting, quick-jump favorite
 and recent chips, `Tab` folder drill-down, and `Backspace` parent stepping. The
-joined trailing button opens `PathPickerDialog` synced to the current path.
+joined trailing button opens `PathPickerDialog` at the current path. Inline edits
+write the resolved path to the binding before calling `InputOptions.OnChange`.
+The browse dialog uses an independent draft. Only confirmation writes back to
+the binding, so canceling preserves the form value.
 
 ```go
 package pathpickerinputexample
@@ -170,7 +174,15 @@ func (m *FormModel) View(c *ui.Context) {
 - **Hidden dotfiles**: Entries whose name starts with `.` (or have `Entry.Hidden == true`) are omitted by default. Users can toggle explicit dotfile visibility from the toolbar, or type a leading `.` in the active path segment to temporarily reveal dotfiles without changing `State.ShowHidden()`.
 - **Directory creation policies**:
   1. `CreateForbidden`: omits the inline New Folder button; typing a nonexistent path displays a "Path does not exist" notice and disables confirmation.
-  2. `CreateExplicit` (default): exposes the inline New Folder button (validating empty names, dot segments, illegal path characters, reserved Windows names, and duplicates before invoking `OnCreateDirectory`), while keeping manual nonexistent paths disabled on confirm.
+  2. `CreateExplicit` (default) exposes the inline New Folder button and validates
+     the name before invoking `OnCreateDirectory`. Validation checks empty names,
+     dot segments, illegal path characters, reserved Windows names, and
+     duplicates. Confirmation stays disabled for nonexistent paths. In
+     directory mode, a not-found result for the current
+     directory also offers a named create action when the parent path can be
+     resolved, the name passes validation, and `OnCreateDirectory` is supplied.
+     A successful creation receipt for that directory supersedes overlapping
+     older load requests for it.
   3. `CreateAuto`: exposes inline creation and also switches the primary confirm button to "Create & Select" when a nonexistent directory path is entered, delivering `ConfirmEvent{WillCreate: true}` to `OnConfirm`.
 - **Cross-platform paths**: `PathStyleAuto` detects POSIX (`/` and `~/`) and Windows (`C:\`, `D:\`, `\\server\share`) paths automatically; callers may force `PathStylePOSIX` or `PathStyleWindows`.
 
@@ -183,7 +195,10 @@ The omnibar and `PathInput` share the same keyboard model as `ui/composer`:
 - `Tab`, typing `/`, clicking a row's trailing `Tab ▸` chevron, or double-clicking a directory row drills into that directory while keeping browsing or completion open.
 - `Backspace` at the end of the input when the active filter segment is empty steps smoothly up to the parent directory.
 - `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
-- `Escape` closes the completion popover or dismisses `PathPickerDialog` without confirming.
+- `F1` toggles contextual keyboard help.
+- `Escape` closes the open keyboard help or cancels a folder-creation draft
+  first. Otherwise it closes the completion popover or dismisses
+  `PathPickerDialog` without confirming.
 - Active IME preedit sessions are preserved without stealing `Enter`, `Escape`, `Tab`, `Backspace`, or arrow keys.
 - A compact circular `?` [`helptip.HelpTip`](help-tip.md) trigger in the browser header (and inside the `PathInput` completion header) discloses the grouped keyboard cheat sheet on demand so the footer stays single-line and uncluttered.
 

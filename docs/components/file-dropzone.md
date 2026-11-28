@@ -3,7 +3,7 @@
 `ui/dropzone` provides a native file attachment target (`dropzone.View`) and
 caller-retained selection model (`dropzone.State`) for bringing files and pasted
 screenshots into a MyGo interface. `FileDropzone-01` (**Upload File Dropzone**)
-under Foundation → File Dropzone demonstrates an upload workflow with image
+under Basic Controls → File Dropzone demonstrates an upload workflow with image
 thumbnails, progress, failure recovery, and explicit selection replacement.
 `FileDropzone-02` (**Folding Compact File Dropzone**) demonstrates an empty
 stacked-sheet prompt that folds into a slim horizontal strip once `CompactAt`
@@ -131,9 +131,10 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
     as `.pdf` and media types or wildcards such as `image/*`, `video/mp4`).
     Disallowed types are refused before entering the list and trigger an inline
     alert plus a finite horizontal shake cue.
-  - `MaxFiles` (default `5` when `SingleFile` is `false`) caps total entries and
-    surfaces a count-limit alert when exceeded.
-  - `MaxSize` caps per-file byte size. Oversized files enter the list as
+  - `MaxFiles` caps total entries and surfaces a count-limit alert when exceeded.
+    In multi-file mode, zero and negative values default to `5`.
+  - A positive `MaxSize` caps per-file byte size. Zero and negative values leave
+    file size uncapped by this rule. Oversized files enter the list as
     non-retryable `StatusFailed` rows showing the concise size-limit reason while
     exposing the full `"Failed: ..."` label to assistive technology.
 - **Identity beyond filenames**:
@@ -145,27 +146,34 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
 - **Local selection vs. host upload**:
   - When `OnUpload` is `nil`, added files remain `StatusNone` (plain local
     selections with size metadata and remove actions, without upload progress).
-  - When `OnUpload` is provided, the host drives progress (`attempt.SetProgress`),
-    completion (`attempt.Complete`), or failure (`attempt.Fail(reason, retryable)`).
-  - `UploadAttempt` binds receipts to `(selectionEpoch, attemptSeq)`. Late
-    callbacks arriving after `Remove`, `Retry`, `Replace`, `Clear`, or `Close`
-    return `false` and cannot resurrect or overwrite another selection.
+  - When `OnUpload` is provided, report progress (`attempt.SetProgress`),
+    completion (`attempt.Complete`), and failure (`attempt.Fail(reason, retryable)`)
+    on the owning window's UI thread, including results from asynchronous work.
+  - `UploadAttempt` binds receipts to a selection epoch, item ID, and attempt
+    sequence. Receipts for retired attempts return `false`.
 - **Direct replacement, clear, and resource lifetime**:
-  - Following Mila's input-attachment rules, explicit user actions (`SingleFile`
-    re-selection, `State.Replace`, `State.Clear`) overwrite the current
-    attachment list immediately without empty-checks, concatenation, or extra
-    confirmation prompts.
+  - A new selection in `SingleFile` mode, `State.Replace`, and `State.Clear`
+    replace the live attachment list. `Replace` and `Clear` retire the
+    superseded live attempts and leave stashed attempts active.
+  - `StashSelection` moves the live items, preview bitmaps, and active attempts
+    into a stash and returns its ID. Completion or failure updates stashed
+    items silently. `RestoreSelection(id)` brings those items and their latest
+    status back and cancels uploads and releases owned previews for the live
+    selection it replaces. `DiscardSelection(id)` cancels uploads and releases
+    owned previews for that stash. Call `Close()` on disposal to cancel queued
+    preparation and uploads and release owned previews across both live and
+    stashed selections.
   - Removing or clearing an item from `dropzone.State` detaches it only from the
     current attachment selection; persisted host files, sent messages, and
     application records remain under host authority.
   - Raster image previews (`png`, `jpg`, `gif`, `webp`, `bmp` up to 16 MiB and
     4096×4096 pixels, verified via `image.DecodeConfig` prior to full decode) are
     decoded into owned `ui.Bitmap` thumbnails over cloned byte slices and released
-    via `ReleasePixels()` as soon as an item is removed, rejected, replaced,
-    cleared, or closed (`State.Close()`). Deleted and truncated item slots are
-    cleared as well, so a retained State does not keep removed attachment bytes
-    alive. Host snapshots or callbacks that retain their own copies remain
-    caller-owned.
+    via `ReleasePixels()` once their last retaining selection is removed or
+    discarded. Rejected prepared previews with no retaining selection are also
+    released. Deleted and truncated item slots are cleared as well, so a
+    retained State does not keep removed attachment bytes alive. Host snapshots
+    or callbacks that retain their own copies remain caller-owned.
 
 ## Layout, motion, keyboard, accessibility, and RTL
 
@@ -217,21 +225,25 @@ guarantees:
   Admit dropped local paths or pasted PNG bytes into the shared preparation
   budget and worker pool without blocking the UI thread; saturated or oversized
   batches surface the localized busy error and return `false`.
-- **Text-focus-safe clipboard helpers (`State.HasClipboardAttachment`, `State.PasteClipboard`)**:
-  Inspect `Services.ClipboardFormats()` without blindly consuming plain-text
-  paste. `transfer.FileList` and `transfer.URIList` always enqueue files and
-  return `true`. `transfer.PNG` yields (`false`) when `allowWithText` is
-  `false` and `transfer.Text` is also present so text editors keep ordinary text
-  paste; plain-text-only clipboards return `false` immediately.
-- **Zero-copy per-frame reads (`ItemSummary`, `State.ForEach`, `State.Summaries`, `State.ItemData`)**:
-  `ForEach` visits `ItemSummary` metadata (`ID`, `Name`, `Path`, `Size`,
-  `MIMEType`, `Category`, `Source`, `Status`, `Progress`, `Error`, `Retryable`,
-  `Thumbnail`, `HasData`) with zero allocations and without cloning in-memory
-  `Data` bytes. Read cloned bytes on demand at send/upload time with
-  `State.ItemData(id)`.
-- **Summary change callback (`OnChange func([]ItemSummary)`)**: Receives a detached metadata snapshot
-  (`nil` for an empty selection). Use `State.ItemData(id)` for a private copy of file bytes or read the
-  uploaded item's bytes in `OnUpload`.
+- `State.HasClipboardAttachment` probes advertised formats without reading the
+  payload. It prefers file-list formats and reports PNG only when
+  `allowWithText` is true or the clipboard offers no `transfer.Text` format.
+- `State.PasteClipboard` tries to read paths from `transfer.FileList` or
+  `transfer.URIList` first. If no paths are read, it tries `transfer.PNG` with
+  the same text guard. It returns `true` after a successful read of nonempty
+  paths or PNG bytes, even if the preparation budget rejects the payload.
+  PNG validation happens during preparation.
+- `State.ForEach` visits live `ItemSummary` entries in display order with zero
+  allocations. `State.Summaries` allocates a metadata slice for a nonempty
+  selection. In both APIs, thumbnail pointers are borrowed and state-owned
+  previews follow the selection's lifetime.
+- `State.ItemData(id)` copies stored in-memory bytes on demand. It returns
+  `nil, false` when the item is absent or has no in-memory bytes, as with a
+  path-only item.
+- `OnChange func([]ItemSummary)` receives a detached metadata slice (`nil` for an
+  empty selection) on additions, removals, replacement, clear, stash, and
+  restore, and on live upload start, completion, or failure. Intermediate
+  progress updates and disposal with `Close` are silent.
 - **Sequence counters (`State.AnnounceSeq`, `State.ErrorSeq`)**: Monotonic
   counters advance on every non-empty announcement or dropzone-level error,
   allowing headless hosts to emit `Context.Announce` or error cues even when
@@ -241,9 +253,9 @@ guarantees:
   patch extensions (`.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.rs`, `.yaml`,
   `.yml`, `.toml`, `.sh`, `.sql`, `.diff`, `.patch`, `.c`, `.h`, `.cpp`,
   `.java`, `.rb`, `.php`, `.swift`, `.kt`) as `CategoryCode` with
-  `icons.FileCode()`. Dropping or adding a batch that contains only directories
-  surfaces a localized folder-unsupported refusal error instead of silently
-  no-oping, while mixed directory-and-file batches attach the files cleanly.
+  `icons.FileCode()`. `EnqueuePaths` and `AddPaths` report a localized error
+  when the batch contains only directories. Calling `PreparePaths` directly
+  skips directories and returns candidates without reporting a directory count.
 
 Native black-box tests in `tests/dropzone` verify accept/size/count rules, ID
 collision avoidance, off-thread drop/paste preparation (`FlushAsync`), headless

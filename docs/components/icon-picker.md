@@ -44,8 +44,9 @@ headings; empty groups disappear. There is no category dropdown or extra name-bu
 strip. Every icon has one browsing location: the first matching category in the
 catalog navigation order. Other memberships remain searchable. State.Category is
 an optional host-controlled filter intersecting search; empty means all categories.
-Tool labels are customizable through Options. Category IDs remain separate from
-host-localized heading labels.
+Tool labels are customizable through `Options`. Set `Options.Appearance` to
+style the floating surface. Category IDs remain separate from host-localized
+heading labels.
 
 For a restricted set, construct an immutable snapshot once, outside rendering:
 
@@ -95,5 +96,5 @@ focus, so a previous hover cannot mislabel the current candidate.
 Initial selected-value reveal starts on a whole row below the sticky heading;
 keyboard navigation keeps the current cell visible. Wheel scrolling remains
 continuous and may clip a row at a viewport boundary.
-Icon-only empty triggers use a muted dashed add affordance rather than a selected
-shapes glyph. Their closed-state tooltip uses the field label.
+Set `Options.IconOnly` for the compact trigger. When empty, it shows a muted
+dashed add affordance. Its closed-state tooltip uses the field label.

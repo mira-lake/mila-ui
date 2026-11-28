@@ -130,8 +130,9 @@ matching usage. Legacy choices stay intact.
 ## Checkbox marks in tables
 
 `checkbox.Options.HideLabel` renders only the shared square mark in a compact
-native target. `Label` remains the accessible name; visible label/description
-are omitted. This is used by both Table and TreeTable so row and header checkboxes
-keep the same mark. A derived mixed value is still written back from OnClick.
+native target. `Label` remains the accessible name. The Table Gallery example
+uses the compact mark in its header and rows. The TreeTable example uses it in
+rows and keeps the visible label in the header. A derived mixed value is still
+written back from `OnClick`.
 
 [Implementation](../../ui/checkbox)

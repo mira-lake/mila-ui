@@ -59,7 +59,9 @@ then publish `Preview`, `Resolve` or `Fail` on that same owner through
 `Window.Update`. Do not publish to whichever document is currently visible.
 A nil `OnRequest` disables submitting; a nil `OnAccept` disables acceptance.
 `OnCancel` cancels the exact host request when stopped, discarded or invalidated
-by a source change. Cancel remaining jobs when the host owner is disposed.
+by a source change. Unmounting the view discards a pending request started by
+its controls and calls the `OnCancel` captured at submission, if supplied.
+Cancel remaining jobs when the host owner is disposed.
 
 ## Selection and exact source
 
@@ -92,6 +94,8 @@ build-scoped Element or copy a State after its first use.
 
 The phases are `Idle`, `Prompt`, `Generating`, `Review` and `Failed`. `Begin`
 snapshots the current instruction, exact selected text and range into a Request.
+A request begun directly by the host can outlive view unmount. The host owns its
+cancellation and can use the request returned by `Discard` to cancel it.
 `Attempt` starts at zero and increases for retries. Its identity includes both
 owner and generation: old, canceled and other-owner replies return
 `ErrStaleRequest`, even when their text or local request numbers match.
@@ -142,7 +146,7 @@ position transition. System reduced motion or `Options.ReduceMotion` removes
 these transitions and uses a static generating mark instead of a spinner.
 
 `AIInlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
-completed review, error recovery and deletion under Specialized → AI Inline Edit.
+completed review, error recovery and deletion under AI Components → AI Inline Edit.
 Catalog cards show labelled read-only excerpts; detail/module pages expose the
 actual controls. Modules place multiple instances in embedded mode; detail pages
 keep the floating selection bar except for the explicit embedded form. Each form,

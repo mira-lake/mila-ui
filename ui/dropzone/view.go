@@ -50,9 +50,10 @@ type Options struct {
 	Accept string
 	// SingleFile restricts selection to one file and replaces any prior file on a new selection.
 	SingleFile bool
-	// MaxFiles caps the maximum number of files in multi-file mode; zero defaults to 5.
+	// MaxFiles caps selection size in multi-file mode. Zero and negative values default to 5.
 	MaxFiles int
-	// MaxSize caps individual file size in bytes; files above this limit appear as StatusFailed.
+	// MaxSize caps individual file size in bytes. Files above a positive limit
+	// appear as StatusFailed. Zero and negative values disable this limit.
 	MaxSize int64
 	// ListPlacement places selected rows below or inside the drop target border.
 	ListPlacement ListPlacement
@@ -75,7 +76,9 @@ type Options struct {
 	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
 	// It receives detached metadata without file bytes. Intermediate SetProgress ticks are silent.
 	OnChange func([]ItemSummary)
-	// OnRemove runs when an item is explicitly removed from the current selection.
+	// OnRemove runs for a successful State.Remove, including removal from the view.
+	// Clear and Replace do not call it. The callback receives a borrowed Thumbnail
+	// pointer. Removal can release its owned pixels before the callback runs.
 	OnRemove func(Item)
 }
 
@@ -165,6 +168,9 @@ type view struct {
 // View renders a FileDropzone bound to s with options o.
 // Set c.Key before calling when multiple dropzones can appear under the same parent.
 // If s is nil, the view owns its state for the lifetime of the mounted element.
+// When both s and Options.OnUpload are nil, Options.OnChange delivers only
+// []ItemSummary metadata. To access in-memory pasted bytes, retain a State or
+// supply Options.OnUpload.
 func View(c *ui.Context, s *State, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleGroup)
 	local := ui.Local(root, "dropzone-local", func() viewLocal {

@@ -35,6 +35,8 @@ const (
 )
 
 // Candidate describes an incoming file before validation and unique ID assignment.
+// If discarding a prepared candidate before handing it to State.AddCandidates,
+// call Thumbnail.ReleasePixels when the prepared thumbnail is non-nil.
 type Candidate struct {
 	// Name is the display filename (for example, "launch-deck.pdf").
 	Name string

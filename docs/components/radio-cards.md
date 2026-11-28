@@ -92,8 +92,9 @@ A host that offers “System” must resolve it from
 real system observations; this composition provides explicit Light/Dark/Black
 modes only. Saving a preference and handling its receipt remain host concerns.
 
-The catalogue exposes six foundation forms (`RadioCards-01..06`) and the
-`AppearanceCards-01` composition. Each has an independently interactive preview
+The six `RadioCards-01` through `RadioCards-06` forms live under Basic Controls
+→ Radio Cards. The `AppearanceCards-01` composition lives in the separate
+Appearance Settings module. Each has an independently interactive preview
 and matching usage; module pages remain pure style showcases.
 
 [Implementation](../../ui/radiocard)

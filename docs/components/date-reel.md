@@ -82,8 +82,9 @@ func (m *Model) View(c *ui.Context) {
 - **Precision (`MinuteStep`)**: confirmed values have zero seconds and nanoseconds.
   `MinuteStep` defaults to `5` and normalizes to a positive divisor of `60`
   (`1`, `5`, `10`, `15`, `20` or `30`).
-- **Clock mode (`Clock`)**: `DateReelClockAuto` follows the locale's CLDR hour
-  cycle; `DateReelClock12` shows `12, 1..11` plus an `AM`/`PM` drum;
+- **Clock mode (`Clock`)**: `DateReelClockAuto` uses `c.Region().HourCycle` when
+  it specifies 12 or 24 hours and otherwise falls back to the locale's time
+  format. `DateReelClock12` shows `12, 1..11` plus an `AM`/`PM` drum.
   `DateReelClock24` shows `00..23` with no period drum.
 
 ## Draft separation and confirmation
@@ -117,10 +118,14 @@ func (m *Model) View(c *ui.Context) {
   minute and optional period drums. When `DateConstraints.Min`/`Max` are omitted,
   the day drum spans 30 days back through 1 year ahead of `Today`.
 - **`DateReelCalendar`**: shows separate Month, Day, Year and time drums.
-  Switching month or year automatically clamps the draft day to the destination
-  month's length (`Jan 31 → Feb 29` in a leap year, `Feb 29 → Feb 28` in a common
-  year) and steps to the nearest day permitted by `DateConstraints` (`Min`, `Max`
-  and `DisabledDate`), preserving the draft hour and minute.
+  With no explicit bounds, the date range runs from January 1 of the reference
+  year minus 100 through December 31 of the reference year plus 10. The reference
+  year comes from `Today`, or the window clock when `Today` is zero, in the
+  location of a nonzero bound value when present. Switching month or year clamps
+  the draft day to the destination month's length (`Jan 31 → Feb 29` in a leap
+  year, `Feb 29 → Feb 28` in a common year) and steps to the nearest day
+  permitted by `DateConstraints` (`Min`, `Max` and `DisabledDate`), preserving
+  the draft hour and minute.
 
 Chinese date summaries and relative-day drum labels separate the date and
 weekday with ` · `. Drum width measurement uses the same formatted labels;
@@ -194,8 +199,9 @@ identity; removed date/period columns cannot redirect input into a sibling.
 `DateReel-04` (`date-reel-time`, `#components/DateReel-04`) is the discoverable
 time picker form; its settings switch 12/24 hours without creating another entry.
 
-The time-only inline card and picker panel use a 320-DIP maximum width,
-shrinking with the viewport. Both clock modes keep the same panel width;
+The time-only inline card fills its parent up to 320 DIP. The picker popover
+also targets 320 DIP and contracts to the window width minus 24 DIP, with a
+260-DIP minimum. Both clock modes keep the same panel width, and
 the compact drum typography and the original cylindrical motion remain shared.
 The gallery's time presets use morning/noon/evening intent labels, and the
 committed-time readout follows its selected clock mode and locale.

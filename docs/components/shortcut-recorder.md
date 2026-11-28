@@ -80,11 +80,18 @@ the standard scale's bottom lip.
   - When `HasReset` is true and the current value differs from `ResetValue`, the reset icon restores `ResetValue` directly (`ChangeReset`).
 - Non-modifier single keys require at least one modifier unless `AllowSingleKey` is enabled; `F1`–`F12` are always accepted without modifiers.
 - When keyboard layout translation leaves `InputEvent.Key` unknown (for example Shift-only non-US physical keys or numpad `Code` events such as `CodeNumpadAdd`), `Recorder` falls back through `InputEvent.PhysicalKey` and `InputEvent.Code` (`EventChord`), while disabling IME on the armed trigger and ignoring active `InputCompose` / `InputText` streams so dead keys and input methods never synthesize fake chords.
-- OS-intercepted chords (`Alt+Tab`, `Ctrl+Alt+Delete`, `Cmd+Q`, `Cmd+Space`) and browser-reserved chords (`Ctrl+W`, `Ctrl+T`, `Ctrl+N`, `Ctrl+Shift+N`, `F11`, `F12`) record and surface inline warnings (`NoticeReservedSystem`) or advisory notices (`NoticeReservedBrowser`) unless `SuppressReservedWarning` is set; callers that wish to block specific chords can inspect `Chord.Reserved(platform)` in `OnChange`.
+- Capture depends on the OS or browser delivering the chord to the recorder. For
+  a delivered chord that gets recorded, `Chord.Reserved(platform)` classifies
+  common system or browser shortcuts. The recorder shows `NoticeReservedSystem`
+  or `NoticeReservedBrowser` as applicable unless `SuppressReservedWarning` is set.
 
 ## Scoped Conflict Resolution (`ShortcutRecorder-02` & `ShortcutRecorder-03`)
 
-- Settings tables often allow identical chords across mutually exclusive contexts (for example `Ctrl+F` when `editorFocus` versus `terminalFocus`). Supply `BindingID`, `Scope`, and `Bindings` (or a custom `ConflictFunc` callback) so conflict checks compare both chord equality and scope overlap (`ScopesCollide`, where `""`, `"Always"`, `"always"`, `"global"`, and `"*"` overlap every scope).
+- Supply `BindingID`, `Scope`, and `Bindings` to compare chord equality and scope
+  overlap. By default, `ScopesCollide` trims scope strings, compares them without
+  regard to case, and treats empty, `always`, `global`, and `*` as global scopes.
+  Set `ScopesOverlap` to customize overlap while keeping built-in chord matching
+  against `Bindings`. Set `ConflictFunc` to provide the full conflict check.
 - When a recorded chord collides with another binding in an overlapping scope, `Recorder` holds the candidate in `RecorderState` and displays an inline conflict prompt naming the conflicting action and scope without mutating `*Chord` or unbinding the other entry behind the caller's back.
 - Explicit confirmation (`Use anyway`) commits the candidate to `*Chord` and reports `ChangeDetail{Reason: ChangeUseAnyway, Conflict: ...}` so the host can apply its own replacement or coexistence policy; `Keep current` or `Escape` discards the candidate without dismissing any outer modal.
 - In two-column settings rows where a right-aligned compact trigger shares horizontal space with a command title, set `HideConflictBanner: true` on `RecorderOptions` and call `shortcut.ConflictBanner(c, &chord, &state, opts)` beneath the row so long conflict notices span the full row width without compressing the title column.

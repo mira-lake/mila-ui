@@ -17,10 +17,13 @@ func (s *State) advanceEpoch() uint64 {
 	return s.epoch
 }
 
-// StashSelection moves the active attachment selection—including live in-flight
-// upload attempts and preview bitmaps—into an internal stash slot and clears the
-// live selection without canceling uploads or releasing bitmaps. It returns 0
-// when the live selection is empty or State is nil/closed.
+// StashSelection moves live attachments, active uploads, and preview bitmaps
+// into a stash and clears the live selection. Replace and Clear affect only
+// the live selection. Upload completion and failure update stashed items
+// without calling OnChange. RestoreSelection consumes the stash and makes its
+// latest state visible. DiscardSelection and Close cancel stashed uploads and
+// release owned previews. StashSelection returns 0 for an empty live selection
+// or a nil or closed State.
 func (s *State) StashSelection() uint64 {
 	if s == nil || s.closed {
 		return 0

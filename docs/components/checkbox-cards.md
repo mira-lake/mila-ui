@@ -32,9 +32,10 @@ and nonempty, sibling-unique original IDs stable across sorting and translation;
 labels may repeat. Use separate values and group keys for independent instances
 and separate window models. Removed options, disabled values and values outside
 the current option list remain the host's data. Rendering never chooses defaults
-or clears values. A nil binding is unchecked and disabled. A nonempty
-`DisabledReason` disables an option and stays readable with a lock mark;
-`Options.Disabled` gates every card without changing any value.
+or clears values. A nil binding is unchecked and disabled. Use `Option.Disabled`
+to disable an option without a reason. A nonempty `DisabledReason` also disables
+it and stays readable with a lock mark. `Options.Disabled` gates every card
+without changing any value.
 
 `Options.OnChange(id, checked)` observes the updated native binding once per
 explicit change. It receives the original ID. External refill and rendering do
@@ -64,7 +65,7 @@ geometry transitions or shared match identities; hidden/removed cards stop
 requesting frames. RadioCards retain their existing single-selection motion.
 
 The gallery exposes `CheckboxCards-01` (icons), `CheckboxCards-02` (metadata) and
-`CheckboxCards-03` (vertical list with an unavailable channel), under Foundation
+`CheckboxCards-03` (vertical list with an unavailable channel), under Basic Controls
 → Checkbox Cards. Each starts with two enabled channels and shows the actual
 selected channels, including an all-off result. Detail and preview states are
 independent; usage follows layout, disabled, reduced-motion and ordering settings.
