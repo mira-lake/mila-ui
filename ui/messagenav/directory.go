@@ -39,6 +39,9 @@ type DirectoryOptions struct {
 // search. Typing never navigates. Click or native arrows navigate; Enter repeats
 // the inspected anchor. Escape returns focus from results to the query editor.
 func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	height := o.Height
 	if height <= 0 {
 		height = 320
@@ -78,7 +81,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		visible, maxRound = s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
 		var numberWidth float32
 		if o.Numbered {
-			numberWidth = turnNumberWidth(c, root, maxRound)
+			numberWidth = turnNumberWidth(c, maxRound)
 		}
 		if o.Summary != "" {
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -283,26 +286,16 @@ func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaqu
 	}})
 }
 
-type turnNumberMeasure struct {
-	digits int
-	width  float32
-}
-
-func turnNumberWidth(c *ui.Context, root ui.Element, maxRound int) float32 {
+func turnNumberWidth(c *ui.Context, maxRound int) float32 {
 	if maxRound < 100 {
 		return 16
 	}
 	digits := len(strconv.Itoa(maxRound))
-	m := ui.Local(root, "turn-number-measure", func() turnNumberMeasure { return turnNumberMeasure{} })
-	if m.digits != digits {
-		m.digits = digits
-		sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: theme.FontMicro}
-		regular, _ := c.MeasureText(0, sample)
-		sample.Weight = 600
-		bold, _ := c.MeasureText(0, sample)
-		m.width = max(16, regular, bold) + 1
-	}
-	return m.width
+	sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: theme.FontMicro}
+	regular, _ := c.MeasureText(0, sample)
+	sample.Weight = 600
+	bold, _ := c.MeasureText(0, sample)
+	return max(16, regular, bold) + 1
 }
 
 func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, tok *theme.Tokens) {
@@ -354,7 +347,8 @@ func excerpt(text, query string) string {
 	if query == "" {
 		return text
 	}
-	folded := strings.ToLower(text)
+	runes := []rune(text)
+	folded := string(foldRunes(runes))
 	at := strings.Index(folded, query)
 	if at < 0 {
 		return text
@@ -363,17 +357,14 @@ func excerpt(text, query string) string {
 	if start == 0 {
 		return text
 	}
-	return "…" + string([]rune(text)[start:])
+	return "…" + string(runes[start:])
 }
 
 // Rune offsets avoid slicing UTF-8 using offsets into a lowercased byte string,
 // whose encoding length can differ from the original (for example İ and K).
 func highlight(c *ui.Context, text, query string, tok *theme.Tokens) ui.Element {
 	runes := []rune(text)
-	folded := append([]rune(nil), runes...)
-	for i, r := range folded {
-		folded[i] = unicode.ToLower(r)
-	}
+	folded := foldRunes(runes)
 	needle := []rune(query)
 	spans := []ui.Span{}
 	start := 0
@@ -398,4 +389,12 @@ func highlight(c *ui.Context, text, query string, tok *theme.Tokens) ui.Element 
 	}
 	spans = append(spans, ui.Span{Text: string(runes[start:])})
 	return ui.RichText(c, spans...)
+}
+
+func foldRunes(runes []rune) []rune {
+	folded := append([]rune(nil), runes...)
+	for i, r := range folded {
+		folded[i] = unicode.ToLower(r)
+	}
+	return folded
 }

@@ -14,6 +14,9 @@ type RecapState struct {
 // The first successful result opens automatically, including a saved result.
 // Later updates preserve the reader's choice.
 func Recap(c *ui.Context, state *RecapState, o ToolCallOptions) ui.Element {
+	if state == nil {
+		return ui.Element{}
+	}
 	if !state.revealed && o.Succeeded && !o.Busy && !o.Failed && o.Detail != nil {
 		state.Expanded, state.revealed = true, true
 	}

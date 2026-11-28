@@ -152,3 +152,18 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenActivityMarkAllowsStatusHandoffAfterIdle(t *testing.T) {
+	o := working.WorkingBarOptions{Visible: true, Minimal: true, HideActivity: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
+	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 240, 46)
+	tt.Advance(time.Second)
+	o.Status = "Ready"
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("new status omitted its handoff frames")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("completed handoff continued repainting")
+	}
+}

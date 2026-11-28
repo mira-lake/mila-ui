@@ -1,11 +1,9 @@
 package composer
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -17,7 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
-	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -101,7 +98,6 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || o.Disabled
-	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
 	state.activeFiles = files
@@ -147,89 +143,14 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	tok := composerTokens(c, o.Appearance)
 	palette := resolveComposerPalette(tok, state.PlanMode, o.TagTint)
 
-	minLines := o.MinLines
-	if minLines <= 0 {
-		minLines = composerDefaultMinLines
-	}
-	maxLines := o.MaxLines
-	if maxLines <= 0 {
-		maxLines = composerDefaultMaxLines
-	}
-	maxLines = max(minLines, maxLines)
-
 	expandedHeight := o.ExpandedHeight
 	if !(expandedHeight > 0) || math.IsInf(float64(expandedHeight), 0) {
 		expandedHeight = composerDefaultExpanded
 	}
 	expanded := state.Expanded && !o.DisableExpand
 
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "composerLabel", nil)
-	}
-	placeholder := o.Placeholder
-	if placeholder == "" {
-		placeholder = i18n.Text(c, "composerPlaceholder", nil)
-	}
-
 	submitText := func(text string, explicitMode *SendMode) bool {
-		if o.Disabled || o.ReadOnly {
-			return false
-		}
-		if state.HasActiveCheckout() {
-			state.Text = text
-			state.reconcileRefsWithCaret(-1)
-			if state.CommitCheckout() {
-				if o.Orchestration.OnChange != nil {
-					o.Orchestration.OnChange()
-				}
-				return true
-			}
-			return false
-		}
-		if status == StatusSubmitting || o.OnSubmit == nil {
-			return false
-		}
-		if composerAttachmentsPreparing(o, files) {
-			return false
-		}
-		if state.draftEmpty(text, o.HasAttachments, files) {
-			return false
-		}
-		state.Text = text
-		state.reconcileRefsWithCaret(-1)
-		var fileSummaries []dropzone.ItemSummary
-		var readData func(string) ([]byte, bool)
-		if o.Attachments.Enabled && files != nil {
-			if files.Len() > 0 {
-				fileSummaries = files.Summaries()
-			}
-			activeFiles := files
-			readData = func(id string) ([]byte, bool) {
-				return activeFiles.ItemData(id)
-			}
-		}
-		sendMode := normalizeSendMode(state.SendMode)
-		if explicitMode != nil {
-			sendMode = normalizeSendMode(*explicitMode)
-		}
-		o.OnSubmit(SubmitEvent{
-			Text:             text,
-			Mode:             sendMode,
-			PlanMode:         state.PlanMode,
-			References:       toPublicReferences(state.refs),
-			Attachments:      fileSummaries,
-			PastedSnippets:   state.PastedSnippets(),
-			DraftAttachments: state.IncludedDraftAttachments(),
-			attachmentData:   readData,
-		})
-		if o.CollapseOnSubmit && state.Expanded && !o.DisableExpand {
-			state.Expanded = false
-			if o.OnExpandedChange != nil {
-				o.OnExpandedChange(false)
-			}
-		}
-		return true
+		return submitComposerText(state, o, status, files, text, explicitMode)
 	}
 
 	root.Children(func() {
@@ -265,60 +186,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if bounded {
 				card.MinHeight(0)
 			}
-			if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
-				brState := theme.CornerBracketRest
-				if focused && !o.Disabled {
-					brState = theme.CornerBracketFocus
-				} else if card.Hovered() && !o.Disabled {
-					brState = theme.CornerBracketHover
-				}
-				spec := tok.OLEDCornerSpec(true, brState)
-				theme.ApplyCornerBrackets(card, composerCardRadius, spec)
-				if focused && !o.Disabled && tok.HighContrast {
-					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-						insideStroke(card, width, tok.Focus.Ring)
-					}
-				}
-			} else {
-				card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
-				tok.Shadow.Card.Apply(card)
-				if focused && !o.Disabled {
-					card.BorderColor(tok.Focus.Ring)
-					if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-						insideStroke(card, width, tok.Focus.Ring)
-					}
-				}
-			}
-			if o.Disabled {
-				card.Opacity(.6)
-			}
-
-			if o.Attachments.Enabled && !o.Disabled && !o.ReadOnly && files != nil {
-				dragging := card.FileDragOver()
-				state.dragActive = dragging
-				if dropped := card.DroppedFiles(); len(dropped) > 0 {
-					files.EnqueuePaths(svc, dropped)
-					if o.Attachments.InlineAnchors {
-						queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
-					}
-				}
-				if !c.FocusTakesText() && (card.Hovered() || card.FocusWithin()) &&
-					c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() &&
-					files.HasClipboardAttachment(svc, false) {
-					if files.PasteClipboard(svc, false) && o.Attachments.InlineAnchors {
-						queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
-					}
-				}
-			} else {
-				state.dragActive = false
-			}
-			handleFileTreeDrop(c, card, state, files, o, focused)
-			if state.dragActive || state.fileRefDragActive {
-				card.Border(1, palette.dropVeilBorder)
-				if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
-					card.DrawOver(nil)
-				}
-			}
+			styleComposerCard(card, tok, palette, state.PlanMode, focused, o.Disabled)
+			handleComposerCardDrop(c, card, state, files, o, tok, palette, focused)
 
 			armedRefIdx := -1
 			renderCardBody := func() {
@@ -364,104 +233,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 						editorWrap.AlignSelf(ui.Stretch)
 					}
 					editorWrap.Children(func() {
-						syncInlineAttachmentAnchors(c, state, files, o, state.lastSelStart, state.lastSelEnd)
-						c.Key(fmt.Sprintf("editor-slot-%d-%d", state.draftBox.active, state.draftBox.editorEpoch))
-						editor := textarea.TextArea(c, &state.Text, textarea.Options{
-							Label:       label,
-							Placeholder: placeholder,
-							MinLines:    minLines,
-							MaxLines:    maxLines,
-							Disabled:    o.Disabled,
-							ReadOnly:    o.ReadOnly || o.Disabled,
-							Borderless:  true,
-							FillHeight:  extent > 0 || bounded,
-						}).Bind(&state.editorHandle).TrackLines(&state.editorLines).
-							TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
-						var trailClearance float32
-						if !o.DisableExpand {
-							trailClearance = composerExpandBadgeSize + draftIndicatorGap
-						}
-						if indW := draftSlotIndicatorReserveWidth(c, state, o); indW > 0 {
-							trailClearance += indW + draftIndicatorGap
-						}
-						if trailClearance > 0 {
-							editor.PaddingEnd(trailClearance)
-						}
-
-						if state.pendingFocusEditor {
-							state.pendingFocusEditor = false
-							if !o.Disabled {
-								state.editorHandle.Focus(c)
-							}
-						}
-
-						selStart, selEnd := editor.TextSelection()
-						if state.Text != state.lastText {
-							caret := -1
-							if selStart == selEnd {
-								caret = selEnd
-							}
-							reconcileTextAndPruneDroppedAnchors(state, files, o, caret)
-							state.clearDraftPreviewImmediate()
-						}
-						if state.hasPendingSel {
-							total := utf8.RuneCountInString(state.Text)
-							start := min(max(0, state.pendingSelStart), total)
-							end := min(max(0, state.pendingSelEnd), total)
-							editor.SetTextSelection(start, end)
-							selStart, selEnd = min(start, end), max(start, end)
-							state.hasPendingSel = false
-						} else if shrinking && editor.Focused() {
-							// Ask MyGo to reveal the caret in the shrinking viewport.
-							// Preserve the selection direction as well as its endpoints.
-							editor.SetTextSelection(editor.TextAnchorCaret())
-						}
-						state.lastSelStart, state.lastSelEnd = selStart, selEnd
-
-						if ranges := buildHighlightRanges(state.Text, state.refs, o.Completion.Items, state.selectedCommand, palette); len(ranges) > 0 {
-							editor.TextRanges(ranges...)
-						}
-
-						// Observe on the wrapper so OnEditor keeps the field's input hook.
-						now := c.Now()
-						preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, _ bool) {
-							if ev.Kind == ui.InputKeyDown {
-								// The field may have been idle since the last build.
-								now = ev.Time
-							}
-						})
-						marked := editor.Composing()
-						editorFocused := editor.Focused() && c.WindowActive()
-						chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
-						if editorFocused && !marked && !o.Disabled && !o.ReadOnly {
-							armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
-						}
-						session = resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
-
-						editor.OnChange(func() {
-							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
-							state.clearDraftPreviewImmediate()
-						})
-						onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
-							if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
-								return true
-							}
-							if handleCompletionKey(k, state, o, session) {
-								return true
-							}
-							if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {
-								return true
-							}
-							return handleTextKey(k, now, state, o, status, selStart, selEnd, submitText)
-						})
-						if o.Attachments.Enabled {
-							editor.OnPaste(func(pasted string) bool {
-								return handleEditorPaste(pasted, svc, state, files, o, selStart, selEnd)
-							})
-						}
-						if o.OnEditor != nil {
-							o.OnEditor(editor)
-						}
+						armedRefIdx, session = renderComposerEditor(c, editorWrap, state, o, files, tok, palette, status, extent > 0 || bounded, shrinking, submitText)
 					})
 
 					if extent > 0 && extent < 1 {
@@ -727,5 +499,95 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 		hasMod := k.Mods&(ui.Ctrl|ui.Super) != 0
 		noOther := k.Mods&(ui.Shift|ui.Alt) == 0
 		return hasMod && noOther
+	}
+}
+
+func submitComposerText(state *State, o Options, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
+	if o.Disabled || o.ReadOnly {
+		return false
+	}
+	if state.HasActiveCheckout() {
+		state.Text = text
+		state.reconcileRefsWithCaret(-1)
+		if state.CommitCheckout() {
+			if o.Orchestration.OnChange != nil {
+				o.Orchestration.OnChange()
+			}
+			return true
+		}
+		return false
+	}
+	if status == StatusSubmitting || o.OnSubmit == nil {
+		return false
+	}
+	if composerAttachmentsPreparing(o, files) {
+		return false
+	}
+	if state.draftEmpty(text, o.HasAttachments, files) {
+		return false
+	}
+	state.Text = text
+	state.reconcileRefsWithCaret(-1)
+	var fileSummaries []dropzone.ItemSummary
+	var readData func(string) ([]byte, bool)
+	if o.Attachments.Enabled && files != nil {
+		if files.Len() > 0 {
+			fileSummaries = files.Summaries()
+		}
+		activeFiles := files
+		readData = func(id string) ([]byte, bool) {
+			return activeFiles.ItemData(id)
+		}
+	}
+	sendMode := normalizeSendMode(state.SendMode)
+	if explicitMode != nil {
+		sendMode = normalizeSendMode(*explicitMode)
+	}
+	o.OnSubmit(SubmitEvent{
+		Text:             text,
+		Mode:             sendMode,
+		PlanMode:         state.PlanMode,
+		References:       toPublicReferences(state.refs),
+		Attachments:      fileSummaries,
+		PastedSnippets:   state.PastedSnippets(),
+		DraftAttachments: state.IncludedDraftAttachments(),
+		attachmentData:   readData,
+	})
+	if o.CollapseOnSubmit && state.Expanded && !o.DisableExpand {
+		state.Expanded = false
+		if o.OnExpandedChange != nil {
+			o.OnExpandedChange(false)
+		}
+	}
+	return true
+}
+
+func styleComposerCard(card ui.Element, tok theme.Tokens, palette composerPalette, planMode, focused, disabled bool) {
+	if tok.Mode == theme.AppearanceBlack && !planMode {
+		brState := theme.CornerBracketRest
+		if focused && !disabled {
+			brState = theme.CornerBracketFocus
+		} else if card.Hovered() && !disabled {
+			brState = theme.CornerBracketHover
+		}
+		spec := tok.OLEDCornerSpec(true, brState)
+		theme.ApplyCornerBrackets(card, composerCardRadius, spec)
+		if focused && !disabled && tok.HighContrast {
+			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+				insideStroke(card, width, tok.Focus.Ring)
+			}
+		}
+	} else {
+		card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
+		tok.Shadow.Card.Apply(card)
+		if focused && !disabled {
+			card.BorderColor(tok.Focus.Ring)
+			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+				insideStroke(card, width, tok.Focus.Ring)
+			}
+		}
+	}
+	if disabled {
+		card.Opacity(.6)
 	}
 }

@@ -224,10 +224,13 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		return completionSession{}
 	}
 
-	parser := composercore.NewParser(composercore.ParserConfig{
-		CategoryPrefixes:        o.Completion.CategoryPrefixes,
-		MentionCategoryPrefixes: o.Completion.MentionCategoryPrefixes,
-	})
+	var parser *composercore.Parser
+	if len(o.Completion.CategoryPrefixes) != 0 || len(o.Completion.MentionCategoryPrefixes) != 0 {
+		parser = composercore.NewParser(composercore.ParserConfig{
+			CategoryPrefixes:        o.Completion.CategoryPrefixes,
+			MentionCategoryPrefixes: o.Completion.MentionCategoryPrefixes,
+		})
+	}
 	var trig composercore.ActiveTrigger
 	var ok bool
 	if state.chooserKind != "" {

@@ -191,6 +191,9 @@ func (p *ImagePreview) Request() MediaRequest { return p.request }
 // Caller actions targeting one opening should capture Request at construction
 // and check IsOpen and Request again on activation.
 func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.Element {
+	if p == nil {
+		return ui.Element{}
+	}
 	owner := ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).AccessHidden(true)
 	mount.Bind(c, owner, "preview", p, (*ImagePreview).Close)
 	placed := ui.Local(owner, "preview-layout", func() bool { return false })
@@ -316,9 +319,8 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 			}))
 		}
 	}, nil)
-	if !p.open {
-		p.retireViewport()
-		p.item = MediaItem{}
+	if !p.open && p.request == request {
+		p.Close()
 	}
 	return surface
 }

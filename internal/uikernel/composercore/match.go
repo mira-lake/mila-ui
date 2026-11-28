@@ -334,18 +334,22 @@ func scoreField(rawField, lowTok string, tokRunes []rune) int {
 	if rawField == "" || len(tokRunes) == 0 {
 		return 0
 	}
-	lowField := strings.ToLower(rawField)
+	rawRunes := []rune(rawField)
+	lowRunes := make([]rune, len(rawRunes))
+	for i, r := range rawRunes {
+		lowRunes[i] = unicode.ToLower(r)
+	}
+	lowField := string(lowRunes)
 	if lowField == lowTok {
 		return 1000
 	}
-	lowRunes := []rune(lowField)
 	if len(lowRunes) < len(tokRunes) {
 		return 0
 	}
 	if strings.HasPrefix(lowField, lowTok) {
 		return 800 - min(len(lowRunes)-len(tokRunes), 100)
 	}
-	if pos := findSegmentMatch([]rune(rawField), lowRunes, tokRunes); pos >= 0 {
+	if pos := findSegmentMatch(rawRunes, lowRunes, tokRunes); pos >= 0 {
 		return 650 - min(pos*2, 100)
 	}
 	if idx := strings.Index(lowField, lowTok); idx >= 0 {

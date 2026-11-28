@@ -157,21 +157,22 @@ func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, motion 
 		envelope = .35 + .65*envelope
 		w := min(156, r.W*.38)
 		x := r.X - w + phase*(r.W+w)
-		stops := []ui.GradientStop{
+		stops := [...]ui.GradientStop{
 			{At: 0, Color: ui.Transparent},
 			{At: .28, Color: cool.Alpha(.42 * envelope)},
 			{At: .56, Color: tip.Alpha(.86 * envelope)},
 			{At: .76, Color: warm.Alpha(.54 * envelope)},
 			{At: 1, Color: ui.Transparent},
 		}
-		halo := ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+		haloStops := [...]ui.GradientStop{
 			{At: 0, Color: ui.Transparent},
 			{At: .55, Color: cool.Alpha(.20 * envelope)},
 			{At: 1, Color: ui.Transparent},
-		}}
+		}
+		halo := ui.LinearGradient{Angle: 90, Stops: haloStops[:]}
 		p.Clip(r, 7, func() {
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 3}, halo, 0)
-			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 1.5, W: w, H: 1.5}, ui.LinearGradient{Angle: 90, Stops: stops}, 0)
+			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 1.5, W: w, H: 1.5}, ui.LinearGradient{Angle: 90, Stops: stops[:]}, 0)
 		})
 		p.AnimationFrameRate(30)
 	})

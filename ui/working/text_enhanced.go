@@ -236,6 +236,9 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 			return
 		}
 		frame.Active = m.paint(p, r, active, thinking, animate && workingPaintEnabled(root), clock)
+		if frame.Active {
+			p.AnimationFrameRate(30)
+		}
 	})
 }
 
@@ -250,12 +253,13 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 	}
 	now := p.Now()
 	dt := now.Sub(m.last)
+	stale := dt > 250*time.Millisecond
 	// A fresh host change can follow a long visible wait. Skip old/hidden
 	// animation time without suppressing the transition requested this frame.
-	if !animate || dt > 250*time.Millisecond && m.changed != now {
+	if !animate || stale && (now.Sub(m.changed) > 250*time.Millisecond || now.Before(m.changed)) {
 		m.previous, m.entering = nil, false
 	}
-	if !animate || dt > 250*time.Millisecond {
+	if !animate || stale {
 		m.fade = workingAfterglow{}
 		m.showDots = false
 	}

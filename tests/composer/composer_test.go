@@ -852,3 +852,24 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestRemovedCheckoutStartsNewUndoHistory(t *testing.T) {
+	f, tt := setup(680, 560, nil)
+	f.state.Text = "original draft"
+	b := f.state.EnqueueBlock("queued text", nil, nil)
+	if !f.state.CheckoutBlock(b.ID) {
+		t.Fatal("checkout failed")
+	}
+	tt.Frame()
+	click(t, tt, "Message composer")
+	tt.Type(" edited")
+	if _, ok := f.state.RemoveBlock(b.ID); !ok {
+		t.Fatal("removal failed")
+	}
+	tt.Frame()
+	click(t, tt, "Message composer")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if f.state.Text != "original draft" {
+		t.Fatalf("undo crossed checkout boundary: %q", f.state.Text)
+	}
+}

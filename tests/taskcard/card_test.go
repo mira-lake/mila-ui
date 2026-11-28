@@ -614,3 +614,49 @@ func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestDisabledDispatchTraceStaysStill(t *testing.T) {
+	var state taskcard.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Observation: taskcard.Observation{Phase: taskcard.Dispatched}}).Disabled(true)
+	}, 320, 160)
+	first := bytes.Clone(tt.Image().Pix)
+	tt.Advance(300 * time.Millisecond)
+	if tt.FramePending() || !bytes.Equal(first, tt.Image().Pix) {
+		t.Fatal("disabled dispatch trace animated")
+	}
+}
+
+func TestDispatchTraceFollowsReadingDirection(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		var state taskcard.State
+		phase := taskcard.Unknown
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Direction(dir).Children(func() {
+				taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Observation: taskcard.Observation{Phase: phase}})
+			})
+		}, 320, 160)
+		phase = taskcard.Dispatched
+		tt.Frame()
+		first := bytes.Clone(tt.Image().Pix)
+		tt.Advance(300 * time.Millisecond)
+		img := tt.Image()
+		leading, trailing := false, false
+		for y := 1; y < 5; y++ {
+			for x := 0; x < 320; x++ {
+				i := img.PixOffset(x, y)
+				if bytes.Equal(first[i:i+4], img.Pix[i:i+4]) {
+					continue
+				}
+				if (x < 160) == (dir == ui.LeftToRight) {
+					leading = true
+				} else {
+					trailing = true
+				}
+			}
+		}
+		if !leading || trailing {
+			t.Fatalf("direction=%v trace changed leading=%v trailing=%v", dir, leading, trailing)
+		}
+	}
+}

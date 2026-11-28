@@ -75,6 +75,9 @@ type ToolGroupOptions struct {
 // A manually reopened group, an active reader or an outstanding request keeps
 // its place when that boundary is crossed.
 func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Element {
+	if state == nil {
+		return ui.Element{}
+	}
 	if state.initialized && state.open != state.lastOpen {
 		state.manualOpen = state.open
 		if !state.open {

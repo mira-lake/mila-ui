@@ -54,6 +54,9 @@ type NavigatorOptions struct {
 // keeps it available beside the reader. Escape closes and returns trigger focus.
 // Native anchored overlay geometry handles window-edge flipping and clamping.
 func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOptions) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	text := func(key string) string { return i18n.Text(c, "messageNav"+key, nil) }
 	label := o.Label
 	if label == "" {

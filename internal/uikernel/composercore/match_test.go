@@ -61,3 +61,11 @@ func TestCloneMetaOwnership(t *testing.T) {
 		t.Fatal("cloned metadata shares input storage")
 	}
 }
+
+func TestSegmentMatchAcrossDottedI(t *testing.T) {
+	items := []Candidate{{Label: "İzmir/İnput"}}
+	matches := rankCandidates(items, "input", MatchOptions{})
+	if len(matches) != 1 || matches[0].Score != 758 {
+		t.Fatalf("segment matches = %+v", matches)
+	}
+}

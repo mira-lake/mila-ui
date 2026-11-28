@@ -317,7 +317,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	}
 }
 
-func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
+func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
 	if len(state.PinnedActions) == 0 || len(o.Toolbar.Actions) == 0 {
 		return
 	}
@@ -340,11 +340,11 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Token
 		}
 		seen[id] = true
 		c.Key("pinned-" + id)
-		renderPinnedActionButton(c, state, o, a, tok, palette, narrow, reduced)
+		renderPinnedActionButton(c, state, o, a, tok, palette, narrow)
 	}
 }
 
-func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
+func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
 	disabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 
@@ -445,5 +445,4 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 			invokeToolbarAction(c, state, o, a)
 		})
 	}
-	_ = reduced
 }

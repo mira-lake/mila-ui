@@ -373,3 +373,21 @@ func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
 		t.Fatal("expected zero pending frames at rest")
 	}
 }
+
+func TestComposerReducedMotionSettlesContextRing(t *testing.T) {
+	state := composer.NewState()
+	capacity := sampleComposerContextState()
+	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
+		composer.Composer(c, state, composer.Options{ReduceMotion: true, Toolbar: composer.ToolbarOptions{Context: composer.ContextOptions{State: capacity}}})
+	})
+	snap := capacity.Snapshot()
+	snap.Used.Amount = 16000
+	snap.Percent = "8%"
+	if !capacity.Update(snap.Ref, snap) {
+		t.Fatal("capacity update rejected")
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Context capacity 8%"); !ok || tt.FramePending() {
+		t.Fatalf("capacity update: visible=%v pending=%v", ok, tt.FramePending())
+	}
+}
