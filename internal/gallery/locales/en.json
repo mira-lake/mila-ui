@@ -5629,6 +5629,7 @@
   "pathPickerModeLabel": "Selection Mode",
   "pathPickerNarrow": "Narrow (420 DIP)",
   "pathPickerOpenDialog": "Open as Modal Dialog",
+  "pathPickerParentMissing": "Parent directory does not exist: {path}",
   "pathPickerPolicyAuto": "Auto Create",
   "pathPickerPolicyExplicit": "Explicit (Default)",
   "pathPickerPolicyForbidden": "Forbidden",

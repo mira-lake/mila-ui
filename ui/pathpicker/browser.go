@@ -61,7 +61,7 @@ func renderBrowserSurface(
 			root.MaxWidth(width)
 		}
 		mount.Bind(c, root, "browser-owner", state, (*State).dismissTransient)
-		if state.creatingOpen || state.helpOpen || state.dialogOpen {
+		if state.creatingOpen || state.createPending || state.helpOpen || state.dialogOpen {
 			overlay.WatchAnchor(c, root, nil, state.dismissTransient)
 		}
 		tok.ApplyPanel(root)

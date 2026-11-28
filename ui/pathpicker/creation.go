@@ -43,23 +43,25 @@ func (s *State) CancelCreateFolder() {
 }
 
 func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
-	trimmed := strings.TrimSpace(name)
-	fullPath := pathcore.Join(parentDir, trimmed, style)
+	var fullPath string
+	if targetDir != "" {
+		fullPath = pathcore.Normalize(targetDir, style)
+		s.createTargetDir = fullPath
+	} else {
+		name = strings.TrimSpace(name)
+		fullPath = pathcore.Join(parentDir, name, style)
+		s.createTargetDir = ""
+	}
 	reqID := requestSeq.Add(1)
 	s.activeCreateReq = reqID
 	s.createParentDir = pathcore.Normalize(parentDir, style)
-	if targetDir != "" {
-		s.createTargetDir = pathcore.Normalize(targetDir, style)
-	} else {
-		s.createTargetDir = ""
-	}
 	s.createPending = true
 	s.createError = ""
 	if create != nil {
 		create(CreateRequest{
 			RequestID:  reqID,
 			ParentPath: parentDir,
-			Name:       trimmed,
+			Name:       name,
 			FullPath:   fullPath,
 		})
 	}
@@ -79,7 +81,7 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	}
 	if s.dialogDraft != nil && s.dialogOpen {
 		if (res.RequestID != 0 && res.RequestID == s.dialogDraft.activeCreateReq) ||
-			(res.RequestID == 0 && s.dialogDraft.creatingOpen) {
+			(res.RequestID == 0 && (s.dialogDraft.creatingOpen || s.dialogDraft.createPending)) {
 			return s.dialogDraft.ApplyCreateResult(res)
 		}
 	}
@@ -107,7 +109,9 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	} else {
 		matchesCurrent := s.currentDir == "" ||
 			pathcore.EqualPath(parentPath, s.currentDir, style) ||
-			(createdPath != "" && s.status == LoadNotFound && pathcore.EqualPath(createdPath, s.currentDir, style))
+			(createdPath != "" &&
+				((s.createTargetDir != "" && pathcore.EqualPath(createdPath, s.createTargetDir, style)) || s.status == LoadNotFound) &&
+				pathcore.EqualPath(createdPath, s.currentDir, style))
 		if parentPath != "" && !matchesCurrent {
 			return false
 		}
@@ -136,9 +140,13 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	s.createDraft = ""
 	s.createError = ""
 
-	if createdPath != "" && s.status == LoadNotFound &&
+	if createdPath != "" && (s.status == LoadNotFound || (targetDir != "" && s.status == LoadLoading)) &&
 		(targetDir == "" || pathcore.EqualPath(createdPath, targetDir, style)) &&
 		pathcore.EqualPath(createdPath, s.currentDir, style) {
+		// Invalidate any overlapping load started for this missing directory
+		// before creation completed so a stale LoadNotFound cannot overwrite
+		// the newly created directory.
+		s.invalidateLoad()
 		s.loadedDir = createdPath
 		s.loadedIncludeHidden = s.showHidden
 		s.status = LoadReady

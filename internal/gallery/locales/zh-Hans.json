@@ -8353,6 +8353,7 @@
   "pathPickerModeLabel": "选择模式",
   "pathPickerNarrow": "窄容器 (420 DIP)",
   "pathPickerOpenDialog": "以模态弹窗打开",
+  "pathPickerParentMissing": "父目录不存在：{path}",
   "pathPickerPolicyAuto": "自动创建",
   "pathPickerPolicyExplicit": "显式新建（默认）",
   "pathPickerPolicyForbidden": "禁止新建",

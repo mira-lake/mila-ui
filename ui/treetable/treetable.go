@@ -201,10 +201,14 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 			return
 		}
-		if !key.notice && open {
-			s.markInteractiveExpand(key)
-			if n.status == TreeTableUnloaded {
-				treeTableRequest(s, n.id, o)
+		if !key.notice {
+			if open {
+				s.markInteractiveExpand(key)
+				if n.status == TreeTableUnloaded {
+					treeTableRequest(s, n.id, o)
+				}
+			} else if s.revealChildOf == key {
+				s.revealChildOf = treeTableKey{}
 			}
 		}
 	}
@@ -213,16 +217,14 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	} else {
 		configureTreeExpansion(outline, onExpansion, reduced)
 	}
-	if !reportsTreeExpansion && !o.Disabled && !s.closed {
-		for key := range outline.Open.All() {
-			if !s.knownOpen.Has(key) {
-				if n := key.row; n != nil && !n.disabled && !key.notice {
-					s.revealChildOf = key
-				}
+	if !reportsTreeExpansion {
+		if !o.Disabled && !s.closed && s.revealChildOf.row == nil {
+			if key := s.firstNewlyExpanded(outline.Open); key.row != nil {
+				s.revealChildOf = key
 			}
 		}
+		s.syncKnownOpen(outline.Open)
 	}
-	s.syncKnownOpen(outline.Open)
 	if key := s.revealChildOf; key.row != nil && !o.Disabled && !s.closed {
 		if outline.Open.Has(key) {
 			if parentIdx := s.visibleIndex(key); parentIdx >= 0 && len(s.order.children(key)) > 0 {

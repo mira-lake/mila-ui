@@ -1775,4 +1775,232 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 			t.Fatalf("after Up from backend-api, SelectedPath = %q, want ~/workspaces/backend-api", state.SelectedPath())
 		}
 	})
+
+	t.Run("POSIX_trailing_space_name_preserves_exact_target", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		var created []pathpicker.CreateRequest
+
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("browser")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				CreatePolicy:    pathpicker.CreateExplicit,
+				PathStyle:       pathpicker.PathStylePOSIX,
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+				OnCreateDirectory: func(req pathpicker.CreateRequest) {
+					created = append(created, req)
+					entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+					fs.dirs[req.ParentPath] = append(fs.dirs[req.ParentPath], entry)
+					fs.dirs[req.FullPath] = []pathpicker.Entry{}
+					state.ApplyCreateResult(pathpicker.CreateResult{
+						RequestID:   req.RequestID,
+						ParentPath:  req.ParentPath,
+						CreatedPath: req.FullPath,
+						Entry:       &entry,
+					})
+				},
+			})
+		}, 780, 540)
+
+		focusOmnibar(t, tt)
+		tt.Type("new /")
+		tt.Frame()
+		createBtn, ok := tt.AccessByRole(ui.RoleButton, `Create folder "new "`)
+		if !ok || createBtn.Disabled {
+			t.Fatalf("expected enabled Create folder \"new \" button: ok=%v btn=%+v", ok, createBtn)
+		}
+		tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+		tt.Frame()
+		if len(created) != 1 || created[0].Name != "new " || created[0].FullPath != "~/workspaces/new " {
+			t.Fatalf("trailing-space POSIX create request trimmed unexpectedly: %+v", created)
+		}
+		if state.CurrentPath() != "~/workspaces/new " || !tt.HasText("This directory is empty") {
+			t.Fatalf("trailing-space create did not enter ready directory: current=%q texts=%v", state.CurrentPath(), tt.Texts())
+		}
+	})
+
+	t.Run("Async_create_and_refresh_race_both_orders", func(t *testing.T) {
+		for _, createFirst := range []bool{true, false} {
+			name := "refresh_finishes_before_create"
+			if createFirst {
+				name = "create_finishes_before_stale_refresh"
+			}
+			t.Run(name, func(t *testing.T) {
+				fs := newFakeFS()
+				state := pathpicker.NewState("~/workspaces")
+				defer state.Close()
+				var pendingLoads []pathpicker.LoadRequest
+				var pendingCreates []pathpicker.CreateRequest
+				holdLoads := false
+
+				tt := newEnTester(func(c *ui.Context) {
+					c.Key("browser")
+					pathpicker.Browser(c, state, pathpicker.Options{
+						CreatePolicy: pathpicker.CreateExplicit,
+						HomePath:     "~",
+						OnLoadDirectory: func(req pathpicker.LoadRequest) {
+							if holdLoads {
+								pendingLoads = append(pendingLoads, req)
+								return
+							}
+							fs.load(state)(req)
+						},
+						OnCreateDirectory: func(req pathpicker.CreateRequest) {
+							pendingCreates = append(pendingCreates, req)
+						},
+					})
+				}, 780, 540)
+
+				focusOmnibar(t, tt)
+				tt.Type("nope/")
+				tt.Frame()
+				createBtn, ok := tt.AccessByRole(ui.RoleButton, `Create folder "nope"`)
+				if !ok || createBtn.Disabled {
+					t.Fatalf("expected enabled Create folder button: ok=%v btn=%+v", ok, createBtn)
+				}
+				tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+				tt.Frame()
+				if len(pendingCreates) != 1 {
+					t.Fatalf("expected 1 in-flight create request, got %d", len(pendingCreates))
+				}
+
+				// Trigger Refresh while creation is still in flight.
+				holdLoads = true
+				refreshBtn, ok := tt.AccessByRole(ui.RoleButton, "Refresh directory")
+				if !ok || refreshBtn.Disabled {
+					t.Fatalf("expected enabled Refresh button: ok=%v btn=%+v", ok, refreshBtn)
+				}
+				tt.ClickAt(refreshBtn.Bounds.X+refreshBtn.Bounds.W/2, refreshBtn.Bounds.Y+refreshBtn.Bounds.H/2)
+				tt.Frame()
+				if len(pendingLoads) != 1 {
+					t.Fatalf("expected 1 in-flight refresh load request, got %d", len(pendingLoads))
+				}
+
+				createReq := pendingCreates[0]
+				loadReq := pendingLoads[0]
+				entry := pathpicker.Entry{Name: createReq.Name, Path: createReq.FullPath, IsDir: true}
+
+				if createFirst {
+					if !state.ApplyCreateResult(pathpicker.CreateResult{
+						RequestID:   createReq.RequestID,
+						ParentPath:  createReq.ParentPath,
+						CreatedPath: createReq.FullPath,
+						Entry:       &entry,
+					}) {
+						t.Fatal("ApplyCreateResult rejected active create during overlapping Refresh")
+					}
+					tt.Frame()
+					if !tt.HasText("This directory is empty") {
+						t.Fatalf("expected LoadReady empty directory after create succeeded: texts=%v", tt.Texts())
+					}
+					if state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: loadReq.RequestID,
+						Path:      loadReq.Path,
+						Status:    pathpicker.LoadNotFound,
+					}) {
+						t.Fatal("stale LoadNotFound refresh reply should be rejected after create succeeded")
+					}
+					tt.Frame()
+					if !tt.HasText("This directory is empty") || tt.HasText("Path does not exist") {
+						t.Fatalf("stale refresh overwrote created directory: texts=%v", tt.Texts())
+					}
+				} else {
+					if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: loadReq.RequestID,
+						Path:      loadReq.Path,
+						Status:    pathpicker.LoadNotFound,
+					}) {
+						t.Fatal("expected Refresh LoadNotFound reply to apply before create finishes")
+					}
+					tt.Frame()
+					if !state.ApplyCreateResult(pathpicker.CreateResult{
+						RequestID:   createReq.RequestID,
+						ParentPath:  createReq.ParentPath,
+						CreatedPath: createReq.FullPath,
+						Entry:       &entry,
+					}) {
+						t.Fatal("ApplyCreateResult rejected active create after Refresh finished")
+					}
+					tt.Frame()
+					if !tt.HasText("This directory is empty") {
+						t.Fatalf("expected LoadReady empty directory after create succeeded: texts=%v", tt.Texts())
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("Disabled_or_hidden_browser_invalidates_inflight_missing_dir_create", func(t *testing.T) {
+		for _, mode := range []string{"disabled_ancestor", "window_hidden", "hidden_route"} {
+			t.Run(mode, func(t *testing.T) {
+				fs := newFakeFS()
+				state := pathpicker.NewState("~/workspaces")
+				defer state.Close()
+				var pendingCreates []pathpicker.CreateRequest
+				disabled := false
+				hidden := false
+
+				tt := newEnTester(func(c *ui.Context) {
+					ui.Box(c).Disabled(disabled).Hidden(hidden).Children(func() {
+						c.Key("browser")
+						pathpicker.Browser(c, state, pathpicker.Options{
+							CreatePolicy:    pathpicker.CreateExplicit,
+							HomePath:        "~",
+							OnLoadDirectory: fs.load(state),
+							OnCreateDirectory: func(req pathpicker.CreateRequest) {
+								pendingCreates = append(pendingCreates, req)
+							},
+						})
+					})
+				}, 780, 540)
+
+				focusOmnibar(t, tt)
+				tt.Type("nope/")
+				tt.Frame()
+				createBtn, ok := tt.AccessByRole(ui.RoleButton, `Create folder "nope"`)
+				if !ok || createBtn.Disabled {
+					t.Fatalf("expected enabled Create folder button: ok=%v btn=%+v", ok, createBtn)
+				}
+				tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+				tt.Frame()
+				if len(pendingCreates) != 1 {
+					t.Fatalf("expected 1 in-flight create request, got %d", len(pendingCreates))
+				}
+
+				switch mode {
+				case "disabled_ancestor":
+					disabled = true
+					tt.Frame()
+				case "window_hidden":
+					tt.SetWindowHidden(true)
+					tt.Frame()
+				case "hidden_route":
+					hidden = true
+					tt.Frame()
+					tt.Frame()
+				}
+
+				req := pendingCreates[0]
+				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+				if state.ApplyCreateResult(pathpicker.CreateResult{
+					RequestID:   req.RequestID,
+					ParentPath:  req.ParentPath,
+					CreatedPath: req.FullPath,
+					Entry:       &entry,
+				}) {
+					t.Fatalf("%s did not invalidate in-flight missing-directory create request", mode)
+				}
+
+				disabled = false
+				hidden = false
+				tt.SetWindowHidden(false)
+				tt.Frame()
+				if !tt.HasText("Path does not exist") {
+					t.Fatalf("stale create mutated missing directory state after %s: texts=%v", mode, tt.Texts())
+				}
+			})
+		}
+	})
 }

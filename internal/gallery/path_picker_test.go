@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -186,5 +187,23 @@ func TestPathPickerVisualEvidence(t *testing.T) {
 			shot(t, tt, "pathpicker-02-create-auto-dark")
 		}
 		s.Close()
+	}
+}
+
+func TestPathPickerParentMissingErrorLocalized(t *testing.T) {
+	tree := newPathDemoTree(false)
+	req := pathpicker.CreateRequest{
+		RequestID:  1,
+		ParentPath: "~/missing-parent",
+		Name:       "child",
+		FullPath:   "~/missing-parent/child",
+	}
+	zh := tree.createDir(req, "zh-Hans")
+	if zh.ErrorMessage != "父目录不存在：~/missing-parent" {
+		t.Fatalf("zh-Hans parent missing error = %q", zh.ErrorMessage)
+	}
+	en := tree.createDir(req, "en")
+	if en.ErrorMessage != "Parent directory does not exist: ~/missing-parent" {
+		t.Fatalf("en parent missing error = %q", en.ErrorMessage)
 	}
 }
