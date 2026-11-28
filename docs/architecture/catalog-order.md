@@ -117,7 +117,7 @@ The inventory lists all 505 active forms in display order. Sidebar positions cou
 - **AI 任务清单**: `TodoList-01`.
 - **后台任务**: `TaskMonitor-01`.
 - **派工卡片**: `TaskCard-01`, `TaskCard-02`.
-- **消息气泡**: `SpeechBubble-01`, `SpeechBubble-02`, `SpeechBubble-03`, `SpeechBubble-04`.
+- **消息气泡**: `SpeechBubble-01`, `SpeechBubble-02`, `SpeechBubble-03`, `SpeechBubble-04`, `SpeechBubble-05`.
 - **轮次与章节**: `MessageNavigation-01`, `MessageNavigation-02`.
 - **流式回复**: `MarkdownStream-01`, `MarkdownStream-02`, `MarkdownStream-03`, `MarkdownStream-04`.
 - **发送按钮**: `SendButton-01`.

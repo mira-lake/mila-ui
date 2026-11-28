@@ -148,6 +148,13 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
 			tt.Advance(time.Second)
+			if route == "#components/text-annotation-embedded" {
+				// The embedded demo pre-selects a passage so its comment editor
+				// starts auto-focused; blur the native blinking caret before
+				// checking that the mounted editor stays quiescent.
+				tt.ClickAt(2, 2)
+				tt.Advance(time.Second)
+			}
 			before := builds
 			tt.Advance(2 * time.Second)
 			if builds != before || tt.FramePending() {

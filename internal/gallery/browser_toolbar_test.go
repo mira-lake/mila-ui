@@ -22,7 +22,7 @@ func TestBrowserSiblingPagerStaysTogether(t *testing.T) {
 				})
 				tt.SetLocale(locale)
 				tt.Frame()
-				page, ok := tt.Find("1 / 13")
+				page, ok := tt.Find("1 / 14")
 				if !ok {
 					t.Fatal("missing sibling position")
 				}

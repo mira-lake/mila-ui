@@ -235,6 +235,7 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 		Name:             roundMetricsCopy("zh-Hans", "Title"),
 		ShortName:        roundMetricsCopy("zh-Hans", "Title"),
 		Purpose:          roundMetricsCopy("zh-Hans", "Purpose"),
+		PurposeKey:       "workingRoundPurpose",
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "工作状态条",
 		Category:         "Mila 专用组合",

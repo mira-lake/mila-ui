@@ -435,6 +435,7 @@ All 505 active component forms use named families.
 | `Pagination-01` | Page Number Pagination | `pagination-pages` | 630 | [Usage](../components/pagination.md) |
 | `Pagination-02` | Collection Status and Load More Pagination | `pagination-load-more` | 631 | [Usage](../components/pagination.md) |
 | `SpeechBubble-04` | Attachment Messages | `message-images-single` | 632 | [Usage](../components/speech-bubble.md) |
+| `SpeechBubble-05` | Inline Tag Messages | `speech-bubble-inline-tags` | 800 | [Usage](../components/speech-bubble.md) |
 | `Notification-07` | Collapsible Notification Stack | `notification-collapsible` | 640 | [Usage](../components/notification.md) |
 | `ExpandableText-01` | Expandable Text | `expandable-text-0` | 650 | [Usage](../components/expandable-text.md) |
 | `ExpandableText-02` | Compact Instructions | `expandable-text-1` | 651 | [Usage](../components/expandable-text.md) |

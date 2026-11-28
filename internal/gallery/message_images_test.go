@@ -22,8 +22,8 @@ func TestMessageImagesRoutes(t *testing.T) {
 		s.Close()
 	}
 	for _, e := range Catalog() {
-		if e.Code == "SpeechBubble-05" || e.Code == "SpeechBubble-06" || e.Code == "SpeechBubble-07" {
-			t.Fatalf("content-count form remains discoverable: %s", e.Code)
+		if e.Code == "SpeechBubble-06" || e.Code == "SpeechBubble-07" || e.ID == "message-images-multiple" || e.ID == "message-images-overflow" {
+			t.Fatalf("content-count form remains discoverable: %s (%s)", e.Code, e.ID)
 		}
 	}
 }

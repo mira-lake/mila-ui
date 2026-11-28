@@ -307,6 +307,20 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 	}
 }
 
+func renderSpeechBubbleInlinePreview(c *ui.Context) {
+	locale := c.Locale()
+	text, tags := speechBubbleInlineSample(locale, false)
+	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+		speechbubble.Bubble(c, speechbubble.Options{
+			Text:         text,
+			Metadata:     bubbleCopy(locale, "Turn"),
+			MaxWidth:     260,
+			PreviewLines: 3,
+			InlineTags:   tags,
+		})
+	})
+}
+
 func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(speechBubbleInlineTagsID, "-", "_")
 	return CatalogEntry{

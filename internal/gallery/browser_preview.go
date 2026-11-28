@@ -259,6 +259,9 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	if index := speechBubbleIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderSpeechBubble(c, index, true) }
 	}
+	if id == speechBubbleInlineTagsID {
+		return func(_ *State, c *ui.Context) { renderSpeechBubbleInlinePreview(c) }
+	}
 	if index := pieChartIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderPieChart(c, index, &s.PieCharts.Previews[index], true) }
 	}
