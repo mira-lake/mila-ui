@@ -3,6 +3,7 @@ package annotation
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,9 +13,11 @@ import (
 
 // ReaderOptions controls annotation reading and collection. Embedded keeps the
 // selection input in flow. ReadOnly keeps highlights, markers and native copying
-// but prevents new comments. Selection does not steal focus: click the input or
-// press Tab to enter it. ReduceMotion also respects the system preference.
-// OnLocate requests a host-owned review surface when a source marker is activated.
+// but prevents new comments. Selecting focuses the comment input so typing can
+// begin immediately; press Escape to return focus to the reader, or Tab from
+// the reader to re-enter an open draft. ReduceMotion also respects the system
+// preference. OnLocate requests a host-owned review surface when a source
+// marker or highlighted span is activated.
 type ReaderOptions struct {
 	Label                            string
 	FontSize, LineHeight             float32
@@ -29,9 +32,11 @@ type ReaderOptions struct {
 // source-change notice; Reset explicitly adopts a new source. Key before calling.
 func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	mount.Bind(c, root, "reader", s, (*State).unmountReader)
 	if s == nil || d == nil {
 		return root
 	}
+	s.readerMounted = true
 	current := s.document == nil || s.document.same(d)
 	if current && s.document != d {
 		s.document = d
@@ -50,7 +55,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	available := current && !o.ReadOnly && !root.IsDisabled() && !c.WindowHidden()
 	root.Children(func() {
 		if !current {
-			sourceChangedNotice(c)
+			renderRevisionBar(c, s, o)
 		}
 		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
 		if available {
@@ -60,6 +65,10 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			// between paragraphs. Marker presses and native copy menus do
 			// not collect the source selection left by an earlier gesture.
 			scope.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+					s.clickPending = false
+					s.clickNotes = nil
+				}
 				if ev.Kind != ui.InputPointerUp || ev.Button != 0 || ev.Canceled ||
 					!s.reader.FocusWithin(c) || s.reader.Focused(c) {
 					return
@@ -72,10 +81,13 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				capture()
 			})
 		}
-		if s.capture {
+		clickNotes := s.clickReady
+		s.clickReady = nil
+		if s.capture || len(clickNotes) > 0 {
+			wasCapture := s.capture
 			s.capture = false
 			parts := scope.SelectedTexts()
-			if available && len(parts) > 0 {
+			if wasCapture && available && len(parts) > 0 {
 				valid, last := true, -1
 				for _, part := range parts {
 					id, found := s.ids[part.ID]
@@ -89,6 +101,12 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				if valid {
 					_ = s.Select(d, Range{Start: Position{Paragraph: s.ids[parts[0].ID], Offset: parts[0].Start},
 						End: Position{Paragraph: s.ids[parts[len(parts)-1].ID], Offset: parts[len(parts)-1].End}})
+				}
+			} else if len(clickNotes) > 0 && len(parts) == 0 && current && !root.IsDisabled() && !c.WindowHidden() {
+				if id := s.pickNoteClick(clickNotes); id != 0 {
+					if note := s.note(id); note != nil && s.LocateNote(id) && o.OnLocate != nil {
+						o.OnLocate(note.Note)
+					}
 				}
 			}
 		}
@@ -121,6 +139,10 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
 			size: size, lineHeight: height, options: o, onTab: enterInput}
 		scope.Children(func() {
+			if !current && s.diffView == "diff" {
+				renderRevisionDiff(c, s, d, size, height)
+				return
+			}
 			for i, p := range d.paragraphs {
 				if part := view.render(c.Key(p.ID), p, i, tok); part.Valid() {
 					anchor = part
@@ -129,6 +151,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		})
 		if s.selection == nil || !s.open || !editorAvailable() {
 			s.editor.CancelFocus()
+			s.focusInput = false
 			return
 		}
 		bar := func() { selectionInput(c, s, o, editorAvailable) }

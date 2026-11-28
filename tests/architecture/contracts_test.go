@@ -117,6 +117,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/taginput":                     {"ui/surface": true},
 	"ui/selectionbar":                 {"ui/surface": true},
 	"ui/codeeditor":                   {"ui/codeblock": true, "ui/filetree": true, "ui/markdown": true},
+	"ui/annotation":                   {"ui/textdiff": true},
 	"ui/inlineedit":                   {"ui/textdiff": true},
 	"ui/diffviewer":                   {"ui/codeblock": true},
 	"ui/markdown":                     {"ui/codeblock": true},

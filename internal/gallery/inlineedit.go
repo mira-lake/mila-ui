@@ -12,6 +12,7 @@ import (
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 )
@@ -31,7 +32,7 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 		owners = &f.Modules
 	}
 	if owners[i] == nil {
-		d := &inlineEditDemo{Index: i, Language: language, Embedded: i == 1 || module}
+		d := &inlineEditDemo{Index: i, Language: language, Embedded: i == 1 || module, PlacementChoice: "below"}
 		d.reset()
 		owners[i] = d
 	}
@@ -39,14 +40,26 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 }
 
 type inlineEditDemo struct {
-	Edit     inlineedit.State
-	Text     string
-	Index    int
-	Language string
-	Embedded bool
-	Pending  *inlineEditReply
-	Feedback string
-	code     exampleCodeCache[inlineEditCodeKey]
+	Edit            inlineedit.State
+	Text            string
+	Index           int
+	Language        string
+	Embedded        bool
+	PlacementChoice string
+	Pending         *inlineEditReply
+	Feedback        string
+	code            exampleCodeCache[inlineEditCodeKey]
+}
+
+func (d *inlineEditDemo) placement() inlineedit.BarPlacement {
+	switch d.PlacementChoice {
+	case "above":
+		return inlineedit.PlacementAbove
+	case "auto":
+		return inlineedit.PlacementAuto
+	default:
+		return inlineedit.PlacementBelow
+	}
 }
 
 type inlineEditReply struct {
@@ -105,6 +118,9 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 		}
 	} else {
 		next = strings.NewReplacer("非常高兴地宣布", "宣布", "为了能够", "为", "really excited to announce", "announcing", "in order to", "to").Replace(next)
+		if next == r.Text && len(r.Text) <= 4000 {
+			next = fallbackInlineRewrite(d.Language, r.Text, r.Attempt)
+		}
 	}
 	// Prepare this small fixture in the request action. Timed rendering only
 	// publishes prepared snapshots, never recomputes comparisons.
@@ -141,6 +157,40 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 	d.Pending = &inlineEditReply{Request: r, Frames: frames}
 }
 
+func fallbackInlineRewrite(language, text string, attempt int) string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return text
+	}
+	hasCJK := false
+	for _, r := range trimmed {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) {
+			hasCJK = true
+			break
+		}
+	}
+	if strings.HasPrefix(language, "zh") || hasCJK {
+		runes := []rune(trimmed)
+		excerpt := trimmed
+		if len(runes) > 10 {
+			excerpt = strings.TrimRight(string(runes[:8]), "，。、；：！？,.;:!? ") + "…"
+		}
+		if attempt%2 == 1 {
+			return "【大料llm精简】" + excerpt
+		}
+		return excerpt + "（大料llm精简）"
+	}
+	words := strings.Fields(trimmed)
+	excerpt := trimmed
+	if len(words) > 4 {
+		excerpt = strings.TrimRight(strings.Join(words[:4], " "), ",.;:!?") + "…"
+	}
+	if attempt%2 == 1 {
+		return "(staranise llm) " + excerpt
+	}
+	return excerpt + " (staranise llm)"
+}
+
 func (d *inlineEditDemo) advance(c *ui.Context, active bool) {
 	p := d.Pending
 	if p == nil {
@@ -173,7 +223,7 @@ func (d *inlineEditDemo) advance(c *ui.Context, active bool) {
 }
 
 func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
-	options := inlineedit.Options{Text: d.Text, Description: galleryText(c.Locale(), "inlineEditBody"), Embedded: d.Embedded, ReadOnly: preview,
+	options := inlineedit.Options{Text: d.Text, Description: galleryText(c.Locale(), "inlineEditBody"), Placement: d.placement(), Embedded: d.Embedded, ReadOnly: preview,
 		OnRequest: d.request,
 		OnCancel: func(r inlineedit.Request) {
 			if d.Pending != nil && d.Pending.Request.ID == r.ID {
@@ -209,10 +259,11 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 type inlineEditCodeKey struct {
 	Embedded, HasProposal bool
 	Phase                 inlineedit.Phase
+	Placement             inlineedit.BarPlacement
 }
 
 func inlineEditUsage(d *inlineEditDemo) string {
-	key := inlineEditCodeKey{Embedded: d.Embedded, Phase: d.Edit.Phase(), HasProposal: d.Edit.Proposal() != nil}
+	key := inlineEditCodeKey{Embedded: d.Embedded, Phase: d.Edit.Phase(), HasProposal: d.Edit.Proposal() != nil, Placement: d.placement()}
 	return d.code.get(key, func() string {
 		setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document, selectedRange and instruction belong to the host.\n"
 		if key.Phase != inlineedit.Idle {
@@ -232,9 +283,18 @@ func inlineEditUsage(d *inlineEditDemo) string {
 				}
 			}
 		}
+		placementLine := ""
+		if !key.Embedded {
+			switch key.Placement {
+			case inlineedit.PlacementAbove:
+				placementLine = " Placement: inlineedit.PlacementAbove,"
+			case inlineedit.PlacementAuto:
+				placementLine = " Placement: inlineedit.PlacementAuto,"
+			}
+		}
 		return setup + fmt.Sprintf(`// In View:
 inlineedit.View(c.Key("edit"), &edit, inlineedit.Options{
-    Text: document, Embedded: %t,
+    Text: document, Embedded: %t,%s
     OnRequest: requestRewrite, // Host schedules the model or stream.
     OnCancel: cancelRewrite,   // Host cancels this exact Request.
     OnAccept: func(change inlineedit.Change) {
@@ -242,7 +302,7 @@ inlineedit.View(c.Key("edit"), &edit, inlineedit.Options{
     },
 })
 // Prepare textdiff.Compare(request.Text, result, textdiff.Words) outside View.
-// Publish edit.Preview / Resolve / Fail on the original window via Window.Update.`, d.Embedded)
+// Publish edit.Preview / Resolve / Fail on the original window via Window.Update.`, d.Embedded, placementLine)
 	})
 }
 
@@ -257,6 +317,16 @@ func (s *State) inlineEditSections(i int) []documentSection {
 			inset = 12
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "inlineEditUsage"), Code: inlineEditUsage(d), Preview: func() { renderInlineEdit(c, d, false) }, Settings: func() {
+			if !d.Embedded {
+				ui.Column(c.Key("placement-setting")).Gap(6).Children(func() {
+					ui.Text(c, galleryText(c.Locale(), "inlineEditPlacement")).FontSize(12).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c.Key("placement"), &d.PlacementChoice, []segmented.SegmentOption{
+						{ID: "below", Label: galleryText(c.Locale(), "inlineEditPlacementBelow")},
+						{ID: "above", Label: galleryText(c.Locale(), "inlineEditPlacementAbove")},
+						{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
+					}, segmented.Options{Label: galleryText(c.Locale(), "inlineEditPlacement"), Size: button.Small})
+				})
+			}
 			textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
 			button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 		}, Feedback: func() {

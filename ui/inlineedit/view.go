@@ -28,16 +28,32 @@ type Labels struct {
 	Hint, Generating, Unchanged, Conflict, Failure string
 }
 
+// BarPlacement chooses which side of the selected span anchors the floating bar.
+// The zero value places the bar below the selection.
+type BarPlacement int
+
+const (
+	// PlacementBelow anchors the floating bar below the selected span.
+	PlacementBelow BarPlacement = iota
+	// PlacementAbove anchors the floating bar above the selected span.
+	PlacementAbove
+	// PlacementAuto anchors on whichever vertical side of the selection has more room.
+	PlacementAuto
+)
+
 // Options supplies the current document and host-owned effects. OnRequest must
 // schedule work, never block the UI. OnCancel cancels the supplied attempt;
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
+// Placement chooses whether the floating bar opens below, above or automatically
+// on the side with more room; zero defaults to PlacementBelow.
 // A nil Presets uses three localized actions; an empty slice hides them.
 // ReduceMotion also disables motion for this instance, independently of the
 // system preference. Partial previews appear in the bar, keeping prose stable.
 type Options struct {
 	Text, Description    string
 	FontSize, LineHeight float32
+	Placement            BarPlacement
 	Embedded, ReadOnly   bool
 	ReduceMotion         bool
 	Labels               Labels
@@ -173,10 +189,16 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					if s.phase == Review || s.phase == Failed || s.phase == Generating {
 						comparison = s.proposal
 					}
-					if comparison != nil {
-						textdiff.View(c.Key("diff"), comparison, textdiff.Options{FontSize: size, LineHeight: height})
+					if comparison != nil && comparison.Original() != comparison.Replacement() {
+						diffView := textdiff.View(c.Key("diff"), comparison, textdiff.Options{FontSize: size, LineHeight: height})
+						if s.phase == Generating {
+							diffView.Opacity(0.55)
+						}
 					} else {
-						ui.Text(c.Key("selected"), s.selected).TextBackground(tok.Selection.TextSurface)
+						selected := ui.Text(c.Key("selected"), s.selected).TextBackground(tok.Selection.TextSurface)
+						if s.phase == Generating && comparison != nil {
+							selected.Opacity(0.55)
+						}
 					}
 				})
 				ui.Text(c.Key("after"), s.after)
@@ -256,12 +278,21 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if o.Embedded {
 			panel := tok.ApplyPanel(ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8)).
 				Bind(&s.bar)
-			barTransition(c, panel, o.ReduceMotion, false)
+			barTransition(c, panel, o.ReduceMotion, false, false)
 			panel.Children(bar)
 		} else {
 			// The non-animated layer bounds native exit copies to this view.
 			layer.Children(func() {
-				panel := ui.Box(c.Key("bar")).Role(ui.RolePopup).AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Bind(&s.bar)
+				_, h := c.Size()
+				r := anchor.Bounds()
+				spaceAbove := max(float32(0), r.Y)
+				spaceBelow := max(float32(0), h-r.Y-r.H)
+				above := o.Placement == PlacementAbove || (o.Placement == PlacementAuto && spaceAbove > spaceBelow)
+				anchorAt, selfAt := ui.AnchorBottomStart, ui.AnchorTopStart
+				if above {
+					anchorAt, selfAt = ui.AnchorTopStart, ui.AnchorBottomStart
+				}
+				panel := ui.Box(c.Key("bar")).Role(ui.RolePopup).AttachTo(anchor, anchorAt, selfAt).Bind(&s.bar)
 				_ = panel.Clicked()
 				width := root.Bounds().W
 				if !(width > 0) {
@@ -269,10 +300,11 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					width = w - 24
 				}
 				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(12).Gap(8)
-				barTransition(c, panel, o.ReduceMotion, true)
-				_, h := c.Size()
-				r := anchor.Bounds()
-				room := max(r.Y, h-r.Y-r.H) - 62
+				if above {
+					panel.Margin(0, 0, 6, 0)
+				}
+				barTransition(c, panel, o.ReduceMotion, true, above)
+				room := max(spaceAbove, spaceBelow) - 62
 				panel.Children(func() {
 					ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Children(bar)
 				})
@@ -295,15 +327,19 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	return root
 }
 
-func barTransition(c *ui.Context, panel ui.Element, reduced, floating bool) {
+func barTransition(c *ui.Context, panel ui.Element, reduced, floating, above bool) {
 	if reduced || c.Preferences().ReduceMotion {
 		return
 	}
 	transition := ui.ElementTransition{Duration: 160 * time.Millisecond, Height: true}
 	if floating {
+		enterY, exitY := float32(3), float32(2)
+		if above {
+			enterY, exitY = -3, -2
+		}
 		transition.Position = true
-		transition.Enter = &ui.Motion{Opacity: .85, Y: 3}
-		transition.Exit = &ui.Motion{Opacity: 0, Y: 2}
+		transition.Enter = &ui.Motion{Opacity: .85, Y: enterY}
+		transition.Exit = &ui.Motion{Opacity: 0, Y: exitY}
 		transition.ExitDuration = 90 * time.Millisecond
 	}
 	panel.Transition(transition)
@@ -339,6 +375,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		})
 		return editor
 	}
+	unchanged := s.proposal != nil && s.proposal.Original() == s.proposal.Replacement()
 	if s.phase != Review {
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Action.InlineText)
@@ -381,24 +418,47 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
 			edit := button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(actions.click(editInstruction))
-			if s.focusBar && o.OnAccept == nil {
+			if s.focusBar && o.OnAccept == nil && (!unchanged || o.OnRequest == nil) {
 				edit.Focus()
 				s.focusBar = false
 			}
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
-		if s.proposal.Original() == s.proposal.Replacement() {
+		if unchanged {
 			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
-			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(actions.click(acceptProposal))
-			if s.focusBar {
-				acceptButton.Focus()
-				s.focusBar = false
+			acceptVariant, retryVariant := button.Primary, button.Quiet
+			if unchanged {
+				acceptVariant, retryVariant = button.Quiet, button.Primary
 			}
-			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.Options{Style: quiet}).OnClick(actions.click(dismiss))
-			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(func() { actions.submit(s.Instruction) })
+			renderAccept := func() {
+				acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.Options{Style: button.Style{Size: button.Small, Variant: acceptVariant, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(actions.click(acceptProposal))
+				if s.focusBar && o.OnAccept != nil && (!unchanged || o.OnRequest == nil) {
+					acceptButton.Focus()
+					s.focusBar = false
+				}
+			}
+			renderRetry := func() {
+				retryButton := button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.Options{Style: button.Style{Size: button.Small, Variant: retryVariant, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(func() { actions.submit(s.Instruction) })
+				if s.focusBar && unchanged && o.OnRequest != nil {
+					retryButton.Focus()
+					s.focusBar = false
+				}
+			}
+			renderDiscard := func() {
+				button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.Options{Style: quiet}).OnClick(actions.click(dismiss))
+			}
+			if unchanged {
+				renderRetry()
+				renderAccept()
+				renderDiscard()
+			} else {
+				renderAccept()
+				renderDiscard()
+				renderRetry()
+			}
 		})
 	}
 	return editor

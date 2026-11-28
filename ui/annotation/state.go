@@ -40,6 +40,7 @@ type noteState struct {
 	number, label, openLabel, sourceLabel, cardLabel string
 	expanded                                         bool
 	preview                                          string
+	runeLen                                          int
 }
 
 type noteLocation struct {
@@ -59,11 +60,19 @@ type State struct {
 	serial         uint64
 	selection      *Range
 	open, capture  bool
+	focusInput     bool
+	readerMounted  bool
 	selected       uint64
 	editing        uint64
 	location       noteLocation
 	ids            map[uint64]string
 	runs           []paragraphRuns
+	diffView       string
+	diff           revisionDiff
+	clickPending   bool
+	clickX, clickY float32
+	clickNotes     []uint64
+	clickReady     []uint64
 	noteHandles    *handlepool.Pool
 	reader         ui.Handle
 	editor         ui.Handle
@@ -79,9 +88,11 @@ func (s *State) Reset(d *Document) {
 		s.releaseNoteHandles(note)
 	}
 	s.document, s.notes, s.selection = d, nil, nil
-	s.Draft, s.Message, s.open, s.capture = "", "", false, false
+	s.Draft, s.Message, s.open, s.capture, s.focusInput = "", "", false, false, false
 	s.selected, s.location, s.ids = 0, noteLocation{}, nil
 	s.editing = 0
+	s.diffView, s.diff = "", revisionDiff{}
+	s.clickPending, s.clickNotes, s.clickReady = false, nil, nil
 	s.labelsLanguage = ""
 	s.rebuild()
 }
@@ -128,6 +139,7 @@ func (s *State) Cancel() {
 func (s *State) replaceSelection(r *Range) {
 	previous := s.selection
 	s.selection, s.Draft, s.open = r, "", r != nil
+	s.focusInput = r != nil
 	s.refreshSelection(previous)
 }
 
@@ -183,7 +195,7 @@ func (s *State) Collect() (Note, error) {
 	}
 	note, err := s.add(*s.selection, s.Draft)
 	if err == nil {
-		s.selection, s.Draft, s.open = nil, "", false
+		s.selection, s.Draft, s.open, s.focusInput = nil, "", false, false
 		s.rebuild()
 	}
 	return note, err
@@ -283,4 +295,32 @@ func (s *State) releaseNoteHandles(n *noteState) {
 		s.noteHandles.Put(n.editor)
 		s.noteHandles.Put(n.reading)
 	}
+}
+
+func (s *State) unmountReader() {
+	s.readerMounted = false
+	s.clickPending = false
+	s.clickNotes = nil
+	s.clickReady = nil
+}
+
+func (s *State) pickNoteClick(ids []uint64) uint64 {
+	var candidates []*noteState
+	for _, id := range ids {
+		if n := s.note(id); n != nil {
+			candidates = append(candidates, n)
+		}
+	}
+	if len(candidates) == 0 {
+		return 0
+	}
+	slices.SortStableFunc(candidates, func(a, b *noteState) int {
+		return cmp.Compare(a.runeLen, b.runeLen)
+	})
+	for i, n := range candidates {
+		if n.ID == s.selected {
+			return candidates[(i+1)%len(candidates)].ID
+		}
+	}
+	return candidates[0].ID
 }

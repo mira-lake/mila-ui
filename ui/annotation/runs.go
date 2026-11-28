@@ -40,6 +40,12 @@ func (s *State) rebuild() {
 		windows[n], _ = s.document.bounds(s.notes[n].Range)
 		first := windows[n].first
 		s.runs[first].markers = append(s.runs[first].markers, n)
+		length := 0
+		for pIdx := windows[n].first; pIdx <= windows[n].last; pIdx++ {
+			start, end := windows[n].paragraph(pIdx, len(s.document.paragraphs[pIdx].runes))
+			length += end - start
+		}
+		s.notes[n].runeLen = length
 	}
 	type coverage struct {
 		start, end int
