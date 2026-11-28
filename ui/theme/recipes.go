@@ -29,6 +29,7 @@ func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4
 // ApplyPanel styles el as a resting card or grouped container using the active
 // appearance's surface and border hierarchy. In OLED Black it keeps a pure
 // #000000 face with a dark-gray mid-edge hairline and white corner brackets.
+// The brackets use DrawOver. Apply a focus ring to a separate element to keep both painters.
 func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
 	if tok.Mode == AppearanceBlack {
 		spec := tok.OLEDCornerSpec(false, CornerBracketRest)
@@ -84,7 +85,9 @@ func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
 //
 // In Moon Light and Moon Dark, optional Appearance overlay opacity uses a
 // ReduceTransparency-aware frosted material when translucent and an opaque
-// Surface.Overlay background otherwise.
+// Surface.Overlay background otherwise. Only the first appearance is consulted.
+// A missing or nil first appearance uses the token overlay. Otherwise its overlay
+// is used even if its mode differs from the tokens, so pass the window’s appearance.
 func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.Element {
 	styled := tok.ApplyFloatingMaterial(el, appearances...)
 	if tok.Mode == AppearanceBlack {
@@ -296,7 +299,8 @@ func ConfigureFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
 // ApplyFocusRing paints an outer keyboard focus or invalid-field ring around el
 // using tok.Focus.Width and tok.Focus.Offset via DrawOver, so it composes
 // cleanly with ApplyInteractive, ApplyControl, and underlined inputs without
-// overwriting borders or leading selection marks.
+// overwriting borders or leading selection marks. It replaces an existing
+// DrawOver painter, including OLED corner brackets installed by ApplyPanel.
 func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
 	return tok.ApplyFocusRingRadius(el, RadiusControl, invalid)
 }

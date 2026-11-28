@@ -62,7 +62,8 @@ func (t Tint) Amount(defaultAmount float32) float32 {
 	return defaultAmount
 }
 
-// Percent returns Amount(defaultAmount) scaled to [0, 100].
+// Percent returns the concentration in [0, 100]. Its defaultAmount argument
+// is a normalized ratio in [0, 1]: pass 0.40 for a default of 40 percent.
 func (t Tint) Percent(defaultAmount float32) float32 {
 	return t.Amount(defaultAmount) * 100
 }

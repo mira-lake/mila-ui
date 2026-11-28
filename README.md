@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 505 forms across 84 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 517 forms across 84 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -12,7 +12,9 @@ Read the [code documentation](docs/README.md) for component guides, package boun
 
 Build a duration converter with a text field and a button. Enter `1h30m` and
 press **Convert** to see `5400 s`. Try `90 minutes` to see the parser's error,
-then edit the value and press **Convert** again.
+then edit the value and press **Convert** again. The example uses Light with
+`theme.Theme(false)`. Pass `true` for Dark, or choose Light, Dark or OLED Pure
+Black with the optional HighContrast setting in the [appearance guide](docs/components/foundation.md).
 
 ```go
 package main
@@ -100,7 +102,7 @@ run `go mod init example.com/duration` there, and save the code above as
     -replace=github.com/mira-lake/mila-ui=../mila-ui
   ```
 
-Then run the app in a graphical session with MyGo's platform runtime libraries.
+See [MyGo’s platform prerequisites](https://github.com/egoist/mygo/blob/v0.10.0/docs/getting-started.md#install). Check the desktop runtime with [MyGo’s platform diagnostic](https://github.com/egoist/mygo/blob/v0.10.0/docs/cli.md#mygo-doctor), then run the app in a graphical session.
 
 ```sh
 go mod tidy
@@ -110,7 +112,7 @@ CGO_ENABLED=0 go run .
 ### Choose an SDK
 
 Ordinary builds use the MyGo version pinned in [go.mod](go.mod). The
-[enhanced SDK builder](enhancements/mygo-v0.10.0/build.py) supports
+[enhanced SDK builder](docs/architecture/sdk-enhancements.md#build-a-consumer-app) supports
 additional interactions such as dragging two overlapping slider thumbs apart.
 With the official SDK, the keyboard and track clicks can separate the thumbs.
 The enhanced builder uses the cached official SDK and the checked-in patches.

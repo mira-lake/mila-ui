@@ -52,6 +52,8 @@ The `theme.Tokens` structure organizes **223 reflection-verified color fields** 
 | **Diff** | `DiffTokens` | `AddedText`, `AddedSurface`, `DeletedText`, `DeletedSurface`, `ModifiedText`, `ModifiedSurface` (partial custom `*editor.Theme` supported via `theme.DiffTokensFor`) |
 | **Progress** | `ProgressTokens` | Monochrome neutral `Track`, `Active`, `ActiveDim` (contrast-verified breathing trough), and `Complete` tones for progress rings, rails, and hold indicators |
 
+The zero value of `theme.Tint` uses the caller’s default concentration. Use `theme.TintPercent` for percentages (0–100) or `theme.TintAmount` for ratios (0–1). Both constructors select neutral monochrome at explicit zero. `Tokens.TintTone` scales a semantic tone from neutral and keeps its resting surface pure black on OLED. `Tokens.TintColor` blends a foreground or icon from the supplied neutral color toward its base color.
+
 Use `Surface.ScrimSubtle` for anchored floating panels and inline rename flows
 where the backdrop should leave the trigger visible. Across all appearances, `Progress.Active`, `Progress.ActiveDim`, and
 `Progress.Complete` maintain strict prominence (`Active > ActiveDim > Complete >= 3:1`)

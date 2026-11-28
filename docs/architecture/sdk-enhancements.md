@@ -13,10 +13,11 @@ The [patch manifest](../../enhancements/mygo-v0.10.0/manifest.json) identifies t
 
 ## Build a consumer app
 
-From the app module, resolve dependencies with `go mod tidy`. On Linux with
-Python 3 and the project's Go toolchain on PATH, run the wrapper from the
-selected Mila UI revision. It accepts the same package targets as `go build`
-and `go test`.
+From the app module, resolve dependencies with `go mod tidy`. The verified build host runs Linux with Python 3 and the project's Go toolchain on PATH.
+Run the wrapper from the selected Mila UI revision with the same package targets
+as `go build` and `go test`. The wrapper inherits Go’s target
+settings and sets `CGO_ENABLED=0`. Desktop targets run with the native runtime libraries for Linux, macOS or Windows. The Web Gallery targets `GOOS=js GOARCH=wasm`
+and runs in a browser.
 
 ```sh
 mila_ui_dir=$(go list -m -f '{{.Dir}}' github.com/mira-lake/mila-ui)
@@ -34,6 +35,12 @@ from the same module for the official SDK.
 - **Verification cadence**: Check affected behavior during development through the [fast preview flow](publish-web.md#fast-ui-preview-loop). Run both full suites on the final batch before pushing it to GitHub, or on an explicit full-check request.
 - **Pinned provenance**: `scripts/check-sdk.py` verifies the upstream base hash and patch manifest before running Go checks. Never mutate the global Go module cache.
 - **Host state preservation**: The gallery host retains its own navigation history, flow, scroll, and record handles independently of whether optional SDK motion hooks are active.
+
+Call the same Mila API on both tracks, for example `motion.SetTableSelectionBorder`.
+If an app accesses enhanced MyGo fields directly, put that implementation in a
+file with the Go build constraint `mila_enhanced`. Give the same helper an
+official implementation under the complementary constraint `!mila_enhanced`
+that omits those field accesses. [Enhanced helper](../../ui/motion/row_enhanced.go) · [Official helper](../../ui/motion/row_official.go)
 
 ## Selected row outline
 

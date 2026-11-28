@@ -1,6 +1,6 @@
 # Architecture and package boundaries
 
-Applications import individual packages under [ui](../../ui). Each component owns its public options, state and native rendering. The host supplies application data, persists changes and executes actions reported through callbacks.
+Applications import individual packages under [ui](../../ui). Each component package defines its public options and state types and renders the native controls. The host retains state instances and calls their disposal methods when retiring them. The host supplies application data, persists changes and executes actions reported through callbacks.
 
 | Code | Responsibility |
 | --- | --- |

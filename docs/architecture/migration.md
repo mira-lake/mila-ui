@@ -3,6 +3,17 @@
 Mila UI moved from the historical single-root `package mila` to focused
 `ui/<component>` packages with mirrored external tests in `tests/<component>`.
 
+## Updating component callers
+
+| Previous API | Current usage |
+| --- | --- |
+| `notification.State.Close(c, id)` | Call `Dismiss(c, id)` for one notice or `DismissAll(c)` for the active stack. |
+| `Presentation(c, state)` in `ui/status` | Read the localized label with `state.Text(c)`, the icon with `state.Glyph()`, and its color with `state.Color(c)`. |
+| Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |
+| Embedded `DatePickerOptions` in `calendar.DateRangePickerOptions` | Set the range picker’s fields directly in keyed literals. |
+| `menu.ActionMenuState.Armed` and `Dispatched` | Read `ArmedID()` and `DispatchedID()`. The menu manages both values. |
+| `card.ToolCallOptions.PixelOutline` | Set `RetryField`. |
+
 ## Package-scoped public type names
 
 Exported option, state, style, item, tone, size, and variant types use
@@ -59,10 +70,10 @@ Run your app's build and interaction tests after upgrading. The
 | `theme.go` | `ui/theme/theme.go` |
 | `icons/` | `ui/icons/` and `ui/icons/brands/` |
 | `button*.go` | `ui/button/{button.go, content.go, choice.go, menu.go, progress.go, hold.go, copy.go, expand.go}` |
-| `fields.go`, `input_*.go`, `number_input.go`, `otp_input.go` | `ui/input/{input.go, field.go, group.go, code.go}` |
+| `fields.go`, `input_*.go`, `number_input.go`, `otp_input.go` | `ui/input/{input.go, field.go, group.go, number.go, code.go}` |
 | `switch*.go` | `ui/toggle/toggle.go` |
 | `select*.go`, `selection.go` | `ui/picker/{picker.go, single.go, multi.go, search.go}` |
-| `panels.go`, `overlays.go` | `ui/surface/surface.go` |
+| `panels.go`, `overlays.go` | `ui/surface/{surface.go, dialog.go, drawer.go}` |
 | Root action-menu composition | `ui/menu/action.go` (`ActionMenu*`, `ActionItem`) |
 | Root shell-layout composition | `ui/split/shell.go` (`ShellLayout*`) |
 | `collections.go`, `table*.go` | `ui/table/{table.go, pagination.go}` |
