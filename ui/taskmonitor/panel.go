@@ -58,14 +58,16 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 
 	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
 	return root.Children(func() {
-		parts := ui.CollapsibleBase(c.Key("disclosure"), &state.Expanded)
-		trigger, progress := parts.Trigger, parts.Progress()
-
+		var progress float32
 		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Shrink(0).Gap(0).AlignItems(ui.Center)
 		if opts.Flat {
 			header.Padding(0, 4).Gap(2)
 		}
 		header.Children(func() {
+			parts := ui.CollapsibleBase(c.Key("disclosure"), &state.Expanded)
+			trigger := parts.Trigger
+			progress = parts.Progress()
+
 			height := float32(40)
 			if opts.Flat {
 				height = 32

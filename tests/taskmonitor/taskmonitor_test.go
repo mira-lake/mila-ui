@@ -611,6 +611,18 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 	}
 
 	// Stage 3: clicking Maximize2 stretches panel to fill container without collapsing.
+	// Also verify header trigger and full-height button sit on the exact same single-line row.
+	headerBtn, ok := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
+	toggleBtn, toggleOK := tt.AccessByRole(ui.RoleButton, "Expand to full height")
+	if !ok || !toggleOK {
+		t.Fatalf("missing header buttons: header=%v toggle=%v", ok, toggleOK)
+	}
+	if headerBtn.Bounds.H > 40 {
+		t.Fatalf("flat header trigger height = %.1f, want single-line <= 40 DIP", headerBtn.Bounds.H)
+	}
+	if toggleBtn.Bounds.X <= headerBtn.Bounds.X+headerBtn.Bounds.W-1 || toggleBtn.Bounds.Y+toggleBtn.Bounds.H < headerBtn.Bounds.Y || toggleBtn.Bounds.Y > headerBtn.Bounds.Y+headerBtn.Bounds.H {
+		t.Fatalf("full-height button must share the header row to the right of trigger: header=%+v toggle=%+v", headerBtn.Bounds, toggleBtn.Bounds)
+	}
 	if err := tt.Click("Expand to full height"); err != nil {
 		t.Fatal(err)
 	}
@@ -621,6 +633,10 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 	fullH := panelBounds.H
 	if fullH <= compactH+100 {
 		t.Fatalf("full-height panel did not stretch: compact=%.1f full=%.1f", compactH, fullH)
+	}
+	headerFull, _ := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
+	if headerFull.Bounds.H > 40 {
+		t.Fatalf("full-height header stretched vertically: %.1f DIP", headerFull.Bounds.H)
 	}
 
 	// Clicking Minimize2 returns to Stage 2 compact mode without collapsing.
