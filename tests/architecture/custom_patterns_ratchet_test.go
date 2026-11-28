@@ -5,7 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"path/filepath"
+	"path"
 	"sort"
 	"strings"
 	"testing"
@@ -96,10 +96,10 @@ func TestCustomPatternRatchet(t *testing.T) {
 func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 	t.Helper()
 	counts := map[string]customPatternBudget{}
-	shared := map[string]customPatternBudget{}
-	for path, f := range productionFiles(t) {
-		if rel, ok := strings.CutPrefix(path, "ui/"); ok {
-			pkg := filepath.Dir(rel)
+	files := productionFiles(t)
+	for filename, f := range files {
+		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
+			pkg := path.Dir(rel)
 			if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
 				continue
 			}
@@ -109,13 +109,7 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 			sum.numericFontSize += got.numericFontSize
 			sum.rawMillis += got.rawMillis
 			counts[pkg] = sum
-		} else {
-			declarationNodes(f.file, func(name string, decl ast.Decl) {
-				got := scanFileCustomPatterns(decl)
-				if got != (customPatternBudget{}) {
-					shared[path+" "+name] = got
-				}
-			})
+
 		}
 	}
 	allowed := map[string]customPatternBudget{
@@ -138,12 +132,30 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 		"internal/uishared/spinnerpaint/arc.go ArcPeriod":                 {rawMillis: 1},
 		"internal/uishared/spinnerpaint/arc.go ArcReducedStep":            {rawMillis: 1},
 	}
-	for _, msg := range symbolDifferences(shared, allowed) {
+	for _, msg := range sharedCustomPatternProblems(files, allowed) {
 		t.Error(msg)
 	}
 	return counts
 }
 
+func sharedCustomPatternProblems(files map[string]productionFile, allowed map[string]customPatternBudget) []string {
+	actual := map[string]customPatternBudget{}
+	for filename, f := range files {
+		if !strings.HasPrefix(filename, "internal/uishared/") {
+			continue
+		}
+		declarationNodes(f.file, func(name string, decl ast.Decl) {
+			key := filename + " " + name
+			sum := actual[key]
+			got := scanFileCustomPatterns(decl)
+			sum.directShadow += got.directShadow
+			sum.numericFontSize += got.numericFontSize
+			sum.rawMillis += got.rawMillis
+			actual[key] = sum
+		})
+	}
+	return symbolDifferences(actual, allowed)
+}
 func scanFileCustomPatterns(file ast.Node) customPatternBudget {
 	var b customPatternBudget
 	ast.Inspect(file, func(n ast.Node) bool {

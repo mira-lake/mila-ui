@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -63,31 +64,25 @@ func TestSemanticTokenRatchet(t *testing.T) {
 		}
 	}
 	actual := map[string]tokenDebt{}
-	shared := map[string]tokenDebt{}
-	for path, f := range productionFiles(t) {
+	files := productionFiles(t)
+	for filename, f := range files {
 		if f.info == nil {
 			continue
 		}
-		if rel, ok := strings.CutPrefix(path, "ui/"); ok {
-			pkg := filepath.Dir(rel)
-			if pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, filepath.Base(rel)) {
+		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
+			pkg := path.Dir(rel)
+			if pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, path.Base(rel)) {
 				continue
 			}
-			debt := countTypedFiles([]*ast.File{f.file}, f.info)
+			debt := tokenCounter(f)(f.file)
 			sum := actual[pkg]
 			sum.colorLit += debt.colorLit
 			sum.staticAlpha += debt.staticAlpha
 			actual[pkg] = sum
-		} else {
-			declarationNodes(f.file, func(name string, decl ast.Decl) {
-				debt := countTypedFiles([]*ast.File{{Decls: []ast.Decl{decl}}}, f.info)
-				if debt != (tokenDebt{}) {
-					shared[path+" "+name] = debt
-				}
-			})
+
 		}
 	}
-	for _, msg := range symbolDifferences(shared, map[string]tokenDebt{
+	for _, msg := range sharedTokenProblems(files, map[string]tokenDebt{
 		"internal/uishared/codechrome/line.go ReaderGoToLine":    {colorLit: 1},
 		"internal/uishared/codechrome/chrome.go StyleActiveTool": {staticAlpha: 1},
 	}) {
@@ -315,16 +310,36 @@ func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[str
 	if _, err := conf.Check("synthetic/testpkg", fset, []*ast.File{f}, info); err != nil {
 		t.Fatalf("type-check %s: %v", filename, err)
 	}
-	return countTypedFiles([]*ast.File{f}, info)
+	return tokenCounter(productionFile{f, info})(f)
 }
 
-func countTypedFiles(files []*ast.File, info *types.Info) tokenDebt {
-	var total tokenDebt
-	for _, f := range files {
-		constVars := collectConstOnlyVars(f, info)
-		alphaFnVars, scaleFnVars := collectOpacityFnVars(f, info)
+func sharedTokenProblems(files map[string]productionFile, allowed map[string]tokenDebt) []string {
+	actual := map[string]tokenDebt{}
+	for filename, f := range files {
+		if f.info == nil || !strings.HasPrefix(filename, "internal/uishared/") {
+			continue
+		}
+		count := tokenCounter(f)
+		declarationNodes(f.file, func(name string, decl ast.Decl) {
+			key := filename + " " + name
+			sum := actual[key]
+			got := count(decl)
+			sum.colorLit += got.colorLit
+			sum.staticAlpha += got.staticAlpha
+			actual[key] = sum
+		})
+	}
+	return symbolDifferences(actual, allowed)
+}
 
-		ast.Inspect(f, func(n ast.Node) bool {
+// tokenCounter resolves file-wide bindings once, including assignments outside the declaration being counted.
+func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
+	info := file.info
+	constVars := collectConstOnlyVars(file.file, info)
+	alphaFnVars, scaleFnVars := collectOpacityFnVars(file.file, info)
+	return func(root ast.Node) tokenDebt {
+		var total tokenDebt
+		ast.Inspect(root, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.Ident:
 				if fn, ok := info.Uses[node].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == mygoUIImportPath {
@@ -346,8 +361,8 @@ func countTypedFiles(files []*ast.File, info *types.Info) tokenDebt {
 			}
 			return true
 		})
+		return total
 	}
-	return total
 }
 
 func isMyGoColorType(typ types.Type) bool {

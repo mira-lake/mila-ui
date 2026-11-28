@@ -11,9 +11,11 @@ import (
 	"go/types"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -100,7 +102,10 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 	fset := token.NewFileSet()
 	conf := types.Config{Importer: newExportImporter(fset, index.exports)}
 	for _, pkg := range index.packages {
-		rel := strings.TrimPrefix(pkg.ImportPath, modulePath+"/")
+		rel, local := strings.CutPrefix(pkg.ImportPath, modulePath+"/")
+		if !local {
+			continue
+		}
 		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") {
 			continue
 		}
@@ -206,18 +211,52 @@ func symbolDifferences[T comparable](actual, allowed map[string]T) []string {
 			errors = append(errors, fmt.Sprintf("%s: missing %+v", k, v))
 		}
 	}
+	slices.Sort(errors)
 	return errors
 }
-func testSymbolDifferences[T comparable](t *testing.T, one, two T) {
-	t.Helper()
-	allowed := map[string]T{"file symbol": one}
-	for _, actual := range []map[string]T{{"file symbol": two}, {"file symbol": one, "file other": one}, {}} {
-		if len(symbolDifferences(actual, allowed)) != 1 {
-			t.Fatalf("unexpected comparison of %v and %v", actual, allowed)
-		}
+
+func TestSharedSymbolBudgets(t *testing.T) {
+	const path = "internal/uishared/fixture/sample.go"
+	const src = `package sample
+ import("time";"github.com/egoist/mygo/ui")
+ const (short=time.Millisecond; long=time.Millisecond)
+ var alpha=float32(.5)
+ var color ui.Color
+ var fade=color.Alpha
+ type T struct{}
+ func (*T) M(){fade(alpha)}
+ func init(){_=ui.Color{A:1};_=time.Millisecond}
+ func init(){_=ui.Color{A:2};_=time.Millisecond}
+ `
+	file, info := runtimeFixture(t, "sample", src)
+	files := map[string]productionFile{path: {file, info}}
+	tokens := map[string]tokenDebt{path + " (*T).M": {staticAlpha: 1}, path + " init": {colorLit: 2}}
+	patterns := map[string]customPatternBudget{path + " short": {rawMillis: 1}, path + " long": {rawMillis: 1}, path + " init": {rawMillis: 2}}
+	checkSymbolFixtures(t, tokens, path+" init", tokenDebt{colorLit: 1}, func(b map[string]tokenDebt) []string { return sharedTokenProblems(files, b) })
+	checkSymbolFixtures(t, patterns, path+" init", customPatternBudget{rawMillis: 1}, func(b map[string]customPatternBudget) []string { return sharedCustomPatternProblems(files, b) })
+	// A nonconstant assignment elsewhere in the file disqualifies the alpha variable.
+	file, info = runtimeFixture(t, "sample", src+"func update(x float32){alpha=x}")
+	files[path] = productionFile{file, info}
+	delete(tokens, path+" (*T).M")
+	if problems := sharedTokenProblems(files, tokens); len(problems) != 0 {
+		t.Fatal(problems)
 	}
 }
-func TestSharedSymbolBudgets(t *testing.T) {
-	testSymbolDifferences(t, tokenDebt{colorLit: 1}, tokenDebt{colorLit: 2})
-	testSymbolDifferences(t, customPatternBudget{rawMillis: 1}, customPatternBudget{rawMillis: 2})
+
+func checkSymbolFixtures[T comparable](t *testing.T, allowed map[string]T, key string, one T, check func(map[string]T) []string) {
+	t.Helper()
+	if problems := check(allowed); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	for _, change := range []func(map[string]T){
+		func(b map[string]T) { b[key] = one },
+		func(b map[string]T) { delete(b, key) },
+		func(b map[string]T) { b["missing"] = one },
+	} {
+		budget := maps.Clone(allowed)
+		change(budget)
+		if problems := check(budget); len(problems) != 1 {
+			t.Fatalf("unexpected budget diagnostics: %v", problems)
+		}
+	}
 }

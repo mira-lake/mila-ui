@@ -1,9 +1,7 @@
 package architecture_test
 
 import (
-	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -19,15 +17,17 @@ func namedType(typ types.Type, path, name string) bool {
 	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == path && n.Obj().Name() == name
 }
 
-func handleType(typ types.Type) bool {
+func sdkType(typ types.Type, name string) bool {
 	if typ == nil {
 		return false
 	}
-	if p, ok := types.Unalias(typ).(*types.Pointer); ok {
-		return namedType(p.Elem(), mygoUIImportPath, "Painter")
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
 	}
-	return namedType(typ, mygoUIImportPath, "Element")
+	return namedType(typ, mygoUIImportPath, name)
 }
+
+func handleType(typ types.Type) bool { return sdkType(typ, "Element") || sdkType(typ, "Painter") }
 
 func exprObject(expr ast.Expr, info *types.Info) types.Object {
 	id, ok := ast.Unparen(expr).(*ast.Ident)
@@ -37,70 +37,54 @@ func exprObject(expr ast.Expr, info *types.Info) types.Object {
 	return info.ObjectOf(id)
 }
 
-func handleCall(call *ast.CallExpr, info *types.Info) *ast.SelectorExpr {
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok {
-		return nil
+// referenceRoot identifies the binding whose storage supplies a receiver.
+func referenceRoot(expr ast.Expr, info *types.Info) types.Object {
+	switch e := ast.Unparen(expr).(type) {
+	case *ast.SelectorExpr:
+		return referenceRoot(e.X, info)
+	case *ast.IndexExpr:
+		return referenceRoot(e.X, info)
+	case *ast.StarExpr:
+		return referenceRoot(e.X, info)
+	case *ast.UnaryExpr:
+		if e.Op == token.AND {
+			return referenceRoot(e.X, info)
+		}
 	}
-	method := info.Selections[sel]
-	if method != nil && method.Kind() == types.MethodVal && handleType(method.Recv()) {
-		return sel
-	}
-	return nil
+	return exprObject(expr, info)
 }
 
-func backgroundHandles(node ast.Node, info *types.Info) []token.Pos {
-	var hits []token.Pos
-	for n := range ast.Preorder(node) {
-		g, ok := n.(*ast.GoStmt)
-		if !ok {
-			continue
-		}
-		if sel := handleCall(g.Call, info); sel != nil {
-			hits = append(hits, sel.Pos())
-			continue
-		}
-		closure, ok := ast.Unparen(g.Call.Fun).(*ast.FuncLit)
-		if !ok {
-			continue
-		}
-		ast.Inspect(closure.Body, func(n ast.Node) bool {
-			if _, nested := n.(*ast.FuncLit); nested {
-				return false
+type editorRef struct {
+	root   types.Object
+	fields string
+}
+
+func editorIdentity(expr ast.Expr, info *types.Info) editorRef {
+	switch e := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return editorRef{root: info.ObjectOf(e)}
+	case *ast.SelectorExpr:
+		if sel := info.Selections[e]; sel != nil && sel.Kind() == types.FieldVal {
+			owner := editorIdentity(e.X, info)
+			if owner.root != nil {
+				owner.fields += "." + e.Sel.Name
 			}
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			if sel := handleCall(call, info); sel != nil {
-				// Parameters precede the body. Local bindings, including shadows, begin inside it.
-				if v, ok := exprObject(sel.X, info).(*types.Var); ok && (v.Pos() < closure.Body.Pos() || v.Pos() > closure.End()) {
-					hits = append(hits, sel.Pos())
-				}
-			}
-			return true
-		})
+			return owner
+		}
+	case *ast.StarExpr:
+		return editorIdentity(e.X, info)
 	}
-	return hits
+	return editorRef{}
 }
 
 func TestNoGoroutineActiveUIHandles(t *testing.T) {
 	for path, f := range productionFiles(t) {
 		if f.info != nil {
-			for _, pos := range backgroundHandles(f.file, f.info) {
+			for _, pos := range scanRuntime(f.file, f.info).handles {
 				t.Errorf("%s: background use of active UI handle at offset %d", path, pos-f.file.FileStart)
 			}
 		}
 	}
-}
-
-func textKeySource(expr ast.Expr, info *types.Info) bool {
-	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok && len(call.Args) == 1 && info.Types[call.Fun].IsType() {
-		if _, ok := info.TypeOf(call).Underlying().(*types.Interface); ok {
-			return textKeySource(call.Args[0], info)
-		}
-	}
-	return namedType(info.TypeOf(expr), mygoUIImportPath, "TextKey")
 }
 
 func composingCapability(expr ast.Expr, info *types.Info) bool {
@@ -120,45 +104,31 @@ func composingCapability(expr ast.Expr, info *types.Info) bool {
 	return false
 }
 
-func keyProbes(node ast.Node, info *types.Info) int {
-	count := 0
-	for n := range ast.Preorder(node) {
-		switch v := n.(type) {
-		case *ast.TypeAssertExpr:
-			if textKeySource(v.X, info) && composingCapability(v.Type, info) {
-				count++
-			}
-		case *ast.TypeSwitchStmt:
-			var expr ast.Expr
-			switch a := v.Assign.(type) {
-			case *ast.ExprStmt:
-				expr = a.X
-			case *ast.AssignStmt:
-				expr = a.Rhs[0]
-			}
-			if !textKeySource(expr.(*ast.TypeAssertExpr).X, info) {
-				continue
-			}
-			for _, item := range v.Body.List {
-				for _, typ := range item.(*ast.CaseClause).List {
-					if composingCapability(typ, info) {
-						count++
-					}
-				}
-			}
-		case *ast.CallExpr:
-			if sel, ok := ast.Unparen(v.Fun).(*ast.SelectorExpr); ok && sel.Sel.Name == "Composing" && info.Selections[sel] != nil && namedType(info.Selections[sel].Recv(), mygoUIImportPath, "TextKey") {
-				count++
+func (f *runtimeFlow) checkKeySwitch(v *ast.TypeSwitchStmt) {
+	var expr ast.Expr
+	switch a := v.Assign.(type) {
+	case *ast.ExprStmt:
+		expr = a.X
+	case *ast.AssignStmt:
+		expr = a.Rhs[0]
+	}
+	if f.value(expr.(*ast.TypeAssertExpr).X).kind != "textKey" {
+		return
+	}
+	for _, item := range v.Body.List {
+		for _, typ := range item.(*ast.CaseClause).List {
+			if composingCapability(typ, f.info) {
+				f.probes++
 			}
 		}
 	}
-	return count
 }
 
-// flowValue records the editor and slot for a preedit sample, or the source of a timestamp.
+// flowValue tracks an expression’s origin across assignments and callback captures.
 type flowValue struct {
 	kind         string
-	editor, slot types.Object
+	editor       editorRef
+	slot, origin types.Object
 }
 type flowBindings struct {
 	locals            map[types.Object]flowValue
@@ -168,7 +138,12 @@ type runtimeFlow struct {
 	flowBindings
 	info    *types.Info
 	matched map[flowValue]bool
-	clocks  []token.Pos
+	runtimeIssues
+	worker *ast.BlockStmt
+}
+type runtimeIssues struct {
+	clocks, handles []token.Pos
+	probes, latches int
 }
 
 func (b flowBindings) clone() flowBindings {
@@ -204,6 +179,16 @@ func composerReceiver(sel *ast.SelectorExpr, info *types.Info) bool {
 }
 
 func (f *runtimeFlow) value(expr ast.Expr) flowValue {
+	if sdkType(f.info.TypeOf(expr), "TextKey") {
+		return flowValue{kind: "textKey"}
+	}
+	if handleType(f.info.TypeOf(expr)) {
+		origin := referenceRoot(expr, f.info)
+		if alias := f.locals[origin]; alias.kind == "handle" {
+			origin = alias.origin
+		}
+		return flowValue{kind: "handle", origin: origin}
+	}
 	switch e := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		return f.locals[f.info.ObjectOf(e)]
@@ -213,25 +198,38 @@ func (f *runtimeFlow) value(expr ast.Expr) flowValue {
 			return slot
 		}
 	case *ast.SelectorExpr:
+		if m := f.info.Selections[e]; m != nil && handleType(m.Recv()) {
+			switch m.Kind() {
+			case types.MethodVal:
+				return flowValue{kind: "handleMethod", origin: f.value(e.X).origin}
+			case types.MethodExpr:
+				return flowValue{kind: "handleMethodExpr"}
+			}
+		}
 		if e.Sel.Name == "lastEscapeStopAt" && composerReceiver(e, f.info) {
 			return flowValue{kind: "deadline"}
 		}
 	case *ast.CallExpr:
+		if len(e.Args) == 1 && f.info.Types[e.Fun].IsType() {
+			if _, ok := f.info.TypeOf(e).Underlying().(*types.Interface); ok {
+				return f.value(e.Args[0])
+			}
+		}
 		obj := calledObject(e.Fun, f.info)
 		if packageFunction(obj, "time", "Now") {
 			return flowValue{kind: "wall"}
 		}
 		if packageFunction(obj, mygoUIImportPath, "Local") && len(e.Args) > 0 && types.Identical(f.info.TypeOf(e), types.NewPointer(types.Typ[types.Bool])) {
-			if owner := exprObject(e.Args[0], f.info); owner != nil && namedType(owner.Type(), mygoUIImportPath, "Element") {
+			if owner := editorIdentity(e.Args[0], f.info); owner.root != nil && namedType(f.info.TypeOf(e.Args[0]), mygoUIImportPath, "Element") {
 				return flowValue{kind: "slot", editor: owner}
 			}
 		}
-		if sel, ok := e.Fun.(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
+		if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
 			if sel.Sel.Name == "Add" && namedType(f.info.TypeOf(sel.X), "time", "Time") {
 				return f.value(sel.X)
 			}
 			if sel.Sel.Name == "Composing" && namedType(f.info.TypeOf(sel.X), mygoUIImportPath, "Element") {
-				if owner := exprObject(sel.X, f.info); owner != nil {
+				if owner := editorIdentity(sel.X, f.info); owner.root != nil {
 					return flowValue{kind: "current", editor: owner}
 				}
 			}
@@ -247,7 +245,7 @@ func (f *runtimeFlow) checkClock(c *ast.CallExpr) {
 	arg := f.value(c.Args[0]).kind
 	obj := calledObject(c.Fun, f.info)
 	bad := arg == "deadline" && (packageFunction(obj, "time", "Since") || packageFunction(obj, "time", "Until"))
-	if sel, ok := c.Fun.(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
 		switch sel.Sel.Name {
 		case "EscapeStopArmed":
 			bad = arg == "wall" && composerReceiver(sel, f.info)
@@ -270,6 +268,9 @@ func (f *runtimeFlow) assign(lhs ast.Expr, value flowValue) {
 			}
 		}
 	} else if obj := exprObject(lhs, f.info); obj != nil {
+		if value.kind == "handle" && value.origin == nil {
+			value.origin = obj
+		}
 		if value.kind == "slot" && value.slot == nil {
 			value.slot = obj
 		}
@@ -279,14 +280,118 @@ func (f *runtimeFlow) assign(lhs ast.Expr, value flowValue) {
 	}
 }
 
+func (f *runtimeFlow) checkHandle(call *ast.CallExpr, direct bool) {
+	method := f.value(call.Fun)
+	switch method.kind {
+	case "handleMethodExpr":
+		if len(call.Args) == 0 {
+			return
+		}
+		method.origin = f.value(call.Args[0]).origin
+	case "handleMethod":
+	default:
+		return
+	}
+	if direct || (f.worker != nil && method.origin != nil && (method.origin.Pos() < f.worker.Pos() || method.origin.Pos() > f.worker.End())) {
+		f.handles = append(f.handles, call.Pos())
+	}
+}
+
+func (b flowBindings) intersect(other flowBindings) {
+	intersectFacts(b.locals, other.locals)
+	intersectFacts(b.combined, other.combined)
+	intersectFacts(b.written, other.written)
+}
+
+// Each clause starts with the same incoming facts. Without a default, a
+// switch can also finish without selecting a clause.
+func (f *runtimeFlow) clauses(body *ast.BlockStmt, isSelect bool) {
+	before := f.flowBindings
+	var merged flowBindings
+	hasDefault := false
+	for _, clause := range body.List {
+		switch c := clause.(type) {
+		case *ast.CaseClause:
+			hasDefault = hasDefault || c.List == nil
+		}
+		f.flowBindings = before.clone()
+		f.scan(clause)
+		if merged.locals == nil {
+			merged = f.flowBindings
+		} else {
+			merged.intersect(f.flowBindings)
+		}
+	}
+	if merged.locals != nil {
+		if !isSelect && !hasDefault {
+			merged.intersect(before)
+		}
+		f.flowBindings = merged
+	}
+}
+
+func (f *runtimeFlow) closure(lit *ast.FuncLit, background bool) {
+	outer, worker := f.flowBindings, f.worker
+	f.flowBindings = outer.clone()
+	if background {
+		f.worker = lit.Body
+	}
+	f.scan(lit.Body)
+	f.flowBindings, f.worker = outer, worker
+}
+
 func (f *runtimeFlow) scan(root ast.Node) {
 	if root == nil {
 		return
 	}
 	ast.Inspect(root, func(node ast.Node) bool {
 		switch n := node.(type) {
-		case *ast.FuncLit:
+		case *ast.FuncDecl:
+			if n.Body != nil {
+				outer := f.flowBindings
+				f.flowBindings = outer.clone()
+				f.scan(n.Body)
+				f.flowBindings = outer
+			}
 			return false
+		case *ast.FuncLit:
+			f.closure(n, false)
+			return false
+		case *ast.GoStmt:
+			f.checkClock(n.Call)
+			// Arguments run on the caller. Only the invoked method or closure starts on the worker.
+			for _, arg := range n.Call.Args {
+				f.scan(arg)
+			}
+			if lit, ok := ast.Unparen(n.Call.Fun).(*ast.FuncLit); ok {
+				f.closure(lit, true)
+			} else {
+				f.scan(n.Call.Fun)
+				f.checkHandle(n.Call, true)
+			}
+			return false
+		case *ast.SwitchStmt:
+			f.scan(n.Init)
+			f.scan(n.Tag)
+			f.clauses(n.Body, false)
+			return false
+		case *ast.TypeSwitchStmt:
+			f.scan(n.Init)
+			f.checkKeySwitch(n)
+			f.scan(n.Assign)
+			f.clauses(n.Body, false)
+			return false
+		case *ast.SelectStmt:
+			f.clauses(n.Body, true)
+			return false
+		case *ast.TypeAssertExpr:
+			if composingCapability(n.Type, f.info) && f.value(n.X).kind == "textKey" {
+				f.probes++
+			}
+		case *ast.SelectorExpr:
+			if m := f.info.Selections[n]; m != nil && n.Sel.Name == "Composing" && sdkType(m.Recv(), "TextKey") {
+				f.probes++
+			}
 		case *ast.IfStmt:
 			// Only values common to both exits have unconditional provenance.
 			f.scan(n.Init)
@@ -296,12 +401,13 @@ func (f *runtimeFlow) scan(root ast.Node) {
 			then := f.flowBindings
 			f.flowBindings = before
 			f.scan(n.Else)
-			intersectFacts(f.locals, then.locals)
-			intersectFacts(f.combined, then.combined)
-			intersectFacts(f.written, then.written)
+			f.flowBindings.intersect(then)
 			return false
 		case *ast.CallExpr:
 			f.checkClock(n)
+			if f.worker != nil {
+				f.checkHandle(n, false)
+			}
 		case *ast.BinaryExpr:
 			if n.Op == token.LOR {
 				a, b := f.value(n.X), f.value(n.Y)
@@ -328,6 +434,13 @@ func (f *runtimeFlow) scan(root ast.Node) {
 				}
 				return false
 			}
+			for _, r := range n.Rhs {
+				f.scan(r)
+			}
+			for _, l := range n.Lhs {
+				delete(f.locals, exprObject(l, f.info))
+			}
+			return false
 		case *ast.ValueSpec:
 			if len(n.Names) == len(n.Values) {
 				for i, id := range n.Names {
@@ -339,24 +452,18 @@ func (f *runtimeFlow) scan(root ast.Node) {
 	})
 }
 
-func runtimeFindings(node ast.Node, info *types.Info) (latches int, clocks []token.Pos) {
-	for n := range ast.Preorder(node) {
-		var body *ast.BlockStmt
-		switch d := n.(type) {
-		case *ast.FuncDecl:
-			body = d.Body
-		case *ast.FuncLit:
-			body = d.Body
-		}
-		if body == nil {
-			continue
-		}
-		f := runtimeFlow{info: info, matched: map[flowValue]bool{}, flowBindings: flowBindings{locals: map[types.Object]flowValue{}, combined: map[flowValue]bool{}, written: map[flowValue]bool{}}}
-		f.scan(body)
-		clocks = append(clocks, f.clocks...)
-		latches += len(f.matched)
+func scanRuntime(node ast.Node, info *types.Info) runtimeIssues {
+	f := runtimeFlow{
+		info: info, matched: map[flowValue]bool{},
+		flowBindings: flowBindings{
+			locals:   map[types.Object]flowValue{},
+			combined: map[flowValue]bool{},
+			written:  map[flowValue]bool{},
+		},
 	}
-	return
+	f.scan(node)
+	f.latches = len(f.matched)
+	return f.runtimeIssues
 }
 
 func TestIMECompositionContracts(t *testing.T) {
@@ -366,15 +473,16 @@ func TestIMECompositionContracts(t *testing.T) {
 			continue
 		}
 		for _, decl := range f.file.Decls {
-			probes := keyProbes(decl, f.info)
+			issues := scanRuntime(decl, f.info)
+			if issues.latches != 0 {
+				t.Errorf("%s: %d two-frame IME latches", path, issues.latches)
+			}
+			probes := issues.probes
 			if path == "internal/uishared/overlay/input.go" && namedFunction(decl, "TextKeyComposingState") {
 				allowed += probes
 			} else if probes != 0 {
 				t.Errorf("%s: %d direct TextKey probes", path, probes)
 			}
-		}
-		if n, _ := runtimeFindings(f.file, f.info); n != 0 {
-			t.Errorf("%s: %d two-frame IME latches", path, n)
 		}
 	}
 	if allowed != 1 {
@@ -385,110 +493,10 @@ func TestIMECompositionContracts(t *testing.T) {
 func TestNoWallClockOnUIDeadlines(t *testing.T) {
 	for path, f := range productionFiles(t) {
 		if f.info != nil {
-			_, hits := runtimeFindings(f.file, f.info)
+			hits := scanRuntime(f.file, f.info).clocks
 			for _, pos := range hits {
 				t.Errorf("%s: wall clock on UI deadline at offset %d", path, pos-f.file.FileStart)
 			}
 		}
-	}
-}
-
-type fixtureImports map[string]*types.Package
-
-func (i fixtureImports) Import(path string) (*types.Package, error) {
-	if pkg := i[path]; pkg != nil {
-		return pkg, nil
-	}
-	return nil, fmt.Errorf("unknown fixture import %q", path)
-}
-
-func runtimeFixture(t *testing.T, path, src string) (*ast.File, *types.Info) {
-	t.Helper()
-	fset := token.NewFileSet()
-	_, exports := listGoPackages(t, repoRoot(t))
-	timePkg, err := newExportImporter(fset, exports).Import("time")
-	if err != nil {
-		t.Fatal(err)
-	}
-	imports := fixtureImports{"time": timePkg}
-	check := func(path, src string) (*ast.File, *types.Info, *types.Package) {
-		t.Helper()
-		file, err := parser.ParseFile(fset, "fixture.go", src, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		info := newTypeInfo()
-		conf := types.Config{Importer: imports}
-		pkg, err := conf.Check(path, fset, []*ast.File{file}, info)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return file, info, pkg
-	}
-	_, _, imports[mygoUIImportPath] = check(mygoUIImportPath, `package ui
-type Element struct{}
-func(Element) Focus(){}
-func(Element) Focused()bool{return false}
-func(Element) ID()int{return 0}
-func(Element) Bounds(){}
-func(Element) Composing()bool{return false}
-type Painter struct{}
-func(*Painter) Fill(int){}
-type Services struct{}
-func(Services) Invalidate(){}
-func Local[T any](Element,string,func()T)*T{return nil}
-type TextKey struct{}
-func(TextKey) Composing()bool{return false}
-func Overlay(int,func()){}
-`)
-	_, _, imports["example.org/ui"] = check("example.org/ui", `package ui
-func Overlay(int,func()){}
-`)
-	file, info, _ := check(path, src)
-	return file, info
-}
-
-func TestRuntimeSafetyFixtures(t *testing.T) {
-	const header = `package composer
-import("time";"github.com/egoist/mygo/ui")
-type State struct{lastEscapeStopAt time.Time}
-func(*State)EscapeStopArmed(time.Time){}
-type clock struct{}
-func(clock) Now()time.Time{return time.Time{}}
-func work(int){}
-func check(e, other ui.Element,p *ui.Painter,k ui.TextKey,service ui.Services,s *State,c clock,ev struct{Time time.Time},now time.Time){
-`
-	for _, tc := range []struct {
-		name, body                       string
-		handles, probes, latches, clocks int
-	}{
-		{"direct handle", "go e.Focus()", 1, 0, 0, 0},
-		{"captured handles", "go func(){e.Bounds();p.Fill(1)}()", 2, 0, 0, 0},
-		{"parameter handle", "go func(el ui.Element){el.Focused()}(e)", 1, 0, 0, 0},
-		{"safe worker", "id:=e.ID();go work(id);go work(e.ID());go func(){e:=ui.Element{};e.Bounds();service.Invalidate(); _=other==(ui.Element{})}()", 0, 0, 0, 0},
-		{"probe assertion", "_,_=any(k).(interface{Composing()bool})", 0, 1, 0, 0},
-		{"probe switch", "switch interface{}(k).(type){case interface{Composing()bool}:}", 0, 1, 0, 0},
-		{"probe method", "k.Composing();e.Composing()", 0, 1, 0, 0},
-		{"two frames", "slot:=ui.Local(e,\"mark\",func()bool{return false});cur:=e.Composing();previous:=*slot; gate:=previous||cur;*slot=cur;_=gate", 0, 0, 1, 0},
-		{"explicit latch", "slot:=ui.Local[bool](e,\"mark\",func()bool{return false});cur:=e.Composing(); gate:=cur||*slot;*slot=cur;_=gate", 0, 0, 1, 0},
-		{"write before sample", "slot:=ui.Local(e,\"mark\",func()bool{return false});cur:=e.Composing();*slot=cur;_=cur||*slot", 0, 0, 0, 0},
-		{"separate paths", "slot:=ui.Local(e,\"mark\",func()bool{return false});cur:=e.Composing();if e.Focused(){_=cur||*slot}else{*slot=cur}", 0, 0, 0, 0},
-		{"different editors", "slot:=ui.Local(other,\"mark\",func()bool{return false});cur:=e.Composing();_=cur||*slot;*slot=cur", 0, 0, 0, 0},
-		{"event driven", "marked:=e.Composing();hadPreedit:=marked;marked=false;_=hadPreedit||marked;tracker:=struct{marked bool}{};tracker.marked=e.Composing()", 0, 0, 0, 0},
-		{"wall alias", "stamp:=time.Now();alias:=stamp;s.EscapeStopArmed(alias)", 0, 0, 0, 1},
-		{"conditional source", "stamp:=time.Now();if k.Composing(){stamp=c.Now()};s.EscapeStopArmed(stamp)", 0, 1, 0, 0},
-		{"UI callback", "go func(){_ = func(){e.Bounds()}}()", 0, 0, 0, 0},
-		{"wall offset", "stamp:=time.Now().Add(time.Second);s.EscapeStopArmed(stamp)", 0, 0, 0, 1},
-		{"deadline comparisons", "time.Now().Sub(s.lastEscapeStopAt);v:=s.lastEscapeStopAt;_=time.Until(v);_=time.Since(v);v.Equal(time.Now())", 0, 0, 0, 4},
-		{"UI clocks", "s.EscapeStopArmed(c.Now());s.EscapeStopArmed(ev.Time);time.Now().After(now)", 0, 0, 0, 0},
-		{"public fallback", "if now.IsZero(){now=time.Now()};_=now.Sub(s.lastEscapeStopAt)", 0, 0, 0, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f, info := runtimeFixture(t, milaUIPrefix+"composer", header+tc.body+"}")
-			l, c := runtimeFindings(f, info)
-			if h, p := len(backgroundHandles(f, info)), keyProbes(f, info); h != tc.handles || p != tc.probes || l != tc.latches || len(c) != tc.clocks {
-				t.Fatalf("got handles/probes/latches/clocks %d/%d/%d/%d, want %d/%d/%d/%d", h, p, l, len(c), tc.handles, tc.probes, tc.latches, tc.clocks)
-			}
-		})
 	}
 }

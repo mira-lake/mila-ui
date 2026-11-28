@@ -170,3 +170,14 @@ var Owner = ui.Overlay`)
 		t.Fatal("variable received the function exemption")
 	}
 }
+
+func TestOverlayInactiveFile(t *testing.T) {
+	file := parseFixture(t, `package overlay
+ import "github.com/egoist/mygo/ui"
+ var show=ui.Overlay`)
+	files := map[string]productionFile{"internal/uishared/overlay/other_js.go": {file: file}}
+	issues := overlayProblems(files)
+	if len(issues) != 2 || !strings.Contains(strings.Join(issues, "\n"), "other_js.go") {
+		t.Fatal(issues)
+	}
+}
