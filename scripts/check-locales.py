@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Check English message coverage, runtime placeholders, and generated accessors."""
+"""Check English message coverage and validate Gallery messages with MyGo."""
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 GALLERY = Path('internal/gallery/locales')
 SHARED = Path('internal/uishared/i18n/locales')
-GENERATED = ROOT / GALLERY / 'catalog_gen.go'
 
 # NewCatalog parses messages lazily. Resolve every key in both languages before
 # comparing names so fallback cannot hide a malformed English message.
@@ -88,35 +88,33 @@ def message_keys(path):
                 raise ValueError(f'message {key!r} must be a string')
             keys.add(key)
     except (OSError, ValueError) as error:
-        sys.exit(f'{path}: {error}')
+        raise ValueError(f'{path}: {error}') from error
     return keys
 
 
-def check_accessors():
-    before = GENERATED.read_bytes() if GENERATED.exists() else None
-    result = subprocess.run(['go', 'tool', 'mygo', 'generate', '.'], cwd=ROOT,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if result.returncode:
-        print(result.stdout, end='', file=sys.stderr)
+def check_sdk(gallery):
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        locales = project / 'locales'
+        locales.mkdir()
+        config = {'i18n': {'dir': 'locales', 'source': 'zh-Hans'}}
+        (project / 'mygo.json').write_text(json.dumps(config), encoding='utf-8')
+        for filename in ('zh-Hans.json', 'en.json'):
+            shutil.copyfile(ROOT / gallery / filename, locales / filename)
+        result = subprocess.run(['go', 'tool', 'mygo', 'i18n', 'check', str(project)], cwd=ROOT)
         return result.returncode
-    try:
-        after = GENERATED.read_bytes()
-    except FileNotFoundError:
-        print(f'MyGo did not generate {GENERATED.relative_to(ROOT)}.', file=sys.stderr)
-        return 1
-    if before != after:
-        print('MyGo catalog accessors were stale and have been regenerated. '
-              'Review and include internal/gallery/locales/catalog_gen.go.', file=sys.stderr)
-        return 1
-    return 0
 
 
-def main():
+def main(gallery=GALLERY, shared=SHARED):
     keys = {}
     valid = True
-    for directory in (GALLERY, SHARED):
-        source = message_keys(directory / 'zh-Hans.json')
-        english = message_keys(directory / 'en.json')
+    for directory in (gallery, shared):
+        try:
+            source = message_keys(directory / 'zh-Hans.json')
+            english = message_keys(directory / 'en.json')
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
         keys[directory] = source
         for label, difference in (('missing', source - english), ('orphan', english - source)):
             if difference:
@@ -125,18 +123,18 @@ def main():
                       *sorted(difference), sep='\n  ', file=sys.stderr)
     if not valid:
         return 1
-    status = check_accessors()
+    status = check_sdk(gallery)
     if status:
         return status
     with tempfile.TemporaryDirectory() as tmp:
         checker = Path(tmp) / 'catalog.go'
         checker.write_text(RUNTIME_CHECK, encoding='utf-8')
-        result = subprocess.run(['go', 'run', str(checker), str(GALLERY)], cwd=ROOT,
-                                text=True, input=json.dumps(sorted(keys[GALLERY])))
+        result = subprocess.run(['go', 'run', str(checker), str(gallery)], cwd=ROOT,
+                                text=True, input=json.dumps(sorted(keys[gallery])))
         if result.returncode:
             return result.returncode
-    print(f'{GALLERY}: {len(keys[GALLERY])} English messages, 0 fall back to Chinese, 0 orphan keys')
-    print(f'{SHARED}: {len(keys[SHARED])} English messages, 0 missing keys, 0 orphan keys')
+    print(f'{gallery}: {len(keys[gallery])} English messages, 0 fall back to Chinese, 0 orphan keys')
+    print(f'{shared}: {len(keys[shared])} English messages, 0 missing keys, 0 orphan keys')
     return 0
 
 

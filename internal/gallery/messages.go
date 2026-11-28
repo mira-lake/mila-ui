@@ -6,8 +6,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/gallery/locales"
 )
 
-// The generated application catalog declares gallery languages and embeds JSON;
-// direct Go builds and the Wasm publisher consume the same checked-in accessors.
+// The Gallery loads and registers its embedded JSON catalog for both native
+// and Wasm builds.
 var galleryCatalog = locales.Catalog
 
 func exampleLocale(tags []string) string {

@@ -285,9 +285,9 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 	if d.Value != "中文 draft\nsecond line" {
 		t.Fatalf("multiline gallery did not edit current draft: %q", d.Value)
 	}
-	tt.SetLocale("en") // Untranslated form copy uses the Chinese fallback.
-	if !tt.Focused("多行正文") || !tt.HasText("随内容增高") {
-		t.Fatal("locale fallback replaced the native editor")
+	tt.SetLocale("en")
+	if !tt.Focused("Body text") || !tt.HasText("Grow with content") {
+		t.Fatal("switching to English lost editor focus or the translated heading")
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if d.Value == "中文 draft\nsecond line" {
