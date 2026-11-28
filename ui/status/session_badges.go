@@ -78,7 +78,7 @@ func sessionBadgeTone(tok theme.Tokens, base theme.Tone, intensity float32, mono
 	if monochrome {
 		return tok.TintTone(base, theme.TintAmount(0), 0)
 	}
-	if intensity <= 0 {
+	if !(intensity > 0) {
 		return tok.TintTone(base, theme.TintAmount(1), 1)
 	}
 	return tok.TintTone(base, theme.TintAmount(intensity), 1)
@@ -167,24 +167,29 @@ func SessionWorkerBadge(c *ui.Context, o SessionWorkerBadgeOptions) ui.Element {
 		return ui.Element{}
 	}
 	tok := theme.TokensFor(c.Theme())
-	family := o.Tone == SessionWorkerFamily
-	tone := sessionBadgeTone(tok, tok.Accent.Purple, o.TintIntensity, o.Monochrome)
+	var glyph *ui.SVG
+	tone := tok.Status.Neutral
 	labelKey := "sessionWorkersActive"
-	if family {
-		tone = tok.Status.Neutral
+	if o.Tone == SessionWorkerFamily {
 		labelKey = "sessionWorkersFamily"
+		glyph = icons.Network()
+	} else {
+		tone = sessionBadgeTone(tok, tok.Accent.Purple, o.TintIntensity, o.Monochrome)
 	}
-	display := formatSessionBadgeCount(o.Count, o.Max)
-	label := o.Label
+	return renderSessionCountBadge(c, o.Count, o.Max, o.Label, labelKey, tone, glyph)
+}
+
+func renderSessionCountBadge(c *ui.Context, count, maxCount int, label, labelKey string, tone theme.Tone, glyph *ui.SVG) ui.Element {
+	display := formatSessionBadgeCount(count, maxCount)
 	if label == "" {
-		label = i18n.Text(c, labelKey, map[string]any{"count": o.Count})
+		label = i18n.Text(c, labelKey, map[string]any{"count": count})
 	}
 	badge := ui.Row(c).Height(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
 		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
 	styleSessionMicroBadge(badge, tone)
 	badge.Children(func() {
-		if family {
-			ui.Icon(c, icons.Network()).Size(11, 11).TextColor(tone.Mark).AccessHidden(true)
+		if glyph != nil {
+			ui.Icon(c, glyph).Size(11, 11).TextColor(tone.Mark).AccessHidden(true)
 		} else {
 			renderSessionCountDot(c, tone.Mark)
 		}
@@ -215,20 +220,7 @@ func SessionRunningBadge(c *ui.Context, o SessionRunningBadgeOptions) ui.Element
 	}
 	tok := theme.TokensFor(c.Theme())
 	tone := sessionBadgeTone(tok, tok.Status.Info, o.TintIntensity, o.Monochrome)
-	display := formatSessionBadgeCount(o.Count, o.Max)
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "sessionRunningCount", map[string]any{"count": o.Count})
-	}
-	badge := ui.Row(c).Height(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(badge, tone)
-	badge.Children(func() {
-		renderSessionCountDot(c, tone.Mark)
-		ui.Text(c, display).FontSize(theme.FontMicro).FontWeight(600).TextColor(tone.Text).
-			SingleLine().AccessHidden(true)
-	})
-	return badge
+	return renderSessionCountBadge(c, o.Count, o.Max, o.Label, "sessionRunningCount", tone, nil)
 }
 
 // SessionShellBadgeOptions configures a compact neutral active-shell count
@@ -249,20 +241,7 @@ func SessionShellBadge(c *ui.Context, o SessionShellBadgeOptions) ui.Element {
 	}
 	tok := theme.TokensFor(c.Theme())
 	tone := tok.Status.Neutral
-	display := formatSessionBadgeCount(o.Count, o.Max)
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "sessionShellCount", map[string]any{"count": o.Count})
-	}
-	badge := ui.Row(c).Height(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(badge, tone)
-	badge.Children(func() {
-		ui.Icon(c, icons.Terminal()).Size(11, 11).TextColor(tone.Mark).AccessHidden(true)
-		ui.Text(c, display).FontSize(theme.FontMicro).FontWeight(600).TextColor(tone.Text).
-			SingleLine().AccessHidden(true)
-	})
-	return badge
+	return renderSessionCountBadge(c, o.Count, o.Max, o.Label, "sessionShellCount", tone, icons.Terminal())
 }
 
 // SessionWorktreeOptions configures the compact icon-only worktree membership

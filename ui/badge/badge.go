@@ -1,15 +1,11 @@
 package badge
 
 import (
-	"math"
 	"strconv"
 	"strings"
-	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -328,7 +324,7 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		bg, fg = tok.Disabled.Surface, tok.Text.Muted
 	}
 	pillH := float32(18)
-	fontSize := float32(11)
+	fontSize := theme.FontMicro
 	padX := float32(5)
 	if o.Size == BadgeSmall {
 		pillH = 15
@@ -346,13 +342,18 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 	}
 	textWidth, _ := c.MeasureText(0, span)
 	// Absolute corner overlays need an explicit intrinsic width, including the cutout ring.
-	pill := ui.Row(c).Width(max(totalH, textWidth+2*padX+2*ringWidth)).Height(totalH).Shrink(0).
+	width := max(totalH, textWidth+2*padX+2*ringWidth)
+	pill := ui.Row(c).Width(width).Height(totalH).Shrink(0).
 		Padding(0, padX).Center().
 		Radius(theme.RadiusPill).Background(bg)
 	if isCount {
 		pill.Clip()
-		pillLate := watchLateDisable(c, pill, pillWidthChanged(c, pill, max(totalH, textWidth+2*padX+2*ringWidth)))
-		still := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled || pill.IsDisabled() || pillLate || c.WindowHidden()
+		lastWidth := ui.Local(pill, "count-width", func() float32 { return width })
+		changing := *lastWidth != width || pill.Transitioning()
+		*lastWidth = width
+		pillLate := badgeDisabledState(pill)
+		still := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled || *pillLate || c.WindowHidden()
+		watchBadgeMotion(c, pill, pillLate, !still && changing)
 		if !still {
 			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &overlay.NumericPillTransition})
 		}
@@ -437,299 +438,4 @@ func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 	return row
-}
-
-type badgeExitSnapshot struct {
-	opts Options
-	text string
-}
-
-type badgeLateDisableKey struct{}
-type badgeLateHandleKey struct{}
-type badgePillWidthKey struct{}
-
-type badgePillWidthState struct {
-	hasWidth  bool
-	width     float32
-	animUntil time.Time
-}
-
-func pillWidthChanged(c *ui.Context, pill ui.Element, w float32) bool {
-	st := ui.Local(pill, badgePillWidthKey{}, func() badgePillWidthState { return badgePillWidthState{} })
-	now := c.Now()
-	if st.hasWidth && st.width != w {
-		st.animUntil = now.Add(600 * time.Millisecond)
-	}
-	st.width = w
-	st.hasWidth = true
-	return !st.animUntil.IsZero() && now.Before(st.animUntil)
-}
-
-func watchLateDisable(c *ui.Context, el ui.Element, active bool) bool {
-	late := ui.Local(el, badgeLateDisableKey{}, func() bool { return false })
-	disabledNow := el.IsDisabled()
-	if disabledNow {
-		*late = true
-	}
-	if active || (*late && !disabledNow) {
-		ref := handlepool.Local(c, el, badgeLateHandleKey{})
-		el.Bind(ref)
-		services := c.Services()
-		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			target := c.Resolve(*ref)
-			if !target.Valid() {
-				return
-			}
-			d := target.IsDisabled()
-			if d != *late {
-				*late = d
-				services.Invalidate()
-			}
-		})
-	}
-	return *late
-}
-
-// The target can create its own keyed children in the same scope.
-type badgeBoxKey string
-
-type cutoutScopeKey struct{}
-
-func scopedCutoutColor(c *ui.Context) *ui.Color {
-	return ui.Local(c.Root(), cutoutScopeKey{}, func() ui.Color { return ui.Color{} })
-}
-
-// WithCutoutColor supplies the painted backdrop for corner badges built
-// synchronously inside build. Use it inside a card or panel's Children callback.
-// A nested scope can supply a different backdrop. A zero color restores the
-// theme canvas fallback. Explicit badge colors and NoCutout still take precedence.
-func WithCutoutColor(c *ui.Context, color ui.Color, build func()) {
-	current := scopedCutoutColor(c)
-	previous := *current
-	*current = color
-	defer func() { *current = previous }()
-	build()
-}
-
-// BadgeBox wraps target without changing target's layout dimensions and anchors
-// a corner count, dot or presence badge over it. Toggling Invisible (or Count
-// dropping to zero without ShowZero) scales the badge smoothly around its
-// corner anchor and omits the overlay node once settled at zero. The overlay
-// leaves pointer input to the target.
-func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
-	wrap := ui.Row(c).Shrink(0).Center().Disabled(o.Disabled)
-
-	visible := BadgeVisible(o)
-	last := ui.Local(wrap, "mila-badge-last", func() badgeExitSnapshot { return badgeExitSnapshot{} })
-
-	targetScale := float32(0)
-	if visible {
-		targetScale = 1
-	}
-	wrapLate := watchLateDisable(c, wrap, !visible && last.text != "")
-	var scale float32
-	const scaleKey = "mila-badge-scale"
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || wrap.IsDisabled() || wrapLate || c.WindowHidden() ||
-		!wrap.InView()
-	if reduceMotion {
-		scale = wrap.Jump(scaleKey, targetScale)
-	} else {
-		anim := ui.Animation{Duration: 140 * time.Millisecond}
-		if visible {
-			anim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .12}}
-		}
-		scale = wrap.AnimateTo(scaleKey, targetScale, anim)
-	}
-	if !reduceMotion && scale > .01 && scale < .999 {
-		watchLateDisable(c, wrap, true)
-	}
-
-	wrap.Children(func() {
-		if target != nil {
-			target()
-		}
-		if scale <= .01 {
-			if !visible {
-				*last = badgeExitSnapshot{}
-			}
-			return
-		}
-
-		if visible {
-			*last = badgeExitSnapshot{opts: o, text: BadgeDisplayText(o)}
-		}
-		renderOpts := last.opts
-		// The outgoing glyph is paint-only while it scales away.
-		renderOpts.Decorative = renderOpts.Decorative || !visible
-
-		tok := theme.TokensFor(c.Theme())
-		cutout := renderOpts.CutoutColor
-		if !renderOpts.NoCutout && cutout.A == 0 {
-			cutout = *scopedCutoutColor(c)
-			if cutout.A == 0 {
-				cutout = tok.Surface.Canvas
-			}
-		}
-		ringWidth := float32(0)
-		if !renderOpts.NoCutout && cutout.A != 0 {
-			ringWidth = 2
-			if renderOpts.Size == BadgeSmall {
-				ringWidth = 1.5
-			}
-		}
-
-		anchor := renderOpts.Anchor
-		if renderOpts.Presence != PresenceNone && !renderOpts.AnchorSet && anchor == BadgeTopEnd {
-			anchor = BadgeBottomEnd
-		}
-		insetPct := float32(0)
-		if renderOpts.Overlap == BadgeCircular {
-			insetPct = badgeCircularInsetPct
-		}
-
-		rtl := c.Direction() == ui.RightToLeft
-		onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
-		onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
-
-		c.Key(badgeBoxKey("indicator"))
-		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth, true).Absolute().ZIndex(1).IgnoreInput(true)
-		tx, ty := float32(-50), float32(-50)
-		if onRight {
-			ind.RightPercent(insetPct)
-			tx = 50
-		} else {
-			ind.LeftPercent(insetPct)
-		}
-		if onBottom {
-			ind.BottomPercent(insetPct)
-			ty = 50
-		} else {
-			ind.TopPercent(insetPct)
-		}
-		if scale < .999 || scale > 1.001 {
-			ind.Scale(scale, scale)
-		}
-		x, y := badgeOffset(renderOpts.Offset[0]), badgeOffset(renderOpts.Offset[1])
-		if x != 0 || y != 0 {
-			ind.Translate(x, y)
-		}
-		ind.TranslatePercent(tx, ty)
-	})
-	return wrap
-}
-
-func badgeOffset(v float32) float32 {
-	if v >= -math.MaxFloat32 && v <= math.MaxFloat32 {
-		return v
-	}
-	return 0
-}
-
-func avatarInitials(name string) string {
-	for _, r := range name {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return string(unicode.ToUpper(r))
-		}
-	}
-	return "?"
-}
-
-// PresenceAvatar renders a circular collaborator avatar or rounded-square
-// CLI/server tile with a bottom-end presence badge and surface cutout ring.
-// Invisible hides the presence indicator and its status from the accessible
-// name while keeping the avatar visible.
-func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-
-	size := o.Size
-	if !(size > 0 && size <= math.MaxFloat32) {
-		size = 36
-	}
-	radius := size / 2
-	overlap := BadgeCircular
-	if o.Shape == AvatarTile {
-		radius = max(6, min(10, size*0.24))
-		overlap = BadgeRectangular
-	}
-
-	bg, fg := o.Background, o.Foreground
-	if bg.A == 0 {
-		bg = tok.Surface.Base
-	}
-	if fg.A == 0 {
-		fg = tok.Text.Primary
-		if o.Background.A != 0 {
-			face := theme.Composite(bg, tok.Surface.Canvas)
-			fg = theme.ToneFromSeed(face, tok.Mode, tok.HighContrast).OnFill
-			// The supplied avatar background stays intact even if the recipe
-			// had to darken its solid fill near the contrast crossover.
-			if theme.ContrastRatio(fg, face) < theme.ContrastNormalText {
-				fg = theme.ToneFromSeed(fg, tok.Mode, tok.HighContrast).OnFill
-			}
-		}
-	}
-	if o.Disabled {
-		bg, fg = tok.Disabled.Surface, tok.Text.Muted
-	}
-
-	badgeSize := BadgeMedium
-	if size < 28 {
-		badgeSize = BadgeSmall
-	}
-	bo := Options{
-		Presence:     o.Presence,
-		Dot:          o.Presence != PresenceNone,
-		Invisible:    o.Invisible || o.Presence == PresenceNone,
-		Size:         badgeSize,
-		Anchor:       BadgeBottomEnd,
-		AnchorSet:    true,
-		Overlap:      overlap,
-		CutoutColor:  o.CutoutColor,
-		Decorative:   true,
-		Disabled:     o.Disabled,
-		ReduceMotion: o.ReduceMotion,
-	}
-
-	box := BadgeBox(c, bo, func() {
-		host := ui.Box(c).Size(size, size).Radius(radius).Clip().Shrink(0).Center().Background(bg)
-		if o.Shape == AvatarTile || (tok.Mode == theme.AppearanceBlack && o.Background.A == 0) {
-			host.Border(theme.BorderWidthBase, tok.Border.Base)
-		}
-		host.AccessHidden(true)
-		host.Children(func() {
-			switch {
-			case o.Image != nil:
-				ui.Image(c, o.Image).Fit(ui.Cover).Size(size, size).AccessHidden(true)
-			case o.Icon != nil:
-				iconSz := max(14, min(22, size*0.48))
-				ui.Icon(c, o.Icon).Size(iconSz, iconSz).TextColor(fg).AccessHidden(true)
-			default:
-				mono := o.Monogram
-				if mono == "" {
-					mono = avatarInitials(o.Name)
-				}
-				ui.Text(c, mono).FontSize(max(11, size*0.40)).FontWeight(600).
-					TextColor(fg).SingleLine().AccessHidden(true)
-			}
-		})
-	})
-	if o.Decorative {
-		return box.AccessHidden(true)
-	}
-	accLabel := o.Name
-	if !o.Invisible {
-		status := o.StatusLabel
-		if status == "" && o.Presence != PresenceNone {
-			status = PresenceText(c, o.Presence)
-		}
-		if accLabel == "" {
-			accLabel = status
-		} else if status != "" {
-			accLabel = i18n.Text(c, "presenceAccessible", map[string]any{"name": o.Name, "status": status})
-		}
-	}
-	if accLabel != "" {
-		box.Role(ui.RoleImage).Label(accLabel)
-	}
-	return box
 }

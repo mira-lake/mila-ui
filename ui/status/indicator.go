@@ -124,9 +124,11 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 	}
 	reveal := target
 	lateDisabled := ui.Local(marker, "completion-disabled", func() bool { return false })
+	if state != StatusDone {
+		*lateDisabled = false
+	}
 	if state != StatusDone || *lateDisabled || skipRevealMotion(c, marker, reduced) {
 		marker.Jump("completion", target)
-		*lateDisabled = false
 	} else {
 		reveal = marker.AnimateTo("completion", target, ui.Animation{Duration: 160 * time.Millisecond})
 	}
@@ -151,10 +153,10 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 		if state == StatusDone {
 			scale := .85 + .15*reveal
 			symbol.Scale(scale, scale).Opacity(.5 + .5*reveal)
-			if reveal < 1 {
-				watch := paintutil.BindDisabledWatch(c, symbol)
-				symbol.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) })
-			}
+		}
+		if reveal != target || *lateDisabled {
+			watch := paintutil.BindDisabledWatch(c, symbol)
+			symbol.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) })
 		}
 	})
 }

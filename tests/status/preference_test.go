@@ -35,6 +35,9 @@ func TestEarlierReceiptWithEmptyDetail(t *testing.T) {
 	req := f.Begin("save")
 	f.Edit(true)
 	f.Receive(req.PreferenceRequest, status.Confirmed, "", "")
+	if f.Detail != f.ReceiptDetail(nil) {
+		t.Fatalf("stored detail = %q, want %q", f.Detail, f.ReceiptDetail(nil))
+	}
 	var got string
 	view := ui.NewTester(func(c *ui.Context) { got = f.ReceiptDetail(c); ui.Text(c, got) }, 700, 100)
 	for _, tc := range []struct{ locale, want string }{

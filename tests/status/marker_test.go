@@ -58,3 +58,17 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 		t.Fatal("reduced-motion completion kept animating")
 	}
 }
+
+func TestTaskMarkerCompletionUnderLateDisabledAncestor(t *testing.T) {
+	state := status.StatusPending
+	tt := ui.NewTester(func(c *ui.Context) {
+		row := ui.Row(c)
+		row.Children(func() { status.TaskMarker(c, status.TaskMarkerOptions{State: state}) })
+		row.Disabled(state == status.StatusDone)
+	}, 60, 40)
+	state = status.StatusDone
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("late disabled ancestor left the check reveal active")
+	}
+}

@@ -946,3 +946,19 @@ func TestBadgeSettlesOnLateParentDisabled(t *testing.T) {
 		t.Fatal("late parent Disabled after Children did not settle badge animations")
 	}
 }
+
+func TestDotExitUnderLateDisabledAncestor(t *testing.T) {
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		row := ui.Row(c).Padding(12)
+		row.Children(func() {
+			badge.BadgeBox(c, badge.Options{Dot: true, Invisible: hidden}, func() { ui.Box(c).Size(32, 32) })
+		})
+		row.Disabled(hidden)
+	}, 80, 80)
+	hidden = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabled dot exit continued animating")
+	}
+}

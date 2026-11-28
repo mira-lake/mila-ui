@@ -265,8 +265,11 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 				services := c.Services()
 				leaf.Draw(func(_ *ui.Painter, r ui.Rect) {
 					if r.W != st.layoutW {
-						st.fallbackActive = false
-						services.Invalidate()
+						layout, fallback := st.ensureLayout(key, r.W)
+						if !fallback && layout != nil {
+							st.fallbackActive = false
+							services.Invalidate()
+						}
 					}
 				})
 			}

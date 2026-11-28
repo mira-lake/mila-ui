@@ -145,7 +145,7 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 		tone = tok.Accent.Green
 		label = i18n.Text(c, "sessionProgramUnread", map[string]any{"program": program})
 	}
-	return ui.Row(c).Height(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(4).
+	return ui.Row(c).Height(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(theme.RadiusControl).
 		AlignItems(ui.Center).Justify(ui.Center).Background(tone.Surface).Role(ui.RoleGroup).Label(label).Tooltip(label).
 		Children(func() {
 			ui.Text(c, program).FontSize(theme.FontCaption).FontWeight(500).TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)

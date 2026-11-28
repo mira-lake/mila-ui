@@ -111,7 +111,7 @@ func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearanc
 // elevation, borders, and corner geometry.
 func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
 	if tok.Mode == AppearanceBlack {
-		bg = ui.Hex("#000000")
+		bg = rgb000000
 	}
 	if bg.A < 255 {
 		return el.Material(floatingBlurMaterial{radius: 12, tint: bg})
@@ -148,13 +148,12 @@ func ApplyFloatingElevation(el ui.Element, t *ui.Theme) ui.Element {
 	return TokensFor(t).ApplyFloatingElevation(el)
 }
 
-func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
+func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef ui.Color) {
 	if tint.A == 0 {
 		tint = tok.Text.Secondary
 	}
-	opaque := ui.Color{R: tint.R, G: tint.G, B: tint.B, A: 255}
-	black := ui.Hex("#000000")
-	var overlayRef ui.Color
+	opaque = ui.Color{R: tint.R, G: tint.G, B: tint.B, A: 255}
+	black := rgb000000
 	switch tok.Mode {
 	case AppearanceBlack:
 		overlayRef = black
@@ -165,7 +164,7 @@ func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
 		bg = black.Mix(opaque, fillMix)
 		border = black.Mix(opaque, edgeMix)
 	case AppearanceDark:
-		overlayRef = ui.Hex("#2a2a27")
+		overlayRef = rgb2A2A27
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .12, .48
@@ -173,7 +172,7 @@ func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	default:
-		overlayRef = ui.Hex("#ffffff")
+		overlayRef = rgbFFFFFF
 		fillAlpha, edgeAlpha := float32(.10), float32(.14)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .08, .38
@@ -181,13 +180,7 @@ func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	}
-	target := ContrastNonText
-	if tok.HighContrast {
-		target = ContrastNormalText
-	}
-	wellSurface := Composite(bg, overlayRef)
-	glyph = adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
-	return bg, border, glyph
+	return bg, border, opaque, overlayRef
 }
 
 // ApplyIconWell styles el as a soft tinted icon plinth for a leading glyph of
@@ -197,7 +190,7 @@ func (tok Tokens) iconWellPalette(tint ui.Color) (bg, border, glyph ui.Color) {
 // (>= 3:1 normal, >= 4.5:1 HighContrast) across Moon Light, Moon Dark, and
 // OLED Pure Black.
 func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
-	bg, border, _ := tok.iconWellPalette(tint)
+	bg, border, _, _ := tok.iconWellSurface(tint)
 	return el.Background(bg).Border(BorderWidthBase, border)
 }
 
@@ -206,8 +199,13 @@ func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
 // non-zero tints normalize to their opaque hue so translucent seeds cannot
 // yield a visible well with a faint glyph.
 func (tok Tokens) IconWellGlyph(tint ui.Color) ui.Color {
-	_, _, glyph := tok.iconWellPalette(tint)
-	return glyph
+	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
+	target := ContrastNonText
+	if tok.HighContrast {
+		target = ContrastNormalText
+	}
+	wellSurface := Composite(bg, overlayRef)
+	return adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
 }
 
 // ApplyIconWell is the theme-resolved shorthand for TokensFor(t).ApplyIconWell.

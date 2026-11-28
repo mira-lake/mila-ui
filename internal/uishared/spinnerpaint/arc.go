@@ -76,6 +76,7 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, inset
 	// fading tail without shader, bitmap or per-frame resource creation.
 	const pieces = 32
 	const sweep = 1.35 * math.Pi
+	var points [2][2]float32
 	for _, layer := range [...]struct {
 		width, alpha float32
 		lag          float64
@@ -84,15 +85,14 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, inset
 		{stroke * 2, .15, .09},
 		{coreWidth, 1, 0},
 	} {
+		start := head - layer.lag - sweep
+		points[0] = [2]float32{float32(cx + radius*math.Cos(start)), float32(cy + radius*math.Sin(start))}
 		for i := range pieces {
 			t := float64(i+1) / pieces
-			a := head - layer.lag - sweep*(1-float64(i)/pieces)
 			b := head - layer.lag - sweep*(1-t)
-			points := [2][2]float32{
-				{float32(cx + radius*math.Cos(a)), float32(cy + radius*math.Sin(a))},
-				{float32(cx + radius*math.Cos(b)), float32(cy + radius*math.Sin(b))},
-			}
+			points[1] = [2]float32{float32(cx + radius*math.Cos(b)), float32(cy + radius*math.Sin(b))}
 			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))
+			points[0] = points[1]
 		}
 	}
 }

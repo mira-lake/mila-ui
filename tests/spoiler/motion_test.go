@@ -230,3 +230,32 @@ func TestPixelCoverSubmitsOnlyVisibleCells(t *testing.T) {
 		t.Fatal("the large value did not stay concealed with ambient paint enabled")
 	}
 }
+
+func TestPixelHoverFollowsPointerInRTL(t *testing.T) {
+	var state spoiler.State
+	var box ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Direction(ui.RightToLeft).Children(func() {
+			box = spoiler.Text(c, &state, "Hidden", spoiler.Options{Width: 240, Variant: spoiler.Pixel, ReduceMotion: true}).Bounds()
+		})
+	}, 260, 60)
+	tt.Frame()
+	x, y := int(box.X)+135, int(box.Y)+14
+	tt.Move(float32(x-60), float32(y))
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Move(float32(x), float32(y))
+	img := tt.Image()
+	change := func(center int) int {
+		sum := 0
+		for py := y - 6; py < y+6; py++ {
+			for px := center - 8; px < center+8; px++ {
+				i := img.PixOffset(px, py)
+				sum += int(max(before[i], img.Pix[i]) - min(before[i], img.Pix[i]))
+			}
+		}
+		return sum
+	}
+	if at, offset := change(x), change(x+32); at <= offset {
+		t.Fatalf("hover intensity change at pointer = %d, at offset = %d", at, offset)
+	}
+}

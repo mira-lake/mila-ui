@@ -1,8 +1,8 @@
 package tag
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -234,7 +234,7 @@ func animatedCountBadge(c *ui.Context, tok theme.Tokens, count int, emphasized, 
 	ui.Row(c).MinHeight(18).Padding(0, 6).AlignItems(ui.Center).Justify(ui.Center).
 		Radius(theme.RadiusPill).Background(bg).Border(theme.BorderWidthBase, edge).
 		Children(func() {
-			motion.NumericText(c, fmt.Sprintf("%d", count), float64(count), motion.NumericOptions{
+			motion.NumericText(c, strconv.Itoa(count), float64(count), motion.NumericOptions{
 				Tempo:        motion.NumericCompact,
 				ReduceMotion: reduced,
 			}).FontSize(theme.FontMicro).FontWeight(600).TextColor(fg).SingleLine()

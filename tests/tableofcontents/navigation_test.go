@@ -287,3 +287,14 @@ func TestReplacedHeadingDoesNotReceivePendingClick(t *testing.T) {
 		t.Fatalf("replacing a pressed heading navigated to %q", chosen)
 	}
 }
+
+func TestNavigationWithoutCallerState(t *testing.T) {
+	chosen := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, nil, []tableofcontents.Item{{ID: "first", Label: "First"}}, tableofcontents.Reading{}, tableofcontents.Options{OnNavigate: func(id string) { chosen = id }})
+	}, 200, 140)
+	tt.Frame()
+	if err := tt.Click("First"); err != nil || chosen != "first" {
+		t.Fatalf("activation = %q, %v", chosen, err)
+	}
+}

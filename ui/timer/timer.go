@@ -76,11 +76,11 @@ type Options struct {
 func metrics(size Size) (height, font, icon float32) {
 	switch size {
 	case Small:
-		return 28, 14, 14
+		return theme.ControlHeightSmall, theme.FontBody, theme.IconSmall
 	case Large:
-		return 44, 20, 18
+		return theme.ControlHeightLarge, theme.FontHeading, 18
 	default:
-		return 36, 16, 16
+		return theme.ControlHeightMedium, theme.FontSubheading, theme.IconDefault
 	}
 }
 

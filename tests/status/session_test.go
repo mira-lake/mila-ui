@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -530,6 +531,9 @@ func TestSessionBadgesTintIntensityAndMonochrome(t *testing.T) {
 				return append([]byte(nil), tt.Image().Pix...)
 			}
 			vivid := render(1.0, false)
+			if !bytes.Equal(vivid, render(float32(math.NaN()), false)) {
+				t.Fatal("invalid tint did not use the default saturation")
+			}
 			standard := render(0.60, false)
 			mono := render(0.60, true)
 			if bytes.Equal(vivid, standard) {

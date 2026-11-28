@@ -280,3 +280,17 @@ func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestTranslucentTerminalCaret(t *testing.T) {
+	anim, _ := icons.AnimatedByName("terminal")
+	render := func(alpha float32) int {
+		img := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
+			anim.Paint(p, r, ui.RGB(255, 255, 255).Alpha(alpha), .25, false)
+		})
+		return int(img.RGBAAt(32, 38).R) - 18
+	}
+	full, half := render(1), render(.5)
+	if full < 20 || absInt(2*half-full) > 3 {
+		t.Fatalf("caret intensities = %d and %d", full, half)
+	}
+}
