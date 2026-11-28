@@ -9723,7 +9723,7 @@
   "taskMonitorPopoverStageTitle": "输入框顶栏入口",
   "taskMonitorSettingFlat": "侧栏无框扁平样式（Flat）",
   "taskMonitorSettingHideEmpty": "无任务时隐藏浮层入口",
-  "taskMonitorSidebarFooter": "侧栏底部区域 · 点击头部 ⤢ 可撑满容器高度",
+  "taskMonitorSidebarFooter": "侧栏底部区域 · 点击头部 ⤢ 可展开全部任务",
   "taskMonitorSidebarStageTitle": "侧栏检查器（固定 560 DIP）",
   "tcAttention": "需要注意",
   "tcBody": "请补齐项目导航的键盘操作。\n\n目标\n让使用键盘的人可以展开项目、定位会话并打开更多操作。保持现有树的层级、选中状态和原有会话身份。\n\n交互约定\n• 上下方向键在可见条目之间移动。\n• 左右方向键展开或收起项目，进入或退出子层级。\n• Enter 打开当前会话；更多菜单使用独立按钮，不截获整行导航。\n\n实现范围\n沿公共控件组合，不建立第二份导航内核。状态、标题与执行结果仍由宿主持有。窄窗中保留可辨识标题，长名称截断时仍有完整可访问名称。\n\n验证\n检查中文、English、emoji 🧭 与组合字符 é。验证切换会话后焦点、选择与滚动位置保留，折叠后隐藏内容不接收输入。\n\n交付\n提交实现、定向回归与可操作预览，说明实际验证范围。返回成果不代表已验收通过。\n\n补充：后续任务与本次派工分别记录，重试保留旧交代和已有结果。",

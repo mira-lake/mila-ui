@@ -477,7 +477,8 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 				side     taskcard.Side
 				toolName string
 			}{
-				{"Sent", taskcard.Sent, "Dispatch"},
+				{"SentToolRow", taskcard.Sent, "Dispatch"},
+				{"SentPlain", taskcard.Sent, ""},
 				{"Received", taskcard.Received, ""},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -503,7 +504,7 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 					img := tt.Image()
 					wantFace := tok.Surface.Canvas
 					if opts.Mode != theme.AppearanceBlack {
-						if tc.side == taskcard.Sent {
+						if tc.toolName != "" {
 							wantFace = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Canvas)
 						} else {
 							wantFace = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
@@ -522,30 +523,46 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 				})
 			}
 
-			// Failed takes precedence over Attention on Sent card.
-			var st taskcard.State
-			var bounds ui.Rect
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					bounds = taskcard.Card(c, &st, taskcard.Options{
-						Side:        taskcard.Sent,
-						ToolName:    "Dispatch",
-						Style:       card.ToolCallOutlined,
-						Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Broken build", Instruction: "Check logs", Target: "Worker"},
-						Observation: taskcard.Observation{Phase: taskcard.Failed, Attention: true},
-					}).Bounds()
-				})
-			}, 460, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.Frame()
-			borderPx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
-			wantDangerFace := tok.Surface.Canvas
-			if opts.Mode != theme.AppearanceBlack {
-				wantDangerFace = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
-			}
-			wantDanger := theme.Composite(tok.Status.Danger.Border, wantDangerFace)
-			if borderPx.R != wantDanger.R || borderPx.G != wantDanger.G || borderPx.B != wantDanger.B {
-				t.Fatalf("sent failed+attention border = %v, want danger border %v", borderPx, wantDanger)
+			// Failed takes precedence over Attention on both Sent variants.
+			for _, tc := range []struct {
+				name     string
+				toolName string
+			}{
+				{"SentToolRow", "Dispatch"},
+				{"SentPlain", ""},
+			} {
+				var st taskcard.State
+				var bounds ui.Rect
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+						bounds = taskcard.Card(c, &st, taskcard.Options{
+							Side:        taskcard.Sent,
+							ToolName:    tc.toolName,
+							Style:       card.ToolCallOutlined,
+							Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Broken build", Instruction: "Check logs", Target: "Worker"},
+							Observation: taskcard.Observation{Phase: taskcard.Failed, Attention: true},
+						}).Bounds()
+					})
+				}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				wantDangerFace := tok.Surface.Canvas
+				if opts.Mode != theme.AppearanceBlack {
+					if tc.toolName != "" {
+						wantDangerFace = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
+					} else {
+						wantDangerFace = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+					}
+				}
+				borderPx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
+				wantDanger := theme.Composite(tok.Status.Danger.Border, wantDangerFace)
+				if borderPx.R != wantDanger.R || borderPx.G != wantDanger.G || borderPx.B != wantDanger.B {
+					t.Fatalf("%s failed+attention border = %v, want danger border %v", tc.name, borderPx, wantDanger)
+				}
+				facePx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+3)
+				if facePx.R != wantDangerFace.R || facePx.G != wantDangerFace.G || facePx.B != wantDangerFace.B {
+					t.Fatalf("%s failed+attention face = %v, want %v", tc.name, facePx, wantDangerFace)
+				}
 			}
 		})
 	}

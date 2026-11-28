@@ -6999,7 +6999,7 @@
   "taskMonitorPopoverStageTitle": "Composer bar trigger",
   "taskMonitorSettingFlat": "Flat sidebar style (Flat)",
   "taskMonitorSettingHideEmpty": "Hide popover trigger when empty",
-  "taskMonitorSidebarFooter": "Lower sidebar slot · click ⤢ in header to fill container height",
+  "taskMonitorSidebarFooter": "Lower sidebar slot · click ⤢ in header to expand all tasks",
   "taskMonitorSidebarStageTitle": "Inspector sidebar (fixed 560 DIP)",
   "tcAttention": "Needs attention",
   "tcBody": "Complete keyboard navigation for the project tree.\n\nGoal\nPeople using a keyboard can expand projects, locate conversations and open their actions. Preserve hierarchy, selection and original conversation identities.\n\nInteraction\n• Up and Down move between visible items.\n• Left and Right collapse or expand projects and move between levels.\n• Enter opens the focused conversation. More actions use an independent button.\n\nScope\nCompose the existing public controls. Keep titles, execution and persistence with the host. In narrow windows retain a recognizable title and its full accessible name.\n\nVerification\nCheck 中文, English, emoji 🧭 and combining characters é. Verify focus, selection and scroll across session changes. Hidden content must not receive input.\n\nDelivery\nProvide implementation, focused regressions and an interactive preview. Returned work has not necessarily been accepted.\n\nFollow-up tasks and retries retain the original instructions and any existing results.",

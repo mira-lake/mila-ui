@@ -268,7 +268,7 @@ func (s *State) taskMonitorSections() []documentSection {
 							})
 						})
 						// Right: Fixed-height inspector sidebar stage demonstrating 3-stage height
-						// (collapsed -> compact bounded scroll -> full-height fill to bottom).
+						// (collapsed -> compact bounded scroll -> natural full expansion with overflow scroll).
 						tok := theme.TokensFor(c.Theme())
 						sidebar := ui.Column(c).MinWidth(0).Height(560).Padding(10).Gap(8).
 							Radius(theme.RadiusPanel).Background(tok.Surface.Canvas).

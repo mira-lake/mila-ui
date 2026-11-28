@@ -15,6 +15,10 @@ import (
 
 const defaultPanelCompactMaxHeight float32 = 212
 
+type panelLocal struct {
+	lastOpenDetailH float32
+}
+
 func resolveCompactMaxHeight(h float32) float32 {
 	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
 		return defaultPanelCompactMaxHeight
@@ -42,8 +46,6 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 	counts := countTasks(opts.Tasks)
 	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
 	divider := tok.Border.Subtle
-	stretched := state.Expanded && state.FullHeight
-
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
 	if opts.Flat {
 		root.Padding(6, 0).BorderWidth(0, 0, 1, 0).BorderColor(divider)
@@ -51,15 +53,10 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 		tok.ApplyPanel(root)
 		tok.Shadow.Subtle.Apply(root)
 	}
-	if stretched {
-		// Expand naturally to show all tasks; shrink and scroll internally only
-		// when the list exceeds the parent container's remaining height.
-		root.Shrink(1).MinHeight(0)
-	} else {
-		root.Shrink(0)
-	}
 
+	local := ui.Local(root, "panel-local", func() panelLocal { return panelLocal{} })
 	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
+	actionsHandle := handlepool.Local(c, root, "actions-handle")
 	return root.Children(func() {
 		var progress float32
 		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Shrink(0).Gap(0).AlignItems(ui.Center)
@@ -135,29 +132,31 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 				}
 			})
 
-			if state.Expanded {
-				actions := ui.Row(c.Key("actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center)
-				if opts.Flat {
-					actions.PaddingEnd(4)
-				} else {
-					actions.PaddingEnd(theme.SpaceInline)
-				}
-				actions.Children(func() {
-					icon := icons.Maximize2()
-					label := i18n.Text(c, "taskMonitorFullHeightExpand", nil)
-					if state.FullHeight {
-						icon = icons.Minimize2()
-						label = i18n.Text(c, "taskMonitorFullHeightCollapse", nil)
-					}
-					button.IconButton(c.Key("full-height"), label, icon, button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						ReduceMotion: opts.ReduceMotion,
-					}).Size(24, 24).Tooltip(label).OnClick(func() {
-						state.FullHeight = !state.FullHeight
-					})
-				})
+			actions := ui.Row(c.Key("actions")).Bind(actionsHandle).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).
+				Hidden(!state.Expanded).Disabled(!state.Expanded).AccessHidden(!state.Expanded)
+			if opts.Flat {
+				actions.PaddingEnd(4)
+			} else {
+				actions.PaddingEnd(theme.SpaceInline)
 			}
+			actions.Children(func() {
+				if !state.Expanded {
+					return
+				}
+				icon := icons.Maximize2()
+				label := i18n.Text(c, "taskMonitorFullHeightExpand", nil)
+				if state.FullHeight {
+					icon = icons.Minimize2()
+					label = i18n.Text(c, "taskMonitorFullHeightCollapse", nil)
+				}
+				button.IconButton(c.Key("full-height"), label, icon, button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					ReduceMotion: opts.ReduceMotion,
+				}).Size(24, 24).Tooltip(label).OnClick(func() {
+					state.FullHeight = !state.FullHeight
+				})
+			})
 		})
 
 		if state.Expanded {
@@ -168,15 +167,26 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 		}
 
 		closed := !state.Expanded
+		collapsing := closed && progress > 0
+		fullyClosed := closed && progress == 0
+		constrained := state.FullHeight && (state.Expanded || collapsing)
+		if constrained {
+			// Expand naturally to show all tasks; shrink and scroll internally only
+			// when the list exceeds the parent container's remaining height.
+			root.Shrink(1).MinHeight(0)
+		} else {
+			root.Shrink(0)
+		}
+
 		clip := ui.Column(c.Key("details")).FillWidth().MinWidth(0).Gap(0).ClipY().
 			Disabled(closed).DimDisabled(false).AccessHidden(closed).
-			Hidden(closed && progress == 0)
-		if stretched {
+			Hidden(fullyClosed)
+		if constrained {
 			clip.Shrink(1).MinHeight(0)
 		} else {
 			clip.Shrink(0)
 		}
-		if closed && clip.FocusWithin() {
+		if closed && (clip.FocusWithin() || actionsHandle.FocusWithin(c)) {
 			triggerHandle.Focus(c)
 		}
 
@@ -188,7 +198,7 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 		var inner ui.Element
 		clip.Children(func() {
 			inner = ui.Column(c).FillWidth().MinWidth(0).Gap(4)
-			if stretched {
+			if constrained {
 				inner.Shrink(1).MinHeight(0)
 			} else {
 				inner.Shrink(0)
@@ -207,15 +217,31 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 					TrackScroll(&state.panelScroll).Scrollbars(true).Shrink(1)
 				if !state.FullHeight {
 					scroll.MaxHeight(resolveCompactMaxHeight(opts.CompactMaxHeight))
+				} else if collapsing && local.lastOpenDetailH > 0 {
+					scroll.MaxHeight(local.lastOpenDetailH)
 				}
 				scroll.Children(func() {
+					if fullyClosed {
+						return
+					}
 					renderTaskList(c, opts, title, tok, rowBackdrop, available)
 				})
-				renderTaskFooter(c, opts, counts, false, tok, available)
+				if !fullyClosed {
+					renderTaskFooter(c, opts, counts, false, tok, available)
+				}
 			})
 		})
-		if !stretched && progress < 1 {
-			clip.Height(progress * inner.LayoutBounds().H)
+		if state.Expanded && progress >= 1 {
+			if h := clip.LayoutBounds().H; h > 0 {
+				local.lastOpenDetailH = h
+			}
+		}
+		if progress < 1 {
+			baseH := inner.LayoutBounds().H
+			if state.FullHeight && local.lastOpenDetailH > 0 {
+				baseH = min(baseH, local.lastOpenDetailH)
+			}
+			clip.Height(progress * baseH)
 		}
 		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
 	})

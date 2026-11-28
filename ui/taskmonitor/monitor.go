@@ -269,29 +269,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 				actions.Right(0).Padding(0, 4, 0, fadeW).Radius(0, 6, 6, 0)
 			}
 			actions.Draw(func(p *ui.Painter, r ui.Rect) {
-				if r.W <= 0 || r.H <= 0 {
-					return
-				}
-				fw := min(fadeW, r.W)
-				const steps = 6
-				stepW := fw / float32(steps)
-				if rtl {
-					if r.W > fw {
-						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W - fw, H: r.H}, hoverFill, 0)
-					}
-					for i := range steps {
-						ratio := float32(steps-i) / float32(steps)
-						p.Fill(ui.Rect{X: r.X + r.W - fw + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, hoverFill.Alpha(ratio), 0)
-					}
-				} else {
-					for i := range steps {
-						ratio := float32(i+1) / float32(steps)
-						p.Fill(ui.Rect{X: r.X + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, hoverFill.Alpha(ratio), 0)
-					}
-					if r.W > fw {
-						p.Fill(ui.Rect{X: r.X + fw, Y: r.Y, W: r.W - fw, H: r.H}, hoverFill, 0)
-					}
-				}
+				paintRowActionFade(p, r, fadeW, hoverFill, rtl)
 			})
 			actions.Children(func() {
 				action := func(a taskAction, label string, icon *ui.SVG) {
@@ -386,6 +364,30 @@ func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color, reduced bool) {
 			ReduceMotion: reduced,
 		}).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).TextColor(fg).SingleLine()
 	})
+}
+
+func paintRowActionFade(p *ui.Painter, r ui.Rect, fadeW float32, fill ui.Color, rtl bool) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	fw := min(fadeW, r.W)
+	const steps = 6
+	stepW := fw / float32(steps)
+	solidX, fadeStartX := r.X+fw, r.X
+	if rtl {
+		solidX, fadeStartX = r.X, r.X+r.W-fw
+	}
+	if r.W > fw {
+		p.Fill(ui.Rect{X: solidX, Y: r.Y, W: r.W - fw, H: r.H}, fill, 0)
+	}
+	for i := range steps {
+		step := i + 1
+		if rtl {
+			step = steps - i
+		}
+		ratio := float32(step) / float32(steps)
+		p.Fill(ui.Rect{X: fadeStartX + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, fill.Alpha(ratio), 0)
+	}
 }
 
 func renderKindIcon(c *ui.Context, kind TaskKind, tok theme.Tokens) {
