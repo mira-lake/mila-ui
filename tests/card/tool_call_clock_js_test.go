@@ -2,26 +2,19 @@ package card_test
 
 import (
 	"bytes"
-	"syscall/js"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *ui.Tester {
 	t.Helper()
-	// Tester samples the host clock on mount, then owns its clock.
-	date := js.Global().Get("Date")
-	prototype := date.Get("prototype")
-	getTime := prototype.Get("getTime")
-	prototype.Set("getTime", getTime.Call("bind", date.New(at.UnixMilli())))
-	defer prototype.Set("getTime", getTime)
-
 	var state card.RecapState
-	tt := ui.NewTester(func(c *ui.Context) {
+	return testkit.NewTesterAt(t, at, func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(8).Children(func() {
 			o := card.ToolCallOptions{Name: "Read", Busy: true}
@@ -32,10 +25,6 @@ func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *ui.Tester {
 			}
 		})
 	}, 320, 60)
-	if !tt.Now().Equal(at) {
-		t.Fatalf("tester clock = %v, want %v", tt.Now(), at)
-	}
-	return tt
 }
 
 func TestToolCallActivityClock(t *testing.T) {

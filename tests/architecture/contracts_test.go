@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -33,8 +34,11 @@ func mirrorImportProblems(f *ast.File, component string) []string {
 	public := modulePath + "/ui/" + component
 	found := false
 	for _, imp := range f.Imports {
-		path := strings.Trim(imp.Path.Value, `"`)
+		path, _ := strconv.Unquote(imp.Path.Value)
 		if strings.HasPrefix(path, modulePath+"/internal/") {
+			problems = append(problems, "black-box tests must not import "+path)
+		}
+		if strings.HasPrefix(path, modulePath+"/tests/internal/") && path != modulePath+"/"+testkitDir {
 			problems = append(problems, "black-box tests must not import "+path)
 		}
 		if (path == public || strings.HasPrefix(path, public+"/")) && (imp.Name == nil || imp.Name.Name != "_") {

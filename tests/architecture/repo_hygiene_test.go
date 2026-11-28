@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -207,6 +208,10 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 		if name == "architecture" {
 			continue
 		}
+		if name == "internal" {
+			checkTestkit(t, root)
+			continue
+		}
 		testPkgs[name] = true
 		if !uiPkgs[name] {
 			t.Errorf("orphan test directory tests/%s has no matching ui/%s package", name, name)
@@ -259,6 +264,59 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	sort.Strings(missing)
 	for _, pkg := range missing {
 		t.Errorf("public package ui/%s is missing mirrored tests/%s directory", pkg, pkg)
+	}
+}
+
+const testkitDir = "tests/internal/testkit"
+
+func checkTestkit(t *testing.T, root string) {
+	t.Helper()
+	dir := filepath.Join(root, testkitDir)
+	entries, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(dir) || !entry.IsDir() {
+			t.Errorf("unexpected entry under tests/internal/: %s", entry.Name())
+		}
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Use the Wasm target so the standard library list includes syscall/js.
+	cmd := exec.Command("go", "list", "std")
+	cmd.Dir = root
+	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("list Wasm standard library packages: %v", err)
+	}
+	std := strings.Fields(string(out))
+	fset := token.NewFileSet()
+	for _, file := range files {
+		if file.IsDir() {
+			t.Errorf("unexpected directory under %s: %s", testkitDir, file.Name())
+			continue
+		}
+		if !strings.HasSuffix(file.Name(), ".go") {
+			continue
+		}
+		path := filepath.Join(dir, file.Name())
+		parsed, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("parse %s: %v", path, err)
+			continue
+		}
+		for _, imp := range parsed.Imports {
+			dependency, _ := strconv.Unquote(imp.Path.Value)
+			if dependency != "github.com/egoist/mygo/ui" &&
+				(!slices.Contains(std, dependency) || strings.HasPrefix(dependency, "vendor/")) {
+				t.Errorf("%s: testkit cannot import %q", path, dependency)
+			}
+		}
 	}
 }
 
