@@ -134,6 +134,7 @@ func ModeOf(t *ui.Theme) AppearanceMode {
 }
 
 // AppearanceOptions are visual roles, separate from saved preference receipts.
+// A zero Mode selects AppearanceLight.
 // OverlayOpacity zero selects opaque; explicit values clamp to 0.5–1.
 type AppearanceOptions struct {
 	Mode             AppearanceMode
@@ -152,7 +153,7 @@ type Appearance struct {
 	Editor  *editor.Theme
 }
 
-// NewAppearance constructs an initialized Appearance value.
+// NewAppearance constructs an initialized Appearance, resolving an empty Mode to AppearanceLight.
 func NewAppearance(o AppearanceOptions) *Appearance {
 	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
 	if o.Mode == AppearanceBlack {

@@ -6,6 +6,7 @@ Package sources include [list](../../../../ui/list), [reorderlist](../../../../u
 
 | Need | Package & API | Notes |
 | --- | --- | --- |
+| Status label, icon and ink | `status.State` | Use `Text(c)`, `Glyph()` and `Color(c)` for the same state. |
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
 | Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`05`) | Use `reorderlist.MoveSlice` in `OnReorder`; grip drag |
 | Virtualized sortable data table | `table.Table` + `table.ColumnLayout` (`Table-01`..`03`) | Host owns `ui.ListState`, sort order & cell data |
@@ -23,13 +24,45 @@ Package sources include [list](../../../../ui/list), [reorderlist](../../../../u
 
 ### Virtualized Table & TreeTable
 
-```go
-// Flat virtualized table with retained ui.ListState & ColumnLayout on window model:
-c.Key("runs-table")
-table.Table(c, &w.tableState, w.columns, len(w.rows), func(row, col int) {
-    // Build cell for w.rows[row] synchronously
-}, table.Options{Label: "Runs", SubtleSelection: true}).Height(320)
+Retain the column layout alongside the native list state. For a one-column
+table of run names, keep the source order so clearing the sort restores it:
 
+```go
+type runsTable struct {
+    list          ui.ListState
+    layout        table.ColumnLayout
+    columns       []ui.TableColumn
+    source, rows  []string
+    order, sorted ui.SortOrder
+}
+
+func (w *runsTable) build(c *ui.Context) {
+    w.list.Sort = &w.order
+    if w.rows == nil || w.order != w.sorted {
+        w.rows = slices.Clone(w.source)
+        if w.order.Column == "name" {
+            slices.Sort(w.rows)
+            if w.order.Descending {
+                slices.Reverse(w.rows)
+            }
+        }
+        w.sorted = w.order
+    }
+    cols := w.layout.Project(&w.list.Columns, w.columns, nil)
+    c.Key("runs-table")
+    table.Table(c, &w.list, cols, len(w.rows), func(row, col int) {
+        ui.Text(c, w.rows[row])
+    }, table.Options{Label: "Runs", SubtleSelection: true}).Height(320)
+}
+```
+
+Initialize `w.columns` with `[]ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}`
+and set `w.rows = nil` when replacing the source data. A non-nil
+`Options.HeaderCell` overrides the retained state's callback during the build
+and restores it on return. The subtle OLED selection outline requires the
+enhanced SDK. Official MyGo uses native accent selection.
+
+```go
 // Hierarchical tree table: allocate once via treetable.NewTreeTableState(rows), Close() on retire:
 c.Key("resources-tree")
 treetable.TreeTable(c, w.treeState, cols, func(id string, col int) {
@@ -59,7 +92,7 @@ badge.WithCutoutColor(c, tok.Surface.Base, func() {
 ### Loading Indicators vs. Placeholders
 
 - Use `spinner.Spinner` only for indeterminate waits; never attach a percentage.
-- Use `progressring.Ring` for discrete step progress (`Total`, `Completed`, `InProgress`, up to 8 segments or 6 below 22 DIP).
+- Use `progressring.Ring` for discrete step progress with the real step count in `Total`. The ring draws a continuous arc above `MaxSegments` (default 8, or 6 below 22 DIP), or when round stroke caps leave less than 0.75 DIP of clear gap.
 - Wrap decorative `skeleton.Block` / `Circle` / `Paragraph` placeholders in `skeleton.Group(c, "Loading", func() { ... })`, replacing the group immediately when content or an error arrives.
 
 ## 3. Common Anti-Patterns

@@ -5,7 +5,7 @@ description: Choose and compose Mila UI themes, native MyGo controls, shared lay
 
 # Mila UI Skill
 
-Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never a root package). Check [go.mod](../../../go.mod) for the pinned MyGo release (`v0.10.0`).
+Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never a root package). Check [go.mod](../../../go.mod) for the pinned MyGo release (`v0.10.0`). Official MyGo and the optional enhanced SDK share Mila UI’s public Go API. The [SDK guide](../../../docs/architecture/sdk-enhancements.md) describes capability differences and the build wrapper.
 
 ## 1. Quick Setup
 
@@ -13,6 +13,7 @@ Create one `theme.Appearance` per window, resolve `theme.Tokens` once per frame 
 
 ```go
 app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+c.SetTheme(app.Theme)
 tok := theme.TokensForAppearance(app) // or theme.TokensFor(c.Theme()) inside builds
 tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceGroup)).Children(func() {
     theme.TypeSubheading.Apply(ui.Text(c, "Session")).TextColor(tok.Text.Primary)
@@ -28,7 +29,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Need | Choose | Key Contract |
 | --- | --- | --- |
 | Short plain hover label | `ui.Element.Tooltip` | Native hint only; no layout or focus |
-| Read-only rich preview on hover/focus | `hovercard.HoverCard` | Never put interactive inputs inside |
+| Read-only rich preview on hover/focus | `hovercard.HoverCard` | Read-only by default. Set `Interactive: true` for an interactive panel |
 | Contextual `?` / `i` help & shortcut bubble | `helptip.HelpTip` | Lightweight Markdown + divider-separated groups |
 | Anchored interactive controls | `surface.Popover` / `PopoverWith` | Host owns `open *bool` and dismissal |
 | Anchored rename / quick form w/ helpers | `floatingpanel.Panel` / `TextPanel` | Retain `State`; call `State.Close()` |
@@ -40,13 +41,14 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 
 | Need | Choose | Key Contract |
 | --- | --- | --- |
-| Single-line text, password, number, OTP | `input.Input` / `PasswordInput` / `CodeInput` | Key before build; bind host `*string` |
+| Single-line text, password or number | `input.Input` / `PasswordInput` / `NumberInput` | Key before build and bind host `*string` |
+| Verification code (OTP) | `input.CodeInput` | Retain the `*input.CodeInputState` returned by `input.NewCodeInput(length)` |
 | Multi-line prose or notes | `textarea.TextArea` | Enter inserts newline; host actions outside |
 | Click/F2 in-place object rename | `editabletext.Text` | Bind `Source` ID/revision + retained `State` |
 | Free-text or suggested tag chips | `taginput.Input` | Nil `Suggestions` = free entry; non-nil = pick/create |
 | Plaintext `.env` / key-value pairs | `enveditor.Editor` | Unique stable row IDs; sync full list |
 | Dropdown, search, or tree selection | `picker.Select` / `MultiSelect` / `TreeSelect` | Typing filters only; never invents options |
-| Async directory or file path selection | `pathpicker.Browser` / `PathPickerDialog` / `PathInput` | Host loads via `RequestID`; call `State.Close()` |
+| Async directory or file path selection | `pathpicker.Browser` / `PathPickerDialog` / `PathInput` | Handle `OnLoadDirectory` and echo `RequestID` to `ApplyDirectoryResult`. Stale replies are discarded. Call `State.Close()` on retirement |
 | 2–5 exclusive visible modes | `segmented.Segmented` | Generic `T ~string`; preserves unknown IDs |
 | Multi-select compact bordered strip | `button.ToggleGroup` | Direct `*bool` per item; single Tab stop |
 | Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |
@@ -81,27 +83,28 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 1. **Zero-value `Options` structs**: Use keyed struct literals (`pkg.Options{...}`). Omitted fields resolve to documented defaults or disable optional behavior.
 2. **Host-owned `State` & idempotent `Close()`**: Store mutable `State` on the window/object model—never in build closures—and call `Close()` on retirement for stateful types that own timers, handles, or hooks (`composer.State`, `floatingpanel.State`, `treetable.State`, `codeeditor.FileDocument`, `taskmonitor.State`, `quotapool.RailState`, `searchresults.State`, `hovercard.Scope`, `dropzone.State`, `shortcut.RecorderState`, `imageviewer.State`).
 3. **Semantic colors**: Style controls with `theme.TokensFor(c.Theme())` or `theme.TokensForAppearance(app)` (`theme.ToneFromSeed` for custom categorical colors) so Light, Dark, OLED Black, and High Contrast work automatically.
-4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays; bind pointers from stable window/item structs, never temporary loop variables.
+4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays; bind pointers from stable window/item structs, using an object per ID when slices can reallocate or reorder during editing.
 5. **Never assume `ui/` internals or retain build Elements**: Never store `ui.Element` or `*ui.Context` across frames; keep I/O, timers, persistence, and cancellation in host handlers outside rendering.
-6. **Verify live symbols**: Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the local `cmd/mila-ui-mcp` server before writing code.
+6. **Verify live symbols**: Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.
 
 ## 4. Progressive References Map
 
 | Guide | Covers |
 | --- | --- |
 | [references/catalog-index.md](references/catalog-index.md) | Public packages, selected exports, Gallery codes, and their source files |
-| [references/theme-and-tokens.md](references/theme-and-tokens.md) | Semantic tokens, 4 appearances, floating materials, focus rings, and 6 IDE syntax palettes |
+| [references/theme-and-tokens.md](references/theme-and-tokens.md) | Semantic tokens, three base modes, high contrast, floating materials, focus rings, and 6 IDE syntax palettes |
 | [references/patterns-overlays.md](references/patterns-overlays.md) | Dialogs, alert dialogs, drawers, popovers, floating panels, hover cards, menus, notifications |
 | [references/patterns-forms.md](references/patterns-forms.md) | Buttons, inputs, pickers, toggles, sliders, calendars, color/icon pickers, dropzones, settings |
 | [references/patterns-data.md](references/patterns-data.md) | Tables, tree tables, file trees, lists, reorderable lists, badges, tags, meters, charts, gauges |
 | [references/patterns-code-and-ai.md](references/patterns-code-and-ai.md) | Code blocks/editors, diffs, annotations, Markdown, composers, tool calls, working bars, quota pools |
 
-> **Live GoDoc lookup**: Run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) to inspect live package exports, struct fields, and doc comments directly from `ui/*`.
+> **Live GoDoc lookup**: From the root of a Mila UI checkout matching the application’s dependency version, run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) to inspect live package exports, struct fields, and doc comments directly from `ui/*`.
 
 Use `search_components` to find a form by name, package, topic or copied
 Gallery link. Pass its code to `get_component_example` for the Gallery route,
 copyable Go fragments and source locations. Open `source_path` for the registered
 Gallery file or use `sources` for exact lines. A composition can have an empty
 `package` and `examples` list. Its `controls` identify public calls found in the
-rendering code. A package target such as `ui/button` returns GoDoc and example
-usage from the checkout.
+rendering code. Pick a control and pass its package target (for example,
+`ui/button`) to `get_component_api` for GoDoc and `get_component_example`
+for usage from the checkout.

@@ -7,12 +7,37 @@ Package sources include [codeblock](../../../../ui/codeblock), [codeeditor](../.
 | Component | Package & API | Key Pattern |
 | --- | --- | --- |
 | Read-only snippet / live log | `codeblock.CodeBlock` (`CodeBlock-01`..`11`) | Scoped `Style` (`CodeStyleGitHub`, etc.); `FollowOutput: true` for streams |
-| Full code editor | `codeeditor.CodeEditor` (`CodeEditor-01`..`13`) | Host owns `editor.State` & `FileDocument` (`Close()` on retire) |
+| Full code editor | `codeeditor.CodeEditor` (`CodeEditor-01`..`13`) | Retain the native view state. Close a file-backed document on retirement |
 | Split / unified code diff | `diffviewer.DiffViewer` / `DiffStats` (`DiffViewer-01`..`16`, `DiffStats-01`..`03`) | Host owns `editor.DiffState`; `DiffStats` needs no diff state |
 | Inline prose diff | `textdiff.Compare` + `textdiff.View` (`TextDiff-01`..`06`) | Compare once on change; pass immutable `*Comparison` |
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
 | Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
 | Streaming / long Markdown | `markdown.MarkdownReader` (`MarkdownReader-01`..`14`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
+
+Import native editor types from `github.com/egoist/mygo/ui/editor`. A tab
+can own independent scratch and comparison buffers alongside a file document:
+
+```go
+type editorTab struct {
+    scratch editor.State
+    diff    editor.DiffState
+    file    *codeeditor.FileDocument
+}
+
+func newEditorTab(ref filetree.FileRef, oldText, newText string) *editorTab {
+    return &editorTab{
+        scratch: editor.State{Buffer: editor.NewBuffer(newText)},
+        diff: editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText)},
+        file: codeeditor.NewFileDocument(ref),
+    }
+}
+```
+
+Pass the retained view states by address. The file document initializes its
+own editor buffers. Call `tab.file.Close()` before releasing the tab and its
+native view states. For a standalone reading surface like `MarkdownReader-14`,
+retain `markdown.FocusRailState` and use `markdown.FocusRail` with
+`FocusRailOptions.Enabled`. Wrap each tracked block with `scope.Track(c, key, content)`.
 
 ```go
 c.Key("snippet")
@@ -54,6 +79,7 @@ composer.Composer(c, &w.composerState, composer.Options{
 
 - **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`05`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
   - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Workbench & Scenarios** layout; key before construction and allocate bounded height or `Grow(1)`. See the [Thread Info implementation](../../../../internal/gallery/threadinfo.go) (`ThreadInfo-01`) for composing session metadata, collaboration trees, git commits, and artifacts.

@@ -130,7 +130,7 @@ publication procedure above still verifies the already-pushed source.
 
 ## Build Scratch Lifecycle
 
-All check and publish scripts (`scripts/check.sh`, `scripts/publish-web.py`, `scripts/build_job.py`) allocate temporary compiler outputs inside bounded scratch directories and remove them automatically on exit so the repository tree never accumulates `.wasm` binaries or build artifacts.
+Except for retained build-only output, the check and publish scripts (`scripts/check.sh`, `scripts/publish-web.py`, `scripts/build_job.py`) allocate temporary compiler outputs inside bounded scratch directories and remove them automatically on exit so the repository tree never accumulates `.wasm` binaries or build artifacts. Every `--build-only` run retains the uncompressed `app.wasm` and deployable `public/` directory in a numbered build directory. The output root comes from `--output DIR`, then the configuration, and defaults to `~/.cache/mila-ui/web-preview`.
 The [Go cache lifecycle](../contributing/build-cache.md) keeps reusable compiled
 actions outside job scratch, shared across jobs and worktrees with idle-only
 space management.

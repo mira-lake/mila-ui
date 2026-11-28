@@ -23,7 +23,58 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder`, `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`..`02`).
 
+Dropzone’s `OnChange` receives `[]dropzone.ItemSummary` metadata. Fetch cloned
+bytes for one item with `state.ItemData(id)`, or use `state.Items()` for full
+item snapshots and look up the ID in that slice.
+
 ## 2. Key Composition Patterns
+
+### Asynchronous directory reads
+
+Supply the following callback as `pathpicker.Options.OnLoadDirectory`. Here
+`read` is a host directory reader returning `([]pathpicker.Entry, error)`,
+`state` belongs to the picker and `window` is its original MyGo window.
+
+```go
+onLoad := func(req pathpicker.LoadRequest) {
+    go func() {
+        entries, err := read(req.Path, req.IncludeHidden)
+        result := pathpicker.DirectoryResult{
+            RequestID: req.RequestID, Path: req.Path, Status: pathpicker.LoadReady, Entries: entries,
+        }
+        if err != nil {
+            result.Status, result.ErrorMessage = pathpicker.LoadError, err.Error()
+        }
+        window.Update(func() { state.ApplyDirectoryResult(result) })
+    }()
+}
+```
+
+The request ID and path identify the read. A superseded ID, a duplicate
+terminal reply or a reply to that request after `state.Close()` is discarded.
+
+### Loading a saved switch
+
+Retain `w.field` as a `status.PreferenceField[bool]` with its real owner and
+field ID. Its initial `Known == false` shows the unloaded state. When the host
+reads the stored value, hydrate it once on the UI thread:
+
+```go
+w.field.Value, w.field.Stored = stored, stored
+w.field.Known, w.field.StoredKnown = true, true
+```
+
+Mount the switch with the host’s `func(status.PreferenceChange)` save handler:
+
+```go
+toggle.AutoSaveSwitch(c, &w.field, toggle.AutoSaveSwitchOptions{
+    Title: "Auto-save", OnSave: w.savePreference,
+})
+```
+
+Hydration leaves the save handler idle. A toggle or explicit retry invokes it.
+Return the original request to `w.field.Receive` on the owning window and call
+`w.field.Close()` when permanently disposing the field.
 
 ### Sliders & Dynamic Rows: Stable Keys + Host Pointers
 
@@ -65,7 +116,7 @@ settings.Page(c, settings.PageOptions{}, func() {
 
 ## 3. Common Anti-Patterns
 
-- **Never bind sliders or inputs to temporary loop variables**: Taking `&item.Val` of a range copy loses edits and breaks native pointer capture; index `&slice[i].Val` or pass a stable model pointer, preceded by `c.Key(item.ID)`.
+- **Never bind sliders or inputs to temporary loop variables**: Taking `&item.Val` of a range copy loses edits and breaks native pointer capture; when rows can move or their slice can reallocate, bind a stable object per ID, preceded by `c.Key(item.ID)`.
 - **Never double-toggle in `OnChange`**: `checkbox.Checkbox`, `toggle.Switch`, and `button.ToggleGroup` mutate `*bool` before calling `OnChange`; use `OnChange` only to persist or schedule side effects.
 - **Never use `Segmented` for multi-select or > 5 long items**: Use `button.ToggleGroup` for multi-toggle strips and `picker.Select` when choices exceed compact horizontal width.
 - **Never render unloaded settings as `false`**: Use `toggle.AutoSaveSwitch` with `*status.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
