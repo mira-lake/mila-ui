@@ -229,9 +229,9 @@ guarantees:
   `Thumbnail`, `HasData`) with zero allocations and without cloning in-memory
   `Data` bytes. Read cloned bytes on demand at send/upload time with
   `State.ItemData(id)`.
-- `OnChange func([]ItemSummary)` receives a detached metadata snapshot (nil for an empty
-  selection). Use `State.ItemData(id)` for a private copy of file bytes or read the
-  uploaded item’s bytes in `OnUpload`.
+- **Summary change callback (`OnChange func([]ItemSummary)`)**: Receives a detached metadata snapshot
+  (`nil` for an empty selection). Use `State.ItemData(id)` for a private copy of file bytes or read the
+  uploaded item's bytes in `OnUpload`.
 - **Sequence counters (`State.AnnounceSeq`, `State.ErrorSeq`)**: Monotonic
   counters advance on every non-empty announcement or dropzone-level error,
   allowing headless hosts to emit `Context.Announce` or error cues even when

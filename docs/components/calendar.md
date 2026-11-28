@@ -124,7 +124,7 @@ calendar.DateRangePicker(c, &field, &period, calendar.DateRangePickerOptions{
 })
 ```
 
-Optional `DateRangePickerOptions.OnChange(DateRange)` observes explicit range adoption after binding; use this range callback rather than the embedded single-date callback. Both endpoints are required for Apply. Selecting backwards orders the selected
+Optional `DateRangePickerOptions.OnChange(DateRange)` observes explicit range adoption after binding. Both endpoints are required for Apply. Selecting backwards orders the selected
 endpoints. Presets only fill the draft. Relative preset dates are computed by the
 host using its own clock and zone. Cancel, outside click and Escape adopt nothing;
 reopening resets from the current caller value. Clear is an explicit adoption of
