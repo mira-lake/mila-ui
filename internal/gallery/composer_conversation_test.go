@@ -1265,3 +1265,106 @@ func TestComposerOrchestrationTurnClockAndExactLabelBoundary(t *testing.T) {
 		t.Fatalf("Composer-06 fresh turn clock froze at %ds (tick=%d)", d.TurnTick, d.TurnTick)
 	}
 }
+
+func TestComposerConversationNarrow390ViewportClipStatusAndLatestButton(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-07")
+	tt := ui.NewTesterWith(s.View, 390, 844, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.Composers.ConversationForm
+	tok := theme.TokensForAppearance(s.Appearance)
+
+	// Open original-size 390x844 stage, enqueue a message so the bottom status
+	// receipt line is active, and verify English receipts never contain CJK text.
+	clickOriginalSize(t, tt, "Original-size preview")
+	clickOriginalSize(t, tt, "Message composer")
+	tt.Type("Verify narrow viewport bounds")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if d.tray.LastDetail == "" {
+		t.Fatal("expected non-empty status receipt after enqueuing a message")
+	}
+	for _, r := range d.tray.LastDetail {
+		if r >= 0x4E00 && r <= 0x9FFF {
+			t.Fatalf("English Composer-07 status receipt contained CJK text: %q", d.tray.LastDetail)
+		}
+	}
+
+	// Scroll up into history so conversation messages extend downward past the
+	// top of the composer dock and reveal the Return-to-latest button.
+	d.transcriptScroll.Y = 0
+	tt.Frame()
+	if !d.readingHistory {
+		t.Fatal("expected readingHistory after scrolling to top of conversation")
+	}
+
+	// 1. Return-to-latest button must sit docked right above the composer's top
+	// edge (directly above the orchestration rail / top tray), not detached near
+	// the top controls bar.
+	controlsBottom := float32(0)
+	for _, label := range []string{"Composer settings", "Complete Turn"} {
+		r := originalSizeBounds(t, tt, label)
+		controlsBottom = max(controlsBottom, r.Y+r.H)
+	}
+	pauseBtn, ok := tt.AccessByRole(ui.RoleButton, "Pause automatic queue dispatch")
+	if !ok {
+		t.Fatal("missing orchestration rail above composer")
+	}
+	latestBtn, ok := tt.AccessByRole(ui.RoleButton, "Return to latest")
+	if !ok {
+		t.Fatal("missing Return to latest button while reading history")
+	}
+	gapToComposer := pauseBtn.Bounds.Y - (latestBtn.Bounds.Y + latestBtn.Bounds.H)
+	if latestBtn.Bounds.Y <= controlsBottom+100 || gapToComposer < 0 || gapToComposer > 28 {
+		t.Fatalf("Return to latest button is detached from composer top edge: latest=%+v rail=%+v controlsBottom=%.1f gap=%.1f",
+			latestBtn.Bounds, pauseBtn.Bounds, controlsBottom, gapToComposer)
+	}
+
+	// 2. Status receipt row sits below the composer stop button and strictly inside
+	// the 844px stage without overlapping any visible message text.
+	stop := originalSizeBounds(t, tt, "Stop")
+	status, ok := tt.AccessByRole(ui.RoleStatus, d.tray.LastDetail)
+	if !ok {
+		t.Fatalf("missing status receipt %q", d.tray.LastDetail)
+	}
+	if status.Bounds.Y < stop.Y+stop.H || status.Bounds.Y+status.Bounds.H > 844 {
+		t.Fatalf("status receipt overlaps composer or escapes viewport: stop=%+v status=%+v", stop, status.Bounds)
+	}
+
+	// 3. Pixels in the bottom margin below the status line (between status bottom
+	// and stage bottom) and to the right of the truncated/short status line must
+	// remain clean canvas background — no scrolled transcript text may bleed under
+	// the composer dock or behind the status row.
+	img := tt.Image()
+	bottomY := int(status.Bounds.Y + status.Bounds.H + 3)
+	if bottomY < 844 {
+		for x := 16; x < 374; x += 6 {
+			if px := img.RGBAAt(x, bottomY); !composerPixelNear(px, tok.Surface.Canvas) {
+				t.Fatalf("transcript bled below composer status row at (%d,%d): got %v, want canvas %+v",
+					x, bottomY, px, tok.Surface.Canvas)
+			}
+		}
+	}
+	// Also sample the gap directly between the composer bottom and the status row.
+	gapY := int(status.Bounds.Y) - 2
+	if gapY > int(stop.Y+stop.H) {
+		for x := 16; x < 374; x += 6 {
+			if px := img.RGBAAt(x, gapY); !composerPixelNear(px, tok.Surface.Canvas) {
+				t.Fatalf("transcript bled between composer and status row at (%d,%d): got %v, want canvas %+v",
+					x, gapY, px, tok.Surface.Canvas)
+			}
+		}
+	}
+
+	// Clicking Return to latest jumps back to the tail cleanly.
+	tt.ClickAt(latestBtn.Bounds.X+latestBtn.Bounds.W/2, latestBtn.Bounds.Y+latestBtn.Bounds.H/2)
+	tt.Frame()
+	if d.readingHistory || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+		t.Fatalf("Return to latest did not jump back to tail: reading=%v scroll=%v/%v",
+			d.readingHistory, d.transcriptScroll.Y, d.transcriptScroll.MaxY)
+	}
+}

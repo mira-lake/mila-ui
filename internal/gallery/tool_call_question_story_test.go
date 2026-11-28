@@ -599,3 +599,86 @@ func TestToolCallQuestionStoryQueueCard2Card3AndMultipleCards(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallQuestionStoryInteractiveUnansweredProse4(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale+"/pending_then_queue", func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			var prefs toolCallIconSettings
+			tt := newQuestionStoryTester(t, &d, &prefs, locale, 780, 3600, true, false)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			mustClick(t, tt, text("callQuestionStoryInteractive"))
+			advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+100)
+			mustClick(t, tt, text("callAskSeriesCustomers"))
+			mustClick(t, tt, text("callAskSend"))
+
+			// Settle earlier optional cards so Preview width is the sole active card.
+			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+100)
+			mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+			mustClick(t, tt, text("callAskSend"))
+			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+100)
+			mustClick(t, tt, text("callAskSkip"))
+
+			// Let Turn 1 finish with the optional Preview width card still unanswered.
+			advanceQuestionStory(t, tt, &d, qStoryTurn1EndMs+100)
+			tt.Advance(900 * time.Millisecond)
+
+			if d.qQueued.phase != questionPending {
+				t.Fatalf("expected Preview width card still pending, got %v", d.qQueued.phase)
+			}
+			if tt.HasText(text("callQuestionStoryProse4Direct")) {
+				t.Fatalf("unanswered Preview width card falsely claimed viewport choice was saved: texts=%v", tt.Texts())
+			}
+			if tt.HasText(text("callQuestionStoryProse4")) {
+				t.Fatalf("unanswered Preview width card falsely claimed viewport choice was queued: texts=%v", tt.Texts())
+			}
+			if !tt.HasText(text("callQuestionStoryProse4Pending")) {
+				t.Fatalf("missing pending Turn 1 closing prose %q: texts=%v", text("callQuestionStoryProse4Pending"), tt.Texts())
+			}
+
+			// Now answer Preview width with "Send next turn" -> prose-4 updates to queued copy.
+			mustClick(t, tt, text("callQuestionStoryQueueOpt2"))
+			mustClick(t, tt, text("callAskQueue"))
+			tt.Frame()
+			if d.qQueued.phase != questionQueued {
+				t.Fatalf("expected Preview width to enter queued state, got %v", d.qQueued.phase)
+			}
+			if !tt.HasText(text("callQuestionStoryProse4")) {
+				t.Fatalf("queued Preview width did not switch to queued Turn 1 prose %q: texts=%v", text("callQuestionStoryProse4"), tt.Texts())
+			}
+		})
+
+		t.Run(locale+"/direct_reply_claims_saved", func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			var prefs toolCallIconSettings
+			tt := newQuestionStoryTester(t, &d, &prefs, locale, 780, 3600, false, false)
+			text := func(k string) string { return galleryText(locale, k) }
+
+			mustClick(t, tt, text("callQuestionStoryInteractive"))
+			advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+100)
+			mustClick(t, tt, text("callAskSeriesCustomers"))
+			mustClick(t, tt, text("callAskSend"))
+
+			advanceQuestionStory(t, tt, &d, qStoryInTurnAtMs+100)
+			mustClick(t, tt, text("callQuestionStoryInTurnOpt1"))
+			mustClick(t, tt, text("callAskSend"))
+			advanceQuestionStory(t, tt, &d, qStorySkipAtMs+100)
+			mustClick(t, tt, text("callAskSkip"))
+
+			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+100)
+			mustClick(t, tt, text("callQuestionStoryQueueOpt1"))
+			mustClick(t, tt, text("callAskSend"))
+
+			advanceQuestionStory(t, tt, &d, qStoryTurn1EndMs+100)
+			tt.Advance(900 * time.Millisecond)
+
+			if !tt.HasText(text("callQuestionStoryProse4Direct")) {
+				t.Fatalf("answered Preview width did not render saved prose %q: texts=%v", text("callQuestionStoryProse4Direct"), tt.Texts())
+			}
+		})
+	}
+}

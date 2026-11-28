@@ -108,6 +108,18 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	hiddenCount := 0
 	if state.status == LoadReady && pathcore.EqualPath(state.loadedDir, parts.Dir, style) {
 		items, hiddenCount = state.filterEntries(parts.Query, o, style)
+		if state.pendingReturnPath != "" {
+			if parts.Query == "" {
+				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].selectable {
+					state.activeRowPath = items[idx].entry.Path
+					state.activeRowManual = true
+					state.scrollToActive = true
+				}
+			}
+			state.pendingReturnPath = ""
+		}
+	} else if state.status != LoadIdle && state.status != LoadLoading {
+		state.pendingReturnPath = ""
 	}
 
 	// Resolve active highlight index deterministically:

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -285,4 +286,131 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 	if panel.Bounds.W != 640 || !ok || !submit.Busy || !submit.Disabled {
 		t.Fatal("form preview ignored settings")
 	}
+}
+
+func TestDialogNestedEscapeFocusRing(t *testing.T) {
+	hasFocusRing := func(t *testing.T, tt *ui.Tester, label string) (focused, ring bool) {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing button %q", label)
+		}
+		img := tt.Image()
+		bg := img.RGBAAt(int(b.Bounds.X)-10, int(b.Bounds.Y)-10)
+		p3 := img.RGBAAt(int(b.Bounds.X+b.Bounds.W/2), int(b.Bounds.Y)-3)
+		p4 := img.RGBAAt(int(b.Bounds.X+b.Bounds.W/2), int(b.Bounds.Y)-4)
+		return b.Focused, p3 != bg || p4 != bg
+	}
+
+	newNested := func(t *testing.T) (*State, *ui.Tester) {
+		t.Helper()
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Dialog-06")
+		tt := ui.NewTester(s.View, 1280, 900)
+		tt.SetLocale("en")
+		tt.Frame()
+		return s, tt
+	}
+
+	t.Run("keyboard_nested_escape_keeps_native_focus_ring", func(t *testing.T) {
+		s, tt := newNested(t)
+		openLabel := dialogCopy("en", "Open")
+		childLabel := dialogCopy("en", "OpenChild")
+		for range 40 {
+			if tt.Focused(openLabel) {
+				break
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused(openLabel) {
+			t.Fatal("could not Tab to Open button")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeyEscape)
+		if focused, ring := hasFocusRing(t, tt, childLabel); !focused || !ring {
+			t.Fatalf("keyboard child Escape lost focus ring: focused=%v ring=%v", focused, ring)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || !ring {
+			t.Fatalf("keyboard outer Escape lost focus ring: focused=%v ring=%v", focused, ring)
+		}
+		if d := &s.Dialogs.Forms[5]; d.Open || d.Child {
+			t.Fatalf("dialogs stayed open after Escape: open=%v child=%v", d.Open, d.Child)
+		}
+	})
+
+	t.Run("pointer_opened_escape_shows_focus_ring_fallback_and_clears_cleanly", func(t *testing.T) {
+		s, tt := newNested(t)
+		openLabel := dialogCopy("en", "Open")
+		childLabel := dialogCopy("en", "OpenChild")
+		d := &s.Dialogs.Forms[5]
+
+		// Pointer-opened single dialog dismissed by Escape.
+		mustClick(t, tt, openLabel)
+		tt.Key(0, ui.KeyEscape)
+		if d.Open {
+			t.Fatal("Escape did not dismiss outer dialog")
+		}
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || !ring {
+			t.Fatalf("pointer-opened Escape did not paint focus ring on outer trigger: focused=%v ring=%v", focused, ring)
+		}
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatal("focus ring fallback left FramePending active at rest")
+		}
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || !ring {
+			t.Fatalf("focus ring disappeared after animations settled: focused=%v ring=%v", focused, ring)
+		}
+
+		// Blur clears the fallback ring immediately.
+		tt.ClickAt(10, 10)
+		if focused, ring := hasFocusRing(t, tt, openLabel); focused || ring {
+			t.Fatalf("blur did not clear focus ring fallback: focused=%v ring=%v", focused, ring)
+		}
+
+		// Pointer-opened nested dialogs dismissed by Escape -> Escape show focus ring at both levels.
+		mustClick(t, tt, openLabel)
+		mustClick(t, tt, childLabel)
+		tt.Key(0, ui.KeyEscape)
+		if !d.Open || d.Child {
+			t.Fatalf("first Escape did not close only child dialog: open=%v child=%v", d.Open, d.Child)
+		}
+		if focused, ring := hasFocusRing(t, tt, childLabel); !focused || !ring {
+			t.Fatalf("pointer-opened child Escape did not paint focus ring on nested trigger: focused=%v ring=%v", focused, ring)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if d.Open || d.Child {
+			t.Fatalf("second Escape did not close outer dialog: open=%v child=%v", d.Open, d.Child)
+		}
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || !ring {
+			t.Fatalf("pointer-opened outer Escape did not paint focus ring on outer trigger: focused=%v ring=%v", focused, ring)
+		}
+		// Pressing Enter reopens immediately from the returned trigger.
+		tt.Key(0, ui.KeyEnter)
+		if !d.Open {
+			t.Fatal("Enter after Escape focus return did not reopen parent dialog")
+		}
+		tt.Key(0, ui.KeyEscape)
+	})
+
+	t.Run("pointer_only_open_and_close_never_shows_focus_ring", func(t *testing.T) {
+		_, tt := newNested(t)
+		openLabel := dialogCopy("en", "Open")
+		cancelLabel := dialogCopy("en", "Cancel")
+
+		mustClick(t, tt, openLabel)
+		mustClick(t, tt, cancelLabel)
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || ring {
+			t.Fatalf("pointer Cancel unexpectedly showed focus ring: focused=%v ring=%v", focused, ring)
+		}
+
+		mustClick(t, tt, openLabel)
+		tt.ClickAt(4, 4)
+		if focused, ring := hasFocusRing(t, tt, openLabel); !focused || ring {
+			t.Fatalf("pointer backdrop dismissal unexpectedly showed focus ring: focused=%v ring=%v", focused, ring)
+		}
+	})
 }

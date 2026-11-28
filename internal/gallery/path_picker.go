@@ -252,6 +252,13 @@ func (t *pathDemoTree) resultFor(req pathpicker.LoadRequest) pathpicker.Director
 }
 
 func (t *pathDemoTree) createDir(req pathpicker.CreateRequest) pathpicker.CreateResult {
+	if _, ok := t.dirs[req.ParentPath]; !ok {
+		return pathpicker.CreateResult{
+			RequestID:    req.RequestID,
+			ParentPath:   req.ParentPath,
+			ErrorMessage: fmt.Sprintf("Parent directory does not exist: %s", req.ParentPath),
+		}
+	}
 	entry := pathpicker.Entry{
 		Name:  req.Name,
 		Path:  req.FullPath,

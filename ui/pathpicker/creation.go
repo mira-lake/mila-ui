@@ -9,6 +9,7 @@ import (
 func (s *State) invalidateCreate(closeRow bool) {
 	s.activeCreateReq = 0
 	s.createParentDir = ""
+	s.createTargetDir = ""
 	s.createPending = false
 	if closeRow {
 		s.createValidation = nameValidation{}
@@ -41,12 +42,17 @@ func (s *State) CancelCreateFolder() {
 	s.invalidateCreate(true)
 }
 
-func (s *State) submitCreate(parentDir, name string, style pathcore.Style, create func(CreateRequest)) {
+func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
 	trimmed := strings.TrimSpace(name)
 	fullPath := pathcore.Join(parentDir, trimmed, style)
 	reqID := requestSeq.Add(1)
 	s.activeCreateReq = reqID
 	s.createParentDir = pathcore.Normalize(parentDir, style)
+	if targetDir != "" {
+		s.createTargetDir = pathcore.Normalize(targetDir, style)
+	} else {
+		s.createTargetDir = ""
+	}
 	s.createPending = true
 	s.createError = ""
 	if create != nil {
@@ -92,18 +98,26 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		if s.createParentDir != "" && parentPath != "" && !pathcore.EqualPath(parentPath, s.createParentDir, style) {
 			return false
 		}
-		if s.createParentDir != "" && s.currentDir != "" && !pathcore.EqualPath(s.currentDir, s.createParentDir, style) {
+		matchesCurrent := s.currentDir == "" ||
+			pathcore.EqualPath(s.currentDir, s.createParentDir, style) ||
+			(s.createTargetDir != "" && pathcore.EqualPath(s.currentDir, s.createTargetDir, style))
+		if s.createParentDir != "" && !matchesCurrent {
 			return false
 		}
 	} else {
-		if parentPath != "" && s.currentDir != "" && !pathcore.EqualPath(parentPath, s.currentDir, style) {
+		matchesCurrent := s.currentDir == "" ||
+			pathcore.EqualPath(parentPath, s.currentDir, style) ||
+			(createdPath != "" && s.status == LoadNotFound && pathcore.EqualPath(createdPath, s.currentDir, style))
+		if parentPath != "" && !matchesCurrent {
 			return false
 		}
 	}
 
+	targetDir := s.createTargetDir
 	s.createPending = false
 	s.activeCreateReq = 0
 	s.createParentDir = ""
+	s.createTargetDir = ""
 
 	if msg := strings.TrimSpace(res.ErrorMessage); msg != "" {
 		s.createError = msg
@@ -121,6 +135,23 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	s.creatingOpen = false
 	s.createDraft = ""
 	s.createError = ""
+
+	if createdPath != "" && s.status == LoadNotFound &&
+		(targetDir == "" || pathcore.EqualPath(createdPath, targetDir, style)) &&
+		pathcore.EqualPath(createdPath, s.currentDir, style) {
+		s.loadedDir = createdPath
+		s.loadedIncludeHidden = s.showHidden
+		s.status = LoadReady
+		s.errorMessage = ""
+		s.setEntries(nil, style)
+		s.activeRowPath = ""
+		s.activeRowManual = false
+		s.relativeBaseDir = ""
+		s.inputText = pathcore.WithTrailingSep(createdPath, style)
+		s.lastInputText = s.inputText
+		s.setCaretToEnd(s.inputText)
+		return true
+	}
 
 	if createdPath != "" && pathcore.EqualPath(parentPath, s.loadedDir, style) && s.status == LoadReady {
 		var entry Entry

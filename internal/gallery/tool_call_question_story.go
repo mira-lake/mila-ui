@@ -784,9 +784,14 @@ func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 		})
 
 		// Turn 1 closing assistant prose.
-		prose4Key := "callQuestionStoryProse4"
-		if !d.hasTurn2() {
+		prose4Key := "callQuestionStoryProse4Pending"
+		switch {
+		case d.qQueued.phase == questionQueued || d.dispatchedMask[2]:
+			prose4Key = "callQuestionStoryProse4"
+		case d.qQueued.phase == questionDelivered:
 			prose4Key = "callQuestionStoryProse4Direct"
+		case d.qQueued.phase == questionSkipped:
+			prose4Key = "callQuestionStoryProse4Skipped"
 		}
 		renderProse("prose-4", text(prose4Key), qStoryProse4Ms)
 

@@ -256,7 +256,7 @@ func renderDirectoryViewport(
 			if canGoUp {
 				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
-					state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
+					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 					focusBack()
 				}
 			}
@@ -271,6 +271,10 @@ func renderDirectoryViewport(
 			return
 		case LoadNotFound:
 			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
+			baseName := pathcore.BaseName(sess.parts.Dir, sess.style)
+			canExplicitCreate := o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit &&
+				!o.Disabled && o.OnCreateDirectory != nil && canGoUp &&
+				pathcore.ValidateEntryName(baseName, nil, sess.style) == pathcore.NameOK
 			spec := statusCardSpec{
 				icon:        icons.FolderX(),
 				tone:        tok.Status.Warning,
@@ -281,18 +285,46 @@ func renderDirectoryViewport(
 			if state.errorMessage != "" {
 				spec.detail = state.errorMessage
 			}
-			if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto {
+			switch {
+			case o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto:
 				spec.icon = icons.FolderPlus()
 				spec.tone = tok.Status.Info
 				spec.detail = i18n.Text(c, "pathPickerWillCreateHint", nil)
-			} else if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
+				if canGoUp {
+					spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+					spec.primaryAction = func() {
+						state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+						focusBack()
+					}
+				}
+			case canExplicitCreate:
 				spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
-			}
-			if canGoUp {
-				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+				spec.errorText = state.createError
+				spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": baseName})
+				spec.primaryBusy = state.createPending
+				spec.primaryDisabled = state.createPending
 				spec.primaryAction = func() {
-					state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
+					if state.createPending {
+						return
+					}
+					state.submitCreate(parentPath, baseName, sess.parts.Dir, sess.style, o.OnCreateDirectory)
 					focusBack()
+				}
+				spec.secondLabel = i18n.Text(c, "pathPickerGoParent", nil)
+				spec.secondAction = func() {
+					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+					focusBack()
+				}
+			default:
+				if state.errorMessage == "" && canGoUp {
+					spec.detail = i18n.Text(c, "pathPickerNotFoundExistingHint", nil)
+				}
+				if canGoUp {
+					spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+					spec.primaryAction = func() {
+						state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+						focusBack()
+					}
 				}
 			}
 			showStatus(spec)
@@ -459,8 +491,8 @@ func noMatchStatus(
 		pathPreview: sess.parts.FullTarget,
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
-		spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
-		if !compact && o.OnCreateDirectory != nil && pathcore.ValidateEntryName(query, state.entryNames, sess.style) == pathcore.NameOK {
+		if !compact && !o.Disabled && o.OnCreateDirectory != nil && pathcore.ValidateEntryName(query, state.entryNames, sess.style) == pathcore.NameOK {
+			spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
 			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
 				state.BeginCreateFolder(query)

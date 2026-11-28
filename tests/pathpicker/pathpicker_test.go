@@ -1641,3 +1641,138 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 		t.Fatal("second Escape must close PathInput completion popover")
 	}
 }
+
+func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
+	t.Run("CreateExplicit_offers_direct_create_on_missing_directory", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		var created []pathpicker.CreateRequest
+		var confirmed []pathpicker.ConfirmEvent
+
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("browser")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				CreatePolicy:    pathpicker.CreateExplicit,
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+				OnCreateDirectory: func(req pathpicker.CreateRequest) {
+					created = append(created, req)
+					if _, ok := fs.dirs[req.ParentPath]; !ok {
+						state.ApplyCreateResult(pathpicker.CreateResult{
+							RequestID:    req.RequestID,
+							ParentPath:   req.ParentPath,
+							ErrorMessage: "Parent directory does not exist",
+						})
+						return
+					}
+					entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+					fs.dirs[req.ParentPath] = append(fs.dirs[req.ParentPath], entry)
+					fs.dirs[req.FullPath] = []pathpicker.Entry{}
+					state.ApplyCreateResult(pathpicker.CreateResult{
+						RequestID:   req.RequestID,
+						ParentPath:  req.ParentPath,
+						CreatedPath: req.FullPath,
+						Entry:       &entry,
+					})
+				},
+				OnConfirm: func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
+			})
+		}, 780, 540)
+
+		// Typing "~/workspaces/nope/" navigates into a nonexistent path (LoadNotFound).
+		focusOmnibar(t, tt)
+		tt.Type("nope/")
+		tt.Frame()
+		if !tt.HasText("Path does not exist") {
+			t.Fatal("expected Path does not exist card for ~/workspaces/nope/")
+		}
+		// Under CreateExplicit with OnCreateDirectory, the empty state must provide
+		// a working explicit creation button instead of leaving all create controls disabled.
+		createBtn, ok := tt.AccessByRole(ui.RoleButton, `Create folder "nope"`)
+		if !ok || createBtn.Disabled {
+			t.Fatalf("expected enabled Create folder \"nope\" button on missing path card: ok=%v btn=%+v", ok, createBtn)
+		}
+		tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+		tt.Frame()
+		if len(created) != 1 || created[0].ParentPath != "~/workspaces" || created[0].Name != "nope" || created[0].FullPath != "~/workspaces/nope" {
+			t.Fatalf("explicit create request mismatch: %+v", created)
+		}
+		if state.CurrentPath() != "~/workspaces/nope" || !tt.HasText("This directory is empty") {
+			t.Fatalf("creating missing directory did not transition into ready empty directory: current=%q texts=%v", state.CurrentPath(), tt.Texts())
+		}
+		// Footer confirm button should now be enabled and confirm ~/workspaces/nope.
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if len(confirmed) != 1 || confirmed[0].Path != "~/workspaces/nope" || confirmed[0].WillCreate {
+			t.Fatalf("confirm after explicit create = %+v, want ~/workspaces/nope with WillCreate=false", confirmed)
+		}
+	})
+
+	t.Run("CreateForbidden_and_no_callback_never_promise_creation", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			policy pathpicker.CreatePolicy
+		}{
+			{"CreateForbidden", pathpicker.CreateForbidden},
+			{"CreateExplicitWithoutCallback", pathpicker.CreateExplicit},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				fs := newFakeFS()
+				state := pathpicker.NewState("~/workspaces")
+				defer state.Close()
+				tt := newEnTester(func(c *ui.Context) {
+					c.Key("browser")
+					pathpicker.Browser(c, state, pathpicker.Options{
+						CreatePolicy:    tc.policy,
+						HomePath:        "~",
+						OnLoadDirectory: fs.load(state),
+					})
+				}, 780, 540)
+
+				focusOmnibar(t, tt)
+				tt.Type("nope/")
+				tt.Frame()
+				if tt.HasText("create a folder explicitly") {
+					t.Fatalf("%s promised folder creation with no available creation action: texts=%v", tc.name, tt.Texts())
+				}
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Go to parent"); !ok {
+					t.Fatalf("%s missing Go to parent recovery action", tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("Up_navigation_restores_origin_subdirectory_highlight", func(t *testing.T) {
+		fs := newFakeFS()
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+
+		tt := newEnTester(func(c *ui.Context) {
+			c.Key("browser")
+			pathpicker.Browser(c, state, pathpicker.Options{
+				HomePath:        "~",
+				OnLoadDirectory: fs.load(state),
+			})
+		}, 780, 540)
+
+		// Drill into backend-api, then click Up to parent -> backend-api stays highlighted.
+		state.Navigate("~/workspaces/backend-api", fs.load(state))
+		tt.Frame()
+		if state.CurrentPath() != "~/workspaces/backend-api" {
+			t.Fatalf("drill CurrentPath = %q, want ~/workspaces/backend-api", state.CurrentPath())
+		}
+		upBtn, ok := tt.AccessByRole(ui.RoleButton, "Up to parent directory")
+		if !ok {
+			t.Fatal("missing Up to parent directory button")
+		}
+		tt.ClickAt(upBtn.Bounds.X+upBtn.Bounds.W/2, upBtn.Bounds.Y+upBtn.Bounds.H/2)
+		tt.Frame()
+		if state.CurrentPath() != "~/workspaces" {
+			t.Fatalf("after Up, CurrentPath = %q, want ~/workspaces", state.CurrentPath())
+		}
+		if state.SelectedPath() != "~/workspaces/backend-api" {
+			t.Fatalf("after Up from backend-api, SelectedPath = %q, want ~/workspaces/backend-api", state.SelectedPath())
+		}
+	})
+}

@@ -90,6 +90,8 @@ type State struct {
 	hasDisabled                         bool
 	lockAll                             bool
 	lockedOpen                          ui.Selection[treeTableKey]
+	knownOpen                           ui.Selection[treeTableKey]
+	revealChildOf                       treeTableKey
 	closed                              bool
 }
 
@@ -321,13 +323,18 @@ func (s *State) retireOutline() {
 	}
 	var open ui.Selection[treeTableKey]
 	s.lockedOpen = ui.Selection[treeTableKey]{}
+	s.knownOpen = ui.Selection[treeTableKey]{}
 	for key := range old.Open.All() {
 		if s.branch(key.row.id) {
 			open.Add(key)
+			s.knownOpen.Add(key)
 			if s.lockAll || key.row.disabled {
 				s.lockedOpen.Add(key)
 			}
 		}
+	}
+	if s.revealChildOf.row != nil && !open.Has(s.revealChildOf) {
+		s.revealChildOf = treeTableKey{}
 	}
 	old.Open = open
 	s.outline = &ui.OutlineState[treeTableKey]{
@@ -402,8 +409,12 @@ func (s *State) SetExpanded(id string, open bool) {
 	outline := s.activeOutline()
 	if open {
 		outline.Open.Add(key)
+		s.knownOpen.Add(key)
 		s.outline.Open = outline.Open
 		return
+	}
+	if s.revealChildOf == key {
+		s.revealChildOf = treeTableKey{}
 	}
 	if current, ok := s.currentKey(); ok {
 		for parent := current.row.id; parent != ""; {
@@ -425,7 +436,23 @@ func (s *State) SetExpanded(id string, open bool) {
 		}
 	}
 	outline.Open.Remove(key)
+	s.knownOpen.Remove(key)
 	s.outline.Open = outline.Open
+}
+
+func (s *State) markInteractiveExpand(key treeTableKey) {
+	if key.row == nil || key.notice {
+		return
+	}
+	s.knownOpen.Add(key)
+	s.revealChildOf = key
+}
+
+func (s *State) syncKnownOpen(open ui.Selection[treeTableKey]) {
+	s.knownOpen.Clear()
+	for key := range open.All() {
+		s.knownOpen.Add(key)
+	}
 }
 
 // ExpandLoaded opens known branches without fetching unknown descendants.
@@ -452,6 +479,8 @@ func (s *State) CollapseAll() {
 	outline := s.activeOutline()
 	outline.Open.Clear()
 	s.lockedOpen.Clear()
+	s.knownOpen.Clear()
+	s.revealChildOf = treeTableKey{}
 	s.outline.Open = outline.Open
 }
 
@@ -464,6 +493,7 @@ func (s *State) Close() {
 	}
 	s.closed = true
 	s.lockAll = true
+	s.revealChildOf = treeTableKey{}
 	s.retireOutline()
 	s.trimCheckIDs()
 }

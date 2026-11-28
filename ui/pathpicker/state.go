@@ -57,6 +57,7 @@ type State struct {
 
 	activeRowPath       string
 	activeRowManual     bool
+	pendingReturnPath   string
 	lastHoverPath       string
 	scrollToActive      bool
 	viewportHeight      float32
@@ -69,6 +70,7 @@ type State struct {
 	createPending   bool
 	activeCreateReq uint64
 	createParentDir string
+	createTargetDir string
 	createAutoFocus bool
 
 	// Popover, dialog, and contextual help coordination.
@@ -131,6 +133,7 @@ func (s *State) Close() {
 	s.popupDismissed = false
 	s.dismissedText = ""
 	s.relativeBaseDir = ""
+	s.pendingReturnPath = ""
 	s.invalidateLoad()
 	s.loadedDir = ""
 	s.loadedIncludeHidden = false
@@ -194,6 +197,7 @@ func (s *State) SetPath(raw string) {
 	s.lastInputText = s.inputText
 	s.activeRowPath = ""
 	s.activeRowManual = false
+	s.pendingReturnPath = ""
 	s.invalidateCreate(true)
 	if !pathcore.EqualPath(s.loadedDir, norm, style) {
 		s.invalidateLoad()
@@ -264,6 +268,7 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 	s.relativeBaseDir = ""
 	s.activeRowPath = ""
 	s.activeRowManual = false
+	s.pendingReturnPath = ""
 	s.lastHoverPath = ""
 	s.invalidateCreate(true)
 	s.listScroll = ui.ScrollState{Handle: s.listScroll.Handle}
@@ -279,6 +284,13 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 		(s.status != LoadReady || !needHidden || s.loadedIncludeHidden)
 	if load != nil && (forceReload || !sameDir || !loadedCovers) {
 		s.requestDirectory(norm, style, needHidden, forceReload, load)
+	}
+}
+
+func (s *State) navigateUp(parentDir, fromDir string, style pathcore.Style, updateInput bool, load func(LoadRequest)) {
+	s.navigateTo(parentDir, style, updateInput, false, load)
+	if fromDir != "" {
+		s.pendingReturnPath = pathcore.Normalize(fromDir, style)
 	}
 }
 

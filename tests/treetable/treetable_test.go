@@ -400,6 +400,106 @@ func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
 	}
 }
 
+func TestTreeTableInteractiveExpandRevealsOffscreenChildAndFeedback(t *testing.T) {
+	rows := []treetable.TreeTableRow{
+		{ID: "r1", Label: "Row 01", Children: []treetable.TreeTableRow{{ID: "r1a", Label: "Child 01A"}}},
+		{ID: "r2", Label: "Row 02"},
+		{ID: "r3", Label: "Row 03"},
+		{ID: "r4", Label: "Row 04"},
+		{ID: "r5", Label: "Row 05"},
+		{ID: "r6", Label: "Row 06"},
+		{ID: "r7", Label: "Row 07"},
+		{ID: "r8", Label: "Row 08"},
+		{ID: "legacy", Label: "Legacy services", HasChildren: true},
+	}
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	// Programmatic expansion before mount must not jump scroll to the bottom.
+	s.SetExpanded("r1", true)
+
+	const viewportH = 220
+	var requests []treetable.TreeTableRequest
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		treetable.TreeTable(c, s, []ui.TableColumn{
+			{ID: "name", Title: "Name", MinWidth: 260},
+		}, nil, treetable.Options{
+			Label:        "Resources",
+			ReduceMotion: true,
+			OnLoad: func(req treetable.TreeTableRequest) {
+				requests = append(requests, req)
+			},
+		}).Height(viewportH)
+	}, 520, viewportH)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Scroll to the bottom so "Legacy services" sits right at the bottom edge of the viewport.
+	tt.Scroll(200, viewportH/2, 0, 800)
+	tt.Frame()
+	legacyBefore, ok := tt.Find("Legacy services")
+	if !ok || legacyBefore.Y+legacyBefore.H > viewportH {
+		t.Fatalf("Legacy services should sit inside viewport after scrolling to bottom: %+v ok=%v", legacyBefore, ok)
+	}
+
+	// Interactively expand Legacy services at the bottom of the viewport.
+	clickTreeRow(t, tt, "Legacy services")
+	tt.Frame()
+	if !s.IsExpanded("legacy") {
+		t.Fatal("clicking Legacy services did not expand it")
+	}
+
+	// Its newly revealed notice row ("Loading children…" or "Load children") must
+	// be scrolled into the visible viewport rather than hidden below viewportH.
+	noticeLabel := "Loading children…"
+	if s.LoadState("legacy") != treetable.TreeTableLoading {
+		noticeLabel = "Load children"
+	}
+	notice, ok := tt.Find(noticeLabel)
+	if !ok || notice.H <= 0 || notice.Y < 0 || notice.Y+notice.H > viewportH {
+		t.Fatalf("expanded bottom branch notice %q fell outside viewport [0,%d]: bounds=%+v ok=%v",
+			noticeLabel, viewportH, notice, ok)
+	}
+
+	// Failure state on the revealed notice row stays visible inside the viewport.
+	if len(requests) > 0 {
+		if err := s.ReceiveChildren(requests[0], nil, errors.New("mock timeout")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		retry, ok := tt.Find("Retry loading")
+		if !ok || retry.H <= 0 || retry.Y < 0 || retry.Y+retry.H > viewportH {
+			t.Fatalf("failed lazy branch Retry control fell outside viewport [0,%d]: bounds=%+v ok=%v",
+				viewportH, retry, ok)
+		}
+	}
+
+	// Expanding a branch near the top whose first child is already inside the viewport
+	// must not disturb scroll position.
+	tt.Scroll(200, viewportH/2, 0, -800)
+	tt.Frame()
+	clickTreeRow(t, tt, "Row 01") // collapse
+	tt.Frame()
+	r2Before, ok := tt.Find("Row 02")
+	if !ok {
+		t.Fatal("missing Row 02 at top of viewport")
+	}
+	clickTreeRow(t, tt, "Row 01") // expand while child fits in viewport
+	tt.Frame()
+	r1After, ok := tt.Find("Row 01")
+	childAfter, okChild := tt.Find("Child 01A")
+	if !ok || !okChild || r1After.Y < 0 || childAfter.Y+childAfter.H > viewportH {
+		t.Fatalf("top branch expand misplaced row or child: r1=%+v child=%+v", r1After, childAfter)
+	}
+	if r1After.Y >= r2Before.Y {
+		t.Fatalf("expanding already-visible top branch unexpectedly scrolled Row 01 down: r1=%+v r2Before=%+v", r1After, r2Before)
+	}
+}
+
 // Click a non-control part of the name cell. In the official fallback it
 // is a native action inside the row; the enhanced SDK keeps the row itself.
 func clickTreeRow(t *testing.T, tt *ui.Tester, label string) {

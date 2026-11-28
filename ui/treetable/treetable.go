@@ -44,8 +44,11 @@ func treeTableSubmit(s *State, key treeTableKey, o Options) {
 	if s.branch(n.id) {
 		open := !s.IsExpanded(n.id)
 		s.SetExpanded(n.id, open)
-		if open && n.status == TreeTableUnloaded {
-			treeTableRequest(s, n.id, o)
+		if open {
+			s.markInteractiveExpand(key)
+			if n.status == TreeTableUnloaded {
+				treeTableRequest(s, n.id, o)
+			}
 		}
 	} else if o.OnActivate != nil {
 		o.OnActivate(n.id)
@@ -198,14 +201,35 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 			return
 		}
-		if !key.notice && open && n.status == TreeTableUnloaded {
-			treeTableRequest(s, n.id, o)
+		if !key.notice && open {
+			s.markInteractiveExpand(key)
+			if n.status == TreeTableUnloaded {
+				treeTableRequest(s, n.id, o)
+			}
 		}
 	}
 	if s.closed {
 		clearTreeExpansionHook(outline)
 	} else {
 		configureTreeExpansion(outline, onExpansion, reduced)
+	}
+	if !reportsTreeExpansion && !o.Disabled && !s.closed {
+		for key := range outline.Open.All() {
+			if !s.knownOpen.Has(key) {
+				if n := key.row; n != nil && !n.disabled && !key.notice {
+					s.revealChildOf = key
+				}
+			}
+		}
+	}
+	s.syncKnownOpen(outline.Open)
+	if key := s.revealChildOf; key.row != nil && !o.Disabled && !s.closed {
+		if outline.Open.Has(key) {
+			if parentIdx := s.visibleIndex(key); parentIdx >= 0 && len(s.order.children(key)) > 0 {
+				outline.List.ScrollIntoView(parentIdx + 1)
+			}
+		}
+		s.revealChildOf = treeTableKey{}
 	}
 	cleanColumns := tablecolumns.Sanitize(&outline.List, columns)
 	table := ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, func(key treeTableKey, col int) {

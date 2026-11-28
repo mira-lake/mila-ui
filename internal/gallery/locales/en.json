@@ -1862,6 +1862,8 @@
   "callQuestionStoryProse3": "The viewer is ready. Choose a viewport width for the next preview.",
   "callQuestionStoryProse4": "The viewer tests passed. Your viewport choice is queued for the next turn.",
   "callQuestionStoryProse4Direct": "The viewer tests passed and the viewport choice is saved.",
+  "callQuestionStoryProse4Pending": "The viewer tests passed. The viewport width choice is still open and will apply to the next preview once confirmed.",
+  "callQuestionStoryProse4Skipped": "The viewer tests passed. Keeping the default viewport width for now.",
   "callQuestionStoryProse5": "The next preview will use a compact viewport.",
   "callQuestionStoryProse5Custom": "I’ll check the preview using your setting: {answer}.",
   "callQuestionStoryProse5Wide": "The next preview will use a wide viewport.",

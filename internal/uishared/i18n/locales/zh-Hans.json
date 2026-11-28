@@ -1900,6 +1900,7 @@
   "pathPickerPermissionDenied": "没有权限访问此目录",
   "pathPickerPermissionHint": "无法读取当前路径的内容，请返回上级或选择其他目录。",
   "pathPickerNotFound": "路径不存在",
+  "pathPickerNotFoundExistingHint": "路径尚不存在，请返回上级或选择已有目录。",
   "pathPickerNotFoundHint": "所输入的路径在当前位置中不存在。",
   "pathPickerWillCreateHint": "路径尚不存在，确认后将自动创建该目录",
   "pathPickerCreateExplicitHint": "路径尚不存在，请点击新建文件夹或选择已有目录",
