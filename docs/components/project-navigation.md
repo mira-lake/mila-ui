@@ -244,13 +244,19 @@ persistent session hierarchy with live dynamic creation and removal motion:
   group and row transitions so single session inserts, atomic worktree +
   session creation, concurrent multi-item batches, archive undo removal, and
   whole-worktree removal reflow smoothly without nested double-collapse.
-- **Assembled sidebar chrome, filtering, hover cards, and context menus**:
-  `ProjectNavigation-04` wires a compact top bar (inline quick search,
-  `ui/filter.Editor` structured view filtering that preserves matched parent
-  paths and never auto-jumps selection when hidden, a quick display/sort
-  popover, and new project/session buttons), 380ms slow `SessionHoverCard` /
-  `WorktreeHoverCard` overlays, and right-click `WorktreeActionMenu` +
-  `menu.ActionMenu` context menus.
+- **Assembled sidebar chrome, composable view/filter menu, hover cards, and context menus**:
+  `ProjectNavigation-04` wires a compact 4-icon top bar (inline quick search,
+  a right-opening `menu.DropdownMenu` view and filter control menu combining
+  exclusive sort cascades, searchable 3-level `menu.MenuControlCheckbox`
+  filters, dynamic project and display-property `menu.MenuControlVisibility`
+  eye toggles, `menu.MenuControlSwitch` toggles, keep-open group header
+  `Reset`/`Show all` actions, and one-shot actions including a link to
+  `ProjectNavigation-05`, plus new project/session buttons and a slim
+  active-filter summary strip that occupies zero height when inactive), 380ms
+  slow `SessionHoverCard` / `WorktreeHoverCard` overlays, and right-click
+  `WorktreeActionMenu` + `menu.ActionMenu` context menus. Filtering preserves
+  matched parent paths, retains disclosure overrides while active, and never
+  auto-jumps `SelectedID` when hidden.
 
 ## Navigation and list settings
 

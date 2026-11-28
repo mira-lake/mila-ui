@@ -13,7 +13,7 @@ Package sources include [surface](../../../../ui/surface), [floatingpanel](../..
 | `surface.Dialog` | Host `open *bool` | Centered modal, close button | Short forms, multi-field tasks (`Dialog-01`..`06`) |
 | `surface.AlertDialog` | Host `open *bool` | Centered modal, no backdrop close | Destructive / irreversible confirmation |
 | `surface.Drawer` | Host `open *bool` | Window-edge modal (`DrawerLeft`/`DrawerRight`) | Detail inspectors, slide-over sheets (`Drawer-01`..`02`) |
-| `menu.DropdownMenu` / `ContextMenu` / `ActionMenu` | Click / right-click | Native menu navigation | Commands, row actions, hold-to-confirm (`Menu-01`..`11`, `ActionMenu-01`..`02`) |
+| `menu.DropdownMenu` / `ContextMenu` / `ActionMenu` | Click / right-click | Native menu navigation | Commands, row actions, hold-to-confirm, view/filter controls (`Menu-01`..`12`, `ActionMenu-01`..`02`) |
 
 ## 2. Key Composition Patterns
 

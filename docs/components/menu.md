@@ -372,18 +372,22 @@ cascading radio selections, searchable multi-level checkbox filters, eye
 visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 
 - **Group header actions (`MenuGroup.ActionLabel` / `OnAction`)**: places a
-  quiet right-aligned action (such as `Reset` or `Show all`) beside the group
-  heading without closing the popup.
+  quiet right-aligned keep-open native menu item (such as `Reset` or `Show all`)
+  beside the group heading, reachable by both pointer and keyboard without
+  closing the popup.
 - **Current value & modified tint (`Entry.Value` / `Active`)**: displays the
-  active selection or filter count beside submenu chevrons and tints modified
-  rows with restrained accent ink.
+  active selection or filter count beside submenu chevrons, exposes it in the
+  item's accessible description, and tints modified rows with restrained accent
+  ink.
 - **Keep-open inline controls (`Entry.Control`)**: `MenuControlSwitch` renders
   a compact trailing toggle switch while preserving the leading icon;
   `MenuControlCheckbox` renders a leading multi-select checkbox; and
   `MenuControlVisibility` renders a trailing eye / eye-off toggle. All three
-  keep the menu open on click so users can adjust multiple controls in one pass.
-- **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a compact live
-  filter input at the top of a submenu panel that filters entries (including
-  nested child labels) in place.
+  keep the menu open on activation so users can adjust multiple controls in one
+  pass.
+- **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a per-opener live
+  filter input at the top of a submenu panel (focusable via click, `/`,
+  `Ctrl+F`, or keyboard item activation) that narrows matching branches and
+  descendants in place while sizing control submenus compactly to their content.
 
 [Implementation](../../ui/menu)
