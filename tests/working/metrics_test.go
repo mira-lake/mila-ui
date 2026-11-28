@@ -3,6 +3,7 @@ package working_test
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 	"strings"
@@ -266,5 +267,333 @@ func TestStandaloneMetricStripRemainsScrollable(t *testing.T) {
 	tt.Frame()
 	if scroll.X <= 0 {
 		t.Fatal("standalone MetricStrip did not scroll")
+	}
+}
+
+func TestRoundMetricsToneHighlightAndPopoverDiagnostics(t *testing.T) {
+	appearances := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, ap := range appearances {
+		for _, tc := range []struct {
+			name string
+			tone working.MetricTone
+			note string
+		}{
+			{"warning", working.MetricToneWarning, "Prev input 24.8k → cache read 4.5k · Clue: 42m idle gap"},
+			{"danger", working.MetricToneDanger, "Prev input 24.8k → cache read 520 · Clue: model switched"},
+		} {
+			t.Run(ap.name+"/"+tc.name, func(t *testing.T) {
+				ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "tone-" + ap.name + "-" + tc.name}
+				snap := working.MetricsSnapshot{
+					Ref:      ref,
+					Terminal: true,
+					Outcome:  "Completed",
+					Metrics: []working.Metric{
+						{ID: "model", Label: "Model", Value: "Sol", Known: true},
+						{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+						{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: tc.tone, AlertNote: tc.note},
+					},
+				}
+				copied := false
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: ap.mode})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Children(func() {
+						working.RoundMetrics(c, working.MetricsOptions{
+							Snapshot: snap,
+							Slot:     ref,
+							Actions: func() {
+								button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { copied = true })
+							},
+						})
+					})
+				}, 780, 320)
+				tt.SetLocale("en")
+				tt.Frame()
+
+				if err := tt.Click("Copy"); err != nil {
+					t.Fatalf("left action click failed: %v", err)
+				}
+				if !copied {
+					t.Fatal("left action callback did not fire")
+				}
+				hitGroup, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+				if !ok || hitGroup.Bounds.W <= 0 {
+					t.Fatalf("missing flagged hit reading: ok=%t bounds=%v", ok, hitGroup.Bounds)
+				}
+				detailBtn, ok := tt.AccessByRole(ui.RoleButton, "Details")
+				if !ok || detailBtn.Bounds.W != 24 || detailBtn.Bounds.H != 24 {
+					t.Fatalf("expected 24x24 icon Details button, got ok=%t bounds=%v", ok, detailBtn.Bounds)
+				}
+				tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
+				if !tt.HasText(tc.note) {
+					t.Fatalf("details popover did not show diagnostic note %q", tc.note)
+				}
+				tt.Key(0, ui.KeyEscape)
+				if tt.HasText(tc.note) {
+					t.Fatal("Escape did not close details popover")
+				}
+			})
+		}
+	}
+}
+
+func TestRoundMetricsUnknownMetricNeverHighlights(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "unknown-honest"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Metrics: []working.Metric{
+			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+			{
+				ID: "hit", Label: "Cache hit", Known: false, Missing: "Unknown",
+				Tone: working.MetricToneDanger, AlertNote: "Should not render for unknown",
+			},
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Children(func() {
+			working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Slot: ref})
+		})
+	}, 780, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hitGroup, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit Unknown")
+	if !ok {
+		t.Fatal("unknown metric did not render its Missing placeholder")
+	}
+	// Unknown metrics render without the 22-DIP alert pill wrapper.
+	if hitGroup.Bounds.H >= 22 {
+		t.Fatalf("unknown metric unexpectedly rendered as alert pill: bounds=%v", hitGroup.Bounds)
+	}
+	detailBtn, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok {
+		t.Fatal("missing Details icon button")
+	}
+	tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
+	if !tt.HasText("Unknown") {
+		t.Fatal("details popover did not show Missing value")
+	}
+	if tt.HasText("Should not render for unknown") {
+		t.Fatal("unknown metric rendered alert diagnostic note")
+	}
+}
+
+func TestRoundMetricsNarrowPriorityKeepsAlertVisible(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "narrow-390"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "thinking", Label: "Thinking", Value: "high", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+			{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true},
+			{ID: "speed", Label: "Speed", Value: "≈ 42", Unit: "Token/s", Known: true},
+			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning, AlertNote: "Prev input 24.8k → cache read 4.5k"},
+		},
+	}
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Children(func() {
+			working.RoundMetrics(c, working.MetricsOptions{
+				Snapshot: snap,
+				Slot:     ref,
+				Actions: func() {
+					button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small, Variant: button.Quiet})
+					button.StyleButton(c, ui.Button(c, "Fork"), button.Style{Size: button.Small, Variant: button.Quiet})
+				},
+			})
+			ui.Text(c, "Below footer")
+		})
+	}, 390, 240)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hitGroup, hasHit := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+	if !hasHit {
+		t.Fatal("390px narrow footer dropped the flagged Warning cache hit reading")
+	}
+	copyRect, hasCopy := tt.Find("Copy")
+	detailBtn, hasDetail := tt.AccessByRole(ui.RoleButton, "Details")
+	belowRect, hasBelow := tt.Find("Below footer")
+	if !hasCopy || !hasDetail || !hasBelow {
+		t.Fatalf("missing footer landmarks: copy=%t detail=%t below=%t", hasCopy, hasDetail, hasBelow)
+	}
+	if belowRect.Y != 36 {
+		t.Fatalf("narrow footer wrapped or changed height: below.Y=%v", belowRect.Y)
+	}
+	if hitGroup.Bounds.X < copyRect.X+copyRect.W || hitGroup.Bounds.X+hitGroup.Bounds.W > detailBtn.Bounds.X {
+		t.Fatalf("flagged reading overlapped actions or details: copy=%v hit=%v detail=%v", copyRect, hitGroup.Bounds, detailBtn.Bounds)
+	}
+	settled := builds
+	tt.Frame()
+	if builds != settled+1 || tt.FramePending() {
+		t.Fatalf("settled narrow RoundMetrics kept scheduling frames: pending=%t", tt.FramePending())
+	}
+}
+
+func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "structured"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Source:   "sample_stream",
+		Observed: "2026-11-12T19:00:00+08:00",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "thinking", Label: "Thinking", Value: "high", Known: true},
+			{ID: "total", Label: "Total", Value: "24,800", Unit: "Token", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+			{ID: "speed", Label: "Speed", Value: "≈ 42", Unit: "Token/s", Known: true},
+			{ID: "input", Label: "Input", Value: "22,400", Unit: "Token", Known: true},
+			{ID: "read", Label: "Cache read", Value: "4,510", Unit: "Token", Known: true},
+			{ID: "output", Label: "Output", Value: "2,400", Unit: "Token", Known: true},
+			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning, AlertNote: "Prev input 24.8k → cache read 4.5k"},
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Children(func() {
+			working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Slot: ref})
+		})
+	}, 780, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	detailBtn, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok {
+		t.Fatal("missing Details button")
+	}
+	tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
+	for _, want := range []string{"Round 4", "Sol · high", "24,800", "1m 24s", "≈ 42", "Token breakdown", "Prev input 24.8k → cache read 4.5k"} {
+		if !tt.HasText(want) {
+			t.Fatalf("structured popover missing %q", want)
+		}
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("popover close button failed: %v", err)
+	}
+	if tt.HasText("Token breakdown") {
+		t.Fatal("popover remained open after clicking Close")
+	}
+}
+
+func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "hover-stable"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+			{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true},
+			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning},
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Children(func() {
+			working.RoundMetrics(c, working.MetricsOptions{
+				Snapshot: snap,
+				Slot:     ref,
+				Actions: func() {
+					style := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: true}
+					c.Key("copy")
+					button.ExpandingIconButton(c, "Copy reply text", icons.Copy(), style)
+					c.Key("fork")
+					button.ExpandingIconButton(c, "Fork from round", icons.GitFork(), style)
+				},
+			})
+		})
+	}, 420, 120)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	hitBefore, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+	if !ok {
+		t.Fatal("missing hit reading before hover")
+	}
+	detailBefore, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok {
+		t.Fatal("missing Details button before hover")
+	}
+	copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+	if !ok {
+		t.Fatal("missing Copy expanding button")
+	}
+	copyCenter := copyBtn.Bounds.Y + copyBtn.Bounds.H/2
+	detailCenter := detailBefore.Bounds.Y + detailBefore.Bounds.H/2
+	if diff := copyCenter - detailCenter; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("expanding action not vertically centered with trailing detail: copy=%v detail=%v", copyBtn.Bounds, detailBefore.Bounds)
+	}
+
+	// Hover the expanding button so it widens; right readings must stay rock-solid.
+	tt.Move(copyBtn.Bounds.X+copyBtn.Bounds.W/2, copyBtn.Bounds.Y+copyBtn.Bounds.H/2)
+	tt.Frame()
+
+	copyExpanded, _ := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+	if copyExpanded.Bounds.W <= copyBtn.Bounds.W {
+		t.Fatalf("expanding button did not widen on hover: before=%v after=%v", copyBtn.Bounds, copyExpanded.Bounds)
+	}
+	hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+	if !ok || hitAfter.Bounds != hitBefore.Bounds {
+		t.Fatalf("hovering left action shifted or hid right reading: before=%v after=%v (ok=%t)", hitBefore.Bounds, hitAfter.Bounds, ok)
+	}
+	detailAfter, ok := tt.AccessByRole(ui.RoleButton, "Details")
+	if !ok || detailAfter.Bounds != detailBefore.Bounds {
+		t.Fatalf("hovering left action shifted Details button: before=%v after=%v", detailBefore.Bounds, detailAfter.Bounds)
+	}
+	// Details button stays clickable even while a leading action is expanded.
+	tt.ClickAt(detailAfter.Bounds.X+detailAfter.Bounds.W/2, detailAfter.Bounds.Y+detailAfter.Bounds.H/2)
+	if !tt.HasText("Round 4") {
+		t.Fatal("Details button was blocked by expanded leading action")
+	}
+}
+
+func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "edge"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Metrics: []working.Metric{
+			{ID: "round-outcome", Label: "Outcome", Value: "ok", Known: true},
+			{ID: "danger", Label: "VeryLongAlertLabel", Value: strings.Repeat("9", 60), Known: true, Tone: working.MetricToneDanger},
+			{ID: "hit", Label: "Hit", Value: "18%", Known: true, Tone: working.MetricToneWarning, AlertNote: "Cache drop"},
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Children(func() {
+			working.RoundMetrics(c, working.MetricsOptions{
+				Snapshot: snap,
+				Slot:     ref,
+				IDs:      []string{"round-outcome", "round-outcome", "danger", "hit"},
+			})
+		})
+	}, 260, 120)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Oversized danger pill should not starve a smaller fitting warning pill.
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Hit 18%"); !ok {
+		t.Fatal("oversized danger pill starved fitting warning pill")
 	}
 }

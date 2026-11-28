@@ -3,10 +3,10 @@
 `WorkingBar` presents a host-supplied activity label with a decorative mark and
 optional current-round observations. AI Components → Working State starts with
 the live visual state directory `Working-01`, followed by overview bars
-`Working-02`–`Working-03` (lifecycle/rounds and readings/details) and activity
+`Working-02`–`Working-03` (lifecycle/rounds and readings/details), activity
 variants `Working-04`–`Working-11` (Codex sheen dot, Kimi moon phases, Claude
 starburst, Gemini dots, Mila five-line mark, fluid orb, particle orb and
-particle ring).
+particle ring), and the round-ending metrics footer `Working-12`.
 The standalone `ActivityIndicator-01` sphere and `ActivityIndicator-02` ring
 live under Specialized → Activity Indicator.
 
@@ -261,5 +261,15 @@ groups beside the fixed Details action. The details popover keeps its aligned
 values clear of the native scrollbar in either layout direction.
 
 Detail links connect work progress and readings to the distinct task, activity and session status controls.
+
+## Round metrics footer (`RoundMetrics`)
+
+`RoundMetrics` (`Working-12`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the structured details popover.
+
+Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
+
+- `Tone` applies only to `Known` readings; unknown readings (`Known == false`) remain quiet.
+- `MetricToneWarning` and `MetricToneDanger` render as semantic pills with an alert icon, add a subtle corner dot to the details trigger, and stay prioritized in narrow containers (e.g. 390 DIP).
+- The details popover organizes the round into a header (`model · thinking` subtitle + close button), hero KPIs (`total` / `elapsed` / `speed`), indented token breakdown (`input` → `read`/`write`, `output` → `reasoning`), a cache-hit progress bar with optional `AlertNote` callout, and compact metadata.
 
 [Implementation](../../ui/working)

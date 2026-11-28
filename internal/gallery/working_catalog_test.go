@@ -14,11 +14,11 @@ import (
 func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 	prepareCatalogNavigation()
 	all := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")]
-	if len(all) != 11 || all[0].Code != "Working-01" || all[0].ID != workingStateID {
+	if len(all) != 12 || all[0].Code != "Working-01" || all[0].ID != workingStateID {
 		t.Fatalf("working module did not start with Working-01: len=%d first=%v", len(all), all)
 	}
 	entries := all[1:]
-	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring"}
+	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring", "working-round-metrics"}
 	if len(entries) != len(want) {
 		t.Fatalf("working count=%d", len(entries))
 	}
@@ -140,7 +140,7 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 			for _, e := range catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")] {
 				got = append(got, e.Code)
 			}
-			if len(got) != 11 || got[0] != "Working-01" || !slices.IsSorted(got) {
+			if len(got) != 12 || got[0] != "Working-01" || !slices.IsSorted(got) {
 				t.Fatalf("module order drifted: %v", got)
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-module-%d-dark-%v", width, dark))

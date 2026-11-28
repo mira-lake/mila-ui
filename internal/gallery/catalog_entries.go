@@ -239,6 +239,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Working-09", "Fluid Orb", workingBarCatalogEntry(7)),
 	catalogIdentity("Working-10", "Particle Orb", workingBarCatalogEntry(9)),
 	catalogIdentity("Working-11", "Particle Ring", workingBarCatalogEntry(11)),
+	catalogIdentity("Working-12", "Round Metrics Footer", workingRoundMetricsCatalogEntry()),
 	catalogIdentity("ActivityIndicator-01", "Standalone Particle Orb", workingBarCatalogEntry(10)),
 	catalogIdentity("ActivityIndicator-02", "Standalone Particle Ring", workingBarCatalogEntry(12)),
 	catalogIdentity("Descriptions-01", "Basic Descriptions", descriptionsCatalogEntry(0)),

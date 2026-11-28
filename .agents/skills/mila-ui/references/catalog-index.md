@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (514 forms, 109 modules)
+## Gallery showroom (515 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -223,7 +223,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
 | Send Button | `SendButton-01` | `send-button` | [send_button.go](../../../../internal/gallery/send_button.go) |
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inlineedit.go](../../../../internal/gallery/inlineedit.go) |
-| Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working_bar.go](../../../../internal/gallery/working_bar.go), [working_state.go](../../../../internal/gallery/working_state.go) |
+| Working State | `Working-01..Working-12` | `working-bar`, `working-state` | [working_bar.go](../../../../internal/gallery/working_bar.go), [working_round_metrics.go](../../../../internal/gallery/working_round_metrics.go), [working_state.go](../../../../internal/gallery/working_state.go) |
 | Context | `Context-01..Context-03` | `context-percent`, `context-window`, `usage-meter` | [context_percent.go](../../../../internal/gallery/context_percent.go), [context_window.go](../../../../internal/gallery/context_window.go), [usage_meter.go](../../../../internal/gallery/usage_meter.go) |
 | AI Composer | `Composer-01..Composer-08` | `composer` | [composer.go](../../../../internal/gallery/composer.go), [composer_attachments.go](../../../../internal/gallery/composer_attachments.go), [composer_completion.go](../../../../internal/gallery/composer_completion.go), [composer_conversation.go](../../../../internal/gallery/composer_conversation.go), [composer_orchestration.go](../../../../internal/gallery/composer_orchestration.go), [composer_settings.go](../../../../internal/gallery/composer_settings.go), [composer_toolbar.go](../../../../internal/gallery/composer_toolbar.go), [composer_utility_rail.go](../../../../internal/gallery/composer_utility_rail.go) |
 | Model Selector | `ModelSelector-01..ModelSelector-03` | `composer`, `slider` | [model_selector.go](../../../../internal/gallery/model_selector.go) |

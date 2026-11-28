@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +17,23 @@ const (
 	metricGroupGap          float32 = 16
 	compactDetailButtonSize float32 = 24
 	metricsReadingGap       float32 = 12
+	roundReadingSepGap      float32 = 6
+)
+
+// MetricTone selects caller-supplied semantic emphasis for a known reading.
+// The zero value keeps the reading quiet; the UI never infers tone from values
+// or applies warning or danger styling to unknown readings (Known == false).
+type MetricTone uint8
+
+const (
+	// MetricToneDefault renders a quiet neutral reading.
+	MetricToneDefault MetricTone = iota
+	// MetricToneWarning highlights a notable degradation such as a cache hit drop.
+	MetricToneWarning
+	// MetricToneDanger highlights a severe anomaly or drop.
+	MetricToneDanger
+	// MetricTonePositive highlights a favorable reading when explicitly requested.
+	MetricTonePositive
 )
 
 // MetricsRef identifies the original observation and its local ending slot.
@@ -27,11 +45,86 @@ type MetricsRef struct{ Session, Thread, Round, Window string }
 // Quality carries partial/estimated/stale wording; none is inferred by the UI.
 // Group optionally clusters related rows in the details popover; empty values
 // render as a single unlabelled list.
+// Tone requests semantic emphasis for a Known reading; unknown readings always
+// render quiet regardless of Tone. AlertNote carries optional host-supplied
+// comparison or diagnostic context shown in tooltips and the details popover.
 type Metric struct {
 	ID, Label, Value, Compact, Unit, Missing    string
 	Known                                       bool
 	Quality, Source, Observed, Coverage, Detail string
 	Group                                       string
+	Tone                                        MetricTone
+	AlertNote                                   string
+}
+
+func (m Metric) effectiveTone() MetricTone {
+	if !m.Known {
+		return MetricToneDefault
+	}
+	return m.Tone
+}
+
+func (m Metric) isAlert() bool {
+	t := m.effectiveTone()
+	return t == MetricToneWarning || t == MetricToneDanger
+}
+
+func (m Metric) diagnosticNote() string {
+	if !m.Known {
+		return ""
+	}
+	if m.AlertNote != "" {
+		return m.AlertNote
+	}
+	if m.isAlert() {
+		return m.Detail
+	}
+	return ""
+}
+
+func (m Metric) tooltip() string {
+	tip := m.summary()
+	if note := m.diagnosticNote(); note != "" {
+		tip += "\n" + note
+	}
+	return tip
+}
+
+func metricTonePalette(tok themepkg.Tokens, tone MetricTone) (themepkg.Tone, bool) {
+	switch tone {
+	case MetricToneWarning:
+		return tok.Status.Warning, true
+	case MetricToneDanger:
+		return tok.Status.Danger, true
+	case MetricTonePositive:
+		return tok.Status.Success, true
+	default:
+		return themepkg.Tone{}, false
+	}
+}
+
+func metricToneIcon(tone MetricTone) *ui.SVG {
+	switch tone {
+	case MetricToneWarning:
+		return icons.TriangleAlert()
+	case MetricToneDanger:
+		return icons.CircleAlert()
+	default:
+		return nil
+	}
+}
+
+func snapshotAlertTone(metrics []Metric) MetricTone {
+	tone := MetricToneDefault
+	for _, m := range metrics {
+		switch m.effectiveTone() {
+		case MetricToneDanger:
+			return MetricToneDanger
+		case MetricToneWarning:
+			tone = MetricToneWarning
+		}
+	}
+	return tone
 }
 
 func (m Metric) value(compact bool) string {
@@ -284,9 +377,16 @@ type MetricsOptions struct {
 	Settings  func(MetricsRef, string)
 }
 
-func metricProvenance(m Metric) string {
+func metricProvenance(m Metric, includeDetail bool) string {
 	var parts []string
-	for _, part := range []string{m.Detail, m.Source, m.Observed, m.Coverage} {
+	candidates := []string{m.Source, m.Observed, m.Coverage}
+	if includeDetail {
+		candidates = append([]string{m.Detail}, candidates...)
+	}
+	if m.Known && m.AlertNote != "" && m.effectiveTone() == MetricToneDefault {
+		candidates = append([]string{m.AlertNote}, candidates...)
+	}
+	for _, part := range candidates {
 		if part != "" {
 			parts = append(parts, part)
 		}
@@ -299,11 +399,47 @@ type metricDetailGroup struct {
 	items []descriptions.DescriptionItem
 }
 
-func groupMetricDetails(metrics []Metric) []metricDetailGroup {
+func parseMetricPercent(m Metric) (float32, bool) {
+	if !m.Known {
+		return 0, false
+	}
+	for _, raw := range []string{m.Value, m.Compact} {
+		s := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "%"))
+		if s == "" {
+			continue
+		}
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
+			continue
+		}
+		return float32(v), true
+	}
+	return 0, false
+}
+
+func renderMetricAlertCallout(c *ui.Context, note string, palette themepkg.Tone) {
+	if note == "" {
+		return
+	}
+	bar := ui.Column(c).FillWidth().MinWidth(0).Padding(5, 8).Radius(themepkg.RadiusControl).Background(palette.Surface)
+	if c.Direction() == ui.RightToLeft {
+		bar.BorderWidth(0, 2, 0, 0).BorderColor(palette.Mark)
+	} else {
+		bar.BorderWidth(0, 0, 0, 2).BorderColor(palette.Mark)
+	}
+	bar.Children(func() {
+		ui.Text(c, note).MinWidth(0).FontSize(themepkg.FontCaption).LineHeight(1.45).TextColor(palette.Text).Selectable()
+	})
+}
+
+func groupMetricDetails(c *ui.Context, tok themepkg.Tokens, metrics []Metric) []metricDetailGroup {
 	var groups []metricDetailGroup
 	index := make(map[string]int, len(metrics))
 	for _, m := range metrics {
-		detail := metricProvenance(m)
+		tone, hasTone := metricTonePalette(tok, m.effectiveTone())
+		note := m.diagnosticNote()
+		includeDetail := !(hasTone && m.AlertNote == "" && note != "")
+		detail := metricProvenance(m, includeDetail)
 		if m.Quality != "" {
 			if detail != "" {
 				detail = m.Quality + " · " + detail
@@ -312,6 +448,22 @@ func groupMetricDetails(metrics []Metric) []metricDetailGroup {
 			}
 		}
 		item := descriptions.DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: detail}
+		if hasTone {
+			metric := m
+			palette := tone
+			callout := note
+			item.Content = func() {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(themepkg.SpaceMicro).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Children(func() {
+						if icon := metricToneIcon(metric.effectiveTone()); icon != nil {
+							ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
+						}
+						ui.Text(c, metric.value(false)).FontSize(themepkg.FontLabel).LineHeight(1.5).FontWeight(600).FontFeatures("tnum").TextColor(palette.Text).Selectable()
+					})
+					renderMetricAlertCallout(c, callout, palette)
+				})
+			}
+		}
 		gIdx, ok := index[m.Group]
 		if !ok {
 			gIdx = len(groups)
@@ -323,6 +475,277 @@ func groupMetricDetails(metrics []Metric) []metricDetailGroup {
 	return groups
 }
 
+func renderStructuredMetricRow(c *ui.Context, m Metric, tok themepkg.Tokens, indent bool) {
+	c.Key("row-" + m.ID)
+	palette, hasTone := metricTonePalette(tok, m.effectiveTone())
+	labelColor := tok.Text.Secondary
+	valueColor := tok.Text.Primary
+	if indent {
+		labelColor = tok.Text.Muted
+		valueColor = tok.Text.Secondary
+	}
+	if !m.Known {
+		valueColor = tok.Text.Muted
+	} else if hasTone {
+		valueColor = palette.Text
+	}
+	note := m.diagnosticNote()
+	includeDetail := !(hasTone && m.AlertNote == "" && note != "")
+	sub := metricProvenance(m, includeDetail)
+	if m.Quality != "" {
+		if sub != "" {
+			sub = m.Quality + " · " + sub
+		} else {
+			sub = m.Quality
+		}
+	}
+	col := ui.Column(c).FillWidth().MinWidth(0).Gap(themepkg.SpaceMicro)
+	col.Children(func() {
+		row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(themepkg.SpaceControl)
+		if indent {
+			row.PaddingStart(12)
+		}
+		row.Children(func() {
+			ui.Text(c, m.Label).FontSize(themepkg.FontCaption).TextColor(labelColor).SingleLine().Selectable()
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Children(func() {
+				if hasTone {
+					if icon := metricToneIcon(m.effectiveTone()); icon != nil {
+						ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
+					}
+				}
+				v := ui.Text(c, m.value(false)).FontSize(themepkg.FontCaption).FontFeatures("tnum").TextColor(valueColor).SingleLine().Selectable()
+				if hasTone {
+					v.FontWeight(600)
+				}
+			})
+		})
+		if sub != "" {
+			subEl := ui.Text(c, sub).MinWidth(0).FontSize(themepkg.FontMicro).LineHeight(1.4).TextColor(tok.Text.Muted).Selectable()
+			if indent {
+				subEl.PaddingStart(12)
+			}
+		}
+		if hasTone {
+			renderMetricAlertCallout(c, note, palette)
+		}
+	})
+}
+
+func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o MetricsOptions, location string, details []Metric, tok themepkg.Tokens) {
+	s := o.Snapshot
+	sep := tok.Border.Hairline
+	lookup := metricLookup{metrics: details}
+	consumed := make(map[string]bool, len(details))
+
+	// 1. Header: round title + model/thinking subtitle on left, outcome + close button on right.
+	var subtitleParts []string
+	for _, id := range []string{"model", "thinking"} {
+		if m := lookup.find(id); m != nil && m.Known && m.Value != "" {
+			subtitleParts = append(subtitleParts, m.Value)
+			consumed[id] = true
+		}
+	}
+	ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Start).Gap(themepkg.SpaceControl).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(themepkg.SpaceHairline).Children(func() {
+			ui.Text(c, i18n.Text(c, "metricsRound", map[string]any{"round": s.Ref.Round})).FontSize(themepkg.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
+			if len(subtitleParts) > 0 {
+				ui.Text(c, strings.Join(subtitleParts, " · ")).FontSize(themepkg.FontCaption).TextColor(tok.Text.Muted).Selectable()
+			}
+		})
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceInline).Children(func() {
+			if s.Outcome != "" {
+				ui.Text(c, s.Outcome).FontSize(themepkg.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+			}
+			c.Key("metrics-close")
+			closeLabel := i18n.Text(c, "metricsClose", nil)
+			cb := button.StyleButton(c, ui.Button(c, ""), button.Style{
+				Size: button.Small, Variant: button.Quiet, IconOnly: true,
+			}).Size(22, 22).MinHeight(22).Padding(0).Label(closeLabel).Tooltip(closeLabel)
+			fg := tok.Text.Muted
+			if cb.Hovered() || cb.Pressed() {
+				fg = tok.Text.Primary
+			}
+			cb.Children(func() {
+				ui.Icon(c, icons.X()).Size(13, 13).TextColor(fg).AccessHidden(true)
+			}).OnClick(func() { *open = false })
+		})
+	})
+
+	// 2. Hero KPI trio: total / elapsed / speed.
+	var heroes []Metric
+	for _, id := range []string{"total", "elapsed", "speed"} {
+		if m := lookup.find(id); m != nil {
+			heroes = append(heroes, *m)
+			consumed[id] = true
+		}
+	}
+	if len(heroes) > 0 {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 0).BorderWidth(1, 0, 1, 0).BorderColor(sep).Gap(themepkg.SpaceInline).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(themepkg.SpaceControl).AlignItems(ui.Start).Children(func() {
+				for _, m := range heroes {
+					c.Key("hero-" + m.ID)
+					palette, hasTone := metricTonePalette(tok, m.effectiveTone())
+					valColor := tok.Text.Primary
+					switch {
+					case !m.Known:
+						valColor = tok.Text.Muted
+					case hasTone:
+						valColor = palette.Text
+					case m.ID == "speed":
+						valColor = tok.Accent.Brand.Text
+					}
+					ui.Column(c).Basis(0).Grow(1).MinWidth(0).Gap(themepkg.SpaceHairline).Children(func() {
+						ui.Text(c, m.Label).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+						ui.Text(c, m.displayValue(false)).FontSize(themepkg.FontSection).FontWeight(600).FontFeatures("tnum").TextColor(valColor).SingleLine().Selectable()
+						sub := ""
+						if m.Known && m.Unit != "" {
+							sub = m.Unit
+						}
+						if m.Quality != "" {
+							if sub != "" {
+								sub += " · " + m.Quality
+							} else {
+								sub = m.Quality
+							}
+						}
+						if sub != "" {
+							ui.Text(c, sub).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+						}
+					})
+				}
+			})
+			for _, m := range heroes {
+				if palette, hasTone := metricTonePalette(tok, m.effectiveTone()); hasTone {
+					if note := m.diagnosticNote(); note != "" {
+						c.Key("hero-note-" + m.ID)
+						renderMetricAlertCallout(c, note, palette)
+					}
+				}
+			}
+		})
+	}
+
+	// 3. Token breakdown with parent/child hierarchy.
+	tokenOrder := []struct {
+		id     string
+		indent bool
+	}{
+		{"input", false},
+		{"read", true},
+		{"write", true},
+		{"output", false},
+		{"reasoning", true},
+	}
+	var tokenRows []struct {
+		metric Metric
+		indent bool
+	}
+	for _, spec := range tokenOrder {
+		if m := lookup.find(spec.id); m != nil {
+			tokenRows = append(tokenRows, struct {
+				metric Metric
+				indent bool
+			}{*m, spec.indent})
+			consumed[spec.id] = true
+		}
+	}
+	if len(tokenRows) > 0 {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(themepkg.SpaceInline).Children(func() {
+			ui.Text(c, i18n.Text(c, "metricsTokenBreakdown", nil)).FontSize(themepkg.FontMicro).FontWeight(500).TextColor(tok.Text.Muted)
+			for _, tr := range tokenRows {
+				renderStructuredMetricRow(c, tr.metric, tok, tr.indent)
+			}
+		})
+	}
+
+	// 4. Cache hit bar with semantic emphasis and diagnostic callout.
+	if hit := lookup.find("hit"); hit != nil {
+		consumed["hit"] = true
+		palette, hasTone := metricTonePalette(tok, hit.effectiveTone())
+		valColor := tok.Text.Primary
+		barColor := tok.Accent.Brand.Mark
+		if !hit.Known {
+			valColor = tok.Text.Muted
+		} else if hasTone {
+			valColor = palette.Text
+			barColor = palette.Mark
+		}
+		pct, hasPct := parseMetricPercent(*hit)
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Gap(themepkg.SpaceInline).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(themepkg.SpaceControl).Children(func() {
+				ui.Text(c, hit.Label).FontSize(themepkg.FontCaption).TextColor(tok.Text.Secondary).SingleLine().Selectable()
+				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Children(func() {
+					if hasTone {
+						if icon := metricToneIcon(hit.effectiveTone()); icon != nil {
+							ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
+						}
+					}
+					ui.Text(c, hit.value(false)).FontSize(themepkg.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(valColor).SingleLine().Selectable()
+				})
+			})
+			if hasPct {
+				ui.Box(c).FillWidth().Height(3).Radius(themepkg.RadiusPill).Background(sep).Clip().AccessHidden(true).Children(func() {
+					if pct > 0 {
+						ui.Box(c).Height(3).WidthPercent(pct).Radius(themepkg.RadiusPill).Background(barColor)
+					}
+				})
+			}
+			if hasTone {
+				renderMetricAlertCallout(c, hit.diagnosticNote(), palette)
+			}
+		})
+	}
+
+	// 5. Remaining metrics not already placed above.
+	var rest []Metric
+	for _, m := range details {
+		if !consumed[m.ID] {
+			rest = append(rest, m)
+		}
+	}
+	if len(rest) > 0 || s.RequestCount != "" || s.SpeedBasis != "" {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Gap(themepkg.SpaceInline).Children(func() {
+			for _, m := range rest {
+				renderStructuredMetricRow(c, m, tok, false)
+			}
+			if s.RequestCount != "" {
+				ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(themepkg.FontCaption).TextColor(tok.Text.Muted).Selectable()
+			}
+			if s.SpeedBasis != "" {
+				ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
+					ui.Text(c, s.SpeedBasis).FontSize(themepkg.FontCaption).TextColor(tok.Text.Muted).Selectable()
+				})
+			}
+		})
+	}
+
+	// 6. Concise provenance metadata (Source / Observed).
+	if s.Source != "" || s.Observed != "" {
+		ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Gap(themepkg.SpaceMicro).Children(func() {
+			if s.Source != "" {
+				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(themepkg.SpaceControl).Children(func() {
+					ui.Text(c, i18n.Text(c, "metricsSource", nil)).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, s.Source).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted).SingleLine().Selectable()
+				})
+			}
+			if s.Observed != "" {
+				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(themepkg.SpaceControl).Children(func() {
+					ui.Text(c, i18n.Text(c, "metricsObserved", nil)).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, s.Observed).FontSize(themepkg.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Selectable()
+				})
+			}
+		})
+	}
+
+	// 7. Optional settings footer.
+	if o.Settings != nil {
+		ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
+			c.Key("metrics-settings")
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+		})
+	}
+}
+
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
 	if *open && (c.WindowHidden() || anchor.IsDisabled() || !anchor.InView()) {
 		*open = false
@@ -330,19 +753,24 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
 	content := func() {
 		s := o.Snapshot
-		title := i18n.Text(c, "metricsRound", map[string]any{"round": s.Ref.Round})
-		if s.Outcome != "" {
-			title = i18n.Text(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
-		}
-		sep := themepkg.TokensFor(c.Theme()).Border.Hairline
-		ui.Column(c).FillWidth().Padding(0, 0, 8, 0).BorderWidth(0, 0, 1, 0).BorderColor(sep).Children(func() {
-			ui.Text(c, title).FontSize(themepkg.FontBody).FontWeight(600)
-		})
+		tok := themepkg.TokensFor(c.Theme())
 		details := s.Metrics
 		if o.DetailIDs != nil {
 			details = selectedMetrics(details, o.DetailIDs)
 		}
-		groups := groupMetricDetails(details)
+		if o.DetailIDs == nil && location == "round" {
+			renderStructuredMetricDetails(c, open, basisOpen, o, location, details, tok)
+			return
+		}
+		title := i18n.Text(c, "metricsRound", map[string]any{"round": s.Ref.Round})
+		if s.Outcome != "" {
+			title = i18n.Text(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
+		}
+		sep := tok.Border.Hairline
+		ui.Column(c).FillWidth().Padding(0, 0, 8, 0).BorderWidth(0, 0, 1, 0).BorderColor(sep).Children(func() {
+			ui.Text(c, title).FontSize(themepkg.FontBody).FontWeight(600)
+		})
+		groups := groupMetricDetails(c, tok, details)
 		showGroupChrome := len(groups) > 1 || (len(groups) == 1 && groups[0].title != "")
 		for i, g := range groups {
 			c.Key(struct {
@@ -746,36 +1174,335 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 	})
 }
 
+func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, reduceMotion bool) ui.Element {
+	label := i18n.Text(c, "metricsDetails", nil)
+	tok := themepkg.TokensFor(c.Theme())
+	palette, hasAlert := metricTonePalette(tok, alertTone)
+	c.Key("metrics-detail")
+	b := button.StyleButton(c, ui.Button(c, ""), button.Style{
+		Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: reduceMotion,
+	}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize).
+		Shrink(0).Padding(0).Label(label).Tooltip(label)
+	fg := tok.Text.Muted
+	if hasAlert {
+		fg = palette.Mark
+		if b.Hovered() || b.Pressed() || *open {
+			fg = palette.Text
+		}
+	} else if b.Hovered() || b.Pressed() || *open {
+		fg = tok.Text.Primary
+	}
+	b.Children(func() {
+		ui.Icon(c, icons.ChartNoAxesColumn()).Size(themepkg.IconSmall, themepkg.IconSmall).TextColor(fg).AccessHidden(true)
+	})
+	if hasAlert {
+		dotColor := palette.Mark
+		rtl := c.Direction() == ui.RightToLeft
+		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			const dotSize float32 = 5
+			x := r.X + r.W - dotSize - 2
+			if rtl {
+				x = r.X + 2
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + 2, W: dotSize, H: dotSize}, dotColor, dotSize/2)
+		})
+	}
+	return b.OnClick(func() { *open = !*open })
+}
+
+func measureRoundText(c *ui.Context, text string, size float32, weight int) float32 {
+	if text == "" {
+		return 0
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight, Features: "tnum"})
+	return float32(math.Ceil(float64(w)))
+}
+
+func measureRoundMetricWidth(c *ui.Context, m Metric) float32 {
+	tone := m.effectiveTone()
+	hasPill := tone != MetricToneDefault
+	valWeight := 400
+	if hasPill {
+		valWeight = 500
+	}
+	total := measureRoundText(c, m.Label, themepkg.FontCaption, 400)
+	total += themepkg.SpaceMicro + measureRoundText(c, m.displayValue(true), themepkg.FontCaption, valWeight)
+	if m.Known && m.Unit != "" {
+		total += themepkg.SpaceMicro + measureRoundText(c, m.Unit, themepkg.FontMicro, 400)
+	}
+	if m.Quality != "" {
+		total += themepkg.SpaceMicro + measureRoundText(c, "· "+m.Quality, themepkg.FontMicro, 400)
+	}
+	if hasPill {
+		if metricToneIcon(tone) != nil {
+			total += 12 + themepkg.SpaceMicro
+		}
+		// 7 DIP horizontal padding on each side + 1 DIP border on each side.
+		total += 16
+	}
+	return total + 1
+}
+
+type roundOutcomeKey struct{}
+type roundMetricKey struct {
+	id         string
+	occurrence int
+}
+type roundSepKey struct{ index int }
+
+func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok themepkg.Tokens) {
+	c.Key(roundMetricKey{id: m.ID, occurrence: occurrence})
+	tone := m.effectiveTone()
+	palette, hasTone := metricTonePalette(tok, tone)
+	if hasTone {
+		ui.Row(c).Height(22).Shrink(0).Padding(0, 7).Radius(themepkg.RadiusPill).
+			Background(palette.Surface).Border(1, palette.Border).
+			AlignItems(ui.Center).Gap(themepkg.SpaceMicro).
+			Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
+			if icon := metricToneIcon(tone); icon != nil {
+				ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
+			}
+			if m.Label != "" {
+				metricText(c, m.Label).TextColor(palette.Text)
+			}
+			metricText(c, m.displayValue(true)).FontWeight(500).TextColor(palette.Text)
+			if m.Known && m.Unit != "" {
+				metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(palette.Text)
+			}
+			if m.Quality != "" {
+				metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(palette.Text)
+			}
+		})
+		return
+	}
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).
+		Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
+		if m.Label != "" {
+			metricText(c, m.Label).TextColor(tok.Text.Muted)
+		}
+		v := metricText(c, m.displayValue(true)).FontWeight(400)
+		if m.Known {
+			v.TextColor(tok.Text.Secondary)
+		} else {
+			v.TextColor(tok.Text.Muted)
+		}
+		if m.Known && m.Unit != "" {
+			metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted)
+		}
+		if m.Quality != "" {
+			metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted)
+		}
+	})
+}
+
+func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids []string, tok themepkg.Tokens) {
+	slotBudget := ui.Local(root, "round-slot-width", func() float32 { return 0 })
+	items := selectedMetrics(s.Metrics, ids)
+	slot := ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(roundReadingSepGap).AlignItems(ui.Center).Justify(ui.End).Clip()
+
+	budget := *slotBudget
+	if budget > 0 && (s.Outcome != "" || len(items) > 0) {
+		sepW := measureRoundText(c, "·", themepkg.FontCaption, 400)
+		normalJoin := roundReadingSepGap + sepW + roundReadingSepGap
+		widths := make([]float32, len(items))
+		keep := make([]bool, len(items))
+		for i, m := range items {
+			widths[i] = measureRoundMetricWidth(c, m)
+		}
+		outcomeW := float32(0)
+		if s.Outcome != "" {
+			outcomeW = measureRoundText(c, s.Outcome, themepkg.FontCaption, 500) + 1
+		}
+
+		// Pass 1 (O(k)): reserve fitting danger then warning pills. Pills never
+		// carry "·" separators beside them, so each addition costs widths[i] +
+		// roundReadingSepGap (after the first).
+		var used float32
+		keptCount := 0
+		for _, priority := range []MetricTone{MetricToneDanger, MetricToneWarning} {
+			for i, m := range items {
+				if m.effectiveTone() != priority {
+					continue
+				}
+				add := widths[i]
+				if keptCount > 0 {
+					add += roundReadingSepGap
+				}
+				if used+add <= budget {
+					keep[i] = true
+					used += add
+					keptCount++
+				}
+			}
+		}
+
+		// Pass 2: include Outcome if it fits before any reserved pills.
+		keepOutcome := false
+		if outcomeW > 0 {
+			add := outcomeW
+			if keptCount > 0 {
+				add += roundReadingSepGap
+			}
+			if used+add <= budget {
+				keepOutcome = true
+				used += add
+				keptCount++
+			}
+		}
+
+		// Pass 3 (O(k)): fill remaining items in caller order. Precompute the
+		// index of the next already-kept pill for each position so adding a
+		// non-pill item updates width in O(1).
+		hasKeptAfter := make([]bool, len(items))
+		seen := false
+		for i := len(items) - 1; i >= 0; i-- {
+			hasKeptAfter[i] = seen
+			if keep[i] {
+				seen = true
+			}
+		}
+		prevKeptNormal := keepOutcome
+		hasKeptBefore := keepOutcome
+		for i, m := range items {
+			if keep[i] {
+				prevKeptNormal = false // Pass 1 only kept pills.
+				hasKeptBefore = true
+				continue
+			}
+			isPill := m.effectiveTone() != MetricToneDefault
+			add := widths[i]
+			switch {
+			case hasKeptBefore && hasKeptAfter[i]:
+				// Replacing an existing gap between prev and a following pill:
+				// keep the gap to the following pill and add the join from prev.
+				if prevKeptNormal && !isPill {
+					add += normalJoin
+				} else {
+					add += roundReadingSepGap
+				}
+			case hasKeptBefore:
+				if prevKeptNormal && !isPill {
+					add += normalJoin
+				} else {
+					add += roundReadingSepGap
+				}
+			case hasKeptAfter[i]:
+				add += roundReadingSepGap
+			}
+			if used+add <= budget {
+				keep[i] = true
+				used += add
+				prevKeptNormal = !isPill
+				hasKeptBefore = true
+			}
+		}
+
+		slot.Children(func() {
+			prevNormal := false
+			hasAny := false
+			if keepOutcome {
+				c.Key(roundOutcomeKey{})
+				metricText(c, s.Outcome).FontWeight(500).TextColor(tok.Text.Secondary)
+				prevNormal = true
+				hasAny = true
+			}
+			for i, m := range items {
+				if !keep[i] {
+					continue
+				}
+				isPill := m.effectiveTone() != MetricToneDefault
+				if hasAny && prevNormal && !isPill {
+					c.Key(roundSepKey{index: i})
+					metricText(c, "·").TextColor(tok.Text.Muted).AccessHidden(true)
+				}
+				renderRoundMetricItem(c, m, i, tok)
+				prevNormal = !isPill
+				hasAny = true
+			}
+		})
+	}
+
+	svc := c.Services()
+	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+		if r.W == *slotBudget {
+			return
+		}
+		*slotBudget = r.W
+		svc.Invalidate()
+	})
+}
+
 // RoundMetrics renders only a caller-confirmed ending in the matching original
 // slot. Caller keys each instance by original ref and retains its snapshot.
-// Summary truncates without wrapping/scrolling; actions and detail stay fixed.
+// Readings converge cleanly without wrapping or scrolling; flagged readings
+// stay prioritized in narrow widths while actions float cleanly without
+// shifting or reflowing the trailing readings and detail trigger.
 func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 	if !o.Snapshot.Terminal || o.Slot != o.Snapshot.Ref {
 		return ui.Element{}
 	}
+	tok := themepkg.TokensFor(c.Theme())
 	key := struct {
 		Kind string
 		Ref  MetricsRef
 	}{"round", o.Snapshot.Ref}
-	root := ui.Row(c.Key(key)).Height(36).FillWidth().MinWidth(0).Gap(themepkg.SpaceInline).AlignItems(ui.Center)
+	root := ui.Box(c.Key(key)).Height(36).FillWidth().MinWidth(0).
+		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
+	restActionsW := ui.Local(root, "round-actions-rest-w", func() float32 { return 0 })
+	curActionsW := ui.Local(root, "round-actions-cur-w", func() float32 { return 0 })
+	if o.Actions == nil {
+		*restActionsW = 0
+		*curActionsW = 0
+	}
 	return root.Children(func() {
 		if o.Actions != nil {
-			o.Actions()
+			// Built first so keyboard Tab order matches visual order (actions ->
+			// details), elevated via ZIndex(2) so hover-expanding labels cover
+			// readings cleanly, and clipped before the trailing Details trigger.
+			endReserve := compactDetailButtonSize + themepkg.SpaceInline
+			ui.Row(c).Absolute().Top(0).Bottom(0).Start(0).End(endReserve).ClipX().ZIndex(2).AlignItems(ui.Center).Children(func() {
+				actionsRow := ui.Row(c).AlignItems(ui.Center).Gap(themepkg.SpaceHairline)
+				if *restActionsW > 0 && *curActionsW > *restActionsW+1 {
+					actionsRow.Background(tok.Surface.Canvas).Radius(themepkg.RadiusControl)
+				}
+				actionsRow.Children(o.Actions)
+				svc := c.Services()
+				actionsRow.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					changed := false
+					if r.W != *curActionsW {
+						wasExpanded := *restActionsW > 0 && *curActionsW > *restActionsW+1
+						*curActionsW = r.W
+						nowExpanded := *restActionsW > 0 && *curActionsW > *restActionsW+1
+						if wasExpanded != nowExpanded {
+							changed = true
+						}
+					}
+					if r.W > 0 && (*restActionsW == 0 || r.W < *restActionsW) {
+						*restActionsW = r.W
+						changed = true
+					}
+					if changed {
+						svc.Invalidate()
+					}
+				})
+			})
 		}
-		ids := o.IDs
-		if ids == nil {
-			ids = []string{"model", "thinking", "elapsed", "total", "speed", "hit"}
-		}
-		var parts []string
-		for _, m := range selectedMetrics(o.Snapshot.Metrics, ids) {
-			parts = append(parts, m.summary())
-		}
-		if o.Snapshot.Outcome != "" {
-			parts = append([]string{o.Snapshot.Outcome}, parts...)
-		}
-		ui.Text(c, strings.Join(parts, " · ")).SingleLine().TextAlign(ui.End).Grow(1).MinWidth(0).FontSize(themepkg.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-		b := metricsDetailButton(c, open, false, 0, false)
-		metricDetails(c, b, open, o, "round")
+		// Base row owns stable readings and detail geometry so expanding
+		// hover actions on the leading edge never shift or drop readings.
+		base := ui.Row(c).Fill().MinWidth(0).Gap(themepkg.SpaceInline).AlignItems(ui.Center)
+		base.Children(func() {
+			if o.Actions != nil && *restActionsW > 0 {
+				ui.Box(c).Width(*restActionsW).Height(1).Shrink(0).AccessHidden(true)
+			}
+			ids := o.IDs
+			if ids == nil {
+				ids = []string{"model", "thinking", "elapsed", "total", "speed", "hit"}
+			}
+			renderRoundReadings(c, root, o.Snapshot, ids, tok)
+			alertTone := snapshotAlertTone(o.Snapshot.Metrics)
+			b := metricsRoundDetailButton(c, open, alertTone, false)
+			metricDetails(c, b, open, o, "round")
+		})
 	})
 }

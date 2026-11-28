@@ -50,7 +50,10 @@ type workingBarDemo struct {
 	code                           exampleCodeCache[workingCodeKey]
 }
 
-type workingBarFamily struct{ Forms, Previews, Modules [13]workingBarDemo }
+type workingBarFamily struct {
+	Forms, Previews, Modules         [13]workingBarDemo
+	RoundForm, RoundModule, RoundPrv workingRoundMetricsDemo
+}
 
 func newWorkingBarFamily() workingBarFamily {
 	var f workingBarFamily
@@ -58,6 +61,7 @@ func newWorkingBarFamily() workingBarFamily {
 		f.Forms[i].Live, f.Modules[i].Live = true, true
 		f.Forms[i].Activity, f.Modules[i].Activity, f.Previews[i].Activity = workingIDs[0], workingIDs[0], workingIDs[0]
 	}
+	f.RoundPrv.Scenario = roundScenarioWarning
 	return f
 }
 

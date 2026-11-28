@@ -150,6 +150,7 @@ All 505 active component forms use named families.
 | `Working-10` | Particle Orb | `working-particles` | 224 | [Usage](../components/working-bar.md) |
 | `ActivityIndicator-01` | Standalone Particle Orb | `particle-orb` | 225 | [Usage](../components/particle-orb.md) |
 | `Working-11` | Particle Ring | `working-particle-ring` | 226 | [Usage](../components/working-bar.md) |
+| `Working-12` | Round Metrics Footer | `working-round-metrics` | 802 | [Usage](../components/working-bar.md) |
 | `ActivityIndicator-02` | Standalone Particle Ring | `particle-ring` | 227 | [Usage](../components/particle-ring.md) |
 | `Context-03` | Advanced Context Window | `context-window-compaction` | 229 | [Usage](../components/context-window.md) |
 | `Context-01` | Context Percent | `context-percent-standard` | 230 | [Usage](../components/context-percent.md) |
