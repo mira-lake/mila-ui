@@ -28,7 +28,6 @@ func (d *taskMonitorDemo) init(language string) {
 		return
 	}
 	d.initialized = true
-	d.flat = true
 	d.nextID = 11
 	d.tasks = defaultMonitorTasks(language)
 }
