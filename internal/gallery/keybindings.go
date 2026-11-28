@@ -490,9 +490,14 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					})
 				})
 		} else {
+			tok := theme.TokensFor(t)
 			padX := float32(18)
+			padY := float32(7)
+			rowGap := float32(6)
 			if isNarrow {
 				padX = 14
+				padY = 9
+				rowGap = 7
 			}
 			c.Key("kb-scroll")
 			ui.Scroll(c).TrackScroll(&d.Scroll).FillWidth().MaxHeight(520).Padding(0, 0, 4, 0).Gap(20).Children(func() {
@@ -521,13 +526,6 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 									itemTitle := item.title(locale)
 									c.Key(item.ID)
 
-									tok := theme.TokensFor(t)
-									padY := float32(7)
-									rowGap := float32(6)
-									if isNarrow {
-										padY = 9
-										rowGap = 7
-									}
 									row := ui.Column(c).FillWidth().MinWidth(0).Gap(rowGap).Padding(padY, padX)
 									if pos > 0 {
 										row.BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)

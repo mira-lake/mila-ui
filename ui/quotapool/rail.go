@@ -502,6 +502,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			var onDisplayModeChange func(DisplayMode)
 			if o.OnDisplayModeChange != nil {
 				onDisplayModeChange = func(mode DisplayMode) {
+					if !state.owns(openRow.key) {
+						return
+					}
 					o.OnDisplayModeChange(mode)
 					c.Invalidate()
 				}
