@@ -30,10 +30,6 @@ func (d *orchDragState) resetActive() {
 	*d = orchDragState{insertIndex: -1}
 }
 
-func (d *orchDragState) resetAll() {
-	d.resetActive()
-}
-
 // A pill keeps its press handler while the keyed track follows the currently mounted owner.
 type orchPressRoute struct {
 	drag *orchDragState

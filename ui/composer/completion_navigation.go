@@ -322,7 +322,7 @@ func applyCompletionSelection(
 	state.refs = composercore.ValidateRefs(newText, nextRefs)
 	if (m.item.Trigger == TriggerCommand || trig.Kind == composercore.TriggerCommand) && m.item.ReplaceTrigger == 0 {
 		itemCopy := m.item
-		itemCopy.Meta = cloneStringMap(m.item.Meta)
+		itemCopy.Meta = composercore.CloneMeta(m.item.Meta)
 		state.selectedCommand = &itemCopy
 	}
 	state.resetCompletionPopup()

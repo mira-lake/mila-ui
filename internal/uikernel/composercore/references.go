@@ -51,7 +51,7 @@ func CloneTrackedRefs(refs []TrackedRef) []TrackedRef {
 	}
 	out := make([]TrackedRef, len(refs))
 	for i, r := range refs {
-		r.Meta = cloneMeta(r.Meta)
+		r.Meta = CloneMeta(r.Meta)
 		out[i] = r
 	}
 	return out
@@ -85,7 +85,7 @@ func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 		ref.ByteStart, ref.ByteEnd = span.start, span.end
 		ref.RuneStart = lastRune + utf8.RuneCountInString(text[lastByte:span.start])
 		ref.RuneEnd = ref.RuneStart + utf8.RuneCountInString(ref.Token)
-		ref.Meta = cloneMeta(ref.Meta)
+		ref.Meta = CloneMeta(ref.Meta)
 		out = append(out, ref)
 		lastByte, lastRune = span.end, ref.RuneEnd
 	}
@@ -257,7 +257,7 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 		chosen := occ[bestIdx]
 		claimed = append(claimed, chosen)
 		updated := ref
-		updated.Meta = cloneMeta(ref.Meta)
+		updated.Meta = CloneMeta(ref.Meta)
 		updated.ByteStart = chosen.start
 		updated.ByteEnd = chosen.end
 		updated.RuneStart = byteToRuneOffset(text, chosen.start)

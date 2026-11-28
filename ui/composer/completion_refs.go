@@ -20,7 +20,7 @@ func toPublicReference(ref composercore.TrackedRef) Reference {
 		Label:     ref.Label,
 		Subtitle:  ref.Subtitle,
 		Variant:   ref.Variant,
-		Meta:      cloneStringMap(ref.Meta),
+		Meta:      composercore.CloneMeta(ref.Meta),
 		RuneStart: ref.RuneStart,
 		RuneEnd:   ref.RuneEnd,
 	}
@@ -51,23 +51,12 @@ func restoreTrackedReferences(text string, refs []Reference) []composercore.Trac
 			Label:     r.Label,
 			Subtitle:  r.Subtitle,
 			Variant:   strings.TrimSpace(r.Variant),
-			Meta:      cloneStringMap(r.Meta),
+			Meta:      r.Meta,
 			RuneStart: r.RuneStart,
 			RuneEnd:   r.RuneEnd,
 		})
 	}
 	return composercore.ValidateRefs(text, tracked)
-}
-
-func cloneStringMap(src map[string]string) map[string]string {
-	if len(src) == 0 {
-		return nil
-	}
-	dst := make(map[string]string, len(src))
-	for k, v := range src {
-		dst[k] = v
-	}
-	return dst
 }
 
 func buildHighlightRanges(

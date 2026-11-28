@@ -816,3 +816,39 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
+	for _, delay := range []time.Duration{699 * time.Millisecond, 700 * time.Millisecond, 701 * time.Millisecond} {
+		t.Run(delay.String(), func(t *testing.T) {
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			stops := 0
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
+				composer.Composer(c, state, composer.Options{
+					Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+					OnStop: func() { stops++ },
+				})
+			})
+			click(t, tt, "Message composer")
+			tt.Advance(time.Minute)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			hint := func() bool {
+				_, ok := tt.AccessByRole(ui.RoleStatus, "Press Esc again to stop generating")
+				return ok
+			}
+			if !hint() {
+				t.Error("missing hint after first Escape")
+			}
+			tt.Advance(delay)
+			armed := delay <= 700*time.Millisecond
+			if hint() != armed || state.EscapeStopArmed(tt.Now()) != armed {
+				t.Errorf("hint = %v, want armed = %v", hint(), armed)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if (stops == 1) != armed || state.EscapeStopArmed(tt.Now()) == armed {
+				t.Errorf("after second Escape: stops = %d, armed = %v", stops, state.EscapeStopArmed(tt.Now()))
+			}
+		})
+	}
+}

@@ -338,14 +338,14 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 					d.Composer.ClearDraft()
 					return
 				}
-				d.Composer.EnqueueBlockWithPolicy(
-					ev.Text, ev.References, ev.DraftAttachments,
+				blk := d.Composer.EnqueueSubmissionWithPolicy(
+					ev,
 					composer.TurnSourceUser, d.queuePriority(), d.AutoMergeCallbacks,
 				)
 				d.LastAction = "enqueue"
 				d.LastDetail = galleryText(locale, "composerOrchFeedbackEnqueued", map[string]any{
 					"turns": fmt.Sprint(d.Composer.OrchestrationTurnCount()),
-					"atts":  fmt.Sprint(len(ev.DraftAttachments)),
+					"atts":  fmt.Sprint(len(blk.Messages[0].Attachments)),
 				})
 				d.Composer.ClearDraft()
 			},
@@ -536,8 +536,8 @@ composer.Composer(c, &m.Composer, composer.Options{
             m.steerImmediate(ev)
             return
         }
-        m.Composer.EnqueueBlockWithPolicy(
-            ev.Text, ev.References, ev.DraftAttachments,
+        m.Composer.EnqueueSubmissionWithPolicy(
+            ev,
             composer.TurnSourceUser, m.prefs.Priority, m.prefs.AutoMergeCallbacks,
         )
         m.Composer.ClearDraft()

@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 	"time"
 
@@ -377,4 +378,23 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 				state.Text, files.Len(), len(state.DraftAttachments()), state.OrchestrationTurnCount())
 		}
 	})
+}
+
+func TestDraftPreviewFirstLineLimit(t *testing.T) {
+	full := strings.Repeat("界", 48)
+	for _, tc := range []struct{ text, want string }{
+		{"\n\u2003\n one\u2003\t two\r\nthree", "one two"},
+		{full + "  \nnext", full},
+		{full + "界", strings.Repeat("界", 47) + "…"},
+		{strings.Repeat("界", 47) + " x", strings.Repeat("界", 47) + "…"},
+		{"\t\n\u2003", ""},
+	} {
+		state := composer.NewState()
+		state.Text = tc.text
+		got := state.DraftSlotSummaries(1)[0].Preview
+		state.Close()
+		if got != tc.want {
+			t.Errorf("preview for %q = %q, want %q", tc.text, got, tc.want)
+		}
+	}
 }

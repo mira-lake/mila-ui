@@ -49,3 +49,15 @@ func TestRankCandidatesLimitWithTiedTokens(t *testing.T) {
 		t.Fatalf("matches = %+v, want source indices 3 and 1 with score 2160", got)
 	}
 }
+
+func TestCloneMetaOwnership(t *testing.T) {
+	if CloneMeta(nil) != nil || CloneMeta(map[string]string{}) != nil {
+		t.Fatal("empty metadata must clone to nil")
+	}
+	meta := map[string]string{"path": "original"}
+	clone := CloneMeta(meta)
+	clone["path"] = "changed"
+	if meta["path"] != "original" {
+		t.Fatal("cloned metadata shares input storage")
+	}
+}
