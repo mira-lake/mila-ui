@@ -51,7 +51,7 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 
 // PageOptions describes a caller-owned page (one based). Total < 0 is unknown,
 // including when Loaded is positive. HasMore is authoritative in that case.
-// More chooses append presentation rather than numbered page navigation.
+// More shows a Load more action wired to Next and omits Previous.
 // Callbacks are local intents; the consumer adopts actual results separately.
 type PageOptions struct {
 	Page, PageSize, Loaded, Total int

@@ -81,7 +81,8 @@ and stacked bars. Normalized mode uses a fixed percentage axis, ignores
 Normalized bars use the same stack boundaries and original totals as
 [normalized areas](area-chart.md#modes), including when the total is
 subnormal.
-The default axis uses compact notation for extreme magnitudes when needed.
+Standard numeric ticks use `FormatValue` when supplied and otherwise use compact
+notation for extreme magnitudes where needed. Normalized ticks stay percentages.
 
 NaN leaves a gap; grouped bars keep that series' slot rather than moving another
 series into it. A missing visible component breaks a whole stack, keeping its
@@ -109,8 +110,9 @@ before click activation. When the same plot key is rebound, the incoming state
 supplies its own inspection and the plot retains its focus. The chart starts no
 timer or data job.
 
-Use short category labels and a bounded number of categories/series; horizontal
-labels are bounded and long vertical axes use sparse labels.
+Both orientations sample the bottom axis labels to fit the plot width. These
+are numeric ticks for horizontal bars and category labels for vertical bars.
+Horizontal bars also cap the width of the category labels on the left.
 
 `BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
 

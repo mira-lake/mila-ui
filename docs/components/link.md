@@ -58,12 +58,11 @@ link.Link(c, "Project repository", projectURL, link.Options{
 })
 ```
 
-`Icon` reserves a leading 16-DIP decorative slot; `External` adds the existing
-external-link glyph at the end, plus a localized accessible description. Slots
-follow text direction, belong to the same native hit/focus target and do not
-create additional Tab stops. The library paints only decoration, with no second
-click or keyboard engine. Disabled text/icons use the current theme's muted
-color. Host high-contrast/reduced-motion preferences remain native.
+`Icon` adds a leading decorative glyph. `External` adds an external-link glyph
+at the end and a localized accessible description. Each glyph is 14 DIP, with
+an additional 6-DIP gap reserved in its slot. Slots follow text direction and
+share the link's native hit and focus target. Disabled text and icons use the
+current theme's `Disabled.Text`.
 
 Decorated links are standalone. Use undecorated links within `RichText`: native
 inline text ignores element padding, so those standalone icon slots do not

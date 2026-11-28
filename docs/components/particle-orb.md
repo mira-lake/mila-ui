@@ -43,9 +43,10 @@ Point positions, sizes and the circular silhouette do not pulse.
 A host can map its silent/working status directly to `OrbResting`/`OrbWorking`,
 with Active supplied as visual motion permission. `OrbThinking` remains
 available for hosts with that fact and adds a surface highlight at the active
-rotation speed. `OrbPaused` stops and dims. Active=false, reduced motion,
-inactive windows and hidden nodes stop frame requests. A sphere whose box is
-fully outside the painter's visible rectangle also stops requesting frames.
+rotation speed. `OrbPaused` stops and dims. Switching `Active` from true to
+false stops rotation immediately and the afterglow continues requesting paint
+frames through its 300ms fade. Reduced motion, inactive windows, hidden nodes
+and a sphere fully outside the visible rectangle stop frame requests.
 After a paint gap over 250ms, motion resumes from the held pose. The independent
 ring retains its own slower motion profile.
 
@@ -66,8 +67,8 @@ At 28 DIP, Working targets 2.8 rad/s and Thinking 1.6 rad/s. Thinking narrows
 the highlight and gives it a concentrated glint, retaining the fixed round shell
 and gray/accent breathing. At 144 DIP speeds scale to 30% of the compact rate
 and the large-area breathing amplitude to 45%; intermediate sizes interpolate.
-A quiet transition freezes angle and breath phase immediately, then light fades
-for 300ms. On re-entry the sphere starts from the displayed light and resumes
+A quiet transition also holds the breath phase at its current position during
+the fade. On re-entry the sphere starts from the displayed light and resumes
 the held rotation and breathing phases. Breath strength and paused dimming
 return to their running levels within 300ms of motion. Reduced motion and
 inactive windows settle immediately. Independent rings keep their existing idle

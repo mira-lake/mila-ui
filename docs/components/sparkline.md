@@ -98,8 +98,11 @@ Scale policy matches visual meaning:
 
 - `SparklineLine` fits the observed `min..max` span with breathing room by
   default; set `IncludeZero: true` when zero-anchored magnitude matters, or pass
-  an explicit finite `Range: &LineChartRange{Min, Max}` (graphics clip to the
-  plot while readouts still report true sample values).
+  an explicit `Range: &LineChartRange{Min, Max}`. Graphics clip to the plot
+  and readouts report the original samples.
+- An explicit range requires ascending endpoints, a finite span and endpoint
+  magnitudes at most `math.MaxFloat64 / 8`. An invalid range clears inspection
+  and renders an error.
 - `SparklineBar` always includes `0` in its automatic domain so column lengths
   remain proportional to zero, splitting upward and downward from the zero line
   when negative values are present.

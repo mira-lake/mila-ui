@@ -152,7 +152,7 @@ See the [reading scale](markdown-reader.md#typography-and-code-appearance) for
 paragraph, code and spacing values. Preserve that reading rhythm rather than
 forcing it into the compact interface title scale.
 
-Spacing tokens remain 4/6/12/24/32, control/panel radii 6/12 and glyphs 14/16/20.
+Spacing tokens remain 4/6/12/24/32, control/panel radii 4/6 and glyphs 14/16/20.
 Use `c.Theme().Space(n)` when a component should follow an adjusted spacing unit.
 Heights and glyph sizes for buttons come from `button.Size`.
 
@@ -244,6 +244,17 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   `Shadow` (5 elevation layers, zero-alpha on OLED with explicit `el.NoShadow()`),
   `Chart` (8 data series + AA >= 4.5:1 `Axis`), `Diff` (plus `DiffTokensFor`),
   and `Progress` (track, active peak, breathing trough, and completed arc).
+- **Semantic tint** uses `theme.TintPercent` for 0–100% or `theme.TintAmount`
+  for a 0–1 ratio. Both clamp out-of-range inputs and treat NaN as explicit 0%.
+  Explicit 0% gives neutral monochrome. The zero value of `theme.Tint` uses
+  the component's default. `Amount(defaultAmount)` clamps that default to
+  [0, 1] and treats NaN as zero. `DefaultTagTintPercent` and
+  `DefaultTagTintAmount` express the shared tag default as 40% and 0.4.
+  `Tokens.TintTone` blends from `Status.Neutral` toward the supplied semantic
+  tone in Oklab. In OLED, the resting `Surface` stays at `Surface.Base` while
+  the other tone roles still follow the tint. `Tokens.TintColor` uses the same
+  concentration to blend an individual foreground or icon color from a
+  caller-supplied neutral color toward its base color.
 - **Host surfaces** use their resolved backdrop to keep neutral text readable.
   A readable `Theme.Text` carries through to `Text.Primary`, and corrections
   apply to the returned tokens. For a per-window appearance, pass it to

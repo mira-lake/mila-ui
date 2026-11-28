@@ -60,7 +60,8 @@ the slot stays 12×14 DIP.
 (`SessionDotStandard` default, `SessionDotSoft`, `SessionDotMonochrome`) tune
 status-dot visual density independently of pill badge tinting. `SessionDotFocused`
 keeps active, attention, unread, error, and reconnecting signals distinct while
-quieting idle and hibernated marks without altering their accessible labels.
+quieting idle, hibernated and offline marks while preserving their accessible
+labels. The offline mark keeps its hollow outline.
 `SessionUnreadInk(theme, saturation)` matches leading unread accents to the
 chosen dot saturation mode.
 
@@ -93,6 +94,8 @@ status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAge
 status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
 status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive})
 status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
+status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 4})
+status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: 2})
 ```
 
 - `SessionRuntimeTag` renders uniform 18-DIP chips for `RuntimeAgent` (`Agent`),
@@ -102,13 +105,22 @@ status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 12, Tone: s
   across locales. Empty or unrecognized kinds return a zero `ui.Element`.
 - `SessionWorkerBadge` distinguishes `SessionWorkerActive` (purple dot and
   active unsettled worker count) from `SessionWorkerFamily` (neutral network
-  icon and cumulative family total). Non-positive counts return a zero
-  `ui.Element` with no layout footprint. Counts above `Max` (default `99`)
-  display `99+` while preserving the exact count in the accessible label and
-  tooltip.
+  icon and cumulative family total).
+- `SessionRunningBadge` renders an 18-DIP-tall badge with a blue dot and
+  running-session count for a collapsed worktree or group row.
+- `SessionShellBadge` renders an 18-DIP-tall neutral badge with a terminal glyph
+  and a count of active short-lived shells.
 - `SessionWorktreeBadge` renders an 18×18 DIP icon-only micro-badge with zero
   visible text and a localized accessible name and tooltip that optionally
   includes `Branch`.
+
+All three count badges return a zero `ui.Element` for non-positive counts.
+Counts above `Max` display `<Max>+` (by default, `99+`). The accessible name and
+tooltip report the exact count by default. A custom `Label` replaces both.
+
+`TintIntensity` on runtime tags, active worker badges and running-session
+badges scales their semantic color toward full saturation over (0, 1]. Its
+zero value keeps full color. Set `Monochrome` to force a neutral tone.
 
 The ten tones and navigation badges describe compact conversation navigation.
 Detailed tasks, requests, native Working indicators and authoritative outcomes

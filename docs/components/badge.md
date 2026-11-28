@@ -42,9 +42,10 @@ tabular figures, clipped to the pill interior) and smoothly animate the capsule
 width across digit-count thresholds (`9` ↔ `10`, `99` ↔ `99+`). Static `Text`
 badges stay immediate, and `ReduceMotion` (instance or system), disabled states,
 and hidden windows settle without motion. `BadgeBox` paints a surface-matched
-cutout ring (`CutoutColor`, defaulting to `Theme().Background`; opt out via
-`NoCutout: true`) so corner indicators separate cleanly from icon strokes and
-avatar fills.
+cutout ring so corner indicators separate cleanly from icon strokes and avatar
+fills. An explicit `CutoutColor` takes precedence, followed by the nearest
+`WithCutoutColor` scope and then `Surface.Canvas`. Set `NoCutout: true` to hide
+the ring.
 
 ## Dot notifications, visibility and zero handling
 
@@ -75,8 +76,8 @@ unchanged.
 `Tone` selects `BadgeDanger` (default), `BadgeBrand`, `BadgeAccent`,
 `BadgeSuccess`, `BadgeWarning` or `BadgeNeutral`. Setting a non-zero `Color`
 (`ui.Hex("#93c5fd")`, `ui.Hex("#68b86c")`, `ui.Hex("#dc3545")`) overrides `Tone`
-and automatically picks dark (`#111110`) or white (`#ffffff`) ink by WCAG
-relative luminance.
+and automatically picks black (`#000000`) or white (`#ffffff`) ink for the solid
+fill by contrast ratio.
 
 ## CLI, server and collaborator presence
 

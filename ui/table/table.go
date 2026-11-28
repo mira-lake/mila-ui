@@ -10,6 +10,8 @@ import (
 
 // Options configures native table presentation. The host owns rows,
 // ordering, selection, stable keys and the lifetime of its ListState.
+// ReduceMotion disables row position animation. ValueBarCell uses its own option.
+// EmptyMessage overrides the localized message shown for zero rows.
 type Options struct {
 	// HeaderCell overrides state.HeaderCell for this build of a non-nil state.
 	// Table restores the previous handler on return, including nested calls and panic.
@@ -31,6 +33,7 @@ type Options struct {
 // where the explicit enhanced SDK is available. Sort/SortBy report the desired
 // order; the host supplies rows in that order. All native column resizing,
 // horizontal scrolling, selection and keyboard behavior remain available.
+// Table applies SubtleSelection and shows EmptyMessage for zero rows.
 // Set a bounded Height or Grow on the returned table in its host layout.
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
 	if state != nil && o.HeaderCell != nil {
@@ -64,7 +67,7 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 // ApplySelectionStyle configures the shared Table and TreeTable row appearance
 // before building either collection. Subtle selection uses an OLED outline in
 // the enhanced SDK. The official SDK keeps native selection colors.
-// It reports whether subtle selection is in use.
+// It reports whether subtle selection is in use. Table calls it automatically.
 func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) bool {
 	border, width := ui.Transparent, float32(0)
 	if subtle && tok.Mode == theme.AppearanceBlack {
@@ -79,7 +82,8 @@ func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) boo
 }
 
 // EmptyState adds a centered status overlay inside this build's table.
-// An empty message uses the localized default. The caller checks for empty rows.
+// An empty message uses the localized default. Table calls it for zero rows.
+// When composing a native collection directly, check the row count before calling.
 func EmptyState(c *ui.Context, table ui.Element, message string) {
 	if message == "" {
 		message = i18n.Text(c, "tableEmpty", nil)

@@ -58,7 +58,8 @@ type ValueBarOptions struct {
 	Value float64
 	// Scale is the shared positive maximum for all rows in this metric column.
 	// When Scale is nonfinite or <= 0, positive values draw no bar width while
-	// still rendering their formatted text.
+	// still rendering their formatted text. Values above Scale use the maximum
+	// bar width and retain their original readout.
 	Scale float64
 	// Text is the caller-formatted exact readout, rendered with tabular
 	// numerals aligned to the column's trailing edge. Assistive technology
@@ -105,6 +106,7 @@ type ValueBarOptions struct {
 	// ReduceMotion skips bar entrance and value transitions, snapping directly
 	// to the target length and exact readout. System Preferences.ReduceMotion,
 	// Context.Instant(), hidden or inactive windows and disabled cells also snap.
+	// Set this field independently of Table's row motion option.
 	ReduceMotion bool
 }
 
@@ -226,7 +228,8 @@ func activeTableEntranceClock(c *ui.Context, fallback ui.Element) (clock *valueB
 // elapsed time advances while hidden, matching native MyGo Hidden semantics;
 // unmounting and remounting the table starts a fresh entrance generation.
 // Use the visible readout or its cell as host. A laid-out host with no
-// visible area requests no animation frames.
+// visible area requests no animation frames. Set o.ReduceMotion to skip the
+// entrance for this cell independently of Table's row motion option.
 func ValueBarEntranceProgress(c *ui.Context, host ui.Element, o ValueBarEntranceOptions) float32 {
 	m := valueBarMotionFor(c, host, o.ReduceMotion)
 	o.ReduceMotion = m.cellInstant

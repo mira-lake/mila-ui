@@ -5,7 +5,7 @@ noninteractive: no checkbox state, click action, Tab stop or command. Use it
 beside task text or inside a dialog, with the host retaining the actual task
 identity, operation and outcome. Pass a `status.State` for the current phase.
 The gallery route is `status-indicator`
-(page 113), under Basic Controls → Status and feedback.
+(page 113), under **Basic Controls → Status Indicator**.
 
 Example imports for this page:
 

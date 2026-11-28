@@ -54,8 +54,10 @@ also provides the keyboard actions when there is no interactive legend. A
 zero-width span has no track action. A visible legend can still show and
 inspect an actual zero amount.
 
-`UsageColor(index)` is the seven-color categorical sequence. Transparent segment
-colors use their input-order color; supply explicit `Color` values when category
+`UsageColor(index)` returns a slot from the Light appearance's seven-color
+categorical scale. For transparent segment colors, the meter uses each segment's
+input index and the current theme. Use `UsageColorFor(c.Theme(), index)` in a
+custom legend to match those slots. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
 Numbers use tabular font features and compact `k` notation above 1,000; hosts that
@@ -63,8 +65,9 @@ need exact formatted counts can use ContextAmount or StableValue separately.
 
 ## Inspection and motion
 
-A two-DIP gutter is removed from the end of each measured span. It does not
-inflate category widths or assign minimum visible quantities to small amounts.
+The target gutter is 2 DIP. Narrow segments keep the pixels left after rounding
+both edges to device pixels. A following segment can donate the gap if it has
+room, and a segment that ends the track needs no trailing deduction.
 The remainder has its own neutral span and legend item. Track and legend
 consume the same data and stable IDs.
 

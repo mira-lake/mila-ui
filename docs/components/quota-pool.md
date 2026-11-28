@@ -23,25 +23,24 @@ Each compact pool focuses on at most two dimensions:
    so every item in a rail shares the same outer diameter.
 3. **Anchored detail card (`Groups`)**: deeper cycles (such as monthly quotas)
    and secondary provider buckets (such as an Opus/Codex bucket) live in the
-   anchored `DetailCard`. Each window uses a compact 2-row layout — `Label ·
-   Resets in …` with a right-aligned tabular percentage (overrideable via
-   `Window.ValueText`) above a 6-DIP `meter.CapacityBarCompact` with optional
-   elapsed-time reference ticks. The bar's accessible label announces the active
-   scale, complement percentage, and elapsed cycle, while its hover tooltip also
-   appends optional `Detail` and `Meta` notes.
+   anchored `DetailCard`. Above the 6-DIP compact capacity bar, the window shows
+   `Label` followed by any `Detail` and `Meta` notes, and a right-aligned tabular
+   reading preceded by an optional `ValueLabel`. The bar can show an elapsed-time
+   tick. Its accessible reading includes the active scale, complement percentage
+   and elapsed cycle when available. The hover tooltip also includes the notes.
    - **`DisplayMode`**: defaults to `DisplayUsed` (zero value and any
      unrecognized enum value fall back to `DisplayUsed`: bar length
      `100 - Remaining`, elapsed tick at `Elapsed`, and tabular consumed
      percentage). Switch to `DisplayRemaining` to plot remaining percentage
      (`Remaining`) with the elapsed tick at `100 - Elapsed`. Compact rail
      indicators always represent remaining water level regardless of
-     `DisplayMode`.
-   - **Header mode tag (`OnDisplayModeChange`)**: when set on
-     `DetailCardOptions` or `RailOptions`, the card header renders a compact
-     clickable status tag beside the refresh button to toggle between `Used`
-     and `Left`. The widget does not persist the active mode internally; store
-     the `next` mode delivered to `OnDisplayModeChange` in host state and pass
-     it back through `DisplayMode`.
+     `DisplayMode`. Switching modes recomputes the generated percentage and bar
+     readings. A non-empty `Window.ValueText` continues to override the tabular
+     reading in either mode.
+   - Set `OnDisplayModeChange` on `DetailCardOptions` or `RailOptions` to show the
+     header toggle between `Used` and `Left`. The refresh action is optional.
+     Store the mode received by the callback in host state and pass it back
+     through `DisplayMode`.
 
 ## Two visual variants
 
@@ -86,6 +85,7 @@ type QuotaBarModel struct {
 	Variant      quotapool.Variant
 	HidePercent  bool
 	OpenOnHover  bool
+	DisplayMode  quotapool.DisplayMode
 	RefreshingID string
 	FetchQuota   func(poolID string, done func())
 }
@@ -120,6 +120,10 @@ func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
 		HidePercent: m.HidePercent,
 		AlignBottom: true,
 		OpenOnHover: m.OpenOnHover,
+		DisplayMode: m.DisplayMode,
+		OnDisplayModeChange: func(next quotapool.DisplayMode) {
+			m.DisplayMode = next
+		},
 		OnRefresh: func(p quotapool.Pool) {
 			m.RefreshingID = p.ID
 			if m.FetchQuota != nil {

@@ -41,7 +41,7 @@ A click chooses a row, Ctrl/Cmd-click changes one choice, and Shift-click
 extends the choice. Up/Down, Home/End and native range shortcuts remain MyGo's.
 Column headers request sorting through `Sort`/`SortBy`; the host then supplies
 rows in that order. Interactive cell contents retain their own native actions.
-`table.Options.ReduceMotion` flushes position animation; system ReduceMotion
+`table.Options.ReduceMotion` flushes row position animation. System ReduceMotion
 is also respected.
 
 ## Reuse with other native collections
@@ -71,11 +71,13 @@ source-data processing.
 
 The gallery adds a fixed, unsortable checkbox column using
 `checkbox.CheckboxState` with `checkbox.Options.HideLabel`. The label remains its
-accessible name. `table.Options.HeaderCell` builds the all/mixed checkbox in that
-column during this build. With a non-nil state, Table restores the previous
-handler on return. A nil option uses the state’s handler, and a nil state
-uses native headers. Checkbox clicks update the same stable-ID selection without
-also selecting a row. Native row Ctrl/Cmd and Shift selection remains available.
+accessible name. `table.Options.HeaderCell` takes a `func(ui.Element, int)` that
+can build the all/mixed checkbox in that column. For a non-nil state, the
+handler overrides `state.HeaderCell` only during the current build. `Table`
+restores the previous hook after nested builds and during panic unwinding. A
+nil option uses the state's handler, and a nil state uses native headers.
+Checkbox clicks update the same stable-ID selection without also selecting a row.
+Native row Ctrl/Cmd and Shift selection remains available.
 
 Keep an authoritative source snapshot separately from sorted rows. Derive order
 from that snapshot when `Sort` changes; clearing Sort must restore supplied order,
@@ -88,14 +90,17 @@ uses the library default. The native header remains visible for zero rows.
 `SubtleSelection` opts into a quiet chosen-row fill and regular text color in the
 enhanced SDK. Pure Black uses a black fill and a 1 DIP selection outline.
 Official MyGo retains native chosen-row colors. These options never change
-which rows are chosen.
+which rows are chosen. `Table` already applies `SubtleSelection` and builds
+the empty state from `EmptyMessage`. Use `ApplySelectionStyle` and `EmptyState`
+when composing those features directly with native collections.
 
 Parent/child selection, lazy children and row reveal/exit poses are provided by
 [TreeTable](tree-table.md), with their own interaction contracts. Tree expansion
 must not be inferred from an animation or a row's visual position. Bounded
 1-based page-number navigation (`table.PageNav`, `Pagination-01`) and unknown-total
 status or load-more controls (`table.Pagination`, `Pagination-02`) are documented
-in [Pagination](pagination.md); `Table` itself does not slice or fetch pages implicitly.
+in [Pagination](pagination.md). With `PageOptions.More` enabled, Load more
+uses the `Next` callback. The host supplies the page's rows to `Table`.
 
 `table.QueryBar` wraps caller-built search and filter fields in a toolbar with
 a localized accessible name. `table.CollectionNotice` uses the window locale
@@ -146,9 +151,9 @@ table.Table(c, &list, columns, len(rows), func(row, col int) {
 }, table.Options{HeaderCell: headerCell, Label: "Projects"}).Height(336)
 ```
 
-Native Table supplies indexes into the **projected slice**, even when the visual
-order changes. Dispatch regular cells, column headers and their actions by
-`columns[col].ID`. Handle `ListState.HeaderMenu`'s `col == -1` separately for
+The `HeaderCell` hook and native Table cell builder receive indexes into the
+**projected slice**, even when the visual order changes. Dispatch regular cells,
+column headers and their actions by `columns[col].ID`. Handle `ListState.HeaderMenu`'s `col == -1` separately for
 the blank header area. If you supply spanning rows with `ListState.Header`,
 handle those rows before indexing. MyGo calls their cell builder with `col == 0`
 even when no columns are visible. The [executable public example](../../tests/table/columns_test.go)
@@ -245,7 +250,8 @@ anchor-edge baseline hairline, whereas unknown or missing values
 (`Unknown: true`, nonfinite, or negative inputs) display `UnknownText` (default
 `"—"`) with no bar and no hairline. Any positive finite value with a valid scale
 retains a `min(width, 3 DIP)` settled sliver so tiny non-zero magnitudes are
-never conflated with zero.
+never conflated with zero. If `Value` exceeds a valid `Scale`, the bar length
+saturates at the full available width and the readout keeps the original value.
 
 By default (`ValueBarEnd`), bars anchor to the trailing edge behind the numeric
 reading; callers may opt into `ValueBarStart` for leading-edge alignment. On
@@ -258,7 +264,17 @@ percentages where `Value: 0.123` renders `"12.3%"`) should animate; when
 `FormatValue` is nil, `ValueBarCell` animates `Text` only when it contains a
 single unambiguous decimal readout matching `Value` and otherwise displays
 `Text` verbatim. Plain numeric columns alongside value bars can share the same
-table-scoped clock via `table.ValueBarEntranceProgress`.
+table-scoped clock via `table.ValueBarEntranceProgress`. In a cell callback,
+pass the same row index and entrance key as the corresponding bar. This example
+uses a known `cost` and passes matching entrance options in `o`. The readout
+keeps the exact value in its accessible label.
+
+```go
+host := ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).AlignItems(ui.Center).Justify(ui.End)
+p := table.ValueBarEntranceProgress(c, host, o)
+shown, exact := fmt.Sprintf("$%.2f", cost*float64(p)), fmt.Sprintf("$%.2f", cost)
+host.Children(func() { ui.Text(c, shown).FontFeatures("tnum").Label(exact) })
+```
 
 Because the entrance clock belongs to the `table.Table` instance rather than
 virtualized row elements, scrolling rows out of view and back or reordering
@@ -266,9 +282,11 @@ keyed rows preserves the settled generation without replaying from zero. Inside
 a `Hidden(true)` container the table stays mounted and elapsed entrance time
 continues advancing, matching native MyGo `Hidden` semantics; unmounting and
 remounting the table starts a fresh entrance. Enabling
-`ValueBarOptions.ReduceMotion`, system `Preferences.ReduceMotion`,
-`Context.Instant()`, or hiding the window snaps bars and readouts directly to
-their settled values.
+system `Preferences.ReduceMotion` or `Context.Instant()` settles the shared
+clock, as does hiding or deactivating the window. For a host-level motion
+setting, pass it to `ValueBarOptions.ReduceMotion` and
+`ValueBarEntranceOptions.ReduceMotion` as well as to
+`table.Options.ReduceMotion`, which only controls row motion.
 
 The entrance uses native MyGo layout, canvas painting and `Element.AnimateTo`.
 

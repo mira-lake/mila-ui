@@ -53,7 +53,9 @@ Hidden/clipped drawing does not schedule its own loop; elapsed animations settle
 when painted again. System reduced motion and `ReduceMotion` land immediately.
 Replay in the gallery is an explicit demo action that creates a new dial identity.
 
-The root exposes `RoleMeter` with its current value and range. The host supplies the label and thresholds.
+Available readings expose `RoleMeter` with the current numeric value and range.
+Unavailable readings expose `RoleGroup` with the supplied label, detail as its
+accessible description, and a localized unavailable value.
 
 `Gauge-01..05` demonstrate the ring, labelled thresholds, custom range, compact
 reading and unavailable data. Clear the availability checkbox in `Gauge-05` to

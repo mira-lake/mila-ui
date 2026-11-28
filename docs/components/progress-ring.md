@@ -40,8 +40,10 @@ gaps so round caps never blur into dots:
   `InProgress` segments as the brighter, gently breathing focal tone, completed
   segments as a calm settled neutral gray,
   and remaining slots as subtle track segments.
-- `Total > MaxSegments`: switches smoothly to a continuous arc showing
-  `Completed / Total` and optional trailing `InProgress` progress.
+- The ring switches to a continuous arc when `Total > MaxSegments` or when the
+  resolved diameter and stroke width leave too little clearance between round
+  caps. The arc shows `Completed / Total` and optional trailing `InProgress`
+  progress.
 
 `Center` renders optional centered tabular text (such as the completed count)
 when the resolved diameter is at least 22 DIP. Value changes animate smoothly

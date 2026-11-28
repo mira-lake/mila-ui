@@ -35,7 +35,7 @@ finite percentage. Unknown or invalid input is a neutral dash, not zero.
 | Below 70%, including explicit zero | Success, a restrained green |
 | 70% to below 90% | Warning, a restrained amber |
 | 90% or above, including overflow | Danger, a restrained red |
-| Unknown or invalid | TextMuted |
+| Unknown or invalid | `Status.Neutral.Text` |
 
 These are Mila UI presentation bands. They do not change with a compaction
 marker, select a model policy or execute work. Category colors continue to
@@ -52,11 +52,9 @@ The companion ring uses a dashed neutral track for unavailable readings and
 a continuous unfilled track for a known zero.
 
 The returned native text element accepts normal FontSize and FontWeight
-adjustments. The basic panel uses regular emphasis while open and stronger
-emphasis while folded. The advanced map keeps the percentage secondary while
-open and promotes it when the map is folded. Shared meaning does not require
-every placement to have the same font size. No separate narrow component is
-created; the existing layout adapts to its available width.
+adjustments. The basic panel uses the same percentage size and weight open and
+folded. The advanced window keeps the percentage secondary while open and gives
+it more emphasis when folded.
 
 Numeric content transitions use native MyGo behavior and settle without a
 timer or persistent view loop. Inspection, folding and reading remain separate
@@ -73,7 +71,8 @@ thread and preserve it while hidden. Pass the current `ContextRef` as the
 expected value. A stale expected ref or a different program, session or window
 is rejected. The host decides which source revisions and requests can publish.
 Reading callbacks carry the exact displayed `ContextRef`; nil disables read
-actions while leaving the summary available.
+actions while leaving the summary available. Call `state.Close()` to dismiss the
+open popover and retain the detail-expanded preference for the next opening.
 
 `ContextCapacityWith` accepts `ContextCapacityOptions` to configure `Read`,
 `Compaction` (`ContextCompaction`, sharing `Context-03`'s host-owned
@@ -111,10 +110,11 @@ The anchored popover uses a calm two-stage disclosure layout at a steady width:
   **Reserve** and **Available** budget rows (carrying the keyboard-accessible
   last-compaction receipt tooltip), and screen-reader status announcements.
 - **Live compaction motion**: While compaction is running, the capacity ring
-  renders a calm breathing halo and orbiting luminous sweep (pausing when
-  hidden or inactive and slowing under `ReduceMotion`), and smoothly retracts
-  its arc, track segments, and occupancy tone from high to low with a one-shot
-  settle halo when usage drops.
+  renders a breathing halo and orbiting sweep when visible and active.
+  `ReduceMotion` makes the halo and sweep static. With motion enabled, a known
+  reading outside the running state triggers a one-shot settle halo if clamped
+  occupancy drops at least five percentage points from a known reading, or if
+  it drops as compaction stops.
 
 Host-formatted amounts and quality remain intact. Without a formatted Text,
 amounts retain numeric precision, including fractions smaller than one.

@@ -1218,6 +1218,10 @@ quotapool.Rail(c, &model.Rail, pools, quotapool.RailOptions{
     Variant:     quotapool.VariantSubmergedLogo,
     AlignBottom: true,
     OpenOnHover: model.OpenOnHover,
+    DisplayMode: model.DisplayMode,
+    OnDisplayModeChange: func(next quotapool.DisplayMode) {
+        model.DisplayMode = next
+    },
 })`
 
 const quotaPoolWorkbenchUsage = `// Place quotapool.Rail inside the lower region of ShellLayout A1 (52 DIP).
@@ -1227,6 +1231,10 @@ quotapool.Rail(c, &model.Rail, activePools, quotapool.RailOptions{
     Variant:     model.Variant,
     AlignBottom: true,
     OpenOnHover: model.OpenOnHover,
+    DisplayMode: model.DisplayMode,
+    OnDisplayModeChange: func(next quotapool.DisplayMode) {
+        model.DisplayMode = next
+    },
 })`
 
 func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) []documentSection {
