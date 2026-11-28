@@ -43,8 +43,8 @@ func TestRepeatedSelectionReplacesTheFocusedDraft(t *testing.T) {
 		t.Fatal("Escape kept the draft open")
 	}
 	selectText()
-	if _, ok := tt.Find("Annotation comment"); !ok || tt.Focused("Annotation comment") {
-		t.Fatal("reselecting after Escape did not reopen the editor with focus on the reader")
+	if _, ok := tt.Find("Annotation comment"); !ok || !tt.Focused("Annotation comment") {
+		t.Fatal("reselecting after Escape did not reopen and focus the editor")
 	}
 	s.Cancel()
 	s.Draft = "Uncollected input"

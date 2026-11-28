@@ -41,6 +41,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				text.OnShortcut(0, ui.KeyTab, v.onTab)
 			}
 		}
+		hasAnnotated := false
 		text.Children(func() {
 			if !v.current {
 				ui.RichText(c, p.Spans...)
@@ -49,12 +50,13 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			for j, run := range s.runs[index].text() {
 				span := run.span
 				if len(run.notes) > 0 {
-					span.Background = tok.Accent.Blue.SurfaceHover
+					span.Background = tok.Accent.Blue.Surface
 					if len(run.notes) > 1 {
 						span.Underline = true
 					}
 					if slices.Contains(run.notes, s.selected) {
 						span.Background = tok.Accent.Blue.SurfacePressed
+						span.Underline = true
 					}
 				}
 				if run.draft {
@@ -64,11 +66,43 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 					span.DottedUnderline = true
 				}
 				part := ui.RichText(c.Key(j), span)
+				if len(run.notes) > 0 && v.current {
+					hasAnnotated = true
+					noteIDs := run.notes
+					part.Cursor(ui.CursorPointer).ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+							s.clickPending = true
+							s.clickNotes = noteIDs
+						}
+					})
+				}
 				if run.draft {
 					anchor = part
 				}
 			}
 		})
+		if hasAnnotated && v.current {
+			text.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Button != 0 {
+					return
+				}
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					s.clickPending = false
+					s.clickNotes = nil
+					s.clickX, s.clickY = ev.X, ev.Y
+				case ui.InputPointerUp:
+					if !ev.Canceled && s.clickPending {
+						dx, dy := ev.X-s.clickX, ev.Y-s.clickY
+						if dx*dx+dy*dy <= 16 {
+							s.clickReady = s.clickNotes
+						}
+					}
+					s.clickPending = false
+					s.clickNotes = nil
+				}
+			})
+		}
 		// A stable wide rail and full-width narrow source both keep annotation
 		// numbers outside selectable text and keep collection from rewrapping it.
 		rail := ui.Row(c.Key("markers")).Wrap().Gap(4).Unselectable()

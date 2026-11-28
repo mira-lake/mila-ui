@@ -18,6 +18,10 @@ func selectionInput(c *ui.Context, s *State, o ReaderOptions, available func() b
 		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(theme.FontMicro).TextColor(c.Theme().TextMuted)
 	})
 	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.Options{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
+	if s.focusInput {
+		s.editor.Focus(c)
+		s.focusInput = false
+	}
 	collect := func() {
 		if !available() {
 			return

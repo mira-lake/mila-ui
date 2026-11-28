@@ -66,9 +66,12 @@ by a source change. Cancel remaining jobs when the host owner is disposed.
 Drag to select native text; releasing opens the prompt beside the selected span.
 For keyboard selection, select text and press Ctrl+K or Super+K. The selected
 inline span is the native popover anchor: wrapping and viewport edges use MyGo's
-layout and attached placement. `Embedded` places the same controls below the
-body for constrained hosts. `ReadOnly` renders the current body/proposal without
-editing controls, while retaining native copy selection.
+layout and attached placement. `Options.Placement` controls whether the floating
+bar anchors below (`PlacementBelow`, default), above (`PlacementAbove`), or
+automatically on the side with more vertical space (`PlacementAuto`). `Embedded`
+places the same controls below the body for constrained hosts. `ReadOnly` renders
+the current body/proposal without editing controls, while retaining native copy
+selection.
 
 `State.Select` also accepts a programmatic `Selection`: a nonempty, half-open rune
 range in the exact source. Ranges are not UTF-8 byte or UTF-16 offsets. The
@@ -113,7 +116,10 @@ history. A preset explicitly replaces the instruction before starting an attempt
 changed document returns `ErrDocumentChanged`. `Change` carries Before, After,
 Selection and Replacement so the host can check its current document again before
 applying. Deletion is an empty replacement; an unchanged result has an explicit
-no-change status. Accept never depends on a save succeeding. Discard leaves source
+no-change status, retains the selection highlight in prose, promotes Retry as the
+focused primary action and demotes Accept to a quiet button. While a retry is
+generating, any previous inline diff in prose is dimmed until the new result
+resolves. Accept never depends on a save succeeding. Discard leaves source
 text intact and releases the current interaction.
 
 The floating bar handles Escape one step at a time: a running request stops;

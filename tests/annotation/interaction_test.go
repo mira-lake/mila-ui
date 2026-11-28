@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/annotation"
@@ -40,11 +41,8 @@ func TestPointerCollectionIMEAndFeedback(t *testing.T) {
 		if _, ok := tt.Find("Annotation comment"); !ok {
 			t.Fatalf("selection input missing: %v", tt.Texts())
 		}
-		if tt.Focused("Annotation comment") {
-			t.Fatal("selection stole focus from document")
-		}
-		if err := tt.Click("Annotation comment"); err != nil {
-			t.Fatal(err)
+		if !tt.Focused("Annotation comment") {
+			t.Fatal("selection did not auto-focus the comment input")
 		}
 		tt.Compose("中文", 2)
 		tt.Key(ui.Ctrl, ui.KeyEnter)
@@ -219,12 +217,8 @@ func TestKeyboardSelectionTabAndEscape(t *testing.T) {
 		if _, ok := tt.Find("Annotation comment"); !ok {
 			t.Fatal("keyboard selection did not open its input")
 		}
-		if tt.Focused("Annotation comment") {
-			t.Fatal("selection stole focus")
-		}
-		tt.Key(0, ui.KeyTab)
 		if !tt.Focused("Annotation comment") {
-			t.Fatal("Tab did not enter the selection input")
+			t.Fatal("keyboard selection did not auto-focus the comment input")
 		}
 		tt.Key(0, ui.KeyEscape)
 		if _, ok := tt.Find("Annotation comment"); ok || len(s.Notes()) != 0 {
@@ -785,5 +779,305 @@ func TestAnnotationInvalidTypographyUsesDefaults(t *testing.T) {
 		if !ok || got != baseline {
 			t.Fatalf("measurement %v produced %+v, default bounds %+v", size, got, baseline)
 		}
+	}
+}
+
+func TestHighlightClickLocatesAndCyclesWithoutBlockingDrag(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma"}}},
+		{ID: "second", Spans: []ui.Span{{Text: "Delta epsilon"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	outer, err := s.Add(selected("first", 0, 16), "Outer note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := s.Add(selected("first", 0, 5), "Inner note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	single, err := s.Add(selected("second", 0, 5), "Single note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var located []uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(420).Padding(12).Gap(16).Children(func() {
+			annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{
+				Embedded:     true,
+				ReduceMotion: true,
+				OnLocate:     func(n annotation.Note) { located = append(located, n.ID) },
+			})
+			annotation.Review(c.Key("review"), &s, d, annotation.ReviewOptions{ReduceMotion: true})
+		})
+	}, 460, 900)
+	tt.SetLocale("en")
+
+	// Single annotated run click locates that note directly.
+	second, ok := tt.Find("Delta epsilon")
+	if !ok {
+		t.Fatalf("second paragraph missing: %v", tt.Texts())
+	}
+	tt.ClickAt(second.X+10, second.Y+second.H/2)
+	tt.Frame()
+	if len(located) != 1 || located[0] != single.ID {
+		t.Fatalf("single highlight click located %v, want [%d]", located, single.ID)
+	}
+
+	// Overlapping run click prefers shortest/innermost note first, then cycles.
+	first, ok := tt.Find("Alpha beta gamma")
+	if !ok {
+		t.Fatalf("first paragraph missing: %v", tt.Texts())
+	}
+	cx, cy := first.X+10, first.Y+first.H/2
+	tt.ClickAt(cx, cy)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.ClickAt(cx, cy)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.ClickAt(cx, cy)
+	tt.Frame()
+	want := []uint64{single.ID, inner.ID, outer.ID, inner.ID}
+	if len(located) != len(want) {
+		t.Fatalf("highlight clicks located %v, want %v", located, want)
+	}
+	for i := range want {
+		if located[i] != want[i] {
+			t.Fatalf("highlight click %d located %d, want %d (all=%v)", i, located[i], want[i], located)
+		}
+	}
+
+	// Drag-selecting across an annotated paragraph still opens and focuses the comment input.
+	tt.Press(first.X+1, first.Y+first.H/2)
+	tt.Move(first.X+80, first.Y+first.H/2)
+	tt.Release(first.X+80, first.Y+first.H/2)
+	if _, ok := tt.Find("Annotation comment"); !ok || !tt.Focused("Annotation comment") {
+		t.Fatal("dragging across an annotated run did not open and focus the comment input")
+	}
+}
+
+func TestChangedSourceDiffToggleAndMergedNotice(t *testing.T) {
+	v1, err := annotation.NewDocument("plan", "v1", []annotation.Paragraph{
+		{ID: "title", Heading: 2, Spans: []ui.Span{{Text: "Release plan"}}},
+		{ID: "body", Spans: []ui.Span{{Text: "Ship to beta next Monday."}}},
+		{ID: "removed", Spans: []ui.Span{{Text: "Legacy step."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := annotation.NewDocument("plan", "v2", []annotation.Paragraph{
+		{ID: "title", Heading: 2, Spans: []ui.Span{{Text: "Release plan"}}},
+		{ID: "body", Spans: []ui.Span{{Text: "Ship to all teams on Friday."}}},
+		{ID: "added", Spans: []ui.Span{{Text: "Verify metrics after launch."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(v1)
+	if _, err := s.Add(selected("body", 0, 12), "Confirm rollout date"); err != nil {
+		t.Fatal(err)
+	}
+	shown := v1
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(420).Padding(12).Gap(16).Children(func() {
+			annotation.Reader(c.Key("reader"), &s, shown, annotation.ReaderOptions{ReduceMotion: true})
+			annotation.Review(c.Key("review"), &s, shown, annotation.ReviewOptions{ReduceMotion: true})
+		})
+	}, 460, 900)
+	tt.SetLocale("en")
+
+	shown = v2
+	tt.Frame()
+
+	// Notice is merged (shown once in Reader, not duplicated in Review).
+	noticeText := "The document changed. Notes still belong to their original version."
+	notices := 0
+	for _, txt := range tt.Texts() {
+		if txt == noticeText {
+			notices++
+		}
+	}
+	if notices != 1 {
+		t.Fatalf("expected 1 merged changed-source notice, got %d", notices)
+	}
+	// Default view shows new version without deletion markers, while retaining old note cards.
+	if !tt.HasText("Ship to all teams on Friday.") || !tt.HasText("Confirm rollout date") {
+		t.Fatal("new version view missing updated text or retained note")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDeletion, "beta"); ok {
+		t.Fatal("default new-version view should not render diff deletions")
+	}
+
+	// Switch to Compare changes (Diff) view.
+	if err := tt.Click("Compare changes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDeletion, "Legacy step."); !ok {
+		t.Fatal("diff view did not show removed paragraph deletion")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleInsertion, "Verify metrics after launch."); !ok {
+		t.Fatal("diff view did not show added paragraph insertion")
+	}
+	if !tt.HasText("Confirm rollout date") {
+		t.Fatal("diff view lost retained original-version note card")
+	}
+
+	// Switch back to New version.
+	if err := tt.Click("New version"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDeletion, "Legacy step."); ok {
+		t.Fatal("switching back to new version kept diff deletions")
+	}
+}
+
+func TestFloatingMidParagraphSelectionAutoFocusesInScrollContainer(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma delta"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c.Key("page")).FillWidth().Height(400).Children(func() {
+			ui.Column(c).Width(360).Padding(12).Children(func() {
+				annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{ReduceMotion: true})
+			})
+		})
+	}, 420, 480)
+	tt.SetLocale("en")
+	if err := s.Select(d, selected("first", 6, 10)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Annotation comment") {
+		t.Fatal("mid-paragraph floating selection in a scroll container did not auto-focus the comment input")
+	}
+	tt.Type("Direct input")
+	if s.Draft != "Direct input" {
+		t.Fatalf("typing immediately after mid-paragraph selection produced %q", s.Draft)
+	}
+}
+
+func TestHighlightClickSafeOnSyncResetAndPostDisable(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	if _, err := s.Add(selected("first", 0, 5), "First note"); err != nil {
+		t.Fatal(err)
+	}
+	disabledAfter := true
+	located := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		r := annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{
+			ReduceMotion: true,
+			OnLocate: func(annotation.Note) {
+				located++
+				s.Reset(nil)
+			},
+		})
+		if disabledAfter {
+			r.Disabled(true)
+		}
+	}, 420, 400)
+	tt.SetLocale("en")
+	first, ok := tt.Find("Alpha beta gamma")
+	if !ok {
+		t.Fatal("missing paragraph")
+	}
+	// Disabled applied after Reader() returns must block highlight click delivery.
+	tt.ClickAt(first.X+10, first.Y+first.H/2)
+	tt.Frame()
+	if located != 0 {
+		t.Fatalf("post-build Disabled reader still delivered highlight click: %d", located)
+	}
+	// Enabling and resetting synchronously inside OnLocate must not panic.
+	disabledAfter = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.ClickAt(first.X+10, first.Y+first.H/2)
+	tt.Frame()
+	if located != 1 || len(s.Notes()) != 0 {
+		t.Fatalf("sync Reset inside OnLocate failed: located=%d notes=%d", located, len(s.Notes()))
+	}
+}
+
+func TestWrappedHighlightPrefixDoesNotFalseHit(t *testing.T) {
+	const wrappedText = "Prefix words before a wrapped highlighted passage that spans two lines and ends cleanly."
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: wrappedText}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	// Annotate only the middle portion that starts mid-line-1 and wraps onto line 2.
+	if _, err := s.Add(selected("first", 20, 65), "Wrapped note"); err != nil {
+		t.Fatal(err)
+	}
+	located := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(240).Padding(12).Children(func() {
+			annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{
+				ReduceMotion: true,
+				OnLocate:     func(annotation.Note) { located++ },
+			})
+		})
+	}, 280, 480)
+	tt.SetLocale("en")
+	p, ok := tt.Find(wrappedText)
+	if !ok {
+		t.Fatal("missing wrapped paragraph")
+	}
+	// Clicking the unhighlighted prefix at top-left of line 1 must not hit the wrapped span.
+	tt.ClickAt(p.X+6, p.Y+6)
+	tt.Frame()
+	if located != 0 {
+		t.Fatalf("unhighlighted prefix on line 1 triggered wrapped highlight click: %d", located)
+	}
+}
+
+func TestHiddenOrNilReaderKeepsReviewSourceChangeNotice(t *testing.T) {
+	v1 := document(t, "v1")
+	v2 := document(t, "v2")
+	var s annotation.State
+	s.Reset(v1)
+	if _, err := s.Add(selected("first", 0, 4), "Keep this"); err != nil {
+		t.Fatal(err)
+	}
+	hideReader := true
+	var readerDoc *annotation.Document = v2
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(420).Children(func() {
+			ui.Column(c.Key("reader-wrap")).Hidden(hideReader).Children(func() {
+				annotation.Reader(c.Key("reader"), &s, readerDoc, annotation.ReaderOptions{ReduceMotion: true})
+			})
+			annotation.Review(c.Key("review"), &s, v2, annotation.ReviewOptions{ReduceMotion: true})
+		})
+	}, 460, 800)
+	tt.SetLocale("en")
+	noticeText := "The document changed. Notes still belong to their original version."
+	if !tt.HasText(noticeText) {
+		t.Fatal("hidden Reader suppressed visible Review source-change notice")
+	}
+	hideReader = false
+	readerDoc = nil
+	tt.Frame()
+	if !tt.HasText(noticeText) {
+		t.Fatal("nil-document Reader suppressed visible Review source-change notice")
 	}
 }

@@ -1,6 +1,7 @@
 package inlineedit_test
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -284,5 +285,104 @@ func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
 		if !tt.HasText(combined.String()) {
 			t.Fatal("retry removed the previous completed proposal")
 		}
+	}
+}
+
+func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
+	const doc = "Selected phrase in a short paragraph."
+	for _, tc := range []struct {
+		name      string
+		placement inlineedit.BarPlacement
+		topPad    float32
+		wantAbove bool
+	}{
+		{"default below", inlineedit.PlacementBelow, 240, false},
+		{"explicit above", inlineedit.PlacementAbove, 240, true},
+		{"auto chooses below near top", inlineedit.PlacementAuto, 20, false},
+		{"auto chooses above near bottom", inlineedit.PlacementAuto, 380, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s inlineedit.State
+			selectText(t, &s, doc, 0, 8)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(420).Padding(tc.topPad, 16, 16, 16).Children(func() {
+					inlineedit.View(c.Key("edit"), &s, inlineedit.Options{
+						Text:         doc,
+						Placement:    tc.placement,
+						ReduceMotion: true,
+						OnRequest:    func(inlineedit.Request) {},
+					})
+				})
+			}, 480, 560)
+			tt.SetLocale("en")
+			tt.Frame()
+			anchor, ok := tt.Find(doc)
+			if !ok {
+				t.Fatal("missing selected prose")
+			}
+			popup, ok := tt.AccessByRole(ui.RolePopup, "")
+			if !ok {
+				// Fallback to a bar control when popup has no explicit name.
+				heading, ok2 := tt.Find("Ask AI")
+				if !ok2 {
+					t.Fatal("missing floating bar")
+				}
+				popup.Bounds = heading
+			}
+			if tc.wantAbove && popup.Bounds.Y >= anchor.Y {
+				t.Fatalf("expected bar above anchor: bar=%+v anchor=%+v", popup.Bounds, anchor)
+			}
+			if !tc.wantAbove && popup.Bounds.Y < anchor.Y {
+				t.Fatalf("expected bar below anchor: bar=%+v anchor=%+v", popup.Bounds, anchor)
+			}
+		})
+	}
+}
+
+func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
+	const doc = "Keep this exact sentence."
+	var s inlineedit.State
+	var requests []inlineedit.Request
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Padding(12).Children(func() {
+			inlineedit.View(c.Key("edit"), &s, inlineedit.Options{
+				Text:         doc,
+				Embedded:     true,
+				ReduceMotion: true,
+				OnRequest:    func(r inlineedit.Request) { requests = append(requests, r) },
+				OnAccept:     func(inlineedit.Change) {},
+			})
+		})
+	}, 400, 520)
+	tt.SetLocale("en")
+	idlePix := bytes.Clone(tt.Image().Pix)
+
+	selectText(t, &s, doc, 5, 15)
+	r := begin(t, &s)
+	tt.Frame()
+	if err := s.Resolve(r, comparison(t, r.Text, r.Text)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("The result matches the original") {
+		t.Fatal("unchanged review status missing")
+	}
+	if !tt.Focused("Try again") || tt.Focused("Accept") {
+		t.Fatal("unchanged review should focus Retry rather than Accept")
+	}
+	// Prose top band must retain the selection surface highlight.
+	prose, ok := tt.Find(doc)
+	if !ok {
+		t.Fatal("missing prose in unchanged review")
+	}
+	reviewPix := tt.Image().Pix
+	rowStride := tt.Image().Stride
+	y0, y1 := max(0, int(prose.Y)), min(tt.Image().Bounds().Dy(), int(prose.Y+prose.H))
+	if bytes.Equal(idlePix[y0*rowStride:y1*rowStride], reviewPix[y0*rowStride:y1*rowStride]) {
+		t.Fatal("unchanged review lost the selection highlight anchor in prose")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(requests) != 1 || s.Phase() != inlineedit.Generating {
+		t.Fatalf("focused Retry did not start a new attempt: requests=%d phase=%v", len(requests), s.Phase())
 	}
 }

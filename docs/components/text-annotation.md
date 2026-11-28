@@ -79,12 +79,17 @@ See [Markdown Reader](markdown-reader.md) for that reader's contract.
 
 `Reader` captures native selection against committed paragraph identity and exact
 text. A selection can cross styled spans and paragraphs. Selecting alone creates
-no numbered note and does not steal focus. Click the input, or Tab to enter it;
-explicit Add or Ctrl/Super+Enter collects. Enter still adds a newline, and IME
-confirmation does not collect a comment. Escape closes the inner selection input
-first. The special Tab shortcut applies to the source selection, so numbered
-markers retain ordinary keyboard traversal while a selection draft is open.
-`Embedded` places that input below the document for constrained hosts.
+no numbered note and automatically focuses the comment input so typing can begin
+immediately; explicit Add or Ctrl/Super+Enter collects. Enter still adds a
+newline, and IME confirmation does not collect a comment. Escape closes the inner
+selection input first and returns focus to the reader; Tab from the reader
+re-enters an open draft. The special Tab shortcut applies to the source selection,
+so numbered markers retain ordinary keyboard traversal while a selection draft is
+open. `Embedded` places that input below the document for constrained hosts.
+Clicking a highlighted annotated span without dragging locates its review card
+(equivalent to clicking the margin marker); clicking an overlapping span selects
+the shortest covering note first and cycles through the covering notes on
+repeated clicks without interfering with drag selection.
 
 ## Notes and feedback ownership
 
@@ -113,12 +118,15 @@ The host checks its actual receipt before deciding to call `Reset`; saving is
 not a prerequisite for collecting, changing or submitting feedback.
 
 If the document changes, old feedback stays on its original State and remains
-readable/editable. Each surface places its source-change explanation above the
-content, before the retained notes or new source. The new reader displays a source-change notice without moving
-old highlights to new text. Location and submission against the new version are
-disabled. An uncollected selection draft is hidden and retained with its original
-source; returning to that document restores the input. `Reset(newDocument)`
-explicitly starts a fresh set; it clears the
+readable/editable. When `Reader` is mounted, it displays a single source-change
+notice together with a New version / Compare changes toggle that aligns the
+previous and current documents by `Paragraph.ID` using `ui/textdiff` while
+keeping the original-version note cards intact in `Review` (avoiding a duplicate
+notice when both surfaces are mounted). When `Review` is mounted standalone, it
+places the source-change notice above the retained notes. Location and submission
+against the new version are disabled. An uncollected selection draft is hidden
+and retained with its original source; returning to that document restores the
+input. `Reset(newDocument)` explicitly starts a fresh set; it clears the
 current notes/inputs, without draft backup/history. To revisit old versions, keep
 their original host-owned document/state pair.
 

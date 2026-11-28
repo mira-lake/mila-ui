@@ -226,3 +226,83 @@ func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
 		t.Fatalf("detail acceptance changed the wrong source: %q", d.Text)
 	}
 }
+
+func TestInlineEditFallbackRewriteAndPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		lang, text, want string
+	}{
+		{"zh-Hans", "如有建议，请联系产品团队。", "大料llm精简"},
+		{"en", "Please send your suggestions to the product team.", "staranise llm"},
+	} {
+		var family inlineEditFamily
+		d := family.owner(0, false, false, tc.lang)
+		d.Text = tc.text
+		if err := d.Edit.Select(d.Text, inlineedit.Selection{Start: 0, End: len([]rune(d.Text))}); err != nil {
+			t.Fatal(err)
+		}
+		d.Edit.Instruction = "Shorter"
+		r, err := d.Edit.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.request(r)
+		if d.Pending == nil || len(d.Pending.Frames) == 0 {
+			t.Fatalf("%s fallback produced no frames", tc.lang)
+		}
+		got := d.Pending.Frames[len(d.Pending.Frames)-1].Replacement()
+		if !strings.Contains(got, tc.want) || got == tc.text {
+			t.Fatalf("%s fallback replacement = %q, want substring %q", tc.lang, got, tc.want)
+		}
+	}
+	var family inlineEditFamily
+	d := family.owner(0, false, false, "en")
+	d.PlacementChoice = "above"
+	if d.placement() != inlineedit.PlacementAbove || !strings.Contains(inlineEditUsage(d), "Placement: inlineedit.PlacementAbove") {
+		t.Fatal("above placement did not propagate to options or usage")
+	}
+	d.PlacementChoice = "auto"
+	if d.placement() != inlineedit.PlacementAuto || !strings.Contains(inlineEditUsage(d), "Placement: inlineedit.PlacementAuto") {
+		t.Fatal("auto placement did not propagate to options or usage")
+	}
+}
+
+func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := s.InlineEdits.owner(3, false, false, "en")
+	original := d.Text
+	tt := ui.NewTester(func(c *ui.Context) {
+		renderInlineEdit(c, d, false)
+	}, 820, 760)
+	tt.SetLocale("en")
+	if err := tt.Click("Accept"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Text == original || len(d.History) != 1 {
+		t.Fatalf("accept did not record undo history: len=%d", len(d.History))
+	}
+	if err := tt.Click("Compare original"); err != nil {
+		t.Fatal(err)
+	}
+	if !d.ShowDiff {
+		t.Fatal("compare original toggle did not enable diff view")
+	}
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Text != original || len(d.History) != 0 || d.ShowDiff {
+		t.Fatalf("undo did not restore original document: history=%d showDiff=%t", len(d.History), d.ShowDiff)
+	}
+
+	// Manual edit after an accepted rewrite must invalidate stale undo history.
+	d.reset()
+	tt.Frame()
+	if err := tt.Click("Accept"); err != nil {
+		t.Fatal(err)
+	}
+	d.Text = "Manual user edit"
+	tt.Frame()
+	if len(d.History) != 0 {
+		t.Fatalf("manual edit retained stale undo history: %d", len(d.History))
+	}
+}
