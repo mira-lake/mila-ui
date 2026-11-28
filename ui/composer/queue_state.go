@@ -97,7 +97,7 @@ func (s *State) CheckedOutBlockID() string {
 // unsent main composer draft that will be restored on commit or cancel.
 func (s *State) HasStashedDraft() bool {
 	return s.HasActiveCheckout() &&
-		(s.orchestration.Checkout.StashedDraft != nil || s.checkoutFileStash.stashID != 0)
+		(s.orchestration.Checkout.StashedDraft != nil || s.checkoutFileStash.count() > 0)
 }
 
 // MergeBlocks merges srcID into dstID when both are message turns on the same

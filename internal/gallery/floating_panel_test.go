@@ -545,7 +545,7 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 		key           ui.Key
 	}{
 		{"start/submit", "ni", ui.Ctrl, ui.KeyEnter},
-		{"start/escape", "ni", ui.Ctrl, ui.KeyEscape},
+		{"start/escape", "ni", 0, ui.KeyEscape},
 		{"end/submit", "", ui.Ctrl, ui.KeyEnter},
 		{"end/escape", "", 0, ui.KeyEscape},
 	} {
@@ -557,10 +557,35 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/FloatingPanel-03")
 			var tt *ui.Tester
+			var beforeKey func()
 			dispatch := false
+			injectOnKey := tc.key == ui.KeyEscape && tc.preedit != ""
+			injected := false
 			builds, keys := 0, 0
 			tt = ui.NewTester(func(c *ui.Context) {
 				builds++
+				if dispatch && injectOnKey {
+					dispatch = false
+					frame := builds
+					// Start preedit after the platform filter lets Escape through.
+					beforeKey = func() {
+						tt.Compose(tc.preedit, len(tc.preedit))
+						if frame != builds {
+							t.Fatal("unexpected build during key capture")
+						}
+						injected = true
+					}
+					keys++
+					tt.Key(tc.mods, tc.key)
+				}
+				// The window root also captures input routed through the overlay layer.
+				c.Root().ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown && ev.Key == tc.key && beforeKey != nil {
+						fn := beforeKey
+						beforeKey = nil
+						fn()
+					}
+				})
 				s.View(c)
 				if dispatch {
 					dispatch = false
@@ -599,6 +624,9 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 			}
 			dispatch = true
 			tt.Frame()
+			if injectOnKey && !injected {
+				t.Fatal("key capture did not inject composition")
+			}
 			if keys != 1 || d.FormState.IsOpen() != wantOpen || d.ProjectSummary != wantSaved {
 				t.Fatalf("keys=%d open=%v saved=%q, want 1, %v, %q", keys, d.FormState.IsOpen(), d.ProjectSummary, wantOpen, wantSaved)
 			}
