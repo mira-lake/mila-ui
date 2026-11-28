@@ -104,8 +104,9 @@ func (s *State) SetExpanded(expanded bool) {
 	s.Expanded = expanded
 }
 
-// SetFullHeight toggles whether an expanded Panel stretches to fill the
-// remaining height of its parent container instead of capping at CompactMaxHeight.
+// SetFullHeight toggles whether an expanded Panel lifts the CompactMaxHeight
+// cap to show all tasks naturally, scrolling internally only when the list
+// exceeds the parent container's remaining height.
 func (s *State) SetFullHeight(full bool) {
 	if s == nil {
 		return

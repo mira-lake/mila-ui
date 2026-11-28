@@ -74,8 +74,9 @@ func (m *Model) View(c *ui.Context) {
 - A zero-value `State` starts `Panel` expanded (`Expanded == true`,
   `FullHeight == false`) in compact bounded scroll mode on first render. Call
   `State.SetExpanded(false)` beforehand to start collapsed, or
-  `State.SetFullHeight(true)` to stretch into the parent container's remaining
-  height.
+  `State.SetFullHeight(true)` to lift the compact height cap so the list expands
+  naturally to fit all rows and scrolls internally only when it reaches the
+  parent container's height limit.
 - Call `State.Close()` to dismiss an open popover programmatically.
 - The host owns task lifecycle, elapsed formatting, log/output navigation
   (`OnOpen`), cancellation (`OnStop`), per-row removal (`OnDismiss`), and bulk

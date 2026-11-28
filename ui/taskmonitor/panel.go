@@ -24,11 +24,12 @@ func resolveCompactMaxHeight(h float32) float32 {
 
 // Panel renders a three-stage collapsible background task list: collapsed
 // header, compact bounded scrollable list (default 212 DIPs, roughly six rows),
-// and full-height expansion that stretches to fill its parent container.
+// and full-height expansion that lifts the compact cap to show all tasks and
+// scrolls internally only when the list exceeds the parent container's height.
 // Set Flat to true for hairline sidebar stacks (such as an inspector pane) or
 // leave Flat false for a framed surface card. A zero-value State starts expanded
 // in compact mode; call State.SetExpanded(false) beforehand to start collapsed
-// or State.SetFullHeight(true) to start stretched.
+// or State.SetFullHeight(true) to start expanded without the compact cap.
 func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -51,7 +52,9 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 		tok.Shadow.Subtle.Apply(root)
 	}
 	if stretched {
-		root.Grow(1).MinHeight(0)
+		// Expand naturally to show all tasks; shrink and scroll internally only
+		// when the list exceeds the parent container's remaining height.
+		root.Shrink(1).MinHeight(0)
 	} else {
 		root.Shrink(0)
 	}
@@ -169,7 +172,7 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 			Disabled(closed).DimDisabled(false).AccessHidden(closed).
 			Hidden(closed && progress == 0)
 		if stretched {
-			clip.Grow(1).MinHeight(0)
+			clip.Shrink(1).MinHeight(0)
 		} else {
 			clip.Shrink(0)
 		}
@@ -186,7 +189,7 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 		clip.Children(func() {
 			inner = ui.Column(c).FillWidth().MinWidth(0).Gap(4)
 			if stretched {
-				inner.Grow(1).MinHeight(0)
+				inner.Shrink(1).MinHeight(0)
 			} else {
 				inner.Shrink(0)
 			}
@@ -201,11 +204,9 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 			inner.Children(func() {
 				available := func() bool { return state.Expanded }
 				scroll := ui.Scroll(c.Key("list-scroll")).FillWidth().MinWidth(0).MinHeight(0).
-					TrackScroll(&state.panelScroll).Scrollbars(true)
-				if state.FullHeight {
-					scroll.Grow(1)
-				} else {
-					scroll.MaxHeight(resolveCompactMaxHeight(opts.CompactMaxHeight)).Shrink(1)
+					TrackScroll(&state.panelScroll).Scrollbars(true).Shrink(1)
+				if !state.FullHeight {
+					scroll.MaxHeight(resolveCompactMaxHeight(opts.CompactMaxHeight))
 				}
 				scroll.Children(func() {
 					renderTaskList(c, opts, title, tok, rowBackdrop, available)

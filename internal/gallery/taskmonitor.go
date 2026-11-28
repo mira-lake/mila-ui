@@ -284,9 +284,7 @@ func (s *State) taskMonitorSections() []documentSection {
 								Padding(0, 4).Shrink(0)
 							c.Key("tm-panel")
 							taskmonitor.Panel(c, &d.panel, opts)
-							if !d.panel.Expanded || !d.panel.FullHeight {
-								ui.Box(c).Grow(1).MinHeight(0)
-							}
+							ui.Box(c).Grow(1).MinHeight(0)
 							ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 10).
 								Radius(theme.RadiusControl).Background(tok.Surface.Subtle).
 								Border(1, tok.Border.Hairline).Children(func() {

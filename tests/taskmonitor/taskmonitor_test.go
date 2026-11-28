@@ -592,9 +592,7 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 				Flat:         true,
 				ReduceMotion: true,
 			}).Bounds()
-			if !state.Expanded || !state.FullHeight {
-				ui.Box(c).Grow(1).MinHeight(0)
-			}
+			ui.Box(c).Grow(1).MinHeight(0)
 			ui.Text(c, "Footer slot").Shrink(0)
 		})
 	}, 360, 600)
@@ -610,8 +608,8 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 		t.Fatalf("compact panel height = %.1f, want bounded ~212 DIP list + header", compactH)
 	}
 
-	// Stage 3: clicking Maximize2 stretches panel to fill container without collapsing.
-	// Also verify header trigger and full-height button sit on the exact same single-line row.
+	// Stage 3: clicking Maximize2 expands naturally to fit all tasks without
+	// stretching into empty space below its content, and without collapsing.
 	headerBtn, ok := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
 	toggleBtn, toggleOK := tt.AccessByRole(ui.RoleButton, "Expand to full height")
 	if !ok || !toggleOK {
@@ -631,13 +629,32 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 		t.Fatalf("after full-height toggle: (Expanded=%v, FullHeight=%v), want (true, true)", state.Expanded, state.FullHeight)
 	}
 	fullH := panelBounds.H
-	if fullH <= compactH+100 {
-		t.Fatalf("full-height panel did not stretch: compact=%.1f full=%.1f", compactH, fullH)
+	if fullH <= compactH+80 {
+		t.Fatalf("full-height panel did not expand to show all 10 rows: compact=%.1f full=%.1f", compactH, fullH)
+	}
+	if fullH >= 480 {
+		t.Fatalf("full-height panel stretched into empty container void: full=%.1f (10 rows should fit ~390 DIP)", fullH)
 	}
 	headerFull, _ := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
 	if headerFull.Bounds.H > 40 {
 		t.Fatalf("full-height header stretched vertically: %.1f DIP", headerFull.Bounds.H)
 	}
+
+	// When tasks overflow the container, full-height panel caps within the container and scrolls.
+	for i := 10; i < 22; i++ {
+		tasks = append(tasks, taskmonitor.Task{
+			ID:     fmt.Sprintf("job-%d", i+1),
+			Title:  fmt.Sprintf("Background job %d", i+1),
+			Kind:   taskmonitor.TaskKind(i % 4),
+			Status: taskmonitor.TaskRunning,
+		})
+	}
+	tt.Frame()
+	if panelBounds.H > 530 {
+		t.Fatalf("overflowing full-height panel exceeded container: got=%.1f", panelBounds.H)
+	}
+	tasks = tasks[:10]
+	tt.Frame()
 
 	// Clicking Minimize2 returns to Stage 2 compact mode without collapsing.
 	if err := tt.Click("Return to compact height"); err != nil {
