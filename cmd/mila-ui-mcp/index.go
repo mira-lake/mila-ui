@@ -53,10 +53,14 @@ func writeSkillIndex(out io.Writer, source fs.FS) error {
 		topics, files := map[string]bool{}, map[string]bool{}
 		for _, f := range module.forms {
 			codes = append(codes, f.Code)
-			topics["`"+f.Topic+"`"] = true
+			topics[f.Topic] = true
 			files[f.SourcePath] = true
 		}
-		fmt.Fprintf(&index, "| %s | %s | %s | %s |\n", markdownCell(module.name), codeRanges(codes), strings.Join(sortedKeys(topics), ", "), sourceLinks(sortedKeys(files)))
+		topicCells := sortedKeys(topics)
+		for i, topic := range topicCells {
+			topicCells[i] = "`" + topic + "`"
+		}
+		fmt.Fprintf(&index, "| %s | %s | %s | %s |\n", markdownCell(module.name), codeRanges(codes), strings.Join(topicCells, ", "), sourceLinks(sortedKeys(files)))
 	}
 	_, err = io.WriteString(out, index.String())
 	return err
