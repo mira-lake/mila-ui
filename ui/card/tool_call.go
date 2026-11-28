@@ -132,8 +132,8 @@ func ToolIconTint(t *ui.Theme, tone ToolIconTone, intensity float32) ui.Color {
 }
 
 var (
-	toolCallHoverMotion   = ui.Animation{Duration: 120 * time.Millisecond}
-	toolCallChevronMotion = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(.22, .68, .28, 1)}
+	toolCallHoverMotion   = ui.Animation{Duration: theme.DurationFast}
+	toolCallChevronMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
 )
 
 type toolCallChevronState struct {

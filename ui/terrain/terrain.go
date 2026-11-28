@@ -507,7 +507,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			box = annotations.Readout
 			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(7, 10).Radius(t.Radius).Border(1, tok.Border.Floating).PassThrough()
 			if !reduced {
-				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
+				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: theme.DurationNormal}})
 			}
 		})
 	}

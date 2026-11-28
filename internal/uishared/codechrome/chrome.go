@@ -148,7 +148,7 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 				if *on {
 					StyleActiveTool(c, b, .12)
 				}
-				b.Children(func() { ui.Text(c, mark).FontSize(11).FontWeight(500) }).Center()
+				b.Children(func() { ui.Text(c, mark).FontSize(theme.FontMicro).FontWeight(500) }).Center()
 			}
 			toggle("case", i18n.Text(c, "codeBlockMatchCase", nil), "Aa", f.CaseSensitive())
 			toggle("word", i18n.Text(c, "codeBlockWholeWord", nil), "ab", f.WholeWord())

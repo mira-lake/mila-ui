@@ -478,7 +478,7 @@ func renderReasoningLabels(
 					Grow(1).MinWidth(0).FontSize(11.5).FontWeight(600).
 					TextColor(primaryColor).SingleLine().Ellipsis("…")
 				ui.Text(c, stepText).
-					Shrink(0).FontSize(11).FontWeight(500).
+					Shrink(0).FontSize(theme.FontMicro).FontWeight(500).
 					TextColor(mutedColor).SingleLine()
 			})
 		return

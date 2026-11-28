@@ -2,7 +2,6 @@ package taskmonitor
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -224,7 +223,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 		row.Background(tok.Surface.Hover)
 	}
 	if !reduced {
-		row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+		row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
 	}
 
 	row.Children(func() {

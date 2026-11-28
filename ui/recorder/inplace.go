@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	inPlaceTransition  = 180 * time.Millisecond
+	inPlaceTransition  = theme.DurationNormal
 	inPlacePulsePeriod = 1500 * time.Millisecond
 )
 

@@ -457,7 +457,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 	c.Key("hero")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		contextPercent(c, v, !reduced).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
+		contextPercent(c, v, !reduced).FontSize(theme.FontHeading).FontWeight(600).Shrink(0).SingleLine()
 		switch {
 		case running:
 			ui.Box(c).Padding(1, 6).Radius(99).Background(tok.Status.Info.Surface).Shrink(0).Children(func() {
@@ -481,7 +481,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		if !known {
 			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
 				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
-			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(11).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(theme.FontMicro).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
 		} else if len(data.items) == 0 {
 			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
 				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
@@ -555,7 +555,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 							rowBackgrounds = append(rowBackgrounds, bg)
 							rowIndices = append(rowIndices, r.trackIndex)
 						}
-						ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(tok.Text.Primary).AccessHidden(clickable)
+						ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Primary).AccessHidden(clickable)
 						amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
 							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary).AccessHidden(clickable)
 						if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
@@ -605,7 +605,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 								rowBackgrounds = append(rowBackgrounds, bg)
 								rowIndices = append(rowIndices, br.trackIndex)
 							}
-							ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(12).TextColor(tok.Text.Tertiary)
+							ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 							ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
 								FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 							ui.Text(c, br.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
@@ -617,7 +617,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 
 			if v.Detail != "" {
 				c.Key("detail-note")
-				ui.Text(c, v.Detail).FontSize(11).TextColor(tok.Text.Tertiary).Padding(4, 0, 0, 0).Selectable()
+				ui.Text(c, v.Detail).FontSize(theme.FontMicro).TextColor(tok.Text.Tertiary).Padding(4, 0, 0, 0).Selectable()
 			}
 		})
 	}
@@ -644,7 +644,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				caption += " · " + share
 			}
 			ui.Text(c, caption).MinWidth(0).SingleLine().
-				FontSize(11).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
+				FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 		})
 	}
 

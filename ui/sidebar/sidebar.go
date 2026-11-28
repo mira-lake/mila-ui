@@ -536,7 +536,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 									chip.Border(1, tok.Border.Subtle)
 								}
 								chip.Children(func() {
-									ui.Text(c, n.Status).FontSize(11).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
+									ui.Text(c, n.Status).FontSize(theme.FontMicro).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
 								})
 							}
 							if o.Trailing != nil {

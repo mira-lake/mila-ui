@@ -354,6 +354,9 @@ func TestStrictLayerDAG(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, edge := range unusedPeerCompositionEdges(graph, peerComposition) {
+		t.Errorf("unused peer composition: %s", edge)
+	}
 	if cycle := dependencyCycle(graph); cycle != "" {
 		t.Errorf("library dependency cycle: %s", cycle)
 	}
@@ -444,4 +447,17 @@ func TestPublicMarkdownLinks(t *testing.T) {
 			}
 		}
 	}
+}
+
+func unusedPeerCompositionEdges(graph map[string][]string, allowed map[string]map[string]bool) []string {
+	var unused []string
+	for src, deps := range allowed {
+		for dep, enabled := range deps {
+			if enabled && !slices.Contains(graph[src], dep) {
+				unused = append(unused, src+" -> "+dep)
+			}
+		}
+	}
+	slices.Sort(unused)
+	return unused
 }

@@ -403,7 +403,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				shownPanX = flight.Jump("px", state.panX)
 				shownPanY = flight.Jump("py", state.panY)
 			} else {
-				zoomAnim := ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
+				zoomAnim := ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}
 				shownScale = flight.AnimateTo("width", targetW, zoomAnim) / iw
 				shownPanX = flight.AnimateTo("px", state.panX, zoomAnim)
 				shownPanY = flight.AnimateTo("py", state.panY, zoomAnim)
@@ -461,11 +461,11 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 					},
 				}
 			} else {
-				openSpring := ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0}}
+				openSpring := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: 0}}
 				flightTrans = ui.ElementTransition{
 					Colors:       true,
 					Animation:    &openSpring,
-					ExitDuration: 180 * time.Millisecond,
+					ExitDuration: theme.DurationNormal,
 					ExitEase:     ui.EaseOut,
 					Enter:        &ui.Motion{Scale: 0.94, Opacity: 0},
 					Exit:         &ui.Motion{Scale: 0.95, Opacity: 0},

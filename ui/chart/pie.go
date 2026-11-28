@@ -139,10 +139,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				}
 				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
 					ui.Column(c).Width(120).AlignItems(ui.Center).Gap(2).Children(func() {
-						ui.Text(c, label).FontSize(11).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().MaxWidth(120)
+						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().MaxWidth(120)
 						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MaxWidth(120)
 						if o.Unit != "" {
-							ui.Text(c, o.Unit).FontSize(11).TextColor(t.Text.Tertiary)
+							ui.Text(c, o.Unit).FontSize(theme.FontMicro).TextColor(t.Text.Tertiary)
 						}
 					})
 				}).IgnoreInput(true)
@@ -200,7 +200,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, statu
 				ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
 				tone := theme.ToneFromSeed(color, t.Mode, t.HighContrast)
 				ui.Text(c, share).
-					FontSize(11).
+					FontSize(theme.FontMicro).
 					FontWeight(600).
 					FontFeatures("tnum").
 					TextColor(tone.Text).

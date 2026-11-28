@@ -154,10 +154,10 @@ func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Col
 			v.TextColor(c.Theme().TextMuted)
 		}
 		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(11).TextColor(c.Theme().TextMuted)
+			metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(c.Theme().TextMuted)
 		}
 		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(11).TextColor(c.Theme().TextMuted)
+			metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -355,7 +355,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 			}
 			sec.Children(func() {
 				if showGroupChrome && g.title != "" {
-					ui.Text(c, g.title).FontSize(11).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(2, 0, 2, 0)
+					ui.Text(c, g.title).FontSize(themepkg.FontMicro).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(2, 0, 2, 0)
 				}
 				listLabel := title
 				if g.title != "" {

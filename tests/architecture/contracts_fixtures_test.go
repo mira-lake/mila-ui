@@ -193,6 +193,7 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 		{"internal/uikernel/terraincore", modulePath + "/internal/uishared/terrainnative"},
 		{"ui/button", modulePath + "/ui/input"},
 		{"ui/input", modulePath + "/ui/meter"},
+		{"ui/menu", modulePath + "/ui/surface"},
 		{"ui/gauge", modulePath + "/internal/gallery"},
 		{"ui/gauge", modulePath + "/cmd/gallery"},
 		{"ui/gauge", modulePath + "/tests/gauge"},
@@ -203,7 +204,7 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 	}
 	for _, edge := range [][2]string{
 		{"ui/input", modulePath + "/ui/button"},
-		{"ui/menu", modulePath + "/ui/surface"},
+		{"ui/checklist", modulePath + "/ui/surface"},
 		{"ui/meter", modulePath + "/ui/surface"},
 		{"ui/codeeditor", modulePath + "/ui/filetree"},
 		{"internal/uikernel/gaugecore", "math"},
@@ -320,5 +321,17 @@ func TestMarkdownLinkTargetsIgnoreCode(t *testing.T) {
 		if targets := markdownLinkTargets(source); len(targets) != 1 || targets[0] != "ok.md" {
 			t.Fatalf("links in %q = %v; want only ok.md", source, targets)
 		}
+	}
+}
+
+func TestUnusedPeerComposition(t *testing.T) {
+	allowed := map[string]map[string]bool{"a": {"b": true}}
+	graph := map[string][]string{"a": {"c"}}
+	if len(unusedPeerCompositionEdges(graph, allowed)) != 1 {
+		t.Fatal("missing edge accepted")
+	}
+	graph["a"] = append(graph["a"], "b") // Import contributed by a platform-specific file.
+	if unused := unusedPeerCompositionEdges(graph, allowed); len(unused) != 0 {
+		t.Fatal(unused)
 	}
 }

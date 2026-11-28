@@ -210,6 +210,6 @@ func (s *State) revealNote(c *ui.Context, target ui.Element, id uint64, source b
 func sourceChangedNotice(c *ui.Context) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
-		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(theme.FontLabel).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 	})
 }

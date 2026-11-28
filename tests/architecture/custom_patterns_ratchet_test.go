@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -33,64 +32,60 @@ type customPatternBudget struct {
 // a new custom entry, explain its intent beside the implementation
 // alongside updating this table.
 var customPatternBudgets = map[string]customPatternBudget{
-	"annotation":         {directShadow: 0, numericFontSize: 5, rawMillis: 0},
+	"annotation":         {directShadow: 0, numericFontSize: 1, rawMillis: 0},
 	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 3},
 	"button":             {directShadow: 1, numericFontSize: 0, rawMillis: 25},
-	"calendar":           {directShadow: 1, numericFontSize: 2, rawMillis: 3},
-	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 9},
-	"chart":              {directShadow: 0, numericFontSize: 9, rawMillis: 5},
+	"calendar":           {directShadow: 1, numericFontSize: 0, rawMillis: 2},
+	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 7},
+	"chart":              {directShadow: 0, numericFontSize: 4, rawMillis: 4},
 	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"colorpicker":        {directShadow: 1, numericFontSize: 6, rawMillis: 4},
-	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 11},
+	"colorpicker":        {directShadow: 1, numericFontSize: 5, rawMillis: 4},
+	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 10},
 	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"expandabletext":     {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"filetree":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"floatingpanel":      {directShadow: 0, numericFontSize: 1, rawMillis: 2},
-	"heatmap":            {directShadow: 0, numericFontSize: 0, rawMillis: 5},
-	"hovercard":          {directShadow: 0, numericFontSize: 1, rawMillis: 0},
-	"iconpicker":         {directShadow: 0, numericFontSize: 2, rawMillis: 0},
+	"heatmap":            {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"icons":              {directShadow: 0, numericFontSize: 0, rawMillis: 30},
-	"imageviewer":        {directShadow: 0, numericFontSize: 0, rawMillis: 8},
+	"imageviewer":        {directShadow: 0, numericFontSize: 0, rawMillis: 5},
 	"inlineedit":         {directShadow: 0, numericFontSize: 0, rawMillis: 2},
-	"markdown":           {directShadow: 0, numericFontSize: 1, rawMillis: 1},
+	"markdown":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"messagenav":         {directShadow: 0, numericFontSize: 0, rawMillis: 11},
-	"meter":              {directShadow: 0, numericFontSize: 13, rawMillis: 12},
+	"meter":              {directShadow: 0, numericFontSize: 7, rawMillis: 12},
 	"notification":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"notificationcenter": {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"pagetransition":     {directShadow: 0, numericFontSize: 0, rawMillis: 6},
+	"pagetransition":     {directShadow: 0, numericFontSize: 0, rawMillis: 5},
 	"progressring":       {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"quotapool":          {directShadow: 0, numericFontSize: 0, rawMillis: 6},
-	"recorder":           {directShadow: 0, numericFontSize: 0, rawMillis: 12},
-	"reorderlist":        {directShadow: 1, numericFontSize: 2, rawMillis: 10},
+	"recorder":           {directShadow: 0, numericFontSize: 0, rawMillis: 11},
+	"reorderlist":        {directShadow: 1, numericFontSize: 0, rawMillis: 10},
 	"searchresults":      {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"selectionbar":       {directShadow: 0, numericFontSize: 0, rawMillis: 2},
-	"settings":           {directShadow: 0, numericFontSize: 10, rawMillis: 0},
+	"settings":           {directShadow: 0, numericFontSize: 9, rawMillis: 0},
 	"shortcut":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"sidebar":            {directShadow: 0, numericFontSize: 2, rawMillis: 2},
+	"sidebar":            {directShadow: 0, numericFontSize: 1, rawMillis: 2},
 	"skeleton":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"slider":             {directShadow: 1, numericFontSize: 2, rawMillis: 17},
+	"slider":             {directShadow: 1, numericFontSize: 1, rawMillis: 17},
 	"speechbubble":       {directShadow: 0, numericFontSize: 1, rawMillis: 1},
 	"spoiler":            {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"status":             {directShadow: 0, numericFontSize: 0, rawMillis: 2},
-	"surface":            {directShadow: 0, numericFontSize: 2, rawMillis: 1},
-	"table":              {directShadow: 0, numericFontSize: 0, rawMillis: 5},
+	"surface":            {directShadow: 0, numericFontSize: 1, rawMillis: 1},
+	"table":              {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"tabs":               {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"tag":                {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"taskcard":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"taskmonitor":        {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"terrain":            {directShadow: 0, numericFontSize: 1, rawMillis: 6},
+	"terrain":            {directShadow: 0, numericFontSize: 1, rawMillis: 5},
 	"toggle":             {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"toolbar":            {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"working":            {directShadow: 0, numericFontSize: 3, rawMillis: 19},
+	"working":            {directShadow: 0, numericFontSize: 0, rawMillis: 19},
 }
 
 // TestCustomPatternRatchet enforces downward-only ceilings on direct shadow
 // calls, numeric FontSize literals, and raw time.Millisecond literals across
 // ui/* packages so bespoke styling and timing cannot drift silently.
 func TestCustomPatternRatchet(t *testing.T) {
-	root := repoRoot(t)
-	actual := scanUICustomPatterns(t, root)
+	actual := scanUICustomPatterns(t)
 	if errs := checkCustomPatternBudgets(actual, customPatternBudgets); len(errs) > 0 {
 		for _, msg := range errs {
 			t.Error(msg)
@@ -98,47 +93,58 @@ func TestCustomPatternRatchet(t *testing.T) {
 	}
 }
 
-func scanUICustomPatterns(t *testing.T, root string) map[string]customPatternBudget {
+func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 	t.Helper()
-	uiRoot := filepath.Join(root, "ui")
-	fset := token.NewFileSet()
 	counts := map[string]customPatternBudget{}
-	err := filepath.WalkDir(uiRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	shared := map[string]customPatternBudget{}
+	for path, f := range productionFiles(t) {
+		if rel, ok := strings.CutPrefix(path, "ui/"); ok {
+			pkg := filepath.Dir(rel)
+			if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
+				continue
+			}
+			got := scanFileCustomPatterns(f.file)
+			sum := counts[pkg]
+			sum.directShadow += got.directShadow
+			sum.numericFontSize += got.numericFontSize
+			sum.rawMillis += got.rawMillis
+			counts[pkg] = sum
+		} else {
+			declarationNodes(f.file, func(name string, decl ast.Decl) {
+				got := scanFileCustomPatterns(decl)
+				if got != (customPatternBudget{}) {
+					shared[path+" "+name] = got
+				}
+			})
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		rel, err := filepath.Rel(uiRoot, path)
-		if err != nil {
-			return err
-		}
-		pkg := filepath.ToSlash(filepath.Dir(rel))
-		if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
-			return nil
-		}
-		file, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		got := scanFileCustomPatterns(file)
-		if got != (customPatternBudget{}) {
-			cur := counts[pkg]
-			cur.directShadow += got.directShadow
-			cur.numericFontSize += got.numericFontSize
-			cur.rawMillis += got.rawMillis
-			counts[pkg] = cur
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("scan ui custom patterns: %v", err)
+	}
+	allowed := map[string]customPatternBudget{
+		"internal/uishared/overlay/timing.go HoverOpenDelay":              {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverSlowOpenDelay":          {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverSlowWarmDelay":          {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverWarmWindow":             {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverWarmEnterDuration":      {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverSwapDuration":           {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverPanelCloseDelay":        {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoverPreviewCloseDelay":      {rawMillis: 1},
+		"internal/uishared/overlay/timing.go ExitDuration":                {rawMillis: 1},
+		"internal/uishared/overlay/timing.go ActionRevealDuration":        {rawMillis: 1},
+		"internal/uishared/overlay/timing.go HoldConfirmDuration":         {rawMillis: 1},
+		"internal/uishared/overlay/timing.go NumericPillTransition":       {rawMillis: 1},
+		"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchor": {rawMillis: 1},
+		"internal/uishared/codechrome/line.go ReaderGoToLine":             {directShadow: 1},
+		"internal/uishared/hold/hold.go DefaultRetractBase":               {rawMillis: 1},
+		"internal/uishared/hold/hold.go DefaultRetractExtra":              {rawMillis: 1},
+		"internal/uishared/spinnerpaint/arc.go ArcPeriod":                 {rawMillis: 1},
+		"internal/uishared/spinnerpaint/arc.go ArcReducedStep":            {rawMillis: 1},
+	}
+	for _, msg := range symbolDifferences(shared, allowed) {
+		t.Error(msg)
 	}
 	return counts
 }
 
-func scanFileCustomPatterns(file *ast.File) customPatternBudget {
+func scanFileCustomPatterns(file ast.Node) customPatternBudget {
 	var b customPatternBudget
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch x := n.(type) {

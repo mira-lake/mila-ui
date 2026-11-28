@@ -104,7 +104,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 
 		if o.Body != "" {
 			ui.Text(c, o.Body).
-				FontSize(13).
+				FontSize(theme.FontLabel).
 				LineHeight(1.52).
 				TextColor(tok.Text.Secondary).
 				Selectable()

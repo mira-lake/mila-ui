@@ -13,7 +13,7 @@ import (
 
 const (
 	sparklineMotionDuration = 240 * time.Millisecond
-	sparklineCursorDuration = 120 * time.Millisecond
+	sparklineCursorDuration = theme.DurationFast
 )
 
 type sparklineMorphMode uint8

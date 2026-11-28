@@ -133,11 +133,11 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 						comment = i18n.Text(c, "annotationPlaceholder", nil)
 					}
 					if o.ReadOnly {
-						ui.Text(c, comment).FontSize(14).LineHeight(1.5).Selectable()
+						ui.Text(c, comment).FontSize(theme.FontBody).LineHeight(1.5).Selectable()
 					} else {
 						reading := ui.ButtonBase(c.Key("read-comment")).FillWidth().MinWidth(0).Padding(4, 0).Radius(4).Label(note.label).Description(comment).Tooltip(i18n.Text(c, "annotationEdit", nil))
 						s.bindNote(c, reading, &note.reading).Children(func() {
-							ui.Text(c, comment).FillWidth().FontSize(14).LineHeight(1.5)
+							ui.Text(c, comment).FillWidth().FontSize(theme.FontBody).LineHeight(1.5)
 						}).OnClick(func() {
 							if s.note(note.ID) != nil {
 								s.editing, s.selected = note.ID, note.ID

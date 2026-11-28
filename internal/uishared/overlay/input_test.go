@@ -294,3 +294,27 @@ func TestPendingShortcutReadsBothQueues(t *testing.T) {
 		}
 	}
 }
+
+func TestTextKeyComposingState(t *testing.T) {
+	var text string
+	type state struct{ marked, live bool }
+	var got []state
+	var snapshot bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.TextInputBase(c, &text).AutoFocus().OnTextKey(func(k ui.TextKey) bool {
+			marked, live := TextKeyComposingState(k, snapshot)
+			got = append(got, state{marked, live})
+			return true
+		})
+	}, 240, 80)
+	tt.Compose("ni", 2)
+	tt.Key(ui.Ctrl, ui.KeyUp)
+	snapshot = true
+	tt.Compose("", 0)
+	tt.Key(ui.Ctrl, ui.KeyUp)
+	_, live := any(ui.TextKey{}).(interface{ Composing() bool })
+	want := []state{{live, live}, {!live, live}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("states = %v, want %v", got, want)
+	}
+}

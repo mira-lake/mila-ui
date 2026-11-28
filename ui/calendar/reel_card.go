@@ -262,7 +262,7 @@ func (v *reelCard) header(c *ui.Context, compact bool, tok *theme.Tokens) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(3).Children(func() {
 		if v.options.Title != "" {
 			ui.Text(c, v.options.Title).
-				FontSize(13).
+				FontSize(theme.FontLabel).
 				FontWeight(400).
 				TextColor(tok.Text.Secondary).
 				SingleLine()
@@ -281,7 +281,7 @@ func (v *reelCard) header(c *ui.Context, compact bool, tok *theme.Tokens) {
 				SingleLine()
 			if v.detail != "" {
 				ui.Text(c, v.detail).
-					FontSize(13).
+					FontSize(theme.FontLabel).
 					FontWeight(400).
 					TextColor(tok.Text.Secondary).
 					SingleLine()

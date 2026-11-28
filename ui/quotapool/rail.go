@@ -579,7 +579,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			state.hoverCandidate = hoveredRow.key
 			state.hoverDwell.Reset()
 		}
-		if state.hoverDwell.Ready(c, now, hoverOpenDelay) && state.hoverDwell.ConfirmAnchor(c, hoveredAnchor) {
+		if state.hoverDwell.ReadyOn(c, hoveredAnchor, hoverOpenDelay) {
 			if commitOpen(hoveredRow, false) {
 				requestRefresh(hoveredRow)
 			}

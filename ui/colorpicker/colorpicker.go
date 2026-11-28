@@ -485,7 +485,7 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 					FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 				ui.Row(c).Height(20).Padding(0, 6).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
-					ui.Text(c, gradeText).FontSize(11).FontWeight(600).TextColor(tone.Text).SingleLine()
+					ui.Text(c, gradeText).FontSize(theme.FontMicro).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})
 			})
 		})

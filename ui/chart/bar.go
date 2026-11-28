@@ -91,7 +91,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			axis = chart.Axes{Left: categories.left, Bottom: barSparseTicks(ticks)}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
-			text := ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			text := ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
 			if o.Horizontal && side == chart.Left {
 				text.MaxWidth(88).SingleLine()
 			}

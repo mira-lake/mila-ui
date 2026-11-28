@@ -19,10 +19,17 @@ func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
 // TextKeyComposing reads IME state inside the originating editor's active OnTextKey callback.
 // The official SDK uses the supplied fallback.
 func TextKeyComposing(k ui.TextKey, snapshot bool) bool {
-	if live, ok := any(k).(interface{ Composing() bool }); ok {
-		return live.Composing()
+	marked, _ := TextKeyComposingState(k, snapshot)
+	return marked
+}
+
+// TextKeyComposingState reads the active editor callback's IME state and
+// reports whether the SDK supplied a live value.
+func TextKeyComposingState(k ui.TextKey, snapshot bool) (marked, live bool) {
+	if probe, ok := any(k).(interface{ Composing() bool }); ok {
+		return probe.Composing(), true
 	}
-	return snapshot
+	return snapshot, false
 }
 
 // PreeditTracker follows one text field's marked text and the shortcuts it owns.

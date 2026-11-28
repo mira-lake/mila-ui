@@ -53,6 +53,6 @@ func RawBlock(c *ui.Context, source string, scroll *ui.ScrollState, height float
 	tok := theme.TokensFor(c.Theme())
 	well := ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height)
 	return tok.ApplyInset(well).Padding(12).KeepScrollbars(true).Children(func() {
-		ui.Text(c, source).Font("monospace").FontSize(13).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
+		ui.Text(c, source).Font("monospace").FontSize(theme.FontLabel).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
 	})
 }

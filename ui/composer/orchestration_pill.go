@@ -149,7 +149,7 @@ func renderOrchBlockPill(
 	}
 	hoverT := hoverTarget
 	if !reduced {
-		hoverT = pill.AnimateTo("orch-hover-t", hoverTarget, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+		hoverT = pill.AnimateTo("orch-hover-t", hoverTarget, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
 	} else {
 		pill.Jump("orch-hover-t", hoverTarget)
 	}

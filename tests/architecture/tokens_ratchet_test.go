@@ -1,17 +1,12 @@
 package architecture_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -67,7 +62,37 @@ func TestSemanticTokenRatchet(t *testing.T) {
 			t.Errorf("ui/%s: stale exemptPaletteDataFiles entry (%v); remove it", relFile, err)
 		}
 	}
-	actual, _ := scanUITokenDebt(t, root)
+	actual := map[string]tokenDebt{}
+	shared := map[string]tokenDebt{}
+	for path, f := range productionFiles(t) {
+		if f.info == nil {
+			continue
+		}
+		if rel, ok := strings.CutPrefix(path, "ui/"); ok {
+			pkg := filepath.Dir(rel)
+			if pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, filepath.Base(rel)) {
+				continue
+			}
+			debt := countTypedFiles([]*ast.File{f.file}, f.info)
+			sum := actual[pkg]
+			sum.colorLit += debt.colorLit
+			sum.staticAlpha += debt.staticAlpha
+			actual[pkg] = sum
+		} else {
+			declarationNodes(f.file, func(name string, decl ast.Decl) {
+				debt := countTypedFiles([]*ast.File{{Decls: []ast.Decl{decl}}}, f.info)
+				if debt != (tokenDebt{}) {
+					shared[path+" "+name] = debt
+				}
+			})
+		}
+	}
+	for _, msg := range symbolDifferences(shared, map[string]tokenDebt{
+		"internal/uishared/codechrome/line.go ReaderGoToLine":    {colorLit: 1},
+		"internal/uishared/codechrome/chrome.go StyleActiveTool": {staticAlpha: 1},
+	}) {
+		t.Error(msg)
+	}
 	if errs := checkRatchetBudgets(actual, legacyTokenDebt); len(errs) > 0 {
 		for _, msg := range errs {
 			t.Error(msg)
@@ -132,7 +157,7 @@ func checkRatchetBudgets(actual, budgets map[string]tokenDebt) []string {
 // opacity expressions and empty ui.Color{} zero values remain allowed.
 func TestSemanticTokenRatchetAdversarialBypasses(t *testing.T) {
 	root := repoRoot(t)
-	_, exports := scanUITokenDebt(t, root)
+	_, exports := listGoPackages(t, root)
 
 	cases := []struct {
 		name string
@@ -271,102 +296,9 @@ func f(c ui.Color, dark bool, progress float32) {
 	}
 }
 
-type goListPkg struct {
-	ImportPath string
-	Dir        string
-	Export     string
-	GoFiles    []string
-}
-
-func scanUITokenDebt(t *testing.T, root string) (map[string]tokenDebt, map[string]string) {
-	t.Helper()
-	packages, exports := listGoPackages(t, root)
-	counts := make(map[string]tokenDebt)
-	for _, pkg := range packages {
-		rel, ok := strings.CutPrefix(pkg.ImportPath, milaUIPrefix)
-		if !ok || rel == "theme" || rel == "icons/brands" {
-			continue
-		}
-		debt := typeCheckAndCountPackage(t, rel, pkg, exports)
-		if debt.colorLit > 0 || debt.staticAlpha > 0 {
-			counts[rel] = debt
-		}
-	}
-	return counts, exports
-}
-
-func listGoPackages(t *testing.T, root string) ([]goListPkg, map[string]string) {
-	t.Helper()
-	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...")
-	cmd.Dir = root
-	out, err := cmd.Output()
-	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			t.Fatalf("go list -deps -export -json ./ui/... failed: %v\n%s", err, ee.Stderr)
-		}
-		t.Fatalf("go list -deps -export -json ./ui/... failed: %v", err)
-	}
-
-	exports := make(map[string]string)
-	var packages []goListPkg
-	dec := json.NewDecoder(bytes.NewReader(out))
-	for dec.More() {
-		var p goListPkg
-		if err := dec.Decode(&p); err != nil {
-			t.Fatalf("decode go list output: %v", err)
-		}
-		if p.Export != "" {
-			exports[p.ImportPath] = p.Export
-		}
-		packages = append(packages, p)
-	}
-	return packages, exports
-}
-
-func newExportImporter(fset *token.FileSet, exports map[string]string) types.Importer {
-	return importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
-		exp, ok := exports[path]
-		if !ok || exp == "" {
-			return nil, fmt.Errorf("no export data for %q", path)
-		}
-		return os.Open(exp)
-	})
-}
-
 func isExemptPaletteDataFile(relPkg, filename string) bool {
 	_, ok := exemptPaletteDataFiles[relPkg+"/"+filepath.ToSlash(filename)]
 	return ok
-}
-
-func typeCheckAndCountPackage(t *testing.T, relPkg string, pkg goListPkg, exports map[string]string) tokenDebt {
-	t.Helper()
-	fset := token.NewFileSet()
-	files := make([]*ast.File, 0, len(pkg.GoFiles))
-	counted := make([]*ast.File, 0, len(pkg.GoFiles))
-	for _, name := range pkg.GoFiles {
-		full := filepath.Join(pkg.Dir, name)
-		f, err := parser.ParseFile(fset, full, nil, 0)
-		if err != nil {
-			t.Fatalf("parse %s: %v", full, err)
-		}
-		files = append(files, f)
-		if !isExemptPaletteDataFile(relPkg, name) {
-			counted = append(counted, f)
-		}
-	}
-	info := &types.Info{
-		Types:      make(map[ast.Expr]types.TypeAndValue),
-		Defs:       make(map[*ast.Ident]types.Object),
-		Uses:       make(map[*ast.Ident]types.Object),
-		Selections: make(map[*ast.SelectorExpr]*types.Selection),
-	}
-	conf := types.Config{
-		Importer: newExportImporter(fset, exports),
-	}
-	if _, err := conf.Check(pkg.ImportPath, fset, files, info); err != nil {
-		t.Fatalf("type-check %s: %v", pkg.ImportPath, err)
-	}
-	return countTypedFiles(counted, info)
 }
 
 func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[string]string) tokenDebt {
@@ -376,12 +308,7 @@ func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[str
 	if err != nil {
 		t.Fatalf("parse %s: %v", filename, err)
 	}
-	info := &types.Info{
-		Types:      make(map[ast.Expr]types.TypeAndValue),
-		Defs:       make(map[*ast.Ident]types.Object),
-		Uses:       make(map[*ast.Ident]types.Object),
-		Selections: make(map[*ast.SelectorExpr]*types.Selection),
-	}
+	info := newTypeInfo()
 	conf := types.Config{
 		Importer: newExportImporter(fset, exports),
 	}

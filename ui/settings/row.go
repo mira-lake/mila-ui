@@ -564,7 +564,7 @@ func renderBadge(c *ui.Context, tok *theme.Tokens, badge string, tone Tone, disa
 		theme.ApplyToneSurface(chip, colors, false)
 	}
 	chip.Children(func() {
-		ui.Text(c, badge).FontSize(11).FontWeight(500).TextColor(ink).
+		ui.Text(c, badge).FontSize(theme.FontMicro).FontWeight(500).TextColor(ink).
 			MinWidth(0).SingleLine().Ellipsis("…")
 	})
 }

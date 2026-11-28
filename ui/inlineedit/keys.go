@@ -130,8 +130,7 @@ func instructionKeys(c *ui.Context, editor ui.Element, actions barActions, embed
 		if captured {
 			key := &pending.key
 			key.textKey = true
-			_, key.live = any(k).(interface{ Composing() bool })
-			key.composing = overlay.TextKeyComposing(k, marked)
+			key.composing, key.live = overlay.TextKeyComposingState(k, marked)
 			if command == requestRewrite {
 				key.text = k.Text()
 			}

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Motion baselines. Entering pages decelerate into place; leaving pages
@@ -20,7 +21,7 @@ const (
 	slideEnterShift = 32
 	slideExitShift  = 20
 
-	riseEnter = 180 * time.Millisecond
+	riseEnter = theme.DurationNormal
 	riseExit  = 90 * time.Millisecond
 	riseShift = 10
 )

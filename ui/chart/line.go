@@ -98,7 +98,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		xs, xTicks := s.xAxis()
 		footer, hasMarks := trendFooter(s, areaOptions)
 		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
 		}
 		if o.Description == "" && !o.Disabled {
 			o.Description = i18n.Text(c, "lineInspectHelp", nil)

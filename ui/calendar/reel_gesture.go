@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type reelColumnState struct {
@@ -43,7 +44,7 @@ func (c *reelColumnState) halt() {
 
 var reelSnapSpring = ui.Animation{
 	Spring: ui.SpringOptions{
-		Duration:  320 * time.Millisecond,
+		Duration:  theme.DurationSpring,
 		Bounce:    0,
 		Precision: 0.001,
 	},

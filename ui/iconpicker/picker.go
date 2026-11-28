@@ -239,10 +239,10 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
 					reading = cat.entries[s.results[s.cursor]].Name
 				}
-				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
+				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(theme.FontMicro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
 				if o.Clearable && *value != "" {
 					clear := text(o.ClearLabel, "Clear icon")
-					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(11).SingleLine() })
+					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(theme.FontMicro).SingleLine() })
 				}
 			})
 		})

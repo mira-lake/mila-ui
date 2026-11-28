@@ -961,7 +961,7 @@ func renderGroupHeaderRow(
 				}
 				ui.Row(c).Shrink(0).Padding(1, 6).Radius(999).Background(pillBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, strconv.Itoa(hdr.count)).
-						FontSize(11).
+						FontSize(theme.FontMicro).
 						FontWeight(500).
 						FontFeatures("tnum").
 						TextColor(headingTitleColor).
@@ -983,7 +983,7 @@ func renderGroupHeaderRow(
 
 				if hdr.description != "" {
 					ui.Text(c, hdr.description).
-						FontSize(11).
+						FontSize(theme.FontMicro).
 						TextColor(tok.Text.Muted).
 						SingleLine().
 						MinWidth(0).

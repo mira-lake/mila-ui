@@ -116,7 +116,7 @@ const (
 )
 
 var (
-	pageNavMarkSpring = ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.06, Precision: 0.05}
+	pageNavMarkSpring = ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.06, Precision: 0.05}
 	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
 )
 
