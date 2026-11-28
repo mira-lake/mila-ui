@@ -1,15 +1,10 @@
 package gallery
 
 import (
-	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.T) {
@@ -304,94 +299,5 @@ func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {
 	tt.Frame()
 	if !s.NavSettings.Form.isPrefsDefault() {
 		t.Fatal("Reset all did not restore ProjectNavigation-05 preferences to defaults")
-	}
-}
-
-func TestProjectNavigationBrick3BEvidence(t *testing.T) {
-	dir := os.Getenv("MILA_BRICK3B_EVIDENCE")
-	if dir == "" {
-		return
-	}
-	for _, m := range []struct {
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", theme.AppearanceLight},
-		{"dark", theme.AppearanceDark},
-		{"black", theme.AppearanceBlack},
-	} {
-		// Capture ProjectNavigation-04 (assembled workbench + top bar + popover/menu)
-		s4 := New()
-		s4.ComponentsOnly = true
-		s4.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s4.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		tt4 := ui.NewTesterWith(s4.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		tt4.Advance(300 * time.Millisecond)
-		savePNG := func(tt *ui.Tester, filename string) {
-			f, err := os.Create(filepath.Join(dir, filename))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err, cerr := png.Encode(f, tt.Image()), f.Close()
-			if err != nil || cerr != nil {
-				t.Fatalf("capture %s: %v %v", filename, err, cerr)
-			}
-		}
-		savePNG(tt4, fmt.Sprintf("nav04-%s-default.png", m.name))
-		// Capture open top-bar composable view & filter menu across Light, Dark, and OLED Black
-		if viewBtn, ok := tt4.AccessByRole(ui.RoleMenuButton, controlMenuCopy("zh-Hans", "TriggerLabel")); ok {
-			tt4.ClickAt(viewBtn.Bounds.X+viewBtn.Bounds.W/2, viewBtn.Bounds.Y+viewBtn.Bounds.H/2)
-			tt4.Advance(200 * time.Millisecond)
-			savePNG(tt4, fmt.Sprintf("nav04-%s-view-menu.png", m.name))
-			if m.mode == theme.AppearanceDark {
-				if filt, ok := tt4.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter")); ok {
-					tt4.Move(filt.Bounds.X+filt.Bounds.W/2, filt.Bounds.Y+filt.Bounds.H/2)
-					tt4.Advance(250 * time.Millisecond)
-					if st, ok := tt4.AccessByRole(ui.RoleMenuItem, filterCopy("zh-Hans", "filterDemoRunStatus")); ok {
-						tt4.Move(st.Bounds.X+st.Bounds.W/2, st.Bounds.Y+st.Bounds.H/2)
-						tt4.Advance(250 * time.Millisecond)
-						savePNG(tt4, "nav04-dark-filter-cascade.png")
-					}
-				}
-			}
-			for range 3 {
-				tt4.Key(0, ui.KeyEscape)
-				tt4.Frame()
-			}
-		}
-		if m.mode == theme.AppearanceDark {
-			// Capture right-click WorktreeActionMenu directly inside ProjectNavigation-04
-			if wtBox, ok := tt4.Find("feat/session-nav"); ok {
-				tt4.RightClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
-				tt4.Advance(200 * time.Millisecond)
-				savePNG(tt4, "nav04-dark-wt-menu.png")
-				tt4.Key(0, ui.KeyEscape)
-				tt4.Frame()
-			}
-			// Capture active top-bar search + active filter summary strip
-			s4.NavWorkbench.Form.SearchOpen = true
-			s4.NavWorkbench.Form.HideHibernated = true
-			s4.NavWorkbench.Form.HideEmptyWorktrees = true
-			tt4.Frame()
-			savePNG(tt4, "nav04-dark-filtered.png")
-		}
-		s4.Close()
-
-		// Capture ProjectNavigation-05 (full settings overview)
-		s5 := New()
-		s5.ComponentsOnly = true
-		s5.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
-		s5.RestoreBrowserLocation("#components/ProjectNavigation-05")
-		tt5 := ui.NewTesterWith(s5.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		tt5.Advance(300 * time.Millisecond)
-		savePNG(tt5, fmt.Sprintf("nav05-%s-overview.png", m.name))
-		if m.mode == theme.AppearanceDark {
-			s5.NavSettings.Form.DotSemantics = "focused"
-			s5.NavSettings.Form.DotSaturation = "soft"
-			s5.NavSettings.Form.BadgeTint = 0
-			tt5.Frame()
-			savePNG(tt5, "nav05-dark-focused-soft.png")
-		}
-		s5.Close()
 	}
 }
