@@ -104,14 +104,16 @@ func (d *composerConversationDemo) buildMessage(ev composer.SubmitEvent) compose
 	return msg
 }
 
-func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent) {
-	locale := c.Locale()
+func (d *composerConversationDemo) submit(c *ui.Context, locale string, ev composer.SubmitEvent) {
+	if locale == "" {
+		locale = c.Locale()
+	}
 	state := &d.toolbar.Composer
 	token, args := splitComposerCommand(ev.Text)
 	switch {
 	case token == "/compact" && args == "":
 		state.ReplaceDraft("")
-		d.requestCompaction(c)
+		d.requestCompaction(c, locale)
 		return
 	case d.tray.runUtility(locale, token, args):
 		state.ReplaceDraft("")
@@ -132,7 +134,7 @@ func (d *composerConversationDemo) submit(c *ui.Context, ev composer.SubmitEvent
 			})
 		}
 		if !running && !compacting && (!d.preferences.QueueEnabled || !d.queuePaused) {
-			d.dispatchNext(c, false)
+			d.dispatchNext(c, locale, false)
 		}
 	default:
 		d.messages = append(d.messages, d.buildMessage(ev))
@@ -153,31 +155,39 @@ func (d *composerConversationDemo) queueFeedback(locale string) string {
 	})
 }
 
-func (d *composerConversationDemo) requestCompaction(c *ui.Context) {
+func (d *composerConversationDemo) requestCompaction(c *ui.Context, locale string) {
+	if locale == "" {
+		locale = c.Locale()
+	}
 	d.toolbar.Composer.EnqueueBarrier("/compact")
-	d.tray.LastDetail = composerOrchCopy(c.Locale(), "FeedbackAddBarrier")
+	d.tray.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
 	if _, running := d.tray.workingExecution(); !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
-		d.dispatchNext(c, false)
+		d.dispatchNext(c, locale, false)
 	}
 }
 
-func (d *composerConversationDemo) dispatchNext(c *ui.Context, fromComplete bool) bool {
+func (d *composerConversationDemo) dispatchNext(c *ui.Context, locale string, fromComplete bool) bool {
+	if locale == "" {
+		locale = c.Locale()
+	}
 	if d.preferences.QueueEnabled && d.queuePaused {
 		return false
 	}
 	if block, ok := d.toolbar.Composer.PopNextBlock(); ok {
-		d.dispatch(c, block, false, fromComplete)
+		d.dispatch(c, locale, block, false, fromComplete)
 		return true
 	}
 	if d.toolbar.Composer.HasActiveCheckout() {
 		d.tray.WorkingExecKey = "waiting"
-		d.tray.LastDetail = composerOrchCopy(c.Locale(), "FeedbackDispatchPaused")
+		d.tray.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPaused")
 	}
 	return false
 }
 
-func (d *composerConversationDemo) dispatch(c *ui.Context, block composer.TurnBlock, steer, fromComplete bool) {
-	locale := c.Locale()
+func (d *composerConversationDemo) dispatch(c *ui.Context, locale string, block composer.TurnBlock, steer, fromComplete bool) {
+	if locale == "" {
+		locale = c.Locale()
+	}
 	if block.Kind == composer.TurnBlockBarrier {
 		d.tray.startTurn()
 		d.toolbar.startCompaction(c, locale)
@@ -243,11 +253,12 @@ func composerTurnBlockLabel(block composer.TurnBlock, maxRunes int) string {
 
 func (d *composerConversationDemo) advance(c *ui.Context, active bool) {
 	if d.toolbar.Compaction.Phase == meter.ContextCompactionRunning {
-		d.toolbar.advanceCompaction(c, c.Locale(), active)
+		locale := c.Locale()
+		d.toolbar.advanceCompaction(c, locale, active)
 		if active && !c.WindowHidden() && d.toolbar.Compaction.Phase == meter.ContextCompactionDone {
 			d.tray.WorkingExecKey = "completed"
 			d.tray.LastDetail = d.toolbar.LastDetail
-			d.dispatchNext(c, false)
+			d.dispatchNext(c, locale, false)
 		}
 	}
 	d.voice.advance(c, &d.toolbar.Composer)
@@ -320,7 +331,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 				State: toolbar.Context, Compaction: toolbar.Compaction, ReduceMotion: compact,
 				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 				ReserveLabel: windowCopy(locale, "Reserve"),
-				OnCompact:    func() { d.requestCompaction(c) },
+				OnCompact:    func() { d.requestCompaction(c, locale) },
 			},
 			OnAction: func(id string) {
 				if id == "add-files" {
@@ -342,12 +353,12 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 				d.tray.LastDetail = composerOrchCopy(locale, "FeedbackQueueResumed")
 				_, running := d.tray.workingExecution()
 				if !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
-					d.dispatchNext(c, false)
+					d.dispatchNext(c, locale, false)
 				}
 			},
 			OnSteer: func(block composer.TurnBlock) {
 				d.suppressQueueFeedback = true
-				d.dispatch(c, block, true, false)
+				d.dispatch(c, locale, block, true, false)
 			},
 			OnChange: func() {
 				if d.suppressQueueFeedback {
@@ -370,7 +381,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 				})
 			}
 		},
-		OnSubmit: func(ev composer.SubmitEvent) { d.submit(c, ev) },
+		OnSubmit: func(ev composer.SubmitEvent) { d.submit(c, locale, ev) },
 		OnStop: func() {
 			d.tray.WorkingExecKey = "stopped"
 			if d.hasQueuedWork() {
@@ -437,38 +448,77 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 
 func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDemo, height float32, compact bool) {
 	c.Key("conversation-draft")
-	draft := ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
-		Padding(0, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center)
-	budget := max(1, height-conversationReadingRoom)
-	if !compact {
-		draft.Sticky().Bottom(0).ZIndex(1).PassThrough().MaxHeight(budget)
-		if d.readingHistory {
-			// Keep the existing tail extent while browsing history. This
-			// prevents a collapse near the tail from clamping the reading
-			// offset, with the smaller card still docked at the bottom.
-			draft.MinHeight(min(budget, draft.LayoutBounds().H)).Justify(ui.End)
-		}
-	}
 	width := d.stageMaxWidth()
+	if compact {
+		ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
+			Padding(0, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).MinHeight(0).Gap(6).Children(func() {
+				opts := s.composerConversationOptions(c, d, true)
+				opts.MaxWidth = width
+				c.Key("composer-conversation-editor")
+				composer.Composer(c, &d.toolbar.Composer, opts)
+			})
+		})
+		return
+	}
+
+	budget := max(1, height-conversationReadingRoom)
+	draft := ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
+		Sticky().Bottom(0).ZIndex(1).PassThrough().MaxHeight(budget)
+	if d.readingHistory {
+		// Keep the existing tail extent while browsing history. This
+		// prevents a collapse near the tail from clamping the reading
+		// offset, with the smaller card still docked at the bottom.
+		draft.MinHeight(min(budget, draft.LayoutBounds().H)).Justify(ui.End)
+	}
+	const dockTopPad float32 = 6
+	hasDetail := d.tray.LastDetail != ""
+	chrome := dockTopPad + theme.SpaceControl
+	if hasDetail {
+		chrome += 6 + 18
+	}
+	composerBudget := max(1, budget-chrome)
+
 	draft.Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).MinHeight(0).Gap(6).Children(func() {
-			opts := s.composerConversationOptions(c, d, compact)
-			opts.MaxWidth = width
-			if !compact {
+		c.Key("conversation-dock")
+		dock := ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
+			Background(c.Theme().Background).
+			Padding(dockTopPad, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center)
+		dock.Children(func() {
+			if d.readingHistory {
+				c.Key("latest-slot")
+				label := i18n.Text(c, "messageNavLatest", nil)
+				ui.Row(c).Absolute().Left(0).Right(0).Top(-button.Small.Height() - 8).
+					Justify(ui.Center).PassThrough().ZIndex(2).Children(func() {
+					c.Key("return-to-latest")
+					tok := theme.TokensFor(c.Theme())
+					btn := button.IconButton(c, label, icons.ArrowDown(), button.Style{
+						Variant: button.Neutral, Size: button.Small, IconOnly: true,
+					}).Tooltip(label).KeepFocus().Radius(theme.RadiusPill).OnClick(func() {
+						d.transcriptScroll.Y = d.transcriptScroll.MaxY
+					})
+					tok.Shadow.Floating.Apply(btn)
+				})
+			}
+			c.Key("conversation-dock-inner")
+			ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).MinHeight(0).Gap(6).Children(func() {
+				opts := s.composerConversationOptions(c, d, false)
+				opts.MaxWidth = width
 				opts.ExpandedHeight = conversationExpandedEdit
-				opts.MaxHeight = budget
-				if budget < 200 {
+				opts.MaxHeight = composerBudget
+				if composerBudget < 200 {
 					// On very short stages, leave room to expand past the
 					// compact draft's two lines.
 					opts.MinLines, opts.MaxLines = 1, 2
 				}
-			}
-			c.Key("composer-conversation-editor")
-			composer.Composer(c, &d.toolbar.Composer, opts)
-			if !compact && d.tray.LastDetail != "" {
-				ui.Text(c, d.tray.LastDetail).Role(ui.RoleStatus).FontSize(theme.FontCaption).
-					TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
-			}
+				c.Key("composer-conversation-editor")
+				composer.Composer(c, &d.toolbar.Composer, opts)
+				if hasDetail {
+					c.Key("conversation-status")
+					ui.Text(c, d.tray.LastDetail).Role(ui.RoleStatus).FontSize(theme.FontCaption).
+						TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
+				}
+			})
 		})
 	})
 }
@@ -484,46 +534,32 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	c.Key("conversation-controls")
 	ui.Row(c).FillWidth().Shrink(0).Padding(6, theme.SpaceControl).Justify(ui.Center).
 		Sticky().Top(0).ZIndex(2).Background(c.Theme().Background).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(width).Gap(6).Children(func() {
-			c.Key("latest-slot")
-			ui.Box(c).Width(button.Small.Height()).Shrink(0).Children(func() {
-				if d.readingHistory {
-					label := i18n.Text(c, "messageNavLatest", nil)
-					c.Key("return-to-latest")
-					button.IconButton(c, label, icons.ArrowDown(), button.Style{
-						Variant: button.Quiet, Size: button.Small, IconOnly: true,
-					}).Tooltip(label).KeepFocus().OnClick(func() {
-						d.transcriptScroll.Y = d.transcriptScroll.MaxY
-					})
-				}
+		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(width).Gap(6).Wrap().Justify(ui.End).Children(func() {
+			c.Key("conversation-stage-width")
+			segmented.Segmented(c, &d.stageWidthKey, composerWidthOptions(locale), segmented.Options{
+				Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
+				Size:  button.Small,
 			})
-			ui.Row(c).MinWidth(0).Grow(1).Gap(6).Wrap().Justify(ui.End).Children(func() {
-				c.Key("conversation-stage-width")
-				segmented.Segmented(c, &d.stageWidthKey, composerWidthOptions(locale), segmented.Options{
-					Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
-					Size:  button.Small,
+			c.Key("composer-settings-open")
+			button.Button(c, galleryText(locale, "composerConversationSettingsButton"), button.Options{
+				Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).OnClick(func() { d.settingsOpen = true })
+			if running && !compacting {
+				c.Key("complete-turn")
+				button.Button(c, galleryText(locale, "composerConversationComplete"), button.Options{
+					Icon: icons.Check(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).OnClick(func() {
+					d.tray.WorkingExecKey = "completed"
+					if !d.dispatchNext(c, locale, true) && !d.toolbar.Composer.HasActiveCheckout() {
+						d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
+					}
 				})
-				c.Key("composer-settings-open")
-				button.Button(c, galleryText(locale, "composerConversationSettingsButton"), button.Options{
-					Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.settingsOpen = true })
-				if running && !compacting {
-					c.Key("complete-turn")
-					button.Button(c, galleryText(locale, "composerConversationComplete"), button.Options{
-						Icon: icons.Check(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
-						d.tray.WorkingExecKey = "completed"
-						if !d.dispatchNext(c, true) && !d.toolbar.Composer.HasActiveCheckout() {
-							d.tray.LastDetail = galleryText(locale, "composerConversationCompleted")
-						}
-					})
-				} else if !compacting && d.hasQueuedWork() {
-					c.Key("run-next")
-					button.Button(c, galleryText(locale, "composerConversationRunNext"), button.Options{
-						Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() { d.dispatchNext(c, false) })
-				}
-			})
+			} else if !compacting && d.hasQueuedWork() {
+				c.Key("run-next")
+				button.Button(c, galleryText(locale, "composerConversationRunNext"), button.Options{
+					Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).OnClick(func() { d.dispatchNext(c, locale, false) })
+			}
 		})
 	})
 	c.Key("conversation-unified-settings")
@@ -643,7 +679,7 @@ func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	c.Key("composer-conversation-original-size")
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
 		s.originalSizeHeader(c, "composer-conversation-back", w, h)
-		s.renderComposerConversation(c, d, ui.Column(c).FillWidth().Grow(1).MinHeight(0), h-originalSizeHeaderHeight, false)
+		s.renderComposerConversation(c, d, ui.Column(c).FillWidth().Grow(1).MinHeight(0).Clip(), h-originalSizeHeaderHeight, false)
 	})
 	if !handlingEscape && !d.composing && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 		s.closeOriginalSize()
@@ -668,7 +704,7 @@ func (s *State) composerConversationSections() []documentSection {
 			Code: code,
 			Preview: func() {
 				c.Key("composer-conversation-inline")
-				stage := ui.Column(c).FillWidth().Height(conversationInlineHeight).Background(c.Theme().Background)
+				stage := ui.Column(c).FillWidth().Height(conversationInlineHeight).Background(c.Theme().Background).Clip()
 				s.renderComposerConversation(c, d, stage, conversationInlineHeight, false)
 			},
 		})

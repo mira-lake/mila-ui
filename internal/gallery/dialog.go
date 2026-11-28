@@ -23,6 +23,8 @@ func dialogCopy(language, key string) string { return galleryText(language, "dia
 type dialogDemo struct {
 	Open, Child, Busy, Attempted, Confirmed bool
 	ChildWasOpen                            bool
+	OpenEscapePending, ChildEscapePending   bool
+	OpenEscapeReturn, ChildEscapeReturn     uint8
 	ChildTrigger                            ui.Handle
 	Value                                   string
 	Width                                   float32
@@ -30,6 +32,48 @@ type dialogDemo struct {
 	Scroll, ChildScroll                     ui.ScrollState
 	code                                    exampleCodeCache[dialogCodeKey]
 }
+
+const (
+	dialogEscapeReturnNone uint8 = iota
+	dialogEscapeReturnActive
+	dialogEscapeReturnPending = 4
+)
+
+func applyDialogEscapeFocusRing(c *ui.Context, btn ui.Element, state *uint8, dialogOpen bool) {
+	if dialogOpen {
+		*state = dialogEscapeReturnNone
+		return
+	}
+	btn.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			*state = dialogEscapeReturnNone
+		}
+	})
+	if *state == dialogEscapeReturnNone {
+		return
+	}
+	if btn.FocusVisible() || btn.Pressed() {
+		*state = dialogEscapeReturnNone
+		return
+	}
+	if btn.Focused() {
+		*state = dialogEscapeReturnActive
+		theme.TokensFor(c.Theme()).ApplyFocusRingRadius(btn, c.Theme().Radius, false)
+		return
+	}
+	if *state > dialogEscapeReturnActive {
+		// Native restoreFocus runs during frame commit after the dismissal passes
+		// finish; hold pending across the remaining passes and request a follow-up
+		// frame so the restored focus can be observed.
+		*state--
+		if *state > dialogEscapeReturnActive {
+			c.Invalidate()
+			return
+		}
+	}
+	*state = dialogEscapeReturnNone
+}
+
 type dialogFamily struct{ Forms, Modules, Previews [6]dialogDemo }
 type dialogCodeKey struct {
 	Language         string
@@ -55,7 +99,11 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}
 		ui.Row(c).Children(func() {
-			button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() { d.Open = true })
+			openBtn := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() {
+				d.OpenEscapeReturn = dialogEscapeReturnNone
+				d.Open = true
+			})
+			applyDialogEscapeFocusRing(c, openBtn, &d.OpenEscapeReturn, d.Open)
 		})
 		if d.Confirmed && !compact {
 			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
@@ -94,18 +142,34 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 		case 5:
 			ui.Text(c, dialogCopy(language, "NestedBody")).LineHeight(1.6)
 			c.Key("child-trigger")
-			button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.Style{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() { d.Child = true })
+			childBtn := button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.Style{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() {
+				d.ChildEscapeReturn = dialogEscapeReturnNone
+				d.Child = true
+			})
+			applyDialogEscapeFocusRing(c, childBtn, &d.ChildEscapeReturn, d.Child)
 			c.Key(&d.Child)
-			surface.Dialog(c, &d.Child, surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}, func() {
+			childPanel := surface.Dialog(c, &d.Child, surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}, func() {
 				ui.Text(c, dialogCopy(language, "ChildBody")).LineHeight(1.6)
 			}, func() {
 				button.StyleButton(c, ui.Button(c, dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child = false })
 			}, &d.ChildScroll)
+			if childPanel.Valid() {
+				childPanel.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape {
+						d.ChildEscapePending = true
+					}
+				})
+			}
 			// Explicitly target the nested trigger: MyGo may first move focus to
 			// the parent's first control when its top modal scope disappears.
 			if d.ChildWasOpen && !d.Child {
+				if d.ChildEscapePending && childPanel.Dismissed() {
+					d.ChildEscapeReturn = dialogEscapeReturnPending
+					c.Invalidate()
+				}
 				d.ChildTrigger.Focus(c)
 			}
+			d.ChildEscapePending = false
 			d.ChildWasOpen = d.Child
 		default:
 			ui.Text(c, dialogCopy(language, fmt.Sprintf("Body%d", index))).FontSize(theme.FontBody).LineHeight(1.6)
@@ -135,11 +199,28 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 		}
 	}
 	c.Key(d)
-	show(c, &d.Open, o, body, actions, &d.Scroll)
+	panel := show(c, &d.Open, o, body, actions, &d.Scroll)
+	if panel.Valid() {
+		panel.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				d.ChildEscapeReturn = dialogEscapeReturnNone
+			}
+			if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape && !d.Child {
+				d.OpenEscapePending = true
+			}
+		})
+	}
 	// Descendant presentation must not reappear after the parent was dismissed.
 	if !d.Open {
+		if d.OpenEscapePending && panel.Dismissed() {
+			d.OpenEscapeReturn = dialogEscapeReturnPending
+			c.Invalidate()
+		}
 		d.Child = false
+		d.ChildEscapePending = false
+		d.ChildEscapeReturn = dialogEscapeReturnNone
 	}
+	d.OpenEscapePending = false
 }
 
 func (d *dialogDemo) submit(index int) {

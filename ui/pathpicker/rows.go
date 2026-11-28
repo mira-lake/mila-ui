@@ -358,15 +358,18 @@ func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compac
 }
 
 type statusCardSpec struct {
-	icon          *ui.SVG
-	tone          theme.Tone
-	title         string
-	detail        string
-	pathPreview   string
-	primaryLabel  string
-	primaryAction func()
-	secondLabel   string
-	secondAction  func()
+	icon            *ui.SVG
+	tone            theme.Tone
+	title           string
+	detail          string
+	errorText       string
+	pathPreview     string
+	primaryLabel    string
+	primaryAction   func()
+	primaryBusy     bool
+	primaryDisabled bool
+	secondLabel     string
+	secondAction    func()
 }
 
 func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced, compact bool, available func() bool) {
@@ -406,17 +409,21 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 							TextColor(spec.tone.Text).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 					})
 			}
+			if spec.errorText != "" {
+				ui.Text(c, spec.errorText).Role(ui.RoleAlert).FontSize(theme.FontCaption).
+					TextColor(tok.Status.Danger.Text).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
+			}
 		})
 
 		if spec.primaryAction != nil || spec.secondAction != nil {
 			ui.Row(c).Wrap().Gap(8).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				action := func(key, label string, variant button.Variant, run func()) {
+				action := func(key, label string, variant button.Variant, busy, disabled bool, run func()) {
 					if run == nil {
 						return
 					}
 					c.Key(key)
 					btn := button.Button(c, label, button.Options{Style: button.Style{
-						Variant: variant, Size: button.Small, ReduceMotion: reduced,
+						Variant: variant, Size: button.Small, Busy: busy, Disabled: disabled, ReduceMotion: reduced,
 					}})
 					onVisibleClick(btn, func() {
 						if available == nil || available() {
@@ -424,8 +431,8 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 						}
 					})
 				}
-				action("status-primary", spec.primaryLabel, button.Neutral, spec.primaryAction)
-				action("status-secondary", spec.secondLabel, button.Quiet, spec.secondAction)
+				action("status-primary", spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
+				action("status-secondary", spec.secondLabel, button.Quiet, false, false, spec.secondAction)
 			})
 		}
 	})

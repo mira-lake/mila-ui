@@ -9,6 +9,7 @@ import (
 func (s *State) invalidateCreate(closeRow bool) {
 	s.activeCreateReq = 0
 	s.createParentDir = ""
+	s.createTargetDir = ""
 	s.createPending = false
 	if closeRow {
 		s.createValidation = nameValidation{}
@@ -41,9 +42,16 @@ func (s *State) CancelCreateFolder() {
 	s.invalidateCreate(true)
 }
 
-func (s *State) submitCreate(parentDir, name string, style pathcore.Style, create func(CreateRequest)) {
-	trimmed := strings.TrimSpace(name)
-	fullPath := pathcore.Join(parentDir, trimmed, style)
+func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
+	var fullPath string
+	if targetDir != "" {
+		fullPath = pathcore.Normalize(targetDir, style)
+		s.createTargetDir = fullPath
+	} else {
+		name = strings.TrimSpace(name)
+		fullPath = pathcore.Join(parentDir, name, style)
+		s.createTargetDir = ""
+	}
 	reqID := requestSeq.Add(1)
 	s.activeCreateReq = reqID
 	s.createParentDir = pathcore.Normalize(parentDir, style)
@@ -53,7 +61,7 @@ func (s *State) submitCreate(parentDir, name string, style pathcore.Style, creat
 		create(CreateRequest{
 			RequestID:  reqID,
 			ParentPath: parentDir,
-			Name:       trimmed,
+			Name:       name,
 			FullPath:   fullPath,
 		})
 	}
@@ -73,7 +81,7 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	}
 	if s.dialogDraft != nil && s.dialogOpen {
 		if (res.RequestID != 0 && res.RequestID == s.dialogDraft.activeCreateReq) ||
-			(res.RequestID == 0 && s.dialogDraft.creatingOpen) {
+			(res.RequestID == 0 && (s.dialogDraft.creatingOpen || s.dialogDraft.createPending)) {
 			return s.dialogDraft.ApplyCreateResult(res)
 		}
 	}
@@ -92,18 +100,28 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		if s.createParentDir != "" && parentPath != "" && !pathcore.EqualPath(parentPath, s.createParentDir, style) {
 			return false
 		}
-		if s.createParentDir != "" && s.currentDir != "" && !pathcore.EqualPath(s.currentDir, s.createParentDir, style) {
+		matchesCurrent := s.currentDir == "" ||
+			pathcore.EqualPath(s.currentDir, s.createParentDir, style) ||
+			(s.createTargetDir != "" && pathcore.EqualPath(s.currentDir, s.createTargetDir, style))
+		if s.createParentDir != "" && !matchesCurrent {
 			return false
 		}
 	} else {
-		if parentPath != "" && s.currentDir != "" && !pathcore.EqualPath(parentPath, s.currentDir, style) {
+		matchesCurrent := s.currentDir == "" ||
+			pathcore.EqualPath(parentPath, s.currentDir, style) ||
+			(createdPath != "" &&
+				((s.createTargetDir != "" && pathcore.EqualPath(createdPath, s.createTargetDir, style)) || s.status == LoadNotFound) &&
+				pathcore.EqualPath(createdPath, s.currentDir, style))
+		if parentPath != "" && !matchesCurrent {
 			return false
 		}
 	}
 
+	targetDir := s.createTargetDir
 	s.createPending = false
 	s.activeCreateReq = 0
 	s.createParentDir = ""
+	s.createTargetDir = ""
 
 	if msg := strings.TrimSpace(res.ErrorMessage); msg != "" {
 		s.createError = msg
@@ -121,6 +139,27 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	s.creatingOpen = false
 	s.createDraft = ""
 	s.createError = ""
+
+	if createdPath != "" && (s.status == LoadNotFound || (targetDir != "" && s.status == LoadLoading)) &&
+		(targetDir == "" || pathcore.EqualPath(createdPath, targetDir, style)) &&
+		pathcore.EqualPath(createdPath, s.currentDir, style) {
+		// Invalidate any overlapping load started for this missing directory
+		// before creation completed so a stale LoadNotFound cannot overwrite
+		// the newly created directory.
+		s.invalidateLoad()
+		s.loadedDir = createdPath
+		s.loadedIncludeHidden = s.showHidden
+		s.status = LoadReady
+		s.errorMessage = ""
+		s.setEntries(nil, style)
+		s.activeRowPath = ""
+		s.activeRowManual = false
+		s.relativeBaseDir = ""
+		s.inputText = pathcore.WithTrailingSep(createdPath, style)
+		s.lastInputText = s.inputText
+		s.setCaretToEnd(s.inputText)
+		return true
+	}
 
 	if createdPath != "" && pathcore.EqualPath(parentPath, s.loadedDir, style) && s.status == LoadReady {
 		var entry Entry

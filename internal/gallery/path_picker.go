@@ -251,7 +251,14 @@ func (t *pathDemoTree) resultFor(req pathpicker.LoadRequest) pathpicker.Director
 	}
 }
 
-func (t *pathDemoTree) createDir(req pathpicker.CreateRequest) pathpicker.CreateResult {
+func (t *pathDemoTree) createDir(req pathpicker.CreateRequest, locale string) pathpicker.CreateResult {
+	if _, ok := t.dirs[req.ParentPath]; !ok {
+		return pathpicker.CreateResult{
+			RequestID:    req.RequestID,
+			ParentPath:   req.ParentPath,
+			ErrorMessage: galleryText(locale, "pathPickerParentMissing", map[string]any{"path": req.ParentPath}),
+		}
+	}
 	entry := pathpicker.Entry{
 		Name:  req.Name,
 		Path:  req.FullPath,
@@ -444,7 +451,7 @@ func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, appearance *theme.Ap
 			target.ApplyDirectoryResult(d.Tree.resultFor(req))
 		},
 		OnCreateDirectory: func(req pathpicker.CreateRequest) {
-			target.ApplyCreateResult(d.Tree.createDir(req))
+			target.ApplyCreateResult(d.Tree.createDir(req, locale))
 		},
 		OnToggleFavorite: func(path string, fav bool) {
 			d.Tree.toggleFavorite(path, fav)
@@ -692,7 +699,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 						d.DirState.ApplyDirectoryResult(d.Tree.resultFor(req))
 					},
 					OnCreateDirectory: func(req pathpicker.CreateRequest) {
-						d.DirState.ApplyCreateResult(d.Tree.createDir(req))
+						d.DirState.ApplyCreateResult(d.Tree.createDir(req, locale))
 					},
 					OnToggleFavorite: func(path string, fav bool) {
 						d.Tree.toggleFavorite(path, fav)

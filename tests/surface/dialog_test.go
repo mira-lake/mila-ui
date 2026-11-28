@@ -312,3 +312,79 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 		t.Fatalf("scroll divider shifted footer layout: before=%v after=%v", closeBefore.Y, closeAfter.Y)
 	}
 }
+
+func TestDialogKeyboardEscapePreservesFocusVisible(t *testing.T) {
+	open, child, childWasOpen := false, false, false
+	var childTrigger ui.Handle
+	openFocused, openVisible := false, false
+	childFocused, childVisible := false, false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		openBtn := button.StyleButton(c, ui.Button(c, "Open"), button.Style{Variant: button.Neutral}).OnClick(func() { open = true })
+		openFocused = openBtn.Focused()
+		openVisible = openBtn.FocusVisible()
+		if !open {
+			child = false
+			childWasOpen = false
+			return
+		}
+		c.Key("parent")
+		surface.Dialog(c, &open, surface.DialogOptions{Title: "Parent"}, func() {
+			c.Key("child-trigger")
+			childBtn := button.StyleButton(c, ui.Button(c, "Open child"), button.Style{}).Bind(&childTrigger).AutoFocus().OnClick(func() { child = true })
+			childFocused = childBtn.Focused()
+			childVisible = childBtn.FocusVisible()
+			c.Key("child")
+			surface.Dialog(c, &child, surface.DialogOptions{Title: "Child"}, func() {
+				ui.Text(c, "Nested body")
+			}, func() {
+				button.StyleButton(c, ui.Button(c, "Back"), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { child = false })
+			}, nil)
+			if childWasOpen && !child {
+				childTrigger.Focus(c)
+			}
+			childWasOpen = child
+		}, func() {
+			button.StyleButton(c, ui.Button(c, "Cancel"), button.Style{Variant: button.Quiet}).OnClick(func() { open = false })
+		}, nil)
+	}, 720, 520)
+
+	// Pure keyboard flow: Tab -> Enter -> Enter -> Escape -> Escape must keep
+	// native FocusVisible() == true on both the nested and outer triggers.
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if !open || !tt.Focused("Open child") {
+		t.Fatalf("keyboard Enter did not open parent and focus nested trigger: open=%v", open)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !child || !tt.Focused("Back") {
+		t.Fatalf("keyboard Enter did not open child dialog: child=%v", child)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !open || child || !childFocused || !childVisible {
+		t.Fatalf("child Escape lost keyboard FocusVisible: open=%v child=%v focused=%v visible=%v", open, child, childFocused, childVisible)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open || !openFocused || !openVisible {
+		t.Fatalf("outer Escape lost keyboard FocusVisible: open=%v focused=%v visible=%v", open, openFocused, openVisible)
+	}
+
+	// Pointer-only open and close (Cancel / backdrop) must not show a keyboard focus ring.
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if open || !openFocused || openVisible {
+		t.Fatalf("pointer Cancel showed focus-visible ring: open=%v focused=%v visible=%v", open, openFocused, openVisible)
+	}
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.ClickAt(4, 4)
+	if open || !openFocused || openVisible {
+		t.Fatalf("pointer backdrop dismissal showed focus-visible ring: open=%v focused=%v visible=%v", open, openFocused, openVisible)
+	}
+}

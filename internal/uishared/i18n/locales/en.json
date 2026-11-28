@@ -1775,6 +1775,7 @@
   "pathPickerPermissionDenied": "Permission denied",
   "pathPickerPermissionHint": "Cannot read this directory. Return to the parent folder or choose another location.",
   "pathPickerNotFound": "Path does not exist",
+  "pathPickerNotFoundExistingHint": "Path does not exist — go to the parent directory or choose an existing directory.",
   "pathPickerNotFoundHint": "The entered path does not exist at this location.",
   "pathPickerWillCreateHint": "Path does not exist yet — confirming will create it",
   "pathPickerCreateExplicitHint": "Path does not exist — create a folder explicitly or choose an existing directory",

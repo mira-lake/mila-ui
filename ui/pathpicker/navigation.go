@@ -37,7 +37,7 @@ func renderOmnibar(
 		}).Tooltip(i18n.Text(c, "pathPickerUp", nil))
 		onVisibleClick(up, func() {
 			if canGoUp {
-				state.navigateTo(parentPath, sess.style, true, false, o.OnLoadDirectory)
+				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 				state.omnibarHandle.Focus(c)
 			}
 		})

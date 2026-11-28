@@ -90,6 +90,8 @@ type State struct {
 	hasDisabled                         bool
 	lockAll                             bool
 	lockedOpen                          ui.Selection[treeTableKey]
+	knownOpen                           map[treeTableKey]struct{}
+	revealChildOf                       treeTableKey
 	closed                              bool
 }
 
@@ -329,6 +331,12 @@ func (s *State) retireOutline() {
 			}
 		}
 	}
+	if !reportsTreeExpansion {
+		s.syncKnownOpen(open)
+	}
+	if s.revealChildOf.row != nil && !open.Has(s.revealChildOf) {
+		s.revealChildOf = treeTableKey{}
+	}
 	old.Open = open
 	s.outline = &ui.OutlineState[treeTableKey]{
 		Open: open,
@@ -402,8 +410,12 @@ func (s *State) SetExpanded(id string, open bool) {
 	outline := s.activeOutline()
 	if open {
 		outline.Open.Add(key)
+		s.addKnownOpen(key)
 		s.outline.Open = outline.Open
 		return
+	}
+	if s.revealChildOf == key {
+		s.revealChildOf = treeTableKey{}
 	}
 	if current, ok := s.currentKey(); ok {
 		for parent := current.row.id; parent != ""; {
@@ -425,7 +437,83 @@ func (s *State) SetExpanded(id string, open bool) {
 		}
 	}
 	outline.Open.Remove(key)
+	if !reportsTreeExpansion {
+		delete(s.knownOpen, key)
+	}
 	s.outline.Open = outline.Open
+}
+
+func (s *State) addKnownOpen(key treeTableKey) {
+	if reportsTreeExpansion {
+		return
+	}
+	if s.knownOpen == nil {
+		s.knownOpen = make(map[treeTableKey]struct{})
+	}
+	s.knownOpen[key] = struct{}{}
+}
+
+func (s *State) markInteractiveExpand(key treeTableKey) {
+	if key.row == nil || key.notice {
+		return
+	}
+	s.addKnownOpen(key)
+	// Preserve the shallowest/first triggered branch in a recursive expansion
+	// batch so deeper descendants do not scroll the triggered parent out of view.
+	if s.revealChildOf.row == nil || key.row.depth < s.revealChildOf.row.depth {
+		s.revealChildOf = key
+	}
+}
+
+func (s *State) firstNewlyExpanded(open ui.Selection[treeTableKey]) treeTableKey {
+	if reportsTreeExpansion || open.Len() == 0 {
+		return treeTableKey{}
+	}
+	var walk func([]treeTableKey) treeTableKey
+	walk = func(keys []treeTableKey) treeTableKey {
+		for _, key := range keys {
+			if key.row == nil || key.notice {
+				continue
+			}
+			_, wasOpen := s.knownOpen[key]
+			if !wasOpen {
+				if !key.row.disabled && open.Has(key) {
+					return key
+				}
+				continue
+			}
+			if found := walk(s.order.children(key)); found.row != nil {
+				return found
+			}
+		}
+		return treeTableKey{}
+	}
+	return walk(s.rootOrder)
+}
+
+func (s *State) syncKnownOpen(open ui.Selection[treeTableKey]) {
+	if reportsTreeExpansion {
+		return
+	}
+	if open.Len() == 0 {
+		if len(s.knownOpen) > 0 {
+			clear(s.knownOpen)
+		}
+		return
+	}
+	for key := range s.knownOpen {
+		if !open.Has(key) {
+			delete(s.knownOpen, key)
+		}
+	}
+	if s.knownOpen == nil {
+		s.knownOpen = make(map[treeTableKey]struct{}, open.Len())
+	}
+	for key := range open.All() {
+		if _, ok := s.knownOpen[key]; !ok {
+			s.knownOpen[key] = struct{}{}
+		}
+	}
 }
 
 // ExpandLoaded opens known branches without fetching unknown descendants.
@@ -452,6 +540,8 @@ func (s *State) CollapseAll() {
 	outline := s.activeOutline()
 	outline.Open.Clear()
 	s.lockedOpen.Clear()
+	clear(s.knownOpen)
+	s.revealChildOf = treeTableKey{}
 	s.outline.Open = outline.Open
 }
 
@@ -464,6 +554,7 @@ func (s *State) Close() {
 	}
 	s.closed = true
 	s.lockAll = true
+	s.revealChildOf = treeTableKey{}
 	s.retireOutline()
 	s.trimCheckIDs()
 }

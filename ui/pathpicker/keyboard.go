@@ -141,7 +141,11 @@ func (sess *pickerSession) handleTextKey(
 		caretAtEnd := selStart == selEnd && selEnd == runeLen
 		if caretAtEnd && sess.parts.Query == "" && liveText == sess.buildText {
 			if parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style); canGoUp {
+				fromDir := sess.parts.Dir
 				applyKeyboardDirJump(k, state, o, sess.style, parentPath, isInlineInput)
+				if fromDir != "" {
+					state.pendingReturnPath = pathcore.Normalize(fromDir, sess.style)
+				}
 				return true
 			}
 		}
