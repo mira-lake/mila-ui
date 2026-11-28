@@ -40,7 +40,7 @@ type Options struct {
 	// Queued presents a pending message waiting to dispatch after the active
 	// turn finishes: a restrained dashed neutral frame without elevation shadow,
 	// subdued secondary body ink, and a default localized queued caption when
-	// Metadata is empty.
+	// Metadata is empty. Unframed retains the ink and caption without a border.
 	Queued bool
 	// PreviewLines sets the complete message preview budget; zero uses six.
 	// Plain text uses measured lines. Content and attachments share the same
@@ -48,7 +48,8 @@ type Options struct {
 	// Trailing empty plain-text rows at the preview boundary are omitted.
 	PreviewLines int
 	// Expanded optionally binds disclosure to host-owned per-message state.
-	// Nil retains local state under the bubble's stable key.
+	// Disclosure clicks update the supplied boolean directly. Nil retains local
+	// state under the bubble's stable key.
 	Expanded *bool
 	// Attachments builds native attachment controls after the body text/content.
 	// It runs synchronously and folds together with the text or custom content.

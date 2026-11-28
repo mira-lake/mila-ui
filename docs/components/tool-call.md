@@ -2,6 +2,8 @@
 
 `card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and use a stable key when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
 
+Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` keeps an action visible with the detail closed. Use `card.ToolCallHeader` to render the heading on its own.
+
 ## Status and disclosure
 
 Use `Busy` while work is running, `Attention` while a blocking decision halts progress, `SoftAttention` for a deferrable or optional prompt (neutral card border/surface, quiet neutral status pill, and a subdued amber indicator dot), and `Succeeded` when the host has a successful result. Supply `Status` for the accessible description and hover text, and optional `CompactStatus` for a shorter complete badge label on narrow rows. Retain `expanded` as a bool on the host. `HideStatusText` suppresses the visible label while retaining that description. Narrow rows compress the summary first, then release `NameWidth` padding or degrade the title to icon-only before truncating the status badge or elapsed readout. The detail and action callbacks build their elements synchronously for the current frame.
@@ -24,4 +26,4 @@ The [group implementation](../../ui/card/tool_group.go) renders related calls in
 
 ## Icon color
 
-`ToolIconColor` and `ToolIconTint` resolve a semantic icon tone through the active theme. A zero `IconColor` uses monochrome resting icons. Running, attention and failed states keep their own state colors. [Public card tests](../../tests/card)
+`ToolIconColor` and `ToolIconTint` resolve a semantic icon tone through the active theme. A zero `IconColor` uses monochrome resting icons. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)

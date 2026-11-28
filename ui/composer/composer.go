@@ -59,8 +59,10 @@ func (l *localComposer) Close() error {
 // returned container is valid only during this build.
 //
 // Composer owns no request execution, persistence, file upload or audio
-// capture. Keyboard submission respects active IME composition; empty drafts
-// never invoke OnStop. Slot callbacks build synchronously without retaining
+// capture. Keyboard submission respects active IME composition; empty submit
+// shortcuts never invoke OnStop. In an empty streaming editor, EscapeStopSingle
+// stops on Escape and EscapeStopDouble requires two presses within 700 ms.
+// The default is off. Slot callbacks build synchronously without retaining
 // Elements.
 func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0)

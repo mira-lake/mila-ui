@@ -41,7 +41,9 @@ type PastedSnippet struct {
 
 // AttachmentOptions configures whole-card file drag-and-drop, text-safe
 // clipboard image and file paste, compact attachment chips with ImageViewer
-// inspection, and long-paste auto-collapse cards inside Composer.
+// inspection, and long-paste auto-collapse cards inside Composer. Files is
+// caller-owned when supplied. InlineAnchors links pasted files and text cards
+// to TriggerAttachment tokens in the editor.
 type AttachmentOptions struct {
 	Enabled                  bool
 	Files                    *dropzone.State

@@ -50,7 +50,7 @@ func (s *GoalState) Close() {
 
 // GoalOptions configures GoalPopover. All status, metrics, and execution
 // transitions stay host-owned; GoalPopover only presents the active goal and
-// emits pause, resume, cancel, or clear intents.
+// emits pause, resume, cancel, or clear intents. BudgetRatio is a fraction in [0, 1].
 type GoalOptions struct {
 	Status           GoalStatus
 	ShowWhenInactive bool

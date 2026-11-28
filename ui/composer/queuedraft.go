@@ -26,7 +26,8 @@ func (a QueuedAttachment) PastedSnippet() (PastedSnippet, bool) {
 	return paste, ok
 }
 
-// EnqueueSubmission stores the submitted draft and adopts its files and pastes.
+// EnqueueSubmission clones the submitted lightweight attachment slice and
+// stores it with the submitted text, references, files and pastes.
 // Call it inside OnSubmit before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
 	return s.EnqueueSubmissionWithPolicy(ev, TurnSourceUser, QueuePriorityFIFO, false)

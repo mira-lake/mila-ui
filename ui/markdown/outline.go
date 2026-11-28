@@ -96,7 +96,8 @@ func (s *State) finishHeadingMarkers() {
 // Headings returns a detached snapshot from the last committed native layout.
 // Call after a reader with TrackHeadings. Source changes invalidate the previous
 // snapshot. The host owns layout invalidation and must allow a committed frame
-// before consuming a new layout. No Element or Context is retained.
+// before consuming a new layout. The official SDK requests a later view to
+// read committed marker bounds. No Element or Context is retained.
 func (s *State) Headings(c *ui.Context) []Heading {
 	o := &s.outline
 	r := o.root.Bounds(c)
@@ -114,7 +115,7 @@ func (s *State) Headings(c *ui.Context) []Heading {
 // ScrollToHeading smoothly reveals a measured heading in the bounded reader viewport.
 // Reduced motion and instant frames position it before returning. Manual input
 // cancels a glide. Unknown identities return false. Offset is shared with the
-// consuming scroll spy. Focus remains with the navigation control.
+// consuming scroll spy, in DIPs below the viewport top. Negative offsets clamp to zero. Focus remains with the navigation control.
 func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
 		return false

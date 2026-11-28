@@ -3,7 +3,7 @@
 // selection, native TextRanges highlighting, structured reference tracking,
 // whole-card file drag-and-drop, text-safe clipboard image and file paste,
 // compact attachment chips with ImageViewer inspection, long-paste auto-collapse
-// cards, IME-safe keyboard ergonomics, prompt history navigation, Plan Mode
+// cards, IME-safe keyboard ergonomics, Plan Mode
 // framing, send-mode selection, voice recording integration, and synchronous
 // layout extension slots for MyGo applications.
 //

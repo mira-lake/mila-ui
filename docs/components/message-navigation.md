@@ -126,13 +126,15 @@ boundary and a clear gap above the footer separator. Partly visible rows cannot
 paint or receive presses in the footer area. A row-sized native fade softens
 clipped text and fills only at edges where more content remains to scroll;
 filtering to a short result removes that fade.
-The 220ms origin-aware spring entrance, 80ms pointer-leave grace, and 110ms exit respect both system and
+The 220ms origin-aware spring entrance and 110ms exit respect both system and
 explicit reduced motion. Numbered rows use a single rounded surface with a
 leading active-position pill, right-aligned monospace turn indices aligned to
 the first reading line, and subtle reverted badges. The trigger, source list,
 input, checkbox and actions use native semantics.
 
 ## Lower-level composition
+
+The rail hover preview has an 80ms pointer-leave grace period.
 
 `Rail` and `Directory` remain available for hosts that already own their panel.
 `State.Query` (or `NavigatorState.Directory.Query`) retains the native editor value. Search is literal,

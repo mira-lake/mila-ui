@@ -134,6 +134,8 @@ readable without opening the panel; past six items the compact ring switches
 smoothly to a continuous arc. Empty lists keep the checklist icon and an em dash
 (`—`), never `0 / 0` or `All done`.
 
+With `HideCount`, the trigger is a 24×24 DIP icon button with a 16-DIP ring for nonempty lists. Its tooltip and accessible description retain the count.
+
 Inside the open header, a 24-DIP `ProgressRing` (`Center: done`) accompanies
 the title, count, and close action above a hairline divider. An empty `Title`
 uses `Todos`, changing to `All done` only for a nonempty complete list; a custom

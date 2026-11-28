@@ -92,22 +92,21 @@ until reveal. Both account and subscription fields use the same 352 DIP maximum
 row and action columns; narrow rows shrink the text area instead of wrapping
 buttons onto another line. The application decides which actions to supply.
 
-Both variants use theme foreground/secondary ink, native focus and eye-action
+All three variants use theme foreground/secondary ink, native focus and eye-action
 hover/pressed feedback. The eye sits inset from the trailing focus edge.
 Concealment uses ragged line bands derived only from the measured box. The
 original glyphs remain hidden. No full-field background
 remains after reveal. The eye action stays visible in either state.
 
-Grain uses up to 960 deterministic specks, drifting and twinkling independently.
+Grain uses up to 800 deterministic specks, drifting and twinkling independently.
 Veil blurs synthetic word-like shapes with native Gaussian blur and adds a
 low-contrast sheen. It never blurs the concealed original into visible pixels.
-Visible, enabled covers request paint-only frames at 30 fps, without rebuilding
+Visible, enabled covers request paint-only frames at 24 fps while idle and 60 fps during transitions, without rebuilding
 the view. Offscreen, disabled and fully revealed controls request no idle frames.
 
-A click-origin radial wave crosses the cover in 520 ms; local particles and
-frost fade over a further 360 ms. Revealed text sharpens from a 6 DIP Gaussian
-blur to crisp text within 450 ms. Keyboard activation starts at the first line's
-reading edge, including RTL. Reconcealment completes in 300 ms, with the original
+Reveal takes 480 ms for Grain, 380 ms for Veil and 460 ms for Pixel.
+The wave starts at the click position and text sharpens from up to 4 DIPs of blur. Keyboard activation starts at the first line's
+reading edge, including RTL. Reconcealment completes in 240 ms, with the original
 text becoming invisible immediately. `ReduceMotion` and the system preference
 use a static cover and immediate disclosure while preserving interaction and
 visibility semantics.

@@ -58,7 +58,7 @@ remain native. Button emphasis follows the actual native panel, including panels
 opened through shortcuts or host renderers. Toggling line numbers off and on
 restores the previous absolute/relative mode.
 
-With `Controls` enabled, `Copy` copies the complete **current editing buffer**
+Enable both `Controls` and `Copy` to show the toolbar action that copies the complete **current editing buffer**
 with its normalized LF line endings. The toolbar shows “Edited text copied”
 after the clipboard accepts the write. “Copy failed” allows an immediate retry.
 The two-second result belongs to that buffer and edit version. For immutable
@@ -105,11 +105,26 @@ read := doc.BeginRead()
 _ = read
 ```
 
+`Editor` owns the editable draft. `Code` holds the read-only source used by
+`Locate`. The initial `Mode` label is Reading. A successful new location selects
+Source. Use `ModeText(c)` for localized or host-supplied labels. Pass a
+`FileLocation` with the original `Ref`, current disk `Version`, nonempty `ID`,
+and one-based line and Unicode scalar column. Repeating the identical location
+preserves the current mode and caret.
+
+An open document is editable after adopting a `FileComplete` snapshot with a
+nonempty version, kind `text`, `code` or `markdown`, `Outside == false`,
+`Writable == true`, and encoding exactly `"UTF-8"`. Text must be valid UTF-8,
+contain no NUL or lone CR, and use consistent LF or CRLF endings.
+`Discard()` adopts the observed conflict if present, otherwise the disk snapshot.
+It synchronizes both buffers to that text, resets the normalized baseline,
+clears the conflict and marks the document unchanged. Unresolved writes block discard.
+
 In the view:
 
 ```go
 doc.Editor.ReadOnly = !doc.Editable()
-modified := doc.Dirty() // Cache by Buffer.Version and Disk.Version across rebuilds.
+modified := doc.Dirty() // Compares the full buffer with the baseline on each call.
 codeeditor.CodeEditor(c.Key("original-file-view"), &doc.Editor, codeeditor.Options{
     Title: "main.go", Controls: true, Modified: &modified,
     SaveDisabled: doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil,
@@ -124,14 +139,16 @@ codeeditor.CodeEditor(c.Key("original-file-view"), &doc.Editor, codeeditor.Optio
 })
 ```
 
+Across rebuilds, callers can cache the dirty result by editor buffer version and disk version.
+
 Here `hostSave` is the consuming application's asynchronous service. Preserve
 the frozen reference, expected disk version, request ID and submitted bytes.
-Confirm only an authoritative new version. A confirmation advances the baseline
+`ApplySave` accepts `status.Confirmed` only with a nonempty version different from the submitted version. A confirmation advances the baseline
 for those bytes while preserving newer typing and undo. It invalidates reads
 begun before confirmation, so delayed old content cannot undo a confirmed write.
 A subsequent refresh uses a new `BeginRead` token. Observations already applied
-before confirmation still participate in conflict reconciliation. Failed saves retain the
-draft; unknown results retain `PendingSave` for explicit reconciliation and
+before confirmation still participate in conflict reconciliation. Other receipt states are rejected. If the editor has changed since the confirmed write, feedback becomes `status.Unsaved`. `status.SaveFailed` retires the write request and retains the
+draft. `status.SaveUnknown` results retain `PendingSave` for explicit reconciliation and
 block another request. The `PendingSave` boolean specifically means an unknown
 outcome; it is false during ordinary `Saving`. `Close` invalidates receipts but
 does not cancel host I/O or resolve a write: apply leave/save guards first, then
@@ -157,8 +174,7 @@ and host full-document operations still process the complete text.
 
 This scratch editor retains its buffer, caret and undo history across frames.
 Native input updates that same buffer. The window owns it until closure; no
-background service or persistence is installed. Both verification tracks
-compile this complete example as an external consumer. For saved files, use
+background service or persistence is installed. For saved files, use
 the versioned document flow above instead of treating this scratch buffer as
 a disk receipt.
 

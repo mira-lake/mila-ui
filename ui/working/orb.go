@@ -9,7 +9,7 @@ import (
 )
 
 // WorkingOrbPhase selects a decorative material and rhythm. The caller supplies
-// the adjacent status label and separately permits animation with Active.
+// the adjacent status label and separately permits animation with Active. The zero value is OrbWorking.
 type WorkingOrbPhase = workingcore.WorkingOrbPhase
 
 const (

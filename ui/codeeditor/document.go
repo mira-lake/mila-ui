@@ -69,7 +69,8 @@ type FileSaveReply struct {
 // FileDocument owns modes, native undo/scroll, disk and draft for one open item.
 // Initialize it with NewFileDocument; the zero value has no native buffers and
 // cannot adopt file content. All methods run on the original UI thread; publish
-// host replies in the original Window.Update, even after switching tabs.
+// host replies in the original Window.Update, even after switching tabs. Editor
+// owns the draft. Code owns the read-only source buffer addressed by Locate.
 type FileDocument struct {
 	Ref                                                        filetree.FileRef
 	Disk                                                       FileSnapshot
@@ -362,7 +363,8 @@ func (d *FileDocument) PendingSave() (FileSave, bool) {
 }
 
 // Discard is an explicit user action on an open document, unavailable during
-// unresolved writes.
+// unresolved writes. It adopts Conflict when available, otherwise Disk, and
+// synchronizes both buffers and their baseline before clearing Conflict.
 func (d *FileDocument) Discard() bool {
 	if d.closed || d.Code.Buffer == nil || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
 		return false

@@ -186,7 +186,8 @@ func (p *ImagePreview) Request() MediaRequest { return p.request }
 // ImagePreviewSurface displays the picture in a native two-axis scroll area
 // with a modal header and actions. It never decodes, fetches or scales the
 // enclosing window. At 100%, one source pixel maps to one DIP.
-// Optional actions build caller controls now, including while content is absent.
+// Mount the surface even when closed. It binds its owner and returns an empty
+// element while closed. Optional actions build controls in the open dialog.
 // Caller actions targeting one opening should capture Request at construction
 // and check IsOpen and Request again on activation.
 func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.Element {
