@@ -91,8 +91,8 @@ with longer content should use an appropriate minimum or natural height.
 
 `Style` is shared by value across a composition. Zero uses `Pulse`; `Static`
 is a still fill; `Shimmer` sweeps a soft neutral highlight. Unknown animation
-values render statically. Colors derive from the active theme's text role at
-low opacity, adapting to light, dark and custom themes without accent color.
+values render statically. Light mode uses `Border.Subtle` for the base and
+`Border.Hairline` for the highlight. Dark and OLED modes swap those roles.
 
 Both motion modes use a 1600 ms common clock and request paint frames at 30 fps.
 They never rebuild the view to animate. A paragraph paints its lines in one
@@ -100,7 +100,8 @@ element; shapes in the same frame share phase. Each shimmer spans its own
 shape, rather than masking an entire application screen. Shimmer follows the
 active reading direction. Reduced motion from the system or
 `Style.ReduceMotion` renders the same static fill and requests no frames.
-Hidden, offscreen and removed placeholders do not keep painting.
+Hidden, offscreen and removed placeholders stop requesting frames. Disabled
+placeholders and inactive windows show the still fill and also pause scheduling.
 
 For initial loading, mount the skeleton where content will appear. During a
 refresh, prefer keeping accepted content with a small activity indicator.

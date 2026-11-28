@@ -32,10 +32,12 @@ if err := chart.Replace(days, hours); err != nil {
 
 Each day needs a readable host label. Hours need unique nonempty IDs, unique
 Day/Hour coordinates (0–6/0–23), and finite nonnegative values. Invalid input
-rejects the complete snapshot. Omitted coordinates are unknown and hatched;
-an explicit zero is known and low. `Summary()` totals known hours only;
-`Hour(day, hour)` returns a copy and a known flag. Equal peaks use chronological
-order. Removed IDs clear `Selected`; retained IDs keep their original selection.
+rejects the complete snapshot, including when the total overflows `float64`.
+Omitted coordinates are unknown and hatched. An explicit zero is known and low.
+`Summary()` totals known hours only. `Hour(day, hour)` returns a copy and a known
+flag. Equal positive peaks favor the earliest hour. A week with no positive
+values has no peak record. Selection follows retained IDs and clears when the
+selected ID is removed.
 
 The host owns timezone aggregation and determines what each day/hour slot means,
 including repeated or skipped civil hours. The component never interprets IDs
@@ -86,9 +88,10 @@ and block chart actions; the host supplies `Error` and retry behavior.
   the projected readout and capsules. Flying to an hour keeps its annotations
   visible when the pointer leaves; another hover or keyboard browse can take
   precedence until returning to the pinned hour or the full week.
-- Camera movement uses MyGo springs. Column waves are finite and paint-driven;
-  idle/hidden drawings do not run a timer. System/instance reduced motion snaps
-  the camera and heights.
+- Camera movement uses MyGo springs. Column waves are finite and stay paint-only
+  when no hovered or focused readout needs a layout update. Idle or hidden
+  drawings request no frames. System or instance reduced motion snaps the camera
+  and heights.
 
 The four gallery forms are weekly activity with metric switching, token usage,
 top view, and missing/loading/error/zero states. Their data is synthetic.

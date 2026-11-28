@@ -48,9 +48,10 @@ in these snippets is `github.com/mira-lake/mila-ui/ui/chart`.
 
 `Replace` validates and copies the entire snapshot before adopting it. Point IDs
 and series IDs are unique within their respective collections. Point X values
-are finite and strictly increasing. Values have exactly the same length as
-Points; NaN is missing. Infinity and magnitudes above MaxFloat64/8 are rejected
-to leave numerical headroom for padded domains and round ticks. Empty snapshots are valid.
+are finite and strictly increasing, and the span from first to last must be
+finite. Each series has one value per point. NaN represents a missing value.
+Infinity and magnitudes above `math.MaxFloat64 / 8` are rejected to leave
+numerical headroom for padded domains and round ticks. Empty snapshots are valid.
 Unequal X intervals keep their actual spacing. Labels, units, series names and
 exact-value formatting come from the host; labels do not determine identity.
 For time series the host can supply Unix timestamps in X and local-time Labels.
@@ -90,8 +91,10 @@ Disabled blocks plot and legend input while keeping observations readable.
 - `Curve`: native linear, monotone (no overshoot), step-before/after/midpoint.
 - `ShowPoints`: display each sample; singleton series always show their point.
 - `Height`: plot height, default 240 DIPs; the header and keyboard hint sit outside the plot.
-- `Range`: optional finite increasing Y domain. Automatic Y ranges include all
-  supplied series and finite thresholds, with room around constant values.
+- `Range` supplies an optional increasing Y domain with a finite span and
+  endpoint magnitudes at most `math.MaxFloat64 / 8`. Automatic Y ranges include
+  all supplied series and thresholds within that magnitude bound, with room
+  around constant values.
   Very small domains use endpoint ticks when native round ticks cannot represent
   the scale. Default tick labels remain compact at extreme magnitudes.
   A line that enters or leaves an explicit domain follows the selected
@@ -116,8 +119,9 @@ or all-missing observations settle immediately. This is a native implementation,
 with the Web accessibility bridge limits documented in
 [publishing](../architecture/publish-web.md#web-accessibility-support).
 
-This version has no zoom, brush selection, panning, logarithmic axis or automatic
-label collision solver. Keep X labels short and use a sparse readable range.
+Bottom X ticks are measured and thinned to fit the plot width. There is no
+general label collision solver, zoom, brush selection, panning or logarithmic
+axis.
 The gallery demonstrates small time series; it is not a measured large-data
 streaming engine or a real telemetry collector.
 

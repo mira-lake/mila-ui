@@ -131,7 +131,8 @@ preserve accepted observations. The host owns data collection and publication;
 Area charts have no sampling timer.
 
 MyGo v0.10.0 has no native chart export, zoom or label collision solver in this
-API. Keep labels short enough for the plot size.
+API. The shared trend axis samples bottom X ticks using measured label widths
+and the available plot width.
 
 ## Complete application
 

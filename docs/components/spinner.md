@@ -37,9 +37,10 @@ keyboard focus stop or interaction.
 Regular motion is one orbit per 1.2 seconds, scheduled at 60 paint frames per
 second where the host can display them. System or instance `ReduceMotion`
 uses a six-second orbit with updates at most every 100 ms. Hidden/offscreen
-indicators do not paint. Inactive windows show a still arc. Reactivation resumes
-from the shared frame clock. No timer, goroutine, retained bitmap or background
-view rebuild is created by the component.
+indicators stop scheduling frames. Inactive windows and spinners under disabled
+ancestors show a still arc, including when the disabled state takes effect at
+paint time. Reactivation resumes from the shared frame clock. No timer,
+goroutine, retained bitmap or background view rebuild is created by the component.
 
 The Gallery shows all sizes, a text-row composition, track removal and reduced
 motion. The current example code follows its settings. The AI Todo popup uses

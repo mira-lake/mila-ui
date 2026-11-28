@@ -121,8 +121,11 @@ reveal. Hidden or inactive windows stop the orbit. The standalone
 colors. It uses the shared arc-glow spinner while running and shows a static
 glyph under reduced motion.
 
-Horizontal sequences use native scrolling when their finite 180-DIP minimum
-cells exceed the host. Use Shift+wheel or horizontal touch input over the strip.
+Ordinary horizontal inline layouts give each non-final step a 180-DIP minimum.
+The final step uses its natural width, capped at 240 DIP. With `LabelsBelow` or
+`StepperDots`, the group minimum is 180 DIP times the step count. Horizontal
+sequences use native scrolling when the content exceeds the host. Use Shift+wheel
+or horizontal touch input over the strip.
 Vertical detail text wraps to the actual available width. This is not a virtual
 history list or a promise for unbounded worker plans; Use the existing `checklist.TaskChecklist` for its original task/worker/history contract.
 

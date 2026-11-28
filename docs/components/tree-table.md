@@ -51,7 +51,8 @@ the name header starts at the root-content anchor. Column resizing, column layou
 horizontal scrolling and visible-row construction remain native. `Compare`
 sorts roots and each sibling list separately; it never sorts a flattened tree.
 Without `Compare`, rows keep supplied sibling order while `Sort` still reports
-header requests. Order is derived only when the sort request or adopted snapshot changes.
+header requests. A sort request, an accepted `ReplaceRows` snapshot or an
+accepted child-row reply recomputes sibling order.
 Call `ReplaceRows` when source values used by `Compare` change, even if the
 hierarchy has not changed. Stable IDs keep open/check state; omitted IDs and
 in-flight loads are discarded. Labels never supply identity.
@@ -67,7 +68,8 @@ same model operations. Space on a current table row
 changes its checkbox, and Ctrl/Cmd+A changes all eligible choices. A focused
 checkbox keeps its own native Space operation. Collapsing a branch preserves
 checks and moves an active descendant's current row back to its ancestor.
-`ExpandLoaded` opens only known branches and never starts a fetch. Clear `Sort`
+`ExpandLoaded` opens only known branches and never starts a fetch. `CollapseAll`
+collapses every level and retains checkbox selection. Clear `Sort`
 to restore the supplied sibling order while retaining checks. `EmptyMessage`
 customizes the localized zero-row message without removing native headers.
 
@@ -111,9 +113,12 @@ refresh a loaded branch; old rows remain visible while loading or after a
 failure. A retry gets a new token. Late, duplicate, source-replaced and
 post-`Close` replies return `ErrTreeTableStaleRequest`. Invalid child snapshots
 fail visibly and preserve the previous data. `ReplaceRows` is an authoritative
-full known snapshot, not a partial-page merge. `Close` rejects future replies
-and releases the native expansion callback; cancelling host jobs remains the
-host's responsibility. UI state must be updated on its original window thread.
+full known snapshot. `Close()` permanently disables interaction and new child
+requests, and releases the native expansion callback. After closing,
+`ReplaceRows` returns `ErrTreeTableClosed`, while the last rows and checks remain
+readable. Use a new `State` to mount an interactive tree again. The host is
+responsible for cancelling its jobs and updating state on the original window
+thread.
 
 The delayed gallery fixture uses the native UI clock and local data. It can
 fail the first Legacy services request and succeed on retry; it does not contact

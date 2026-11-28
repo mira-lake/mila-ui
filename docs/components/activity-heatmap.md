@@ -34,10 +34,11 @@ if err != nil {
 
 Ranges contain 1–366 inclusive days. Missing dates mean zero; unknown/future
 coverage must be excluded from the range by the host. Values must be finite and
-nonnegative. Malformed dates, duplicates and out-of-range entries reject the
-entire update, retaining the previous data and selection. The adopted snapshot
-is independent of the caller's input slice. `Summary` returns the exact total,
-active-day count, longest nonzero streak and earliest maximum day.
+nonnegative. Malformed dates, duplicates, out-of-range entries and a cumulative
+total that overflows `float64` all reject the entire update. The previous data
+and selection remain available. The adopted snapshot is independent of the
+caller's input slice. `Summary` returns the exact total, active-day count,
+longest nonzero streak and earliest maximum day.
 
 ## Render
 

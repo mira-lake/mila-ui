@@ -81,10 +81,12 @@ message moves the plot.
 
 `OnInspect` reports local reading. Only a sector click or Enter emits
 `OnActivate`, carrying the original item ID. `SelectedID` is a separate,
-host-owned choice; its sector gets an outline. The donut center, readout strip
-and native accessibility `Value` follow the same precedence: the currently
-inspected visible category first, then the visible `SelectedID`, and otherwise
-the visible total. When another visible category has an unknown value so shares
+host-owned choice, shown with a sector outline. The donut center and readout
+strip show the inspected visible category first, then the visible `SelectedID`.
+At rest the center shows the visible total when known, and the strip shows the
+status when present or the total otherwise. The native plot sets its accessible
+`Value` only when enabled and a category is inspected or a valid visible
+`SelectedID` is supplied. When another visible category has an unknown value so shares
 are undefined, inspecting or selecting a known category still reports its
 formatted value alongside `—` for the share. The linked example holds
 `SelectedID` and filters its own detail list, toggling the same ID or clearing
