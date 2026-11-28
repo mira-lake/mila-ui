@@ -9,7 +9,7 @@ Page-local validation stays beside its field.
 Keep one state per window and render its viewport exactly once in the root,
 outside conditional page bodies. Use the UI thread; never copy the state after
 first use or keep a `Context` in background work. Publish host results through
-the window's existing update mechanism.
+the window's existing update mechanism. Rebinding the viewport to another state calls `DismissAll` on the previous state and clears its focus tracking.
 
 Example imports for this page:
 
@@ -37,6 +37,38 @@ notices.Show(c, notification.Options{
     Duration:     8 * time.Second,
     ShowProgress: true,
 })
+```
+
+For asynchronous work, enqueue completed results on the window model in the owning window’s update callback. Drain once in the root view before building the viewport so subsequent frames do not repeat the notice.
+
+```go
+package notices
+
+import (
+    "github.com/egoist/mygo"
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/notification"
+)
+
+type windowModel struct {
+    pending []notification.Options
+    notices notification.State
+}
+
+func (m *windowModel) exportReady(win *mygo.Window) {
+    win.Update(func() {
+        m.pending = append(m.pending, notification.Options{Title: "Export ready"})
+    })
+}
+
+func (m *windowModel) View(c *ui.Context) {
+    pending := m.pending
+    m.pending = nil
+    for _, notice := range pending {
+        m.notices.Show(c, notice)
+    }
+    notification.NotificationViewport(c, &m.notices)
+}
 ```
 
 ## Collapsible stack presentation
@@ -81,7 +113,7 @@ notification.NotificationViewportWithOptions(c, &notices, notification.Notificat
   in-place replacement (`Notification-04`), bounded three-card eviction and
   clear-all (`Notification-05`), paint-only countdowns with independent hover
   policies (`Notification-06`), compact viewport scrolling, `Appearance`
-  translucency and `ReduceMotion` all work identically in both stack modes.
+  translucency and the system preference `c.Preferences().ReduceMotion` all work identically in both stack modes.
 
 ## Countdown and pause
 

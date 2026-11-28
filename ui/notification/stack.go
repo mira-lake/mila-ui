@@ -106,6 +106,8 @@ func notificationToastActive(toast ui.Toast) bool {
 
 // NotificationViewportWithOptions styles the window's one native toast viewport
 // with the selected stack presentation, placement and optional appearance.
+// Rebinding dismisses the previous state’s notices and clears its focus tracking.
+// Drain queued host results with State.Show before building the viewport.
 // Call once in the window's root view, outside conditional pages.
 func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationViewportOptions) ui.Element {
 	margin := NotificationInsets{Top: notificationMargin(o.Margin.Top), Right: notificationMargin(o.Margin.Right), Bottom: notificationMargin(o.Margin.Bottom), Left: notificationMargin(o.Margin.Left)}

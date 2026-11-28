@@ -11,6 +11,7 @@ import (
 
 // ActionItem is a caller-provided capability. Section order is organizing,
 // context/tools, lifecycle, details (0..3); order within a section is preserved.
+// Items outside sections 0 through 3 are omitted.
 // Supply recovery/resource actions before archive/delete. Command and Icon must
 // describe the real native capability; empty means a workbench-only action.
 // ConfirmLabel requires two distinct activations at the same item, never an OS
@@ -68,7 +69,8 @@ func (s *ActionMenuState) close() {
 }
 
 // ActionMenuOptions contains caller copy and authoritative actions/outcome.
-// Outcome may report failure/unknown but
+// CancelLabel labels the keep-open action that clears an armed confirmation.
+// A nonempty Outcome appears as status text. It may report failure/unknown but
 // the library never interprets it as execution or removes the original row.
 // HeaderIcon decorates Title; positive MaxHeight caps the native scrolling panel.
 // Zero retains the existing viewport-constrained height.
@@ -87,7 +89,8 @@ type ActionMenuOptions struct {
 // ActionMenu builds the same row-owned native menu for button and context input.
 // Call inside the row's Children to place the trigger. Menu opening does not
 // select the row. contextTarget is the current-build row or a zero Element.
-// Native parts own outside/Escape/repress/submenu focus behavior.
+// With ContextOnly and a valid context target, ActionMenu returns a zero Element.
+// Otherwise it returns the trigger. Native parts own outside/Escape/repress/submenu focus behavior.
 func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
 	windowHidden := c.WindowHidden()
 	if windowHidden || s.hasObject && s.objectID != o.ObjectID {

@@ -49,7 +49,7 @@ A `filetree.Item` freezes the original `FileRef` and host node ID. A node's `Ref
 optionally supplies a different source; its `Path` remains the literal path.
 The effective source, ID and path must be unique in a tree. Labels, extensions,
 translations and compact folder names are never identities or permission facts.
-Keep the node graph acyclic and supply non-nil nodes.
+Mutate tree state on the owning UI thread. Keep the node graph acyclic and supply non-nil nodes.
 
 `Replace` publishes a new root snapshot, preserving expansion and loaded
 subtrees only for matching original IDs, sources and literal paths. `Apply`
@@ -71,7 +71,7 @@ pending, incomplete and failed directories. A failed read retains old children;
 retry uses a new token. Cancellation, a changed source/path, or an older read
 attempt rejects the old result. Dispatch reads from actual expansion actions,
 not every frame. The host owns visibility cancellation and file watchers;
-the retained `Subscription`/`CancelReads` API remains available.
+`Subscription` cancels pending reads unless visible, connected and unpaused. `Begin` requires the actual non-nil directory node in the current tree and returns a zero attempt otherwise.
 Complete empty directories have no disclosure arrow; unread, incomplete and
 failed directories still offer expansion/retry.
 
@@ -81,8 +81,7 @@ Arrow clicks expand without choosing a file. Native arrows/Home/End/typeahead
 navigate; Enter or double-click activates. `Multiple` enables Ctrl/Command and
 Shift selection. `OnSelection` and `Selection()` provide detached original
 items in source order. `Selected` remains the legacy single-ID cursor; use
-`Reveal(filetree.Item)` to disambiguate sources and paths. The retained `Open`
-callback is used when `Activate` is absent.
+`Reveal(filetree.Item)` to disambiguate sources and paths. A file click or keyboard cursor change calls `Activate(item, false)` for preview. Native submission calls `Activate(item, true)` to commit or pin. Both paths use `Open` when `Activate` is absent.
 Snapshot reorders keep the cursor on its original item. Removing that item
 clears the cursor without choosing a neighboring row or discarding other choices;
 an original pending operation and its name draft remain pending.
@@ -95,7 +94,7 @@ filter. These viewing commands do not open a second document.
 
 `Search` exposes `Query`, matching only loaded names/paths and revealing matching
 ancestry. Filter expansion does not overwrite saved normal expansion. `Reveal`
-opens loaded ancestors and scrolls to the item; it returns false for unloaded
+clears `Query`, opens loaded ancestors, updates the cursor and selection, and scrolls to the item; it returns false for unloaded
 items. The host loads missing chains before revealing again. This is not a
 filesystem-wide search service.
 `Sort: FileTreeSortName` displays directories first, then case-insensitive
@@ -305,7 +304,11 @@ func main() {
 					Label: "Project", Height: 352, Search: true,
 					Refresh: func(filetree.FileRef) { modified = !modified; publish() },
 					Activate: func(item filetree.Item, permanent bool) {
-						log.Printf("Open %s (permanent=%t)", item.Ref.Path, permanent)
+						if permanent {
+							log.Printf("Pin %s", item.Ref.Path)
+						} else {
+							log.Printf("Preview %s", item.Ref.Path)
+						}
 					},
 				})
 			}),

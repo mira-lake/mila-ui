@@ -78,8 +78,7 @@ vertical padding first when the window is short.
 `PopoverAboveEnd`), anchor-matched width (`MatchAnchorWidth`), explicit `Width`,
 `MaxWidth`, `MaxHeight`, `Padding` (or `NoPadding`), `Gap`, and `Appearance`.
 Upward placements (`PopoverAboveStart`, `PopoverAboveEnd`) anchor with a 4 DIP
-bottom gap and clamp height to the available space above the anchor without
-clipping past the viewport top inset. Open popovers track both viewport size
+bottom gap and budget height against the space above when at least 80 DIP is available there. Below placements use the same threshold below the anchor. Otherwise the larger side determines the budget. Open popovers track both viewport size
 and live anchor bounds so growing or moving anchors remeasure and settle
 without idle rebuilds.
 

@@ -105,7 +105,7 @@ if !expanded {
         s.Row(c, settings.RowOptions{Title: "Dot saturation"}, renderDotSaturationSegmented)
     })
 })`,
-	"menu-worktree": `sidebar.WorktreeActionMenu(c, &model.WorktreeMenus[wt.ID], sidebar.WorktreeMenuOptions{
+	"menu-worktree": `sidebar.WorktreeActionMenu(c, model.worktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{
     ObjectID: wt.ID, Branch: wt.Branch, BaseBranch: wt.BaseBranch,
     DirtyFiles: wt.DirtyFiles, RunningSessions: wt.RunningSessions,
     HasRemote: wt.HasRemote, HasUpstream: wt.HasUpstream,

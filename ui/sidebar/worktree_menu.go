@@ -33,6 +33,7 @@ const (
 	// WorktreeActionCopyPath copies the worktree filesystem path.
 	WorktreeActionCopyPath WorktreeMenuActionID = "copy-path"
 	// WorktreeActionOpenExternal identifies the optional "Open in" submenu.
+	// Choosing an app calls OnOpenExternal only.
 	WorktreeActionOpenExternal WorktreeMenuActionID = "open-external"
 
 	// WorktreeActionCommit commits uncommitted working tree changes.

@@ -26,12 +26,13 @@ Keep default `HoverCard` content read-only, and reserve `Interactive: true` for 
   - Keyboard navigation (`FocusVisible`) opens the preview immediately without hover delay.
   - The preview panel sets `Role(ui.RoleTooltip)` and `KeepFocus()`, and attaches `anchor.DescribedBy(panel)` while open so assistive technologies read the preview copy without moving focus into the read-only card. Pressing `Tab` advances directly to the next focusable element in the document.
   - Pressing `Escape` dismisses the open card immediately (even when hovered without focus) and suppresses reopening until pointer and focus leave the trigger.
+  - `Scope.IsOpen()` reports whether a card is open, `ActiveID()` identifies it, and `Close()` dismisses it. A negative `WarmWindow` disables warm reopening.
 - **Primary Trigger Action & Touch Contract**:
   - Attaching `HoverCard` preserves the trigger's primary click or link navigation (`OnClick`, `ui.Link`, `link.Link`) and dismisses any open preview cleanly upon activation.
   - Pure touch-only environments without any hover-capable pointer (`NoAnyHover: true`, or coarse `NoHover` without a secondary `PointerFine` device) skip hover activation so tapping a trigger executes its primary action directly on the first tap, while hybrid touch + fine mouse/trackpad setups still open on pointer hover.
 - **Viewport Placement, Scroll & Lifecycle**:
-  - Supports `BottomStart` (default), `Bottom`, `BottomEnd`, `TopStart`, `Top`, `TopEnd`, `EndStart`, `End`, `StartStart`, and `Start` with `AttachEdgeMargin(12)`, `AttachedOrigin()`, and `viewport - 24` geometry clamping across narrow and tiny viewports. Horizontal side placements automatically clamp to available side width or fall back to `BottomStart` on narrow viewports (`< 180` DIP side room).
-  - Tall read-only content scrolls inside the card up to `MaxHeight` (`340` DIP default) without dismissing the card. Scrolling an outer container so the trigger moves or clips out of view closes the card immediately.
+  - Supports `BottomStart` (default), `Bottom`, `BottomEnd`, `TopStart`, `Top`, `TopEnd`, `EndStart`, `End`, `StartStart`, and `Start` with `AttachEdgeMargin(12)`, `AttachedOrigin()`, and `viewport - 24` geometry clamping across narrow and tiny viewports. Horizontal side placements automatically clamp to available side width or fall back to `BottomStart` when side room is below `min(180, preferredWidth)` and vertical space is available.
+  - Tall read-only content scrolls inside the card up to `MaxHeight` (`340` DIP default) without dismissing the card. Scrolling an outer container so the trigger moves more than 12 DIP along either axis or clips out of view closes the card immediately. Resizing the window records a new anchor position.
   - Hiding the window (`c.WindowHidden()`) or unmounting an active or pending trigger releases `Scope` state immediately via `ui.Local` cleanup (and fires `OnOpenChange(false)` when an open trigger unmounts) with zero leaked timers or background frame loops.
   - Respects both `Options.ReduceMotion` and system `c.Preferences().ReduceMotion`.
 

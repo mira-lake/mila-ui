@@ -47,7 +47,7 @@ the pointer leaves. The keyboard focus ring remains distinct from hover.
 Current-page text, ancestors without a destination and separators have no
 interactive hover.
 
-Single-line items share a 28 DIP height, the theme's corner radius (6 DIP in the
+Single-line items share a 28 DIP height, the theme's corner radius (4 DIP in the
 library theme) and 6 DIP horizontal insets; the ellipsis target is square.
 Text and icons center together within the item, including with the gallery's
 Geist/Noto interface fonts; vertical insets do not add to single-line height.

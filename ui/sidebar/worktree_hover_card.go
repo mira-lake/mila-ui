@@ -41,6 +41,8 @@ const worktreeHoverDefaultWidth float32 = 352
 
 // WorktreeHoverCard attaches a slow, read-only worktree intelligence card to
 // anchor using the shared slow hover timing defaults.
+// Key sibling overlays by row ID before building each card. A nil Scope keeps
+// the card independent of sibling handoff and shared dismissal.
 func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOptions) ui.Element {
 	width := o.Width
 	if width <= 0 {

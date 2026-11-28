@@ -115,8 +115,7 @@ callers size it to fit the available host width and give it a meaningful name.
   Single-line rules only occupy the open sides; framed/filled content uses the
   same alignment within a 12 DIP inset.
 - Text and custom content inherit the adopted 12 DIP caption size and muted ink,
-  while native controls retain their own styling. Rules blend at 65% of the
-  current border alpha. Text has 12 DIP gaps to
+  while native controls retain their own styling. Rules use `Border.Subtle`, or `Border.Base` in high contrast. Text has 12 DIP gaps to
   rules. Single-line labels have a 24 DIP minimum height; double/filled forms
   have a 32 DIP minimum and grow to fit their content. Plain single breaks are
   1 DIP high; plain double/filled breaks are 8 DIP high. Callers own spacing

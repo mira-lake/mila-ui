@@ -3,12 +3,12 @@
 `ui/table` provides two complementary pagination controls in `ui/table/pagination.go`:
 
 - `table.PageNav` (`Pagination-01`): compact 1-based page-number navigation with previous/next arrows, a centered five-page sliding window, and a spring-animated circular current-page mark.
-- `table.Pagination` (`Pagination-02`): explicit collection range/count readout paired with previous/next cursor actions or append-style load-more when total item count is unknown (`Total < 0`) or page numbers do not apply.
+- `table.Pagination` (`Pagination-02`): displays the page number, page size, loaded count and total (unknown for `Total < 0`). `More` selects Load more independently of the total. It is enabled when `HasMore` is true, `Busy` is false and `Next` is supplied.
 
 | Form | Public API | Responsibility |
 | --- | --- | --- |
 | `Pagination-01` Page Number Pagination | `table.PageNav`, `table.PageNavOptions` | Bounded 1-based page navigation (`Page`, `PageCount`, `OnPageChange`) with five-page conveyor window and traveling active disc |
-| `Pagination-02` Collection Status and Load More Pagination | `table.Pagination`, `table.PageOptions` | Explicit range or loaded-count status with previous/next or load-more (`More: true`, truthful `Total < 0`) |
+| `Pagination-02` Collection Status and Load More Pagination | `table.Pagination`, `table.PageOptions` | Page and collection counts with previous/next or load-more (`More: true`, truthful `Total < 0`) |
 
 ## Complete Consumer Example
 
@@ -57,7 +57,7 @@ func (s *PageState) View(c *ui.Context) {
 
 - **Caller-owned state**: `Page` and `PageCount` are caller-supplied 1-based facts. `PageCount <= 0` renders an empty `RoleNavigation` landmark without inventing page `1`. Out-of-range `Page` values clamp visually into `1..PageCount` during rendering without mutating caller state or invoking `OnPageChange`.
 - **Explicit user intent**: `OnPageChange` fires once per user activation (clicking a non-current page number or an enabled previous/next arrow) with a target in `1..PageCount`. Clicking the already active page, activating while `Disabled` or `Busy`, or supplying a `nil` `OnPageChange` never emits.
-- **Native keyboard and screen-reader semantics**: The root carries `ui.RoleNavigation` (default localized label `"分页导航"` / `"Pagination"`). Each page button is a native `ui.ButtonBase` keyed by its page number (`pageNavItemKey{page}`), so keyboard focus stays on the logical page button even when the five-page window shifts. In both directions, Tab visits the available previous button, page buttons in ascending page order, and the available next button. The active page button carries `Current(ui.CurrentPage)` (`aria-current="page"`), boundary arrows disable at `Page <= 1` and `Page >= PageCount`, and outgoing numerals and fully faded incoming buttons skip pointer and keyboard input. The host’s current page remains available to assistive technology during entry.
+- **Native keyboard and screen-reader semantics**: The root carries `ui.RoleNavigation` (default localized label `"分页导航"` / `"Pagination"`). Each page button is a native `ui.ButtonBase` keyed by its page number (`pageNavItemKey{page}`), so keyboard focus stays on the logical page button while that page remains an interactive button in the five-page window. In both directions, Tab visits the available previous button, page buttons in ascending page order, and the available next button. The active page button carries `Current(ui.CurrentPage)` (`aria-current="page"`), boundary arrows disable at `Page <= 1` and `Page >= PageCount`, and outgoing numerals and fully faded incoming buttons skip pointer and keyboard input. The host’s current page remains available to assistive technology during entry.
 - **Busy and disabled appearance**: `Busy` retains `aria-busy`, blocks navigation and softly dims the group to 72%. `Disabled` keeps the current numeral and circular mark at 78% opacity, removes its shadow, dims other numerals to 45% and arrows to 60%. In dark mode, the current mark stays brighter than pressed and hovered ordinary pages.
 - **Footer composition (`table.Pagination`)**: Tabular status figures sit at the leading edge; previous/next actions remain grouped at the trailing edge. When space is insufficient, the action group wraps below the status.
 - **Truthful unknown totals (`table.Pagination`)**: Do not fabricate a synthetic `PageCount` when a backend stream or cursor query does not know the total count. Use `table.Pagination` with `Total: -1` and `HasMore` (plus `More: true` for append-style `"加载更多"` / `"Load more"`):

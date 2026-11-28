@@ -40,6 +40,8 @@ ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
     }).OnClick(host.OpenAddKeybindingDialog)
 })
 
+width, _ := c.Size()
+narrow := width > 0 && width < 560
 c.Key("groups")
 ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Children(func() {
     for _, group := range host.VisibleGroups() {
@@ -65,6 +67,7 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
                         Compact:            true,
                         AutoHideActions:    true,
                         HideConflictBanner: true,
+                        HideActionButtons:  narrow,
                         Clearable:          true,
                         HasReset:           !item.Custom,
                         ResetValue:         item.Default,
@@ -74,23 +77,53 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
                         },
                     }
                     row.Children(func() {
-                        ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-                            ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+                        renderWhen := func() {
+                            c.Key("when")
+                            scope := item.Scope
+                            picker.Select(c, &scope, host.WhenOptions, picker.SelectOptions{
+                                Variant: picker.SelectMinimal,
+                                Label: item.Title + " " + %s,
+                                OnChange: func() {
+                                    for _, other := range host.Items {
+                                        if other.ID != item.ID && !item.Chord.IsZero() && item.Chord.Equal(other.Chord) &&
+                                            host.ScopesOverlap(scope, other.Scope) && !host.ScopesOverlap(item.Scope, other.Scope) {
+                                            return
+                                        }
+                                    }
+                                    item.State.Cancel()
+                                    item.Scope = scope
+                                },
+                            })
+                        }
+                        ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+                            ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
                                 ui.Text(c, item.Title).FontWeight(500)
-                                ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-                                    ui.Text(c, %s).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-                                    c.Key("when")
-                                    scope := item.Scope
-                                    picker.Select(c, &scope, host.WhenOptions, picker.SelectOptions{
-                                        Variant:  picker.SelectMinimal,
-                                        Label:    item.Title + " When",
-                                        OnChange: func() { host.ChangeScope(item, scope) },
-                                    }).Font("monospace").FontSize(theme.FontCaption)
-                                })
+                                if !narrow {
+                                    renderWhen()
+                                }
                             })
                             c.Key("recorder")
                             shortcut.Recorder(c, &item.Chord, &item.State, opts)
                         })
+                        if narrow {
+                            ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+                                renderWhen()
+                                if !item.State.Recording() {
+                                    if !item.Custom && !item.Chord.Equal(item.Default) {
+                                        ui.Button(c.Key("reset"), "Reset").OnClick(func() {
+                                            item.State.Cancel()
+                                            opts.OnChange(shortcut.ChangeDetail{ID: item.ID, Scope: item.Scope, Previous: item.Chord, Current: item.Default, Reason: shortcut.ChangeReset})
+                                        })
+                                    }
+                                    if !item.Chord.IsZero() {
+                                        ui.Button(c.Key("clear"), "Clear").OnClick(func() {
+                                            item.State.Cancel()
+                                            opts.OnChange(shortcut.ChangeDetail{ID: item.ID, Scope: item.Scope, Previous: item.Chord, Reason: shortcut.ChangeCleared})
+                                        })
+                                    }
+                                }
+                            })
+                        }
                         if item.State.HasConflict() {
                             c.Key("conflict")
                             shortcut.ConflictBanner(c, &item.Chord, &item.State, opts)

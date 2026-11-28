@@ -72,12 +72,11 @@ permissions and errors from execution.
   Disabled rows remain readable but arrows skip them and clicks cannot invoke.
 - Tab appears as a search-mode hint only with `OnSearch`. It dismisses and passes
   the current query to the host. It does not create a nested command hierarchy or
-  a global search service. Without that callback, native Tab focus remains.
+  a global search service. During IME preedit, Enter, Tab and Escape leave the palette open without dispatching a command or search. Without that callback, native Tab focus remains.
 
 ## Appearance, sizing and access
 
-The default panel is 640 DIP wide and at most 600 DIP high, with a 12 DIP viewport
-margin, a fixed search header and footer, and a native virtual result list. Rows
+The default panel is 640 DIP wide and at most 600 DIP high, with 12 DIP side and bottom margins. Its top offset is 14% of the window height, rounded and clamped to 12–120 DIP. It has a fixed search header and footer, and a native virtual result list. Rows
 have a 38 DIP minimum height; supporting text can increase it. `Width`,
 `MaxHeight` and `Appearance` configure this instance. Mila's light/dark theme,
 font fallback, neutral selection and native focus ring stay in use. Changing

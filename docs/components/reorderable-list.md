@@ -6,7 +6,7 @@ and caller-retained gesture/viewport state (`reorderlist.State`) for user-curate
 sequences such as preferred model fallback chains, personal quick commands, or
 pinned task priorities.
 
-Under **Foundation → Reorderable List** (`#components/module/reorderable-list`),
+Under **Basic Controls → Reorderable List** (`#components/module/reorderable-list`),
 five concrete forms cover distinct product responsibilities:
 
 | Form | Code | Purpose |
@@ -233,7 +233,7 @@ make room. Counts retain host values until adoption. No host slices are changed
 by preview. A valid release emits one `GroupMove{ID, FromGroup, ToGroup, From, To}`;
 `To` is the destination index **after** source removal. `ApplyGroupMove` returns
 copied group and item slices and validates stale IDs, indices, disabled items
-and rejection policy. Domain object pointers and callbacks remain shallow values.
+and `RejectIncoming`. `GroupOptions.CanMove` gates interactive move intents. Hosts applying moves directly must evaluate their own policy. Domain object pointers and callbacks remain shallow values.
 The host can instead reject the intent by keeping its groups unchanged.
 
 On a focused grip, Up/Down reorder one legal step at a time—crossing group

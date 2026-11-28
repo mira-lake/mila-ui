@@ -45,8 +45,7 @@ func StyleRowAction(row, action ui.Element, active bool) ui.Element
    with a separate disclosure target. By default, activating a different
    selectable branch opens it and requests navigation; activating the selected
    branch toggles disclosure. Enable `SeparateBranchDisclosure` for directory
-   rows. Each explicit activation calls `OnSelect`, including the current
-   destination, so a host can dismiss a navigation drawer on a repeat press.
+   rows. Only selectable branches in this mode re-emit `OnSelect` on repeat activation. A selected ordinary row leaves selection unchanged. A repeated branch callback lets the host dismiss a drawer.
    The chevron and tree arrow keys control disclosure. The
    [Gallery](../architecture/gallery.md#navigation-disclosure) also toggles
    a top-level group's caller-owned `Open` value from `OnSelect`.

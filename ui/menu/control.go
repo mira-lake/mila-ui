@@ -13,7 +13,7 @@ import (
 )
 
 // MenuControl selects the inline control presentation for a checkable [Entry]
-// (an entry with a non-nil Checked pointer). Non-default controls keep the
+// (an entry with a non-nil Checked pointer). With Checked nil, no inline control is drawn. Non-default controls keep the
 // menu open automatically on activation so multiple switches, checkboxes, or
 // visibility toggles can be adjusted in one pass.
 type MenuControl uint8

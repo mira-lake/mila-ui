@@ -59,7 +59,8 @@ type SidebarNode struct {
 //
 // Header and Footer build fixed regions outside the bounded middle scroller.
 // Scroll optionally tracks the middle scroller's position. Slots build immediate
-// UI only; Trailing can attach Menu or ActionMenu to the current-build row,
+// UI only; Trailing receives the build context, original node ID and current row
+// element. It can attach Menu or ActionMenu to that row,
 // keyed to its original ID.
 type Options struct {
 	// TreeGuides draws rectilinear parent/child paths with 40-DIP indentation.

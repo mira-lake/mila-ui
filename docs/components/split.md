@@ -48,6 +48,8 @@ click restores the supplied value. Sizes remain user-owned during container
 compression, then return when room becomes available. Native minimum is 40 DIP
 with the Mila theme, not a useful minimum for every product surface.
 
+Supply the bounded container’s available content width in `Options.Width`. Zero produces a zero-width layout. In `SplitBoth`, the native handle appears only when the width fits both pane minimums and the divider.
+
 For close/expand, use `split.SplitLayout` with `split.Options` and retain
 `SideWidth` and `SplitMode` in the host. Keep recovery actions outside the
 split. Each pane retains its keyed parent. Switching to one pane ends the
