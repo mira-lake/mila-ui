@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	markdownpkg "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -70,21 +71,92 @@ type FileSaveReply struct {
 // cannot adopt file content. All methods run on the original UI thread; publish
 // host replies in the original Window.Update, even after switching tabs.
 type FileDocument struct {
-	Ref                                                 filetree.FileRef
-	Disk                                                FileSnapshot
-	Editor, Code                                        editor.State
-	Markdown                                            markdown.Options
-	RenderScroll                                        ui.ScrollState
-	Mode                                                string
-	Feedback                                            status.SaveState
-	Detail, ReadError, ReadOnlyReason, LocationFeedback string
-	Conflict                                            *FileSnapshot
-	baseline                                            string
-	crlf                                                bool
-	lastLocation                                        FileLocation
-	read                                                FileRead
-	saving                                              FileSave
-	closed                                              bool
+	Ref                                                        filetree.FileRef
+	Disk                                                       FileSnapshot
+	Editor, Code                                               editor.State
+	Markdown                                                   markdown.Options
+	RenderScroll                                               ui.ScrollState
+	Mode                                                       string
+	Feedback                                                   status.SaveState
+	Detail, ReadError, ReadOnlyReason, LocationFeedback        string
+	Conflict                                                   *FileSnapshot
+	modeMessage, reasonMessage, detailMessage, locationMessage documentMessage
+	baseline                                                   string
+	crlf                                                       bool
+	lastLocation                                               FileLocation
+	read                                                       FileRead
+	saving                                                     FileSave
+	closed                                                     bool
+}
+
+type documentKey string
+
+const (
+	docReading         documentKey = "fileDocumentReading"
+	docUnknownVersion  documentKey = "fileDocumentUnknownVersion"
+	docIncomplete      documentKey = "fileDocumentIncomplete"
+	docUnsupported     documentKey = "fileDocumentUnsupported"
+	docOutside         documentKey = "fileDocumentOutside"
+	docReadOnly        documentKey = "fileDocumentReadOnly"
+	docEncoding        documentKey = "fileDocumentEncoding"
+	docLineEndings     documentKey = "fileDocumentLineEndings"
+	docConflict        documentKey = "fileDocumentConflict"
+	docLocationChanged documentKey = "fileDocumentLocationChanged"
+	docLocationInvalid documentKey = "fileDocumentLocationInvalid"
+	docLocationRange   documentKey = "fileDocumentLocationRange"
+	docSource          documentKey = "fileDocumentSource"
+	docLocated         documentKey = "fileDocumentLocated"
+)
+
+// Keep the public field's original value so a host replacement takes precedence.
+type documentMessage struct {
+	key      documentKey
+	original string
+	id       string
+}
+
+func (m *documentMessage) set(field *string, key documentKey, id string) {
+	*m = documentMessage{key: key, id: id}
+	m.original = m.format(nil)
+	*field = m.original
+}
+
+func (m documentMessage) format(c *ui.Context) string {
+	if m.key == "" {
+		return ""
+	}
+	var args map[string]any
+	if m.key == docLocated {
+		args = map[string]any{"id": m.id}
+	}
+	return i18n.Text(c, string(m.key), args)
+}
+
+func (m documentMessage) display(c *ui.Context, field string) string {
+	if m.key == "" || field != m.original {
+		return field
+	}
+	return m.format(c)
+}
+
+// ModeText returns the mode label in the window locale, preserving host text.
+func (d *FileDocument) ModeText(c *ui.Context) string {
+	return d.modeMessage.display(c, d.Mode)
+}
+
+// ReadOnlyText returns the read-only reason in the window locale, preserving host text.
+func (d *FileDocument) ReadOnlyText(c *ui.Context) string {
+	return d.reasonMessage.display(c, d.ReadOnlyReason)
+}
+
+// DetailText returns the read or save detail in the window locale, preserving host text.
+func (d *FileDocument) DetailText(c *ui.Context) string {
+	return d.detailMessage.display(c, d.Detail)
+}
+
+// LocationText returns the location feedback in the window locale, preserving host text.
+func (d *FileDocument) LocationText(c *ui.Context) string {
+	return d.locationMessage.display(c, d.LocationFeedback)
 }
 
 // Request IDs distinguish different open instances of the same file reference.
@@ -94,7 +166,8 @@ var fileRequestID atomic.Uint64
 // options for ref. Retain the returned owner for this file/window; do not
 // recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
-	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Mode: "阅读", Markdown: markdownpkg.ReadingMarkdown()}
+	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown()}
+	d.modeMessage.set(&d.Mode, docReading, "")
 	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true}
 	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true}
 	return d
@@ -130,27 +203,27 @@ func (d *FileDocument) Protected() bool {
 // without a read-only reason and the document is open. Editing can continue
 // during a save; BeginSave independently prevents duplicate or unresolved writes.
 func (d *FileDocument) Editable() bool {
-	return d.Disk.State == FileComplete && d.ReadOnlyReason == "" && !d.closed
+	return d.Disk.State == FileComplete && d.reasonMessage.key == "" && d.ReadOnlyReason == "" && !d.closed
 }
 
-func fileTextReason(s FileSnapshot) string {
+func fileTextReason(s FileSnapshot) documentKey {
 	switch {
 	case s.Version == "":
-		return "读取版本未知，无法安全保存"
+		return docUnknownVersion
 	case s.State != FileComplete:
-		return "正文未完整读取"
+		return docIncomplete
 	case s.Kind != "text" && s.Kind != "code" && s.Kind != "markdown":
-		return "此格式不支持文本编辑"
+		return docUnsupported
 	case s.Outside:
-		return "工作区外文件仅可只读"
+		return docOutside
 	case !s.Writable:
-		return "当前文件为只读，不可写入"
+		return docReadOnly
 	case s.Encoding != "UTF-8" || !utf8.ValidString(s.Text) || strings.ContainsRune(s.Text, 0):
-		return "仅支持无损 UTF-8 文本；此编码或二进制内容只读"
+		return docEncoding
 	}
 	lf := strings.ReplaceAll(s.Text, "\r\n", "")
 	if strings.ContainsRune(lf, '\r') || (strings.Contains(s.Text, "\r\n") && strings.ContainsRune(lf, '\n')) {
-		return "混合或独立 CR 换行只读，避免静默改写"
+		return docLineEndings
 	}
 	return ""
 }
@@ -158,7 +231,7 @@ func fileTextReason(s FileSnapshot) string {
 var fileLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func (d *FileDocument) adopt(s FileSnapshot) {
-	d.Detail = ""
+	d.detailMessage.set(&d.Detail, "", "")
 	// A refresh of our just-confirmed single-line text has no line ending
 	// to observe. Keep the convention used for that version's write.
 	if s.Version != d.Disk.Version || s.Text != d.Disk.Text || s.State != d.Disk.State {
@@ -166,7 +239,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 		d.crlf = strings.Contains(s.Text, "\r\n")
 	}
 	d.Disk = s
-	d.ReadOnlyReason = fileTextReason(s)
+	d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
 	d.ReadError = ""
 	normalized := fileLineEndings.Replace(s.Text)
 	if d.Editor.Buffer.String() != normalized {
@@ -200,15 +273,15 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 	if d.Protected() {
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
 			d.Disk = s
-			d.ReadOnlyReason = fileTextReason(s)
+			d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
 			if d.Conflict != nil {
 				d.Conflict = nil
-				d.Detail = ""
+				d.detailMessage.set(&d.Detail, "", "")
 			}
 			return true
 		}
 		d.Conflict = &s
-		d.Detail = "磁盘观察已变化；本地稿保留，请核对"
+		d.detailMessage.set(&d.Detail, docConflict, "")
 		return true
 	}
 	d.adopt(s)
@@ -229,7 +302,7 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 	}
 	d.saving = FileSave{Ref: d.Ref, Version: d.Disk.Version, Request: fileRequestID.Add(1), Text: text}
 	d.Feedback = status.Saving
-	d.Detail = ""
+	d.detailMessage.set(&d.Detail, "", "")
 	return d.saving, true
 }
 
@@ -248,6 +321,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		return false
 	}
 	d.Feedback = r.State
+	d.detailMessage = documentMessage{}
 	d.Detail = r.Detail
 	if r.Conflict != nil && r.Conflict.Ref == d.Ref {
 		s := *r.Conflict
@@ -263,7 +337,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		// Adopt only that confirmed observation; a later external version stays.
 		if observed := d.Conflict; observed != nil && observed.Ref == d.Ref && observed.State == FileComplete && observed.Version == r.Version && observed.Text == t.Text {
 			d.Disk = *observed
-			d.ReadOnlyReason = fileTextReason(d.Disk)
+			d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(d.Disk), "")
 			d.Conflict = nil
 		}
 		d.Disk.Text = t.Text
@@ -321,7 +395,7 @@ type FileLocation struct {
 func (d *FileDocument) invalidateLocation() {
 	if d.lastLocation.ID != "" {
 		d.lastLocation = FileLocation{}
-		d.LocationFeedback = "原定位版本已变化；请显式重新定位"
+		d.locationMessage.set(&d.LocationFeedback, docLocationChanged, "")
 	}
 }
 
@@ -332,20 +406,20 @@ func (d *FileDocument) invalidateLocation() {
 // out-of-range one-based line/Unicode column, updating LocationFeedback.
 func (d *FileDocument) Locate(l FileLocation) bool {
 	if l.ID == "" || l.Ref != d.Ref || l.Version != d.Disk.Version || d.Disk.State != FileComplete || d.closed {
-		d.LocationFeedback = "定位失效或正文不完整"
+		d.locationMessage.set(&d.LocationFeedback, docLocationInvalid, "")
 		return false
 	}
 	if d.lastLocation != l {
 		pos, ok := l.position(d.Code.Buffer)
 		if !ok {
-			d.LocationFeedback = "行列超出已读原文"
+			d.locationMessage.set(&d.LocationFeedback, docLocationRange, "")
 			return false
 		}
 		d.Code.GoTo(pos)
-		d.Mode = "源码"
+		d.modeMessage.set(&d.Mode, docSource, "")
 		d.lastLocation = l
 	}
-	d.LocationFeedback = "已定位 " + l.ID
+	d.locationMessage.set(&d.LocationFeedback, docLocated, l.ID)
 	return true
 }
 
