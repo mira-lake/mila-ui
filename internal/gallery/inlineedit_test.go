@@ -265,3 +265,32 @@ func TestInlineEditFallbackRewriteAndPlacement(t *testing.T) {
 		t.Fatal("auto placement did not propagate to options or usage")
 	}
 }
+
+func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := s.InlineEdits.owner(3, false, false, "en")
+	original := d.Text
+	tt := ui.NewTester(func(c *ui.Context) {
+		renderInlineEdit(c, d, false)
+	}, 820, 760)
+	tt.SetLocale("en")
+	if err := tt.Click("Accept"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Text == original || len(d.History) != 1 {
+		t.Fatalf("accept did not record undo history: len=%d", len(d.History))
+	}
+	if err := tt.Click("Compare original"); err != nil {
+		t.Fatal(err)
+	}
+	if !d.ShowDiff {
+		t.Fatal("compare original toggle did not enable diff view")
+	}
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Text != original || len(d.History) != 0 || d.ShowDiff {
+		t.Fatalf("undo did not restore original document: history=%d showDiff=%t", len(d.History), d.ShowDiff)
+	}
+}

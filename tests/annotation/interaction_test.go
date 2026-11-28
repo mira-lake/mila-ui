@@ -936,3 +936,33 @@ func TestChangedSourceDiffToggleAndMergedNotice(t *testing.T) {
 		t.Fatal("switching back to new version kept diff deletions")
 	}
 }
+
+func TestFloatingMidParagraphSelectionAutoFocusesInScrollContainer(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma delta"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c.Key("page")).FillWidth().Height(400).Children(func() {
+			ui.Column(c).Width(360).Padding(12).Children(func() {
+				annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{ReduceMotion: true})
+			})
+		})
+	}, 420, 480)
+	tt.SetLocale("en")
+	if err := s.Select(d, selected("first", 6, 10)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Annotation comment") {
+		t.Fatal("mid-paragraph floating selection in a scroll container did not auto-focus the comment input")
+	}
+	tt.Type("Direct input")
+	if s.Draft != "Direct input" {
+		t.Fatalf("typing immediately after mid-paragraph selection produced %q", s.Draft)
+	}
+}

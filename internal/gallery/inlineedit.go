@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -42,6 +43,12 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 type inlineEditDemo struct {
 	Edit            inlineedit.State
 	Text            string
+	Original        string
+	History         []string
+	ShowDiff        bool
+	diffFrom        string
+	diffTo          string
+	diffCached      *textdiff.Comparison
 	Index           int
 	Language        string
 	Embedded        bool
@@ -49,6 +56,33 @@ type inlineEditDemo struct {
 	Pending         *inlineEditReply
 	Feedback        string
 	code            exampleCodeCache[inlineEditCodeKey]
+}
+
+func (d *inlineEditDemo) originalDiff() *textdiff.Comparison {
+	if d.diffCached != nil && d.diffFrom == d.Original && d.diffTo == d.Text {
+		return d.diffCached
+	}
+	cmp, err := textdiff.Compare(d.Original, d.Text, textdiff.Words)
+	if err != nil {
+		return nil
+	}
+	d.diffFrom, d.diffTo, d.diffCached = d.Original, d.Text, cmp
+	return cmp
+}
+
+func (d *inlineEditDemo) undo(locale string) {
+	if len(d.History) == 0 {
+		return
+	}
+	prev := d.History[len(d.History)-1]
+	d.History = d.History[:len(d.History)-1]
+	d.Edit.Discard()
+	d.Pending = nil
+	d.Text = prev
+	if d.Text == d.Original {
+		d.ShowDiff = false
+	}
+	d.Feedback = galleryText(locale, "inlineEditUndone")
 }
 
 func (d *inlineEditDemo) placement() inlineedit.BarPlacement {
@@ -74,6 +108,10 @@ func (d *inlineEditDemo) reset() {
 	d.Edit.Discard()
 	d.Pending, d.Feedback = nil, ""
 	d.Text = galleryText(d.Language, "inlineEditDocument")
+	d.Original = d.Text
+	d.History = nil
+	d.ShowDiff = false
+	d.diffFrom, d.diffTo, d.diffCached = "", "", nil
 	if d.Index == 0 {
 		return
 	}
@@ -232,6 +270,7 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 		},
 		OnAccept: func(change inlineedit.Change) {
 			if d.Text == change.Before {
+				d.History = append(d.History, change.Before)
 				d.Text = change.After
 				d.Feedback = galleryText(c.Locale(), "inlineEditAccepted")
 			}
@@ -248,11 +287,28 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 		padding = 12
 	}
 	ui.Column(c).FillWidth().MaxWidth(760).MinHeight(340).Padding(padding).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(16).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, galleryText(c.Locale(), "inlineEditTitle")).FontSize(18).FontWeight(600).Grow(1)
-			ui.Text(c, galleryText(c.Locale(), "inlineEditDraft")).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Row(c.Key("header-actions")).AlignItems(ui.Center).Gap(6).Children(func() {
+				button.Button(c.Key("undo"), galleryText(c.Locale(), "inlineEditUndo"), button.Options{
+					Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: len(d.History) == 0},
+					Icon:  icons.Undo2(),
+				}).OnClick(func() { d.undo(c.Locale()) })
+				diffVariant := button.Quiet
+				if d.ShowDiff {
+					diffVariant = button.Neutral
+				}
+				button.Button(c.Key("compare-original"), galleryText(c.Locale(), "inlineEditCompareOriginal"), button.Options{
+					Style: button.Style{Size: button.Small, Variant: diffVariant, Disabled: d.Text == d.Original && !d.ShowDiff},
+					Icon:  icons.Diff(),
+				}).OnClick(func() { d.ShowDiff = !d.ShowDiff })
+			})
 		})
-		inlineedit.View(c.Key("edit"), &d.Edit, options)
+		if d.ShowDiff {
+			textdiff.View(c.Key("original-diff"), d.originalDiff(), textdiff.Options{FontSize: 16, LineHeight: 1.7})
+		} else {
+			inlineedit.View(c.Key("edit"), &d.Edit, options)
+		}
 	})
 }
 

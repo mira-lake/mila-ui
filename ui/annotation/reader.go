@@ -151,7 +151,14 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		})
 		if s.selection == nil || !s.open || !editorAvailable() {
 			s.editor.CancelFocus()
-			s.focusInput = false
+			// A freshly created inline draft span has zero bounds until its
+			// first layout commits; preserve the one-shot focus request so it
+			// fires once the floating popover mounts on the next frame.
+			awaitingAnchor := available && !root.IsDisabled() && s.selection != nil && s.open &&
+				!o.Embedded && anchor.Valid() && anchor.LayoutBounds().H == 0
+			if !awaitingAnchor {
+				s.focusInput = false
+			}
 			return
 		}
 		bar := func() { selectionInput(c, s, o, editorAvailable) }
