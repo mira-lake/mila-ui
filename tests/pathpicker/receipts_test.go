@@ -1,0 +1,200 @@
+package pathpicker_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
+)
+
+func TestDirectoryResultsStayWithRequestingPicker(t *testing.T) {
+	const dir = "~/workspaces"
+	start := func(name string) (*pathpicker.State, *ui.Tester, pathpicker.DirectoryResult) {
+		t.Helper()
+		state := pathpicker.NewState(dir)
+		t.Cleanup(state.Close)
+		var req pathpicker.LoadRequest
+		tt := newEnTester(func(c *ui.Context) {
+			pathpicker.Browser(c, state, pathpicker.Options{
+				OnLoadDirectory: func(r pathpicker.LoadRequest) { req = r },
+			})
+		}, 780, 540)
+		if req.RequestID == 0 || req.Path != dir {
+			t.Fatalf("expected a load request for %q, got %+v", dir, req)
+		}
+		return state, tt, pathpicker.DirectoryResult{
+			RequestID: req.RequestID,
+			Path:      req.Path,
+			Status:    pathpicker.LoadReady,
+			Entries:   []pathpicker.Entry{{Name: name, IsDir: true}},
+		}
+	}
+	a, viewA, resultA := start("alpha")
+	b, viewB, resultB := start("beta")
+
+	if b.ApplyDirectoryResult(resultA) {
+		t.Fatalf("picker B accepted picker A's directory result for %q (A ID %d, B ID %d)", dir, resultA.RequestID, resultB.RequestID)
+	}
+	if a.ApplyDirectoryResult(resultB) {
+		t.Fatal("picker A accepted picker B's directory result")
+	}
+	if !a.ApplyDirectoryResult(resultA) || !b.ApplyDirectoryResult(resultB) {
+		t.Fatal("a picker rejected its own directory result")
+	}
+	viewA.Frame()
+	viewB.Frame()
+	if !viewA.HasText("alpha") || viewA.HasText("beta") || !viewB.HasText("beta") || viewB.HasText("alpha") {
+		t.Fatal("the pickers did not display their own directory entries")
+	}
+}
+
+func TestCreateResultsStayWithRequestingPicker(t *testing.T) {
+	const dir = "~/workspaces"
+	start := func() (*pathpicker.State, *ui.Tester, pathpicker.CreateResult) {
+		t.Helper()
+		state := pathpicker.NewState(dir)
+		t.Cleanup(state.Close)
+		var req pathpicker.CreateRequest
+		fs := newFakeFS()
+		tt := newEnTester(func(c *ui.Context) {
+			pathpicker.Browser(c, state, pathpicker.Options{
+				OnLoadDirectory:   fs.load(state),
+				OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+			})
+		}, 780, 540)
+		state.BeginCreateFolder("archive")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		if req.RequestID == 0 || req.ParentPath != dir || req.FullPath != dir+"/archive" {
+			t.Fatalf("expected a create request for %q, got %+v", dir+"/archive", req)
+		}
+		return state, tt, pathpicker.CreateResult{
+			RequestID:   req.RequestID,
+			ParentPath:  req.ParentPath,
+			CreatedPath: req.FullPath,
+		}
+	}
+	a, viewA, resultA := start()
+	b, viewB, resultB := start()
+
+	if b.ApplyCreateResult(resultA) {
+		t.Fatalf("picker B accepted picker A's create result for %q (A ID %d, B ID %d)", resultA.CreatedPath, resultA.RequestID, resultB.RequestID)
+	}
+	if a.ApplyCreateResult(resultB) {
+		t.Fatal("picker A accepted picker B's create result")
+	}
+	if !a.ApplyCreateResult(resultA) || !b.ApplyCreateResult(resultB) {
+		t.Fatal("a picker rejected its own create result")
+	}
+	viewA.Frame()
+	viewB.Frame()
+	if !viewA.HasText("archive") || viewA.HasText("Create") || !viewB.HasText("archive") || viewB.HasText("Create") {
+		t.Fatal("the pickers did not replace the creation rows with the new folders")
+	}
+}
+
+func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		hostOnly bool
+	}{
+		{name: "matching request"},
+		{name: "zero request ID", hostOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const dir = "~/workspaces"
+			state := pathpicker.NewState(dir)
+			defer state.Close()
+			value := dir + "/"
+			var loads []pathpicker.LoadRequest
+			var create pathpicker.CreateRequest
+			tt := newEnTester(func(c *ui.Context) {
+				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+					Options: pathpicker.Options{
+						OnLoadDirectory:   func(r pathpicker.LoadRequest) { loads = append(loads, r) },
+						OnCreateDirectory: func(r pathpicker.CreateRequest) { create = r },
+					},
+				})
+			}, 840, 620)
+
+			if err := tt.Click("Browse"); err != nil {
+				t.Fatal(err)
+			}
+			if len(loads) != 2 || loads[0].Path != dir || loads[1].Path != dir {
+				t.Fatalf("expected parent and dialog load requests for %q, got %+v", dir, loads)
+			}
+			parent, draft := loads[0], loads[1]
+			if parent.RequestID == 0 || draft.RequestID == 0 || parent.RequestID == draft.RequestID {
+				t.Fatalf("parent and dialog need distinct non-zero load IDs, got %d and %d", parent.RequestID, draft.RequestID)
+			}
+			if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: parent.RequestID,
+				Path:      parent.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   []pathpicker.Entry{{Name: "parent-entry", IsDir: true}},
+			}) {
+				t.Fatal("open dialog prevented delivery of the parent's own load result")
+			}
+			if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+				RequestID: draft.RequestID,
+				Path:      draft.Path,
+				Status:    pathpicker.LoadLoading,
+			}) {
+				t.Fatal("parent did not forward the dialog's in-progress load result")
+			}
+			tt.Frame()
+			if !tt.HasText("Loading directory") || tt.HasText("parent-entry") {
+				t.Fatal("dialog should remain loading after delivery of the parent's entries")
+			}
+
+			loaded := pathpicker.DirectoryResult{
+				RequestID: draft.RequestID,
+				Path:      draft.Path,
+				Status:    pathpicker.LoadReady,
+				Entries:   []pathpicker.Entry{{Name: "dialog-entry", IsDir: true}},
+			}
+			if tc.hostOnly {
+				loaded.RequestID = 0
+			}
+			if !state.ApplyDirectoryResult(loaded) {
+				t.Fatal("parent did not forward the dialog's terminal load result")
+			}
+			tt.Frame()
+			if !tt.HasText("dialog-entry") || tt.HasText("parent-entry") {
+				t.Fatal("dialog did not display its own directory entries")
+			}
+			loaded.RequestID = draft.RequestID
+			if state.ApplyDirectoryResult(loaded) {
+				t.Fatal("dialog accepted a duplicate terminal load result")
+			}
+
+			if err := tt.Click("New Folder"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("archive")
+			tt.Key(0, ui.KeyEnter)
+			if create.RequestID == 0 || create.RequestID == parent.RequestID || create.RequestID == draft.RequestID || create.FullPath != dir+"/archive" {
+				t.Fatalf("expected a distinct new-folder request from the dialog, got %+v", create)
+			}
+			created := pathpicker.CreateResult{
+				RequestID:   create.RequestID,
+				ParentPath:  create.ParentPath,
+				CreatedPath: create.FullPath,
+			}
+			if tc.hostOnly {
+				created.RequestID = 0
+			}
+			if !state.ApplyCreateResult(created) {
+				t.Fatal("parent did not forward the dialog's create result")
+			}
+			tt.Frame()
+			if !tt.HasText("archive") || tt.HasText("Create") || value != dir+"/" {
+				t.Fatal("dialog did not display the new folder without changing the form value")
+			}
+			created.RequestID = create.RequestID
+			if state.ApplyCreateResult(created) {
+				t.Fatal("dialog accepted a duplicate create result")
+			}
+		})
+	}
+}

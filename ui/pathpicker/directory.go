@@ -6,16 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-func (s *State) nextLoadSeq() uint64 {
-	if s.parent != nil {
-		return s.parent.nextLoadSeq()
-	}
-	s.loadSeq++
-	return s.loadSeq
-}
-
 func (s *State) invalidateLoad() {
-	_ = s.nextLoadSeq()
 	s.activeLoadReq = 0
 	s.requestedDir = ""
 	s.requestedIncludeHidden = false
@@ -35,7 +26,7 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 	if norm == "" {
 		return
 	}
-	reqID := s.nextLoadSeq()
+	reqID := requestSeq.Add(1)
 	s.activeLoadReq = reqID
 	s.requestedDir = norm
 	s.requestedIncludeHidden = includeHidden
@@ -81,20 +72,13 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 		}
 	}
 
+	if res.RequestID != 0 && res.RequestID != s.activeLoadReq {
+		return false
+	}
 	style := pathcore.ResolveStyle(s.style, res.Path, s.currentDir)
 	normPath := pathcore.Normalize(res.Path, style)
-
-	if res.RequestID != 0 {
-		if s.activeLoadReq == 0 || res.RequestID != s.activeLoadReq {
-			return false
-		}
-		if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
-			return false
-		}
-	} else {
-		if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
-			return false
-		}
+	if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
+		return false
 	}
 
 	status := res.Status
@@ -113,16 +97,9 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 		}
 	}
 	s.style = style
-	if res.RequestID != 0 {
-		s.loadedIncludeHidden = s.requestedIncludeHidden
-		if status != LoadLoading {
-			s.activeLoadReq = 0
-		}
-	} else {
-		s.loadedIncludeHidden = true
-		if status != LoadLoading {
-			s.activeLoadReq = 0
-		}
+	s.loadedIncludeHidden = res.RequestID == 0 || s.requestedIncludeHidden
+	if status != LoadLoading {
+		s.activeLoadReq = 0
 	}
 
 	s.status = status

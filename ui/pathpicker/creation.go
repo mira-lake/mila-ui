@@ -6,16 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-func (s *State) nextCreateSeq() uint64 {
-	if s.parent != nil {
-		return s.parent.nextCreateSeq()
-	}
-	s.createSeq++
-	return s.createSeq
-}
-
 func (s *State) invalidateCreate(closeRow bool) {
-	_ = s.nextCreateSeq()
 	s.activeCreateReq = 0
 	s.createParentDir = ""
 	s.createPending = false
@@ -53,7 +44,7 @@ func (s *State) CancelCreateFolder() {
 func (s *State) submitCreate(parentDir, name string, style pathcore.Style, create func(CreateRequest)) {
 	trimmed := strings.TrimSpace(name)
 	fullPath := pathcore.Join(parentDir, trimmed, style)
-	reqID := s.nextCreateSeq()
+	reqID := requestSeq.Add(1)
 	s.activeCreateReq = reqID
 	s.createParentDir = pathcore.Normalize(parentDir, style)
 	s.createPending = true

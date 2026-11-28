@@ -1,12 +1,17 @@
 package pathpicker
 
 import (
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 )
+
+// requestSeq supplies IDs for directory loads and folder creations across all
+// picker states, including dialog drafts. Zero is reserved for host results.
+var requestSeq atomic.Uint64
 
 // State retains navigation, asynchronous load/create sequence guards, filter
 // input, selection, and transient overlay state for one path picker instance.
@@ -36,7 +41,6 @@ type State struct {
 	siblingLookup    siblingLookup
 	createValidation nameValidation
 	errorMessage     string
-	loadSeq          uint64
 	activeLoadReq    uint64
 
 	// Cached favorite lookup and ranked entry projection for the current directory snapshot.
@@ -63,7 +67,6 @@ type State struct {
 	createDraft     string
 	createError     string
 	createPending   bool
-	createSeq       uint64
 	activeCreateReq uint64
 	createParentDir string
 	createAutoFocus bool
