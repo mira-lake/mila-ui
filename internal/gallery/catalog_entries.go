@@ -180,6 +180,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ProjectNavigation-02", "Navigation Row Elements", projectNavigationRowsCatalogEntry()),
 	catalogIdentity("ProjectNavigation-03", "Session & Worktree Hover Cards", projectNavigationHoverCatalogEntry()),
 	catalogIdentity("ProjectNavigation-04", "Worktree & Session Tree", projectNavigationWorkbenchCatalogEntry()),
+	catalogIdentity("ProjectNavigation-05", "Navigation & List Settings", projectNavigationSettingsCatalogEntry()),
 	catalogIdentity("Stepper-01", "Horizontal Stepper", stepperCatalogEntry(0, "stepper-basic")),
 	catalogIdentity("Stepper-02", "Icon Stepper", stepperCatalogEntry(1, "stepper-icons")),
 	catalogIdentity("Stepper-03", "Alternative Label Stepper", stepperCatalogEntry(2, "stepper-below")),

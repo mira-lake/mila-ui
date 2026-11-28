@@ -524,7 +524,11 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	case projectNavigationWorkbenchID:
 		return func(s *State, c *ui.Context) {
-			renderNavWorkbenchPane(c, &s.NavWorkbench.Preview, true)
+			renderNavWorkbenchPane(c, &s.NavWorkbench.Preview, s.Appearance, nil, true)
+		}
+	case projectNavigationSettingsID:
+		return func(s *State, c *ui.Context) {
+			renderNavSettingsOverview(c, &s.NavSettings.Preview, s.Appearance, nil, true)
 		}
 	case sendButtonID:
 		return func(s *State, c *ui.Context) { renderSendButtonPreview(c) }

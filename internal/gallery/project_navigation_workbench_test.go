@@ -23,7 +23,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-	tt := ui.NewTesterWith(s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Collapsed fix/scroll-clip worktree exposes its right-anchored running count badge,
 	// empty chore/sandbox stays visible, and Agent/CLI tags stay hidden at rest (hover-only default).
@@ -156,7 +156,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	}
 
 	source := navWorkbenchSource(&s.NavWorkbench.Form)
-	if !strings.Contains(source, "ShowWorktrees:    false") {
+	if !strings.Contains(source, "ShowWorktrees:       false") || !strings.Contains(source, "StatusDotSemantics:") {
 		t.Fatalf("unexpected generated workbench source: %s", source)
 	}
 	if allocations := testing.AllocsPerRun(20, func() { navWorkbenchSource(&s.NavWorkbench.Form) }); allocations != 0 {
@@ -181,7 +181,7 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		tt := ui.NewTesterWith(s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Advance(300 * time.Millisecond)
 
 		capture := func(suffix string) {

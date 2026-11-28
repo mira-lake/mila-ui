@@ -40,19 +40,54 @@ const (
 	SessionError SessionTone = "error"
 )
 
+// SessionDotSemantics controls how many session tones keep distinct visual
+// emphasis on a [SessionStatusDot]. The zero value is [SessionDotFull], which
+// preserves all ten observations with distinct glyphs. [SessionDotFocused]
+// keeps active, attention, and reconnecting states visually distinct while
+// quieting resting idle and hibernated rows to a uniform faint dot; accessible
+// labels and tooltips always report the exact observation.
+type SessionDotSemantics uint8
+
+const (
+	// SessionDotFull renders all ten session tones with full glyph distinction.
+	SessionDotFull SessionDotSemantics = iota
+	// SessionDotFocused emphasizes active, attention, unread, error, and
+	// reconnecting signals while quieting idle and hibernated states.
+	SessionDotFocused
+)
+
+// SessionDotSaturation scales the chromatic strength of a [SessionStatusDot]
+// independently of pill badge tinting. The zero value is [SessionDotStandard].
+type SessionDotSaturation uint8
+
+const (
+	// SessionDotStandard uses standard full semantic theme colors.
+	SessionDotStandard SessionDotSaturation = iota
+	// SessionDotSoft restrains semantic dot colors while keeping urgent error
+	// and waiting states clearly legible.
+	SessionDotSoft
+	// SessionDotMonochrome renders neutral monochrome marks that convey state
+	// strictly through shape, contrast, and motion.
+	SessionDotMonochrome
+)
+
 // SessionStatusOptions describes presentation of a supplied observation.
 // QueuePaused renders an orthogonal amber pause mark beside the primary status
 // indicator without obscuring or shifting it. ReservePauseSlot reserves the
 // wider 28-by-14 DIP slot even when QueuePaused is false so toggling QueuePaused
-// produces zero horizontal shift across a vertical list. Label optionally
-// replaces the localized primary status wording while preserving unread and
-// paused suffixes in the accessible name and tooltip. Neither motion nor viewing
-// changes execution or acknowledges unread replies.
+// produces zero horizontal shift across a vertical list. Semantics and
+// Saturation tune dot visual density independently of pill badges while
+// preserving exact accessible labels. Label optionally replaces the localized
+// primary status wording while preserving unread and paused suffixes in the
+// accessible name and tooltip. Neither motion nor viewing changes execution or
+// acknowledges unread replies.
 type SessionStatusOptions struct {
 	Tone             SessionTone
 	Unread           bool
 	QueuePaused      bool
 	ReservePauseSlot bool
+	Semantics        SessionDotSemantics
+	Saturation       SessionDotSaturation
 	Label            string
 	ReduceMotion     bool
 }
@@ -139,22 +174,8 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
 	}
 	tok := theme.TokensFor(c.Theme())
-	color := tok.Status.Neutral.Mark
-	switch tone {
-	case SessionIdle:
-		color = tok.Border.Control
-	case SessionRunning:
-		color = tok.Status.Info.Mark
-	case SessionWaiting, SessionInterrupting:
-		color = tok.Status.Warning.Mark
-	case SessionAgents:
-		color = tok.Accent.Purple.Mark
-	case SessionUnread:
-		color = tok.Accent.Green.Mark
-	case SessionError:
-		color = tok.Status.Danger.Mark
-	}
-	pauseColor := tok.Status.Warning.Mark
+	color, pauseColor := sessionDotColors(tok, tone, o.Saturation)
+	focusedQuiet := o.Semantics == SessionDotFocused && (tone == SessionIdle || tone == SessionHibernated || tone == SessionOffline)
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	slotW := float32(12)
@@ -174,6 +195,15 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			}
 			p.Fill(ui.Rect{X: bar1X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 			p.Fill(ui.Rect{X: bar2X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
+		}
+		if focusedQuiet {
+			quietBox := ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}
+			if tone == SessionOffline {
+				p.Stroke(quietBox, tok.Border.Subtle, 2.5, 1)
+				return
+			}
+			p.Fill(quietBox, tok.Border.Subtle, 2.5)
+			return
 		}
 		box := ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}
 		if tone == SessionHibernated {
@@ -223,5 +253,64 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	return dot
 }
 
+func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturation) (dotColor, pauseColor ui.Color) {
+	base := tok.Status.Neutral.Mark
+	urgent := false
+	chromatic := false
+	switch tone {
+	case SessionIdle:
+		base = tok.Border.Control
+	case SessionRunning:
+		base = tok.Status.Info.Mark
+		chromatic = true
+	case SessionWaiting, SessionInterrupting:
+		base = tok.Status.Warning.Mark
+		chromatic = true
+		urgent = true
+	case SessionAgents:
+		base = tok.Accent.Purple.Mark
+		chromatic = true
+	case SessionUnread:
+		base = tok.Accent.Green.Mark
+		chromatic = true
+	case SessionError:
+		base = tok.Status.Danger.Mark
+		chromatic = true
+		urgent = true
+	}
+	pause := tok.Status.Warning.Mark
+	switch sat {
+	case SessionDotSoft:
+		if chromatic {
+			mix := float32(0.50)
+			if urgent {
+				mix = 0.72
+			}
+			base = tok.Status.Neutral.Mark.Mix(base, mix)
+		}
+		pause = tok.Status.Neutral.Mark.Mix(pause, 0.65)
+	case SessionDotMonochrome:
+		if chromatic {
+			base = tok.Text.Secondary
+		}
+		pause = tok.Text.Secondary
+	}
+	return base, pause
+}
+
 // SessionUnreadColor returns the theme-resolved unread indicator dot color.
 func SessionUnreadColor(t *ui.Theme) ui.Color { return theme.TokensFor(t).Accent.Green.Mark }
+
+// SessionUnreadInk returns the unread indicator ink tuned to the supplied dot
+// saturation mode so leading unread accents match [SessionStatusDot].
+func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) ui.Color {
+	tok := theme.TokensFor(t)
+	switch sat {
+	case SessionDotSoft:
+		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, 0.50)
+	case SessionDotMonochrome:
+		return tok.Text.Primary
+	default:
+		return tok.Accent.Green.Mark
+	}
+}

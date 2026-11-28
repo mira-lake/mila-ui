@@ -55,6 +55,15 @@ vertical pause bars beside the primary mark without obscuring it. When
 `QueuePaused` causes zero horizontal shift across a list. Without either flag,
 the slot stays 12×14 DIP.
 
+`SessionStatusOptions.Semantics` (`SessionDotFull` default vs
+`SessionDotFocused`) and `SessionStatusOptions.Saturation`
+(`SessionDotStandard` default, `SessionDotSoft`, `SessionDotMonochrome`) tune
+status-dot visual density independently of pill badge tinting. `SessionDotFocused`
+keeps active, attention, unread, error, and reconnecting signals distinct while
+quieting idle and hibernated marks without altering their accessible labels.
+`SessionUnreadInk(theme, saturation)` matches leading unread accents to the
+chosen dot saturation mode.
+
 `SessionProgramTag` is neutral unless the host explicitly supplies unread. Neutral
 does not assert an unavailable read receipt. `SessionStatusOptions.Label` can
 provide the host's exact description; the default is localized and automatically

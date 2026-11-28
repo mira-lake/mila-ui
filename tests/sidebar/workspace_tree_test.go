@@ -446,3 +446,65 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 		t.Fatal("MonochromeBadges=true rendered identically to tinted badges")
 	}
 }
+
+func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "w1", Branch: "main", Primary: true, Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-run", Title: "Active run", Runtime: status.RuntimeAgent, ActiveWorkers: 2,
+							Status: status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true},
+						},
+						{
+							ID: "s-hib", Title: "Hibernated", Runtime: status.RuntimeCLI,
+							Status: status.SessionStatusOptions{Tone: status.SessionHibernated},
+						},
+					},
+				},
+			},
+		},
+	}
+	sem := status.SessionDotFull
+	sat := status.SessionDotStandard
+	hibText := ""
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		hibText = status.SessionStatusText(c, status.SessionHibernated)
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:               "Nav",
+			ShowWorktrees:       true,
+			StatusDotSemantics:  sem,
+			StatusDotSaturation: sat,
+			ReduceMotion:        true,
+		}).Width(320).Height(220)
+	}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	basePix := append([]byte(nil), tt.Image().Pix...)
+
+	sem = status.SessionDotFocused
+	tt.Frame()
+	focusedPix := append([]byte(nil), tt.Image().Pix...)
+	if string(focusedPix) == string(basePix) {
+		t.Fatal("StatusDotSemantics=SessionDotFocused produced no visual change on hibernated row")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Hibernated · "+hibText); !ok {
+		t.Fatalf("focused semantics altered hibernated accessible label (want %q)", "Hibernated · "+hibText)
+	}
+
+	sat = status.SessionDotSoft
+	tt.Frame()
+	softPix := append([]byte(nil), tt.Image().Pix...)
+	if string(softPix) == string(focusedPix) {
+		t.Fatal("StatusDotSaturation=SessionDotSoft produced no visual change")
+	}
+
+	sat = status.SessionDotMonochrome
+	tt.Frame()
+	monoPix := append([]byte(nil), tt.Image().Pix...)
+	if string(monoPix) == string(softPix) {
+		t.Fatal("StatusDotSaturation=SessionDotMonochrome produced no visual change")
+	}
+}

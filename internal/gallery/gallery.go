@@ -37,6 +37,7 @@ type State struct {
 	NavRows              navRowsFamily
 	SessionHoverCards    sessionHoverCardsFamily
 	NavWorkbench         navWorkbenchFamily
+	NavSettings          navWorkbenchFamily
 	ContextPercents      contextPercentFamily
 	ContextWindows       contextWindowFamily
 	UsageMeters          usageFamily

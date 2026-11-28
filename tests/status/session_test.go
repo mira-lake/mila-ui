@@ -544,3 +544,68 @@ func TestSessionBadgesTintIntensityAndMonochrome(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(appearance)
+
+			renderDot := func(o status.SessionStatusOptions) ([]byte, string) {
+				o.ReduceMotion = true
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(appearance.Theme)
+					ui.Box(c).Fill().Padding(6).Background(tok.Surface.Canvas).Center().Children(func() {
+						status.SessionStatusDot(c, o)
+					})
+				}, 48, 32)
+				tt.SetLocale("en")
+				info, ok := tt.AccessByRole(ui.RoleStatus, "")
+				if !ok {
+					t.Fatalf("missing status dot for %+v", o)
+				}
+				return append([]byte(nil), tt.Image().Pix...), info.Name
+			}
+
+			// Focused semantics quiets Idle and Hibernated into the same subtle resting dot
+			// while preserving their distinct honest accessible names and leaving active tones distinct.
+			idleFull, idleFullName := renderDot(status.SessionStatusOptions{Tone: status.SessionIdle, Semantics: status.SessionDotFull})
+			hibFull, hibFullName := renderDot(status.SessionStatusOptions{Tone: status.SessionHibernated, Semantics: status.SessionDotFull})
+			if bytes.Equal(idleFull, hibFull) {
+				t.Fatalf("%s: full semantics collapsed idle and hibernated", mode)
+			}
+			idleFocused, idleFocusedName := renderDot(status.SessionStatusOptions{Tone: status.SessionIdle, Semantics: status.SessionDotFocused})
+			hibFocused, hibFocusedName := renderDot(status.SessionStatusOptions{Tone: status.SessionHibernated, Semantics: status.SessionDotFocused})
+			if !bytes.Equal(idleFocused, hibFocused) {
+				t.Fatalf("%s: focused semantics did not unify idle and hibernated resting dots", mode)
+			}
+			if idleFocusedName != idleFullName || hibFocusedName != hibFullName || idleFocusedName == hibFocusedName {
+				t.Fatalf("%s: focused semantics lost honest accessible labels: idle=%q hib=%q", mode, idleFocusedName, hibFocusedName)
+			}
+			runFull, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Semantics: status.SessionDotFull})
+			runFocused, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Semantics: status.SessionDotFocused})
+			if !bytes.Equal(runFull, runFocused) {
+				t.Fatalf("%s: focused semantics altered active running dot", mode)
+			}
+			errFocused, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionError, Semantics: status.SessionDotFocused})
+			if bytes.Equal(errFocused, idleFocused) {
+				t.Fatalf("%s: focused semantics quieted urgent error dot", mode)
+			}
+
+			// Saturation modes (Standard, Soft, Monochrome) produce three distinct renders
+			// for chromatic states and paused marks, and SessionUnreadInk tracks each mode.
+			runStd, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotStandard})
+			runSoft, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotSoft})
+			runMono, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotMonochrome})
+			if bytes.Equal(runStd, runSoft) || bytes.Equal(runSoft, runMono) || bytes.Equal(runStd, runMono) {
+				t.Fatalf("%s: dot saturation modes did not produce distinct visual outputs", mode)
+			}
+			inkStd := status.SessionUnreadInk(appearance.Theme, status.SessionDotStandard)
+			inkSoft := status.SessionUnreadInk(appearance.Theme, status.SessionDotSoft)
+			inkMono := status.SessionUnreadInk(appearance.Theme, status.SessionDotMonochrome)
+			if inkStd == inkSoft || inkSoft == inkMono || inkStd == inkMono {
+				t.Fatalf("%s: SessionUnreadInk did not differentiate saturation modes", mode)
+			}
+		})
+	}
+}

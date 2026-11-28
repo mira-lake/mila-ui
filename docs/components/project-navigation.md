@@ -244,6 +244,32 @@ persistent session hierarchy with live dynamic creation and removal motion:
   group and row transitions so single session inserts, atomic worktree +
   session creation, concurrent multi-item batches, archive undo removal, and
   whole-worktree removal reflow smoothly without nested double-collapse.
+- **Assembled sidebar chrome, filtering, hover cards, and context menus**:
+  `ProjectNavigation-04` wires a compact top bar (inline quick search,
+  `ui/filter.Editor` structured view filtering that preserves matched parent
+  paths and never auto-jumps selection when hidden, a quick display/sort
+  popover, and new project/session buttons), 380ms slow `SessionHoverCard` /
+  `WorktreeHoverCard` overlays, and right-click `WorktreeActionMenu` +
+  `menu.ActionMenu` context menus.
+
+## Navigation and list settings
+
+`ProjectNavigation-05` (`project-navigation-settings`, `-page 798`) composes
+`ui/settings` grouped cards paired with a live synchronized `WorkspaceTree`
+preview and status-dot legend to organize every orthogonal navigation setting:
+
+- **Hierarchy & sorting**: `ShowWorktrees`, `HideWorktreeGuides`, and session
+  ordering (`recent`, `name`, `status`).
+- **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
+  `BadgeTintIntensity` (`0%` monochrome to `100%` vivid).
+- **Semantic status dots (independent of pill tint)**:
+  `StatusDotSemantics` (`SessionDotFull` vs `SessionDotFocused`) and
+  `StatusDotSaturation` (`SessionDotStandard`, `SessionDotSoft`,
+  `SessionDotMonochrome`).
+- **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
+  session metadata fields via `ui/reorderlist`.
+- **Dual spotlight shortcuts**: enable toggles and modifier customization for
+  both `Jump` (`1–9`) and `WorktreePeek`.
 
 ## Worktree and Git action menu
 

@@ -93,11 +93,18 @@ if !expanded {
     Status: observation, Fields: orderedFields, ActiveWorkers: activeWorkers, FamilyWorkers: familyTotal,
     OnOpenFamily: openFamilyPanel,
 })`,
-	"project-navigation-workbench": `sidebar.WorkspaceTree(c, model.Projects, sidebar.WorkspaceTreeOptions{
+	"project-navigation-workbench": `sidebar.WorkspaceTree(c, visibleProjects, sidebar.WorkspaceTreeOptions{
     Label: "Workspace Navigation", SelectedID: model.SelectedID,
-    ShowWorktrees: model.ShowWorktrees, AnimateChanges: true, Scroll: &model.Scroll,
-    OnSelectWorktree: openWorktreeTabGroup, OnSelectSession: openSessionAndConfirmRead,
-}).Width(340).Height(476)`,
+    ShowWorktrees: model.ShowWorktrees, StatusDotSemantics: model.DotSemantics,
+    StatusDotSaturation: model.DotSaturation, AnimateChanges: true, Scroll: &model.Scroll,
+    Header: renderSidebarTopBar, OnWorktreeRow: attachWorktreeHoverAndMenu, OnSessionRow: attachSessionHoverAndMenu,
+}).Width(340).Height(512)`,
+	"project-navigation-settings": `settings.Page(c, settings.PageOptions{MaxWidth: 780}, func() {
+    settings.Section(c, settings.SectionOptions{Title: "Semantic status dots"}, func(s *settings.Scope) {
+        s.Row(c, settings.RowOptions{Title: "Semantic density"}, renderDotSemanticsSegmented)
+        s.Row(c, settings.RowOptions{Title: "Dot saturation"}, renderDotSaturationSegmented)
+    })
+})`,
 	"menu-worktree": `sidebar.WorktreeActionMenu(c, &model.WorktreeMenus[wt.ID], sidebar.WorktreeMenuOptions{
     ObjectID: wt.ID, Branch: wt.Branch, BaseBranch: wt.BaseBranch,
     DirtyFiles: wt.DirtyFiles, RunningSessions: wt.RunningSessions,

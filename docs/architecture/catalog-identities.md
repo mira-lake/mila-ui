@@ -520,3 +520,4 @@ All 505 active component forms use named families.
 | `ProjectNavigation-02` | Navigation Row Elements | `project-navigation-row-elements` | 794 | [Usage](../components/project-navigation.md#navigation-row-elements) |
 | `ProjectNavigation-03` | Session & Worktree Hover Cards | `project-navigation-hover-cards` | 795 | [Usage](../components/project-navigation.md#session-and-worktree-hover-cards) |
 | `ProjectNavigation-04` | Worktree & Session Tree | `project-navigation-workbench` | 796 | [Usage](../components/project-navigation.md#worktree-and-session-tree) |
+| `ProjectNavigation-05` | Navigation & List Settings | `project-navigation-settings` | 798 | [Usage](../components/project-navigation.md#navigation-and-list-settings) |

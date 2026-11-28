@@ -42964,382 +42964,6 @@ func (msgs Messages) MenuHoldTitle() string {
 	return Catalog.Format(msgs.locale, "menuHoldTitle", nil)
 }
 
-// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
-// in the language the app shows.
-func MenuWorktreeActionAskAI() string { return In(i18n.Locale()).MenuWorktreeActionAskAI() }
-
-// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionAskAI() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionAskAI", nil)
-}
-
-// MenuWorktreeActionCommit says "已提交当前改动"
-// in the language the app shows.
-func MenuWorktreeActionCommit() string { return In(i18n.Locale()).MenuWorktreeActionCommit() }
-
-// MenuWorktreeActionCommit says "已提交当前改动"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionCommit() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionCommit", nil)
-}
-
-// MenuWorktreeActionCopyPath says "已复制工作树路径"
-// in the language the app shows.
-func MenuWorktreeActionCopyPath() string { return In(i18n.Locale()).MenuWorktreeActionCopyPath() }
-
-// MenuWorktreeActionCopyPath says "已复制工作树路径"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionCopyPath() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionCopyPath", nil)
-}
-
-// MenuWorktreeActionMerge says "已请求本地合回主线"
-// in the language the app shows.
-func MenuWorktreeActionMerge() string { return In(i18n.Locale()).MenuWorktreeActionMerge() }
-
-// MenuWorktreeActionMerge says "已请求本地合回主线"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionMerge() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionMerge", nil)
-}
-
-// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
-// in the language the app shows.
-func MenuWorktreeActionNewSession() string { return In(i18n.Locale()).MenuWorktreeActionNewSession() }
-
-// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionNewSession() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionNewSession", nil)
-}
-
-// MenuWorktreeActionOpenExternal says "已在外部应用打开"
-// in the language the app shows.
-func MenuWorktreeActionOpenExternal() string {
-	return In(i18n.Locale()).MenuWorktreeActionOpenExternal()
-}
-
-// MenuWorktreeActionOpenExternal says "已在外部应用打开"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionOpenExternal() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenExternal", nil)
-}
-
-// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
-// in the language the app shows.
-func MenuWorktreeActionOpenTerminal() string {
-	return In(i18n.Locale()).MenuWorktreeActionOpenTerminal()
-}
-
-// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionOpenTerminal() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenTerminal", nil)
-}
-
-// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
-// in the language the app shows.
-func MenuWorktreeActionOpenWorkspace() string {
-	return In(i18n.Locale()).MenuWorktreeActionOpenWorkspace()
-}
-
-// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionOpenWorkspace() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenWorkspace", nil)
-}
-
-// MenuWorktreeActionPR says "已打开 PR 流程"
-// in the language the app shows.
-func MenuWorktreeActionPR() string { return In(i18n.Locale()).MenuWorktreeActionPR() }
-
-// MenuWorktreeActionPR says "已打开 PR 流程"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionPR() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionPR", nil)
-}
-
-// MenuWorktreeActionPublish says "已发布分支并配置上游"
-// in the language the app shows.
-func MenuWorktreeActionPublish() string { return In(i18n.Locale()).MenuWorktreeActionPublish() }
-
-// MenuWorktreeActionPublish says "已发布分支并配置上游"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionPublish() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionPublish", nil)
-}
-
-// MenuWorktreeActionPush says "已推送到远程分支"
-// in the language the app shows.
-func MenuWorktreeActionPush() string { return In(i18n.Locale()).MenuWorktreeActionPush() }
-
-// MenuWorktreeActionPush says "已推送到远程分支"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionPush() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionPush", nil)
-}
-
-// MenuWorktreeActionRemove says "已长按确认移除工作树"
-// in the language the app shows.
-func MenuWorktreeActionRemove() string { return In(i18n.Locale()).MenuWorktreeActionRemove() }
-
-// MenuWorktreeActionRemove says "已长按确认移除工作树"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionRemove() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionRemove", nil)
-}
-
-// MenuWorktreeActionRename says "已请求重命名分支"
-// in the language the app shows.
-func MenuWorktreeActionRename() string { return In(i18n.Locale()).MenuWorktreeActionRename() }
-
-// MenuWorktreeActionRename says "已请求重命名分支"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionRename() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionRename", nil)
-}
-
-// MenuWorktreeActionSync says "已请求同步主线最新进度"
-// in the language the app shows.
-func MenuWorktreeActionSync() string { return In(i18n.Locale()).MenuWorktreeActionSync() }
-
-// MenuWorktreeActionSync says "已请求同步主线最新进度"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionSync() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionSync", nil)
-}
-
-// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
-// in the language the app shows.
-func MenuWorktreeActionViewDiff() string { return In(i18n.Locale()).MenuWorktreeActionViewDiff() }
-
-// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeActionViewDiff() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeActionViewDiff", nil)
-}
-
-// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
-// in the language the app shows.
-func MenuWorktreeContract() string { return In(i18n.Locale()).MenuWorktreeContract() }
-
-// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeContract() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeContract", nil)
-}
-
-// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
-// in the language the app shows.
-func MenuWorktreeDescription() string { return In(i18n.Locale()).MenuWorktreeDescription() }
-
-// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeDescription() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeDescription", nil)
-}
-
-// MenuWorktreeExtEditor says "外部代码编辑器"
-// in the language the app shows.
-func MenuWorktreeExtEditor() string { return In(i18n.Locale()).MenuWorktreeExtEditor() }
-
-// MenuWorktreeExtEditor says "外部代码编辑器"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeExtEditor() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeExtEditor", nil)
-}
-
-// MenuWorktreeExtFiles says "系统文件管理器"
-// in the language the app shows.
-func MenuWorktreeExtFiles() string { return In(i18n.Locale()).MenuWorktreeExtFiles() }
-
-// MenuWorktreeExtFiles says "系统文件管理器"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeExtFiles() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeExtFiles", nil)
-}
-
-// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
-// in the language the app shows.
-func MenuWorktreeHint() string { return In(i18n.Locale()).MenuWorktreeHint() }
-
-// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeHint() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeHint", nil)
-}
-
-// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
-// in the language the app shows.
-func MenuWorktreeIdleFeedback() string { return In(i18n.Locale()).MenuWorktreeIdleFeedback() }
-
-// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeIdleFeedback() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeIdleFeedback", nil)
-}
-
-// MenuWorktreeName says "工作树与 Git 动作菜单"
-// in the language the app shows.
-func MenuWorktreeName() string { return In(i18n.Locale()).MenuWorktreeName() }
-
-// MenuWorktreeName says "工作树与 Git 动作菜单"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeName() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeName", nil)
-}
-
-// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
-// in the language the app shows.
-func MenuWorktreeOptExternalApps() string { return In(i18n.Locale()).MenuWorktreeOptExternalApps() }
-
-// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOptExternalApps() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOptExternalApps", nil)
-}
-
-// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
-// in the language the app shows.
-func MenuWorktreeOptHasRemote() string { return In(i18n.Locale()).MenuWorktreeOptHasRemote() }
-
-// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOptHasRemote() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOptHasRemote", nil)
-}
-
-// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
-// in the language the app shows.
-func MenuWorktreeOptLocked() string { return In(i18n.Locale()).MenuWorktreeOptLocked() }
-
-// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOptLocked() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOptLocked", nil)
-}
-
-// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
-// in the language the app shows.
-func MenuWorktreeOutcomeCommitted() string { return In(i18n.Locale()).MenuWorktreeOutcomeCommitted() }
-
-// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOutcomeCommitted() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeCommitted", nil)
-}
-
-// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
-// in the language the app shows.
-func MenuWorktreeOutcomeMerged() string { return In(i18n.Locale()).MenuWorktreeOutcomeMerged() }
-
-// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOutcomeMerged() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeMerged", nil)
-}
-
-// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
-// in the language the app shows.
-func MenuWorktreeOutcomePublished() string { return In(i18n.Locale()).MenuWorktreeOutcomePublished() }
-
-// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOutcomePublished() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOutcomePublished", nil)
-}
-
-// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
-// in the language the app shows.
-func MenuWorktreeOutcomeRemoved() string { return In(i18n.Locale()).MenuWorktreeOutcomeRemoved() }
-
-// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeOutcomeRemoved() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeRemoved", nil)
-}
-
-// MenuWorktreePresetClean says "干净已发布"
-// in the language the app shows.
-func MenuWorktreePresetClean() string { return In(i18n.Locale()).MenuWorktreePresetClean() }
-
-// MenuWorktreePresetClean says "干净已发布"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePresetClean() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePresetClean", nil)
-}
-
-// MenuWorktreePresetDirty says "有未提交改动"
-// in the language the app shows.
-func MenuWorktreePresetDirty() string { return In(i18n.Locale()).MenuWorktreePresetDirty() }
-
-// MenuWorktreePresetDirty says "有未提交改动"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePresetDirty() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePresetDirty", nil)
-}
-
-// MenuWorktreePresetNoUpstream says "未配置上游"
-// in the language the app shows.
-func MenuWorktreePresetNoUpstream() string { return In(i18n.Locale()).MenuWorktreePresetNoUpstream() }
-
-// MenuWorktreePresetNoUpstream says "未配置上游"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePresetNoUpstream() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePresetNoUpstream", nil)
-}
-
-// MenuWorktreePresetPrimary says "主工作区 main"
-// in the language the app shows.
-func MenuWorktreePresetPrimary() string { return In(i18n.Locale()).MenuWorktreePresetPrimary() }
-
-// MenuWorktreePresetPrimary says "主工作区 main"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePresetPrimary() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePresetPrimary", nil)
-}
-
-// MenuWorktreePresetRunning says "有运行中会话"
-// in the language the app shows.
-func MenuWorktreePresetRunning() string { return In(i18n.Locale()).MenuWorktreePresetRunning() }
-
-// MenuWorktreePresetRunning says "有运行中会话"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePresetRunning() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePresetRunning", nil)
-}
-
-// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
-// in the language the app shows.
-func MenuWorktreePurpose() string { return In(i18n.Locale()).MenuWorktreePurpose() }
-
-// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreePurpose() string {
-	return Catalog.Format(msgs.locale, "menuWorktreePurpose", nil)
-}
-
-// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
-// in the language the app shows.
-func MenuWorktreeScenarioHeading() string { return In(i18n.Locale()).MenuWorktreeScenarioHeading() }
-
-// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeScenarioHeading() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeScenarioHeading", nil)
-}
-
-// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
-// in the language the app shows.
-func MenuWorktreeUsageTitle() string { return In(i18n.Locale()).MenuWorktreeUsageTitle() }
-
-// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
-// in the language of msgs.
-func (msgs Messages) MenuWorktreeUsageTitle() string {
-	return Catalog.Format(msgs.locale, "menuWorktreeUsageTitle", nil)
-}
-
 // MenuHoverContract says "悬停短暂停顿后自动展开，指针离开按钮与菜单并经过短暂缓冲后关闭；仍支持点击与 Es…"
 // in the language the app shows.
 //
@@ -44026,6 +43650,382 @@ func MenuUsage() string { return In(i18n.Locale()).MenuUsage() }
 // fixture intents only.
 func (msgs Messages) MenuUsage() string {
 	return Catalog.Format(msgs.locale, "menuUsage", nil)
+}
+
+// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
+// in the language the app shows.
+func MenuWorktreeActionAskAI() string { return In(i18n.Locale()).MenuWorktreeActionAskAI() }
+
+// MenuWorktreeActionAskAI says "已转交 AI 收口 / 处理冲突"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionAskAI() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionAskAI", nil)
+}
+
+// MenuWorktreeActionCommit says "已提交当前改动"
+// in the language the app shows.
+func MenuWorktreeActionCommit() string { return In(i18n.Locale()).MenuWorktreeActionCommit() }
+
+// MenuWorktreeActionCommit says "已提交当前改动"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionCommit() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionCommit", nil)
+}
+
+// MenuWorktreeActionCopyPath says "已复制工作树路径"
+// in the language the app shows.
+func MenuWorktreeActionCopyPath() string { return In(i18n.Locale()).MenuWorktreeActionCopyPath() }
+
+// MenuWorktreeActionCopyPath says "已复制工作树路径"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionCopyPath() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionCopyPath", nil)
+}
+
+// MenuWorktreeActionMerge says "已请求本地合回主线"
+// in the language the app shows.
+func MenuWorktreeActionMerge() string { return In(i18n.Locale()).MenuWorktreeActionMerge() }
+
+// MenuWorktreeActionMerge says "已请求本地合回主线"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionMerge() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionMerge", nil)
+}
+
+// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
+// in the language the app shows.
+func MenuWorktreeActionNewSession() string { return In(i18n.Locale()).MenuWorktreeActionNewSession() }
+
+// MenuWorktreeActionNewSession says "已请求在此工作树新建会话"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionNewSession() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionNewSession", nil)
+}
+
+// MenuWorktreeActionOpenExternal says "已在外部应用打开"
+// in the language the app shows.
+func MenuWorktreeActionOpenExternal() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenExternal()
+}
+
+// MenuWorktreeActionOpenExternal says "已在外部应用打开"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenExternal() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenExternal", nil)
+}
+
+// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
+// in the language the app shows.
+func MenuWorktreeActionOpenTerminal() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenTerminal()
+}
+
+// MenuWorktreeActionOpenTerminal says "已打开工作树终端"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenTerminal() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenTerminal", nil)
+}
+
+// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
+// in the language the app shows.
+func MenuWorktreeActionOpenWorkspace() string {
+	return In(i18n.Locale()).MenuWorktreeActionOpenWorkspace()
+}
+
+// MenuWorktreeActionOpenWorkspace says "已切入工作树现场"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionOpenWorkspace() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionOpenWorkspace", nil)
+}
+
+// MenuWorktreeActionPR says "已打开 PR 流程"
+// in the language the app shows.
+func MenuWorktreeActionPR() string { return In(i18n.Locale()).MenuWorktreeActionPR() }
+
+// MenuWorktreeActionPR says "已打开 PR 流程"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPR() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPR", nil)
+}
+
+// MenuWorktreeActionPublish says "已发布分支并配置上游"
+// in the language the app shows.
+func MenuWorktreeActionPublish() string { return In(i18n.Locale()).MenuWorktreeActionPublish() }
+
+// MenuWorktreeActionPublish says "已发布分支并配置上游"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPublish() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPublish", nil)
+}
+
+// MenuWorktreeActionPush says "已推送到远程分支"
+// in the language the app shows.
+func MenuWorktreeActionPush() string { return In(i18n.Locale()).MenuWorktreeActionPush() }
+
+// MenuWorktreeActionPush says "已推送到远程分支"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionPush() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionPush", nil)
+}
+
+// MenuWorktreeActionRemove says "已长按确认移除工作树"
+// in the language the app shows.
+func MenuWorktreeActionRemove() string { return In(i18n.Locale()).MenuWorktreeActionRemove() }
+
+// MenuWorktreeActionRemove says "已长按确认移除工作树"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionRemove() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionRemove", nil)
+}
+
+// MenuWorktreeActionRename says "已请求重命名分支"
+// in the language the app shows.
+func MenuWorktreeActionRename() string { return In(i18n.Locale()).MenuWorktreeActionRename() }
+
+// MenuWorktreeActionRename says "已请求重命名分支"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionRename() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionRename", nil)
+}
+
+// MenuWorktreeActionSync says "已请求同步主线最新进度"
+// in the language the app shows.
+func MenuWorktreeActionSync() string { return In(i18n.Locale()).MenuWorktreeActionSync() }
+
+// MenuWorktreeActionSync says "已请求同步主线最新进度"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionSync() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionSync", nil)
+}
+
+// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
+// in the language the app shows.
+func MenuWorktreeActionViewDiff() string { return In(i18n.Locale()).MenuWorktreeActionViewDiff() }
+
+// MenuWorktreeActionViewDiff says "已打开工作树改动视图"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeActionViewDiff() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeActionViewDiff", nil)
+}
+
+// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
+// in the language the app shows.
+func MenuWorktreeContract() string { return In(i18n.Locale()).MenuWorktreeContract() }
+
+// MenuWorktreeContract says "WorktreeActionMenu 沿用 SessionMenu-01 的头部身份条、等宽命令列、禁用原因说明与 600ms …"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeContract() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeContract", nil)
+}
+
+// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
+// in the language the app shows.
+func MenuWorktreeDescription() string { return In(i18n.Locale()).MenuWorktreeDescription() }
+
+// MenuWorktreeDescription says "为 Git 工作树行提供与会话菜单同源的右键/…"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeDescription() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeDescription", nil)
+}
+
+// MenuWorktreeExtEditor says "外部代码编辑器"
+// in the language the app shows.
+func MenuWorktreeExtEditor() string { return In(i18n.Locale()).MenuWorktreeExtEditor() }
+
+// MenuWorktreeExtEditor says "外部代码编辑器"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeExtEditor() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeExtEditor", nil)
+}
+
+// MenuWorktreeExtFiles says "系统文件管理器"
+// in the language the app shows.
+func MenuWorktreeExtFiles() string { return In(i18n.Locale()).MenuWorktreeExtFiles() }
+
+// MenuWorktreeExtFiles says "系统文件管理器"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeExtFiles() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeExtFiles", nil)
+}
+
+// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
+// in the language the app shows.
+func MenuWorktreeHint() string { return In(i18n.Locale()).MenuWorktreeHint() }
+
+// MenuWorktreeHint says "点击行尾 ⋯ 或在工作树行上右键打开菜单；切换下方 5 种典型现场体验上游发布解锁 PR…"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeHint() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeHint", nil)
+}
+
+// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
+// in the language the app shows.
+func MenuWorktreeIdleFeedback() string { return In(i18n.Locale()).MenuWorktreeIdleFeedback() }
+
+// MenuWorktreeIdleFeedback says "点击 ⋯ 或右键工作树行以触发动作。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeIdleFeedback() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeIdleFeedback", nil)
+}
+
+// MenuWorktreeName says "工作树与 Git 动作菜单"
+// in the language the app shows.
+func MenuWorktreeName() string { return In(i18n.Locale()).MenuWorktreeName() }
+
+// MenuWorktreeName says "工作树与 Git 动作菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeName() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeName", nil)
+}
+
+// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
+// in the language the app shows.
+func MenuWorktreeOptExternalApps() string { return In(i18n.Locale()).MenuWorktreeOptExternalApps() }
+
+// MenuWorktreeOptExternalApps says "包含「在外部打开」子菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptExternalApps() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptExternalApps", nil)
+}
+
+// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
+// in the language the app shows.
+func MenuWorktreeOptHasRemote() string { return In(i18n.Locale()).MenuWorktreeOptHasRemote() }
+
+// MenuWorktreeOptHasRemote says "已配置远程仓库（显示发布/推送与 PR）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptHasRemote() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptHasRemote", nil)
+}
+
+// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
+// in the language the app shows.
+func MenuWorktreeOptLocked() string { return In(i18n.Locale()).MenuWorktreeOptLocked() }
+
+// MenuWorktreeOptLocked says "锁定工作树（git worktree lock 最高优先级阻断移除）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOptLocked() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOptLocked", nil)
+}
+
+// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
+// in the language the app shows.
+func MenuWorktreeOutcomeCommitted() string { return In(i18n.Locale()).MenuWorktreeOutcomeCommitted() }
+
+// MenuWorktreeOutcomeCommitted says "改动已提交，合回、同步与移除防呆已解除。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeCommitted() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeCommitted", nil)
+}
+
+// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
+// in the language the app shows.
+func MenuWorktreeOutcomeMerged() string { return In(i18n.Locale()).MenuWorktreeOutcomeMerged() }
+
+// MenuWorktreeOutcomeMerged says "分支已合回主线，现可长按安全移除该工作树。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeMerged() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeMerged", nil)
+}
+
+// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
+// in the language the app shows.
+func MenuWorktreeOutcomePublished() string { return In(i18n.Locale()).MenuWorktreeOutcomePublished() }
+
+// MenuWorktreeOutcomePublished says "上游已配置，现可直接推送或创建 PR。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomePublished() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomePublished", nil)
+}
+
+// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
+// in the language the app shows.
+func MenuWorktreeOutcomeRemoved() string { return In(i18n.Locale()).MenuWorktreeOutcomeRemoved() }
+
+// MenuWorktreeOutcomeRemoved says "已发出移除工作树意图（示例不删除真实目录）。"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeOutcomeRemoved() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeOutcomeRemoved", nil)
+}
+
+// MenuWorktreePresetClean says "干净已发布"
+// in the language the app shows.
+func MenuWorktreePresetClean() string { return In(i18n.Locale()).MenuWorktreePresetClean() }
+
+// MenuWorktreePresetClean says "干净已发布"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetClean() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetClean", nil)
+}
+
+// MenuWorktreePresetDirty says "有未提交改动"
+// in the language the app shows.
+func MenuWorktreePresetDirty() string { return In(i18n.Locale()).MenuWorktreePresetDirty() }
+
+// MenuWorktreePresetDirty says "有未提交改动"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetDirty() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetDirty", nil)
+}
+
+// MenuWorktreePresetNoUpstream says "未配置上游"
+// in the language the app shows.
+func MenuWorktreePresetNoUpstream() string { return In(i18n.Locale()).MenuWorktreePresetNoUpstream() }
+
+// MenuWorktreePresetNoUpstream says "未配置上游"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetNoUpstream() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetNoUpstream", nil)
+}
+
+// MenuWorktreePresetPrimary says "主工作区 main"
+// in the language the app shows.
+func MenuWorktreePresetPrimary() string { return In(i18n.Locale()).MenuWorktreePresetPrimary() }
+
+// MenuWorktreePresetPrimary says "主工作区 main"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetPrimary() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetPrimary", nil)
+}
+
+// MenuWorktreePresetRunning says "有运行中会话"
+// in the language the app shows.
+func MenuWorktreePresetRunning() string { return In(i18n.Locale()).MenuWorktreePresetRunning() }
+
+// MenuWorktreePresetRunning says "有运行中会话"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePresetRunning() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePresetRunning", nil)
+}
+
+// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
+// in the language the app shows.
+func MenuWorktreePurpose() string { return In(i18n.Locale()).MenuWorktreePurpose() }
+
+// MenuWorktreePurpose says "工作树与 Git 上下文菜单，覆盖分支比较身份头、上游发布与 PR 守卫、脏区保护及 600ms …"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreePurpose() string {
+	return Catalog.Format(msgs.locale, "menuWorktreePurpose", nil)
+}
+
+// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
+// in the language the app shows.
+func MenuWorktreeScenarioHeading() string { return In(i18n.Locale()).MenuWorktreeScenarioHeading() }
+
+// MenuWorktreeScenarioHeading says "切换真实工作树现场（体验动态菜单项与防呆锁）"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeScenarioHeading() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeScenarioHeading", nil)
+}
+
+// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
+// in the language the app shows.
+func MenuWorktreeUsageTitle() string { return In(i18n.Locale()).MenuWorktreeUsageTitle() }
+
+// MenuWorktreeUsageTitle says "工作树与 Git 上下文菜单"
+// in the language of msgs.
+func (msgs Messages) MenuWorktreeUsageTitle() string {
+	return Catalog.Format(msgs.locale, "menuWorktreeUsageTitle", nil)
 }
 
 // MessageImagesBody0 says "请一起看看布局图和项目资料。\n\n…"
@@ -50340,270 +50340,6 @@ func (msgs Messages) ProgressRingReduced() string {
 	return Catalog.Format(msgs.locale, "progressRingReduced", nil)
 }
 
-// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
-// in the language the app shows.
-func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
-
-// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationReuseSidebar() string {
-	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
-}
-
-// ProjectNavigationactions says "对象操作"
-// in the language the app shows.
-func ProjectNavigationactions() string { return In(i18n.Locale()).ProjectNavigationactions() }
-
-// ProjectNavigationactions says "对象操作"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationactions() string {
-	return Catalog.Format(msgs.locale, "projectNavigationactions", nil)
-}
-
-// ProjectNavigationarchive says "归档"
-// in the language the app shows.
-func ProjectNavigationarchive() string { return In(i18n.Locale()).ProjectNavigationarchive() }
-
-// ProjectNavigationarchive says "归档"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationarchive() string {
-	return Catalog.Format(msgs.locale, "projectNavigationarchive", nil)
-}
-
-// ProjectNavigationarchived says "已归档"
-// in the language the app shows.
-func ProjectNavigationarchived() string { return In(i18n.Locale()).ProjectNavigationarchived() }
-
-// ProjectNavigationarchived says "已归档"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationarchived() string {
-	return Catalog.Format(msgs.locale, "projectNavigationarchived", nil)
-}
-
-// ProjectNavigationconversationDocs says "整理组件文档"
-// in the language the app shows.
-func ProjectNavigationconversationDocs() string {
-	return In(i18n.Locale()).ProjectNavigationconversationDocs()
-}
-
-// ProjectNavigationconversationDocs says "整理组件文档"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationDocs() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_docs", nil)
-}
-
-// ProjectNavigationconversationGuide says "使用指南"
-// in the language the app shows.
-func ProjectNavigationconversationGuide() string {
-	return In(i18n.Locale()).ProjectNavigationconversationGuide()
-}
-
-// ProjectNavigationconversationGuide says "使用指南"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationGuide() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_guide", nil)
-}
-
-// ProjectNavigationconversationNotes says "设计记录与整理"
-// in the language the app shows.
-func ProjectNavigationconversationNotes() string {
-	return In(i18n.Locale()).ProjectNavigationconversationNotes()
-}
-
-// ProjectNavigationconversationNotes says "设计记录与整理"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationNotes() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_notes", nil)
-}
-
-// ProjectNavigationconversationPerformance says "滚动与性能复核"
-// in the language the app shows.
-func ProjectNavigationconversationPerformance() string {
-	return In(i18n.Locale()).ProjectNavigationconversationPerformance()
-}
-
-// ProjectNavigationconversationPerformance says "滚动与性能复核"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationPerformance() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_performance", nil)
-}
-
-// ProjectNavigationconversationRelease says "发布计划与验收"
-// in the language the app shows.
-func ProjectNavigationconversationRelease() string {
-	return In(i18n.Locale()).ProjectNavigationconversationRelease()
-}
-
-// ProjectNavigationconversationRelease says "发布计划与验收"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationRelease() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_release", nil)
-}
-
-// ProjectNavigationconversationReview says "复核组件交互"
-// in the language the app shows.
-func ProjectNavigationconversationReview() string {
-	return In(i18n.Locale()).ProjectNavigationconversationReview()
-}
-
-// ProjectNavigationconversationReview says "复核组件交互"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationReview() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_review", nil)
-}
-
-// ProjectNavigationconversationSpacing says "侧栏留白与层级"
-// in the language the app shows.
-func ProjectNavigationconversationSpacing() string {
-	return In(i18n.Locale()).ProjectNavigationconversationSpacing()
-}
-
-// ProjectNavigationconversationSpacing says "侧栏留白与层级"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationSpacing() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_spacing", nil)
-}
-
-// ProjectNavigationconversationTests says "核对长会话标题在窄侧栏中的省略与归档操作布局"
-// in the language the app shows.
-func ProjectNavigationconversationTests() string {
-	return In(i18n.Locale()).ProjectNavigationconversationTests()
-}
-
-// ProjectNavigationconversationTests says "核对长会话标题在窄侧栏中的省略与归档操作布局"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationconversationTests() string {
-	return Catalog.Format(msgs.locale, "projectNavigationconversation_tests", nil)
-}
-
-// ProjectNavigationhiddenUnread says "隐藏的未读会话 · {count}"
-// in the language the app shows.
-func ProjectNavigationhiddenUnread(count string) string {
-	return In(i18n.Locale()).ProjectNavigationhiddenUnread(count)
-}
-
-// ProjectNavigationhiddenUnread says "隐藏的未读会话 · {count}"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationhiddenUnread(count string) string {
-	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnread", map[string]any{"count": count})
-}
-
-// ProjectNavigationhiddenUnreadLabel says "隐藏的未读会话"
-// in the language the app shows.
-func ProjectNavigationhiddenUnreadLabel() string {
-	return In(i18n.Locale()).ProjectNavigationhiddenUnreadLabel()
-}
-
-// ProjectNavigationhiddenUnreadLabel says "隐藏的未读会话"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationhiddenUnreadLabel() string {
-	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnreadLabel", nil)
-}
-
-// ProjectNavigationhome says "已返回首页"
-// in the language the app shows.
-func ProjectNavigationhome() string { return In(i18n.Locale()).ProjectNavigationhome() }
-
-// ProjectNavigationhome says "已返回首页"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationhome() string {
-	return Catalog.Format(msgs.locale, "projectNavigationhome", nil)
-}
-
-// ProjectNavigationless says "收起"
-// in the language the app shows.
-func ProjectNavigationless() string { return In(i18n.Locale()).ProjectNavigationless() }
-
-// ProjectNavigationless says "收起"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationless() string {
-	return Catalog.Format(msgs.locale, "projectNavigationless", nil)
-}
-
-// ProjectNavigationmore says "展开更多 · {count}"
-// in the language the app shows.
-func ProjectNavigationmore(count string) string {
-	return In(i18n.Locale()).ProjectNavigationmore(count)
-}
-
-// ProjectNavigationmore says "展开更多 · {count}"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationmore(count string) string {
-	return Catalog.Format(msgs.locale, "projectNavigationmore", map[string]any{"count": count})
-}
-
-// ProjectNavigationmoreLabel says "展开更多"
-// in the language the app shows.
-func ProjectNavigationmoreLabel() string { return In(i18n.Locale()).ProjectNavigationmoreLabel() }
-
-// ProjectNavigationmoreLabel says "展开更多"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationmoreLabel() string {
-	return Catalog.Format(msgs.locale, "projectNavigationmoreLabel", nil)
-}
-
-// ProjectNavigationnew says "新建会话"
-// in the language the app shows.
-func ProjectNavigationnew() string { return In(i18n.Locale()).ProjectNavigationnew() }
-
-// ProjectNavigationnew says "新建会话"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationnew() string {
-	return Catalog.Format(msgs.locale, "projectNavigationnew", nil)
-}
-
-// ProjectNavigationnewRequested says "已请求新建会话"
-// in the language the app shows.
-func ProjectNavigationnewRequested() string { return In(i18n.Locale()).ProjectNavigationnewRequested() }
-
-// ProjectNavigationnewRequested says "已请求新建会话"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationnewRequested() string {
-	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
-}
-
-// ProjectNavigationopened says "已打开会话"
-// in the language the app shows.
-func ProjectNavigationopened() string { return In(i18n.Locale()).ProjectNavigationopened() }
-
-// ProjectNavigationopened says "已打开会话"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationopened() string {
-	return Catalog.Format(msgs.locale, "projectNavigationopened", nil)
-}
-
-// ProjectNavigationrename says "重命名"
-// in the language the app shows.
-func ProjectNavigationrename() string { return In(i18n.Locale()).ProjectNavigationrename() }
-
-// ProjectNavigationrename says "重命名"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationrename() string {
-	return Catalog.Format(msgs.locale, "projectNavigationrename", nil)
-}
-
-// ProjectNavigationrenameRequested says "已请求重命名"
-// in the language the app shows.
-func ProjectNavigationrenameRequested() string {
-	return In(i18n.Locale()).ProjectNavigationrenameRequested()
-}
-
-// ProjectNavigationrenameRequested says "已请求重命名"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationrenameRequested() string {
-	return Catalog.Format(msgs.locale, "projectNavigationrenameRequested", nil)
-}
-
-// ProjectNavigationundo says "撤销归档"
-// in the language the app shows.
-func ProjectNavigationundo() string { return In(i18n.Locale()).ProjectNavigationundo() }
-
-// ProjectNavigationundo says "撤销归档"
-// in the language of msgs.
-func (msgs Messages) ProjectNavigationundo() string {
-	return Catalog.Format(msgs.locale, "projectNavigationundo", nil)
-}
-
 // ProjectNavHoverActivityActive says "刚刚 · 已运行 14m"
 // in the language the app shows.
 func ProjectNavHoverActivityActive() string { return In(i18n.Locale()).ProjectNavHoverActivityActive() }
@@ -51200,6 +50936,614 @@ func (msgs Messages) ProjectNavRowsWorktreeTitle() string {
 	return Catalog.Format(msgs.locale, "projectNavRowsWorktreeTitle", nil)
 }
 
+// ProjectNavSettingsBadgeTintDesc says "统一调节紫色 [• N]、运行类型与工作树汇总胶囊的色浓；0% …"
+// in the language the app shows.
+func ProjectNavSettingsBadgeTintDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsBadgeTintDesc()
+}
+
+// ProjectNavSettingsBadgeTintDesc says "统一调节紫色 [• N]、运行类型与工作树汇总胶囊的色浓；0% …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsBadgeTintDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsBadgeTintDesc", nil)
+}
+
+// ProjectNavSettingsBadgeTintTitle says "胶囊徽标染色浓度"
+// in the language the app shows.
+func ProjectNavSettingsBadgeTintTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsBadgeTintTitle()
+}
+
+// ProjectNavSettingsBadgeTintTitle says "胶囊徽标染色浓度"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsBadgeTintTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsBadgeTintTitle", nil)
+}
+
+// ProjectNavSettingsContract says "…"
+// in the language the app shows.
+func ProjectNavSettingsContract() string { return In(i18n.Locale()).ProjectNavSettingsContract() }
+
+// ProjectNavSettingsContract says "…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsContract() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsContract", nil)
+}
+
+// ProjectNavSettingsContractTitle says "设置总览约定"
+// in the language the app shows.
+func ProjectNavSettingsContractTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsContractTitle()
+}
+
+// ProjectNavSettingsContractTitle says "设置总览约定"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsContractTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsContractTitle", nil)
+}
+
+// ProjectNavSettingsDescription says "…"
+// in the language the app shows.
+func ProjectNavSettingsDescription() string { return In(i18n.Locale()).ProjectNavSettingsDescription() }
+
+// ProjectNavSettingsDescription says "…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDescription() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDescription", nil)
+}
+
+// ProjectNavSettingsDotSamplePaused says "运行 + 队列暂停"
+// in the language the app shows.
+func ProjectNavSettingsDotSamplePaused() string {
+	return In(i18n.Locale()).ProjectNavSettingsDotSamplePaused()
+}
+
+// ProjectNavSettingsDotSamplePaused says "运行 + 队列暂停"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDotSamplePaused() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDotSamplePaused", nil)
+}
+
+// ProjectNavSettingsDotSaturationDesc says "与胶囊染色浓度完全解耦；柔和档降刺眼同时保留红/…"
+// in the language the app shows.
+func ProjectNavSettingsDotSaturationDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsDotSaturationDesc()
+}
+
+// ProjectNavSettingsDotSaturationDesc says "与胶囊染色浓度完全解耦；柔和档降刺眼同时保留红/…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDotSaturationDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDotSaturationDesc", nil)
+}
+
+// ProjectNavSettingsDotSaturationTitle says "圆点色彩饱和度"
+// in the language the app shows.
+func ProjectNavSettingsDotSaturationTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsDotSaturationTitle()
+}
+
+// ProjectNavSettingsDotSaturationTitle says "圆点色彩饱和度"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDotSaturationTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDotSaturationTitle", nil)
+}
+
+// ProjectNavSettingsDotSemanticsDesc says "完整十态区分所有观察状态；精简焦点保留运行/待确认/报错/未读/…"
+// in the language the app shows.
+func ProjectNavSettingsDotSemanticsDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsDotSemanticsDesc()
+}
+
+// ProjectNavSettingsDotSemanticsDesc says "完整十态区分所有观察状态；精简焦点保留运行/待确认/报错/未读/…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDotSemanticsDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDotSemanticsDesc", nil)
+}
+
+// ProjectNavSettingsDotSemanticsTitle says "语义展示档位"
+// in the language the app shows.
+func ProjectNavSettingsDotSemanticsTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsDotSemanticsTitle()
+}
+
+// ProjectNavSettingsDotSemanticsTitle says "语义展示档位"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsDotSemanticsTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsDotSemanticsTitle", nil)
+}
+
+// ProjectNavSettingsGuidesDesc says "在展开的工作树下方绘制单条竖向细引导线以标明归属。"
+// in the language the app shows.
+func ProjectNavSettingsGuidesDesc() string { return In(i18n.Locale()).ProjectNavSettingsGuidesDesc() }
+
+// ProjectNavSettingsGuidesDesc says "在展开的工作树下方绘制单条竖向细引导线以标明归属。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsGuidesDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsGuidesDesc", nil)
+}
+
+// ProjectNavSettingsGuidesTitle says "显示工作树引导线"
+// in the language the app shows.
+func ProjectNavSettingsGuidesTitle() string { return In(i18n.Locale()).ProjectNavSettingsGuidesTitle() }
+
+// ProjectNavSettingsGuidesTitle says "显示工作树引导线"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsGuidesTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsGuidesTitle", nil)
+}
+
+// ProjectNavSettingsHoverEnabledDesc says "悬停会话或工作树行满 380ms 后静默浮出详情卡，连续扫过列表不闪烁。"
+// in the language the app shows.
+func ProjectNavSettingsHoverEnabledDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsHoverEnabledDesc()
+}
+
+// ProjectNavSettingsHoverEnabledDesc says "悬停会话或工作树行满 380ms 后静默浮出详情卡，连续扫过列表不闪烁。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsHoverEnabledDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsHoverEnabledDesc", nil)
+}
+
+// ProjectNavSettingsHoverEnabledTitle says "启用慢速悬浮情报卡"
+// in the language the app shows.
+func ProjectNavSettingsHoverEnabledTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsHoverEnabledTitle()
+}
+
+// ProjectNavSettingsHoverEnabledTitle says "启用慢速悬浮情报卡"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsHoverEnabledTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsHoverEnabledTitle", nil)
+}
+
+// ProjectNavSettingsHoverFieldsDesc says "勾选要展示的会话元数据并拖拽调整从上到下的呈现顺序；默认开启节点、工作树、Git …"
+// in the language the app shows.
+func ProjectNavSettingsHoverFieldsDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsHoverFieldsDesc()
+}
+
+// ProjectNavSettingsHoverFieldsDesc says "勾选要展示的会话元数据并拖拽调整从上到下的呈现顺序；默认开启节点、工作树、Git …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsHoverFieldsDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsHoverFieldsDesc", nil)
+}
+
+// ProjectNavSettingsHoverWarmDesc says "已打开悬浮卡时，移到相邻行的切换防抖时长。"
+// in the language the app shows.
+func ProjectNavSettingsHoverWarmDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsHoverWarmDesc()
+}
+
+// ProjectNavSettingsHoverWarmDesc says "已打开悬浮卡时，移到相邻行的切换防抖时长。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsHoverWarmDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsHoverWarmDesc", nil)
+}
+
+// ProjectNavSettingsJumpDesc says "按住修饰键满 200ms 在右侧显示 1–9 键帽并将其他胶囊压暗褪灰；按下修饰键 + …"
+// in the language the app shows.
+func ProjectNavSettingsJumpDesc() string { return In(i18n.Locale()).ProjectNavSettingsJumpDesc() }
+
+// ProjectNavSettingsJumpDesc says "按住修饰键满 200ms 在右侧显示 1–9 键帽并将其他胶囊压暗褪灰；按下修饰键 + …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsJumpDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsJumpDesc", nil)
+}
+
+// ProjectNavSettingsJumpModDesc says "自定义 1–9 会话跳转与清场透视的触发修饰键。"
+// in the language the app shows.
+func ProjectNavSettingsJumpModDesc() string { return In(i18n.Locale()).ProjectNavSettingsJumpModDesc() }
+
+// ProjectNavSettingsJumpModDesc says "自定义 1–9 会话跳转与清场透视的触发修饰键。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsJumpModDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsJumpModDesc", nil)
+}
+
+// ProjectNavSettingsJumpModTitle says "跳转触发修饰键"
+// in the language the app shows.
+func ProjectNavSettingsJumpModTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsJumpModTitle()
+}
+
+// ProjectNavSettingsJumpModTitle says "跳转触发修饰键"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsJumpModTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsJumpModTitle", nil)
+}
+
+// ProjectNavSettingsJumpTitle says "快捷键 A · 会话 1–9 快速跳转"
+// in the language the app shows.
+func ProjectNavSettingsJumpTitle() string { return In(i18n.Locale()).ProjectNavSettingsJumpTitle() }
+
+// ProjectNavSettingsJumpTitle says "快捷键 A · 会话 1–9 快速跳转"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsJumpTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsJumpTitle", nil)
+}
+
+// ProjectNavSettingsLiveStageNote says "…"
+// in the language the app shows.
+func ProjectNavSettingsLiveStageNote() string {
+	return In(i18n.Locale()).ProjectNavSettingsLiveStageNote()
+}
+
+// ProjectNavSettingsLiveStageNote says "…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsLiveStageNote() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsLiveStageNote", nil)
+}
+
+// ProjectNavSettingsLiveStageTitle says "实时同步预览"
+// in the language the app shows.
+func ProjectNavSettingsLiveStageTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsLiveStageTitle()
+}
+
+// ProjectNavSettingsLiveStageTitle says "实时同步预览"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsLiveStageTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsLiveStageTitle", nil)
+}
+
+// ProjectNavSettingsName says "导航与列表设置"
+// in the language the app shows.
+func ProjectNavSettingsName() string { return In(i18n.Locale()).ProjectNavSettingsName() }
+
+// ProjectNavSettingsName says "导航与列表设置"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsName() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsName", nil)
+}
+
+// ProjectNavSettingsOpenWorkbench says "前往工作台（ProjectNavigation-04）"
+// in the language the app shows.
+func ProjectNavSettingsOpenWorkbench() string {
+	return In(i18n.Locale()).ProjectNavSettingsOpenWorkbench()
+}
+
+// ProjectNavSettingsOpenWorkbench says "前往工作台（ProjectNavigation-04）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsOpenWorkbench() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsOpenWorkbench", nil)
+}
+
+// ProjectNavSettingsReset says "恢复默认"
+// in the language the app shows.
+func ProjectNavSettingsReset() string { return In(i18n.Locale()).ProjectNavSettingsReset() }
+
+// ProjectNavSettingsReset says "恢复默认"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsReset() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsReset", nil)
+}
+
+// ProjectNavSettingsResetAll says "全部恢复默认"
+// in the language the app shows.
+func ProjectNavSettingsResetAll() string { return In(i18n.Locale()).ProjectNavSettingsResetAll() }
+
+// ProjectNavSettingsResetAll says "全部恢复默认"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsResetAll() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsResetAll", nil)
+}
+
+// ProjectNavSettingsRuntimeAlways says "常亮"
+// in the language the app shows.
+func ProjectNavSettingsRuntimeAlways() string {
+	return In(i18n.Locale()).ProjectNavSettingsRuntimeAlways()
+}
+
+// ProjectNavSettingsRuntimeAlways says "常亮"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsRuntimeAlways() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsRuntimeAlways", nil)
+}
+
+// ProjectNavSettingsRuntimeHidden says "隐藏"
+// in the language the app shows.
+func ProjectNavSettingsRuntimeHidden() string {
+	return In(i18n.Locale()).ProjectNavSettingsRuntimeHidden()
+}
+
+// ProjectNavSettingsRuntimeHidden says "隐藏"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsRuntimeHidden() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsRuntimeHidden", nil)
+}
+
+// ProjectNavSettingsRuntimeHover says "仅悬停"
+// in the language the app shows.
+func ProjectNavSettingsRuntimeHover() string {
+	return In(i18n.Locale()).ProjectNavSettingsRuntimeHover()
+}
+
+// ProjectNavSettingsRuntimeHover says "仅悬停"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsRuntimeHover() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsRuntimeHover", nil)
+}
+
+// ProjectNavSettingsRuntimeTagDesc says "控制 Agent / CLI 运行类型短卡何时在位置 3 出现，彻底与快捷键脱钩。"
+// in the language the app shows.
+func ProjectNavSettingsRuntimeTagDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsRuntimeTagDesc()
+}
+
+// ProjectNavSettingsRuntimeTagDesc says "控制 Agent / CLI 运行类型短卡何时在位置 3 出现，彻底与快捷键脱钩。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsRuntimeTagDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsRuntimeTagDesc", nil)
+}
+
+// ProjectNavSettingsRuntimeTagTitle says "运行类型标签"
+// in the language the app shows.
+func ProjectNavSettingsRuntimeTagTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsRuntimeTagTitle()
+}
+
+// ProjectNavSettingsRuntimeTagTitle says "运行类型标签"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsRuntimeTagTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsRuntimeTagTitle", nil)
+}
+
+// ProjectNavSettingsSecBadgesDesc says "控制列表行尾紫色后台任务计数、运行类型标签与宽胶囊染色浓度。"
+// in the language the app shows.
+func ProjectNavSettingsSecBadgesDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecBadgesDesc()
+}
+
+// ProjectNavSettingsSecBadgesDesc says "控制列表行尾紫色后台任务计数、运行类型标签与宽胶囊染色浓度。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecBadgesDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecBadgesDesc", nil)
+}
+
+// ProjectNavSettingsSecBadgesTitle says "行内微标与胶囊染色"
+// in the language the app shows.
+func ProjectNavSettingsSecBadgesTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecBadgesTitle()
+}
+
+// ProjectNavSettingsSecBadgesTitle says "行内微标与胶囊染色"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecBadgesTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecBadgesTitle", nil)
+}
+
+// ProjectNavSettingsSecDotsDesc says "语义小圆点独立于胶囊染色，单独调节十态精简档位与色彩饱和度。"
+// in the language the app shows.
+func ProjectNavSettingsSecDotsDesc() string { return In(i18n.Locale()).ProjectNavSettingsSecDotsDesc() }
+
+// ProjectNavSettingsSecDotsDesc says "语义小圆点独立于胶囊染色，单独调节十态精简档位与色彩饱和度。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecDotsDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecDotsDesc", nil)
+}
+
+// ProjectNavSettingsSecDotsTitle says "语义状态小圆点"
+// in the language the app shows.
+func ProjectNavSettingsSecDotsTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecDotsTitle()
+}
+
+// ProjectNavSettingsSecDotsTitle says "语义状态小圆点"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecDotsTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecDotsTitle", nil)
+}
+
+// ProjectNavSettingsSecHierarchyDesc says "管理项目、平级工作树展开层级、引导线与会话排序方式。"
+// in the language the app shows.
+func ProjectNavSettingsSecHierarchyDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecHierarchyDesc()
+}
+
+// ProjectNavSettingsSecHierarchyDesc says "管理项目、平级工作树展开层级、引导线与会话排序方式。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecHierarchyDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecHierarchyDesc", nil)
+}
+
+// ProjectNavSettingsSecHierarchyTitle says "层级与排序"
+// in the language the app shows.
+func ProjectNavSettingsSecHierarchyTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecHierarchyTitle()
+}
+
+// ProjectNavSettingsSecHierarchyTitle says "层级与排序"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecHierarchyTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecHierarchyTitle", nil)
+}
+
+// ProjectNavSettingsSecHoverDesc says "统一开关全局慢速悬浮情报卡、热切换节奏与 Session 字段排序。"
+// in the language the app shows.
+func ProjectNavSettingsSecHoverDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecHoverDesc()
+}
+
+// ProjectNavSettingsSecHoverDesc says "统一开关全局慢速悬浮情报卡、热切换节奏与 Session 字段排序。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecHoverDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecHoverDesc", nil)
+}
+
+// ProjectNavSettingsSecHoverTitle says "慢速悬浮情报卡"
+// in the language the app shows.
+func ProjectNavSettingsSecHoverTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecHoverTitle()
+}
+
+// ProjectNavSettingsSecHoverTitle says "慢速悬浮情报卡"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecHoverTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecHoverTitle", nil)
+}
+
+// ProjectNavSettingsSecSpotlightDesc says "两个正交修饰键视角：A 负责 1–9 清场跳转，B 负责按工作树折叠逻辑透视汇总。"
+// in the language the app shows.
+func ProjectNavSettingsSecSpotlightDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecSpotlightDesc()
+}
+
+// ProjectNavSettingsSecSpotlightDesc says "两个正交修饰键视角：A 负责 1–9 清场跳转，B 负责按工作树折叠逻辑透视汇总。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecSpotlightDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecSpotlightDesc", nil)
+}
+
+// ProjectNavSettingsSecSpotlightTitle says "双快捷键聚光灯"
+// in the language the app shows.
+func ProjectNavSettingsSecSpotlightTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSecSpotlightTitle()
+}
+
+// ProjectNavSettingsSecSpotlightTitle says "双快捷键聚光灯"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSecSpotlightTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSecSpotlightTitle", nil)
+}
+
+// ProjectNavSettingsSectionOverviewTitle says "实时联动总览"
+// in the language the app shows.
+func ProjectNavSettingsSectionOverviewTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsSectionOverviewTitle()
+}
+
+// ProjectNavSettingsSectionOverviewTitle says "实时联动总览"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSectionOverviewTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSectionOverviewTitle", nil)
+}
+
+// ProjectNavSettingsShowWorktreesDesc says "关闭后将 Git 项目拍平为两层会话列表，仅独立工作树会话保留微型分支图标。"
+// in the language the app shows.
+func ProjectNavSettingsShowWorktreesDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsShowWorktreesDesc()
+}
+
+// ProjectNavSettingsShowWorktreesDesc says "关闭后将 Git 项目拍平为两层会话列表，仅独立工作树会话保留微型分支图标。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsShowWorktreesDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsShowWorktreesDesc", nil)
+}
+
+// ProjectNavSettingsShowWorktreesTitle says "显示工作树层级"
+// in the language the app shows.
+func ProjectNavSettingsShowWorktreesTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsShowWorktreesTitle()
+}
+
+// ProjectNavSettingsShowWorktreesTitle says "显示工作树层级"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsShowWorktreesTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsShowWorktreesTitle", nil)
+}
+
+// ProjectNavSettingsSortDesc says "按最近活跃、名称或运行状态优先排列同级会话，不改变底层工作树归属。"
+// in the language the app shows.
+func ProjectNavSettingsSortDesc() string { return In(i18n.Locale()).ProjectNavSettingsSortDesc() }
+
+// ProjectNavSettingsSortDesc says "按最近活跃、名称或运行状态优先排列同级会话，不改变底层工作树归属。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSortDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSortDesc", nil)
+}
+
+// ProjectNavSettingsSortTitle says "会话排序方式"
+// in the language the app shows.
+func ProjectNavSettingsSortTitle() string { return In(i18n.Locale()).ProjectNavSettingsSortTitle() }
+
+// ProjectNavSettingsSortTitle says "会话排序方式"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsSortTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsSortTitle", nil)
+}
+
+// ProjectNavSettingsTitle says "导航与列表设置"
+// in the language the app shows.
+func ProjectNavSettingsTitle() string { return In(i18n.Locale()).ProjectNavSettingsTitle() }
+
+// ProjectNavSettingsTitle says "导航与列表设置"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsTitle", nil)
+}
+
+// ProjectNavSettingsWorkerBadgesDesc says "在位置 2 显示紫色活跃后台子任务数 [• N]；关闭后该槽位归零收缩。"
+// in the language the app shows.
+func ProjectNavSettingsWorkerBadgesDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorkerBadgesDesc()
+}
+
+// ProjectNavSettingsWorkerBadgesDesc says "在位置 2 显示紫色活跃后台子任务数 [• N]；关闭后该槽位归零收缩。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorkerBadgesDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorkerBadgesDesc", nil)
+}
+
+// ProjectNavSettingsWorkerBadgesTitle says "显示紫色后台任务微标"
+// in the language the app shows.
+func ProjectNavSettingsWorkerBadgesTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorkerBadgesTitle()
+}
+
+// ProjectNavSettingsWorkerBadgesTitle says "显示紫色后台任务微标"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorkerBadgesTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorkerBadgesTitle", nil)
+}
+
+// ProjectNavSettingsWorktreePeekDesc says "按住修饰键满 200ms 在展开的工作树行尾亮出 [>_ N][• N][● N] …"
+// in the language the app shows.
+func ProjectNavSettingsWorktreePeekDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorktreePeekDesc()
+}
+
+// ProjectNavSettingsWorktreePeekDesc says "按住修饰键满 200ms 在展开的工作树行尾亮出 [>_ N][• N][● N] …"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorktreePeekDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorktreePeekDesc", nil)
+}
+
+// ProjectNavSettingsWorktreePeekModDesc says "自定义工作树态势透视的触发修饰键组合。"
+// in the language the app shows.
+func ProjectNavSettingsWorktreePeekModDesc() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorktreePeekModDesc()
+}
+
+// ProjectNavSettingsWorktreePeekModDesc says "自定义工作树态势透视的触发修饰键组合。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorktreePeekModDesc() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorktreePeekModDesc", nil)
+}
+
+// ProjectNavSettingsWorktreePeekModTitle says "透视触发修饰键"
+// in the language the app shows.
+func ProjectNavSettingsWorktreePeekModTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorktreePeekModTitle()
+}
+
+// ProjectNavSettingsWorktreePeekModTitle says "透视触发修饰键"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorktreePeekModTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorktreePeekModTitle", nil)
+}
+
+// ProjectNavSettingsWorktreePeekTitle says "快捷键 B · 工作树态势透视"
+// in the language the app shows.
+func ProjectNavSettingsWorktreePeekTitle() string {
+	return In(i18n.Locale()).ProjectNavSettingsWorktreePeekTitle()
+}
+
+// ProjectNavSettingsWorktreePeekTitle says "快捷键 B · 工作树态势透视"
+// in the language of msgs.
+func (msgs Messages) ProjectNavSettingsWorktreePeekTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavSettingsWorktreePeekTitle", nil)
+}
+
 // ProjectNavWorkbenchActBatchThree says "+ 批量并发 3 条"
 // in the language the app shows.
 func ProjectNavWorkbenchActBatchThree() string {
@@ -51366,6 +51710,96 @@ func (msgs Messages) ProjectNavWorkbenchDescription() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchDescription", nil)
 }
 
+// ProjectNavWorkbenchDotSatMono says "单色"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSatMono() string { return In(i18n.Locale()).ProjectNavWorkbenchDotSatMono() }
+
+// ProjectNavWorkbenchDotSatMono says "单色"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSatMono() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSatMono", nil)
+}
+
+// ProjectNavWorkbenchDotSatSoft says "低饱和"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSatSoft() string { return In(i18n.Locale()).ProjectNavWorkbenchDotSatSoft() }
+
+// ProjectNavWorkbenchDotSatSoft says "低饱和"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSatSoft() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSatSoft", nil)
+}
+
+// ProjectNavWorkbenchDotSatStandard says "标准"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSatStandard() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchDotSatStandard()
+}
+
+// ProjectNavWorkbenchDotSatStandard says "标准"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSatStandard() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSatStandard", nil)
+}
+
+// ProjectNavWorkbenchDotSaturationLabel says "语义小圆点饱和度（与胶囊独立）"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSaturationLabel() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchDotSaturationLabel()
+}
+
+// ProjectNavWorkbenchDotSaturationLabel says "语义小圆点饱和度（与胶囊独立）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSaturationLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSaturationLabel", nil)
+}
+
+// ProjectNavWorkbenchDotSemFocused says "精简焦点"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSemFocused() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchDotSemFocused()
+}
+
+// ProjectNavWorkbenchDotSemFocused says "精简焦点"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSemFocused() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSemFocused", nil)
+}
+
+// ProjectNavWorkbenchDotSemFull says "完整十态"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSemFull() string { return In(i18n.Locale()).ProjectNavWorkbenchDotSemFull() }
+
+// ProjectNavWorkbenchDotSemFull says "完整十态"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSemFull() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSemFull", nil)
+}
+
+// ProjectNavWorkbenchDotSemanticsLabel says "语义小圆点档位"
+// in the language the app shows.
+func ProjectNavWorkbenchDotSemanticsLabel() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchDotSemanticsLabel()
+}
+
+// ProjectNavWorkbenchDotSemanticsLabel says "语义小圆点档位"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchDotSemanticsLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchDotSemanticsLabel", nil)
+}
+
+// ProjectNavWorkbenchEmptyFilterMessage says "没有匹配当前搜索或筛选条件的会话"
+// in the language the app shows.
+func ProjectNavWorkbenchEmptyFilterMessage() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEmptyFilterMessage()
+}
+
+// ProjectNavWorkbenchEmptyFilterMessage says "没有匹配当前搜索或筛选条件的会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEmptyFilterMessage() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEmptyFilterMessage", nil)
+}
+
 // ProjectNavWorkbenchEventCreatedBatch says "已并发批量创建工作树与会话"
 // in the language the app shows.
 func ProjectNavWorkbenchEventCreatedBatch() string {
@@ -51376,6 +51810,18 @@ func ProjectNavWorkbenchEventCreatedBatch() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchEventCreatedBatch() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedBatch", nil)
+}
+
+// ProjectNavWorkbenchEventCreatedProject says "已新建项目"
+// in the language the app shows.
+func ProjectNavWorkbenchEventCreatedProject() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventCreatedProject()
+}
+
+// ProjectNavWorkbenchEventCreatedProject says "已新建项目"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventCreatedProject() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventCreatedProject", nil)
 }
 
 // ProjectNavWorkbenchEventCreatedSession says "已新建运行中会话"
@@ -51412,6 +51858,18 @@ func ProjectNavWorkbenchEventHibernated() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchEventHibernated() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventHibernated", nil)
+}
+
+// ProjectNavWorkbenchEventMarkedRead says "已标为已读"
+// in the language the app shows.
+func ProjectNavWorkbenchEventMarkedRead() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventMarkedRead()
+}
+
+// ProjectNavWorkbenchEventMarkedRead says "已标为已读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventMarkedRead() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventMarkedRead", nil)
 }
 
 // ProjectNavWorkbenchEventNoSessionSelected says "请先选中一条会话行再执行该操作"
@@ -51498,6 +51956,114 @@ func (msgs Messages) ProjectNavWorkbenchEventResumed() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventResumed", nil)
 }
 
+// ProjectNavWorkbenchEventWorktreeMenu says "已触发工作树动作"
+// in the language the app shows.
+func ProjectNavWorkbenchEventWorktreeMenu() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchEventWorktreeMenu()
+}
+
+// ProjectNavWorkbenchEventWorktreeMenu says "已触发工作树动作"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchEventWorktreeMenu() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchEventWorktreeMenu", nil)
+}
+
+// ProjectNavWorkbenchFilterRuntime says "运行类型"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterRuntime() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterRuntime()
+}
+
+// ProjectNavWorkbenchFilterRuntime says "运行类型"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterRuntime() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterRuntime", nil)
+}
+
+// ProjectNavWorkbenchFilterStatusHibernated says "已休眠"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterStatusHibernated() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterStatusHibernated()
+}
+
+// ProjectNavWorkbenchFilterStatusHibernated says "已休眠"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterStatusHibernated() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterStatusHibernated", nil)
+}
+
+// ProjectNavWorkbenchFilterStatusIdle says "空闲"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterStatusIdle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterStatusIdle()
+}
+
+// ProjectNavWorkbenchFilterStatusIdle says "空闲"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterStatusIdle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterStatusIdle", nil)
+}
+
+// ProjectNavWorkbenchFilterStatusRunning says "运行中"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterStatusRunning() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterStatusRunning()
+}
+
+// ProjectNavWorkbenchFilterStatusRunning says "运行中"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterStatusRunning() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterStatusRunning", nil)
+}
+
+// ProjectNavWorkbenchFilterStatusWaiting says "等待确认"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterStatusWaiting() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterStatusWaiting()
+}
+
+// ProjectNavWorkbenchFilterStatusWaiting says "等待确认"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterStatusWaiting() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterStatusWaiting", nil)
+}
+
+// ProjectNavWorkbenchFilterWorkers says "后台子任务"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterWorkers() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterWorkers()
+}
+
+// ProjectNavWorkbenchFilterWorkers says "后台子任务"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterWorkers() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterWorkers", nil)
+}
+
+// ProjectNavWorkbenchFilterWorkersActive says "有后台子任务"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterWorkersActive() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterWorkersActive()
+}
+
+// ProjectNavWorkbenchFilterWorkersActive says "有后台子任务"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterWorkersActive() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterWorkersActive", nil)
+}
+
+// ProjectNavWorkbenchFilterWorkersNone says "无后台子任务"
+// in the language the app shows.
+func ProjectNavWorkbenchFilterWorkersNone() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchFilterWorkersNone()
+}
+
+// ProjectNavWorkbenchFilterWorkersNone says "无后台子任务"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchFilterWorkersNone() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchFilterWorkersNone", nil)
+}
+
 // ProjectNavWorkbenchGenBatchSession says "并发任务会话"
 // in the language the app shows.
 func ProjectNavWorkbenchGenBatchSession() string {
@@ -51534,14 +52100,38 @@ func (msgs Messages) ProjectNavWorkbenchGenWorktreeSession() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchGenWorktreeSession", nil)
 }
 
-// ProjectNavWorkbenchHint says "按住 Alt 200ms 切入右侧 1–9 清场跳转，按住 Alt+Shift 200ms …"
+// ProjectNavWorkbenchHint says "顶栏支持快速搜索、条件筛选与显示弹卡；悬停行满 380ms …"
 // in the language the app shows.
 func ProjectNavWorkbenchHint() string { return In(i18n.Locale()).ProjectNavWorkbenchHint() }
 
-// ProjectNavWorkbenchHint says "按住 Alt 200ms 切入右侧 1–9 清场跳转，按住 Alt+Shift 200ms …"
+// ProjectNavWorkbenchHint says "顶栏支持快速搜索、条件筛选与显示弹卡；悬停行满 380ms …"
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchHint() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchHint", nil)
+}
+
+// ProjectNavWorkbenchHoverCleanTree says "工作区干净"
+// in the language the app shows.
+func ProjectNavWorkbenchHoverCleanTree() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchHoverCleanTree()
+}
+
+// ProjectNavWorkbenchHoverCleanTree says "工作区干净"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchHoverCleanTree() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchHoverCleanTree", nil)
+}
+
+// ProjectNavWorkbenchHoverDirtySuffix says "处未提交改动"
+// in the language the app shows.
+func ProjectNavWorkbenchHoverDirtySuffix() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchHoverDirtySuffix()
+}
+
+// ProjectNavWorkbenchHoverDirtySuffix says "处未提交改动"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchHoverDirtySuffix() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchHoverDirtySuffix", nil)
 }
 
 // ProjectNavWorkbenchJumpEnabledToggle says "开启 1–9 会话跳转聚光灯（按住 Alt · 200ms 清场压暗）"
@@ -51576,6 +52166,18 @@ func (msgs Messages) ProjectNavWorkbenchName() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchName", nil)
 }
 
+// ProjectNavWorkbenchOpenFullSettings says "打开完整设置总览（ProjectNavigation-05）"
+// in the language the app shows.
+func ProjectNavWorkbenchOpenFullSettings() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchOpenFullSettings()
+}
+
+// ProjectNavWorkbenchOpenFullSettings says "打开完整设置总览（ProjectNavigation-05）"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchOpenFullSettings() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchOpenFullSettings", nil)
+}
+
 // ProjectNavWorkbenchOpenWorktreeAction says "打开工作树现场"
 // in the language the app shows.
 func ProjectNavWorkbenchOpenWorktreeAction() string {
@@ -51596,6 +52198,54 @@ func ProjectNavWorkbenchProjNotes() string { return In(i18n.Locale()).ProjectNav
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchProjNotes() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchProjNotes", nil)
+}
+
+// ProjectNavWorkbenchQuickPopoverTitle says "列表显示与排序"
+// in the language the app shows.
+func ProjectNavWorkbenchQuickPopoverTitle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchQuickPopoverTitle()
+}
+
+// ProjectNavWorkbenchQuickPopoverTitle says "列表显示与排序"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchQuickPopoverTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchQuickPopoverTitle", nil)
+}
+
+// ProjectNavWorkbenchQuickShowHover says "慢速悬浮情报卡"
+// in the language the app shows.
+func ProjectNavWorkbenchQuickShowHover() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchQuickShowHover()
+}
+
+// ProjectNavWorkbenchQuickShowHover says "慢速悬浮情报卡"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchQuickShowHover() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchQuickShowHover", nil)
+}
+
+// ProjectNavWorkbenchQuickShowWorkers says "紫色后台任务微标"
+// in the language the app shows.
+func ProjectNavWorkbenchQuickShowWorkers() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchQuickShowWorkers()
+}
+
+// ProjectNavWorkbenchQuickShowWorkers says "紫色后台任务微标"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchQuickShowWorkers() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchQuickShowWorkers", nil)
+}
+
+// ProjectNavWorkbenchQuickShowWorktrees says "显示工作树层级"
+// in the language the app shows.
+func ProjectNavWorkbenchQuickShowWorktrees() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchQuickShowWorktrees()
+}
+
+// ProjectNavWorkbenchQuickShowWorktrees says "显示工作树层级"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchQuickShowWorktrees() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchQuickShowWorktrees", nil)
 }
 
 // ProjectNavWorkbenchSessAudit says "主仓主题对比度与纯黑复核"
@@ -51662,6 +52312,66 @@ func (msgs Messages) ProjectNavWorkbenchSessRouting() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessRouting", nil)
 }
 
+// ProjectNavWorkbenchSessionMenuFork says "分支续做"
+// in the language the app shows.
+func ProjectNavWorkbenchSessionMenuFork() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessionMenuFork()
+}
+
+// ProjectNavWorkbenchSessionMenuFork says "分支续做"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessionMenuFork() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessionMenuFork", nil)
+}
+
+// ProjectNavWorkbenchSessionMenuHibernate says "休眠会话"
+// in the language the app shows.
+func ProjectNavWorkbenchSessionMenuHibernate() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessionMenuHibernate()
+}
+
+// ProjectNavWorkbenchSessionMenuHibernate says "休眠会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessionMenuHibernate() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessionMenuHibernate", nil)
+}
+
+// ProjectNavWorkbenchSessionMenuMarkRead says "标为已读"
+// in the language the app shows.
+func ProjectNavWorkbenchSessionMenuMarkRead() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessionMenuMarkRead()
+}
+
+// ProjectNavWorkbenchSessionMenuMarkRead says "标为已读"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessionMenuMarkRead() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessionMenuMarkRead", nil)
+}
+
+// ProjectNavWorkbenchSessionMenuOpen says "打开会话"
+// in the language the app shows.
+func ProjectNavWorkbenchSessionMenuOpen() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessionMenuOpen()
+}
+
+// ProjectNavWorkbenchSessionMenuOpen says "打开会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessionMenuOpen() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessionMenuOpen", nil)
+}
+
+// ProjectNavWorkbenchSessionMenuResume says "唤醒会话"
+// in the language the app shows.
+func ProjectNavWorkbenchSessionMenuResume() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSessionMenuResume()
+}
+
+// ProjectNavWorkbenchSessionMenuResume says "唤醒会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSessionMenuResume() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSessionMenuResume", nil)
+}
+
 // ProjectNavWorkbenchShowRuntimeTagToggle says "显示运行类型标签（Agent / CLI）"
 // in the language the app shows.
 func ProjectNavWorkbenchShowRuntimeTagToggle() string {
@@ -51698,6 +52408,166 @@ func (msgs Messages) ProjectNavWorkbenchShowWorktreesToggle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchShowWorktreesToggle", nil)
 }
 
+// ProjectNavWorkbenchSortLabel says "会话排序"
+// in the language the app shows.
+func ProjectNavWorkbenchSortLabel() string { return In(i18n.Locale()).ProjectNavWorkbenchSortLabel() }
+
+// ProjectNavWorkbenchSortLabel says "会话排序"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSortLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSortLabel", nil)
+}
+
+// ProjectNavWorkbenchSortName says "名称"
+// in the language the app shows.
+func ProjectNavWorkbenchSortName() string { return In(i18n.Locale()).ProjectNavWorkbenchSortName() }
+
+// ProjectNavWorkbenchSortName says "名称"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSortName() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSortName", nil)
+}
+
+// ProjectNavWorkbenchSortRecent says "最近活跃"
+// in the language the app shows.
+func ProjectNavWorkbenchSortRecent() string { return In(i18n.Locale()).ProjectNavWorkbenchSortRecent() }
+
+// ProjectNavWorkbenchSortRecent says "最近活跃"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSortRecent() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSortRecent", nil)
+}
+
+// ProjectNavWorkbenchSortStatus says "状态优先"
+// in the language the app shows.
+func ProjectNavWorkbenchSortStatus() string { return In(i18n.Locale()).ProjectNavWorkbenchSortStatus() }
+
+// ProjectNavWorkbenchSortStatus says "状态优先"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSortStatus() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSortStatus", nil)
+}
+
+// ProjectNavWorkbenchSummaryFlattened says "两层拍平"
+// in the language the app shows.
+func ProjectNavWorkbenchSummaryFlattened() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSummaryFlattened()
+}
+
+// ProjectNavWorkbenchSummaryFlattened says "两层拍平"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSummaryFlattened() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSummaryFlattened", nil)
+}
+
+// ProjectNavWorkbenchSummaryWorktrees says "工作树三层"
+// in the language the app shows.
+func ProjectNavWorkbenchSummaryWorktrees() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchSummaryWorktrees()
+}
+
+// ProjectNavWorkbenchSummaryWorktrees says "工作树三层"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchSummaryWorktrees() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchSummaryWorktrees", nil)
+}
+
+// ProjectNavWorkbenchTopBarTitle says "项目"
+// in the language the app shows.
+func ProjectNavWorkbenchTopBarTitle() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopBarTitle()
+}
+
+// ProjectNavWorkbenchTopBarTitle says "项目"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopBarTitle() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopBarTitle", nil)
+}
+
+// ProjectNavWorkbenchTopClearFilter says "清空筛选"
+// in the language the app shows.
+func ProjectNavWorkbenchTopClearFilter() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopClearFilter()
+}
+
+// ProjectNavWorkbenchTopClearFilter says "清空筛选"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopClearFilter() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopClearFilter", nil)
+}
+
+// ProjectNavWorkbenchTopDisplayAction says "显示与排序设置"
+// in the language the app shows.
+func ProjectNavWorkbenchTopDisplayAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopDisplayAction()
+}
+
+// ProjectNavWorkbenchTopDisplayAction says "显示与排序设置"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopDisplayAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopDisplayAction", nil)
+}
+
+// ProjectNavWorkbenchTopFilterAction says "条件筛选"
+// in the language the app shows.
+func ProjectNavWorkbenchTopFilterAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopFilterAction()
+}
+
+// ProjectNavWorkbenchTopFilterAction says "条件筛选"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopFilterAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopFilterAction", nil)
+}
+
+// ProjectNavWorkbenchTopNewProjectAction says "新建项目"
+// in the language the app shows.
+func ProjectNavWorkbenchTopNewProjectAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopNewProjectAction()
+}
+
+// ProjectNavWorkbenchTopNewProjectAction says "新建项目"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopNewProjectAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopNewProjectAction", nil)
+}
+
+// ProjectNavWorkbenchTopNewSessionAction says "新建会话"
+// in the language the app shows.
+func ProjectNavWorkbenchTopNewSessionAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopNewSessionAction()
+}
+
+// ProjectNavWorkbenchTopNewSessionAction says "新建会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopNewSessionAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopNewSessionAction", nil)
+}
+
+// ProjectNavWorkbenchTopSearchAction says "快速搜索"
+// in the language the app shows.
+func ProjectNavWorkbenchTopSearchAction() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopSearchAction()
+}
+
+// ProjectNavWorkbenchTopSearchAction says "快速搜索"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopSearchAction() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopSearchAction", nil)
+}
+
+// ProjectNavWorkbenchTopSearchPlaceholder says "按标题或分支筛选…"
+// in the language the app shows.
+func ProjectNavWorkbenchTopSearchPlaceholder() string {
+	return In(i18n.Locale()).ProjectNavWorkbenchTopSearchPlaceholder()
+}
+
+// ProjectNavWorkbenchTopSearchPlaceholder says "按标题或分支筛选…"
+// in the language of msgs.
+func (msgs Messages) ProjectNavWorkbenchTopSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "projectNavWorkbenchTopSearchPlaceholder", nil)
+}
+
 // ProjectNavWorkbenchUsageTitle says "工作树导航树与实时增删动效"
 // in the language the app shows.
 func ProjectNavWorkbenchUsageTitle() string { return In(i18n.Locale()).ProjectNavWorkbenchUsageTitle() }
@@ -51718,6 +52588,270 @@ func ProjectNavWorkbenchWorktreePeekEnabledToggle() string {
 // in the language of msgs.
 func (msgs Messages) ProjectNavWorkbenchWorktreePeekEnabledToggle() string {
 	return Catalog.Format(msgs.locale, "projectNavWorkbenchWorktreePeekEnabledToggle", nil)
+}
+
+// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
+// in the language the app shows.
+func ProjectNavigationReuseSidebar() string { return In(i18n.Locale()).ProjectNavigationReuseSidebar() }
+
+// ProjectNavigationReuseSidebar says "紧凑侧边栏的树线从文件夹图标中线连到下级条目。"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationReuseSidebar() string {
+	return Catalog.Format(msgs.locale, "projectNavigationReuseSidebar", nil)
+}
+
+// ProjectNavigationactions says "对象操作"
+// in the language the app shows.
+func ProjectNavigationactions() string { return In(i18n.Locale()).ProjectNavigationactions() }
+
+// ProjectNavigationactions says "对象操作"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationactions() string {
+	return Catalog.Format(msgs.locale, "projectNavigationactions", nil)
+}
+
+// ProjectNavigationarchive says "归档"
+// in the language the app shows.
+func ProjectNavigationarchive() string { return In(i18n.Locale()).ProjectNavigationarchive() }
+
+// ProjectNavigationarchive says "归档"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationarchive() string {
+	return Catalog.Format(msgs.locale, "projectNavigationarchive", nil)
+}
+
+// ProjectNavigationarchived says "已归档"
+// in the language the app shows.
+func ProjectNavigationarchived() string { return In(i18n.Locale()).ProjectNavigationarchived() }
+
+// ProjectNavigationarchived says "已归档"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationarchived() string {
+	return Catalog.Format(msgs.locale, "projectNavigationarchived", nil)
+}
+
+// ProjectNavigationconversationDocs says "整理组件文档"
+// in the language the app shows.
+func ProjectNavigationconversationDocs() string {
+	return In(i18n.Locale()).ProjectNavigationconversationDocs()
+}
+
+// ProjectNavigationconversationDocs says "整理组件文档"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationDocs() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_docs", nil)
+}
+
+// ProjectNavigationconversationGuide says "使用指南"
+// in the language the app shows.
+func ProjectNavigationconversationGuide() string {
+	return In(i18n.Locale()).ProjectNavigationconversationGuide()
+}
+
+// ProjectNavigationconversationGuide says "使用指南"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationGuide() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_guide", nil)
+}
+
+// ProjectNavigationconversationNotes says "设计记录与整理"
+// in the language the app shows.
+func ProjectNavigationconversationNotes() string {
+	return In(i18n.Locale()).ProjectNavigationconversationNotes()
+}
+
+// ProjectNavigationconversationNotes says "设计记录与整理"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationNotes() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_notes", nil)
+}
+
+// ProjectNavigationconversationPerformance says "滚动与性能复核"
+// in the language the app shows.
+func ProjectNavigationconversationPerformance() string {
+	return In(i18n.Locale()).ProjectNavigationconversationPerformance()
+}
+
+// ProjectNavigationconversationPerformance says "滚动与性能复核"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationPerformance() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_performance", nil)
+}
+
+// ProjectNavigationconversationRelease says "发布计划与验收"
+// in the language the app shows.
+func ProjectNavigationconversationRelease() string {
+	return In(i18n.Locale()).ProjectNavigationconversationRelease()
+}
+
+// ProjectNavigationconversationRelease says "发布计划与验收"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationRelease() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_release", nil)
+}
+
+// ProjectNavigationconversationReview says "复核组件交互"
+// in the language the app shows.
+func ProjectNavigationconversationReview() string {
+	return In(i18n.Locale()).ProjectNavigationconversationReview()
+}
+
+// ProjectNavigationconversationReview says "复核组件交互"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationReview() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_review", nil)
+}
+
+// ProjectNavigationconversationSpacing says "侧栏留白与层级"
+// in the language the app shows.
+func ProjectNavigationconversationSpacing() string {
+	return In(i18n.Locale()).ProjectNavigationconversationSpacing()
+}
+
+// ProjectNavigationconversationSpacing says "侧栏留白与层级"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationSpacing() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_spacing", nil)
+}
+
+// ProjectNavigationconversationTests says "核对长会话标题在窄侧栏中的省略与归档操作布局"
+// in the language the app shows.
+func ProjectNavigationconversationTests() string {
+	return In(i18n.Locale()).ProjectNavigationconversationTests()
+}
+
+// ProjectNavigationconversationTests says "核对长会话标题在窄侧栏中的省略与归档操作布局"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationconversationTests() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_tests", nil)
+}
+
+// ProjectNavigationhiddenUnread says "隐藏的未读会话 · {count}"
+// in the language the app shows.
+func ProjectNavigationhiddenUnread(count string) string {
+	return In(i18n.Locale()).ProjectNavigationhiddenUnread(count)
+}
+
+// ProjectNavigationhiddenUnread says "隐藏的未读会话 · {count}"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationhiddenUnread(count string) string {
+	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnread", map[string]any{"count": count})
+}
+
+// ProjectNavigationhiddenUnreadLabel says "隐藏的未读会话"
+// in the language the app shows.
+func ProjectNavigationhiddenUnreadLabel() string {
+	return In(i18n.Locale()).ProjectNavigationhiddenUnreadLabel()
+}
+
+// ProjectNavigationhiddenUnreadLabel says "隐藏的未读会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationhiddenUnreadLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnreadLabel", nil)
+}
+
+// ProjectNavigationhome says "已返回首页"
+// in the language the app shows.
+func ProjectNavigationhome() string { return In(i18n.Locale()).ProjectNavigationhome() }
+
+// ProjectNavigationhome says "已返回首页"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationhome() string {
+	return Catalog.Format(msgs.locale, "projectNavigationhome", nil)
+}
+
+// ProjectNavigationless says "收起"
+// in the language the app shows.
+func ProjectNavigationless() string { return In(i18n.Locale()).ProjectNavigationless() }
+
+// ProjectNavigationless says "收起"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationless() string {
+	return Catalog.Format(msgs.locale, "projectNavigationless", nil)
+}
+
+// ProjectNavigationmore says "展开更多 · {count}"
+// in the language the app shows.
+func ProjectNavigationmore(count string) string {
+	return In(i18n.Locale()).ProjectNavigationmore(count)
+}
+
+// ProjectNavigationmore says "展开更多 · {count}"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationmore(count string) string {
+	return Catalog.Format(msgs.locale, "projectNavigationmore", map[string]any{"count": count})
+}
+
+// ProjectNavigationmoreLabel says "展开更多"
+// in the language the app shows.
+func ProjectNavigationmoreLabel() string { return In(i18n.Locale()).ProjectNavigationmoreLabel() }
+
+// ProjectNavigationmoreLabel says "展开更多"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationmoreLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavigationmoreLabel", nil)
+}
+
+// ProjectNavigationnew says "新建会话"
+// in the language the app shows.
+func ProjectNavigationnew() string { return In(i18n.Locale()).ProjectNavigationnew() }
+
+// ProjectNavigationnew says "新建会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationnew() string {
+	return Catalog.Format(msgs.locale, "projectNavigationnew", nil)
+}
+
+// ProjectNavigationnewRequested says "已请求新建会话"
+// in the language the app shows.
+func ProjectNavigationnewRequested() string { return In(i18n.Locale()).ProjectNavigationnewRequested() }
+
+// ProjectNavigationnewRequested says "已请求新建会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationnewRequested() string {
+	return Catalog.Format(msgs.locale, "projectNavigationnewRequested", nil)
+}
+
+// ProjectNavigationopened says "已打开会话"
+// in the language the app shows.
+func ProjectNavigationopened() string { return In(i18n.Locale()).ProjectNavigationopened() }
+
+// ProjectNavigationopened says "已打开会话"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationopened() string {
+	return Catalog.Format(msgs.locale, "projectNavigationopened", nil)
+}
+
+// ProjectNavigationrename says "重命名"
+// in the language the app shows.
+func ProjectNavigationrename() string { return In(i18n.Locale()).ProjectNavigationrename() }
+
+// ProjectNavigationrename says "重命名"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationrename() string {
+	return Catalog.Format(msgs.locale, "projectNavigationrename", nil)
+}
+
+// ProjectNavigationrenameRequested says "已请求重命名"
+// in the language the app shows.
+func ProjectNavigationrenameRequested() string {
+	return In(i18n.Locale()).ProjectNavigationrenameRequested()
+}
+
+// ProjectNavigationrenameRequested says "已请求重命名"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationrenameRequested() string {
+	return Catalog.Format(msgs.locale, "projectNavigationrenameRequested", nil)
+}
+
+// ProjectNavigationundo says "撤销归档"
+// in the language the app shows.
+func ProjectNavigationundo() string { return In(i18n.Locale()).ProjectNavigationundo() }
+
+// ProjectNavigationundo says "撤销归档"
+// in the language of msgs.
+func (msgs Messages) ProjectNavigationundo() string {
+	return Catalog.Format(msgs.locale, "projectNavigationundo", nil)
 }
 
 // ProjectNavigationunread says "有未读回复"
