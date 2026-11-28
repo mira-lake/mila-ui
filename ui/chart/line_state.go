@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 )
 
 // LineChartPoint is a host-labelled position. X must be finite and strictly
@@ -63,7 +62,7 @@ type LineChartState struct {
 	data       LineChartSnapshot
 	revision   uint64
 	xs         []float32
-	xTicks     []chart.Tick
+	xRegular   bool
 	extent     lineExtent
 	hasValues  []bool
 	selected   int
@@ -142,7 +141,7 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	if !samePoints {
 		// Existing plots can still read the previous positions and labels.
 		// Compute new slices on demand for the next trend plot.
-		s.xs, s.xTicks = nil, nil
+		s.xs = nil
 	}
 	s.extent, s.hasValues = extent, hasValues
 	s.selected, s.ready = -1, true
@@ -157,12 +156,12 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	return nil
 }
 
-func (s *LineChartState) xAxis() ([]float32, []chart.Tick) {
+func (s *LineChartState) xPositions() ([]float32, bool) {
 	if s.xs == nil {
 		s.xs = lineXPositions(s.data.Points)
-		s.xTicks = lineXTicks(s.data.Points, s.xs)
+		s.xRegular = isRegularX(s.data.Points)
 	}
-	return s.xs, s.xTicks
+	return s.xs, s.xRegular
 }
 
 // SelectedID returns the original ID of the point under inspection, or an

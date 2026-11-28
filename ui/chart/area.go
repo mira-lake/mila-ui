@@ -201,6 +201,9 @@ func (g *areaChartGeometry) scale(o AreaChartOptions) (chart.Linear, []chart.Tic
 	var ticks []chart.Tick
 	if y.Hi-y.Lo >= 4*0x1p-1022 {
 		ticks = y.Ticks(4)
+		if y.Format == nil {
+			ticks = trimDefaultTicks(ticks)
+		}
 	}
 	if len(ticks) == 0 {
 		for _, value := range []float64{y.Lo, y.Hi} {

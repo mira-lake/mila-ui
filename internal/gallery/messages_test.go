@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -107,5 +108,49 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 	entries := SearchCatalog("plain input", "")
 	if !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.ID == "input-text" }) {
 		t.Fatal("translated search changed identity or cannot find English name")
+	}
+}
+
+func containsCJK(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) || strings.ContainsRune("，。、：；（）【】《》「」『』", r) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestEnglishCatalogEntriesHaveNoChineseFallback(t *testing.T) {
+	entries := Catalog()
+	if len(entries) == 0 {
+		t.Fatal("empty catalog")
+	}
+	for _, entry := range entries {
+		if entry.Legacy {
+			continue
+		}
+		name := displayName("en", entry)
+		purpose := catalogText("en", entry, "purpose")
+		summary := catalogSummary("en", entry)
+		if strings.TrimSpace(name) == "" || containsCJK(name) {
+			t.Errorf("%s (%s): invalid English displayName %q", entry.Code, entry.ID, name)
+		}
+		if strings.TrimSpace(purpose) == "" || containsCJK(purpose) {
+			t.Errorf("%s (%s): invalid English purpose %q", entry.Code, entry.ID, purpose)
+		}
+		if strings.TrimSpace(summary) == "" || containsCJK(summary) {
+			t.Errorf("%s (%s): invalid English summary %q", entry.Code, entry.ID, summary)
+		}
+		if zhPurpose := catalogText("zh-Hans", entry, "purpose"); strings.TrimSpace(zhPurpose) == "" {
+			t.Errorf("%s (%s): empty zh-Hans purpose", entry.Code, entry.ID)
+		} else if _, mapped := catalogPurposeKeys[entry.ID]; mapped && entry.Purpose != "" && zhPurpose != entry.Purpose {
+			t.Errorf("%s (%s): mapped zh-Hans purpose %q drifted from entry.Purpose %q", entry.Code, entry.ID, zhPurpose, entry.Purpose)
+		}
+	}
+
+	// Explicit PurposeKey overrides entry.Purpose for custom entries.
+	custom := CatalogEntry{ID: "custom-probe", EnglishName: "Custom Probe", Purpose: "中文回退", PurposeKey: "quotaPoolRailPurpose"}
+	if got := catalogText("en", custom, "purpose"); got == "" || containsCJK(got) {
+		t.Fatalf("PurposeKey did not resolve English translation: %q", got)
 	}
 }

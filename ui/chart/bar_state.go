@@ -61,7 +61,7 @@ func barCategories(points []LineChartPoint) barCategoryLayout {
 		centers[i] = tick.At
 		left[i].At = 1 - tick.At
 	}
-	return barCategoryLayout{band: band, centers: centers, bottom: barSparseTicks(ticks), left: left}
+	return barCategoryLayout{band: band, centers: centers, bottom: ticks, left: left}
 }
 
 // A zero end means that side has no nonempty segment. Other ends are

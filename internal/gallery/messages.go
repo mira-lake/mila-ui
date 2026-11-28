@@ -172,12 +172,95 @@ func navigationLocalizedText(language, identity string) string {
 	}
 	return identity
 }
+
+// catalogPurposeKeys resolves catalog entries whose localized purpose lives
+// under a component-scoped message key rather than catalog_<id>_purpose.
+var catalogPurposeKeys = map[string]string{
+	"button-undo-icon":                "undoIconPurpose",
+	"button-undo-row":                 "undoRowPurpose",
+	"button-undo-text":                "undoTextPurpose",
+	"composer-orchestration":          "composerOrchPurpose",
+	"context-percent-standard":        "contextPercentDescription",
+	"context-usage":                   "usageContextDescription",
+	"context-window-compaction":       "contextWindowPurpose",
+	"descriptions-icons":              "metadataPurpose0",
+	"descriptions-interactive":        "metadataPurpose1",
+	"expandable-card-actions":         "expandCardPurpose3",
+	"expandable-card-compact":         "expandCardPurpose0",
+	"expandable-card-description":     "expandCardPurpose1",
+	"expandable-card-flat":            "expandCardPurpose5",
+	"expandable-card-flat-stack":      "expandCardPurpose6",
+	"expandable-card-morph":           "expandCardPurpose4",
+	"expandable-card-updates":         "expandCardPurpose2",
+	"gauge-basic":                     "gaugePurpose0",
+	"gauge-compact":                   "gaugePurpose3",
+	"gauge-range":                     "gaugePurpose2",
+	"gauge-threshold":                 "gaugePurpose1",
+	"gauge-unavailable":               "gaugePurpose4",
+	"menu-control":                    "menuControlPurpose",
+	"menu-worktree":                   "menuWorktreePurpose",
+	"model-selector-basic-reasoning":  "modelSelectorBasicPurpose",
+	"model-selector-codex-ultra":      "modelSelectorCodexPurpose",
+	"path-picker-dialog":              "pathPickerBrowserPurpose",
+	"path-picker-input":               "pathPickerInputPurpose",
+	"pie-basic":                       "piePurpose0",
+	"pie-donut":                       "piePurpose1",
+	"pie-linked":                      "piePurpose3",
+	"pie-metric":                      "piePurpose2",
+	"project-navigation-hover-cards":  "projectNavHoverDescription",
+	"project-navigation-row-elements": "projectNavRowsDescription",
+	"project-navigation-settings":     "projectNavSettingsDescription",
+	"project-navigation-workbench":    "projectNavWorkbenchDescription",
+	"quota-pool-badge":                "quotaPoolBadgePurpose",
+	"quota-pool-rail":                 "quotaPoolRailPurpose",
+	"quota-pool-submerged":            "quotaPoolSubmergedPurpose",
+	"quota-pool-workbench":            "quotaPoolWorkbenchPurpose",
+	"recorder-inplace":                "recorderInPlaceDescription",
+	"reorderable-list-visibility":     "reorderListDemoPurpose4",
+	"resizable-horizontal":            "layoutPurpose0",
+	"resizable-nested":                "layoutPurpose4",
+	"resizable-percent":               "layoutPurpose2",
+	"resizable-restore":               "layoutPurpose5",
+	"resizable-three":                 "layoutPurpose3",
+	"resizable-vertical":              "layoutPurpose1",
+	"select-minimal":                  "metadataPurpose2",
+	"select-minimal-search":           "metadataPurpose3",
+	"send-button-standard":            "sendButtonPurpose",
+	"session-runtime-badges":          "sessionRuntimeDescription",
+	"session-status-standard":         "sessionStandardDescription",
+	"sidebar-icons":                   "sidebarCatalogEntry01",
+	"sidebar-navigation":              "sidebarCatalogEntry01",
+	"timer-appearance":                "timerPurpose1",
+	"timer-basic":                     "timerPurpose0",
+	"timer-controls":                  "timerPurpose6",
+	"timer-countdown":                 "timerPurpose5",
+	"timer-formats":                   "timerPurpose3",
+	"timer-sizes":                     "timerPurpose2",
+	"timer-states":                    "timerPurpose4",
+	"usage-basic":                     "usageBasicDescription",
+	"usage-compact":                   "usageCompactDescription",
+	"usage-near-limit":                "usageNearDescription",
+	"usage-over-limit":                "usageOverDescription",
+	"usage-segmented":                 "usageSegmentedDescription",
+	"usage-unknown":                   "usageUnknownDescription",
+}
+
 func rawCatalogText(language string, entry CatalogEntry, field string) string {
+	if field == "purpose" && entry.PurposeKey != "" {
+		if _, _, ok := galleryCatalog.Message("zh-Hans", entry.PurposeKey); ok {
+			return galleryText(language, entry.PurposeKey)
+		}
+	}
 	key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_" + field
 	if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
 		return galleryText(language, key)
 	}
 	if field == "purpose" {
+		if alt, ok := catalogPurposeKeys[entry.ID]; ok {
+			if _, _, ok := galleryCatalog.Message("zh-Hans", alt); ok {
+				return galleryText(language, alt)
+			}
+		}
 		return entry.Purpose
 	}
 	return entry.ShortName

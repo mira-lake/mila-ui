@@ -18,6 +18,7 @@ type CatalogEntry struct {
 	Code, EnglishName                  string
 	Index                              int
 	Name, ShortName, Category, Purpose string
+	PurposeKey                         string // Optional locale key when Purpose does not use catalog_<id>_purpose.
 	Topic                              string // Stable subject shared by related forms and their usage snippets.
 	sourceFile                         string // Gallery source for this form, within this package.
 	NavigationGroup, NavigationModule  string

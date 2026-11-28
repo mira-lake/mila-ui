@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -540,6 +541,105 @@ func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 		if !isInk(cx+outer*.8) || isInk(cx+outer*.2) == donut {
 			t.Errorf("width=%d loading=%t donut=%t: stale painted sector at %v", step.width, loading, donut, r)
 		}
+	}
+}
+
+func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
+		{ID: "sol", Label: "Sol", Value: 42},
+		{ID: "astra", Label: "Astra", Value: 28},
+		{ID: "terra", Label: "Terra", Value: 18},
+		{ID: "luna", Label: "Luna", Value: 12},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	selected := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{
+			Label:        "Model share",
+			Unit:         "kToken",
+			Donut:        true,
+			ShowTotal:    true,
+			CenterLabel:  "Visible total",
+			SelectedID:   selected,
+			ReduceMotion: true,
+			OnActivate: func(id string) {
+				if selected == id {
+					selected = ""
+				} else {
+					selected = id
+				}
+			},
+		})
+	}, 520, 480)
+	tt.SetLocale("en")
+
+	// Default state: center shows visible total.
+	if !tt.HasText("Visible total") || !tt.HasText("100") {
+		t.Fatalf("default donut center missing total: %v", tt.Texts())
+	}
+
+	// Host selection without active inspection updates center, readout strip, and accessible value.
+	selected = "sol"
+	tt.Frame()
+	if tt.HasText("Visible total") || !tt.HasText("42") || !tt.HasText("kToken · 42.0%") {
+		t.Fatalf("selected donut center did not switch to Sol: %v", tt.Texts())
+	}
+	if !hasReadoutPair(tt, "Sol", "42 kToken") {
+		t.Fatalf("readout strip did not stay aligned with selection: %v", tt.Texts())
+	}
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Model share")
+	if !ok || !strings.Contains(plot.Value, "Sol") || !strings.Contains(plot.Value, "42 kToken") || !strings.Contains(plot.Value, "42.0%") {
+		t.Fatalf("accessible reading did not match selected category: %+v", plot)
+	}
+
+	// Inspecting another category temporarily takes precedence over SelectedID.
+	s.Inspect("astra")
+	tt.Frame()
+	if !tt.HasText("28") || !tt.HasText("kToken · 28.0%") {
+		t.Fatalf("inspected category did not override selected center: %v", tt.Texts())
+	}
+	// Clearing inspection falls back to the active SelectedID.
+	s.Inspect("")
+	tt.Frame()
+	if !tt.HasText("42") || !tt.HasText("kToken · 42.0%") {
+		t.Fatalf("clearing inspection did not restore selected center: %v", tt.Texts())
+	}
+
+	// Hiding the selected category via legend restores visible total of remaining categories (58).
+	s.SetItemVisible("sol", false)
+	tt.Frame()
+	if !tt.HasText("Visible total") || !tt.HasText("58") {
+		t.Fatalf("hiding selected category did not restore visible total: %v", tt.Texts())
+	}
+
+	// Restoring visibility brings back the selected category; clearing selection restores total (100).
+	s.SetItemVisible("sol", true)
+	tt.Frame()
+	if !tt.HasText("kToken · 42.0%") {
+		t.Fatalf("restoring selected category did not restore center reading: %v", tt.Texts())
+	}
+	selected = ""
+	tt.Frame()
+	if !tt.HasText("Visible total") || !tt.HasText("100") {
+		t.Fatalf("deselecting did not restore visible total: %v", tt.Texts())
+	}
+
+	// Hiding every category shows missing total cleanly; empty snapshot clears cleanly.
+	for _, id := range []string{"sol", "astra", "terra", "luna"} {
+		s.SetItemVisible(id, false)
+	}
+	tt.Frame()
+	if !tt.HasText("Visible total") || !tt.HasText("Missing") {
+		t.Fatalf("all-hidden donut center did not show missing total: %v", tt.Texts())
+	}
+	if err := s.Replace(chart.PieChartSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Model share"); ok {
+		t.Fatal("empty pie snapshot should not render a plot")
 	}
 }
 

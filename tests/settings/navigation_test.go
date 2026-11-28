@@ -382,3 +382,114 @@ func TestSubNavReduceMotionSnapsPillImmediately(t *testing.T) {
 		t.Fatalf("mid-flight ReduceMotion toggle did not settle pill: pixel=%v want=%v pending=%v", got, outline, tt.FramePending())
 	}
 }
+
+func TestSubNavPanelOwnsScrollWithPinnedStage(t *testing.T) {
+	for _, orient := range []struct {
+		name string
+		mode settings.SubNavOrientation
+	}{
+		{"vertical", settings.SubNavVertical},
+		{"horizontal", settings.SubNavHorizontal},
+	} {
+		t.Run(orient.name, func(t *testing.T) {
+			items := []settings.SubNavItem{
+				{ID: "models", Label: "Models"},
+				{ID: "appearance", Label: "Appearance"},
+			}
+			active := "appearance"
+			pinned := true
+			var stageScroll ui.ScrollState
+			var outerScroll ui.ScrollState
+			disabled := false
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Fill().Padding(16).Disabled(disabled).Children(func() {
+					settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+						Label:           "Sections",
+						Orientation:     orient.mode,
+						ViewportHeight:  440,
+						PanelOwnsScroll: active == "appearance",
+						Scroll:          &outerScroll,
+					}, func(id string) {
+						if id == "appearance" {
+							settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+								Title:      "Live preview",
+								Scroll:     &stageScroll,
+								FillHeight: true,
+							}, func() {
+								ui.Box(c).FillWidth().Height(64).Children(func() {
+									ui.Text(c, "Pinned card body").FontSize(13)
+								})
+							}, func() {
+								for i := range 14 {
+									ui.Box(c.Key(i)).FillWidth().Height(48).Children(func() {
+										ui.Text(c, fmt.Sprintf("Setting item %02d", i)).FontSize(13)
+									})
+								}
+							})
+							return
+						}
+						ui.Box(c).FillWidth().Height(720).Children(func() {
+							ui.Text(c, "Models body").FontSize(13)
+						})
+					})
+				})
+			}, 900, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			previewBefore, ok := tt.Find("Pinned card body")
+			if !ok {
+				t.Fatalf("missing pinned preview card: texts=%v", tt.Texts())
+			}
+			itemBefore, ok := tt.Find("Setting item 00")
+			if !ok {
+				t.Fatalf("missing first setting item: texts=%v", tt.Texts())
+			}
+			navBefore, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+			if !ok {
+				t.Fatal("missing Appearance tab")
+			}
+
+			// Wheel-scrolling inside the settings body scrolls only PinnedStage's
+			// inner body without moving the pinned preview card or outer SubNav scroll.
+			tt.Wheel(itemBefore.X+20, itemBefore.Y+10, 0, 140)
+			if stageScroll.Y <= 0 {
+				t.Fatalf("expected PinnedStage body to scroll, got stageScroll.Y=%.1f", stageScroll.Y)
+			}
+			if outerScroll.Y != 0 {
+				t.Fatalf("PanelOwnsScroll must not scroll outer SubNav ScrollState, got %.1f", outerScroll.Y)
+			}
+			previewAfter, ok := tt.Find("Pinned card body")
+			if !ok {
+				t.Fatal("pinned preview card disappeared after body scroll")
+			}
+			assertNear(t, "pinned preview Y after body scroll", previewAfter.Y, previewBefore.Y)
+			navAfter, _ := tt.AccessByRole(ui.RoleTab, "Appearance")
+			assertNear(t, "nav tab Y after body scroll", navAfter.Bounds.Y, navBefore.Bounds.Y)
+			itemAfter, ok := tt.Find("Setting item 00")
+			if ok && itemAfter.Y >= itemBefore.Y {
+				t.Fatalf("setting item did not scroll upward: before=%.1f after=%.1f", itemBefore.Y, itemAfter.Y)
+			}
+
+			// Disabled ancestor and hidden window settle with no leaked frames.
+			disabled = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("disabled PanelOwnsScroll SubNavLayout leaked a pending frame")
+			}
+			disabled = false
+			tt.SetWindowHidden(true)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("hidden PanelOwnsScroll SubNavLayout leaked a pending frame")
+			}
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("restored PanelOwnsScroll SubNavLayout did not settle")
+			}
+		})
+	}
+}

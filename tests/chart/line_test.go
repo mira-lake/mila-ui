@@ -261,3 +261,86 @@ func TestLineChartAxesKeepWindowEndpoints(t *testing.T) {
 		t.Fatal("axis hid an actual window endpoint")
 	}
 }
+
+func TestLineChartRegularAxisEqualIntervalsAndCompactTicks(t *testing.T) {
+	var s chart.LineChartState
+	data := chart.LineChartSnapshot{
+		Series: []chart.LineChartSeries{{ID: "s", Label: "Latency", Values: make([]float64, 12)}},
+	}
+	for i := range 12 {
+		data.Points = append(data.Points, chart.LineChartPoint{
+			ID:    fmt.Sprint(i),
+			Label: fmt.Sprintf("%02d:00", i+8),
+			X:     float64(i),
+		})
+		data.Series[0].Values[i] = 0.5 + float64(i%4)*0.5
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.LineChart(c, &s, chart.LineChartOptions{
+			Label:        "Hourly latency",
+			Range:        &chart.LineChartRange{Min: 0, Max: 2},
+			HideLegend:   true,
+			ReduceMotion: true,
+		})
+	}, 800, 400)
+
+	// Regular 12-hour timeline keeps equal intervals without appending an irregular 19:00 orphan.
+	checkEqualIntervals := func(label string) int {
+		t.Helper()
+		var indices []int
+		for i, p := range data.Points {
+			if _, ok := tt.Find(p.Label); ok {
+				indices = append(indices, i)
+			}
+		}
+		if len(indices) < 2 {
+			t.Fatalf("%s: expected at least 2 axis ticks, got %v (texts=%v)", label, indices, tt.Texts())
+		}
+		step := indices[1] - indices[0]
+		for k := 2; k < len(indices); k++ {
+			if indices[k]-indices[k-1] != step {
+				t.Fatalf("%s: regular axis broke equal spacing: indices=%v texts=%v", label, indices, tt.Texts())
+			}
+		}
+		return step
+	}
+	wideStep := checkEqualIntervals("wide")
+	if _, ok := tt.Find("19:00"); ok && wideStep > 1 {
+		t.Fatalf("regular axis appended irregular orphan end tick 19:00 with step=%d: %v", wideStep, tt.Texts())
+	}
+
+	// Default Y-axis ticks strip trailing .0 while keeping fractional ticks.
+	for _, want := range []string{"0", "0.5", "1", "1.5", "2"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Fatalf("missing compact numeric tick %q: %v", want, tt.Texts())
+		}
+	}
+	for _, bad := range []string{"0.0", "1.0", "2.0"} {
+		if _, ok := tt.Find(bad); ok {
+			t.Fatalf("integer Y-axis tick kept trailing .0 (%q): %v", bad, tt.Texts())
+		}
+	}
+
+	// Narrowing increases stride cleanly while preserving equal spacing.
+	tt.SetSize(240, 400)
+	tt.Frame()
+	narrowStep := checkEqualIntervals("narrow")
+	if narrowStep < wideStep {
+		t.Fatalf("narrowing did not reduce or maintain tick density: wideStep=%d narrowStep=%d", wideStep, narrowStep)
+	}
+
+	// All-hidden and empty snapshots remain valid.
+	s.SetSeriesVisible("s", false)
+	tt.Frame()
+	if !tt.HasText("所有序列已隐藏") {
+		t.Fatalf("all-hidden line chart missing notice: %v", tt.Texts())
+	}
+	if err := s.Replace(chart.LineChartSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+}

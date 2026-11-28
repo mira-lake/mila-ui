@@ -219,3 +219,69 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "settings02-light-horizontal-zh")
 }
+
+func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	var d settingsPrimitivesDemo
+	th := theme.Theme(true)
+	th.Font = galleryfont.Family
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(th)
+		ui.Column(c).Fill().Background(th.Background).Padding(20).Children(func() {
+			d.renderSubNavShowcase(c)
+		})
+	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// Enable Nav pinned, then switch to Appearance.
+	mustClick(t, tt, "Pin nav")
+	if !d.pinSubNav {
+		t.Fatal("Pin nav did not engage")
+	}
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+	if !ok {
+		t.Fatal("missing Appearance tab")
+	}
+	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.Frame()
+	if d.activeTab != "appearance" || !d.pinnedPreview {
+		t.Fatalf("expected appearance tab with pinned preview, tab=%q pinned=%v", d.activeTab, d.pinnedPreview)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); !ok {
+		t.Fatalf("expected bounded PinnedStage toggle while Nav pinned is active; texts=%v", tt.Texts())
+	}
+
+	previewBefore, ok := tt.Find("Pinned at top while scrolling settings below.")
+	if !ok {
+		t.Fatalf("missing pinned preview hint: %v", tt.Texts())
+	}
+	densityBefore, ok := tt.AccessByRole(ui.RoleRadio, "Comfortable")
+	if !ok {
+		t.Fatal("missing Density radio inside Appearance body")
+	}
+	navBefore, _ := tt.AccessByRole(ui.RoleTab, "Appearance")
+
+	// Scroll settings below the preview card: card and left nav stay fixed while rows scroll.
+	tt.Wheel(densityBefore.Bounds.X+10, densityBefore.Bounds.Y+10, 0, 140)
+	previewAfter, ok := tt.Find("Pinned at top while scrolling settings below.")
+	if !ok {
+		t.Fatal("pinned preview card scrolled out of view")
+	}
+	if math.Abs(float64(previewAfter.Y-previewBefore.Y)) > 0.5 {
+		t.Fatalf("preview card moved while scrolling settings: before=%.1f after=%.1f", previewBefore.Y, previewAfter.Y)
+	}
+	navAfter, _ := tt.AccessByRole(ui.RoleTab, "Appearance")
+	if math.Abs(float64(navAfter.Bounds.Y-navBefore.Bounds.Y)) > 0.5 {
+		t.Fatalf("pinned nav moved while scrolling settings: before=%.1f after=%.1f", navBefore.Bounds.Y, navAfter.Bounds.Y)
+	}
+	densityAfter, ok := tt.AccessByRole(ui.RoleRadio, "Comfortable")
+	if ok && densityAfter.Bounds.Y >= densityBefore.Bounds.Y {
+		t.Fatalf("settings below preview did not scroll: before=%.1f after=%.1f", densityBefore.Bounds.Y, densityAfter.Bounds.Y)
+	}
+	if tt.FramePending() {
+		t.Fatal("Settings-02 did not settle after scrolling pinned appearance panel")
+	}
+}

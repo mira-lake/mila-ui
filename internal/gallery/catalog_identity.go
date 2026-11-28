@@ -136,7 +136,7 @@ var navigationEnglishNames = map[string]string{
 
 type catalogNames struct {
 	title, sidebar, sidebarLabel, sidebarBadge, local, purpose, short string
-	id, code, english, rawPurpose, rawShort                           string
+	id, code, english, rawPurpose, purposeKey, rawShort               string
 	legacy                                                            bool
 }
 
@@ -146,6 +146,7 @@ func (n catalogNames) matches(entry CatalogEntry) bool {
 		n.code == entry.Code &&
 		n.english == entry.EnglishName &&
 		n.rawPurpose == entry.Purpose &&
+		n.purposeKey == entry.PurposeKey &&
 		n.rawShort == entry.ShortName &&
 		n.legacy == entry.Legacy
 }
@@ -232,6 +233,7 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 		code:         entry.Code,
 		english:      entry.EnglishName,
 		rawPurpose:   entry.Purpose,
+		purposeKey:   entry.PurposeKey,
 		rawShort:     entry.ShortName,
 		legacy:       entry.Legacy,
 	}

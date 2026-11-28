@@ -54,6 +54,12 @@ type SubNavOptions struct {
 	// FillHeight stretches SubNavLayout to fill its parent height so navigation
 	// stays pinned while the active panel scrolls independently.
 	FillHeight bool
+	// PanelOwnsScroll lets the active panel manage its own scroll region when
+	// bounded by ViewportHeight or FillHeight instead of wrapping content in an
+	// outer scroll container. Use this when the panel mounts a self-scrolling
+	// layout such as PinnedStage with FillHeight so nested scroll containers do
+	// not conflict. When PanelOwnsScroll is true, Scroll is unused.
+	PanelOwnsScroll bool
 	// Scroll optionally tracks the active panel scroll offset when bounded by
 	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
 	// that resets to top when switching tabs.
@@ -115,8 +121,9 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 		root.Height(o.ViewportHeight).MinHeight(0)
 	}
 	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{pool: handlepool.For(c)} })
+	wrapPanelScroll := bounded && !o.PanelOwnsScroll
 	panelScroll := o.Scroll
-	if bounded && panelScroll == nil {
+	if wrapPanelScroll && panelScroll == nil {
 		panelScroll = local.ownedScroll(&local.panelScroll)
 	}
 
@@ -304,7 +311,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			}
 
 			var panel ui.Element
-			if bounded {
+			if wrapPanelScroll {
 				sc := ui.Scroll(c.Key("panel")).MinWidth(0).Grow(1).MinHeight(0).Gap(22).
 					Role(ui.RoleRegion).TrackScroll(panelScroll)
 				if vertical {
@@ -327,6 +334,14 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					})
 				}
 				panel = sc
+			} else if bounded {
+				col := ui.Column(c.Key("panel")).MinWidth(0).Grow(1).MinHeight(0).Gap(22).Role(ui.RoleRegion)
+				if vertical {
+					col.FillHeight()
+				} else {
+					col.FillWidth()
+				}
+				panel = col
 			} else {
 				col := ui.Column(c.Key("panel")).MinWidth(0).Gap(22).Role(ui.RoleRegion)
 				if vertical {

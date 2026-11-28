@@ -118,8 +118,14 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 		}
 	}
 	check("Category 1", true)
-	check("Category 2", false)
+	check("Category 2", true)
 	check("Category 6", true)
+
+	// Narrow vertical layout reduces bottom tick density automatically to prevent overlap.
+	tt.SetSize(240, 400)
+	tt.Frame()
+	check("Category 1", true)
+	check("Category 2", false)
 
 	horizontal = true
 	tt.Frame()
@@ -137,7 +143,74 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 	tt.Frame()
 	check("New first category", true)
 	check("Category 2", false)
+	tt.SetSize(800, 400)
+	tt.Frame()
+	check("Category 2", true)
 	check("Category 6", true)
+}
+
+func TestBarChartWideWeekdaysAndCompactDecimalTicks(t *testing.T) {
+	var s chart.BarChartState
+	days := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	data := chart.BarChartSnapshot{
+		Series: []chart.BarChartSeries{{ID: "usage", Label: "Usage", Values: []float64{0.5, 1.0, 1.5, 2.0, 1.2, 0.8, 1.0}}},
+	}
+	for i, d := range days {
+		data.Categories = append(data.Categories, chart.BarChartCategory{ID: fmt.Sprintf("d%d", i), Label: d})
+	}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &s, chart.BarChartOptions{
+			Label:        "Weekly usage",
+			Range:        &chart.LineChartRange{Min: 0, Max: 2},
+			HideLegend:   true,
+			ReduceMotion: true,
+		})
+	}, 760, 400)
+
+	// Wide viewport keeps every weekday label without needless thinning.
+	for _, day := range days {
+		if _, ok := tt.Find(day); !ok {
+			t.Fatalf("wide bar chart dropped weekday label %q: %v", day, tt.Texts())
+		}
+	}
+	// Default fractional axis trims trailing .0 on integers while keeping real decimals.
+	for _, want := range []string{"0", "0.5", "1", "1.5", "2"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Fatalf("missing compact numeric tick %q: %v", want, tt.Texts())
+		}
+	}
+	for _, bad := range []string{"0.0", "1.0", "2.0"} {
+		if _, ok := tt.Find(bad); ok {
+			t.Fatalf("integer axis tick retained trailing .0 (%q): %v", bad, tt.Texts())
+		}
+	}
+
+	// Narrow viewport automatically reduces category label density.
+	tt.SetSize(180, 400)
+	tt.Frame()
+	shown := 0
+	for _, day := range days {
+		if _, ok := tt.Find(day); ok {
+			shown++
+		}
+	}
+	if shown == 0 || shown >= len(days) {
+		t.Fatalf("narrow bar chart should thin weekday ticks, got %d/%d shown: %v", shown, len(days), tt.Texts())
+	}
+
+	// All-hidden and empty snapshots remain safe.
+	s.SetSeriesVisible("usage", false)
+	tt.Frame()
+	if !tt.HasText("所有序列已隐藏") {
+		t.Fatalf("all-hidden bar chart missing notice: %v", tt.Texts())
+	}
+	if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 }
 
 func TestBarChartNormalizedMissingAndLegend(t *testing.T) {

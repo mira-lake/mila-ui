@@ -65,6 +65,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	before := s.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
+	axisFit := ui.Local(root, "line-axis-fit", func() plotAxisFit { return plotAxisFit{} })
 	root.Children(func() {
 		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
 		highlighted := ""
@@ -79,6 +80,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			return
 		}
 		if !hasData {
+			axisFit.reset()
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
@@ -95,7 +97,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			}
 			y, ticks = areaGeometry.scale(*areaOptions)
 		}
-		xs, xTicks := s.xAxis()
+		xs, xRegular := s.xPositions()
+		plotW := axisFit.estimatedWidth(c, root)
+		xTicks := axisFit.fitTrendX(c, s, s.revision, s.data.Points, xs, xRegular, plotW)
 		footer, hasMarks := trendFooter(s, areaOptions)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
@@ -129,12 +133,21 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				}
 			}
 			selected := s.selected
+			services := c.Services()
+			winW, _ := c.Size()
+			areaDisabled := o.Disabled || area.IsDisabled()
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if !guard.active(c, r, p.Visible()) {
 					paint.started = time.Time{}
 					if !paintutil.VisibleOverlap(lineMarkerBounds(r), p.Visible()) {
 						return
 					}
+				}
+				if !areaDisabled && !c.WindowHidden() && paintutil.VisibleOverlap(r, p.Visible()) &&
+					axisFit.observePlotWidth(r, winW, xTicks, func(w float32) []chart.Tick {
+						return selectTrendXTicks(s.data.Points, xs, axisFit.widths, axisFit.maxW, xRegular, w)
+					}) {
+					services.Invalidate()
 				}
 				drawAxisGridH(p, r, ticks, t)
 				p.Clip(r, 0, func() {
@@ -280,6 +293,9 @@ func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Ti
 	y.Format = axisTickFormatter(y, o.FormatValue)
 	if y.Hi-y.Lo >= minTickSpan {
 		if ticks := y.Ticks(4); len(ticks) != 0 {
+			if y.Format == nil {
+				ticks = trimDefaultTicks(ticks)
+			}
 			return y, ticks
 		}
 	}
@@ -291,21 +307,6 @@ func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Ti
 		{At: 0, Value: y.Lo, Label: format(y.Lo)},
 		{At: 1, Value: y.Hi, Label: format(y.Hi)},
 	}
-}
-
-func lineXTicks(points []LineChartPoint, xs []float32) []chart.Tick {
-	ticks := []chart.Tick{{At: xs[0], Label: points[0].Label}}
-	last := xs[0]
-	for i := 1; i < len(points)-1; i++ {
-		if xs[i]-last >= .22 && xs[len(xs)-1]-xs[i] >= .18 {
-			ticks = append(ticks, chart.Tick{At: xs[i], Label: points[i].Label})
-			last = xs[i]
-		}
-	}
-	if len(points) > 1 {
-		ticks = append(ticks, chart.Tick{At: xs[len(xs)-1], Label: points[len(points)-1].Label})
-	}
-	return ticks
 }
 
 func (s *LineChartState) lineReading(c *ui.Context, index int, format func(float64) string, unit string) string {

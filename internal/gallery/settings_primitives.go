@@ -491,14 +491,21 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			},
 		})
 
+		panelOwnsScroll := d.pinSubNav && d.activeTab == "appearance"
 		settings.SubNavLayout(c.Key("subnav"), &d.activeTab, items, settings.SubNavOptions{
-			Label:          text("settingsDemoSubNavLabel"),
-			Orientation:    orient,
-			ViewportHeight: subNavViewport,
+			Label:           text("settingsDemoSubNavLabel"),
+			Orientation:     orient,
+			ViewportHeight:  subNavViewport,
+			PanelOwnsScroll: panelOwnsScroll,
+			OnChange: func(next string) {
+				if (d.pinSubNav && next == "appearance") != panelOwnsScroll {
+					c.Invalidate()
+				}
+			},
 		}, func(activeID string) {
 			switch activeID {
 			case "appearance":
-				d.renderAppearancePinnedPanel(c)
+				d.renderAppearancePinnedPanel(c, panelOwnsScroll)
 			case "account":
 				d.renderAccountPanel(c)
 			case "cli":
@@ -612,7 +619,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 	})
 }
 
-func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
+func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fillHeight bool) {
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
@@ -626,18 +633,17 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context) {
 		status = fmt.Sprintf("%s · %d%%", text("settingsDemoDensityComfortable"), fontScalePct)
 	}
 
-	stageViewport := float32(456)
-	if d.pinSubNav {
-		// When the enclosing SubNavLayout owns bounded scrolling, let the stage
-		// flow inside it so narrow and desktop views avoid nested scrollbars.
-		stageViewport = 0
+	stageOpts := settings.PinnedStageOptions{
+		Title:  text("settingsDemoLivePreview"),
+		Status: status,
+		Gap:    18,
 	}
-	settings.PinnedStage(c.Key("appearance-stage"), &d.pinnedPreview, settings.PinnedStageOptions{
-		Title:          text("settingsDemoLivePreview"),
-		Status:         status,
-		ViewportHeight: stageViewport,
-		Gap:            18,
-	}, func() {
+	if fillHeight {
+		stageOpts.FillHeight = true
+	} else if !d.pinSubNav {
+		stageOpts.ViewportHeight = 456
+	}
+	settings.PinnedStage(c.Key("appearance-stage"), &d.pinnedPreview, stageOpts, func() {
 		padV := float32(11)
 		if d.densityMode == "compact" {
 			padV = 7

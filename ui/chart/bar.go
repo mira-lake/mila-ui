@@ -61,7 +61,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	before := s.SelectedID()
 	activated := ""
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
+	axisFit := ui.Local(root, "bar-axis-fit", func() plotAxisFit { return plotAxisFit{} })
+	root.Children(func() {
 		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
 		highlighted := ""
 		if hasData {
@@ -71,6 +73,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		}
 		chartStatus(c, t, o.Loading, o.Error)
 		if !hasData {
+			axisFit.reset()
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
@@ -86,9 +89,15 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		value, ticks := state.barScale(g, o)
 		categories := state.categories
 		band := categories.band
-		axis := chart.Axes{Left: ticks, Bottom: categories.bottom}
+		plotW := axisFit.estimatedWidth(c, root)
+		var bottomTicks []chart.Tick
+		var axis chart.Axes
 		if o.Horizontal {
-			axis = chart.Axes{Left: categories.left, Bottom: barSparseTicks(ticks)}
+			bottomTicks = fitNumericBottomTicks(c, ticks, plotW)
+			axis = chart.Axes{Left: categories.left, Bottom: bottomTicks}
+		} else {
+			bottomTicks = axisFit.fitCategories(c, state, state.revision, categories.bottom, plotW)
+			axis = chart.Axes{Left: ticks, Bottom: bottomTicks}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
 			text := ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
@@ -112,12 +121,21 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 			activated = barSelect(c, area, state, categories.centers, reading, o.Horizontal, o.OnActivate != nil)
 			selected := s.selected
+			services := c.Services()
+			winW, _ := c.Size()
+			areaDisabled := o.Disabled || area.IsDisabled()
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				// Marks animate through native element transitions. A late
 				// disable rebuilds them once to settle their geometry.
 				guard.disabledAtPaint(c)
 				if !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
+				}
+				if !o.Horizontal && !areaDisabled && !c.WindowHidden() &&
+					axisFit.observePlotWidth(r, winW, bottomTicks, func(w float32) []chart.Tick {
+						return selectCategoryTicks(categories.bottom, axisFit.widths, w)
+					}) {
+					services.Invalidate()
 				}
 				if o.Horizontal {
 					drawAxisGridV(p, r, ticks, t)
@@ -303,20 +321,6 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 	return i18n.Text(c, "barTarget", nil)
 }
 
-func barSparseTicks(ticks []chart.Tick) []chart.Tick {
-	if len(ticks) <= 5 {
-		return ticks
-	}
-	sparse := make([]chart.Tick, 0, 5)
-	step := (len(ticks) + 3) / 4
-	for i, tick := range ticks {
-		if i%step == 0 || i == len(ticks)-1 {
-			sparse = append(sparse, tick)
-		}
-	}
-	return sparse
-}
-
 // Reuse native focus/commands and nearest-point lookup for either orientation,
 // remembering absolute pointer movement so layout changes do not
 // masquerade as mouse input after a keyboard choice.
@@ -458,7 +462,11 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 	}
 	scale.Format = axisTickFormatter(scale, o.FormatValue)
 	if scale.Hi-scale.Lo >= 4e-308 {
-		return scale, scale.Ticks(4)
+		out := scale.Ticks(4)
+		if scale.Format == nil {
+			out = trimDefaultTicks(out)
+		}
+		return scale, out
 	}
 	return scale, []chart.Tick{
 		{At: 0, Value: scale.Lo, Label: scale.Format(scale.Lo)},

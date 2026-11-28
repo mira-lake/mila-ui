@@ -75,7 +75,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					}
 					if index == 2 || index == 3 {
 						for _, series := range fixture.Series {
-							if !hasGalleryReadoutPair(tt, series.Label, fmt.Sprintf("%.1f", series.Values[selected])) {
+							if !hasGalleryReadoutPair(tt, series.Label, formatBarValue(series.Values[selected])) {
 								t.Fatalf("form %d missing reading for %q: %v", index+1, series.Label, tt.Texts())
 							}
 						}
@@ -125,8 +125,8 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		expected      string
 	}{
 		{"stack-gap", 3, true, false, 0, "合计", "缺测"},
-		{"percent-zero", 4, false, true, 0, "合计", "0.0"},
-		{"goal-missing", 6, true, false, 0, "目标", "45.0"},
+		{"percent-zero", 4, false, true, 0, "合计", "0"},
+		{"goal-missing", 6, true, false, 0, "目标", "45"},
 		{"ranking-failed", 1, false, false, 2, "", "刷新失败"},
 	} {
 		s := New()

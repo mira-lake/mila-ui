@@ -107,8 +107,16 @@ func (d *barChartDemo) prepare(index int, language string) {
 		d.fixtureKey, d.initialized = key, true
 	}
 }
+func formatBarValue(v float64) string {
+	v = math.Round(v*10) / 10
+	if v == 0 {
+		v = 0
+	}
+	return fmt.Sprintf("%g", v)
+}
+
 func (d *barChartDemo) options(c *ui.Context, index int, language string) chart.BarChartOptions {
-	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}
+	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: formatBarValue}
 	if index == 3 {
 		o.Mode = chart.BarStacked
 	}
@@ -187,7 +195,7 @@ func (d *barChartDemo) source(index int, language string) string {
 		if index == 5 {
 			label = barCopy(language, "DeltaLabel")
 		}
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Mode: %s, Horizontal: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.1f\", v) },\n", label, barCopy(language, "Keys"), "kToken", mode, index == 1, d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
+		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Mode: %s, Horizontal: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n", label, barCopy(language, "Keys"), "kToken", mode, index == 1, d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
 		if index == 5 {
 			b.WriteString("    NegativeColor: c.Theme().Danger,\n")
 		}

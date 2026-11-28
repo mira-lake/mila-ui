@@ -173,7 +173,10 @@ page built directly on `ui/settings`.
   displayed selection. With no enabled tabs, Tab moves on to the next control.
   Setting `ViewportHeight` or `FillHeight` pins the navigation rail or strip
   while the active panel scrolls independently (with optional caller-owned
-  `Scroll` state; internal scroll resets to top on tab switch). A long rail or
+  `Scroll` state; internal scroll resets to top on tab switch). Set
+  `PanelOwnsScroll: true` when the active panel mounts its own bounded scroll
+  region (such as `PinnedStage` with `FillHeight: true`) to keep both navigation
+  and the inner stage pinned without nested scroll containers. A long rail or
   wrapped strip scrolls separately so the panel remains reachable at narrow
   widths.
 - **Pinned preview stage (`PinnedStage`)**: Keeps a compact live preview pinned

@@ -127,6 +127,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				p.AnimationFrame()
 			}
 		})
+		activeID := s.inspected
+		if activeID == "" && o.SelectedID != "" && s.ItemVisible(o.SelectedID) {
+			activeID = o.SelectedID
+		}
 		area.Children(func() {
 			if o.Donut && o.ShowTotal {
 				label := o.CenterLabel
@@ -134,22 +138,42 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 					label = i18n.Text(c, "pieTotal", nil)
 				}
 				value := i18n.Text(c, "lineMissing", nil)
-				if g.complete && len(g.visible) > 0 {
+				meta := o.Unit
+				if activeID != "" {
+					if item, ok := pieItem(s, activeID); ok {
+						label = item.Label
+						v := item.Values[0]
+						if math.IsNaN(v) {
+							meta = "—"
+						} else {
+							value = format(v)
+							share := "—"
+							if g.complete && g.total > 0 {
+								share = fmt.Sprintf("%.1f%%", v/g.total*100)
+							}
+							if o.Unit != "" {
+								meta = o.Unit + " · " + share
+							} else {
+								meta = share
+							}
+						}
+					}
+				} else if g.complete && len(g.visible) > 0 {
 					value = format(g.total)
 				}
 				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
 					ui.Column(c).Width(120).AlignItems(ui.Center).Gap(2).Children(func() {
-						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().MaxWidth(120)
-						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MaxWidth(120)
-						if o.Unit != "" {
-							ui.Text(c, o.Unit).FontSize(theme.FontMicro).TextColor(t.Text.Tertiary)
+						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().Ellipsis("…").MaxWidth(120)
+						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(120)
+						if meta != "" {
+							ui.Text(c, meta).FontSize(theme.FontMicro).TextColor(t.Text.Tertiary).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(120)
 						}
 					})
 				}).IgnoreInput(true)
 			}
 		})
-		if s.inspected != "" {
-			reading := pieReading(c, s, g, s.inspected, format, o.Unit)
+		if activeID != "" {
+			reading := pieReading(c, s, g, activeID, format, o.Unit)
 			if !disabled {
 				area.Value(reading)
 				if announce && before != s.inspected {
@@ -158,9 +182,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			}
 		}
 		if !o.HideReadout {
-			pieReadoutStrip(c, s, g, status, format, o.Unit)
+			pieReadoutStrip(c, s, g, activeID, status, format, o.Unit)
 		}
-		if status != "" && s.inspected != "" {
+		if status != "" && activeID != "" {
 			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		}
 		if o.Description != "" {
@@ -176,14 +200,20 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	return root
 }
 
-func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, status string, format func(float64) string, unit string) {
+func pieItem(s *PieChartState, id string) (LineChartSeries, bool) {
+	for _, item := range s.legend.data.Series {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return LineChartSeries{}, false
+}
+
+func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activeID, status string, format func(float64) string, unit string) {
 	t := theme.TokensFor(c.Theme())
 	ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).MinHeight(26).Children(func() {
-		if s.inspected != "" {
-			for _, item := range s.legend.data.Series {
-				if item.ID != s.inspected {
-					continue
-				}
+		if activeID != "" {
+			if item, ok := pieItem(s, activeID); ok {
 				color := s.legend.lineColor(t, item)
 				value, share := i18n.Text(c, "lineMissing", nil), "—"
 				if v := item.Values[0]; !math.IsNaN(v) {
@@ -224,20 +254,21 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, statu
 }
 
 func pieReading(c *ui.Context, s *PieChartState, g *pieChartGeometry, id string, format func(float64) string, unit string) string {
-	for _, item := range s.legend.data.Series {
-		if item.ID != id {
-			continue
-		}
-		value, share := i18n.Text(c, "lineMissing", nil), "—"
-		if v := item.Values[0]; !math.IsNaN(v) {
-			value = format(v)
-			if g.complete && g.total > 0 {
-				share = fmt.Sprintf("%.1f%%", v/g.total*100)
-			}
-		}
-		return item.Label + "  " + value + " " + unit + " · " + share
+	item, ok := pieItem(s, id)
+	if !ok {
+		return ""
 	}
-	return ""
+	value, share := i18n.Text(c, "lineMissing", nil), "—"
+	if v := item.Values[0]; !math.IsNaN(v) {
+		value = format(v)
+		if unit != "" {
+			value += " " + unit
+		}
+		if g.complete && g.total > 0 {
+			share = fmt.Sprintf("%.1f%%", v/g.total*100)
+		}
+	}
+	return item.Label + "  " + value + " · " + share
 }
 
 func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint) (activated string, announce bool) {
