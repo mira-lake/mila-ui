@@ -339,9 +339,9 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 				Label: navHoverCopy(locale, "Example"),
 				Code:  sessionHoverSource(d),
 				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderSessionHoverTriggers(c, d, s.Appearance, false)
-						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {

@@ -320,9 +320,9 @@ func (s *State) worktreeMenuSections() []documentSection {
 				Label: worktreeMenuCopy(locale, "UsageTitle"),
 				Code:  d.source(),
 				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderWorktreeMenu(c, d, s.Appearance, false)
-						ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {

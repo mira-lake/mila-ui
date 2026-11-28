@@ -144,7 +144,13 @@ func (s *State) sessionStatusSections() []documentSection {
 		{ID: "states", Title: sessionStatusCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
 			d.init()
 			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone and optional queue pause flag.\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: observedTone, QueuePaused: queuePaused, ReservePauseSlot: true,\n})\nui.Text(c, status.SessionStatusText(c, observedTone))", Preview: func() {
-				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
+				tok := theme.TokensFor(c.Theme())
+				cardBG := tok.Surface.Subtle
+				if tok.Mode == theme.AppearanceBlack {
+					cardBG = tok.Surface.Canvas
+				}
+				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Padding(14, 16).Gap(theme.SpaceControl).
+					Radius(theme.RadiusPanel).Background(cardBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 					for _, tone := range sessionStatusTones {
 						c.Key(tone)
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {

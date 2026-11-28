@@ -239,9 +239,9 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 				Label: navRowsCopy(locale, "WorktreeTitle"),
 				Code:  navRowsSource(d),
 				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderNavRowsPreview(c, d, false)
-						ui.Text(c, navRowsCopy(locale, "WorktreeHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, navRowsCopy(locale, "WorktreeHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {
@@ -309,7 +309,7 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 				Label: navRowsCopy(locale, "AlignmentTitle"),
 				Code:  "// Collapsed worktree: [>_ 1] [• 3] [● 1]\n// Session row:        [Agent] [• 3] || ●",
 				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						ui.Column(c).Width(340).MaxWidthPercent(100).Padding(12).Gap(theme.SpaceMicro).
 							Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.RadiusPanel).
 							Children(func() {
@@ -330,7 +330,7 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 									ReduceMotion:     true,
 								}, false)
 							})
-						ui.Text(c, navRowsCopy(locale, "AlignmentDesc")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, navRowsCopy(locale, "AlignmentDesc")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 			})
