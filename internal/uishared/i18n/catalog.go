@@ -26,7 +26,10 @@ var Catalog = func() *i18n.Catalog {
 }()
 
 func Text(c *ui.Context, key string, args map[string]any) string {
-	language := c.Locale()
+	var language string
+	if c != nil {
+		language = c.Locale()
+	}
 	if language == "" {
 		language = "zh-Hans"
 	}
