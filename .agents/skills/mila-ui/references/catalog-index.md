@@ -43,7 +43,7 @@
 | `ui/input` | Provides styled text inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | [doc.go](../../../../ui/input/doc.go) |
 | `ui/link` | Provides keyboard-accessible inline and standalone navigation links. | `Link`, `Options`, `Navigation` | [doc.go](../../../../ui/link/doc.go) |
 | `ui/list` | Provides compact native information lists and timeline rows. | `List`, `Options`, `State`, `Row`, `RowOptions` | [doc.go](../../../../ui/list/doc.go) |
-| `ui/markdown` | Provides streaming and static Markdown readers, media fallbacks, and verbatim raw source blocks. | `State`, `ImagePreviewSurface`, `MarkdownReader`, `MediaCard`, `MarkdownReaderOptions`, `RawBlock`, `FindAvailable`, `FormatJSON` | [doc.go](../../../../ui/markdown/doc.go) |
+| `ui/markdown` | Provides streaming and static Markdown readers, media fallbacks, and verbatim raw source blocks. | `State`, `FocusRail`, `ImagePreviewSurface`, `MarkdownReader`, `FocusRailOptions`, `FocusRailState`, `MediaCard`, `RawBlock` | [doc.go](../../../../ui/markdown/doc.go) |
 | `ui/menu` | Provides dropdown menus, context menus, hold-to-confirm items, and row-owned action menus. | `Options`, `ActionMenu`, `BuildPopup`, `BuildPopupNavigation`, `ActionMenuOptions`, `ActionMenuState`, `ContextMenu`, `DropdownMenu` | [doc.go](../../../../ui/menu/doc.go) |
 | `ui/menubar` | Provides horizontal application menu bars with roving focus and nested submenus. | `MenuBar`, `Options` | [doc.go](../../../../ui/menubar/doc.go) |
 | `ui/messagenav` | Provides conversation turn, chapter and search navigation. | `Options`, `State`, `Directory`, `Navigator`, `Rail`, `DirectoryOptions`, `NavigatorOptions`, `NavigatorState` | [doc.go](../../../../ui/messagenav/doc.go) |
@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (515 forms, 109 modules)
+## Gallery showroom (516 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -175,7 +175,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | File Tree | `FileTree-01..FileTree-10` | `file-tree` | [file_tree.go](../../../../internal/gallery/file_tree.go), [file_type_icons.go](../../../../internal/gallery/file_type_icons.go) |
 | Path Picker | `PathPicker-01..PathPicker-02` | `path-picker` | [path_picker.go](../../../../internal/gallery/path_picker.go) |
 | Table of Contents | `TableOfContents-01` | `table-of-contents` | [tableofcontents.go](../../../../internal/gallery/tableofcontents.go) |
-| Markdown Reader | `MarkdownReader-01..MarkdownReader-13` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
+| Markdown Reader | `MarkdownReader-01..MarkdownReader-14` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
 | Code Display | `CodeBlock-01..CodeBlock-11` | `code-block` | [code_block.go](../../../../internal/gallery/code_block.go) |
 | Code Editor | `CodeEditor-01..CodeEditor-13` | `code-editor` | [code_editor.go](../../../../internal/gallery/code_editor.go) |
 | Diff Viewer | `DiffViewer-01..DiffViewer-16` | `diff-viewer` | [diff_viewer.go](../../../../internal/gallery/diff_viewer.go) |

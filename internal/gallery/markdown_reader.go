@@ -16,13 +16,14 @@ import (
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages", "markdown-reader-find"}
+var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages", "markdown-reader-find", "markdown-focus-rail"}
 
 func markdownReaderIndex(id string) int { return slices.Index(markdownReaderIDs, id) }
 
-type markdownReaderFamily struct{ Forms, Previews, Modules [17]*markdownReaderDemo }
+type markdownReaderFamily struct{ Forms, Previews, Modules [18]*markdownReaderDemo }
 
 func (f *markdownReaderFamily) form(i int, preview bool) *markdownReaderDemo {
 	a := &f.Forms
@@ -44,10 +45,16 @@ func (f *markdownReaderFamily) module(i int) *markdownReaderDemo {
 type markdownReaderDemo struct {
 	Reader                                      uimarkdown.State
 	Messages                                    [2]uimarkdown.State
+	ThreadRail                                  uimarkdown.FocusRailState
+	ThreadReplies                               [5]uimarkdown.State
 	Handles                                     [3]ui.Handle
 	Source, StreamBase                          string
 	Raw                                         bool
+	FocusRail, ReduceMotion                     bool
+	FocusMode                                   string
 	section24Requested                          bool
+	jumpHeading                                 string
+	jumpEndRequested                            bool
 	outerViewport                               *ui.Handle
 	SourceScroll                                ui.ScrollState
 	Style, Mode, Body, Choice, Reveal, Feedback string
@@ -99,6 +106,11 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 	}
 	if i == 16 {
 		d.Source = markdownFindDocument()
+	}
+	if i == 17 {
+		d.FocusRail = true
+		d.FocusMode = "conversation"
+		d.Source = markdownFocusRailDocument()
 	}
 	d.Reader.Native.OnLink = func(dest string) {
 		if i == 11 && dest == "#section-24" {
@@ -188,7 +200,7 @@ func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
 }
 func (d *markdownReaderDemo) options(c *ui.Context, i int, active bool) uimarkdown.MarkdownReaderOptions {
 	body, _ := strconv.ParseFloat(d.Body, 32)
-	return uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active, Find: i == 16}
+	return uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8 || i == 17, Streaming: i >= 12 && !d.Done, Paused: !active, Find: i == 16, FocusRail: i == 17 && d.FocusRail, ReduceMotion: i == 17 && d.ReduceMotion}
 }
 
 // Short documents flow naturally. Long documents and replies keep a stable
@@ -197,6 +209,8 @@ func markdownReaderHeight(i int) float32 {
 	switch i {
 	case 4, 6, 8, 11, 16:
 		return 340
+	case 17:
+		return 480
 	case 9:
 		return 220
 	case 12, 14:
@@ -240,7 +254,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		}
 	}
 	o := d.options(c, i, active)
-	o.TrackHeadings = i == 11
+	o.TrackHeadings = i == 11 || i == 17
 	if i >= 12 && i <= 15 {
 		o.Title = "reply.md"
 	}
@@ -308,9 +322,24 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		})
 		return
 	}
+	if i == 17 && d.FocusMode != "document" {
+		renderFocusRailConversation(c, d, active)
+		return
+	}
 	d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
 	if d.section24Requested && d.scrollToSection24(c) {
 		d.section24Requested = false
+	}
+	if d.jumpHeading != "" && d.scrollToHeadingLabel(c, d.jumpHeading) {
+		d.jumpHeading = ""
+	}
+	if d.jumpEndRequested && d.Reader.Scroll.MaxY > 0 {
+		d.jumpEndRequested = false
+		if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+			jumpScrollInstant(&d.Reader.Scroll, d.Reader.Scroll.MaxY)
+		} else {
+			d.Reader.Scroll.ScrollTo(0, d.Reader.Scroll.MaxY, ui.Smooth)
+		}
 	}
 }
 
@@ -379,14 +408,24 @@ func (d *markdownReaderDemo) scrollToSection24(c *ui.Context) bool {
 	return false
 }
 
+func (d *markdownReaderDemo) scrollToHeadingLabel(c *ui.Context, label string) bool {
+	for _, heading := range d.Reader.Headings(c) {
+		if heading.Label != label {
+			continue
+		}
+		return d.Reader.ScrollToHeading(c, heading.ID, 12)
+	}
+	return false
+}
+
 type markdownReaderCodeKey struct {
 	Index                             int
 	Style, Mode, Body, Choice, Reveal string
-	Wrap                              bool
+	Wrap, FocusRail, ReduceMotion     bool
 }
 
 func markdownReaderUsage(i int, d *markdownReaderDemo) string {
-	key := markdownReaderCodeKey{i, d.Style, d.Mode, d.Body, d.Choice, d.Reveal, d.Reader.Native.WrapCode}
+	key := markdownReaderCodeKey{i, d.Style, d.Mode, d.Body, d.Choice, d.Reveal, d.Reader.Native.WrapCode, d.FocusRail, d.ReduceMotion}
 	return d.code.get(key, func() string {
 		source := "source"
 		if i == 13 {
@@ -522,6 +561,9 @@ _ = view // Current-build native element, not persistent app state.`, source, ti
 		if i == 16 {
 			out = strings.Replace(out, "Controls:true,", "Find:true, Controls:true,", 1)
 		}
+		if i == 17 {
+			out = strings.Replace(out, "Controls:true,", fmt.Sprintf("FocusRail:%t, ReduceMotion:%t, TrackHeadings:true, Controls:true,", d.FocusRail, d.ReduceMotion), 1)
+		}
 		return out
 	})
 }
@@ -583,6 +625,33 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 							}
 						}
 					})
+				case 17:
+					locale := c.Locale()
+					modes := []picker.SelectOption{
+						{ID: "conversation", Label: markdownCopy(locale, "FocusModeConversation")},
+						{ID: "document", Label: markdownCopy(locale, "FocusModeDocument")},
+					}
+					picker.Select(c.Key("focus-mode"), &d.FocusMode, modes, picker.SelectOptions{Label: markdownCopy(locale, "FocusMode")}).Width(220)
+					toggle.Switch(c.Key("focus-rail"), &d.FocusRail, toggle.SwitchOptions{Label: markdownCopy(locale, "FocusRail"), ReduceMotion: d.ReduceMotion})
+					toggle.Switch(c.Key("reduce-motion"), &d.ReduceMotion, toggle.SwitchOptions{Label: markdownCopy(locale, "ReduceMotion"), ReduceMotion: d.ReduceMotion})
+					if d.FocusMode == "document" {
+						ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
+							button.Button(c.Key("jump-table"), markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = "布局节奏对照表" })
+							button.Button(c.Key("jump-code"), markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = "核心追踪实现" })
+							button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+						})
+					} else {
+						ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
+							button.Button(c.Key("jump-top"), markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
+								if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+									jumpScrollInstant(&d.ThreadRail.Scroll, 0)
+								} else {
+									d.ThreadRail.Scroll.ScrollTo(0, 0, ui.Smooth)
+								}
+							})
+							button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+						})
+					}
 				default:
 					if i == 12 {
 						opts := []picker.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
@@ -593,7 +662,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 				}
 			}
 		}
-		if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) {
+		if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) || i == 17 {
 			o.Feedback = func() {
 				key := "SourceHint"
 				switch i {
@@ -603,6 +672,8 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 					key = "FallbackHint"
 				case 11:
 					key = "LongHint"
+				case 17:
+					key = "FocusRailHint"
 				default:
 					if i >= 12 && i <= 15 {
 						key = "StreamHint"
@@ -635,6 +706,9 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 func markdownReaderPage(i int) int {
 	if i == 16 {
 		return 613
+	}
+	if i == 17 {
+		return 801
 	}
 	return 356 + i
 }
@@ -671,4 +745,155 @@ func markdownFindDocument() string {
 		}
 	}
 	return b.String()
+}
+
+func markdownFocusRailDocument() string {
+	return `# 长文阅读的空间锚定
+
+一行克制的左缘细线，让读者在不被打扰的前提下，随时知道视线正停留在哪一块内容。
+
+在技术文档和长篇回复里，标题、短段、长说明、引用块、数据表与多行代码块往往交替出现。传统的整块高亮底色或粗重边框容易喧宾夺主，而留白边缘的动态细线只在视线切换时平滑滑移并伸缩高度，把空间秩序安安静静地交还给文字本身。
+
+## 为什么选择按块追踪
+
+- **短标题与短段落**：竖线迅速收束到紧凑高度，精准框住当前句段。
+- **多条要点列表**：竖线自然展开，完整覆盖整个列表容器的起止范围。
+- **交界防抖机制**：当阅读锚线短暂落在段间距里时，保持当前聚焦块稳定，不来回跳闪。
+- **首末块稳锁**：滚动到顶部时稳锁第一块，滚动到底部时稳锁最后一块，即使文末只有短短一行。
+
+> 好的阅读辅助应当像纸页边缘的一道铅笔竖痕：需要确认位置时一眼可见，沉浸阅读时几乎感觉不到它的存在。
+
+## 布局节奏对照表
+
+| 内容块类型 | 典型高度 | 竖线行为 | 视觉特征 |
+| :--- | :--- | :--- | :--- |
+| 章节标题 | 紧凑（单行） | 快速收束 | 轻巧落位，不压字 |
+| 长说明段落 | 中等（多行） | 随行高展开 | 与正文保持舒适呼吸感 |
+| 数据对照表 | 较高（多行） | 完整包覆表高 | 清晰区分表格边界 |
+| 多行代码块 | 较高（10+ 行） | 舒展至全块高度 | 不干扰代码选择与复制 |
+
+## 核心追踪实现
+
+下面的 Go 代码块展示了如何在单次布局测量后，结合视口锚线和指数平滑，让竖线的纵坐标与高度同步收敛并在静止后彻底停帧：
+
+` + "```go\n" + `package reader
+
+import "math"
+
+// FocusSpan holds the content-space top and bottom of an active reading block.
+type FocusSpan struct {
+	Top    float64
+	Bottom float64
+}
+
+// Advance moves the indicator smoothly toward target and reports whether
+// another animation frame is still needed.
+func Advance(cur *FocusSpan, target FocusSpan, dtSeconds float64, reduced bool) bool {
+	if reduced || dtSeconds <= 0 || dtSeconds >= 1 {
+		*cur = target
+		return false
+	}
+	alpha := -math.Expm1(-18 * dtSeconds)
+	cur.Top += (target.Top - cur.Top) * alpha
+	cur.Bottom += (target.Bottom - cur.Bottom) * alpha
+	if math.Abs(target.Top-cur.Top) < 0.25 && math.Abs(target.Bottom-cur.Bottom) < 0.25 {
+		*cur = target
+		return false
+	}
+	return true
+}
+` + "```\n\n" + `## 交互与兼容边界
+
+1. 零值默认关闭：未显式启用时，既有阅读器的边距、排版和自定义块钩子保持完全不变。
+2. 连续选区无损：跨段落、表格与代码块的原生拖选、复制以及标题跳转全部照常工作。
+3. 减弱动效收敛：开启减弱动效、暂停或隐藏窗口时立即落位，静止后零额外重绘。
+
+## 结语
+
+滚到此处时，左缘竖线会稳稳收束在这一行简短结语的左侧。
+`
+}
+
+func jumpScrollInstant(scroll *ui.ScrollState, y float32) {
+	*scroll = ui.ScrollState{Handle: scroll.Handle, X: 0, Y: y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+}
+
+var focusRailThreadReplies = [5]string{
+	"已经定位到高峰期查询延迟抬升的根因：缓存失效瞬间，同一批热点键没有做单飞合并，导致并发请求同时穿透到下游数据库。",
+	"已完成两处调整：\n\n- 为热点键的回源路径增加请求合并，避免瞬时重复击穿。\n- 将只读查询的连接等待上限与主写入路径分离，防止慢查询拖垮写入队列。\n\n接下来准备补充回归用例并核对并发表现。",
+	"并发基准与回归用例已全部通过，峰值尾延迟从 420ms 回落到 38ms 以内。",
+	"### 两种缓存回源策略对比\n\n在长会话里，工具调用行只反映过程记录，而真正需要回看的是每一段面向读者的分析与结论：\n\n| 策略 | 峰值穿透次数 | 额外内存 | 适用场景 |\n| :--- | :---: | :---: | :--- |\n| 直接回源 | 高 | 无 | 低并发配置项 |\n| 单飞合并 | 每次 1 次 | 极低 | 热点读接口与详情页 |\n| 后台预刷新 | 接近 0 | 中等 | 固定周期榜单与汇总 |\n\n```go\n// Only wrap visible prose segments with sc.Track; leave tool rows untracked.\nmarkdown.FocusRail(c, &rail, markdown.FocusRailOptions{\n    Height: 520, Enabled: true,\n}, func(sc *markdown.FocusRailScope) {\n    renderToolSummary(c, \"已读取 6 个文件 · 12s\")\n    sc.Track(c, \"reply-1\", func() {\n        markdown.MarkdownReader(c, &replyState, replyText, opts)\n    })\n})\n```\n\n> 上下滚动时，左缘竖线会自动跳过中间的灰色工具行，只在每一段真正的文字回复之间平滑滑移并伸缩高度。",
+	"以上改动已整理为独立补丁并验证通过，可以直接按这份配置上线观察。",
+}
+
+func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bool) {
+	tok := theme.TokensFor(c.Theme())
+	bodySize, _ := strconv.ParseFloat(d.Body, 32)
+	if bodySize <= 0 {
+		bodySize = float64(theme.FontReading)
+	}
+	replyOpts := func() uimarkdown.MarkdownReaderOptions {
+		return uimarkdown.MarkdownReaderOptions{
+			BodySize:     float32(bodySize),
+			Style:        codeblock.CodeStyle(d.Style),
+			ColorMode:    codeblock.CodeColorMode(d.Mode),
+			HideHeader:   true,
+			CopyCode:     true,
+			Paused:       !active,
+			ReduceMotion: d.ReduceMotion,
+		}
+	}
+	toolRow := func(key, text string) {
+		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Padding(4, 0).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icons.Wrench()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+			ui.Text(c, text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+		})
+	}
+	userBubble := func(key, text string) {
+		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Justify(ui.End).Padding(4, 0).Children(func() {
+			ui.Column(c).MaxWidth(540).Background(tok.Surface.Inset).Border(1, tok.Border.Subtle).Radius(theme.RadiusCard).Padding(10, 14).Children(func() {
+				ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Primary).Selectable()
+			})
+		})
+	}
+
+	uimarkdown.FocusRail(c.Key("conversation-rail"), &d.ThreadRail, uimarkdown.FocusRailOptions{
+		Height:       520,
+		Enabled:      d.FocusRail,
+		ReduceMotion: d.ReduceMotion,
+	}, func(sc *uimarkdown.FocusRailScope) {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(4, 8, 12, 0).Children(func() {
+			userBubble("user-1", "最近高峰期商品详情接口的 P99 延迟偶尔会突然飙高，帮我查一下缓存回源和连接池配置，先给一个最小改动方案并跑一下压测。")
+			toolRow("tool-1", "已读取 6 个文件、检索 14 处调用点 · 12s")
+			sc.Track(c, "ai-1", func() {
+				uimarkdown.MarkdownReader(c.Key("r0"), &d.ThreadReplies[0], focusRailThreadReplies[0], replyOpts())
+			})
+			toolRow("tool-2", "已运行 3 条命令、更新 4 个文件")
+			sc.Track(c, "ai-2", func() {
+				uimarkdown.MarkdownReader(c.Key("r1"), &d.ThreadReplies[1], focusRailThreadReplies[1], replyOpts())
+			})
+			toolRow("tool-3", "已运行 1 条命令 · go test -bench=BenchmarkCacheLookup ./cache")
+			sc.Track(c, "ai-3", func() {
+				uimarkdown.MarkdownReader(c.Key("r2"), &d.ThreadReplies[2], focusRailThreadReplies[2], replyOpts())
+			})
+			userBubble("user-2", "压测数据降得很明显。另外把几种常见回源策略的取舍列个对照表，再附一段最小接入代码，方便团队评审时直接参考。")
+			toolRow("tool-4", "已核对 3 份接口说明与基准数据")
+			sc.Track(c, "ai-4", func() {
+				uimarkdown.MarkdownReader(c.Key("r3"), &d.ThreadReplies[3], focusRailThreadReplies[3], replyOpts())
+			})
+			toolRow("tool-5", "已运行 2 条命令 · 整理变更清单")
+			sc.Track(c, "ai-5", func() {
+				uimarkdown.MarkdownReader(c.Key("r4"), &d.ThreadReplies[4], focusRailThreadReplies[4], replyOpts())
+			})
+		})
+	})
+
+	if d.jumpEndRequested && d.ThreadRail.Scroll.MaxY > 0 {
+		d.jumpEndRequested = false
+		if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+			jumpScrollInstant(&d.ThreadRail.Scroll, d.ThreadRail.Scroll.MaxY)
+		} else {
+			d.ThreadRail.Scroll.ScrollTo(0, d.ThreadRail.Scroll.MaxY, ui.Smooth)
+		}
+	}
 }

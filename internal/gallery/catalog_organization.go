@@ -79,7 +79,7 @@ var catalogModules = []catalogModule{
 	{"专业组件", "文件树", "file-tree", strings.Fields("FileTree-01 FileTree-02 FileTree-03 FileTree-04 FileTree-05 FileTree-06 FileTree-07 FileTree-08 FileTree-09 FileTree-10")},
 	{"专业组件", "路径选择器", "path-picker", strings.Fields("PathPicker-01 PathPicker-02")},
 	{"专业组件", "文章目录", "table-of-contents", strings.Fields("TableOfContents-01")},
-	{"专业组件", "Markdown 阅读器", "markdown-reader", strings.Fields("MarkdownReader-01 MarkdownReader-02 MarkdownReader-03 MarkdownReader-04 MarkdownReader-05 MarkdownReader-06 MarkdownReader-07 MarkdownReader-08 MarkdownReader-09 MarkdownReader-10 MarkdownReader-11 MarkdownReader-12 MarkdownReader-13")},
+	{"专业组件", "Markdown 阅读器", "markdown-reader", strings.Fields("MarkdownReader-01 MarkdownReader-02 MarkdownReader-03 MarkdownReader-04 MarkdownReader-05 MarkdownReader-06 MarkdownReader-07 MarkdownReader-08 MarkdownReader-09 MarkdownReader-10 MarkdownReader-11 MarkdownReader-12 MarkdownReader-13 MarkdownReader-14")},
 	{"专业组件", "代码展示", "code-display", strings.Fields("CodeBlock-01 CodeBlock-02 CodeBlock-03 CodeBlock-04 CodeBlock-05 CodeBlock-06 CodeBlock-07 CodeBlock-08 CodeBlock-09 CodeBlock-10 CodeBlock-11")},
 	{"专业组件", "代码编辑器", "code-editor", strings.Fields("CodeEditor-01 CodeEditor-02 CodeEditor-03 CodeEditor-04 CodeEditor-05 CodeEditor-06 CodeEditor-07 CodeEditor-08 CodeEditor-09 CodeEditor-10 CodeEditor-11 CodeEditor-12 CodeEditor-13")},
 	{"专业组件", "差异对比", "diff-viewer", strings.Fields("DiffViewer-01 DiffViewer-02 DiffViewer-03 DiffViewer-04 DiffViewer-05 DiffViewer-06 DiffViewer-07 DiffViewer-08 DiffViewer-09 DiffViewer-10 DiffViewer-11 DiffViewer-12 DiffViewer-13 DiffViewer-14 DiffViewer-15 DiffViewer-16")},

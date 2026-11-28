@@ -43,6 +43,9 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 		if i == 16 {
 			code = "MarkdownReader-13"
 		}
+		if i == 17 {
+			code = "MarkdownReader-14"
+		}
 		group, module := "专业组件", "Markdown 阅读器"
 		if i >= 12 && i <= 15 {
 			group, module = "AI 组件", "流式回复"
@@ -62,7 +65,7 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing stable identity")
 					}
-					if i != 15 {
+					if i != 15 && i != 17 {
 						r, ok := tt.Find("复制原始Markdown")
 						if !ok || r.X < 0 || r.X+r.W > float32(width)+1 {
 							t.Fatalf("reader toolbar unreachable: %+v", r)

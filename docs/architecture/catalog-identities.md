@@ -423,6 +423,7 @@ All 505 active component forms use named families.
 | `Filter-02` | Sidebar Condition Filter | `condition-filter-sidebar` | 611 | [Usage](../components/filter.md) |
 | `Filter-03` | Cascading Condition Filter | `condition-filter-cascading` | 612 | [Usage](../components/filter.md) |
 | `MarkdownReader-13` | Find in Markdown Document | `markdown-reader-find` | 613 | [Usage](../components/markdown-reader.md) |
+| `MarkdownReader-14` | Reading Focus Margin Rail | `markdown-focus-rail` | 801 | [Usage](../components/markdown-reader.md) |
 | `ToggleGroup-01` | Formatting Toggle Group | `toggle-group-formatting` | 615 | [Usage](../components/toggle-group.md) |
 | `ToggleGroup-02` | Icon and Text Toggle Group | `toggle-group-labels` | 616 | [Usage](../components/toggle-group.md) |
 | `ToggleGroup-03` | Compact and Toolbar Toggle Groups | `toggle-group-sizes` | 617 | [Usage](../components/toggle-group.md) |

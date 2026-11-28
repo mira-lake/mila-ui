@@ -185,6 +185,31 @@ the original snippet. Highlighting does not automatically reindent source or add
 language formatting actions. Native rendered selection may normalize code line
 endings; original snippet export remains the exact supplied string.
 
+## Reading focus margin rail
+
+Set `MarkdownReaderOptions.FocusRail` to draw a quiet vertical indicator in the
+leading margin that tracks the active top-level reading block as the viewport
+scrolls. Its zero value is false, keeping existing layout, margins and block
+hooks unchanged.
+
+When enabled, the reader reserves a narrow leading gutter (flipped in RTL
+layouts) and measures each top-level block's committed vertical span through the
+native block hook chain while preserving `TrackHeadings` and any caller-owned
+`Native.Block` callback. Scrolling to the top locks the first block; scrolling
+to the bottom locks the last block; in between, the indicator tracks the block
+crossing the upper reading anchor line and holds its position across inter-block
+margins to avoid flicker. Transitions animate both vertical position and height
+and clip strictly to the viewport bounds.
+
+Set `MarkdownReaderOptions.ReduceMotion` (converged with the system
+`ReduceMotion` preference), `Paused`, or hidden window state to snap the
+indicator immediately with zero idle animation frames. Use `State.FocusRailBlock`
+and `State.FocusRailRange` to inspect the active block or rendered span in
+content coordinates without retaining any `Element` or `Context`. Switching
+source resets previous block geometry cleanly. `MarkdownReader-14` demonstrates
+the rail across mixed headings, paragraphs, lists, quotes, tables and code
+fences.
+
 ## Measured heading navigation
 
 `TrackHeadings` enables additive native layout markers. `Headings` and

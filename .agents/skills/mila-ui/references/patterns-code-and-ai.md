@@ -12,7 +12,7 @@ Package sources include [codeblock](../../../../ui/codeblock), [codeeditor](../.
 | Inline prose diff | `textdiff.Compare` + `textdiff.View` (`TextDiff-01`..`06`) | Compare once on change; pass immutable `*Comparison` |
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
 | Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
-| Streaming / long Markdown | `markdown.MarkdownReader` (`MarkdownReader-01`..`13`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
+| Streaming / long Markdown | `markdown.MarkdownReader` (`MarkdownReader-01`..`14`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
 
 ```go
 c.Key("snippet")

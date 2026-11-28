@@ -18,15 +18,16 @@ import (
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
 type State struct {
-	find     readerFind
-	Native   markdown.Options
-	Scroll   ui.ScrollState
-	key      markdownStyleKey
-	face     *ui.Theme
-	theme    *markdown.Theme
-	code     codeblock.AppearanceState
-	outline  outlineState
-	copyCode bool
+	find      readerFind
+	Native    markdown.Options
+	Scroll    ui.ScrollState
+	key       markdownStyleKey
+	face      *ui.Theme
+	theme     *markdown.Theme
+	code      codeblock.AppearanceState
+	outline   outlineState
+	focusRail focusRailState
+	copyCode  bool
 }
 
 // MarkdownReaderOptions controls presentation, not transport or persistence.
@@ -42,6 +43,12 @@ type MarkdownReaderOptions struct {
 	Theme                                                         *markdown.Theme
 	Streaming, Paused, Controls, CopySource, CopyCode, HideHeader bool
 	TrackHeadings                                                 bool
+	// FocusRail draws a quiet vertical indicator in the leading margin that
+	// tracks the active top-level reading block as the document scrolls.
+	FocusRail bool
+	// ReduceMotion disables animated transitions for this reader, converging
+	// with the system ReduceMotion preference.
+	ReduceMotion bool
 	// Find enables literal visible-text search when FindAvailable reports true.
 	Find    bool
 	Actions func(*ui.Context)
@@ -68,6 +75,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		o.Height = 0
 	}
 	windowHidden := c.WindowHidden()
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	s.presentation(c.Theme(), o)
 	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
 	mount.Bind(c, root, "reader", s, (*State).retire)
@@ -78,9 +86,10 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	indexedQuery := s.find.query
 	s.configureFind(enabledFind)
 	s.outline.tracking = o.TrackHeadings && !windowHidden
+	s.outline.reduceMotion = reduced
 	if !s.outline.tracking || !active || !visible || o.Paused || o.Height <= 0 || s.outline.source != source {
 		s.stopHeadingJump()
-	} else if s.outline.pinned != "" && s.Scroll.Scrolling() && (c.Preferences().ReduceMotion || c.Instant()) {
+	} else if s.outline.pinned != "" && s.Scroll.Scrolling() && (reduced || c.Instant()) {
 		s.setScrollPosition(0, s.outline.target)
 	}
 	if o.TrackHeadings {
@@ -93,13 +102,26 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			c.AnimationFrame()
 		}
 		s.outline.cursor = 0
+	}
+	if o.FocusRail {
+		s.focusRail.beginSource(c, source, !windowHidden)
+	} else {
+		s.focusRail.disable()
+	}
+	if o.TrackHeadings || o.FocusRail {
 		original := s.Native.Block
 		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-			if original != nil && original(c, d, i) {
-				return true
+			handled := false
+			if original != nil {
+				handled = original(c, d, i)
 			}
-			s.outline.trackHeading(c, d, i)
-			return false
+			if o.FocusRail {
+				s.focusRail.trackBlock(c, d, i)
+			}
+			if !handled && o.TrackHeadings {
+				s.outline.trackHeading(c, d, i)
+			}
+			return handled
 		}
 		defer func() { s.Native.Block = original }()
 	}
@@ -112,7 +134,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	reveal := s.Native.Reveal
 	soft := readerReveal(reveal, s.face.Dark)
 	s.Native.Reveal = &soft
-	if o.Paused || windowHidden || c.Preferences().ReduceMotion {
+	if o.Paused || windowHidden || reduced {
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()
@@ -135,11 +157,18 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				view = markdown.View(c.Key(s), source, &s.Native)
 			}
 			view.FillWidth().MinWidth(0)
-			if o.TrackHeadings {
+			if o.FocusRail {
+				view.PaddingStart(focusRailGutter)
+			}
+			if o.TrackHeadings || o.FocusRail {
 				view.Bind(&s.outline.root)
 				r := view.Bounds()
-				if r != s.outline.signature {
+				if o.TrackHeadings && r != s.outline.signature {
 					s.outline.signature = r
+					c.AnimationFrame()
+				}
+				if o.FocusRail && (r.W != s.focusRail.signature.W || r.H != s.focusRail.signature.H) {
+					s.focusRail.signature = r
 					c.AnimationFrame()
 				}
 			}
@@ -152,17 +181,24 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				view.Label(o.Label)
 			}
 		}
-		if o.Height > 0 {
-			ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false }).Children(body)
-		} else {
-			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
-		}
+		ui.Column(c.Key("viewport-frame")).FillWidth().MinWidth(0).Children(func() {
+			if o.Height > 0 {
+				ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false }).Children(body)
+			} else {
+				ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
+			}
+			if o.FocusRail {
+				s.focusRail.renderOverlay(c, &s.outline.root, &s.Scroll, o.Height, active, visible, windowHidden, reduced, o.Paused, s.face)
+			}
+		})
 		if findSlot.Valid() {
 			findSlot.Children(func() { s.findBar(c, source, indexedQuery) })
 		}
 	})
 	if o.TrackHeadings {
 		s.finishHeadingMarkers()
+	}
+	if o.TrackHeadings || o.FocusRail {
 		afterReaderLayout(c, s)
 	}
 	return view
@@ -171,6 +207,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 func (s *State) retire() {
 	s.stopHeadingJump()
 	s.outline.tracking = false
+	s.focusRail.retire()
 	s.find.close(false)
 	s.find.native = nativeFind{}
 	s.configureFind(false)

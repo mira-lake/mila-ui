@@ -38,6 +38,7 @@ type outlineState struct {
 	ready         bool
 	sourceChanged bool
 	tracking      bool
+	reduceMotion  bool
 }
 
 func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
@@ -123,7 +124,7 @@ func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 		if h.ID == id {
 			s.outline.pinned = id
 			s.outline.target = max(0, min(s.Scroll.MaxY, h.Position-offset))
-			if c.Preferences().ReduceMotion || c.Instant() {
+			if s.outline.reduceMotion || c.Preferences().ReduceMotion || c.Instant() {
 				s.setScrollPosition(0, s.outline.target)
 			} else {
 				s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)
