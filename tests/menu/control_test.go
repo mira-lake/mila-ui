@@ -348,7 +348,22 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 					{ID: "apple", Label: "Apple"}, {ID: "pear", Label: "Pear"},
 				}}},
 			}}}}
-			tt := ui.NewTester(func(c *ui.Context) {
+			var tt *ui.Tester
+			var send func()
+			inject := false
+			tt = ui.NewTester(func(c *ui.Context) {
+				c.Root().ObserveInput(func(ev ui.InputEvent) {
+					if inject && ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+						// Start preedit after the platform key filter and before the field sees Escape.
+						inject = false
+						tt.Compose("ni", 2)
+					}
+				}).DrawOver(func(*ui.Painter, ui.Rect) {
+					if batch := send; batch != nil {
+						send = nil
+						batch()
+					}
+				})
 				menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Options"})
 			}, 640, 480)
 			tt.Key(0, ui.KeyTab)
@@ -358,22 +373,34 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 			tt.Type(query)
 			checkSearch := func() {
 				t.Helper()
-				if !tt.Focused("Find fruit") || !tt.HasText("Apple") || tt.HasText("Pear") != (query == "") {
-					t.Fatalf("expected focused search with results for %q", query)
+				editing, _ := tt.TextInputActive()
+				if !open || !editing || !tt.Focused("Find fruit") || !tt.HasText("Apple") || tt.HasText("Pear") != (query == "") {
+					t.Fatalf("expected focused search with results for %q, editing=%t pear=%t", query, editing, tt.HasText("Pear"))
 				}
 			}
 			checkSearch()
-			tt.Compose("ni", 2)
-			tt.Key(0, ui.KeyEscape)
+			inject = true
+			send = func() {
+				tt.Key(0, ui.KeyEscape)
+				tt.Compose("", 0)
+			}
+			tt.Frame()
+			tt.Frame()
+			if inject {
+				t.Fatal("Escape did not reach the capture observer")
+			}
 			checkSearch()
-			tt.Compose("", 0)
-			tt.Type("pl")
-			if !tt.HasText("Apple") || tt.HasText("Pear") {
-				t.Fatal("typing after composition did not filter the submenu")
+			if query != "" {
+				tt.Key(0, ui.KeyEscape)
+				editing, _ := tt.TextInputActive()
+				if !open || !editing || !tt.HasText("Pear") {
+					t.Fatal("ordinary Escape did not clear the search and retain input focus")
+				}
 			}
 			tt.Key(0, ui.KeyEscape)
-			if !tt.HasText("Pear") {
-				t.Fatal("ordinary Escape did not clear the search filter")
+			row := menuAccess(t, tt, ui.RoleMenuItem, "Find fruit")
+			if editing, _ := tt.TextInputActive(); !open || editing || !row.Focused || !tt.HasText("Apple") {
+				t.Fatal("empty search did not return focus to the open submenu")
 			}
 		})
 	}

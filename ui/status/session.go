@@ -158,10 +158,10 @@ const sessionPulsePeriod = 2200 * time.Millisecond
 // stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
 // ReservePauseSlot is set, keeping the center mark horizontally locked while
 // amber pause bars appear beside it). Running, interrupt-pending and unknown
-// motion are paint-only; hidden, offscreen and reduced-motion marks schedule no
-// animation. Hibernated uses a dashed circle, confirmed released/not-started
-// uses a complete hollow circle, and unknown/reconnecting uses a neutral
-// spinning arc (or static open arc under reduced motion).
+// motion are paint-only. Marks schedule no animation in inactive or hidden
+// windows, offscreen, while disabled, or under reduced motion. Hibernated uses
+// a dashed circle, confirmed released/not-started uses a complete hollow circle,
+// and unknown/reconnecting uses a neutral spinning arc (static when paused).
 func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	tone := sessionEffectiveTone(o.Tone, o.Unread)
 	label := o.Label
@@ -185,7 +185,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		slotW = 28
 	}
 	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
-	moving := !reduced && !focusedQuiet && (tone == SessionRunning || tone == SessionInterrupting || tone == SessionUnknown)
+	moving := !reduced && !focusedQuiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionInterrupting || tone == SessionUnknown)
 	var watch paintutil.DisabledWatch
 	if moving {
 		watch = paintutil.BindDisabledWatch(c, dot)

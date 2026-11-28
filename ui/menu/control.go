@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -204,8 +205,8 @@ func renderSubmenuSearchBar(c *ui.Context, m ui.MenuParts, panel, anchor ui.Elem
 	row.OnClick(focusSearch)
 	panel.OnShortcut(0, ui.KeySlash, focusSearch)
 	panel.OnShortcut(ui.Ctrl, ui.KeyF, focusSearch)
-	if searchEl.Valid() {
-		searchEl.OnShortcut(0, ui.KeyEscape, func() {
+	if keys := overlay.TrackPreedit(searchEl); keys.Shortcut(searchEl, 0, ui.KeyEscape) {
+		searchEl.SetChanged().OnChange(func() {
 			if *query != "" {
 				*query = ""
 			} else {
