@@ -20,6 +20,21 @@ const (
 	VariantCornerBadge
 )
 
+// DisplayMode selects whether [DetailCard] window rows plot consumed quota or
+// remaining quota. The zero value ([DisplayUsed]) shows consumed percentage and
+// bar length while compact pool indicators always represent remaining water.
+type DisplayMode uint8
+
+const (
+	// DisplayUsed (default) renders each detail window as consumed percentage
+	// (100 - Remaining), with the cycle elapsed marker positioned at Elapsed.
+	DisplayUsed DisplayMode = iota
+	// DisplayRemaining renders each detail window as remaining percentage
+	// (Remaining), with the cycle elapsed marker positioned at 100 - Elapsed so
+	// a bar shorter than the marker indicates faster-than-pace consumption.
+	DisplayRemaining
+)
+
 const (
 	// DefaultSize is the standard 36-DIP pool indicator diameter sized for a
 	// 52-DIP workbench navigation rail.
@@ -122,14 +137,18 @@ type IndicatorOptions struct {
 }
 
 // DetailCardOptions configures a standalone or popover-hosted [DetailCard].
+// DisplayMode defaults to [DisplayUsed]; set OnDisplayModeChange to render the
+// interactive mode tag in the card header and keep host preferences in sync.
 type DetailCardOptions struct {
-	Width        float32
-	MaxHeight    float32
-	ShowClose    bool
-	ReduceMotion bool
-	OnClose      func()
-	OnRefresh    func()
-	RenderFooter func(c *ui.Context, pool Pool)
+	Width               float32
+	MaxHeight           float32
+	ShowClose           bool
+	ReduceMotion        bool
+	DisplayMode         DisplayMode
+	OnDisplayModeChange func(DisplayMode)
+	OnClose             func()
+	OnRefresh           func()
+	RenderFooter        func(c *ui.Context, pool Pool)
 }
 
 // RailOptions configures a vertical [Rail] of subscription quota pools and its
@@ -138,22 +157,25 @@ type DetailCardOptions struct {
 // OnRefresh fires when a card first opens interactively, on a direct click
 // switch, or when the user activates the card's refresh control. A hover
 // switch refreshes only after the card stays open for a short delay.
+// DisplayMode and OnDisplayModeChange forward to the anchored [DetailCard].
 type RailOptions struct {
-	Variant          Variant
-	HidePercent      bool
-	Width            float32
-	PoolSize         float32
-	Gap              float32
-	AlignBottom      bool
-	OpenOnHover      bool
-	CardWidth        float32
-	CardMaxHeight    float32
-	Disabled         bool
-	ReduceMotion     bool
-	Label            string
-	OnOpenChange     func(id string, pinned bool)
-	OnRefresh        func(pool Pool)
-	RenderCardFooter func(c *ui.Context, pool Pool)
+	Variant             Variant
+	HidePercent         bool
+	Width               float32
+	PoolSize            float32
+	Gap                 float32
+	AlignBottom         bool
+	OpenOnHover         bool
+	CardWidth           float32
+	CardMaxHeight       float32
+	DisplayMode         DisplayMode
+	Disabled            bool
+	ReduceMotion        bool
+	Label               string
+	OnDisplayModeChange func(DisplayMode)
+	OnOpenChange        func(id string, pinned bool)
+	OnRefresh           func(pool Pool)
+	RenderCardFooter    func(c *ui.Context, pool Pool)
 }
 
 func isFinite(v float64) bool {

@@ -499,13 +499,23 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				}
 			}
 
+			var onDisplayModeChange func(DisplayMode)
+			if o.OnDisplayModeChange != nil {
+				onDisplayModeChange = func(mode DisplayMode) {
+					o.OnDisplayModeChange(mode)
+					c.Invalidate()
+				}
+			}
+
 			panel.Children(func() {
 				c.Key(openRow.key.native)
 				DetailCard(c, openRow.pool, DetailCardOptions{
-					Width:        effWidth,
-					MaxHeight:    effMaxH,
-					ShowClose:    state.Pinned,
-					ReduceMotion: o.ReduceMotion,
+					Width:               effWidth,
+					MaxHeight:           effMaxH,
+					ShowClose:           state.Pinned,
+					ReduceMotion:        o.ReduceMotion,
+					DisplayMode:         o.DisplayMode,
+					OnDisplayModeChange: onDisplayModeChange,
 					OnClose: func() {
 						if !state.owns(openRow.key) {
 							return

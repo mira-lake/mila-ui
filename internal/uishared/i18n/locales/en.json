@@ -1527,7 +1527,19 @@
     }
   },
   "quotaPoolRemainingTip": "{value} left",
+  "@quotaPoolUsedTip": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaPoolUsedTip": "{value} used",
   "quotaPoolUsed": "used",
+  "quotaPoolModeUsed": "Used",
+  "quotaPoolModeRemaining": "Left",
+  "quotaPoolModeSwitchToRemaining": "Showing used percentage; click to switch to remaining",
+  "quotaPoolModeSwitchToUsed": "Showing remaining percentage; click to switch to used",
   "collectionQueryToolbar": "Query toolbar",
   "collectionError": "Couldn’t load results: {error}. There are no results to display.",
   "collectionErrorRetained": "Couldn’t refresh results: {error}. Previous results are still available.",

@@ -586,3 +586,31 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatal("the narrow row clear action did not clear the first binding")
 	}
 }
+
+func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
+	d := newKeybindingsDemo()
+	d.Query = "Editor: Find"
+	tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 1040, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	titleNode, ok := tt.AccessByRole(ui.RoleText, "Editor: Find")
+	if !ok {
+		t.Fatal("missing Editor: Find title node")
+	}
+	whenNode, ok := tt.AccessByRole(ui.RolePopUpButton, "Editor: Find When")
+	if !ok {
+		t.Fatal("missing Editor: Find When selector")
+	}
+	titleMidY := titleNode.Bounds.Y + titleNode.Bounds.H/2
+	whenMidY := whenNode.Bounds.Y + whenNode.Bounds.H/2
+	if dy := titleMidY - whenMidY; dy < -6 || dy > 6 {
+		t.Fatalf("desktop When selector should sit inline on the same row as the title: title=%+v when=%+v", titleNode.Bounds, whenNode.Bounds)
+	}
+	if whenNode.Bounds.X < titleNode.Bounds.X+titleNode.Bounds.W {
+		t.Fatalf("desktop When selector should sit to the right of the title: title=%+v when=%+v", titleNode.Bounds, whenNode.Bounds)
+	}
+	if _, hasPrefix := tt.AccessByRole(ui.RoleText, "When"); hasPrefix {
+		t.Fatal("desktop keybinding row should not render redundant inline When prefix text")
+	}
+}

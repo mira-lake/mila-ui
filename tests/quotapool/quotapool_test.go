@@ -308,7 +308,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 		})
 	}, 420, 520)
 
-	for _, want := range []string{"Antigravity", "Primary pool", "Secondary bucket", "Opus · Codex", "5-hour window", "7-day cycle", "74%", "62%", "18%"} {
+	for _, want := range []string{"Antigravity", "Primary pool", "Secondary bucket", "Opus · Codex", "5-hour window", "7-day cycle", "26%", "38%", "82%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("detail card missing expected text %q", want)
 		}
@@ -318,7 +318,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 		t.Fatal("footer action callback did not fire")
 	}
 
-	// Fallback when Groups is omitted: builds default primary + secondary rows.
+	// Fallback when Groups is omitted: builds default primary + secondary rows in default DisplayUsed mode.
 	ttFallback := ui.NewTester(func(c *ui.Context) {
 		quotapool.DetailCard(c, quotapool.Pool{
 			ID:           "plain",
@@ -328,8 +328,8 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 			Secondary:    31,
 		}, quotapool.DetailCardOptions{})
 	}, 400, 300)
-	if !ttFallback.HasText("64%") || !ttFallback.HasText("31%") {
-		t.Fatal("fallback detail card should render primary and secondary rows")
+	if !ttFallback.HasText("36%") || !ttFallback.HasText("69%") {
+		t.Fatal("fallback detail card should render primary and secondary rows in default used mode")
 	}
 }
 
@@ -363,9 +363,9 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	tt.Frame()
 
 	// Narrow layout: percentage stays inside the 200 DIP card and label shrinks without overflowing it.
-	pctNode, ok := tt.AccessByRole(ui.RoleText, "8%")
+	pctNode, ok := tt.AccessByRole(ui.RoleText, "92%")
 	if !ok {
-		t.Fatal("missing 8% percentage text in narrow detail card")
+		t.Fatal("missing 92% used percentage text in narrow detail card")
 	}
 	if pctNode.Bounds.X+pctNode.Bounds.W > 200 {
 		t.Fatalf("percentage overflowed 200 DIP card: %+v", pctNode.Bounds)
@@ -394,6 +394,86 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("DetailCardOptions.ReduceMotion should settle CapacityBar immediately with zero pending frames")
+	}
+}
+
+func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
+	elapsed := 42.0
+	var mode quotapool.DisplayMode
+	var changes []quotapool.DisplayMode
+
+	pool := quotapool.Pool{
+		ID:      "codex",
+		Label:   "Codex",
+		Primary: 8,
+		Groups: []quotapool.Group{{
+			ID: "g",
+			Windows: []quotapool.Window{{
+				ID:        "5h",
+				Label:     "5-hour window",
+				Remaining: 8,
+				Elapsed:   &elapsed,
+				Meta:      "Resets in 48m",
+			}},
+		}},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		quotapool.DetailCard(c, pool, quotapool.DetailCardOptions{
+			Width:        320,
+			ReduceMotion: true,
+			DisplayMode:  mode,
+			OnDisplayModeChange: func(next quotapool.DisplayMode) {
+				changes = append(changes, next)
+				mode = next
+			},
+		})
+	}, 360, 220)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Zero-value DisplayMode defaults to DisplayUsed: 92% text, Now=92, elapsed tick at 42%.
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
+		t.Fatal("expected default DisplayUsed mode to display 92%")
+	}
+	usedMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 92.0% · used · 8% left · 42% elapsed")
+	if !ok || usedMeter.Now != 92 {
+		t.Fatalf("expected DisplayUsed meter Now=92, ok=%v meter=%+v", ok, usedMeter)
+	}
+	usedImg := tt.Image()
+
+	// Click header mode tag to switch from DisplayUsed -> DisplayRemaining.
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
+	if !ok {
+		t.Fatal("missing header display mode toggle tag in DisplayUsed mode")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if mode != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
+		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode, changes)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "8%"); !ok {
+		t.Fatal("expected DisplayRemaining mode to display 8%")
+	}
+	remMeter, ok := tt.AccessByRole(ui.RoleMeter, "5-hour window · 8.0% · Left · 92% used · 42% elapsed")
+	if !ok || remMeter.Now != 8 {
+		t.Fatalf("expected DisplayRemaining meter Now=8, ok=%v meter=%+v", ok, remMeter)
+	}
+	remImg := tt.Image()
+	if imagesEqual(usedImg, remImg) {
+		t.Fatal("switching DisplayMode between DisplayUsed and DisplayRemaining must visibly change bar fill and elapsed tick")
+	}
+
+	// Click header mode tag again to switch back to DisplayUsed.
+	tagBtn, ok = tt.AccessByRole(ui.RoleButton, "Showing remaining percentage; click to switch to used")
+	if !ok {
+		t.Fatal("missing header display mode toggle tag in DisplayRemaining mode")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	if mode != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
+		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode, changes)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
+		t.Fatal("expected returning to DisplayUsed mode to display 92%")
 	}
 }
 
