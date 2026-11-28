@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -42,6 +43,9 @@ type MenuShortcut struct {
 // Children open a native submenu and do not invoke the parent action.
 type Entry struct {
 	ID, Label, Prefix, Description string
+	// Value displays a concise current-value or active-count readout near the
+	// trailing edge (for example the active sort order or filter count).
+	Value string
 	// InlineDescription puts Description after Label on the same baseline.
 	// Both use body size; weight and color distinguish their roles.
 	InlineDescription          bool
@@ -49,20 +53,33 @@ type Entry struct {
 	IconBadge, Badge           *badge.Options
 	Shortcut                   *MenuShortcut
 	Disabled, Danger, KeepOpen bool
-	Checked                    *bool
+	// Active highlights a modified or currently filtered entry with subtle
+	// accent ink on its icon, label, value, and trailing chevron.
+	Active bool
+	// Control selects the inline control presentation for checkable entries
+	// (Switch, Checkbox, or Visibility eye toggle).
+	Control MenuControl
+	Checked *bool
 	// Selected is a read-only radio state; OnAction owns exclusive selection.
 	// Checked takes precedence when both are supplied.
-	Selected  *bool
-	Avatar    *badge.PresenceAvatarOptions
-	Highlight *MenuHighlight
-	Children  []MenuGroup
+	Selected *bool
+	// SearchPlaceholder mounts a compact live-filter input at the top of this
+	// entry's submenu panel when non-empty.
+	SearchPlaceholder string
+	Avatar            *badge.PresenceAvatarOptions
+	Highlight         *MenuHighlight
+	Children          []MenuGroup
 }
 
 // MenuGroup separates actions with optional headings. IDs are stable among
 // sibling groups. Empty groups produce neither headings nor separators.
+// ActionLabel and OnAction optionally place a quiet trailing header action
+// (such as "Reset" or "Show all") beside Label without closing the menu.
 type MenuGroup struct {
-	ID, Label string
-	Items     []Entry
+	ID, Label   string
+	ActionLabel string
+	OnAction    func()
+	Items       []Entry
 }
 
 // Options configures one menu instance. The host owns open, data and actions.
@@ -199,8 +216,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
-		var build func([]MenuGroup, ui.Element, ui.Element, bool, overlay.SubmenuSource[MenuGroup])
-		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, source overlay.SubmenuSource[MenuGroup]) {
+		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, overlay.SubmenuSource[MenuGroup])
+		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder string, source overlay.SubmenuSource[MenuGroup]) {
 			prefixWidth := rootPrefixWidth
 			if !root {
 				var commandWidth float32
@@ -215,9 +232,20 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
-			leadingSlot := menuHasLeadingSlot(groups)
+			activeGroups := groups
+			searchQuery := ""
+			if !root && searchPlaceholder != "" {
+				searchQuery = renderSubmenuSearchBar(c, panel, searchPlaceholder)
+				activeGroups = filterMenuGroups(groups, searchQuery)
+			}
+			if len(activeGroups) == 0 && searchQuery != "" {
+				ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
+					Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
+				return
+			}
+			leadingSlot := menuHasLeadingSlot(activeGroups)
 			shown := false
-			for groupIndex, group := range groups {
+			for groupIndex, group := range activeGroups {
 				if len(group.Items) == 0 {
 					continue
 				}
@@ -231,9 +259,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						menuSeparator(c)
 					}
 					shown = true
-					if group.Label != "" {
-						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(400).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-					}
+					renderMenuGroupHeader(c, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
 					for rowIndex, entry := range group.Items {
 						c.Key(entry.ID)
 						var item ui.Element
@@ -249,7 +275,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						}
 						disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
 						item.Disabled(disabled)
-						if entry.KeepOpen {
+						if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
 							item.KeepOpen()
 						}
 						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, &appearance.tokens)
@@ -260,10 +286,10 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 							m.Submenu(item, func(panel ui.Element) {
 								children := entry.Children
 								var next overlay.SubmenuSource[MenuGroup]
-								if source != nil {
+								if source != nil && searchQuery == "" {
 									children, next = source(groupIndex, rowIndex)
 								}
-								build(children, panel, item, false, next)
+								build(children, panel, item, false, entry.SearchPlaceholder, next)
 							})
 						} else {
 							item.OnClick(func() {
@@ -286,7 +312,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		if nested {
 			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 		}
-		build(groups, panel, m.Trigger, true, source)
+		build(groups, panel, m.Trigger, true, "", source)
 		menuFooter(c, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
@@ -351,11 +377,11 @@ func simpleMenu(groups []MenuGroup, o Options) bool {
 		return false
 	}
 	for _, group := range groups {
-		if group.Label != "" {
+		if group.Label != "" || group.ActionLabel != "" {
 			return false
 		}
 		for _, item := range group.Items {
-			if item.Description != "" || item.Avatar != nil || item.Prefix != "" || item.Shortcut != nil || item.Badge != nil || item.IconBadge != nil || len(item.Children) > 0 {
+			if item.Description != "" || item.Value != "" || item.Control != MenuControlDefault || item.SearchPlaceholder != "" || item.Avatar != nil || item.Prefix != "" || item.Shortcut != nil || item.Badge != nil || item.IconBadge != nil || len(item.Children) > 0 {
 				return false
 			}
 		}
@@ -366,7 +392,7 @@ func simpleMenu(groups []MenuGroup, o Options) bool {
 func menuHasLeadingSlot(groups []MenuGroup) bool {
 	for _, group := range groups {
 		for _, item := range group.Items {
-			if item.Icon != nil || item.Avatar != nil || item.Checked != nil {
+			if item.Icon != nil || item.Avatar != nil || (item.Checked != nil && (item.Control == MenuControlDefault || item.Control == MenuControlCheckbox)) {
 				return true
 			}
 		}

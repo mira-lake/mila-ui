@@ -161,6 +161,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Menu-09", "Workspace Identity Menu", identityMenuCatalogEntry(0)),
 	catalogIdentity("Menu-10", "Account Switcher Menu", identityMenuCatalogEntry(1)),
 	catalogIdentity("Menu-11", "Descriptive Action Menu", descriptiveMenuCatalogEntry()),
+	catalogIdentity("Menu-12", "View & Filter Control Menu", controlMenuCatalogEntry()),
 	catalogIdentity("SessionMenu-01", "Session Action Menu", menuCatalogEntry(8, "menu-session")),
 	catalogIdentity("WorktreeMenu-01", "Worktree & Git Action Menu", worktreeMenuCatalogEntry()),
 	catalogIdentity("ContextMenu-01", "Context Menu", menuCatalogEntry(9, "menu-context")),

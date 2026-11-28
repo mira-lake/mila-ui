@@ -32,7 +32,7 @@ func TestCatalogOrderIndependentOfLocatorsAndPhysicalOrder(t *testing.T) {
 
 func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 	for _, item := range []struct{ code, badge string }{
-		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "13"}, {"Working-01", "01"}, {"Working-02", "02"},
+		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "14"}, {"Working-01", "01"}, {"Working-02", "02"},
 	} {
 		e, ok := LookupCatalogCode(item.code)
 		if !ok || sidebarBadge(e) != item.badge {
@@ -47,8 +47,8 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 513 {
-		t.Fatalf("active forms = %d, want 513", got)
+	if got := len(entries); got != 514 {
+		t.Fatalf("active forms = %d, want 514", got)
 	}
 	sortNavigationEntries(entries)
 	prefixModules := make(map[string]string)

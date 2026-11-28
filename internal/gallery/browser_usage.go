@@ -111,6 +111,14 @@ if !expanded {
     HasRemote: wt.HasRemote, HasUpstream: wt.HasUpstream,
     OnAction: dispatchWorktreeAction,
 }, worktreeRow)`,
+	"menu-control": `menu.DropdownMenu(c, &model.Open, []menu.MenuGroup{{
+    ID: "props", Label: "Properties", ActionLabel: "Reset", OnAction: resetPrefs,
+    Items: []menu.Entry{
+        {ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: sortLabel, Active: true, Children: sortSubmenu},
+        {ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
+        {ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: &prefs.Compact, Control: menu.MenuControlSwitch},
+    },
+}}, menu.Options{Label: "View options", Width: 264, OnAction: handleAction})`,
 	"context-percent": `meter.ContextPercent(c, snapshot)
 tone := meter.ContextPercentColor(c, snapshot)`,
 	"context-window":  `meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

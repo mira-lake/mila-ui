@@ -20,9 +20,14 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
 	highlighted := item.Highlighted() && !item.IsDisabled()
+	isVisHidden := e.Control == MenuControlVisibility && e.Checked != nil && !*e.Checked
 	if e.Danger {
 		foreground = tok.Action.DangerText
 		iconColor = foreground
+	} else if e.Active || isVisHidden {
+		foreground = tok.Status.Info.Text
+		secondary = tok.Status.Info.Text
+		iconColor = tok.Status.Info.Text
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
@@ -41,7 +46,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		}
 		item.Background(bg)
 	}
-	if highlighted {
+	if highlighted && !e.Active && !isVisHidden {
 		iconColor = foreground
 	}
 	if item.IsDisabled() {
@@ -88,9 +93,11 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			}
 			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
 				switch {
-				case e.Checked != nil && *e.Checked:
+				case e.Checked != nil && e.Control == MenuControlCheckbox:
+					renderMenuInlineCheckbox(c, *tok, *e.Checked, disabled)
+				case e.Checked != nil && e.Control == MenuControlDefault && *e.Checked:
 					menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
-				case e.Checked != nil && e.Avatar == nil && e.Icon == nil:
+				case e.Checked != nil && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:
 					menuGlyph(c, icons.Square(), theme.IconDefault, iconColor, highlighted)
 				case e.Icon != nil:
 					menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
@@ -166,10 +173,18 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			c.Key("trailing-badge")
 			badge.Badge(c, bo)
 		}
+		if e.Value != "" {
+			ui.Text(c, e.Value).FontSize(theme.FontCaption).FontFeatures("tnum").
+				TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
+		}
 		if e.Shortcut != nil && e.Shortcut.Hint != "" {
 			ui.Text(c, e.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
-		if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
+		if e.Checked != nil && e.Control == MenuControlSwitch {
+			renderMenuInlineSwitch(c, item, *tok, *e.Checked, disabled)
+		} else if e.Checked != nil && e.Control == MenuControlVisibility {
+			renderMenuVisibilityIcon(c, *tok, *e.Checked, e.Active, highlighted, disabled)
+		} else if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
 			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
 				checked := e.Checked
 				if checked == nil {
@@ -185,7 +200,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			if c.Direction() == ui.RightToLeft {
 				chevron = icons.ChevronLeft()
 			}
-			ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+			ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
 		} else if e.TrailingIcon != nil {
 			ink := secondary
 			if highlighted {
@@ -234,9 +249,18 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
 		w += bw + menuItemGap
 	}
+	if e.Value != "" {
+		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: c.Theme().Font, Size: theme.FontCaption})
+		w += valW + menuItemGap
+	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
 		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: theme.FontCaption})
 		w += hint + menuItemGap
+	}
+	if e.Checked != nil && e.Control == MenuControlSwitch {
+		w += menuSwitchTrackW + menuItemGap
+	} else if e.Checked != nil && e.Control == MenuControlVisibility {
+		w += 18 + menuItemGap
 	}
 	if e.TrailingIcon != nil || len(e.Children) > 0 {
 		w += theme.IconSmall + menuItemGap
@@ -255,7 +279,7 @@ func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWid
 				prefixWidth = max(prefixWidth, menuCommandWidth(c, e.Prefix))
 				measure = true
 			}
-			if (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.BadgeVisible(*e.Badge)) {
+			if e.Value != "" || e.Control != MenuControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.BadgeVisible(*e.Badge)) {
 				measure = true
 			}
 		}

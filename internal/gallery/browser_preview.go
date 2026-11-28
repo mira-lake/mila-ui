@@ -548,6 +548,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderWorktreeMenu(c, &s.WorktreeMenus.Preview, s.Appearance, true) }
 	case descriptiveMenuID:
 		return func(s *State, c *ui.Context) { renderDescriptiveMenu(c, &s.DescriptiveMenus.Preview) }
+	case controlMenuID:
+		return func(s *State, c *ui.Context) { renderControlMenu(c, &s.ControlMenus.Preview, s.Appearance, true) }
 	case keybindingsSettingsID:
 		return func(s *State, c *ui.Context) { renderKeybindingsPreview(c, s.Keybindings.owner(true, false)) }
 	case "tool-call":

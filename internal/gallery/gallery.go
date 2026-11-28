@@ -145,6 +145,7 @@ type State struct {
 	Menus                   menuFamily
 	IdentityMenus           identityMenuFamily
 	DescriptiveMenus        descriptiveMenuFamily
+	ControlMenus            controlMenuFamily
 	HoldMenus               holdMenuFamily
 	WorktreeMenus           worktreeMenuFamily
 	Sliders                 sliderFamily

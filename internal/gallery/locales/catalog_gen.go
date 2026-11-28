@@ -42546,6 +42546,536 @@ func (msgs Messages) MenuContractTitle() string {
 	return Catalog.Format(msgs.locale, "menuContractTitle", nil)
 }
 
+// MenuControlActMarkDone says "全部标为已读"
+// in the language the app shows.
+func MenuControlActMarkDone() string { return In(i18n.Locale()).MenuControlActMarkDone() }
+
+// MenuControlActMarkDone says "全部标为已读"
+// in the language of msgs.
+func (msgs Messages) MenuControlActMarkDone() string {
+	return Catalog.Format(msgs.locale, "menuControlActMarkDone", nil)
+}
+
+// MenuControlActNewFolder says "新建文件夹"
+// in the language the app shows.
+func MenuControlActNewFolder() string { return In(i18n.Locale()).MenuControlActNewFolder() }
+
+// MenuControlActNewFolder says "新建文件夹"
+// in the language of msgs.
+func (msgs Messages) MenuControlActNewFolder() string {
+	return Catalog.Format(msgs.locale, "menuControlActNewFolder", nil)
+}
+
+// MenuControlActViewAll says "查看全部条目"
+// in the language the app shows.
+func MenuControlActViewAll() string { return In(i18n.Locale()).MenuControlActViewAll() }
+
+// MenuControlActViewAll says "查看全部条目"
+// in the language of msgs.
+func (msgs Messages) MenuControlActViewAll() string {
+	return Catalog.Format(msgs.locale, "menuControlActViewAll", nil)
+}
+
+// MenuControlCompactView says "紧凑视图"
+// in the language the app shows.
+func MenuControlCompactView() string { return In(i18n.Locale()).MenuControlCompactView() }
+
+// MenuControlCompactView says "紧凑视图"
+// in the language of msgs.
+func (msgs Messages) MenuControlCompactView() string {
+	return Catalog.Format(msgs.locale, "menuControlCompactView", nil)
+}
+
+// MenuControlContract says "视图与筛选控制菜单在同一级联浮层中混排五类交互：带右侧动作（重置/…"
+// in the language the app shows.
+func MenuControlContract() string { return In(i18n.Locale()).MenuControlContract() }
+
+// MenuControlContract says "视图与筛选控制菜单在同一级联浮层中混排五类交互：带右侧动作（重置/…"
+// in the language of msgs.
+func (msgs Messages) MenuControlContract() string {
+	return Catalog.Format(msgs.locale, "menuControlContract", nil)
+}
+
+// MenuControlContractTitle says "控制菜单交互约定"
+// in the language the app shows.
+func MenuControlContractTitle() string { return In(i18n.Locale()).MenuControlContractTitle() }
+
+// MenuControlContractTitle says "控制菜单交互约定"
+// in the language of msgs.
+func (msgs Messages) MenuControlContractTitle() string {
+	return Catalog.Format(msgs.locale, "menuControlContractTitle", nil)
+}
+
+// MenuControlEmptyList says "当前筛选条件下没有可见条目，点菜单右上角「重置」可一键恢复。"
+// in the language the app shows.
+func MenuControlEmptyList() string { return In(i18n.Locale()).MenuControlEmptyList() }
+
+// MenuControlEmptyList says "当前筛选条件下没有可见条目，点菜单右上角「重置」可一键恢复。"
+// in the language of msgs.
+func (msgs Messages) MenuControlEmptyList() string {
+	return Catalog.Format(msgs.locale, "menuControlEmptyList", nil)
+}
+
+// MenuControlEventMarkDone says "已执行一次性动作：全部标为已读（菜单自动关闭）"
+// in the language the app shows.
+func MenuControlEventMarkDone() string { return In(i18n.Locale()).MenuControlEventMarkDone() }
+
+// MenuControlEventMarkDone says "已执行一次性动作：全部标为已读（菜单自动关闭）"
+// in the language of msgs.
+func (msgs Messages) MenuControlEventMarkDone() string {
+	return Catalog.Format(msgs.locale, "menuControlEventMarkDone", nil)
+}
+
+// MenuControlEventNewFolder says "已执行一次性动作：新建文件夹（菜单自动关闭）"
+// in the language the app shows.
+func MenuControlEventNewFolder() string { return In(i18n.Locale()).MenuControlEventNewFolder() }
+
+// MenuControlEventNewFolder says "已执行一次性动作：新建文件夹（菜单自动关闭）"
+// in the language of msgs.
+func (msgs Messages) MenuControlEventNewFolder() string {
+	return Catalog.Format(msgs.locale, "menuControlEventNewFolder", nil)
+}
+
+// MenuControlEventReset says "已重置全部排序、筛选与开关"
+// in the language the app shows.
+func MenuControlEventReset() string { return In(i18n.Locale()).MenuControlEventReset() }
+
+// MenuControlEventReset says "已重置全部排序、筛选与开关"
+// in the language of msgs.
+func (msgs Messages) MenuControlEventReset() string {
+	return Catalog.Format(msgs.locale, "menuControlEventReset", nil)
+}
+
+// MenuControlEventShowAll says "已恢复显示全部属性列"
+// in the language the app shows.
+func MenuControlEventShowAll() string { return In(i18n.Locale()).MenuControlEventShowAll() }
+
+// MenuControlEventShowAll says "已恢复显示全部属性列"
+// in the language of msgs.
+func (msgs Messages) MenuControlEventShowAll() string {
+	return Catalog.Format(msgs.locale, "menuControlEventShowAll", nil)
+}
+
+// MenuControlEventViewAll says "已查看全部条目并重置筛选"
+// in the language the app shows.
+func MenuControlEventViewAll() string { return In(i18n.Locale()).MenuControlEventViewAll() }
+
+// MenuControlEventViewAll says "已查看全部条目并重置筛选"
+// in the language of msgs.
+func (msgs Messages) MenuControlEventViewAll() string {
+	return Catalog.Format(msgs.locale, "menuControlEventViewAll", nil)
+}
+
+// MenuControlFacetSource says "来源"
+// in the language the app shows.
+func MenuControlFacetSource() string { return In(i18n.Locale()).MenuControlFacetSource() }
+
+// MenuControlFacetSource says "来源"
+// in the language of msgs.
+func (msgs Messages) MenuControlFacetSource() string {
+	return Catalog.Format(msgs.locale, "menuControlFacetSource", nil)
+}
+
+// MenuControlFacetStatus says "状态"
+// in the language the app shows.
+func MenuControlFacetStatus() string { return In(i18n.Locale()).MenuControlFacetStatus() }
+
+// MenuControlFacetStatus says "状态"
+// in the language of msgs.
+func (msgs Messages) MenuControlFacetStatus() string {
+	return Catalog.Format(msgs.locale, "menuControlFacetStatus", nil)
+}
+
+// MenuControlFacetType says "会话类型"
+// in the language the app shows.
+func MenuControlFacetType() string { return In(i18n.Locale()).MenuControlFacetType() }
+
+// MenuControlFacetType says "会话类型"
+// in the language of msgs.
+func (msgs Messages) MenuControlFacetType() string {
+	return Catalog.Format(msgs.locale, "menuControlFacetType", nil)
+}
+
+// MenuControlFilter says "筛选"
+// in the language the app shows.
+func MenuControlFilter() string { return In(i18n.Locale()).MenuControlFilter() }
+
+// MenuControlFilter says "筛选"
+// in the language of msgs.
+func (msgs Messages) MenuControlFilter() string {
+	return Catalog.Format(msgs.locale, "menuControlFilter", nil)
+}
+
+// MenuControlFilterSearch says "搜索筛选条件…"
+// in the language the app shows.
+func MenuControlFilterSearch() string { return In(i18n.Locale()).MenuControlFilterSearch() }
+
+// MenuControlFilterSearch says "搜索筛选条件…"
+// in the language of msgs.
+func (msgs Messages) MenuControlFilterSearch() string {
+	return Catalog.Format(msgs.locale, "menuControlFilterSearch", nil)
+}
+
+// MenuControlGroup says "分组"
+// in the language the app shows.
+func MenuControlGroup() string { return In(i18n.Locale()).MenuControlGroup() }
+
+// MenuControlGroup says "分组"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroup() string {
+	return Catalog.Format(msgs.locale, "menuControlGroup", nil)
+}
+
+// MenuControlGroupActions says "操作"
+// in the language the app shows.
+func MenuControlGroupActions() string { return In(i18n.Locale()).MenuControlGroupActions() }
+
+// MenuControlGroupActions says "操作"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupActions() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupActions", nil)
+}
+
+// MenuControlGroupBy says "分组依据"
+// in the language the app shows.
+func MenuControlGroupBy() string { return In(i18n.Locale()).MenuControlGroupBy() }
+
+// MenuControlGroupBy says "分组依据"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupBy() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupBy", nil)
+}
+
+// MenuControlGroupNone says "无"
+// in the language the app shows.
+func MenuControlGroupNone() string { return In(i18n.Locale()).MenuControlGroupNone() }
+
+// MenuControlGroupNone says "无"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupNone() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupNone", nil)
+}
+
+// MenuControlGroupProps says "属性"
+// in the language the app shows.
+func MenuControlGroupProps() string { return In(i18n.Locale()).MenuControlGroupProps() }
+
+// MenuControlGroupProps says "属性"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupProps() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupProps", nil)
+}
+
+// MenuControlGroupStatus says "状态"
+// in the language the app shows.
+func MenuControlGroupStatus() string { return In(i18n.Locale()).MenuControlGroupStatus() }
+
+// MenuControlGroupStatus says "状态"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupStatus() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupStatus", nil)
+}
+
+// MenuControlGroupWorkspace says "工作区"
+// in the language the app shows.
+func MenuControlGroupWorkspace() string { return In(i18n.Locale()).MenuControlGroupWorkspace() }
+
+// MenuControlGroupWorkspace says "工作区"
+// in the language of msgs.
+func (msgs Messages) MenuControlGroupWorkspace() string {
+	return Catalog.Format(msgs.locale, "menuControlGroupWorkspace", nil)
+}
+
+// MenuControlHideHibernated says "隐藏休眠项"
+// in the language the app shows.
+func MenuControlHideHibernated() string { return In(i18n.Locale()).MenuControlHideHibernated() }
+
+// MenuControlHideHibernated says "隐藏休眠项"
+// in the language of msgs.
+func (msgs Messages) MenuControlHideHibernated() string {
+	return Catalog.Format(msgs.locale, "menuControlHideHibernated", nil)
+}
+
+// MenuControlItem1 says "并发路由与状态机收敛"
+// in the language the app shows.
+func MenuControlItem1() string { return In(i18n.Locale()).MenuControlItem1() }
+
+// MenuControlItem1 says "并发路由与状态机收敛"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem1() string {
+	return Catalog.Format(msgs.locale, "menuControlItem1", nil)
+}
+
+// MenuControlItem2 says "交互终端联调与构建校验"
+// in the language the app shows.
+func MenuControlItem2() string { return In(i18n.Locale()).MenuControlItem2() }
+
+// MenuControlItem2 says "交互终端联调与构建校验"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem2() string {
+	return Catalog.Format(msgs.locale, "menuControlItem2", nil)
+}
+
+// MenuControlItem3 says "设计评审与 API 契约核对"
+// in the language the app shows.
+func MenuControlItem3() string { return In(i18n.Locale()).MenuControlItem3() }
+
+// MenuControlItem3 says "设计评审与 API 契约核对"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem3() string {
+	return Catalog.Format(msgs.locale, "menuControlItem3", nil)
+}
+
+// MenuControlItem4 says "组件指南与用法同步"
+// in the language the app shows.
+func MenuControlItem4() string { return In(i18n.Locale()).MenuControlItem4() }
+
+// MenuControlItem4 says "组件指南与用法同步"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem4() string {
+	return Catalog.Format(msgs.locale, "menuControlItem4", nil)
+}
+
+// MenuControlItem5 says "路由鉴权与限流策略复核"
+// in the language the app shows.
+func MenuControlItem5() string { return In(i18n.Locale()).MenuControlItem5() }
+
+// MenuControlItem5 says "路由鉴权与限流策略复核"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem5() string {
+	return Catalog.Format(msgs.locale, "menuControlItem5", nil)
+}
+
+// MenuControlItem6 says "旧版代理节点配置清理"
+// in the language the app shows.
+func MenuControlItem6() string { return In(i18n.Locale()).MenuControlItem6() }
+
+// MenuControlItem6 says "旧版代理节点配置清理"
+// in the language of msgs.
+func (msgs Messages) MenuControlItem6() string {
+	return Catalog.Format(msgs.locale, "menuControlItem6", nil)
+}
+
+// MenuControlKindAgent says "智能体"
+// in the language the app shows.
+func MenuControlKindAgent() string { return In(i18n.Locale()).MenuControlKindAgent() }
+
+// MenuControlKindAgent says "智能体"
+// in the language of msgs.
+func (msgs Messages) MenuControlKindAgent() string {
+	return Catalog.Format(msgs.locale, "menuControlKindAgent", nil)
+}
+
+// MenuControlKindAsk says "提问"
+// in the language the app shows.
+func MenuControlKindAsk() string { return In(i18n.Locale()).MenuControlKindAsk() }
+
+// MenuControlKindAsk says "提问"
+// in the language of msgs.
+func (msgs Messages) MenuControlKindAsk() string {
+	return Catalog.Format(msgs.locale, "menuControlKindAsk", nil)
+}
+
+// MenuControlKindCLI says "终端 CLI"
+// in the language the app shows.
+func MenuControlKindCLI() string { return In(i18n.Locale()).MenuControlKindCLI() }
+
+// MenuControlKindCLI says "终端 CLI"
+// in the language of msgs.
+func (msgs Messages) MenuControlKindCLI() string {
+	return Catalog.Format(msgs.locale, "menuControlKindCLI", nil)
+}
+
+// MenuControlPropKind says "类型标签"
+// in the language the app shows.
+func MenuControlPropKind() string { return In(i18n.Locale()).MenuControlPropKind() }
+
+// MenuControlPropKind says "类型标签"
+// in the language of msgs.
+func (msgs Messages) MenuControlPropKind() string {
+	return Catalog.Format(msgs.locale, "menuControlPropKind", nil)
+}
+
+// MenuControlPropPR says "拉取请求"
+// in the language the app shows.
+func MenuControlPropPR() string { return In(i18n.Locale()).MenuControlPropPR() }
+
+// MenuControlPropPR says "拉取请求"
+// in the language of msgs.
+func (msgs Messages) MenuControlPropPR() string {
+	return Catalog.Format(msgs.locale, "menuControlPropPR", nil)
+}
+
+// MenuControlPropStatus says "状态点"
+// in the language the app shows.
+func MenuControlPropStatus() string { return In(i18n.Locale()).MenuControlPropStatus() }
+
+// MenuControlPropStatus says "状态点"
+// in the language of msgs.
+func (msgs Messages) MenuControlPropStatus() string {
+	return Catalog.Format(msgs.locale, "menuControlPropStatus", nil)
+}
+
+// MenuControlPropSubtasks says "子任务计数"
+// in the language the app shows.
+func MenuControlPropSubtasks() string { return In(i18n.Locale()).MenuControlPropSubtasks() }
+
+// MenuControlPropSubtasks says "子任务计数"
+// in the language of msgs.
+func (msgs Messages) MenuControlPropSubtasks() string {
+	return Catalog.Format(msgs.locale, "menuControlPropSubtasks", nil)
+}
+
+// MenuControlPropUpdated says "更新时间"
+// in the language the app shows.
+func MenuControlPropUpdated() string { return In(i18n.Locale()).MenuControlPropUpdated() }
+
+// MenuControlPropUpdated says "更新时间"
+// in the language of msgs.
+func (msgs Messages) MenuControlPropUpdated() string {
+	return Catalog.Format(msgs.locale, "menuControlPropUpdated", nil)
+}
+
+// MenuControlPurpose says "在一张级联浮层里混排单选、可搜索多选筛选、小眼睛显隐、行内开关与一次性动作。"
+// in the language the app shows.
+func MenuControlPurpose() string { return In(i18n.Locale()).MenuControlPurpose() }
+
+// MenuControlPurpose says "在一张级联浮层里混排单选、可搜索多选筛选、小眼睛显隐、行内开关与一次性动作。"
+// in the language of msgs.
+func (msgs Messages) MenuControlPurpose() string {
+	return Catalog.Format(msgs.locale, "menuControlPurpose", nil)
+}
+
+// MenuControlReset says "重置"
+// in the language the app shows.
+func MenuControlReset() string { return In(i18n.Locale()).MenuControlReset() }
+
+// MenuControlReset says "重置"
+// in the language of msgs.
+func (msgs Messages) MenuControlReset() string {
+	return Catalog.Format(msgs.locale, "menuControlReset", nil)
+}
+
+// MenuControlShowAll says "显示全部"
+// in the language the app shows.
+func MenuControlShowAll() string { return In(i18n.Locale()).MenuControlShowAll() }
+
+// MenuControlShowAll says "显示全部"
+// in the language of msgs.
+func (msgs Messages) MenuControlShowAll() string {
+	return Catalog.Format(msgs.locale, "menuControlShowAll", nil)
+}
+
+// MenuControlShowSubtasks says "显示子任务徽标"
+// in the language the app shows.
+func MenuControlShowSubtasks() string { return In(i18n.Locale()).MenuControlShowSubtasks() }
+
+// MenuControlShowSubtasks says "显示子任务徽标"
+// in the language of msgs.
+func (msgs Messages) MenuControlShowSubtasks() string {
+	return Catalog.Format(msgs.locale, "menuControlShowSubtasks", nil)
+}
+
+// MenuControlSort says "排序"
+// in the language the app shows.
+func MenuControlSort() string { return In(i18n.Locale()).MenuControlSort() }
+
+// MenuControlSort says "排序"
+// in the language of msgs.
+func (msgs Messages) MenuControlSort() string {
+	return Catalog.Format(msgs.locale, "menuControlSort", nil)
+}
+
+// MenuControlSortCreated says "最近创建"
+// in the language the app shows.
+func MenuControlSortCreated() string { return In(i18n.Locale()).MenuControlSortCreated() }
+
+// MenuControlSortCreated says "最近创建"
+// in the language of msgs.
+func (msgs Messages) MenuControlSortCreated() string {
+	return Catalog.Format(msgs.locale, "menuControlSortCreated", nil)
+}
+
+// MenuControlSortName says "名称 A–Z"
+// in the language the app shows.
+func MenuControlSortName() string { return In(i18n.Locale()).MenuControlSortName() }
+
+// MenuControlSortName says "名称 A–Z"
+// in the language of msgs.
+func (msgs Messages) MenuControlSortName() string {
+	return Catalog.Format(msgs.locale, "menuControlSortName", nil)
+}
+
+// MenuControlSortUpdated says "上次更新"
+// in the language the app shows.
+func MenuControlSortUpdated() string { return In(i18n.Locale()).MenuControlSortUpdated() }
+
+// MenuControlSortUpdated says "上次更新"
+// in the language of msgs.
+func (msgs Messages) MenuControlSortUpdated() string {
+	return Catalog.Format(msgs.locale, "menuControlSortUpdated", nil)
+}
+
+// MenuControlSourceLocal says "本地工作区"
+// in the language the app shows.
+func MenuControlSourceLocal() string { return In(i18n.Locale()).MenuControlSourceLocal() }
+
+// MenuControlSourceLocal says "本地工作区"
+// in the language of msgs.
+func (msgs Messages) MenuControlSourceLocal() string {
+	return Catalog.Format(msgs.locale, "menuControlSourceLocal", nil)
+}
+
+// MenuControlSourceRemote says "远端节点"
+// in the language the app shows.
+func MenuControlSourceRemote() string { return In(i18n.Locale()).MenuControlSourceRemote() }
+
+// MenuControlSourceRemote says "远端节点"
+// in the language of msgs.
+func (msgs Messages) MenuControlSourceRemote() string {
+	return Catalog.Format(msgs.locale, "menuControlSourceRemote", nil)
+}
+
+// MenuControlTitle says "视图与筛选控制菜单"
+// in the language the app shows.
+func MenuControlTitle() string { return In(i18n.Locale()).MenuControlTitle() }
+
+// MenuControlTitle says "视图与筛选控制菜单"
+// in the language of msgs.
+func (msgs Messages) MenuControlTitle() string {
+	return Catalog.Format(msgs.locale, "menuControlTitle", nil)
+}
+
+// MenuControlTriggerLabel says "视图与筛选"
+// in the language the app shows.
+func MenuControlTriggerLabel() string { return In(i18n.Locale()).MenuControlTriggerLabel() }
+
+// MenuControlTriggerLabel says "视图与筛选"
+// in the language of msgs.
+func (msgs Messages) MenuControlTriggerLabel() string {
+	return Catalog.Format(msgs.locale, "menuControlTriggerLabel", nil)
+}
+
+// MenuControlUsageTitle says "级联筛选、小眼睛显隐、行内开关与一次性动作"
+// in the language the app shows.
+func MenuControlUsageTitle() string { return In(i18n.Locale()).MenuControlUsageTitle() }
+
+// MenuControlUsageTitle says "级联筛选、小眼睛显隐、行内开关与一次性动作"
+// in the language of msgs.
+func (msgs Messages) MenuControlUsageTitle() string {
+	return Catalog.Format(msgs.locale, "menuControlUsageTitle", nil)
+}
+
+// MenuControlVisibility says "属性可见性"
+// in the language the app shows.
+func MenuControlVisibility() string { return In(i18n.Locale()).MenuControlVisibility() }
+
+// MenuControlVisibility says "属性可见性"
+// in the language of msgs.
+func (msgs Messages) MenuControlVisibility() string {
+	return Catalog.Format(msgs.locale, "menuControlVisibility", nil)
+}
+
 // MenuCustom says "自定义设置项强调色"
 // in the language the app shows.
 //

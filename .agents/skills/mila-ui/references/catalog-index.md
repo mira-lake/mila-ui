@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (513 forms, 109 modules)
+## Gallery showroom (514 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -107,7 +107,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | --- | --- | --- | --- |
 | Button | `Button-01..Button-19` | `button` | [button_actions.go](../../../../internal/gallery/button_actions.go), [button_family.go](../../../../internal/gallery/button_family.go), [button_pixel.go](../../../../internal/gallery/button_pixel.go), [button_slide.go](../../../../internal/gallery/button_slide.go), [button_undo.go](../../../../internal/gallery/button_undo.go) |
 | Link | `Link-01..Link-03` | `link` | [link.go](../../../../internal/gallery/link.go) |
-| Menu | `Menu-01..Menu-11`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_descriptive.go](../../../../internal/gallery/menu_descriptive.go), [menu_hold.go](../../../../internal/gallery/menu_hold.go), [menu_identity.go](../../../../internal/gallery/menu_identity.go) |
+| Menu | `Menu-01..Menu-12`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_control.go](../../../../internal/gallery/menu_control.go), [menu_descriptive.go](../../../../internal/gallery/menu_descriptive.go), [menu_hold.go](../../../../internal/gallery/menu_hold.go), [menu_identity.go](../../../../internal/gallery/menu_identity.go) |
 | Menu Bar | `MenuBar-01..MenuBar-04` | `menubar` | [menu.go](../../../../internal/gallery/menu.go) |
 | Toolbar | `Toolbar-01..Toolbar-04` | `toolbar` | [toolbar.go](../../../../internal/gallery/toolbar.go) |
 | Command Palette | `CommandPalette-01` | `command-palette` | [command_palette.go](../../../../internal/gallery/command_palette.go) |

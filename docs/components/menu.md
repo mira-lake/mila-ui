@@ -365,4 +365,25 @@ destructive highlight foregrounds remain authoritative. Legacy action icon
 callbacks inherit the row's muted/primary ink but are invoked only once and keep
 their caller-owned rendering, without a second blurred invocation.
 
+## View and filter control menu
+
+`Menu-12` (`menu-control`, `-page 799`) combines one-shot actions, exclusive
+cascading radio selections, searchable multi-level checkbox filters, eye
+visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
+
+- **Group header actions (`MenuGroup.ActionLabel` / `OnAction`)**: places a
+  quiet right-aligned action (such as `Reset` or `Show all`) beside the group
+  heading without closing the popup.
+- **Current value & modified tint (`Entry.Value` / `Active`)**: displays the
+  active selection or filter count beside submenu chevrons and tints modified
+  rows with restrained accent ink.
+- **Keep-open inline controls (`Entry.Control`)**: `MenuControlSwitch` renders
+  a compact trailing toggle switch while preserving the leading icon;
+  `MenuControlCheckbox` renders a leading multi-select checkbox; and
+  `MenuControlVisibility` renders a trailing eye / eye-off toggle. All three
+  keep the menu open on click so users can adjust multiple controls in one pass.
+- **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a compact live
+  filter input at the top of a submenu panel that filters entries (including
+  nested child labels) in place.
+
 [Implementation](../../ui/menu)
