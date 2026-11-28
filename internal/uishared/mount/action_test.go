@@ -52,4 +52,24 @@ func TestScheduleAction(t *testing.T) {
 
 func TestScheduleNilAction(t *testing.T) {
 	ScheduleAction(nil, "action", nil)
+
+	siblingID := func(schedule bool) uint64 {
+		var id uint64
+		ui.NewTester(func(c *ui.Context) {
+			host := ui.Box(c).OnChange(func() { t.Error("unexpected host change") })
+			host.Children(func() {
+				c.Key("sibling")
+				if schedule {
+					ScheduleAction(c, "action", nil)
+				}
+				id = ui.Box(c).ID()
+				ui.Box(c.Key("action"))
+			})
+		}, 80, 80)
+		return id
+	}
+	want := siblingID(false)
+	if got := siblingID(true); got != want {
+		t.Fatalf("sibling ID with nil action = %d, want %d", got, want)
+	}
 }
