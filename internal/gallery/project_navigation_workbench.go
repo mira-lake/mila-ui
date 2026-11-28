@@ -27,8 +27,9 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 		paneW, paneH = 290, 176
 	}
 	projects, filtering := d.visibleProjects()
-	monochromeBadges := d.BadgeTint <= 0
-	badgeTint := float32(d.BadgeTint / 100)
+	liveTint := d.BadgeTintEdit.Preview(d.BadgeTint)
+	monochromeBadges := liveTint <= 0
+	badgeTint := float32(liveTint / 100)
 
 	var headerFn func(*ui.Context)
 	if !compact {

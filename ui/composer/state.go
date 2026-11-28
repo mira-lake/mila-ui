@@ -578,13 +578,17 @@ type Options struct {
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions
 	Toolbar            ToolbarOptions
-	Orchestration      OrchestrationOptions
-	Disabled           bool
-	ReadOnly           bool
-	ReduceMotion       bool
-	MaxWidth           float32
-	MaxHeight          float32
-	Appearance         *theme.Appearance
+	// TagTint scales the semantic color concentration of inline references,
+	// commands, skills and attachment anchors from 0% neutral monochrome to
+	// 100% full accent saturation. The zero value uses theme.DefaultTagTintPercent (40%).
+	TagTint       theme.Tint
+	Orchestration OrchestrationOptions
+	Disabled      bool
+	ReadOnly      bool
+	ReduceMotion  bool
+	MaxWidth      float32
+	MaxHeight     float32
+	Appearance    *theme.Appearance
 
 	TopTray         func(c *ui.Context)
 	Header          func(c *ui.Context)

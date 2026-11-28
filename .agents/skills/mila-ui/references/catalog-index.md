@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (516 forms, 109 modules)
+## Gallery showroom (517 forms, 109 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -218,7 +218,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | AI Todo List | `TodoList-01` | `task-checklist` | [todo.go](../../../../internal/gallery/todo.go) |
 | Background Tasks | `TaskMonitor-01` | `task-monitor` | [taskmonitor.go](../../../../internal/gallery/taskmonitor.go) |
 | Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | [taskcard.go](../../../../internal/gallery/taskcard.go) |
-| Speech Bubbles | `SpeechBubble-01..SpeechBubble-04` | `speech-bubble` | [message_images.go](../../../../internal/gallery/message_images.go), [speech_bubble.go](../../../../internal/gallery/speech_bubble.go) |
+| Speech Bubbles | `SpeechBubble-01..SpeechBubble-05` | `speech-bubble` | [message_images.go](../../../../internal/gallery/message_images.go), [speech_bubble.go](../../../../internal/gallery/speech_bubble.go), [speech_bubble_inline_tags.go](../../../../internal/gallery/speech_bubble_inline_tags.go) |
 | Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [messagenav.go](../../../../internal/gallery/messagenav.go) |
 | Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
 | Send Button | `SendButton-01` | `send-button` | [send_button.go](../../../../internal/gallery/send_button.go) |

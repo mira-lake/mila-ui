@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -71,6 +72,7 @@ type navWorkbenchDemo struct {
 	SortMode              string
 	ShowWorkerBadges      bool
 	BadgeTint             float64
+	BadgeTintEdit         settings.SliderEdit
 	ShowRuntimeTag        bool
 	AlwaysShowRuntimeTag  bool
 	DotSemantics          string

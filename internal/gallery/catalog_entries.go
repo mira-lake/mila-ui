@@ -461,6 +461,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("SpeechBubble-02", "Speech Bubble Placement", speechBubbleCatalogEntry(1)),
 	catalogIdentity("SpeechBubble-03", "Long Speech Bubble", speechBubbleCatalogEntry(2)),
 	catalogIdentity("SpeechBubble-04", "Attachment Messages", messageImagesCatalogEntry()),
+	catalogIdentity("SpeechBubble-05", "Inline Tag Messages", speechBubbleInlineTagsCatalogEntry()),
 	catalogIdentity("Timer-01", "Basic Timer", timerCatalogEntry(0)),
 	catalogIdentity("Timer-02", "Timer Appearance", timerCatalogEntry(1)),
 	catalogIdentity("Timer-03", "Timer Sizes", timerCatalogEntry(2)),

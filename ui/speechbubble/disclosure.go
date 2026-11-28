@@ -16,7 +16,7 @@ type contentGeometry struct {
 // messageContent clips the combined message, including attachment controls.
 // A cropped preview is inert: invisible or partially painted controls cannot
 // receive pointer, keyboard or accessibility actions before expansion finishes.
-func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Color, tok *theme.Tokens) {
+func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resolvedInlineTag, maxContentWidth float32, background ui.Color, tok *theme.Tokens) {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Role(ui.RoleGroup)
 	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
 	contentHandle := handlepool.Local(c, root, "content-handle")
@@ -25,12 +25,15 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		c.Key("viewport")
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Clip()
 		var content ui.Element
+		allowTagInput := !c.WindowHidden()
 		clip.Children(func() {
 			c.Key("content")
 			content = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceControl).Bind(contentHandle)
 			content.Children(func() {
 				if o.Content != nil {
 					o.Content()
+				} else if len(inlineTags) > 0 {
+					renderInlineTagText(c, o, inlineTags, maxContentWidth, &allowTagInput, tok)
 				} else if o.Text != "" {
 					ui.Text(c, o.Text).MinWidth(0).Selectable()
 				}
@@ -59,7 +62,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 		full := bounds.H
 		overflow := o.PreviewLines >= 0 && full > limit+.5
 		trimmed := false
-		if overflow && o.Content == nil && o.Text != "" && bounds.W > 0 {
+		if overflow && o.Content == nil && len(inlineTags) == 0 && o.Text != "" && bounds.W > 0 {
 			if end := state.preview.end(o.Text, font, bounds.W, lines); end > 0 && end < limit-.5 {
 				limit, trimmed = end, true
 			}
@@ -89,6 +92,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Colo
 			clip.MaxHeight(limit)
 		}
 		cropped := overflow && (!open || height < full-.5)
+		allowTagInput = !cropped && !c.WindowHidden()
 		content.IgnoreInput(cropped).AccessHidden(cropped)
 		if cropped {
 			root.Label(o.Text)

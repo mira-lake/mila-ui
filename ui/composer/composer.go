@@ -143,7 +143,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	focused := state.editorHandle.Focused(c)
 	tok := composerTokens(c, o.Appearance)
-	palette := resolveComposerPalette(tok, state.PlanMode)
+	palette := resolveComposerPalette(tok, state.PlanMode, o.TagTint)
 
 	minLines := o.MinLines
 	if minLines <= 0 {

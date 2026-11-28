@@ -10,6 +10,9 @@ metadata and independent actions underneath. The gallery places it under
   and an adjustable preview budget.
 - `SpeechBubble-04`: one attachment composition for images, PDFs and files.
   Image count and file inclusion are settings, not separate forms.
+- `SpeechBubble-05`: inline message tags (`/command`, `$skill`, `@file`/`@dir`,
+  and attachment anchors) with hover details, optional click callbacks, narrow
+  truncation, queued state and long-message folding.
 
 
 ## Placement and appearance
@@ -228,5 +231,37 @@ current card, or to the message group when it has been removed. Changing the
 configured image count invalidates a viewer whose occurrence is no longer
 present. Switching images retains the message's expansion state.
 The composition does not implement another zoom engine.
+
+## Inline tags
+
+`Options.InlineTags` accepts explicit host-supplied `InlineTag` ranges over
+`Options.Text` when `Options.Content` is nil. Each `InlineTag` anchors to a
+UTF-8 byte range `[Start, End)` with a stable `ID`, semantic `Kind`
+(`TagCommand`, `TagSkill`, `TagReference` or `TagAttachment`), optional
+display `Label` (defaulting to `Text[Start:End]`), optional hover `Detail`
+tooltip/description and optional `Disabled` flag.
+
+Invalid, out-of-range, non-UTF-8-boundary or overlapping ranges are ignored
+without panicking; unsorted inputs are ordered deterministically by range start.
+When `InlineTags` is empty (or contains no valid entries), `Bubble` takes its
+existing plain-text rendering path unchanged.
+
+Each valid tag renders as an atomic inline chip aligned to the body text
+baseline without inflating adjacent line heights. Chips wrap as whole units,
+truncate long labels with a single-line ellipsis on narrow viewports so they
+never overflow the bubble surface, and adapt to Light, Dark, OLED Pure Black,
+`Queued`, `Unframed` and right-to-left layouts. `Options.InlineTagTint` scales
+chip color concentration via `theme.Tint` from `0%` neutral monochrome to
+`100%` vivid semantic tint (unset defaults to `theme.DefaultTagTintPercent`,
+40%). Selection and copy preserve the original `Text` substring for every
+inline tag.
+
+When `Options.OnInlineTagClick` is non-nil, enabled tags expose native button
+semantics, hover/press styling, pointer cursor, keyboard focus rings and click
+callbacks; `Disabled: true` renders disabled tokens and suppresses activation.
+When `OnInlineTagClick` is nil, tags remain quiet and read-only while still
+displaying `Detail` tooltips on hover. Long messages with inline tags share the
+same `PreviewLines` / `Expanded` disclosure: collapsed chips are inert and
+unfocusable until expanded.
 
 [Implementation](../../ui/speechbubble)

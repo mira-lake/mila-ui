@@ -75,19 +75,13 @@ func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
 }
 
 func sessionBadgeTone(tok theme.Tokens, base theme.Tone, intensity float32, monochrome bool) theme.Tone {
-	neutral := tok.Status.Neutral
 	if monochrome {
-		return neutral
+		return tok.TintTone(base, theme.TintAmount(0), 0)
 	}
-	if intensity <= 0 || intensity >= 1 {
-		return base
+	if intensity <= 0 {
+		return tok.TintTone(base, theme.TintAmount(1), 1)
 	}
-	return theme.Tone{
-		Surface: neutral.Surface.Mix(base.Surface, intensity),
-		Border:  neutral.Border.Mix(base.Border, intensity),
-		Text:    neutral.Text.Mix(base.Text, intensity),
-		Mark:    neutral.Mark.Mix(base.Mark, intensity),
-	}
+	return tok.TintTone(base, theme.TintAmount(intensity), 1)
 }
 
 func styleSessionMicroBadge(box ui.Element, tone theme.Tone) {

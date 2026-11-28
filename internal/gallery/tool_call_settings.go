@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	minToolIconIntensity     = 20.0
+	minToolIconIntensity     = 0.0
 	defaultToolIconIntensity = 60.0
 	defaultToolCardStyle     = "outlined"
 	defaultToolGroupStyle    = "contained"
@@ -130,7 +130,7 @@ type toolCallIconSettings struct {
 	globalEnabled  bool
 	busyIconAccent bool
 	intensityEdit  settings.SliderEdit
-	intensity      float64 // 20..100 percentage scaling via card.ToolIconTint (master switch turns off)
+	intensity      float64 // 0..100 percentage scaling via card.ToolIconTint (master switch turns off)
 	cardStyle      string  // "quiet" | "soft" | "outlined"
 	groupStyle     string  // "contained" | "separated"
 	previewPinned  bool
@@ -554,7 +554,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						scaleInk = t.TextMuted.Alpha(.45)
 					}
 					ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, text("callIconIntensitySoft")+" 20%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+						ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 						ui.Text(c, text("callIconIntensityStandard")+" 60%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 						ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 					})

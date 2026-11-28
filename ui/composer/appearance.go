@@ -46,7 +46,7 @@ func composerTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	return theme.TokensFor(c.Theme())
 }
 
-func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
+func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint) composerPalette {
 	plan := tok.Accent.Green
 	border := tok.Border.Control
 	face := tok.Surface.Raised
@@ -64,17 +64,17 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool) composerPalette {
 		surface:          face,
 		border:           border,
 		plan:             plan,
-		mention:          tok.Accent.Blue,
-		model:            tok.Accent.Brand,
-		session:          tok.Accent.Indigo,
-		skill:            tok.Accent.Green,
-		command:          tok.Accent.Teal,
+		mention:          tok.TintTone(tok.Accent.Blue, tagTint, theme.DefaultTagTintAmount),
+		model:            tok.TintTone(tok.Accent.Brand, tagTint, theme.DefaultTagTintAmount),
+		session:          tok.TintTone(tok.Accent.Indigo, tagTint, theme.DefaultTagTintAmount),
+		skill:            tok.TintTone(tok.Accent.Green, tagTint, theme.DefaultTagTintAmount),
+		command:          tok.TintTone(tok.Accent.Teal, tagTint, theme.DefaultTagTintAmount),
 		chipBg:           tok.Surface.Base,
 		chipHoverBg:      neutralFace(tok, tok.Surface.Hover),
 		chipBorder:       tok.Border.Control,
 		chipHoverBorder:  tok.Border.Strong,
 		chipActiveBorder: tok.Selection.Border,
-		pasteAccent:      tok.Accent.Brand.Text,
+		pasteAccent:      tok.TintColor(tok.Accent.Brand.Text, tok.Status.Neutral.Text, tagTint, theme.DefaultTagTintAmount),
 		dropVeilBg:       tok.Surface.Raised,
 		dropVeilBorder:   tok.Selection.Mark,
 		dropAccent:       tok.Selection.Text,

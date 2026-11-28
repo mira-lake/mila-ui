@@ -268,7 +268,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if clamped.applySnapshot([]byte(`{not-json`)) {
 		t.Fatal("applySnapshot accepted invalid JSON")
 	}
-	if !clamped.applySnapshot([]byte(`{"intensity":5,"cardStyle":"bogus","groupStyle":"bogus","tones":{"system":"moss","unknown":"slate","edit":"nope"}}`)) {
+	if !clamped.applySnapshot([]byte(`{"intensity":-5,"cardStyle":"bogus","groupStyle":"bogus","tones":{"system":"moss","unknown":"slate","edit":"nope"}}`)) {
 		t.Fatal("applySnapshot failed on partial payload")
 	}
 	if clamped.intensity != minToolIconIntensity ||

@@ -53,7 +53,7 @@ composer.Composer(c, &w.composerState, composer.Options{
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
 - **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
-- **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`04`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`05`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
   - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Workbench & Scenarios** layout; key before construction and allocate bounded height or `Grow(1)`. See the [Thread Info implementation](../../../../internal/gallery/threadinfo.go) (`ThreadInfo-01`) for composing session metadata, collaboration trees, git commits, and artifacts.

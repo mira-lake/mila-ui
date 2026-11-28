@@ -57,6 +57,18 @@ type Options struct {
 	// Positive values add a localized count beside the complete-message disclosure.
 	// Zero or negative values omit it; the component does not inspect slot children.
 	AttachmentCount int
+	// InlineTags highlights host-supplied UTF-8 byte ranges [Start, End) in Text
+	// as compact inline chips when Content is nil. Invalid, out-of-range or
+	// overlapping ranges are ignored. When empty, Bubble uses the plain-text path.
+	InlineTags []InlineTag
+	// InlineTagTint scales the semantic color concentration of InlineTags from
+	// 0% neutral monochrome to 100% full accent saturation. The zero value uses
+	// theme.DefaultTagTintPercent (40%).
+	InlineTagTint theme.Tint
+	// OnInlineTagClick runs when a user activates an enabled InlineTag via pointer
+	// or keyboard. When nil, inline tags render as quiet read-only chips while
+	// still showing Detail tooltips on hover.
+	OnInlineTagClick func(InlineTag)
 }
 
 // Bubble renders a content-sized message with a quiet, rounded surface and an
@@ -81,6 +93,15 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 	expanded := o.Expanded
 	if expanded == nil {
 		expanded = ui.Local(root, "expanded", func() bool { return false })
+	}
+	rowWidth := root.LayoutBounds().W
+	capWidth := width
+	if rowWidth > 0 {
+		capWidth = min(capWidth, rowWidth)
+	}
+	maxContentWidth := capWidth
+	if !o.Unframed {
+		maxContentWidth = max(capWidth-32, 0)
 	}
 	return root.Children(func() {
 		ui.Column(c).MinWidth(0).MaxWidth(width).Shrink(1).Gap(8).Children(func() {
@@ -119,8 +140,12 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 				}
 			}
 			body.Children(func() {
-				if o.Content != nil || o.Attachments != nil {
-					messageContent(c, expanded, o, background, &tok)
+				var inlineTags []resolvedInlineTag
+				if o.Content == nil && len(o.InlineTags) > 0 && o.Text != "" {
+					inlineTags = normalizeInlineTags(o.Text, o.InlineTags)
+				}
+				if o.Content != nil || o.Attachments != nil || len(inlineTags) > 0 {
+					messageContent(c, expanded, o, inlineTags, maxContentWidth, background, &tok)
 				} else if o.PreviewLines < 0 {
 					ui.Text(c, o.Text).MinWidth(0).Selectable()
 				} else if o.Text != "" {

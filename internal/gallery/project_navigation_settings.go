@@ -269,16 +269,27 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 		})
 
 		defaultTint := float64(defaultWorkbenchBadgeTintPct())
+		liveTint := d.BadgeTintEdit.Preview(d.BadgeTint)
 		s.StackedRow(c.Key("badge-tint"), settings.StackedRowOptions{
 			Title:       navSettingsCopy(locale, "BadgeTintTitle"),
 			Description: navSettingsCopy(locale, "BadgeTintDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Palette()),
-			Value:       navWorkbenchTintReadout(locale, d.BadgeTint),
+			Value:       navWorkbenchTintReadout(locale, liveTint),
 			Modified:    int(d.BadgeTint+0.5) != defaultWorkbenchBadgeTintPct(),
 			OnReset:     func() { d.BadgeTint = defaultTint },
 		}, func() {
-			slider.Slider(c.Key("slider"), &d.BadgeTint, 0, 100, slider.Options{
-				Label: navSettingsCopy(locale, "BadgeTintTitle"), Step: 5,
+			ui.Column(c.Key("tint-wrap")).FillWidth().MinWidth(0).Gap(4).Children(func() {
+				d.BadgeTintEdit.ElasticSlider(c.Key("slider"), &d.BadgeTint, 0, 100, slider.ElasticSliderOptions{
+					Label: navSettingsCopy(locale, "BadgeTintTitle"),
+					Step:  5,
+					Slim:  true,
+				})
+				scaleInk := theme.TokensFor(c.Theme()).Text.Muted
+				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityStandard")+" 60%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+				})
 			})
 		})
 	})

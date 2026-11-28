@@ -81,16 +81,8 @@ func ToolIconTones() []ToolIconTone {
 	}
 }
 
-// ToolIconColor returns a theme-aware vivid (100%) base tint for a ToolIconTone.
-// ToolCall renders resting IconColor directly so ToolIconTint controls the
-// final strength from quiet (20%) through balanced (60%) to vivid (100%)
-// without double damping, while running, attention and failed states retain
-// their semantic colors.
-func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
-	if t == nil {
-		return ui.Color{}
-	}
-	accent := theme.TokensFor(t).Accent
+func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) ui.Color {
+	accent := tok.Accent
 	switch tone {
 	case ToolIconInspect:
 		return accent.Blue.Mark
@@ -114,6 +106,18 @@ func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 	}
 }
 
+// ToolIconColor returns a theme-aware vivid (100%) base tint for a ToolIconTone.
+// ToolCall renders resting IconColor directly so ToolIconTint controls the
+// final strength from monochrome (0%) through balanced (60%) to vivid (100%)
+// without double damping, while running, attention and failed states retain
+// their semantic colors.
+func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
+	if t == nil {
+		return ui.Color{}
+	}
+	return toolIconColorFromTokens(theme.TokensFor(t), tone)
+}
+
 // ToolIconTint scales a curated semantic tone by intensity in [0, 1], blending
 // from Theme.TextMuted toward ToolIconColor(t, tone). Values <= 0 return the
 // zero monochrome color; values >= 1 return ToolIconColor(t, tone).
@@ -121,14 +125,12 @@ func ToolIconTint(t *ui.Theme, tone ToolIconTone, intensity float32) ui.Color {
 	if t == nil || !(intensity > 0) {
 		return ui.Color{}
 	}
-	base := ToolIconColor(t, tone)
+	tok := theme.TokensFor(t)
+	base := toolIconColorFromTokens(tok, tone)
 	if base.A == 0 {
 		return ui.Color{}
 	}
-	if intensity >= 1 {
-		return base
-	}
-	return t.TextMuted.Mix(base, intensity)
+	return tok.TintColor(base, t.TextMuted, theme.TintAmount(intensity), 0)
 }
 
 var (
