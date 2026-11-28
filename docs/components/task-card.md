@@ -50,13 +50,18 @@ disclosure and navigation never acknowledge it.
 | Interrupted | Neutral pause bars |
 | Canceled | Neutral slashed circle |
 
-Attention adds the shared steady amber mark in the leading execution group;
-Unread stays trailing beside the chevron as a separate green dot. Each has its
-own label and tooltip; the unread mark has a 12-by-14-DIP tooltip target. Reduced
-motion freezes the running activity. Hidden/offscreen marks stop requesting
-paint. No polling, percentage guess, clock, global registry or idle view loop is
-introduced. Host transport must adopt the right task/attempt and reject obsolete
-updates before supplying the snapshot.
+Attention applies the shared warning surface and border (or canvas fill with
+warning border in pure-black OLED mode) to both sent and received cards and
+surfaces the localized attention label alongside the amber dot. Failed sent
+cards retain full danger surface/border framing (taking precedence over
+attention when both are set), while failed received cards intentionally avoid a
+full red frame and instead pair the leading danger icon with a compact failed
+label. Unread stays trailing beside the chevron as a separate green dot. Each
+has its own label and tooltip; the unread mark has a 12-by-14-DIP tooltip
+target. Reduced motion freezes the running activity. Hidden/offscreen marks stop
+requesting paint. No polling, percentage guess, clock, global registry or idle
+view loop is introduced. Host transport must adopt the right task/attempt and
+reject obsolete updates before supplying the snapshot.
 
 ## Sent tool row
 

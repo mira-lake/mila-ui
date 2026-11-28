@@ -1458,6 +1458,8 @@
   },
   "taskMonitorClearFinished": "Clear finished",
   "taskMonitorExpandAll": "View all in sidebar",
+  "taskMonitorFullHeightExpand": "Expand to full height",
+  "taskMonitorFullHeightCollapse": "Return to compact height",
   "taskMonitorClose": "Close background tasks",
   "taskMonitorRowAccessible": "{title}, {kind}, {status}",
   "@taskMonitorRowAccessible": {

@@ -142,9 +142,13 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		})
 
 		// Scrollable task list
+		backdrop := tok.Surface.Overlay
+		if opts.Appearance != nil && opts.Appearance.Theme == c.Theme() {
+			backdrop = theme.TokensForAppearance(opts.Appearance).Surface.Overlay
+		}
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
-			renderTaskList(c, opts, title, tok, available).Padding(6, 8, 8, 8)
+			renderTaskList(c, opts, title, tok, backdrop, available).Padding(6, 8, 8, 8)
 		})
 
 		// Optional footer when finished tasks can be cleared
@@ -161,7 +165,7 @@ func statusDot(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(color).AccessHidden(true)
 }
 
-func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tokens, available func() bool) ui.Element {
+func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(2).Role(ui.RoleList).Label(listLabel).Children(func() {
 		if len(opts.Tasks) == 0 {
 			ui.Text(c, i18n.Text(c, "taskMonitorEmpty", nil)).FontSize(theme.FontCaption).
@@ -169,7 +173,7 @@ func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tok
 			return
 		}
 		visitTaskRows(opts.Tasks, func(task Task, rowKey, target taskRowKey) {
-			renderTaskRow(c.Key(rowKey), target, task, opts, tok, available)
+			renderTaskRow(c.Key(rowKey), target, task, opts, tok, rowBackdrop, available)
 		})
 	})
 }
@@ -204,8 +208,9 @@ func (a taskAction) invoke(key taskRowKey, opts Options) {
 	}
 }
 
-func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, tok theme.Tokens, available func() bool) {
+func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) {
 	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
+	rtl := c.Direction() == ui.RightToLeft
 	rowLabel := i18n.Text(c, "taskMonitorRowAccessible", map[string]any{
 		"title":  task.Title,
 		"kind":   kindLabel(c, task.Kind),
@@ -217,9 +222,10 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 	canDismiss := dismissTask.callback(task, opts) != nil
 	hasActions := canOpen || canStop || canDismiss
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(7).
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(6).
 		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
-	if row.Hovered() || row.FocusWithin() {
+	rowActive := !row.IsDisabled() && (row.Hovered() || row.FocusWithin())
+	if rowActive {
 		row.Background(tok.Surface.Hover)
 	}
 	if !reduced {
@@ -230,14 +236,16 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 		c.Key("status")
 		renderStatusMark(c, task.Status, reduced, tok)
 
-		c.Key("kind-tag")
-		renderKindTag(c, task.Kind, tok)
+		c.Key("kind-icon")
+		renderKindIcon(c, task.Kind, tok)
 
 		c.Key("title")
 		titleText := ui.Text(c, task.Title).FontSize(theme.FontLabel).SingleLine().Ellipsis("…").
 			Grow(1).MinWidth(0).AccessHidden(true)
 		switch task.Status {
-		case TaskRunning, TaskWaiting, TaskFailed:
+		case TaskFailed:
+			titleText.FontWeight(500).TextColor(tok.Status.Danger.Text)
+		case TaskRunning, TaskWaiting:
 			titleText.FontWeight(500).TextColor(tok.Text.Primary)
 		default:
 			titleText.TextColor(tok.Text.Muted)
@@ -250,8 +258,41 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 		}
 
 		if hasActions {
-			// A different source occurrence can move into this display slot.
-			actions := ui.Row(c.Key(target)).Shrink(0).Gap(2).AlignItems(ui.Center)
+			// Float row actions over the trailing edge so resting rows use the full
+			// width without reserving dead space, while keeping buttons reachable by Tab.
+			const fadeW float32 = 14
+			hoverFill := theme.Composite(tok.Surface.Hover, rowBackdrop)
+			actions := ui.Row(c.Key(target)).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Gap(2)
+			if rtl {
+				actions.Left(0).Padding(0, fadeW, 0, 4).Radius(6, 0, 0, 6)
+			} else {
+				actions.Right(0).Padding(0, 4, 0, fadeW).Radius(0, 6, 6, 0)
+			}
+			actions.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 {
+					return
+				}
+				fw := min(fadeW, r.W)
+				const steps = 6
+				stepW := fw / float32(steps)
+				if rtl {
+					if r.W > fw {
+						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W - fw, H: r.H}, hoverFill, 0)
+					}
+					for i := range steps {
+						ratio := float32(steps-i) / float32(steps)
+						p.Fill(ui.Rect{X: r.X + r.W - fw + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, hoverFill.Alpha(ratio), 0)
+					}
+				} else {
+					for i := range steps {
+						ratio := float32(i+1) / float32(steps)
+						p.Fill(ui.Rect{X: r.X + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, hoverFill.Alpha(ratio), 0)
+					}
+					if r.W > fw {
+						p.Fill(ui.Rect{X: r.X + fw, Y: r.Y, W: r.W - fw, H: r.H}, hoverFill, 0)
+					}
+				}
+			})
 			actions.Children(func() {
 				action := func(a taskAction, label string, icon *ui.SVG) {
 					button.IconButton(c.Key(string(a)), i18n.Text(c, label, map[string]any{"title": task.Title}), icon, button.Style{
@@ -274,7 +315,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 					action(dismissTask, "taskMonitorActionDismiss", icons.X())
 				}
 			})
-			// Task actions have always appeared immediately on pointer or keyboard entry.
+			// Task actions appear immediately on pointer or keyboard entry.
 			overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{ReduceMotion: true})
 		}
 	})
@@ -347,17 +388,19 @@ func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color, reduced bool) {
 	})
 }
 
-func renderKindTag(c *ui.Context, kind TaskKind, tok theme.Tokens) {
-	bg, fg := tok.Surface.Subtle, tok.Text.Muted
+func renderKindIcon(c *ui.Context, kind TaskKind, tok theme.Tokens) {
+	icon := icons.Terminal()
+	fg := tok.Text.Muted
 	switch kind {
 	case TaskAgent:
-		bg, fg = tok.Selection.TextSurface, tok.Selection.Text
+		icon, fg = icons.Bot(), tok.Selection.Text
 	case TaskBuild:
-		bg, fg = tok.Surface.Inset, tok.Text.Secondary
+		icon, fg = icons.Hammer(), tok.Text.Secondary
+	case TaskSchedule:
+		icon, fg = icons.Clock(), tok.Text.Muted
 	}
-	ui.Row(c).Height(18).Padding(0, 5).Radius(4).Shrink(0).
-		AlignItems(ui.Center).Background(bg).AccessHidden(true).Children(func() {
-		ui.Text(c, kindLabel(c, kind)).FontSize(theme.FontMicro).FontWeight(500).
-			TextColor(fg).SingleLine()
+	label := kindLabel(c, kind)
+	ui.Box(c).Size(16, 16).Shrink(0).Center().Role(ui.RoleImage).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(c, icon).Size(12, 12).TextColor(fg).AccessHidden(true)
 	})
 }

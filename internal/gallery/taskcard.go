@@ -221,23 +221,39 @@ func (h *dispatchHost) detailView(c *ui.Context, r *dispatchRecord) {
 
 func (h *dispatchHost) controls(c *ui.Context) {
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
-	c.Key("compact")
-	checkbox.Checkbox(c, &h.Narrow, checkbox.Options{Label: text("Narrow")})
-	var tasks []picker.SelectOption
-	for i := range h.Records {
-		r := &h.Records[i]
-		if inDispatchSession(r, h.Session) {
-			tasks = append(tasks, picker.SelectOption{ID: r.Envelope.ID, Label: r.Envelope.Title})
-		}
+	tok := theme.TokensFor(c.Theme())
+	side := h.side()
+
+	groupTitle := text("GroupSent")
+	if side == taskcard.Received {
+		groupTitle = text("GroupReceived")
 	}
-	if len(tasks) > 1 {
-		c.Key("task-choice")
-		picker.Select(c, &h.Selected, tasks, picker.SelectOptions{Label: text("TaskSelection"), OnChange: func() {
-			if r := h.current(); r != nil {
-				h.PhaseChoice = strconv.Itoa(int(r.Fact.Phase))
+
+	ui.Column(c.Key("layout-group")).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Text(c, groupTitle).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted)
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+			if side == taskcard.Sent {
+				var tasks []picker.SelectOption
+				for i := range h.Records {
+					r := &h.Records[i]
+					if inDispatchSession(r, h.Session) {
+						tasks = append(tasks, picker.SelectOption{ID: r.Envelope.ID, Label: r.Envelope.Title})
+					}
+				}
+				if len(tasks) > 1 {
+					c.Key("task-choice")
+					picker.Select(c, &h.Selected, tasks, picker.SelectOptions{Label: text("TaskSelection"), OnChange: func() {
+						if r := h.current(); r != nil {
+							h.PhaseChoice = strconv.Itoa(int(r.Fact.Phase))
+						}
+					}})
+				}
 			}
-		}})
-	}
+			c.Key("compact")
+			checkbox.Checkbox(c, &h.Narrow, checkbox.Options{Label: text("Narrow")})
+		})
+	})
+
 	r := h.current()
 	if r == nil {
 		return
@@ -247,17 +263,22 @@ func (h *dispatchHost) controls(c *ui.Context) {
 	for phase, key := range labels {
 		choices = append(choices, picker.SelectOption{ID: strconv.Itoa(phase), Label: text(key)})
 	}
-	c.Key("task-status")
-	picker.Select(c, &h.PhaseChoice, choices, picker.SelectOptions{Label: text("Status"), OnChange: func() {
-		phase, err := strconv.Atoi(h.PhaseChoice)
-		if err == nil {
-			r.Fact.Phase = taskcard.Phase(phase)
-		}
-	}})
-	c.Key("attention")
-	checkbox.Checkbox(c, &r.Fact.Attention, checkbox.Options{Label: text("Attention")})
-	c.Key("unread")
-	checkbox.Checkbox(c, &r.Fact.Unread, checkbox.Options{Label: text("Unread")})
+	ui.Column(c.Key("observation-group")).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Text(c, text("GroupObservation")).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted)
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+			c.Key("task-status")
+			picker.Select(c, &h.PhaseChoice, choices, picker.SelectOptions{Label: text("Status"), OnChange: func() {
+				phase, err := strconv.Atoi(h.PhaseChoice)
+				if err == nil {
+					r.Fact.Phase = taskcard.Phase(phase)
+				}
+			}})
+			c.Key("attention")
+			checkbox.Checkbox(c, &r.Fact.Attention, checkbox.Options{Label: text("Attention")})
+			c.Key("unread")
+			checkbox.Checkbox(c, &r.Fact.Unread, checkbox.Options{Label: text("Unread")})
+		})
+	})
 }
 
 func taskcardSource(compact bool, side taskcard.Side) string {
@@ -281,12 +302,16 @@ taskcard.Card(c, &reading, taskcard.Options{
 	return code
 }
 func (s *State) taskcardSections(index int) []documentSection {
-	return []documentSection{{ID: "usage", Title: taskCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+	usageKey := "SentUsage"
+	if taskcard.Side(index) == taskcard.Received {
+		usageKey = "ReceivedUsage"
+	}
+	return []documentSection{{ID: "usage", Title: taskCopy(s.locale, usageKey), Body: func(c *ui.Context, _ float32) {
 		c.Key(fmt.Sprintf("taskcard-host-%d", index))
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		host := ui.Local(root, "dispatch-host", func() dispatchHost { return newDispatchHost(c.Locale(), taskcard.Side(index)) })
 		root.Children(func() {
-			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), "Usage"), Code: taskcardSource(host.Narrow, host.side()), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
+			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), usageKey), Code: taskcardSource(host.Narrow, host.side()), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
 		})
 	}}, {ID: "contract", Title: taskCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, taskCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.6)

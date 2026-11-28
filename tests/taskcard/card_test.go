@@ -461,3 +461,139 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 		t.Fatalf("toggling instance ReduceMotion on a running taskcard rebuilt %d times over 200ms", builds-buildsAfterToggle)
 	}
 }
+
+func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		app := theme.NewAppearance(opts)
+		tok := theme.TokensForAppearance(app)
+		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			for _, tc := range []struct {
+				name     string
+				side     taskcard.Side
+				toolName string
+			}{
+				{"Sent", taskcard.Sent, "Dispatch"},
+				{"Received", taskcard.Received, ""},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					var st taskcard.State
+					var bounds ui.Rect
+					tt := ui.NewTesterWith(func(c *ui.Context) {
+						c.SetTheme(app.Theme)
+						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+							bounds = taskcard.Card(c, &st, taskcard.Options{
+								Side:        tc.side,
+								ToolName:    tc.toolName,
+								Style:       card.ToolCallOutlined,
+								Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Review task", Instruction: "Check details", Source: "Lead", Target: "Worker"},
+								Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true},
+							}).Bounds()
+						})
+					}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt.Frame()
+
+					if !tt.HasText("Needs attention") {
+						t.Fatalf("%s attention card must visibly render Needs attention text", tc.name)
+					}
+					img := tt.Image()
+					wantFace := tok.Surface.Canvas
+					if opts.Mode != theme.AppearanceBlack {
+						if tc.side == taskcard.Sent {
+							wantFace = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Canvas)
+						} else {
+							wantFace = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
+						}
+					}
+					borderPx := img.RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
+					wantBorder := theme.Composite(tok.Status.Warning.Border, wantFace)
+					if borderPx.R != wantBorder.R || borderPx.G != wantBorder.G || borderPx.B != wantBorder.B {
+						t.Fatalf("%s attention top border = %v, want warning border %v", tc.name, borderPx, wantBorder)
+					}
+
+					facePx := img.RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+3)
+					if facePx.R != wantFace.R || facePx.G != wantFace.G || facePx.B != wantFace.B {
+						t.Fatalf("%s attention face = %v, want %v", tc.name, facePx, wantFace)
+					}
+				})
+			}
+
+			// Failed takes precedence over Attention on Sent card.
+			var st taskcard.State
+			var bounds ui.Rect
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+					bounds = taskcard.Card(c, &st, taskcard.Options{
+						Side:        taskcard.Sent,
+						ToolName:    "Dispatch",
+						Style:       card.ToolCallOutlined,
+						Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Broken build", Instruction: "Check logs", Target: "Worker"},
+						Observation: taskcard.Observation{Phase: taskcard.Failed, Attention: true},
+					}).Bounds()
+				})
+			}, 460, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			borderPx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
+			wantDangerFace := tok.Surface.Canvas
+			if opts.Mode != theme.AppearanceBlack {
+				wantDangerFace = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
+			}
+			wantDanger := theme.Composite(tok.Status.Danger.Border, wantDangerFace)
+			if borderPx.R != wantDanger.R || borderPx.G != wantDanger.G || borderPx.B != wantDanger.B {
+				t.Fatalf("sent failed+attention border = %v, want danger border %v", borderPx, wantDanger)
+			}
+		})
+	}
+}
+
+func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+	} {
+		app := theme.NewAppearance(opts)
+		tok := theme.TokensForAppearance(app)
+		t.Run(string(opts.Mode), func(t *testing.T) {
+			renderReceived := func(phase taskcard.Phase) (*ui.Tester, ui.Rect) {
+				var st taskcard.State
+				var bounds ui.Rect
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+						bounds = taskcard.Card(c, &st, taskcard.Options{
+							Side:        taskcard.Received,
+							Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Worker job", Instruction: "Run tests", Source: "Lead"},
+							Observation: taskcard.Observation{Phase: phase},
+						}).Bounds()
+					})
+				}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				return tt, bounds
+			}
+
+			failedTT, failedBounds := renderReceived(taskcard.Failed)
+			returnedTT, returnedBounds := renderReceived(taskcard.Returned)
+
+			if !failedTT.HasText("Failed") {
+				t.Fatal("received failed card should show concise Failed label")
+			}
+
+			failedBorder := failedTT.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y))
+			returnedBorder := returnedTT.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y))
+			if failedBorder != returnedBorder {
+				t.Fatalf("received failed border = %v, want neutral border %v (must not use full red frame)", failedBorder, returnedBorder)
+			}
+			failedFace := failedTT.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y)+3)
+			returnedFace := returnedTT.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y)+3)
+			if failedFace != returnedFace {
+				t.Fatalf("received failed face = %v, want neutral face %v (must not use full red fill)", failedFace, returnedFace)
+			}
+		})
+	}
+}

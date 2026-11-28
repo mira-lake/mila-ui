@@ -75,6 +75,22 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	root := ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(0).Role(ui.RoleGroup)
 	tok.ApplyPanel(root)
+	failed := o.Observation.Phase == Failed
+	attention := o.Observation.Attention
+	switch {
+	case o.Side == Sent && failed:
+		fill := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+		if tok.Mode == theme.AppearanceBlack {
+			fill = tok.Surface.Canvas
+		}
+		root.Background(fill).Border(theme.BorderWidthBase, tok.Status.Danger.Border)
+	case attention:
+		fill := theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
+		if tok.Mode == theme.AppearanceBlack {
+			fill = tok.Surface.Canvas
+		}
+		root.Background(fill).Border(theme.BorderWidthBase, tok.Status.Warning.Border)
+	}
 	if o.Side == Received {
 		root.MaxWidthPercent(90).AlignSelf(ui.End)
 	} else {
@@ -107,9 +123,11 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
 				c.Key("execution")
 				phaseMark(c, o, description, tok)
+				if o.Side == Received && failed {
+					renderFailedChip(c.Key("failed-label"), l.Failed, tok)
+				}
 				if o.Observation.Attention {
-					c.Key("attention")
-					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
+					renderAttentionChip(c.Key("attention"), l.Waiting, tok)
 				}
 			})
 			c.Key("title")
@@ -182,6 +200,33 @@ func phaseMark(c *ui.Context, o Options, label string, tok theme.Tokens) {
 		ink = tok.Status.Danger.Mark
 	}
 	ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(ink).Role(ui.RoleStatus).Label(label).Tooltip(label)
+}
+
+func renderAttentionChip(c *ui.Context, label string, tok theme.Tokens) ui.Element {
+	fill := tok.Status.Warning.Surface
+	if tok.Mode == theme.AppearanceBlack {
+		fill = tok.Surface.Canvas
+	}
+	return ui.Row(c).Height(18).Padding(0, 6).Gap(4).Shrink(0).Radius(theme.RadiusControl).
+		AlignItems(ui.Center).Background(fill).Border(theme.BorderWidthBase, tok.Status.Warning.Border).
+		Role(ui.RoleStatus).Label(label).Tooltip(label).Children(func() {
+		ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(tok.Status.Warning.Mark).AccessHidden(true)
+		ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Status.Warning.Text).
+			SingleLine().AccessHidden(true)
+	})
+}
+
+func renderFailedChip(c *ui.Context, label string, tok theme.Tokens) {
+	fill := tok.Status.Danger.Surface
+	if tok.Mode == theme.AppearanceBlack {
+		fill = tok.Surface.Canvas
+	}
+	ui.Row(c).Height(18).Padding(0, 6).Shrink(0).Radius(theme.RadiusControl).
+		AlignItems(ui.Center).Background(fill).Border(theme.BorderWidthBase, tok.Status.Danger.Border).
+		AccessHidden(true).Children(func() {
+		ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Status.Danger.Text).
+			SingleLine().AccessHidden(true)
+	})
 }
 
 func sessionAction(c *ui.Context, o Options, l Labels, ink ui.Color) {
