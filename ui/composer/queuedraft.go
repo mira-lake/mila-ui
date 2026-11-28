@@ -206,13 +206,16 @@ func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	pendingFile := s.checkoutPendingFile
 	s.checkoutPendingText = nil
 	s.checkoutPendingFile = nil
+	// A file-only draft holds its selection outside the queue snapshot.
+	if stashed == nil && fileStash.stashID != 0 {
+		stashed = &composercore.DraftSnapshot{}
+	}
 	if stashed != nil {
 		s.applyDraftSnapshotWithStash(*stashed, fileStash)
 		s.pendingTextAnchors = pendingText
 		s.pendingFileAnchors = pendingFile
 		return
 	}
-	fileStash.discard()
 	s.pendingTextAnchors = nil
 	s.pendingFileAnchors = nil
 	s.ClearDraftAttachments()

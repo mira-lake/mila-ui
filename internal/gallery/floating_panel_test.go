@@ -538,10 +538,7 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 	}
 }
 
-func TestFloatingPanelProjectFormCompositionBetweenBuilds(t *testing.T) {
-	if _, live := any(ui.TextKey{}).(interface{ Composing() bool }); !live {
-		t.Skip("SDK exposes composition only during builds")
-	}
+func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 	for _, tc := range []struct {
 		name, preedit string
 		mods          ui.Modifiers

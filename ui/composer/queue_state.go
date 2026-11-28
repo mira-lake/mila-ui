@@ -96,7 +96,8 @@ func (s *State) CheckedOutBlockID() string {
 // HasStashedDraft reports whether an active checkout automatically stashed an
 // unsent main composer draft that will be restored on commit or cancel.
 func (s *State) HasStashedDraft() bool {
-	return s != nil && s.orchestration.Checkout != nil && s.orchestration.Checkout.StashedDraft != nil
+	return s.HasActiveCheckout() &&
+		(s.orchestration.Checkout.StashedDraft != nil || s.checkoutFileStash.stashID != 0)
 }
 
 // MergeBlocks merges srcID into dstID when both are message turns on the same

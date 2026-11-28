@@ -77,7 +77,6 @@ type State struct {
 	dialogAutoFocus  bool
 	dialogSeeded     bool
 	dialogDraft      *State
-	parent           *State
 	popupOpen        bool
 	popupWasOpen     bool
 	popupDismissed   bool

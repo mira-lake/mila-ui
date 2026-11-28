@@ -654,9 +654,9 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 		} else if inp.Focused() {
 			inp.BorderColor(t.Focus)
 		}
-		composing := inp.Composing()
+		preedit := overlay.TrackPreedit(inp)
 		inp.OnTextKey(func(k ui.TextKey) bool {
-			if (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && overlay.TextKeyComposing(k, composing) {
+			if (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && preedit.Composing(k) {
 				return true
 			}
 			submit := k.Key == ui.KeyEnter && onSubmit != nil && ((!multiline && k.Mods == 0) || (multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super)))

@@ -909,6 +909,110 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 	}
 }
 
+func TestCheckoutRestoresFileOnlyDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		switchBlock bool
+		finish      func(*composer.State) bool
+	}{
+		{name: "cancel", finish: (*composer.State).CancelCheckout},
+		{name: "commit", finish: (*composer.State).CommitCheckout},
+		{name: "switch and cancel", switchBlock: true, finish: (*composer.State).CancelCheckout},
+		{name: "remove", finish: func(s *composer.State) bool {
+			_, ok := s.RemoveBlock(s.CheckedOutBlockID())
+			return ok
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			tt := ui.NewTester(func(c *ui.Context) {
+				composer.Composer(c, state, composer.Options{
+					Orchestration: composer.OrchestrationOptions{Enabled: true},
+					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
+				})
+			}, 720, 480)
+			tt.Frame()
+
+			original := dropzone.Item{ID: "draft-file", Name: "notes.txt", Data: []byte("unsent notes\n")}
+			files.Replace([]dropzone.Item{original})
+			a := state.EnqueueBlock("first", nil, nil)
+			b := state.EnqueueBlock("second", nil, nil)
+			if !state.CheckoutBlock(a.ID) || files.Len() != 0 {
+				t.Fatal("checkout did not move the file out of the active draft")
+			}
+			if !state.HasStashedDraft() {
+				t.Error("checkout did not report the file-only stash")
+			}
+			if tc.switchBlock {
+				if !state.CheckoutBlock(b.ID) || state.Text != "second" {
+					t.Fatal("checkout did not switch to the second block")
+				}
+				if !state.HasStashedDraft() {
+					t.Error("switching blocks lost the file-only stash")
+				}
+			}
+			if !tc.finish(state) || state.HasActiveCheckout() || state.HasStashedDraft() {
+				t.Fatal("checkout did not end")
+			}
+			got := files.Items()
+			if len(got) != 1 || got[0].Name != original.Name || !bytes.Equal(got[0].Data, original.Data) {
+				t.Fatalf("restored files = %+v, want %q with bytes %q", got, original.Name, original.Data)
+			}
+			if state.Text != "" {
+				t.Fatalf("restored draft text = %q, want empty", state.Text)
+			}
+		})
+	}
+}
+
+func TestCheckoutReleasesFileOnlyStashWhenClearedOrClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		discard func(*composer.State)
+	}{
+		{"clear all drafts", (*composer.State).ClearAllDraftSlots},
+		{"close", (*composer.State).Close},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			tt := ui.NewTester(func(c *ui.Context) {
+				composer.Composer(c, state, composer.Options{
+					Orchestration: composer.OrchestrationOptions{Enabled: true},
+					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
+				})
+			}, 720, 480)
+			tt.Frame()
+
+			var upload dropzone.UploadAttempt
+			cancels := 0
+			files.Configure(dropzone.Rules{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
+				upload = a
+				return func() { cancels++ }
+			}})
+			files.AddCandidates([]dropzone.Candidate{{Name: "draft.txt", Data: []byte("notes")}})
+			block := state.EnqueueBlock("queued", nil, nil)
+			if !state.CheckoutBlock(block.ID) || !upload.Active() || cancels != 0 {
+				t.Fatal("checkout did not preserve the active upload in the stash")
+			}
+			tc.discard(state)
+			if upload.Active() || cancels != 1 || state.HasStashedDraft() {
+				t.Fatalf("discard left a stash or failed to cancel its upload once: cancels = %d", cancels)
+			}
+			if state.HasActiveCheckout() {
+				if !state.CancelCheckout() || state.Text != "" || files.Len() != 0 {
+					t.Fatal("cancel restored discarded draft content")
+				}
+			}
+		})
+	}
+}
+
 func TestCheckoutAttachmentCallbackSeesRestoredDraft(t *testing.T) {
 	for _, tc := range []struct{ name, text string }{
 		{"empty draft", ""},

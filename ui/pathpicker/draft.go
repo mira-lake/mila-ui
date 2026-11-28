@@ -41,13 +41,12 @@ func (s *State) CloseDialog() {
 
 func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *State {
 	if s.dialogDraft == nil {
-		s.dialogDraft = &State{parent: s}
+		s.dialogDraft = &State{}
 	}
 	d := s.dialogDraft
 	if !s.dialogSeeded {
 		s.dialogSeeded = true
 		d.Close()
-		d.parent = s
 		d.inlineMode = false
 		d.style = style
 		d.showHidden = s.showHidden
