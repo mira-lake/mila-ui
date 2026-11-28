@@ -1,11 +1,12 @@
 package shortcut
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -99,11 +100,6 @@ func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o R
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.
 // Key before calling when used inside dynamic lists. Keep value and state in caller-owned storage.
 func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
-	var fallbackState RecorderState
-	if state == nil {
-		state = &fallbackState
-	}
-
 	current := boundChord(value)
 
 	t := c.Theme()
@@ -137,15 +133,23 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 	outer := ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Role(ui.RoleGroup).Label(labelBase).Disabled(o.Disabled)
 	m := ui.Local(outer, "mila-shortcut-recorder", func() recorderMount { return recorderMount{} })
-	if m.state != state {
+	if state == nil {
+		state = ui.Local(outer, "mila-shortcut-default-state", func() RecorderState { return RecorderState{} })
+	}
+	binding := recorderBinding{value: value, state: state, id: o.BindingID, scope: o.Scope}
+	if m.recorderBinding != binding {
+		if m.state != nil && m.state.mount == m && m.state.HasConflict() {
+			// A detached footer may already have built the retiring prompt.
+			c.Invalidate()
+		}
 		m.Close()
+		m.recorderBinding = binding
 	}
 	if state.mount == nil {
-		m.state = state
 		state.mount = m
 	} else if state.mount != m {
 		// An accidental second mount cannot mutate the active owner's state.
-		state = &fallbackState
+		state = &RecorderState{}
 	}
 
 	shown := ui.Local(outer, "mila-shortcut-visible", func() bool { return false })
@@ -158,9 +162,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	}
 
 	o.Disabled = outer.IsDisabled()
-	windowHidden := c.WindowHidden()
+	unavailable := o.Disabled || c.WindowHidden() || hiddenRoute
+	interactive := !unavailable && c.WindowActive()
 	pending := state.pending
-	if o.Disabled || windowHidden || hiddenRoute {
+	if unavailable || state.recording && !interactive {
 		state.Cancel()
 	} else if pending != nil {
 		if pending.owns(value, o) {
@@ -192,8 +197,8 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	}
 
 	outer.Children(func() {
-		c.Key("bar")
-		bar := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+		// Descendant keys inherit the binding, including a press held across builds.
+		bar := ui.Row(c.Key(binding)).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		if !o.Compact {
 			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(t.Radius).Border(1, tok.Border.Control).Disabled(o.Disabled)
 		} else {
@@ -217,9 +222,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(tok.Text.Muted)
 			}
-			btn.OnClick(func() {
-				commitChange(Chord{}, ChangeCleared, true)
-			})
+			if interactive {
+				btn.OnClick(func() { commitChange(Chord{}, ChangeCleared, true) })
+			}
 		}
 
 		renderResetButton := func() {
@@ -232,9 +237,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			if !btn.Hovered() && !btn.Focused() {
 				btn.TextColor(tok.Text.Muted)
 			}
-			btn.OnClick(func() {
-				commitChange(o.ResetValue, ChangeReset, true)
-			})
+			if interactive {
+				btn.OnClick(func() { commitChange(o.ResetValue, ChangeReset, true) })
+			}
 		}
 
 		renderCancelRecButton := func() {
@@ -308,119 +313,35 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 
 			wasRecording := state.recording
 			if state.recording {
-				hasBounds := trigger.Bounds().W > 0 && trigger.Bounds().H > 0
 				if state.justStarted {
 					state.justStarted = false
-					state.armedLayout = hasBounds
 					if !trigger.Focused() && !o.Disabled {
 						trigger.Focus()
 					}
-				} else if !trigger.Focused() || trigger.FocusLeft() || (state.armedLayout && !hasBounds) {
+				} else if !trigger.Focused() || trigger.FocusLeft() {
 					state.Cancel()
 					wasRecording = false
-				} else if hasBounds {
-					state.armedLayout = true
 				}
 			}
 
 			clicked := trigger.Clicked()
-			if !o.Disabled && !windowHidden && !state.recording && clicked {
+			if interactive && !state.recording && clicked {
 				state.Start()
 				state.justStarted = false
 				state.focusTrigger = false
-				state.armedLayout = trigger.Bounds().W > 0 && trigger.Bounds().H > 0
 				trigger.Focus()
 				c.Announce(i18n.Text(c, "shortcutRecordingAnnounce", nil))
 			}
 
-			if !o.Disabled {
+			if state.recording && !overlay.WatchAnchorLayout(c, trigger, trigger, nil) {
+				state.Cancel()
+			}
+			if interactive {
 				if state.recording {
-					// Claim every recordable key chord on the trigger as soon as recording starts
-					// (including the frame that armed recording) so immediate next-key chords beat
-					// window shortcuts and dialog Escape handlers. Plain Tab and Shift+Tab remain
-					// unclaimed so keyboard users can always tab away to cancel.
-					var captured bool
-					var capMods ui.Modifiers
-					var capKey ui.Key
-					if wasRecording && state.fallbackChord.Key != ui.KeyUnknown {
-						captured = true
-						capMods = state.fallbackChord.Modifiers
-						capKey = state.fallbackChord.Key
-						state.fallbackChord = Chord{}
-					}
-					stoppedAt := 0
-					if !captured {
-						stoppedAt = len(recordableChords)
-						for idx, ch := range recordableChords {
-							matched := trigger.Shortcut(ch.Modifiers, ch.Key)
-							if !matched || !wasRecording || c.ShortcutRepeated() {
-								continue
-							}
-							// Keep named keys claimed during composition, especially Enter.
-							if state.composing && (ch.Modifiers != 0 || ch.Key != ui.KeyEscape) {
-								continue
-							}
-							captured = true
-							capMods = ch.Modifiers
-							capKey = ch.Key
-							stoppedAt = idx + 1
-							break
-						}
-					}
-					if captured {
-						switch {
-						case capMods == 0 && capKey == ui.KeyEscape:
-							state.cancelWithEscape(false)
-						case capMods == 0 && (capKey == ui.KeyBackspace || capKey == ui.KeyDelete) && o.Clearable:
-							commitChange(Chord{}, ChangeCleared, false)
-						default:
-							candidate := NewChord(capMods, capKey)
-							if !candidate.IsZero() {
-								if !o.AllowSingleKey && !candidate.HasModifier() && !IsFunctionKey(candidate.Key) {
-									state.notice = NoticeModifierRequired
-									c.Announce(i18n.Text(c, "shortcutModifierRequired", nil))
-								} else {
-									state.recordCandidate(c, value, o, candidate)
-								}
-							}
-						}
-					}
-					if state.recording {
-						for _, ch := range recordableChords[stoppedAt:] {
-							trigger.Shortcut(ch.Modifiers, ch.Key)
-						}
-						recState := state
-						trigger.InputMethod(false)
-						trigger.ObserveInput(func(ev ui.InputEvent) {
-							switch ev.Kind {
-							case ui.InputCompose:
-								recState.composing = ev.Text != ""
-							case ui.InputText:
-								recState.composing = false
-							}
-						})
-						trigger.HandleInput(func(ev ui.InputEvent) bool {
-							if !recState.recording || recState.composing || ev.Kind != ui.InputKeyDown || ev.Repeat {
-								return false
-							}
-							// Named keys flow through trigger.Shortcut so focused-chain shortcuts
-							// beat OnWindowShortcut and Dialog OverlayShortcut(Escape) while Tab moves focus.
-							if ev.Key != ui.KeyUnknown {
-								return false
-							}
-							chord, ok := EventChord(ev)
-							if !ok {
-								return false
-							}
-							recState.fallbackChord = chord
-							return true
-						})
-					}
-				} else {
-					if o.Clearable && !current.IsZero() && trigger.Focused() {
-						if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
-							commitChange(Chord{}, ChangeCleared, false)
-						}
+					state.captureKeys(c, trigger, value, o, wasRecording)
+				} else if o.Clearable && !current.IsZero() && trigger.Focused() {
+					if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
+						commitChange(Chord{}, ChangeCleared, false)
 					}
 				}
 			}
@@ -495,12 +416,12 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					}
 					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 						dot := ui.Box(c).Size(dotSize, dotSize).Shrink(0).AccessHidden(true)
+						watch := paintutil.BindDisabledWatch(c, dot)
 						dot.Draw(func(p *ui.Painter, r ui.Rect) {
 							alpha := float32(1)
-							if animatePulse {
-								const cycle = 1000 * time.Millisecond
-								phase := float64(p.Now().UnixMilli()%cycle.Milliseconds()) / float64(cycle.Milliseconds())
-								alpha = float32(0.42 + 0.58*(0.5-0.5*math.Cos(phase*2*math.Pi)))
+							if animatePulse && paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
+								wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
+								alpha = 0.42 + 0.58*wave
 								p.AnimationFrameRate(30)
 							}
 							p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
@@ -580,13 +501,10 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			if outer.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 				state.cancelWithEscape(true)
 			}
-		} else if state.escapeHeld {
+		} else if overlay.HoldEscapeUntilRelease(&state.escapeHeld, func() bool { return c.KeyDown(ui.KeyEscape) }) {
 			// Repeats from the press that canceled capture or a conflict must
 			// not dismiss the enclosing overlay as soon as the recorder is idle.
-			state.escapeHeld = c.KeyDown(ui.KeyEscape)
-			if state.escapeHeld {
-				outer.Shortcut(0, ui.KeyEscape)
-			}
+			outer.Shortcut(0, ui.KeyEscape)
 		}
 		if p := state.pending; p != nil && o.HideConflictBanner {
 			p.bindRecorder(c, outer, state)

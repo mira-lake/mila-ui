@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,7 +54,6 @@ type TreeSelectState struct {
 	active       string
 	hadTreeFocus bool
 	shown        bool
-	trigger      ui.Handle
 	popup        ui.Handle
 	nodes        map[string]*treeSelectNodeState
 }
@@ -93,9 +93,8 @@ func (s *TreeSelectState) SetExpanded(id string, expanded bool) { s.node(id).ope
 func (s *TreeSelectState) retire(pool *handlepool.Pool) {
 	s.open, s.shown, s.hadTreeFocus = false, false, false
 	s.active = ""
-	pool.Put(s.trigger)
 	pool.Put(s.popup)
-	s.trigger, s.popup = ui.Handle{}, ui.Handle{}
+	s.popup = ui.Handle{}
 	for id, node := range s.nodes {
 		pool.Put(node.handle)
 		node.handle = ui.Handle{}
@@ -121,20 +120,22 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	frame := selectFrame(c, options)
 	pool := handlepool.For(c)
 	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })
-	blocked := selectUnavailable(c, frame)
+	var available func() bool
+	if state.open {
+		available = overlay.WatchAnchor(c, frame, &state.open, func() {
+			releasePopupFocus(c, state.popup.FocusWithin(c) || frame.FocusWithin())
+		})
+	}
 	showStatus := o.Loading || o.Error != ""
 	var otherLabels map[string]string
 	if state.open {
-		if multiple != nil && len(*multiple) > 1 && !blocked && !showStatus {
+		if multiple != nil && len(*multiple) > 1 && !showStatus {
 			otherLabels = make(map[string]string, len(*multiple)-1)
 			for _, id := range (*multiple)[1:] {
 				otherLabels[id] = cmp.Or(o.MissingLabels[id], id)
 			}
 		}
 		nodes, _ = uniqueTreeNodes(nodes, make(map[string]bool), otherLabels)
-	}
-	if state.trigger == (ui.Handle{}) {
-		state.trigger = pool.Take()
 	}
 	label, glyph := treeSelectLabel(*selected, nodes, o.MissingLabels)
 	firstLabel := label
@@ -146,11 +147,11 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	frame.Children(func() {
 		buildValue := func() {
 			c.Key("trigger")
-			trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
+			trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
 				Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
 				Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 				MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
-			trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
+			trigger.OnClick(func() { state.open = !state.open; trigger.Focus() })
 			trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
 			trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
 			trigger.Children(func() {
@@ -177,7 +178,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 				c.Key("remove-first")
 				selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": firstLabel}), icons.X(), o.Disabled || o.Loading || o.Error != "", options.Variant).OnClick(func() {
 					treeMultiRemove(multiple, id, o.OnChange)
-					state.trigger.Focus(c)
+					trigger.Focus()
 				})
 			}
 		}
@@ -201,15 +202,12 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 				*multiple = nil
 			}
 			state.open = false
-			state.trigger.Focus(c)
+			trigger.Focus()
 		})
 		c.Key("disclose")
 		selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(state.open), o.Disabled, options.Variant).TabStop(false).
-			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
+			OnClick(func() { state.open = !state.open; trigger.Focus() })
 	})
-	if blocked {
-		state.open = false
-	}
 	// Native focus is committed independently of construction order. Reconcile
 	// hidden descendants before building the tree, without touching selection.
 	panelFocused := state.popup.FocusWithin(c)
@@ -230,17 +228,17 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	// cannot linger until a later native frame. Do not reclaim the new focus.
 	unavailable := target == "" || showStatus
 	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside()
-	if state.open && wasOpen && (!frame.InView() || leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
+	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
 		state.open = false
 	}
 	// When host data replaces the focused tree with status or no rows, keep
 	// the popup readable and return its vanished row's focus to the trigger.
 	toTrigger := state.open && (unavailable && rowFocused || showStatus && panelFocused)
 	if toTrigger {
-		state.trigger.Focus(c)
+		trigger.Focus()
 	}
 	confirm := func(id string) {
-		if !state.open || blocked || o.Loading || o.Error != "" {
+		if available == nil || !available() || showStatus {
 			return
 		}
 		if multiple != nil {
@@ -248,25 +246,23 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			return
 		}
 		state.open = false
-		state.trigger.Focus(c)
+		trigger.Focus()
 		if *selected != id {
 			*selected = id
 			selectChanged(options)
 		}
 	}
 	var panel ui.Element
-	if state.open {
+	if state.open && available != nil {
 		if state.popup == (ui.Handle{}) {
 			state.popup = pool.Take()
 		}
 		width, height := c.Size()
-		anchor := state.trigger.Bounds(c)
+		anchor := trigger.Bounds()
 		// Reserve the window edge, anchor gap and panel padding/border.
 		const inset = treePopupEdge + treePopupGap + 2*(selectPopupPadding+selectPopupBorder)
 		room := max(1, min(selectPopupMaxHeight, max(anchor.Y, height-anchor.Y-anchor.H)-inset))
-		ui.Overlay(c, func() {
-			// Tooltips and other overlays must not shift this tree's identity.
-			c.Key(state)
+		overlay.Owner(c, state).Children(func() {
 			panel = ui.Box(c).Bind(&state.popup).Role(ui.RolePopup).OnClick(func() {})
 			panel.Children(func() {
 				selectPopupViewport(c, panel, frame, options, width, room, func() {
@@ -305,8 +301,10 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			}
 			panel.Left(offset)
 			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				if available() {
+					trigger.Focus()
+				}
 				state.open = false
-				state.trigger.Focus(c)
 			} else if panel.PressedOutside() && frame.PressedOutside() {
 				// The frame's clear/disclosure buttons belong to this field too.
 				// Dismissing on their pointer-down would reopen on pointer-up.
@@ -315,7 +313,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		})
 	}
 	var requestedID string
-	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || state.trigger.Focused(c)) {
+	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || trigger.Focused()) {
 		handle := &state.node(target).handle
 		if *handle == (ui.Handle{}) {
 			*handle = pool.Take()

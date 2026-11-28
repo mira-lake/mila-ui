@@ -1,13 +1,9 @@
 package pathpicker
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,6 +13,8 @@ import (
 // opens [PathPickerDialog].
 //
 // Bind value to a caller-owned *string and retain state on the window model.
+// An edit writes its resolved path to *value before notifying OnChange.
+// A separator that completes a directory reports the completed path once.
 // Mounting with an empty *value leaves the form field untouched while keeping
 // the default browse directory ready for completion or the modal dialog.
 // Navigating inside the browse dialog operates on an isolated draft state so
@@ -29,59 +27,17 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 
-	// Synchronize external host *string mutations into state before building.
-	if !state.hasSyncedValue || *value != state.externalValue {
-		state.hasSyncedValue = true
-		state.externalValue = *value
-		state.inputText = *value
-		state.lastInputText = *value
-		if strings.TrimSpace(*value) != "" {
-			style := pathcore.ResolveStyle(o.PathStyle.toCore(), *value, state.currentDir, o.HomePath)
-			if pathcore.IsAbsolute(*value, style) {
-				state.relativeBaseDir = ""
-			} else if state.relativeBaseDir == "" && state.currentDir != "" {
-				state.relativeBaseDir = state.currentDir
-			}
-			baseDir := state.currentDir
-			if state.relativeBaseDir != "" {
-				baseDir = state.relativeBaseDir
-			}
-			parts := pathcore.SplitInput(*value, baseDir, style)
-			if parts.Dir != "" {
-				state.currentDir = parts.Dir
-			}
-		} else {
-			state.relativeBaseDir = ""
-		}
-	}
+	state.readInput(*value)
 
 	// Wrap OnConfirm so selecting an item writes straight back to *value and notifies host.
-	origConfirm := o.OnConfirm
 	inputOpts := o.Options
 	inputOpts.OnConfirm = func(ev ConfirmEvent) {
-		*value = ev.Path
-		state.externalValue = ev.Path
 		state.inputText = ev.Path
 		state.lastInputText = ev.Path
 		state.relativeBaseDir = ""
-		if o.OnChange != nil {
-			o.OnChange(ev.Path)
-		}
-		if origConfirm != nil {
-			origConfirm(ev)
-		}
-	}
-
-	sess := prepareSession(state, inputOpts, true)
-
-	// Propagate any explicit input text transformation performed during session prep
-	// (such as character-typed '/' drill-down) back to *value. Mounting with an empty
-	// *value never populates state.inputText and therefore never pollutes the form.
-	if state.inputText != *value {
-		*value = state.inputText
-		state.externalValue = state.inputText
-		if o.OnChange != nil {
-			o.OnChange(*value)
+		state.publishInput(value, o.OnChange)
+		if o.OnConfirm != nil {
+			o.OnConfirm(ev)
 		}
 	}
 
@@ -90,9 +46,19 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		controlH = theme.ControlHeightSmall
 	}
 
-	frame := ui.Row(c).FillWidth().MinWidth(0).Height(controlH).AlignItems(ui.Center).Gap(0).
-		Disabled(o.Disabled).DimDisabled(false)
+	frame := ui.Row(c).FillWidth().MinWidth(0).Height(controlH).AlignItems(ui.Center).Gap(0)
+	frame.Disabled(o.Disabled || c.WindowHidden() || clipped(frame)).DimDisabled(false)
 	mount.Bind(c, frame, "pathinput-owner", state, (*State).dismissTransient)
+	o.Disabled = frame.IsDisabled()
+	inputOpts.Disabled = o.Disabled
+	if o.Disabled || o.ReadOnly {
+		state.inputText, state.lastInputText = *value, *value
+	}
+	sess := prepareSession(state, inputOpts, true)
+	// A directory loader can also replace the binding during preparation.
+	if !o.Disabled && !o.ReadOnly {
+		state.publishEdit(value, o.OnChange)
+	}
 	tok.ApplyControl(frame)
 
 	if o.ReadOnly {
@@ -154,8 +120,10 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		}
 
 		c.Key("path-field")
-		suppressSubmit := overlay.TakePreeditSubmit(&state.compositionEnter)
-		ed := ui.TextInputBase(c, &state.inputText).
+		// Promote native text only when its change notice is delivered.
+		// A late ancestor disable can discard the edit before that point.
+		editText := state.inputText
+		ed := ui.TextInputBase(c, &editText).
 			Bind(&state.inputHandle).
 			Grow(1).MinWidth(0).Height(controlH-2).
 			Font("monospace").FontSize(theme.FontLabel).
@@ -168,22 +136,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 			Role(ui.RoleComboBox).
 			AutoComplete(ui.AutoCompleteList).
 			Expanded(state.popupOpen).
-			Label(label).
-			OnChange(func() {
-				*value = state.inputText
-				state.externalValue = state.inputText
-				state.popupDismissed = false
-				state.dismissedText = ""
-				if o.OnChange != nil {
-					o.OnChange(state.inputText)
-				}
-			}).
-			OnSubmit(func() {
-				if suppressSubmit {
-					return
-				}
-				sess.handleEnter(state, inputOpts, true)
-			})
+			Label(label)
 		if frame.IsDisabled() {
 			ed.TextColor(tok.Disabled.Text)
 		}
@@ -191,20 +144,24 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		editorFocused = ed.Focused()
 		composing = ed.Composing()
 		selStart, selEnd := ed.TextSelection()
-		ed.OnTextKey(func(k ui.TextKey) bool {
-			if trackPreeditKey(k, composing, &state.compositionEnter) {
-				return false
-			}
-			handled := sess.handleTextKey(c, k, state, inputOpts, selStart, selEnd, true, nil)
-			if handled && state.inputText != *value {
-				*value = state.inputText
-				state.externalValue = state.inputText
-				if o.OnChange != nil {
-					o.OnChange(*value)
+		if o.ReadOnly {
+			state.compositionEnter = noEnter
+		} else {
+			ed.OnChange(func() {
+				if *value == state.externalValue && !ed.IsDisabled() && !clipped(ed) {
+					state.inputText = editText
+					state.resolveEdit(sess.style, true, inputOpts.OnLoadDirectory)
+					state.publishEdit(value, o.OnChange)
 				}
-			}
-			return handled
-		})
+			})
+			bindEditorKeys(ed, &state.compositionEnter, func(k ui.TextKey) bool {
+				return sess.handleTextKey(k, state, inputOpts, selStart, selEnd, true)
+			}, func() {
+				if *value == state.externalValue {
+					sess.submit(state, inputOpts, true)
+				}
+			})
+		}
 
 		// Compact inline status indicator inside the field when creating or missing.
 		if !frame.IsDisabled() && *value != "" {
@@ -262,10 +219,9 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 						TextColor(ink).SingleLine().AccessHidden(true)
 				}
 			})
-			btn.OnClick(func() {
-				state.OpenDialog()
-			})
+			onVisibleClick(btn, state.OpenDialog)
 		}
+		state.renderBrowseDialog(c, frame, *value, o, sess.style, inputOpts.OnConfirm)
 	})
 
 	if !frame.IsDisabled() && frame.FocusWithin() && tok.Mode != theme.AppearanceBlack {
@@ -273,7 +229,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	}
 
 	// Reconcile completion popover open/dismiss lifecycle.
-	canOpenPopup := !o.Disabled && !o.ReadOnly && !state.dialogOpen && !composing && editorFocused && !c.WindowHidden()
+	canOpenPopup := !o.Disabled && !o.ReadOnly && !state.dialogOpen && !composing && editorFocused && frame.InView()
 	if !canOpenPopup {
 		state.popupOpen = false
 		state.popupWasOpen = false
@@ -296,75 +252,8 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 
 	// Render anchored completion popover.
 	if state.popupOpen {
-		renderPathCompletionPopover(c, frame, value, state, o, inputOpts, tok, &sess, reduced, highContrast)
+		renderPathCompletionPopover(c, frame, state, o.MaxSuggestions, inputOpts, tok, &sess, reduced, highContrast)
 	}
-
-	// Render attached full PathPickerDialog on an isolated draft state so
-	// browsing and cancelling inside the dialog never mutate *value.
-	if state.dialogDraft == nil {
-		state.dialogDraft = &State{parent: state}
-	}
-	if state.dialogOpen {
-		state.ensureDialogDraft(*value, o.Options, sess.style)
-	} else if state.dialogSeeded {
-		state.dialogSeeded = false
-		state.dialogDraft.Close()
-	}
-
-	dialogOpts := DialogOptions{
-		Options: o.Options,
-	}
-	if o.DialogTitle != "" {
-		dialogOpts.Title = o.DialogTitle
-	}
-	origCancel := o.OnCancel
-	dialogOpts.OnCancel = func() {
-		state.dialogSeeded = false
-		state.dialogDraft.Close()
-		if origCancel != nil {
-			origCancel()
-		}
-	}
-	dialogOpts.OnConfirm = func(ev ConfirmEvent) {
-		state.dialogSeeded = false
-		state.dialogDraft.Close()
-		state.showHidden = state.dialogDraft.showHidden
-		*value = ev.Path
-		state.externalValue = ev.Path
-		state.inputText = ev.Path
-		state.lastInputText = ev.Path
-		state.relativeBaseDir = ""
-		if ev.IsDir {
-			state.currentDir = ev.Path
-		} else if parent, ok := pathcore.Parent(ev.Path, sess.style); ok {
-			state.currentDir = parent
-		}
-		state.popupOpen = false
-		state.popupWasOpen = false
-		state.popupDismissed = true
-		state.dismissedText = ev.Path
-		if o.OnChange != nil {
-			o.OnChange(ev.Path)
-		}
-		if origConfirm != nil {
-			origConfirm(ev)
-		}
-	}
-	c.Key("browse-dialog")
-	PathPickerDialog(c, &state.dialogOpen, state.dialogDraft, dialogOpts)
 
 	return frame
-}
-
-// trackPreeditKey leaves composing keys to the editor and records whether its
-// next submit should be suppressed. A later Enter can arrive before the build
-// that consumes the flag.
-func trackPreeditKey(k ui.TextKey, snapshot bool, suppressSubmit *bool) bool {
-	composing := overlay.TextKeyComposing(k, snapshot)
-	if k.Key == ui.KeyEnter {
-		*suppressSubmit = composing
-	} else if composing {
-		*suppressSubmit = false
-	}
-	return composing
 }

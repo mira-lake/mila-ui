@@ -417,6 +417,9 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	}
 	hidden = false
 	tt.Frame()
+	if popup, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || popup.Disabled {
+		t.Fatal("showing the trigger did not restore its disclosure")
+	}
 	if err := tt.Click("Copy exact counts"); err != nil {
 		t.Fatal(err)
 	}
@@ -600,6 +603,34 @@ func TestStatisticsClosesWhenDisabledOrWindowHidden(t *testing.T) {
 		if trigger, _ := tt.Access("Changes"); trigger.Expanded {
 			t.Errorf("hide window=%t: statistics detail remained expanded", hideWindow)
 		}
+	}
+}
+
+func TestStatisticsClosesWhenTriggerScrollsAway(t *testing.T) {
+	var scroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
+			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact})
+			ui.Box(c).Height(600).Shrink(0)
+		})
+	}, 300, 200)
+	tt.SetLocale("en")
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Copy exact counts") {
+		t.Fatal("copy action did not take focus")
+	}
+	scroll.Y = scroll.MaxY
+	tt.Frame()
+	if _, open := tt.Access("Copy exact counts"); open || scroll.Y == 0 {
+		t.Fatalf("scrolled disclosure: open=%v scroll=%g", open, scroll.Y)
+	}
+	scroll.Y = 0
+	tt.Frame()
+	if trigger, ok := tt.Access("Changes"); !ok || trigger.Expanded {
+		t.Fatal("scrolling back reopened the disclosure")
 	}
 }
 

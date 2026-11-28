@@ -206,13 +206,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if target.Kind != composercore.TurnBlockMessage || target.IsSystemManaged() {
 		return false
 	}
-	var current composercore.DraftSnapshot
-	var fileStash draftFileStash
-	if firstCheckout {
-		current, fileStash = s.captureDraftSnapshotWithStash(true, true)
-	} else {
-		current = s.captureDraftSnapshot(false)
-	}
+	current, fileStash := s.captureDraftSnapshot(firstCheckout)
 	block, ok := s.orchestration.BeginCheckout(blockID, current)
 	if !ok {
 		if fileStash.stashID != 0 && fileStash.files != nil {
@@ -242,7 +236,7 @@ func (s *State) CommitCheckout() bool {
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {
 		return false
 	}
-	edited := s.captureDraftSnapshot(false)
+	edited, _ := s.captureDraftSnapshot(false)
 	restored, ok := s.orchestration.CommitCheckout(edited)
 	if !ok {
 		return false
@@ -329,7 +323,7 @@ func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.
 	s.orchPreview = orchPreviewState{}
 	s.orchRemoval = orchRemovalMotion{}
 	s.orchScrollAnchor = orchScrollAnchor{}
-	s.orchDrag.resetAll()
+	s.orchDrag.resetActive()
 	if checkedOut {
 		s.draftBox.editorEpoch++
 		s.restoreDraftAfterCheckout(stashed)

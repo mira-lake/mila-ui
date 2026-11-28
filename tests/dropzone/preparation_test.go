@@ -80,6 +80,61 @@ func dropPreparation(t *testing.T, tt *ui.Tester, paths ...string) {
 	}
 }
 
+func TestSingleFilePasteDuringEarlierDropCompletion(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		p := blockPreparation(t)
+		release := sync.OnceFunc(func() { close(p.release) })
+		s := dropzone.NewState()
+		t.Cleanup(func() {
+			release()
+			s.Close()
+			s.FlushAsync()
+		})
+		var afterView func()
+		tt := ui.NewTester(func(c *ui.Context) {
+			dropzone.View(c, s, dropzone.Options{Label: "Attachments", SingleFile: true, ReduceMotion: true})
+			if run := afterView; run != nil {
+				afterView = nil
+				run()
+			}
+		}, 640, 480)
+		dir := t.TempDir()
+		first := writeTempFile(t, dir, "first.png", []byte("mila-dz-test"))
+		second := writeTempFile(t, dir, "second.txt", []byte("second"))
+		dropPreparation(t, tt, first)
+		waitForDecoders(t, p, 1)
+		b, ok := tt.Find("Attachments")
+		if !ok {
+			t.Fatal("missing prompt")
+		}
+		tt.Move(b.X+b.W/2, b.Y+b.H/2)
+		tt.Frame()
+		clip, err := transfer.FileData(second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tt.SetClipboardData(clip)
+		afterView = func() {
+			release()
+			if !s.FlushAsync() || !s.HasItem("dz-1") {
+				t.Fatal("earlier drop did not complete during paste")
+			}
+			if replace {
+				s.Replace([]dropzone.Item{{Name: "other.txt"}})
+			}
+		}
+		tt.Key(ui.Cmd, ui.KeyV)
+		s.FlushAsync()
+		want := "second.txt"
+		if replace {
+			want = "other.txt"
+		}
+		if items := s.Summaries(); len(items) != 1 || items[0].Name != want {
+			t.Fatalf("explicit replace = %t: selection = %v, want %s", replace, items, want)
+		}
+	}
+}
+
 func waitForDecoders(t *testing.T, p *decodeProbe, n int) {
 	t.Helper()
 	for range n {

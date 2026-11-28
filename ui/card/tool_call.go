@@ -249,6 +249,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Role(ui.RoleGroup)
+	activity := watchToolCallMotion(c, root, o.ReduceMotion)
 	var fill, edge ui.Color
 	switch o.Style {
 	case ToolCallSoft:
@@ -292,7 +293,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
-		toolCallActivity(c, root, tok, false, o.ReduceMotion)
+		toolCallActivity(c, root, tok, false, activity)
 	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !o.Attention && !o.Failed {
 		state := theme.CornerBracketRest
 		if showingDetail && !root.IsDisabled() {
@@ -305,14 +306,15 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
 	trigger := handlepool.Local(c, root, "trigger-handle")
-	animateDetail := local.initialized && !o.ReduceMotion && !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive()
+	animateDetail := local.initialized && !activity.paused()
 	local.initialized = true
 	return root.Children(func() {
 		var disclosure *bool
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		_, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, "", nil, toolHeadCall, true, false, tok)
+		row, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, tok, activity)
+		activity.observe(c, root, row)
 		if disclosure != nil {
 			triggerEl.Bind(trigger)
 		}
@@ -366,29 +368,29 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, "", nil, toolHeadCall, false, false, theme.TokensFor(c.Theme()))
+	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, theme.TokensFor(c.Theme()), toolCallMotion{})
 	return box
 }
 
-func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, alwaysWrap, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
-	hasTrailing := mode == toolHeadCall && o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
-	if !hasTrailing && !alwaysWrap {
-		return toolCallHeader(c, stateOwner, ui.Element{}, expanded, o, openness, failureText, filters, mode, false, false, suppressBusyVisual, tok)
+func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, tok theme.Tokens, activity toolCallMotion) (ui.Element, ui.Element) {
+	hasTrailing := o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
+	if !hasTrailing && stateOwner == (ui.Element{}) {
+		return toolCallHeader(c, stateOwner, ui.Element{}, expanded, o, openness, toolHeadLayout{}, tok, activity)
 	}
-	visualBusy := o.Busy && !suppressBusyVisual
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	retry := o.RetryField || o.PixelOutline
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
 	if stateOwner == (ui.Element{}) {
 		stateOwner = row
+		activity = watchStandaloneHeader(c, row, o.ReduceMotion)
 	}
-	if visualBusy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
-		toolCallActivity(c, row, tok, true, o.ReduceMotion)
+	if o.Busy && showingDetail && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !retry {
+		toolCallActivity(c, row, tok, true, activity)
 	}
 	var trigger ui.Element
 	row.Children(func() {
 		var mainBox ui.Element
-		mainBox, trigger = toolCallHeader(c.Key("main"), stateOwner, row, expanded, o, openness, failureText, filters, mode, hasTrailing, true, suppressBusyVisual, tok)
+		mainBox, trigger = toolCallHeader(c.Key("main"), stateOwner, row, expanded, o, openness, toolHeadLayout{trailing: hasTrailing}, tok, activity)
 		mainBox.Basis(0).Grow(1).MinWidth(0)
 		if !hasTrailing {
 			return
@@ -416,9 +418,19 @@ func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *
 	return row, trigger
 }
 
-func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, failureText string, filters func(), mode toolHeadMode, hasTrailing, activityOnParent, suppressBusyVisual bool, tok theme.Tokens) (ui.Element, ui.Element) {
-	isGroup := mode != toolHeadCall
-	visualBusy := o.Busy && !suppressBusyVisual
+type toolHeadLayout struct {
+	mode         toolHeadMode
+	trailing     bool
+	suppressBusy bool
+	failureText  string
+	filters      func()
+}
+
+func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, layout toolHeadLayout, tok theme.Tokens, activity toolCallMotion) (ui.Element, ui.Element) {
+	isGroup := layout.mode != toolHeadCall
+	visualBusy := o.Busy && !layout.suppressBusy
+	activityOnParent := viewOwner != (ui.Element{})
+	filters, failureText := layout.filters, layout.failureText
 	black := tok.Mode == theme.AppearanceBlack
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	tone := tok.Status.Neutral
@@ -457,6 +469,14 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		face = head
 		box = head
 	}
+	if stateOwner == (ui.Element{}) {
+		stateOwner = box
+		activity = watchStandaloneHeader(c, box, o.ReduceMotion)
+	}
+	if viewOwner == (ui.Element{}) {
+		viewOwner = box
+	}
+	instantMotion := activity.paused() || !viewOwner.InView()
 	if disclose {
 		openTarget := float32(0)
 		if *expanded {
@@ -465,7 +485,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		head.Jump("open", openTarget)
 		head.Cursor(ui.CursorPointer)
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+		if !instantMotion {
 			head.Transition(ui.ElementTransition{Colors: true, Animation: &toolCallHoverMotion})
 		}
 	}
@@ -478,7 +498,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			target = 1
 		}
 		st := ui.Local(head, "chevron-motion", func() toolCallChevronState { return toolCallChevronState{} })
-		if !st.initialized || o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+		if !st.initialized || instantMotion {
 			st.initialized = true
 			openness = head.Jump("chevron", target)
 		} else {
@@ -505,19 +525,19 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
 	innerRadius := theme.RadiusCard - 1
 	switch {
-	case mode == toolHeadGroupContained && openness > 0:
+	case layout.mode == toolHeadGroupContained && openness > 0:
 		head.Radius(innerRadius, innerRadius, 0, 0)
 		face.Radius(innerRadius, innerRadius, 0, 0)
-	case mode == toolHeadGroupContained:
+	case layout.mode == toolHeadGroupContained:
 		head.Radius(innerRadius)
 		face.Radius(innerRadius)
-	case mode == toolHeadCall && hasTrailing && showingDetail:
+	case layout.trailing && showingDetail:
 		head.Radius(innerRadius, 0, 0, 0)
 		face.Radius(innerRadius, 0, 0, 0)
-	case mode == toolHeadCall && hasTrailing:
+	case layout.trailing:
 		head.Radius(innerRadius, 0, 0, innerRadius)
 		face.Radius(innerRadius, 0, 0, innerRadius)
-	case mode == toolHeadCall && showingDetail:
+	case !isGroup && showingDetail:
 		head.Radius(innerRadius, innerRadius, 0, 0)
 		face.Radius(innerRadius, innerRadius, 0, 0)
 	default:
@@ -545,13 +565,13 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	retry := o.RetryField || o.PixelOutline
 	switch {
 	case o.RecapBeam && visualBusy:
-		toolCallRecapBeam(c, head, tok, o.ReduceMotion)
+		toolCallRecapBeam(c, head, tok, activity)
 	case retry && visualBusy:
 		button.RetryFieldWithMotion(c, head, o.ReduceMotion)
 	case o.CompactionField && !retry:
 		button.SummaryFieldWithMotion(c, head, visualBusy, o.ReduceMotion)
-	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !hasTrailing && !activityOnParent:
-		toolCallActivity(c, head, tok, true, o.ReduceMotion)
+	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !layout.trailing && !activityOnParent:
+		toolCallActivity(c, head, tok, true, activity)
 	}
 	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
 	if hovered || showingDetail {
@@ -580,7 +600,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
 	var rowPlan toolCallRowPlan
 	if !isGroup && filters == nil {
-		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing)
+		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, layout.trailing)
 		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
 	} else if compactGroup {
 		face.Padding(4, 6).PaddingStart(8).Gap(4)
@@ -593,17 +613,9 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	if retry {
 		busyInk = tok.Text.Muted
 	}
-	if stateOwner == (ui.Element{}) {
-		stateOwner = box
-	}
-	if viewOwner == (ui.Element{}) {
-		viewOwner = box
-	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
-	windowLive := !c.WindowHidden() && c.WindowActive()
 	iconHovered := !head.IsDisabled() && (head.Hovered() || box.Hovered())
-	instantMotion := reduceMotion || !windowLive || !viewOwner.InView()
 	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
 	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
 
@@ -653,10 +665,10 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if !isGroup && filters == nil && rowPlan.hideName && o.Name != "" {
 			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).Center().Tooltip(o.Name)
 			iconWrap.Children(func() {
-				renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
+				renderToolCallIcon(c, stateOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, instantMotion, activity)
 			})
 		} else {
-			renderToolCallIcon(c, stateOwner, viewOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, reduceMotion, windowLive)
+			renderToolCallIcon(c, stateOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, instantMotion, activity)
 		}
 		var name ui.Element
 		if isGroup || filters != nil || !rowPlan.hideName {

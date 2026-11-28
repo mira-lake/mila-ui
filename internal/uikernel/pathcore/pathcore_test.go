@@ -14,6 +14,8 @@ func TestDetectAndNormalizePaths(t *testing.T) {
 		want  string
 	}{
 		{"/", StylePOSIX, "/"},
+		{"/a/..", StylePOSIX, "/"},
+		{"a/..", StylePOSIX, "."},
 		{"///opt//services/./api/", StylePOSIX, "/opt/services/api"},
 		{"/opt/services/../work", StylePOSIX, "/opt/work"},
 		{"/../../etc", StylePOSIX, "/etc"},
@@ -25,6 +27,12 @@ func TestDetectAndNormalizePaths(t *testing.T) {
 		{`C:/Projects/a/../b`, StyleAuto, `C:\Projects\b`},
 		{`C:\..\..\`, StyleWindows, `C:\`},
 		{`C:`, StyleWindows, `C:\`},
+		{`\`, StyleWindows, `\`},
+		{`\a\..`, StyleWindows, `\`},
+		{`~\a\..`, StyleWindows, "~"},
+		{`a\..`, StyleWindows, "."},
+		{`\\`, StyleWindows, `\\`},
+		{`\\fileserver\`, StyleWindows, `\\fileserver`},
 		{`\\fileserver\share\team\..\docs\`, StyleAuto, `\\fileserver\share\docs`},
 		{`\\fileserver\share\..`, StyleWindows, `\\fileserver\share`},
 	}

@@ -104,8 +104,10 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			categoryPanel:   handlepool.Local(c, root, "category-panel-handle"),
 		}
 	})
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	paused := c.WindowHidden() || !c.WindowActive()
+	disabled, observe := watchDisabled(c, root)
+	defer observe()
+	paused := disabled || motionPaused(c, root)
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || paused
 	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {
 		for i := range rows {
@@ -192,13 +194,13 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
 				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 					epoch, surface, outline := s.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
-					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
+					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem, still bool) {
 						amount := contextWindowTarget(item, o.Compaction.Targets)
 						if amount == 0 {
 							return
 						}
 						box.W *= float32(amount / item.value)
-						paintCompactionStrip(p, box, item.color, surface, outline, epoch, reduced, paused)
+						paintCompactionStrip(p, box, item.color, surface, outline, epoch, still)
 					}
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
@@ -211,7 +213,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 		}}, func() {
 			clearInspection()
-			contextWindowGrid(c, v, o, s, items, &hovered, reduced, paused)
+			contextWindowGrid(c, v, o, s, items, &hovered, reduced, disabled)
 			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
 			if !v.CategoriesEstimated {
 				notices.render(c)
@@ -229,11 +231,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 					}
 				})
 				if o.OnCompact != nil {
-					label, glyph := s.compaction.button(c)
-					button.PixelButton(c, label, button.PixelButtonOptions{SummaryGlyph: true, Icon: glyph, Style: button.Style{
-						Variant: button.Neutral, Size: button.Small,
-						Busy: o.Compaction.Phase == ContextCompactionRunning, Disabled: o.CompactDisabled, ReduceMotion: reduced,
-					}}).MinWidth(148).OnClick(o.OnCompact)
+					s.compaction.button(c, o.CompactDisabled, reduced, paused || !open).MinWidth(148).OnClick(o.OnCompact)
 				}
 			})
 		})
@@ -362,20 +360,32 @@ func (s *contextCompactionStatus) describeLastReceipt(c *ui.Context, e ui.Elemen
 	}
 }
 
-func (s *contextCompactionStatus) button(c *ui.Context) (string, *ui.SVG) {
+func (s *contextCompactionStatus) button(c *ui.Context, disabled, reduced, paused bool) ui.Element {
 	label, glyph := "windowCompact", icons.Minimize2()
+	var remaining time.Duration
 	switch s.phase {
 	case ContextCompactionRunning:
 		label = "windowSummarizing"
 	case ContextCompactionDone:
-		if remaining := s.phaseAt.Add(850 * time.Millisecond).Sub(c.Now()); remaining > 0 {
+		remaining = s.phaseAt.Add(850 * time.Millisecond).Sub(c.Now())
+		if remaining > 0 {
 			glyph = icons.Check()
-			c.After(remaining)
 		}
 	case ContextCompactionFailed:
 		glyph = icons.CircleAlert()
 	}
-	return i18n.Text(c, label, nil), glyph
+	action := button.PixelButton(c, i18n.Text(c, label, nil), button.PixelButtonOptions{
+		SummaryGlyph: true, Icon: glyph, Style: button.Style{
+			Variant: button.Neutral, Size: button.Small, Busy: s.phase == ContextCompactionRunning,
+			Disabled: disabled, ReduceMotion: reduced || paused,
+		},
+	})
+	if !action.InView() {
+		action.ClipInset(0, 0, 0, 0, 0)
+	} else if !paused && remaining > 0 {
+		c.After(remaining)
+	}
+	return action
 }
 
 func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {

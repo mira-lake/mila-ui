@@ -89,17 +89,21 @@ func refreshAccentTone(tok theme.Tokens, custom ui.Color) ui.Color {
 }
 
 type poolPaintParams struct {
-	pool          Pool
-	variant       Variant
-	primaryFrac   float32
-	secondaryFrac float32
-	primaryTier   healthTier
-	secondaryTier healthTier
-	wavePhase     float64
-	waveEnergy    float32
-	hovered       bool
-	selected      bool
-	hasCenterText bool
+	icon           *ui.SVG
+	color          ui.Color
+	secondaryColor ui.Color
+	hasSecondary   bool
+	active         bool
+	variant        Variant
+	primaryFrac    float32
+	secondaryFrac  float32
+	primaryTier    healthTier
+	secondaryTier  healthTier
+	wavePhase      float64
+	waveEnergy     float32
+	hovered        bool
+	selected       bool
+	hasCenterText  bool
 }
 
 func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
@@ -127,15 +131,15 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 	innerRect := ui.Rect{X: cx - innerR, Y: cy - innerR, W: innerR * 2, H: innerR * 2}
 	ringRect := ui.Rect{X: cx - half + 0.5, Y: cy - half + 0.5, W: side - 1, H: side - 1}
 
-	priTone := semanticToneSpec(tok, params.primaryTier, params.pool.Color)
-	secTone := semanticToneSpec(tok, params.secondaryTier, params.pool.SecondaryColor)
-	customPrimary := params.primaryTier == healthNormal && params.pool.Color.A > 0
-	customSecondary := params.secondaryTier == healthNormal && params.pool.SecondaryColor.A > 0
+	priTone := semanticToneSpec(tok, params.primaryTier, params.color)
+	secTone := semanticToneSpec(tok, params.secondaryTier, params.secondaryColor)
+	customPrimary := params.primaryTier == healthNormal && params.color.A > 0
+	customSecondary := params.secondaryTier == healthNormal && params.secondaryColor.A > 0
 
 	// Corner badge geometry (VariantCornerBadge) reserves an explicit arc gap
 	// around -45 deg so the secondary cycle ring stays 100% readable from 0..100%.
 	var badgeCX, badgeCY, badgeR float32
-	hasCornerBadge := params.variant == VariantCornerBadge && params.pool.Icon != nil
+	hasCornerBadge := params.variant == VariantCornerBadge && params.icon != nil
 	arcStart := -math.Pi / 2
 	arcSpan := 2 * math.Pi
 
@@ -165,12 +169,12 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 		ringFill = secTone.Mark
 	case customSecondary:
 		ringFill = secTone.Mark
-	case params.hovered || params.selected || (params.pool.Active && !params.pool.Disabled):
+	case params.hovered || params.selected || params.active:
 		ringFill = secTone.Mark
 	}
 
 	switch {
-	case params.primaryTier == healthUnknown && (!params.pool.HasSecondary || params.secondaryTier == healthUnknown):
+	case params.primaryTier == healthUnknown && (!params.hasSecondary || params.secondaryTier == healthUnknown):
 		// Unknown / sync-error state: delicate fine dashed outer ring.
 		dashColor := tok.Border.Base
 		if params.hovered || params.selected {
@@ -181,7 +185,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 		} else {
 			paintDashedArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), -math.Pi/2, 1.5*math.Pi, dashColor)
 		}
-	case params.pool.HasSecondary:
+	case params.hasSecondary:
 		if hasCornerBadge {
 			paintArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+arcSpan, trackColor)
 			if params.secondaryTier == healthUnknown {
@@ -209,7 +213,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 		// Single-pool subscription: uniform outer diameter with a quiet hairline rim.
 		rimStroke := max(float32(1.1), ringStroke*0.60)
 		rimColor := trackColor
-		if params.pool.Active && !params.pool.Disabled && params.primaryTier == healthNormal {
+		if params.active && params.primaryTier == healthNormal {
 			rimColor = tok.Border.Control
 		}
 		if params.primaryTier == healthDanger && params.primaryFrac <= 0.004 {
@@ -301,7 +305,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 	}
 
 	// 3. Variant B: centered brand mark with crisp wet/dry dual-tone cut along the wave.
-	if params.variant == VariantSubmergedLogo && params.pool.Icon != nil {
+	if params.variant == VariantSubmergedLogo && params.icon != nil {
 		iconSide := clampFloat32(innerR*1.12, 11, 36)
 		iconRect := ui.Rect{
 			X: cx - iconSide/2,
@@ -319,10 +323,10 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 		belowColor := tok.Text.Primary
 
 		p.Clip(innerRect, innerR, func() {
-			p.Icon(params.pool.Icon, iconRect, aboveColor)
+			p.Icon(params.icon, iconRect, aboveColor)
 			if frontWave != nil {
 				p.ClipPath(frontWave, func() {
-					p.Icon(params.pool.Icon, iconRect, belowColor)
+					p.Icon(params.icon, iconRect, belowColor)
 				})
 			}
 		})
@@ -344,7 +348,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 			W: iconSide,
 			H: iconSide,
 		}
-		p.Icon(params.pool.Icon, iconRect, tok.Text.Primary)
+		p.Icon(params.icon, iconRect, tok.Text.Primary)
 	}
 }
 

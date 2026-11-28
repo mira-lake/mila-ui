@@ -64,20 +64,25 @@ const (
 // Each mounted Recorder requires its own RecorderState instance; do not copy an active
 // RecorderState by value or share one pointer across multiple mounted controls or windows.
 type RecorderState struct {
-	recording     bool
-	justStarted   bool
-	armedLayout   bool
-	focusTrigger  bool
-	escapeHeld    bool
-	composing     bool
-	fallbackChord Chord
-	pending       *pendingConflict
-	notice        RecorderNotice
-	mount         *recorderMount
+	recording    bool
+	justStarted  bool
+	focusTrigger bool
+	escapeHeld   bool
+	composing    bool
+	presses      []recorderPress
+	pending      *pendingConflict
+	notice       RecorderNotice
+	mount        *recorderMount
+}
+
+type recorderBinding struct {
+	value     *Chord
+	state     *RecorderState
+	id, scope string
 }
 
 type recorderMount struct {
-	state *RecorderState
+	recorderBinding
 }
 
 // Close cancels active capture when the native recorder owner is removed.
@@ -85,7 +90,7 @@ func (m *recorderMount) Close() error {
 	if m.state != nil && m.state.mount == m {
 		m.state.Close()
 	}
-	m.state = nil
+	m.recorderBinding = recorderBinding{}
 	return nil
 }
 
@@ -98,7 +103,7 @@ func (s *RecorderState) Close() {
 	}
 	s.Cancel()
 	if s.mount != nil {
-		s.mount.state = nil
+		s.mount.recorderBinding = recorderBinding{}
 		s.mount = nil
 	}
 }
@@ -127,11 +132,10 @@ func (s *RecorderState) Cancel() {
 	}
 	s.recording = false
 	s.justStarted = false
-	s.armedLayout = false
 	s.focusTrigger = false
 	s.escapeHeld = false
 	s.composing = false
-	s.fallbackChord = Chord{}
+	s.presses = nil
 	s.pending = nil
 	if s.notice == NoticeModifierRequired {
 		s.notice = NoticeNone

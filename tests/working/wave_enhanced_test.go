@@ -15,6 +15,14 @@ import (
 	"time"
 )
 
+func TestWorkingStatusWaveStopsAndResumes(t *testing.T) {
+	checkWorkingMotion(t, func(c *ui.Context) ui.Element {
+		return working.WorkingBar(c, working.WorkingBarOptions{
+			Visible: true, Status: "Working", AnimateActivity: true, HideActivity: true,
+		})
+	})
+}
+
 func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	ref := working.MetricsRef{Round: "r", Window: "w"}
 	snap := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Known: true, Label: "Token", Value: "100"}, {ID: "speed", Label: "速度", Missing: "未知"}}}

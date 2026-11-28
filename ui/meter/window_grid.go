@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,39 +24,42 @@ type contextWindowCell struct {
 
 func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) (out [contextWindowCells]contextWindowCell) {
 	tok := theme.TokensFor(c.Theme())
+	unknown := contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
+	window := v.Window.Amount
+	if !contextWindowAmountValid(v.Window) || window <= 0 {
+		for i := range out {
+			out[i] = unknown
+		}
+		return out
+	}
+	center := func(i int) float64 { return (float64(i) + .5) / contextWindowCells * window }
 	free := false
+	reserveStart := math.Inf(1)
+	i, end := 0, 0.0
 	for _, item := range items {
-		if item.key.kind == 1 {
+		switch item.key.kind {
+		case 1:
 			free = true
+		case 3:
+			reserveStart = min(reserveStart, window-item.value)
+		default:
+			end += item.value
+			for i < len(out) && center(i) < end {
+				out[i] = contextWindowCell{item.key, item.color}
+				i++
+			}
 		}
 	}
-	for i := range out {
-		out[i] = contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
-		if !contextWindowAmountValid(v.Window) || v.Window.Amount <= 0 {
-			continue
-		}
-		at := (float64(i) + .5) / contextWindowCells * v.Window.Amount
-		end := 0.0
-		for _, item := range items {
-			if item.key.kind == 1 || item.key.kind == 3 {
-				continue
-			}
-			end += item.value
-			if at < end {
-				out[i] = contextWindowCell{item.key, item.color}
-				break
-			}
-		}
-		if out[i].key.kind != 4 {
-			continue
-		}
-		if free {
+	// Occupied cells win over budget cells. Reserve overrides free only
+	// in the unoccupied tail, including when the remaining amount is unknown.
+	for ; i < len(out); i++ {
+		switch {
+		case center(i) >= reserveStart:
+			out[i] = contextWindowCell{usageItemKey{kind: 3}, tok.Text.Tertiary}
+		case free:
 			out[i] = contextWindowCell{usageItemKey{kind: 1}, tok.Border.Subtle}
-		}
-		for _, item := range items {
-			if item.key.kind == 3 && at >= v.Window.Amount-item.value {
-				out[i] = contextWindowCell{item.key, tok.Text.Tertiary}
-			}
+		default:
+			out[i] = unknown
 		}
 	}
 	return out
@@ -116,12 +120,12 @@ func contextWindowTarget(item usageTrackItem, targets []ContextCompactionTarget)
 	return amount
 }
 
-func paintCompactionStrip(p *ui.Painter, box ui.Rect, color, surface, outline ui.Color, epoch time.Time, reduced, paused bool) {
-	if reduced {
-		p.Stroke(box, outline, 1, 1/p.Scale())
+func paintCompactionStrip(p *ui.Painter, box ui.Rect, color, surface, outline ui.Color, epoch time.Time, reduced bool) {
+	if !paintutil.VisibleOverlap(box, p.Visible()) {
 		return
 	}
-	if paused {
+	if reduced {
+		p.Stroke(box, outline, 1, 1/p.Scale())
 		return
 	}
 	p.Fill(box, color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
@@ -132,7 +136,7 @@ func contextWindowPulse(seconds float64) float32 {
 	return float32(.1 + .6*math.Pow(math.Max(0, math.Sin(seconds*math.Pi*2/1.25)), 2))
 }
 
-func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced, paused bool) {
+func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced, disabled bool) {
 	tok := theme.TokensFor(c.Theme())
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
@@ -144,29 +148,11 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 	if known {
 		grid.Role(ui.RoleMeter).Range(0, limit, used)
 	}
-	if x, y, over := grid.PointerPosition(); over {
-		bounds := grid.Bounds()
-		index := s.grid.at(x+bounds.X, y+bounds.Y)
-		if index >= 0 {
-			for i, item := range items {
-				if item.key == s.cells[index].key {
-					*hovered = i
-					break
-				}
-			}
-		}
+	disabled = disabled || grid.IsDisabled()
+	if !disabled && len(items) > 0 {
+		contextWindowGridInput(grid, s, items, hovered)
 	}
-	selected := *hovered
-	if len(items) > 0 {
-		grid.Focusable().TabStop(false).OnClick(func() {
-			if selected >= 0 {
-				s.inspection.toggle(items[selected].key)
-			}
-		})
-	}
-	if selected >= 0 {
-		grid.Cursor(ui.CursorPointer)
-	}
+	reduced = reduced || disabled || !grid.InView()
 
 	var affected [contextWindowCells]bool
 	start := 0.0
@@ -188,6 +174,10 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 	surface, border, threshold := tok.Surface.Subtle, tok.Border.Control, o.Threshold
 	epoch, phase, summary := s.compaction.phaseAt, o.Compaction.Phase, o.Compaction.SummaryCategoryID
 	grid.Draw(func(p *ui.Painter, r ui.Rect) {
+		visible := p.Visible()
+		if !paintutil.VisibleOverlap(r, visible) {
+			return
+		}
 		s.grid = contextWindowLayout(r, p.Scale())
 		if s.grid.side <= 0 {
 			return
@@ -195,9 +185,12 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		running := false
 		for i, cell := range s.cells {
 			box := s.grid.cell(i)
+			if !paintutil.VisibleOverlap(box, visible) {
+				continue
+			}
 			progress := contextWindowCellProgress(i, s.progress)
 			color := s.fromColors[i].Mix(cell.color, progress)
-			if phase == ContextCompactionRunning && affected[i] && !reduced && !paused {
+			if phase == ContextCompactionRunning && affected[i] && !reduced {
 				t := p.Now().Sub(epoch).Seconds() - math.Min(.36, float64(i)/contextWindowCells*.36)
 				color = color.Mix(surface, contextWindowPulse(t))
 				running = true
@@ -243,4 +236,28 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 			p.AnimationFrameRate(30)
 		}
 	})
+}
+
+func contextWindowGridInput(grid ui.Element, s *contextWindowLocal, items []usageTrackItem, hovered *int) {
+	if x, y, over := grid.PointerPosition(); over {
+		bounds := grid.Bounds()
+		index := s.grid.at(x+bounds.X, y+bounds.Y)
+		if index >= 0 {
+			for i, item := range items {
+				if item.key == s.cells[index].key {
+					*hovered = i
+					break
+				}
+			}
+		}
+	}
+	selected := *hovered
+	grid.Focusable().TabStop(false).OnClick(func() {
+		if selected >= 0 {
+			s.inspection.toggle(items[selected].key)
+		}
+	})
+	if selected >= 0 {
+		grid.Cursor(ui.CursorPointer)
+	}
 }

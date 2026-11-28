@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -101,7 +104,7 @@ type ValueBarOptions struct {
 	MinHeight float32
 	// ReduceMotion skips bar entrance and value transitions, snapping directly
 	// to the target length and exact readout. System Preferences.ReduceMotion,
-	// Context.Instant(), and hidden windows are also respected.
+	// Context.Instant(), hidden or inactive windows and disabled cells also snap.
 	ReduceMotion bool
 }
 
@@ -122,8 +125,8 @@ type ValueBarEntranceOptions struct {
 	// 8 rows). Zero uses the default (200ms); negative values disable stagger.
 	Stagger time.Duration
 	// ReduceMotion snaps only this cell's entrance progress to 1. System
-	// Preferences.ReduceMotion, Context.Instant(), and hidden windows are also
-	// respected.
+	// Preferences.ReduceMotion, Context.Instant(), and hidden or inactive
+	// windows settle the table's clock.
 	ReduceMotion bool
 	// Static marks a cell whose visual output does not vary during entrance (for
 	// example a known zero or unknown value) so it joins the table's entrance
@@ -222,16 +225,71 @@ func activeTableEntranceClock(c *ui.Context, fallback ui.Element) (clock *valueB
 // entrance. Inside a Hidden(true) container the table remains mounted so
 // elapsed time advances while hidden, matching native MyGo Hidden semantics;
 // unmounting and remounting the table starts a fresh entrance generation.
+// Use the visible readout or its cell as host. A laid-out host with no
+// visible area requests no animation frames.
 func ValueBarEntranceProgress(c *ui.Context, host ui.Element, o ValueBarEntranceOptions) float32 {
-	progress, delay := valueBarEntrance(c, host, o, valueBarWindowInstant(c))
-	if progress < 1 && !o.Static {
+	m := valueBarMotionFor(c, host, o.ReduceMotion)
+	o.ReduceMotion = m.cellInstant
+	progress, delay := valueBarEntrance(c, host, o, m.windowInstant)
+	moving := progress < 1 && !o.Static
+	if sample := m.observe(c, host, moving); sample != nil {
+		// The host can be an inline text span and owns both its paint slots.
+		overlay.Owner(c, valueBarProbeKey(host.ID())).AccessHidden(true).Draw(sample)
+	}
+	if m.inView && moving {
 		requestValueBarFrame(c, delay)
 	}
 	return progress
 }
 
-func valueBarWindowInstant(c *ui.Context) bool {
-	return c.Preferences().ReduceMotion || c.WindowHidden() || c.Instant()
+type valueBarMotion struct {
+	inView, windowInstant, cellInstant bool
+	lateDisabled                       *bool
+}
+
+type valueBarVisibility struct {
+	seen, disabled bool
+}
+
+func valueBarMotionFor(c *ui.Context, host ui.Element, reduced bool) valueBarMotion {
+	m := valueBarMotion{
+		windowInstant: c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || c.Instant(),
+		cellInstant:   reduced,
+	}
+	if m.windowInstant || reduced || !host.Valid() {
+		return m
+	}
+	m.inView = host.InView()
+	m.cellInstant = host.IsDisabled()
+	visibility := ui.Local(host, "value-bar-visibility", func() valueBarVisibility { return valueBarVisibility{} })
+	if !m.inView {
+		// A fresh mount has no committed bounds yet. Start the clock, but
+		// schedule its first frame only once layout puts the cell in view.
+		r := host.LayoutBounds()
+		m.cellInstant = m.cellInstant || visibility.seen || r.W > 0 && r.H > 0
+	} else {
+		visibility.seen = true
+		m.lateDisabled = &visibility.disabled
+		m.cellInstant = m.cellInstant || *m.lateDisabled
+	}
+	return m
+}
+
+type valueBarProbeKey uint64
+
+func (m valueBarMotion) observe(c *ui.Context, host ui.Element, moving bool) func(*ui.Painter, ui.Rect) {
+	if m.lateDisabled == nil || (!moving && !*m.lateDisabled) {
+		return nil
+	}
+	// A caller can sample one host more than once or supply its own drawing.
+	// Observe the completed tree once without replacing either paint slot.
+	ref := handlepool.Local(c, host, valueBarProbeKey(0))
+	if c.Resolve(*ref).Valid() {
+		return nil
+	}
+	host.Bind(ref)
+	watch := paintutil.WatchDisabledHandle(c, ref)
+	return func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, m.lateDisabled) }
 }
 
 // valueBarEntrance samples the shared clock without scheduling work. A positive
@@ -330,8 +388,9 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // row reorders preserve the table's settled generation without replaying
 // entrance motion. Assistive technology receives exact Text and Unit from the
 // first frame, and readout ink keeps full semantic token contrast throughout.
-// ReduceMotion, Context.Instant(), and hidden windows snap directly to the
-// target length and exact readout.
+// ReduceMotion, Context.Instant(), and hidden or inactive windows snap to the
+// target length and exact readout. Disabled and fully clipped cells request
+// no animation frames.
 func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	isUnknown := o.Unknown || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value < 0
@@ -355,21 +414,21 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		minH = valueBarDefaultMinHeight
 	}
 
-	windowInstant := valueBarWindowInstant(c)
 	rtl := c.Direction() == ui.RightToLeft
 	anchorRight := (o.Anchor == ValueBarEnd) != rtl
 	fill, edge, hairline := valueBarColors(tok, o.Tone)
 
 	root := ui.Row(c).FillWidth().MinWidth(0).MinHeight(minH).
 		Padding(0, 6).AlignItems(ui.Center).Justify(ui.End).Gap(4)
+	m := valueBarMotionFor(c, root, o.ReduceMotion)
 
 	entranceP, delay := valueBarEntrance(c, root, ValueBarEntranceOptions{
 		RowIndex:     o.RowIndex,
 		EntranceKey:  o.EntranceKey,
 		Duration:     o.EntranceDuration,
 		Stagger:      o.EntranceStagger,
-		ReduceMotion: o.ReduceMotion,
-	}, windowInstant)
+		ReduceMotion: m.cellInstant,
+	}, m.windowInstant)
 
 	ratioState := ui.Local(root, "mila-value-bar-ratio-state", func() valueBarRatioLocal {
 		return valueBarRatioLocal{}
@@ -392,7 +451,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		ratioState.mounted = true
 		ratioState.entranceKey = o.EntranceKey
 		ratioState.hasBar = true
-	case windowInstant || o.ReduceMotion || !ratioState.mounted || ratioState.entranceKey != o.EntranceKey || !ratioState.hasBar:
+	case m.windowInstant || m.cellInstant || !m.inView || !ratioState.mounted || ratioState.entranceKey != o.EntranceKey || !ratioState.hasBar:
 		// Newly materialized settled rows (for example via virtualized scroll)
 		// and reduced-motion updates jump straight to targetRatio.
 		drawnRatio = root.Jump("mila-value-bar-ratio", targetRatio)
@@ -404,7 +463,11 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		drawnRatio = root.AnimateTo("mila-value-bar-ratio", targetRatio, valueBarUpdateAnim)
 	}
 
+	var sample func(*ui.Painter, ui.Rect)
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
+		if sample != nil {
+			sample(p, r)
+		}
 		if isUnknown || r.W <= 0 || r.H <= 0 {
 			return
 		}
@@ -444,6 +507,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		}
 	})
 
+	moving := drawnRatio != targetRatio
 	root.Children(func() {
 		if isUnknown {
 			unknownText := o.UnknownText
@@ -466,7 +530,8 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		if entranceP < 1 && !isZero {
 			var animates bool
 			displayText, animates = formatValueBarEntranceText(o, entranceP)
-			if hasPositiveBar || animates {
+			moving = hasPositiveBar || animates
+			if m.inView && moving {
 				requestValueBarFrame(c, delay)
 			}
 		}
@@ -481,7 +546,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 				FontFeatures("tnum").TextColor(unitColor).SingleLine().Shrink(0)
 		}
 	})
-
+	sample = m.observe(c, root, moving)
 	return root
 }
 

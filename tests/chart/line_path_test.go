@@ -33,7 +33,15 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	check := func() {
 		t.Helper()
 		tt.Frame()
-		fresh := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, o) }, 640, 400)
+		var reference chart.LineChartState
+		if err := reference.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		reference.SetSeriesVisible("s", s.SeriesVisible("s"))
+		reference.Inspect(s.SelectedID())
+		freshOptions := o
+		freshOptions.ReduceMotion = true
+		fresh := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &reference, freshOptions) }, 640, 400)
 		if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 			t.Fatal("retained path differs from fresh plot")
 		}
@@ -49,10 +57,21 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	check()
 	s.SetSeriesVisible("s", true)
 	check()
+	d.Points[8].X, d.Points[8].Label = 7.2, "Updated position"
+	d.Series[0].Values[7] = math.NaN()
 	d.Series[0].Values[8] = 70
+	d.Series[0].Values[9] = math.NaN()
+	o.Range = nil
 	if err := s.Replace(d); err != nil {
 		t.Fatal(err)
 	}
+	s.Inspect(d.Points[8].ID)
+	check()
+	s.Inspect(d.Points[6].ID)
+	check()
+	o.ShowPoints = true
+	check()
+	o.ShowPoints = false
 	check()
 	o.ReduceMotion = false
 	d.Series[0].Values[3] = 65
@@ -69,9 +88,8 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	}
 	tt.Frame()
 	_ = tt.Image()
-	o.ReduceMotion = true
-	check()
 	tt.Advance(time.Second)
+	check()
 	if tt.FramePending() {
 		t.Fatal("settled path kept animation scheduled")
 	}

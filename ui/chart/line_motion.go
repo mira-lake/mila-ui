@@ -22,6 +22,7 @@ type linePaintSeries struct {
 	id                          string
 	from, to                    []linePaintPoint
 	xs, ys                      []float32
+	isolated                    []int
 	lows                        []float32
 	wide                        []*wideOrdinates
 	gradientTop, gradientBottom float32
@@ -43,8 +44,10 @@ type lineChartPaint struct {
 	lo, hi     float64
 	started    time.Time
 	enter      bool
-	ids        []string
-	series     []linePaintSeries
+	series     []*linePaintSeries
+	pointIndex map[string]int
+	oldSeries  map[string]*linePaintSeries
+	previous   []linePaintPoint
 }
 
 const lineMotionDuration = 280 * time.Millisecond
@@ -82,67 +85,99 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 	}
 	// Equal revisions can belong to different host states at the same plot.
 	if m.owner != s || m.kind != kind || m.visibility != visibility || m.revision != s.revision || m.lo != y.Lo || m.hi != y.Hi {
-		old := make(map[string]map[string]linePaintPoint, len(m.series))
 		q := m.progress(now)
-		for k := range m.series {
-			series := &m.series[k]
-			points := make(map[string]linePaintPoint, len(m.ids))
-			for i, id := range m.ids {
-				points[id] = lineMix(series.from[i], series.to[i], q)
-			}
-			old[series.id] = points
-		}
 		m.enter = m.revision == 0
 		m.owner, m.kind, m.visibility = s, kind, visibility
 		m.revision, m.lo, m.hi, m.started = s.revision, y.Lo, y.Hi, now
-		m.ids = make([]string, len(xs))
-		for i, point := range s.data.Points {
-			m.ids[i] = point.ID
-		}
-		m.series = make([]linePaintSeries, len(s.data.Series))
-		for k, series := range s.data.Series {
-			v := linePaintSeries{id: series.ID, from: make([]linePaintPoint, len(xs)), to: make([]linePaintPoint, len(xs)), xs: make([]float32, len(xs)), ys: make([]float32, len(xs))}
-			if geometry != nil {
-				v.lows = make([]float32, len(xs))
-			}
-			for i, value := range series.Values {
-				var base *float64
-				if geometry != nil {
-					value, base = geometry.high[k][i], &geometry.low[k][i]
-				}
-				target := projectTrendPoint(xs[i], value, base, y)
-				v.from[i], v.to[i] = target, target
-				if previous, ok := old[series.ID][m.ids[i]]; ok {
-					v.from[i] = previous
-				}
-				if v.wide == nil && (v.from[i].outside != nil || target.outside != nil) {
-					v.wide = make([]*wideOrdinates, len(xs))
-				}
-			}
-			m.series[k] = v
-		}
+		m.retarget(s.data, xs, y, geometry, q, reduced)
 	}
 	if reduced {
 		m.started = time.Time{}
 	}
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, reduced bool, t theme.Tokens) {
-	q := m.progress(p.Now())
-	if reduced {
-		q = 1
+// Retain each series' buffers by ID. All rows share the same point order,
+// so one index and one row of scratch suffice even when both axes reorder.
+func (m *lineChartPaint) retarget(data LineChartSnapshot, xs []float32, y chart.Linear, geometry *areaChartGeometry, q float32, reduced bool) {
+	if m.oldSeries == nil {
+		m.oldSeries = make(map[string]*linePaintSeries, len(data.Series))
+		m.pointIndex = make(map[string]int, len(xs))
 	}
+	for _, v := range m.series {
+		m.oldSeries[v.id] = v
+	}
+	m.series = resizeSamples(m.series, len(data.Series))
+	for k, series := range data.Series {
+		v := m.oldSeries[series.ID]
+		var previous []linePaintPoint
+		if v == nil {
+			v = &linePaintSeries{id: series.ID}
+		} else if !reduced {
+			m.previous = resizeSamples(m.previous, len(v.to))
+			previous = m.previous
+			for i := range v.to {
+				previous[i] = lineMix(v.from[i], v.to[i], q)
+			}
+		}
+		m.series[k] = v
+		v.reset(len(xs), geometry != nil)
+		wide := false
+		for i, value := range series.Values {
+			var base *float64
+			if geometry != nil {
+				value, base = geometry.high[k][i], &geometry.low[k][i]
+			}
+			target := projectTrendPoint(xs[i], value, base, y)
+			from := target
+			if len(previous) != 0 {
+				if j, ok := m.pointIndex[data.Points[i].ID]; ok {
+					from = previous[j]
+				}
+			}
+			v.from[i], v.to[i] = from, target
+			wide = wide || from.outside != nil || target.outside != nil
+		}
+		if wide {
+			v.wide = resizeSamples(v.wide, len(xs))
+			clear(v.wide)
+		} else {
+			v.wide = nil
+		}
+	}
+	clear(m.previous)
+	m.previous = m.previous[:0]
+	clear(m.oldSeries)
+	clear(m.pointIndex)
+	for i, point := range data.Points {
+		m.pointIndex[point.ID] = i
+	}
+}
+
+func (v *linePaintSeries) reset(n int, area bool) {
+	v.from = resizeSamples(v.from, n)
+	v.to = resizeSamples(v.to, n)
+	v.xs = resizeSamples(v.xs, n)
+	v.ys = resizeSamples(v.ys, n)
+	if area {
+		v.lows = resizeSamples(v.lows, n)
+	}
+	v.fill, v.pathSettled = nil, false
+}
+
+func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t theme.Tokens) {
+	q := m.progress(p.Now())
 	// MyGo snaps path masks to quarter pixels and accepts spans up to
 	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
 	// precision and leaves room for both tails and the boundary stroke.
 	limit := float32(1<<20) / (p.Scale() * r.H)
 	paint := func() {
-		for k := range m.series {
-			v := &m.series[k]
+		for _, v := range m.series {
 			if v.hidden {
 				continue
 			}
-			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve || v.pathScale != p.Scale()
+			if q == 1 && v.pathSettled && v.pathRect == r && v.pathCurve == o.Curve && v.pathScale == p.Scale() {
+				continue
+			}
 			clip := false
 			for i := range v.to {
 				point := lineMix(v.from[i], v.to[i], q)
@@ -150,32 +185,35 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if v.lows != nil {
 					v.lows[i] = point.base
 				}
-				if rebuild {
-					if v.wide != nil {
-						v.wide[i] = point.outside
-					}
-					clip = clip || point.y < .5-limit || point.y > .5+limit ||
-						(v.lows != nil && (point.base < .5-limit || point.base > .5+limit))
+				if v.wide != nil {
+					v.wide[i] = point.outside
 				}
+				clip = clip || point.y < .5-limit || point.y > .5+limit ||
+					(v.lows != nil && (point.base < .5-limit || point.base > .5+limit))
 			}
-			if rebuild {
-				if clip {
-					v.clipPaths(r, o.Curve, p.Scale())
-				} else {
-					if area != nil {
-						v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
-						v.gradientTop, v.gradientBottom = 0, 1
-					}
-					chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+			if clip {
+				v.clipPaths(r, o.Curve, p.Scale())
+			} else {
+				if area != nil {
+					v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
+					v.gradientTop, v.gradientBottom = 0, 1
 				}
-				v.pathRect, v.pathCurve, v.pathScale, v.pathSettled = r, o.Curve, p.Scale(), q == 1
+				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+			}
+			v.pathRect, v.pathCurve, v.pathScale, v.pathSettled = r, o.Curve, p.Scale(), q == 1
+			if v.pathSettled {
+				v.isolated = v.isolated[:0]
+				for i, y := range v.ys {
+					if y >= 0 && y <= 1 && v.isolatedAt(i) {
+						v.isolated = append(v.isolated, i)
+					}
+				}
 			}
 		}
 		// Fill all layers first, so overlapping areas never recolor another
 		// series' boundary or selected marker.
 		if area != nil {
-			for k := range m.series {
-				v := &m.series[k]
+			for _, v := range m.series {
 				if v.hidden {
 					continue
 				}
@@ -208,12 +246,11 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				}
 			}
 		}
-		if selected >= 0 && selected < len(m.ids) {
+		if selected >= 0 && len(m.series) > 0 && selected < len(m.series[0].to) {
 			x := chart.X(r, m.series[0].to[selected].x)
 			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
 		}
-		for k := range m.series {
-			v := &m.series[k]
+		for _, v := range m.series {
 			if v.hidden {
 				continue
 			}
@@ -242,19 +279,22 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 	}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, reduced bool, t theme.Tokens) {
-	q := m.progress(p.Now())
-	if reduced {
-		q = 1
+func lineMarkerBounds(r ui.Rect) ui.Rect {
+	if r.W <= 0 || r.H <= 0 {
+		return ui.Rect{}
 	}
+	return ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
+}
+
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, t theme.Tokens) {
+	q := m.progress(p.Now())
 	ringColor := t.Surface.Canvas
-	clip := ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
+	clip := lineMarkerBounds(r)
 	if m.enter && q < 1 {
-		clip.W = r.W*q + 16
+		clip.W -= r.W * (1 - q)
 	}
 	p.Clip(clip, 0, func() {
-		for k := range m.series {
-			v := &m.series[k]
+		for _, v := range m.series {
 			if v.hidden {
 				continue
 			}
@@ -262,21 +302,51 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			if highlight != "" && highlight != v.id {
 				color = color.Mix(t.Surface.Canvas, lineDimAmount)
 			}
-			for i := range v.xs {
-				if math.IsNaN(float64(v.ys[i])) || v.ys[i] < 0 || v.ys[i] > 1 {
-					continue
-				}
-				isolated := (i == 0 || math.IsNaN(float64(v.ys[i-1]))) && (i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
+			draw := func(i int) {
 				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
 				if i == selected {
 					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, v.tone.SurfacePressed, 7)
 					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, ringColor, 4.5)
 					p.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, color, 2.75)
-				} else if o.ShowPoints || isolated {
+				} else {
 					p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, ringColor, 3.5)
 					p.Fill(ui.Rect{X: x - 2.25, Y: y - 2.25, W: 4.5, H: 4.5}, color, 2.25)
 				}
 			}
+			if q == 1 && v.pathSettled && !o.ShowPoints {
+				// Interleave the selected marker in point order, including
+				// when it is itself an isolated point.
+				next := selected
+				for _, i := range v.isolated {
+					if next >= 0 && next < i {
+						if v.markerVisible(next) {
+							draw(next)
+						}
+						next = -1
+					} else if next == i {
+						next = -1
+					}
+					draw(i)
+				}
+				if v.markerVisible(next) {
+					draw(next)
+				}
+				continue
+			}
+			for i := range v.xs {
+				if v.markerVisible(i) && (i == selected || o.ShowPoints || v.isolatedAt(i)) {
+					draw(i)
+				}
+			}
 		}
 	})
+}
+
+func (v *linePaintSeries) markerVisible(i int) bool {
+	return i >= 0 && i < len(v.ys) && v.ys[i] >= 0 && v.ys[i] <= 1
+}
+
+func (v *linePaintSeries) isolatedAt(i int) bool {
+	return (i == 0 || math.IsNaN(float64(v.ys[i-1]))) &&
+		(i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
 }

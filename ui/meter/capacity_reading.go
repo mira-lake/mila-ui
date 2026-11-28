@@ -44,6 +44,9 @@ func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
 		fontSize = theme.FontCaption
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(gap)
+	disabled, observe := watchDisabled(c, root)
+	defer observe()
+	bar.ReduceMotion = bar.ReduceMotion || disabled
 	hovered := root.Hovered()
 	return root.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceControl).Children(func() {
@@ -55,7 +58,7 @@ func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
 				ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().Tooltip(reading).TextAlign(ui.End).FontSize(fontSize).FontWeight(600).FontFeatures("tnum")
 			})
 		})
-		capacityBar(c, bar, hovered)
+		capacityBar(c, ui.Box(c), bar, hovered)
 		if o.Detail != "" || o.Meta != "" {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.End).Gap(theme.SpaceControl).Children(func() {
 				if o.Detail != "" {

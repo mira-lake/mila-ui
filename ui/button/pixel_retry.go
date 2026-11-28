@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,16 +24,16 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 	f.base = theme.TokensFor(t).Text.Tertiary
 	f.lit, f.radius = f.base, t.Radius
 	still := reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	availability := watchButton(c, target)
 	target.Draw(func(p *ui.Painter, r ui.Rect) {
-		v := p.Visible()
-		if r.W <= 0 || r.H <= 0 || math.IsInf(float64(r.W+r.H), 0) ||
-			max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		f.ensureSize(r)
+		moving := !still && !availability.disabledAtPaint(c)
 		phase := float32(.35)
-		if !still {
-			phase = float32(p.Now().UnixNano()%int64(lap)) / float32(lap)
+		if moving {
+			phase = float32(paintutil.CyclePhase(p.Now(), lap))
 		}
 		// A single tilted crest wraps at the edge. Each square retains its
 		// own brightness across frames, so the soft wave never flickers.
@@ -44,7 +45,7 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 			cell.lit = .66 * cell.level * blend * blend * (3 - 2*blend)
 		}
 		f.draw(p, r)
-		if !still {
+		if moving {
 			p.AnimationFrameRate(24)
 		}
 	})

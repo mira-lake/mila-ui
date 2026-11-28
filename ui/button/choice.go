@@ -7,19 +7,26 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func toggleFace(c *ui.Context, value *bool, style Style, progress bool) ui.Element {
+	if style.Busy && progress {
+		return motionButtonBase(c, true).Role(ui.RoleToggleButton).Checked(*value)
+	}
+	return choiceinput.Toggle(c, value, style.Disabled || style.Busy)
+}
+
 // ToggleButton is a persistent on/off button, using native toggle semantics.
 // The caller owns on. Observe Changed/OnChange; do not invert it again in OnClick.
 func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
-	b := choiceinput.Toggle(c, on, o.Style.Disabled || o.Style.Busy)
+	b := toggleFace(c, on, o.Style, o.Progress)
 	unavailable := o.Style.Disabled || b.IsDisabled()
-	StyleButton(c, b, o.Style).Label(label)
+	styleContentButton(c, b, o).Label(label)
 	if *on {
 		tok := theme.TokensFor(c.Theme())
 		if unavailable {
 			b.BorderColor(tok.Disabled.Text)
 		} else {
 			fill := tok.Selection.Surface
-			if !b.IsDisabled() {
+			if !b.IsDisabled() && !o.Style.Busy {
 				switch {
 				case b.Pressed():
 					fill = tok.Selection.SurfacePressed
@@ -56,7 +63,8 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 	}
 	style.Variant = current.Variant
 	style.IconOnly = false
-	b := StyleButton(c, choiceinput.Toggle(c, second, style.Disabled || style.Busy), style).
+	o := Options{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil}
+	b := styleContentButton(c, toggleFace(c, second, style, o.Progress), o).
 		Label(i18n.Text(c, "modeSwitch", map[string]any{"current": current.Label, "next": next.Label})).
 		Tooltip(i18n.Text(c, "modeHint", map[string]any{"current": current.Label, "next": next.Label}))
 	// Match the actual text styling rather than estimating string length.
@@ -70,6 +78,6 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 		width = max(width, w+2*padding+2)
 	}
 	b.MinWidth(width)
-	RenderContent(c, b, current.Label, Options{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil})
+	RenderContent(c, b, current.Label, o)
 	return b
 }

@@ -7,7 +7,7 @@ Package sources include [codeblock](../../../../ui/codeblock), [codeeditor](../.
 | Component | Package & API | Key Pattern |
 | --- | --- | --- |
 | Read-only snippet / live log | `codeblock.CodeBlock` (`CodeBlock-01`..`11`) | Scoped `Style` (`CodeStyleGitHub`, etc.); `FollowOutput: true` for streams |
-| Full code editor | `codeeditor.CodeEditor` (`CodeEditor-01`..`12`) | Host owns `editor.State` & `FileDocument` (`Close()` on retire) |
+| Full code editor | `codeeditor.CodeEditor` (`CodeEditor-01`..`13`) | Host owns `editor.State` & `FileDocument` (`Close()` on retire) |
 | Split / unified code diff | `diffviewer.DiffViewer` / `DiffStats` (`DiffViewer-01`..`16`, `DiffStats-01`..`03`) | Host owns `editor.DiffState`; `DiffStats` needs no diff state |
 | Inline prose diff | `textdiff.Compare` + `textdiff.View` (`TextDiff-01`..`06`) | Compare once on change; pass immutable `*Comparison` |
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
@@ -52,7 +52,7 @@ composer.Composer(c, &w.composerState, composer.Options{
 
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
-- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`06`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
+- **Tool invocations (`ui/card`)**: `card.ToolCall`, `card.ToolGroup`, and `card.Recap` (`ToolCall-01`..`07`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `ToolGroupState.Close()` on retire.
 - **Messages, tasks & navigation**: `speechbubble.Bubble` (`SpeechBubble-01`..`04`), `messagenav.Navigator` (`MessageNavigation-01`..`02`), `checklist.TaskChecklist` / `TodoPopover` (`TodoList-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.

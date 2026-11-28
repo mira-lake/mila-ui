@@ -31,7 +31,7 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 	tok := theme.TokensFor(t)
 	o.Switch.Label = o.Title
 	o.Switch.Invalid = o.Switch.Invalid || o.Error != ""
-	e, unavailable := switchInput(c, tok, on, o.Switch)
+	e, unavailable := switchInput(c, tok, on, o.Switch, "")
 	e.FocusRing(false).MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
 	titleInk, detailInk := tok.Text.Primary, tok.Text.Muted
 	if unavailable && !retainText {

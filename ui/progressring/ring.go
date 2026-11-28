@@ -117,7 +117,11 @@ func Ring(c *ui.Context, o Options) ui.Element {
 
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || box.IsDisabled()
-	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
+	breathing := !reduced && inProgress > 0
+	var watch paintutil.DisabledWatch
+	if breathing {
+		watch = paintutil.BindDisabledWatch(c, box)
+	}
 
 	gap := segmentGap(total, maxSegments, diameter, stroke)
 	var doneTarget, endTarget float32
@@ -180,9 +184,9 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		}
 
 		activePaint := active
-		if breathing && inProgress > 0 {
+		if breathing {
 			// Schedule paint-only breathing only while the ring intersects the visible clip.
-			if paintutil.VisibleOverlap(r, p.Visible()) {
+			if paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
 				wave := paintutil.CosinePulse(p.Now(), breathPeriod)
 				state.lastWave = wave
 				activePaint = active.Mix(activeDim, wave)

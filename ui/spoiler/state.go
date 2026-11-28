@@ -35,6 +35,8 @@ type presentation struct {
 	origin, release activation
 	shown           bool
 	stalePress      bool
+	coverDisabled   bool
+	stopReveal      bool
 }
 
 func (p *presentation) observe(ev ui.InputEvent) {

@@ -378,9 +378,11 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	label := i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})
 	comp := contextCapacityCompaction(o)
 	running := comp.Phase == ContextCompactionRunning
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-
 	root := ui.Row(c).Shrink(0).AlignItems(ui.Center)
+	disabled, observe := watchDisabled(c, root)
+	defer observe()
+	paused := disabled || motionPaused(c, root)
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || paused
 	local := ui.Local(root, "context-capacity", func() contextCapacityLocal { return contextCapacityLocal{} })
 	if local.owner != s {
 		*local = contextCapacityLocal{owner: s}
@@ -408,7 +410,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			b.Tooltip(tip)
 		}
 		b.Children(func() {
-			contextRingRender(c, v, running, o.ReduceMotion)
+			contextRingRender(c, ui.Box(c), v, running, reduced)
 			if !o.Compact {
 				contextPercent(c, v, !reduced)
 			}
@@ -426,7 +428,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			Gap:        10,
 			Appearance: o.Appearance,
 		}, func() {
-			renderContextCapacityPopover(c, s, v, o, comp, local, ratio, known)
+			renderContextCapacityPopover(c, s, v, o, comp, local, ratio, known, paused)
 			if s.focusedRead.Focused(c) && !c.Resolve(s.focusedRead).Valid() {
 				b.Focus(ui.FocusOptions{PreventScroll: true})
 			}
@@ -434,12 +436,12 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	})
 }
 
-func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, comp ContextCompaction, local *contextCapacityLocal, ratio float64, known bool) {
+func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, comp ContextCompaction, local *contextCapacityLocal, ratio float64, known, paused bool) {
 	tok := theme.TokensFor(c.Theme())
 	read := o.Read
 	inspect := &local.inspection
 	running := comp.Phase == ContextCompactionRunning
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || paused
 	data := buildContextCapacityData(c, v, o, ratio, known)
 	inspect.reconcile(data.items)
 
@@ -496,10 +498,9 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 				TransitionDuration: 1100 * time.Millisecond,
 			}
 			if running {
-				paused := c.WindowHidden() || !c.WindowActive()
 				epoch, surfaceCol, outline := local.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
 				targets := comp.Targets
-				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
+				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem, still bool) {
 					if item.key.kind == 1 || item.key.kind == 3 {
 						return
 					}
@@ -510,7 +511,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 						}
 						box.W *= float32(amount / item.value)
 					}
-					paintCompactionStrip(p, box, item.color, surfaceCol, outline, epoch, reduced, paused)
+					paintCompactionStrip(p, box, item.color, surfaceCol, outline, epoch, still)
 				}
 			}
 			track, parts := usageTrack(c, data.items, data.denominator, inspect, &hovered, &focused, trackOpts)
@@ -710,20 +711,9 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 
 			if o.OnCompact != nil {
 				c.Key("compact-context")
-				compactLabel, glyph := local.compaction.button(c)
 				compactDisabled := !known || o.CompactDisabled
 				onCompact := o.OnCompact
-				cb := button.PixelButton(c, compactLabel, button.PixelButtonOptions{
-					SummaryGlyph: true,
-					Icon:         glyph,
-					Style: button.Style{
-						Variant:      button.Neutral,
-						Size:         button.Small,
-						Busy:         running,
-						Disabled:     compactDisabled,
-						ReduceMotion: reduced,
-					},
-				}).MinWidth(0).Width(148).Shrink(1).OnClick(func() {
+				cb := local.compaction.button(c, compactDisabled, reduced, paused).MinWidth(0).Width(148).Shrink(1).OnClick(func() {
 					if running || compactDisabled {
 						return
 					}
@@ -753,10 +743,13 @@ type contextRingLocal struct {
 // Unknown capacity shows a dashed track. This decorative geometry owns no input
 // or accessibility label; the containing control supplies those semantics.
 func ContextRing(c *ui.Context, v ContextSnapshot) {
-	contextRingRender(c, v, false, false)
+	box := ui.Box(c)
+	disabled, observe := watchDisabled(c, box)
+	defer observe()
+	contextRingRender(c, box, v, false, disabled)
 }
 
-func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotion bool) {
+func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compacting, reduceMotion bool) {
 	ratio, known := contextPercentRatio(v)
 	clamped := float64(0)
 	if known {
@@ -764,10 +757,8 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 	}
 	tok := theme.TokensFor(c.Theme())
 	base, accent := tok.Border.Control, contextPercentTone(tok, ratio, known).Mark
-	reduced := reduceMotion || c.Preferences().ReduceMotion
-	paused := c.WindowHidden() || !c.WindowActive()
-
-	box := ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
+	box.Size(theme.IconSmall, theme.IconSmall).Shrink(0)
+	reduced := reduceMotion || c.Preferences().ReduceMotion || motionPaused(c, box)
 	rl := ui.Local(box, "context-ring", func() contextRingLocal { return contextRingLocal{} })
 
 	if !rl.initialized {
@@ -780,7 +771,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 		box.Jump("ring-ratio", float32(clamped))
 		box.Jump("ring-color", 1)
 	} else {
-		if rl.lastKnown != known || reduced {
+		if rl.lastKnown != known {
 			box.Jump("ring-ratio", float32(clamped))
 		}
 		if known && !reduced && !compacting && ((rl.lastKnown && clamped <= rl.lastRatio-0.05) || (rl.lastCompacting && clamped < rl.lastRatio)) {
@@ -803,6 +794,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 
 	var displayRatio float32
 	if reduced {
+		rl.settleAt = time.Time{}
 		displayRatio = box.Jump("ring-ratio", float32(clamped))
 	} else {
 		displayRatio = box.AnimateTo("ring-ratio", float32(clamped), ui.Animation{Spring: ui.SpringOptions{Duration: 1300 * time.Millisecond}})
@@ -837,13 +829,9 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 			head := -math.Pi / 2
 			if !reduced {
 				now := p.Now()
-				if !paused {
-					p.AnimationFrameRate(60)
-				}
-				sec := float64(now.UnixNano()) / 1e9
-				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.6)
-				const orbitPeriod = 1.45
-				head = -math.Pi/2 + (sec/orbitPeriod)*2*math.Pi
+				p.AnimationFrameRate(60)
+				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*paintutil.CyclePhase(now, 1600*time.Millisecond))
+				head = -math.Pi/2 + 2*math.Pi*paintutil.CyclePhase(now, 1450*time.Millisecond)
 			}
 
 			// Soft breathing halo around the ring while compaction runs.
@@ -886,7 +874,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotio
 		}
 
 		// Optional 1-shot completion ripple when occupancy retracts significantly.
-		if !settleAt.IsZero() && !reduced && !paused {
+		if !settleAt.IsZero() && !reduced {
 			elapsed := p.Now().Sub(settleAt).Seconds()
 			const settleDuration = 1.35
 			if elapsed >= 0 && elapsed < settleDuration {

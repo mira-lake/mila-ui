@@ -20,7 +20,7 @@ import (
 // adopt. Unchanged confirmation closes without invoking OnConfirm. Blank text is
 // allowed unless the host rejects it. A nil OnConfirm behaves as ReadOnly.
 // Multiline uses Enter for newline and Ctrl/Command+Enter for confirmation;
-// single-line uses Enter. Escape and leaving the whole control cancel.
+// single-line uses Enter. Unmodified Escape and leaving the whole control cancel.
 type Options struct {
 	Label, Placeholder string
 	FontSize           float32
@@ -44,11 +44,11 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	windowHidden := c.WindowHidden()
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled || windowHidden)
 	mount.Bind(c, root, "editable-text-state", s, (*State).retire)
-	laidOut := ui.Local(root, "editable-text-layout", func() bool { return false })
-	hasLayout := root.LayoutBounds().H > 0
-	unavailable := root.IsDisabled() || (*laidOut && !hasLayout)
-	*laidOut = *laidOut || hasLayout
 	s.sync(source)
+	unavailable := root.IsDisabled()
+	if s.editing && !unavailable {
+		unavailable = !overlay.WatchAnchorLayout(c, root, root, nil)
+	}
 	writable := source.ID != "" && !o.ReadOnly && !unavailable && o.OnConfirm != nil
 	if !writable && s.editing {
 		s.retire()
@@ -145,7 +145,10 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			} else {
 				editor = ui.TextInputBase(c, &s.draft)
 			}
-			composing := editor.Composing()
+			var input *editorInput
+			if s.editing {
+				input = observeEditor(editor)
+			}
 			editor.Grow(1).MinWidth(0).MinHeight(30).Padding(4, 6).FontSize(fontSize).FontWeight(weight).LineHeight(1.5).
 				Label(o.Label).Placeholder(o.Placeholder).ReadOnly(!s.editing).FocusRing(false).Radius(theme.RadiusControl).
 				Border(1, ui.Transparent).Bind(&s.editor).Invalid(s.errorText != "").
@@ -158,17 +161,17 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					if !current() {
 						return false
 					}
-					if !s.editing {
+					if input == nil {
 						if k.Key == ui.KeyEnter || k.Key == ui.KeyF2 {
 							begin()
 							return writable
 						}
 						return false
 					}
-					if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && overlay.TextKeyComposing(k, composing) {
+					if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && overlay.TextKeyComposing(k, input.mark == marked) {
 						return true
 					}
-					if k.Key == ui.KeyEscape {
+					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						k.SetText(source.Value)
 						cancel()
 						return true
@@ -213,7 +216,8 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			ui.Row(c).Width(60).Height(max(float32(30), fontSize*1.5+8)).AlignItems(ui.Center).Gap(4).Children(func() {
 				style := button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
 				if s.editing {
-					button.IconButton(c, actionLabel("editableTextConfirm"), icons.Check(), style).Size(28, 28).OnClick(func() { confirm(s.draft) }).OnShortcut(0, ui.KeyEscape, cancel)
+					apply := button.IconButton(c, actionLabel("editableTextConfirm"), icons.Check(), style).Size(28, 28).OnShortcut(0, ui.KeyEscape, cancel)
+					input.bindConfirm(apply, func() { confirm(s.draft) })
 					button.IconButton(c, actionLabel("editableTextCancel"), icons.X(), style).Size(28, 28).OnClick(cancel).OnShortcut(0, ui.KeyEscape, cancel)
 				} else if writable {
 					button.IconButton(c, actionLabel("editableTextEdit"), icons.Pencil(), style).Size(28, 28).OnClick(begin)

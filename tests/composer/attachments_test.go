@@ -555,11 +555,13 @@ func TestUploadFailureRetryChip(t *testing.T) {
 func TestZeroBoilerplateScreenshotOnlyDeliversOriginalBytes(t *testing.T) {
 	var submittedBytes []byte
 	var submittedBytesOK bool
+	var queued composer.TurnBlock
 	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
 		f.zeroBoilerplate = true
 		f.onSubmit = func(ev composer.SubmitEvent) {
 			if len(ev.Attachments) == 1 {
 				submittedBytes, submittedBytesOK = ev.AttachmentData(ev.Attachments[0].ID)
+				queued = f.state.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityFIFO, false)
 			}
 		}
 	})
@@ -591,6 +593,12 @@ func TestZeroBoilerplateScreenshotOnlyDeliversOriginalBytes(t *testing.T) {
 	}
 	if len(f.submits[0].Attachments) != 1 {
 		t.Fatalf("submitted attachments = %d, want 1", len(f.submits[0].Attachments))
+	}
+	if len(queued.Messages) != 1 || len(queued.Messages[0].Attachments) != 1 {
+		t.Fatalf("queued screenshot = %+v", queued)
+	}
+	if file, ok := queued.Messages[0].Attachments[0].File(); !ok || !bytes.Equal(file.Data, pngBytes) {
+		t.Fatal("queued screenshot lost its original bytes")
 	}
 	if !submittedBytesOK || !bytes.Equal(submittedBytes, pngBytes) {
 		t.Fatalf("AttachmentData ok=%v len=%d, want exact %d-byte PNG", submittedBytesOK, len(submittedBytes), len(pngBytes))

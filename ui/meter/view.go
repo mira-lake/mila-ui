@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"time"
@@ -105,7 +105,7 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 }
 
 type usageTrackOptions struct {
-	decorate             func(*ui.Painter, ui.Rect, usageTrackItem)
+	decorate             func(*ui.Painter, ui.Rect, usageTrackItem, bool)
 	Height, Gap          float32
 	Used, Limit          float64
 	Label, Unit          string
@@ -138,7 +138,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || motionPaused(c, root)
 	root.Children(func() {
 		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
@@ -202,13 +202,16 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 					y0 := float32(math.Round(float64(rail.Y * scale)))
 					y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
 					box := ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}
+					if !paintutil.VisibleOverlap(box, p.Visible()) {
+						return
+					}
 					if item.key.kind == 3 {
 						usageReservePaint(p, box, color, surface, 0)
 					} else {
 						p.Fill(box, color, 0)
 					}
 					if o.decorate != nil {
-						o.decorate(p, box, item)
+						o.decorate(p, box, item, reduced)
 					}
 				})
 				parts = append(parts, cell)
@@ -233,6 +236,9 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 
 // Reserved capacity is distinct from both consumed content and available space.
 func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface ui.Color, radius float32) {
+	if !paintutil.VisibleOverlap(r, p.Visible()) {
+		return
+	}
 	p.Fill(r, ink.Mix(surface, .88), radius)
 	p.Stroke(r, ink, radius, 1/p.Scale())
 	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
@@ -280,7 +286,7 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 }
 
 func usageFade(e ui.Element, fade float32, reduced bool) {
-	if reduced {
+	if reduced || e.IsDisabled() || !e.InView() {
 		e.Opacity(1 - fade)
 		return
 	}
@@ -295,9 +301,9 @@ func usageHighlight(e ui.Element, dim, reduced bool) {
 	usageFade(e, fade, reduced)
 }
 
-func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, s *usageInspection) {
+func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, reduced bool) {
 	tok := theme.TokensFor(c.Theme())
-	reduced := c.Preferences().ReduceMotion
+	reduced = reduced || motionPaused(c, slot)
 	value := o.Used
 	caption := i18n.Text(c, "usageTotalCaption", map[string]any{"limit": usageQuantity(o.Limit, o.Unit), "percent": fmt.Sprintf("%.1f%%", o.Used/o.Limit*100)})
 	if active >= 0 {
@@ -306,14 +312,12 @@ func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions
 		caption = i18n.Text(c, "usageCategoryCaption", map[string]any{"label": item.label, "percent": fmt.Sprintf("%.1f%%", value/o.Limit*100)})
 	}
 	slot.Children(func() {
-		motion.NumericText(c, usageNumber(value), value, motion.NumericOptions{
-			Tempo: motion.NumericMetric,
-		}).FontSize(theme.FontSection).FontWeight(600).Shrink(0).SingleLine()
+		metricText(c, usageNumber(value), value, reduced).FontSize(theme.FontSection).FontWeight(600).Shrink(0).SingleLine()
 		if o.Unit != "" {
 			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Shrink(0)
 		}
 		capText := ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-		if !reduced {
+		if !reduced && capText.InView() {
 			capText.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
 		}
 	})

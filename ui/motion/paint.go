@@ -56,12 +56,3 @@ func intersectRect(a, b ui.Rect) ui.Rect {
 	}
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
-
-// rectVisible reports whether r has positive area and intersects the painter's
-// current visible clip rectangle.
-func rectVisible(p *ui.Painter, r ui.Rect) bool {
-	if r.W <= 0 || r.H <= 0 {
-		return false
-	}
-	return intersectRect(r, p.Visible()).W > 0
-}

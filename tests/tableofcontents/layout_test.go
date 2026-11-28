@@ -2,6 +2,7 @@ package tableofcontents_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -40,5 +41,22 @@ func TestActiveRowRemainsVisibleAfterDirectoryResize(t *testing.T) {
 	assertVisible()
 	if tt.FramePending() {
 		t.Fatal("resize did not settle")
+	}
+}
+
+func TestNonfiniteHeightUsesDefaultViewport(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Heading")
+	o := tableofcontents.Options{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{}, o)
+	}, 300, 700)
+	for _, height := range []float64{0, math.Inf(1), math.NaN(), math.Inf(-1)} {
+		o.Height = float32(height)
+		tt.Frame()
+		scroll, ok := tt.AccessByRole(ui.RoleScroll, "")
+		if !ok || scroll.Bounds.H != 360 || tt.FramePending() {
+			t.Errorf("height %g: scroll bounds %v, pending=%v", height, scroll.Bounds, tt.FramePending())
+		}
 	}
 }

@@ -1,0 +1,79 @@
+package toolbar_test
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
+)
+
+func TestToolbarInheritedDisabledFace(t *testing.T) {
+	inherited, late, checked := false, false, true
+	appearance := theme.Theme(false)
+	appearance.DisableAutoDimming = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appearance)
+		parent := ui.Column(c).Disabled(inherited && !late)
+		parent.Children(func() {
+			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "pin", Label: "Pin", Checked: &checked, Pinned: true},
+				{ID: "sync", Label: "Sync", Checked: &checked, Switch: true, Pinned: true},
+				{ID: "send", Label: "Send", Variant: toolbar.VariantPrimary, Pinned: true},
+				{ID: "read", Label: "Read recent updates", Badge: &badge.Options{Dot: true}},
+			}}}, toolbar.Options{Width: 285, MoreLabel: "More", Disabled: !inherited, ReduceMotion: true})
+		})
+		if late {
+			parent.Disabled(inherited)
+		}
+	}, 440, 140)
+	mustAccess(t, tt, ui.RoleToggleButton, "Pin")
+	mustAccess(t, tt, ui.RoleSwitch, "Sync")
+	mustAccess(t, tt, ui.RoleButton, "Send")
+	more := mustAccess(t, tt, ui.RoleMenuButton, "More")
+	explicit := bytes.Clone(tt.Image().Pix)
+	inherited = true
+	for _, late = range []bool{false, true} {
+		tt.Frame()
+		if got := mustAccess(t, tt, ui.RoleMenuButton, "More"); got.Description != more.Description || !got.Disabled {
+			t.Fatalf("late=%t: inherited disabled More = %+v, explicit = %+v", late, got, more)
+		}
+		if !bytes.Equal(explicit, tt.Image().Pix) {
+			t.Fatalf("late=%t: inherited and explicit disabled faces differ", late)
+		}
+	}
+}
+
+func TestToolbarControlsAvailableAfterHiddenLayout(t *testing.T) {
+	var hidden, checked bool
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "pin", Label: "Pin", Checked: &checked},
+			}}}, toolbar.Options{Width: 240, ReduceMotion: true})
+		})
+	}, 320, 140)
+	hidden = true
+	tt.Frame()
+	tt.Frame()
+	before := builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("hidden controls scheduled an idle build")
+	}
+	hidden = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if got := mustAccess(t, tt, ui.RoleToggleButton, "Pin"); got.Disabled {
+		t.Fatal("returned control still reflects the hidden layout")
+	}
+	mustClick(t, tt, "Pin")
+	if !checked {
+		t.Fatal("returned control lost its first click")
+	}
+}

@@ -17,6 +17,7 @@ type Variable struct{ ID, Key, Value string }
 // in one window. Keep it at a stable address; its zero value is ready to use.
 // Do not copy it after use. All access belongs to the UI thread.
 type State struct {
+	pool                   *handlepool.Pool
 	rows                   map[string]*rowState
 	source                 []Variable
 	revision               *rowRevision
@@ -44,6 +45,8 @@ type rowFocus struct {
 // bindings while keeping the revision of the unchanged host data.
 func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	if s.rows == nil {
+		s.pool = handlepool.For(c)
+		s.add, s.paste, s.pasteInput = s.pool.Take(), s.pool.Take(), s.pool.Take()
 		s.rows = map[string]*rowState{}
 	}
 	changed := s.revision == nil || !slices.Equal(s.source, values)
@@ -51,16 +54,16 @@ func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 		return s.revision
 	}
 	s.resync = false
-	pool := handlepool.For(c)
 	positions, valid := rowPositions(values)
 	for id, r := range s.rows {
 		if _, keep := positions[id]; !keep {
-			pool.Put(r.keyHandle)
-			pool.Put(r.valueHandle)
+			s.pool.Put(r.keyHandle)
+			s.pool.Put(r.valueHandle)
 			delete(s.rows, id)
 		}
 	}
-	pool = handlepool.For(c)
+	// Sweep the handles returned above before allocating replacement rows.
+	pool := handlepool.For(c)
 	for _, v := range values {
 		r := s.rows[v.ID]
 		if r == nil {
@@ -75,14 +78,36 @@ func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	}
 	return s.revision
 }
-func (s *State) id(values []Variable) string {
-	for {
-		s.next++
-		id := fmt.Sprintf("variable-%d", s.next)
-		if !slices.ContainsFunc(values, func(v Variable) bool { return v.ID == id }) {
-			return id
+
+func (s *State) retire() {
+	for _, row := range s.rows {
+		s.pool.Put(row.keyHandle)
+		s.pool.Put(row.valueHandle)
+	}
+	s.pool.Put(s.add)
+	s.pool.Put(s.paste)
+	s.pool.Put(s.pasteInput)
+	*s = State{next: s.next}
+}
+
+func (s *State) appendPairs(rows []Variable, pairs []Pair) []Variable {
+	used := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		used[row.ID] = struct{}{}
+	}
+	rows = slices.Grow(rows, len(pairs))
+	for _, pair := range pairs {
+		for {
+			s.next++
+			id := fmt.Sprintf("variable-%d", s.next)
+			if _, exists := used[id]; exists {
+				continue
+			}
+			rows = append(rows, Variable{ID: id, Key: pair.Key, Value: pair.Value})
+			break
 		}
 	}
+	return rows
 }
 
 func rowPositions(values []Variable) (map[string]int, bool) {

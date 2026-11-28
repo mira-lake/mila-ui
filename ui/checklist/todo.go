@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -241,7 +242,7 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
 	tok := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	breathing := !reduced && !c.WindowHidden() && c.WindowActive()
+	breathing := !reduced && !o.Disabled
 	const breathPeriod = 1500 * time.Millisecond
 	return row.Children(func() {
 		for _, item := range o.Items {
@@ -279,14 +280,11 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 			}
 			if item.Status == TodoInProgress && breathing {
 				from, active, activeDim := st.from, tok.Progress.Active, tok.Progress.ActiveDim
+				watch := paintutil.BindDisabledWatch(c, segment)
 				segment.Draw(func(p *ui.Painter, r ui.Rect) {
 					activePaint := active
-					clip := p.Visible()
-					if clip.W > 0 && clip.H > 0 &&
-						r.X < clip.X+clip.W && r.X+r.W > clip.X &&
-						r.Y < clip.Y+clip.H && r.Y+r.H > clip.Y {
-						phase := float64(p.Now().UnixNano()%int64(breathPeriod)) / float64(breathPeriod)
-						wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
+					if paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
+						wave := paintutil.CosinePulse(p.Now(), breathPeriod)
 						activePaint = active.Mix(activeDim, wave)
 						p.AnimationFrameRate(30)
 					}

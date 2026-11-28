@@ -82,16 +82,10 @@ func (s *State) Replace(nodes []*FileNode) {
 	s.Nodes = nodes
 	s.nodesSource, s.hasNodesSource = source, len(nodes) != 0
 	if s.view != nil {
-		s.view.dragGen++
+		s.view.drag = nil
+		s.view.clearHover()
 	}
 	s.Invalidate()
-}
-
-func (s *State) retireMount() {
-	if s != nil && s.view != nil {
-		s.view.mounted = false
-		s.view.dragGen++
-	}
 }
 
 // Invalidate notifies the tree after a host changes names, status, permissions or

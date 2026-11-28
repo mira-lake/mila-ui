@@ -1,0 +1,283 @@
+package filetree
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, returnFocus bool) {
+	m, o, tok := v.m, v.o, v.tok
+	t := c.Theme()
+	// Keep the rename editor under its native keyed Outline row even when
+	// filtering/collapse/removal hides the original object. Reparenting the
+	// input into a separate dock would discard its native selection and undo.
+	docked := m.Edit != (Item{}) && m.editAction == FileTreeRename && !m.inlineEdit()
+	roots := m.Roots
+	if docked {
+		if len(m.dockedRoots) == 0 || m.dockedRoots[0] != m.Edit {
+			m.dockedRoots = append(append(m.dockedRoots[:0], m.Edit), roots...)
+		}
+		roots = m.dockedRoots
+	} else {
+		m.dockedRoots = nil
+	}
+	m.Outline.List.Selected = &m.cursor
+	m.Outline.List.Selection = nil
+	if o.Multiple {
+		m.Outline.List.Selection = &m.Chosen
+	}
+	m.Outline.List.MenuKeepsSelection = true
+	m.Outline.List.Header = nil
+	if docked {
+		// Keep the editor's keyed row and native undo while excluding the
+		// dock from document selection, typeahead and dragging.
+		m.Outline.List.Header = func(i int) bool { return i == 0 }
+	}
+	m.Outline.List.Label = v.rowLabels(c, docked)
+	v.configureDrag()
+	m.Outline.Prefix = func(r ui.OutlineRow) {
+		ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).Shrink(0)
+		r.Arrow().Size(fileTreeArrow, fileTreeRowHeight(o.Density)).Shrink(0).Children(func() {
+			if r.Branch {
+				glyph := icons.ChevronRight()
+				if c.Direction() == ui.RightToLeft {
+					glyph = icons.ChevronLeft()
+				}
+				if r.Open {
+					glyph = icons.ChevronDown()
+				}
+				ui.Icon(c, glyph).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
+			}
+		}).Center()
+	}
+	// Retain native row selection and focus, with a quiet selection fill
+	// that leaves language glyphs and status colors readable.
+	quiet := *t
+	quiet.Accent, quiet.AccentText = tok.Selection.Surface.Over(tok.Surface.Canvas), tok.Selection.Text
+	quiet.InactiveAccent = tok.Surface.Hover
+	if tok.Mode == theme.AppearanceBlack {
+		quiet.InactiveAccent = tok.Selection.Surface
+	}
+	c.SetTheme(&quiet)
+	// The native outline flattens before its row builders handle disclosure
+	// and hover. Synchronize only rows made for this exact set of open items.
+	syncOpen := v.canAct() && m.query == "" && m.expansionChanged()
+	if syncOpen {
+		m.rememberOpen()
+	}
+	out := ui.Outline(c.Key(m), m.Outline, roots, func(key Item) []Item {
+		if docked && key == m.Edit {
+			return nil
+		}
+		return m.Rows[key].children
+	}, func(key Item) { v.fileRow(c, key, docked && key == m.Edit) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+	c.SetTheme(t)
+	if m.drag != nil {
+		out.ObserveInput(m.drag.observe)
+	}
+	if returnFocus {
+		m.Outline.List.Focus(c)
+	}
+	if m.available {
+		v.outlineCommands(c, out, actions)
+	}
+	if !v.hoverSeen {
+		m.clearHover()
+	}
+	v.restoreCursor(c, docked, out.InView())
+	if syncOpen && v.canAct() && !m.expansionChanged() {
+		v.syncExpansion(docked)
+	}
+}
+
+func (v *treeView) rowLabels(c *ui.Context, docked bool) func(int) string {
+	m := v.m
+	readOnlyLabel, modifiedLabel, linkLabel, changedLabel := fileTreeText(c, "ReadOnly"), fileTreeText(c, "Modified"), fileTreeText(c, "Link"), fileTreeText(c, "ContainsChanges")
+	ignoredLabel := fileTreeText(c, "Ignored")
+	return func(i int) string {
+		if i < 0 || i >= m.Outline.Rows() {
+			return ""
+		}
+		key := m.Outline.Item(i)
+		if docked && key == m.Edit {
+			return m.Edit.Ref.Path
+		}
+		n := m.index[key]
+		if n == nil {
+			return ""
+		}
+		parts := []string{m.Rows[key].Label}
+		if n.Ignored {
+			parts = append(parts, ignoredLabel)
+		}
+		if n.StatusLabel != "" {
+			parts = append(parts, n.StatusLabel)
+		} else if n.Status != "" {
+			parts = append(parts, n.Status)
+		}
+		if n.ReadOnly {
+			parts = append(parts, readOnlyLabel)
+		}
+		if n.Modified {
+			parts = append(parts, modifiedLabel)
+		}
+		if n.LinkTarget != "" {
+			parts = append(parts, linkLabel+": "+n.LinkTarget)
+		}
+		if n.ContainsChanges {
+			parts = append(parts, changedLabel)
+		}
+		return strings.Join(parts, " · ")
+	}
+}
+
+func (v *treeView) outlineCommands(c *ui.Context, out ui.Element, actions *fileTreeMenu) {
+	m, o := v.m, v.o
+	refreshRef := v.s.fileRefreshRef()
+	out.OnChange(func() {
+		key := m.current()
+		v.queueInput(func(live *treeView) { live.selectRow(key) })
+	}).OnSubmit(func() {
+		if m.Outline.List.Focused(c) {
+			key := m.current()
+			v.queueInput(func(live *treeView) { live.activate(key, true) })
+		}
+	})
+	out.OnShortcut(0, ui.KeyF2, func() {
+		if m.Outline.List.Focused(c) && !o.ReadOnly && o.Action != nil {
+			key := m.current()
+			v.queueInput(func(live *treeView) {
+				if !live.o.ReadOnly && live.o.Action != nil {
+					live.s.Edit(key, FileTreeRename)
+				}
+			})
+		}
+	})
+	out.OnShortcut(ui.Shift, ui.KeyF10, func() {
+		if key := m.current(); v.canAct() && m.Outline.List.Focused(c) && m.index[key] != nil {
+			actions.target, actions.open = key, true
+		}
+	})
+	if o.HideHeader {
+		// The toolbar normally hosts the keyboard cursor's menu. An embedded
+		// tree keeps that menu on the native outline instead of losing it
+		// together with the toolbar's trigger.
+		if !actions.open {
+			actions.target = m.current()
+		}
+		v.contextMenu(c, out, &actions.open, actions.target)
+	}
+	out.OnShortcut(0, ui.KeyF5, func() {
+		v.queueInput(func(live *treeView) { live.refresh(refreshRef) })
+	})
+}
+
+func (v *treeView) restoreCursor(c *ui.Context, docked, inView bool) {
+	m, s := v.m, v.s
+	if m.resumeTop != (Item{}) {
+		for i := range m.Outline.Rows() {
+			if m.Outline.Item(i) == m.resumeTop {
+				m.Outline.List.ScrollTo(i, ui.Start)
+				break
+			}
+		}
+		m.resumeTop = Item{}
+	}
+	if m.restore != (Item{}) {
+		for i := range m.Outline.Rows() {
+			if m.Outline.Item(i) == m.restore {
+				if m.cursor != i {
+					m.cursor = i
+					c.Invalidate()
+				}
+				break
+			}
+		}
+		m.restore = Item{}
+	}
+	if s.Selected != m.selected || m.reveal != (Item{}) {
+		m.selectRequested(c, s, docked)
+	}
+	if m.available && inView && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
+		for i := range m.Outline.Rows() {
+			if m.Outline.Item(i) == m.Edit {
+				m.scrolledDraft = m.editGen
+				m.Outline.List.ScrollIntoView(i)
+				c.Invalidate()
+				break
+			}
+		}
+	}
+}
+
+func (v *treeView) selectRow(key Item) {
+	m, s := v.m, v.s
+	if s.prepare(v.o.Compact).index[key] == nil || m.current() != key {
+		return
+	}
+	s.Selected, m.selected = key.ID, key.ID
+	if !v.o.Multiple {
+		m.Chosen.Clear()
+		m.Chosen.Add(key)
+	}
+	if v.o.OnSelection != nil {
+		v.o.OnSelection(s.Selection())
+	}
+	v.activate(key, false)
+}
+
+func (m *fileTreeModel) current() Item {
+	if m.cursor >= 0 && m.cursor < m.Outline.Rows() {
+		return m.Outline.Item(m.cursor)
+	}
+	return Item{}
+}
+
+func (v *treeView) activate(key Item, permanent bool) {
+	if !v.canAct() {
+		return
+	}
+	o := v.o
+	// A selection callback may have published a different snapshot.
+	n := v.s.prepare(o.Compact).index[key]
+	if n == nil || n.Directory {
+		return
+	}
+	if o.Activate != nil {
+		o.Activate(key, permanent)
+	} else if o.Open != nil {
+		o.Open(key.Ref)
+	}
+}
+
+func (m *fileTreeModel) selectRequested(c *ui.Context, s *State, docked bool) {
+	wasSelected := m.cursor >= 0 || m.Chosen.Len() > 0
+	m.cursor = -1
+	m.Chosen.Clear()
+	start := 0
+	if docked {
+		start = 1
+	}
+	target, id := m.aliases[m.reveal], s.Selected
+	if m.reveal != (Item{}) {
+		id = ""
+	}
+	for i := start; i < m.Outline.Rows(); i++ {
+		key := m.Outline.Item(i)
+		if key == target || key.ID == id {
+			m.cursor = i
+			m.Chosen.Add(key)
+			m.Outline.List.ScrollIntoView(i)
+			c.Invalidate()
+			break
+		}
+	}
+	s.Selected = m.current().ID
+	m.selected, m.reveal = s.Selected, Item{}
+	if s.Selected == "" && wasSelected {
+		c.Invalidate()
+	}
+}

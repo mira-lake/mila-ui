@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 	"weak"
 
@@ -199,6 +200,104 @@ func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
 				t.Fatal("late native input collapsed a disabled branch")
 			}
 		})
+	}
+}
+
+func TestDisabledExpansionFollowsHostDuringBuild(t *testing.T) {
+	s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		{ID: "locked", Disabled: true, Children: []treetable.TreeTableRow{{ID: "child"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var change func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, []ui.TableColumn{{Title: "Name"}}, func(id string, _ int) {
+			if fn := change; fn != nil {
+				change = nil
+				fn()
+			}
+			ui.Text(c, id)
+		}, treetable.Options{ReduceMotion: true}).Fill()
+	}, 320, 180)
+	for _, open := range []bool{true, false} {
+		change = func() { s.SetExpanded("locked", open) }
+		tt.Frame()
+		tt.Frame()
+		if s.IsExpanded("locked") != open || tt.HasText("child") != open {
+			t.Fatalf("native reconciliation undid host expansion %v", open)
+		}
+	}
+}
+
+func TestDisabledTreeKeepsOpenBranchDuringRelease(t *testing.T) {
+	s := treeState(t)
+	s.SetExpanded("platform", true)
+	var disabled bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{Disabled: disabled, ReduceMotion: true}).Fill()
+	}, 420, 240)
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Platform")
+	if !ok {
+		t.Fatal("missing open branch")
+	}
+	x, y := row.Bounds.X+18, row.Bounds.Y+row.Bounds.H/2
+	tt.Press(x, y)
+	if !s.IsExpanded("platform") {
+		t.Fatal("press collapsed the branch before release")
+	}
+	disabled = true
+	tt.Release(x, y)
+	if !s.IsExpanded("platform") {
+		t.Fatal("release on the disabled table collapsed a host-opened branch")
+	}
+}
+
+func TestEmptyReplyRetiresDisabledDisclosure(t *testing.T) {
+	s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "branch", Disabled: true, HasChildren: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetExpanded("branch", true)
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).Fill()
+	}, 420, 240)
+	req, ok := s.RequestChildren("branch")
+	if !ok {
+		t.Fatal("host request rejected")
+	}
+	if err := s.ReceiveChildren(req, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.IsExpanded("branch") || s.HasChildren("branch") {
+		t.Fatal("empty reply restored a retired disclosure")
+	}
+}
+
+func TestLoadingNoticeRestsInInactiveWindow(t *testing.T) {
+	s := treeState(t)
+	s.SetExpanded("legacy", true)
+	if _, ok := s.RequestChildren("legacy"); !ok {
+		t.Fatal("expected a loading branch")
+	}
+	paints := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) {
+			paints++
+			p.After(time.Hour)
+		}).Children(func() {
+			treetable.TreeTable(c, s, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).Fill()
+		})
+	}, 400, 260)
+	for _, active := range []bool{true, false, true} {
+		tt.SetWindowActive(active)
+		tt.Frame()
+		before := paints
+		tt.Advance(250 * time.Millisecond)
+		if (paints > before) != active {
+			t.Fatalf("active=%v: loading notice caused %d further paints", active, paints-before)
+		}
 	}
 }
 

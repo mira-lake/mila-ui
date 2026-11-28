@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,7 +29,38 @@ type indicatorAnimState struct {
 	lastSecondary float32
 	wasHovered    bool
 	rippleStart   time.Time
-	rippleUntil   time.Time
+}
+
+func (s *indicatorAnimState) settle(primary, secondary float32, hovered bool) {
+	*s = indicatorAnimState{initialized: true, lastPrimary: primary, lastSecondary: secondary, wasHovered: hovered}
+}
+
+func (s *indicatorAnimState) ripple(p *ui.Painter, paint *poolPaintParams, primary, secondary float32) {
+	if !s.initialized {
+		s.settle(primary, secondary, paint.hovered)
+		return
+	}
+	changed := math.Abs(float64(primary-s.lastPrimary)) > 0.002 || math.Abs(float64(secondary-s.lastSecondary)) > 0.002
+	entered := paint.hovered && !s.wasHovered && paint.primaryTier != healthUnknown && primary > 0.001 && primary < 0.99
+	if changed || entered {
+		s.rippleStart = p.Now()
+	}
+	if changed {
+		s.lastPrimary, s.lastSecondary = primary, secondary
+	}
+	s.wasHovered = paint.hovered
+	if s.rippleStart.IsZero() {
+		return
+	}
+	elapsed := p.Now().Sub(s.rippleStart)
+	if elapsed >= rippleDuration {
+		s.rippleStart = time.Time{}
+		return
+	}
+	remain := 1 - elapsed.Seconds()/rippleDuration.Seconds()
+	paint.wavePhase += elapsed.Seconds() * 5.2
+	paint.waveEnergy = float32(remain * remain)
+	p.AnimationFrame()
 }
 
 // Indicator renders a standalone compact subscription quota pool widget.
@@ -93,41 +125,23 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		}
 	}
 
-	disabled := pool.Disabled || root.IsDisabled()
 	anim := ui.Local(root, "quotapool-anim", func() indicatorAnimState { return indicatorAnimState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	still := reduced || disabled
-	now := c.Now()
+	disabled := pool.Disabled || root.IsDisabled()
+	var owner *motionOwner
+	if !reduced && !pool.Disabled {
+		owner = bindMotionOwner(c, root)
+		disabled = disabled || owner.disabled
+	}
+	still := reduced || disabled || !motionInView(c, root)
 	hovered := !disabled && root.Hovered()
 
 	centerText := ""
 	if o.Variant == VariantCornerBadge && !o.HidePercent {
 		centerText = formatCenterPercent(primaryVal, primaryTier, size)
 	}
-	if !anim.initialized {
-		anim.initialized = true
-		anim.lastPrimary = primaryTarget
-		anim.lastSecondary = secondaryTarget
-		anim.wasHovered = hovered
-	} else {
-		if math.Abs(float64(primaryTarget-anim.lastPrimary)) > 0.002 ||
-			math.Abs(float64(secondaryTarget-anim.lastSecondary)) > 0.002 {
-			if !still && !c.WindowHidden() {
-				anim.rippleStart = now
-				anim.rippleUntil = now.Add(rippleDuration)
-			}
-			anim.lastPrimary = primaryTarget
-			anim.lastSecondary = secondaryTarget
-		}
-		if hovered && !anim.wasHovered && !still && !c.WindowHidden() && primaryTier != healthUnknown && primaryTarget > 0.001 && primaryTarget < 0.99 {
-			anim.rippleStart = now
-			anim.rippleUntil = now.Add(rippleDuration)
-		}
-		anim.wasHovered = hovered
-	}
-	if still || c.WindowHidden() {
-		anim.rippleStart = time.Time{}
-		anim.rippleUntil = time.Time{}
+	if still {
+		anim.settle(primaryTarget, secondaryTarget, hovered)
 	}
 
 	var primaryFrac, secondaryFrac float32
@@ -143,7 +157,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		targetScale := float32(1)
 		pressed := !disabled && root.Pressed()
 		focusVisible := !disabled && root.FocusVisible()
-		if !disabled {
+		if !disabled && !reduced {
 			switch {
 			case pressed:
 				targetScale = 0.90
@@ -155,7 +169,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		}
 		var scale float32
 		if still {
-			scale = root.Jump("qp-scale", 1)
+			scale = root.Jump("qp-scale", targetScale)
 		} else {
 			scale = root.AnimateTo("qp-scale", targetScale, hoverScaleSpring)
 		}
@@ -170,43 +184,35 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		}
 	}
 
-	rippleStart := anim.rippleStart
-	rippleUntil := anim.rippleUntil
-	selected := o.Selected && !disabled
-	variant := o.Variant
-	paintPoolCopy := pool
-	paintPoolCopy.Disabled = disabled
-
+	params := poolPaintParams{
+		icon:           pool.Icon,
+		color:          pool.Color,
+		secondaryColor: pool.SecondaryColor,
+		hasSecondary:   pool.HasSecondary,
+		active:         pool.Active && !disabled,
+		variant:        o.Variant,
+		primaryFrac:    primaryFrac,
+		secondaryFrac:  secondaryFrac,
+		primaryTier:    primaryTier,
+		secondaryTier:  secondaryTier,
+		hovered:        hovered,
+		selected:       o.Selected && !disabled,
+		hasCenterText:  centerText != "",
+		wavePhase:      restingWavePhase,
+	}
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
-		wavePhase := restingWavePhase
-		var waveEnergy float32
-		if !still && !rippleUntil.IsZero() {
-			tNow := p.Now()
-			if tNow.Before(rippleUntil) {
-				elapsed := tNow.Sub(rippleStart).Seconds()
-				remain := rippleUntil.Sub(tNow).Seconds() / rippleDuration.Seconds()
-				if remain < 0 {
-					remain = 0
-				}
-				wavePhase = restingWavePhase + elapsed*5.2
-				waveEnergy = float32(remain * remain)
-				p.AnimationFrame()
-			}
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			anim.settle(primaryTarget, secondaryTarget, hovered)
+			return
 		}
-
-		paintPool(p, r, poolPaintParams{
-			pool:          paintPoolCopy,
-			variant:       variant,
-			primaryFrac:   primaryFrac,
-			secondaryFrac: secondaryFrac,
-			primaryTier:   primaryTier,
-			secondaryTier: secondaryTier,
-			wavePhase:     wavePhase,
-			waveEnergy:    waveEnergy,
-			hovered:       hovered,
-			selected:      selected,
-			hasCenterText: centerText != "",
-		})
+		paint := params
+		if owner != nil && owner.disabledAtPaint(c) {
+			paint.primaryFrac, paint.secondaryFrac = primaryTarget, secondaryTarget
+			anim.settle(primaryTarget, secondaryTarget, hovered)
+		} else if !still {
+			anim.ripple(p, &paint, primaryTarget, secondaryTarget)
+		}
+		paintPool(p, r, paint)
 	})
 
 	t := c.Theme()

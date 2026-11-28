@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -56,20 +58,24 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 		Padding(14, 16).Gap(11)
 	tok.ApplyFloating(card)
 	disabled := pool.Disabled || card.IsDisabled()
-	rowReduced := reduced || disabled
-	animateRefresh := refreshing && !rowReduced && !c.WindowHidden()
+	rowReduced := reduced || disabled || !motionInView(c, card)
 	if maxH > 0 {
 		card.MaxHeight(maxH).Clip()
 	}
 
-	if animateRefresh {
+	var refreshOwner *motionOwner
+	if !reduced && (refreshing || o.ShowClose && o.OnClose != nil) {
+		owner := bindMotionOwner(c, card)
+		rowReduced = rowReduced || owner.disabled
+		if refreshing && !rowReduced {
+			refreshOwner = owner
+		}
 		card.Draw(func(p *ui.Painter, r ui.Rect) {
-			const cycleMs = 950.0
-			ms := math.Mod(float64(p.Now().UnixMilli()), cycleMs)
-			if ms < 0 {
-				ms += cycleMs
+			strip := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: min(2, r.H)}
+			if owner.disabledAtPaint(c) || refreshOwner == nil || !paintutil.VisibleOverlap(strip, p.Visible()) {
+				return
 			}
-			prog := float32(ms / cycleMs)
+			prog := float32(paintutil.CyclePhase(p.Now(), 950*time.Millisecond))
 			p.Clip(r, theme.RadiusPanel, func() {
 				segW := r.W * 0.38
 				x0 := r.X - segW + (r.W+segW)*prog
@@ -195,7 +201,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
 					if hasRefresh {
 						c.Key("quotapool-card-refresh")
-						renderCardRefreshButton(c, tok, refreshTone, refreshing, animateRefresh, disabled, o.OnRefresh)
+						renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, o.OnRefresh)
 					}
 					if hasClose {
 						c.Key("quotapool-card-close")
@@ -229,7 +235,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	return card
 }
 
-func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing, animate, disabled bool, onRefresh func()) {
+func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled bool, onRefresh func()) {
 	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
 	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(6).Center().
 		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(disabled || (onRefresh == nil && !refreshing))
@@ -259,17 +265,19 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 	}
 	glyph := icons.RefreshCw()
 	btn.Children(func() {
-		if !animate {
+		if owner == nil {
 			ui.Icon(c, glyph).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
 			return
 		}
 		ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			const turnMs = 720.0
-			ms := math.Mod(float64(p.Now().UnixMilli()), turnMs)
-			if ms < 0 {
-				ms += turnMs
+			if !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
 			}
-			angle := float32(ms / turnMs * 360.0)
+			if owner.disabledAtPaint(c) {
+				p.Icon(glyph, r, fg)
+				return
+			}
+			angle := float32(360 * paintutil.CyclePhase(p.Now(), 720*time.Millisecond))
 			p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
 				p.Icon(glyph, r, fg)
 			})

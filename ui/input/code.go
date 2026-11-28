@@ -168,8 +168,7 @@ func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o Cod
 		}
 		*deferred = deferredCodeEdit{}
 	}
-	editor.ObserveInput(func(ev ui.InputEvent) {
-		marked = preeditAfter(marked, ev)
+	keys := overlay.TrackPreeditOn(editor, editor, func(ev ui.InputEvent, marked bool) {
 		hadPreedit = hadPreedit || marked
 		if ev.Kind == ui.InputText {
 			// Replacing a selection with the same character can coalesce to
@@ -179,11 +178,12 @@ func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o Cod
 			}
 			hadPreedit = false
 		}
-	}).OnTextKey(func(k ui.TextKey) bool {
+	})
+	editor.OnTextKey(func(k ui.TextKey) bool {
 		if o.Disabled || o.ReadOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
 			return false
 		}
-		if overlay.TextKeyComposing(k, marked) {
+		if keys.Composing(k) {
 			// Let the input method deliver the candidate as text. A raw
 			// navigation key would otherwise commit it in the native editor.
 			return k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft || k.Key == ui.KeyRight

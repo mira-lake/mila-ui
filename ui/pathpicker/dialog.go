@@ -19,21 +19,20 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	if open == nil || state == nil {
 		return ui.Element{}
 	}
-	owner := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 0).PassThrough().AccessHidden(true)
+	owner := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 0).PassThrough().AccessHidden(true).Disabled(o.Disabled)
+	owner.Bind(&state.dialogOwner)
 	mount.Bind(c, owner, "pathpicker-dialog-owner", state, (*State).dismissTransient)
 
-	if !*open || c.WindowHidden() || owner.IsDisabled() || o.Disabled {
+	if !*open {
 		if state.dialogWasOpen {
-			state.dialogWasOpen = false
-			state.invalidateCreate(true)
-		}
-		if c.WindowHidden() || owner.IsDisabled() {
-			*open = false
+			state.dismissTransient()
 		}
 		return ui.Element{}
 	}
 
-	if !overlay.WatchAnchorLayout(c, owner, owner, nil) {
+	if c.WindowHidden() || owner.IsDisabled() || !overlay.WatchAnchorLayout(c, owner, owner, nil) {
+		*open = false
+		state.dismissTransient()
 		return ui.Element{}
 	}
 
@@ -69,13 +68,29 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		borderColor = oledSpec.MidBorder
 	}
 
+	// The native panel lives in the window layer. A route can disable its
+	// owner after building the panel but before an input action is delivered.
+	available := func() bool {
+		if current := c.Resolve(state.dialogOwner); current.Valid() {
+			return !current.IsDisabled() && !c.WindowHidden()
+		}
+		// Navigation keys can request a load between builds.
+		return !c.WindowHidden() && state.dialogOwner.Bounds(c).W > 0
+	}
+	accept := func() bool {
+		if *open && available() {
+			return true
+		}
+		*open = false
+		state.dismissTransient()
+		return false
+	}
 	dismiss := func() {
-		if !*open {
+		if !accept() {
 			return
 		}
 		*open = false
-		state.dialogWasOpen = false
-		state.invalidateCreate(true)
+		state.dismissTransient()
 		if o.OnCancel != nil {
 			o.OnCancel()
 		}
@@ -109,9 +124,8 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	// Detect native DialogBase dismissal (Escape or backdrop press).
 	if !*open {
 		if state.dialogWasOpen {
-			state.dialogWasOpen = false
-			state.invalidateCreate(true)
-			if o.OnCancel != nil {
+			state.dismissTransient()
+			if available() && o.OnCancel != nil {
 				o.OnCancel()
 			}
 		}
@@ -126,12 +140,38 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	browserOpts.Width = dialogW
 	browserOpts.Height = dialogH
 	browserOpts.HideFooter = false
-	origConfirm := o.OnConfirm
 	browserOpts.OnConfirm = func(ev ConfirmEvent) {
+		if !accept() {
+			return
+		}
 		*open = false
-		state.dialogWasOpen = false
-		if origConfirm != nil {
-			origConfirm(ev)
+		state.dismissTransient()
+		if o.OnConfirm != nil {
+			o.OnConfirm(ev)
+		}
+	}
+	if o.OnCreateDirectory != nil {
+		browserOpts.OnCreateDirectory = func(req CreateRequest) {
+			if accept() {
+				o.OnCreateDirectory(req)
+			}
+		}
+	}
+	if o.OnToggleFavorite != nil {
+		browserOpts.OnToggleFavorite = func(path string, favorite bool) {
+			if accept() {
+				o.OnToggleFavorite(path, favorite)
+			}
+		}
+	}
+	if o.OnLoadDirectory != nil {
+		browserOpts.OnLoadDirectory = func(req LoadRequest) {
+			if accept() {
+				o.OnLoadDirectory(req)
+			} else if req.RequestID == state.activeLoadReq {
+				state.invalidateLoad()
+				state.status = LoadIdle
+			}
 		}
 	}
 

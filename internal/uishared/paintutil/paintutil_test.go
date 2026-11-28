@@ -2,10 +2,12 @@ package paintutil_test
 
 import (
 	"math"
+	"math/big"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -23,8 +25,12 @@ func TestVisibleOverlap(t *testing.T) {
 		{"touching y", ui.Rect{Y: -2, W: 1, H: 2}, false},
 		{"disjoint", ui.Rect{Y: 11, W: 2, H: 2}, false},
 		{"zero width", ui.Rect{X: 2, H: 2}, false},
+		{"zero height", ui.Rect{Y: 2, W: 2}, false},
 		{"negative height", ui.Rect{Y: 3, W: 2, H: -1}, false},
-		{"nan", ui.Rect{X: float32(math.NaN()), W: 2, H: 2}, false},
+		{"nan x", ui.Rect{X: float32(math.NaN()), W: 2, H: 2}, false},
+		{"nan y", ui.Rect{Y: float32(math.NaN()), W: 2, H: 2}, false},
+		{"nan width", ui.Rect{W: float32(math.NaN()), H: 2}, false},
+		{"nan height", ui.Rect{W: 2, H: float32(math.NaN())}, false},
 		{"infinite extent", ui.Rect{W: float32(math.Inf(1)), H: 2}, false},
 		{"overflow", ui.Rect{X: 2e38, W: 2e38, H: 2}, false},
 	} {
@@ -36,6 +42,36 @@ func TestVisibleOverlap(t *testing.T) {
 				t.Errorf("paint %v clipped to %v: got %t, want %t", visible, tc.r, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestCyclePhase(t *testing.T) {
+	for _, now := range []time.Time{
+		time.Unix(0, -1), time.Unix(0, 0), time.Unix(0, 1),
+		time.Unix(0, 1<<53+1), time.Unix(0, 1<<53+3), // halfway cases for a 2^54 ns period
+		time.Time{}, time.Date(9999, 12, 31, 23, 59, 59, 987654321, time.UTC),
+		time.Unix(math.MinInt64, 0), time.Unix(math.MaxInt64, 999999999),
+		// Adding the subsecond part carries out of the low 64-bit word.
+		time.Unix(18446744073, 709551616),
+	} {
+		for _, period := range []time.Duration{
+			-time.Second, 0, 1, 7, 1200 * time.Millisecond,
+			1<<53 - 1, 1 << 53, 1<<53 + 1, 1 << 54, math.MaxInt64,
+		} {
+			want := 0.0
+			if period > 0 {
+				ns := big.NewInt(now.Unix())
+				ns.Mul(ns, big.NewInt(int64(time.Second)))
+				ns.Add(ns, big.NewInt(int64(now.Nanosecond())))
+				p := big.NewInt(int64(period))
+				fraction := new(big.Rat).SetFrac(ns.Mod(ns, p), p)
+				want, _ = fraction.Float64()
+				want = min(want, math.Nextafter(1, 0))
+			}
+			if got := paintutil.CyclePhase(now, period); got != want {
+				t.Errorf("CyclePhase(%v, %v) = %.17g, want %.17g", now, period, got, want)
+			}
+		}
 	}
 }
 
@@ -53,11 +89,151 @@ func TestCosinePulse(t *testing.T) {
 			t.Errorf("pulse at %v = %v, want %v", tc.elapsed, got, tc.want)
 		}
 	}
+	for _, midnight := range []time.Time{{}, time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)} {
+		if got := paintutil.CosinePulse(midnight.Add(period/2), period); got != 1 {
+			t.Errorf("pulse half a period after %v = %v, want 1", midnight, got)
+		}
+	}
 	for _, invalid := range []time.Duration{0, -period} {
 		if got := paintutil.CosinePulse(epoch.Add(period/2), invalid); got != 0 {
 			t.Errorf("pulse for period %v = %v, want resting value 0", invalid, got)
 		}
 	}
+}
+
+func TestDisabledWatchRebuildsOnlyOnTransitions(t *testing.T) {
+	var early, late, chained, last, atBuild, atPaint bool
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		parent := ui.Box(c).Fill().Disabled(early)
+		parent.Children(func() {
+			child := ui.Box(c).Fill()
+			atBuild = child.IsDisabled()
+			watch := paintutil.BindDisabledWatch(c, child)
+			child.Draw(func(_ *ui.Painter, _ ui.Rect) { atPaint, _ = watch.Sample(c, &last) })
+			child.Disabled(chained)
+		})
+		if late {
+			parent.Disabled(true)
+		}
+	}, 32, 32)
+
+	check := func(wantBuild, wantPaint bool, wantPasses int) {
+		t.Helper()
+		before := builds
+		tt.Frame()
+		if atBuild != wantBuild || atPaint != wantPaint || last != wantPaint {
+			t.Fatalf("build=%t paint=%t remembered=%t, want %t/%t/%t", atBuild, atPaint, last, wantBuild, wantPaint, wantPaint)
+		}
+		if got := builds - before; got != wantPasses || tt.FramePending() {
+			t.Fatalf("builds=%d pending=%t, want %d builds then idle", got, tt.FramePending(), wantPasses)
+		}
+	}
+	check(false, false, 1)
+	early = true
+	check(true, true, 2)
+	early, late = false, true
+	check(false, true, 1)
+	late = false
+	check(false, false, 2)
+	chained = true
+	check(false, true, 2)
+	check(false, true, 1)
+	chained = false
+	check(false, false, 2)
+	check(false, false, 1)
+}
+
+func TestDisabledWatchReleasesHandleOnUnmount(t *testing.T) {
+	mounted := true
+	var stale paintutil.DisabledWatch
+	var recycled ui.Handle
+	var last, disabled, changed bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			child := ui.Box(c.Key("watched")).Fill()
+			stale = paintutil.BindDisabledWatch(c, child)
+			return
+		}
+		replacement := ui.Box(c.Key("replacement")).Fill()
+		if recycled == (ui.Handle{}) {
+			recycled = handlepool.For(c).Take()
+		}
+		if recycled != (ui.Handle{}) {
+			replacement.Bind(&recycled)
+		}
+		replacement.Draw(func(_ *ui.Painter, _ ui.Rect) { disabled, changed = stale.Sample(c, &last) })
+	}, 32, 32)
+	mounted = false
+	tt.Frame()
+	tt.Frame()
+	if recycled == (ui.Handle{}) || !disabled || changed || last || tt.FramePending() {
+		t.Fatalf("recycled=%t stale disabled=%t changed=%t remembered=%t pending=%t", recycled != (ui.Handle{}), disabled, changed, last, tt.FramePending())
+	}
+}
+
+func TestDisabledWatchMissingTargetDoesNotCommitPeerState(t *testing.T) {
+	for _, missing := range []string{"renderer", "owner"} {
+		t.Run(missing, func(t *testing.T) {
+			var renderer, owner paintutil.DisabledWatch
+			var retire, last, disabled bool
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				root := ui.Row(c).Fill()
+				root.Children(func() {
+					if !retire || missing != "renderer" {
+						el := ui.Box(c.Key("renderer")).Size(8, 8).Disabled(retire)
+						renderer = paintutil.BindDisabledWatch(c, el)
+					}
+					if !retire || missing != "owner" {
+						el := ui.Box(c.Key("owner")).Size(8, 8).Disabled(retire)
+						owner = paintutil.BindDisabledWatch(c, el)
+					}
+				})
+				root.Draw(func(_ *ui.Painter, _ ui.Rect) {
+					var changed bool
+					disabled, changed = renderer.Sample(c, &last, owner)
+					if changed {
+						changes++
+					}
+				})
+			}, 32, 32)
+			retire = true
+			tt.Frame()
+			if !disabled || last || changes != 0 || tt.FramePending() {
+				t.Fatalf("retired %s: disabled=%t last=%t changes=%d pending=%t", missing, disabled, last, changes, tt.FramePending())
+			}
+		})
+	}
+}
+
+func TestPaintActive(t *testing.T) {
+	bounds := ui.Rect{X: 8, W: 8, H: 8}
+	clip := ui.Rect{W: 12, H: 8}
+	var active bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		active = paintutil.PaintActive(c, bounds, clip)
+	}, 32, 32)
+	check := func(want bool) {
+		t.Helper()
+		tt.Frame()
+		if active != want || tt.FramePending() {
+			t.Fatalf("PaintActive=%t pending=%t, want %t then idle", active, tt.FramePending(), want)
+		}
+	}
+	check(true)
+	tt.SetWindowActive(false)
+	check(false)
+	tt.SetWindowActive(true)
+	tt.SetWindowHidden(true)
+	check(false)
+	tt.SetWindowHidden(false)
+	check(true)
+	clip.W = bounds.X
+	check(false)
+	clip.W = float32(math.NaN())
+	check(false)
 }
 
 func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
@@ -99,5 +275,30 @@ func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
 	}
 	if noopPixel.R > 10 {
 		t.Fatalf("expected zero/transparent stroke box to stay background, got %+v", noopPixel)
+	}
+}
+
+func TestDisabledReadLeavesCompletedTreeIdle(t *testing.T) {
+	var disabled, retired, suppressed bool
+	var owner paintutil.DisabledWatch
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		renderer := ui.Box(c.Key("renderer")).Size(8, 8)
+		watch := paintutil.BindDisabledWatch(c, renderer)
+		if !retired {
+			el := ui.Box(c.Key("owner")).Size(8, 8)
+			owner = paintutil.BindDisabledWatch(c, el)
+			el.Disabled(disabled)
+		}
+		renderer.Draw(func(_ *ui.Painter, _ ui.Rect) { suppressed = watch.Disabled(c, owner) })
+	}, 32, 32)
+	for _, step := range []struct{ disabled, retired bool }{{}, {disabled: true}, {}, {retired: true}} {
+		disabled, retired = step.disabled, step.retired
+		before := builds
+		tt.Frame()
+		if suppressed != (disabled || retired) || builds != before+1 || tt.FramePending() {
+			t.Fatalf("disabled=%t retired=%t: suppressed=%t builds=%d pending=%t", disabled, retired, suppressed, builds-before, tt.FramePending())
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -190,21 +191,24 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 		ui.Icon(c, glyph).Size(tagIconSize, tagIconSize).TextColor(color).Shrink(0).AccessHidden(true)
 		return
 	}
-	// Paint-driven rotation advances only while visible on screen and never
-	// triggers a view rebuild or blocks idle settlement.
-	ui.Box(c).Size(tagIconSize, tagIconSize).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	icon := ui.Box(c).Size(tagIconSize, tagIconSize).Shrink(0).AccessHidden(true)
+	watch := paintutil.BindDisabledWatch(c, icon)
+	lastDisabled := ui.Local(icon, "tag-icon-disabled", func() bool { return false })
+	icon.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
-		if r.X >= clip.X+clip.W || r.X+r.W <= clip.X || r.Y >= clip.Y+clip.H || r.Y+r.H <= clip.Y {
+		if !paintutil.VisibleOverlap(r, clip) {
 			return
 		}
-		const steps, turn = 24, 1200
-		ms := int(p.Now().UnixMilli() % turn)
-		if ms < 0 {
-			ms += turn
+		if disabled, _ := watch.Sample(c, lastDisabled); disabled || !paintutil.PaintActive(c, r, clip) {
+			p.Icon(glyph, r, color)
+			return
 		}
-		step := ms * steps / turn
-		p.After(time.Duration((step+1)*turn/steps-ms) * time.Millisecond)
-		angle := float32(step) * (360.0 / steps)
+		const turn = 1200 * time.Millisecond
+		const step = turn / 24
+		now := p.Now()
+		sample := now.Truncate(step)
+		p.After(sample.Add(step).Sub(now))
+		angle := float32(360 * paintutil.CyclePhase(sample, turn))
 		p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
 			p.Icon(glyph, r, color)
 		})

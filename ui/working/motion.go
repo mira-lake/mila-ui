@@ -16,10 +16,20 @@ const (
 
 type workingAfterglow = workingcore.WorkingAfterglow
 
-// MyGo may call Draw just outside a clip to allow paint that spills. These
-// drawings stay inside their boxes and have no frame to paint there.
-func workingPaintVisible(p *ui.Painter, r ui.Rect) bool {
-	return paintutil.VisibleOverlap(r, p.Visible())
+func workingWindowMotion(c *ui.Context, reduced bool) bool {
+	return !reduced && !c.Preferences().ReduceMotion && c.WindowActive()
+}
+
+// Check the completed tree during paint. A caller can disable the returned
+// element after construction, and exit copies can paint after its pass ends.
+func workingPaintEnabled(root ui.Element) bool {
+	return root.Valid() && !root.IsDisabled()
+}
+
+// A hidden window can paint once as it hides. Skip that sample, as well as
+// MyGo's margin outside a clip, to retain the last visible pose and material.
+func workingPaintVisible(c *ui.Context, p *ui.Painter, r ui.Rect) bool {
+	return !c.WindowHidden() && paintutil.VisibleOverlap(r, p.Visible())
 }
 
 // workingBarClock coordinates the single shared phase used by the default
@@ -31,7 +41,7 @@ type workingBarClock struct {
 }
 
 func (k *workingBarClock) step(now time.Time, period time.Duration, moving, animate bool) float64 {
-	if !animate {
+	if !animate || period <= 0 {
 		k.last, k.moving = now, false
 		return k.phase
 	}

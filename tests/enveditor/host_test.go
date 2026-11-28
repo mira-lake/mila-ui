@@ -161,3 +161,71 @@ func TestImportChecksCurrentHostNames(t *testing.T) {
 		t.Fatalf("import conflict: %+v, draft %+v, %d changes", f.values, draft, f.changes)
 	}
 }
+
+func TestImportSuspendsWhenUnavailable(t *testing.T) {
+	for _, cause := range []string{"ancestor", "late ancestor", "window"} {
+		t.Run(cause, func(t *testing.T) {
+			var state enveditor.State
+			var rows []enveditor.Variable
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				parent := ui.Column(c).Disabled(disabled && cause == "ancestor").Children(func() {
+					enveditor.Editor(c, &state, rows, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { rows = next }}).
+						DrawOver(func(*ui.Painter, ui.Rect) {})
+				})
+				if cause == "late ancestor" {
+					parent.Disabled(disabled)
+				}
+				ui.Button(c, "Outside")
+			}, 640, 480)
+			tt.SetLocale("en")
+			click(t, tt, "Paste .env")
+			tt.Type("NAME=文")
+			if cause != "window" {
+				disabled = true
+				tt.Frame()
+			} else {
+				tt.SetWindowHidden(true)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); ok {
+				t.Fatal("paste editor remained mounted")
+			}
+			if cause != "window" {
+				click(t, tt, "Outside")
+				disabled = false
+				tt.Frame()
+			} else {
+				tt.SetWindowHidden(false)
+			}
+			field, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+			if !ok || field.Value != "NAME=文" || (cause != "window" && !tt.Focused("Outside")) {
+				t.Fatalf("restored draft or focus: %+v", field)
+			}
+			click(t, tt, "Import variables")
+			if len(rows) != 1 || rows[0].Key != "NAME" || rows[0].Value != "文" {
+				t.Fatalf("restored import: %+v", rows)
+			}
+		})
+	}
+}
+
+func TestReplacementEditorRetiresHeldButton(t *testing.T) {
+	var first, second enveditor.State
+	owner := &first
+	rows := []enveditor.Variable{{ID: "same", Key: "NAME"}}
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		enveditor.Editor(c, owner, rows, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { calls++; rows = next }})
+	}, 640, 480)
+	tt.SetLocale("en")
+	release := pressButton(t, tt, "Remove: Variable name 1")
+	owner = &second
+	release()
+	if calls != 0 || len(rows) != 1 {
+		t.Fatal("a retired press removed the replacement owner's row")
+	}
+	click(t, tt, "Remove: Variable name 1")
+	if calls != 1 || len(rows) != 0 {
+		t.Fatal("the replacement owner did not receive its own press")
+	}
+}

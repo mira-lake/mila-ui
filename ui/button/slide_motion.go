@@ -12,10 +12,11 @@ const (
 	// Bespoke tactile safety-interlock timing constants:
 	// - slideDetentDuration: crisp 110ms damped micro-kick when crossing the unlock detent.
 	// - slideSweepDuration: 460ms one-shot directional specular sweep on fresh hover/focus entry.
-	// - slideBusyFrameStep: 33ms (~30fps) paint-only tick for the docked orbital busy arc.
 	slideDetentDuration = 110 * time.Millisecond
 	slideSweepDuration  = 460 * time.Millisecond
-	slideBusyFrameStep  = 33 * time.Millisecond
+	// The docked orbital turns once per 960ms, sampling at 30fps.
+	slideBusyPeriod    = 960 * time.Millisecond
+	slideBusyFrameStep = time.Second / 30
 )
 
 var (

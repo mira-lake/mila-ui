@@ -116,6 +116,50 @@ func TestRemoveProposalCanBeRejected(t *testing.T) {
 	}
 }
 
+func TestKeyboardFocusSurvivesHostRestoringAnotherCondition(t *testing.T) {
+	for _, name := range []string{"Remove Project: Atlas", "Clear all"} {
+		t.Run(name, func(t *testing.T) {
+			var state filter.State
+			fs := fields()
+			history := []filter.Condition{
+				{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}},
+				{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}},
+			}
+			values := history[:1]
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) {
+					values = next
+					changes++
+				}})
+			}, 960, 480)
+			tt.SetLocale("en")
+			for range 3 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused(name) {
+					break
+				}
+			}
+			if !tt.Focused(name) {
+				t.Fatal("button did not take keyboard focus")
+			}
+			values = history
+			tt.Frame()
+			if !tt.Focused(name) || changes != 0 {
+				t.Fatalf("host restore: focused=%t, changes=%d", tt.Focused(name), changes)
+			}
+			tt.Key(0, ui.KeyEnter)
+			var want []filter.Condition
+			if name != "Clear all" {
+				want = history[1:]
+			}
+			if changes != 1 || !reflect.DeepEqual(values, want) {
+				t.Fatalf("activation after restore: %+v, changes=%d", values, changes)
+			}
+		})
+	}
+}
+
 func TestRemoveFindsMovedDuplicate(t *testing.T) {
 	var state filter.State
 	fs := fields()

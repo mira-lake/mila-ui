@@ -28,29 +28,34 @@ type pickerSession struct {
 	buildText   string
 }
 
+func (state *State) resolveEdit(style pathcore.Style, isInlineInput bool, load func(LoadRequest)) {
+	if state.inputText == state.lastInputText {
+		return
+	}
+	// Detect character-level slash drill-down (e.g. typing '/' after filtering a folder).
+	typedSep := strings.HasSuffix(state.inputText, "/") || (style == pathcore.StyleWindows && strings.HasSuffix(state.inputText, `\`))
+	if typedSep && len(state.inputText) == len(state.lastInputText)+1 &&
+		strings.HasPrefix(state.inputText, state.lastInputText) &&
+		state.lastActiveFolderPath != "" &&
+		(state.lastQuery != "" || state.lastHadManualActive) {
+		next := pathcore.WithTrailingSep(state.lastActiveFolderPath, style)
+		state.inputText = next
+		state.lastInputText = next
+		state.setCaretToEnd(next)
+		state.navigateTo(state.lastActiveFolderPath, style, false, false, load)
+	} else {
+		state.lastInputText = state.inputText
+		if isInlineInput {
+			state.popupDismissed = false
+			state.dismissedText = ""
+		}
+	}
+}
+
 func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	style := state.ensureInitialized(o, isInlineInput)
 
-	// Detect character-level slash drill-down (e.g. typing '/' after filtering a folder).
-	if state.inputText != state.lastInputText {
-		typedSep := strings.HasSuffix(state.inputText, "/") || (style == pathcore.StyleWindows && strings.HasSuffix(state.inputText, `\`))
-		if typedSep && len(state.inputText) == len(state.lastInputText)+1 &&
-			strings.HasPrefix(state.inputText, state.lastInputText) &&
-			state.lastActiveFolderPath != "" &&
-			(state.lastQuery != "" || state.lastHadManualActive) {
-			next := pathcore.WithTrailingSep(state.lastActiveFolderPath, style)
-			state.inputText = next
-			state.lastInputText = next
-			state.setCaretToEnd(next)
-			state.navigateTo(state.lastActiveFolderPath, style, false, false, o.OnLoadDirectory)
-		} else {
-			state.lastInputText = state.inputText
-			if isInlineInput {
-				state.popupDismissed = false
-				state.dismissedText = ""
-			}
-		}
-	}
+	state.resolveEdit(style, isInlineInput, o.OnLoadDirectory)
 
 	// Preserve the base directory anchored at the start of a relative path edit so
 	// repeated builds resolve "sub/a" and "sub/" idempotently without drifting.
@@ -93,6 +98,10 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 		if !loadedCovers && !inFlightCovers {
 			state.requestDirectory(parts.Dir, style, needHidden, false, o.OnLoadDirectory)
 		}
+	}
+
+	if len(state.entries) > 0 && state.entryStyle != style {
+		state.setEntries(state.entries, style)
 	}
 
 	var items []rankedItem
@@ -245,8 +254,7 @@ func resolveTarget(
 		}
 	}
 
-	validName := pathcore.ValidateEntryName(query, state.existingEntryNames(), style) == pathcore.NameOK
-	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && validName {
+	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && pathcore.ValidateEntryName(query, nil, style) == pathcore.NameOK {
 		return resolvedTarget{
 			path:       parts.FullTarget,
 			name:       query,

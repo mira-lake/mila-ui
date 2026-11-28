@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -32,6 +33,7 @@ type Options struct {
 // remain readable; candidate replacement never silently chooses another icon.
 func Picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	frame := ui.Row(c).MinWidth(0)
+	mount.Bind(c, frame, "icon-picker", s, (*State).dismiss)
 	if o.IconOnly {
 		frame.Width(36)
 	}
@@ -59,8 +61,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	display := s.displayName(*value)
 	t := c.Theme()
 	tok := theme.TokensFor(t)
-	c.Key("trigger")
-	b := ui.ButtonBase(c).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+	b := ui.ButtonBase(c.Key(s)).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.
@@ -68,9 +69,17 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !b.Pressed() {
 		s.Open = false
 	}
-	act := overlay.WatchAnchor(c, b, &s.Open, func() {
-		s.shown, s.hadFocus = false, false
-	})
+	var act func() bool
+	if s.Open {
+		act = overlay.WatchAnchor(c, b, &s.Open, func() {
+			s.dismiss()
+			root := c.Root()
+			if b.FocusWithin() || s.panel.FocusWithin(c) || !root.FocusWithin() {
+				// Keep native focus restoration from scrolling back to a retired trigger.
+				root.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
 	tok.ConfigureFocusRing(b, false).Expanded(s.Open)
 	if o.IconOnly {
 		b.Width(36).Padding(0).Center()
@@ -142,7 +151,6 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if act != nil {
 		c.Key(overlay.AnchorKey(b.ID()))
 		p = ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
-			s.reconcile(cat)
 			const (
 				edgeMargin     = 12
 				panelPadding   = 8
@@ -154,6 +162,23 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				noticeSize     = 11
 				emptyHeight    = 112
 			)
+			border := tok.Border.Floating
+			if tok.HighContrast {
+				border = tok.Border.Base
+			}
+			surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
+				Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
+				Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
+			edit := searchHeader(c, s, searchHeight, text(o.SearchLabel, "Search icons"), text(o.ClearSearchLabel, "Clear search"), act)
+			keys := overlay.TrackPreedit(edit)
+			down := keys.Shortcut(edit, 0, ui.KeyDown)
+			if keys.Shortcut(edit, 0, ui.KeyEscape) && act() {
+				s.Open = false
+				if !panel.PressedOutside() {
+					s.trigger.Focus(c)
+				}
+			}
+			s.reconcile(cat)
 			w, h := c.Size()
 			width := max(0, min(344, w-2*edgeMargin))
 			innerWidth := max(0, width-2*(panelPadding+panelBorder))
@@ -180,36 +205,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			if len(s.results) == 0 {
 				height = min(height, chromeHeight+noticeHeight+emptyHeight)
 			}
-			border := tok.Border.Floating
-			if tok.HighContrast {
-				border = tok.Border.Base
-			}
-			surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
-				Size(width, height).Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
-				Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
-			c.Key("search-frame")
-			overlay.SearchRow(c, searchHeight, 6).FillWidth().Shrink(0).Children(func() {
-				c.Key("search")
-				edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(searchHeight).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
-				composing := edit.Composing()
-				edit.OnTextKey(func(k ui.TextKey) bool {
-					// Keep preedit Escape out of the popover's dismissal shortcut.
-					return overlay.Preedit(composing).Escape(k)
-				})
-				edit.OnShortcut(0, ui.KeyDown, func() {
-					if !composing && len(s.results) > 0 && act() {
-						s.highlight(c, max(0, s.cursor))
-					}
-				})
-				c.Key("clear-query")
-				clear := text(o.ClearSearchLabel, "Clear search")
-				ui.ButtonBase(c).Size(28, 28).Center().Radius(t.Radius).Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() {
-					if act() {
-						s.Query = ""
-						s.search.Focus(c)
-					}
-				}).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
-			})
+			panel.Size(width, height)
 			if notice != "" {
 				c.Key("unavailable")
 				renderNotice := func() {
@@ -233,6 +229,9 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				})
 			} else {
 				groupedGrid(c, s, display, innerWidth, label, tok, confirm)
+				if down && act() {
+					s.highlight(c, max(0, s.cursor))
+				}
 			}
 			c.Key("footer")
 			ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -262,10 +261,27 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		}
 		s.search.Focus(c)
 	}
-	if p.Valid() && p.Dismissed() && !p.PressedOutside() && !b.IsDisabled() && !c.WindowHidden() {
+	if p.Valid() && p.Dismissed() && !p.PressedOutside() && !b.IsDisabled() && b.InView() && !c.WindowHidden() {
 		s.trigger.Focus(c)
 	}
 	s.hadFocus = s.Open && s.panel.FocusWithin(c)
 	s.shown = s.Open
 	return b
+}
+
+func searchHeader(c *ui.Context, s *State, height float32, label, clear string, available func() bool) ui.Element {
+	var edit ui.Element
+	c.Key("search-frame")
+	overlay.SearchRow(c, height, 6).FillWidth().Shrink(0).Children(func() {
+		edit = input.StyleInput(c, ui.TextInputBase(c.Key("search"), &s.Query)).Bind(&s.search).
+			Grow(1).MinWidth(0).Height(height).Label(label).Placeholder(label)
+		ui.ButtonBase(c.Key("clear-query")).Size(28, 28).Center().Radius(c.Theme().Radius).
+			Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() {
+			if available() {
+				s.Query = ""
+				s.search.Focus(c)
+			}
+		}).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
+	})
+	return edit
 }

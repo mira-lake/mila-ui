@@ -19,16 +19,15 @@ type popupSearchOverlayKey uint64
 
 type popupSearchState struct {
 	selectDraft
-	hadPopupFocus  bool
-	activeID       string
-	lastQuery      string
-	suppressSubmit bool
-	pointer        [2]float32
-	hasPointer     bool
-	scrollToHL     bool
-	trigger        *ui.Handle
-	popup          *ui.Handle
-	input          *ui.Handle
+	hadPopupFocus bool
+	activeID      string
+	lastQuery     string
+	pointer       [2]float32
+	hasPointer    bool
+	scrollToHL    bool
+	trigger       *ui.Handle
+	popup         *ui.Handle
+	input         *ui.Handle
 }
 
 func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
@@ -60,7 +59,6 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				st.open = true
 				st.lastQuery = *query
 				st.activeID = popupSearchInitialHighlightID(uniqueChoices(choices, selectOptionID), single, *query)
-				st.suppressSubmit = false
 				st.scrollToHL = true
 				if wx, wy, ok := c.Root().PointerPosition(); ok {
 					st.pointer, st.hasPointer = [2]float32{wx, wy}, true
@@ -74,11 +72,14 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				st.discard()
 				st.lastQuery = ""
 				st.activeID = ""
-				st.suppressSubmit = false
 				st.hadPopupFocus = false
 				st.hasPointer = false
 				st.scrollToHL = false
 				st.input.CancelFocus(c)
+				if !returnFocus {
+					retiringFrame := frame.FocusWithin() && (selectUnavailable(c, frame) || !frame.InView())
+					releasePopupFocus(c, st.popup.FocusWithin(c) || retiringFrame)
+				}
 				c.Invalidate()
 			}
 			if returnFocus {
@@ -89,10 +90,9 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 			closePopup(false)
 			st.query = query
 		}
-		if unavailable || st.hadPopupFocus && !st.popup.FocusWithin(c) && !frame.PressedInside() {
+		if st.hadPopupFocus && !st.popup.FocusWithin(c) && !frame.PressedInside() {
 			closePopup(false)
 		}
-
 		var trigger ui.Element
 		frame.Children(func() {
 			height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(6), float32(16)
@@ -206,8 +206,12 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 			})
 		})
 
+		var available func() bool
+		if st.open {
+			available = overlay.WatchAnchor(c, frame, nil, func() { closePopup(false) })
+		}
 		confirm := func(choice SelectOption) {
-			if !st.open || unavailable || o.Loading || o.Error != "" || choice.Disabled {
+			if !st.open || available == nil || !available() || o.Loading || o.Error != "" || choice.Disabled {
 				return
 			}
 			if multiple != nil {
@@ -227,11 +231,10 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 		}
 
 		var panel ui.Element
-		if st.open {
+		if available != nil {
 			w, h := c.Size()
 			r := frame.Bounds()
-			ui.Overlay(c, func() {
-				c.Key(popupSearchOverlayKey(frame.ID()))
+			overlay.Owner(c, popupSearchOverlayKey(frame.ID())).Children(func() {
 				panel = ui.Box(c).Bind(st.popup).Role(ui.RolePopup).KeepFocus().OnClick(func() {})
 				track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
 				previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
@@ -248,9 +251,9 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				if inWindow {
 					st.pointer, st.hasPointer = [2]float32{wx, wy}, true
 				}
-				var searchInput ui.Element
-				var composing bool
+				var escape bool
 				panel.Children(func() {
+					var searchInput ui.Element
 					placeholder := o.SearchPlaceholder
 					if placeholder == "" {
 						placeholder = i18n.Text(c, "searchResultsSearch", nil)
@@ -262,17 +265,13 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
 							MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.FontLabel).
 							Placeholder(placeholder).Label(placeholder).FocusRing(false)
-						composing = searchInput.Composing()
-						searchInput.OnTextKey(func(k ui.TextKey) bool {
-							if k.Key == ui.KeyEnter {
-								st.suppressSubmit = overlay.TextKeyComposing(k, composing)
-							}
-							return false
-						})
 						if *query != "" {
 							c.Key("clear-query")
 							selectAction(c, i18n.Text(c, "selectClear", nil), icons.X(), o.Disabled, SelectMinimal).
 								TabStop(false).KeepFocus().OnClick(func() {
+								if !st.open || !available() {
+									return
+								}
 								*query = ""
 								st.lastQuery = ""
 								st.activeID = popupSearchFirstEnabledID(choices)
@@ -301,26 +300,28 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						st.activeID = ""
 					}
 
-					if !composing && !o.Loading && o.Error == "" && len(filtered) > 0 {
-						if searchInput.Shortcut(0, ui.KeyDown) {
-							if next := popupSearchStep(filtered, hlIdx, 1); next >= 0 {
-								hlIdx = next
-								st.activeID = filtered[next].ID
-								st.scrollToHL = true
-							}
-						} else if searchInput.Shortcut(0, ui.KeyUp) {
-							if prev := popupSearchStep(filtered, hlIdx, -1); prev >= 0 {
-								hlIdx = prev
-								st.activeID = filtered[prev].ID
-								st.scrollToHL = true
-							}
+					keys := overlay.TrackPreedit(searchInput)
+					searchInput.OnTextKey(func(k ui.TextKey) bool {
+						return k.Key == ui.KeyEnter && keys.Composing(k)
+					})
+					escape = keys.Shortcut(searchInput, 0, ui.KeyEscape)
+					step := 0
+					if keys.Shortcut(searchInput, 0, ui.KeyDown) {
+						step = 1
+					}
+					if keys.Shortcut(searchInput, 0, ui.KeyUp) {
+						step = -1
+					}
+					if step != 0 && !o.Loading && o.Error == "" {
+						if next := popupSearchStep(filtered, hlIdx, step); next >= 0 {
+							hlIdx = next
+							st.activeID = filtered[next].ID
+							st.scrollToHL = true
 						}
 					}
-					suppress := overlay.TakePreeditSubmit(&st.suppressSubmit)
-					if searchInput.Submitted() && !suppress && !composing {
-						if hlIdx >= 0 && hlIdx < len(filtered) {
-							confirm(filtered[hlIdx])
-						}
+					if hlIdx >= 0 {
+						choice := filtered[hlIdx]
+						searchInput.OnSubmit(func() { confirm(choice) })
 					}
 
 					c.Key("options")
@@ -365,8 +366,8 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					st.scrollToHL = false
 				})
 				if st.open {
-					if !composing && (searchInput.Shortcut(0, ui.KeyEscape) || panel.OverlayShortcut(0, ui.KeyEscape)) {
-						closePopup(true)
+					if panel.OverlayShortcut(0, ui.KeyEscape) || escape {
+						closePopup(available())
 					} else if panel.PressedOutside() && frame.PressedOutside() {
 						closePopup(false)
 					}

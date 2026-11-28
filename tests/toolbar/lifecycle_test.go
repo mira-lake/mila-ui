@@ -464,3 +464,43 @@ func TestToolbarBlocksOverflowReleaseAfterLateAncestorDisable(t *testing.T) {
 		t.Fatalf("disabled toolbar left overflow actions=%d, open=%t", actions, state.MoreOpen)
 	}
 }
+
+func TestToolbarAncestorDisablesInlineControls(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		var toggle, sw, disabled bool
+		calls := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			parent := ui.Column(c)
+			if !late {
+				parent.Disabled(disabled)
+			}
+			parent.Children(func() {
+				toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+					{ID: "toggle", Label: "Toggle", Checked: &toggle},
+					{ID: "switch", Label: "Switch", Checked: &sw, Switch: true},
+					{ID: "button", Label: "Button", Variant: toolbar.VariantPrimary},
+				}}}, toolbar.Options{Width: 400, ReduceMotion: true, OnAction: func(string) { calls++ }})
+			})
+			if late {
+				parent.Disabled(disabled)
+			}
+		}, 500, 150)
+		for _, tc := range []struct {
+			role ui.Role
+			name string
+		}{
+			{ui.RoleToggleButton, "Toggle"}, {ui.RoleSwitch, "Switch"}, {ui.RoleButton, "Button"},
+		} {
+			r := mustAccess(t, tt, tc.role, tc.name).Bounds
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			disabled = true
+			tt.Release(x, y)
+			if !mustAccess(t, tt, tc.role, tc.name).Disabled || toggle || sw || calls != 0 {
+				t.Fatalf("late=%t: ancestor disabled during %q press: toggle=%t switch=%t calls=%d", late, tc.name, toggle, sw, calls)
+			}
+			disabled = false
+			tt.Frame()
+		}
+	}
+}

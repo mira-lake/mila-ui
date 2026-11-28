@@ -98,7 +98,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || o.Disabled
 	svc := c.Services()
 
 	files, viewer := syncAttachments(c, state, o)
@@ -239,7 +239,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		shell.Children(func() {
 			if o.Orchestration.Placement == OrchestrationAboveTopTray {
-				renderOrchestrationRail(c, state, o, tok, palette, false, 0, narrow, reduced)
+				renderOrchestrationRail(c, state, o, tok, false, 0, narrow, reduced)
 			}
 			if o.TopTray != nil {
 				c.Key("top-tray")
@@ -420,26 +420,27 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 							editor.TextRanges(ranges...)
 						}
 
-						composing := editor.Composing()
+						// Observe on the wrapper so OnEditor keeps the field's input hook.
+						now := c.Now()
+						preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, _ bool) {
+							if ev.Kind == ui.InputKeyDown {
+								// The field may have been idle since the last build.
+								now = ev.Time
+							}
+						})
+						marked := editor.Composing()
 						editorFocused := editor.Focused() && c.WindowActive()
 						chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
-						now := c.Now()
-						if editorFocused && !composing && !o.Disabled && !o.ReadOnly {
+						if editorFocused && !marked && !o.Disabled && !o.ReadOnly {
 							armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
 						}
-						session = resolveCompletionSession(state, o, selStart, selEnd, composing, editorFocused || chooserFocused)
+						session = resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
 
 						editor.OnChange(func() {
 							reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
 							state.clearDraftPreviewImmediate()
 						})
-						editor.OnTextKey(func(k ui.TextKey) bool {
-							if overlay.TextKeyComposing(k, composing) {
-								if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
-									return true
-								}
-								return false
-							}
+						onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
 							if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
 								return true
 							}
@@ -494,7 +495,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 			card.Children(func() {
 				if inCardRail {
-					renderOrchestrationRail(c, state, o, tok, palette, true, padX, narrow, reduced)
+					renderOrchestrationRail(c, state, o, tok, true, padX, narrow, reduced)
 					c.Key("card-body")
 					body := ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, padX, padBottom, padX).Gap(composerCardGap)
 					if bounded {
@@ -614,6 +615,15 @@ func renderExpandButton(
 	return revealed
 }
 
+func onUnmarkedTextKey(editor ui.Element, preedit *overlay.PreeditTracker, handle func(ui.TextKey) bool) {
+	editor.OnTextKey(func(k ui.TextKey) bool {
+		if preedit.Composing(k) {
+			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
+		}
+		return handle(k)
+	})
+}
+
 func handleTextKey(
 	k ui.TextKey,
 	now time.Time,
@@ -671,7 +681,6 @@ func handleTextKey(
 				o.OnStop()
 				return true
 			case EscapeStopDouble:
-				now := time.Now()
 				if state.EscapeStopArmed(now) {
 					state.lastEscapeStopAt = time.Time{}
 					o.OnStop()

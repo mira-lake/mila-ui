@@ -14,6 +14,39 @@ import (
 func areaTestData() chart.AreaChartSnapshot {
 	return chart.AreaChartSnapshot{Points: []chart.AreaChartPoint{{ID: "a", X: 0}, {ID: "b", X: 1}, {ID: "c", X: 2}}, Series: []chart.AreaChartSeries{{ID: "a", Label: "A", Values: []float64{10, 0, math.NaN()}}, {ID: "b", Label: "B", Values: []float64{30, 0, 5}}}}
 }
+
+func TestAreaOverlayKeepsSamplesAndUpdatesVisibleCoverage(t *testing.T) {
+	data := areaTestData()
+	data.Series[0].Values = []float64{-10, math.Copysign(0, -1), math.Float64frombits(0x7ff8000000000042)}
+	var s chart.AreaChartState
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	check := func(totals []float64, coverage []bool) {
+		t.Helper()
+		g := s.Geometry(chart.AreaOverlay)
+		if !g.Valid || !reflect.DeepEqual(g.Total, totals) || !reflect.DeepEqual(g.Complete, coverage) {
+			t.Fatalf("overlay total or coverage differs: %+v", g)
+		}
+		for k, series := range data.Series {
+			for i, want := range series.Values {
+				if g.Low[k][i] != 0 || math.Float64bits(g.High[k][i]) != math.Float64bits(want) {
+					t.Errorf("series %d point %d: bounds = (%g, %g), want (0, %g)", k, i, g.Low[k][i], g.High[k][i], want)
+				}
+			}
+		}
+	}
+	check([]float64{20, 0, 5}, []bool{true, true, false})
+	s.SetSeriesVisible("a", false)
+	check([]float64{30, 0, 5}, []bool{true, true, true})
+	s.SetSeriesVisible("a", true)
+	data.Series[0].Values[2] = -7
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	check([]float64{20, 0, -2}, []bool{true, true, true})
+}
+
 func TestAreaChartCompositionAndMissingDenominator(t *testing.T) {
 	var s chart.AreaChartState
 	if err := s.Replace(areaTestData()); err != nil {

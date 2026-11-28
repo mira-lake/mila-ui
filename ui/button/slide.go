@@ -83,23 +83,23 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 	rtl := c.Direction() == ui.RightToLeft
 
 	initiallyDone := confirmed != nil && *confirmed
-	disabled := o.Disabled || confirmed == nil
-	unavailable := disabled || o.Busy || initiallyDone
-
 	track := ui.Box(c).
-		Focusable().
 		Width(slideDefaultWidth).MinWidth(0).MaxWidthPercent(100).
 		Height(h).Shrink(0).
 		Radius(h / 2).
-		Disabled(unavailable).DimDisabled(false).
+		DimDisabled(false).
 		Busy(o.Busy).
 		FocusRing(false)
 
-	// Re-read inherited disabled state after construction; Busy and confirmed
-	// keep high-contrast visual legibility separately from explicit Disabled.
-	if !unavailable && track.IsDisabled() {
-		disabled = true
-		unavailable = true
+	disabled := o.Disabled || confirmed == nil || track.IsDisabled()
+	unavailable := disabled || o.Busy || initiallyDone
+	track.Disabled(o.Disabled || confirmed == nil || initiallyDone && !o.Busy)
+	var availability *buttonAvailability
+	if o.Busy {
+		busyHitTarget(c, track)
+		availability = watchButton(c, track)
+	} else {
+		track.Focusable()
 	}
 
 	st := ui.Local(track, slideStateKey{}, func() slideState { return slideState{} })
@@ -115,7 +115,8 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 	}
 
 	attachSlideInput(c, track, st, h, threshold, disabled, o.Busy, done, unavailable, rtl, reduced)
-	motion := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, reduced, targetSwitched, now)
+	still := reduced || disabled || !c.WindowActive() || availability != nil && availability.disabled
+	motion := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched, now)
 
 	pal := resolveSlidePalette(tok, o.Variant, disabled)
 	configureSlideAccessAndLabels(c, track, pal, label, o, motion, h, rtl, done, reduced, st.keyMode)
@@ -129,8 +130,8 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 		done:           done,
 		armed:          motion.armed,
 		dragging:       st.dragging,
-		reduced:        reduced,
-		focused:        track.FocusVisible() && !disabled,
+		reduced:        still || hidden,
+		focused:        track.FocusVisible() && !disabled && !o.Busy,
 		threshold:      threshold,
 		visualProgress: motion.visualProgress,
 		hoverBlend:     motion.hoverBlend,
@@ -144,6 +145,6 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 		confirmedIcon:  resolveSlideIcon(o.ConfirmedIcon, icons.Check()),
 	}
 	attachSlideTrackDraw(track, snap)
-	attachSlideThumbDrawOver(track, tok, snap)
+	attachSlideThumbDrawOver(c, track, tok, snap, availability)
 	return track
 }

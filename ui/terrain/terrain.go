@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -534,7 +535,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
 				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
-				column := terrainPlane(terrainTransform(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
+				column := terrainnative.Plane(terrainnative.View(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
 				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
 			}
 		} else {

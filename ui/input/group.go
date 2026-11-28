@@ -109,11 +109,9 @@ func submitKey(key ui.Key, mods ui.Modifiers) bool {
 func bindActionEnter(frame, editor ui.Element, submit func()) {
 	pending := ui.Local(editor, "action-input-preedit-submit", func() bool { return false })
 	suppress := overlay.TakePreeditSubmit(pending)
-	marked := editor.Composing()
 	// A caller may replace both input hooks on the returned editor. Keep
 	// the surface fallback on its frame for any native submit it leaves.
-	frame.ObserveInput(func(ev ui.InputEvent) {
-		marked = preeditAfter(marked, ev)
+	keys := overlay.TrackPreeditOn(editor, frame, func(ev ui.InputEvent, marked bool) {
 		if ev.Kind == ui.InputKeyDown && submitKey(ev.Key, ev.Mods) {
 			// The native notice coalesces. With caller-owned key routing,
 			// use the last submit-capable key's observed composition state.
@@ -127,7 +125,7 @@ func bindActionEnter(frame, editor ui.Element, submit func()) {
 		// This handler lets only ordinary Enter reach the native submit.
 		// A later candidate key cannot cancel an earlier native notice.
 		*pending = false
-		return overlay.TextKeyComposing(k, marked)
+		return keys.Composing(k)
 	}).OnSubmit(func() {
 		if !suppress {
 			submit()

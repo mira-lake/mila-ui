@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,15 +58,6 @@ func (o ReasoningSliderOptions) effectiveSpeed() ReasoningSpeed {
 	return ReasoningSpeedStandard
 }
 
-type reasoningParticle struct {
-	delay    float64
-	duration float64
-	opacity  float32
-	scale    float32
-	top      float32
-	x        float32
-}
-
 // Unified vertical geometry contract shared by every reasoning bar
 // (BasicReasoningSlider, ReasoningSlider, and any custom ExecutionPanel
 // level renderer). Keeping these exact dimensions prevents vertical layout
@@ -79,47 +71,19 @@ const (
 )
 
 const (
-	reasoningTrackHeight   float32 = ReasoningBarTrackHeight
-	reasoningInset         float32 = 16
-	reasoningTrackMargin   float32 = 2
-	reasoningThumbRest     float32 = 28
-	reasoningThumbDrag     float32 = 32
-	reasoningTickSize      float32 = 4
-	reasoningParticleCount         = 14
+	reasoningTrackHeight float32 = ReasoningBarTrackHeight
+	reasoningInset       float32 = 16
+	reasoningTrackMargin float32 = 2
+	reasoningThumbRest   float32 = 28
+	reasoningThumbDrag   float32 = 32
+	reasoningTickSize    float32 = 4
 )
 
 var (
 	reasoningSlideAnim = ui.Animation{Duration: theme.DurationSlow}
 	reasoningThumbAnim = ui.Animation{Duration: theme.DurationNormal}
 	reasoningFadeAnim  = ui.Animation{Duration: 220 * time.Millisecond}
-	reasoningParticles = buildReasoningParticles()
 )
-
-func reasoningHash(index, seed int) float64 {
-	v := math.Sin(float64(index+1)*12.9898+float64(seed)*78.233) * 43758.5453
-	return v - math.Floor(v)
-}
-
-func buildReasoningParticles() [reasoningParticleCount]reasoningParticle {
-	var out [reasoningParticleCount]reasoningParticle
-	for i := range out {
-		speed := 0.8 + reasoningHash(i, 21)*0.4
-		out[i] = reasoningParticle{
-			delay:    float64(i)*0.14 + reasoningHash(i, 17)*1.2,
-			duration: 1.9 / speed,
-			opacity:  float32(0.42 + reasoningHash(i, 11)*0.55),
-			scale:    float32(0.55 + reasoningHash(i, 12)*0.45),
-			top:      float32(0.16 + reasoningHash(i, 23)*0.68),
-			x:        float32(0.06 + reasoningHash(i, 14)*0.88),
-		}
-	}
-	return out
-}
-
-type reasoningStreamState struct {
-	phase    float64
-	lastTick time.Time
-}
 
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
 // native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/Home/End),
@@ -151,8 +115,12 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		e := selection.track(c, root, o.Label, o.Disabled, reasoningInset)
 		control = e
 
-		disabled := e.IsDisabled()
-		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
+		watch := paintutil.BindDisabledWatch(c, e)
+		disabled := e.IsDisabled() || stream.disabled
+		reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+		reduced := reduceMotion || disabled
+		still := reduced || c.WindowHidden() || !c.WindowActive()
+		snap := still || !e.InView()
 		focused := e.FocusVisible() && !disabled
 		btn, held := e.PressedButton()
 		dragging := held && btn == 0 && !disabled
@@ -180,7 +148,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		}
 
 		anim := func(key string, target float32, spec ui.Animation) float32 {
-			if reduced {
+			if snap {
 				return e.Jump(key, target)
 			}
 			return e.AnimateTo(key, target, spec)
@@ -193,12 +161,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 
 		tok := theme.TokensFor(c.Theme())
 		rtl := c.Direction() == ui.RightToLeft
-		windowActive := c.WindowActive()
-		streamSpeed := hasSpeed && hasSelection && !disabled
-		driftUltra := isUltra && !hasSpeed && !disabled
-		shouldTick := windowActive && !reduced && (streamSpeed || driftUltra)
-		if !streamSpeed || reduced {
-			stream.lastTick = time.Time{}
+		if !hasSpeed || !hasSelection || snap {
+			stream.ticking = false
 		}
 		nStops := len(levels)
 		trackRim := tok.Border.Subtle
@@ -211,15 +175,19 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		if tok.Mode != theme.AppearanceLight {
 			tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
 		}
-		trackFill, tickOnFill, thumb := blue.Fill, blue.OnFill, blue.OnFill
-		if disabled {
-			trackFill, tickOnFill, thumb = tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Surface
-		}
 		shadow := tok.Shadow.Subtle
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
+			paintDisabled, _ := watch.Sample(c, &stream.disabled)
+			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+				stream.ticking = false
 				return
+			}
+			trackFill, tickOnFill, thumb := blue.Fill, blue.OnFill, blue.OnFill
+			tickFade := 1 - particleAlpha
+			if paintDisabled {
+				trackFill, tickOnFill, thumb = tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Surface
+				tickFade = 1
 			}
 			trackY := r.Y + (r.H-reasoningTrackHeight)/2
 			trackRect := ui.Rect{
@@ -262,9 +230,22 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					}
 					fillRect = ui.Rect{X: r.X, Y: trackY, W: max(0, rightEdge-r.X), H: reasoningTrackHeight}
 				}
-				if fillRect.W > 0 {
+				if fillRect.W <= 0 {
+					stream.ticking = false
+				} else {
 					p.Clip(trackRect, trackRadius, func() {
 						p.Clip(fillRect, 0, func() {
+							if !paintutil.VisibleOverlap(fillRect, p.Visible()) {
+								stream.ticking = false
+								return
+							}
+							effects := !reduceMotion && !paintDisabled
+							active := effects && c.WindowActive()
+							if active && (ultraBlend > 0.01 || particleAlpha > 0.01) {
+								stream.advance(p.Now(), hasSpeed && particleAlpha > 0.01, ultrafastBlend)
+							} else {
+								stream.ticking = false
+							}
 							p.Fill(trackRect, trackFill, trackRadius)
 
 							angle := float32(90)
@@ -272,163 +253,36 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								angle = 270
 							}
 
-							if ultrafastBlend > 0.01 && !disabled {
-								p.FillGradient(trackRect, ui.LinearGradient{
-									Angle: angle,
-									Stops: []ui.GradientStop{
-										{At: 0.00, Color: tealStop.Alpha(ultrafastBlend)},
-										{At: 0.52, Color: blue.Mark.Alpha(ultrafastBlend)},
-										{At: 1.00, Color: blue.Fill.Alpha(ultrafastBlend)},
-									},
-								}, trackRadius)
+							if ultrafastBlend > 0.01 && !paintDisabled {
+								paintReasoningGradient(p, trackRect, angle, .52, ultrafastBlend, tealStop, blue.Mark, blue.Fill)
 							}
 
-							if ultraBlend > 0.01 && !disabled {
+							if ultraBlend > 0.01 && !paintDisabled {
 								startColor := blue.Fill
 								if ultrafastBlend > 0.01 {
 									startColor = tealStop
 								}
-								p.FillGradient(trackRect, ui.LinearGradient{
-									Angle: angle,
-									Stops: []ui.GradientStop{
-										{At: 0.00, Color: startColor.Alpha(ultraBlend)},
-										{At: 0.64, Color: indigoStop.Alpha(ultraBlend)},
-										{At: 1.00, Color: purpleStop.Alpha(ultraBlend)},
-									},
-								}, trackRadius)
+								paintReasoningGradient(p, trackRect, angle, .64, ultraBlend, startColor, indigoStop, purpleStop)
 
-								// Soft 6-second ambient glow pools when Ultra is active.
-								nowSec := float64(p.Now().UnixNano()) / 1e9
 								drift := float32(0)
-								if !reduced {
-									drift = float32(math.Sin(nowSec * math.Pi / 3.0))
+								if effects {
+									phase := paintutil.CyclePhase(stream.lastTick, 6*time.Second)
+									drift = float32(math.Sin(phase * 2 * math.Pi))
 								}
-								glowX := func(position, radius float32) float32 {
-									if rtl {
-										position = 1 - position
-									}
-									return trackRect.X + trackRect.W*position - radius
-								}
-								glowA := ui.Rect{
-									X: glowX(0.16+0.04*drift, 42),
-									Y: trackRect.Y - 14,
-									W: 84, H: 52,
-								}
-								glowAColor := purple.Text
+								glow := purple.Text
 								if ultrafastBlend > 0.5 {
-									glowAColor = teal.Text
+									glow = teal.Text
 								}
-								p.FillRadialGradient(glowA, ui.RadialGradient{
-									Center: ui.Point{X: 0.5, Y: 0.5},
-									Radius: 42,
-									Stops: []ui.GradientStop{
-										{At: 0, Color: glowAColor.Alpha(0.45 * ultraBlend)},
-										{At: 1, Color: ui.Transparent},
-									},
-								}, 0)
-								glowB := ui.Rect{
-									X: glowX(0.66-0.05*drift, 48),
-									Y: trackRect.Y - 10,
-									W: 96, H: 46,
-								}
-								p.FillRadialGradient(glowB, ui.RadialGradient{
-									Center: ui.Point{X: 0.5, Y: 0.5},
-									Radius: 48,
-									Stops: []ui.GradientStop{
-										{At: 0, Color: indigo.Mark.Alpha(0.42 * ultraBlend)},
-										{At: 1, Color: ui.Transparent},
-									},
-								}, 0)
-								glowC := ui.Rect{
-									X: glowX(0.88+0.03*drift, 36),
-									Y: trackRect.Y - 6,
-									W: 72, H: 40,
-								}
-								p.FillRadialGradient(glowC, ui.RadialGradient{
-									Center: ui.Point{X: 0.5, Y: 0.5},
-									Radius: 36,
-									Stops: []ui.GradientStop{
-										{At: 0, Color: purple.Mark.Alpha(0.38 * ultraBlend)},
-										{At: 1, Color: ui.Transparent},
-									},
-								}, 0)
+								paintReasoningGlow(p, trackRect, rtl, 0.16+0.04*drift, -14, 42, 52, glow.Alpha(0.45*ultraBlend))
+								paintReasoningGlow(p, trackRect, rtl, 0.66-0.05*drift, -10, 48, 46, indigo.Mark.Alpha(0.42*ultraBlend))
+								paintReasoningGlow(p, trackRect, rtl, 0.88+0.03*drift, -6, 36, 40, purple.Mark.Alpha(0.38*ultraBlend))
 							}
 
-							// 4. 14 fine white particles: streaming right-to-left in Fast / Ultrafast mode
-							// (with warp-velocity comet streaks in Ultrafast), or gently drifting in Ultra mode.
-							if particleAlpha > 0.01 && !reduced {
-								if shouldTick {
+							if particleAlpha > 0.01 && effects {
+								if active && (isUltra || hasSpeed) {
 									p.AnimationFrameRate(60)
 								}
-								now := p.Now()
-								nowSec := float64(now.UnixNano()) / 1e9
-								velMul := 1.0 + 0.85*float64(ultrafastBlend)
-								if streamSpeed {
-									if !stream.lastTick.IsZero() {
-										dt := now.Sub(stream.lastTick).Seconds()
-										if dt > 0 && dt < 0.25 {
-											stream.phase += dt * velMul
-										}
-									}
-									stream.lastTick = now
-								} else {
-									stream.lastTick = time.Time{}
-								}
-								for _, pt := range reasoningParticles {
-									var px, py, env float32
-									py = trackRect.Y + pt.top*trackRect.H
-									if streamSpeed {
-										cycle := math.Mod(stream.phase+pt.delay, pt.duration) / pt.duration
-										// Travel right-to-left in LTR (left-to-right in RTL).
-										travel := float32(1 - cycle)
-										if rtl {
-											travel = float32(cycle)
-										}
-										px = fillRect.X + travel*fillRect.W
-										switch {
-										case cycle < 0.08:
-											env = float32(cycle / 0.08)
-										case cycle > 0.92:
-											env = float32((1 - cycle) / 0.08)
-										default:
-											env = 1
-										}
-									} else {
-										phase := 2 * math.Pi * math.Mod(nowSec+pt.delay, pt.duration) / pt.duration
-										dx := float32(math.Sin(phase)) * 3.5
-										dy := float32(math.Cos(phase*0.85)) * 2.2
-										px = trackRect.X + pt.x*trackRect.W + dx
-										py += dy
-										env = 1
-									}
-									a := pt.opacity * env * particleAlpha
-									if a <= 0.01 {
-										continue
-									}
-									dotR := 1.65 * pt.scale
-									if streamSpeed && ultrafastBlend > 0.05 {
-										tailLen := (9 + 8*pt.scale) * ultrafastBlend
-										tailH := dotR * 1.35
-										tailRect := ui.Rect{X: px, Y: py - tailH/2, W: tailLen, H: tailH}
-										tailAngle := float32(90)
-										if rtl {
-											tailRect.X = px - tailLen
-											tailAngle = 270
-										}
-										p.FillGradient(tailRect, ui.LinearGradient{
-											Angle: tailAngle,
-											Stops: []ui.GradientStop{
-												{At: 0.0, Color: blue.OnFill.Alpha(0.72 * a * ultrafastBlend)},
-												{At: 1.0, Color: ui.Transparent},
-											},
-										}, tailH/2)
-									}
-									haloR := dotR * 2.4
-									halo := ui.Rect{X: px - haloR, Y: py - haloR, W: haloR * 2, H: haloR * 2}
-									p.Fill(halo, blue.OnFill.Alpha(0.24*a), haloR)
-									dot := ui.Rect{X: px - dotR, Y: py - dotR, W: dotR * 2, H: dotR * 2}
-									p.Fill(dot, blue.OnFill.Alpha(0.88*a), dotR)
-								}
+								stream.paintParticles(p, trackRect, fillRect, hasSpeed, rtl, particleAlpha, ultrafastBlend, blue.OnFill)
 							}
 						})
 					})
@@ -452,18 +306,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				covered := hasSelection && stopFrac <= frac+0.001
 				var tickColor ui.Color
 				if covered {
-					fade := 1 - particleAlpha
-					if fade <= 0.02 {
+					if tickFade <= 0.02 {
 						continue
 					}
-					tickColor = tickOnFill.Alpha(fade)
+					tickColor = tickOnFill.Alpha(tickFade)
 				} else {
-					if isUltra && !hasSpeed && !reduced {
-						fade := 1 - particleAlpha
-						if fade <= 0.02 {
+					if isUltra && !hasSpeed && !reduceMotion && !paintDisabled {
+						if tickFade <= 0.02 {
 							continue
 						}
-						tickColor = theme.ScaleAlpha(tok.Border.Control, fade)
+						tickColor = theme.ScaleAlpha(tok.Border.Control, tickFade)
 					} else {
 						tickColor = tok.Border.Control
 					}
@@ -487,10 +339,10 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				p.Fill(thumbRect, thumb, half)
 				p.Stroke(thumbRect, tok.Border.Control, half, 0.75)
 
-				if focused {
+				if focused && !paintDisabled {
 					paintSliderFocus(p, thumbRect, half, tok.Focus)
 				}
-			} else if focused {
+			} else if focused && !paintDisabled {
 				paintSliderFocus(p, trackRect, trackRadius, tok.Focus)
 			}
 		})

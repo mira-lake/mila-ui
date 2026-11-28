@@ -6,9 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,13 +104,6 @@ func StyleActiveTool(c *ui.Context, b ui.Element, alpha float32) {
 	b.Background(t.Accent.Alpha(alpha)).TextColor(t.Accent)
 }
 
-// BindPanelFocus gives a press on panel whitespace a focus target before the
-// enclosing editor. Tab skips the surface and Escape returns through the
-// native panel's close action.
-func BindPanelFocus(bar ui.Element, close func()) {
-	bar.TabStop(false).OnShortcut(0, ui.KeyEscape, close)
-}
-
 type findBarLocal struct {
 	wasOpen      bool
 	wasReplacing bool
@@ -119,17 +112,18 @@ type findBarLocal struct {
 
 // FindBar builds the shared find controls with the editor's native bindings.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	t := c.Theme()
 	local := ui.Local(bar, "find-bar-focus", func() findBarLocal { return findBarLocal{} })
 	if local.wasOpen && !local.wasReplacing && f.Replacing() {
 		local.focusReplace = true
 	}
-	BindPanelFocus(bar, f.Close)
+	bindVisiblePanelFocus(c, bar, f.Close)
 	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
-		var queryEl, replaceEl ui.Element
+		var queryEl ui.Element
+		var queryKeys *overlay.PreeditTracker
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			queryEl = f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
+			queryEl = panelField(c.Key("query"), f.Query(), "codeBlockQuery").Grow(1)
+			queryKeys = bindPanelInput(c, queryEl, f.QueryInput, f.Close)
 			if local.wasOpen && local.wasReplacing && !f.Replacing() {
 				queryEl.Focus()
 			}
@@ -160,14 +154,19 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			toggle("word", i18n.Text(c, "codeBlockWholeWord", nil), "ab", f.WholeWord())
 			toggle("regex", i18n.Text(c, "codeBlockRegex", nil), ".*", f.Regexp())
 			toggle("selection", i18n.Text(c, "codeBlockInSelection", nil), "[ ]", f.InSelection())
-			ui.Text(c, f.Status()).FontSize(theme.FontCaption).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(f.Status()).Role(ui.RoleStatus)
+			ui.Text(c, f.Status()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(f.Status()).Role(ui.RoleStatus)
 			QuietTool(c.Key("previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp()).OnClick(f.Previous)
 			QuietTool(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown()).OnClick(f.Next)
 		})
 		if f.Replacing() {
-			replaceEl = f.ReplacementInput(input.StyleInput(c, ui.TextInputBase(c.Key("replacement"), f.Replacement())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).FillWidth().MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorReplacement", nil))
-			queryEl.OnShortcut(0, ui.KeyTab, func() { replaceEl.Focus() })
-			replaceEl.OnShortcut(ui.Shift, ui.KeyTab, func() { queryEl.Focus() })
+			replaceEl := panelField(c.Key("replacement"), f.Replacement(), "codeEditorReplacement").FillWidth()
+			replaceKeys := bindPanelInput(c, replaceEl, f.ReplacementInput, f.Close)
+			if queryKeys.Shortcut(queryEl, 0, ui.KeyTab) && !c.WindowHidden() {
+				replaceEl.Focus()
+			}
+			if replaceKeys.Shortcut(replaceEl, ui.Shift, ui.KeyTab) && !c.WindowHidden() {
+				queryEl.Focus()
+			}
 			if local.focusReplace {
 				local.focusReplace = false
 				replaceEl.Focus().SetTextSelection(0, utf8.RuneCountInString(*f.Replacement()))
@@ -179,20 +178,6 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 		}
 	})
 	local.wasOpen, local.wasReplacing = true, f.Replacing()
-}
-
-// GoToLine builds the shared line field and close button.
-func GoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
-	t := c.Theme()
-	BindPanelFocus(bar, g.Close)
-	bar.Column().Left(6).Right(6).MaxWidth(360).MinWidth(0).Padding(6).Gap(4).Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
-	bar.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			g.Input(input.StyleInput(c, ui.TextInputBase(c.Key("line"), g.Text())).Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeEditorGoToLine", nil))
-			QuietTool(c, i18n.Text(c, "codeBlockCloseFind", nil), icons.X()).OnClick(g.Close)
-		})
-		ui.Text(c, i18n.Text(c, "codeEditorLineCount", map[string]any{"count": g.LineCount()})).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-	})
 }
 
 // FindSurface applies the shared compact native find panel appearance.

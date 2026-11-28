@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,15 +39,14 @@ type PixelButtonOptions struct {
 // only. Busy blocks activation and never claims progress or success. Reduced
 // motion keeps a static texture and outline. Set c.Key before construction.
 func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
-	b := ui.ButtonBase(c)
-	// Read inherited availability before StyleButton disables a merely busy face.
-	disabled := o.Style.Disabled || b.IsDisabled()
-	StyleButton(c, b, o.Style).Label(label)
+	b := styleMotionButton(c, motionButtonBase(c, o.Style.Busy), o.Style).Label(label)
+	availability := watchButton(c, b)
 	glyphBusy := o.SummaryGlyph && o.Style.Busy
 	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
+	still := reduced || o.Style.Disabled || b.IsDisabled() || c.WindowHidden() || !c.WindowActive()
 	if glyphBusy {
 		b.Children(func() {
-			summaryGlyph(c, o.Style, reduced || disabled)
+			summaryGlyph(c, o.Style, still, availability)
 			if !o.Style.IconOnly {
 				ui.Text(c, label).SingleLine()
 				if o.EndIcon != nil {
@@ -60,7 +60,7 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 	if o.Style.IconOnly {
 		b.Tooltip(label)
 	}
-	paintPixelField(c, b, o, reduced || disabled)
+	paintPixelField(c, b, o, still, availability)
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
 	if o.Style.Busy && reduced {
@@ -78,18 +78,23 @@ func SummaryField(c *ui.Context, target ui.Element, running bool) {
 
 // SummaryFieldWithMotion paints the same field as SummaryField and also honors an instance-level reduced-motion preference.
 func SummaryFieldWithMotion(c *ui.Context, target ui.Element, running, reduceMotion bool) {
-	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running, Variant: Neutral}}, reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled())
+	still := reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running}}, still, watchButton(c, target))
 }
 
-func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool) {
+func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool, availability *buttonAvailability) {
 	t := c.Theme()
 	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
 	f.base, f.lit = pixelFieldInk(t, o.Style)
 	f.summary = o.SummaryGlyph
 	f.motion = o.Motion
 	f.radius = t.Radius
-	f.prepare(c.Now(), b, o.Style.Busy, still)
-	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
+	f.prepare(c.Now(), b, o.Style.Busy, still || availability.disabled)
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		if paintutil.VisibleOverlap(r, p.Visible()) {
+			f.paint(p, r, availability.disabledAtPaint(c))
+		}
+	})
 }
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
@@ -109,16 +114,20 @@ func pixelFieldInk(t *ui.Theme, style Style) (base, lit ui.Color) {
 	}
 }
 
-func summaryGlyph(c *ui.Context, style Style, still bool) {
+func summaryGlyph(c *ui.Context, style Style, still bool, availability *buttonAvailability) {
 	size := style.Size.IconSize()
 	ink, lit := pixelFieldInk(c.Theme(), style)
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			return
+		}
+		moving := !still && !availability.disabledAtPaint(c)
 		const beat = 700 * time.Millisecond
-		phase := float64(p.Now().UnixNano()%int64(3*beat)) / float64(beat)
+		phase := 3 * paintutil.CyclePhase(p.Now(), 3*beat)
 		unit := r.W / 16
 		for row, width := range [...]float32{8, 6, 7} {
 			gap := float32(2)
-			if !still && int(phase) == row {
+			if moving && int(phase) == row {
 				gap *= 1 - float32(math.Pow(math.Sin(math.Pi*(phase-float64(row))), 2))
 			}
 			y := r.Y + float32(3+4*row)*unit
@@ -126,7 +135,7 @@ func summaryGlyph(c *ui.Context, style Style, still bool) {
 			p.Fill(ui.Rect{X: x, Y: y, W: width * unit, H: 2 * unit}, ink, unit/2)
 			p.Fill(ui.Rect{X: x + (width+gap)*unit, Y: y, W: 2 * unit, H: 2 * unit}, lit, unit/2)
 		}
-		if !still {
+		if moving {
 			p.AnimationFrameRate(24)
 		}
 	})

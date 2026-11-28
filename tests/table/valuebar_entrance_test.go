@@ -15,7 +15,7 @@ func TestValueBarLocalReduceMotionInTable(t *testing.T) {
 	progress := [2]float32{-1, -1}
 	tt := ui.NewTester(func(c *ui.Context) {
 		table.Table(c, &list, []ui.TableColumn{{Title: "Metric", Width: 200}}, 2, func(row, _ int) {
-			progress[row] = table.ValueBarEntranceProgress(c, ui.Box(c).Height(26), table.ValueBarEntranceOptions{
+			progress[row] = table.ValueBarEntranceProgress(c, ui.Box(c).Size(50, 26), table.ValueBarEntranceOptions{
 				RowIndex: row, EntranceKey: keys[row], ReduceMotion: reduced[row], Stagger: -1,
 			})
 		}, table.Options{Label: "Metrics"}).Height(160)
@@ -54,7 +54,7 @@ func TestValueBarLocalReduceMotionOutsideTable(t *testing.T) {
 	reduced := true
 	var progress float32
 	tt := ui.NewTester(func(c *ui.Context) {
-		progress = table.ValueBarEntranceProgress(c, ui.Box(c), table.ValueBarEntranceOptions{
+		progress = table.ValueBarEntranceProgress(c, ui.Box(c).Size(50, 26), table.ValueBarEntranceOptions{
 			EntranceKey: key, ReduceMotion: reduced,
 		})
 	}, 80, 40)
@@ -175,7 +175,7 @@ func TestValueBarReplayOneCellWithUnchangedSiblingKey(t *testing.T) {
 	var progress [2]float32
 	tt := ui.NewTester(func(c *ui.Context) {
 		table.Table(c, &list, []ui.TableColumn{{Title: "Metric", Width: 200}}, 2, func(row, _ int) {
-			progress[row] = table.ValueBarEntranceProgress(c, ui.Box(c).Height(26), table.ValueBarEntranceOptions{
+			progress[row] = table.ValueBarEntranceProgress(c, ui.Box(c).Size(50, 26), table.ValueBarEntranceOptions{
 				EntranceKey: keys[row],
 			})
 		}, table.Options{Label: "Metrics"}).Height(160)
@@ -190,5 +190,96 @@ func TestValueBarReplayOneCellWithUnchangedSiblingKey(t *testing.T) {
 	tt.Advance(400 * time.Millisecond)
 	if progress[0] <= 0 || progress[1] <= sibling {
 		t.Fatalf("unchanged sibling key interrupted replay: progress = %v, sibling was %v", progress, sibling)
+	}
+}
+
+func TestValueBarMotionFollowsAvailability(t *testing.T) {
+	for _, cause := range []string{"inactive window", "scroll", "disabled", "late disabled"} {
+		t.Run(cause, func(t *testing.T) {
+			var scroll ui.ScrollState
+			var paused bool
+			var progress float32
+			builds := 0
+			value, text := 50., "50"
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Scroll(c).Fill().TrackScroll(&scroll).Scrollbars(false).Children(func() {
+					ui.Column(c).FillWidth().Shrink(0).Disabled(paused && cause == "disabled").Children(func() {
+						table.ValueBarCell(c, table.ValueBarOptions{Value: value, Text: text, Scale: 100}).
+							DrawOver(func(*ui.Painter, ui.Rect) {})
+						host := ui.Box(c).Size(60, 24)
+						progress = table.ValueBarEntranceProgress(c, host, table.ValueBarEntranceOptions{})
+						if again := table.ValueBarEntranceProgress(c, host, table.ValueBarEntranceOptions{}); again != progress {
+							t.Fatalf("same host returned two samples: %v, %v", progress, again)
+						}
+					}).Disabled(paused && (cause == "disabled" || cause == "late disabled"))
+					ui.Box(c).Height(600).Shrink(0)
+				})
+			}, 240, 120)
+			tt.Advance(80 * time.Millisecond)
+			if progress <= 0 || progress >= 1 || !tt.FramePending() {
+				t.Fatalf("visible entrance: progress=%v pending=%v", progress, tt.FramePending())
+			}
+			pause := func() {
+				paused = true
+				switch cause {
+				case "scroll":
+					scroll.Y = scroll.MaxY
+				case "inactive window":
+					tt.SetWindowActive(false)
+				}
+			}
+			pause()
+			tt.Frame()
+			if progress != 1 || tt.FramePending() {
+				t.Fatalf("interrupted entrance: progress=%v pending=%v", progress, tt.FramePending())
+			}
+			value, text = 100, "100"
+			tt.Frame()
+			before := builds
+			tt.Advance(3 * time.Second)
+			if tt.FramePending() || builds != before {
+				t.Fatalf("unavailable update scheduled %d builds", builds-before)
+			}
+			paused, scroll.Y = false, 0
+			tt.SetWindowActive(true)
+			tt.Frame()
+			if !tt.HasText("100") || progress != 1 || tt.FramePending() {
+				t.Fatalf("return replayed motion: progress=%v, text=%v", progress, tt.Texts())
+			}
+			value, text = 25, "25"
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("next visible value change did not animate")
+			}
+			tt.Advance(48 * time.Millisecond)
+			pause()
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("interrupting a running value change left an animation pending")
+			}
+		})
+	}
+}
+
+func TestValueBarCollapsedColumnSettles(t *testing.T) {
+	width := float32(60)
+	var progress float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Children(func() {
+			host := ui.Box(c).Size(width, 26).Shrink(0)
+			progress = table.ValueBarEntranceProgress(c, host, table.ValueBarEntranceOptions{})
+		})
+	}, 120, 80)
+	tt.Advance(80 * time.Millisecond)
+	width = 0
+	tt.Frame()
+	if progress != 1 || tt.FramePending() {
+		t.Fatalf("collapsed column: progress=%v pending=%v", progress, tt.FramePending())
+	}
+	width = 60
+	tt.Frame()
+	if progress != 1 || tt.FramePending() {
+		t.Fatal("restoring the column replayed the entrance")
 	}
 }

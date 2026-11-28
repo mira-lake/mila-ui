@@ -17,6 +17,7 @@ type fixture struct {
 	changes                       []editabletext.Change
 	multiline, readonly, disabled bool
 	reject                        bool
+	afterView                     func(*ui.Context)
 }
 
 func setup() (*fixture, *ui.Tester) {
@@ -40,6 +41,9 @@ func setup() (*fixture, *ui.Tester) {
 			}
 			ui.Button(c, "Outside")
 		})
+		if f.afterView != nil {
+			f.afterView(c)
+		}
 	}, 340, 400)
 	tt.SetLocale("en")
 	return f, tt

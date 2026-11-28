@@ -1,0 +1,113 @@
+package pathpicker_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/pathpicker"
+)
+
+func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	fs := newFakeFS()
+	extensions := []string{".md", ".go"}
+	opts := pathpicker.Options{
+		Mode:              pathpicker.ModeFile,
+		AllowedExtensions: extensions,
+		OnLoadDirectory:   fs.load(state),
+		OnCreateDirectory: func(pathpicker.CreateRequest) {},
+	}
+	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	if !tt.HasText("README.md") || tt.HasText("config.json") {
+		t.Fatal("initial extension filter did not select the Markdown file")
+	}
+	extensions[0] = ".json"
+	tt.Frame()
+	if tt.HasText("README.md") || !tt.HasText("config.json") {
+		t.Fatal("changing an extension in place left stale file matches")
+	}
+	state.BeginCreateFolder("archive")
+	tt.Frame()
+	checkCreate := func(wantEnabled bool) {
+		t.Helper()
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Create")
+		if !ok || btn.Disabled == wantEnabled {
+			t.Fatalf("Create present=%v disabled=%v, want enabled=%v", ok, btn.Disabled, wantEnabled)
+		}
+	}
+	checkCreate(true)
+	fs.dirs["~/workspaces"] = []pathpicker.Entry{{Name: "archive", IsDir: true}}
+	state.Refresh(opts.OnLoadDirectory)
+	tt.Frame()
+	checkCreate(false)
+	fs.dirs["~/workspaces"] = nil
+	state.Refresh(opts.OnLoadDirectory)
+	tt.Frame()
+	checkCreate(true)
+}
+
+func BenchmarkFolderDraftRebuild(b *testing.B) {
+	entries := make([]pathpicker.Entry, 10000)
+	for i := range entries {
+		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("dir-%04d", i), IsDir: true}
+	}
+	state := pathpicker.NewState("/projects")
+	defer state.Close()
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/projects", Entries: entries})
+	state.BeginCreateFolder("archive")
+	opts := pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensions: []string{".md", ".go"}}
+	tt := ui.NewTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
+
+func TestPathStyleChangeReindexesLoadedSnapshot(t *testing.T) {
+	state := pathpicker.NewState("~")
+	defer state.Close()
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "~", Entries: []pathpicker.Entry{{Name: "Demo", IsDir: true}}})
+	opts := pathpicker.Options{
+		PathStyle:        pathpicker.PathStylePOSIX,
+		Favorites:        []pathpicker.Place{{Path: "~/demo"}},
+		OnToggleFavorite: func(string, bool) {},
+	}
+	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	favorite := func() bool {
+		_, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites Demo")
+		return ok
+	}
+	if favorite() {
+		t.Fatal("POSIX paths with different case matched")
+	}
+	opts.PathStyle = pathpicker.PathStyleWindows
+	tt.Frame()
+	if !favorite() {
+		t.Fatal("switching to Windows kept the old case-sensitive index")
+	}
+	opts.PathStyle = pathpicker.PathStylePOSIX
+	tt.Frame()
+	if favorite() {
+		t.Fatal("switching back to POSIX kept the case-insensitive index")
+	}
+}
+
+func TestBrowserReloadsRetiredSnapshotOnReuse(t *testing.T) {
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	fs := newFakeFS()
+	tt := newEnTester(func(c *ui.Context) {
+		pathpicker.Browser(c, state, pathpicker.Options{OnLoadDirectory: fs.load(state)})
+	}, 780, 540)
+	if !tt.HasText("mila-ui") {
+		t.Fatal("initial snapshot was missing")
+	}
+	state.Close()
+	fs.dirs["~/workspaces"] = []pathpicker.Entry{{Name: "other", IsDir: true}}
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces" || tt.HasText("mila-ui") || !tt.HasText("other") {
+		t.Fatal("reused browser did not reload the directory after Close")
+	}
+}

@@ -3,8 +3,10 @@ package messagenav
 import (
 	"math"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,7 +60,6 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 }
 
 func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview bool, dismiss func()) ui.Element {
-	activeIndex := s.inspect(entries, o.ActiveID)
 	height := o.Height
 	if height <= 0 {
 		height = 320
@@ -84,6 +85,8 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	quiet.Background = ui.Transparent
 	quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 	root := ui.Themed(c, &quiet).Column().Background(ui.Transparent).Width(railWidth).Height(height).Role(ui.RoleNavigation).Label(o.Label)
+	mount.Bind(c, root, "rail-mount", s, (*State).retireRail)
+	activeIndex := s.inspect(entries, o.ActiveID)
 	disabled := root.IsDisabled()
 	if disabled {
 		canHover = false
@@ -327,7 +330,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		s.previewShowing = false
 		s.lastPreviewAt = now
 	}
-	key := railPreviewLayerKey{id: root.ID(), state: s, reduced: reduced}
+	key := railPreviewLayerKey{id: root.ID(), state: weak.Make(s), reduced: reduced}
 	layer := overlay.Owner(c, key)
 	layer.AttachTo(root, ui.AnchorStart, ui.AnchorStart).AttachEdgeMargin(0)
 	layer.Children(func() {
@@ -343,7 +346,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 
 type railPreviewLayerKey struct {
 	id      uint64
-	state   *State
+	state   weak.Pointer[State]
 	reduced bool
 }
 

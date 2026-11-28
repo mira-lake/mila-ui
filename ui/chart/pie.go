@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -68,7 +70,8 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		area := ui.Box(c.Key("pie-plot")).FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 		motion := ui.Local(area, "pie-motion", func() pieChartPaint { return pieChartPaint{} })
 		disabled := o.Disabled || area.IsDisabled()
-		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
+		guard, still := bindPlotMotion(c, area)
+		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || still
 		motion.prepare(c.Now(), g, reduced)
 		innerRatio := float32(0)
 		if o.Donut {
@@ -88,10 +91,13 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		selected := o.SelectedID
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			q := motion.progress(p.Now())
-			if reduced {
-				q = 1
+			if !guard.active(c, r, p.Visible()) {
+				motion.started = time.Time{}
+				if !paintutil.VisibleOverlap(r, p.Visible()) {
+					return
+				}
 			}
+			q := motion.progress(p.Now())
 			paths := motion.sectorPaths(q, r, innerRatio)
 			if status != "" {
 				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Chart.Grid)

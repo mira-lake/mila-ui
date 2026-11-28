@@ -145,12 +145,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width fl
 			})
 		}
 		if hasSummary {
-			summaryBadge.Decorative = true
-			summaryBadge.Disabled = summaryBadge.Disabled || trig.IsDisabled()
-			summaryBadge.ReduceMotion = summaryBadge.ReduceMotion || o.ReduceMotion || c.Preferences().ReduceMotion
-			if summaryBadge.CutoutColor.A == 0 && !summaryBadge.NoCutout {
-				summaryBadge.CutoutColor = cutout
-			}
+			summaryBadge = compactBadge(summaryBadge, trig.IsDisabled(), o.ReduceMotion || c.Preferences().ReduceMotion, &cutout)
 			c.Key("more-summary-badge")
 			badge.BadgeBox(c, summaryBadge, renderIcon)
 		} else {
@@ -224,19 +219,16 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
 	}
+	m := overflowMenu{options: o, available: guard}
+	if a := o.Appearance; a != nil && a.Theme == c.Theme() {
+		m.tokens = theme.TokensForAppearance(a)
+	} else {
+		m.tokens = theme.TokensFor(c.Theme())
+	}
 	return parts.Popup(func(panel ui.Element) {
-		winW, winH := c.Size()
 		panelW := measureOverflowPanelWidth(c, layout, o)
-		maxH := o.MenuMaxHeight
-		if maxH <= 0 {
-			maxH = 360
-		}
-		menu.StyleMenuPanel(c, panel, o.Appearance).
-			AttachEdgeMargin(12).
-			MaxHeight(min(maxH, max(float32(0), winH-24))).
-			Width(panelW).MinWidth(min(140, panelW)).MaxWidth(panelW)
-		panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(4, 0, 0, 0)
-		panel.Label(moreLabel)
+		panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+		m.stylePanel(c, panel, panelW, 140).Label(moreLabel)
 
 		seenGroupKeys := make(map[string]int)
 		seenItemKeys := make(map[string]int)
@@ -262,13 +254,8 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 			leadSlot := groupUsesLeadingSlot(g)
 
 			grpBox.Children(func() {
-				if shownGroups > 0 {
-					ui.Box(c).Height(1).Margin(4, 6).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
-				}
+				m.groupHeading(c, grp.Label, shownGroups > 0)
 				shownGroups++
-				if grp.Label != "" {
-					ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-				}
 
 				for entry := range g.foldedItems {
 					dupCount := seenItemKeys[entry.ID]
@@ -281,189 +268,39 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 
 					// Bind this row's input to the entry as built. The host can
 					// reuse its item slice before OnClick runs.
-					renderOverflowEntry(c, parts, *entry, nil, leadSlot, winW, winH, o, guard)
+					m.row(c, parts, foldedEntry(*entry), leadSlot, 0)
 				}
 			})
 		}
 	}).Valid()
 }
 
-func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options, guard func() bool) {
-	tok := theme.TokensFor(c.Theme())
-	hasSubmenu, isSwitch := entry.hasSubmenu(), entry.isSwitch()
-	isToggle := entry.Checked != nil && !isSwitch && !hasSubmenu
-
-	var row ui.Element
-	switch {
-	case hasSubmenu:
-		row = parts.SubmenuItem()
-	case isSwitch || isToggle:
-		row = parts.CheckItem(*entry.Checked)
-	case selected != nil:
-		row = parts.RadioItem(*selected)
-	default:
-		row = parts.Item()
-	}
-
-	disabled := o.Disabled || entry.Disabled || entry.Busy
-	row.Disabled(disabled)
-	if entry.KeepOpen || isSwitch {
-		row.KeepOpen()
-	}
-
-	menu.StyleMenuItem(c, row).Label(entry.accessibleLabel()).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
-	fg, secondary := tok.Text.Primary, tok.Text.Muted
-	cutout := tok.Surface.Overlay
-	danger := (entry.Danger || entry.Variant == VariantDanger) && !isSwitch
-	if danger {
-		fg = tok.Action.DangerText
-	}
-	if row.Highlighted() && !disabled && tok.Mode != theme.AppearanceBlack {
-		cutout = tok.Surface.Hover
-		if row.Pressed() {
-			cutout = tok.Surface.Pressed
-		}
-		if danger {
-			cutout = tok.Action.DangerFill
-			fg, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
-			row.Background(cutout)
-		}
-	}
-	mark := tok.Selection.Mark
-	if disabled {
-		fg, secondary, mark = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
-	} else if danger && row.Highlighted() && tok.Mode != theme.AppearanceBlack {
-		mark = fg
-	}
-	row.TextColor(fg)
-
-	if entry.Shortcut != nil {
-		row.KeyShortcuts(entry.Shortcut.Modifiers, entry.Shortcut.Key)
-	}
-	if desc := itemAccessibleDescription(c, entry); desc != "" {
-		row.Description(desc)
-	}
-
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	row.Children(func() {
-		showLeadingBox := (!isSwitch && leadSlot) || (isSwitch && entry.Icon != nil)
-		if showLeadingBox {
-			renderSlot := func() {
-				ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().AccessHidden(true).Children(func() {
-					switch {
-					case entry.Icon != nil:
-						ic := ui.Icon(c, entry.Icon).Size(theme.IconDefault, theme.IconDefault)
-						if isToggle && *entry.Checked {
-							ic.TextColor(mark)
-						}
-					case isToggle && *entry.Checked:
-						ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault).TextColor(mark)
-					}
-				})
-			}
-			if entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) && entry.Icon != nil {
-				bo := *entry.IconBadge
-				bo.Size = badge.BadgeSmall
-				bo.Decorative = true
-				bo.Disabled = bo.Disabled || disabled
-				bo.ReduceMotion = bo.ReduceMotion || reduced
-				if bo.CutoutColor.A == 0 && !bo.NoCutout {
-					bo.CutoutColor = cutout
-				}
-				c.Key("icon-badge")
-				badge.BadgeBox(c, bo, renderSlot)
-			} else {
-				c.Key("lead-slot")
-				renderSlot()
-			}
-		}
-
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-				lbl := ui.Text(c, entry.Label).MinWidth(0).Shrink(1).SingleLine()
-				if isSwitch {
-					lbl.FontWeight(500)
-				}
-			})
-			if entry.Description != "" {
-				ui.Text(c, entry.Description).FontSize(theme.FontCaption).TextColor(secondary).LineHeight(1.35).AccessHidden(true)
-			}
-		})
-
-		if entry.Icon == nil && entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) {
-			bo := *entry.IconBadge
-			bo.Size = badge.BadgeSmall
-			bo.Decorative = true
-			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled
-			bo.ReduceMotion = bo.ReduceMotion || reduced
-			c.Key("icon-badge-fallback")
-			badge.Badge(c, bo)
-		}
-		if value := entry.filterValue(); value != "" {
-			filterCounter(c, value)
-		} else if entry.Badge != nil && badge.BadgeVisible(*entry.Badge) {
-			bo := *entry.Badge
-			bo.Size = badge.BadgeSmall
-			bo.Decorative = true
-			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled
-			bo.ReduceMotion = bo.ReduceMotion || reduced
-			c.Key("trailing-badge")
-			badge.Badge(c, bo)
-		}
-		if isToggle && *entry.Checked && entry.Icon != nil {
-			c.Key("toggle-check")
-			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(mark).AccessHidden(true)
-		}
-		if !hasSubmenu && !isToggle && !isSwitch && selected != nil && *selected {
-			c.Key("radio-check")
-			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-		}
-		if entry.Shortcut != nil && entry.Shortcut.Hint != "" {
-			ui.Text(c, entry.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
-		}
-		if isSwitch {
-			c.Key("menu-switch-track")
-			renderCompactSwitchTrack(c, row, *entry.Checked, button.Small, disabled, reduced)
-		} else if hasSubmenu {
-			chev := icons.ChevronRight()
-			if c.Direction() == ui.RightToLeft {
-				chev = icons.ChevronLeft()
-			}
-			ui.Icon(c, chev).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-		}
-	})
-
-	if hasSubmenu {
-		parts.Submenu(row, func(subPanel ui.Element) {
-			subW := min(measureChildMenuWidth(c, entry.Children, o), max(0, winW-24))
-			maxH := o.MenuMaxHeight
-			if maxH <= 0 {
-				maxH = 360
-			}
-			menu.StyleMenuPanel(c, subPanel, o.Appearance).
-				AttachEdgeMargin(12).
-				MaxHeight(min(maxH, max(float32(0), winH-24))).
-				Width(subW).MinWidth(min(120, subW)).MaxWidth(subW)
-			subPanel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(subW)
-			buildCascadingMenuGroups(c, parts, entry.Children, winW, winH, o, guard)
-		})
-		return
-	}
-
-	row.OnClick(func() {
-		if disabled || (guard != nil && !guard()) {
-			return
-		}
-		if entry.Checked != nil {
-			*entry.Checked = !*entry.Checked
-		}
-		invokeItemCallbacks(entry, o)
-	})
+type overflowMenu struct {
+	tokens    theme.Tokens
+	options   Options
+	available func() bool
 }
 
-func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.MenuGroup, winW, winH float32, o Options, guard func() bool) {
+func (m *overflowMenu) stylePanel(c *ui.Context, panel ui.Element, width, minWidth float32) ui.Element {
+	_, h := c.Size()
+	maxH := m.options.MenuMaxHeight
+	if maxH <= 0 {
+		maxH = 360
+	}
+	return menu.StyleMenuPanel(c, panel, m.options.Appearance).AttachEdgeMargin(12).
+		MaxHeight(min(maxH, max(0, h-24))).Width(width).MinWidth(min(minWidth, width)).MaxWidth(width)
+}
+
+func (m *overflowMenu) groupHeading(c *ui.Context, label string, separator bool) {
+	if separator {
+		ui.Box(c).Height(1).Margin(4, 6).Background(m.tokens.Border.Hairline).Role(ui.RoleSeparator)
+	}
+	if label != "" {
+		ui.Text(c, label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(m.tokens.Text.Muted)
+	}
+}
+
+func (m *overflowMenu) groups(c *ui.Context, parts ui.MenuParts, groups []menu.MenuGroup, prefixWidth float32) {
 	shown := false
 	for _, grp := range groups {
 		if len(grp.Items) == 0 {
@@ -475,62 +312,55 @@ func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 			box.Role(ui.RoleGroup).Label(grp.Label)
 		}
 		box.Children(func() {
-			if shown {
-				ui.Box(c).Height(1).Margin(4, 6).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
-			}
+			m.groupHeading(c, grp.Label, shown)
 			shown = true
-			if grp.Label != "" {
-				ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-			}
 			for _, me := range grp.Items {
 				c.Key(me.ID)
-				converted := Item{
-					ID:          me.ID,
-					Label:       me.Label,
-					Description: me.Description,
-					Icon:        me.Icon,
-					IconBadge:   me.IconBadge,
-					Badge:       me.Badge,
-					Shortcut:    me.Shortcut,
-					Disabled:    me.Disabled || (len(me.Children) == 0 && me.Checked == nil && o.OnAction == nil),
-					Danger:      me.Danger,
-					KeepOpen:    me.KeepOpen,
-					Checked:     me.Checked,
-					Children:    me.Children,
-				}
-				renderOverflowEntry(c, parts, converted, me.Selected, true, winW, winH, o, guard)
+				entry := overflowEntry{Entry: me}
+				entry.Disabled = me.Disabled || (len(me.Children) == 0 && me.Checked == nil && m.options.OnAction == nil)
+				m.row(c, parts, entry, true, prefixWidth)
 			}
 		})
 	}
 }
 
-// measureChildMenuWidth shares a content budget between inline dropdowns and
-// overflow cascades. The menu renderer always reserves a leading glyph slot.
-func measureChildMenuWidth(c *ui.Context, groups []menu.MenuGroup, o Options) float32 {
-	if o.MenuWidth > 0 {
-		return o.MenuWidth
-	}
+// childMenuDimensions measures the panel and its aligned command prefixes.
+func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (width, prefixW float32) {
 	t := c.Theme()
 	measure := func(text, font string, size float32) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size})
 		return float32(math.Ceil(float64(w)))
 	}
-	prefixW := float32(0)
 	for _, g := range groups {
 		for _, e := range g.Items {
-			prefixW = max(prefixW, measure(e.Prefix, "monospace", theme.FontCaption))
+			if e.Prefix != "" {
+				prefixW = max(prefixW, measure(e.Prefix, "monospace", theme.FontCaption))
+			}
 		}
 	}
-	width := float32(160)
+	if o.MenuWidth > 0 {
+		return o.MenuWidth, prefixW
+	}
+	width = 160
 	for _, g := range groups {
-		width = max(width, 28+measure(g.Label, t.Font, theme.FontCaption))
+		if g.Label != "" {
+			width = max(width, 28+measure(g.Label, t.Font, theme.FontCaption))
+		}
 		for _, e := range g.Items {
 			textW := measure(e.Label, t.Font, t.FontSize) + 4
 			if e.Prefix != "" {
 				textW += prefixW + theme.SpaceInline
 			}
-			textW = max(textW, min(210, measure(e.Description, t.Font, theme.FontCaption)))
-			rowW := 28 + theme.IconDefault + theme.SpaceInline + textW
+			if e.InlineDescription && e.Description != "" {
+				textW += measure("  "+e.Description, t.Font, theme.FontBody)
+			} else if e.Description != "" {
+				textW = max(textW, min(210, measure(e.Description, t.Font, theme.FontCaption)))
+			}
+			leading := theme.IconDefault
+			if e.Avatar != nil {
+				leading = 28
+			}
+			rowW := 28 + leading + theme.SpaceInline + textW
 			if e.Shortcut != nil && e.Shortcut.Hint != "" {
 				rowW += theme.SpaceInline + measure(e.Shortcut.Hint, t.Font, theme.FontCaption)
 			}
@@ -540,11 +370,11 @@ func measureChildMenuWidth(c *ui.Context, groups []menu.MenuGroup, o Options) fl
 			if e.Badge != nil {
 				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.Badge)
 			}
-			if e.Icon == nil && e.IconBadge != nil {
+			if e.Icon == nil && e.Avatar == nil && e.IconBadge != nil {
 				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.IconBadge)
 			}
 			width = max(width, rowW)
 		}
 	}
-	return min(width, 300)
+	return min(width, 300), prefixW
 }

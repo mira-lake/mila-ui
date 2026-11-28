@@ -14,7 +14,6 @@ type State struct {
 	Query                string
 	active, query, shown string
 	wasOpen              bool
-	compositionEnter     bool
 	list                 ui.ListState
 	filter               filterCache
 }
@@ -23,7 +22,6 @@ func (s *State) dismiss() {
 	s.Open = false
 	s.wasOpen = false
 	s.active, s.query, s.shown = "", "", ""
-	s.compositionEnter = false
 	s.list = ui.ListState{}
 	s.filter = filterCache{}
 }

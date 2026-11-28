@@ -11,9 +11,9 @@ import (
 
 // Layer 3: Sculpted machined thumb puck painted above the fading track labels,
 // plus orbital busy arc and keyboard focus ring.
-func attachSlideThumbDrawOver(track ui.Element, tok theme.Tokens, snap slidePaintSnapshot) {
+func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens, snap slidePaintSnapshot, availability *buttonAvailability) {
 	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		pal := snap.pal
@@ -99,7 +99,8 @@ func attachSlideThumbDrawOver(track ui.Element, tok theme.Tokens, snap slidePain
 			}
 			switch {
 			case snap.busy:
-				paintSlideBusyOrbital(p, thumbCX, thumbCY, glyphSize*0.52, glyphColor, pNow, snap.reduced)
+				disabled := availability.disabledAtPaint(c)
+				paintSlideBusyOrbital(p, thumbCX, thumbCY, glyphSize*0.52, glyphColor, pNow, snap.reduced || disabled)
 			case snap.done:
 				p.Icon(snap.confirmedIcon, glyphRect, glyphColor)
 			case snap.armed:
@@ -121,17 +122,16 @@ func paintSlideBusyOrbital(p *ui.Painter, cx, cy, radius float32, color ui.Color
 		return
 	}
 	ringRect := ui.Rect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}
+	outer := radius + 1.1 // Half the orbital stroke extends beyond the path.
+	if !paintutil.VisibleOverlap(ui.Rect{X: cx - outer, Y: cy - outer, W: 2 * outer, H: 2 * outer}, p.Visible()) {
+		return
+	}
 	if reduced {
 		p.StrokeDashed(ringRect, color, radius, 2)
 		return
 	}
 	// Paint-driven rotation advances at ~30fps only while visible, with zero view rebuilds.
-	const turnMs = 960
-	ms := int(now.UnixMilli() % turnMs)
-	if ms < 0 {
-		ms += turnMs
-	}
-	startAngle := float64(ms) / float64(turnMs) * 2 * math.Pi
+	startAngle := paintutil.CyclePhase(now, slideBusyPeriod) * 2 * math.Pi
 	const sweep = 1.45 * math.Pi
 	const segs = 18
 	var path ui.Path

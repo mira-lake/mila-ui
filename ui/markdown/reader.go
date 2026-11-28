@@ -75,10 +75,13 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	visible := root.Bounds().H > 0
 	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && active
 	s.findCommands(c, enabledFind, active && visible)
+	indexedQuery := s.find.query
 	s.configureFind(enabledFind)
 	s.outline.tracking = o.TrackHeadings && !windowHidden
 	if !s.outline.tracking || !active || !visible || o.Paused || o.Height <= 0 || s.outline.source != source {
 		s.stopHeadingJump()
+	} else if s.outline.pinned != "" && s.Scroll.Scrolling() && (c.Preferences().ReduceMotion || c.Instant()) {
+		s.setScrollPosition(0, s.outline.target)
 	}
 	if o.TrackHeadings {
 		s.outline.sourceChanged = s.outline.source != source
@@ -122,8 +125,8 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			markdownReaderHeader(c, s, source, o, enabledFind)
 		}
 		var findSlot ui.Element
-		if enabledFind && s.find.open {
-			findSlot = ui.Column(c.Key(s)).FillWidth().MinWidth(0).Padding(0, 0, 8)
+		if enabledFind && s.find.session != nil {
+			findSlot = ui.Column(c.Key(s.find.session)).FillWidth().MinWidth(0).Padding(0, 0, 8)
 		}
 		body := func() {
 			if o.Streaming {
@@ -155,7 +158,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
 		}
 		if findSlot.Valid() {
-			findSlot.Children(func() { s.findBar(c) })
+			findSlot.Children(func() { s.findBar(c, source, indexedQuery) })
 		}
 	})
 	if o.TrackHeadings {
@@ -168,8 +171,8 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 func (s *State) retire() {
 	s.stopHeadingJump()
 	s.outline.tracking = false
-	s.find.open, s.find.returnFocus = false, false
-	s.find.input.CancelFocus()
+	s.find.close(false)
+	s.find.native = nativeFind{}
 	s.configureFind(false)
 }
 
@@ -188,9 +191,9 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
 		}
 		if enabledFind {
-			codechrome.QuietTool(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.open).OnClick(func() {
-				if s.find.open {
-					s.find.close(c, true)
+			codechrome.QuietTool(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.session != nil).OnClick(func() {
+				if s.find.session != nil {
+					s.find.close(true)
 				} else {
 					s.find.show(c)
 				}

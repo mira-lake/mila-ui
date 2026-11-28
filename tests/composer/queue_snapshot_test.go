@@ -116,3 +116,26 @@ func TestOrchestrationRequeueRetainsAttachmentPayloads(t *testing.T) {
 		t.Fatalf("queued paste = %+v (%v), want %+v", got, ok, paste)
 	}
 }
+
+func TestPolicySubmissionRetainsAttachments(t *testing.T) {
+	s := composer.NewState()
+	t.Cleanup(s.Close)
+	paste := composer.PastedSnippet{ID: "paste", Preview: "first", Text: "first\nsecond"}
+	ev := composer.SubmitEvent{
+		Text:             "review",
+		DraftAttachments: []composer.QueuedAttachment{{ID: "doc", Name: "document"}},
+		Attachments:      []dropzone.ItemSummary{{ID: "file", Name: "note.txt", Path: "docs/note.txt"}},
+		PastedSnippets:   []composer.PastedSnippet{paste},
+	}
+	block := s.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityAgentFirst, true)
+	atts := block.Messages[0].Attachments
+	if len(atts) != 3 || atts[0].ID != "doc" {
+		t.Fatalf("queued attachments = %+v, want draft, file, and paste", atts)
+	}
+	if file, ok := atts[1].File(); !ok || file.Path != "docs/note.txt" {
+		t.Fatalf("queued file = %+v", file)
+	}
+	if got, ok := atts[2].PastedSnippet(); !ok || got != paste {
+		t.Fatalf("queued paste = %+v", got)
+	}
+}

@@ -2,13 +2,38 @@ package meter_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestCapacityBarWithoutLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		unknown          bool
+		role             ui.Role
+	}{
+		{name: "known", want: "42.0%", role: ui.RoleMeter},
+		{name: "unknown", unknown: true, want: "—", role: ui.RoleGroup},
+		{name: "with text", text: "used", want: "42.0% · used", role: ui.RoleMeter},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				meter.CapacityBar(c, meter.CapacityBarOptions{
+					Value: 42, Capacity: 100, Unknown: tc.unknown, Text: tc.text,
+				})
+			}, 160, 60)
+			got, ok := tt.AccessByRole(tc.role, "")
+			if !ok || got.Name != tc.want {
+				t.Fatalf("capacity bar name = %q (found %t), want %q", got.Name, ok, tc.want)
+			}
+		})
+	}
+}
 
 func TestCapacityBarCoordinatesAndTruth(t *testing.T) {
 	for _, width := range []int{32, 100, 237} {

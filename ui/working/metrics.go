@@ -10,7 +10,6 @@ import (
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
-	"time"
 )
 
 const (
@@ -491,15 +490,6 @@ func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePale
 	}
 }
 
-type workingFaceTransition struct {
-	ready  bool
-	hidden bool
-	mode   themepkg.AppearanceMode
-	kind   workingFaceKind
-	from   workingFacePalette
-	target workingFacePalette
-}
-
 func workingFacePaletteFor(tok themepkg.Tokens, kind workingFaceKind) workingFacePalette {
 	face := workingFacePalette{
 		surface: tok.Surface.Subtle, border: tok.Border.Base, codexInk: tok.Text.Muted,
@@ -594,8 +584,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		wasHidden := face.hidden
 		face.hidden = c.WindowHidden() || (face.ready && !root.InView())
 		settling := face.hidden || wasHidden
-		animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		motion := !settling && animate
+		animate := workingWindowMotion(c, o.ReduceMotion) && !root.IsDisabled()
 		thinking := o.Execution == ExecutionThinking
 		wavePeriod := workingWavePeriod
 		if thinking {
@@ -622,49 +611,21 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			kind = workingFaceWaiting
 		}
 		target := workingFacePaletteFor(tok, kind)
-		var displayed workingFacePalette
+		displayed := face.sample(c.Now(), tok.Mode, target, animate && !settling && !o.Minimal && !c.Instant())
 		if o.Minimal {
-			// Minimal CLI strip has no background surface or border to crossfade.
-			face.ready, face.mode, face.kind = true, tok.Mode, kind
-			face.from, face.target = target, target
-			displayed = target
 			padX := float32(6)
 			if o.Docked {
 				padX = 4
 			}
 			root.Padding(0, padX)
 		} else {
-			anim := ui.Animation{Duration: 300 * time.Millisecond}
-			if !face.ready || face.mode != tok.Mode || !motion {
-				face.ready, face.mode, face.kind = true, tok.Mode, kind
-				face.from, face.target = target, target
-				root.Jump("working-face-t", 1)
-				displayed = target
-			} else if face.kind != kind || face.target != target {
-				curT := root.AnimateTo("working-face-t", 1, anim)
-				cur := face.from.mix(face.target, curT)
-				face.kind, face.from, face.target = kind, cur, target
-				root.Jump("working-face-t", 0)
-				t := root.AnimateTo("working-face-t", 1, anim)
-				displayed = face.from.mix(face.target, t)
-			} else {
-				t := root.AnimateTo("working-face-t", 1, anim)
-				displayed = face.from.mix(face.target, t)
-			}
 			if o.Docked {
 				root.Padding(0, 10).Radius(themepkg.RadiusCard, themepkg.RadiusCard, 0, 0).Background(displayed.surface).
 					BorderWidth(1, 1, 0, 1).BorderColor(displayed.border)
 			} else {
 				root.Padding(0, 9).Radius(themepkg.RadiusCard).Background(displayed.surface).Border(1, displayed.border)
 			}
-			if tok.Mode == themepkg.AppearanceDark && displayed.sheen > 0 {
-				sheen := tok.Border.Hairline.Alpha(displayed.sheen)
-				root.Draw(func(p *ui.Painter, r ui.Rect) {
-					if r.W > 20 {
-						p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, sheen, 0)
-					}
-				})
-			}
+			face.paint(c, root, tok, displayed.sheen)
 		}
 		statusColor := tok.Text.Secondary
 		switch {

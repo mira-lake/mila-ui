@@ -1831,14 +1831,18 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 			}, width)
 		})
 		click(t, tt, "First provider")
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Second provider") || provider != "first" {
+			t.Fatalf("width %v: Tab should focus the second provider while the first stays selected", width)
+		}
 		dir := ui.KeyDown
 		if width == 360 {
 			dir = ui.KeyRight
 		}
 		tt.Key(0, dir)
 		tt.Key(0, ui.KeyEnter)
-		if provider != "second" || !tt.Focused("Second provider") {
-			t.Fatalf("width %v focused %v selected %q", width, tt.Focused("Second provider"), provider)
+		if provider != "first" || !tt.Focused("First provider") {
+			t.Fatalf("width %v focused %v selected %q", width, tt.Focused("First provider"), provider)
 		}
 	}
 }

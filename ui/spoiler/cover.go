@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type coverStyle struct {
@@ -17,6 +18,40 @@ type coverStyle struct {
 	fromPointer    bool
 	hovered        bool
 	epoch          time.Time
+}
+
+func (s coverStyle) mount(c *ui.Context, body ui.Element, amount float32, reduced bool, lastDisabled *bool) {
+	var watch paintutil.DisabledWatch
+	if !reduced {
+		watch = paintutil.BindDisabledWatch(c, body)
+	}
+	visibleFrame := func(p *ui.Painter, r ui.Rect) (coverStyle, bool) {
+		clip := p.Visible()
+		frame := s
+		if !paintutil.VisibleOverlap(r, clip) {
+			return frame, false
+		}
+		if !reduced {
+			disabled, _ := watch.Sample(c, lastDisabled)
+			frame.animate = !disabled && paintutil.PaintActive(c, r, clip)
+		}
+		return frame, true
+	}
+	if s.variant == Veil && amount < 1 {
+		body.Children(func() {
+			ui.Box(c.Key("frost")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+				Blur(8).AccessHidden(true).Unselectable().Draw(func(p *ui.Painter, r ui.Rect) {
+				if frame, ok := visibleFrame(p, r); ok {
+					frame.paintFrost(p, r, amount)
+				}
+			})
+		})
+	}
+	body.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if frame, ok := visibleFrame(p, r); ok {
+			frame.paint(p, r, amount)
+		}
+	})
 }
 
 func noise(n int) float32 {
@@ -61,7 +96,7 @@ func (s coverStyle) seconds(p *ui.Painter) float32 {
 	if !s.animate {
 		return 0
 	}
-	return float32(p.Now().Sub(s.epoch).Seconds())
+	return float32(max(0, p.Now().Sub(s.epoch)).Seconds())
 }
 
 func (s coverStyle) wave(r ui.Rect) (ui.Point, float32) {
@@ -102,8 +137,7 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 		return
 	}
 	if s.animate {
-		// Draw callbacks are culled out of view; idle covers rest at 24 fps
-		// while active reveal/conceal transitions step up to 60 fps.
+		// Ambient covers use 24 fps; a reveal or conceal wave uses 60.
 		if amount > 0 {
 			p.AnimationFrameRate(60)
 		} else {
@@ -145,11 +179,12 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 				sheenW := band.W * .85
 				sheen := ui.Rect{X: band.X - sheenW + phase*(band.W+sheenW), Y: band.Y, W: sheenW, H: band.H}
 				p.Clip(band, radius, func() {
-					p.FillGradient(sheen, ui.LinearGradient{Angle: 108, Stops: []ui.GradientStop{
+					stops := [3]ui.GradientStop{
 						{Color: ui.Transparent, At: 0},
 						{Color: s.ink.Alpha(sheenAlpha * fade), At: .5},
 						{Color: ui.Transparent, At: 1},
-					}}, 0)
+					}
+					p.FillGradient(sheen, ui.LinearGradient{Angle: 108, Stops: stops[:]}, 0)
 				})
 			} else if s.hovered {
 				hoverFade := (1 - amount) * (1 - amount)
@@ -233,6 +268,10 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 	bandTop := r.Y + coverBandTop
 	first := max(0, int(math.Floor(float64((visible.Y-bandTop-coverBandHeight)/coverBandStep)))+1)
 	last := min(lines, int(math.Ceil(float64((visible.Y+visible.H-bandTop)/coverBandStep))))
+	phase := float32(math.Mod(float64(t/3.6), 1))
+	if s.rtl {
+		phase = 1 - phase
+	}
 	for i := first; i < last; i++ {
 		band := coverBand(r, i, lines, s.rtl)
 		if s.hovered {
@@ -243,10 +282,7 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 		rows := max(1, int((band.H+1)/pitch))
 		offsetX := band.X + (band.W-float32(cols)*pitch+1)/2
 		offsetY := band.Y + (band.H-float32(rows)*pitch+1)/2
-		sweepX := band.X + float32(math.Mod(float64(t/3.6), 1))*band.W
-		if s.rtl {
-			sweepX = band.X + band.W - float32(math.Mod(float64(t/3.6), 1))*band.W
-		}
+		sweepX := band.X + phase*band.W
 		firstCol := max(0, int(math.Floor(float64((visible.X-offsetX-cellSize)/pitch)))+1)
 		lastCol := min(cols, int(math.Ceil(float64((visible.X+visible.W-offsetX)/pitch))))
 		for row := range rows {

@@ -1,7 +1,5 @@
 package dropzone
 
-import "github.com/egoist/mygo/ui"
-
 type stashedSelection struct {
 	items      []Item
 	thumbnails thumbnailSelection
@@ -10,6 +8,7 @@ type stashedSelection struct {
 }
 
 func (s *State) advanceEpoch() uint64 {
+	// Restoring a stash rewinds epoch, while nextEpoch keeps the newest issued value.
 	s.nextEpoch++
 	if s.nextEpoch <= s.epoch {
 		s.nextEpoch = s.epoch + 1
@@ -43,7 +42,7 @@ func (s *State) StashSelection() uint64 {
 	}
 	s.items = nil
 	s.thumbnails = thumbnailSelection{}
-	s.cancels = make(map[string]func())
+	s.cancels = nil
 	s.advanceEpoch()
 	s.itemsGen++
 	s.errText = ""
@@ -67,22 +66,17 @@ func (s *State) RestoreSelection(id uint64) bool {
 	}
 	delete(s.stashed, id)
 	s.cancelPreparation()
-	s.thumbnails.retire(nil)
-	s.cancelAllUploads()
+	oldCancels, oldThumbnails := s.cancels, s.thumbnails
 	s.items = st.items
 	s.thumbnails = st.thumbnails
 	s.cancels = st.cancels
-	if s.cancels == nil {
-		s.cancels = make(map[string]func())
-	}
 	s.epoch = st.epoch
-	if s.nextEpoch < st.epoch {
-		s.nextEpoch = st.epoch
-	}
 	s.itemsGen++
 	s.errText = ""
 	s.pendingFocusID = ""
 	s.pendingFocusPrompt = false
+	oldThumbnails.retire(s)
+	cancelUploads(oldCancels)
 	s.notifyChange()
 	return true
 }
@@ -98,8 +92,8 @@ func (s *State) DiscardSelection(id uint64) {
 		return
 	}
 	delete(s.stashed, id)
-	st.thumbnails.retire(nil)
-	cancelUploadMap(st.cancels)
+	st.thumbnails.retire(s)
+	cancelUploads(st.cancels)
 }
 
 // StashedLen returns the number of items held by stashed selection id, or 0
@@ -141,68 +135,10 @@ func (s *State) HasItem(itemID string) bool {
 }
 
 func (s *State) discardAllStashed() {
-	if len(s.stashed) == 0 {
-		return
-	}
-	all := make([]*stashedSelection, 0, len(s.stashed))
-	for id, st := range s.stashed {
-		delete(s.stashed, id)
-		all = append(all, st)
-	}
+	all := s.stashed
 	s.stashed = nil
 	for _, st := range all {
 		st.thumbnails.retire(nil)
-		cancelUploadMap(st.cancels)
+		cancelUploads(st.cancels)
 	}
 }
-
-func cancelUploadMap(cancels map[string]func()) {
-	if len(cancels) == 0 {
-		return
-	}
-	pending := make([]func(), 0, len(cancels))
-	for id, fn := range cancels {
-		delete(cancels, id)
-		if fn != nil {
-			pending = append(pending, fn)
-		}
-	}
-	for _, fn := range pending {
-		fn()
-	}
-}
-
-func (a UploadAttempt) activeTarget() (item *Item, cancels map[string]func(), live bool) {
-	s := a.state
-	if s == nil || s.closed {
-		return nil, nil, false
-	}
-	if s.epoch == a.epoch {
-		if idx := s.indexOf(a.itemID); idx >= 0 {
-			it := &s.items[idx]
-			if it.attemptSeq == a.seq && it.Status == StatusUploading {
-				return it, s.cancels, true
-			}
-		}
-		return nil, nil, false
-	}
-	for _, st := range s.stashed {
-		if st.epoch != a.epoch {
-			continue
-		}
-		for i := range st.items {
-			if st.items[i].ID == a.itemID {
-				it := &st.items[i]
-				if it.attemptSeq == a.seq && it.Status == StatusUploading {
-					return it, st.cancels, false
-				}
-				return nil, nil, false
-			}
-		}
-		return nil, nil, false
-	}
-	return nil, nil, false
-}
-
-// ensure ui import is used when referencing thumbnailSelection (indirect)
-var _ *ui.Bitmap

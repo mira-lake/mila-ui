@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -75,6 +74,7 @@ type settlePose struct {
 
 type dragState struct {
 	pressID          string
+	pressScroll      *ui.ScrollState
 	startSnapshot    []string
 	fromIndex        int
 	toIndex          int
@@ -91,14 +91,7 @@ type dragState struct {
 	slots            []rowSlot
 	lastAutoScroll   time.Time
 
-	awaitCommitID    string
-	awaitCommitFrom  int
-	awaitCommitTo    int
-	awaitVisualY     float32
-	awaitVelocity    float32
-	awaitSlots       []rowSlot
-	awaitVisualYs    map[string]float32
-	awaitKeyboard    bool
+	commit           *moveCommit
 	settles          map[string]settlePose
 	settleDeclined   bool
 	skipNeighborPose bool
@@ -110,6 +103,7 @@ type dragState struct {
 func (d *dragState) resetActive() {
 	d.grabOffsetY = 0
 	d.pressID = ""
+	d.pressScroll = nil
 	d.startSnapshot = nil
 	d.lifted = false
 	d.canceled = false
@@ -126,17 +120,12 @@ func (d *dragState) resetActive() {
 func (d *dragState) cancelActive() {
 	d.canceled = true
 	d.lifted = false
+	d.pressScroll = nil
+	d.startSnapshot = nil
+	d.slots = nil
 	d.disallowedTarget = false
 	d.disallowedSlot = -1
 	d.lastAutoScroll = time.Time{}
-}
-
-func (d *dragState) clearCommit() {
-	d.awaitCommitID = ""
-	d.awaitSlots = nil
-	d.awaitVisualYs = nil
-	d.awaitVelocity = 0
-	d.awaitKeyboard = false
 }
 
 func (d *dragState) resetAll() {
@@ -199,18 +188,11 @@ func snapshotIDs(items []Item) []string {
 	return ids
 }
 
-func currentGestureSnapshot(items []Item, config listConfig) []string {
-	if len(config.fullSnapshot) > 0 {
-		return slices.Clone(config.fullSnapshot)
+func (cfg listConfig) gestureIDs(state *State) []string {
+	if cfg.grouped {
+		return cfg.fullSnapshot
 	}
-	return snapshotIDs(items)
-}
-
-func matchesGestureSnapshot(start []string, items []Item, config listConfig) bool {
-	if len(config.fullSnapshot) > 0 {
-		return slices.Equal(start, config.fullSnapshot)
-	}
-	return equalIDs(start, items)
+	return state.itemIDs
 }
 
 func equalIDs(ids []string, items []Item) bool {
@@ -249,35 +231,10 @@ func sameIDSet(ids []string, items []Item) bool {
 	return true
 }
 
-func validUniqueIDs(items []Item) bool {
-	if len(items) <= 24 {
-		for i := range items {
-			id := items[i].ID
-			if id == "" {
-				return false
-			}
-			for j := i + 1; j < len(items); j++ {
-				if items[j].ID == id {
-					return false
-				}
-			}
-		}
-		return true
-	}
-	seen := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		if it.ID == "" {
-			return false
-		}
-		if _, dup := seen[it.ID]; dup {
-			return false
-		}
-		seen[it.ID] = struct{}{}
-	}
-	return true
-}
-
 func itemIndexByID(items []Item, id string) int {
+	if id == "" {
+		return -1
+	}
 	for i := range items {
 		if items[i].ID == id {
 			return i
@@ -334,136 +291,9 @@ func resolveKeyboardTarget(from, count int, dir keyMoveDir, allow func(int, int)
 	return -1
 }
 
-func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bool, o Options, config listConfig) {
-	d := &state.drag
-	d.skipNeighborPose = false
-	topPad, gap := surfaceMetrics(o.Surface)
-	if d.awaitCommitID == "" {
-		return
-	}
-
-	committedID := d.awaitCommitID
-	from := d.awaitCommitFrom
-	visY := d.awaitVisualY
-	velY := d.awaitVelocity
-	slots := d.awaitSlots
-	oldVisualYs := d.awaitVisualYs
-	wasKeyboard := d.awaitKeyboard
-	d.clearCommit()
-	state.clearIdleGeometry()
-
-	movedTo := itemIndexByID(items, committedID)
-	if movedTo < 0 || len(slots) != len(items) {
-		return
-	}
-	if movedTo != from {
-		position, total := movedTo+1, len(items)
-		if config.position != nil {
-			position, total = config.position(movedTo)
-		}
-		title := items[movedTo].Title
-		if title == "" {
-			title = i18n.Text(c, "reorderListUntitled", map[string]any{"position": position})
-		}
-		c.Announce(i18n.Text(c, "reorderListMoved", map[string]any{
-			"title":    title,
-			"position": position,
-			"total":    total,
-		}))
-		d.settleDeclined = false
-		clear(d.settles)
-		if !reduced {
-			d.dropGlowID = committedID
-			d.dropGlowUntil = c.Now().Add(dropGlowHold)
-		}
-		heightByID := make(map[string]float32, len(slots))
-		origYByID := make(map[string]float32, len(slots))
-		for _, s := range slots {
-			heightByID[s.id] = s.h
-			origYByID[s.id] = s.y
-		}
-		newYByID := make(map[string]float32, len(items))
-		cursor := topPad
-		for i, it := range items {
-			h := heightByID[it.ID]
-			if h <= 0 {
-				h = fallbackRowHeight(o.Compact, config.grouped && config.headers[i] != nil)
-			}
-			newYByID[it.ID] = cursor
-			cursor += h + gap
-		}
-		if wasKeyboard {
-			state.pendingFocusID = committedID
-			state.revealID = committedID
-			if !reduced {
-				d.skipNeighborPose = true
-				for _, it := range items {
-					oldY := origYByID[it.ID]
-					if oldVis, ok := oldVisualYs[it.ID]; ok {
-						oldY = oldVis
-					}
-					res := oldY - newYByID[it.ID]
-					if abs32(res) > .5 {
-						d.setSettle(it.ID, settlePose{
-							residual:  res,
-							primary:   it.ID == committedID,
-							needBreak: true,
-						})
-					}
-				}
-			}
-			return
-		}
-		d.skipNeighborPose = true
-		if !reduced {
-			for _, it := range items {
-				if it.ID == committedID {
-					res := visY - newYByID[committedID]
-					if abs32(res) > .5 {
-						d.setSettle(committedID, settlePose{
-							residual: res,
-							velocity: velY,
-							primary:  true,
-						})
-					}
-					continue
-				}
-				oldY, ok := oldVisualYs[it.ID]
-				if !ok {
-					continue
-				}
-				res := oldY - newYByID[it.ID]
-				if abs32(res) > .5 {
-					d.setSettle(it.ID, settlePose{
-						residual:  res,
-						needBreak: true,
-					})
-				}
-			}
-		}
-		return
-	}
-
-	// Host declined the reorder request; spring displaced rows and the released card home with elastic feedback.
-	if wasKeyboard {
-		state.pendingFocusID = committedID
-		return
-	}
-	d.settleDeclined = true
-	clear(d.settles)
-	residual := visY - slots[from].y
-	if !reduced && abs32(residual) > .5 {
-		d.setSettle(committedID, settlePose{
-			residual: residual,
-			primary:  true,
-			declined: true,
-		})
-	}
-}
-
 func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element, items []Item, idsValid, reduced bool, o Options, config listConfig) {
 	d := &state.drag
-	if d.pressID != "" || d.awaitCommitID != "" || reduced || list.IsDisabled() || !idsValid ||
+	if d.pressID != "" || d.commit != nil || reduced || list.IsDisabled() || !idsValid ||
 		len(state.lastIDs) != len(items) || len(items) <= 1 ||
 		equalIDs(state.lastIDs, items) || !sameIDSet(state.lastIDs, items) {
 		return
@@ -506,6 +336,9 @@ func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element,
 }
 
 func previewVisualOrder(d *dragState, count int) (active bool, from, to int) {
+	if p := d.commit; p != nil && p.phase != moveDelivered && !p.keyboard && len(p.slots) == count {
+		return true, p.move.From, p.move.To
+	}
 	if d.lifted && !d.canceled && d.fromIndex >= 0 && d.fromIndex < count && d.toIndex >= 0 && d.toIndex < count {
 		return true, d.fromIndex, d.toIndex
 	}
@@ -606,7 +439,7 @@ func stepReorderDrag(
 				d.resetActive()
 			}
 		}
-		d.clearCommit()
+		d.commit = nil
 		d.dropGlowID = ""
 		d.dropGlowUntil = time.Time{}
 		if wasLifted {
@@ -653,7 +486,7 @@ func stepReorderDrag(
 			if d.fromSurface {
 				sm = surface
 			}
-		case d.pressID != "" || d.awaitCommitID != "" || pressedIndex >= 0:
+		case d.pressID != "" || d.commit != nil || pressedIndex >= 0:
 		case grip.held():
 			pressedIndex, sm = i, grip
 		case surface.held():
@@ -667,7 +500,9 @@ func stepReorderDrag(
 	}
 
 	if d.pressID != "" {
-		if cur < 0 || items[cur].Disabled || !config.movableAt(cur) || !matchesGestureSnapshot(d.startSnapshot, items, config) {
+		if d.canceled || d.pressScroll != scrollTarget || (d.fromSurface && !allowSurface) ||
+			cur < 0 || items[cur].Disabled || !config.movableAt(cur) ||
+			!slices.Equal(d.startSnapshot, config.gestureIDs(state)) {
 			// Item vanished, became disabled, or host mutated visible/hidden group
 			// order or membership mid-gesture: stay canceled until the original
 			// press actually ends so a mid-press re-enable cannot resurrect it.
@@ -679,7 +514,7 @@ func stepReorderDrag(
 		} else {
 			sysCanceled := sm.sysCanceled
 			if sm.held() && !sysCanceled {
-				if !d.canceled && (list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape)) {
+				if list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape) {
 					d.settleDeclined = false
 					if d.lifted && len(d.slots) == len(items) {
 						residual := d.dragVisualY - d.slots[cur].y
@@ -692,16 +527,14 @@ func stepReorderDrag(
 					}
 					d.toIndex = cur
 					d.cancelActive()
-				} else if !d.canceled && sm.dragging {
+				} else if sm.dragging {
 					d.rawDX += sm.dx
 					d.rawDY += sm.dy
 					if travel := float32(math.Hypot(float64(d.rawDX), float64(d.rawDY))); travel > d.maxTravel {
 						d.maxTravel = travel
 					}
 					// Refresh clean slot heights if copy reflowed while IDs stayed identical.
-					if fresh := captureRowSlots(list, rows, items, topPad, gap); len(fresh) == len(items) {
-						d.slots = fresh
-					}
+					d.slots = captureRowSlots(d.slots, list, rows, items, topPad, gap)
 					if !d.lifted && abs32(d.rawDY) >= dragThreshold && len(d.slots) == len(items) {
 						_, ptrY, _ := list.PointerPosition()
 						if d.grabOffsetY <= 0 {
@@ -745,18 +578,13 @@ func stepReorderDrag(
 					})
 				} else if wasGenuineDrop && len(slots) == len(items) {
 					if to != from && to >= 0 && to < len(items) && (config.allowMove == nil || config.allowMove(from, to)) {
-						d.awaitCommitID = releasedID
-						d.awaitCommitFrom = from
-						d.awaitCommitTo = to
-						d.awaitVisualY = visY
-						d.awaitVelocity = relVY
-						d.awaitSlots = slots
-						d.awaitVisualYs = captureRowVisualYs(list, rows, items)
-						d.awaitKeyboard = false
-						emitMove := Move{ID: releasedID, From: from, To: to}
-						root.SetChanged().OnChange(func() {
-							o.OnReorder(emitMove)
-						})
+						d.commit = &moveCommit{
+							move: Move{ID: releasedID, From: from, To: to}, snapshot: config.gestureIDs(state),
+							visualY: visY, velocity: relVY, slots: slots,
+						}
+						if !reduced {
+							d.commit.visualYs = captureRowVisualYs(list, rows, items)
+						}
 					} else {
 						d.settleDeclined = false
 						residual := visY - slots[from].y
@@ -784,7 +612,8 @@ func stepReorderDrag(
 	} else if pressedIndex >= 0 {
 		i := pressedIndex
 		d.pressID = items[i].ID
-		d.startSnapshot = currentGestureSnapshot(items, config)
+		d.pressScroll = scrollTarget
+		d.startSnapshot = config.gestureIDs(state)
 		d.fromIndex = i
 		d.toIndex = i
 		d.rawDX = sm.dx
@@ -795,7 +624,7 @@ func stepReorderDrag(
 		d.fromSurface = fromSurface
 		d.disallowedTarget = false
 		d.disallowedSlot = -1
-		d.slots = captureRowSlots(list, rows, items, topPad, gap)
+		d.slots = captureRowSlots(nil, list, rows, items, topPad, gap)
 		if len(d.slots) == len(items) {
 			_, ptrY, _ := list.PointerPosition()
 			visTop := rowVisualTop(list, rows[i], d.slots[i].y)
@@ -821,11 +650,11 @@ func stepReorderDrag(
 		activeIdx = d.fromIndex
 		targetIdx = d.toIndex
 		activeSlots = d.slots
-	} else if d.awaitCommitID != "" && !d.awaitKeyboard && len(d.awaitSlots) == len(items) {
+	} else if p := d.commit; p != nil && !p.keyboard && len(p.slots) == len(items) {
 		visualActive = true
-		activeIdx = d.awaitCommitFrom
-		targetIdx = d.awaitCommitTo
-		activeSlots = d.awaitSlots
+		activeIdx = p.move.From
+		targetIdx = p.move.To
+		activeSlots = p.slots
 	}
 
 	applyRowPoses(c, list, rows, grips, surfaces, items, d, visualActive, activeIdx, targetIdx, activeSlots, gap, reduced, o)
@@ -859,8 +688,8 @@ func applyRowPoses(
 
 	if visualActive && activeIdx >= 0 && activeIdx < len(rows) && len(slots) == len(rows) {
 		visY := d.dragVisualY
-		if d.awaitCommitID != "" {
-			visY = d.awaitVisualY
+		if p := d.commit; p != nil {
+			visY = p.visualY
 		}
 		dragOffsetY := visY - slots[activeIdx].y
 		cursor := ui.CursorGrabbing
@@ -1083,28 +912,28 @@ func captureRowVisualYs(list ui.Element, rows []ui.Element, items []Item) map[st
 	return out
 }
 
-func captureRowSlots(list ui.Element, rows []ui.Element, items []Item, topPad, gap float32) []rowSlot {
+// While the gesture's IDs match, refresh its slots in place. A row that
+// hasn't committed new bounds yet keeps its last measured size.
+func captureRowSlots(slots []rowSlot, list ui.Element, rows []ui.Element, items []Item, topPad, gap float32) []rowSlot {
 	lb := list.Bounds()
 	if lb.W <= 0 || len(rows) != len(items) {
-		return nil
+		return slots
 	}
-	out := make([]rowSlot, len(items))
+	if len(slots) != len(items) {
+		slots = make([]rowSlot, len(items))
+	}
 	cursor := topPad
 	for i, el := range rows {
 		b := el.Bounds()
-		if b.W <= 0 || b.H <= 0 {
+		if b.W > 0 && b.H > 0 {
+			slots[i] = rowSlot{id: items[i].ID, x: b.X - lb.X, w: b.W, h: b.H}
+		} else if slots[i].h <= 0 {
 			return nil
 		}
-		out[i] = rowSlot{
-			id: items[i].ID,
-			x:  b.X - lb.X,
-			y:  cursor,
-			w:  b.W,
-			h:  b.H,
-		}
-		cursor += b.H + gap
+		slots[i].y = cursor
+		cursor += slots[i].h + gap
 	}
-	return out
+	return slots
 }
 
 func rowSlotsSpan(slots []rowSlot) (minY, maxBottom float32) {

@@ -104,7 +104,7 @@ func renderPlacesSection(
 				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).
 					TextColor(textInk).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 			})
-			btn.OnClick(func() {
+			onVisibleClick(btn, func() {
 				state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 				state.omnibarHandle.Focus(c)
 			})
@@ -179,7 +179,7 @@ func renderPlacesStrip(
 					ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).
 						TextColor(txtInk).SingleLine().AccessHidden(true)
 				})
-				chip.OnClick(func() {
+				onVisibleClick(chip, func() {
 					state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 					state.omnibarHandle.Focus(c)
 				})

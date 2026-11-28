@@ -213,6 +213,30 @@ func selectUnavailable(c *ui.Context, field ui.Element) bool {
 	return c.WindowHidden() || field.IsDisabled()
 }
 
+// Native select parts own their open flag. Retire them after the anchor
+// watch observes the committed layout, including a late ancestor disable.
+func watchNativePopup(c *ui.Context, anchor ui.Element, open bool, setOpen func(bool)) {
+	// The native field can dismiss on blur before the watch gets its
+	// post-layout turn. Consume that last observation before releasing it.
+	wasOpen := ui.Local(anchor, "native-popup-open", func() bool { return false })
+	if (open || *wasOpen) && overlay.WatchAnchor(c, anchor, nil, nil) == nil {
+		setOpen(false)
+		releasePopupFocus(c, anchor.FocusWithin())
+		open = false
+	}
+	*wasOpen = open
+}
+
+func releasePopupFocus(c *ui.Context, ownsFocus bool) {
+	root := c.Root()
+	if ownsFocus || !root.FocusWithin() {
+		// A native overlay restores its opener when no element has focus.
+		// Leave focus in the window when the opener is unavailable or the user
+		// pressed empty space. A control that already took focus keeps it.
+		root.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
 type selectDraft struct {
 	query *string
 	open  bool

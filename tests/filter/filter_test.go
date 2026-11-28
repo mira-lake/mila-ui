@@ -648,7 +648,9 @@ func TestClickMenuKeyboardBackFromEmptyOptions(t *testing.T) {
 	fs := fields()
 	var state filter.State
 	var values []filter.Condition
+	enter := 0
 	tt := ui.NewTester(func(c *ui.Context) {
+		c.OnWindowShortcut(0, ui.KeyEnter, func() { enter++ })
 		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(v []filter.Condition) { values = v }})
 	}, 900, 800)
 	tt.SetLocale("en")
@@ -660,6 +662,10 @@ func TestClickMenuKeyboardBackFromEmptyOptions(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	tt.Key(0, ui.KeyEnter)
+	if enter != 0 {
+		t.Fatal("empty value list passed Enter to the window")
+	}
 	tt.Key(0, ui.KeyLeft)
 	access(t, tt, ui.RoleMenuItem, "Project")
 	if len(values) != 0 {

@@ -113,6 +113,22 @@ func TestReplaceUsesLiveIDsAfterImageDecoderChangesSelection(t *testing.T) {
 	checkSelectionIDs(t, s, "dz-0", maxAutoID, "cover", "dz-1")
 }
 
+func TestDecoderSkipsIDAwaitingUploadCancellation(t *testing.T) {
+	s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "dz-0", Status: dropzone.StatusFailed, Retryable: true}})
+	defer s.Close()
+	s.Configure(dropzone.Rules{OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() {
+		return func() {}
+	}})
+	if !s.Retry("dz-0") {
+		t.Fatal("retry did not start")
+	}
+	trigger := candidateWithDecoder(t, func() {
+		s.AddCandidates([]dropzone.Candidate{{Name: "added.txt"}})
+	})
+	s.Replace([]dropzone.Item{{ID: maxAutoID, Name: trigger.Name, Data: trigger.Data}})
+	checkSelectionIDs(t, s, "dz-1", maxAutoID)
+}
+
 func BenchmarkReplaceMixedSelectionIDs(b *testing.B) {
 	for _, size := range []int{5, 4096} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {

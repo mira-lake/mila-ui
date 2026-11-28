@@ -111,9 +111,6 @@ func normalizePOSIX(s string) string {
 	segs := collapseSegments(strings.Split(rest, "/"), isAbs || isHome)
 	switch {
 	case isAbs:
-		if len(segs) == 0 {
-			return "/"
-		}
 		return "/" + strings.Join(segs, "/")
 	case isHome:
 		if len(segs) == 0 {
@@ -157,16 +154,8 @@ func normalizeWindows(s string) string {
 
 	if hasWindowsDrive(clean) {
 		drive := strings.ToUpper(clean[:1]) + ":"
-		rest := clean[2:]
-		isAbs := strings.HasPrefix(rest, `\`) || rest == ""
-		rest = strings.TrimLeft(rest, `\`)
+		rest := strings.TrimLeft(clean[2:], `\`)
 		segs := collapseSegments(strings.Split(rest, `\`), true)
-		if len(segs) == 0 {
-			if isAbs {
-				return drive + `\`
-			}
-			return drive + `\`
-		}
 		return drive + `\` + strings.Join(segs, `\`)
 	}
 
@@ -183,9 +172,6 @@ func normalizeWindows(s string) string {
 	rest := strings.TrimLeft(clean, `\`)
 	segs := collapseSegments(strings.Split(rest, `\`), isRooted)
 	if isRooted {
-		if len(segs) == 0 {
-			return `\`
-		}
 		return `\` + strings.Join(segs, `\`)
 	}
 	if len(segs) == 0 {

@@ -49,16 +49,20 @@ func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigu
 	}
 	root := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
 	motion := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
-	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
-	active := o.Active && animate
+	allowed := workingWindowMotion(c, o.ReduceMotion)
+	motion.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
 	tok := theme.TokensFor(c.Theme())
 	ink, accent, light := tok.Text.Primary, tok.Action.Primary, workingSpecular(tok)
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !workingPaintVisible(c, p, r) {
+			motion.Afterglow, motion.Moving = workingAfterglow{}, false
+			return
+		}
+		animate := allowed && workingPaintEnabled(root)
 		if !animate {
 			motion.Afterglow, motion.Moving = workingAfterglow{}, false
 		}
-		motion.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
-		drawParticleOrb(p, r, ink, accent, light, o.Phase, active, figure, motion)
+		drawParticleOrb(p, r, ink, accent, light, o.Phase, o.Active && animate, figure, motion)
 	})
 }
 
@@ -90,14 +94,6 @@ type particleOrbMotion struct {
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
 	size := min(r.W, r.H)
-	// MyGo can invoke Draw just outside a clip for paint that spills.
-	// Both figures fit their boxes, so there is nothing to animate there.
-	visible := p.Visible()
-	if size <= 0 || visible.W <= 0 || visible.H <= 0 ||
-		r.X >= visible.X+visible.W || r.X+r.W <= visible.X ||
-		r.Y >= visible.Y+visible.H || r.Y+r.H <= visible.Y {
-		return
-	}
 	motion.Step(p.Now(), phase, active, figure)
 	if motion.Moving || motion.Glow > 0 {
 		p.AnimationFrameRate(30)
@@ -116,6 +112,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, p
 	points := particleOrbPoints()[set]
 	angle, light := motion.Angle, motion.Light
 	sin, cos := math.Sincos(angle)
+	focus := max(0, min(1, (light-.45)/.55))
 	radius := float64(size) * .38
 	opacity := 1.0
 	if figure == particleCircle && phase == OrbPaused {
@@ -141,14 +138,16 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, p
 		p.Stroke(shell, ink.Alpha(float32(.14*opacity)), shellRadius, max(.5, min(.75, size/200)))
 	}
 	for i, point := range points {
-		x, z := point.x*cos+point.z*sin, -point.x*sin+point.z*cos
-		y, z := point.y*.951-z*.309, point.y*.309+z*.951
-		focus := max(0, min(1, (light-.45)/.55))
-		beam := math.Pow(max(0, math.Cos(y*3-angle*1.8)), 8+14*focus)
+		var x, y, z, beam float64
 		if figure == particleCircle {
 			orbit := point.orbit + angle
-			x, y, z = math.Cos(orbit), math.Sin(orbit), math.Sin(orbit)*.4
+			y, x = math.Sincos(orbit)
+			z = y * .4
 			beam = math.Pow(max(0, math.Cos(point.orbit-angle*1.8)), 8)
+		} else {
+			x, z = point.x*cos+point.z*sin, -point.x*sin+point.z*cos
+			y, z = point.y*.951-z*.309, point.y*.309+z*.951
+			beam = math.Pow(max(0, math.Cos(y*3-angle*1.8)), 8+14*focus)
 		}
 		depth := max(0.0, min(1.0, (z+1)/2))
 		tint := light * depth * (.1 + .7*beam)

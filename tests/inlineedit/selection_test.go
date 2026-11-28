@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -590,5 +591,177 @@ func TestHostStartedRewriteSurvivesHiddenRoute(t *testing.T) {
 	}
 	if !state.Fail(req, "demo") {
 		t.Fatal("host-started request no longer accepted replies after route returned")
+	}
+}
+
+func TestInitiallyHiddenFloatingSelectionRetires(t *testing.T) {
+	var s inlineedit.State
+	selectText(t, &s, actionDocument, 0, 5)
+	hidden := true
+	escapes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+			ui.Button(c, "Outside").AutoFocus()
+			ui.Box(c).Hidden(hidden).Children(func() {
+				inlineedit.View(c, &s, inlineedit.Options{Text: actionDocument})
+			})
+		})
+	}, 480, 240)
+	tt.SetLocale("en")
+	if _, ok := tt.Access("Rewrite instruction"); ok || s.Phase() != inlineedit.Idle {
+		t.Fatalf("hidden selection kept the prompt: phase=%v", s.Phase())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 || !tt.Focused("Outside") {
+		t.Fatalf("hidden prompt took host focus or Escape: escapes=%d", escapes)
+	}
+	hidden = false
+	tt.Frame()
+	if _, ok := tt.Access("Rewrite instruction"); ok {
+		t.Fatal("showing the route reopened a retired selection")
+	}
+}
+
+func TestInitiallyHiddenProposalKeepsHostFocus(t *testing.T) {
+	var s inlineedit.State
+	selectText(t, &s, actionDocument, 0, 5)
+	resolve(t, &s, begin(t, &s), "One")
+	hidden := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			ui.Button(c, "Outside").AutoFocus()
+			ui.Box(c).Hidden(hidden).Children(func() {
+				inlineedit.View(c, &s, inlineedit.Options{Text: actionDocument})
+			})
+		})
+	}, 480, 300)
+	tt.SetLocale("en")
+	if !tt.Focused("Outside") || s.Phase() != inlineedit.Review {
+		t.Fatal("hidden proposal changed focus or phase")
+	}
+	hidden = false
+	tt.Frame()
+	if _, ok := tt.Access("Edit instruction"); !ok || !tt.Focused("Outside") {
+		t.Fatal("showing the completed proposal failed to restore its controls with focus on the host")
+	}
+}
+
+func TestFloatingBarFollowsSelectedTextClip(t *testing.T) {
+	source := "Selected text.\n" + strings.Repeat("Another visible line.\n", 50)
+	for _, running := range []bool{false, true} {
+		var s inlineedit.State
+		selectText(t, &s, source, 0, 8)
+		var scroll ui.ScrollState
+		var started inlineedit.Request
+		var canceled []inlineedit.Request
+		escapes := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+				ui.Button(c, "Outside")
+				ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
+					inlineedit.View(c, &s, inlineedit.Options{Text: source, ReduceMotion: true,
+						OnRequest: func(r inlineedit.Request) { started = r },
+						OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
+					}).Shrink(0)
+				})
+			})
+		}, 520, 400)
+		tt.SetLocale("en")
+		if !tt.Focused("Rewrite instruction") || scroll.MaxY < 200 {
+			t.Fatalf("selection fixture: focus=%v scroll range=%g", tt.Focused("Rewrite instruction"), scroll.MaxY)
+		}
+		if running {
+			if err := tt.Click("Make shorter"); err != nil || started.ID == 0 {
+				t.Fatalf("failed to start rewrite: %v", err)
+			}
+		}
+		scroll.Y = 200
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok || s.Phase() != inlineedit.Idle || scroll.Y != 200 {
+			t.Fatalf("scrolled selection kept its floating interaction: phase=%v scroll=%g", s.Phase(), scroll.Y)
+		}
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("Outside") || escapes != 1 {
+			t.Fatalf("retired bar kept focus or Escape: escapes=%d", escapes)
+		}
+		scroll.Y = 0
+		tt.Frame()
+		if _, ok := tt.Access("Rewrite instruction"); ok {
+			t.Fatal("scrolling back reopened the retired prompt")
+		}
+		if running && (len(canceled) != 1 || canceled[0] != started || s.Fail(started, "late")) {
+			t.Fatalf("retired request: started=%+v canceled=%+v", started, canceled)
+		}
+	}
+}
+
+func TestRewriteActionRejectsLateDisabledOwner(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		var s inlineedit.State
+		selectText(t, &s, actionDocument, 0, 5)
+		var disabled bool
+		var requests int
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Children(func() {
+				inlineedit.View(c, &s, inlineedit.Options{Text: actionDocument, Embedded: embedded, ReduceMotion: true,
+					OnRequest: func(inlineedit.Request) { requests++ },
+				})
+			}).Disabled(disabled)
+		}, 500, 400)
+		tt.SetLocale("en")
+		releaseButton(t, tt, "Make shorter", func() { disabled = true })
+		if requests != 0 || !embedded && s.Phase() != inlineedit.Idle {
+			t.Fatalf("release on disabled owner: embedded=%v requests=%d phase=%v", embedded, requests, s.Phase())
+		}
+	}
+}
+
+func TestDetachedFloatingBarKeepsProviderReply(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		var s inlineedit.State
+		selectText(t, &s, actionDocument, 0, 5)
+		req := begin(t, &s)
+		var scroll ui.ScrollState
+		var escapes int
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+				ui.Button(c, "Outside")
+				ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
+					inlineedit.View(c, &s, inlineedit.Options{Text: actionDocument, ReduceMotion: true})
+					ui.Box(c).Height(800).Shrink(0)
+				})
+			})
+		}, 540, 380)
+		tt.SetLocale("en")
+		scroll.Y = scroll.MaxY
+		tt.Frame()
+		if _, ok := tt.Access("Stop"); ok || s.Phase() != inlineedit.Generating {
+			t.Fatal("scrolling did not suspend the host-started request's controls")
+		}
+		phase, control := inlineedit.Review, "Edit instruction"
+		if fail {
+			phase, control = inlineedit.Failed, "Rewrite instruction"
+			if !s.Fail(req, "Try again") {
+				t.Fatal("failed reply rejected")
+			}
+		} else {
+			resolve(t, &s, req, "One")
+		}
+		tt.Frame()
+		if _, ok := tt.Access(control); ok || s.Phase() != phase {
+			t.Fatalf("offscreen reply: control=%v phase=%v", ok, s.Phase())
+		}
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEscape)
+		scroll.Y = 0
+		tt.Frame()
+		if _, ok := tt.Access(control); !ok || !tt.Focused("Outside") || s.Phase() != phase || escapes != 1 {
+			t.Fatalf("restored reply: control=%v phase=%v escapes=%d", ok, s.Phase(), escapes)
+		}
 	}
 }

@@ -127,18 +127,29 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 }
 
 func TestToolbarImplicitWidthUsesLayoutBeforeAncestorScale(t *testing.T) {
+	scale := float32(.9)
+	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(320).Scale(.4, .4).Children(func() {
+		builds++
+		ui.Column(c).Width(320).Scale(scale, scale).Children(func() {
 			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "first", Label: "First action"},
 				{ID: "second", Label: "Second action"},
 			}}}, toolbar.Options{MoreLabel: "More", ReduceMotion: true})
 		})
 	}, 520, 200)
-	tt.Advance(250 * time.Millisecond)
-	mustAccess(t, tt, ui.RoleButton, "First action")
-	mustAccess(t, tt, ui.RoleButton, "Second action")
-	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok || tt.FramePending() {
-		t.Fatal("visual scale changed the toolbar partition or left it unsettled")
+	for _, scale = range []float32{.9, .4, 1, .9} {
+		tt.Frame()
+		tt.Advance(250 * time.Millisecond)
+		mustAccess(t, tt, ui.RoleButton, "First action")
+		mustAccess(t, tt, ui.RoleButton, "Second action")
+		if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok || tt.FramePending() {
+			t.Fatalf("scale %g changed the partition or left a pending frame", scale)
+		}
+		before := builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("scale %g scheduled %d idle builds, pending=%t", scale, builds-before, tt.FramePending())
+		}
 	}
 }

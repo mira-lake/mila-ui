@@ -119,10 +119,12 @@ func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
+	busy, ok := tt.AccessByRole(ui.RoleButton, "正在生成摘要")
+	if !ok || !busy.Disabled {
+		t.Fatal("expected a disabled running action")
+	}
 	for range 3 {
-		if err := tt.Click("正在生成摘要"); err != nil {
-			t.Fatal(err)
-		}
+		tt.ClickAt(busy.Bounds.X+busy.Bounds.W/2, busy.Bounds.Y+busy.Bounds.H/2)
 		tt.Key(0, ui.KeySpace)
 	}
 	if oldCalls != 0 || calls != 1 {
@@ -203,21 +205,22 @@ func sameCellColor(got color.RGBA, want ui.Color, composited bool) bool {
 
 func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 	v := meterui.ContextSnapshot{
-		Used:                 meterui.ContextAmount{Known: true, Amount: 100},
+		Used:                 meterui.ContextAmount{Known: true, Amount: 100.5},
 		Window:               meterui.ContextAmount{Known: true, Amount: 200},
 		Remaining:            meterui.ContextAmount{Known: true, Amount: 80},
 		CategoriesComparable: true,
 		Categories: []meterui.ContextCategory{
 			{ID: "tiny", Name: "Tiny", Value: meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"}, Color: meterui.UsageColor(0)},
-			{ID: "files", Name: "Files", Value: meterui.ContextAmount{Known: true, Amount: 19.8, Text: "19.8"}, Color: meterui.UsageColor(1)},
+			{ID: "zero", Name: "Zero", Value: meterui.ContextAmount{Known: true}, Color: meterui.UsageColor(3)},
+			{ID: "files", Name: "Files", Value: meterui.ContextAmount{Known: true, Amount: 20.3, Text: "20.3"}, Color: meterui.UsageColor(1)},
 			{ID: "messages", Name: "Messages", Value: meterui.ContextAmount{Known: true, Amount: 80}, Color: meterui.UsageColor(2)},
 		},
 	}
-	reserve := meterui.ContextAmount{Known: true, Amount: 20}
+	reserve := meterui.ContextAmount{Known: true, Amount: 19.5, Text: "19.5"}
 	o := meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Buffer: &reserve}, ReduceMotion: true}
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
-	if !ok || m.Now != 100 || m.Max != 200 {
+	if !ok || m.Now != 100.5 || m.Max != 200 {
 		t.Fatalf("map replaced exact observations: %+v", m)
 	}
 	row := windowGridRow(t, tt, m.Bounds, 1)
@@ -225,14 +228,15 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 	tok := theme.TokensFor(theme.Theme(false))
 	free := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for i := 0; i < 180; i++ {
-		want := v.Categories[1].Color
+		want := v.Categories[2].Color
 		if i >= 20 {
-			want = v.Categories[2].Color
+			want = v.Categories[3].Color
 		}
-		if i >= 100 {
+		// The projected center for cell 100 rounds just below 100.5.
+		if i >= 101 {
 			want = free
 		}
-		if got := paint[i]; !sameCellColor(got, want, i >= 100) {
+		if got := paint[i]; !sameCellColor(got, want, i >= 101) {
 			t.Fatalf("cell %d painted %v, want %v", i, got, want)
 		}
 	}
@@ -240,7 +244,10 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 	for _, probe := range []struct {
 		cell int
 		want string
-	}{{0, "Files · 19.8"}, {19, "Files · 19.8"}, {20, "Messages · 80"}, {99, "Messages · 80"}, {100, "剩余额度 · 80"}, {179, "剩余额度 · 80"}, {180, "预留缓冲 · 20"}, {199, "预留缓冲 · 20"}} {
+	}{
+		{0, "Files · 20.3"}, {19, "Files · 20.3"}, {20, "Messages · 80"}, {100, "Messages · 80"},
+		{101, "剩余额度 · 80"}, {179, "剩余额度 · 80"}, {180, "预留缓冲 · 19.5"}, {199, "预留缓冲 · 19.5"},
+	} {
 		tt.Move(row[0].X+float32(probe.cell%20)*step+row[0].W/2, row[0].Y+float32(probe.cell/20)*step+row[0].H/2)
 		if !tt.HasText(probe.want) {
 			t.Errorf("cell %d did not inspect %q", probe.cell, probe.want)
@@ -251,7 +258,7 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Move(480, 880)
-	if !tt.HasText("Tiny · 0.2") || !tt.HasText("19.8") {
+	if !tt.HasText("Tiny · 0.2") || !tt.HasText("20.3") {
 		t.Fatal("a below-resolution category or independent exact amount became unavailable")
 	}
 	v.Categories[0].Value.Text = "0.20 units"

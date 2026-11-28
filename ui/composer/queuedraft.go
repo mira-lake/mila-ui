@@ -29,10 +29,17 @@ func (a QueuedAttachment) PastedSnippet() (PastedSnippet, bool) {
 // EnqueueSubmission stores the submitted draft and adopts its files and pastes.
 // Call it inside OnSubmit before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
+	return s.EnqueueSubmissionWithPolicy(ev, TurnSourceUser, QueuePriorityFIFO, false)
+}
+
+// EnqueueSubmissionWithPolicy queues the submitted references, files, and pastes
+// using the given insertion and callback merge policy. Call it inside OnSubmit
+// before clearing the draft or replacing its file state.
+func (s *State) EnqueueSubmissionWithPolicy(ev SubmitEvent, source TurnBlockSource, priority QueuePriority, autoMergeCallbacks bool) TurnBlock {
 	if s == nil {
 		return TurnBlock{}
 	}
-	return s.EnqueueBlock(ev.Text, ev.References, submissionAttachments(ev))
+	return s.EnqueueBlockWithPolicy(ev.Text, ev.References, submissionAttachments(ev), source, priority, autoMergeCallbacks)
 }
 
 func submissionAttachments(ev SubmitEvent) []QueuedAttachment {
@@ -108,14 +115,9 @@ func (s *State) draftFiles() *dropzone.State {
 	return s.internalFiles
 }
 
-func (s *State) captureDraftSnapshot(stash bool) composercore.DraftSnapshot {
-	snap, _ := s.captureDraftSnapshotWithStash(stash, false)
-	return snap
-}
-
-func (s *State) captureDraftSnapshotWithStash(stash bool, preserveLiveFiles bool) (composercore.DraftSnapshot, draftFileStash) {
+func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash) {
 	s.reconcileRefsWithCaret(-1)
-	attachments := s.IncludedDraftAttachments()
+	var attachments []QueuedAttachment
 	var excluded []string
 	if stash {
 		attachments = slices.Clone(s.draftAttachments)
@@ -124,10 +126,12 @@ func (s *State) captureDraftSnapshotWithStash(stash bool, preserveLiveFiles bool
 				excluded = append(excluded, a.ID)
 			}
 		}
+	} else {
+		attachments = s.IncludedDraftAttachments()
 	}
 	var fileStash draftFileStash
 	if files := s.draftFiles(); files != nil {
-		if preserveLiveFiles {
+		if stash {
 			if id := files.StashSelection(); id != 0 {
 				fileStash = draftFileStash{files: files, stashID: id}
 			}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,12 +52,12 @@ type sparklineSamples struct {
 }
 
 func (s *sparklineSamples) resize(n int) {
-	s.xs = sparklineGrow(s.xs, n)
-	s.ys = sparklineGrow(s.ys, n)
-	s.lows = sparklineGrow(s.lows, n)
+	s.xs = resizeSamples(s.xs, n)
+	s.ys = resizeSamples(s.ys, n)
+	s.lows = resizeSamples(s.lows, n)
 	if s.wide != nil {
 		clear(s.wide)
-		s.wide = sparklineGrow(s.wide, n)
+		s.wide = resizeSamples(s.wide, n)
 	}
 }
 
@@ -141,10 +142,6 @@ func newSparklinePaint() sparklinePaint {
 	return sparklinePaint{cursorIndex: -1}
 }
 
-func sparklineGrow[T any](s []T, n int) []T {
-	return slices.Grow(s[:0], n)[:n]
-}
-
 func sparklineEaseOut(started time.Time, now time.Time, d time.Duration) float32 {
 	if started.IsZero() || d <= 0 {
 		return 1
@@ -186,7 +183,7 @@ func sparklineEndSlope(x0, y0, x1, y1, neighborSlope float32) float32 {
 
 func sparklineMonotoneSlopes(dst, xs, ys []float32) []float32 {
 	n := len(xs)
-	dst = sparklineGrow(dst, n)
+	dst = resizeSamples(dst, n)
 	if n < 3 {
 		clear(dst)
 		return dst
@@ -311,10 +308,10 @@ func (m *sparklinePaint) buildResampleGrid(prevCurve, nextCurve chart.Curve, nex
 	m.gridXs = out
 
 	gLen := len(m.gridXs)
-	m.gridFromY = sparklineGrow(m.gridFromY, gLen)
-	m.gridFromLow = sparklineGrow(m.gridFromLow, gLen)
-	m.gridToY = sparklineGrow(m.gridToY, gLen)
-	m.gridToLow = sparklineGrow(m.gridToLow, gLen)
+	m.gridFromY = resizeSamples(m.gridFromY, gLen)
+	m.gridFromLow = resizeSamples(m.gridFromLow, gLen)
+	m.gridToY = resizeSamples(m.gridToY, gLen)
+	m.gridToLow = resizeSamples(m.gridToLow, gLen)
 
 	if prevCurve == chart.CurveMonotone {
 		m.slopes = sparklineMonotoneSlopes(m.slopes, m.previous.xs, m.previous.ys)
@@ -363,8 +360,6 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 
 		if m.oldMap == nil {
 			m.oldMap = make(map[string]linePaintPoint, max(8, len(s.points)))
-		} else {
-			clear(m.oldMap)
 		}
 		var lastFiniteOld linePaintPoint
 		hasFiniteOld := false
@@ -406,10 +401,10 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 		if n > 1 {
 			slotStep = 1.0 / float32(n-1)
 		}
-		m.ids = sparklineGrow(m.ids, n)
-		m.raw = sparklineGrow(m.raw, n)
-		m.from = sparklineGrow(m.from, n)
-		m.to = sparklineGrow(m.to, n)
+		m.ids = resizeSamples(m.ids, n)
+		m.raw = resizeSamples(m.raw, n)
+		m.from = resizeSamples(m.from, n)
+		m.to = resizeSamples(m.to, n)
 		m.target.resize(n)
 
 		for i, p := range s.points {
@@ -475,6 +470,7 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 				m.fadeCurve = prevCurve
 			}
 		}
+		clear(m.oldMap)
 	}
 	if reduced || len(xs) == 0 {
 		m.started = time.Time{}
@@ -513,6 +509,12 @@ func (m *sparklinePaint) syncCursor(now time.Time, selected int, reduced bool) {
 }
 
 func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, t theme.Tokens) {
+	if reduced {
+		m.started, m.cursorStarted = time.Time{}, time.Time{}
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			return
+		}
+	}
 	if r.W < 1 || r.H < 1 {
 		return
 	}
@@ -520,9 +522,6 @@ func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curv
 	m.paintedAt = now
 	dq := sparklineEaseOut(m.started, now, sparklineMotionDuration)
 	cq := sparklineEaseOut(m.cursorStarted, now, sparklineCursorDuration)
-	if reduced {
-		dq, cq = 1, 1
-	}
 
 	p.Clip(r, 0, func() {
 		if o.Kind == SparklineBar {
@@ -532,7 +531,7 @@ func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curv
 		}
 	})
 
-	if !reduced && (dq < 1 || cq < 1) {
+	if dq < 1 || cq < 1 {
 		p.AnimationFrame()
 	}
 }

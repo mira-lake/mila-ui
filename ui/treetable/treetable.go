@@ -1,7 +1,6 @@
 package treetable
 
 import (
-	"slices"
 	"strings"
 	"weak"
 
@@ -182,27 +181,20 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		}
 		return key.row.displayLabel()
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || s.closed
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
 	motion.SetRowMotion(&outline.List, reduced)
 	tok := theme.TokensFor(c.Theme())
 	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, tok.Surface.Base)
 	subtleCurrent := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
-	s.disabledOpen = s.disabledOpen[:0]
-	if s.hasDisabled {
-		for key := range outline.Open.All() {
-			if n := key.row; n != nil && n.disabled {
-				s.disabledOpen = append(s.disabledOpen, key)
-			}
-		}
-	}
+	s.lockDisclosures(outline, o.Disabled || s.closed)
 	onExpansion := func(key treeTableKey, open bool) {
 		n := key.row
 		if o.Disabled || s.closed || n == nil || n.id == "" || n.disabled {
-			if open {
-				outline.Open.Remove(key)
-			} else if n != nil && slices.Contains(s.disabledOpen, key) {
+			if s.lockedOpen.Has(key) {
 				outline.Open.Add(key)
+			} else {
+				outline.Open.Remove(key)
 			}
 			return
 		}
@@ -276,15 +268,15 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 		})
 	}).Disabled(o.Disabled || s.closed)
-	if s.hasDisabled {
+	if (s.hasDisabled || s.lockAll) && (!reportsTreeExpansion || s.closed) {
 		reverted := false
 		for key := range outline.Open.All() {
-			if n := key.row; n != nil && n.disabled && !slices.Contains(s.disabledOpen, key) {
+			if n := key.row; n != nil && (s.lockAll || n.disabled) && !s.lockedOpen.Has(key) {
 				outline.Open.Remove(key)
 				reverted = true
 			}
 		}
-		for _, key := range s.disabledOpen {
+		for key := range s.lockedOpen.All() {
 			if !outline.Open.Has(key) {
 				outline.Open.Add(key)
 				reverted = true

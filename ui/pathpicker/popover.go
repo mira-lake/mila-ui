@@ -16,9 +16,8 @@ import (
 func renderPathCompletionPopover(
 	c *ui.Context,
 	anchor ui.Element,
-	value *string,
 	state *State,
-	o InputOptions,
+	maxVis int,
 	inputOpts Options,
 	tok theme.Tokens,
 	sess *pickerSession,
@@ -30,7 +29,6 @@ func renderPathCompletionPopover(
 		return
 	}
 
-	maxVis := o.MaxSuggestions
 	if maxVis <= 0 {
 		maxVis = defaultMaxSuggest
 	}
@@ -38,7 +36,7 @@ func renderPathCompletionPopover(
 	if estH > popoverMaxHeight {
 		estH = popoverMaxHeight
 	}
-	hasQuickPlaces := sess.parts.Query == "" && (len(o.Favorites) > 0 || len(o.Recent) > 0)
+	hasQuickPlaces := sess.parts.Query == "" && (len(inputOpts.Favorites) > 0 || len(inputOpts.Recent) > 0)
 	chromeH := float32(38)
 	if hasQuickPlaces {
 		chromeH += 34
@@ -57,7 +55,7 @@ func renderPathCompletionPopover(
 		Width:      popupW,
 		MaxHeight:  estH,
 		NoPadding:  true,
-		Appearance: o.Appearance,
+		Appearance: inputOpts.Appearance,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			// Compact scope header inside popover: current directory + dotfiles indicator.
@@ -67,7 +65,7 @@ func renderPathCompletionPopover(
 				BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
 				Children(func() {
 					ui.Icon(c, icons.FolderOpen()).Size(12.5, 12.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					displayDir := pathcore.CompactHome(sess.parts.Dir, o.HomePath, sess.style)
+					displayDir := pathcore.CompactHome(sess.parts.Dir, inputOpts.HomePath, sess.style)
 					ui.Text(c, displayDir).Font("monospace").FontSize(theme.FontMicro).FontWeight(600).
 						TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Grow(1).Ellipsis("…")
 
@@ -106,7 +104,7 @@ func renderPathCompletionPopover(
 						ui.Text(c, ".").Font("monospace").FontSize(theme.FontMicro).FontWeight(700).
 							TextColor(dotInk).SingleLine().AccessHidden(true)
 					})
-					dotBtn.OnClick(func() {
+					onVisibleClick(dotBtn, func() {
 						if !popupAvailable() {
 							return
 						}
@@ -124,17 +122,11 @@ func renderPathCompletionPopover(
 
 			// Quick-jump Favorites / Recent strip when query is empty and places exist.
 			if hasQuickPlaces {
-				renderPopoverQuickPlaces(c, value, state, o, tok, sess, popupAvailable, highContrast)
+				renderPopoverQuickPlaces(c, state, inputOpts, tok, sess, popupAvailable, highContrast)
 			}
 
 			// Directory entry rows (reusing the exact shared viewport renderer).
-			renderDirectoryViewport(c, state, inputOpts, tok, sess, reduced, true, listMaxH, popupAvailable, func(next string) {
-				*value = next
-				state.externalValue = next
-				if o.OnChange != nil {
-					o.OnChange(next)
-				}
-			})
+			renderDirectoryViewport(c, state, inputOpts, tok, sess, reduced, true, listMaxH, popupAvailable)
 		})
 	})
 	if panel != (ui.Element{}) {
@@ -201,9 +193,8 @@ func renderInlineKeyboardHelpCard(
 
 func renderPopoverQuickPlaces(
 	c *ui.Context,
-	value *string,
 	state *State,
-	o InputOptions,
+	o Options,
 	tok theme.Tokens,
 	sess *pickerSession,
 	popupAvailable func() bool,
@@ -275,7 +266,7 @@ func renderPopoverQuickPlaces(
 						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).
 							TextColor(tok.Text.Secondary).SingleLine().AccessHidden(true)
 					})
-					chip.OnClick(func() {
+					onVisibleClick(chip, func() {
 						if !popupAvailable() {
 							return
 						}
@@ -283,12 +274,7 @@ func renderPopoverQuickPlaces(
 						state.navigateTo(place.Path, sess.style, false, false, o.OnLoadDirectory)
 						state.inputText = next
 						state.lastInputText = next
-						*value = next
-						state.externalValue = next
 						state.setCaretToEnd(next)
-						if o.OnChange != nil {
-							o.OnChange(next)
-						}
 						state.inputHandle.Focus(c)
 					})
 				}

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -135,9 +136,13 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				s.list.Focus(c)
 				choose()
 			}
-			editor.OnShortcut(0, ui.KeyDown, enter).OnSubmit(enter)
-			if o.OnDismiss != nil {
-				editor.OnShortcut(0, ui.KeyEscape, o.OnDismiss)
+			keys := overlay.TrackPreedit(editor)
+			editor.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter && keys.Composing(k) }).OnSubmit(enter)
+			if keys.Shortcut(editor, 0, ui.KeyDown) {
+				editor.SetChanged().OnChange(enter)
+			}
+			if o.OnDismiss != nil && keys.Shortcut(editor, 0, ui.KeyEscape) {
+				editor.SetChanged().OnChange(o.OnDismiss)
 			}
 		}
 		// Keep the native list's row chrome transparent so each button owns one

@@ -272,7 +272,7 @@ func sendButtonFace(c *ui.Context, b ui.Element, tok theme.Tokens, o SendButtonO
 						ui.Icon(c, icons.LoaderCircle()).Size(size, size).
 							TextColor(ink).AccessHidden(true)
 					} else {
-						sendArc(c, size, ink, track, b.IsDisabled())
+						sendArc(c, size, ink, track)
 					}
 				})
 			}
@@ -301,16 +301,17 @@ func sendGlyphSize(size Size) float32 {
 }
 
 // sendArc owns the submitting arc's visibility and frame pacing.
-func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color, disabled bool) {
-	paused := disabled || c.WindowHidden() || !c.WindowActive()
-	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color) {
+	arc := ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true)
+	availability := watchButton(c, arc)
+	arc.Draw(func(p *ui.Painter, r ui.Rect) {
 		// MyGo allows an extra paint margin around element bounds.
 		// The arc has no ink outside its box that needs a frame.
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		head := -math.Pi / 2
-		if !paused {
+		if !c.WindowHidden() && c.WindowActive() && !availability.disabledAtPaint(c) {
 			head = spinnerpaint.ArcHead(p.Now(), false)
 			p.AnimationFrameRate(60)
 		}

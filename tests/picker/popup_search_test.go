@@ -104,10 +104,14 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 	initialWidth := trigger.Bounds.W
 
 	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
-	tt.Frame()
 	if !tt.Focused("Filter models") {
 		t.Fatal("PopupSearch did not auto-focus the popup search input")
 	}
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("clicking the trigger again left its popup open")
+	}
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
 	// Typing a long query must not expand the compact trigger.
 	tt.Type("1M")
 	afterType, _ := tt.AccessByRole(ui.RolePopUpButton, "Model")
@@ -154,7 +158,7 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
 		t.Fatal("outside click did not dismiss PopupSearch")
 	}
-	if tt.Focused("Model") {
+	if trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Model"); trigger.Focused {
 		t.Fatal("outside click stole focus back to trigger")
 	}
 

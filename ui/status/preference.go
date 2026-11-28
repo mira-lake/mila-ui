@@ -40,10 +40,12 @@ type PreferenceField[T comparable] struct {
 	request         uint64
 	pending         PreferenceRequest
 	pendingValue    T
-	earlierReceipt  *string
+	earlierReceipt  *preferenceReceipt
 }
 
-const earlierReceiptPrefix = "原版本回执已核对；当前稿未保存 · "
+type preferenceReceipt struct {
+	original, detail string
+}
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
@@ -101,8 +103,8 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		f.pendingValue = empty
 		if !current {
 			f.State = Unsaved
-			f.Detail = earlierReceiptPrefix + detail
-			f.earlierReceipt = &detail
+			f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil) + " · " + detail
+			f.earlierReceipt = &preferenceReceipt{original: f.Detail, detail: detail}
 			f.Applied = ""
 		}
 	}
@@ -112,11 +114,11 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 // ReceiptDetail returns the current receipt detail for display. Built-in
 // receipt context follows the window locale and host text remains verbatim.
 func (f *PreferenceField[T]) ReceiptDetail(c *ui.Context) string {
-	if f.earlierReceipt == nil || f.Detail != earlierReceiptPrefix+*f.earlierReceipt {
+	if f.earlierReceipt == nil || f.Detail != f.earlierReceipt.original {
 		return f.Detail
 	}
 	message := i18n.Text(c, "preferenceEarlierReceipt", nil)
-	if detail := *f.earlierReceipt; detail != "" {
+	if detail := f.earlierReceipt.detail; detail != "" {
 		message += " · " + detail
 	}
 	return message

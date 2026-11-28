@@ -12,7 +12,7 @@ const (
 	DefaultRetractExtra = 90 * time.Millisecond
 )
 
-type Gesture struct {
+type gesture struct {
 	start       time.Time
 	duration    time.Duration
 	key         ui.Key
@@ -21,15 +21,15 @@ type Gesture struct {
 	interrupted bool
 }
 
-func (g *Gesture) cancel() { g.start = time.Time{} }
+func (g *gesture) cancel() { g.start = time.Time{} }
 
-func (g *Gesture) begin(at time.Time, duration time.Duration, key ui.Key) {
+func (g *gesture) begin(at time.Time, duration time.Duration, key ui.Key) {
 	g.start, g.duration, g.key = at, duration, key
 	g.pointer, g.interrupted = key == ui.KeyUnknown, false
 }
 
-func localGesture(b ui.Element) *Gesture {
-	return ui.Local(b, "mila-hold", func() Gesture { return Gesture{} })
+func localGesture(b ui.Element) *gesture {
+	return ui.Local(b, "mila-hold", func() gesture { return gesture{} })
 }
 
 // Cancel discards the current hold and requires a fresh press after release.
@@ -163,7 +163,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 		const edgeWidth = float32(2)
 		edgeEnv := float32(1)
 		if feathered && showEdge {
-			edgeEnv = smoothstepRange(0, 0.04, f) * smoothstepRange(0, 0.06, 1-f)
+			edgeEnv = Smoothstep(f/0.04) * Smoothstep((1-f)/0.06)
 		}
 		paintedEdge := scaleAlpha(edge, edgeEnv)
 		paintedBack := scaleAlpha(edgeBack, edgeEnv)
@@ -217,16 +217,6 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 			}
 		})
 	})
-}
-
-func smoothstepRange(lo, hi, v float32) float32 {
-	if hi <= lo {
-		if v >= hi {
-			return 1
-		}
-		return 0
-	}
-	return Smoothstep((v - lo) / (hi - lo))
 }
 
 func scaleAlpha(c ui.Color, factor float32) ui.Color {

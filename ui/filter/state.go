@@ -2,7 +2,6 @@ package filter
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -85,7 +84,6 @@ func copyConditions(v []Condition) []Condition {
 // State owns one transient editor. Use one State per mounted instance; never share
 // it concurrently. External scope/revision/value changes dismiss the menu.
 type State struct {
-	fieldsList, valuesList        ui.ListState
 	fieldIndex, valueIndex        int
 	focusList, lastItem, keyboard bool
 	pointerX, pointerY            float32
@@ -95,7 +93,9 @@ type State struct {
 	revision     uint64
 	snapshot     []Condition
 	initialized  bool
+	sourceEpoch  uint64
 	open         bool
+	keepLayer    bool
 	menuStyle    MenuStyle
 	field        string
 	stage        uint64
@@ -107,15 +107,35 @@ type State struct {
 	announcement string
 }
 
-func (s *State) sync(scope string, revision uint64, values []Condition) {
-	if !s.initialized || s.scope != scope || s.revision != revision || !reflect.DeepEqual(s.snapshot, values) {
-		s.open = false
-		s.field = ""
-		s.scope = scope
-		s.revision = revision
-		s.snapshot = copyConditions(values)
-		s.initialized = true
+// sync reports a condition edit within the same host, where a surviving
+// keyboard target can keep focus even though its old press must expire.
+func (s *State) sync(scope string, revision uint64, values []Condition) bool {
+	sameHost := s.initialized && s.scope == scope && s.revision == revision
+	if sameHost && sameConditions(s.snapshot, values) {
+		return false
 	}
+	s.open = false
+	s.field = ""
+	s.scope = scope
+	s.revision = revision
+	s.snapshot = copyConditions(values)
+	s.initialized = true
+	s.sourceEpoch++
+	return sameHost
+}
+
+func sameConditions(a, b []Condition) bool {
+	return (a == nil) == (b == nil) && slices.EqualFunc(a, b, func(x, y Condition) bool {
+		return x.ID == y.ID && x.Field == y.Field && x.Operator == y.Operator && x.Text == y.Text &&
+			(x.Values == nil) == (y.Values == nil) && slices.Equal(x.Values, y.Values)
+	})
+}
+
+// discardMenu removes the motion owner too, so an unavailable anchor
+// cannot leave a panel painted for the duration of its exit transition.
+func (s *State) discardMenu() {
+	s.open = false
+	s.keepLayer = false
 }
 func (s *State) begin(last bool) {
 	s.open = true
@@ -128,7 +148,6 @@ func (s *State) begin(last bool) {
 func (s *State) enter(id string) {
 	s.field = id
 	s.valueIndex = 0
-	s.valuesList = ui.ListState{}
 	s.focusList = true
 	s.stage++
 }

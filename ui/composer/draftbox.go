@@ -86,7 +86,6 @@ type draftBoxState struct {
 	pendingFiles    [][]pendingFileAnchor
 	previewUntil    time.Time
 	previewVisible  bool
-	previewSlots    int
 	pendingAnnounce bool
 }
 
@@ -170,7 +169,7 @@ func (s *State) activeDraftSlotSummary(index int) DraftSlotSummary {
 		Index:           index,
 		Active:          true,
 		HasContent:      hasContent,
-		Preview:         draftFirstLinePreview(s.Text, 48),
+		Preview:         draftFirstLinePreview(s.Text),
 		ReferenceCount:  len(s.refs),
 		AttachmentCount: attCount,
 	}
@@ -191,7 +190,7 @@ func (s *State) inactiveDraftSlotSummary(index int) DraftSlotSummary {
 		Index:           index,
 		Active:          false,
 		HasContent:      hasContent,
-		Preview:         draftFirstLinePreview(snap.Text, 48),
+		Preview:         draftFirstLinePreview(snap.Text),
 		ReferenceCount:  len(snap.References),
 		AttachmentCount: attCount,
 	}
@@ -219,69 +218,36 @@ func (s *State) draftSlotHasContent(index int) bool {
 	return false
 }
 
-// draftFirstLinePreview normalizes whitespace on the first non-empty line in a
-// single bounded scan, stopping as soon as maxRunes runes are collected.
-func draftFirstLinePreview(text string, maxRunes int) string {
+// draftFirstLinePreview folds whitespace on the first non-empty line.
+func draftFirstLinePreview(text string) string {
+	const limit = 48
 	for line := range strings.SplitSeq(text, "\n") {
-		var b strings.Builder
-		written := 0
+		var preview [limit]rune
+		n := 0
 		pendingSpace := false
-		limit := maxRunes
-		if limit > 0 {
-			limit = max(limit, 1)
-		}
-		var prefix []rune
-		if limit > 0 {
-			prefix = make([]rune, 0, limit)
-		}
-		truncated := false
 		for _, r := range line {
 			if r == '\r' {
 				continue
 			}
 			if unicode.IsSpace(r) {
-				if written > 0 {
-					pendingSpace = true
-				}
+				pendingSpace = n > 0
 				continue
 			}
+			if n == limit || (pendingSpace && n == limit-1) {
+				preview[limit-1] = '…'
+				return string(preview[:])
+			}
 			if pendingSpace {
-				if limit > 0 && written >= limit {
-					truncated = true
-					break
-				}
-				if limit > 0 {
-					prefix = append(prefix, ' ')
-				} else {
-					b.WriteByte(' ')
-				}
-				written++
+				preview[n] = ' '
+				n++
 				pendingSpace = false
 			}
-			if limit > 0 && written >= limit {
-				truncated = true
-				break
-			}
-			if limit > 0 {
-				prefix = append(prefix, r)
-			} else {
-				b.WriteRune(r)
-			}
-			written++
+			preview[n] = r
+			n++
 		}
-		if written == 0 {
-			continue
+		if n > 0 {
+			return string(preview[:n])
 		}
-		if limit <= 0 {
-			return b.String()
-		}
-		if truncated {
-			if limit == 1 {
-				return "…"
-			}
-			return string(prefix[:limit-1]) + "…"
-		}
-		return string(prefix)
 	}
 	return ""
 }
@@ -321,7 +287,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 	}
 
 	cur := s.draftBox.active
-	snap, fileStash := s.captureDraftSnapshotWithStash(true, true)
+	snap, fileStash := s.captureDraftSnapshot(true)
 	s.draftBox.slots[cur] = snap
 	s.draftBox.fileStashes[cur].discard()
 	s.draftBox.fileStashes[cur] = fileStash
@@ -414,16 +380,12 @@ func (s *State) syncDraftBox(opts DraftBoxOptions) {
 	}
 }
 
-func (s *State) triggerDraftPreview(now time.Time, slots int) {
+func (s *State) triggerDraftPreview(now time.Time) {
 	if s == nil {
 		return
 	}
-	if now.IsZero() {
-		now = time.Now()
-	}
 	s.draftBox.previewUntil = now.Add(draftPreviewHoldDuration)
 	s.draftBox.previewVisible = true
-	s.draftBox.previewSlots = slots
 }
 
 func (s *State) dismissDraftPreview() {
@@ -493,7 +455,7 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	state.pendingFocusEditor = true
 	state.draftBox.pendingAnnounce = true
 	if !o.DraftBox.HidePreview {
-		state.triggerDraftPreview(now, slots)
+		state.triggerDraftPreview(now)
 	}
 	if o.DraftBox.OnSlotChange != nil {
 		o.DraftBox.OnSlotChange(state.draftBox.active)
@@ -703,7 +665,7 @@ func renderDraftSlotPreview(
 		c.Key("draft-slot-preview")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleStatus).
 			Width(panelW).Padding(8, 10).Gap(6).Clip()
-		tok.ApplyFloating(panel, o.Appearance)
+		theme.ApplyFloating(panel, c.Theme(), o.Appearance)
 
 		alpha := targetAlpha
 		if reduced {

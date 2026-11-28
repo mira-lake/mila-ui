@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 const (
@@ -42,12 +43,14 @@ var (
 func drawWorkingMoon(p *ui.Painter, mark ui.Rect, dark, active bool) {
 	frame := workingMoonFullFrame
 	if active {
-		frame = int(workingPhase(p.Now(), workingMoonPeriod)*workingMoonFrames) % workingMoonFrames
+		frame = int(paintutil.CyclePhase(p.Now(), workingMoonPeriod)*workingMoonFrames) % workingMoonFrames
 		p.AnimationFrameRate(30)
 	}
-	sheet := workingMoonLight()
+	var sheet *ui.Bitmap
 	if dark {
 		sheet = workingMoonDark()
+	} else {
+		sheet = workingMoonLight()
 	}
 	col := frame % workingMoonCols
 	row := frame / workingMoonCols

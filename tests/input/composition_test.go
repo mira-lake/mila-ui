@@ -34,7 +34,7 @@ func newCompositionTest(t *testing.T, label string, view func(*ui.Context)) *com
 		ui.Column(c).Fill().ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputKeyDown && f.markOnKey {
 				f.markOnKey = false
-				f.Compose("x", 1)
+				f.Compose("3", 1)
 			}
 		}).Children(func() { view(c) })
 		// Clipboard completions drain in order before Tester renders the
@@ -328,5 +328,139 @@ func TestActionInputReadOnlyEnterRechecksAvailability(t *testing.T) {
 	f.betweenBuilds(enter, func() { opts.Input.Disabled = true })
 	if !slices.Equal(sent, []string{"draft"}) {
 		t.Fatalf("read-only Enter submitted %q, want only the available action", sent)
+	}
+}
+
+func TestNumberEditorPreeditKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+		want string
+	}{
+		{"enter", 0, ui.KeyEnter, "23"}, {"escape", 0, ui.KeyEscape, "8"},
+		{"up", 0, ui.KeyUp, "24"}, {"down", 0, ui.KeyDown, "22"},
+		{"shift up", ui.Shift, ui.KeyUp, "33"}, {"shift down", ui.Shift, ui.KeyDown, "13"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := "8"
+			var changes []string
+			f := newCompositionTest(t, "Quantity", func(c *ui.Context) {
+				input.NumberInput(c, &value, input.NumberOptions{Label: "Quantity", ReduceMotion: true, OnChange: func(v string) { changes = append(changes, v) }})
+			})
+			f.Key(ui.Ctrl, ui.KeyA)
+			f.Type("2")
+			f.keyDuringPreedit(t, tc.mods, tc.key)
+			if value != "8" || len(changes) != 0 {
+				t.Fatalf("candidate key changed value to %q, notifications %v", value, changes)
+			}
+			f.Type("3")
+			field, ok := f.AccessByRole(ui.RoleTextField, "Quantity")
+			if !ok || !field.Focused || field.Value != "23" {
+				t.Fatalf("candidate key lost the editing buffer: %+v", field)
+			}
+			f.Key(tc.mods, tc.key)
+			if value != tc.want || !f.Focused("Quantity") {
+				t.Fatalf("after commit: value=%q, changes=%v, want %q with focus", value, changes, tc.want)
+			}
+			if tc.key == ui.KeyEscape && len(changes) != 0 {
+				t.Fatalf("cancel emitted %v", changes)
+			}
+		})
+	}
+}
+
+func TestNumberDisplayModifiedKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+	}{
+		{"ctrl enter", ui.Ctrl, ui.KeyEnter}, {"shift space", ui.Shift, ui.KeySpace},
+		{"alt up", ui.Alt, ui.KeyUp}, {"ctrl shift down", ui.Ctrl | ui.Shift, ui.KeyDown},
+		{"shift home", ui.Shift, ui.KeyHome}, {"super end", ui.Super, ui.KeyEnd},
+		{"ctrl page up", ui.Ctrl, ui.KeyPageUp}, {"shift page down", ui.Shift, ui.KeyPageDown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := "20"
+			hostCalls, changes := 0, 0
+			register := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				input.NumberInput(c, &value, input.NumberOptions{Label: "Count", Min: "1", Max: "99", OnChange: func(string) { changes++ }})
+				if register {
+					c.OnWindowShortcut(tc.mods, tc.key, func() { hostCalls++ })
+				}
+			}, 280, 80)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(tc.mods, tc.key)
+			tt.Type("4")
+			field, ok := tt.AccessByRole(ui.RoleTextField, "Count")
+			if !ok || !field.Focused || field.Value != "20" {
+				t.Fatalf("modified chord changed the display or entered the editor: %+v", field)
+			}
+			tt.Key(0, ui.KeyUp)
+			if value != "21" || changes != 1 {
+				t.Fatalf("modified chord stepped or started editing: value=%q changes=%d", value, changes)
+			}
+			register = true
+			tt.Frame()
+			tt.Key(tc.mods, tc.key)
+			if hostCalls != 1 || value != "21" || changes != 1 {
+				t.Fatalf("host calls=%d, value=%q, changes=%d", hostCalls, value, changes)
+			}
+		})
+	}
+}
+
+func TestNumberPreeditStepAcrossHostReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		name, afterKey, afterClick string
+		marked                     bool
+		changes                    []string
+	}{
+		{"candidate", "42", "43", true, nil},
+		{"ordinary", "43", "44", false, []string{"43"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := "8"
+			var changes []string
+			hostKeys := 0
+			replace := true
+			f := newCompositionTest(t, "Quantity", func(c *ui.Context) {
+				ui.Column(c).ObserveInput(func(ev ui.InputEvent) {
+					if replace && ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyUp {
+						replace = false
+						value = "42"
+					}
+				}).Children(func() {
+					input.NumberInput(c, &value, input.NumberOptions{Label: "Quantity", OnChange: func(v string) { changes = append(changes, v) }})
+				})
+				c.OnWindowShortcut(0, ui.KeyUp, func() { hostKeys++ })
+			})
+			f.markOnKey = tc.marked
+			f.Key(0, ui.KeyUp)
+			if replace || f.markOnKey || hostKeys != 0 || value != tc.afterKey || !slices.Equal(changes, tc.changes) {
+				t.Fatalf("retiring editor: value=%q changes=%v host keys=%d", value, changes, hostKeys)
+			}
+			if err := f.Click("Increase"); err != nil {
+				t.Fatal(err)
+			}
+			if value != tc.afterClick || !slices.Equal(changes, append(tc.changes, tc.afterClick)) {
+				t.Fatalf("fresh step after replacement: value=%q changes=%v", value, changes)
+			}
+		})
+	}
+}
+
+func TestNumberArrowAfterTabGoesToHost(t *testing.T) {
+	value := "8"
+	calls := 0
+	f := newCompositionTest(t, "Quantity", func(c *ui.Context) {
+		input.NumberInput(c, &value, input.NumberOptions{Label: "Quantity"})
+		c.OnWindowShortcut(0, ui.KeyUp, func() { calls++ })
+	})
+	f.betweenBuilds(func() { f.Key(0, ui.KeyTab) }, func() { f.Key(0, ui.KeyUp) })
+	if !f.Focused("Decrease") || calls != 1 || value != "8" {
+		t.Fatalf("stepper focused=%v, host calls=%d, value=%q", f.Focused("Decrease"), calls, value)
 	}
 }

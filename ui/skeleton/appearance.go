@@ -15,6 +15,8 @@ type placeholderPaint struct {
 	base, shine ui.Color
 	animation   Animation
 	rtl         bool
+	watch       paintutil.DisabledWatch
+	disabled    *bool
 }
 
 type placeholderFrame struct {
@@ -24,7 +26,7 @@ type placeholderFrame struct {
 	stops [3]ui.GradientStop
 }
 
-func appearance(c *ui.Context, style Style) placeholderPaint {
+func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
 	tok := theme.TokensFor(c.Theme())
 	// Placeholder ink must remain visible on every resting surface,
 	// including OLED surfaces that all share the same black fill.
@@ -33,25 +35,29 @@ func appearance(c *ui.Context, style Style) placeholderPaint {
 		base, shine = shine, base
 	}
 	paint := placeholderPaint{base: base, shine: shine, animation: style.Animation, rtl: c.Direction() == ui.RightToLeft}
-	if style.ReduceMotion || c.Preferences().ReduceMotion {
-		paint.animation = Static
+	if !style.ReduceMotion && !c.Preferences().ReduceMotion && (style.Animation == Pulse || style.Animation == Shimmer) {
+		paint.watch = paintutil.BindDisabledWatch(c, box)
+		paint.disabled = ui.Local(box, "skeleton-disabled", func() bool { return false })
 	}
 	return paint
 }
 
-func (paint placeholderPaint) frame(p *ui.Painter) placeholderFrame {
+func (paint placeholderPaint) frame(c *ui.Context, p *ui.Painter, r ui.Rect) placeholderFrame {
 	frame := placeholderFrame{color: paint.base}
-	if paint.animation != Pulse && paint.animation != Shimmer {
+	if paint.disabled == nil {
+		return frame
+	}
+	if disabled, _ := paint.watch.Sample(c, paint.disabled); disabled || !paintutil.PaintActive(c, r, p.Visible()) {
 		return frame
 	}
 	// A common clock keeps related shapes in phase without retained state,
 	// goroutines or a view rebuild. Resolve it once for all lines in a Draw.
-	phase := float32(p.Now().UnixMilli()%cycle.Milliseconds()) / float32(cycle.Milliseconds())
+	phase := paintutil.CyclePhase(p.Now(), cycle)
 	if paint.animation == Pulse {
-		strength := paintutil.CosineAtPhase(float64(phase))
+		strength := paintutil.CosineAtPhase(phase)
 		frame.color = paint.base.Mix(paint.shine, strength)
 	} else {
-		center := phase*1.6 - .3
+		center := float32(phase)*1.6 - .3
 		frame.angle = 90
 		if paint.rtl {
 			frame.angle = 270
@@ -73,12 +79,6 @@ func (frame placeholderFrame) fill(p *ui.Painter, r ui.Rect, radius float32) {
 	} else {
 		p.Fill(r, frame.color, radius)
 	}
-}
-
-// MyGo can call Draw just outside the clip to allow for visual overflow.
-// Placeholder fills stay inside their boxes, so only visible fills move.
-func overlaps(r, clip ui.Rect) bool {
-	return paintutil.VisibleOverlap(r, clip)
 }
 
 func positive(value, fallback float32) float32 {

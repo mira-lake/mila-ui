@@ -14,7 +14,8 @@ import (
 type State struct {
 	scroll         ui.ScrollState
 	handles        map[string]*ui.Handle
-	prunedIDs      []string
+	itemIDs        []string
+	idsValid       bool
 	lastIDs        []string
 	pendingFocusID string
 	revealID       string
@@ -75,9 +76,9 @@ func (s *State) TargetDisallowed() bool {
 	return s.Dragging() && s.drag.disallowedTarget
 }
 
-// Cancel aborts any active press or lifted pointer drag without emitting
-// OnReorder or OnMove. Call Cancel before hiding a still-mounted parent panel;
-// native Hidden preserves the subtree rather than unmounting it.
+// Cancel aborts a press, drag or pending keyboard move without emitting
+// OnReorder or OnMove. The list cancels automatically when it becomes hidden,
+// leaves the viewport, is disabled, or loses its mounted State.
 func (s *State) Cancel() {
 	if s == nil {
 		return
@@ -85,7 +86,7 @@ func (s *State) Cancel() {
 	if s.drag.pressID != "" {
 		s.drag.cancelActive()
 	}
-	s.drag.clearCommit()
+	s.drag.commit = nil
 }
 
 func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
@@ -101,67 +102,45 @@ func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
 	return h
 }
 
-func (s *State) pruneItems(pool *handlepool.Pool, items []Item) {
-	if len(s.handles) == 0 && len(s.drag.settles) == 0 {
-		s.syncIDSlice(&s.prunedIDs, items)
-		return
+func (s *State) syncItems(pool *handlepool.Pool, items []Item) bool {
+	if equalIDs(s.itemIDs, items) {
+		return s.idsValid
 	}
-	if equalIDs(s.prunedIDs, items) {
-		return
+	s.itemIDs = snapshotIDs(items)
+	present := make(map[string]struct{}, len(items))
+	for _, id := range s.itemIDs {
+		present[id] = struct{}{}
 	}
-	s.syncIDSlice(&s.prunedIDs, items)
-	present := func(id string) bool { return itemIndexByID(items, id) >= 0 }
-	if len(items) > 24 {
-		keep := make(map[string]struct{}, len(items))
-		for _, it := range items {
-			keep[it.ID] = struct{}{}
-		}
-		present = func(id string) bool {
-			_, ok := keep[id]
-			return ok
-		}
-	}
+	_, emptyID := present[""]
+	s.idsValid = !emptyID && len(present) == len(items)
 	for id, handle := range s.handles {
-		if !present(id) {
+		if _, ok := present[id]; !ok || !s.idsValid {
 			pool.Put(*handle)
 			delete(s.handles, id)
 		}
 	}
 	for id := range s.drag.settles {
-		if !present(id) {
+		if _, ok := present[id]; !ok || !s.idsValid {
 			delete(s.drag.settles, id)
 		}
 	}
 	if len(s.drag.settles) == 0 {
 		s.drag.settleDeclined = false
 	}
+	return s.idsValid
 }
 
-func (s *State) syncIDSlice(dst *[]string, items []Item) {
-	if cap(*dst) < len(items) {
-		*dst = make([]string, len(items))
-	} else {
-		if len(*dst) > len(items) {
-			clear((*dst)[len(items):])
-		}
-		*dst = (*dst)[:len(items)]
-	}
-	for i := range items {
-		(*dst)[i] = items[i].ID
-	}
-}
-
-func (s *State) recordIdleOrder(list ui.Element, rows []ui.Element, items []Item) {
-	lb := list.Bounds()
-	if lb.W <= 0 || len(rows) != len(items) || len(items) == 0 {
+func (s *State) recordIdleOrder(list ui.Element, rows []ui.Element) {
+	if slices.Equal(s.lastIDs, s.itemIDs) || list.Bounds().W <= 0 {
 		return
 	}
-	for i, el := range rows {
-		if el.Bounds().H <= 0 || items[i].ID == "" {
+	for _, el := range rows {
+		if el.Bounds().H <= 0 {
 			return
 		}
 	}
-	s.syncIDSlice(&s.lastIDs, items)
+	// syncItems replaces this snapshot when the host changes the order.
+	s.lastIDs = s.itemIDs
 }
 
 func (s *State) clearIdleGeometry() {
@@ -201,10 +180,10 @@ type layoutMemory struct {
 	narrow   bool
 }
 
-func (s *State) retire() {
-	s.drag.resetAll()
-	s.clearIdleGeometry()
-	s.prunedIDs = nil
-	s.pendingFocusID = ""
-	s.revealID = ""
+func (s *State) retire(pool *handlepool.Pool) {
+	for _, handle := range s.handles {
+		pool.Put(*handle)
+	}
+	pool.Put(s.scroll.Handle)
+	*s = State{scroll: ui.ScrollState{X: s.scroll.X, Y: s.scroll.Y}}
 }

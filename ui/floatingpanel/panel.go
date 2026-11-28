@@ -45,6 +45,8 @@ type TriggerOptions struct {
 // Width defaults to 360 DIP and clamps to the viewport with 12 DIP edge margins.
 // Backdrop defaults to BackdropScrim. ReduceMotion disables entrance/exit
 // motion in addition to the system preference.
+// A matching Appearance supplies the panel palette. An Appearance with a nil
+// Theme overrides only the overlay color. Other windows' appearances are ignored.
 //
 // FallbackFocus optionally supplies a mounted handle to receive focus on close
 // if the active anchor is unmounted or disabled (otherwise Panel falls back to
@@ -87,8 +89,26 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 		Style: o.Style,
 		Icon:  o.Icon,
 	}).Bind(anchor)
-	if !o.Style.Disabled {
+	// A stable button can be rebound while the pointer is held. Discard that
+	// activation through release, including a switch back to the first target.
+	type target struct {
+		state      *State
+		anchor     *ui.Handle
+		generation uint64
+	}
+	type binding struct {
+		target   target
+		canceled bool
+	}
+	current := target{state: state, anchor: anchor, generation: state.openGeneration}
+	bound := ui.Local(b, "fp-trigger", func() binding { return binding{target: current} })
+	accept := bound.target == current && !bound.canceled
+	bound.target, bound.canceled = current, !accept && b.Pressed()
+	if accept && !o.Style.Disabled {
 		b.OnClick(func() {
+			if state.openGeneration != current.generation {
+				return
+			}
 			if o.OnOpen != nil {
 				o.OnOpen()
 				return
@@ -106,8 +126,10 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 //
 // While open, Panel establishes a modal overlay scope with Escape and
 // outside-click dismissal, keeps header and footer stationary around a
-// scrolling body, and clamps to the viewport using current layout height. The
-// moment close begins, Panel releases the modal scope and restores focus
+// scrolling body, and clamps to the viewport using current layout height.
+// A hidden, disabled, removed or scrolled-away anchor dismisses the panel.
+// An edit stays open when shrinking the window puts its anchor outside the viewport.
+// The moment close begins, Panel releases the modal scope and restores focus
 // immediately while the visual copy glides out inertly via paint-only
 // AnimatePose without rebuilding the surrounding window tree.
 func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.Element {
@@ -136,15 +158,10 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 
 	now := c.Now()
-	var guard func() bool
-	if state.open || now.Before(state.closingUntil) || state.returnFocus {
-		guard = overlay.WatchAnchor(c, owner, nil, func() {
-			state.Close()
-			suspendPanel(c, state)
-		})
-		if guard == nil {
-			return ui.Element{}
-		}
+	if owner.IsDisabled() {
+		state.Close()
+		suspendPanel(c, state)
+		return ui.Element{}
 	}
 
 	if state.cancelFocus != nil {
@@ -205,15 +222,17 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 	estH = min(estH, maxAvailH)
 
-	anchor := state.activeAnchor
-	var measuredAnchor ui.Rect
-	if anchor != nil {
-		measuredAnchor = anchor.Bounds(c)
-		if measuredAnchor.W > 0 && measuredAnchor.H > 0 {
-			state.anchorRect = measuredAnchor
-		}
+	measuredAnchor := state.activeAnchor.Bounds(c)
+	probe := overlay.Owner(c, panelLayoutKey(owner.ID())).AccessHidden(true)
+	watchPanelLayout(c, probe, owner, state, measuredHeight, measuredAnchor)
+	guard := func() bool {
+		_, available := readLayout(c, owner, state.lastOwner)
+		return available
 	}
-	anchorRect := state.anchorRect
+	anchorRect := measuredAnchor
+	if anchorRect.W <= 0 || anchorRect.H <= 0 {
+		anchorRect = state.lastAnchor.bounds
+	}
 	rtl := c.Direction() == ui.RightToLeft
 	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement, rtl)
 
@@ -246,27 +265,22 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 
 	var dlg ui.Element
-	ui.Overlay(c, func() {
-		c.Key(fpOverlayKey{state: state, gen: state.openGeneration})
+	overlay.Owner(c, fpOverlayKey{state: state, gen: gen}).Children(func() {
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
 			back.Modal()
 			target := back
-			shortcut := back
 			if text != nil {
 				// Replace the dismissal target without remounting the modal or its helpers.
 				back.Children(func() {
 					target = ui.Box(c.Key(text.epoch)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 				})
-				// A shortcut for an unmounted target may be retried on the next one.
-				// Consume Escape at the stable owner even while the new target is mounting.
-				shortcut = owner
 			}
 			target.OnClick(dismiss)
-			// Keep Escape's overlay priority, but read its owner's disabled
-			// state after the host has finished building the route.
-			if shortcut.OverlayShortcut(0, ui.KeyEscape) && (text == nil || target.InView()) {
-				shortcut.SetChanged().OnChange(dismiss)
+			// Consume Escape at the stable probe. A key delivered during
+			// replacement belongs to the previous target, not the mounting one.
+			if probe.OverlayShortcut(0, ui.KeyEscape) && target.InView() {
+				probe.SetChanged().OnChange(dismiss)
 			}
 		}
 
@@ -276,7 +290,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		}
 
 		buildCard := func() ui.Element {
-			card := tok.ApplyFloating(ui.Box(c), o.Appearance).
+			card := tok.ApplyFloating(ui.Box(c)).
 				Column().
 				Width(panelW).MaxHeight(maxAvailH).MinWidth(0).Shrink(0).
 				Label(o.Title).Description(o.Subtitle).
@@ -289,13 +303,6 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 			if state.open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
-				// Follow size or anchor changes discovered during layout.
-				services := c.Services()
-				card.Draw(func(_ *ui.Painter, r ui.Rect) {
-					if r.H != measuredHeight || (anchor != nil && anchor.Bounds(c) != measuredAnchor) {
-						services.Invalidate()
-					}
-				})
 			}
 			return card
 		}
@@ -396,7 +403,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		}
 	})
 	if text != nil {
-		text.dispatch(c, owner, guard)
+		text.dispatch(c, probe, guard)
 	}
 	return dlg
 }
@@ -426,11 +433,14 @@ func deliverCloses(c *ui.Context, state *State, onClose func()) {
 }
 
 func beginClose(c *ui.Context, state *State, o PanelOptions, reduceMotion bool, now time.Time) {
-	if !reduceMotion && state.enteredGen == state.openGeneration {
+	first := 0
+	if state.anchorLost {
+		first = 1
+	} else if !reduceMotion && state.enteredGen == state.openGeneration {
 		state.closingUntil = now.Add(exitMotionDuration)
 	}
 	state.returnFocus = false
-	requestCloseFocus(c, state, o, 0)
+	requestCloseFocus(c, state, o, first)
 }
 
 func requestCloseFocus(c *ui.Context, state *State, o PanelOptions, first int) {
@@ -458,10 +468,15 @@ func requestCloseFocus(c *ui.Context, state *State, o PanelOptions, first int) {
 
 func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	t := c.Theme()
-	// An appearance supplied only to set overlay opacity leaves the live
-	// window theme in charge of mode and contrast.
-	if appearance != nil && appearance.Theme == t {
-		return theme.TokensForAppearance(appearance)
+	if appearance != nil {
+		switch appearance.Theme {
+		case nil:
+			tok := theme.TokensFor(t)
+			tok.Surface.Overlay = appearance.Overlay
+			return tok
+		case t:
+			return theme.TokensForAppearance(appearance)
+		}
 	}
 	return theme.TokensFor(t)
 }

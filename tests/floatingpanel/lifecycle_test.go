@@ -7,6 +7,70 @@ import (
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 )
 
+func TestPanelEscapeBelongsToTheVisibleSession(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		var first, second floatingpanel.State
+		state := &first
+		state.Open(nil)
+		closes := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			floatingpanel.Panel(c.Key("panel"), state, floatingpanel.PanelOptions{
+				Title: "Editor", ReduceMotion: true, OnClose: func() { closes++ },
+			}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
+		}, 480, 320)
+		if replace {
+			state = &second
+		}
+		state.Open(nil)
+		tt.Key(0, ui.KeyEscape)
+		wantCloses := 0
+		if replace {
+			wantCloses = 1
+		}
+		if !state.IsOpen() || closes != wantCloses || !tt.Focused("Inside") {
+			t.Fatalf("replace=%t: stale Escape left open=%t closes=%d", replace, state.IsOpen(), closes)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if state.IsOpen() || closes != wantCloses+1 {
+			t.Fatalf("replace=%t: fresh Escape left open=%t closes=%d", replace, state.IsOpen(), closes)
+		}
+	}
+}
+
+func TestHeldTriggerDiscardsReboundTarget(t *testing.T) {
+	for _, change := range []string{"state", "anchor", "switch back"} {
+		t.Run(change, func(t *testing.T) {
+			var first, second floatingpanel.State
+			var a, b ui.Handle
+			state, anchor := &first, &a
+			opens := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				floatingpanel.Trigger(c.Key("trigger"), state, "Open", floatingpanel.TriggerOptions{
+					Anchor: anchor, OnOpen: func() { opens++; state.Open(anchor) },
+				})
+				floatingpanel.Panel(c.Key("panel"), state, floatingpanel.PanelOptions{Title: "Editor", ReduceMotion: true}, nil, nil)
+			}, 480, 320)
+			release := pressAction(t, tt, "Open")
+			if change == "anchor" {
+				anchor = &b
+			} else {
+				state = &second
+			}
+			if change == "switch back" {
+				tt.Frame()
+				state = &first
+			}
+			release()
+			if opens != 0 || first.IsOpen() || second.IsOpen() {
+				t.Fatal("release opened a rebound trigger")
+			}
+			if err := tt.Click("Open"); err != nil || opens != 1 || !state.IsOpen() {
+				t.Fatalf("fresh click: err=%v opens=%d open=%t", err, opens, state.IsOpen())
+			}
+		})
+	}
+}
+
 func TestFreshOpenDraftWaitsForCurrentSource(t *testing.T) {
 	for _, previouslyBound := range []bool{false, true} {
 		name := "first binding"
@@ -146,6 +210,43 @@ func TestTextPanelFooterRemainsReachableDuringNarrowResize(t *testing.T) {
 	}
 	if err := tt.Click("Cancel"); err != nil || f.state.IsOpen() {
 		t.Fatalf("resized Cancel did not close panel: click error=%v open=%v", err, f.state.IsOpen())
+	}
+}
+
+func TestTextPanelKeepsDraftWhenResizeMovesAnchorOutsideWindow(t *testing.T) {
+	var state floatingpanel.State
+	var anchor ui.Handle
+	source := floatingpanel.Source{ID: "note", Revision: 1, Value: "Original"}
+	var changes []floatingpanel.Change
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		top := float32(60)
+		if w < 400 {
+			top = 340
+		}
+		ui.Box(c).Absolute().Top(top).Size(160, 80).Children(func() {
+			ui.Box(c).Size(80, 24).Bind(&anchor)
+			floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true}, Label: "Name",
+				OnConfirm: func(ch floatingpanel.Change) error { changes = append(changes, ch); return nil },
+			})
+		})
+	}, 600, 360)
+	tt.SetLocale("en")
+	state.OpenDraft(&anchor, source)
+	tt.Frame()
+	tt.Type("Pending")
+	tt.SetSize(360, 300)
+	if !state.IsOpen() || state.Draft() != "Pending" || !tt.Focused("Name") {
+		t.Fatal("responsive layout interrupted the edit on resize")
+	}
+	tt.Type(" edit")
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	want := floatingpanel.Change{ID: source.ID, Revision: source.Revision, Value: "Pending edit"}
+	if state.IsOpen() || len(changes) != 1 || changes[0] != want {
+		t.Fatalf("resized editor: open=%t changes=%+v, want %+v", state.IsOpen(), changes, want)
 	}
 }
 

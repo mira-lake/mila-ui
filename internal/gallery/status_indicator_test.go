@@ -42,8 +42,8 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			}
 			mustClick(t, tt, "减少此示例的动效")
 			tt.SetLocale("en")
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "更新任务, Completed"); !ok || !s.StatusIndicator.ReduceMotion {
-				t.Fatal("locale fallback reset demo state or missed library translation")
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Update task, Completed"); !ok || !s.StatusIndicator.ReduceMotion {
+				t.Fatal("switching to English lost the translated status or reduced motion setting")
 			}
 			for _, section := range s.documentSections() {
 				if width < 1200 {

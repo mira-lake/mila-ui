@@ -30,13 +30,11 @@ func applyKeyboardDirJump(
 }
 
 func (sess *pickerSession) handleTextKey(
-	c *ui.Context,
 	k ui.TextKey,
 	state *State,
 	o Options,
 	selStart, selEnd int,
 	isInlineInput bool,
-	onEscape func(),
 ) bool {
 	// Never intercept Left/Right arrows — native text caret editing always stays intact.
 	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
@@ -84,10 +82,7 @@ func (sess *pickerSession) handleTextKey(
 			state.CancelCreateFolder()
 			return true
 		}
-		if onEscape != nil {
-			onEscape()
-			return true
-		}
+		// DialogBase handles Escape after the editor and nested help.
 		return false
 	}
 
@@ -152,25 +147,15 @@ func (sess *pickerSession) handleTextKey(
 		}
 	}
 
-	// Enter confirms the resolved target directly (or drills into a highlighted folder in ModeFile).
-	if k.Key == ui.KeyEnter && k.Mods == 0 {
-		if k.Text() != sess.buildText {
-			return false
-		}
-		if sess.handleEnter(state, o, isInlineInput) {
-			if isInlineInput && state.inputText != k.Text() {
-				k.SetText(state.inputText)
-				state.setCaretToEnd(state.inputText)
-			}
-			return true
-		}
-		return false
-	}
-
 	return false
 }
 
-func (sess *pickerSession) handleEnter(state *State, o Options, isInlineInput bool) bool {
+// A native submit can follow an edit in the same input batch. By the time
+// the notice runs, the binding includes that edit and the rows may be stale.
+func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
+	if state.inputText != sess.buildText {
+		*sess = prepareSession(state, o, isInlineInput)
+	}
 	if sess.target.enterDrills && sess.target.drillPath != "" {
 		nextText := pathcore.WithTrailingSep(sess.target.drillPath, sess.style)
 		state.navigateTo(sess.target.drillPath, sess.style, false, false, o.OnLoadDirectory)
@@ -181,11 +166,12 @@ func (sess *pickerSession) handleEnter(state *State, o Options, isInlineInput bo
 			state.popupOpen = true
 			state.popupWasOpen = true
 		}
-		return true
+		return
 	}
-	if !sess.target.canConfirm {
-		return false
+	if sess.target.canConfirm {
+		if isInlineInput && state.inputText != sess.target.path {
+			state.setCaretToEnd(sess.target.path)
+		}
+		confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, isInlineInput)
 	}
-	confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, isInlineInput)
-	return true
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,6 +37,7 @@ type railRefresh struct {
 }
 
 type railLocal struct {
+	owner                  motionOwner
 	lastHovered            railSource
 	token                  uint64
 	lastViewportH          float32
@@ -155,7 +157,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	})
 
 	resolved := resolveRailPools(pools)
-	railDisabled := c.WindowHidden() || o.Disabled || root.IsDisabled()
+	railDisabled := c.WindowHidden() || o.Disabled || root.IsDisabled() || local.owner.disabled
 	requestedOpen := state.OpenID != "" && state.OpenID != state.boundID
 	if state.reconcileOpen(resolved, o, railDisabled) {
 		local.exitUntil = time.Time{}
@@ -191,9 +193,14 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	now := c.Now()
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
-	canHover := prefs.AnyHover()
+	live := !railDisabled && motionInView(c, root)
+	still := reduced || !live
+	if still {
+		local.exitUntil = time.Time{}
+	}
+	canHover := prefs.AnyHover() && live
 	dismissPopover := func() {
-		if !reduced {
+		if !still {
 			local.exitUntil = c.Now().Add(popoverExitDuration)
 		}
 		commitOpen(nil, false)
@@ -258,7 +265,16 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	root.Children(func() {
 		c.Key(railMountKey{})
-		sc := ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&state.Scroll)
+		sc := ui.Scroll(c).Fill().Scrollbars(false)
+		if !live && state.Scroll.Scrolling() {
+			// TrackScroll advances a glide and requests frames. Keep its destination
+			// in the caller's ScrollState until the rail has a visible layout.
+			sc.Bind(&state.Scroll.Handle)
+		} else {
+			sc.TrackScroll(&state.Scroll)
+		}
+		local.owner.watch = paintutil.WatchDisabledHandle(c, &state.Scroll.Handle)
+		sc.Draw(func(_ *ui.Painter, _ ui.Rect) { local.owner.disabledAtPaint(c) })
 		mount.Bind(c, sc, railMountKey{}, state, (*RailState).Close)
 		if grad, ok := railFadeMask(tok, hasAbove, hasBelow); ok {
 			sc.MaskLinearGradient(grad)
@@ -293,19 +309,22 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					if btnFocusVis {
 						anyFocusVisible = true
 					}
+					targetX := float32(0)
 					if !itemDisabled && !reduced {
-						targetX := float32(0)
 						if btnHovered || btnFocusVis {
 							targetX = 2.5
 						} else if isOpen {
 							targetX = 1.5
 						}
-						tx := btn.AnimateTo("qp-rail-x", targetX, hoverScaleSpring)
-						if math.Abs(float64(tx)) > 0.04 {
-							btn.Translate(tx, 0)
-						}
+					}
+					var tx float32
+					if still || itemDisabled || !btn.InView() {
+						tx = btn.Jump("qp-rail-x", targetX)
 					} else {
-						btn.Jump("qp-rail-x", 0)
+						tx = btn.AnimateTo("qp-rail-x", targetX, hoverScaleSpring)
+					}
+					if math.Abs(float64(tx)) > 0.04 {
+						btn.Translate(tx, 0)
 					}
 					if entry.key == state.restoreFocus && !itemDisabled && !railAnchorUnavailable(c, root, btn) {
 						btn.Focus()
@@ -341,7 +360,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		})
 
 		pointerOnRail = !railDisabled && root.Hovered()
-		railHovered := pointerOnRail || anyFocusVisible
+		railHovered := live && (pointerOnRail || anyFocusVisible)
 		// Hover micro-nudge chevrons when pools overflow vertically.
 		if railHovered && hasAbove {
 			c.Key("quotapool-rail-nudge-up")
@@ -450,7 +469,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				}
 				panel.Absolute().Left(left).Top(top)
 			}
-			if !reduced {
+			if !still {
 				panel.Transition(ui.ElementTransition{
 					Duration:     150 * time.Millisecond,
 					Ease:         popoverEnterEase,
@@ -459,6 +478,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					Enter:        &ui.Motion{Opacity: 0, Scale: 0.96, X: -4, Flip: true},
 					Exit:         &ui.Motion{Opacity: 0, Scale: 0.98, X: -2, Flip: true},
 				})
+			} else {
+				// Keep the panel registered so stopping motion cannot start an exit copy.
+				panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 			}
 
 			// Give keyboard users a starting point for Tab inside the card.
@@ -516,7 +538,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 				dismissedThisFrame = true
 			}
 		})
-	} else if !reduced && !railDisabled && now.Before(local.exitUntil) {
+	} else if !still && now.Before(local.exitUntil) {
 		// Keep the owner layer mounted briefly while the outgoing exit ghost finishes.
 		overlay.Owner(c, railOverlayKey(local.token))
 		c.After(local.exitUntil.Sub(now))

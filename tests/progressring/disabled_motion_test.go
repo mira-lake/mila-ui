@@ -54,3 +54,24 @@ func TestProgressRingDisabledAncestorStopsBreathingAndTransitions(t *testing.T) 
 		t.Fatal("re-enabled in-progress ring did not resume breathing")
 	}
 }
+
+func TestProgressRingLateDisabledAndResume(t *testing.T) {
+	for _, ancestor := range []bool{false, true} {
+		disabled := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Children(func() {
+				progressring.Ring(c, progressring.Options{Total: 4, Completed: 1, InProgress: 1, Label: "Steps"}).Disabled(disabled && !ancestor)
+			}).Disabled(disabled && ancestor)
+		}, 120, 120)
+		disabled = true
+		tt.Frame()
+		if tt.FramePending() {
+			t.Errorf("late disabled (ancestor=%t) scheduled breathing", ancestor)
+		}
+		disabled = false
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("enabled ring did not resume breathing")
+		}
+	}
+}

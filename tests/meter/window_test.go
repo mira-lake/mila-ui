@@ -57,9 +57,7 @@ func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
 	if !ok || !busy.Busy || !busy.Disabled || busy.Bounds != idle.Bounds {
 		t.Fatalf("running changed geometry or lost native busy state: %+v", busy)
 	}
-	if err := tt.Click("正在生成摘要"); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickAt(busy.Bounds.X+busy.Bounds.W/2, busy.Bounds.Y+busy.Bounds.H/2)
 	if calls != 1 {
 		t.Fatal("busy action emitted another intent")
 	}

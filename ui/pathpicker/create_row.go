@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -26,7 +25,7 @@ func renderInlineCreateRow(
 		return
 	}
 	c.Key("inline-create-folder")
-	problem := pathcore.ValidateEntryName(state.createDraft, state.existingEntryNames(), style)
+	problem := state.validateCreateName(state.createDraft, style)
 	liveError := state.createError
 	if liveError == "" && strings.TrimSpace(state.createDraft) != "" && problem != pathcore.NameOK {
 		liveError = nameProblemMessage(c, problem)
@@ -38,7 +37,7 @@ func renderInlineCreateRow(
 		if state.createPending {
 			return
 		}
-		p := pathcore.ValidateEntryName(state.createDraft, state.existingEntryNames(), style)
+		p := state.validateCreateName(state.createDraft, style)
 		if p != pathcore.NameOK {
 			state.createError = nameProblemMessage(c, p)
 			return
@@ -72,7 +71,6 @@ func renderInlineCreateRow(
 
 				c.Key("create-input")
 				placeholder := i18n.Text(c, "pathPickerNewFolderPlaceholder", nil)
-				suppressSubmit := overlay.TakePreeditSubmit(&state.createCompEnter)
 				ed := ui.TextInputBase(c, &state.createDraft).
 					Bind(&state.createHandle).
 					Grow(1).MinWidth(0).Height(26).
@@ -84,30 +82,21 @@ func renderInlineCreateRow(
 					Disabled(state.createPending).
 					Invalid(hasErr).
 					Label(i18n.Text(c, "pathPickerNewFolder", nil)).
-					OnChange(func() { state.createError = "" }).
-					OnSubmit(func() {
-						if !suppressSubmit {
-							submit()
-						}
-					})
+					OnChange(func() { state.createError = "" })
 				if state.createAutoFocus {
 					ed.AutoFocus()
 					state.createAutoFocus = false
 				}
-				composing := ed.Composing()
-				ed.OnTextKey(func(k ui.TextKey) bool {
-					if trackPreeditKey(k, composing, &state.createCompEnter) {
-						return false
-					}
+				bindEditorKeys(ed, &state.createCompEnter, func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						cancel()
 						return true
 					}
 					return false
-				})
+				}, submit)
 
 				c.Key("create-submit")
-				button.Button(c, i18n.Text(c, "pathPickerCreateConfirm", nil), button.Options{
+				createButton := button.Button(c, i18n.Text(c, "pathPickerCreateConfirm", nil), button.Options{
 					Style: button.Style{
 						Variant:      button.Primary,
 						Size:         button.Small,
@@ -115,15 +104,17 @@ func renderInlineCreateRow(
 						Busy:         state.createPending,
 						ReduceMotion: reduced,
 					},
-				}).OnClick(submit)
+				})
+				onVisibleClick(createButton, submit)
 
 				c.Key("create-cancel")
-				button.IconButton(c, i18n.Text(c, "pathPickerCancel", nil), icons.X(), button.Style{
+				cancelButton := button.IconButton(c, i18n.Text(c, "pathPickerCancel", nil), icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					Disabled:     state.createPending,
 					ReduceMotion: reduced,
-				}).OnClick(cancel)
+				})
+				onVisibleClick(cancelButton, cancel)
 			})
 
 			if liveError != "" {

@@ -7,8 +7,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -74,6 +75,7 @@ type numberInputState struct {
 	pendingFocusEditor  bool
 	pendingFocusDisplay bool
 
+	editorKeys       *overlay.PreeditTracker
 	editorGeneration uint64
 	displayEvents    []ui.InputEvent
 
@@ -309,8 +311,7 @@ func NumberInput(c *ui.Context, value *string, o NumberOptions) ui.Element {
 	// Validation precedes the control visually. Its accessible error link is
 	// set after building the active editor.
 	root := ui.Column(c).Reverse().Justify(ui.End).FillWidth().MinWidth(0).Disabled(o.Disabled).DimDisabled(false)
-	rootHandle := handlepool.Local(c, root, "number-root")
-	root.Bind(rootHandle)
+	disabledWatch := paintutil.BindDisabledWatch(c, root)
 	mount := ui.Local(root, numberInputKey{}, func() numberMount { return numberMount{} })
 	inView := root.InView()
 	mount.seenInView = mount.seenInView || inView
@@ -327,10 +328,7 @@ func NumberInput(c *ui.Context, value *string, o NumberOptions) ui.Element {
 			Height(o.Size.Height()).AlignItems(ui.Center).Gap(0)
 		frame.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			// Ancestors can set Disabled after building their children.
-			if target := c.Resolve(*rootHandle); target.Valid() && target.IsDisabled() != mount.lateDisabled {
-				mount.lateDisabled = target.IsDisabled()
-				c.Invalidate()
-			}
+			disabledWatch.Sample(c, &mount.lateDisabled)
 		})
 		buildNumberFrame(c, frame, value, o, disabled, unavailable)
 	})
@@ -341,7 +339,8 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	st := ui.Local(frame, numberInputKey{}, func() numberInputState { return numberInputState{} })
-	editorHadFocus := st.wasEditorFocused
+	editorKeys := st.editorKeys
+	st.editorKeys = nil
 	if value == nil {
 		value = new(string)
 	}
@@ -415,8 +414,16 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 			}
 			focused := ed.Focused()
 			if !unavailable {
-				ed.OnSubmit(func() { b.finishEdit(true, o.ClampOnBlur) })
-				ed.OnShortcut(0, ui.KeyEscape, b.cancelEdit)
+				keys := overlay.TrackPreedit(ed)
+				ed.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter && keys.Composing(k) }).
+					OnSubmit(func() { b.finishEdit(true, o.ClampOnBlur) })
+				if keys.Shortcut(ed, 0, ui.KeyEscape) {
+					frame.SetChanged().OnChange(b.cancelEdit)
+				}
+				if focused {
+					st.editorKeys = keys
+					editorKeys = keys
+				}
 				if st.wasEditorFocused && !focused && st.editing {
 					ed.SetChanged().OnChange(func() { b.finishEdit(false, o.ClampOnBlur) })
 				}
@@ -515,13 +522,18 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 		}
 	}
 
-	// Keep the step shortcut on the binding if an external value replaced
-	// the focused editor with the display in this build.
-	if !unavailable && (st.wasEditorFocused || editorHadFocus) {
-		frame.OnShortcut(0, ui.KeyUp, func() { b.stepFromEditor(1, showEditor) }).
-			OnShortcut(0, ui.KeyDown, func() { b.stepFromEditor(-1, showEditor) }).
-			OnShortcut(ui.Shift, ui.KeyUp, func() { b.stepFromEditor(10, showEditor) }).
-			OnShortcut(ui.Shift, ui.KeyDown, func() { b.stepFromEditor(-10, showEditor) })
+	// After the editor loses focus, drain only keys it observed. Arrows
+	// pressed on the step buttons remain available to the host.
+	if !unavailable && editorKeys != nil {
+		bindStep := func(mods ui.Modifiers, key ui.Key, steps int64) {
+			if (st.wasEditorFocused || editorKeys.PendingShortcut(mods, key)) && editorKeys.Shortcut(frame, mods, key) {
+				frame.SetChanged().OnChange(func() { b.stepFromEditor(steps, showEditor) })
+			}
+		}
+		bindStep(0, ui.KeyUp, 1)
+		bindStep(0, ui.KeyDown, -1)
+		bindStep(ui.Shift, ui.KeyUp, 10)
+		bindStep(ui.Shift, ui.KeyDown, -10)
 	}
 	if events := st.displayEvents; len(events) > 0 {
 		st.displayEvents = nil

@@ -1,19 +1,5 @@
 {
   "@@locale": "zh-Hans",
-  "@animatedTagAdd": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@animatedTagRemove": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "@badgeUnread": {
     "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
   },
@@ -70,227 +56,6 @@
       }
     }
   },
-  "@composerAttachmentInspectImage": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerAttachmentRemove": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerAttachmentRetry": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerCompletionRemoveRef": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerDockOverflow": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerDraftAttachmentOnly": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerDraftIndicatorLabel": {
-    "placeholders": {
-      "current": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerExecPinFavorite": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerExecProviderCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerExecUnpinFavorite": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerOrchBarrierDesc": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerOrchBatchFailed": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchBatchPendingAsk": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchBatchTitle": {
-    "placeholders": {
-      "completed": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchEditingBanner": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchEditingPill": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchMergedBadge": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchMsgCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchRemoveItem": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerOrchSelectedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchSummary": {
-    "placeholders": {
-      "messages": {
-        "type": "int"
-      },
-      "turns": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchSummaryWithBatches": {
-    "placeholders": {
-      "batches": {
-        "type": "int"
-      },
-      "turns": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerOrchTurnTitle": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
-  "@composerPastedDetails": {
-    "placeholders": {
-      "chars": {
-        "type": "String"
-      },
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPastedInspect": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPastedRemove": {
-    "placeholders": {
-      "lines": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerPinAction": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerSendTooltipShortcut": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "shortcut": {
-        "type": "String"
-      }
-    }
-  },
-  "@composerUnpinAction": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "@copyCopied": {
     "description": "Clipboard write receipt shown by CopyButton."
   },
@@ -326,54 +91,6 @@
   "@linkExternal": {
     "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
   },
-  "@messageNavCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavIndex": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      },
-      "saved": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavIndexed": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavMatches": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavPartial": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@messageNavPartialIndex": {
-    "placeholders": {
-      "indexed": {
-        "type": "int"
-      }
-    }
-  },
   "@modeHint": {
     "description": "Tooltip naming the current and next mode.",
     "placeholders": {
@@ -396,109 +113,11 @@
       }
     }
   },
-  "@numberInputAbove": {
-    "placeholders": {
-      "max": {
-        "type": "String"
-      }
-    }
-  },
-  "@numberInputBelow": {
-    "placeholders": {
-      "min": {
-        "type": "String"
-      }
-    }
-  },
-  "@numberInputPlaces": {
-    "placeholders": {
-      "places": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationLabel": {
-    "description": "Default accessible name for a pagination navigation landmark."
-  },
-  "@paginationPage": {
-    "description": "Accessible name for a 1-based page button.",
-    "placeholders": {
-      "page": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationStatusTotal": {
-    "description": "Collection pagination status readout when total count is known.",
-    "placeholders": {
-      "loaded": {
-        "type": "int"
-      },
-      "page": {
-        "type": "int"
-      },
-      "pageSize": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@paginationStatusUnknown": {
-    "description": "Collection pagination status readout when total count is unknown.",
-    "placeholders": {
-      "loaded": {
-        "type": "int"
-      },
-      "page": {
-        "type": "int"
-      },
-      "pageSize": {
-        "type": "int"
-      }
-    }
-  },
   "@passwordHide": {
     "description": "Inline password conceal action."
   },
   "@passwordShow": {
     "description": "Inline password reveal action."
-  },
-  "@pathPickerConfirmNamed": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@pathPickerCreateAndSelect": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@pathPickerCreateInlineAction": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@pathPickerEmptyFiltered": {
-    "placeholders": {
-      "query": {
-        "type": "String"
-      }
-    }
-  },
-  "@pathPickerEmptyHiddenHint": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "@presenceAccessible": {
     "description": "Accessible label combining an entity or node name with its presence state.",
@@ -525,107 +144,6 @@
   },
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "@progressRingCount": {
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@recorderInPlaceBusyCancelHint": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@recorderInPlaceRecordingHint": {
-    "placeholders": {
-      "elapsed": {
-        "type": "String"
-      },
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@recorderInPlaceRecordingNoCancelHint": {
-    "placeholders": {
-      "elapsed": {
-        "type": "String"
-      },
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@reorderListEmpty": {
-    "description": "Fallback empty-state caption when a reorderable list has zero items."
-  },
-  "@reorderListGroupCollapse": {
-    "description": "Accessible label for collapsing a reorderable group.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@reorderListGroupExpand": {
-    "description": "Accessible label for expanding a reorderable group.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@reorderListGroupRejectIncoming": {
-    "description": "Accessible note for a reorderable group that rejects incoming transfers."
-  },
-  "@reorderListHandle": {
-    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListHandleHint": {
-    "description": "Accessible description on an active reorder grip handle."
-  },
-  "@reorderListLabel": {
-    "description": "Default accessible label for a reorderable priority list."
-  },
-  "@reorderListMoved": {
-    "description": "Live announcement emitted when an item moves to a new 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListUntitled": {
-    "description": "Fallback item name when Title is empty.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      }
-    }
   },
   "@saveConfirmed": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
@@ -668,48 +186,6 @@
       }
     }
   },
-  "@selectionBarAnnounce": {
-    "description": "宿主选择变化后的无障碍数量播报；数量和名词均为宿主事实。",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "noun": {
-        "type": "String"
-      }
-    }
-  },
-  "@selectionBarClear": {
-    "description": "清除选择图标按钮的无障碍名称和提示。"
-  },
-  "@selectionBarItem": {
-    "description": "所选对象的默认单数名词。"
-  },
-  "@selectionBarItems": {
-    "description": "所选对象的默认复数名词。"
-  },
-  "@selectionBarLabel": {
-    "description": "上下文选择操作条的无障碍名称。"
-  },
-  "@sendButtonEmpty": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonSend": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonStop": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sendButtonSubmitting": {
-    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
-  },
-  "@sessionHoverWorkersMore": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@sliderNumberInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   },
@@ -739,6 +215,12 @@
   "@switchRetry": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
+  "@tabsScrollBack": {
+    "description": "Accessible name for scrolling the tab strip toward its logical start."
+  },
+  "@tabsScrollForward": {
+    "description": "Accessible name for scrolling the tab strip toward its logical end."
+  },
   "@tabsAdd": {
     "description": "Native content tab actions."
   },
@@ -753,103 +235,11 @@
   "@tabsLabel": {
     "description": "Native content tab actions."
   },
-  "@tabsScrollBack": {
-    "description": "Accessible name for scrolling the tab strip toward its logical start."
-  },
-  "@tabsScrollForward": {
-    "description": "Accessible name for scrolling the tab strip toward its logical end."
-  },
   "@tagClose": {
     "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
     "placeholders": {
       "label": {
         "type": "String"
-      }
-    }
-  },
-  "@tagInputCreate": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@tagInputDuplicate": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionDismiss": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionOpen": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorActionStop": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorFailedCount": {
-    "placeholders": {
-      "failed": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorRowAccessible": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      },
-      "status": {
-        "type": "String"
-      },
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "@taskMonitorRunningCount": {
-    "placeholders": {
-      "running": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorRunningOfTotal": {
-    "placeholders": {
-      "running": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorTotalCount": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@taskMonitorWaitingCount": {
-    "placeholders": {
-      "waiting": {
-        "type": "int"
       }
     }
   },
@@ -915,15 +305,6 @@
   "@terrainZoomOut": {
     "description": "Activity Terrain native chart label or hint."
   },
-  "@toolbarLabel": {
-    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
-  },
-  "@toolbarMore": {
-    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
-  },
-  "@toolbarMoreAttention": {
-    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
-  },
   "@treeTableSelectRow": {
     "placeholders": {
       "name": {
@@ -941,16 +322,16 @@
       }
     }
   },
-  "@usageOver": {
+  "@usageReadableWindowShare": {
     "placeholders": {
-      "amount": {
+      "percent": {
         "type": "String"
       }
     }
   },
-  "@usageReadableWindowShare": {
+  "@usageOver": {
     "placeholders": {
-      "percent": {
+      "amount": {
         "type": "String"
       }
     }
@@ -969,6 +350,1627 @@
       },
       "percent": {
         "type": "String"
+      }
+    }
+  },
+  "annotationAdd": "添加批注",
+  "annotationCancel": "取消",
+  "annotationCard": "批注卡片 {number}",
+  "annotationChanged": "正文版本已变化；原批注仍保留，请回到原版本查看或明确开始新批注。",
+  "annotationCollapseQuote": "收起引文",
+  "annotationComment": "批注意见",
+  "annotationDone": "完成编辑",
+  "annotationEdit": "编辑这条意见",
+  "annotationEmpty": "选中正文后添加批注，也可以只写整体意见。",
+  "annotationExpandQuote": "展开完整引文",
+  "annotationLocateSource": "定位批注 {number} 的原文",
+  "annotationNumber": "批注 {number}",
+  "annotationOpenNote": "查看批注 {number}",
+  "annotationOverall": "整体意见",
+  "annotationOverallPlaceholder": "补充对整份内容的意见…",
+  "annotationPlaceholder": "写下修改建议、问题，或希望保留的内容…",
+  "annotationQuote": "原文引文",
+  "annotationRemove": "移除批注",
+  "annotationReview": "批注意见",
+  "annotationSelection": "选区批注",
+  "annotationShortcut": "Ctrl/⌘ + Enter",
+  "annotationSubmit": "提交意见",
+  "areaInvalidData": "当前数据无法堆叠；百分比组成须为非负值。",
+  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。",
+  "areaShareUnknown": "占比未知",
+  "areaTotal": "合计",
+  "badgeUnread": "有未读提醒",
+  "barInspectVerticalHelp": "悬停读数；Tab 后用上下键、Home／End，Esc 清除",
+  "barInvalidData": "当前组成无法绘制；百分比须为非负值且不叠加原始目标。",
+  "barTarget": "目标",
+  "breadcrumbLabel": "页面路径",
+  "breadcrumbMore": "更多层级",
+  "calendarApply": "确定",
+  "calendarBackToToday": "回到今天",
+  "calendarCancel": "取消",
+  "calendarClear": "清除日期",
+  "calendarEnd": "选择结束日期",
+  "calendarNext": "下一页",
+  "calendarPlaceholder": "选择日期",
+  "calendarPrevious": "上一页",
+  "calendarReelAM": "上午",
+  "calendarReelAt": "{day} {time}",
+  "calendarReelClear": "清除日期与时间",
+  "calendarReelConfirm": "确定",
+  "calendarReelDay": "日期",
+  "calendarReelHour": "小时",
+  "calendarReelLabel": "日期与时间",
+  "calendarReelMinute": "分钟",
+  "calendarReelMonth": "月份",
+  "calendarReelPM": "下午",
+  "calendarReelPeriod": "上午或下午",
+  "calendarReelPlaceholder": "选择日期与时间",
+  "calendarReelPresets": "快捷时间",
+  "calendarReelReset": "重置",
+  "calendarReelYear": "年份",
+  "calendarToday": "今天",
+  "calendarThisWeek": "本周",
+  "calendarThisMonth": "本月",
+  "calendarThisQuarter": "本季度",
+  "calendarThisYear": "今年",
+  "checklistAction": "{action}：{task}",
+  "checklistEmpty": "未提供清单条目",
+  "checklistLabel": "任务清单",
+  "checklistSummary": "当前清单：{done} / {total} 已完成",
+  "codeBlockCloseFind": "关闭查找",
+  "codeBlockCollapse": "收起代码",
+  "codeBlockContent": "代码内容",
+  "codeBlockCopied": "已复制原文",
+  "codeBlockCopy": "复制原文",
+  "codeBlockCurrentLine": "第 {line, number, ::group-off} 行，共 {lines, number, ::group-off} 行，第 {column, number, ::group-off} 列",
+  "codeBlockEmpty": "暂无代码",
+  "codeBlockExpand": "展开代码",
+  "codeBlockFind": "查找代码",
+  "codeBlockLatest": "最新输出",
+  "codeBlockInSelection": "在选区中查找",
+  "codeBlockLineRange": "第 1 到 {lines, number, ::group-off} 行，可加 :列",
+  "codeBlockMatchCase": "区分大小写",
+  "codeBlockNext": "下一个匹配",
+  "codeBlockNumbers": "显示行号",
+  "codeBlockPlain": "纯文本",
+  "codeBlockPrevious": "上一个匹配",
+  "codeBlockQuery": "查找内容",
+  "codeBlockRegex": "正则表达式",
+  "codeBlockWholeWord": "全词匹配",
+  "codeBlockWrap": "自动换行",
+  "codeEditorContent": "代码编辑",
+  "codeEditorCopied": "已复制编辑内容",
+  "codeEditorCopy": "复制编辑内容",
+  "codeEditorFoldAll": "折叠全部",
+  "codeEditorGoToLine": "跳转到行",
+  "codeEditorLineCount": "共 {count} 行",
+  "codeEditorModified": "已修改",
+  "codeEditorPosition": "行 {line} · 列 {column}",
+  "codeEditorReadOnly": "只读",
+  "codeEditorRedo": "重做编辑",
+  "codeEditorReplace": "查找与替换",
+  "codeEditorReplaceAll": "全部替换",
+  "codeEditorReplaceOne": "替换当前",
+  "codeEditorReplacement": "替换内容",
+  "codeEditorSave": "保存编辑内容",
+  "codeEditorUndo": "撤销编辑",
+  "codeEditorUnfoldAll": "展开全部",
+  "codeEditorUnmodified": "未修改",
+  "codePosition": "{label}第{position}位",
+  "colorPickerClose": "收起颜色选择器",
+  "colorPickerContrastLabel": "对比度",
+  "colorPickerContrastUnknown": "未提供不透明背景",
+  "colorPickerFormatLabel": "颜色格式",
+  "colorPickerGamutClamped": "已按感知色域映射至 sRGB。",
+  "colorPickerGradeAA": "AA",
+  "colorPickerGradeAAA": "AAA",
+  "colorPickerGradeAALarge": "AA 大字",
+  "colorPickerGradeFail": "未达标",
+  "colorPickerHueLabel": "色相",
+  "colorPickerInputLabel": "颜色值",
+  "colorPickerInvalid": "颜色值格式无效，请输入有效的 Hex、RGB、HSL 或 OKLCH。",
+  "colorPickerLabel": "颜色",
+  "colorPickerOpacityLabel": "不透明度",
+  "colorPickerSVLabel": "饱和度与明度",
+  "colorPickerSwatchAdd": "保存当前颜色",
+  "colorPickerSwatchMoveLeft": "向前移动",
+  "colorPickerSwatchMoveRight": "向后移动",
+  "colorPickerSwatchRemove": "移除色板",
+  "colorPickerSwatchSelect": "选择色板 {color}",
+  "colorPickerSwatchesLabel": "已保存色板",
+  "copyCopied": "已复制",
+  "copyFailed": "复制失败",
+  "dialogClose": "关闭对话框",
+  "diffCopied": "已复制新版本文本",
+  "diffCopyNew": "复制新版本文本",
+  "diffEditable": "新版本可编辑",
+  "diffEqual": "没有文本差异",
+  "diffExpand": "展开全部上下文",
+  "diffKeep": "采用",
+  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
+  "diffNext": "下一个差异",
+  "diffPrevious": "上一个差异",
+  "diffReadOnly": "只读比较",
+  "diffRevert": "还原",
+  "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
+  "diffTitle": "差异对比",
+  "diffUnified": "统一视图",
+  "dropzoneAccepted": "支持格式：{accept}",
+  "dropzoneAnnounceAddedMany": "已添加 {count} 个文件。",
+  "dropzoneAnnounceAddedSingle": "已添加 1 个文件。",
+  "dropzoneAnnounceFailed": "{name} 上传失败：{reason}",
+  "dropzoneAnnounceRemoved": "已移除 {name}",
+  "dropzoneAnnounceRetrying": "正在重试 {name}",
+  "dropzoneAnnounceUploaded": "{name} 已上传",
+  "dropzoneClipboardImage": "clipboard-image.png",
+  "dropzoneDescription": "拖入、粘贴或从设备选择文件",
+  "dropzoneDropMultiple": "松开以添加文件",
+  "dropzoneDropSingle": "松开以添加此文件",
+  "dropzoneDropUpload": "松开以开始上传",
+  "dropzoneFailedDefault": "上传失败",
+  "dropzoneFailedPrefix": "失败：{reason}",
+  "dropzoneFilesList": "已选文件",
+  "dropzoneLabel": "添加文件",
+  "dropzoneLimitExceeded": "最多只能添加 {count} 个文件。",
+  "dropzoneLimitExceededSingle": "最多只能添加 1 个文件。",
+  "dropzonePreparationBusy": "附件正在处理或本批过大，请稍后重试，或减少文件数量和图片大小。",
+  "dropzonePickerUnavailable": "当前运行环境不支持系统文件选择框，请直接将文件拖入此处。",
+  "dropzoneRemove": "移除",
+  "dropzoneRemoveFile": "移除 {name}",
+  "dropzoneRetry": "重试",
+  "dropzoneRetryFile": "重试 {name}",
+  "dropzoneTooLarge": "文件超过上限 {size}",
+  "dropzoneTypeRejectedMany": "部分文件因格式不符未被添加。",
+  "dropzoneTypeRejectedSingle": "{name} 不属于允许的文件格式。",
+  "dropzoneUnreadable": "无法读取本地文件",
+  "dropzoneUpToCount": "最多 {count} 个文件",
+  "dropzoneUpToSingle": "最多 1 个文件",
+  "dropzoneUploaded": "已上传",
+  "dropzoneUploading": "上传中 {percent}%",
+  "dropzoneUploadingFile": "正在上传 {name}",
+  "executionCompleted": "已完成",
+  "executionDisconnected": "连接中断",
+  "executionFailed": "失败",
+  "executionPaused": "已暂停",
+  "executionReady": "待机",
+  "executionStopped": "已停止",
+  "executionThinking": "Thinking",
+  "executionWaiting": "等待回复",
+  "executionWorking": "Working",
+  "fileDocumentConflict": "磁盘观察已变化；本地稿保留，请核对",
+  "fileDocumentEncoding": "仅支持无损 UTF-8 文本；此编码或二进制内容只读",
+  "fileDocumentIncomplete": "正文未完整读取",
+  "fileDocumentLineEndings": "混合或独立 CR 换行只读，避免静默改写",
+  "fileDocumentLocated": "已定位 {id}",
+  "fileDocumentLocationChanged": "原定位版本已变化；请显式重新定位",
+  "fileDocumentLocationInvalid": "定位失效或正文不完整",
+  "fileDocumentLocationRange": "行列超出已读原文",
+  "fileDocumentOutside": "工作区外文件仅可只读",
+  "fileDocumentReadOnly": "当前文件为只读，不可写入",
+  "fileDocumentReading": "阅读",
+  "fileDocumentSource": "源码",
+  "fileDocumentUnknownVersion": "读取版本未知，无法安全保存",
+  "fileDocumentUnsupported": "此格式不支持文本编辑",
+  "fileTreeActions": "文件操作",
+  "fileTreeCancel": "取消",
+  "fileTreeCollapseAll": "全部折叠",
+  "fileTreeConfirm": "确认",
+  "fileTreeContainsChanges": "包含变化的文件",
+  "fileTreeCopyPath": "复制路径",
+  "fileTreeDelete": "删除…",
+  "fileTreeEmpty": "没有可显示的文件",
+  "fileTreeIgnored": "已忽略",
+  "fileTreeInvalidName": "名称不能为空，且不能包含路径分隔符。",
+  "fileTreeLabel": "文件树",
+  "fileTreeLink": "符号链接",
+  "fileTreeLoading": "读取中",
+  "fileTreeMissing": "此对象已不可用，可取消草稿后重新选择。",
+  "fileTreeModified": "未保存修改",
+  "fileTreeName": "名称",
+  "fileTreeNewDirectory": "新建文件夹",
+  "fileTreeNewFile": "新建文件",
+  "fileTreePartial": "未取全",
+  "fileTreePending": "等待操作结果…",
+  "fileTreeReadOnly": "只读",
+  "fileTreeRefresh": "刷新文件",
+  "fileTreeRename": "重命名",
+  "fileTreeRetry": "重试",
+  "fileTreeReveal": "定位当前文件",
+  "fileTreeSearch": "搜索已加载的名称或路径",
+  "fileTreeUnloaded": "未加载",
+  "gaugeUnavailable": "暂无读数",
+  "heatmapEmpty": "尚无活动数据",
+  "heatmapLess": "少",
+  "heatmapLevel": "突出色阶 {level}",
+  "heatmapLoading": "正在更新…",
+  "heatmapMore": "多",
+  "heatmapSelected": "已选择的日期",
+  "holdConfirmed": "已确认",
+  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
+  "indicatorAccessible": "{label}，{state}",
+  "indicatorDone": "已完成",
+  "indicatorFailed": "失败",
+  "indicatorPending": "等待中",
+  "indicatorRunning": "处理中",
+  "indicatorUnknown": "状态未知",
+  "inlineEditAccept": "接受",
+  "inlineEditAsk": "AI 改写",
+  "inlineEditClose": "关闭改写",
+  "inlineEditConflict": "正文已变化，请重新选择要改写的内容",
+  "inlineEditDiscard": "放弃",
+  "inlineEditEdit": "修改要求",
+  "inlineEditFailure": "改写失败，请再试一次。",
+  "inlineEditFormal": "更正式",
+  "inlineEditFormalPrompt": "用更正式、清晰的语气改写这段文字。",
+  "inlineEditGenerating": "正在改写…",
+  "inlineEditGrammar": "纠正语法",
+  "inlineEditGrammarPrompt": "纠正这段文字的错别字与语法，保留原意。",
+  "inlineEditHint": "选中正文，用 AI 修改这一段",
+  "inlineEditInstruction": "改写要求",
+  "inlineEditPlaceholder": "想怎样修改这段文字？",
+  "inlineEditRetry": "再试一次",
+  "inlineEditShorter": "精简",
+  "inlineEditShorterPrompt": "精简这段文字，保留原意。",
+  "inlineEditStop": "停止",
+  "inlineEditSubmit": "开始改写",
+  "inlineEditUnchanged": "这次结果与原文一致",
+  "inlineStatsBinary": "二进制",
+  "inlineStatsBinaryShort": "二进制",
+  "inlineStatsComplete": "完整统计",
+  "inlineStatsCopy": "复制精确计数",
+  "inlineStatsExact": "新增 {added} 行，删除 {deleted} 行",
+  "inlineStatsLabel": "变更统计",
+  "inlineStatsPartial": "部分统计（至少）",
+  "inlineStatsPending": "统计中",
+  "inlineStatsUncountable": "不可计数",
+  "inlineStatsUncountableShort": "不可计",
+  "inlineStatsUnknown": "未知",
+  "inlineTimeCopy": "复制完整日期",
+  "inlineTimeDate": "{month}月{day}日",
+  "inlineTimeDays": "{n}天",
+  "inlineTimeFuture": "{time}后",
+  "inlineTimeFutureDate": "{date}（未来）",
+  "inlineTimeFutureDetail": "未来事件",
+  "inlineTimeHours": "{n}小时",
+  "inlineTimeLabel": "事件时间",
+  "inlineTimeMinutes": "{n}分钟",
+  "inlineTimeNow": "刚刚",
+  "inlineTimeSoon": "不到1分钟后",
+  "inlineTimeUnknown": "事件时间未知",
+  "inlineTimeUnknownNow": "观测时间未知",
+  "inlineTimeWeeks": "{n}周",
+  "inlineTimeYearDate": "{year}年{month}月{day}日",
+  "lineAllHidden": "所有序列已隐藏，可点图例恢复。",
+  "lineAllMissing": "此范围均为缺测，尚无有效读数。",
+  "lineEmpty": "暂无观测数据",
+  "lineInspectHelp": "悬停读数；Tab 后用方向键、Home／End，Esc 清除",
+  "lineInvalidRange": "纵轴范围必须是有限递增数值。",
+  "lineLegendHelp": "悬停高亮，点击显示或隐藏此序列",
+  "lineLoading": "正在读取数据…",
+  "lineMissing": "缺测",
+  "linkExternal": "外部链接",
+  "listLess": "收起",
+  "listMore": "还有 {count} 项",
+  "markdownCopiedSource": "已复制原始Markdown",
+  "markdownCopySource": "复制原始Markdown",
+  "markdownWrapCode": "代码自动换行",
+  "metricsDetails": "详情",
+  "metricsRequests": "本轮请求 · {count}",
+  "metricsRound": "第 {round} 轮",
+  "metricsRoundOutcome": "第 {round} 轮 · {outcome}",
+  "metricsSettings": "显示项目",
+  "metricsSpeedBasis": "速度依据",
+  "modeHint": "{current} → {next}",
+  "modeSwitch": "{current}，切换到{next}",
+  "notificationClose": "关闭通知",
+  "paletteEmpty": "没有匹配的命令",
+  "paletteLoading": "正在加载命令…",
+  "paletteNavigate": "导航",
+  "palettePlaceholder": "输入命令或搜索…",
+  "paletteSearch": "搜索模式",
+  "paletteSelect": "确认",
+  "paletteTitle": "命令面板",
+  "passwordHide": "隐藏密码",
+  "passwordShow": "显示密码",
+  "pieTotal": "可见合计",
+  "pieUnknown": "存在缺测，组成比例未知；可用图例隐藏缺测分类后查看。",
+  "pieZero": "可见总量为 0，暂无组成比例。",
+  "presenceAccessible": "{name}，{status}",
+  "presenceBusy": "繁忙",
+  "presenceDegraded": "状态降级",
+  "presenceError": "连接异常",
+  "presenceOffline": "离线",
+  "presenceOnline": "在线",
+  "recorderBusy": "处理中",
+  "recorderCancel": "取消录音",
+  "recorderConfirm": "完成录音",
+  "recorderLabel": "录音",
+  "recorderStart": "开始录音",
+  "recorderInPlaceBusyCancelHint": "{label}（Esc 取消）",
+  "@recorderInPlaceBusyCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceRecordingHint": "{label} · {elapsed}（Esc 取消）",
+  "@recorderInPlaceRecordingHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "recorderInPlaceRecordingNoCancelHint": "{label} · {elapsed}",
+  "@recorderInPlaceRecordingNoCancelHint": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "saveConfirmed": "已确认",
+  "saveFailed": "保存失败 · 修改仍保留",
+  "saveSaving": "保存中 · 等待回执",
+  "saveUnchanged": "未修改",
+  "saveUnknown": "结果未知 · 请核对后再操作",
+  "saveUnsaved": "有未保存修改",
+  "selectClear": "清空选择",
+  "selectEmpty": "没有匹配项",
+  "selectLoading": "正在读取选项…",
+  "selectOpen": "展开或收起选项",
+  "selectPlaceholder": "请选择…",
+  "selectRemove": "移除 {label}",
+  "sessionAgents": "主会话空闲，已知子任务仍在运行",
+  "sessionError": "已知执行异常",
+  "sessionIdle": "空闲、本轮完成或已中断",
+  "sessionInterrupting": "中断结果待确认",
+  "sessionProgramUnread": "{program} · 有未读回复",
+  "sessionReleased": "已确认释放或尚未运行",
+  "sessionRunning": "正在执行",
+  "sessionUnknown": "重连中或运行状态待确认",
+  "sessionUnread": "空闲且有未读回复",
+  "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
+  "sessionWithUnread": "{status} · 有未读回复",
+  "skeletonLoading": "正在加载内容",
+  "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
+  "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
+  "spoilerHide": "隐藏{label}",
+  "spoilerLabel": "遮盖文本",
+  "spoilerShow": "显示{label}",
+  "stepperEmpty": "尚无步骤",
+  "stepperLabel": "步骤进度",
+  "stepperNumber": "步骤 {number}",
+  "switchCheck": "核对保存结果",
+  "switchNotLoaded": "尚未读取当前设置",
+  "switchRetry": "重试保存",
+  "tableEmpty": "暂无数据",
+  "tabsScrollBack": "向前浏览标签页",
+  "tabsScrollForward": "向后浏览标签页",
+  "tabsAdd": "新增标签页",
+  "tabsClose": "关闭{label}",
+  "tabsLabel": "内容标签页",
+  "tagClose": "移除{label}",
+  "terrainBusiest": "最活跃日",
+  "terrainCoverage": "已知 {count}/168 小时 · 斜线为缺测",
+  "terrainEmpty": "暂无小时数据",
+  "terrainHint": "拖动旋转 · 捏合或滚轮缩放 · 点选柱体聚焦",
+  "terrainKeys": "方向键浏览小时；Shift 加方向键旋转；加减键缩放；Enter 聚焦；Esc 返回全周，再次按下清除。",
+  "terrainKnownTotal": "已知小时合计",
+  "terrainLess": "较少",
+  "terrainLoading": "正在读取小时数据…",
+  "terrainMore": "较多",
+  "terrainNoPeak": "暂无非零峰值",
+  "terrainPeaks": "峰值时段",
+  "terrainPerspective": "透视",
+  "terrainReset": "重置视角",
+  "terrainStage": "活动地形舞台",
+  "terrainTop": "俯视",
+  "terrainTotal": "本周总量",
+  "terrainView": "查看方式",
+  "terrainZoomIn": "放大地形",
+  "terrainZoomOut": "缩小地形",
+  "timerEnding": "即将结束",
+  "timerFinished": "已结束",
+  "timerIdle": "就绪",
+  "timerLabel": "计时器",
+  "timerOverdue": "已超时",
+  "timerPause": "暂停计时",
+  "timerPaused": "已暂停",
+  "timerReset": "重置计时",
+  "timerResume": "继续计时",
+  "timerRunning": "运行中",
+  "timerStart": "开始计时",
+  "timerUnknown": "读数不可用",
+  "treeTableLoad": "读取子项",
+  "treeTableLoading": "正在读取子项…",
+  "treeTableRetry": "重试读取",
+  "treeTableSelectRow": "选择 {name}",
+  "undoAction": "撤销{action}",
+  "undoBusy": "正在执行",
+  "undoFailure": "失败，重试",
+  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
+  "undoSuccess": "已完成",
+  "usageBreakdown": "分类明细",
+  "usageBuffer": "预留缓冲",
+  "usageCategoryCaption": "{label} · 占额度 {percent}",
+  "usageContext": "上下文",
+  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
+  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
+  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
+  "usageContextUnknown": "总量未知；保留已提供的分类。",
+  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
+  "usageEstimates": "可读内容组成 · 粗估",
+  "usageFree": "剩余额度",
+  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
+  "usageUnidentifiedSegments": "无法识别各分类；条形仅展示总用量。",
+  "usageNear": "接近额度上限",
+  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
+  "usageOver": "超出额度 {amount} · 竖线为额度上限",
+  "usageRemaining": "剩余 {amount}",
+  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
+  "usageUnknown": "用量未知",
+  "usageUnknownValue": "—",
+  "usageUsed": "已使用",
+  "windowAvailable": "{amount} 可用",
+  "windowCancelled": "已取消整理",
+  "windowCategories": "分类明细",
+  "windowCell": "每格约 {amount}",
+  "windowCellUnknown": "分布未知",
+  "windowSummarizing": "正在生成摘要",
+  "windowCompact": "压缩上下文",
+  "windowCompacting": "正在压缩",
+  "windowCompleted": "上下文已整理",
+  "windowDone": "已整理",
+  "windowFailed": "压缩未完成",
+  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
+  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。",
+  "windowLastCompaction": "上次压缩：{receipt}",
+  "windowReleased": "已释放 {amount}",
+  "windowRunning": "正在整理较早消息",
+  "windowThreshold": "{percent}% 压缩阈值",
+  "tagInputDuplicate": "「{label}」已在标签中。",
+  "@tagInputDuplicate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListEmpty": {
+    "description": "Fallback empty-state caption when a reorderable list has zero items."
+  },
+  "@reorderListHandle": {
+    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListHandleHint": {
+    "description": "Accessible description on an active reorder grip handle."
+  },
+  "@reorderListLabel": {
+    "description": "Default accessible label for a reorderable priority list."
+  },
+  "@reorderListMoved": {
+    "description": "Live announcement emitted when an item moves to a new 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListUntitled": {
+    "description": "Fallback item name when Title is empty.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListGroupCollapse": {
+    "description": "Accessible label for collapsing a reorderable group.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListGroupExpand": {
+    "description": "Accessible label for expanding a reorderable group.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListGroupRejectIncoming": {
+    "description": "Accessible note for a reorderable group that rejects incoming transfers."
+  },
+  "reorderListEmpty": "暂无可排序条目",
+  "reorderListGroupCollapse": "折叠分组 {title}",
+  "reorderListGroupExpand": "展开分组 {title}",
+  "reorderListGroupRejectIncoming": "不接收拖入",
+  "reorderListHandle": "{title}，第 {position} 项（共 {total} 项）",
+  "reorderListHandleHint": "拖动握柄或按上下方向键调整顺序",
+  "reorderListLabel": "拖拽排序列表",
+  "reorderListMoved": "{title} 已移至第 {position} 项（共 {total} 项）",
+  "reorderListUntitled": "第 {position} 项",
+  "sparklineEmpty": "暂无样本",
+  "shortcutCancel": "取消",
+  "shortcutCancelRecording": "取消录入",
+  "shortcutClear": "清除快捷键",
+  "shortcutCleared": "已清除快捷键",
+  "shortcutConflict": "已用于「{action}」",
+  "shortcutConflictScope": "已用于「{action}」（{scope}）",
+  "shortcutKeepCurrent": "保留当前",
+  "shortcutLabel": "快捷键",
+  "shortcutModifierRequired": "请配合修饰键，或按 F1–F12 功能键",
+  "shortcutPlaceholder": "录入快捷键",
+  "shortcutRecordedAnnounce": "已设为 {shortcut}",
+  "shortcutRecording": "请按下快捷键…",
+  "shortcutRecordingAnnounce": "正在录入快捷键，按 Esc 取消",
+  "shortcutReservedBrowser": "浏览器环境可能会优先截获此组合键",
+  "shortcutReservedSystem": "操作系统保留组合键，应用可能无法收到此按键",
+  "shortcutReset": "恢复默认快捷键",
+  "shortcutUnassigned": "未绑定",
+  "shortcutUseAnyway": "仍然使用",
+  "editableTextConfirm": "确认文字",
+  "editableTextCancel": "取消编辑",
+  "editableTextEdit": "编辑文字",
+  "filterAdd condition": "添加筛选",
+  "filterClear all": "清空条件",
+  "filterRemove": "删除",
+  "filterField": "字段",
+  "filterMatch all conditions": "当前筛选",
+  "filterNo conditions": "未应用筛选",
+  "filterNeeds attention": "需要处理",
+  "filterField unavailable": "字段不可用",
+  "filterChoose an available operator": "请选择可用操作符",
+  "filterThis operator takes no value": "该操作符无需值",
+  "filterEnter a value": "请输入值",
+  "filterUse YYYY-MM-DD": "请输入 YYYY-MM-DD 日期",
+  "filterChoose a value": "请选择值",
+  "filterValue unavailable": "值已不可用",
+  "filterValue editor unavailable": "值编辑器不可用",
+  "filterBackFields": "返回字段",
+  "filterNoValues": "没有可用选项",
+  "filterDuplicateField": "多个条件",
+  "filterFiniteChoices": "需要有限选项",
+  "filterDifferentOperator": "其他操作符",
+  "filterMultiple conditions for one field": "同一字段存在多个条件",
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
+  "@toolbarLabel": {
+    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
+  },
+  "@toolbarMore": {
+    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
+  },
+  "@toolbarMoreAttention": {
+    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
+  },
+  "toolbarLabel": "工具栏",
+  "toolbarMore": "更多操作",
+  "toolbarMoreAttention": "包含带状态或提醒的操作",
+  "tagInputCreate": "创建「{label}」",
+  "@tagInputCreate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "drawerClose": "关闭面板",
+  "panelFullTitle": "查看完整标题：{title}",
+  "panelExpand": "放大面板",
+  "panelRestore": "恢复面板",
+  "markdownFind": "文内查找",
+  "imageViewerLabel": "图片查看器",
+  "imageViewerOpen": "放大查看",
+  "imageViewerOpenNamed": "放大查看：{title}",
+  "imageViewerClose": "关闭图片查看",
+  "imageViewerZoomIn": "放大",
+  "imageViewerZoomOut": "缩小",
+  "imageViewerFit": "适合",
+  "imageViewerFitHint": "适合窗口",
+  "imageViewerActual": "1:1",
+  "imageViewerActualHint": "原始尺寸",
+  "imageViewerLoading": "正在加载清晰原图…",
+  "imageViewerUnavailable": "暂无可显示的图片",
+  "@paginationLabel": {
+    "description": "Default accessible name for a pagination navigation landmark."
+  },
+  "@paginationPage": {
+    "description": "Accessible name for a 1-based page button.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusTotal": {
+    "description": "Collection pagination status readout when total count is known.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusUnknown": {
+    "description": "Collection pagination status readout when total count is unknown.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationLabel": "分页导航",
+  "paginationLoadMore": "加载更多",
+  "paginationNext": "下一页",
+  "paginationPage": "第 {page} 页",
+  "paginationPrevious": "上一页",
+  "paginationStatusTotal": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 共 {total} 项",
+  "paginationStatusUnknown": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 总量未知",
+  "searchResultsQuery": "搜索文件",
+  "searchResultsPlaceholder": "搜索文本或代码…",
+  "searchResultsSearch": "搜索",
+  "searchResultsReady": "在源文件中搜索",
+  "searchResultsCount": "%d 处命中 · “%s”",
+  "searchResultsLoading": "%d 处命中 · 正在搜索 “%s”…",
+  "searchResultsEdited": "输入已更改 · 当前结果属于 “%s”",
+  "searchResultsEmpty": "没有匹配文本，试试其他关键词。",
+  "searchResultsRetry": "重试搜索",
+  "searchResultsMatches": "文本命中",
+  "searchResultsBack": "← 搜索结果",
+  "searchResultsOpen": "打开原文 ↗",
+  "searchResultsSelect": "选择一处命中以阅读原文。",
+  "searchResultsKeys": "↓ 结果   ↑ ↓ 浏览   Enter 预览   Esc 返回   Alt+Enter 打开",
+  "searchResultsPrevious": "上一处命中",
+  "searchResultsNext": "下一处命中",
+  "searchResultsPartial": "%d 处命中 · “%s” 尚未完成",
+  "searchResultsSearching": "正在搜索 “%s”…",
+  "searchResultsHintResults": "结果",
+  "searchResultsHintBrowse": "浏览",
+  "searchResultsHintPreview": "预览",
+  "searchResultsHintBack": "返回结果",
+  "searchResultsHintOpen": "打开",
+  "@selectionBarAnnounce": {
+    "description": "宿主选择变化后的无障碍数量播报；数量和名词均为宿主事实。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionBarClear": {
+    "description": "清除选择图标按钮的无障碍名称和提示。"
+  },
+  "@selectionBarItem": {
+    "description": "所选对象的默认单数名词。"
+  },
+  "@selectionBarItems": {
+    "description": "所选对象的默认复数名词。"
+  },
+  "@selectionBarLabel": {
+    "description": "上下文选择操作条的无障碍名称。"
+  },
+  "selectionBarAnnounce": "已选择 {count} {noun}",
+  "selectionBarClear": "清除选择",
+  "selectionBarItem": "项",
+  "selectionBarItems": "项",
+  "selectionBarLabel": "选择操作",
+  "inlineTimePast": "{time}前",
+  "calendarReelTimeLabel": "时间",
+  "calendarReelTimePlaceholder": "选择时间",
+  "calendarReelTimeClear": "清除时间",
+  "capacityCompositionUnknown": "分类组成不可用",
+  "capacityOver": "已超过窗口；填充在窗口边界饱和。",
+  "capacityRead": "查看完整上下文",
+  "capacityRemaining": "余量",
+  "capacityTitle": "上下文窗口",
+  "capacityTrigger": "上下文容量 {percent}",
+  "capacityUnknown": "占用比例未知",
+  "capacityUsed": "占用",
+  "capacityWindow": "窗口",
+  "capacityWindowShare": "占窗 {percent}",
+  "todoTitle": "任务清单",
+  "todoAllDone": "全部完成",
+  "todoCount": "已完成 {done} / {total} 项",
+  "todoClose": "关闭任务清单",
+  "todoUpdating": "正在更新计划…",
+  "todoEmpty": "暂无执行步骤",
+  "todoPending": "待办",
+  "todoRunning": "进行中",
+  "todoCompleted": "已完成",
+  "todoUnknown": "状态未知",
+  "todoItem": "{title}，{status}",
+  "spinnerLoading": "正在加载",
+  "progressRingLabel": "进度",
+  "@progressRingCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "progressRingCount": "{done} / {total}",
+  "@sendButtonSend": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSend": "发送",
+  "@sendButtonStop": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonStop": "停止",
+  "@sendButtonSubmitting": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSubmitting": "正在发送",
+  "@sendButtonEmpty": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonEmpty": "输入内容后发送",
+  "speechBubbleMore": "展开全文",
+  "speechBubbleLess": "收起",
+  "speechBubbleAttachments": "附件 {count} 个",
+  "speechBubbleMoreContent": "展开全部",
+  "speechBubbleQueued": "排队待发",
+  "messageNavSearch": "搜索会话",
+  "messageNavPlaceholder": "查找原话、章节，或输入 #轮次",
+  "messageNavCount": "{count} 个条目",
+  "messageNavPartial": "{count} 个条目 · 仅已载入历史",
+  "messageNavEmpty": "还没有目录条目",
+  "messageNavMatches": "{count} 条结果",
+  "messageNavClearSearch": "清除搜索",
+  "messageNavReverted": "回退",
+  "@messageNavMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavNoMatches": "没有匹配的条目",
+  "@messageNavCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavTitle": "轮次与章节",
+  "messageNavOpen": "打开轮次目录",
+  "messageNavClose": "关闭轮次目录",
+  "messageNavRefresh": "刷新目录",
+  "messageNavRefreshing": "正在刷新目录…",
+  "messageNavPin": "固定目录",
+  "messageNavIncludeReverted": "包含回退记录",
+  "messageNavLatest": "回到最新",
+  "messageNavIndex": "{indexed} / {total} 轮 · 已保存 {saved} 轮",
+  "messageNavIndexed": "已索引 {indexed} 轮",
+  "messageNavPartialIndex": "已索引 {indexed} 轮 · 部分历史尚未载入",
+  "floatingPanelClose": "关闭面板",
+  "floatingPanelCancel": "取消",
+  "floatingPanelBack": "返回",
+  "floatingPanelSave": "保存",
+  "floatingPanelSubmit": "提交",
+  "@messageNavIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "saved": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavIndexed": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartialIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "usageReadableComposition": "可读内容组成 · 粗估",
+  "usageReadableCompositionCaption": "可读组成 · 粗估",
+  "usageWindowShare": "占窗口容量",
+  "usageReadableWindowShare": "占窗口 {percent}",
+  "usageReadableUnavailable": "可读组成不可用；保留已提供的分类。",
+  "usageObservedOver": "实际用量已超过上下文窗口。",
+  "usageObservedBudget": "窗口预算",
+  "envCopy": "复制 .env",
+  "envAdd": "添加变量",
+  "envPaste": "粘贴 .env",
+  "envKey": "变量名",
+  "envValue": "变量值",
+  "envRemove": "删除",
+  "envPasteTitle": "粘贴 .env 文件",
+  "envPasteHelp": "导入将追加到现有变量。重复名称或无效行需先修正。",
+  "envCancel": "取消",
+  "envImport": "导入变量",
+  "envLine": "行",
+  "envAssignment": "赋值",
+  "envNameError": "名称须以字母或下划线开头，且只含字母、数字和下划线。",
+  "envDuplicateError": "名称重复，请使用唯一名称。",
+  "envTextError": "值含不支持的控制字符或无效文本。",
+  "envSyntaxError": "赋值格式有误。请使用 KEY=value 并检查引号。",
+  "envConflictError": "已有同名变量，未导入任何内容。",
+  "envEmptyImport": "未找到变量，请粘贴至少一个赋值。",
+  "envIDs": "每一行需要非空且唯一的稳定 ID。",
+  "envUnclosedError": "引号未闭合。",
+  "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
+  "envTrailingError": "结束引号后有多余内容。",
+  "envNotAdopted": "导入未被采纳，粘贴内容已保留。",
+  "settingsReset": "恢复默认",
+  "settingsResetShort": "恢复",
+  "settingsResetCount": "恢复默认 ({count})",
+  "settingsPin": "固定预览到顶部",
+  "settingsUnpin": "取消固定，随页面滚动",
+  "settingsPinShort": "固定",
+  "settingsPinnedShort": "已固定",
+  "settingsPinInFlow": "随页滚动",
+  "settingsCancelAutoPin": "当前随页面滚动，点击取消自动固定",
+  "settingsModified": "已修改",
+  "settingsExpand": "展开",
+  "settingsCollapse": "收起",
+  "dropzoneFoldersUnsupported": "暂不支持添加文件夹，请选择具体文件。",
+  "dropzoneInvalidClipboardImage": "剪贴板图片无效或已损坏，无法添加。",
+  "capacityAvailable": "剩余可用",
+  "capacityCollapseDetails": "收起明细",
+  "capacityCompact": "压缩上下文",
+  "capacityCompacting": "压缩中…",
+  "capacityCompactingTooltip": "正在压缩上下文…",
+  "capacityContextLabel": "上下文",
+  "capacityExpandDetails": "展开明细",
+  "capacityOverBadge": "已超窗",
+  "composerLabel": "消息输入框",
+  "composerPlaceholder": "输入消息，或按 Shift+Tab 切换规划模式…",
+  "composerExpand": "展开输入框",
+  "composerCollapse": "收起输入框",
+  "composerPlanMode": "规划",
+  "composerPlanModeActive": "规划模式已开启",
+  "composerPlanModeTooltip": "规划模式已开启 · 点击或按 Shift+Tab 退出",
+  "composerSendModeLabel": "发送方式",
+  "composerSendModeQueue": "排队",
+  "composerSendModeQueueDesc": "等当前回复完成后发送",
+  "composerSendModeSteer": "补充本轮",
+  "composerSendModeSteerDesc": "在下一个安全节点插入本轮执行",
+  "composerSendModeInterrupt": "打断并发送",
+  "composerSendModeInterruptDesc": "停止当前回复并立即发送",
+  "composerSendQueueAction": "排队发送",
+  "composerSendSteerAction": "补充本轮",
+  "composerSendInterruptAction": "打断并发送",
+  "@composerCompletionRemoveRef": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCompletionPopupLabel": "补全候选项",
+  "composerCompletionAll": "全部",
+  "composerCompletionFiles": "文件与目录",
+  "composerCompletionFileCategory": "文件",
+  "composerCompletionFolderCategory": "文件夹",
+  "composerCompletionEntities": "实体引用",
+  "composerCompletionSkills": "技能",
+  "composerCompletionCommands": "斜杠命令",
+  "composerCompletionModels": "模型与通道",
+  "composerCompletionSessions": "最近会话",
+  "composerCompletionLoading": "正在加载候选…",
+  "composerCompletionEmpty": "无匹配项",
+  "composerCompletionVariantHint": "Tab 切换档位",
+  "composerCompletionFolderDrillHint": "Tab 展开目录 · Enter 选中",
+  "composerCompletionOpenFolder": "展开目录",
+  "composerCompletionRemoveRef": "移除 {label}",
+  "@composerAttachmentInspectImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerAttachmentRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedDetails": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedInspect": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerPastedRemove": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDropFiles": "松开以添加文件到输入框",
+  "composerAttachmentInspectImage": "查看图片 {name}",
+  "composerAttachmentRemove": "移除 {name}",
+  "composerAttachmentRemoveTip": "移除",
+  "composerAttachmentRetry": "重试 {name}",
+  "composerAttachmentDismissError": "关闭附件提示",
+  "composerAttachmentPreparing": "正在准备附件…",
+  "composerPastedTitle": "粘贴文本",
+  "composerPastedDetails": "{lines} 行 · {chars} 字符",
+  "composerPastedInspect": "预览粘贴文本（{lines} 行）",
+  "composerPastedRemove": "移除粘贴文本（{lines} 行）",
+  "composerPastedRestore": "展开到输入框",
+  "composerPastedPopoverLabel": "粘贴文本预览",
+  "@composerPinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@composerUnpinAction": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerPlusMenuLabel": "更多操作",
+  "composerPinAction": "将 {label} 钉选到工具栏",
+  "composerUnpinAction": "取消钉选 {label}",
+  "composerPermissionLabel": "权限模式",
+  "composerModelLabel": "模型",
+  "composerModelSearch": "搜索模型…",
+  "composerEffortLabel": "思考等级",
+  "composerExecLabel": "会话执行设置",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast 加速已开启 · 保持当前思考深度",
+  "composerExecFastUnsupported": "当前模型不支持 Fast 加速",
+  "composerExecEffortHint": "拖动或按方向键调节当前会话推理深度",
+  "composerExecEffortUnsupported": "该模型自动推理 · 无需调节思考等级",
+  "composerExecModelEmpty": "未找到匹配模型",
+  "composerExecSelectModel": "选择模型",
+  "composerExecFavorites": "常用收藏",
+  "composerExecAllProviders": "全部渠道",
+  "composerExecPinFavorite": "收藏 {label}",
+  "@composerExecPinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecUnpinFavorite": "取消收藏 {label}",
+  "@composerExecUnpinFavorite": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderCount": "{count} 个模型",
+  "@composerExecProviderCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "composerExecProviderScrollUp": "向上滚动服务商",
+  "composerExecProviderScrollDown": "向下滚动服务商",
+  "composerExecSpeedLabel": "速度档位",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
+  "composerOrchLabel": "编排",
+  "composerOrchSummary": "{turns}轮·{messages}条",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMore": "管理编排与勾选范围合并",
+  "composerOrchSteer": "立即补充发送",
+  "composerOrchSteerBarrier": "立即触发压缩",
+  "composerOrchCheckout": "撤回至输入框修改",
+  "composerOrchCancelCheckout": "取消修改并归位",
+  "composerOrchSplit": "拆分为独立方块",
+  "composerOrchRemove": "删除方块",
+  "composerOrchTurnTitle": "第 {index} 轮待发内容",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSingleBadge": "独立待发",
+  "composerOrchMergedBadge": "同轮合并 · {count}条",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBarrierTitle": "上下文压缩闸门",
+  "composerOrchBarrierBadge": "硬屏障",
+  "composerOrchBarrierDesc": "左侧轮次全部完成后自动执行 {label}，前后轮次不会跨闸门合并。",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchMergedSeam": "同轮合并发送",
+  "composerOrchEditingPill": "编辑中 #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchEditingBanner": "正在修改第 {index} 轮",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchStashedHint": "已暂存原草稿",
+  "composerOrchCommitBtn": "Enter 归位",
+  "composerOrchCommitModBtn": "Ctrl+↵ 归位",
+  "composerOrchCommitShortBtn": "归位",
+  "composerOrchCancelBtn": "Esc 取消",
+  "composerOrchCancelShortBtn": "取消",
+  "composerOrchMsgCount": "{count} 条",
+  "@composerOrchMsgCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerCompletionFilterPlaceholder": "筛选…",
+  "composerSendTooltipShortcut": "{label} ({shortcut})",
+  "@composerSendTooltipShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "shortcut": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
+  "composerOrchSelectedCount": "已选 {count}",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchMergeSelected": "合并所选",
+  "composerOrchClearAll": "清空编排",
+  "composerOrchRejectBarrier": "不能跨越 /compact 闸门合并",
+  "composerDockScopeTooltip": "勾选本次发送携带的附件与引用",
+  "composerDockScopeTitle": "本次发送携带范围",
+  "composerDockToggleAll": "全选 / 反选",
+  "composerDockDone": "完成",
+  "taskMonitorTitle": "后台任务",
+  "taskMonitorEmpty": "暂无后台任务",
+  "taskMonitorRunningCount": "{running} 项运行中",
+  "@taskMonitorRunningCount": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorTotalCount": "{total} 项任务",
+  "@taskMonitorTotalCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorRunningOfTotal": "{running} 运行中 · 共 {total} 项",
+  "@taskMonitorRunningOfTotal": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorWaitingCount": "{waiting} 项待确认",
+  "@taskMonitorWaitingCount": {
+    "placeholders": {
+      "waiting": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorFailedCount": "{failed} 项失败",
+  "@taskMonitorFailedCount": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMonitorStatusRunning": "运行中",
+  "taskMonitorStatusWaiting": "待确认",
+  "taskMonitorStatusCompleted": "已完成",
+  "taskMonitorStatusFailed": "失败",
+  "taskMonitorStatusCanceled": "已取消",
+  "taskMonitorKindCommand": "命令",
+  "taskMonitorKindAgent": "子代理",
+  "taskMonitorKindBuild": "构建",
+  "taskMonitorKindSchedule": "定时任务",
+  "taskMonitorActionOpen": "查看输出：{title}",
+  "@taskMonitorActionOpen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionStop": "停止任务：{title}",
+  "@taskMonitorActionStop": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorActionDismiss": "移除任务：{title}",
+  "@taskMonitorActionDismiss": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMonitorClearFinished": "清理已完成",
+  "taskMonitorExpandAll": "在侧栏查看全部",
+  "taskMonitorClose": "关闭后台任务",
+  "taskMonitorRowAccessible": "{title}，{kind}，{status}",
+  "@taskMonitorRowAccessible": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "composerGoalLabel": "目标",
+  "composerGoalStatusActive": "进行中",
+  "composerGoalStatusPaused": "已暂停",
+  "composerGoalStatusCompleted": "已完成",
+  "composerGoalStatusStopped": "已中止",
+  "composerGoalPause": "暂停",
+  "composerGoalResume": "继续",
+  "composerGoalCancel": "取消目标",
+  "composerGoalClear": "清除",
+  "composerGoalClose": "关闭目标面板",
+  "composerGoalMetricElapsed": "耗时",
+  "composerGoalMetricRounds": "轮次",
+  "composerGoalMetricUsage": "消耗",
+  "composerGoalBudgetLabel": "预算",
+  "quotaPoolLabel": "订阅额度水池",
+  "quotaPoolRailLabel": "订阅额度水池栏",
+  "quotaPoolPrimaryWindow": "当前可用池",
+  "quotaPoolSecondaryWindow": "周期额度池",
+  "quotaPoolLeft": "剩余",
+  "quotaPoolUnknown": "暂不可用",
+  "quotaPoolDepleted": "已耗尽",
+  "quotaPoolCloseDetail": "关闭额度详情",
+  "quotaPoolScrollUp": "向上滚动水池列表",
+  "quotaPoolScrollDown": "向下滚动水池列表",
+  "quotaPoolRefreshDetail": "刷新额度",
+  "quotaPoolRefreshing": "正在刷新…",
+  "quotaPoolCycleElapsed": "已过周期 {percent}%",
+  "quotaPoolRemainingTip": "剩余 {value}",
+  "quotaPoolUsed": "已用",
+  "collectionQueryToolbar": "查询工具条",
+  "collectionError": "读取失败：{error}；尚无可显示内容",
+  "collectionErrorRetained": "读取失败：{error}；保留已有内容",
+  "collectionLoading": "正在读取；等待内容",
+  "collectionLoadingRetained": "正在读取；已有内容仍可查看",
+  "collectionUnknown": "内容尚未读取；数量未知",
+  "collectionEmpty": "没有匹配项",
+  "searchSelectPlaceholder": "搜索候选…",
+  "searchSelectLoading": "正在读取目录…",
+  "searchSelectError": "目录读取失败：{error}",
+  "searchSelectEmpty": "没有匹配项",
+  "mediaReady": "已有内容",
+  "mediaLoading": "读取中",
+  "mediaMissing": "内容缺失",
+  "mediaFailed": "读取失败",
+  "mediaDenied": "无权限",
+  "mediaUnsupported": "不支持预览",
+  "mediaPartial": "部分内容",
+  "mediaPreviewThumbnail": "预览缩略图：{name}",
+  "mediaFullName": "查看完整名称：{name}",
+  "mediaFile": "文件",
+  "mediaPreview": "预览",
+  "mediaDownload": "下载",
+  "mediaImagePreview": "图片预览",
+  "mediaFit": "适合",
+  "mediaActualSize": "原尺寸",
+  "mediaZoomOut": "缩小",
+  "mediaZoomIn": "放大",
+  "mediaResetScroll": "回到左上",
+  "mediaScale": "{scale} · 100% = 源图片像素按 DIP 显示",
+  "mediaDownloadOriginal": "下载原对象",
+  "preferenceEarlierReceipt": "原版本回执已核对；当前稿未保存",
+  "composerAnchorImage": "[截图{index}]",
+  "composerAnchorImageBadge": "截图{index}",
+  "composerAnchorFile": "[文件{index}]",
+  "composerAnchorFileBadge": "文件{index}",
+  "composerAnchorPaste": "[粘贴{index}]",
+  "composerAnchorPasteBadge": "粘贴{index}",
+  "composerShortcutSend": "发送消息",
+  "composerShortcutSendOrQueue": "发送 / 运行中排队等待",
+  "composerShortcutSendOrSteer": "发送 / 运行中立即发送",
+  "composerShortcutNewline": "换行",
+  "composerShortcutOverrideSteer": "运行中立即发送（插队）",
+  "composerShortcutOverrideQueue": "运行中排队等待（入队）",
+  "composerShortcutPlanMode": "切换规划模式",
+  "composerShortcutCollapse": "收起展开输入框",
+  "composerShortcutStopDouble": "空草稿下双击停止当前生成",
+  "composerShortcutStopSingle": "空草稿下停止当前生成",
+  "composerShortcutDraftSlots": "切换草稿箱槽位",
+  "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成",
+  "composerDropFileRefs": "松开以插入 @ 文件引用",
+  "composerDraftBoxTitle": "草稿箱",
+  "composerDraftEmpty": "空草稿",
+  "composerDraftAttachmentOnly": "{count} 项附件",
+  "@composerDraftAttachmentOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerDraftIndicatorLabel": "草稿箱 {current}/{total}",
+  "@composerDraftIndicatorLabel": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPauseToggle": "暂停队列自动派发",
+  "composerOrchResumeToggle": "恢复队列派发",
+  "composerOrchPausedLabel": "已暂停",
+  "composerOrchPausedEmpty": "队列已暂停，新回调将先排队等待",
+  "composerOrchInFlightEmpty": "后台任务进行中，可随时暂停队列",
+  "composerOrchBatchDefaultLabel": "工作批次",
+  "composerOrchBatchTitle": "工作批次 · 已完成 {completed}/{total}",
+  "@composerOrchBatchTitle": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchSilentBadge": "静默收集",
+  "composerOrchBatchReadyBadge": "已就绪",
+  "composerOrchBatchAttentionBadge": "待处理",
+  "composerOrchBatchFailed": "{count} 项失败",
+  "@composerOrchBatchFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchBatchPendingAsk": "{count} 项待确认",
+  "@composerOrchBatchPendingAsk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatches": "{turns}轮·{batches}批",
+  "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchCallbackBadge": "系统回调",
+  "composerOrchSystemBadge": "程序编排",
+  "composerOrchCallbackTitle": "程序回调 · 自动编排",
+  "composerOrchCallbackProtectedBadge": "系统保护 · 不可删除",
+  "composerOrchSteerBatch": "立即汇总此批次",
+  "composerOrchRemoveItem": "移除 {label}",
+  "@composerOrchRemoveItem": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerDockOverflow": "查看其余 {count} 项附件",
+  "@composerDockOverflow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "composerDockScrollMore": "滚动查看附件",
+  "numberInputDecrease": "减少",
+  "numberInputIncrease": "增加",
+  "numberInputInvalid": "请输入有效数字",
+  "numberInputWhole": "请输入整数",
+  "numberInputPlaces": "最多保留 {places} 位小数",
+  "@numberInputPlaces": {
+    "placeholders": {
+      "places": {
+        "type": "int"
+      }
+    }
+  },
+  "numberInputBelow": "请输入不小于 {min} 的数",
+  "@numberInputBelow": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "numberInputAbove": "请输入不大于 {max} 的数",
+  "@numberInputAbove": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerTitleDir": "选择目录",
+  "pathPickerTitleFile": "选择文件",
+  "pathPickerInputPlaceholderDir": "输入路径或筛选当前目录…",
+  "pathPickerInputPlaceholderFile": "输入文件路径或筛选当前目录…",
+  "pathPickerPathInputPlaceholderDir": "输入或选择目录路径…",
+  "pathPickerPathInputPlaceholderFile": "输入或选择文件路径…",
+  "pathPickerBrowse": "浏览目录",
+  "pathPickerUp": "返回上一级",
+  "pathPickerHome": "前往主目录",
+  "pathPickerRefresh": "刷新目录",
+  "pathPickerShowHidden": "显示隐藏项",
+  "pathPickerHideHidden": "隐藏以 . 开头的项",
+  "pathPickerHiddenAuto": "已按 . 前缀临时显示隐藏项",
+  "pathPickerHiddenBadge": "隐藏项",
+  "pathPickerNewFolder": "新建文件夹",
+  "pathPickerNewFolderPlaceholder": "输入新文件夹名称…",
+  "pathPickerCreateConfirm": "创建",
+  "pathPickerCreating": "正在创建…",
+  "pathPickerCancel": "取消",
+  "pathPickerConfirmDir": "选择此目录",
+  "pathPickerConfirmNamed": "选择 “{name}”",
+  "@pathPickerConfirmNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelect": "创建并选择 “{name}”",
+  "@pathPickerCreateAndSelect": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerCreateAndSelectGeneric": "创建并选择",
+  "pathPickerSectionQuick": "快捷入口",
+  "pathPickerSectionFavorites": "收藏夹",
+  "pathPickerSectionRecent": "最近目录",
+  "pathPickerEmptyDir": "此目录为空",
+  "pathPickerEmptyFiltered": "没有匹配 “{query}” 的条目",
+  "@pathPickerEmptyFiltered": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerEmptyHiddenHint": "已隐藏 {count} 个以 . 开头的条目",
+  "@pathPickerEmptyHiddenHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pathPickerLoading": "正在加载目录…",
+  "pathPickerPermissionDenied": "没有权限访问此目录",
+  "pathPickerPermissionHint": "无法读取当前路径的内容，请返回上级或选择其他目录。",
+  "pathPickerNotFound": "路径不存在",
+  "pathPickerNotFoundHint": "所输入的路径在当前位置中不存在。",
+  "pathPickerWillCreateHint": "路径尚不存在，确认后将自动创建该目录",
+  "pathPickerCreateExplicitHint": "路径尚不存在，请点击新建文件夹或选择已有目录",
+  "pathPickerLoadFailed": "目录加载失败",
+  "pathPickerRetry": "重试",
+  "pathPickerGoParent": "返回上一级",
+  "pathPickerOpenFolder": "进入目录",
+  "pathPickerAddFavorite": "添加到收藏夹",
+  "pathPickerRemoveFavorite": "取消收藏",
+  "pathPickerTargetLabel": "目标路径",
+  "pathPickerContextFileHint": "参照",
+  "pathPickerNameEmpty": "文件夹名称不能为空",
+  "pathPickerNameDot": "不能使用 . 或 .. 作为名称",
+  "pathPickerNameInvalid": "名称包含非法路径字符",
+  "pathPickerNameReserved": "不能使用保留名称或以点/空格结尾",
+  "pathPickerNameDuplicate": "当前目录已存在同名条目",
+  "pathPickerPopupLabel": "路径补全建议",
+  "pathPickerCreateInlineAction": "原地新建 “{name}”",
+  "@pathPickerCreateInlineAction": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pathPickerBreadcrumbLabel": "当前路径导航",
+  "pathPickerClearFilter": "清空筛选",
+  "pathPickerHelpTitle": "路径导航与快捷键",
+  "pathPickerHelpSummary": "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。",
+  "pathPickerHelpGroupNav": "浏览导航",
+  "pathPickerHelpMove": "移动高亮项",
+  "pathPickerHelpDrill": "钻入高亮目录",
+  "pathPickerHelpUp": "返回上级（空过滤时）",
+  "pathPickerHelpGroupConfirm": "确认与技巧",
+  "pathPickerHelpConfirm": "确认当前目标",
+  "pathPickerHelpHidden": "临时显示隐藏项",
+  "pathPickerHelpHiddenKey": "输入前导 `.`",
+  "pathPickerHelpCancel": "收起浮层 / 取消",
+  "helpTipHelpLabel": "帮助说明",
+  "helpTipInfoLabel": "补充信息",
+  "helpTipDialogLabel": "上下文帮助",
+  "animatedTagsSelected": "已选",
+  "animatedTagsAvailable": "可选",
+  "animatedTagsSelectedEmpty": "点击下方标签添加到此处",
+  "animatedTagsAvailableEmpty": "已全部选用",
+  "animatedTagsClear": "清空",
+  "animatedTagAdd": "添加 {label}",
+  "@animatedTagAdd": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "animatedTagRemove": "移除 {label}",
+  "@animatedTagRemove": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "slideConfirmArmed": "松开立即确认",
+  "slideConfirmKeyArmed": "按回车或空格确认",
+  "slideConfirmConfirmed": "已确认",
+  "slideConfirmBusy": "执行中…",
+  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。",
+  "@sessionHoverWorkersMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -1031,1006 +2033,20 @@
       }
     }
   },
-  "animatedTagAdd": "添加 {label}",
-  "animatedTagRemove": "移除 {label}",
-  "animatedTagsAvailable": "可选",
-  "animatedTagsAvailableEmpty": "已全部选用",
-  "animatedTagsClear": "清空",
-  "animatedTagsSelected": "已选",
-  "animatedTagsSelectedEmpty": "点击下方标签添加到此处",
-  "annotationAdd": "添加批注",
-  "annotationCancel": "取消",
-  "annotationCard": "批注卡片 {number}",
-  "annotationChanged": "正文版本已变化；原批注仍保留，请回到原版本查看或明确开始新批注。",
-  "annotationCollapseQuote": "收起引文",
-  "annotationComment": "批注意见",
-  "annotationDone": "完成编辑",
-  "annotationEdit": "编辑这条意见",
-  "annotationEmpty": "选中正文后添加批注，也可以只写整体意见。",
-  "annotationExpandQuote": "展开完整引文",
-  "annotationLocateSource": "定位批注 {number} 的原文",
-  "annotationNumber": "批注 {number}",
-  "annotationOpenNote": "查看批注 {number}",
-  "annotationOverall": "整体意见",
-  "annotationOverallPlaceholder": "补充对整份内容的意见…",
-  "annotationPlaceholder": "写下修改建议、问题，或希望保留的内容…",
-  "annotationQuote": "原文引文",
-  "annotationRemove": "移除批注",
-  "annotationReview": "批注意见",
-  "annotationSelection": "选区批注",
-  "annotationShortcut": "Ctrl/⌘ + Enter",
-  "annotationSubmit": "提交意见",
-  "areaInvalidData": "当前数据无法堆叠；百分比组成须为非负值。",
-  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。",
-  "areaShareUnknown": "占比未知",
-  "areaTotal": "合计",
-  "badgeUnread": "有未读提醒",
-  "barInspectVerticalHelp": "悬停读数；Tab 后用上下键、Home／End，Esc 清除",
-  "barInvalidData": "当前组成无法绘制；百分比须为非负值且不叠加原始目标。",
-  "barTarget": "目标",
-  "breadcrumbLabel": "页面路径",
-  "breadcrumbMore": "更多层级",
-  "calendarApply": "确定",
-  "calendarBackToToday": "回到今天",
-  "calendarCancel": "取消",
-  "calendarClear": "清除日期",
-  "calendarEnd": "选择结束日期",
-  "calendarNext": "下一页",
-  "calendarPlaceholder": "选择日期",
-  "calendarPrevious": "上一页",
-  "calendarReelAM": "上午",
-  "calendarReelAt": "{day} {time}",
-  "calendarReelClear": "清除日期与时间",
-  "calendarReelConfirm": "确定",
-  "calendarReelDay": "日期",
-  "calendarReelHour": "小时",
-  "calendarReelLabel": "日期与时间",
-  "calendarReelMinute": "分钟",
-  "calendarReelMonth": "月份",
-  "calendarReelPM": "下午",
-  "calendarReelPeriod": "上午或下午",
-  "calendarReelPlaceholder": "选择日期与时间",
-  "calendarReelPresets": "快捷时间",
-  "calendarReelReset": "重置",
-  "calendarReelTimeClear": "清除时间",
-  "calendarReelTimeLabel": "时间",
-  "calendarReelTimePlaceholder": "选择时间",
-  "calendarReelYear": "年份",
-  "calendarThisMonth": "本月",
-  "calendarThisQuarter": "本季度",
-  "calendarThisWeek": "本周",
-  "calendarThisYear": "今年",
-  "calendarToday": "今天",
-  "capacityAvailable": "剩余可用",
-  "capacityCollapseDetails": "收起明细",
-  "capacityCompact": "压缩上下文",
-  "capacityCompacting": "压缩中…",
-  "capacityCompactingTooltip": "正在压缩上下文…",
-  "capacityCompositionUnknown": "分类组成不可用",
-  "capacityContextLabel": "上下文",
-  "capacityExpandDetails": "展开明细",
-  "capacityOver": "已超过窗口；填充在窗口边界饱和。",
-  "capacityOverBadge": "已超窗",
-  "capacityRead": "查看完整上下文",
-  "capacityRemaining": "余量",
-  "capacityTitle": "上下文窗口",
-  "capacityTrigger": "上下文容量 {percent}",
-  "capacityUnknown": "占用比例未知",
-  "capacityUsed": "占用",
-  "capacityWindow": "窗口",
-  "capacityWindowShare": "占窗 {percent}",
-  "checklistAction": "{action}：{task}",
-  "checklistEmpty": "未提供清单条目",
-  "checklistLabel": "任务清单",
-  "checklistSummary": "当前清单：{done} / {total} 已完成",
-  "codeBlockCloseFind": "关闭查找",
-  "codeBlockCollapse": "收起代码",
-  "codeBlockContent": "代码内容",
-  "codeBlockCopied": "已复制原文",
-  "codeBlockCopy": "复制原文",
-  "codeBlockEmpty": "暂无代码",
-  "codeBlockExpand": "展开代码",
-  "codeBlockFind": "查找代码",
-  "codeBlockInSelection": "在选区中查找",
-  "codeBlockLatest": "最新输出",
-  "codeBlockMatchCase": "区分大小写",
-  "codeBlockNext": "下一个匹配",
-  "codeBlockNumbers": "显示行号",
-  "codeBlockPlain": "纯文本",
-  "codeBlockPrevious": "上一个匹配",
-  "codeBlockQuery": "查找内容",
-  "codeBlockRegex": "正则表达式",
-  "codeBlockWholeWord": "全词匹配",
-  "codeBlockWrap": "自动换行",
-  "codeEditorContent": "代码编辑",
-  "codeEditorCopied": "已复制编辑内容",
-  "codeEditorCopy": "复制编辑内容",
-  "codeEditorFoldAll": "折叠全部",
-  "codeEditorGoToLine": "跳转到行",
-  "codeEditorLineCount": "共 {count} 行",
-  "codeEditorModified": "已修改",
-  "codeEditorPosition": "行 {line} · 列 {column}",
-  "codeEditorReadOnly": "只读",
-  "codeEditorRedo": "重做编辑",
-  "codeEditorReplace": "查找与替换",
-  "codeEditorReplaceAll": "全部替换",
-  "codeEditorReplaceOne": "替换当前",
-  "codeEditorReplacement": "替换内容",
-  "codeEditorSave": "保存编辑内容",
-  "codeEditorUndo": "撤销编辑",
-  "codeEditorUnfoldAll": "展开全部",
-  "codeEditorUnmodified": "未修改",
-  "codePosition": "{label}第{position}位",
-  "collectionEmpty": "没有匹配项",
-  "collectionError": "读取失败：{error}；尚无可显示内容",
-  "collectionErrorRetained": "读取失败：{error}；保留已有内容",
-  "collectionLoading": "正在读取；等待内容",
-  "collectionLoadingRetained": "正在读取；已有内容仍可查看",
-  "collectionQueryToolbar": "查询工具条",
-  "collectionUnknown": "内容尚未读取；数量未知",
-  "colorPickerClose": "收起颜色选择器",
-  "colorPickerContrastLabel": "对比度",
-  "colorPickerContrastUnknown": "未提供不透明背景",
-  "colorPickerFormatLabel": "颜色格式",
-  "colorPickerGamutClamped": "已按感知色域映射至 sRGB。",
-  "colorPickerGradeAA": "AA",
-  "colorPickerGradeAAA": "AAA",
-  "colorPickerGradeAALarge": "AA 大字",
-  "colorPickerGradeFail": "未达标",
-  "colorPickerHueLabel": "色相",
-  "colorPickerInputLabel": "颜色值",
-  "colorPickerInvalid": "颜色值格式无效，请输入有效的 Hex、RGB、HSL 或 OKLCH。",
-  "colorPickerLabel": "颜色",
-  "colorPickerOpacityLabel": "不透明度",
-  "colorPickerSVLabel": "饱和度与明度",
-  "colorPickerSwatchAdd": "保存当前颜色",
-  "colorPickerSwatchMoveLeft": "向前移动",
-  "colorPickerSwatchMoveRight": "向后移动",
-  "colorPickerSwatchRemove": "移除色板",
-  "colorPickerSwatchSelect": "选择色板 {color}",
-  "colorPickerSwatchesLabel": "已保存色板",
-  "composerAnchorFile": "[文件{index}]",
-  "composerAnchorFileBadge": "文件{index}",
-  "composerAnchorImage": "[截图{index}]",
-  "composerAnchorImageBadge": "截图{index}",
-  "composerAnchorPaste": "[粘贴{index}]",
-  "composerAnchorPasteBadge": "粘贴{index}",
-  "composerAttachmentDismissError": "关闭附件提示",
-  "composerAttachmentInspectImage": "查看图片 {name}",
-  "composerAttachmentPreparing": "正在准备附件…",
-  "composerAttachmentRemove": "移除 {name}",
-  "composerAttachmentRemoveTip": "移除",
-  "composerAttachmentRetry": "重试 {name}",
-  "composerCollapse": "收起输入框",
-  "composerCompletionAll": "全部",
-  "composerCompletionCommands": "斜杠命令",
-  "composerCompletionEmpty": "无匹配项",
-  "composerCompletionEntities": "实体引用",
-  "composerCompletionFileCategory": "文件",
-  "composerCompletionFiles": "文件与目录",
-  "composerCompletionFilterPlaceholder": "筛选…",
-  "composerCompletionFolderCategory": "文件夹",
-  "composerCompletionFolderDrillHint": "Tab 展开目录 · Enter 选中",
-  "composerCompletionLoading": "正在加载候选…",
-  "composerCompletionModels": "模型与通道",
-  "composerCompletionOpenFolder": "展开目录",
-  "composerCompletionPopupLabel": "补全候选项",
-  "composerCompletionRemoveRef": "移除 {label}",
-  "composerCompletionSessions": "最近会话",
-  "composerCompletionSkills": "技能",
-  "composerCompletionVariantHint": "Tab 切换档位",
-  "composerDockDone": "完成",
-  "composerDockOverflow": "查看其余 {count} 项附件",
-  "composerDockScopeTitle": "本次发送携带范围",
-  "composerDockScopeTooltip": "勾选本次发送携带的附件与引用",
-  "composerDockScrollMore": "滚动查看附件",
-  "composerDockToggleAll": "全选 / 反选",
-  "composerDraftAttachmentOnly": "{count} 项附件",
-  "composerDraftBoxTitle": "草稿箱",
-  "composerDraftEmpty": "空草稿",
-  "composerDraftIndicatorLabel": "草稿箱 {current}/{total}",
-  "composerDropFileRefs": "松开以插入 @ 文件引用",
-  "composerDropFiles": "松开以添加文件到输入框",
-  "composerEffortLabel": "思考等级",
-  "composerEscapeStopArmedHint": "再按一次 Esc 停止当前生成",
-  "composerExecAllProviders": "全部渠道",
-  "composerExecEffortHint": "拖动或按方向键调节当前会话推理深度",
-  "composerExecEffortUnsupported": "该模型自动推理 · 无需调节思考等级",
-  "composerExecFast": "Fast",
-  "composerExecFastOnHint": "Fast 加速已开启 · 保持当前思考深度",
-  "composerExecFastUnsupported": "当前模型不支持 Fast 加速",
-  "composerExecFavorites": "常用收藏",
-  "composerExecLabel": "会话执行设置",
-  "composerExecModelEmpty": "未找到匹配模型",
-  "composerExecPinFavorite": "收藏 {label}",
-  "composerExecProviderCount": "{count} 个模型",
-  "composerExecProviderScrollDown": "向下滚动服务商",
-  "composerExecProviderScrollUp": "向上滚动服务商",
-  "composerExecSelectModel": "选择模型",
-  "composerExecSpeedLabel": "速度档位",
-  "composerExecSpeedStandard": "Standard",
-  "composerExecSpeedUltrafast": "Ultrafast",
-  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
-  "composerExecUnpinFavorite": "取消收藏 {label}",
-  "composerExpand": "展开输入框",
-  "composerGoalBudgetLabel": "预算",
-  "composerGoalCancel": "取消目标",
-  "composerGoalClear": "清除",
-  "composerGoalClose": "关闭目标面板",
-  "composerGoalLabel": "目标",
-  "composerGoalMetricElapsed": "耗时",
-  "composerGoalMetricRounds": "轮次",
-  "composerGoalMetricUsage": "消耗",
-  "composerGoalPause": "暂停",
-  "composerGoalResume": "继续",
-  "composerGoalStatusActive": "进行中",
-  "composerGoalStatusCompleted": "已完成",
-  "composerGoalStatusPaused": "已暂停",
-  "composerGoalStatusStopped": "已中止",
-  "composerLabel": "消息输入框",
-  "composerModelLabel": "模型",
-  "composerModelSearch": "搜索模型…",
-  "composerOrchBarrierBadge": "硬屏障",
-  "composerOrchBarrierDesc": "左侧轮次全部完成后自动执行 {label}，前后轮次不会跨闸门合并。",
-  "composerOrchBarrierTitle": "上下文压缩闸门",
-  "composerOrchBatchAttentionBadge": "待处理",
-  "composerOrchBatchDefaultLabel": "工作批次",
-  "composerOrchBatchFailed": "{count} 项失败",
-  "composerOrchBatchPendingAsk": "{count} 项待确认",
-  "composerOrchBatchReadyBadge": "已就绪",
-  "composerOrchBatchSilentBadge": "静默收集",
-  "composerOrchBatchTitle": "工作批次 · 已完成 {completed}/{total}",
-  "composerOrchCallbackBadge": "系统回调",
-  "composerOrchCallbackProtectedBadge": "系统保护 · 不可删除",
-  "composerOrchCallbackTitle": "程序回调 · 自动编排",
-  "composerOrchCancelBtn": "Esc 取消",
-  "composerOrchCancelCheckout": "取消修改并归位",
-  "composerOrchCancelShortBtn": "取消",
-  "composerOrchCheckout": "撤回至输入框修改",
-  "composerOrchClearAll": "清空编排",
-  "composerOrchCommitBtn": "Enter 归位",
-  "composerOrchCommitModBtn": "Ctrl+↵ 归位",
-  "composerOrchCommitShortBtn": "归位",
-  "composerOrchEditingBanner": "正在修改第 {index} 轮",
-  "composerOrchEditingPill": "编辑中 #{index}",
-  "composerOrchInFlightEmpty": "后台任务进行中，可随时暂停队列",
-  "composerOrchLabel": "编排",
-  "composerOrchMergeSelected": "合并所选",
-  "composerOrchMergedBadge": "同轮合并 · {count}条",
-  "composerOrchMergedSeam": "同轮合并发送",
-  "composerOrchMore": "管理编排与勾选范围合并",
-  "composerOrchMsgCount": "{count} 条",
-  "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
-  "composerOrchPauseToggle": "暂停队列自动派发",
-  "composerOrchPausedEmpty": "队列已暂停，新回调将先排队等待",
-  "composerOrchPausedLabel": "已暂停",
-  "composerOrchRejectBarrier": "不能跨越 /compact 闸门合并",
-  "composerOrchRemove": "删除方块",
-  "composerOrchRemoveItem": "移除 {label}",
-  "composerOrchResumeToggle": "恢复队列派发",
-  "composerOrchSelectedCount": "已选 {count}",
-  "composerOrchSingleBadge": "独立待发",
-  "composerOrchSplit": "拆分为独立方块",
-  "composerOrchStashedHint": "已暂存原草稿",
-  "composerOrchSteer": "立即补充发送",
-  "composerOrchSteerBarrier": "立即触发压缩",
-  "composerOrchSteerBatch": "立即汇总此批次",
-  "composerOrchSummary": "{turns}轮·{messages}条",
-  "composerOrchSummaryWithBatches": "{turns}轮·{batches}批",
-  "composerOrchSystemBadge": "程序编排",
-  "composerOrchTurnTitle": "第 {index} 轮待发内容",
-  "composerPastedDetails": "{lines} 行 · {chars} 字符",
-  "composerPastedInspect": "预览粘贴文本（{lines} 行）",
-  "composerPastedPopoverLabel": "粘贴文本预览",
-  "composerPastedRemove": "移除粘贴文本（{lines} 行）",
-  "composerPastedRestore": "展开到输入框",
-  "composerPastedTitle": "粘贴文本",
-  "composerPermissionLabel": "权限模式",
-  "composerPinAction": "将 {label} 钉选到工具栏",
-  "composerPlaceholder": "输入消息，或按 Shift+Tab 切换规划模式…",
-  "composerPlanMode": "规划",
-  "composerPlanModeActive": "规划模式已开启",
-  "composerPlanModeTooltip": "规划模式已开启 · 点击或按 Shift+Tab 退出",
-  "composerPlusMenuLabel": "更多操作",
-  "composerSendInterruptAction": "打断并发送",
-  "composerSendModeInterrupt": "打断并发送",
-  "composerSendModeInterruptDesc": "停止当前回复并立即发送",
-  "composerSendModeLabel": "发送方式",
-  "composerSendModeQueue": "排队",
-  "composerSendModeQueueDesc": "等当前回复完成后发送",
-  "composerSendModeSteer": "补充本轮",
-  "composerSendModeSteerDesc": "在下一个安全节点插入本轮执行",
-  "composerSendQueueAction": "排队发送",
-  "composerSendSteerAction": "补充本轮",
-  "composerSendTooltipShortcut": "{label} ({shortcut})",
-  "composerShortcutCollapse": "收起展开输入框",
-  "composerShortcutDraftSlots": "切换草稿箱槽位",
-  "composerShortcutNewline": "换行",
-  "composerShortcutOverrideQueue": "运行中排队等待（入队）",
-  "composerShortcutOverrideSteer": "运行中立即发送（插队）",
-  "composerShortcutPlanMode": "切换规划模式",
-  "composerShortcutSend": "发送消息",
-  "composerShortcutSendOrQueue": "发送 / 运行中排队等待",
-  "composerShortcutSendOrSteer": "发送 / 运行中立即发送",
-  "composerShortcutStopDouble": "空草稿下双击停止当前生成",
-  "composerShortcutStopSingle": "空草稿下停止当前生成",
-  "composerUnpinAction": "取消钉选 {label}",
-  "copyCopied": "已复制",
-  "copyFailed": "复制失败",
-  "dialogClose": "关闭对话框",
-  "diffCopied": "已复制新版本文本",
-  "diffCopyNew": "复制新版本文本",
-  "diffEditable": "新版本可编辑",
-  "diffEqual": "没有文本差异",
-  "diffExpand": "展开全部上下文",
-  "diffKeep": "采用",
-  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
-  "diffNext": "下一个差异",
-  "diffPrevious": "上一个差异",
-  "diffReadOnly": "只读比较",
-  "diffRevert": "还原",
-  "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
-  "diffTitle": "差异对比",
-  "diffUnified": "统一视图",
-  "drawerClose": "关闭面板",
-  "dropzoneAccepted": "支持格式：{accept}",
-  "dropzoneAnnounceAddedMany": "已添加 {count} 个文件。",
-  "dropzoneAnnounceAddedSingle": "已添加 1 个文件。",
-  "dropzoneAnnounceFailed": "{name} 上传失败：{reason}",
-  "dropzoneAnnounceRemoved": "已移除 {name}",
-  "dropzoneAnnounceRetrying": "正在重试 {name}",
-  "dropzoneAnnounceUploaded": "{name} 已上传",
-  "dropzoneClipboardImage": "clipboard-image.png",
-  "dropzoneDescription": "拖入、粘贴或从设备选择文件",
-  "dropzoneDropMultiple": "松开以添加文件",
-  "dropzoneDropSingle": "松开以添加此文件",
-  "dropzoneDropUpload": "松开以开始上传",
-  "dropzoneFailedDefault": "上传失败",
-  "dropzoneFailedPrefix": "失败：{reason}",
-  "dropzoneFilesList": "已选文件",
-  "dropzoneFoldersUnsupported": "暂不支持添加文件夹，请选择具体文件。",
-  "dropzoneInvalidClipboardImage": "剪贴板图片无效或已损坏，无法添加。",
-  "dropzoneLabel": "添加文件",
-  "dropzoneLimitExceeded": "最多只能添加 {count} 个文件。",
-  "dropzoneLimitExceededSingle": "最多只能添加 1 个文件。",
-  "dropzonePickerUnavailable": "当前运行环境不支持系统文件选择框，请直接将文件拖入此处。",
-  "dropzonePreparationBusy": "附件正在处理或本批过大，请稍后重试，或减少文件数量和图片大小。",
-  "dropzoneRemove": "移除",
-  "dropzoneRemoveFile": "移除 {name}",
-  "dropzoneRetry": "重试",
-  "dropzoneRetryFile": "重试 {name}",
-  "dropzoneTooLarge": "文件超过上限 {size}",
-  "dropzoneTypeRejectedMany": "部分文件因格式不符未被添加。",
-  "dropzoneTypeRejectedSingle": "{name} 不属于允许的文件格式。",
-  "dropzoneUnreadable": "无法读取本地文件",
-  "dropzoneUpToCount": "最多 {count} 个文件",
-  "dropzoneUpToSingle": "最多 1 个文件",
-  "dropzoneUploaded": "已上传",
-  "dropzoneUploading": "上传中 {percent}%",
-  "dropzoneUploadingFile": "正在上传 {name}",
-  "editableTextCancel": "取消编辑",
-  "editableTextConfirm": "确认文字",
-  "editableTextEdit": "编辑文字",
-  "envAdd": "添加变量",
-  "envAssignment": "赋值",
-  "envCancel": "取消",
-  "envConflictError": "已有同名变量，未导入任何内容。",
-  "envCopy": "复制 .env",
-  "envDuplicateError": "名称重复，请使用唯一名称。",
-  "envEmptyImport": "未找到变量，请粘贴至少一个赋值。",
-  "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
-  "envIDs": "每一行需要非空且唯一的稳定 ID。",
-  "envImport": "导入变量",
-  "envKey": "变量名",
-  "envLine": "行",
-  "envNameError": "名称须以字母或下划线开头，且只含字母、数字和下划线。",
-  "envNotAdopted": "导入未被采纳，粘贴内容已保留。",
-  "envPaste": "粘贴 .env",
-  "envPasteHelp": "导入将追加到现有变量。重复名称或无效行需先修正。",
-  "envPasteTitle": "粘贴 .env 文件",
-  "envRemove": "删除",
-  "envSyntaxError": "赋值格式有误。请使用 KEY=value 并检查引号。",
-  "envTextError": "值含不支持的控制字符或无效文本。",
-  "envTrailingError": "结束引号后有多余内容。",
-  "envUnclosedError": "引号未闭合。",
-  "envValue": "变量值",
-  "executionCompleted": "已完成",
-  "executionDisconnected": "连接中断",
-  "executionFailed": "失败",
-  "executionPaused": "已暂停",
-  "executionReady": "待机",
-  "executionStopped": "已停止",
-  "executionThinking": "Thinking",
-  "executionWaiting": "等待回复",
-  "executionWorking": "Working",
-  "fileTreeActions": "文件操作",
-  "fileTreeCancel": "取消",
-  "fileTreeCollapseAll": "全部折叠",
-  "fileTreeConfirm": "确认",
-  "fileTreeContainsChanges": "包含变化的文件",
-  "fileTreeCopyPath": "复制路径",
-  "fileTreeDelete": "删除…",
-  "fileTreeEmpty": "没有可显示的文件",
-  "fileTreeIgnored": "已忽略",
-  "fileTreeInvalidName": "名称不能为空，且不能包含路径分隔符。",
-  "fileTreeLabel": "文件树",
-  "fileTreeLink": "符号链接",
-  "fileTreeLoading": "读取中",
-  "fileTreeMissing": "此对象已不可用，可取消草稿后重新选择。",
-  "fileTreeModified": "未保存修改",
-  "fileTreeName": "名称",
-  "fileTreeNewDirectory": "新建文件夹",
-  "fileTreeNewFile": "新建文件",
-  "fileTreePartial": "未取全",
-  "fileTreePending": "等待操作结果…",
-  "fileTreeReadOnly": "只读",
-  "fileTreeRefresh": "刷新文件",
-  "fileTreeRename": "重命名",
-  "fileTreeRetry": "重试",
-  "fileTreeReveal": "定位当前文件",
-  "fileTreeSearch": "搜索已加载的名称或路径",
-  "fileTreeUnloaded": "未加载",
-  "filterAdd condition": "添加筛选",
-  "filterBackFields": "返回字段",
-  "filterChoose a value": "请选择值",
-  "filterChoose an available operator": "请选择可用操作符",
-  "filterClear all": "清空条件",
-  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
-  "filterDifferentOperator": "其他操作符",
-  "filterDuplicateField": "多个条件",
-  "filterEnter a value": "请输入值",
-  "filterField": "字段",
-  "filterField unavailable": "字段不可用",
-  "filterFiniteChoices": "需要有限选项",
-  "filterMatch all conditions": "当前筛选",
-  "filterMultiple conditions for one field": "同一字段存在多个条件",
-  "filterNeeds attention": "需要处理",
-  "filterNo conditions": "未应用筛选",
-  "filterNoValues": "没有可用选项",
-  "filterRemove": "删除",
-  "filterThis operator takes no value": "该操作符无需值",
-  "filterUse YYYY-MM-DD": "请输入 YYYY-MM-DD 日期",
-  "filterValue editor unavailable": "值编辑器不可用",
-  "filterValue unavailable": "值已不可用",
-  "floatingPanelBack": "返回",
-  "floatingPanelCancel": "取消",
-  "floatingPanelClose": "关闭面板",
-  "floatingPanelSave": "保存",
-  "floatingPanelSubmit": "提交",
-  "gaugeUnavailable": "暂无读数",
-  "heatmapEmpty": "尚无活动数据",
-  "heatmapLess": "少",
-  "heatmapLevel": "突出色阶 {level}",
-  "heatmapLoading": "正在更新…",
-  "heatmapMore": "多",
-  "heatmapSelected": "已选择的日期",
-  "helpTipDialogLabel": "上下文帮助",
-  "helpTipHelpLabel": "帮助说明",
-  "helpTipInfoLabel": "补充信息",
-  "holdConfirmed": "已确认",
-  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
-  "imageViewerActual": "1:1",
-  "imageViewerActualHint": "原始尺寸",
-  "imageViewerClose": "关闭图片查看",
-  "imageViewerFit": "适合",
-  "imageViewerFitHint": "适合窗口",
-  "imageViewerLabel": "图片查看器",
-  "imageViewerLoading": "正在加载清晰原图…",
-  "imageViewerOpen": "放大查看",
-  "imageViewerOpenNamed": "放大查看：{title}",
-  "imageViewerUnavailable": "暂无可显示的图片",
-  "imageViewerZoomIn": "放大",
-  "imageViewerZoomOut": "缩小",
-  "indicatorAccessible": "{label}，{state}",
-  "indicatorDone": "已完成",
-  "indicatorFailed": "失败",
-  "indicatorPending": "等待中",
-  "indicatorRunning": "处理中",
-  "indicatorUnknown": "状态未知",
-  "inlineEditAccept": "接受",
-  "inlineEditAsk": "AI 改写",
-  "inlineEditClose": "关闭改写",
-  "inlineEditConflict": "正文已变化，请重新选择要改写的内容",
-  "inlineEditDiscard": "放弃",
-  "inlineEditEdit": "修改要求",
-  "inlineEditFailure": "改写失败，请再试一次。",
-  "inlineEditFormal": "更正式",
-  "inlineEditFormalPrompt": "用更正式、清晰的语气改写这段文字。",
-  "inlineEditGenerating": "正在改写…",
-  "inlineEditGrammar": "纠正语法",
-  "inlineEditGrammarPrompt": "纠正这段文字的错别字与语法，保留原意。",
-  "inlineEditHint": "选中正文，用 AI 修改这一段",
-  "inlineEditInstruction": "改写要求",
-  "inlineEditPlaceholder": "想怎样修改这段文字？",
-  "inlineEditRetry": "再试一次",
-  "inlineEditShorter": "精简",
-  "inlineEditShorterPrompt": "精简这段文字，保留原意。",
-  "inlineEditStop": "停止",
-  "inlineEditSubmit": "开始改写",
-  "inlineEditUnchanged": "这次结果与原文一致",
-  "inlineStatsBinary": "二进制",
-  "inlineStatsBinaryShort": "二进制",
-  "inlineStatsComplete": "完整统计",
-  "inlineStatsCopy": "复制精确计数",
-  "inlineStatsExact": "新增 {added} 行，删除 {deleted} 行",
-  "inlineStatsLabel": "变更统计",
-  "inlineStatsPartial": "部分统计（至少）",
-  "inlineStatsPending": "统计中",
-  "inlineStatsUncountable": "不可计数",
-  "inlineStatsUncountableShort": "不可计",
-  "inlineStatsUnknown": "未知",
-  "inlineTimeCopy": "复制完整日期",
-  "inlineTimeDate": "{month}月{day}日",
-  "inlineTimeDays": "{n}天",
-  "inlineTimeFuture": "{time}后",
-  "inlineTimeFutureDate": "{date}（未来）",
-  "inlineTimeFutureDetail": "未来事件",
-  "inlineTimeHours": "{n}小时",
-  "inlineTimeLabel": "事件时间",
-  "inlineTimeMinutes": "{n}分钟",
-  "inlineTimeNow": "刚刚",
-  "inlineTimePast": "{time}前",
-  "inlineTimeSoon": "不到1分钟后",
-  "inlineTimeUnknown": "事件时间未知",
-  "inlineTimeUnknownNow": "观测时间未知",
-  "inlineTimeWeeks": "{n}周",
-  "inlineTimeYearDate": "{year}年{month}月{day}日",
-  "lineAllHidden": "所有序列已隐藏，可点图例恢复。",
-  "lineAllMissing": "此范围均为缺测，尚无有效读数。",
-  "lineEmpty": "暂无观测数据",
-  "lineInspectHelp": "悬停读数；Tab 后用方向键、Home／End，Esc 清除",
-  "lineInvalidRange": "纵轴范围必须是有限递增数值。",
-  "lineLegendHelp": "悬停高亮，点击显示或隐藏此序列",
-  "lineLoading": "正在读取数据…",
-  "lineMissing": "缺测",
-  "linkExternal": "外部链接",
-  "listLess": "收起",
-  "listMore": "还有 {count} 项",
-  "markdownCopiedSource": "已复制原始Markdown",
-  "markdownCopySource": "复制原始Markdown",
-  "markdownFind": "文内查找",
-  "markdownWrapCode": "代码自动换行",
-  "mediaActualSize": "原尺寸",
-  "mediaDenied": "无权限",
-  "mediaDownload": "下载",
-  "mediaDownloadOriginal": "下载原对象",
-  "mediaFailed": "读取失败",
-  "mediaFile": "文件",
-  "mediaFit": "适合",
-  "mediaFullName": "查看完整名称：{name}",
-  "mediaImagePreview": "图片预览",
-  "mediaLoading": "读取中",
-  "mediaMissing": "内容缺失",
-  "mediaPartial": "部分内容",
-  "mediaPreview": "预览",
-  "mediaPreviewThumbnail": "预览缩略图：{name}",
-  "mediaReady": "已有内容",
-  "mediaResetScroll": "回到左上",
-  "mediaScale": "{scale} · 100% = 源图片像素按 DIP 显示",
-  "mediaUnsupported": "不支持预览",
-  "mediaZoomIn": "放大",
-  "mediaZoomOut": "缩小",
   "menuClearSearch": "清空搜索",
   "menuNoMatches": "无匹配项",
-  "messageNavClearSearch": "清除搜索",
-  "messageNavClose": "关闭轮次目录",
-  "messageNavCount": "{count} 个条目",
-  "messageNavEmpty": "还没有目录条目",
-  "messageNavIncludeReverted": "包含回退记录",
-  "messageNavIndex": "{indexed} / {total} 轮 · 已保存 {saved} 轮",
-  "messageNavIndexed": "已索引 {indexed} 轮",
-  "messageNavLatest": "回到最新",
-  "messageNavMatches": "{count} 条结果",
-  "messageNavNoMatches": "没有匹配的条目",
-  "messageNavOpen": "打开轮次目录",
-  "messageNavPartial": "{count} 个条目 · 仅已载入历史",
-  "messageNavPartialIndex": "已索引 {indexed} 轮 · 部分历史尚未载入",
-  "messageNavPin": "固定目录",
-  "messageNavPlaceholder": "查找原话、章节，或输入 #轮次",
-  "messageNavRefresh": "刷新目录",
-  "messageNavRefreshing": "正在刷新目录…",
-  "messageNavReverted": "回退",
-  "messageNavSearch": "搜索会话",
-  "messageNavTitle": "轮次与章节",
-  "metricsDetails": "详情",
-  "metricsRequests": "本轮请求 · {count}",
-  "metricsRound": "第 {round} 轮",
-  "metricsRoundOutcome": "第 {round} 轮 · {outcome}",
-  "metricsSettings": "显示项目",
-  "metricsSpeedBasis": "速度依据",
-  "modeHint": "{current} → {next}",
-  "modeSwitch": "{current}，切换到{next}",
-  "notificationClose": "关闭通知",
-  "numberInputAbove": "请输入不大于 {max} 的数",
-  "numberInputBelow": "请输入不小于 {min} 的数",
-  "numberInputDecrease": "减少",
-  "numberInputIncrease": "增加",
-  "numberInputInvalid": "请输入有效数字",
-  "numberInputPlaces": "最多保留 {places} 位小数",
-  "numberInputWhole": "请输入整数",
-  "paginationLabel": "分页导航",
-  "paginationLoadMore": "加载更多",
-  "paginationNext": "下一页",
-  "paginationPage": "第 {page} 页",
-  "paginationPrevious": "上一页",
-  "paginationStatusTotal": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 共 {total} 项",
-  "paginationStatusUnknown": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 总量未知",
-  "paletteEmpty": "没有匹配的命令",
-  "paletteLoading": "正在加载命令…",
-  "paletteNavigate": "导航",
-  "palettePlaceholder": "输入命令或搜索…",
-  "paletteSearch": "搜索模式",
-  "paletteSelect": "确认",
-  "paletteTitle": "命令面板",
-  "panelExpand": "放大面板",
-  "panelFullTitle": "查看完整标题：{title}",
-  "panelRestore": "恢复面板",
-  "passwordHide": "隐藏密码",
-  "passwordShow": "显示密码",
-  "pathPickerAddFavorite": "添加到收藏夹",
-  "pathPickerBreadcrumbLabel": "当前路径导航",
-  "pathPickerBrowse": "浏览目录",
-  "pathPickerCancel": "取消",
-  "pathPickerClearFilter": "清空筛选",
-  "pathPickerConfirmDir": "选择此目录",
-  "pathPickerConfirmNamed": "选择 “{name}”",
-  "pathPickerContextFileHint": "参照",
-  "pathPickerCreateAndSelect": "创建并选择 “{name}”",
-  "pathPickerCreateAndSelectGeneric": "创建并选择",
-  "pathPickerCreateConfirm": "创建",
-  "pathPickerCreateExplicitHint": "路径尚不存在，请点击新建文件夹或选择已有目录",
-  "pathPickerCreateInlineAction": "原地新建 “{name}”",
-  "pathPickerCreating": "正在创建…",
-  "pathPickerEmptyDir": "此目录为空",
-  "pathPickerEmptyFiltered": "没有匹配 “{query}” 的条目",
-  "pathPickerEmptyHiddenHint": "已隐藏 {count} 个以 . 开头的条目",
-  "pathPickerGoParent": "返回上一级",
-  "pathPickerHelpCancel": "收起浮层 / 取消",
-  "pathPickerHelpConfirm": "确认当前目标",
-  "pathPickerHelpDrill": "钻入高亮目录",
-  "pathPickerHelpGroupConfirm": "确认与技巧",
-  "pathPickerHelpGroupNav": "浏览导航",
-  "pathPickerHelpHidden": "临时显示隐藏项",
-  "pathPickerHelpHiddenKey": "输入前导 `.`",
-  "pathPickerHelpMove": "移动高亮项",
-  "pathPickerHelpSummary": "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。",
-  "pathPickerHelpTitle": "路径导航与快捷键",
-  "pathPickerHelpUp": "返回上级（空过滤时）",
-  "pathPickerHiddenAuto": "已按 . 前缀临时显示隐藏项",
-  "pathPickerHiddenBadge": "隐藏项",
-  "pathPickerHideHidden": "隐藏以 . 开头的项",
-  "pathPickerHome": "前往主目录",
-  "pathPickerInputPlaceholderDir": "输入路径或筛选当前目录…",
-  "pathPickerInputPlaceholderFile": "输入文件路径或筛选当前目录…",
-  "pathPickerLoadFailed": "目录加载失败",
-  "pathPickerLoading": "正在加载目录…",
-  "pathPickerNameDot": "不能使用 . 或 .. 作为名称",
-  "pathPickerNameDuplicate": "当前目录已存在同名条目",
-  "pathPickerNameEmpty": "文件夹名称不能为空",
-  "pathPickerNameInvalid": "名称包含非法路径字符",
-  "pathPickerNameReserved": "不能使用保留名称或以点/空格结尾",
-  "pathPickerNewFolder": "新建文件夹",
-  "pathPickerNewFolderPlaceholder": "输入新文件夹名称…",
-  "pathPickerNotFound": "路径不存在",
-  "pathPickerNotFoundHint": "所输入的路径在当前位置中不存在。",
-  "pathPickerOpenFolder": "进入目录",
-  "pathPickerPathInputPlaceholderDir": "输入或选择目录路径…",
-  "pathPickerPathInputPlaceholderFile": "输入或选择文件路径…",
-  "pathPickerPermissionDenied": "没有权限访问此目录",
-  "pathPickerPermissionHint": "无法读取当前路径的内容，请返回上级或选择其他目录。",
-  "pathPickerPopupLabel": "路径补全建议",
-  "pathPickerRefresh": "刷新目录",
-  "pathPickerRemoveFavorite": "取消收藏",
-  "pathPickerRetry": "重试",
-  "pathPickerSectionFavorites": "收藏夹",
-  "pathPickerSectionQuick": "快捷入口",
-  "pathPickerSectionRecent": "最近目录",
-  "pathPickerShowHidden": "显示隐藏项",
-  "pathPickerTargetLabel": "目标路径",
-  "pathPickerTitleDir": "选择目录",
-  "pathPickerTitleFile": "选择文件",
-  "pathPickerUp": "返回上一级",
-  "pathPickerWillCreateHint": "路径尚不存在，确认后将自动创建该目录",
-  "pieTotal": "可见合计",
-  "pieUnknown": "存在缺测，组成比例未知；可用图例隐藏缺测分类后查看。",
-  "pieZero": "可见总量为 0，暂无组成比例。",
-  "preferenceEarlierReceipt": "原版本回执已核对；当前稿未保存",
-  "presenceAccessible": "{name}，{status}",
-  "presenceBusy": "繁忙",
-  "presenceDegraded": "状态降级",
-  "presenceError": "连接异常",
-  "presenceOffline": "离线",
-  "presenceOnline": "在线",
-  "progressRingCount": "{done} / {total}",
-  "progressRingLabel": "进度",
-  "quotaPoolCloseDetail": "关闭额度详情",
-  "quotaPoolCycleElapsed": "已过周期 {percent}%",
-  "quotaPoolDepleted": "已耗尽",
-  "quotaPoolLabel": "订阅额度水池",
-  "quotaPoolLeft": "剩余",
-  "quotaPoolPrimaryWindow": "当前可用池",
-  "quotaPoolRailLabel": "订阅额度水池栏",
-  "quotaPoolRefreshDetail": "刷新额度",
-  "quotaPoolRefreshing": "正在刷新…",
-  "quotaPoolRemainingTip": "剩余 {value}",
-  "quotaPoolScrollDown": "向下滚动水池列表",
-  "quotaPoolScrollUp": "向上滚动水池列表",
-  "quotaPoolSecondaryWindow": "周期额度池",
-  "quotaPoolUnknown": "暂不可用",
-  "quotaPoolUsed": "已用",
-  "recorderBusy": "处理中",
-  "recorderCancel": "取消录音",
-  "recorderConfirm": "完成录音",
-  "recorderInPlaceBusyCancelHint": "{label}（Esc 取消）",
-  "recorderInPlaceRecordingHint": "{label} · {elapsed}（Esc 取消）",
-  "recorderInPlaceRecordingNoCancelHint": "{label} · {elapsed}",
-  "recorderLabel": "录音",
-  "recorderStart": "开始录音",
-  "reorderListEmpty": "暂无可排序条目",
-  "reorderListGroupCollapse": "折叠分组 {title}",
-  "reorderListGroupExpand": "展开分组 {title}",
-  "reorderListGroupRejectIncoming": "不接收拖入",
-  "reorderListHandle": "{title}，第 {position} 项（共 {total} 项）",
-  "reorderListHandleHint": "拖动握柄或按上下方向键调整顺序",
-  "reorderListLabel": "拖拽排序列表",
-  "reorderListMoved": "{title} 已移至第 {position} 项（共 {total} 项）",
-  "reorderListUntitled": "第 {position} 项",
-  "saveConfirmed": "已确认",
-  "saveFailed": "保存失败 · 修改仍保留",
-  "saveSaving": "保存中 · 等待回执",
-  "saveUnchanged": "未修改",
-  "saveUnknown": "结果未知 · 请核对后再操作",
-  "saveUnsaved": "有未保存修改",
-  "searchResultsBack": "← 搜索结果",
-  "searchResultsCount": "%d 处命中 · “%s”",
-  "searchResultsEdited": "输入已更改 · 当前结果属于 “%s”",
-  "searchResultsEmpty": "没有匹配文本，试试其他关键词。",
-  "searchResultsHintBack": "返回结果",
-  "searchResultsHintBrowse": "浏览",
-  "searchResultsHintOpen": "打开",
-  "searchResultsHintPreview": "预览",
-  "searchResultsHintResults": "结果",
-  "searchResultsKeys": "↓ 结果   ↑ ↓ 浏览   Enter 预览   Esc 返回   Alt+Enter 打开",
-  "searchResultsLoading": "%d 处命中 · 正在搜索 “%s”…",
-  "searchResultsMatches": "文本命中",
-  "searchResultsNext": "下一处命中",
-  "searchResultsOpen": "打开原文 ↗",
-  "searchResultsPartial": "%d 处命中 · “%s” 尚未完成",
-  "searchResultsPlaceholder": "搜索文本或代码…",
-  "searchResultsPrevious": "上一处命中",
-  "searchResultsQuery": "搜索文件",
-  "searchResultsReady": "在源文件中搜索",
-  "searchResultsRetry": "重试搜索",
-  "searchResultsSearch": "搜索",
-  "searchResultsSearching": "正在搜索 “%s”…",
-  "searchResultsSelect": "选择一处命中以阅读原文。",
-  "searchSelectEmpty": "没有匹配项",
-  "searchSelectError": "目录读取失败：{error}",
-  "searchSelectLoading": "正在读取目录…",
-  "searchSelectPlaceholder": "搜索候选…",
-  "selectClear": "清空选择",
-  "selectEmpty": "没有匹配项",
-  "selectLoading": "正在读取选项…",
-  "selectOpen": "展开或收起选项",
-  "selectPlaceholder": "请选择…",
-  "selectRemove": "移除 {label}",
-  "selectionBarAnnounce": "已选择 {count} {noun}",
-  "selectionBarClear": "清除选择",
-  "selectionBarItem": "项",
-  "selectionBarItems": "项",
-  "selectionBarLabel": "选择操作",
-  "sendButtonEmpty": "输入内容后发送",
-  "sendButtonSend": "发送",
-  "sendButtonStop": "停止",
-  "sendButtonSubmitting": "正在发送",
-  "sessionAgents": "主会话空闲，已知子任务仍在运行",
-  "sessionError": "已知执行异常",
   "sessionHibernated": "空闲已休眠，可恢复继续",
   "sessionHoverOpenFamily": "查看家族任务大面板",
   "sessionHoverWorkersHeading": "后台子任务",
   "sessionHoverWorkersMore": "另有 {count} 个子任务",
-  "sessionIdle": "空闲、本轮完成或已中断",
-  "sessionInterrupting": "中断结果待确认",
-  "sessionProgramUnread": "{program} · 有未读回复",
-  "sessionReleased": "已确认释放或尚未运行",
-  "sessionRunning": "正在执行",
   "sessionRunningCount": "{count} 个运行中会话",
   "sessionRuntimeAccessible": "运行类型：{kind}",
   "sessionShellCount": "{count} 个活跃终端",
-  "sessionUnknown": "重连中或运行状态待确认",
-  "sessionUnread": "空闲且有未读回复",
-  "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
   "sessionWithQueuePaused": "{status} · 队列已暂停",
-  "sessionWithUnread": "{status} · 有未读回复",
   "sessionWorkersActive": "{count} 个活跃后台子任务",
   "sessionWorkersFamily": "家族累计 {count} 个子任务",
   "sessionWorktree": "独立工作树会话",
   "sessionWorktreeBranch": "独立工作树：{branch}",
-  "settingsCancelAutoPin": "当前随页面滚动，点击取消自动固定",
-  "settingsCollapse": "收起",
-  "settingsExpand": "展开",
-  "settingsModified": "已修改",
-  "settingsPin": "固定预览到顶部",
-  "settingsPinInFlow": "随页滚动",
-  "settingsPinShort": "固定",
-  "settingsPinnedShort": "已固定",
-  "settingsReset": "恢复默认",
-  "settingsResetCount": "恢复默认 ({count})",
-  "settingsResetShort": "恢复",
-  "settingsUnpin": "取消固定，随页面滚动",
-  "shortcutCancel": "取消",
-  "shortcutCancelRecording": "取消录入",
-  "shortcutClear": "清除快捷键",
-  "shortcutCleared": "已清除快捷键",
-  "shortcutConflict": "已用于「{action}」",
-  "shortcutConflictScope": "已用于「{action}」（{scope}）",
-  "shortcutKeepCurrent": "保留当前",
-  "shortcutLabel": "快捷键",
-  "shortcutModifierRequired": "请配合修饰键，或按 F1–F12 功能键",
-  "shortcutPlaceholder": "录入快捷键",
-  "shortcutRecordedAnnounce": "已设为 {shortcut}",
-  "shortcutRecording": "请按下快捷键…",
-  "shortcutRecordingAnnounce": "正在录入快捷键，按 Esc 取消",
-  "shortcutReservedBrowser": "浏览器环境可能会优先截获此组合键",
-  "shortcutReservedSystem": "操作系统保留组合键，应用可能无法收到此按键",
-  "shortcutReset": "恢复默认快捷键",
-  "shortcutUnassigned": "未绑定",
-  "shortcutUseAnyway": "仍然使用",
-  "skeletonLoading": "正在加载内容",
-  "slideConfirmArmed": "松开立即确认",
-  "slideConfirmBusy": "执行中…",
-  "slideConfirmConfirmed": "已确认",
-  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。",
-  "slideConfirmKeyArmed": "按回车或空格确认",
-  "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
-  "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
-  "sparklineEmpty": "暂无样本",
-  "speechBubbleAttachments": "附件 {count} 个",
-  "speechBubbleLess": "收起",
-  "speechBubbleMore": "展开全文",
-  "speechBubbleMoreContent": "展开全部",
-  "speechBubbleQueued": "排队待发",
-  "spinnerLoading": "正在加载",
-  "spoilerHide": "隐藏{label}",
-  "spoilerLabel": "遮盖文本",
-  "spoilerShow": "显示{label}",
-  "stepperEmpty": "尚无步骤",
-  "stepperLabel": "步骤进度",
-  "stepperNumber": "步骤 {number}",
-  "switchCheck": "核对保存结果",
-  "switchNotLoaded": "尚未读取当前设置",
-  "switchRetry": "重试保存",
-  "tableEmpty": "暂无数据",
-  "tabsAdd": "新增标签页",
-  "tabsClose": "关闭{label}",
-  "tabsLabel": "内容标签页",
-  "tabsScrollBack": "向前浏览标签页",
-  "tabsScrollForward": "向后浏览标签页",
-  "tagClose": "移除{label}",
-  "tagInputCreate": "创建「{label}」",
-  "tagInputDuplicate": "「{label}」已在标签中。",
-  "taskMonitorActionDismiss": "移除任务：{title}",
-  "taskMonitorActionOpen": "查看输出：{title}",
-  "taskMonitorActionStop": "停止任务：{title}",
-  "taskMonitorClearFinished": "清理已完成",
-  "taskMonitorClose": "关闭后台任务",
-  "taskMonitorEmpty": "暂无后台任务",
-  "taskMonitorExpandAll": "在侧栏查看全部",
-  "taskMonitorFailedCount": "{failed} 项失败",
-  "taskMonitorKindAgent": "子代理",
-  "taskMonitorKindBuild": "构建",
-  "taskMonitorKindCommand": "命令",
-  "taskMonitorKindSchedule": "定时任务",
-  "taskMonitorRowAccessible": "{title}，{kind}，{status}",
-  "taskMonitorRunningCount": "{running} 项运行中",
-  "taskMonitorRunningOfTotal": "{running} 运行中 · 共 {total} 项",
-  "taskMonitorStatusCanceled": "已取消",
-  "taskMonitorStatusCompleted": "已完成",
-  "taskMonitorStatusFailed": "失败",
-  "taskMonitorStatusRunning": "运行中",
-  "taskMonitorStatusWaiting": "待确认",
-  "taskMonitorTitle": "后台任务",
-  "taskMonitorTotalCount": "{total} 项任务",
-  "taskMonitorWaitingCount": "{waiting} 项待确认",
-  "terrainBusiest": "最活跃日",
-  "terrainCoverage": "已知 {count}/168 小时 · 斜线为缺测",
-  "terrainEmpty": "暂无小时数据",
-  "terrainHint": "拖动旋转 · 捏合或滚轮缩放 · 点选柱体聚焦",
-  "terrainKeys": "方向键浏览小时；Shift 加方向键旋转；加减键缩放；Enter 聚焦；Esc 返回全周，再次按下清除。",
-  "terrainKnownTotal": "已知小时合计",
-  "terrainLess": "较少",
-  "terrainLoading": "正在读取小时数据…",
-  "terrainMore": "较多",
-  "terrainNoPeak": "暂无非零峰值",
-  "terrainPeaks": "峰值时段",
-  "terrainPerspective": "透视",
-  "terrainReset": "重置视角",
-  "terrainStage": "活动地形舞台",
-  "terrainTop": "俯视",
-  "terrainTotal": "本周总量",
-  "terrainView": "查看方式",
-  "terrainZoomIn": "放大地形",
-  "terrainZoomOut": "缩小地形",
-  "timerEnding": "即将结束",
-  "timerFinished": "已结束",
-  "timerIdle": "就绪",
-  "timerLabel": "计时器",
-  "timerOverdue": "已超时",
-  "timerPause": "暂停计时",
-  "timerPaused": "已暂停",
-  "timerReset": "重置计时",
-  "timerResume": "继续计时",
-  "timerRunning": "运行中",
-  "timerStart": "开始计时",
-  "timerUnknown": "读数不可用",
-  "todoAllDone": "全部完成",
-  "todoClose": "关闭任务清单",
-  "todoCompleted": "已完成",
-  "todoCount": "已完成 {done} / {total} 项",
-  "todoEmpty": "暂无执行步骤",
-  "todoItem": "{title}，{status}",
-  "todoPending": "待办",
-  "todoRunning": "进行中",
-  "todoTitle": "任务清单",
-  "todoUnknown": "状态未知",
-  "todoUpdating": "正在更新计划…",
-  "toolbarLabel": "工具栏",
-  "toolbarMore": "更多操作",
-  "toolbarMoreAttention": "包含带状态或提醒的操作",
-  "treeTableLoad": "读取子项",
-  "treeTableLoading": "正在读取子项…",
-  "treeTableRetry": "重试读取",
-  "treeTableSelectRow": "选择 {name}",
-  "undoAction": "撤销{action}",
-  "undoBusy": "正在执行",
-  "undoFailure": "失败，重试",
-  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
-  "undoSuccess": "已完成",
-  "usageBreakdown": "分类明细",
-  "usageBuffer": "预留缓冲",
-  "usageCategoryCaption": "{label} · 占额度 {percent}",
-  "usageContext": "上下文",
-  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
-  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
-  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
-  "usageContextUnknown": "总量未知；保留已提供的分类。",
-  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
-  "usageEstimates": "可读内容组成 · 粗估",
-  "usageFree": "剩余额度",
-  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
-  "usageNear": "接近额度上限",
-  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
-  "usageObservedBudget": "窗口预算",
-  "usageObservedOver": "实际用量已超过上下文窗口。",
-  "usageOver": "超出额度 {amount} · 竖线为额度上限",
-  "usageReadableComposition": "可读内容组成 · 粗估",
-  "usageReadableCompositionCaption": "可读组成 · 粗估",
-  "usageReadableUnavailable": "可读组成不可用；保留已提供的分类。",
-  "usageReadableWindowShare": "占窗口 {percent}",
-  "usageRemaining": "剩余 {amount}",
-  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
-  "usageUnidentifiedSegments": "无法识别各分类；条形仅展示总用量。",
-  "usageUnknown": "用量未知",
-  "usageUnknownValue": "—",
-  "usageUsed": "已使用",
-  "usageWindowShare": "占窗口容量",
-  "windowAvailable": "{amount} 可用",
-  "windowCancelled": "已取消整理",
-  "windowCategories": "分类明细",
-  "windowCell": "每格约 {amount}",
-  "windowCellUnknown": "分布未知",
-  "windowCompact": "压缩上下文",
-  "windowCompacting": "正在压缩",
-  "windowCompleted": "上下文已整理",
-  "windowDone": "已整理",
-  "windowFailed": "压缩未完成",
-  "windowLastCompaction": "上次压缩：{receipt}",
-  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
-  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。",
-  "windowReleased": "已释放 {amount}",
-  "windowRunning": "正在整理较早消息",
-  "windowSummarizing": "正在生成摘要",
-  "windowThreshold": "{percent}% 压缩阈值",
   "worktreeHoverChangesLabel": "目录状态",
   "worktreeHoverClean": "干净",
   "worktreeHoverCleanText": "工作区目录干净",

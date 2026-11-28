@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -43,8 +44,7 @@ type WorkingActivityOptions struct {
 
 // WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
-// Animation runs only during visible painting;
-// no timer, view rebuild, task execution or progress measurement is started.
+// Enabled, visible markers request paint-only updates while animating.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	return workingActivityInBar(c, o, workingActiveInk(tok), nil, workingWavePeriod, tok)
@@ -55,15 +55,14 @@ func workingActiveInk(tok theme.Tokens) ui.Color {
 }
 
 func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {
-	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
-	active := o.Active && animate
 	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
-		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active, ReduceMotion: o.ReduceMotion}
+		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: o.Active, ReduceMotion: o.ReduceMotion}
 		if o.Variant == WorkingParticleRing {
 			return ParticleRing(c, opts)
 		}
 		return ParticleOrb(c, opts)
 	}
+	allowed := workingWindowMotion(c, o.ReduceMotion)
 	light := workingSpecular(tok)
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
@@ -71,20 +70,21 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !workingPaintVisible(p, r) {
+			if !workingPaintVisible(c, p, r) {
 				motion.Afterglow, motion.Moving = workingAfterglow{}, false
 				return
 			}
+			animate := allowed && workingPaintEnabled(root)
 			if !animate {
 				motion.Afterglow, motion.Moving = workingAfterglow{}, false
 			}
-			drawWorkingOrb(p, r, ink, light, tok, o.OrbPhase, active, motion)
+			drawWorkingOrb(p, r, ink, light, tok, o.OrbPhase, o.Active && animate, motion)
 		})
 	}
 	if o.Variant == WorkingCodex {
 		motion := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !workingPaintVisible(p, r) {
+			if !workingPaintVisible(c, p, r) {
 				motion.fade = workingAfterglow{}
 				return
 			}
@@ -93,25 +93,23 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 				motion.fade = workingAfterglow{}
 			}
 			motion.last = now
+			animate := allowed && workingPaintEnabled(root)
+			active := o.Active && animate
 			if clock != nil {
 				motion.phase = clock.step(now, period, active, animate)
-				if active {
-					p.AnimationFrameRate(30)
-				}
 			} else if active {
-				motion.phase = workingPhase(now, 2*time.Second)
-				p.AnimationFrameRate(30)
+				motion.phase = paintutil.CyclePhase(now, 2*time.Second)
 			}
 			glow := motion.fade.Step(now, active, animate)
-			if !active && glow > 0 {
+			if active || glow > 0 {
 				p.AnimationFrameRate(30)
 			}
 			drawWorkingDotFrame(p, r, codexInk, light, tok.Border.Hairline, workingcore.WorkingDotBreath(motion.phase)*glow)
 		})
 	}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
-		if workingPaintVisible(p, r) {
-			drawWorkingActivity(p, r, o.Variant, tok, active)
+		if workingPaintVisible(c, p, r) {
+			drawWorkingActivity(p, r, o.Variant, tok, o.Active && allowed && workingPaintEnabled(root))
 		}
 	})
 }
@@ -146,10 +144,6 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func workingPhase(now time.Time, period time.Duration) float64 {
-	return float64(now.UnixNano()%int64(period)) / float64(period)
-}
-
 func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
@@ -159,7 +153,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 	case WorkingClaude:
 		frame := 5
 		if active {
-			frame = int(workingPhase(now, 2*time.Second) * 10)
+			frame = int(paintutil.CyclePhase(now, 2*time.Second) * 10)
 			p.After(200 * time.Millisecond)
 		}
 		p.Icon(workingStarGlyphs()[frame], mark, tok.Accent.Brand.Mark)
@@ -168,9 +162,9 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 		frame := 0
 		ink := tok.Accent.Blue.Mark
 		if active {
-			frame = int(workingPhase(now, 800*time.Millisecond) * 10)
+			frame = int(paintutil.CyclePhase(now, 800*time.Millisecond) * 10)
 			colors := [6]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
-			phase := workingPhase(now, 4*time.Second) * 6
+			phase := paintutil.CyclePhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
 			p.AnimationFrameRate(30)
@@ -190,17 +184,19 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 			p.Fill(ui.Rect{X: originX + float32(x)*5, Y: originY + float32(y)*4, W: 2.5, H: 2.5}, ink, 1.25)
 		}
 	default:
+		var cycle float64
+		if active {
+			cycle = paintutil.CyclePhase(now, 4800*time.Millisecond)
+			p.AnimationFrameRate(30)
+		}
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
 			alpha, scale := float32(.65), float32(1)
 			if active {
-				phase := math.Mod(workingPhase(now, 4800*time.Millisecond)-float64(i)*.19/4.8+1, 1)
+				phase := math.Mod(cycle-float64(i)*.19/4.8+1, 1)
 				alpha, scale = workingRasterFrame(phase)
 			}
 			h := height * scale
 			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, tok.Accent.Brand.Mark.Alpha(alpha), 1)
-		}
-		if active {
-			p.AnimationFrameRate(30)
 		}
 	}
 }

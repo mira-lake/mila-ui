@@ -239,7 +239,7 @@ func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant st
 		Label:     cand.Label,
 		Subtitle:  cand.Subtitle,
 		Variant:   strings.TrimSpace(variant),
-		Meta:      cloneMeta(cand.Meta),
+		Meta:      CloneMeta(cand.Meta),
 		ByteStart: byteStart,
 		ByteEnd:   byteStart + len(token),
 		RuneStart: runeStart,
@@ -446,7 +446,8 @@ func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
 	return score, true
 }
 
-func cloneMeta(src map[string]string) map[string]string {
+// CloneMeta returns an independent copy of metadata, or nil for an empty map.
+func CloneMeta(src map[string]string) map[string]string {
 	if len(src) == 0 {
 		return nil
 	}

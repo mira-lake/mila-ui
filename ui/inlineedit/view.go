@@ -51,6 +51,31 @@ type barLayerKey uint64
 
 func ignoreCancellation(Request) {}
 
+func (s *State) retireFloatingBar() {
+	if s.phase == Prompt {
+		s.Discard()
+	} else {
+		s.retire()
+	}
+}
+
+func (s *State) watchFloatingBar(c *ui.Context, anchor ui.Element) func() bool {
+	// Completed drafts and host-started requests remain available when the
+	// selection returns. Their controls can remount once the anchor is ready.
+	if s.phase == Review || s.phase == Failed || (s.phase == Generating && s.cancelJob == nil) {
+		ready := overlay.WatchAnchorLayout(c, anchor, anchor, nil)
+		if !ready || !anchor.InView() {
+			// A fresh visible anchor still awaits its first layout. Release
+			// pending focus once the committed layout shows it is unavailable.
+			if !ready || anchor.LayoutBounds().H > 0 {
+				s.retire()
+			}
+			return nil
+		}
+	}
+	return overlay.WatchAnchor(c, anchor, nil, s.retireFloatingBar)
+}
+
 // View builds selectable prose and selection-anchored rewrite controls. Select
 // text with the pointer or press Ctrl/Super+K after a keyboard selection. It
 // renders supplied comparisons in place and writes only through OnAccept.
@@ -73,10 +98,10 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
 	mount.Bind(c, root, "inline-edit-state", s, (*State).retire)
-	laidOut := ui.Local(root, "inline-edit-layout", func() bool { return false })
-	hasLayout := root.LayoutBounds().H > 0
-	unavailable := c.WindowHidden() || root.IsDisabled() || (*laidOut && !hasLayout)
-	*laidOut = *laidOut || hasLayout
+	unavailable := c.WindowHidden() || root.IsDisabled()
+	if o.Embedded && !unavailable && s.phase != Idle {
+		unavailable = !overlay.WatchAnchorLayout(c, root, root, nil)
+	}
 	if s.phase != Idle && s.source != o.Text {
 		notify := s.cancellation(o.OnCancel)
 		r, pending := s.Discard()
@@ -84,7 +109,11 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		notify(r, pending)
 		c.After(0)
 	} else if unavailable {
-		s.retire()
+		if o.Embedded {
+			s.retire()
+		} else {
+			s.retireFloatingBar()
+		}
 	} else if o.ReadOnly && s.phase == Generating {
 		notify := s.cancellation(o.OnCancel)
 		r, pending := s.Stop()
@@ -92,13 +121,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		notify(r, pending)
 	}
 	pending := ui.Local(root, "inline-edit-action", func() barAction { return barAction{} })
-	if action := *pending; action.command != 0 {
-		*pending = barAction{}
-		if !unavailable && !o.ReadOnly && s.source == o.Text && action.target == s.interaction() {
-			action.apply(c, s, o)
-			c.After(0)
-		}
-	}
+	action := *pending
+	*pending = barAction{}
 	// A host cancellation handler may select a different document before
 	// returning. Build this frame against its original Text snapshot.
 	matched := s.phase == Idle || s.source == o.Text
@@ -144,7 +168,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					return
 				}
 				ui.Text(c.Key("before"), s.before)
-				anchor = ui.Text(c.Key("selection"), "").Children(func() {
+				anchor = ui.Text(c.Key(s.selection), "").Children(func() {
 					var comparison *textdiff.Comparison
 					if s.phase == Review || s.phase == Failed || s.phase == Generating {
 						comparison = s.proposal
@@ -181,7 +205,14 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 		}
 		var layer ui.Element
+		var available func() bool
 		if interactive && !o.Embedded {
+			if anchor.Valid() {
+				available = s.watchFloatingBar(c, anchor)
+				if available == nil {
+					return
+				}
+			}
 			layer = overlay.Owner(c, barLayerKey(body.ID()))
 		}
 		if s.phase == Idle {
@@ -194,6 +225,16 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		if !anchor.Valid() || !interactive {
 			return
+		}
+		if action.command != 0 {
+			// Deliver from the document after the host finishes its tree.
+			// A late disable or replacement can still retire a queued press.
+			mount.ScheduleAction(c, "dispatch", func() {
+				if action.target == s.interaction() && (available == nil || available()) {
+					action.apply(c, s, o)
+					c.After(0)
+				}
+			})
 		}
 		actions := barActions{target: s.interaction(), pending: pending}
 		bar := func() {

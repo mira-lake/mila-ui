@@ -7,7 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -50,6 +52,12 @@ func (d *draftExport) prepare(source *rowRevision, values []Variable) {
 	d.source = source
 }
 
+// Section keys keep edits and held gestures with their mounted state.
+type sectionKey struct {
+	owner *State
+	part  string
+}
+
 // Editor builds compact paired native editors with stable row identities.
 // Set a stable c.Key before calling and supply unique, nonempty Variable IDs.
 // The host owns data and adoption; State owns only native bindings and the
@@ -59,22 +67,35 @@ func (d *draftExport) prepare(source *rowRevision, values []Variable) {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	mount.Bind(c, root, "env-owner", s, (*State).retire)
 	source := s.sync(c, values)
+	lateDisabled := ui.Local(root, "env-disabled", func() bool { return false })
+	watch := paintutil.BindDisabledWatch(c, root)
+	writable := o.OnChange != nil && !o.ReadOnly && !root.IsDisabled() && !*lateDisabled && !c.WindowHidden()
+	idsOK := source.validIDs
+	canImport := o.Environment && writable && idsOK
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
 	if s.pendingImport != nil {
 		adopted := slices.Equal(values, s.pendingImport)
 		s.pendingImport = nil
 		if adopted {
 			s.importing, s.pasteText, s.importError = false, "", ""
-			s.paste.Focus(c)
+			if canImport {
+				s.paste.Focus(c)
+			}
 		} else {
 			s.importError = text("NotAdopted")
-			s.pasteInput.Focus(c)
+			if canImport {
+				s.pasteInput.Focus(c)
+			}
 		}
 	}
-	writable := o.OnChange != nil && !o.ReadOnly && !o.Disabled
-	idsOK := source.validIDs
-	showImport := o.Environment && s.importing && writable && idsOK
+	if !canImport {
+		s.paste.CancelFocus(c)
+		s.pasteInput.CancelFocus(c)
+	}
+	showImport := canImport && s.importing
 	focus := s.focus
 	s.focus = rowFocus{}
 	if !writable || !idsOK || s.rows[focus.removedID] != nil {
@@ -87,7 +108,6 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		}
 	}
 	tok := theme.TokensFor(c.Theme())
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
 	export := ui.Local(root, "env-export", func() draftExport { return draftExport{} })
 	if o.Environment && idsOK {
 		export.prepare(source, values)
@@ -95,8 +115,9 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		*export = draftExport{}
 	}
 	root.Children(func() {
-		c.Key("header")
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16).Children(func() {
+		c.Key(sectionKey{s, "header"})
+		header := ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16)
+		header.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) }).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				if o.Title != "" {
 					ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(600)
@@ -117,7 +138,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				button.CopyButton(c.Key(key), text("Copy"), export.text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
 			}
 		})
-		c.Key("rows")
+		c.Key(sectionKey{s, "rows"})
 		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 			if !idsOK {
 				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
@@ -190,10 +211,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			}
 		})
 		if showImport {
-			c.Key("import")
+			c.Key(sectionKey{s, "import"})
 			importPanel(c, s, values, tok, emit)
 		}
-		c.Key("footer")
+		c.Key(sectionKey{s, "footer"})
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 			c.Key("add")
 			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
@@ -201,9 +222,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				if !ok {
 					return
 				}
-				id := s.id(next)
-				next = append(next, Variable{ID: id})
-				s.focus = rowFocus{targetID: id}
+				next = s.appendPairs(next, []Pair{{}})
+				s.focus = rowFocus{targetID: next[len(next)-1].ID}
 				emit(next)
 			})
 			if focus.removedID != "" && focus.targetID == "" {
@@ -255,20 +275,17 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 		s.pendingImport = nil
 		s.paste.Focus(c)
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border)
+	panel.Children(func() {
 		ui.Text(c, text("PasteTitle")).FontSize(theme.FontBody).FontWeight(500)
 		ui.Text(c, text("PasteHelp")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		c.Key("paste-text")
 		editor := textarea.TextArea(c, &s.pasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
 			OnChange(func() { s.importError = "" })
-		composing := editor.Composing()
-		editor.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key == ui.KeyEscape && !overlay.TextKeyComposing(k, composing) {
-				close()
-				return true
-			}
-			return false
-		})
+		keys := overlay.TrackPreedit(editor)
+		if keys.Shortcut(editor, 0, ui.KeyEscape) {
+			panel.SetChanged().OnChange(close)
+		}
 		if s.importError != "" {
 			c.Key("import-error")
 			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
@@ -308,9 +325,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 						return
 					}
 				}
-				for _, p := range parsed {
-					next = append(next, Variable{ID: s.id(next), Key: p.Key, Value: p.Value})
-				}
+				next = s.appendPairs(next, parsed)
 				s.pendingImport = slices.Clone(next)
 				emit(next)
 			})

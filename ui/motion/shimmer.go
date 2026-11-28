@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 const (
@@ -58,7 +58,6 @@ type TextShimmerOptions struct {
 }
 
 type shimmerStateKey struct{}
-type shimmerHandleKey struct{}
 
 type shimmerLayoutKey struct {
 	text, ellipsis string
@@ -226,7 +225,8 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	buildFallback := shimmerNeedsBuildFallback(text, singleLine)
-	paused := !o.Active || reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive() || text == "" || buildFallback || st.fallbackActive
+	canShimmer := o.Active && !reduced && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && text != "" && !buildFallback
+	paused := !canShimmer || st.fallbackActive
 
 	started := o.Started
 	if !paused {
@@ -258,23 +258,13 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 
 		if paused {
 			leaf.TextColor(base)
-			needLateWatch := st.lateDisabled && !disabledNow
-			needWidthWatch := st.fallbackActive && o.Active && !reduced && !disabledNow && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && !buildFallback && text != ""
-			if needLateWatch || needWidthWatch {
-				ref := handlepool.Local(c, leaf, shimmerHandleKey{})
-				leaf.Bind(ref)
+			if st.lateDisabled && !disabledNow {
+				watch := paintutil.BindDisabledWatch(c, leaf)
+				leaf.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, &st.lateDisabled) })
+			} else if canShimmer {
 				services := c.Services()
 				leaf.Draw(func(_ *ui.Painter, r ui.Rect) {
-					if needLateWatch {
-						if target := c.Resolve(*ref); target.Valid() {
-							if d := target.IsDisabled(); d != st.lateDisabled {
-								st.lateDisabled = d
-								services.Invalidate()
-								return
-							}
-						}
-					}
-					if needWidthWatch && r.W != st.layoutW {
+					if r.W != st.layoutW {
 						st.fallbackActive = false
 						services.Invalidate()
 					}
@@ -284,37 +274,38 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 		}
 
 		leaf.TextColor(ui.Transparent)
-		ref := handlepool.Local(c, leaf, shimmerHandleKey{})
-		leaf.Bind(ref)
+		watch := paintutil.BindDisabledWatch(c, leaf)
 		services := c.Services()
 		leaf.Draw(func(p *ui.Painter, r ui.Rect) {
-			if target := c.Resolve(*ref); target.Valid() {
-				if d := target.IsDisabled(); d != st.lateDisabled {
-					st.lateDisabled = d
-					services.Invalidate()
-					if d {
-						if rectVisible(p, r) {
-							layout, fallback := st.ensureLayout(key, r.W)
-							if !fallback && layout != nil {
-								drawX, drawY, _, _, _, _ := st.drawGeometry(r, align, dir)
-								p.TextLayout(layout, drawX, drawY, base)
-							}
-						}
-						return
-					}
-				}
-			}
-			vis := intersectRect(r, p.Visible())
-			if vis.W <= 0 || vis.H <= 0 {
+			disabled, _ := watch.Sample(c, &st.lateDisabled)
+			clip := p.Visible()
+			if c.WindowHidden() || !paintutil.VisibleOverlap(r, clip) {
 				return
 			}
 			layout, fallback := st.ensureLayout(key, r.W)
 			if fallback || layout == nil {
-				st.fallbackActive = true
-				services.Invalidate()
+				if !disabled {
+					st.fallbackActive = true
+					services.Invalidate()
+				}
 				return
 			}
 			drawX, drawY, spanX, spanW, inkTop, inkBottom := st.drawGeometry(r, align, dir)
+			if disabled || !c.WindowActive() {
+				p.TextLayout(layout, drawX, drawY, base)
+				return
+			}
+			vis := intersectRect(r, clip)
+
+			visInkLeft := max(vis.X, spanX)
+			visInkRight := min(vis.X+vis.W, spanX+spanW)
+			visInkTop := max(vis.Y, inkTop)
+			visInkBottom := min(vis.Y+vis.H, inkBottom)
+
+			if base == highlight || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
+				p.TextLayout(layout, drawX, drawY, base)
+				return
+			}
 
 			elapsed := max(time.Duration(0), p.Now().Sub(started))
 			phase := float32(elapsed%period) / float32(period)
@@ -330,25 +321,8 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 				beamX = spanX + spanW - travel
 			}
 
-			// Intersect the highlight beam with the painter-visible text bounds so
-			// offscreen text and calm inter-sweep gaps emit zero highlight strips.
-			// Partition horizontally into non-overlapping base and beam regions
-			// so every glyph pixel is painted exactly once (no double-blended
-			// anti-aliased edge thickening under the sheen).
-			visInkLeft := max(vis.X, spanX)
-			visInkRight := min(vis.X+vis.W, spanX+spanW)
-			visInkTop := max(vis.Y, inkTop)
-			visInkBottom := min(vis.Y+vis.H, inkBottom)
-
-			if base == highlight || visInkRight <= visInkLeft || visInkBottom <= visInkTop {
-				p.TextLayout(layout, drawX, drawY, base)
-				p.AnimationFrameRate(30)
-				return
-			}
-			// Preserve negative glyph side-bearings and vertical overhangs outside
-			// r (matching native ui.Text, which relies on enclosing clips rather
-			// than clipping its own ink box) while partitioning horizontally into
-			// non-overlapping base and beam regions so every pixel paints once.
+			// Include glyph overhang outside the text box and paint each strip
+			// once to preserve anti-aliased edges.
 			const overhang = float32(4)
 			outerLeft := min(r.X, drawX+st.minX) - overhang
 			outerRight := max(r.X+r.W, drawX+st.maxX) + overhang

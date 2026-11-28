@@ -61,7 +61,7 @@ func TestRecorderConflictEscapeFromClearButton(t *testing.T) {
 }
 
 func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
-	for _, mode := range []string{"ancestor hidden", "window hidden", "unmounted", "disabled", "close"} {
+	for _, mode := range []string{"ancestor hidden", "window hidden", "window inactive", "unmounted", "disabled", "close"} {
 		t.Run(mode, func(t *testing.T) {
 			bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 			var state shortcut.RecorderState
@@ -93,9 +93,12 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 				state.Close()
 				state.Close()
 			}
-			if mode == "window hidden" {
+			switch mode {
+			case "window hidden":
 				tt.SetWindowHidden(true)
-			} else {
+			case "window inactive":
+				tt.SetWindowActive(false)
+			default:
 				tt.Frame()
 				tt.Frame()
 			}
@@ -103,8 +106,15 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 				t.Fatal("capture survived the visibility change")
 			}
 			blocked = false
-			if mode == "window hidden" {
+			switch mode {
+			case "window hidden":
 				tt.SetWindowHidden(false)
+			case "window inactive":
+				tt.Advance(time.Second)
+				if tt.FramePending() {
+					t.Fatal("inactive capture kept scheduling frames")
+				}
+				tt.SetWindowActive(true)
 			}
 			if err := tt.Click("Other"); err != nil {
 				t.Fatal(err)
@@ -517,5 +527,77 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 				t.Fatalf("footer confirmation: value=%v changes=%+v", bound, changes)
 			}
 		})
+	}
+}
+
+func TestUnavailableRecorderRejectsStart(t *testing.T) {
+	for _, mode := range []string{"hidden on mount", "disabled after build", "inactive window"} {
+		t.Run(mode, func(t *testing.T) {
+			var state shortcut.RecorderState
+			var value shortcut.Chord
+			available := false
+			state.Start()
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Hidden(!available && mode == "hidden on mount").Children(func() {
+					shortcut.Recorder(c, &value, &state, shortcut.RecorderOptions{}).
+						Disabled(!available && mode == "disabled after build")
+				})
+			}, 480, 160)
+			if mode == "inactive window" {
+				tt.SetWindowActive(false)
+				state.Start()
+			}
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyK)
+			if state.Recording() || !value.IsZero() {
+				t.Fatalf("unavailable recorder: recording=%v value=%v", state.Recording(), value)
+			}
+			available = true
+			tt.SetWindowActive(true)
+			tt.Frame()
+			state.Start()
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyK)
+			if state.Recording() || value != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
+				t.Fatalf("fresh capture: recording=%v value=%v", state.Recording(), value)
+			}
+		})
+	}
+}
+
+func TestRecorderPulseRestsWhenLateDisabled(t *testing.T) {
+	var state shortcut.RecorderState
+	var bound shortcut.Chord
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Disabled(disabled)
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("expected armed pulse")
+	}
+	disabled = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabled recorder scheduled a pulse")
+	}
+}
+
+func TestRecorderPulseRestsWhenDotClipped(t *testing.T) {
+	var state shortcut.RecorderState
+	var bound shortcut.Chord
+	width := float32(320)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(width).Height(100).Clip().Children(func() {
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Width(320)
+		})
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	width = 1
+	tt.Frame()
+	if !state.Recording() || tt.FramePending() {
+		t.Fatalf("clipped dot: recording=%t pending=%t", state.Recording(), tt.FramePending())
 	}
 }

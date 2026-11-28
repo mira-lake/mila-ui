@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,6 +33,12 @@ func capacityTrack(c *ui.Context, height float32) ui.Element {
 	return ui.Row(c).FillWidth().MinWidth(0).Height(height).Radius(capacityTrackRadius(height)).Clip()
 }
 
+func paintUnknownTrack(p *ui.Painter, r ui.Rect, ink ui.Color) {
+	if paintutil.VisibleOverlap(r, p.Visible()) {
+		p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
+	}
+}
+
 func capacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight float32, background, ink ui.Color) {
 	if rail.W <= 0 {
 		return
@@ -44,6 +51,9 @@ func capacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight fl
 	x := float32(math.Round(float64((rail.X+rail.W*float32(share)-stroke/2)*scale))) / scale
 	x = max(rail.X, min(rail.X+rail.W-stroke, x))
 	left, right := max(rail.X, x-gap), min(rail.X+rail.W, x+stroke+gap)
+	if !paintutil.VisibleOverlap(ui.Rect{X: left, Y: rail.Y + (rail.H-markHeight)/2, W: right - left, H: markHeight}, p.Visible()) {
+		return
+	}
 	p.Fill(ui.Rect{X: left, Y: rail.Y, W: right - left, H: rail.H}, background, 0)
 	p.Fill(ui.Rect{X: x, Y: rail.Y + (rail.H-markHeight)/2, W: stroke, H: markHeight}, ink, 0)
 }

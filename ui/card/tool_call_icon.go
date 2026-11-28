@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
@@ -33,10 +34,11 @@ type toolCallIconMotion struct {
 // animation scheduling overhead.
 func renderToolCallIcon(
 	c *ui.Context,
-	stateOwner, viewOwner ui.Element,
+	stateOwner ui.Element,
 	icon *ui.SVG,
 	ink ui.Color,
-	running, hovered, splitLayer, reduceMotion, windowLive bool,
+	running, hovered, splitLayer, instant bool,
+	activity toolCallMotion,
 ) {
 	st := ui.Local(stateOwner, "tool-call-icon-motion", func() toolCallIconMotion { return toolCallIconMotion{} })
 	if st.initialized && st.icon != icon {
@@ -54,7 +56,7 @@ func renderToolCallIcon(
 		return
 	}
 	anim, hasMotion := icons.AnimatedFor(icon)
-	if !hasMotion {
+	if !hasMotion || instant {
 		st.initialized = true
 		st.wasHovered = hovered
 		st.mode = toolIconIdle
@@ -63,29 +65,6 @@ func renderToolCallIcon(
 	}
 
 	now := c.Now()
-	if reduceMotion {
-		st.initialized = true
-		st.wasHovered = hovered
-		st.mode = toolIconIdle
-		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
-		return
-	}
-
-	if !windowLive {
-		st.initialized = true
-		st.wasHovered = hovered
-		if running {
-			if st.mode != toolIconRunning {
-				st.mode = toolIconRunning
-				st.startAt = now
-			}
-		} else if st.mode != toolIconIdle {
-			st.mode = toolIconIdle
-		}
-		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
-		return
-	}
-
 	// Expire completed transient states on view rebuilds even if offscreen.
 	switch st.mode {
 	case toolIconSettling:
@@ -112,7 +91,7 @@ func renderToolCallIcon(
 				phase = float32(math.Mod(float64(elapsed)/float64(period), 1))
 			}
 			settleDur := anim.SettleDuration(phase)
-			if settleDur > 0 && viewOwner.InView() {
+			if settleDur > 0 {
 				st.mode = toolIconSettling
 				st.settleFrom = phase
 				st.settleDur = settleDur
@@ -120,7 +99,7 @@ func renderToolCallIcon(
 			} else {
 				st.mode = toolIconIdle
 			}
-		} else if st.initialized && !st.wasHovered && hovered && st.mode == toolIconIdle && viewOwner.InView() {
+		} else if st.initialized && !st.wasHovered && hovered && st.mode == toolIconIdle {
 			st.mode = toolIconHovering
 			st.startAt = now
 		}
@@ -135,10 +114,13 @@ func renderToolCallIcon(
 
 	ui.Box(c.Key("tool-icon")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			v := p.Visible()
-			if r.W <= 0 || r.H <= 0 || max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+			clip := p.Visible()
+			if !activity.paintActive(c, r, clip) {
 				if st.mode == toolIconHovering || st.mode == toolIconSettling {
 					st.mode = toolIconIdle
+				}
+				if paintutil.VisibleOverlap(r, clip) {
+					p.Icon(icon, r, ink)
 				}
 				return
 			}

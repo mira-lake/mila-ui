@@ -165,37 +165,39 @@ func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions,
 
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(16).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
-	if !o.Disabled && surface == SurfaceGrouped && !nested && tok.Mode != theme.AppearanceBlack && row.Hovered() {
+	disabled, sampleDisabled := effectiveDisabled(c, row, o.Disabled)
+	if !disabled && surface == SurfaceGrouped && !nested && tok.Mode != theme.AppearanceBlack && row.Hovered() {
 		row.Background(tok.Surface.Hover)
 	}
 	if !nested {
-		drawModifiedGutter(c, row, &tok, surface, o.Modified, o.Disabled)
+		drawModifiedGutter(c, row, &tok, surface, o.Modified, disabled)
 	}
-	rowActive := !o.Disabled && (row.Hovered() || row.FocusWithin())
+	rowActive := !disabled && (row.Hovered() || row.FocusWithin())
 
 	return row.Children(func() {
-		renderRowMetadata(c, &tok, o, minLabel, nested, rowActive)
+		renderRowMetadata(c, &tok, o, minLabel, nested, rowActive, disabled).Draw(sampleDisabled)
 		if control != nil {
 			ui.Row(c.Key("control")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(8).
-				Disabled(o.Disabled).Children(control)
+				Disabled(o.Disabled).Draw(sampleDisabled).Children(control)
 		}
 	})
 }
 
-func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidth float32, nested, active bool) {
+func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidth float32, nested, active, disabled bool) ui.Element {
 	// Use the preferred label width to decide where the row wraps, then let
 	// the label fill whatever actually fits, including widths below that basis.
-	ui.Row(c.Key("meta")).Basis(labelWidth).Grow(1).MinWidth(0).MaxWidthPercent(100).
+	return ui.Row(c.Key("meta")).Basis(labelWidth).Grow(1).MinWidth(0).MaxWidthPercent(100).
 		Gap(12).AlignItems(ui.Center).Children(func() {
 		if o.Leading != nil {
+			// Native slots inherit ancestor dimming. Only the local option adds it here.
 			ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).
 				Disabled(o.Disabled).Children(o.Leading)
 		}
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			renderTitleLine(c, tok, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, active, false, nested)
+			renderTitleLine(c, tok, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, disabled, active, false, nested)
 			if o.Description != "" {
 				ink := tok.Text.Tertiary
-				if o.Disabled {
+				if disabled {
 					ink = tok.Disabled.Text
 				}
 				size := theme.FontCaption
@@ -205,7 +207,7 @@ func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidt
 				ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
 			}
 			if o.Notice != "" {
-				renderRowNotice(c, tok, o.Notice, o.NoticeTone, o.Disabled)
+				renderRowNotice(c, tok, o.Notice, o.NoticeTone, disabled)
 			}
 		})
 	})
@@ -217,21 +219,22 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 	pv, phStart, phEnd := rowPadding(surface, nested)
 
 	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
-	if !o.Disabled && surface == SurfaceGrouped && !nested && !black && col.Hovered() {
+	disabled, sampleDisabled := effectiveDisabled(c, col, o.Disabled)
+	if !disabled && surface == SurfaceGrouped && !nested && !black && col.Hovered() {
 		col.Background(tok.Surface.Hover)
 	}
 	if !nested {
-		drawModifiedGutter(c, col, &tok, surface, o.Modified, o.Disabled)
+		drawModifiedGutter(c, col, &tok, surface, o.Modified, disabled)
 	}
-	rowActive := !o.Disabled && (col.Hovered() || col.FocusWithin())
+	rowActive := !disabled && (col.Hovered() || col.FocusWithin())
 
 	return col.Children(func() {
-		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(12).
+		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(12).Draw(sampleDisabled).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			renderRowMetadata(c, &tok, RowOptions{
 				Title: o.Title, Description: o.Description, Leading: o.Leading, Badge: o.Badge, BadgeTone: o.BadgeTone,
 				Modified: o.Modified, ResetLabel: o.ResetLabel, OnReset: o.OnReset, Disabled: o.Disabled,
-			}, 160, nested, rowActive)
+			}, 160, nested, rowActive, disabled)
 			if o.Value != "" || o.HeaderTrailing != nil {
 				ui.Row(c.Key("trailing")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(8).AlignItems(ui.Center).
 					Disabled(o.Disabled).Children(func() {
@@ -241,7 +244,7 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 						if o.Modified {
 							valBg, valInk = tok.Selection.Surface, tok.Selection.Text
 						}
-						if o.Disabled {
+						if disabled {
 							valBg, valInk = tok.Disabled.Surface, tok.Disabled.Text
 						}
 						if black {
@@ -263,10 +266,10 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 		})
 		if control != nil {
 			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).
-				Disabled(o.Disabled).Children(control)
+				Disabled(o.Disabled).Draw(sampleDisabled).Children(control)
 		}
 		if o.Notice != "" {
-			renderRowNotice(c, &tok, o.Notice, o.NoticeTone, o.Disabled)
+			renderRowNotice(c, &tok, o.Notice, o.NoticeTone, disabled).Draw(sampleDisabled)
 		}
 	})
 }
@@ -282,6 +285,8 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
+	disabled, sampleDisabled := effectiveDisabled(c, root, o.Disabled)
+	snap := disabled || o.ReduceMotion || !canAnimate(c, root)
 	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
 	triggerHandle := handlepool.Local(c, root, "triggerHandle-handle")
 	if expanded == nil {
@@ -289,14 +294,14 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 	}
 
 	return root.Children(func() {
-		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0)
-		if !o.Disabled && surface == SurfaceGrouped && !black && header.Hovered() {
+		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0).Draw(sampleDisabled)
+		if !disabled && surface == SurfaceGrouped && !black && header.Hovered() {
 			header.Background(tok.Surface.Hover)
 		}
 		if !nested {
-			drawModifiedGutter(c, header, &tok, surface, o.Modified, o.Disabled)
+			drawModifiedGutter(c, header, &tok, surface, o.Modified, disabled)
 		}
-		rowActive := !o.Disabled && (header.Hovered() || header.FocusWithin())
+		rowActive := !disabled && (header.Hovered() || header.FocusWithin())
 
 		renderTrailingMeta := func(hidden bool, chevronProgress float32) {
 			right := ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center)
@@ -306,7 +311,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 			right.Children(func() {
 				if o.Summary != "" {
 					sumInk := tok.Text.Tertiary
-					if o.Disabled {
+					if disabled {
 						sumInk = tok.Disabled.Text
 					} else if o.Modified {
 						sumInk = tok.Selection.Text
@@ -324,7 +329,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 					chevron, rotation = icons.ChevronLeft(), -90*chevronProgress
 				}
 				chevInk := tok.Text.Muted
-				if o.Disabled {
+				if disabled {
 					chevInk = tok.Disabled.Icon
 				} else if rowActive {
 					chevInk = tok.Text.Secondary
@@ -343,12 +348,13 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 			// click/hover/focus ring, and comes FIRST in keyboard Tab order.
 			parts := ui.CollapsibleBase(c.Key("trigger"), expanded)
 			progress = parts.Progress()
-			if o.ReduceMotion || c.Preferences().ReduceMotion {
+			if snap {
+				target := float32(0)
 				if *expanded {
-					progress = 1
-				} else {
-					progress = 0
+					target = 1
 				}
+				// CollapsibleBase drives Progress on the trigger's "open" channel.
+				progress = parts.Trigger.Jump("open", target)
 			}
 			trigger := parts.Trigger.Bind(triggerHandle).
 				FillWidth().MinWidth(0).Column().AlignItems(ui.Stretch).
@@ -359,7 +365,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 			if o.Title != "" {
 				trigger.Label(o.Title)
 			}
-			if !o.Disabled {
+			if !disabled {
 				trigger.Cursor(ui.CursorPointer)
 				if black && !o.Modified && trigger.Hovered() {
 					// On OLED black, give interactive disclosure rows a subtle
@@ -408,13 +414,13 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 								})
 							}
 						}
-						renderTitleLine(c, &tok, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, o.Disabled, rowActive, true, nested)
+						renderTitleLine(c, &tok, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, disabled, rowActive, true, nested)
 					})
 					renderTrailingMeta(false, progress)
 				})
 				if o.Description != "" {
 					descInk := tok.Text.Tertiary
-					if o.Disabled {
+					if disabled {
 						descInk = tok.Disabled.Text
 					}
 					ui.Text(c, o.Description).FillWidth().FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
@@ -439,7 +445,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 							ui.Box(c.Key("leading-mirror")).Size(leadingBounds.W, leadingBounds.H).
 								Shrink(0).AccessHidden(true).HitTest(passThroughHitTest)
 						}
-						renderOverlayResetLine(c, &tok, o.Title, o.ResetLabel, o.OnReset, o.Disabled, rowActive, nested)
+						renderOverlayResetLine(c, &tok, o.Title, o.ResetLabel, o.OnReset, disabled, rowActive, nested)
 					})
 					renderTrailingMeta(true, progress)
 				})
@@ -447,10 +453,10 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 		})
 
 		closed := !*expanded
-		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().
+		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().Draw(sampleDisabled).
 			Disabled(closed || o.Disabled).DimDisabled(!closed && o.Disabled).AccessHidden(closed).
 			Hidden(content == nil || (closed && progress == 0))
-		if closed && clip.FocusWithin() {
+		if closed && !disabled && clip.FocusWithin() {
 			triggerHandle.Focus(c)
 		}
 		// Keep the hidden subtree mounted so editors retain native undo and selection.
@@ -490,7 +496,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 			inner.Children(content)
 		})
 		if progress < 1 {
-			clip.Height(progress * inner.Bounds().H)
+			clip.Height(progress * inner.LayoutBounds().H)
 		}
 		inner.Opacity(max(0, min(1, (progress-.18)/.82)))
 	})
@@ -563,7 +569,7 @@ func renderBadge(c *ui.Context, tok *theme.Tokens, badge string, tone Tone, disa
 	})
 }
 
-func renderRowNotice(c *ui.Context, tok *theme.Tokens, notice string, tone Tone, disabled bool) {
+func renderRowNotice(c *ui.Context, tok *theme.Tokens, notice string, tone Tone, disabled bool) ui.Element {
 	icon := icons.Info()
 	switch tone {
 	case ToneDanger:
@@ -576,7 +582,7 @@ func renderRowNotice(c *ui.Context, tok *theme.Tokens, notice string, tone Tone,
 	if disabled {
 		ink, iconInk = tok.Disabled.Text, tok.Disabled.Icon
 	}
-	ui.Row(c.Key("notice")).FillWidth().MinWidth(0).Gap(5).Padding(2, 0, 0).AlignItems(ui.Start).Children(func() {
+	return ui.Row(c.Key("notice")).FillWidth().MinWidth(0).Gap(5).Padding(2, 0, 0).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, icon).Size(12, 12).Margin(2.5, 0, 0, 0).Shrink(0).TextColor(iconInk).AccessHidden(true)
 		ui.Text(c, notice).FontSize(11.5).FontWeight(500).TextColor(ink).LineHeight(1.45).Grow(1).MinWidth(0)
 	})

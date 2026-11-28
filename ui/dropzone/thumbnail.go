@@ -118,29 +118,41 @@ func (s *thumbnailSelection) adopt(bmp *ui.Bitmap, owner *candidatePreparation) 
 	return true
 }
 
-func (s *thumbnailSelection) remove(bmp *ui.Bitmap) {
-	use, ok := s.uses[bmp]
+// A snapshot can lend the same preview to live rows and multiple stashes.
+func (s *State) adoptThumbnail(bmp *ui.Bitmap, owner *candidatePreparation) bool {
+	kept := s.thumbnails.adopt(bmp, owner)
+	for _, st := range s.stashed {
+		if st.thumbnails.adopt(bmp, owner) {
+			kept = true
+		}
+	}
+	return kept
+}
+
+func (s *State) removeThumbnail(bmp *ui.Bitmap) {
+	t := &s.thumbnails
+	use, ok := t.uses[bmp]
 	if !ok {
 		return
 	}
 	if use.rows > 1 {
 		use.rows--
-		s.uses[bmp] = use
+		t.uses[bmp] = use
 		return
 	}
-	delete(s.uses, bmp)
+	delete(t.uses, bmp)
 	if use.owner != nil {
+		s.adoptThumbnail(bmp, use.owner)
 		use.owner.release(bmp)
-		s.owned--
+		t.owned--
 	}
 }
 
-func (s *thumbnailSelection) retire(replacement *thumbnailSelection) {
+func (s *thumbnailSelection) retire(remaining *State) {
 	for bmp, use := range s.uses {
 		if use.owner != nil {
-			// A decoder may have added a row to the replacement during restoration.
-			if replacement != nil {
-				replacement.adopt(bmp, use.owner)
+			if remaining != nil {
+				remaining.adoptThumbnail(bmp, use.owner)
 			}
 			use.owner.release(bmp)
 		}

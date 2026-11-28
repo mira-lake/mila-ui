@@ -88,3 +88,110 @@ func TestStatisticsEnterOwnsActivationInsideNativeList(t *testing.T) {
 		t.Fatal("keyboard dismissal did not return to the statistics trigger")
 	}
 }
+
+func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
+	for _, tool := range []struct {
+		name, field, query string
+		key                ui.Key
+	}{
+		{"Find in code", "Find text", "old", ui.KeyF},
+		{"Go to line", "Go to line", "2", ui.KeyG},
+	} {
+		t.Run(tool.name, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("old\nend"), New: editor.NewBuffer("new\nend")}
+			var scroll ui.ScrollState
+			var disabled bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
+					ui.Column(c).FillWidth().Shrink(0).Children(func() {
+						diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 200})
+					}).Disabled(disabled)
+					ui.Box(c).Height(640).Shrink(0)
+				})
+			}, 600, 350)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, "Old text")
+			tt.Key(ui.Ctrl, tool.key)
+			field, ok := tt.AccessByRole(ui.RoleTextField, tool.field)
+			if !ok || !field.Focused {
+				t.Fatalf("missing focused %s field", tool.name)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(tool.query)
+			for _, cause := range []string{"scroll", "late disable"} {
+				if cause == "scroll" {
+					scroll.Y = scroll.MaxY
+				} else {
+					closeButton, ok := tt.AccessByRole(ui.RoleButton, "Close find")
+					if !ok {
+						t.Fatal("missing panel close button")
+					}
+					x, y := closeButton.Bounds.X+closeButton.Bounds.W/2, closeButton.Bounds.Y+closeButton.Bounds.H/2
+					tt.Press(x, y)
+					disabled = true
+					tt.Release(x, y)
+				}
+				for range 3 {
+					tt.Frame()
+					if _, ok := tt.AccessByRole(ui.RoleTextField, tool.field); ok {
+						t.Fatalf("%s left the tool field mounted", cause)
+					}
+				}
+				scroll.Y, disabled = 0, false
+				tt.Frame()
+				if field, ok := tt.AccessByRole(ui.RoleTextField, tool.field); !ok || field.Value != tool.query {
+					t.Fatalf("return after %s lost query %q: %+v", cause, tool.query, field)
+				}
+			}
+			if tool.key == ui.KeyF {
+				option, ok := tt.Access("Match case")
+				if !ok {
+					t.Fatal("missing search option")
+				}
+				x, y := option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2
+				tt.Press(x, y)
+				disabled = true
+				tt.Release(x, y)
+				disabled = false
+				tt.Frame()
+				if current, ok := tt.Access("Match case"); !ok || current.Checked != option.Checked {
+					t.Fatal("release on a disabled document changed a search option")
+				}
+			}
+			if err := tt.Click(tool.name); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tool.field); ok {
+				t.Fatal("toolbar did not close the restored native panel")
+			}
+		})
+	}
+}
+
+func TestDefaultDiffPanelComposition(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old\nend"), New: editor.NewBuffer("new\nend")}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Actions: func(*ui.Context) {
+			// The host can restore the default renderers before the editors build.
+			d.RenderFindBar, d.RenderGoToLine = nil, nil
+		}})
+	}, 600, 480)
+	tt.SetLocale("en")
+	for _, tool := range []struct{ trigger, field string }{
+		{"Find in code", "Find text"}, {"Go to line", "Go to line"},
+	} {
+		if err := tt.Click(tool.trigger); err != nil {
+			t.Fatal(err)
+		}
+		tt.Compose("pin", 3)
+		tt.Key(0, ui.KeyEscape)
+		if field, ok := tt.AccessByRole(ui.RoleTextField, tool.field); !ok || !field.Focused {
+			t.Fatalf("IME Escape closed %s", tool.trigger)
+		}
+		tt.Compose("", 0)
+		tt.Key(0, ui.KeyEscape)
+		if _, ok := tt.AccessByRole(ui.RoleTextField, tool.field); ok {
+			t.Fatalf("ordinary Escape left %s open", tool.trigger)
+		}
+	}
+}

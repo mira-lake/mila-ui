@@ -450,7 +450,15 @@ func (s *State) codeEditorSections(index int) []documentSection {
 		}}
 		if index == 10 {
 			o.Feedback = func() {
-				status.SaveFeedback(c, d.Document.Feedback, d.Document.Detail)
+				doc := d.Document
+				ui.Text(c, doc.ModeText(c)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				if reason := doc.ReadOnlyText(c); reason != "" {
+					ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+				if location := doc.LocationText(c); location != "" {
+					ui.Text(c, location).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+				status.SaveFeedback(c, doc.Feedback, doc.DetailText(c))
 			}
 		}
 		s.documentExample(c, o)

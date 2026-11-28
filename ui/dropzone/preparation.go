@@ -233,3 +233,121 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 		s.finishAsyncBatch(svc, batch, prepared, errorKey)
 	}()
 }
+
+type asyncPreparedBatch struct {
+	candidates []Candidate
+	lease      *preparationLease
+	ready      bool
+	errorKey   string
+}
+
+// DrainAsync applies any ready background preparation batches in admission order
+// on the calling UI thread without blocking on in-flight workers.
+func (s *State) DrainAsync() bool {
+	return s.drainAsync()
+}
+
+// PendingAsync reports whether background file or image preparation work is in flight
+// or waiting to be drained onto the UI thread. Automatic batches apply in input order.
+func (s *State) PendingAsync() bool {
+	if s == nil {
+		return false
+	}
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	return s.asyncInFlight > 0 || len(s.asyncBatches) > 0
+}
+
+// FlushAsync waits for any in-flight background file or image preparation jobs
+// to complete and applies their results on the calling UI thread.
+func (s *State) FlushAsync() bool {
+	if s == nil {
+		return false
+	}
+	s.asyncMu.Lock()
+	cond := s.condLocked()
+	for s.asyncInFlight > 0 {
+		cond.Wait()
+	}
+	s.asyncMu.Unlock()
+	return s.drainAsync()
+}
+
+func (s *State) condLocked() *sync.Cond {
+	if s.asyncCond == nil {
+		s.asyncCond = sync.NewCond(&s.asyncMu)
+	}
+	return s.asyncCond
+}
+
+func (s *State) cancelPreparation() {
+	s.inputGen++
+	s.asyncMu.Lock()
+	if s.asyncCancel != nil {
+		close(s.asyncCancel)
+		s.asyncCancel = nil
+	}
+	stale := s.asyncBatches
+	s.asyncBatches = nil
+	s.asyncMu.Unlock()
+	for _, batch := range stale {
+		// Workers from the superseded epoch no longer write to these slots.
+		if batch.ready {
+			releasePreparedBatch(batch)
+		}
+	}
+}
+
+func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
+	s.asyncMu.Lock()
+	current := !batch.lease.canceled()
+	if current {
+		batch.candidates = prepared
+		batch.errorKey = errorKey
+		batch.ready = true
+	} else {
+		s.asyncMu.Unlock()
+		releasePreparedCandidates(prepared)
+		batch.lease.release()
+		s.asyncMu.Lock()
+	}
+	s.asyncInFlight--
+	s.condLocked().Broadcast()
+	s.asyncMu.Unlock()
+	if current {
+		svc.Invalidate()
+	}
+}
+
+func (s *State) drainAsync() bool {
+	if s == nil || s.closed || s.asyncDraining {
+		return false
+	}
+	s.asyncDraining = true
+	defer func() { s.asyncDraining = false }()
+
+	applied := false
+	for {
+		s.asyncMu.Lock()
+		if len(s.asyncBatches) == 0 || !s.asyncBatches[0].ready {
+			s.asyncMu.Unlock()
+			return applied
+		}
+		batch := s.asyncBatches[0]
+		s.asyncBatches[0] = nil
+		s.asyncBatches = s.asyncBatches[1:]
+		if len(s.asyncBatches) == 0 {
+			s.asyncBatches = nil
+		}
+		s.asyncMu.Unlock()
+
+		if len(batch.candidates) > 0 {
+			s.addCandidates(batch.candidates, true)
+			applied = true
+		} else if batch.errorKey != "" {
+			s.SetError(s.msg(batch.errorKey, nil))
+			applied = true
+		}
+		batch.lease.release()
+	}
+}

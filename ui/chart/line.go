@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,7 +64,8 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	t := theme.TokensFor(c.Theme())
 	before := s.SelectedID()
 	activated := ""
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
+	root.Children(func() {
 		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
 		highlighted := ""
 		if hasData {
@@ -79,7 +82,6 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
-		xs := lineXPositions(s.data.Points)
 		var y chart.Linear
 		var ticks []chart.Tick
 		var areaGeometry *areaChartGeometry
@@ -91,10 +93,10 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 				return
 			}
-			y, ticks = areaGeometry.scale(s, *areaOptions)
+			y, ticks = areaGeometry.scale(*areaOptions)
 		}
+		xs, xTicks := s.xAxis()
 		footer, hasMarks := trendFooter(s, areaOptions)
-		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
 		}
@@ -116,11 +118,11 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			activated = areaSelect(c, area, s, xs, describe, areaGeometry == nil, o.OnActivate != nil)
 			showKeys = !area.IsDisabled() && area.FocusVisible()
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
-			disabled := o.Disabled || area.IsDisabled()
-			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled || (areaOptions == nil && !hasMarks)
+			guard, still := bindPlotMotion(c, area)
+			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || still || !hasMarks
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
-				v := &paint.series[k]
+				v := paint.series[k]
 				v.color, v.hidden = s.lineColor(t, series), s.hidden[series.ID]
 				if areaOptions != nil || s.selected >= 0 {
 					v.tone = chartDataTone(t, v.color)
@@ -128,15 +130,21 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			}
 			selected := s.selected
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !guard.active(c, r, p.Visible()) {
+					paint.started = time.Time{}
+					if !paintutil.VisibleOverlap(lineMarkerBounds(r), p.Visible()) {
+						return
+					}
+				}
 				drawAxisGridH(p, r, ticks, t)
 				p.Clip(r, 0, func() {
 					for _, threshold := range thresholds {
 						yy := chart.Y(r, y.At(threshold.value))
 						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
-					paint.draw(p, r, o, areaOptions, highlighted, selected, reduced, t)
+					paint.draw(p, r, o, areaOptions, highlighted, selected, t)
 				})
-				paint.drawMarkers(p, r, o, highlighted, selected, reduced, t)
+				paint.drawMarkers(p, r, o, highlighted, selected, t)
 			})
 			strip, below := placeThresholds(c, thresholds, y, t)
 			thresholdsBelow = below
@@ -196,18 +204,16 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 
 func trendFooter(s *LineChartState, area *AreaChartOptions) (message string, hasMarks bool) {
 	visible := false
-	for _, series := range s.data.Series {
+	for i, series := range s.data.Series {
 		if s.hidden[series.ID] {
 			continue
 		}
 		visible = true
-		for _, v := range series.Values {
-			if !math.IsNaN(v) {
-				if area != nil && area.Mode == AreaNormalized {
-					return "areaNormalizedHelp", true
-				}
-				return "lineInspectHelp", true
+		if s.hasValues[i] {
+			if area != nil && area.Mode == AreaNormalized {
+				return "areaNormalizedHelp", true
 			}
+			return "lineInspectHelp", true
 		}
 	}
 	if !visible {
@@ -244,28 +250,14 @@ func lineXPositions(points []LineChartPoint) []float32 {
 }
 
 func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Tick) {
-	lo, hi, known := 0.0, 0.0, false
-	include := func(v float64) {
-		if !lineFinite(v) {
-			return
-		}
-		if !known {
-			lo, hi, known = v, v, true
-		} else {
-			lo, hi = min(lo, v), max(hi, v)
-		}
-	}
-	for _, series := range s.data.Series {
-		for _, v := range series.Values {
-			include(v)
-		}
-	}
+	extent := s.extent
 	for _, threshold := range o.Thresholds {
 		if math.Abs(threshold.Value) <= math.MaxFloat64/8 {
-			include(threshold.Value)
+			extent.include(threshold.Value)
 		}
 	}
-	if !known {
+	lo, hi := extent.lo, extent.hi
+	if !extent.known {
 		lo, hi = 0, 1
 	} else if lo == hi {
 		pad := max(1, math.Abs(lo)*.1)

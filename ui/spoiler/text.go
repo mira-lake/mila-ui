@@ -100,6 +100,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if shown {
 		amount = 1
 	}
+	target := amount
 	local := ui.Local(b, "spoiler-presentation", func() presentation { return presentation{epoch: c.Now()} })
 	rebound := local.owner != s || newValue
 	if rebound {
@@ -111,10 +112,11 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	const revealChannel = "spoiler-reveal"
-	if rebound || reduced || disabled || !b.InView() || c.WindowHidden() {
+	if rebound || reduced || disabled || local.stopReveal || !b.InView() || c.WindowHidden() || !c.WindowActive() {
 		// Discard interrupted motion so remounts and preference changes can
 		// start from the host's current visibility.
 		b.Jump(revealChannel, amount)
+		local.stopReveal = false
 	} else {
 		duration := 240 * time.Millisecond
 		if shown {
@@ -138,10 +140,9 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		glyph = icons.EyeOff()
 	}
 	px, py, over := b.PointerPosition()
-	// Paint-only motion retains values, never the build's Context or elements.
 	cover := coverStyle{variant: o.Variant, origin: origin, pointer: ui.Point{X: px, Y: py}, ink: ink,
 		secondary: tok.Text.Secondary, surface: tok.Action.GhostHover, rtl: rtl, fromPointer: local.origin.pointer,
-		animate: !reduced && !disabled, epoch: local.epoch, hovered: hovered && over}
+		epoch: local.epoch, hovered: hovered && over}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
@@ -165,16 +166,14 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 				// glyph painting, input, accessible content and parent selection.
 				text.Invisible()
 			}
-			if o.Variant == Veil && amount < 1 {
-				c.Key("frost")
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-					Blur(8).AccessHidden(true).Unselectable().
-					Draw(func(painter *ui.Painter, r ui.Rect) { cover.paintFrost(painter, r, amount) })
+		})
+		if amount < 1 || amount != target {
+			last := &local.coverDisabled
+			if amount != target {
+				last = &local.stopReveal
 			}
-		})
-		body.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			cover.paint(painter, r, amount)
-		})
+			cover.mount(c, body, amount, reduced, last)
+		}
 		c.Key("visibility")
 		ui.Box(c).Size(eyeSize, eyeSize).Shrink(0).Radius(t.Radius).Background(eyeBackground).
 			Center().AccessHidden(true).Children(func() {

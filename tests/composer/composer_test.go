@@ -720,6 +720,28 @@ func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
 	}
 }
 
+func TestComposerDoubleEscapeUsesWindowClock(t *testing.T) {
+	var state composer.State
+	stops := 0
+	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
+		composer.Composer(c, &state, composer.Options{
+			Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+			OnStop: func() { stops++ },
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(2 * time.Second)
+	tt.Key(0, ui.KeyEscape)
+	if stops != 0 || !state.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("late Escape should start a new confirmation window, stops=%d", stops)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if stops != 1 || state.EscapeStopArmed(tt.Now()) {
+		t.Fatalf("fresh double Escape should stop once, stops=%d", stops)
+	}
+}
+
 func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 	for _, mode := range []string{"disabled", "disabled ancestor", "hidden route", "window hidden"} {
 		t.Run(mode, func(t *testing.T) {
@@ -742,7 +764,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			})
 			click(t, tt, "Message composer")
 			tt.Key(0, ui.KeyEscape)
-			if !state.EscapeStopArmed(time.Time{}) || stops != 0 {
+			if !state.EscapeStopArmed(tt.Now()) || stops != 0 {
 				t.Fatalf("first Escape failed to arm cancellation, stops=%d", stops)
 			}
 
@@ -751,7 +773,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 				tt.SetWindowHidden(true)
 			}
 			tt.Frame()
-			if state.EscapeStopArmed(time.Time{}) {
+			if state.EscapeStopArmed(tt.Now()) {
 				t.Fatal("unavailable Composer retained its armed Escape")
 			}
 			before := builds
@@ -767,7 +789,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			tt.Frame()
 			click(t, tt, "Message composer")
 			tt.Key(0, ui.KeyEscape)
-			if !state.EscapeStopArmed(time.Time{}) || stops != 0 || len(state.OrchestrationBlocks()) != 1 {
+			if !state.EscapeStopArmed(tt.Now()) || stops != 0 || len(state.OrchestrationBlocks()) != 1 {
 				t.Fatalf("return did not require a fresh confirmation or lost queued data, stops=%d blocks=%v", stops, state.OrchestrationBlocks())
 			}
 		})
@@ -792,5 +814,41 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 		if bounds != want {
 			t.Errorf("MaxWidth %v produced %v, want %v", width, bounds, want)
 		}
+	}
+}
+
+func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
+	for _, delay := range []time.Duration{699 * time.Millisecond, 700 * time.Millisecond, 701 * time.Millisecond} {
+		t.Run(delay.String(), func(t *testing.T) {
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			stops := 0
+			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
+				composer.Composer(c, state, composer.Options{
+					Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+					OnStop: func() { stops++ },
+				})
+			})
+			click(t, tt, "Message composer")
+			tt.Advance(time.Minute)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			hint := func() bool {
+				_, ok := tt.AccessByRole(ui.RoleStatus, "Press Esc again to stop generating")
+				return ok
+			}
+			if !hint() {
+				t.Error("missing hint after first Escape")
+			}
+			tt.Advance(delay)
+			armed := delay <= 700*time.Millisecond
+			if hint() != armed || state.EscapeStopArmed(tt.Now()) != armed {
+				t.Errorf("hint = %v, want armed = %v", hint(), armed)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if (stops == 1) != armed || state.EscapeStopArmed(tt.Now()) == armed {
+				t.Errorf("after second Escape: stops = %d, armed = %v", stops, state.EscapeStopArmed(tt.Now()))
+			}
+		})
 	}
 }

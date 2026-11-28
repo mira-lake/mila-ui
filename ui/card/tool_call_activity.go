@@ -5,13 +5,72 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type toolCallMotion struct {
+	watch    paintutil.DisabledWatch
+	disabled *bool
+}
+
+type toolCallAvailability struct {
+	watching, disabled bool
+}
+
+func watchToolCallMotion(c *ui.Context, owner ui.Element, reduced bool) toolCallMotion {
+	state := ui.Local(owner, "tool-call-availability", func() toolCallAvailability { return toolCallAvailability{} })
+	if reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
+		state.watching = false
+		return toolCallMotion{}
+	}
+	// The tree may have changed while painting was paused. Once drawing
+	// resumes, the completed tree accounts for modifiers applied after build.
+	if !state.watching {
+		state.disabled = owner.IsDisabled()
+		state.watching = true
+	}
+	return toolCallMotion{
+		watch:    paintutil.BindDisabledWatch(c, owner),
+		disabled: &state.disabled,
+	}
+}
+
+// observe samples the completed tree on an existing private surface when
+// visible. A standalone or clipped heading can still have a visible card
+// edge; cover the owner there without taking either of its paint callbacks.
+func (m toolCallMotion) observe(c *ui.Context, owner, surface ui.Element) {
+	if m.disabled == nil {
+		return
+	}
+	if !surface.InView() {
+		owner.Children(func() {
+			surface = ui.Box(c.Key("motion-watch")).Absolute().Top(0).Bottom(0).Start(0).End(0).PassThrough().AccessHidden(true)
+		})
+	}
+	surface.Draw(func(_ *ui.Painter, _ ui.Rect) { m.watch.Sample(c, m.disabled) })
+}
+
+func watchStandaloneHeader(c *ui.Context, owner ui.Element, reduced bool) toolCallMotion {
+	m := watchToolCallMotion(c, owner, reduced)
+	m.observe(c, owner, ui.Element{})
+	return m
+}
+
+func (m toolCallMotion) paused() bool { return m.disabled == nil || *m.disabled }
+
+func (m toolCallMotion) paintActive(c *ui.Context, r, clip ui.Rect) bool {
+	if m.disabled == nil || !paintutil.PaintActive(c, r, clip) {
+		return false
+	}
+	disabled, _ := m.watch.Sample(c, m.disabled)
+	return !disabled
+}
+
 // toolCallActivity paints only the running outline. The fill stays transparent
 // so the reader's attention can return to the adjacent conversation.
-func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader, reduceMotion bool) {
-	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool, motion toolCallMotion) {
+	if motion.paused() {
 		return
 	}
 	ink := tok.Status.Info.Mark
@@ -21,13 +80,12 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 	}
 	path := ui.Local(root, "running-outline", func() ui.Path { return ui.Path{} })
 	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		v := p.Visible()
-		if r.W <= 2 || r.H <= 2 || max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+		if r.W <= 2 || r.H <= 2 || !motion.paintActive(c, r, p.Visible()) {
 			return
 		}
-		now := p.Now().UnixNano()
+		now := p.Now()
 		const breath = 4 * time.Second
-		wave := float32(.5 - .5*math.Cos(2*math.Pi*float64(now%int64(breath))/float64(breath)))
+		wave := paintutil.CosinePulse(now, breath)
 		x, y := r.X+.5, r.Y+.5
 		right, bottom := r.X+r.W-.5, r.Y+r.H-.5
 		box := ui.Rect{X: x, Y: y, W: right - x, H: bottom - y}
@@ -47,7 +105,7 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 		p.StrokePath(path, 1, ink.Alpha(.07+.11*wave))
 
 		const orbit = 5200 * time.Millisecond
-		head := float32(float64(now%int64(orbit)) / float64(orbit))
+		head := float32(paintutil.CyclePhase(now, orbit))
 		tail := min(float32(112)/perimeter, .22)
 		// Disjoint tapered segments build a fluid luminous comet along the 1px
 		// border without stacking alpha at the head or touching the interior.
@@ -82,19 +140,18 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 
 // toolCallRecapBeam leaves the reading surface untouched. A short band of
 // light crosses the bottom edge and fades as it clears each rounded corner.
-func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, reduceMotion bool) {
-	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, motion toolCallMotion) {
+	if motion.paused() {
 		return
 	}
 	cool, warm := tok.Accent.Blue.Mark, tok.Accent.Teal.Mark
 	tip := tok.Accent.Blue.Text
 	head.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		v := p.Visible()
-		if r.W <= 2 || r.H <= 2 || max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+		if r.W <= 2 || r.H <= 2 || !motion.paintActive(c, r, p.Visible()) {
 			return
 		}
 		const period = 3600 * time.Millisecond
-		phase := float32(p.Now().UnixNano()%int64(period)) / float32(period)
+		phase := float32(paintutil.CyclePhase(p.Now(), period))
 		// Soft sine envelope fades the beam gently at entry and exit.
 		envelope := float32(math.Sin(math.Pi * float64(phase)))
 		envelope = .35 + .65*envelope

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -53,7 +52,7 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 // neutral dash and overflow remains above 100%. FontSize and FontWeight can be
 // adjusted on the returned native element to express local visual hierarchy.
 func ContextPercent(c *ui.Context, v ContextSnapshot) ui.Element {
-	return contextPercent(c, v, !c.Preferences().ReduceMotion)
+	return contextPercent(c, v, !c.Preferences().ReduceMotion && c.WindowActive())
 }
 
 func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
@@ -62,8 +61,6 @@ func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
 	if known {
 		val = ratio
 	}
-	return motion.NumericText(c, contextPercentText(c, v, ratio, known), val, motion.NumericOptions{
-		Tempo:        motion.NumericMetric,
-		ReduceMotion: !animate,
-	}).FontSize(theme.FontBody).FontWeight(500).TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
+	return metricText(c, contextPercentText(c, v, ratio, known), val, !animate).
+		FontSize(theme.FontBody).FontWeight(500).TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
 }

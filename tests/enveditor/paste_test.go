@@ -1,73 +1,50 @@
 package enveditor_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 )
 
-func TestPasteEscapeAtCompositionChange(t *testing.T) {
-	for _, tc := range []struct {
-		name, preedit string
-		mods          ui.Modifiers
-		wantOpen      bool
-	}{
-		// Ctrl passes Escape through the input method to the paste editor.
-		{"start", "ni", ui.Ctrl, true},
-		{"end", "", 0, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var state enveditor.State
-			var tt *ui.Tester
-			dispatch := false
-			builds, keys := 0, 0
-			escape := func() {
-				keys++
-				tt.Key(tc.mods, ui.KeyEscape)
-			}
-			tt = ui.NewTester(func(c *ui.Context) {
-				builds++
-				enveditor.Editor(c, &state, nil, enveditor.Options{
-					Environment: true,
-					OnChange:    func([]enveditor.Variable) { t.Error("Escape changed the host variables") },
-				})
-				if dispatch {
-					dispatch = false
-					frame := builds
-					c.WriteClipboardThen("", func(error) { tt.Compose(tc.preedit, len(tc.preedit)) })
-					c.WriteClipboardThen("", func(error) {
-						if builds != frame {
-							t.Fatal("unexpected build between composition and Escape")
-						}
-						escape()
-					})
-				}
-			}, 640, 480)
-			tt.SetLocale("en")
-			click(t, tt, "Paste .env")
-			tt.Type("NEW=value")
-			if tc.preedit == "" {
+func TestPastePreeditEscape(t *testing.T) {
+	var state enveditor.State
+	var tt *ui.Tester
+	var batch func()
+	var mark bool
+	tt = ui.NewTester(func(c *ui.Context) {
+		if run := batch; run != nil {
+			batch = nil
+			run()
+		}
+		enveditor.Editor(c, &state, nil, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) { t.Fatal("Escape changed the host variables") }}).ObserveInput(func(ev ui.InputEvent) {
+			if mark && ev.Kind == ui.InputKeyDown {
+				mark = false
 				tt.Compose("ni", 2)
 			}
-			if _, live := any(ui.TextKey{}).(interface{ Composing() bool }); live {
-				dispatch = true
-				tt.Frame()
-			} else {
-				tt.Compose(tc.preedit, len(tc.preedit))
-				escape()
-			}
-			field, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
-			if keys != 1 || open != tc.wantOpen {
-				t.Fatalf("Escape: keys=%d open=%v, want 1 and %v", keys, open, tc.wantOpen)
-			}
-			if open && (!field.Focused || field.Value != "NEW=value") {
-				t.Errorf("Escape during composition lost the focused draft: %+v", field)
-			}
-			if !open && !tt.Focused("Paste .env") {
-				t.Error("cancel did not return focus to Paste .env")
-			}
 		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	click(t, tt, "Paste .env")
+	tt.Type("NEW=")
+	batch = func() { mark = true; tt.Key(0, ui.KeyEscape); tt.Type("你") }
+	tt.Frame()
+	field, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if mark || !open || !field.Focused || field.Value != "NEW=你" {
+		t.Fatalf("candidate Escape lost the draft: %+v", field)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEscape)
+	field, open = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !open || !field.Focused || field.Value != "NEW=你" {
+		t.Fatalf("modified Escape lost the draft: %+v", field)
+	}
+	tt.Compose("x", 1)
+	batch = func() { tt.Compose("", 0); tt.Key(0, ui.KeyEscape) }
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); ok || !tt.Focused("Paste .env") {
+		t.Fatal("ordinary Escape did not close and restore focus")
 	}
 }
 
@@ -146,5 +123,39 @@ func TestCommentsOnlyImportReturnsToDraft(t *testing.T) {
 	draft, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
 	if !ok || !draft.Focused || !draft.Invalid || draft.Value != "# 注释\n" || f.changes != 0 {
 		t.Fatalf("empty import did not retain the draft and return focus: %+v, %d changes", draft, f.changes)
+	}
+}
+
+func TestBatchImportPreservesExistingIDsAndOrder(t *testing.T) {
+	f, tt := setup()
+	f.values[0].ID, f.values[1].ID = "variable-1", "variable-37"
+	original := append([]enveditor.Variable(nil), f.values...)
+	var proposed []enveditor.Variable
+	f.onChange = func(next []enveditor.Variable) { f.changes++; proposed = next }
+	tt.Frame()
+	click(t, tt, "Paste .env")
+	var draft strings.Builder
+	const count = 128
+	for i := range count {
+		fmt.Fprintf(&draft, "ENTRY_%d=%d\n", i, i)
+	}
+	tt.Type(draft.String())
+	click(t, tt, "Import variables")
+	if len(proposed) != len(original)+count || f.changes != 1 {
+		t.Fatalf("got %d rows and %d proposals", len(proposed), f.changes)
+	}
+	ids := make(map[string]bool, len(proposed))
+	for i, row := range proposed {
+		if row.ID == "" || ids[row.ID] {
+			t.Fatalf("ambiguous ID %q at row %d", row.ID, i)
+		}
+		ids[row.ID] = true
+		if i < len(original) {
+			if row != original[i] {
+				t.Fatalf("existing row %d became %+v", i, row)
+			}
+		} else if index := i - len(original); row.Key != fmt.Sprintf("ENTRY_%d", index) || row.Value != fmt.Sprint(index) {
+			t.Fatalf("appended row %d: %+v", i, row)
+		}
 	}
 }

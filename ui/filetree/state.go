@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // Item freezes a host ID and its original source/path, independently of
@@ -81,47 +82,53 @@ type fileTreePosition struct {
 }
 
 type fileTreeModel struct {
-	ref               FileRef
-	rootsInput        []*FileNode
-	dirty             bool
-	index             map[Item]*FileNode
-	positions         map[Item]fileTreePosition
-	order             []Item
-	folded            map[Item]string
-	searchText        map[*FileNode]string
-	unique            map[fileTreeStableItem]Item
-	Rows              map[Item]fileTreeRow
-	aliases           map[Item]Item
-	Roots             []Item
-	dockedRoots       []Item
-	query             string
-	compact           bool
-	sort              FileTreeSort
-	hideIgnored       bool
-	hideDotFiles      bool
-	projectionDirty   bool
-	Outline           ui.OutlineState[Item]
-	Chosen            ui.Selection[Item]
-	cursor            int
-	selected          string
-	reveal            Item
-	restore           Item
-	lastActive        Item
-	followPending     Item
-	autoReveal        bool
-	activeDir         Item
-	hover             Item
-	hoverDue          time.Time
-	Edit              Item
-	editAction        FileTreeAction
-	Name              string
-	errorText         string
-	focusEdit         bool
-	pending           *FileTreeActionRequest
-	mounted           bool
-	allowExternalDrag bool
-	canMoveInTree     bool
-	dragGen           uint64
+	ref                     FileRef
+	rootsInput              []*FileNode
+	dirty                   bool
+	index                   map[Item]*FileNode
+	positions               map[Item]fileTreePosition
+	order                   []Item
+	folded                  map[Item]string
+	searchText              map[*FileNode]string
+	unique                  map[fileTreeStableItem]Item
+	Rows                    map[Item]fileTreeRow
+	aliases                 map[Item]Item
+	Roots                   []Item
+	dockedRoots             []Item
+	query                   string
+	compact                 bool
+	sort                    FileTreeSort
+	hideIgnored             bool
+	hideDotFiles            bool
+	projectionDirty         bool
+	Outline                 *ui.OutlineState[Item]
+	Chosen                  ui.Selection[Item]
+	cursor                  int
+	selected                string
+	reveal                  Item
+	restore                 Item
+	lastActive              Item
+	followPending           Item
+	autoReveal              bool
+	activeDir               Item
+	hover                   Item
+	hoverDue                time.Time
+	Edit                    Item
+	editAction              FileTreeAction
+	Name                    string
+	errorText               string
+	focusEdit               bool
+	pending                 *FileTreeActionRequest
+	available               bool
+	pool                    *handlepool.Pool
+	resumeTop               Item
+	editGen                 uint64
+	visibleDraft            uint64
+	scrolledDraft           uint64
+	expansionDirty          bool
+	syncedOpen              map[Item]struct{}
+	drag                    *rowDragSource
+	afterLayout, readyInput []func(*treeView)
 }
 
 // Item returns a node's original source, stable ID and literal path. A zero node
@@ -145,7 +152,7 @@ func (s *State) model() *fileTreeModel {
 		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
-		s.view = &fileTreeModel{ref: ref, dirty: true, cursor: -1}
+		s.view = &fileTreeModel{ref: ref, dirty: true, cursor: -1, Outline: &ui.OutlineState[Item]{}}
 	}
 	return s.view
 }
@@ -162,6 +169,10 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	query := strings.ToLower(strings.TrimSpace(s.Query))
 	if !changed && !m.projectionDirty && m.query == query && m.compact == compact {
 		return m
+	}
+	if m.drag != nil {
+		// A pending native press refers to row positions in the old projection.
+		m.drag.pressed = false
 	}
 	// Selection and other state queries can prepare several projections
 	// before the native outline rebuilds with the remapped cursor.
@@ -259,6 +270,9 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 				chain, names = append(chain, s.Item(n)), append(names, n.Name)
 			}
 			key := s.Item(n)
+			if m.index[key] == nil || m.index[chain[0]] == nil {
+				continue
+			}
 			row := fileTreeRow{parent: parent, depth: depth, chain: chain, Label: strings.Join(names, " / "), sortName: m.folded[s.Item(first)]}
 			if n.Directory {
 				row.children = project(n.Children, key, depth+1)
@@ -290,6 +304,9 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 		return out
 	}
 	m.Roots = project(s.Nodes, Item{}, 0)
+	m.Outline.Generation++
+	m.expansionDirty = true
+	clear(m.syncedOpen)
 	clear(m.dockedRoots)
 	m.dockedRoots = m.dockedRoots[:0]
 	for key := range m.Chosen.All() {
@@ -403,6 +420,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 	if m.pending != nil || n == nil || n.ReadOnly || (action != FileTreeRename && action != FileTreeNewFile && action != FileTreeNewDirectory) || (action != FileTreeRename && !n.Directory) {
 		return false
 	}
+	m.editGen++
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
 		m.Name = n.Name
@@ -616,7 +634,10 @@ func (m *fileTreeModel) topItems(items []Item) []Item {
 	for _, key := range items {
 		covered := false
 		for p := m.parent(key); p != (Item{}); p = m.parent(p) {
-			covered = covered || set[p]
+			if set[p] {
+				covered = true
+				break
+			}
 		}
 		if !covered {
 			out = append(out, key)
