@@ -74,10 +74,10 @@ const (
 type WorkspaceTreeOptions struct {
 	Label      string
 	SelectedID string
-	// ShowWorktrees switches between the default 3-level Git worktree tree
-	// (Project -> Worktree -> Session) and flattened 2-level sessions
-	// (Project -> Session, attaching a compact worktree icon badge to
-	// standalone worktree sessions). Non-Git projects always render 2 levels.
+	// ShowWorktrees switches between flattened 2-level sessions (the zero value,
+	// Project -> Session, attaching a compact worktree icon badge to standalone
+	// worktree sessions) and a 3-level Git worktree tree (Project -> Worktree ->
+	// Session when true). Non-Git projects always render 2 levels.
 	ShowWorktrees bool
 	// RuntimeTagMode selects when session rows show their runtime tag.
 	// Zero value is [RuntimeTagHover] (reveal on hover/focus).
@@ -202,11 +202,6 @@ type workspaceMotionState struct {
 	nextOpen      map[string]bool
 }
 
-type workspaceFlatEntry struct {
-	worktree *WorkspaceWorktree
-	session  WorkspaceSession
-}
-
 func workspaceProjectOpen(p *WorkspaceProject) *bool {
 	if p.Open != nil {
 		return p.Open
@@ -241,11 +236,10 @@ func workspaceWorktreeSummary(w *WorkspaceWorktree) (running, workers int) {
 // persistent session navigation tree inside a bounded clipped scroll pane.
 //
 // Top-level projects render as flush 0-DIP collapsible headers without outer
-// tree guides. When ShowWorktrees is true, Git projects display their stable
-// worktrees (with leading chevron disclosure separate from title selection and
-// collapsed/expanded count conservation) above compactly indented session rows;
-// when ShowWorktrees is false, all sessions flatten cleanly under their project
-// with a compact worktree badge on standalone worktree sessions.
+// tree guides. The zero value (ShowWorktrees: false) flattens all sessions
+// cleanly under their project with a compact worktree badge on standalone
+// worktree sessions; setting ShowWorktrees: true renders Git projects as a
+// 3-level tree with flat sibling worktrees above compactly indented sessions.
 func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	black := tok.Mode == theme.AppearanceBlack
@@ -388,22 +382,17 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						if o.ShowWorktrees {
 							sessIndent = workspaceSessionIndent
 						}
-						var flat []workspaceFlatEntry
 						if len(proj.Worktrees) > 0 {
 							for wi := range proj.Worktrees {
 								wt := &proj.Worktrees[wi]
 								for si := range wt.Sessions {
-									flat = append(flat, workspaceFlatEntry{worktree: wt, session: wt.Sessions[si]})
+									renderWorkspaceSession(c, tree, &spotlight, tok, black, proj, wt, wt.Sessions[si], projDisabled, 2, sessIndent, o, childAnimate, reduced, shouldReveal)
 								}
 							}
-						} else {
-							for si := range proj.Sessions {
-								flat = append(flat, workspaceFlatEntry{session: proj.Sessions[si]})
-							}
+							return
 						}
-						for fi := range flat {
-							entry := flat[fi]
-							renderWorkspaceSession(c, tree, &spotlight, tok, black, proj, entry.worktree, entry.session, projDisabled, 2, sessIndent, o, childAnimate, reduced, shouldReveal)
+						for si := range proj.Sessions {
+							renderWorkspaceSession(c, tree, &spotlight, tok, black, proj, nil, proj.Sessions[si], projDisabled, 2, sessIndent, o, childAnimate, reduced, shouldReveal)
 						}
 					}
 

@@ -136,8 +136,16 @@ func TestControlMenuSwitchCheckboxVisibilityGroupActionAndOneShot(t *testing.T) 
 		t.Fatalf("inline switches did not toggle while keeping menu open: open=%v compact=%v hideHib=%v", open, compact, hideHibernated)
 	}
 
-	// Group header Reset action fires and keeps menu open.
-	menuClick(t, tt, "Reset")
+	// Accessible descriptions expose Entry.Value for assistive technology.
+	sortInfo := menuAccess(t, tt, ui.RoleMenuItem, "Sort")
+	if sortInfo.Description != "Created" {
+		t.Fatalf("Sort accessible description = %q, want %q", sortInfo.Description, "Created")
+	}
+
+	// Group header Reset action fires and keeps menu open (registered as native menuitem).
+	resetInfo := menuAccess(t, tt, ui.RoleMenuItem, "Reset")
+	tt.ClickAt(resetInfo.Bounds.X+resetInfo.Bounds.W/2, resetInfo.Bounds.Y+resetInfo.Bounds.H/2)
+	tt.Frame()
 	if !open || resetCount != 1 || compact || hideHibernated {
 		t.Fatalf("group header Reset failed or closed menu: open=%v count=%d compact=%v", open, resetCount, compact)
 	}
@@ -150,7 +158,9 @@ func TestControlMenuSwitchCheckboxVisibilityGroupActionAndOneShot(t *testing.T) 
 	if !open || visStatus {
 		t.Fatalf("visibility eye row did not toggle while keeping menu open: open=%v visStatus=%v", open, visStatus)
 	}
-	menuClick(t, tt, "Show all")
+	showAllInfo := menuAccess(t, tt, ui.RoleMenuItem, "Show all")
+	tt.ClickAt(showAllInfo.Bounds.X+showAllInfo.Bounds.W/2, showAllInfo.Bounds.Y+showAllInfo.Bounds.H/2)
+	tt.Frame()
 	if !open || showAllCount != 1 || !visStatus || !visAgent {
 		t.Fatalf("Show all header action failed: open=%v count=%d status=%v agent=%v", open, showAllCount, visStatus, visAgent)
 	}
@@ -217,5 +227,113 @@ func TestControlMenuActiveAndVisibilityAppearances(t *testing.T) {
 				t.Fatalf("%s: Active=true entry rendered identically to resting entry", mode)
 			}
 		})
+	}
+}
+
+func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing.T) {
+	open := false
+	resetCount := 0
+	filterAgent := true
+	filterAsk := true
+	otherFlag := true
+
+	view := func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		groups := []menu.MenuGroup{{
+			ID:          "props",
+			Label:       "Properties",
+			ActionLabel: "Reset",
+			OnAction:    func() { resetCount++ },
+			Items: []menu.Entry{
+				{
+					ID: "filter-a", Label: "Filter A", Icon: icons.ListFilter(), SearchPlaceholder: "Search A...",
+					Children: []menu.MenuGroup{{
+						ID: "fa-fields", Label: "Filters",
+						Items: []menu.Entry{
+							{
+								ID: "fa-type", Label: "Session type", Icon: icons.MessageSquare(),
+								Children: []menu.MenuGroup{{
+									ID: "fa-type-opts",
+									Items: []menu.Entry{
+										{ID: "fa-agent", Label: "Agent", Checked: &filterAgent, Control: menu.MenuControlCheckbox},
+										{ID: "fa-ask", Label: "Ask", Checked: &filterAsk, Control: menu.MenuControlCheckbox},
+									},
+								}},
+							},
+							{
+								ID: "fa-status", Label: "Status", Icon: icons.CircleDot(),
+								Children: []menu.MenuGroup{{
+									ID:    "fa-status-opts",
+									Items: []menu.Entry{{ID: "fa-run", Label: "Running", Checked: &otherFlag, Control: menu.MenuControlCheckbox}},
+								}},
+							},
+						},
+					}},
+				},
+				{
+					ID: "filter-b", Label: "Filter B", Icon: icons.ListFilter(), SearchPlaceholder: "Search B...",
+					Children: []menu.MenuGroup{{
+						ID: "fb-fields",
+						Items: []menu.Entry{
+							{ID: "fb-only", Label: "Workspace scope", Checked: &otherFlag, Control: menu.MenuControlCheckbox},
+						},
+					}},
+				},
+			},
+		}}
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			c.Key("kb-control-menu")
+			menu.DropdownMenu(c, &open, groups, menu.Options{
+				Label: "View options", Width: 264, MaxHeight: 420,
+				OnAction: func(string) {},
+			})
+		})
+	}
+
+	tt := ui.NewTesterWith(view, 900, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// Open strictly via keyboard from the trigger.
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if !open {
+		t.Fatal("Enter on focused menu trigger did not open menu")
+	}
+
+	// Keyboard opening highlights the first menu item (Reset header action); Enter invokes it while keeping menu open.
+	tt.Key(0, ui.KeyEnter)
+	if !open || resetCount != 1 {
+		t.Fatalf("keyboard activation of Reset header action failed: open=%v resetCount=%d", open, resetCount)
+	}
+
+	// Move to Filter A, open submenu with Right, focus search via '/', type "Ask".
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeySlash)
+	tt.Type("Ask")
+	if !tt.HasText("Session type") || tt.HasText("Status") {
+		t.Fatal("keyboard search for 'Ask' did not narrow Filter A to Session type")
+	}
+
+	// ArrowDown returns focus to filtered results; Right opens Session type showing ONLY matched descendant "Ask".
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("Ask") || tt.HasText("Agent") {
+		t.Fatal("descendant submenu did not filter out unmatched sibling 'Agent' when searching 'Ask'")
+	}
+
+	// Keyboard submenu open already highlights the first item ("Ask"); Space toggles it without closing the menu.
+	tt.Key(0, ui.KeySpace)
+	if !open || filterAsk || !filterAgent {
+		t.Fatalf("keyboard toggle of filtered 3rd-level checkbox failed: open=%v ask=%v agent=%v", open, filterAsk, filterAgent)
+	}
+
+	// Direct sibling handoff from Filter A (which has query "Ask") to Filter B must NOT leak Filter A's query.
+	tt.Key(0, ui.KeyLeft) // back to Filter A
+	tt.Key(0, ui.KeyLeft) // back to root
+	tt.Key(0, ui.KeyDown) // highlight Filter B
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("Workspace scope") {
+		t.Fatal("searchable sibling Filter B leaked Filter A's search query and hid its own items")
 	}
 }

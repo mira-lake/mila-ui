@@ -56,7 +56,7 @@ type controlMenuDemo struct {
 	ShowSubBadge  bool
 	WsMilaUI      bool
 	WsDocsSite    bool
-	WsGateway     bool
+	WsCoreSDK     bool
 
 	// Direct inline switch toggles
 	CompactView    bool
@@ -96,7 +96,7 @@ func (d *controlMenuDemo) reset() {
 	d.StatRunning, d.StatWaiting, d.StatIdle, d.StatHib = true, true, true, true
 	d.SrcLocal, d.SrcRemote = true, true
 	d.ShowUpdated, d.ShowStatus, d.ShowAgentKind, d.ShowPR, d.ShowSubBadge = true, true, false, true, true
-	d.WsMilaUI, d.WsDocsSite, d.WsGateway = true, true, true
+	d.WsMilaUI, d.WsDocsSite, d.WsCoreSDK = true, true, true
 	d.CompactView = false
 	d.ShowSubtasks = true
 	d.HideHibernated = false
@@ -127,7 +127,7 @@ func (d *controlMenuDemo) activeFilterCount() int {
 	if !d.SrcLocal || !d.SrcRemote {
 		n++
 	}
-	if !d.WsMilaUI || !d.WsDocsSite || !d.WsGateway {
+	if !d.WsMilaUI || !d.WsDocsSite || !d.WsCoreSDK {
 		n++
 	}
 	return n
@@ -145,8 +145,8 @@ func controlMenuSampleItems() []controlMenuItem {
 		{ID: "c2", TitleKey: "Item2", Workspace: "mila-ui", Kind: "cli", Source: "local", Tone: status.SessionHibernated, UpdatedMin: 45, CreatedSeq: 5, HasPR: false, Subtasks: 0},
 		{ID: "c3", TitleKey: "Item3", Workspace: "mila-ui", Kind: "ask", Source: "remote", Tone: status.SessionWaiting, UpdatedMin: 8, CreatedSeq: 4, HasPR: true, Subtasks: 1},
 		{ID: "c4", TitleKey: "Item4", Workspace: "docs-site", Kind: "agent", Source: "local", Tone: status.SessionIdle, UpdatedMin: 18, CreatedSeq: 3, HasPR: false, Subtasks: 0},
-		{ID: "c5", TitleKey: "Item5", Workspace: "gateway", Kind: "agent", Source: "remote", Tone: status.SessionRunning, UpdatedMin: 5, CreatedSeq: 2, HasPR: true, Subtasks: 2},
-		{ID: "c6", TitleKey: "Item6", Workspace: "gateway", Kind: "cli", Source: "remote", Tone: status.SessionHibernated, UpdatedMin: 90, CreatedSeq: 1, HasPR: false, Subtasks: 0},
+		{ID: "c5", TitleKey: "Item5", Workspace: "core-sdk", Kind: "agent", Source: "remote", Tone: status.SessionRunning, UpdatedMin: 5, CreatedSeq: 2, HasPR: true, Subtasks: 2},
+		{ID: "c6", TitleKey: "Item6", Workspace: "core-sdk", Kind: "cli", Source: "remote", Tone: status.SessionHibernated, UpdatedMin: 90, CreatedSeq: 1, HasPR: false, Subtasks: 0},
 	}
 }
 
@@ -204,8 +204,8 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 			if !d.WsDocsSite {
 				continue
 			}
-		case "gateway":
-			if !d.WsGateway {
+		case "core-sdk":
+			if !d.WsCoreSDK {
 				continue
 			}
 		}
@@ -391,7 +391,7 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 							Items: []menu.Entry{
 								{ID: "ws-mila", Label: "mila-ui", Icon: icons.Folder(), Checked: &d.WsMilaUI, Control: menu.MenuControlVisibility},
 								{ID: "ws-docs", Label: "docs-site", Icon: icons.Folder(), Checked: &d.WsDocsSite, Control: menu.MenuControlVisibility},
-								{ID: "ws-gw", Label: "gateway", Icon: icons.Folder(), Checked: &d.WsGateway, Control: menu.MenuControlVisibility},
+								{ID: "ws-core", Label: "core-sdk", Icon: icons.Folder(), Checked: &d.WsCoreSDK, Control: menu.MenuControlVisibility},
 							},
 						},
 					},

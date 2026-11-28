@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -506,5 +507,111 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 	monoPix := append([]byte(nil), tt.Image().Pix...)
 	if string(monoPix) == string(softPix) {
 		t.Fatal("StatusDotSaturation=SessionDotMonochrome produced no visual change")
+	}
+}
+
+func TestWorkspaceTreeOfflineDotBareHoverAndDoubleClickGuard(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "w1", Branch: "feat/guard", Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-off", Title: "Released paused", Runtime: status.RuntimeAgent,
+							Status: status.SessionStatusOptions{Tone: status.SessionOffline, QueuePaused: true},
+						},
+						{
+							ID: "s-err", Title: "Failed build", Runtime: status.RuntimeAgent,
+							Status: status.SessionStatusOptions{Tone: status.SessionError},
+						},
+					},
+				},
+			},
+		},
+	}
+	openedWT := ""
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:            "Nav",
+			ShowWorktrees:    true,
+			ReduceMotion:     true,
+			OnSelectWorktree: func(_, wtID string) { openedWT = wtID },
+		}).Width(320).Height(220)
+	}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// Offline session still renders its hollow status mark + pause bars and exposes paused status in row label.
+	if _, ok := tt.Find("Confirmed released or not started · Queue paused"); !ok {
+		t.Fatal("SessionOffline + QueuePaused did not mount status dot")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Released paused · Confirmed released or not started · Queue paused"); !ok {
+		t.Fatal("session row accessible label missing QueuePaused description")
+	}
+
+	// Without OnSessionTail, hovering a session row keeps its error dot visible.
+	errRow, ok := tt.Find("Failed build")
+	if !ok {
+		t.Fatal("missing error session row")
+	}
+	tt.Move(errRow.X+errRow.W/2, errRow.Y+errRow.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("Known execution error"); !ok {
+		t.Fatal("bare WorkspaceTree lost status dot on hover when OnSessionTail is nil")
+	}
+	tt.Move(0, 0)
+
+	// Normal double-click on expanded worktree opens it AND keeps it expanded.
+	wtRow, ok := tt.Find("feat/guard")
+	if !ok {
+		t.Fatal("missing feat/guard worktree row")
+	}
+	wx, wy := wtRow.X+wtRow.W/2, wtRow.Y+wtRow.H/2
+	tt.ClickAt(wx, wy)
+	tt.Frame()
+	if projects[0].Worktrees[0].Expanded {
+		t.Fatal("single click did not fold worktree")
+	}
+	tt.ClickAt(wx, wy) // second click triggers DoubleClicked
+	tt.Frame()
+	if openedWT != "w1" || !projects[0].Worktrees[0].Expanded {
+		t.Fatalf("double-click did not open worktree while restoring fold state: opened=%q expanded=%v",
+			openedWT, projects[0].Worktrees[0].Expanded)
+	}
+}
+
+func TestWorkspaceTreeIdleZeroRebuildAndOffscreenRunningSilent(t *testing.T) {
+	sessions := make([]sidebar.WorkspaceSession, 0, 40)
+	for i := range 40 {
+		tone := status.SessionIdle
+		if i >= 35 {
+			tone = status.SessionRunning // strictly below the 220px scroll viewport
+		}
+		sessions = append(sessions, sidebar.WorkspaceSession{
+			ID:      fmt.Sprintf("s-%02d", i),
+			Title:   fmt.Sprintf("Session %02d", i),
+			Runtime: status.RuntimeAgent,
+			Status:  status.SessionStatusOptions{Tone: tone},
+		})
+	}
+	projects := []sidebar.WorkspaceProject{
+		{ID: "p1", Label: "big-repo", Expanded: true, Worktrees: []sidebar.WorkspaceWorktree{
+			{ID: "w1", Branch: "main", Primary: true, Expanded: true, Sessions: sessions},
+		}},
+	}
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "Nav",
+			ShowWorktrees: true,
+		}).Width(320).Height(220)
+	}, 360, 240)
+	tt.Frame()
+	settled := builds
+	tt.Advance(2 * time.Second)
+	if builds != settled {
+		t.Fatalf("idle WorkspaceTree rebuilt %d times over 2s with only offscreen running rows", builds-settled)
 	}
 }

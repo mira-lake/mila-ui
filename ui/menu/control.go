@@ -36,7 +36,22 @@ const (
 	menuSwitchThumb  float32 = 13
 )
 
-func renderMenuGroupHeader(c *ui.Context, tok theme.Tokens, label, actionLabel string, onAction func()) {
+type submenuSearchKey struct{ anchorID uint64 }
+
+type filteredMenuEntry struct {
+	entry      Entry
+	origGroup  int
+	origItem   int
+	childQuery string
+}
+
+type filteredMenuGroup struct {
+	group     MenuGroup
+	origGroup int
+	items     []filteredMenuEntry
+}
+
+func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, label, actionLabel string, onAction func()) {
 	if label == "" && actionLabel == "" {
 		return
 	}
@@ -49,12 +64,16 @@ func renderMenuGroupHeader(c *ui.Context, tok theme.Tokens, label, actionLabel s
 			ui.Box(c).Grow(1)
 		}
 		if actionLabel != "" && onAction != nil {
-			btn := ui.ButtonBase(c.Key("group-action")).Height(20).Padding(0, 4).Radius(theme.RadiusSmall).
+			c.Key("group-action")
+			btn := m.Item().KeepOpen().Height(20).Padding(0, 4).Radius(theme.RadiusSmall).
 				Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(actionLabel)
-			tok.ConfigureFocusRing(btn, false)
 			ink := tok.Status.Info.Text
-			if btn.Hovered() || btn.Pressed() {
-				btn.Background(tok.Selection.Surface)
+			if btn.Highlighted() || btn.Hovered() || btn.Pressed() {
+				if tok.Mode == theme.AppearanceBlack {
+					btn.Border(theme.BorderWidthBase, tok.Focus.Ring)
+				} else {
+					btn.Background(tok.Selection.Surface)
+				}
 				ink = tok.Selection.Text
 			}
 			btn.OnClick(onAction).Children(func() {
@@ -113,7 +132,7 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 	}
 	travel := menuSwitchTrackW - menuSwitchThumb - 4
 	track.Children(func() {
-		ui.Box(c).Absolute().Start(2 + pos*travel).Top(2).
+		ui.Box(c).Absolute().Start(2+pos*travel).Top(2).
 			Size(menuSwitchThumb, menuSwitchThumb).Radius(menuSwitchThumb / 2).
 			Background(thumbColor)
 	})
@@ -138,11 +157,27 @@ func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, 
 	})
 }
 
-func renderSubmenuSearchBar(c *ui.Context, panel ui.Element, placeholder string) string {
-	query := ui.Local(panel, "menu-submenu-search", func() string { return "" })
-	ui.Row(c.Key("submenu-search-bar")).FillWidth().MinWidth(0).Padding(2, 4, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+// renderSubmenuSearchBar mounts a per-anchor searchable header inside a submenu
+// panel. Keyboard users can focus the field via '/', Ctrl+F, or by highlighting
+// the search row with Arrow keys and pressing Enter/Space; pressing ArrowDown
+// returns navigation smoothly to the filtered menu results.
+func renderSubmenuSearchBar(c *ui.Context, m ui.MenuParts, panel, anchor ui.Element, tok theme.Tokens, placeholder string) string {
+	key := submenuSearchKey{anchorID: anchor.ID()}
+	query := ui.Local(panel, key, func() string { return "" })
+	var searchEl ui.Element
+	c.Key(key)
+	row := m.Item().KeepOpen().FillWidth().MinWidth(0).Padding(2, 4, 6).Gap(4).
+		Radius(theme.RadiusControl).AlignItems(ui.Center).Label(placeholder)
+	if row.Highlighted() && !row.FocusWithin() {
+		if tok.Mode == theme.AppearanceBlack {
+			row.Border(theme.BorderWidthBase, tok.Focus.Ring)
+		} else {
+			row.Background(tok.Surface.Subtle)
+		}
+	}
+	row.Children(func() {
 		c.Key("submenu-search-input")
-		input.Input(c, query, input.Options{
+		searchEl = input.Input(c, query, input.Options{
 			Label:       placeholder,
 			Placeholder: placeholder,
 			Icon:        icons.Search(),
@@ -153,16 +188,42 @@ func renderSubmenuSearchBar(c *ui.Context, panel ui.Element, placeholder string)
 			buttonpkg.Button(c, i18n.Text(c, "menuClearSearch", nil), buttonpkg.Options{
 				Icon:  icons.X(),
 				Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true},
-			}).OnClick(func() { *query = "" })
+			}).OnClick(func() {
+				*query = ""
+				if searchEl.Valid() {
+					searchEl.Focus()
+				}
+			})
 		}
 	})
+	focusSearch := func() {
+		if searchEl.Valid() {
+			searchEl.Focus()
+		}
+	}
+	row.OnClick(focusSearch)
+	panel.OnShortcut(0, ui.KeySlash, focusSearch)
+	panel.OnShortcut(ui.Ctrl, ui.KeyF, focusSearch)
+	if searchEl.Valid() {
+		searchEl.OnShortcut(0, ui.KeyEscape, func() {
+			if *query != "" {
+				*query = ""
+			} else {
+				panel.Focus()
+			}
+		})
+	}
 	return *query
 }
 
-func menuEntryMatchesQuery(e Entry, q string) bool {
-	if strings.Contains(strings.ToLower(e.Label), q) ||
+func menuEntryOwnMatch(e Entry, q string) bool {
+	return strings.Contains(strings.ToLower(e.Label), q) ||
 		strings.Contains(strings.ToLower(e.Value), q) ||
-		strings.Contains(strings.ToLower(e.Description), q) {
+		strings.Contains(strings.ToLower(e.Description), q)
+}
+
+func menuEntryMatchesQuery(e Entry, q string) bool {
+	if menuEntryOwnMatch(e, q) {
 		return true
 	}
 	for _, g := range e.Children {
@@ -175,26 +236,54 @@ func menuEntryMatchesQuery(e Entry, q string) bool {
 	return false
 }
 
-func filterMenuGroups(groups []MenuGroup, query string) []MenuGroup {
+func filterMenuGroups(groups []MenuGroup, query string) []filteredMenuGroup {
 	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return groups
-	}
-	out := make([]MenuGroup, 0, len(groups))
-	for _, g := range groups {
-		var matched []Entry
-		for _, e := range g.Items {
-			if menuEntryMatchesQuery(e, q) {
-				matched = append(matched, e)
+	out := make([]filteredMenuGroup, 0, len(groups))
+	for gi, g := range groups {
+		if q == "" {
+			items := make([]filteredMenuEntry, len(g.Items))
+			for ii, e := range g.Items {
+				items[ii] = filteredMenuEntry{entry: e, origGroup: gi, origItem: ii}
+			}
+			out = append(out, filteredMenuGroup{group: g, origGroup: gi, items: items})
+			continue
+		}
+		var matched []filteredMenuEntry
+		for ii, e := range g.Items {
+			own := menuEntryOwnMatch(e, q)
+			if own || menuEntryMatchesQuery(e, q) {
+				childQ := ""
+				if !own {
+					childQ = q
+				}
+				matched = append(matched, filteredMenuEntry{
+					entry:      e,
+					origGroup:  gi,
+					origItem:   ii,
+					childQuery: childQ,
+				})
 			}
 		}
 		if len(matched) > 0 {
-			ng := g
-			ng.Items = matched
-			out = append(out, ng)
+			out = append(out, filteredMenuGroup{group: g, origGroup: gi, items: matched})
 		}
 	}
 	return out
+}
+
+func menuEntryHasLeadingSlot(item Entry) bool {
+	return item.Icon != nil || item.Avatar != nil || (item.Checked != nil && (item.Control == MenuControlDefault || item.Control == MenuControlCheckbox))
+}
+
+func menuHasFilteredLeadingSlot(groups []filteredMenuGroup) bool {
+	for _, fg := range groups {
+		for _, fe := range fg.items {
+			if menuEntryHasLeadingSlot(fe.entry) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {

@@ -197,7 +197,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 				if o.ProgramIcon != nil {
 					iconColor := tok.Text.Secondary
 					if unread {
-						iconColor = status.SessionUnreadColor(c.Theme())
+						iconColor = status.SessionUnreadInk(c.Theme(), o.Status.Saturation)
 					}
 					ui.Icon(c, o.ProgramIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
 				} else if o.Program != "" {
@@ -357,7 +357,11 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 							ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Action.InlineText).AccessHidden(true)
 							ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Action.InlineText).SingleLine().Ellipsis("…").AccessHidden(true)
 						})
-						ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+						chevron := icons.ChevronRight()
+						if c.Direction() == ui.RightToLeft {
+							chevron = icons.ChevronLeft()
+						}
+						ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 					}).OnClick(func() {
 						if o.Scope != nil {
 							o.Scope.Close()

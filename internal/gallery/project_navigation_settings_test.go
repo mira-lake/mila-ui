@@ -97,7 +97,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 
 	// Group header Reset restores defaults while keeping menu open.
-	resetBtn, ok := tt.AccessByRole(ui.RoleButton, controlMenuCopy("zh-Hans", "Reset"))
+	resetBtn, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Reset"))
 	if !ok {
 		t.Fatal("missing group-header Reset action after modifying menu state")
 	}
@@ -123,7 +123,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	if !s.NavWorkbench.Form.ViewMenuOpen || s.NavWorkbench.Form.isProjectVisible("wb-proj-docs") {
 		t.Fatal("hiding docs-site closed menu or did not update visibility")
 	}
-	showAllBtn, ok := tt.AccessByRole(ui.RoleButton, controlMenuCopy("zh-Hans", "ShowAll"))
+	showAllBtn, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll"))
 	if !ok {
 		t.Fatal("missing ShowAll header action after hiding a project")
 	}
@@ -206,6 +206,58 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
+
+	// Regression: filtering out running sessions in a clean standalone worktree MUST NOT
+	// enable WorktreeActionRemove, and collapsing a matched worktree under search must persist.
+	d := &s.NavWorkbench.Form
+	d.WorktreeMeta["wb-wt-mila-nav"].DirtyFiles = 0
+	d.WorktreeMeta["wb-wt-mila-nav"].UnmergedCommits = 0
+	d.FilterTypeAgent = false // hides running wb-sess-routing, leaving only hibernated wb-sess-cli
+	tt.Frame()
+	if wtFiltered, ok := tt.Find("feat/session-nav"); ok {
+		tt.RightClickAt(wtFiltered.X+wtFiltered.W/2, wtFiltered.Y+wtFiltered.H/2)
+		tt.Advance(200 * time.Millisecond)
+		remItem, okR := tt.AccessByRole(ui.RoleMenuItem, "长按移除工作树")
+		if !okR || !remItem.Disabled {
+			t.Fatalf("filtered-out running session bypassed WorktreeActionRemove guard: found=%v disabled=%v", okR, remItem.Disabled)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+	}
+	// Dispatch revalidation also refuses guarded removal while running sessions exist.
+	if d.removeWorktreeByID("zh-Hans", "wb-wt-mila-nav", true) {
+		t.Fatal("guarded removeWorktreeByID removed worktree while running session existed")
+	}
+	// Unmerged commits on clean fix/scroll-clip also block guarded removal.
+	d.Projects[0].Worktrees[2].Sessions[0].Status.Tone = "idle"
+	if d.removeWorktreeByID("zh-Hans", "wb-wt-mila-clip", true) {
+		t.Fatal("guarded removeWorktreeByID removed clean worktree with UnmergedCommits > 0")
+	}
+	d.clearFilters()
+
+	// Regression: collapsing a matched worktree during search persists across rebuilds and restores on clear.
+	d.SearchQuery = "滚动裁剪"
+	tt.Frame()
+	clipWT, ok := tt.Find("fix/scroll-clip")
+	if !ok {
+		t.Fatal("missing matched fix/scroll-clip worktree during search")
+	}
+	tt.ClickAt(clipWT.X+clipWT.W/2, clipWT.Y+clipWT.H/2)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText(navWorkbenchCopy("zh-Hans", "SessClip")) {
+		t.Fatal("collapsing matched worktree during search vanished on next rebuild")
+	}
+	d.clearFilters()
+	tt.Frame()
+
+	// Regression: archiving the first selected session falls back to a non-archived session.
+	d.SelectedID = "wb-sess-audit"
+	d.Archived["wb-sess-audit"] = true
+	d.selectFallback()
+	if d.SelectedID == "wb-sess-audit" || d.SelectedID == "" {
+		t.Fatalf("selectFallback stayed on archived session or cleared selection: %q", d.SelectedID)
+	}
 }
 
 func TestProjectNavigationSettingsOverviewRegistrationAndResets(t *testing.T) {

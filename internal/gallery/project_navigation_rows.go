@@ -71,6 +71,9 @@ func parseDemoCount(s string) int {
 func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, running, workers, shells int, onToggle func()) {
 	tok := theme.TokensFor(c.Theme())
 	chevron := icons.ChevronRight()
+	if c.Direction() == ui.RightToLeft {
+		chevron = icons.ChevronLeft()
+	}
 	if expanded {
 		chevron = icons.ChevronDown()
 	}
@@ -130,7 +133,7 @@ func renderSessionElementRow(c *ui.Context, icon *ui.SVG, worktreeBranch, title 
 	if indented {
 		leftPad = 24
 	}
-	ui.Row(c).FillWidth().Height(34).Padding(0, theme.SpaceTight, 0, leftPad).
+	ui.Row(c).FillWidth().Height(34).Padding(0, theme.SpaceTight).PaddingStart(leftPad).
 		Radius(theme.RadiusControl).AlignItems(ui.Center).Gap(theme.SpaceInline).
 		Children(func() {
 			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)

@@ -152,6 +152,8 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 		})
 }
 
+const sessionPulsePeriod = 2200 * time.Millisecond
+
 // SessionStatusDot presents the shared ten-tone conversation standard in a
 // stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
 // ReservePauseSlot is set, keeping the center mark horizontally locked while
@@ -229,6 +231,10 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			p.AnimationFrameRate(30)
 			return
 		}
+		if o.Saturation == SessionDotMonochrome {
+			paintMonochromeSessionDot(p, tok, tone, cx, cy, box, color, reduced)
+			return
+		}
 		ink := color
 		if !reduced && (tone == SessionRunning || tone == SessionInterrupting) {
 			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
@@ -237,8 +243,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			if !paintutil.VisibleOverlap(halo, p.Visible()) {
 				return
 			}
-			const period = 2200 * time.Millisecond
-			wave := paintutil.CosinePulse(p.Now(), period)
+			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
 			ink = color.Alpha(.72 + .28*wave)
 			p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 			p.AnimationFrameRate(30)
@@ -251,6 +256,59 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		p.Fill(box, ink, 3.5)
 	})
 	return dot
+}
+
+// paintMonochromeSessionDot distinguishes every non-hollow/non-arc tone through
+// shape, contrast, and motion so monochrome and reduced-motion states remain
+// visually separable without color cues.
+func paintMonochromeSessionDot(p *ui.Painter, tok theme.Tokens, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color, reduced bool) {
+	switch tone {
+	case SessionError:
+		p.Fill(box, tok.Text.Primary, 1.5)
+	case SessionWaiting:
+		ring := ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}
+		p.Stroke(ring, tok.Text.Primary, 4, 2)
+	case SessionAgents:
+		p.Fill(ui.Rect{X: cx - 4.25, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
+		p.Fill(ui.Rect{X: cx + 0.75, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
+	case SessionUnread:
+		p.Fill(box, tok.Text.Primary, 3.5)
+	case SessionIdle:
+		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, tok.Border.Control, 2.5)
+	case SessionInterrupting:
+		ink := tok.Text.Primary
+		if !reduced {
+			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
+			if !paintutil.VisibleOverlap(halo, p.Visible()) {
+				return
+			}
+			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
+			ink = tok.Text.Primary.Alpha(.72 + .28*wave)
+			p.Fill(halo, tok.Text.Primary.Alpha(.05+.13*wave), 5.5)
+			p.AnimationFrameRate(30)
+		}
+		p.Stroke(box, ink, 3.5, 1)
+		p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
+	case SessionRunning:
+		if !reduced {
+			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
+			if !paintutil.VisibleOverlap(halo, p.Visible()) {
+				return
+			}
+			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
+			ink := tok.Text.Primary.Alpha(.72 + .28*wave)
+			p.Fill(halo, tok.Text.Primary.Alpha(.05+.13*wave), 5.5)
+			p.Fill(box, ink, 3.5)
+			p.AnimationFrameRate(30)
+			return
+		}
+		// Under monochrome + reduced motion, draw a crisp outer halo ring around
+		// the active core so Running stays distinct from Unread and Interrupting.
+		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, tok.Border.Control, 4.5, 1)
+		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, tok.Text.Primary, 2.5)
+	default:
+		p.Fill(box, color, 3.5)
+	}
 }
 
 func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturation) (dotColor, pauseColor ui.Color) {

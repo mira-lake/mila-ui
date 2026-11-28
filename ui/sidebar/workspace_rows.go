@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -8,6 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type worktreeClickState struct {
+	firstClickToggled bool
+	toggledAt         time.Time
+	suppressRelease   bool
+}
 
 func renderWorkspaceWorktree(
 	c *ui.Context,
@@ -76,19 +84,34 @@ func renderWorkspaceWorktree(
 	}
 
 	// Single click on the worktree row toggles disclosure (matching project headers);
-	// double click opens the worktree workspace and restores the fold state from
-	// click #1 so double-clicking never leaves a worktree unintentionally folded.
+	// double click opens the worktree workspace, undoes click #1's fold only if
+	// click #1 actually toggled disclosure, and suppresses click #2's trailing
+	// release so coalesced delivery and canceled presses never invert fold state.
 	if !wtDisabled {
 		projID, wtID := proj.ID, wt.ID
-		if row.DoubleClicked() {
-			if hasSessions {
+		st := ui.Local(row, "wt-dbl-guard", func() worktreeClickState { return worktreeClickState{} })
+		clicked := row.Clicked()
+		dblClicked := row.DoubleClicked()
+		if dblClicked {
+			if hasSessions && st.firstClickToggled && c.Now().Sub(st.toggledAt) <= overlay.HoldConfirmDuration {
 				*wtOpen = !*wtOpen
 			}
+			st.firstClickToggled = false
+			st.suppressRelease = true
 			if o.OnSelectWorktree != nil {
 				o.OnSelectWorktree(projID, wtID)
 			}
-		} else if hasSessions && row.Clicked() {
-			*wtOpen = !*wtOpen
+		} else if clicked {
+			if st.suppressRelease {
+				st.suppressRelease = false
+			} else if hasSessions {
+				*wtOpen = !*wtOpen
+				st.firstClickToggled = true
+				st.toggledAt = c.Now()
+			}
+		} else if !row.Pressed() && !row.Hovered() {
+			st.firstClickToggled = false
+			st.suppressRelease = false
 		}
 	}
 
@@ -276,6 +299,9 @@ func renderWorkspaceSession(
 	if unread {
 		rowLabel += " · " + i18n.Text(c, "sessionStatusUnreadSuffix", nil)
 	}
+	if dotOpts.QueuePaused {
+		rowLabel = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": rowLabel})
+	}
 
 	c.Key("s:" + sess.ID)
 	var row ui.Element
@@ -407,14 +433,11 @@ func renderWorkspaceSession(
 
 		showJumpCap := jumpMode && jumpSlot > 0
 		ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).Shrink(0).Children(func() {
-			var dotLayer ui.Element
-			if dotOpts.Tone != status.SessionOffline {
-				c.Key("observation")
-				dotLayer = ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
-				dotLayer.Children(func() {
-					status.SessionStatusDot(c, dotOpts)
-				})
-			}
+			c.Key("observation")
+			dotLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
+			dotLayer.Children(func() {
+				status.SessionStatusDot(c, dotOpts)
+			})
 			tailActive := false
 			if o.OnSessionTail != nil {
 				c.Key("session-tail")
@@ -443,7 +466,8 @@ func renderWorkspaceSession(
 					}
 				})
 			}
-			if dotLayer.Valid() && (tailActive || hovered || row.FocusVisible() || showJumpCap) {
+			tailReplacesDot := o.OnSessionTail != nil && (hovered || row.FocusVisible())
+			if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
 				dotLayer.Opacity(0).IgnoreInput(true)
 			}
 		})

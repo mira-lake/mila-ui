@@ -170,9 +170,12 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 	return d.cachedSession, d.cachedWorktree
 }
 
-func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]string) []sidebar.SessionHoverField {
-	fields := make([]sidebar.SessionHoverField, 0, len(d.Fields))
-	for _, setting := range d.Fields {
+func buildSessionHoverFields(locale string, settings []sessionHoverFieldSetting, values map[string]string) []sidebar.SessionHoverField {
+	if len(values) == 0 {
+		return nil
+	}
+	fields := make([]sidebar.SessionHoverField, 0, len(settings))
+	for _, setting := range settings {
 		if !setting.visible {
 			continue
 		}
@@ -209,6 +212,10 @@ func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]str
 		})
 	}
 	return fields
+}
+
+func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]string) []sidebar.SessionHoverField {
+	return buildSessionHoverFields(locale, d.Fields, values)
 }
 
 func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, appearance *theme.Appearance) sidebar.SessionHoverCardOptions {

@@ -606,6 +606,28 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 			if inkStd == inkSoft || inkSoft == inkMono || inkStd == inkMono {
 				t.Fatalf("%s: SessionUnreadInk did not differentiate saturation modes", mode)
 			}
+
+			// Monochrome + ReduceMotion must keep all 10 primary tones pairwise visually distinct.
+			allTones := []status.SessionTone{
+				status.SessionIdle, status.SessionRunning, status.SessionWaiting,
+				status.SessionInterrupting, status.SessionAgents, status.SessionUnread,
+				status.SessionHibernated, status.SessionOffline, status.SessionUnknown,
+				status.SessionError,
+			}
+			renders := make([][]byte, len(allTones))
+			for i, tone := range allTones {
+				renders[i], _ = renderDot(status.SessionStatusOptions{
+					Tone:       tone,
+					Saturation: status.SessionDotMonochrome,
+				})
+			}
+			for i := 0; i < len(allTones); i++ {
+				for j := i + 1; j < len(allTones); j++ {
+					if bytes.Equal(renders[i], renders[j]) {
+						t.Fatalf("%s: monochrome reduced-motion tones %q and %q rendered identically", mode, allTones[i], allTones[j])
+					}
+				}
+			}
 		})
 	}
 }

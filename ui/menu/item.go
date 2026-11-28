@@ -61,25 +61,28 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		item.KeyShortcuts(e.Shortcut.Modifiers, e.Shortcut.Key)
 	}
 
-	var badgeSummaries []string
+	var metaParts []string
+	if e.Value != "" {
+		metaParts = append(metaParts, e.Value)
+	}
 	if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
 		status := e.Avatar.StatusLabel
 		if status == "" {
 			status = badge.PresenceText(c, e.Avatar.Presence)
 		}
-		badgeSummaries = append(badgeSummaries, status)
+		metaParts = append(metaParts, status)
 	}
 	if e.IconBadge != nil {
 		if s := badge.AccessibleSummary(c, *e.IconBadge); s != "" {
-			badgeSummaries = append(badgeSummaries, s)
+			metaParts = append(metaParts, s)
 		}
 	}
 	if e.Badge != nil {
-		if s := badge.AccessibleSummary(c, *e.Badge); s != "" && (len(badgeSummaries) == 0 || badgeSummaries[0] != s) {
-			badgeSummaries = append(badgeSummaries, s)
+		if s := badge.AccessibleSummary(c, *e.Badge); s != "" && (len(metaParts) == 0 || metaParts[len(metaParts)-1] != s) {
+			metaParts = append(metaParts, s)
 		}
 	}
-	badgeDesc := strings.Join(badgeSummaries, " · ")
+	badgeDesc := strings.Join(metaParts, " · ")
 	if e.Description == "" && badgeDesc != "" {
 		item.Description(badgeDesc)
 	}
@@ -269,6 +272,18 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 		w += 16 + menuItemGap
 	}
 	return w
+}
+
+func menuPrefixWidth(c *ui.Context, groups []MenuGroup) float32 {
+	var prefixWidth float32
+	for _, group := range groups {
+		for _, e := range group.Items {
+			if e.Prefix != "" {
+				prefixWidth = max(prefixWidth, menuCommandWidth(c, e.Prefix))
+			}
+		}
+	}
+	return prefixWidth
 }
 
 func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWidth float32) {

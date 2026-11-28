@@ -4461,7 +4461,7 @@
   "menuControlItem2": "Interactive terminal & build verification",
   "menuControlItem3": "Design review & API contract check",
   "menuControlItem4": "Component guide & usage sync",
-  "menuControlItem5": "Gateway auth & rate-limit audit",
+  "menuControlItem5": "Routing auth & rate-limit audit",
   "menuControlItem6": "Legacy worker node config cleanup",
   "menuControlKindAgent": "Agent",
   "menuControlKindAsk": "Ask",

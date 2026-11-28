@@ -1,6 +1,8 @@
 package menu
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -216,17 +218,21 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
-		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, overlay.SubmenuSource[MenuGroup])
-		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder string, source overlay.SubmenuSource[MenuGroup]) {
+		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, string, overlay.SubmenuSource[MenuGroup])
+		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder, inheritedQuery string, source overlay.SubmenuSource[MenuGroup]) {
 			prefixWidth := rootPrefixWidth
 			if !root {
-				var commandWidth float32
-				prefixWidth, commandWidth = menuCommandLayout(c, groups)
-				requested := o.Width
+				var requested float32
 				if isControlSubmenu(groups, searchPlaceholder) {
+					prefixWidth = menuPrefixWidth(c, groups)
 					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder)
-				} else if !(requested > 0) {
-					requested = max(float32(280), commandWidth)
+				} else {
+					var commandWidth float32
+					prefixWidth, commandWidth = menuCommandLayout(c, groups)
+					requested = o.Width
+					if !(requested > 0) {
+						requested = max(float32(280), commandWidth)
+					}
 				}
 				width := menuPanelWidth(c, requested, true)
 				appearance.stylePopup(c, panel, width, requestedHeight)
@@ -234,21 +240,24 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
-			activeGroups := groups
-			searchQuery := ""
+			searchQuery := inheritedQuery
 			if !root && searchPlaceholder != "" {
-				searchQuery = renderSubmenuSearchBar(c, panel, searchPlaceholder)
-				activeGroups = filterMenuGroups(groups, searchQuery)
+				localQuery := renderSubmenuSearchBar(c, m, panel, anchor, appearance.tokens, searchPlaceholder)
+				if strings.TrimSpace(localQuery) != "" {
+					searchQuery = localQuery
+				}
 			}
-			if len(activeGroups) == 0 && searchQuery != "" {
+			filtered := filterMenuGroups(groups, searchQuery)
+			if len(filtered) == 0 && strings.TrimSpace(searchQuery) != "" {
 				ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
 					Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
 				return
 			}
-			leadingSlot := menuHasLeadingSlot(activeGroups)
+			leadingSlot := menuHasFilteredLeadingSlot(filtered)
 			shown := false
-			for groupIndex, group := range activeGroups {
-				if len(group.Items) == 0 {
+			for _, fg := range filtered {
+				group := fg.group
+				if len(fg.items) == 0 {
 					continue
 				}
 				c.Key(group.ID)
@@ -261,8 +270,9 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						menuSeparator(c)
 					}
 					shown = true
-					renderMenuGroupHeader(c, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
-					for rowIndex, entry := range group.Items {
+					renderMenuGroupHeader(c, m, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
+					for _, fe := range fg.items {
+						entry := fe.entry
 						c.Key(entry.ID)
 						var item ui.Element
 						switch {
@@ -285,13 +295,14 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true
 							}
+							origG, origI, childQ := fe.origGroup, fe.origItem, fe.childQuery
 							m.Submenu(item, func(panel ui.Element) {
 								children := entry.Children
 								var next overlay.SubmenuSource[MenuGroup]
-								if source != nil && searchQuery == "" {
-									children, next = source(groupIndex, rowIndex)
+								if source != nil {
+									children, next = source(origG, origI)
 								}
-								build(children, panel, item, false, entry.SearchPlaceholder, next)
+								build(children, panel, item, false, entry.SearchPlaceholder, childQ, next)
 							})
 						} else {
 							item.OnClick(func() {
@@ -314,7 +325,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		if nested {
 			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 		}
-		build(groups, panel, m.Trigger, true, "", source)
+		build(groups, panel, m.Trigger, true, "", "", source)
 		menuFooter(c, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
@@ -394,7 +405,7 @@ func simpleMenu(groups []MenuGroup, o Options) bool {
 func menuHasLeadingSlot(groups []MenuGroup) bool {
 	for _, group := range groups {
 		for _, item := range group.Items {
-			if item.Icon != nil || item.Avatar != nil || (item.Checked != nil && (item.Control == MenuControlDefault || item.Control == MenuControlCheckbox)) {
+			if menuEntryHasLeadingSlot(item) {
 				return true
 			}
 		}

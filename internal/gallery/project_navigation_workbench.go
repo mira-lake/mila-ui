@@ -157,55 +157,70 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 			if compact {
 				return
 			}
-			meta := d.ensureWorktreeMeta(wt)
-			menuState := d.worktreeMenuState(wt.ID)
-			running := workbenchWorktreeRunningCount(wt)
-			menuOpen := menuState.Open || menuState.ContextOpen
-
-			syncSummary := fmt.Sprintf("↑%d · ↓%d · %s", meta.Ahead, meta.Behind, meta.BaseRef)
-			changeSummary := navWorkbenchCopy(locale, "HoverCleanTree")
-			if meta.DirtyFiles > 0 {
-				changeSummary = fmt.Sprintf("%d %s", meta.DirtyFiles, navWorkbenchCopy(locale, "HoverDirtySuffix"))
+			origWT := d.findWorktreeByID(wt.ID)
+			if origWT == nil {
+				origWT = &wt
 			}
-			c.Key("wt-hover:" + wt.ID)
-			sidebar.WorktreeHoverCard(c, row, sidebar.WorktreeHoverCardOptions{
-				ID:            wt.ID,
-				Scope:         &d.HoverScope,
-				Placement:     sidebar.HoverPlacementEndStart,
-				OpenDelay:     hovercard.SlowOpenDelay,
-				WarmDelay:     d.hoverWarmDelay(),
-				Disabled:      !d.HoverEnabled || menuOpen,
-				ReduceMotion:  d.Reduced,
-				Appearance:    appearance,
-				Branch:        wt.Branch,
-				SyncSummary:   syncSummary,
-				ChangeSummary: changeSummary,
-				Clean:         meta.DirtyFiles == 0,
-				SessionCount:  len(wt.Sessions),
-				RunningCount:  running,
-				ActiveShells:  meta.ActiveShellNames,
-				Node:          meta.Node,
-				Path:          meta.Path,
-			})
+			menuState := d.worktreeMenuState(origWT.ID)
+			menuOpen := menuState.Open || menuState.ContextOpen
+			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
 
-			c.Key("wt-ctx-menu:" + wt.ID)
+			hoverOpts := sidebar.WorktreeHoverCardOptions{
+				ID:           origWT.ID,
+				Scope:        &d.HoverScope,
+				Placement:    sidebar.HoverPlacementEndStart,
+				OpenDelay:    hovercard.SlowOpenDelay,
+				WarmDelay:    d.hoverWarmDelay(),
+				Disabled:     !d.HoverEnabled || menuOpen,
+				ReduceMotion: d.Reduced,
+				Appearance:   appearance,
+				Branch:       origWT.Branch,
+			}
+			if d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == origWT.ID || hoveredOrFocused) {
+				meta := d.ensureWorktreeMeta(*origWT)
+				hoverOpts.SyncSummary = fmt.Sprintf("↑%d · ↓%d · %s", meta.Ahead, meta.Behind, meta.BaseRef)
+				hoverOpts.ChangeSummary = navWorkbenchCopy(locale, "HoverCleanTree")
+				if meta.DirtyFiles > 0 {
+					hoverOpts.ChangeSummary = fmt.Sprintf("%d %s", meta.DirtyFiles, navWorkbenchCopy(locale, "HoverDirtySuffix"))
+				}
+				hoverOpts.Clean = meta.DirtyFiles == 0
+				hoverOpts.SessionCount = len(origWT.Sessions)
+				hoverOpts.RunningCount = workbenchWorktreeRunningCount(*origWT)
+				hoverOpts.ActiveShells = meta.ActiveShellNames
+				hoverOpts.Node = meta.Node
+				hoverOpts.Path = meta.Path
+			}
+			c.Key("wt-hover:" + origWT.ID)
+			sidebar.WorktreeHoverCard(c, row, hoverOpts)
+
+			c.Key("wt-ctx-menu:" + origWT.ID)
+			if !menuOpen && !hoveredOrFocused {
+				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+					ObjectID:    origWT.ID,
+					ContextOnly: true,
+					Appearance:  appearance,
+				}, row)
+				return
+			}
+			meta := d.ensureWorktreeMeta(*origWT)
 			sidebar.WorktreeActionMenu(c, menuState, sidebar.WorktreeMenuOptions{
-				ObjectID:        wt.ID,
-				Branch:          wt.Branch,
-				BaseBranch:      meta.BaseRef,
-				Primary:         wt.Primary,
-				Ahead:           meta.Ahead,
-				Behind:          meta.Behind,
-				DirtyFiles:      meta.DirtyFiles,
-				RunningSessions: running,
+				ObjectID:         origWT.ID,
+				Branch:           origWT.Branch,
+				BaseBranch:       meta.BaseRef,
+				Primary:          origWT.Primary,
+				Ahead:            meta.Ahead,
+				Behind:           meta.Behind,
+				DirtyFiles:       meta.DirtyFiles,
+				UnmergedCommits:  meta.UnmergedCommits,
+				RunningSessions:  workbenchWorktreeRunningCount(*origWT),
 				HasRemote:        meta.HasRemote,
 				HasUpstream:      meta.HasUpstream,
 				PullRequestLabel: meta.PRURL,
 				Locked:           meta.Locked,
-				ContextOnly:     true,
-				Appearance:      appearance,
+				ContextOnly:      true,
+				Appearance:       appearance,
 				OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
-					d.handleWorktreeAction(locale, proj.ID, wt, action)
+					d.handleWorktreeAction(locale, proj.ID, *origWT, action)
 				},
 			}, row)
 		},
@@ -213,15 +228,14 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 			if compact || sess.Exiting {
 				return
 			}
-			meta := d.ensureSessionMeta(sess, wt)
 			menuState := d.sessionMenuState(sess.ID)
 			menuOpen := menuState.Open || menuState.ContextOpen
+			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
 			wtID, branch := "", ""
 			if wt != nil {
 				wtID, branch = wt.ID, wt.Branch
 			}
-			c.Key("sess-hover:" + sess.ID)
-			sidebar.SessionHoverCard(c, row, sidebar.SessionHoverCardOptions{
+			hoverOpts := sidebar.SessionHoverCardOptions{
 				ID:             sess.ID,
 				Scope:          &d.HoverScope,
 				Placement:      sidebar.HoverPlacementEndStart,
@@ -230,21 +244,37 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				Disabled:       !d.HoverEnabled || menuOpen,
 				ReduceMotion:   d.Reduced,
 				Appearance:     appearance,
-				Program:        meta.Program,
 				ProgramIcon:    sess.ProviderIcon,
 				Title:          sess.Title,
 				Runtime:        sess.Runtime,
 				Status:         sess.Status,
 				WorktreeBranch: branch,
-				Fields:         d.buildHoverFields(locale, meta.Values),
-				Workers:        meta.Workers,
 				ActiveWorkers:  sess.ActiveWorkers,
-				FamilyWorkers:  meta.FamilyWorkers,
 				OnOpenFamily: func() {
 					d.LastEvent = fmt.Sprintf("%s · %s", navHoverCopy(locale, "FamilyOpenedPrefix"), sess.Title)
 				},
-			})
+			}
+			hoverOpts.Status.Semantics = d.dotSemantics()
+			hoverOpts.Status.Saturation = d.dotSaturation()
+			if d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
+				meta := d.ensureSessionMeta(sess, wt)
+				hoverOpts.Program = meta.Program
+				hoverOpts.Fields = d.buildHoverFields(locale, meta.Values)
+				hoverOpts.Workers = meta.Workers
+				hoverOpts.FamilyWorkers = meta.FamilyWorkers
+			}
+			c.Key("sess-hover:" + sess.ID)
+			sidebar.SessionHoverCard(c, row, hoverOpts)
 
+			c.Key("sess-ctx-menu:" + sess.ID)
+			if !menuOpen && !hoveredOrFocused {
+				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+					ObjectID:    sess.ID,
+					ContextOnly: true,
+					Appearance:  appearance,
+				}, row)
+				return
+			}
 			hibLabel := navWorkbenchCopy(locale, "SessionMenuHibernate")
 			hibIcon := icons.Moon()
 			if sess.Status.Tone == status.SessionHibernated {
@@ -271,7 +301,6 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 					d.handleSessionAction(locale, proj.ID, wtID, sess, "delete")
 				}},
 			}
-			c.Key("sess-ctx-menu:" + sess.ID)
 			menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
 				ObjectID:    sess.ID,
 				Title:       sess.Title,
@@ -346,6 +375,17 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case status.SessionDotMonochrome:
 			dotSatExpr = "status.SessionDotMonochrome"
 		}
+		jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t}", d.JumpEnabled)
+		switch d.JumpModifier {
+		case "ctrl":
+			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl}", d.JumpEnabled)
+		case "ctrl-alt":
+			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled)
+		}
+		wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t}", d.WorktreePeekEnabled)
+		if d.WorktreePeekModifier == "ctrl-shift" {
+			wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled)
+		}
 		return fmt.Sprintf(`sidebar.WorkspaceTree(c, visibleProjects, sidebar.WorkspaceTreeOptions{
     Label:               "Workspace Navigation",
     SelectedID:          model.SelectedID,
@@ -356,8 +396,8 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 %s
     StatusDotSemantics:  %s,
     StatusDotSaturation: %s,
-    Jump:                sidebar.WorkspaceJumpOptions{Enabled: %t},
-    WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: %t},
+    Jump:                %s,
+    WorktreePeek:        %s,
     AnimateChanges:      true,
     ReduceMotion:        %t,
     Scroll:              &model.Scroll,
@@ -366,7 +406,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     OnSessionRow:        attachSessionHoverAndMenu,
 }).Width(340).Height(512)`,
 			d.ShowWorktrees, !d.ShowWorktreeGuides, modeExpr, !d.ShowWorkerBadges,
-			tintLine, dotSemExpr, dotSatExpr, d.JumpEnabled, d.WorktreePeekEnabled, d.Reduced)
+			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr, d.Reduced)
 	})
 }
 
