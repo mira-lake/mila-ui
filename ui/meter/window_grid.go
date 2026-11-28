@@ -24,39 +24,42 @@ type contextWindowCell struct {
 
 func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) (out [contextWindowCells]contextWindowCell) {
 	tok := theme.TokensFor(c.Theme())
+	unknown := contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
+	window := v.Window.Amount
+	if !contextWindowAmountValid(v.Window) || window <= 0 {
+		for i := range out {
+			out[i] = unknown
+		}
+		return out
+	}
+	center := func(i int) float64 { return (float64(i) + .5) / contextWindowCells * window }
 	free := false
+	reserveStart := math.Inf(1)
+	i, end := 0, 0.0
 	for _, item := range items {
-		if item.key.kind == 1 {
+		switch item.key.kind {
+		case 1:
 			free = true
+		case 3:
+			reserveStart = min(reserveStart, window-item.value)
+		default:
+			end += item.value
+			for i < len(out) && center(i) < end {
+				out[i] = contextWindowCell{item.key, item.color}
+				i++
+			}
 		}
 	}
-	for i := range out {
-		out[i] = contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
-		if !contextWindowAmountValid(v.Window) || v.Window.Amount <= 0 {
-			continue
-		}
-		at := (float64(i) + .5) / contextWindowCells * v.Window.Amount
-		end := 0.0
-		for _, item := range items {
-			if item.key.kind == 1 || item.key.kind == 3 {
-				continue
-			}
-			end += item.value
-			if at < end {
-				out[i] = contextWindowCell{item.key, item.color}
-				break
-			}
-		}
-		if out[i].key.kind != 4 {
-			continue
-		}
-		if free {
+	// Occupied cells win over budget cells. Reserve overrides free only
+	// in the unoccupied tail, including when the remaining amount is unknown.
+	for ; i < len(out); i++ {
+		switch {
+		case center(i) >= reserveStart:
+			out[i] = contextWindowCell{usageItemKey{kind: 3}, tok.Text.Tertiary}
+		case free:
 			out[i] = contextWindowCell{usageItemKey{kind: 1}, tok.Border.Subtle}
-		}
-		for _, item := range items {
-			if item.key.kind == 3 && at >= v.Window.Amount-item.value {
-				out[i] = contextWindowCell{item.key, tok.Text.Tertiary}
-			}
+		default:
+			out[i] = unknown
 		}
 	}
 	return out

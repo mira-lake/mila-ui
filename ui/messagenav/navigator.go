@@ -277,7 +277,7 @@ func (s *NavigatorState) sources(entries []Entry) ([]Entry, int) {
 	for i, e := range entries {
 		if e.Reverted {
 			if !s.IncludeReverted && filtered == nil {
-				filtered = resizeEntries(s.history, len(entries))[:i]
+				filtered = resizeSource(s.history, len(entries))[:i]
 				copy(filtered, entries[:i])
 			}
 			continue

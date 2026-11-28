@@ -25,11 +25,12 @@ type contextUsageLocal struct {
 }
 
 type contextUsageRow struct {
-	key     usageItemKey
-	label   string
-	value   ContextAmount
-	color   ui.Color
-	percent string
+	key        usageItemKey
+	label      string
+	value      ContextAmount
+	color      ui.Color
+	percent    string
+	trackIndex int // -1 when this reading has no matching track segment
 }
 
 // ContextUsage preserves the simple panel entry. Use ContextUsagePanel to also
@@ -92,11 +93,11 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			notices.render(c)
 		}}, func() {
 			clearInspection()
-			marks, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
+			marks, backgrounds, indices = contextUsageTable(c, rows, &local.inspection, &hovered, &focused)
 			if v.CategoriesEstimated && (v.Remaining.Known || o.Buffer != nil) {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(theme.SpaceInline, 0, 0).Children(func() {
 					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-					contextUsageTable(c, appendContextUsageBudgetRows(c, nil, v, o), nil, &local.inspection, &hovered, &focused)
+					contextUsageTable(c, appendContextUsageBudgetRows(c, nil, v, o), &local.inspection, &hovered, &focused)
 				})
 			}
 		})
@@ -211,19 +212,13 @@ func contextUsageNumbers(c *ui.Context, value ContextAmount, percent string) {
 	ui.Text(c, percent).Width(50).MinWidth(0).Shrink(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End)
 }
 
-func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
+func contextUsageTable(c *ui.Context, rows []contextUsageRow, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
 	tok := theme.TokensFor(c.Theme())
 	var marks, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
 		for _, row := range rows {
-			index := -1
-			for i, item := range items {
-				if item.key == row.key {
-					index = i
-					break
-				}
-			}
+			index := row.trackIndex
 			c.Key(row.key)
 			var root ui.Element
 			if index >= 0 {

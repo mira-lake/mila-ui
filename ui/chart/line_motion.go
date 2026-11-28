@@ -22,6 +22,7 @@ type linePaintSeries struct {
 	id                          string
 	from, to                    []linePaintPoint
 	xs, ys                      []float32
+	isolated                    []int
 	lows                        []float32
 	wide                        []*wideOrdinates
 	gradientTop, gradientBottom float32
@@ -174,7 +175,9 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 			if v.hidden {
 				continue
 			}
-			rebuild := q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve || v.pathScale != p.Scale()
+			if q == 1 && v.pathSettled && v.pathRect == r && v.pathCurve == o.Curve && v.pathScale == p.Scale() {
+				continue
+			}
 			clip := false
 			for i := range v.to {
 				point := lineMix(v.from[i], v.to[i], q)
@@ -182,25 +185,29 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if v.lows != nil {
 					v.lows[i] = point.base
 				}
-				if rebuild {
-					if v.wide != nil {
-						v.wide[i] = point.outside
-					}
-					clip = clip || point.y < .5-limit || point.y > .5+limit ||
-						(v.lows != nil && (point.base < .5-limit || point.base > .5+limit))
+				if v.wide != nil {
+					v.wide[i] = point.outside
 				}
+				clip = clip || point.y < .5-limit || point.y > .5+limit ||
+					(v.lows != nil && (point.base < .5-limit || point.base > .5+limit))
 			}
-			if rebuild {
-				if clip {
-					v.clipPaths(r, o.Curve, p.Scale())
-				} else {
-					if area != nil {
-						v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
-						v.gradientTop, v.gradientBottom = 0, 1
-					}
-					chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+			if clip {
+				v.clipPaths(r, o.Curve, p.Scale())
+			} else {
+				if area != nil {
+					v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
+					v.gradientTop, v.gradientBottom = 0, 1
 				}
-				v.pathRect, v.pathCurve, v.pathScale, v.pathSettled = r, o.Curve, p.Scale(), q == 1
+				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+			}
+			v.pathRect, v.pathCurve, v.pathScale, v.pathSettled = r, o.Curve, p.Scale(), q == 1
+			if v.pathSettled {
+				v.isolated = v.isolated[:0]
+				for i, y := range v.ys {
+					if y >= 0 && y <= 1 && v.isolatedAt(i) {
+						v.isolated = append(v.isolated, i)
+					}
+				}
 			}
 		}
 		// Fill all layers first, so overlapping areas never recolor another
@@ -295,21 +302,51 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			if highlight != "" && highlight != v.id {
 				color = color.Mix(t.Surface.Canvas, lineDimAmount)
 			}
-			for i := range v.xs {
-				if math.IsNaN(float64(v.ys[i])) || v.ys[i] < 0 || v.ys[i] > 1 {
-					continue
-				}
-				isolated := (i == 0 || math.IsNaN(float64(v.ys[i-1]))) && (i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
+			draw := func(i int) {
 				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
 				if i == selected {
 					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, v.tone.SurfacePressed, 7)
 					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, ringColor, 4.5)
 					p.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, color, 2.75)
-				} else if o.ShowPoints || isolated {
+				} else {
 					p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, ringColor, 3.5)
 					p.Fill(ui.Rect{X: x - 2.25, Y: y - 2.25, W: 4.5, H: 4.5}, color, 2.25)
 				}
 			}
+			if q == 1 && v.pathSettled && !o.ShowPoints {
+				// Interleave the selected marker in point order, including
+				// when it is itself an isolated point.
+				next := selected
+				for _, i := range v.isolated {
+					if next >= 0 && next < i {
+						if v.markerVisible(next) {
+							draw(next)
+						}
+						next = -1
+					} else if next == i {
+						next = -1
+					}
+					draw(i)
+				}
+				if v.markerVisible(next) {
+					draw(next)
+				}
+				continue
+			}
+			for i := range v.xs {
+				if v.markerVisible(i) && (i == selected || o.ShowPoints || v.isolatedAt(i)) {
+					draw(i)
+				}
+			}
 		}
 	})
+}
+
+func (v *linePaintSeries) markerVisible(i int) bool {
+	return i >= 0 && i < len(v.ys) && v.ys[i] >= 0 && v.ys[i] <= 1
+}
+
+func (v *linePaintSeries) isolatedAt(i int) bool {
+	return (i == 0 || math.IsNaN(float64(v.ys[i-1]))) &&
+		(i == len(v.ys)-1 || math.IsNaN(float64(v.ys[i+1])))
 }

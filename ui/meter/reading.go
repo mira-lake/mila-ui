@@ -62,10 +62,13 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 	radius := capacityTrackRadius(geometry.track)
 	ratio, known := capacityRatio(o)
 	label := o.Label
+	if label != "" {
+		label += " · "
+	}
 	if known {
-		label += fmt.Sprintf(" · %.1f%%", ratio*100)
+		label += fmt.Sprintf("%.1f%%", ratio*100)
 	} else {
-		label += " · —"
+		label += "—"
 	}
 	if o.Text != "" {
 		label += " · " + o.Text

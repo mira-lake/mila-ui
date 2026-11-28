@@ -74,14 +74,11 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
 		chartStatus(c, t, o.Loading, o.Error)
-		positions := ui.Local(root, "line-x-positions", func() []float32 { return nil })
 		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
-			*positions = nil
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text)
 			return
 		}
 		if !hasData {
-			*positions = nil
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
@@ -93,15 +90,13 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		} else {
 			areaGeometry = s.areaGeometry(areaOptions.Mode)
 			if !areaGeometry.valid {
-				*positions = nil
 				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 				return
 			}
-			y, ticks = areaGeometry.scale(s, *areaOptions)
+			y, ticks = areaGeometry.scale(*areaOptions)
 		}
-		xs := lineXPositions(positions, s.data.Points)
+		xs, xTicks := s.xAxis()
 		footer, hasMarks := trendFooter(s, areaOptions)
-		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.Chart.Axis).FontFeatures("tnum")
 		}
@@ -209,18 +204,16 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 
 func trendFooter(s *LineChartState, area *AreaChartOptions) (message string, hasMarks bool) {
 	visible := false
-	for _, series := range s.data.Series {
+	for i, series := range s.data.Series {
 		if s.hidden[series.ID] {
 			continue
 		}
 		visible = true
-		for _, v := range series.Values {
-			if !math.IsNaN(v) {
-				if area != nil && area.Mode == AreaNormalized {
-					return "areaNormalizedHelp", true
-				}
-				return "lineInspectHelp", true
+		if s.hasValues[i] {
+			if area != nil && area.Mode == AreaNormalized {
+				return "areaNormalizedHelp", true
 			}
+			return "lineInspectHelp", true
 		}
 	}
 	if !visible {
@@ -244,9 +237,8 @@ func (s *LineChartState) lineColor(t theme.Tokens, series LineChartSeries) ui.Co
 	return chartPaletteColor(t, s.colors[series.ID])
 }
 
-func lineXPositions(positions *[]float32, points []LineChartPoint) []float32 {
-	xs := resizeSamples(*positions, len(points))
-	*positions = xs
+func lineXPositions(points []LineChartPoint) []float32 {
+	xs := make([]float32, len(points))
 	loX, hiX := points[0].X, points[len(points)-1].X
 	for i, point := range points {
 		xs[i] = .5
@@ -258,28 +250,14 @@ func lineXPositions(positions *[]float32, points []LineChartPoint) []float32 {
 }
 
 func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Tick) {
-	lo, hi, known := 0.0, 0.0, false
-	include := func(v float64) {
-		if !lineFinite(v) {
-			return
-		}
-		if !known {
-			lo, hi, known = v, v, true
-		} else {
-			lo, hi = min(lo, v), max(hi, v)
-		}
-	}
-	for _, series := range s.data.Series {
-		for _, v := range series.Values {
-			include(v)
-		}
-	}
+	extent := s.extent
 	for _, threshold := range o.Thresholds {
 		if math.Abs(threshold.Value) <= math.MaxFloat64/8 {
-			include(threshold.Value)
+			extent.include(threshold.Value)
 		}
 	}
-	if !known {
+	lo, hi := extent.lo, extent.hi
+	if !extent.known {
 		lo, hi = 0, 1
 	} else if lo == hi {
 		pad := max(1, math.Abs(lo)*.1)

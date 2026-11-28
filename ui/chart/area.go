@@ -64,6 +64,7 @@ type areaChartGeometry struct {
 	low, high            [][]float64
 	total                []float64
 	complete             []bool
+	lo, hi               float64
 	valid                bool
 }
 
@@ -75,7 +76,10 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 	}
 	n := len(s.data.Points)
 	g := &areaChartGeometry{revision: s.revision, visibility: s.visibility, mode: mode, low: make([][]float64, len(s.data.Series)), high: make([][]float64, len(s.data.Series)), total: make([]float64, n), complete: make([]bool, n), valid: mode <= AreaNormalized}
-	input := make([][]float64, len(s.data.Series))
+	var input [][]float64
+	if mode != AreaOverlay {
+		input = make([][]float64, len(s.data.Series))
+	}
 	visible := false
 	for _, series := range s.data.Series {
 		visible = visible || !s.hidden[series.ID]
@@ -84,12 +88,18 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 		g.complete[i] = visible
 	}
 	for k, series := range s.data.Series {
-		input[k] = make([]float64, n)
+		hidden := s.hidden[series.ID]
+		if mode == AreaOverlay {
+			g.low[k], g.high[k] = make([]float64, n), series.Values
+		} else if hidden {
+			input[k] = make([]float64, n)
+		} else {
+			input[k] = series.Values
+		}
+		if hidden {
+			continue
+		}
 		for i, v := range series.Values {
-			if s.hidden[series.ID] {
-				continue
-			}
-			input[k][i] = v
 			if math.IsNaN(v) {
 				g.complete[i] = false
 				continue
@@ -98,14 +108,12 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 				g.valid = false
 			}
 			g.total[i] += v
+			if mode == AreaOverlay {
+				g.lo, g.hi = min(g.lo, v), max(g.hi, v)
+			}
 		}
 	}
-	if mode == AreaOverlay {
-		for k, series := range s.data.Series {
-			g.low[k] = make([]float64, n)
-			g.high[k] = series.Values
-		}
-	} else {
+	if mode != AreaOverlay {
 		// Missing components break their whole stack. Only complete stacks
 		// need numeric headroom, since no part of a gap is drawn.
 		for i, total := range g.total {
@@ -115,6 +123,7 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 		}
 		stacks := chart.Stack(input, chart.StackStandard)
 		for k, stack := range stacks {
+			visible := !s.hidden[s.data.Series[k].ID]
 			g.low[k], g.high[k] = make([]float64, n), make([]float64, n)
 			for i, segment := range stack {
 				if !g.complete[i] {
@@ -130,6 +139,10 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 					if !lineFinite(bound) || math.Abs(bound) > math.MaxFloat64/8 {
 						g.valid = false
 					}
+				}
+				if visible && mode != AreaNormalized {
+					g.lo = min(g.lo, segment.Lo, segment.Hi)
+					g.hi = max(g.hi, segment.Lo, segment.Hi)
 				}
 				if mode == AreaNormalized && g.total[i] > 0 {
 					g.low[k][i] = stackFraction(g.low[k][i], g.total[i])
@@ -154,24 +167,11 @@ func normalizedScale() (chart.Linear, []chart.Tick) {
 	return y, y.Ticks(4)
 }
 
-func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.Linear, []chart.Tick) {
+func (g *areaChartGeometry) scale(o AreaChartOptions) (chart.Linear, []chart.Tick) {
 	if o.Mode == AreaNormalized {
 		return normalizedScale()
 	}
-	lo, hi := 0.0, 0.0
-	for k, series := range s.data.Series {
-		if s.hidden[series.ID] {
-			continue
-		}
-		for i, v := range g.high[k] {
-			if lineFinite(v) {
-				lo, hi = min(lo, v), max(hi, v)
-			}
-			if v := g.low[k][i]; lineFinite(v) {
-				lo, hi = min(lo, v), max(hi, v)
-			}
-		}
-	}
+	lo, hi := g.lo, g.hi
 	for _, threshold := range o.Thresholds {
 		if lineFinite(threshold.Value) && math.Abs(threshold.Value) <= math.MaxFloat64/8 {
 			lo, hi = min(lo, threshold.Value), max(hi, threshold.Value)

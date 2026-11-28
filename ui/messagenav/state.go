@@ -75,6 +75,13 @@ func (s *State) resetPreview() {
 	s.leaveGrace.Reset()
 }
 
+func (s *State) retireRail() {
+	s.resetPreview()
+	// The native list frame holds the row builder and its callbacks.
+	s.list = ui.ListState{}
+	s.revealed, s.revealedIndex = "", -1
+}
+
 func (s *State) inspect(entries []Entry, active string) int {
 	index := s.revealedIndex
 	if active == "" {
@@ -99,14 +106,4 @@ func (s *State) inspect(entries []Entry, active string) int {
 	s.list.Selected = &s.cursor
 	s.list.Label = func(i int) string { return entries[i].Meta + " · " + entries[i].Label }
 	return index
-}
-
-func resizeEntries(entries []Entry, n int) []Entry {
-	if cap(entries) < n || cap(entries)/2 > n {
-		return make([]Entry, n)
-	}
-	if n < len(entries) {
-		clear(entries[n:])
-	}
-	return entries[:n]
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
 )
 
 // LineChartPoint is a host-labelled position. X must be finite and strictly
@@ -37,6 +38,10 @@ func sameChartValue(a, b float64) bool {
 	return math.Float64bits(a) == math.Float64bits(b)
 }
 
+func sameLineChartPoint(a, b LineChartPoint) bool {
+	return sameChartValue(a.X, b.X) && a.ID == b.ID && a.Label == b.Label
+}
+
 func (a LineChartSnapshot) equal(b LineChartSnapshot) bool {
 	if len(a.Points) != len(b.Points) || len(a.Series) != len(b.Series) {
 		return false
@@ -48,9 +53,7 @@ func (a LineChartSnapshot) equal(b LineChartSnapshot) bool {
 			return false
 		}
 	}
-	return slices.EqualFunc(a.Points, b.Points, func(p, q LineChartPoint) bool {
-		return sameChartValue(p.X, q.X) && p.ID == q.ID && p.Label == q.Label
-	})
+	return slices.EqualFunc(a.Points, b.Points, sameLineChartPoint)
 }
 
 // LineChartState belongs to one chart in one window. Replace detaches snapshots;
@@ -59,6 +62,10 @@ func (a LineChartSnapshot) equal(b LineChartSnapshot) bool {
 type LineChartState struct {
 	data       LineChartSnapshot
 	revision   uint64
+	xs         []float32
+	xTicks     []chart.Tick
+	extent     lineExtent
+	hasValues  []bool
 	selected   int
 	ready      bool
 	hidden     map[string]bool
@@ -66,6 +73,19 @@ type LineChartState struct {
 	nextColor  int
 	visibility uint64
 	area       *areaChartGeometry
+}
+
+type lineExtent struct {
+	lo, hi float64
+	known  bool
+}
+
+func (e *lineExtent) include(v float64) {
+	if !e.known {
+		e.lo, e.hi, e.known = v, v, true
+		return
+	}
+	e.lo, e.hi = min(e.lo, v), max(e.hi, v)
 }
 
 // Replace atomically accepts a complete snapshot. Invalid updates keep the last
@@ -76,13 +96,17 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		return nil
 	}
 	ids := make(map[string]bool, len(data.Points))
+	samePoints := len(data.Points) == len(s.data.Points)
 	for i, p := range data.Points {
 		if p.ID == "" || ids[p.ID] || math.IsNaN(p.X) || math.IsInf(p.X, 0) || (i > 0 && p.X <= data.Points[i-1].X) {
 			return fmt.Errorf("line chart: invalid point at %d", i)
 		}
 		ids[p.ID] = true
+		samePoints = samePoints && sameLineChartPoint(p, s.data.Points[i])
 	}
 	ids = make(map[string]bool, len(data.Series))
+	var extent lineExtent
+	hasValues := make([]bool, len(data.Series))
 	for i, series := range data.Series {
 		if series.ID == "" || ids[series.ID] || len(series.Values) != len(data.Points) {
 			return fmt.Errorf("line chart: invalid series at %d", i)
@@ -91,6 +115,10 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		for _, v := range series.Values {
 			if math.IsInf(v, 0) || math.Abs(v) > math.MaxFloat64/8 {
 				return fmt.Errorf("line chart: value exceeds drawable range in series %q", series.ID)
+			}
+			if !math.IsNaN(v) {
+				extent.include(v)
+				hasValues[i] = true
 			}
 		}
 	}
@@ -111,6 +139,12 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		colors[v.ID], hidden[v.ID] = color, s.hidden[v.ID]
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
+	if !samePoints {
+		// Existing plots can still read the previous positions and labels.
+		// Compute new slices on demand for the next trend plot.
+		s.xs, s.xTicks = nil, nil
+	}
+	s.extent, s.hasValues = extent, hasValues
 	s.selected, s.ready = -1, true
 	for i, p := range next.Points {
 		if p.ID == selected {
@@ -121,6 +155,14 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	s.revision++
 	s.area = nil
 	return nil
+}
+
+func (s *LineChartState) xAxis() ([]float32, []chart.Tick) {
+	if s.xs == nil {
+		s.xs = lineXPositions(s.data.Points)
+		s.xTicks = lineXTicks(s.data.Points, s.xs)
+	}
+	return s.xs, s.xTicks
 }
 
 // SelectedID returns the original ID of the point under inspection, or an

@@ -55,7 +55,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 			}
 		}
 		key, addressable := contextCategoryKey(i, cat.ID, counts)
-		rows = append(rows, contextUsageRow{key, cat.Name, cat.Value, color, percent})
+		rows = append(rows, contextUsageRow{key: key, label: cat.Name, value: cat.Value, color: color, percent: percent, trackIndex: -1})
 		if !addressable || !contextWindowAmountValid(cat.Value) {
 			comparable = false
 		}
@@ -77,6 +77,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		if !known {
 			notices.detail = i18n.Text(c, "usageContextUnknown", nil)
 		}
+		indexContextUsageCategories(rows)
 		return rows, parts, notices
 	}
 	rows = appendContextUsageBudgetRows(c, rows, v, o)
@@ -89,7 +90,9 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		return rows, []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, tok.Accent.Blue.Mark)}, notices
 	}
 	aligned := comparable && contextUsageMatches(sum, v.Used.Amount)
-	if !aligned {
+	if aligned {
+		indexContextUsageCategories(rows[:len(v.Categories)])
+	} else {
 		parts = []usageTrackItem{contextTrackItem(usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), v.Used, tok.Accent.Blue.Mark)}
 		if len(v.Categories) > 0 {
 			notices.detail = i18n.Text(c, mismatchKey, nil)
@@ -97,9 +100,11 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 	}
 	reserveValid, complete := contextUsageBudget(v, o.Buffer)
 	if complete {
+		rows[len(v.Categories)].trackIndex = len(parts)
 		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, tok.Border.Base))
 	}
 	if reserveValid && o.Buffer != nil {
+		rows[len(rows)-1].trackIndex = len(parts)
 		parts = append(parts, contextTrackItem(usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, tok.Text.Tertiary))
 	}
 	if !complete {
@@ -109,6 +114,12 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		notices.detail += i18n.Text(c, "usageContextBudgetUnknown", nil)
 	}
 	return rows, parts, notices
+}
+
+func indexContextUsageCategories(rows []contextUsageRow) {
+	for i := range rows {
+		rows[i].trackIndex = i
+	}
 }
 
 func contextUsageMatches(sum, observed float64) bool {
@@ -130,9 +141,15 @@ func contextUsageBudget(v ContextSnapshot, reserve *ContextAmount) (reserveValid
 
 func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v ContextSnapshot, o ContextUsageOptions) []contextUsageRow {
 	tok := theme.TokensFor(c.Theme())
-	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, tok.Border.Base, contextUsagePercent(v.Remaining, v.Window)})
+	rows = append(rows, contextUsageRow{
+		key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: v.Remaining,
+		color: tok.Border.Base, percent: contextUsagePercent(v.Remaining, v.Window), trackIndex: -1,
+	})
 	if o.Buffer != nil {
-		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, tok.Text.Tertiary, contextUsagePercent(*o.Buffer, v.Window)})
+		rows = append(rows, contextUsageRow{
+			key: usageItemKey{kind: 3}, label: i18n.Text(c, "usageBuffer", nil), value: *o.Buffer,
+			color: tok.Text.Tertiary, percent: contextUsagePercent(*o.Buffer, v.Window), trackIndex: -1,
+		})
 	}
 	return rows
 }

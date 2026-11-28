@@ -121,13 +121,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 			if row.key.kind == 1 || row.key.kind == 3 {
 				continue
 			}
-			index := -1
-			for i, item := range items {
-				if item.key == row.key {
-					index = i
-					break
-				}
-			}
+			index := row.trackIndex
 			c.Key(row.key)
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				var root ui.Element

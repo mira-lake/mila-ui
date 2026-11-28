@@ -360,8 +360,6 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 
 		if m.oldMap == nil {
 			m.oldMap = make(map[string]linePaintPoint, max(8, len(s.points)))
-		} else {
-			clear(m.oldMap)
 		}
 		var lastFiniteOld linePaintPoint
 		hasFiniteOld := false
@@ -472,6 +470,7 @@ func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32,
 				m.fadeCurve = prevCurve
 			}
 		}
+		clear(m.oldMap)
 	}
 	if reduced || len(xs) == 0 {
 		m.started = time.Time{}
