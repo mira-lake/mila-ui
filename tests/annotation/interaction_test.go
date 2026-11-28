@@ -966,3 +966,118 @@ func TestFloatingMidParagraphSelectionAutoFocusesInScrollContainer(t *testing.T)
 		t.Fatalf("typing immediately after mid-paragraph selection produced %q", s.Draft)
 	}
 }
+
+func TestHighlightClickSafeOnSyncResetAndPostDisable(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: "Alpha beta gamma"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	if _, err := s.Add(selected("first", 0, 5), "First note"); err != nil {
+		t.Fatal(err)
+	}
+	disabledAfter := true
+	located := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		r := annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{
+			ReduceMotion: true,
+			OnLocate: func(annotation.Note) {
+				located++
+				s.Reset(nil)
+			},
+		})
+		if disabledAfter {
+			r.Disabled(true)
+		}
+	}, 420, 400)
+	tt.SetLocale("en")
+	first, ok := tt.Find("Alpha beta gamma")
+	if !ok {
+		t.Fatal("missing paragraph")
+	}
+	// Disabled applied after Reader() returns must block highlight click delivery.
+	tt.ClickAt(first.X+10, first.Y+first.H/2)
+	tt.Frame()
+	if located != 0 {
+		t.Fatalf("post-build Disabled reader still delivered highlight click: %d", located)
+	}
+	// Enabling and resetting synchronously inside OnLocate must not panic.
+	disabledAfter = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.ClickAt(first.X+10, first.Y+first.H/2)
+	tt.Frame()
+	if located != 1 || len(s.Notes()) != 0 {
+		t.Fatalf("sync Reset inside OnLocate failed: located=%d notes=%d", located, len(s.Notes()))
+	}
+}
+
+func TestWrappedHighlightPrefixDoesNotFalseHit(t *testing.T) {
+	const wrappedText = "Prefix words before a wrapped highlighted passage that spans two lines and ends cleanly."
+	d, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: wrappedText}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	// Annotate only the middle portion that starts mid-line-1 and wraps onto line 2.
+	if _, err := s.Add(selected("first", 20, 65), "Wrapped note"); err != nil {
+		t.Fatal(err)
+	}
+	located := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(240).Padding(12).Children(func() {
+			annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{
+				ReduceMotion: true,
+				OnLocate:     func(annotation.Note) { located++ },
+			})
+		})
+	}, 280, 480)
+	tt.SetLocale("en")
+	p, ok := tt.Find(wrappedText)
+	if !ok {
+		t.Fatal("missing wrapped paragraph")
+	}
+	// Clicking the unhighlighted prefix at top-left of line 1 must not hit the wrapped span.
+	tt.ClickAt(p.X+6, p.Y+6)
+	tt.Frame()
+	if located != 0 {
+		t.Fatalf("unhighlighted prefix on line 1 triggered wrapped highlight click: %d", located)
+	}
+}
+
+func TestHiddenOrNilReaderKeepsReviewSourceChangeNotice(t *testing.T) {
+	v1 := document(t, "v1")
+	v2 := document(t, "v2")
+	var s annotation.State
+	s.Reset(v1)
+	if _, err := s.Add(selected("first", 0, 4), "Keep this"); err != nil {
+		t.Fatal(err)
+	}
+	hideReader := true
+	var readerDoc *annotation.Document = v2
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(420).Children(func() {
+			ui.Column(c.Key("reader-wrap")).Hidden(hideReader).Children(func() {
+				annotation.Reader(c.Key("reader"), &s, readerDoc, annotation.ReaderOptions{ReduceMotion: true})
+			})
+			annotation.Review(c.Key("review"), &s, v2, annotation.ReviewOptions{ReduceMotion: true})
+		})
+	}, 460, 800)
+	tt.SetLocale("en")
+	noticeText := "The document changed. Notes still belong to their original version."
+	if !tt.HasText(noticeText) {
+		t.Fatal("hidden Reader suppressed visible Review source-change notice")
+	}
+	hideReader = false
+	readerDoc = nil
+	tt.Frame()
+	if !tt.HasText(noticeText) {
+		t.Fatal("nil-document Reader suppressed visible Review source-change notice")
+	}
+}

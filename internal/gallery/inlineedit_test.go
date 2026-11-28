@@ -293,4 +293,16 @@ func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
 	if d.Text != original || len(d.History) != 0 || d.ShowDiff {
 		t.Fatalf("undo did not restore original document: history=%d showDiff=%t", len(d.History), d.ShowDiff)
 	}
+
+	// Manual edit after an accepted rewrite must invalidate stale undo history.
+	d.reset()
+	tt.Frame()
+	if err := tt.Click("Accept"); err != nil {
+		t.Fatal(err)
+	}
+	d.Text = "Manual user edit"
+	tt.Frame()
+	if len(d.History) != 0 {
+		t.Fatalf("manual edit retained stale undo history: %d", len(d.History))
+	}
 }

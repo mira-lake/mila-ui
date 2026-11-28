@@ -55,7 +55,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			ui.Text(c, title).FontSize(15).FontWeight(600).Grow(1)
 			ui.Text(c, s.countLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		})
-		if !valid && s.document != nil && !s.readerMounted {
+		if !valid && s.document != nil && !s.readerNoticeVisible {
 			sourceChangedNotice(c)
 		}
 		if len(s.notes) == 0 {

@@ -54,30 +54,30 @@ type noteLocation struct {
 // All mutations run on the owning UI thread. Hidden controls keep this state.
 // The host owns persistence and sending.
 type State struct {
-	Draft, Message string
-	document       *Document
-	notes          []*noteState
-	serial         uint64
-	selection      *Range
-	open, capture  bool
-	focusInput     bool
-	readerMounted  bool
-	selected       uint64
-	editing        uint64
-	location       noteLocation
-	ids            map[uint64]string
-	runs           []paragraphRuns
-	diffView       string
-	diff           revisionDiff
-	clickPending   bool
-	clickX, clickY float32
-	clickNotes     []uint64
-	clickReady     []uint64
-	noteHandles    *handlepool.Pool
-	reader         ui.Handle
-	editor         ui.Handle
-	labelsLanguage string
-	countLabel     string
+	Draft, Message      string
+	document            *Document
+	notes               []*noteState
+	serial              uint64
+	selection           *Range
+	open, capture       bool
+	focusInput          bool
+	readerNoticeVisible bool
+	selected            uint64
+	editing             uint64
+	location            noteLocation
+	ids                 map[uint64]string
+	runs                []paragraphRuns
+	diffView            string
+	diff                revisionDiff
+	clickPending        bool
+	clickX, clickY      float32
+	clickNotes          []uint64
+	clickReady          []uint64
+	noteHandles         *handlepool.Pool
+	reader              ui.Handle
+	editor              ui.Handle
+	labelsLanguage      string
+	countLabel          string
 }
 
 // Reset explicitly replaces the current document and clears its notes/inputs.
@@ -298,29 +298,33 @@ func (s *State) releaseNoteHandles(n *noteState) {
 }
 
 func (s *State) unmountReader() {
-	s.readerMounted = false
+	s.readerNoticeVisible = false
+	s.diff = revisionDiff{}
 	s.clickPending = false
 	s.clickNotes = nil
 	s.clickReady = nil
 }
 
 func (s *State) pickNoteClick(ids []uint64) uint64 {
-	var candidates []*noteState
+	var first, next uint64
+	seenSelected := false
 	for _, id := range ids {
-		if n := s.note(id); n != nil {
-			candidates = append(candidates, n)
+		if s.note(id) == nil {
+			continue
+		}
+		if first == 0 {
+			first = id
+		}
+		if seenSelected && next == 0 {
+			next = id
+			break
+		}
+		if id == s.selected {
+			seenSelected = true
 		}
 	}
-	if len(candidates) == 0 {
-		return 0
+	if seenSelected && next != 0 {
+		return next
 	}
-	slices.SortStableFunc(candidates, func(a, b *noteState) int {
-		return cmp.Compare(a.runeLen, b.runeLen)
-	})
-	for i, n := range candidates {
-		if n.ID == s.selected {
-			return candidates[(i+1)%len(candidates)].ID
-		}
-	}
-	return candidates[0].ID
+	return first
 }

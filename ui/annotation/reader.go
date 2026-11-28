@@ -33,15 +33,26 @@ type ReaderOptions struct {
 func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
 	mount.Bind(c, root, "reader", s, (*State).unmountReader)
-	if s == nil || d == nil {
+	if s == nil {
 		return root
 	}
-	s.readerMounted = true
+	if d == nil {
+		s.unmountReader()
+		return root
+	}
 	current := s.document == nil || s.document.same(d)
 	if current && s.document != d {
 		s.document = d
 		s.rebuild()
 	}
+	if current || (s.diffView != "diff" && s.diff.to != d) {
+		s.diff = revisionDiff{}
+	}
+	noticeVisible := !current && !c.WindowHidden() && root.Bounds().H > 0
+	if noticeVisible && !s.readerNoticeVisible {
+		c.After(0)
+	}
+	s.readerNoticeVisible = noticeVisible
 	s.labels(c)
 
 	size, height := o.FontSize, o.LineHeight
@@ -103,11 +114,22 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 						End: Position{Paragraph: s.ids[parts[len(parts)-1].ID], Offset: parts[len(parts)-1].End}})
 				}
 			} else if len(clickNotes) > 0 && len(parts) == 0 && current && !root.IsDisabled() && !c.WindowHidden() {
-				if id := s.pickNoteClick(clickNotes); id != 0 {
-					if note := s.note(id); note != nil && s.LocateNote(id) && o.OnLocate != nil {
-						o.OnLocate(note.Note)
+				clicked := clickNotes
+				doc := d
+				onLocate := o.OnLocate
+				mount.ScheduleAction(c, "annotation-highlight-click", func() {
+					if c.WindowHidden() || root.IsDisabled() || !s.document.same(doc) {
+						return
 					}
-				}
+					if id := s.pickNoteClick(clicked); id != 0 {
+						if note := s.note(id); note != nil && s.LocateNote(id) {
+							if onLocate != nil {
+								onLocate(note.Note)
+							}
+							c.After(0)
+						}
+					}
+				})
 			}
 		}
 		var anchor ui.Element

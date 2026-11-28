@@ -41,11 +41,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				text.OnShortcut(0, ui.KeyTab, v.onTab)
 			}
 		}
-		type noteHit struct {
-			bounds ui.Rect
-			notes  []uint64
-		}
-		var hits []noteHit
+		hasAnnotated := false
 		text.Children(func() {
 			if !v.current {
 				ui.RichText(c, p.Spans...)
@@ -71,38 +67,33 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				}
 				part := ui.RichText(c.Key(j), span)
 				if len(run.notes) > 0 && v.current {
-					part.Cursor(ui.CursorPointer)
-					if b := part.Bounds(); b.W > 0 && b.H > 0 {
-						hits = append(hits, noteHit{bounds: b, notes: run.notes})
-					}
+					hasAnnotated = true
+					noteIDs := run.notes
+					part.Cursor(ui.CursorPointer).ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+							s.clickPending = true
+							s.clickNotes = noteIDs
+						}
+					})
 				}
 				if run.draft {
 					anchor = part
 				}
 			}
 		})
-		if len(hits) > 0 && v.current {
-			tb := text.Bounds()
+		if hasAnnotated && v.current {
 			text.ObserveInput(func(ev ui.InputEvent) {
 				if ev.Button != 0 {
 					return
 				}
-				px, py := tb.X+ev.X, tb.Y+ev.Y
 				switch ev.Kind {
 				case ui.InputPointerDown:
 					s.clickPending = false
 					s.clickNotes = nil
-					for _, h := range hits {
-						if h.bounds.Contains(px, py) {
-							s.clickPending = true
-							s.clickX, s.clickY = px, py
-							s.clickNotes = h.notes
-							return
-						}
-					}
+					s.clickX, s.clickY = ev.X, ev.Y
 				case ui.InputPointerUp:
 					if !ev.Canceled && s.clickPending {
-						dx, dy := px-s.clickX, py-s.clickY
+						dx, dy := ev.X-s.clickX, ev.Y-s.clickY
 						if dx*dx+dy*dy <= 16 {
 							s.clickReady = s.clickNotes
 						}

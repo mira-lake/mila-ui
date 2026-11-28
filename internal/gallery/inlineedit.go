@@ -40,15 +40,20 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 	return owners[i]
 }
 
+type inlineEditStep struct {
+	before, after string
+}
+
 type inlineEditDemo struct {
 	Edit            inlineedit.State
 	Text            string
 	Original        string
-	History         []string
+	History         []inlineEditStep
 	ShowDiff        bool
 	diffFrom        string
 	diffTo          string
 	diffCached      *textdiff.Comparison
+	diffErr         error
 	Index           int
 	Language        string
 	Embedded        bool
@@ -58,27 +63,31 @@ type inlineEditDemo struct {
 	code            exampleCodeCache[inlineEditCodeKey]
 }
 
-func (d *inlineEditDemo) originalDiff() *textdiff.Comparison {
-	if d.diffCached != nil && d.diffFrom == d.Original && d.diffTo == d.Text {
-		return d.diffCached
+func (d *inlineEditDemo) syncHistory() {
+	if len(d.History) > 0 && d.History[len(d.History)-1].after != d.Text {
+		d.History = nil
+	}
+}
+
+func (d *inlineEditDemo) originalDiff() (*textdiff.Comparison, error) {
+	if (d.diffCached != nil || d.diffErr != nil) && d.diffFrom == d.Original && d.diffTo == d.Text {
+		return d.diffCached, d.diffErr
 	}
 	cmp, err := textdiff.Compare(d.Original, d.Text, textdiff.Words)
-	if err != nil {
-		return nil
-	}
-	d.diffFrom, d.diffTo, d.diffCached = d.Original, d.Text, cmp
-	return cmp
+	d.diffFrom, d.diffTo, d.diffCached, d.diffErr = d.Original, d.Text, cmp, err
+	return cmp, err
 }
 
 func (d *inlineEditDemo) undo(locale string) {
+	d.syncHistory()
 	if len(d.History) == 0 {
 		return
 	}
-	prev := d.History[len(d.History)-1]
+	step := d.History[len(d.History)-1]
 	d.History = d.History[:len(d.History)-1]
 	d.Edit.Discard()
 	d.Pending = nil
-	d.Text = prev
+	d.Text = step.before
 	if d.Text == d.Original {
 		d.ShowDiff = false
 	}
@@ -111,7 +120,7 @@ func (d *inlineEditDemo) reset() {
 	d.Original = d.Text
 	d.History = nil
 	d.ShowDiff = false
-	d.diffFrom, d.diffTo, d.diffCached = "", "", nil
+	d.diffFrom, d.diffTo, d.diffCached, d.diffErr = "", "", nil, nil
 	if d.Index == 0 {
 		return
 	}
@@ -261,6 +270,7 @@ func (d *inlineEditDemo) advance(c *ui.Context, active bool) {
 }
 
 func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
+	d.syncHistory()
 	options := inlineedit.Options{Text: d.Text, Description: galleryText(c.Locale(), "inlineEditBody"), Placement: d.placement(), Embedded: d.Embedded, ReadOnly: preview,
 		OnRequest: d.request,
 		OnCancel: func(r inlineedit.Request) {
@@ -270,7 +280,9 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 		},
 		OnAccept: func(change inlineedit.Change) {
 			if d.Text == change.Before {
-				d.History = append(d.History, change.Before)
+				if change.Before != change.After {
+					d.History = append(d.History, inlineEditStep{before: change.Before, after: change.After})
+				}
 				d.Text = change.After
 				d.Feedback = galleryText(c.Locale(), "inlineEditAccepted")
 			}
@@ -286,6 +298,10 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 	if w < 600 {
 		padding = 12
 	}
+	tooLargeForDiff := len(d.Original) > 256<<10 || len(d.Text) > 256<<10
+	if tooLargeForDiff && d.ShowDiff {
+		d.ShowDiff = false
+	}
 	ui.Column(c).FillWidth().MaxWidth(760).MinHeight(340).Padding(padding).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(16).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, galleryText(c.Locale(), "inlineEditTitle")).FontSize(18).FontWeight(600).Grow(1)
@@ -299,13 +315,17 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 					diffVariant = button.Neutral
 				}
 				button.Button(c.Key("compare-original"), galleryText(c.Locale(), "inlineEditCompareOriginal"), button.Options{
-					Style: button.Style{Size: button.Small, Variant: diffVariant, Disabled: d.Text == d.Original && !d.ShowDiff},
+					Style: button.Style{Size: button.Small, Variant: diffVariant, Disabled: tooLargeForDiff || (d.Text == d.Original && !d.ShowDiff)},
 					Icon:  icons.Diff(),
 				}).OnClick(func() { d.ShowDiff = !d.ShowDiff })
 			})
 		})
 		if d.ShowDiff {
-			textdiff.View(c.Key("original-diff"), d.originalDiff(), textdiff.Options{FontSize: 16, LineHeight: 1.7})
+			if cmp, err := d.originalDiff(); err == nil && cmp != nil {
+				textdiff.View(c.Key("original-diff"), cmp, textdiff.Options{FontSize: 16, LineHeight: 1.7})
+			} else if err != nil {
+				ui.Text(c.Key("original-diff-error"), err.Error()).FontSize(13).TextColor(c.Theme().TextMuted)
+			}
 		} else {
 			inlineedit.View(c.Key("edit"), &d.Edit, options)
 		}

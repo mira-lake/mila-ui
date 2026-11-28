@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -80,6 +81,15 @@ func (s *State) rebuild() {
 				if cover.start <= from && cover.end >= to {
 					run.notes = append(run.notes, cover.id)
 				}
+			}
+			if len(run.notes) > 1 {
+				slices.SortStableFunc(run.notes, func(a, b uint64) int {
+					na, nb := s.note(a), s.note(b)
+					if na == nil || nb == nil {
+						return 0
+					}
+					return cmp.Compare(na.runeLen, nb.runeLen)
+				})
 			}
 			runs = append(runs, run)
 		}
