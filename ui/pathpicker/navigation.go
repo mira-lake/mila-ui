@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -208,7 +206,7 @@ func renderBreadcrumbAndTools(
 							TextColor(tok.Text.Tertiary).Shrink(0).AccessHidden(true)
 					}
 
-					c.Key(fmt.Sprintf("crumb-%d-%s", i, segCopy.Path))
+					c.Key(placeKey{"crumb", i, segCopy.Path})
 					btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(theme.RadiusSmall).
 						AlignItems(ui.Center).Gap(4).Shrink(0).
 						Label(segCopy.Label).Tooltip(segCopy.Path).
@@ -255,44 +253,7 @@ func renderBreadcrumbAndTools(
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 			// Dotfiles visibility toggle.
 			c.Key("toggle-hidden")
-			hiddenActive := state.showHidden || autoRevealed
-			hiddenIcon := icons.EyeOff()
-			hiddenTip := i18n.Text(c, "pathPickerShowHidden", nil)
-			if state.showHidden {
-				hiddenIcon = icons.Eye()
-				hiddenTip = i18n.Text(c, "pathPickerHideHidden", nil)
-			} else if autoRevealed {
-				hiddenIcon = icons.Eye()
-				hiddenTip = i18n.Text(c, "pathPickerHiddenAuto", nil)
-			}
-			hBtn := ui.ButtonBase(c).Height(24).Padding(0, 7).Radius(theme.RadiusControl).Shrink(0).
-				AlignItems(ui.Center).Gap(4).
-				Label(hiddenTip).Tooltip(hiddenTip).
-				AccessSelected(state.showHidden).Disabled(o.Disabled).
-				KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-			hInk := tok.Text.Muted
-			switch {
-			case state.showHidden:
-				hBtn.Background(neutralFace(tok, tok.Selection.Surface)).
-					Border(theme.BorderWidthBase, tok.Selection.Border)
-				hInk = tok.Selection.Text
-			case autoRevealed:
-				hBtn.Background(neutralFace(tok, tok.Status.Info.Surface)).
-					Border(theme.BorderWidthBase, tok.Status.Info.Border)
-				hInk = tok.Status.Info.Text
-			case hBtn.Hovered():
-				hBtn.Background(neutralFace(tok, tok.Surface.Hover)).
-					Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-				hInk = tok.Text.Primary
-			default:
-				hBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-			}
-			oledControl(tok, hBtn, true, hiddenActive, theme.RadiusControl)
-			hBtn.Children(func() {
-				ui.Icon(c, hiddenIcon).Size(12, 12).TextColor(hInk).Shrink(0).AccessHidden(true)
-				ui.Text(c, ".").Font("monospace").FontSize(theme.FontCaption).FontWeight(700).
-					TextColor(hInk).SingleLine().AccessHidden(true)
-			})
+			hBtn := renderDotfilesToggle(c, state, tok, autoRevealed, highContrast, o.Disabled, false)
 			onVisibleClick(hBtn, func() {
 				state.showHidden = !state.showHidden
 			})
@@ -401,4 +362,50 @@ func renderPathPickerHelpTip(
 			state.helpOpen = open
 		},
 	})
+}
+
+func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRevealed, highContrast, disabled, compact bool) ui.Element {
+	height, pad, radius, gap, iconSize, fontSize := float32(24), float32(7), theme.RadiusControl, float32(4), float32(12), theme.FontCaption
+	if compact {
+		height, pad, radius, gap, iconSize, fontSize = 20, 6, theme.RadiusSmall, 3, 11, theme.FontMicro
+	}
+	hiddenActive := state.showHidden || autoRevealed
+	hiddenIcon := icons.EyeOff()
+	hiddenTip := i18n.Text(c, "pathPickerShowHidden", nil)
+	if state.showHidden {
+		hiddenIcon = icons.Eye()
+		hiddenTip = i18n.Text(c, "pathPickerHideHidden", nil)
+	} else if autoRevealed {
+		hiddenIcon = icons.Eye()
+		hiddenTip = i18n.Text(c, "pathPickerHiddenAuto", nil)
+	}
+	hBtn := ui.ButtonBase(c).Height(height).Padding(0, pad).Radius(radius).Shrink(0).
+		AlignItems(ui.Center).Gap(gap).
+		Label(hiddenTip).Tooltip(hiddenTip).
+		AccessSelected(state.showHidden).Disabled(disabled).
+		KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
+	hInk := tok.Text.Muted
+	switch {
+	case state.showHidden:
+		hBtn.Background(neutralFace(tok, tok.Selection.Surface)).
+			Border(theme.BorderWidthBase, tok.Selection.Border)
+		hInk = tok.Selection.Text
+	case autoRevealed:
+		hBtn.Background(neutralFace(tok, tok.Status.Info.Surface)).
+			Border(theme.BorderWidthBase, tok.Status.Info.Border)
+		hInk = tok.Status.Info.Text
+	case hBtn.Hovered():
+		hBtn.Background(neutralFace(tok, tok.Surface.Hover)).
+			Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
+		hInk = tok.Text.Primary
+	default:
+		hBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
+	}
+	oledControl(tok, hBtn, true, hiddenActive, radius)
+	hBtn.Children(func() {
+		ui.Icon(c, hiddenIcon).Size(iconSize, iconSize).TextColor(hInk).Shrink(0).AccessHidden(true)
+		ui.Text(c, ".").Font("monospace").FontSize(fontSize).FontWeight(700).
+			TextColor(hInk).SingleLine().AccessHidden(true)
+	})
+	return hBtn
 }

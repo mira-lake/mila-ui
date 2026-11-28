@@ -55,7 +55,13 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool) {
 				if n.Directory || key == o.Active {
 					weight = 500
 				}
-				ui.RichText(c, fileTreeSpans(row.Label, m.query, tok.Selection.TextSurface)...).FontSize(theme.FontBody).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
+				var label ui.Element
+				if m.query == "" {
+					label = ui.Text(c, row.Label)
+				} else {
+					label = ui.RichText(c, fileTreeSpans(row.Label, m.query, tok.Selection.TextSurface)...)
+				}
+				label.FontSize(theme.FontBody).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				if m.query != "" && !n.Directory {
 					ui.RichText(c, fileTreeSpans(filepath.Dir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 				}

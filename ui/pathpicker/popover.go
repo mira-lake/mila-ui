@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -71,39 +69,7 @@ func renderPathCompletionPopover(
 
 					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
 					autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-					dotIcon := icons.EyeOff()
-					dotTip := i18n.Text(c, "pathPickerShowHidden", nil)
-					if state.showHidden {
-						dotIcon = icons.Eye()
-						dotTip = i18n.Text(c, "pathPickerHideHidden", nil)
-					} else if autoDot {
-						dotIcon = icons.Eye()
-						dotTip = i18n.Text(c, "pathPickerHiddenAuto", nil)
-					}
-					c.Key("popup-dotfiles")
-					dotBtn := ui.ButtonBase(c).Height(20).Padding(0, 6).Radius(theme.RadiusSmall).Shrink(0).
-						AlignItems(ui.Center).Gap(3).
-						Label(dotTip).Tooltip(dotTip).
-						AccessSelected(state.showHidden).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-					dotInk := tok.Text.Muted
-					if state.showHidden {
-						dotBtn.Background(neutralFace(tok, tok.Selection.Surface)).Border(theme.BorderWidthBase, tok.Selection.Border)
-						dotInk = tok.Selection.Text
-					} else if autoDot {
-						dotBtn.Background(neutralFace(tok, tok.Status.Info.Surface)).Border(theme.BorderWidthBase, tok.Status.Info.Border)
-						dotInk = tok.Status.Info.Text
-					} else if dotBtn.Hovered() {
-						dotBtn.Background(neutralFace(tok, tok.Surface.Hover)).Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-						dotInk = tok.Text.Primary
-					} else {
-						dotBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-					}
-					oledControl(tok, dotBtn, true, state.showHidden || autoDot, theme.RadiusSmall)
-					dotBtn.Children(func() {
-						ui.Icon(c, dotIcon).Size(11, 11).TextColor(dotInk).Shrink(0).AccessHidden(true)
-						ui.Text(c, ".").Font("monospace").FontSize(theme.FontMicro).FontWeight(700).
-							TextColor(dotInk).SingleLine().AccessHidden(true)
-					})
+					dotBtn := renderDotfilesToggle(c.Key("popup-dotfiles"), state, tok, autoDot, highContrast, false, true)
 					onVisibleClick(dotBtn, func() {
 						if !popupAvailable() {
 							return
@@ -240,7 +206,7 @@ func renderPopoverQuickPlaces(
 					if label == "" {
 						label = pathcore.BaseName(place.Path, sess.style)
 					}
-					c.Key(fmt.Sprintf("qp-%d-%s", i, place.Path))
+					c.Key(placeKey{"quick", i, place.Path})
 					chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(theme.RadiusSmall).Shrink(0).
 						AlignItems(ui.Center).Gap(4).Label(label).Tooltip(place.Path).
 						KeepFocus().TabStop(false).Cursor(ui.CursorPointer)

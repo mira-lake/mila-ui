@@ -343,3 +343,18 @@ func BenchmarkFileTreeExpanded(b *testing.B) {
 		})
 	}
 }
+
+func TestOperationsUseReplacementBeforeRender(t *testing.T) {
+	s := outlineTestTree()
+	one, docs := s.Item(s.Nodes[0].Children[0]), s.Item(s.Nodes[1])
+	if !s.CanMove([]filetree.Item{one}, docs) {
+		t.Fatal("valid move refused")
+	}
+	s.Replace([]*filetree.FileNode{s.Nodes[1]})
+	if s.CanMove([]filetree.Item{one}, docs) {
+		t.Fatal("removed source remains movable")
+	}
+	if _, ok := s.Request(filetree.FileTreeDelete, one, nil, ""); ok {
+		t.Fatal("removed source remains writable")
+	}
+}

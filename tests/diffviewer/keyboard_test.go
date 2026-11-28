@@ -100,12 +100,18 @@ func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
 		t.Run(tool.name, func(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer("old\nend"), New: editor.NewBuffer("new\nend")}
 			var scroll ui.ScrollState
-			var disabled bool
+			var disabled, restoreBeforePaint bool
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
-					ui.Column(c).FillWidth().Shrink(0).Children(func() {
+					parent := ui.Column(c).FillWidth().Shrink(0).Children(func() {
 						diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 200})
 					}).Disabled(disabled)
+					if restoreBeforePaint {
+						ui.Box(c).SetChanged().OnChange(func() {
+							parent.Disabled(false)
+							disabled, restoreBeforePaint = false, false
+						})
+					}
 					ui.Box(c).Height(640).Shrink(0)
 				})
 			}, 600, 350)
@@ -150,10 +156,12 @@ func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
 				}
 				x, y := option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2
 				tt.Press(x, y)
-				disabled = true
+				disabled, restoreBeforePaint = true, true
 				tt.Release(x, y)
-				disabled = false
 				tt.Frame()
+				if field, ok := tt.AccessByRole(ui.RoleTextField, tool.field); !ok || field.Value != tool.query {
+					t.Fatal("transient disable lost the active query")
+				}
 				if current, ok := tt.Access("Match case"); !ok || current.Checked != option.Checked {
 					t.Fatal("release on a disabled document changed a search option")
 				}

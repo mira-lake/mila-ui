@@ -3,7 +3,6 @@ package pathcore
 import (
 	"fmt"
 	"strings"
-	"unicode"
 )
 
 // Style identifies the path syntax rules used for parsing and formatting.
@@ -362,18 +361,8 @@ func CompactHome(raw, homePath string, style Style) string {
 		return "~"
 	}
 	sep := Separator(resolved)
-	prefix := normHome
-	if !strings.HasSuffix(prefix, sep) {
-		prefix += sep
-	}
-	if resolved == StyleWindows {
-		if len(norm) > len(prefix) && strings.EqualFold(norm[:len(prefix)], prefix) {
-			return `~\` + norm[len(prefix):]
-		}
-		return norm
-	}
-	if strings.HasPrefix(norm, prefix) {
-		return "~/" + norm[len(prefix):]
+	if tail, ok := trimPathPrefix(norm, normHome, resolved); ok {
+		return "~" + sep + tail
 	}
 	return norm
 }
@@ -493,147 +482,6 @@ func SplitInput(raw, baseDir string, style Style) InputParts {
 	}
 }
 
-// Breadcrumbs converts path into ordered clickable ancestor segments. When
-// homePath is supplied and path is inside homePath, the prefix collapses to a
-// single home segment ("~") pointing at homePath.
-func Breadcrumbs(raw, homePath string, style Style) []Segment {
-	resolved := ResolveStyle(style, raw, homePath)
-	norm := Normalize(raw, resolved)
-	if norm == "" {
-		return nil
-	}
-	sep := Separator(resolved)
-
-	// Check home collapsing when homePath is an explicit absolute path.
-	if homePath != "" {
-		normHome := Normalize(homePath, resolved)
-		if normHome != "" && normHome != "~" {
-			if EqualPath(norm, normHome, resolved) {
-				return []Segment{{Label: "~", Path: normHome, IsHome: true}}
-			}
-			prefix := normHome
-			if !strings.HasSuffix(prefix, sep) {
-				prefix += sep
-			}
-			matchesHome := false
-			var tail string
-			if resolved == StyleWindows {
-				if len(norm) > len(prefix) && strings.EqualFold(norm[:len(prefix)], prefix) {
-					matchesHome = true
-					tail = norm[len(prefix):]
-				}
-			} else if strings.HasPrefix(norm, prefix) {
-				matchesHome = true
-				tail = norm[len(prefix):]
-			}
-			if matchesHome {
-				segs := []Segment{{Label: "~", Path: normHome, IsHome: true}}
-				cur := normHome
-				for _, part := range strings.Split(tail, sep) {
-					if part == "" {
-						continue
-					}
-					cur = Join(cur, part, resolved)
-					segs = append(segs, Segment{Label: part, Path: cur})
-				}
-				return segs
-			}
-		}
-	}
-
-	if resolved == StyleWindows {
-		return windowsBreadcrumbs(norm)
-	}
-	return posixBreadcrumbs(norm)
-}
-
-func posixBreadcrumbs(norm string) []Segment {
-	if norm == "/" {
-		return []Segment{{Label: "/", Path: "/", IsRoot: true}}
-	}
-	if norm == "~" {
-		return []Segment{{Label: "~", Path: "~", IsHome: true}}
-	}
-	var segs []Segment
-	var cur, rest string
-	switch {
-	case strings.HasPrefix(norm, "/"):
-		segs = append(segs, Segment{Label: "/", Path: "/", IsRoot: true})
-		cur = "/"
-		rest = strings.TrimPrefix(norm, "/")
-	case strings.HasPrefix(norm, "~/"):
-		segs = append(segs, Segment{Label: "~", Path: "~", IsHome: true})
-		cur = "~"
-		rest = strings.TrimPrefix(norm, "~/")
-	default:
-		rest = norm
-	}
-	for _, part := range strings.Split(rest, "/") {
-		if part == "" {
-			continue
-		}
-		if cur == "" {
-			cur = part
-		} else {
-			cur = Join(cur, part, StylePOSIX)
-		}
-		segs = append(segs, Segment{Label: part, Path: cur})
-	}
-	return segs
-}
-
-func windowsBreadcrumbs(norm string) []Segment {
-	if norm == "~" {
-		return []Segment{{Label: "~", Path: "~", IsHome: true}}
-	}
-	if norm == `\` {
-		return []Segment{{Label: `\`, Path: `\`, IsRoot: true}}
-	}
-	var segs []Segment
-	var cur, rest string
-	switch {
-	case hasUNCPrefix(norm):
-		parts := strings.Split(strings.TrimPrefix(norm, `\\`), `\`)
-		if len(parts) < 2 {
-			return []Segment{{Label: norm, Path: norm, IsRoot: true}}
-		}
-		root := `\\` + parts[0] + `\` + parts[1]
-		segs = append(segs, Segment{Label: root, Path: root, IsRoot: true})
-		cur = root
-		for _, part := range parts[2:] {
-			if part == "" {
-				continue
-			}
-			cur = cur + `\` + part
-			segs = append(segs, Segment{Label: part, Path: cur})
-		}
-		return segs
-	case hasWindowsDrive(norm):
-		root := norm[:3]
-		segs = append(segs, Segment{Label: root, Path: root, IsRoot: true})
-		cur = root
-		rest = norm[3:]
-	case strings.HasPrefix(norm, `~\`):
-		segs = append(segs, Segment{Label: "~", Path: "~", IsHome: true})
-		cur = "~"
-		rest = strings.TrimPrefix(norm, `~\`)
-	default:
-		rest = norm
-	}
-	for _, part := range strings.Split(rest, `\`) {
-		if part == "" {
-			continue
-		}
-		if cur == "" {
-			cur = part
-		} else {
-			cur = Join(cur, part, StyleWindows)
-		}
-		segs = append(segs, Segment{Label: part, Path: cur})
-	}
-	return segs
-}
-
 // MissingSuffix returns the relative tail of target below existingParent when
 // target lies strictly underneath existingParent.
 func MissingSuffix(target, existingParent string, style Style) (string, bool) {
@@ -643,19 +491,23 @@ func MissingSuffix(target, existingParent string, style Style) (string, bool) {
 	if nt == "" || np == "" || EqualPath(nt, np, resolved) {
 		return "", false
 	}
+	return trimPathPrefix(nt, np, resolved)
+}
+
+func trimPathPrefix(path, parent string, resolved Style) (string, bool) {
 	sep := Separator(resolved)
-	prefix := np
+	prefix := parent
 	if !strings.HasSuffix(prefix, sep) {
 		prefix += sep
 	}
 	if resolved == StyleWindows {
-		if len(nt) > len(prefix) && strings.EqualFold(nt[:len(prefix)], prefix) {
-			return nt[len(prefix):], true
+		if len(path) > len(prefix) && strings.EqualFold(path[:len(prefix)], prefix) {
+			return path[len(prefix):], true
 		}
 		return "", false
 	}
-	if strings.HasPrefix(nt, prefix) {
-		return nt[len(prefix):], true
+	if strings.HasPrefix(path, prefix) {
+		return path[len(prefix):], true
 	}
 	return "", false
 }
@@ -688,28 +540,5 @@ func FormatCompactSize(bytes int64) string {
 	default:
 		v := float64(bytes) / gb
 		return fmt.Sprintf("%.1f GB", v)
-	}
-}
-
-func isWordBoundary(runes []rune, i int) bool {
-	if i <= 0 {
-		return true
-	}
-	prev, cur := runes[i-1], runes[i]
-	if isBoundarySep(prev) && !isBoundarySep(cur) {
-		return true
-	}
-	return unicode.IsLower(prev) && unicode.IsUpper(cur)
-}
-
-func isBoundarySep(r rune) bool {
-	if unicode.IsSpace(r) {
-		return true
-	}
-	switch r {
-	case '/', '\\', '-', '_', '.', ':', '(', ')', '[', ']':
-		return true
-	default:
-		return false
 	}
 }

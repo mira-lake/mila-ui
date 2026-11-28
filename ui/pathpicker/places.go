@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"fmt"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -10,11 +8,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type placeKey struct {
+	section string
+	index   int
+	path    string
+}
+
 func hasPlaces(o Options) bool {
 	return len(o.Shortcuts) > 0 || len(o.Favorites) > 0 || len(o.Recent) > 0 || o.HomePath != ""
 }
 
-func resolvedShortcuts(o Options, style pathcore.Style) []Place {
+func resolvedShortcuts(o Options) []Place {
 	if len(o.Shortcuts) > 0 {
 		return o.Shortcuts
 	}
@@ -32,7 +36,7 @@ func renderPlacesRail(
 	sess *pickerSession,
 	highContrast bool,
 ) {
-	shortcuts := resolvedShortcuts(o, sess.style)
+	shortcuts := resolvedShortcuts(o)
 	c.Key("places-rail")
 	ui.Scroll(c).Width(placesRailWidth).Shrink(0).FillHeight().MinHeight(0).
 		TrackScroll(&state.placesScroll).
@@ -73,7 +77,7 @@ func renderPlacesSection(
 				label = pathcore.BaseName(place.Path, sess.style)
 			}
 			active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
-			c.Key(fmt.Sprintf("%s-%d-%s", sectionID, i, place.Path))
+			c.Key(placeKey{sectionID, i, place.Path})
 			btn := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(28).Padding(0, 8).
 				AlignItems(ui.Center).Justify(ui.Start).Gap(7).
 				Label(label).Tooltip(place.Path).AccessSelected(active).
@@ -120,7 +124,7 @@ func renderPlacesStrip(
 	sess *pickerSession,
 	highContrast bool,
 ) {
-	shortcuts := resolvedShortcuts(o, sess.style)
+	shortcuts := resolvedShortcuts(o)
 	type chipItem struct {
 		section string
 		place   Place
@@ -152,7 +156,7 @@ func renderPlacesStrip(
 					label = pathcore.BaseName(place.Path, sess.style)
 				}
 				active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
-				c.Key(fmt.Sprintf("strip-%s-%d-%s", item.section, i, place.Path))
+				c.Key(placeKey{item.section, i, place.Path})
 				chip := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(theme.RadiusControl).Shrink(0).
 					AlignItems(ui.Center).Gap(5).Label(label).Tooltip(place.Path).
 					AccessSelected(active).Disabled(o.Disabled).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)

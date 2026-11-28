@@ -102,7 +102,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	size, height := o.FontSize, o.LineHeight
 	if !(size > 0) || math.IsInf(float64(size), 1) {
-		size = 16
+		size = theme.FontReading
 	}
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 1.7

@@ -122,3 +122,10 @@ func BenchmarkFind(b *testing.B) {
 	run("Prose", strings.Repeat("Open the source reader. Copy the path to the selected file and return to the results.\n", 1024), "copy", 1024)
 	run("Unicode", strings.Repeat("测量温度时，单位 Kelvin 和 Kelvin 表示相同的温标。\n", 1024), "kelvin", 2048)
 }
+
+func TestDocumentNormalizesMixedLineEndings(t *testing.T) {
+	doc := searchresults.NewDocument("id", "v", "", "", "α\r\nβ\rγ\n")
+	if got := doc.Text(); got != "α\nβ\nγ\n" {
+		t.Fatalf("normalized source %q", got)
+	}
+}

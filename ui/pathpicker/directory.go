@@ -53,6 +53,7 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 // Non-zero RequestID replies must match the currently active in-flight load
 // token and target directory; once a terminal status is delivered or [State.Close]
 // is called, that token is consumed so duplicate or late packets are rejected.
+// A matching reply may omit Path to use the requested directory.
 // Replies with RequestID == 0 remain supported for explicit host pre-loading.
 func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	if s == nil {
@@ -77,6 +78,9 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	}
 	style := pathcore.ResolveStyle(s.style, res.Path, s.currentDir)
 	normPath := pathcore.Normalize(res.Path, style)
+	if res.RequestID != 0 && normPath == "" {
+		normPath = s.requestedDir
+	}
 	if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
 		return false
 	}

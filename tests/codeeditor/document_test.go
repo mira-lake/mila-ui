@@ -1,6 +1,7 @@
 package codeeditor_test
 
 import (
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -38,5 +39,20 @@ func TestFileSaveFrozenIdentity(t *testing.T) {
 	d.Editor.Buffer.Undo()
 	if d.Editor.Buffer.String() != "新稿  \n尾\n" {
 		t.Fatal("undo lost")
+	}
+}
+
+func TestDirtyTracksBufferIdentityAndSavedBaseline(t *testing.T) {
+	d := fileTestDocument("saved")
+	if d.Dirty() {
+		t.Fatal("freshly read document marked dirty")
+	}
+	d.Editor.Buffer = editor.NewBuffer("draft")
+	if !d.Dirty() {
+		t.Fatal("replacement buffer marked clean")
+	}
+	req, ok := d.BeginSave()
+	if !ok || !d.ApplySave(req, codeeditor.FileSaveReply{State: status.Confirmed, Version: "next"}) || d.Dirty() {
+		t.Fatal("confirmed draft marked dirty")
 	}
 }

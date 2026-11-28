@@ -198,3 +198,33 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 		})
 	}
 }
+
+func TestPathlessReceiptAndSpacedFolderName(t *testing.T) {
+	const dir = "/projects"
+	const name = " archive "
+	state := pathpicker.NewState(dir)
+	defer state.Close()
+	var loads int
+	var req pathpicker.CreateRequest
+	tt := newEnTester(func(c *ui.Context) {
+		pathpicker.Browser(c, state, pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) {
+			loads++
+			if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Entries: []pathpicker.Entry{{Name: "readme", IsDir: true}}}) {
+				t.Fatal("receipt refused")
+			}
+		}, OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r }})
+	}, 780, 540)
+	tt.Frame()
+	if loads != 1 || !tt.HasText("readme") {
+		t.Fatalf("loads=%d, directory contents missing or reloaded", loads)
+	}
+	state.BeginCreateFolder(name)
+	tt.Frame()
+	if loads != 1 {
+		t.Fatalf("opening the creation row triggered another directory load: got %d loads", loads)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if req.Name != name || req.FullPath != dir+"/"+name {
+		t.Fatalf("created %#v", req)
+	}
+}

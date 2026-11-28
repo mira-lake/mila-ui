@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -150,7 +151,7 @@ func stylePlacesRow(tok theme.Tokens, row ui.Element, active, hovered, pressed, 
 
 func forwardChevron(dir ui.Direction) *ui.SVG {
 	if dir == ui.RightToLeft {
-		return chevronLeftGlyph()
+		return icons.ChevronLeft()
 	}
-	return chevronRightGlyph()
+	return icons.ChevronRight()
 }

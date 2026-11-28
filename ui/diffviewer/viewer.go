@@ -304,7 +304,7 @@ type diffPanelParts struct {
 func diffViewWithPanels(c *ui.Context, s *editor.DiffState) (ui.Element, diffPanelParts) {
 	find, line := s.RenderFindBar, s.RenderGoToLine
 	var p diffPanelParts
-	defer func() { s.RenderFindBar, s.RenderGoToLine = find, line; p = diffPanelParts{} }()
+	defer func() { s.RenderFindBar, s.RenderGoToLine = find, line }()
 	s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 		p.find = append(p.find, f)
 		if find != nil {
@@ -384,6 +384,14 @@ func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui
 	width, _ := c.Size()
 	layer := overlay.Owner(c, diffToolOverlayKey(anchor.ID()))
 	input := ui.Local(layer, "input", func() diffToolInput { return diffToolInput{} })
+	// A blocked release belongs to this input frame. Resume after paint so
+	// rebuilding the controls cannot replay it against the enabled document.
+	layer.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		if input.suspended {
+			input.suspended = false
+			c.Services().Invalidate()
+		}
+	})
 	if input.suspended {
 		return
 	}
