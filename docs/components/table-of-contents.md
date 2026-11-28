@@ -85,7 +85,7 @@ other content engines can use the directory directly without Markdown.
 
 Current text uses the strongest native text role and weight; read text is quieter,
 and the accent remains on the shared lane and marker. Hover fill and native
-keyboard focus are distinct from reading state. Enhanced committed viewport size changes
+keyboard focus are distinct from reading state. The official SDK measures committed geometry in the first paint callback after each build. The enhanced SDK measures in `AfterLayout`. On either SDK, viewport size changes
 reveal the current item again, with a small inset at the directory edges.
 
 [Implementation](../../ui/tableofcontents)

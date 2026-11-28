@@ -13,7 +13,8 @@ import (
 // WorkspaceProject describes one top-level collapsible project header in a
 // [WorkspaceTree]. Git projects populate Worktrees (placing their primary
 // branch first); non-Git projects leave Worktrees empty and populate Sessions
-// directly. Callers retain the slice and disclosure flags across frames.
+// directly. Disclosure writes through Open if supplied, otherwise to Expanded.
+// Callers retain the slice and disclosure flags across frames.
 type WorkspaceProject struct {
 	ID        string
 	Label     string
@@ -27,6 +28,7 @@ type WorkspaceProject struct {
 
 // WorkspaceWorktree describes one Git worktree container row under a project
 // (such as the primary checkout or a standalone feature worktree).
+// Disclosure writes through Open if supplied, otherwise to Expanded.
 type WorkspaceWorktree struct {
 	ID           string
 	Branch       string
@@ -135,15 +137,18 @@ type WorkspaceTreeOptions struct {
 
 	// OnProjectTail builds an optional quiet right-edge action revealed on
 	// project row hover or keyboard focus (for example "+ New session").
+	// Use RowAction or StyleRowAction to coordinate visibility with the row.
 	OnProjectTail func(c *ui.Context, project WorkspaceProject, row ui.Element)
 	// OnWorktreeTail builds optional quiet right-edge actions revealed on
 	// worktree row hover or keyboard focus (for example "[Open workspace] [+]"),
 	// laid out in a right-aligned row so the rightmost primary action aligns
-	// vertically with project and session rows.
+	// vertically with project and session rows. Style the controls with RowAction
+	// or StyleRowAction.
 	OnWorktreeTail func(c *ui.Context, project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	// OnSessionTail builds an optional primary tail action (such as an archive
 	// UndoButton) that replaces the resting 28-DIP status slot on hover, focus,
-	// or while active is true.
+	// or while active is true. Build the action with RowAction or StyleRowAction.
+	// Flattened Git sessions retain wt; direct project sessions receive nil.
 	OnSessionTail func(c *ui.Context, project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element) (active bool)
 
 	// OnProjectRow, OnWorktreeRow, and OnSessionRow attach caller overlays

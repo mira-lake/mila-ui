@@ -71,13 +71,13 @@ result policy. The gallery provides complete copyable consumers for every form.
 ## Appearance and geometry
 
 The default width is 440 DIP. Supply `Width` for compact or wide content; the
-available viewport clamps it to a 12 DIP inset on each side. Width is a layout
+viewport normally leaves a 12 DIP inset on each side. The inset shrinks on tiny windows to leave room for the close control. Oversized headers and action areas have separate scroll limits. Width is a layout
 option, not a separate component. Height follows content up to the same viewport
 inset. A short dialog stays compact; long content scrolls while the title and
 wrapping action row stay outside the scroll, and a subtle header divider
 appears once the body scrolls. The header, body, and tonal action footer share
 a 24 DIP horizontal gutter (stepping down to 18/16 DIP on narrow viewports),
-17 DIP semibold title, 13 DIP supporting description, 14 DIP outer radius, and
+17 DIP semibold title, 13 DIP supporting description, 6 DIP outer radius (`theme.RadiusPanel`), and
 elevated overlay surface (`theme.OverlaySurfaceColor`). Test unusually tall
 custom footers and descriptions against the application's smallest supported
 viewport.

@@ -162,7 +162,7 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
   updates with zero lingering frame requests.
 - **Scope boundary**: `OnReorder` covers horizontal reordering within one tab
   strip only. Multi-pane splitting and workbench layouts belong to `ui/split`
-  (`Split`, `WorkbenchLayout`, `ShellLayout`).
+  (`SplitLayout`, `WorkbenchLayout`, `ShellLayout`).
 
 ## Close and add are host intents
 

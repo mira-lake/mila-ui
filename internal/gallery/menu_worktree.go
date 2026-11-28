@@ -256,7 +256,7 @@ func (d *worktreeMenuDemo) source() string {
 		var b strings.Builder
 		b.WriteString("// Retain one *menu.ActionMenuState per worktree ID and window.\n")
 		b.WriteString("c.Key(wt.ID)\n")
-		fmt.Fprintf(&b, "sidebar.WorktreeActionMenu(c, &model.WorktreeMenus[wt.ID], sidebar.WorktreeMenuOptions{\n")
+		fmt.Fprintf(&b, "sidebar.WorktreeActionMenu(c, model.worktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{\n")
 		fmt.Fprintf(&b, "    ObjectID:        %q,\n", opts.ObjectID)
 		fmt.Fprintf(&b, "    Branch:          %q,\n", opts.Branch)
 		fmt.Fprintf(&b, "    BaseBranch:      %q,\n", opts.BaseBranch)

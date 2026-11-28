@@ -29,7 +29,7 @@ Retain the search query, `ui.ScrollState`, grouped binding slice (including each
 - **Stable row identity**: every row keys by its stable command ID (`c.Key(item.ID)`), never by filtered slice position. Filtering while a row is actively recording unmounts only the excluded row and automatically cancels its capture without leaking state across rows.
 - **Boolean `When` scope overlap**: caller-owned `ScopesOverlap` evaluates boolean context expressions across mutually exclusive focus targets (`chatFocus`, `editorFocus`, `terminalFocus`, `previewFocus`, `diffFocus`, plus `rightPanelOpen`). Disjoint scopes such as `editorFocus` and `terminalFocus` accept identical chords (`Ctrl+F`) without conflict, whereas `Always` or overlapping negations (`!terminalFocus`) surface an inline conflict banner.
 - **Modal `Escape` isolation**: inside `+ Add keybinding`, arming `shortcut.Recorder` or holding a pending conflict claims `Escape` at the focused control so pressing `Escape` cancels active capture or dismisses the conflict without closing `surface.Dialog`; pressing `Escape` while idle dismisses the dialog normally.
-- **Flush right-edge alignment & full-width conflict footer**: desktop rows enable `Compact: true`, `AutoHideActions: true`, and `HideConflictBanner: true`, rendering `shortcut.ConflictBanner` beneath the two-column header so unmodified and modified rows keep a single flush right keycap edge and long conflict notices span the full row width without squeezing titles. Narrow containers (`< 560` DIP) arrange `[Title ··· Keycaps]` above `[When + Select ··· Reset/Clear]` for compact two-row touch ergonomics.
+- **Flush right-edge alignment & full-width conflict footer**: desktop rows place When beside the title and enable `Compact: true`, `AutoHideActions: true`, and `HideConflictBanner: true`, rendering `shortcut.ConflictBanner` beneath the two-column header so unmodified and modified rows keep a single flush right keycap edge and long conflict notices span the full row width without squeezing titles. Narrow containers (`< 560` DIP) arrange `[Title ··· Keycaps]` above `[When + Select ··· Reset/Clear]` for compact two-row touch ergonomics.
 
 ## Composition example
 
@@ -66,12 +66,16 @@ func (h *keybindingsHost) View(c *ui.Context) {
 		{ID: "editorFocus", Label: "editorFocus"},
 		{ID: "terminalFocus", Label: "terminalFocus"},
 	}
-	active := make([]shortcut.Binding, len(h.Rows))
-	for i := range h.Rows {
-		active[i] = shortcut.Binding{
-			ID: h.Rows[i].ID, Label: h.Rows[i].Title,
-			Scope: h.Rows[i].Scope, Chord: h.Rows[i].Chord,
+	width, _ := c.Size()
+	narrow := width > 0 && width < 560
+	findConflict := func(chord shortcut.Chord, selfID, scope string) *shortcut.Conflict {
+		for i := range h.Rows {
+			other := &h.Rows[i]
+			if other.ID != selfID && !chord.IsZero() && other.Chord.Equal(chord) && shortcut.ScopesCollide(scope, other.Scope) {
+				return &shortcut.Conflict{ID: other.ID, Label: other.Title, Scope: other.Scope}
+			}
 		}
+		return nil
 	}
 
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
@@ -99,10 +103,11 @@ func (h *keybindingsHost) View(c *ui.Context) {
 						Compact:            true,
 						AutoHideActions:    true,
 						HideConflictBanner: true,
+						HideActionButtons:  narrow,
 						Clearable:          true,
 						HasReset:           true,
 						ResetValue:         item.Default,
-						Bindings:           active,
+						ConflictFunc:       findConflict,
 					}
 					row := ui.Column(c).FillWidth().Padding(12, 18).Gap(8)
 					if pos > 0 {
@@ -110,18 +115,53 @@ func (h *keybindingsHost) View(c *ui.Context) {
 					}
 					pos++
 					row.Children(func() {
-						ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-							ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						renderWhen := func() {
+							c.Key("when")
+							scope := item.Scope
+							picker.Select(c, &scope, whenChoices, picker.SelectOptions{
+								Variant: picker.SelectMinimal, Label: item.Title + " When",
+								OnChange: func() {
+									for i := range h.Rows {
+										other := &h.Rows[i]
+										if other.ID != item.ID && !item.Chord.IsZero() && other.Chord.Equal(item.Chord) &&
+											shortcut.ScopesCollide(scope, other.Scope) && !shortcut.ScopesCollide(item.Scope, other.Scope) {
+											return
+										}
+									}
+									item.State.Cancel()
+									item.Scope = scope
+								},
+							})
+						}
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 								ui.Text(c, item.Title).FontWeight(500)
-								c.Key("when")
-								picker.Select(c, &item.Scope, whenChoices, picker.SelectOptions{
-									Variant: picker.SelectMinimal,
-									Label:   item.Title + " When",
-								})
+								if !narrow {
+									renderWhen()
+								}
 							})
 							c.Key("recorder")
 							shortcut.Recorder(c, &item.Chord, &item.State, recOpts)
 						})
+						if narrow {
+							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+								renderWhen()
+								if !item.State.Recording() {
+									if !item.Chord.Equal(item.Default) {
+										ui.Button(c.Key("reset"), "Reset").Disabled(findConflict(item.Default, item.ID, item.Scope) != nil).OnClick(func() {
+											item.State.Cancel()
+											item.Chord = item.Default
+										})
+									}
+									if !item.Chord.IsZero() {
+										ui.Button(c.Key("clear"), "Clear").OnClick(func() {
+											item.State.Cancel()
+											item.Chord = shortcut.Chord{}
+										})
+									}
+								}
+							})
+						}
 						shortcut.ConflictBanner(c, &item.Chord, &item.State, recOpts)
 					})
 				}

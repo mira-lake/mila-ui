@@ -5,7 +5,7 @@ shares these same menu entries and popup appearance.
 
 The product-specific session command menu `SessionMenu-01` lives under
 Workbench & Scenarios → Session Action Menu. Reusable row actions (`ActionMenu-01`) and
-hold-to-confirm actions (`ActionMenu-02`) live under Foundation → Menu;
+hold-to-confirm actions (`ActionMenu-02`) live under Basic Controls → Menu;
 `ProjectNavigation-01` lives separately under AI Components → Projects & Sessions.
 
 Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
@@ -71,7 +71,7 @@ prefixes do not substitute for the action's name.
 `menu.Entry.Disabled` keeps a row readable but excludes it from activation and
 native navigation. Ordinary leaf actions without an `OnAction` callback are
 also disabled. `Checked: &model.Flag` creates a native check-menu item; an
-explicit activation toggles the caller-owned bool. `KeepOpen` lets such choices
+enabled leaf toggles the caller-owned bool before calling `OnAction(id)`, if supplied. The callback reads the new value and must not toggle it again. Checkable leaves remain available without a callback. `KeepOpen` lets such choices
 remain open. `Children: []MenuGroup{...}` creates a native submenu; the parent
 opens it and does not invoke an action. The submenu arrow follows direction.
 
@@ -140,7 +140,7 @@ and keyboard highlights. Each dropdown or context popup level reserves a leading
 column only when its own entries use icons, avatars or check marks. Checkable
 rows without a custom icon or avatar show an empty box when unchecked. `Danger`
 uses the danger text role at rest and the shared
-`theme.Colors(dark).DestructiveFill` / `OnDestructive` roles for a filled
+`DangerSurfaceHover` / `DangerText` roles for a filled
 highlight. `menu.Entry.Highlight` can override that highlight with a
 caller-provided `MenuHighlight{Background, Text}` pair. Choose sufficient
 contrast; disabled rows do not acquire an actionable highlight.
@@ -210,15 +210,14 @@ focus return. The target must be constructed and consumed in the same build.
 c.Key(objectID)
 target := surface.InfoCard(c).Focusable().Label("Session area")
 target.Children(func() { ui.Text(c, title) })
-c.Key("context-menu")
+c.Key("context-menu:" + objectID)
 menu.ContextMenu(c, target, &model.ContextOpen, groups, menu.ContextMenuOptions{
     Label: "Session actions", MaxHeight: 280,
     OnAction: requestOriginalAction,
 })
 ```
 
-`ContextMenuOptions` contains the same header, appearance, action and dimension
-options, with `Disabled` for this entry point. Disabling context input does not
+`ContextMenuOptions` supports `Title`, `Detail`, `HeaderIcon`, appearance, action and dimension options. `HeaderIdentity` and `Footer` belong to dropdowns. Disabling context input does not
 disable the target's left-click or focus behavior. Menu groups, row decoration,
 checkbox state and action IDs share the existing dropdown implementation.
 There is no hover or preferred-side option for context placement.
@@ -228,7 +227,7 @@ as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
 Switching entries replaces the previous panel and clears old confirmation and
-dispatch state, so a newly opened menu requires its own confirmation.
+dispatch state. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
 
 Routes `menu-context` (154) and `menu-session-context` (155) separately show a
 focusable area and two session rows. The latter retains a separate current row,
@@ -237,7 +236,7 @@ shortcut bindings as its displayed hints. It remains a local intent example.
 
 Menus use the shared floating surface and a restrained shadow. In pure black,
 a full-strength perimeter separates the menu from the canvas. An explicit
-`Appearance` owns overlay transparency and material.
+`Appearance` sets overlay transparency and material only when its theme matches `c.Theme()`.
 
 ## Hold-to-confirm object actions
 
@@ -285,7 +284,7 @@ original session row, button and context-menu entries, normal rename/pin and a
 
 `Menu-09` (Workspace Identity Menu) and `Menu-10` (Account Switcher Menu)
 use the same native popup as ordinary actions. Menus use 6 DIP panel padding,
-a 14 DIP outer radius and 6 DIP item radius; 2 DIP row gaps and quiet dividers
+a 6 DIP outer radius (`RadiusPanel`) and the theme item radius (4 DIP by default); 2 DIP row gaps and quiet dividers
 separate groups without turning every row into a card. Primary labels use
 14 DIP semibold text (600), headings use 12 DIP muted text, and icons are muted at rest, reaching primary ink when their native row
 is highlighted. Existing theme and explicit overlay appearance remain owners
@@ -382,12 +381,12 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Keep-open inline controls (`Entry.Control`)**: `MenuControlSwitch` renders
   a compact trailing toggle switch while preserving the leading icon;
   `MenuControlCheckbox` renders a leading multi-select checkbox; and
-  `MenuControlVisibility` renders a trailing eye / eye-off toggle. All three
+  `MenuControlVisibility` renders a trailing eye / eye-off toggle. All three require a non-nil `Checked` to render the control and
   keep the menu open on activation so users can adjust multiple controls in one
   pass.
 - **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a per-opener live
   filter input at the top of a submenu panel (focusable via click, `/`,
   `Ctrl+F`, or keyboard item activation) that narrows matching branches and
-  descendants in place while sizing control submenus compactly to their content.
+  descendants by case-insensitive label, value and description. Outside IME preedit, Escape in the field clears a nonempty query first. With an empty query it focuses the panel.
 
 [Implementation](../../ui/menu)

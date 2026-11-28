@@ -48,7 +48,7 @@ and locale can change without changing IDs. Never retain a returned element,
 slot Context or current-build row. `State.Focus(c)` uses a retained native handle.
 
 Native row clicks and arrow/Home/End/type-ahead navigation request inspection
-selection. The title is a separate native button: a single click activates
+selection. With a nil `OnActivate`, the title is plain text. Otherwise it is a separate native button: a single click activates
 without changing selection. Enter or double-click submits the selected native
 row. Focusing the list does not activate an object. Tab reaches native title
 and action controls. Applications decide what the resulting intent does.
@@ -115,7 +115,7 @@ Standalone `Row` callers can supply `ActionsRevealed` for their native
 keyboard row.
 
 Rows are 28 DIP with 6 DIP padding/gaps and a 14 DIP icon/marker gutter.
-Set `Options.Bordered` to frame a standalone list in a quiet 8-DIP container
+Set `Options.Bordered` to frame a standalone list in a quiet container with a 5-DIP corner radius (`theme.RadiusCard`)
 (subtle tonal tray in light/dark appearances, true `#000000` canvas with a
 perimeter hairline in pure black OLED). Set `Options.Flush` (or
 `RowOptions.Flush` for standalone rows) when the host already owns the

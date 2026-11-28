@@ -40,8 +40,8 @@ type MenuShortcut struct {
 
 // Entry is one finite action, checkbox or submenu. IDs must be stable and
 // unique for distinct actions throughout this menu. Prefix is secondary command
-// notation. A nil
-// Checked makes an ordinary action; a nonnil value uses a native check item.
+// notation. An enabled checkable leaf toggles *Checked before calling OnAction
+// and remains available when OnAction is nil.
 // Children open a native submenu and do not invoke the parent action.
 type Entry struct {
 	ID, Label, Prefix, Description string
@@ -66,7 +66,9 @@ type Entry struct {
 	// Checked takes precedence when both are supplied.
 	Selected *bool
 	// SearchPlaceholder mounts a compact live-filter input at the top of this
-	// entry's submenu panel when non-empty.
+	// entry's submenu panel when non-empty. Matching ignores case across Label,
+	// Value and Description. Each opener has its own query, reset when the panel unmounts.
+	// Escape clears the query before returning focus to the panel.
 	SearchPlaceholder string
 	Avatar            *badge.PresenceAvatarOptions
 	Highlight         *MenuHighlight
@@ -76,7 +78,8 @@ type Entry struct {
 // MenuGroup separates actions with optional headings. IDs are stable among
 // sibling groups. Empty groups produce neither headings nor separators.
 // ActionLabel and OnAction optionally place a quiet trailing header action
-// (such as "Reset" or "Show all") beside Label without closing the menu.
+// (such as "Reset" or "Show all") beside Label without closing the menu. Both are required for the action.
+// A blank Label permits an action-only header; two empty labels omit the header.
 type MenuGroup struct {
 	ID, Label   string
 	ActionLabel string
@@ -85,6 +88,7 @@ type MenuGroup struct {
 }
 
 // Options configures one menu instance. The host owns open, data and actions.
+// OnAction observes the updated Checked value; do not toggle it again.
 // Width zero fits short vertical menus to content; rich or side-opening menus
 // start at 280 DIP. MaxHeight defaults to 360; both respect the current window.
 // Hover adds delayed pointer entry/leave while retaining native click/keys.

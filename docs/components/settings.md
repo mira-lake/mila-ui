@@ -113,7 +113,7 @@ page built directly on `ui/settings`.
 ## Package responsibilities
 
 - **Two section surfaces & semantic tone**: `SurfaceGrouped` (default) wraps
-  related rows in a rounded `12`-DIP (`theme.RadiusPanel`) container with
+  related rows in a rounded 5-DIP (`ApplyPanel`, `theme.RadiusCard`) container with
   elevated light/dark surface contrast, hairline border, and full-width `1px`
   hairline dividers spanning edge to edge inside the card. `SurfaceFlat` removes
   the outer box, keeps section headers
@@ -180,7 +180,7 @@ page built directly on `ui/settings`.
   wrapped strip scrolls separately so the panel remains reachable at narrow
   widths.
 - **Pinned preview stage (`PinnedStage`)**: Keeps a compact live preview pinned
-  above a bounded scroll body by default (`*pinned == true`) with aligned outer
+  above a bounded scroll body (a nil pin pointer requests pinning without a toggle; otherwise the host’s bool controls the preference) with aligned outer
   edges, an `8`-DIP bottom air cushion, and a top scroll-fade veil beneath the
   elevated stage while scrolling, releases into top of scroll flow (anchoring
   `Scroll.Y` to `0` and preserving toggle focus) in one click, hides the toggle

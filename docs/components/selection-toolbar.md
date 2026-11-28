@@ -78,8 +78,7 @@ pose and keeps the bar mounted; a new count during exit remains interactive as
 soon as the host reports it.
 
 After the host's build that supplies a new count or mounts the bar, the numeric
-and noun transitions add no view rebuilds. Entrance and the exit fade also add
-none after that build; the exit adds one native wake-up to remove the surface.
+and noun transitions add no view rebuilds. Entrance uses one `Invalidate` to commit the initial pose, then animates through paint alone; the exit adds one native wake-up to remove the surface.
 This is bounded to the bar's own view, not a library-wide performance claim.
 
 ## Embedded and floating

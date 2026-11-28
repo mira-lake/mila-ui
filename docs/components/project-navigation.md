@@ -75,13 +75,13 @@ other actions, so there is no duplicate immediate archive entry.
 
 Keep one `button.UndoButtonState` per original ID and window. `OnCommit(ticket)`
 sends the archive request only after the undo window. The copied usage passes a
-completion callback to `requestArchive(originalID, ticket, complete)`. Deliver
+completion callback to the host helper `requestArchive(originalID, ticket, complete)`. Deliver
 the actual result on the UI thread; it calls `state.Complete(ticket, err)` and
 ignores stale receipts. Call `state.Close()` when retiring the action's state.
 Record an accepted success by original ID immediately.
 The mounted row becomes inert and shows its check for 600ms. Remove it when
 `Settled()` is true or when the button unmounts during feedback. Admit its
-fifth-row replacement in that same tree build. A short caller-owned
+fifth-row replacement in that same tree build. In the Gallery host, a short
 `ArchiveReflowUntil` window selects native position transitions for 200ms, with
 100ms exit fading. The outgoing face retains its text layout and is inert;
 surviving rows move once, and the More control and following project stay put
@@ -106,7 +106,7 @@ See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
 ## Unread independently of execution
 
 The provider glyph turns the shared unread green when the caller supplies
-`SessionHasUnread(observation.Tone, observation.Unread)`. The example includes
+`status.SessionHasUnread(observation.Tone, observation.Unread)`. The example includes
 both running/unread and idle/unread conversations. Running, waiting and other
 primary status dots keep their existing meanings; idle with unread uses the
 shared green status dot. Opening a conversation invokes `confirmOriginalRead(id)`,
@@ -198,6 +198,31 @@ do not flash heavy overlays.
 
 ## Worktree and session tree
 
+```go
+package workspace
+
+import (
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/sidebar"
+)
+
+type Model struct {
+    Projects []sidebar.WorkspaceProject
+    Selected string
+}
+
+func (m *Model) View(c *ui.Context) {
+    sidebar.WorkspaceTree(c, m.Projects, sidebar.WorkspaceTreeOptions{
+        Label: "Projects", ShowWorktrees: true, SelectedID: m.Selected,
+        OnSelectSession: func(_, _, id string) { m.Selected = id },
+    })
+}
+```
+
+Project and worktree disclosures write through `Open` when supplied, otherwise into the retained slice element’s `Expanded` field. Internal row keys use `p:`, `w:` and `s:` prefixes. Keep raw worktree and session IDs unique across the tree because `SelectedID` and `RevealID` match those IDs directly. Set `RevealID` and advance a nonzero `RevealSeq` when the row is present to request one scroll.
+
+Key each sibling overlay in a row callback by kind and object ID. In tail callbacks the host builds and styles its actions with `sidebar.RowAction` or `sidebar.StyleRowAction`. Return true from `OnSessionTail` while its action should occupy the status slot. Flattening keeps the owning worktree pointer and ID for Git sessions. Direct project sessions receive nil and the empty worktree ID.
+
 `ProjectNavigation-04` (`project-navigation-workbench`, `-page 796`) composes
 `sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
 persistent session hierarchy with live dynamic creation and removal motion:
@@ -222,17 +247,17 @@ persistent session hierarchy with live dynamic creation and removal motion:
   Slot 3 is visible, collapsing to zero when `HideWorkerBadges` is true), and
   Slot 3 (`Agent` / `CLI` runtime tag, defaulting to `RuntimeTagHover`,
   independent of keyboard shortcuts, and never replacing purple worker badges).
-  `BadgeTintIntensity` (default `0.60`) and `MonochromeBadges` scale pill badge
+  `BadgeTintIntensity` (zero restores `0.60`) and `MonochromeBadges` scale pill badge
   saturation between `0%` monochrome and `100%` vivid without altering semantic
   status dots.
 - **Symmetric dual spotlight shortcuts (`WorkspaceJumpOptions` & `WorkspaceWorktreePeekOptions`)**:
   - **Session `1–9` jump spotlight (`Jump`, default `Alt`)**: pressing
-    `Modifier+1..9` jumps immediately; holding `Modifier` for `200ms` reveals
+    window-scoped `Modifier+1..9` jumps immediately; holding `Modifier` for `180ms` reveals
     right-edge `shortcut.Kbd` `1–9` keycaps on visible sessions while dimming
     and desaturating competing pill badges to quiet monochrome gray with zero
     layout shift.
-  - **Worktree summary perspective (`WorktreePeek`, default `Alt+Shift`)**:
-    holding `Modifier` for `200ms` highlights every worktree row with its folded
+  - **Worktree summary perspective (`WorktreePeek`, default `Alt+Shift`, requires `ShowWorktrees: true`)**:
+    holding `Modifier` for `180ms` highlights every worktree row with its folded
     `[>_ N][• N][● N]` summary while dimming and desaturating child sessions
     into a quiet backdrop without collapsing the tree or adding project-level
     rollups.
@@ -267,7 +292,7 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 - **Hierarchy & sorting**: `ShowWorktrees`, `HideWorktreeGuides`, and session
   ordering (`recent`, `name`, `status`).
 - **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
-  `BadgeTintIntensity` (`0%` monochrome to `100%` vivid).
+  `BadgeTintIntensity` (zero restores 60%, one gives full tint). Use `MonochromeBadges` for 0%.
 - **Semantic status dots (independent of pill tint)**:
   `StatusDotSemantics` (`SessionDotFull` vs `SessionDotFocused`) and
   `StatusDotSaturation` (`SessionDotStandard`, `SessionDotSoft`,
@@ -278,6 +303,8 @@ preview and status-dot legend to organize every orthogonal navigation setting:
   both `Jump` (`1–9`) and `WorktreePeek`.
 
 ## Worktree and Git action menu
+
+Keep a map of worktree IDs to `*menu.ActionMenuState` per window. The example’s host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and returns the retained pointer directly.
 
 `WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases
 `sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
@@ -296,7 +323,7 @@ and `600ms` continuous hold-to-confirm danger fill as `SessionMenu-01`:
     merge into base (`git merge`, omitted on primary checkouts), sync with base
     (`SyncCommand`, default `git rebase`), upstream-aware `Publish branch`
     (`git push -u`) vs `Push branch` (`git push`), Pull Request (guarded until
-    upstream is published), and an always-enabled AI wrap-up/conflict action.
+    upstream is published), and an AI wrap-up/conflict action that requires `OnAction`. Dirty files disable merge and sync. Without a remote, publish, push and pull request actions are omitted.
   - **Section 2 (Standalone lifecycle)**: `Rename branch` (`git branch -m`) and
     `Hold to remove worktree` (`git worktree remove`, `600ms` hold), both
     omitted on primary checkouts. Removal enforces prioritized safety guards

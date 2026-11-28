@@ -150,6 +150,8 @@ type hoverIndexedKey struct {
 
 // SessionHoverCard attaches a slow, interactive session intelligence card to
 // anchor. Call it immediately after building a keyed navigation row element.
+// Key sibling overlays by row ID before building each card. A nil Scope keeps
+// the card independent of sibling handoff and shared dismissal.
 func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOptions) ui.Element {
 	width := o.Width
 	if width <= 0 {

@@ -72,8 +72,7 @@ applies either to a top-level menu or to the complete bar.
   a command. In pinned MyGo v0.10.0, Tab closes a popup and returns to the trigger;
   the next Tab leaves the bar. Shift+Tab can return to the remembered trigger.
 
-`menubar.Options.Width` and `MaxHeight` use the action menu defaults (280 / 360
-DIP), capped by available window space. Native popups flip/shift near edges.
+Top-level menus can display an `IconBadge` and a trailing `Badge`; distinct accessible summaries describe the trigger. With zero `Width`, simple leaf menus fit their content within 120–280 DIP and complex menus start at 280 DIP. Width and the default 360 DIP height cap respect available window space. Native popups flip/shift near edges.
 The bar remains one horizontally scrollable row in a narrow container, and
 focused/open triggers are revealed. Keep top-level labels concise. The height
 cap limits visible rows, not the number of constructed commands: use bounded

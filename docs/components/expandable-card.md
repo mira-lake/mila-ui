@@ -64,7 +64,7 @@ control—for example, `ExpandableCard-03` renders `progressring.Ring` in
 always-visible region below the header for readouts that must remain visible
 while folded, such as `ContextUsage`'s actual percentage and usage track. The
 details use a softer surface and a painted divider; the divider does not add a
-layout gap. The shared appearance uses Mila typography, a 12-DIP radius,
+layout gap. The shared appearance uses Mila typography, a 5-DIP radius (`theme.RadiusCard`),
 softened edge and weak shadow. Card header icons leave 12 DIP before the
 title/description group, keeping single-line and two-line headings comfortably
 separated from their leading mark.

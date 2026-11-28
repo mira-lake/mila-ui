@@ -22,6 +22,8 @@ the window edges without an outer frame.
 
 ## Host contract
 
+`DrawerRight` follows logical end and `DrawerLeft` follows logical start, so both mirror in RTL. Narrow drawers compress the content gutters to preserve the close control. Tall headers and footers scroll independently within their height limits. Replacing the open pointer resets drawer motion.
+
 Keep the open value, draft and `ui.ScrollState` on the original window model.
 Give each instance a stable key and **call Drawer every build, even when closed**.
 The body and actions build synchronously while visible, including during exit.
