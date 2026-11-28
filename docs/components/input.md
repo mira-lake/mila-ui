@@ -32,7 +32,7 @@ import (
 | `input-select` / 107 | Input combination | Independent native selection and text |
 | `input-loading` / 108 | Input combination | Icon/text actions using shared busy/progress behavior |
 | `input-code` / 109 | Code input | Six-digit code; uppercase alphanumeric code |
-| `input-number` / 110 | Number input | Native integer and exact-decimal stepping |
+| `input-number` / 110 | Number input | Integer (`DecimalInput`, step `1`), rolling digits with horizontal drag (`NumberInput`), and exact-decimal stepping (`DecimalInput`) |
 
 ## Shared editor and decorations
 
@@ -153,8 +153,8 @@ No click, timer or end of Busy implies success. The component does not clear the
 current input. Parent applications that freeze an edit can supply ReadOnly.
 
 The action uses the existing button face/content/progress implementation. Set
-`Progress` to reserve its slot and show busy progress, or omit it for a plain
-action. System reduced motion uses the shared static busy indicator. Labels,
+`Progress` to draw progress along the button border while `Busy` is true.
+System reduced motion uses the shared static outline. Labels,
 variant, glyph and size belong to this one real action, not another input-only
 button implementation. The joined halves preserve frame height and RTL corners.
 
@@ -168,11 +168,13 @@ input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
 ```
 
 `CodeInputState.Cells` is the current set of slots; keep its configured length
-stable and retain one original model per field/window. There is no draft history,
-network verification, countdown or automatic submission. Default accepts ASCII
-digits; `Alphanumeric` accepts ASCII letters/digits and `Uppercase` additionally
-normalizes letters. Separating whitespace/hyphens in a paste is accepted; other
-invalid characters reject the paste rather than silently accepting a partial code.
+stable and retain one original model per field/window. `Complete()` requires
+at least one slot and checks that each slot holds exactly one byte. Validation
+of character classes for host-written cells belongs to the host. Interactive
+input accepts ASCII digits by default. `Alphanumeric` enables ASCII letters as
+well, and `Uppercase` enables alphanumeric input and normalizes letters to
+uppercase. Paste ignores separating whitespace and hyphens and rejects other
+invalid characters. Verification and submission belong to the host.
 
 Typing a character advances focus. Empty Backspace clears and returns to the
 prior slot. Left/Right follow the visual order of the slots, and Tab follows

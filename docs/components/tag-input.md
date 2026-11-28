@@ -19,7 +19,16 @@ taginput.Input(c, &draftState, &tags, taginput.Options{
 
 ## Values and confirmation
 
-The application owns the confirmed `[]string`; `State.Draft` is the sole current text. Enter trims Unicode whitespace and adds a nonempty value. Entry rejects case-insensitive duplicates using `strings.EqualFold`; it keeps the draft, marks the existing tag with a neutral edge and displays localized feedback. This transient feedback clears on leaving the field, switching to read-only/disabled, or changing the draft or matching value. Blue remains reserved for actual keyboard focus. The callback receives a detached full snapshot once per successful add or removal. Empty confirmation, duplicate rejection, draft edits and external assignments do not call it.
+The application owns the confirmed `[]string`. `State.Draft` holds the current
+text. Enter trims leading and trailing Unicode whitespace and adds a nonempty
+value. Duplicate checks trim the same whitespace from each existing tag and
+compare case-insensitively using `strings.EqualFold`. A duplicate keeps the draft,
+marks the existing tag with a neutral edge and displays localized feedback.
+This transient feedback clears on leaving the field, switching to
+read-only/disabled, or changing the draft or matching value. Blue remains
+reserved for actual keyboard focus. The callback receives a detached full
+snapshot once per successful add or removal. Empty confirmation, duplicate
+rejection, draft edits and external assignments do not call it.
 
 `Comma: true` also confirms a draft ending in an ASCII comma. Only that final comma is consumed; other commas remain literal, including pasted text. This deliberately is not a bulk paste parser. With `Comma: false`, commas remain ordinary text. Chinese punctuation is literal. Native composition owns Enter and keys while composing; change-based confirmation is also suppressed across the composition boundary.
 

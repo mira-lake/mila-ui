@@ -35,7 +35,7 @@ import (
 | `button-undo-icon` / 410 | Undo icon | Whole-face bottom-up fill; activate again to undo |
 | `button-undo-text` / 411 | Undo with text | Stable width through waiting, work and receipts |
 | `button-undo-row` / 412 | Undo archive row | Host-owned row exit after successful feedback |
-| `send-button-standard` / 711 | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
+| `send-button-standard` / 735 | Send and stop | One footprint: arrow, progress and stop; empty stays focusable |
 | `button-pixel` / 741 | Pixel field | Quiet cell texture; pointer light, press ring and a folding Busy state |
 | `button-slide-confirm` / 792 | Slide to confirm | High-weight horizontal safety-interlock capsule for irreversible actions |
 

@@ -10,7 +10,8 @@ import (
 type UploadHandler func(item Item, attempt UploadAttempt) (cancel func())
 
 // UploadAttempt binds asynchronous host upload receipts to one exact selection epoch and item attempt.
-// Late receipts after removal, retry, Replace, Clear, or Close are safely ignored.
+// Receipts for retired attempts are ignored. Replace and Clear retire live
+// attempts while stashed attempts remain active until they finish or are discarded.
 type UploadAttempt struct {
 	state  *State
 	itemID string

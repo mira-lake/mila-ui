@@ -22,6 +22,9 @@ const (
 // PreparePaths reads local file metadata and decodes bounded image preview bitmaps
 // without touching UI state, making it safe to run on a background worker goroutine
 // before publishing the resulting slice to State.AddCandidates on the UI thread.
+// Pass a BCP 47 locale tag, such as "en" or "zh-Hans", for read errors. An
+// empty locale defaults to "zh-Hans". If discarding the candidates before
+// handoff, call ReleasePixels on each non-nil prepared Thumbnail.
 func PreparePaths(paths []string, locale string) []Candidate {
 	cands, _ := preparePathsWithStats(paths, locale, Rules{}, nil)
 	return cands
@@ -86,7 +89,10 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 // PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
 // and decodes a bounded preview bitmap without touching UI state, making it safe
 // to run on a background worker goroutine. The returned Data is independent
-// of the bytes the bitmap retains for redraws.
+// of the bytes the bitmap retains for redraws. Pass a BCP 47 locale tag for
+// the fallback filename when name is blank. An empty locale defaults to
+// "zh-Hans". If discarding the candidate before passing it to
+// State.AddCandidates, call ReleasePixels on its non-nil prepared Thumbnail.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
 	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
 	if cand.Thumbnail != nil {

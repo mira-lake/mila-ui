@@ -64,7 +64,7 @@ still need room for their icon and padding. Prefer short labels for this control
 
 ## State, input and motion
 
-The generic selected pointer accepts string-based host types. Native
+Pass a non-nil `selected` pointer to a string-based host value. Native
 RadioGroup/RadioBase are the same behavior primitives used by MyGo SegmentedBase;
 the component binds stable IDs directly instead of translating through indices.
 Tab enters the current choice as one group stop. Horizontal arrows or vertical

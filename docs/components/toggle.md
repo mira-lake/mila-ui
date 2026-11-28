@@ -22,9 +22,11 @@ toggle.Switch(c, &model.Enabled, toggle.SwitchOptions{
 })
 ```
 
-The 44 × 24 DIP track sits in a 36 DIP high input target. The thumb moves with
-native animation and logical start/end placement, including RTL. System reduced
-motion always wins; `ReduceMotion` may additionally disable motion per instance.
+The base track without adornments is 44 × 24 DIP and sits in a 36 DIP high
+input target. Track text and beside-thumb icons widen the track to fit their
+measured content. The thumb moves with native animation and logical start/end
+placement, including RTL. The system reduced-motion setting applies to every
+switch. `ReduceMotion` can also disable motion for one instance.
 No animation changes a value, saves a setting or claims success.
 
 ## Useful faces
@@ -36,8 +38,9 @@ track text uses contrasting black/white. `OnIcon` / `OffIcon` normally sit in th
 thumb; `TrackIcon` moves them beside it. `OnText` / `OffText` are caller-localized
 decoration. Width reserves the longer text and icon in both states, so switching
 does not shift surrounding layout. Accessible `Label` names the setting rather
-than repeating decoration. `Busy` disables input and places native progress in
-the thumb; reduced motion uses a static loader glyph.
+than repeating decoration. `Busy` presents an unavailable switch element that
+locks input and shows progress in the thumb. Reduced motion uses a static
+loader glyph. `Disabled` applies native disabling.
 
 `SwitchRow` puts wrapping `Title`, `Description` and `Error` at the start and the
 track at the end. The whole row is one native input and one Tab stop. Description

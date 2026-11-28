@@ -128,12 +128,12 @@ Optional `DateRangePickerOptions.OnChange(DateRange)` observes explicit range ad
 endpoints. Presets only fill the draft. Relative preset dates are computed by the
 host using its own clock and zone. Cancel, outside click and Escape adopt nothing;
 reopening resets from the current caller value. Clear is an explicit adoption of
-an absent range. Two months use one shared navigation state, collapse to one
-below 700 DIP window width, and scroll within short popovers.
+an absent range. Two months use one shared navigation state and collapse to one
+below 700 DIP window width.
 Day and unit columns contract with the available width in narrower popovers.
-The range draft summary and right-aligned Cancel/Apply actions stay outside that
-scrolling body. Presets and the calendar can scroll without hiding
-the confirmation controls or adopting a value early.
+In short popovers, scrolling is confined to the calendar grid. The preset row
+stays above `calendar-scroll`, and the range draft summary and right-aligned
+Cancel/Apply actions stay below it.
 
 Both fields close and discard their candidate when the field or an ancestor is
 disabled, the route or window is hidden, the field is removed, or another
@@ -144,8 +144,10 @@ explicit adoption.
 ## Constraints and boundaries
 
 `DateConstraints.Min/Max` are inclusive day limits, `DisabledDate` is a pure day
-predicate, and `MaxDays` counts inclusive civil days independent of DST. A range
-or unit may not cross blocked days. Buttons for impossible endpoints/units and
+predicate, and `MaxDays` counts inclusive civil days independent of DST. With
+`DisabledDate` set, `AllowsRange` rejects spans longer than 3660 inclusive civil
+days even if the predicate would allow every day. Ranges and units may not
+cross blocked days. Buttons for impossible endpoints/units and
 Apply are disabled. Constraint changes never silently erase caller values;
 new picks and Apply validate current options. Multiple selection checks each
 new day. Range predicates receive midnight civil dates in their original

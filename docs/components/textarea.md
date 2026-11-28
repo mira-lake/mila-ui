@@ -2,7 +2,7 @@
 
 `TextArea` edits one caller-owned string using native MyGo multiline editing.
 Two gallery forms share this implementation: **fixed-height** (page 111) and
-**auto-growing** (page 112), under Basic Controls → Multiline inputs. Native visual
+**auto-growing** (page 112), under Basic Controls → Text Area. Native visual
 wrapping determines height; no character-count estimate or parallel editor is
 involved.
 
@@ -37,9 +37,9 @@ Nonpositive bounds default to 3 and 8. If the effective maximum is below the
 minimum, it is raised to the minimum. `Label` is the accessible name and
 `Placeholder` is a hint, never a value or a replacement for a visible label.
 `Disabled`, `ReadOnly` and `Invalid` retain native behavior. Read-only text can
-still be selected and copied; disabled editing is unavailable. In standalone
-mode, `Invalid` marks the field and paints its border with `Theme.Danger`;
-supply an actual error explanation when appropriate.
+still be selected and copied. An enabled standalone textarea with `Invalid`
+set uses the active appearance's `Status.Danger.Mark` for its border. The
+disabled style takes precedence. Supply an error explanation when appropriate.
 
 For composite surfaces that draw their own frame (such as a message composer),
 set `Borderless: true`. This returns the raw native multiline editor directly

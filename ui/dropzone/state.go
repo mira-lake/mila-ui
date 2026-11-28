@@ -10,6 +10,9 @@ import (
 )
 
 // Rules configures validation and upload hooks synced with State.
+// In multi-file mode, MaxFiles caps selection size and defaults to 5 when
+// zero or negative. MaxSize caps individual file size in bytes when positive.
+// Zero and negative MaxSize values disable that limit.
 type Rules struct {
 	Accept     string
 	SingleFile bool
@@ -25,7 +28,8 @@ type Rules struct {
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
 // and in-flight upload attempt tokens for one FileDropzone instance.
-// Retain one State per component instance on its owning window and call Close when disposed.
+// The zero value is ready for use. Retain one State per component instance on
+// its owning window and call Close when disposed.
 type State struct {
 	items        []Item
 	itemsGen     uint64
@@ -58,7 +62,7 @@ type State struct {
 	asyncCancel   chan struct{}
 }
 
-// NewState creates an empty FileDropzone state.
+// NewState returns a pointer to a zero-value State ready for use.
 func NewState() *State {
 	return &State{}
 }
@@ -279,7 +283,8 @@ func (s *State) Clear() {
 	s.Replace(nil)
 }
 
-// Close cancels uploads and queued preparation, and releases owned previews.
+// Close cancels queued preparation and uploads and releases owned previews in
+// both the live selection and all stashed selections.
 // An already running OS read or image decode may finish, but its result is
 // discarded and no subsequent file in that batch is prepared.
 func (s *State) Close() {

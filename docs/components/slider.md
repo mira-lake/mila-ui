@@ -77,8 +77,9 @@ Clicking the track moves the nearest thumb. Each thumb has its own Tab stop;
 arrows, Home and End adjust the focused endpoint. The thumbs cannot cross. The
 native group exposes two slider nodes named with its Label plus `minimum` and
 `maximum`. The returned element and its Changed notice belong to that group.
-Native range construction clamps the supplied pair into an ordered range;
-initialize valid values in the host, rather than relying on this for validation.
+`RangeSlider` clamps each bound value to the supplied minimum and maximum,
+then passes both values to the native control for ordering. Initialize the
+binding with finite values in range.
 
 With the [enhanced MyGo SDK](../architecture/sdk-enhancements.md#overlapping-range-slider-thumbs),
 dragging overlapping thumbs first selects the minimum when the value decreases

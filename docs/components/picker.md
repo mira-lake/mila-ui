@@ -34,7 +34,7 @@ visually while their full labels remain available to accessibility.
 
 `Select` uses native `SelectBase`; setting `Query: &model.Query` enables a native
 `ComboboxBase` editor. Query is separate from the selected ID. It filters finite
-local options by ID/label/group/description, ignoring case. Typing, highlighting,
+local options by ID, label, group, description, and `Meta`, ignoring case.
 Confirm with Enter or a click. Closing the popup discards the query without
 changing the selected IDs. The closed field shows the selection, and reopening
 starts with the full list. Confirmation also clears the query. The searchable
@@ -70,9 +70,7 @@ error, retry and authoritative catalog. Library placeholder/status/action copy
 is bilingual; business labels and errors are host-localized. `OnChange` is an
 explicit selection callback, not a report of search typing or a persistence
 receipt. These components perform no service I/O, remote paging or free tag
-creation. `SearchSelect` takes its default placeholder, loading, empty and error
-copy from the window locale. Supply the corresponding `SearchOptions` fields
-to display your own text.
+creation.
 
 Single and searchable controls share a 12-DIP value/placeholder inset. When a
 clear action is available it precedes the trailing disclosure arrow. The
@@ -85,6 +83,19 @@ In pure black, selectors use black fields and the shared floating surface for
 their panels. Thin neutral edges indicate pointer and keyboard navigation.
 Check marks, mixed states and retained value chips show the current selection
 independently of the active row. Field validation keeps its danger edge.
+
+## `SearchSelect`
+
+`SearchSelect` returns `(ui.Element, string, bool)`. Use the returned ID only when
+the confirmation flag is true, then adopt it in host state. The host owns the
+selected ID and its display label. The query is a separate binding and remains
+after the popup closes, including on Escape or blur, until the host clears it.
+
+`SearchOptions.RetainOptions` keeps supplied candidates available during loading
+or error states. The host determines which options are available. A nonempty
+`BlockedReason` entry keyed by ID leaves the row readable and blocks confirmation.
+Default placeholder, loading, empty, and error copy comes from the window locale.
+Supply the corresponding `SearchOptions` fields to display your own text.
 
 ## Run the searchable selector
 

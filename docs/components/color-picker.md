@@ -11,7 +11,7 @@ format-cycling CSS color input, backdrop-composited WCAG 2.1 contrast readout,
 and caller-owned saved swatches.
 
 `ColorPicker-01` demonstrates the standard form and companion host token card
-under Foundation → Color Picker (`#components/ColorPicker-01`).
+under Basic Controls → Color Picker (`#components/ColorPicker-01`).
 
 ```go
 package main
@@ -52,7 +52,10 @@ func main() {}
 ## State and caller ownership
 
 - Retain `colorpicker.State` per original color field and window alongside the
-  caller's `ui.Color` and optional `[]ui.Color` swatch slice.
+  caller's `ui.Color` and optional `[]ui.Color` swatch slice. The state holds
+  `Open` and `Format`. `Options.OnOpenChange func(bool)` observes open/close
+  transitions detected during rendering. `Options.OnFormatChange func(Format)`
+  runs after the user cycles the format. Any persistence belongs to the caller.
 - `ColorPicker` mutates `*value` only in response to interactive 2D spectrum
   dragging/keyboard nudges, hue or opacity rail movement, valid CSS text edits,
   or saved-swatch selection, invoking `OnChange` once per interactive change.
@@ -79,9 +82,9 @@ func main() {}
 `ParseColor` and the inline text field accept case-insensitive CSS Color 4
 values across four active formats (plus `transparent`):
 
-- **Hex** (`FormatHex`): `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (leading `#` is
-  optional when unambiguous hex digits are entered; `FormatColor` emits `#rrggbb`
-  for opaque colors and `#rrggbbaa` when `A < 255`).
+- **Hex** (`FormatHex`) accepts `#rgb`, `#rgba`, `#rrggbb`, and `#rrggbbaa`.
+  A leading `#` is optional for unambiguous hex digits. `FormatColor` emits
+  `#RRGGBB` for opaque colors and `#RRGGBBAA` when `A < 255`.
 - **RGB** (`FormatRGB`): legacy comma (`rgb(47, 107, 255)`,
   `rgba(47, 107, 255, 0.5)`) and CSS Color 4 space/slash syntax
   (`rgb(47 107 255 / 50%)`), with channel numbers or percentages clamped into
