@@ -385,12 +385,12 @@ func TestActionMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 	}, 360, 280)
 	menuClick(t, tt, "Run actions")
 	menuClick(t, tt, "Cancel run")
-	if state.Armed != "cancel-confirmation" || invoked != "" {
-		t.Fatalf("expected armed confirmation, got armed=%q invoked=%q", state.Armed, invoked)
+	if state.ArmedID() != "cancel-confirmation" || invoked != "" {
+		t.Fatalf("expected armed confirmation, got armed=%q invoked=%q", state.ArmedID(), invoked)
 	}
 	menuClick(t, tt, "Keep running")
-	if state.Armed != "" || invoked != "" {
-		t.Fatalf("cancel confirmation item failed: armed=%q invoked=%q", state.Armed, invoked)
+	if state.ArmedID() != "" || invoked != "" {
+		t.Fatalf("cancel confirmation item failed: armed=%q invoked=%q", state.ArmedID(), invoked)
 	}
 }
 

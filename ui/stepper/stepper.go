@@ -83,8 +83,7 @@ func buildSteps(c *ui.Context, items []StepItem, o Options) {
 			if title == "" {
 				title = i18n.Text(c, "stepperNumber", map[string]any{"number": i + 1})
 			}
-			stateKey, _, _ := status.Presentation(c, item.State)
-			stateName := i18n.Text(c, stateKey, nil)
+			stateName := item.State.Text(c)
 			row := ui.Column(c).MinWidth(0).Role(ui.RoleListItem).Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": title, "state": stateName})).Description(item.Detail)
 			if o.OnSelect == nil && item.ID == o.CurrentID {
 				row.Current(ui.CurrentStep)

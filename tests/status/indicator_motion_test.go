@@ -19,7 +19,7 @@ func TestRunningPaintAvailability(t *testing.T) {
 					return status.StatusIndicator(c, status.StatusIndicatorOptions{State: status.StatusRunning, Label: "Job"})
 				}
 				marker := ui.Box(c).Size(22, 22).Center().Disabled(paused == "explicit")
-				_, glyph, ink := status.Presentation(c, status.StatusRunning)
+				glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color(c)
 				status.Symbol(c, marker, status.StatusRunning, glyph, "", ink, 17, false)
 				return marker
 			}
@@ -83,7 +83,7 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 		var disabled bool
 		tt := ui.NewTester(func(c *ui.Context) {
 			marker := ui.Box(c).Size(24, 24).Center().Disabled(disabled && !late)
-			_, glyph, ink := status.Presentation(c, state)
+			glyph, ink := state.Glyph(), state.Color(c)
 			status.Symbol(c, marker, state, glyph, "", ink, 16, false)
 			if late && disabled {
 				marker.Disabled(true)
@@ -115,7 +115,7 @@ func TestTransparentRunningSymbolKeepsItsSpace(t *testing.T) {
 		ui.Row(c).Children(func() {
 			marker := ui.Box(c).Center()
 			if mounted {
-				_, glyph, ink := status.Presentation(c, status.StatusRunning)
+				glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color(c)
 				if !visible {
 					ink = ui.Transparent
 				}
@@ -143,7 +143,7 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 	var reference bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		marker := ui.Box(c).Size(28, 28).Center()
-		_, glyph, ink := status.Presentation(c, status.StatusRunning)
+		glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color(c)
 		const alpha = 64
 		if reference {
 			marker.Children(func() {

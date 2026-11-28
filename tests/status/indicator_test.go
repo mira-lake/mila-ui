@@ -9,9 +9,46 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	statusui "github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestStatePresentationMethods(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		var check bool
+		tt := ui.NewTester(func(c *ui.Context) {
+			if !check {
+				return
+			}
+			tok := theme.TokensFor(c.Theme())
+			for _, tc := range []struct {
+				state  statusui.State
+				en, zh string
+				glyph  *ui.SVG
+				color  ui.Color
+			}{
+				{statusui.StatusUnknown, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
+				{statusui.StatusPending, "Pending", "等待中", icons.Clock(), tok.Status.Neutral.Mark},
+				{statusui.StatusRunning, "In progress", "处理中", icons.LoaderCircle(), tok.Action.InlineText},
+				{statusui.StatusDone, "Completed", "已完成", icons.Check(), tok.Status.Success.Mark},
+				{statusui.StatusFailed, "Failed", "失败", icons.X(), tok.Status.Danger.Mark},
+				{255, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
+			} {
+				want := tc.en
+				if locale == "zh-Hans" {
+					want = tc.zh
+				}
+				if tc.state.Text(c) != want || tc.state.Glyph() != tc.glyph || tc.state.Color(c) != tc.color {
+					t.Errorf("state %d (%s): got %q, glyph %p, color %v; want %q, %p, %v", tc.state, locale, tc.state.Text(c), tc.state.Glyph(), tc.state.Color(c), want, tc.glyph, tc.color)
+				}
+			}
+		}, 300, 100)
+		tt.SetLocale(locale)
+		check = true
+		tt.Frame()
+	}
+}
 
 func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
@@ -187,7 +224,7 @@ func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				marker := ui.Box(c).Size(24, 24).Center()
-				_, glyph, color := statusui.Presentation(c, statusui.StatusRunning)
+				glyph, color := statusui.StatusRunning.Glyph(), statusui.StatusRunning.Color(c)
 				statusui.Symbol(c, marker, statusui.StatusRunning, glyph, "", color, 16, mode.local)
 			}, 100, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
 			first := bytes.Clone(tt.Image().Pix)
@@ -233,7 +270,7 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
-					_, _, mark = statusui.Presentation(c, statusui.StatusFailed)
+					mark = statusui.StatusFailed.Color(c)
 					ui.Row(c).Fill().Padding(8).Gap(4).Background(backdrop).Children(func() {
 						statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: statusui.StatusFailed, ReduceMotion: true}).Label("Failure")
 					})

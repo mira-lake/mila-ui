@@ -34,7 +34,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						tt.Key(0, ui.KeyUp)
 						tt.Advance(time.Second)
 						mustClick(t, tt, menuCopy(language, "HoldDelete"))
-						if d.Last != "" || !d.Object.Open || d.Object.Armed != "" {
+						if d.Last != "" || !d.Object.Open || d.Object.ArmedID() != "" {
 							t.Fatal("short delete click dispatched, closed or armed a second click")
 						}
 						a, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy(language, "HoldDelete"))
@@ -52,7 +52,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 							t.Fatal("session delete fired early")
 						}
 						tt.Advance(time.Millisecond)
-						if d.Last != menuCopy(language, "Delete") || d.Object.Open || d.Object.Dispatched != "delete" {
+						if d.Last != menuCopy(language, "Delete") || d.Object.Open || d.Object.DispatchedID() != "delete" {
 							t.Fatal("completed hold did not dispatch the original session deletion intent")
 						}
 						if keyboard {

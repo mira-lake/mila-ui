@@ -89,7 +89,7 @@ func testContextHostChange(t *testing.T, change string) {
 		t.Fatal(err)
 	}
 	menuClick(t, tt, "Delete")
-	if !state.ContextOpen || state.Armed != "delete" {
+	if !state.ContextOpen || state.ArmedID() != "delete" {
 		t.Fatal("context menu did not arm confirmation")
 	}
 	targetKey = "replacement"
@@ -97,8 +97,8 @@ func testContextHostChange(t *testing.T, change string) {
 		targetKey = ""
 	}
 	tt.Frame()
-	if state.ContextOpen || state.Armed != "" {
-		t.Fatalf("changed context host retained its confirmation: open=%t armed=%q", state.ContextOpen, state.Armed)
+	if state.ContextOpen || state.ArmedID() != "" {
+		t.Fatalf("changed context host retained its confirmation: open=%t armed=%q", state.ContextOpen, state.ArmedID())
 	}
 	targetKey = "replacement"
 	tt.Frame()
@@ -300,7 +300,7 @@ func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
 			}, 500, 320)
 			menuClick(t, tt, "Actions")
 			menuClick(t, tt, "Delete")
-			if state.Armed != "delete" {
+			if state.ArmedID() != "delete" {
 				t.Fatal("confirmation did not arm")
 			}
 			switch change {
@@ -316,14 +316,14 @@ func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
 				actions[0].Children = []menu.ActionItem{{ID: "child", Label: "Child"}}
 			}
 			tt.Frame()
-			if !state.Open || state.Armed != "" || tt.HasText("Cancel") {
-				t.Fatalf("obsolete confirmation remained armed: open=%t armed=%q", state.Open, state.Armed)
+			if !state.Open || state.ArmedID() != "" || tt.HasText("Cancel") {
+				t.Fatalf("obsolete confirmation remained armed: open=%t armed=%q", state.Open, state.ArmedID())
 			}
 			actions = []menu.ActionItem{item}
 			tt.Frame()
 			menuClick(t, tt, "Delete")
-			if state.Armed != "delete" || calls != 0 {
-				t.Fatalf("restored action did not require fresh confirmation: armed=%q calls=%d", state.Armed, calls)
+			if state.ArmedID() != "delete" || calls != 0 {
+				t.Fatalf("restored action did not require fresh confirmation: armed=%q calls=%d", state.ArmedID(), calls)
 			}
 			tt.Advance(time.Second)
 			menuClick(t, tt, "Confirm delete")
@@ -353,7 +353,7 @@ func TestActionMenuRetiresOriginalOpening(t *testing.T) {
 			}, 500, 320)
 			menuClick(t, tt, "Actions")
 			menuClick(t, tt, "Delete")
-			if !first.Open || first.Armed != "delete" {
+			if !first.Open || first.ArmedID() != "delete" {
 				t.Fatal("opening did not arm")
 			}
 			switch interrupt {
@@ -376,14 +376,14 @@ func TestActionMenuRetiresOriginalOpening(t *testing.T) {
 				object = "second"
 				tt.Frame()
 			}
-			if first.Open || first.Armed != "" {
-				t.Fatalf("original opening retained: open=%t armed=%q", first.Open, first.Armed)
+			if first.Open || first.ArmedID() != "" {
+				t.Fatalf("original opening retained: open=%t armed=%q", first.Open, first.ArmedID())
 			}
 			hidden, disabled, mounted = false, false, true
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			menuClick(t, tt, "Actions")
-			if !state.Open || state.Armed != "" || !tt.HasText("Delete") {
+			if !state.Open || state.ArmedID() != "" || !tt.HasText("Delete") {
 				t.Fatal("fresh opening did not recover")
 			}
 		})

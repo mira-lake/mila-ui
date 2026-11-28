@@ -112,7 +112,7 @@ func TestNotificationUpdateCapacityAndPersistent(t *testing.T) {
 		}
 		if clearAll {
 			clearAll = false
-			state.Close(c, "")
+			state.DismissAll(c)
 		}
 		notification.NotificationViewport(c, &state)
 	}, 640, 400)
@@ -414,7 +414,7 @@ func TestNotificationClosePreservesNativeToastFocus(t *testing.T) {
 		}
 		if closeManaged {
 			closeManaged = false
-			state.Close(c, "second")
+			state.Dismiss(c, "second")
 		}
 		notification.NotificationViewport(c, &state)
 	}, 640, 400)
@@ -528,5 +528,46 @@ func TestNotificationSameIDToneChangeKeepsActionFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if len(acted) != 1 || acted[0] != notification.NotificationSuccess || tt.HasText("Export ready") {
 		t.Fatalf("focused action must only run the replacement callback and dismiss: acted=%v", acted)
+	}
+}
+
+func TestDismissPreservesUnknownIDsAndReentrantNotices(t *testing.T) {
+	var state notification.State
+	var firstClosed, secondClosed, newClosed int
+	var act func(*ui.Context)
+	tt := ui.NewTester(func(c *ui.Context) {
+		if act != nil {
+			run := act
+			act = nil
+			run(c)
+		}
+		notification.NotificationViewport(c, &state)
+	}, 640, 400)
+	act = func(c *ui.Context) {
+		state.Show(c, notification.Options{ID: "first", Title: "First", Duration: -1, OnClose: func() {
+			firstClosed++
+			for _, id := range []string{"first", "second"} {
+				state.Show(c, notification.Options{ID: id, Title: "New " + id, Duration: -1, OnClose: func() { newClosed++ }})
+			}
+		}})
+		state.Show(c, notification.Options{ID: "second", Title: "Second", Duration: -1, OnClose: func() { secondClosed++ }})
+	}
+	tt.Frame()
+	for _, id := range []string{"", "unknown"} {
+		act = func(c *ui.Context) { state.Dismiss(c, id) }
+		tt.Frame()
+		if !tt.HasText("First") || !tt.HasText("Second") || firstClosed != 0 || secondClosed != 0 {
+			t.Fatalf("Dismiss(%q) changed active notices", id)
+		}
+	}
+	act = state.DismissAll
+	tt.Frame()
+	if !tt.HasText("New first") || !tt.HasText("New second") || firstClosed != 1 || secondClosed != 0 || newClosed != 0 {
+		t.Fatalf("reentrant dismissal counts = %d, %d, %d", firstClosed, secondClosed, newClosed)
+	}
+	act = state.DismissAll
+	tt.Frame()
+	if firstClosed != 1 || secondClosed != 0 || newClosed != 2 {
+		t.Fatalf("final dismissal counts = %d, %d, %d", firstClosed, secondClosed, newClosed)
 	}
 }

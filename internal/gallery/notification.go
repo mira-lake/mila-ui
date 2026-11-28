@@ -114,7 +114,7 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 					show(notification.Options{ID: fmt.Sprintf("demo-stack-%d", i), Title: fmt.Sprintf("%s %d", noticeCopy(language, "StackTitle"), i), Description: noticeCopy(language, "StackBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second})
 				}
 			})
-			neutral("clear", "Clear", func() { s.NoticeFamily.Stack.Close(c, "") })
+			neutral("clear", "Clear", func() { s.NoticeFamily.Stack.DismissAll(c) })
 		case 5:
 			neutral("pause", "Pause", func() {
 				show(notification.Options{ID: "demo-countdown-pause", Title: noticeCopy(language, "Pause"), Description: noticeCopy(language, "PauseBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second, ShowProgress: true})
@@ -200,7 +200,7 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 					s.NoticeFamily.TopEnd = !s.NoticeFamily.TopEnd
 				})
 				button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
-					s.NoticeFamily.Stack.Close(c, "")
+					s.NoticeFamily.Stack.DismissAll(c)
 				})
 			})
 		}
@@ -280,7 +280,7 @@ notices.Show(c, notification.Options{
     })
 }
 // Oldest is dismissed when a fourth arrives. To dismiss this stack:
-notices.Close(c, "")`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody"))
+notices.DismissAll(c)`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody"))
 		default:
 			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
     ID: "countdown-pause", Title: %q, Description: %q,

@@ -46,11 +46,11 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 	}
 	click("menu b")
 	click("Archive")
-	if len(calls) != 0 || states[1].Armed != "archive" {
+	if len(calls) != 0 || states[1].ArmedID() != "archive" {
 		t.Fatalf("first activation dispatched: %v %+v", calls, states[1])
 	}
 	click("Cancel")
-	if len(calls) != 0 || states[1].Armed != "" {
+	if len(calls) != 0 || states[1].ArmedID() != "" {
 		t.Fatal("cancel sent intent")
 	}
 	click("Archive")
@@ -124,8 +124,8 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 				tt.KeyRepeat(0, ui.KeyEnter)
 				tt.KeyUp(ui.KeyEnter)
 			}
-			if calls != 0 || state.Armed != "delete" {
-				t.Fatalf("a repeated activation confirmed the action: calls=%d armed=%q", calls, state.Armed)
+			if calls != 0 || state.ArmedID() != "delete" {
+				t.Fatalf("a repeated activation confirmed the action: calls=%d armed=%q", calls, state.ArmedID())
 			}
 			if device == "pointer" {
 				tt.Advance(time.Second)

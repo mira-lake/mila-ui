@@ -13,7 +13,7 @@ import (
 func TestPaintBeforeUnixEpoch(t *testing.T) {
 	view := func(c *ui.Context) {
 		marker := ui.Box(c).Size(24, 24).Center()
-		_, glyph, ink := status.Presentation(c, status.StatusRunning)
+		glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color(c)
 		status.Symbol(c, marker, status.StatusRunning, glyph, "", ink, 17, false)
 	}
 	// Tester samples the host clock once, then Advance drives its paint timers.

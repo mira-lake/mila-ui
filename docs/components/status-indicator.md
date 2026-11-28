@@ -32,6 +32,9 @@ status.StatusIndicator(c, status.StatusIndicatorOptions{
 | `StatusDone` | Green circular check | Caller-confirmed completion |
 | `StatusFailed` | Red circular x | Caller-reported failure |
 
+Use `state.Text(c)` for the localized name, `state.Glyph()` for the shared read-only
+icon, and `state.Color(c)` for the current theme’s marker color.
+
 All states reserve one 24-DIP circular marker with a 16-DIP glyph and 12-DIP text
 spacing. Long labels wrap without resizing the marker. Semantic theme colors
 and different shapes convey each phase. The optional `Label` is visible task

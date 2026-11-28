@@ -23,7 +23,7 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 							status.StatusIndicator(c, status.StatusIndicatorOptions{State: state, Label: "Job"})
 						case "symbol":
 							marker := ui.Box(c).Size(status.IndicatorSize, status.IndicatorSize).Center()
-							_, glyph, col := status.Presentation(c, state)
+							glyph, col := state.Glyph(), state.Color(c)
 							status.Symbol(c, marker, state, glyph, "", col, 16, false)
 						case "taskmarker":
 							status.TaskMarker(c, status.TaskMarkerOptions{State: state})

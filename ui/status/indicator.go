@@ -43,9 +43,8 @@ type StatusIndicatorOptions struct {
 // Use a stable Context key per task/window; retain no returned Element past this
 // build. This is a status, not a checkbox, button or numerical progress bar.
 func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-	key, glyph, tone := presentation(tok, o.State)
-	stateText := i18n.Text(c, key, nil)
+	tone := o.State.tone(theme.TokensFor(c.Theme()))
+	stateText := o.State.Text(c)
 	text, name := stateText, stateText
 	if o.Label != "" {
 		text = o.Label
@@ -57,33 +56,55 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
 		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(tone.Surface).AccessHidden(true)
-		Symbol(c, marker, o.State, glyph, "", tone.Mark, theme.IconDefault, reduced)
+		Symbol(c, marker, o.State, o.State.Glyph(), "", tone.Mark, theme.IconDefault, reduced)
 		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
 	return row
 }
 
-// Presentation returns the localization key, glyph and theme color for state.
-// Unrecognized states use the unknown presentation; no elements are built.
-func Presentation(c *ui.Context, state State) (string, *ui.SVG, ui.Color) {
-	key, glyph, tone := presentation(theme.TokensFor(c.Theme()), state)
-	return key, glyph, tone.Mark
+var states = [...]struct {
+	key   string
+	glyph func() *ui.SVG
+}{
+	StatusUnknown: {"indicatorUnknown", icons.Minus},
+	StatusPending: {"indicatorPending", icons.Clock},
+	StatusRunning: {"indicatorRunning", icons.LoaderCircle},
+	StatusDone:    {"indicatorDone", icons.Check},
+	StatusFailed:  {"indicatorFailed", icons.X},
 }
 
-func presentation(tok theme.Tokens, state State) (string, *ui.SVG, theme.Tone) {
-	switch state {
-	case StatusPending:
-		return "indicatorPending", icons.Clock(), tok.Status.Neutral
+func (s State) normalized() State {
+	if int(s) >= len(states) {
+		return StatusUnknown
+	}
+	return s
+}
+
+// Text returns the state name in the current window's locale.
+func (s State) Text(c *ui.Context) string {
+	return i18n.Text(c, states[s.normalized()].key, nil)
+}
+
+// Glyph returns the shared read-only status icon.
+func (s State) Glyph() *ui.SVG { return states[s.normalized()].glyph() }
+
+// Color returns the state's marker color in the current theme.
+func (s State) Color(c *ui.Context) ui.Color {
+	return s.tone(theme.TokensFor(c.Theme())).Mark
+}
+
+func (s State) tone(tok theme.Tokens) theme.Tone {
+	switch s.normalized() {
 	case StatusRunning:
 		tone := tok.Status.Info
 		tone.Mark = tok.Action.InlineText
-		return "indicatorRunning", icons.LoaderCircle(), tone
+		return tone
 	case StatusDone:
-		return "indicatorDone", icons.Check(), tok.Status.Success
+		return tok.Status.Success
 	case StatusFailed:
-		return "indicatorFailed", icons.X(), tok.Status.Danger
+		return tok.Status.Danger
 	default:
-		return "indicatorUnknown", icons.Minus(), tok.Status.Neutral
+		return tok.Status.Neutral
 	}
 }
 

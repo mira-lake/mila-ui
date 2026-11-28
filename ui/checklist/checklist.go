@@ -73,10 +73,9 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 					c.Key("main")
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 						c.Key("status")
-						stateKey, _, _ := statuspkg.Presentation(c, item.State)
 						status = ui.Row(c).Grow(1).MinWidth(0).MinHeight(button.Small.Height()).AlignItems(ui.Start).Gap(12).
 							Padding(3, 0).Role(ui.RoleStatus).
-							Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": item.Title, "state": i18n.Text(c, stateKey, nil)})).Children(func() {
+							Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": item.Title, "state": item.State.Text(c)})).Children(func() {
 							c.Key("marker")
 							statuspkg.TaskMarker(c, statuspkg.TaskMarkerOptions{State: item.State, ReduceMotion: o.ReduceMotion}).Margin(3, 0, 0, 0)
 							label := ui.Text(c, item.Title).FontSize(theme.FontBody).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)

@@ -121,12 +121,12 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	menuClick(t, tt, "menu b")
 	menuClick(t, tt, "Delete")
-	if states[1].Armed != "delete" {
+	if states[1].ArmedID() != "delete" {
 		t.Fatal("confirmation did not arm")
 	}
 	a := menuAccess(t, tt, ui.RoleMenuButton, "menu b").Bounds
 	tt.RightClickAt(a.X+a.W/2, a.Y+a.H/2)
-	if states[1].Armed != "" || states[1].Dispatched != "" {
+	if states[1].ArmedID() != "" || states[1].DispatchedID() != "" {
 		t.Fatal("entry switch retained old confirmation")
 	}
 	if states[1].Open && states[1].ContextOpen {

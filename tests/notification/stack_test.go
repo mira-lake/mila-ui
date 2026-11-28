@@ -149,7 +149,7 @@ func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 		}
 		if closeNotice {
 			closeNotice = false
-			state.Close(c, "export")
+			state.Dismiss(c, "export")
 		}
 		notification.NotificationViewport(c, &state)
 	}, 640, 480)
@@ -426,7 +426,7 @@ func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
 	mounted, seed := true, true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Button(c, "Mount").OnClick(func() { mounted = true })
-		c.OnShortcut(0, ui.KeyF8, func() { state.Close(c, "newer") })
+		c.OnShortcut(0, ui.KeyF8, func() { state.Dismiss(c, "newer") })
 		if seed {
 			seed = false
 			state.Show(c, notification.Options{Title: "Older", Duration: -1, Action: "Inspect"})
@@ -470,7 +470,7 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 				}
 				if closeNotice {
 					closeNotice = false
-					state.Close(c, "notice")
+					state.Dismiss(c, "notice")
 				}
 				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode})
 			}, 240, 120)

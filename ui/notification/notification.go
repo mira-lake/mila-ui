@@ -146,12 +146,24 @@ func (s *State) Show(c *ui.Context, o Options) string {
 	return clock.id
 }
 
-// Close dismisses this state's notice by ID; empty ID dismisses its whole stack.
-// Closing a notice does not cancel or acknowledge the underlying operation.
-func (s *State) Close(c *ui.Context, id string) {
-	// Callbacks may open notices, so close only the original snapshot.
+// Dismiss closes the active notice with id. Empty and unknown IDs have no effect.
+func (s *State) Dismiss(c *ui.Context, id string) {
+	if id == "" {
+		return
+	}
+	for _, clock := range s.clocks {
+		if clock.active && clock.id == id {
+			c.CloseToast(id)
+			return
+		}
+	}
+}
+
+// DismissAll closes the original active notices. Notices opened or replaced
+// by dismissal callbacks remain active.
+func (s *State) DismissAll(c *ui.Context) {
 	for _, clock := range slices.Clone(s.clocks) {
-		if clock.active && (id == "" || clock.id == id) {
+		if clock.active {
 			c.CloseToast(clock.id)
 		}
 	}

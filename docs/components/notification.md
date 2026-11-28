@@ -117,9 +117,9 @@ the intent and report the later result separately.
 At most three notices from a state are retained, oldest first. A fourth dismisses
 the oldest; no hidden unbounded notification backlog is kept. `OnClose` runs for
 manual close, action dismissal, expiry and capacity eviction. It is a presentation
-callback, not acknowledgment, task cancellation or proof of delivery. Closing an
-unknown ID is harmless. `notices.Close(c, id)` dismisses one; an empty ID dismisses
-the original snapshot of this state's stack.
+callback, not acknowledgment, task cancellation or proof of delivery. `notices.Dismiss(c, id)` dismisses one active
+notice. Empty and unknown IDs have no effect. `notices.DismissAll(c)` dismisses the
+original stack. Notices opened or replaced by a dismissal callback survive.
 
 The viewport uses a 16 DIP window margin, a neutral floating surface, optional
 semantic icon, wrapped title and description, and optional one-action row. The

@@ -86,7 +86,7 @@ func bindViewportOwner(c *ui.Context, viewport ui.Element, state *State) {
 	previous := *owner
 	*owner = state
 	if previous != nil && previous != state {
-		previous.Close(c, "")
+		previous.DismissAll(c)
 		previous.keyboardFocusedID = ""
 		previous.focusNext = ""
 	}

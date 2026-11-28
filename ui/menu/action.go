@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,19 +46,25 @@ type actionConfirmationInput struct {
 const actionSectionCount = 4
 
 // ActionMenuState is keyed by object ID and window, and stores no UI elements.
-// Dispatched suppresses repeated confirmation in one opening; close/reopen starts
+// Dispatch suppresses repeated confirmation in one opening; close/reopen starts
 // a fresh user intent. Caller outcomes (including unknown) never retry themselves.
 type ActionMenuState struct {
 	Open, ContextOpen bool
-	Armed, Dispatched string
+	armed, dispatched string
 	objectID          string
 	hasObject         bool
 	contextTargetID   uint64
 }
 
+// ArmedID returns the action awaiting confirmation, or an empty string.
+func (s *ActionMenuState) ArmedID() string { return s.armed }
+
+// DispatchedID returns the action currently guarded against repeated dispatch, or an empty string.
+func (s *ActionMenuState) DispatchedID() string { return s.dispatched }
+
 func (s *ActionMenuState) close() {
 	s.Open, s.ContextOpen = false, false
-	s.Armed, s.Dispatched = "", ""
+	s.armed, s.dispatched = "", ""
 }
 
 // ActionMenuOptions contains caller copy and authoritative actions/outcome.
@@ -127,20 +132,20 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			trigger.Focus()
 		}
 		s.ContextOpen = false
-		s.Armed, s.Dispatched = "", ""
+		s.armed, s.dispatched = "", ""
 	} else if s.ContextOpen {
 		s.Open = false
 		if !contextWasOpen {
 			if buttonWasOpen && trigger.Valid() {
 				trigger.Focus()
 			}
-			s.Armed, s.Dispatched = "", ""
+			s.armed, s.dispatched = "", ""
 		}
 	}
 	if !s.Open && !s.ContextOpen {
-		s.Armed, s.Dispatched = "", ""
-	} else if s.Armed != "" && !hasConfirmation(o.Actions, s.Armed) {
-		s.Armed = ""
+		s.armed, s.dispatched = "", ""
+	} else if s.armed != "" && !hasConfirmation(o.Actions, s.armed) {
+		s.armed = ""
 	}
 
 	build := func(m ui.MenuParts) {
@@ -187,13 +192,13 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item = m.Item()
 						}
 						label := a.Label
-						if a.HoldDuration <= 0 && s.Armed == a.ID {
+						if a.HoldDuration <= 0 && s.armed == a.ID {
 							label = a.ConfirmLabel
 						}
 						if a.ConfirmLabel != "" || a.HoldDuration > 0 {
 							item.KeepOpen()
 						}
-						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
+						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
 						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, &appearance.tokens)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
@@ -205,7 +210,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							})
 						} else if a.HoldDuration > 0 {
 							if holdMenuItem(c, item, panel, a, &appearance.tokens) {
-								s.Armed, s.Dispatched = "", a.ID
+								s.armed, s.dispatched = "", a.ID
 								s.Open, s.ContextOpen = false, false
 								c.After(0)
 								if a.Invoke != nil {
@@ -216,20 +221,20 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							var keyRepeat *bool
 							var pointerRepeat bool
 							if a.ConfirmLabel != "" && !item.IsDisabled() {
-								pointerRepeat, keyRepeat = confirmationRepeat(item, panel, s.Armed == a.ID)
+								pointerRepeat, keyRepeat = confirmationRepeat(item, panel, s.armed == a.ID)
 							}
 							item.OnClick(func() {
 								if keyRepeat != nil && (pointerRepeat || *keyRepeat) {
 									*keyRepeat = false
 									return
 								}
-								if a.ConfirmLabel != "" && s.Armed != a.ID {
-									s.Armed = a.ID
+								if a.ConfirmLabel != "" && s.armed != a.ID {
+									s.armed = a.ID
 									return
 								}
-								s.Armed = ""
+								s.armed = ""
 								if a.ConfirmLabel != "" {
-									s.Dispatched = a.ID
+									s.dispatched = a.ID
 								}
 								if a.Invoke != nil {
 									a.Invoke(o.ObjectID)
@@ -240,11 +245,11 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 				}
 			}
 			actions(o.Actions, panel, prefixWidth)
-			if s.Armed != "" {
+			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
 				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, &appearance.tokens)
-				item.OnClick(func() { s.Armed = "" })
+				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {
 				ui.Text(c, o.Outcome).Role(ui.RoleStatus).Padding(8, 10)
@@ -299,42 +304,6 @@ func hasConfirmation(actions []ActionItem, id string) bool {
 		}
 	}
 	return false
-}
-
-// NavigationSearchState keeps the same native search editor while collapsed,
-// retaining its query, editing history and focus handle. No shortcut is assumed.
-type NavigationSearchState struct {
-	Open  bool
-	Query string
-	input ui.Handle
-}
-
-// NavigationSearch renders a bottom search toggle and explicit clear action.
-// The caller filters results from Query and owns scope/selection. Copy is supplied
-// as open/close/query/clear labels; reopening requests native editor focus.
-func NavigationSearch(c *ui.Context, s *NavigationSearchState, openLabel, closeLabel, queryLabel, clearLabel string) {
-	ui.Column(c).Gap(theme.SpaceMicro).Children(func() {
-		label := openLabel
-		if s.Open {
-			label = closeLabel
-		}
-		c.Key("search-toggle")
-		button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
-			s.Open = !s.Open
-			if s.Open {
-				s.input.Focus(c)
-			}
-		})
-		ui.Column(c).Hidden(!s.Open).Children(func() {
-			c.Key("navigation-query")
-			input.StyleInput(c, ui.SearchField(c, &s.Query)).Bind(&s.input).Label(queryLabel)
-		})
-		if s.Query != "" {
-			ui.Text(c, s.Query).FontSize(theme.FontCaption)
-			c.Key("search-clear")
-			button.StyleButton(c, ui.Button(c, clearLabel), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { s.Query = "" })
-		}
-	})
 }
 
 func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, panelWidth float32) {

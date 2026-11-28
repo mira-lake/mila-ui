@@ -71,4 +71,5 @@ floatingpanel.Panel(c, &w.renameState, floatingpanel.PanelOptions{
 - **Never put inputs or buttons inside `hovercard.HoverCard`**: HoverCards do not trap focus and dismiss on pointer leave; use `surface.PopoverWith` or `floatingpanel.Panel` for interactive controls.
 - **Never use `surface.Dialog` for irreversible deletes**: Use `surface.AlertDialog` so backdrop clicks cannot accidentally dismiss without an explicit choice, and give the cancel button `.AutoFocus()`.
 - **Never mutate app state inside `Dialog` close alone**: `Close`, `Escape`, and backdrop presses only flip `*open`; keep validation and side effects in explicit action callbacks.
-- **Never omit `Close()` on retained overlay states**: Call `Close()` on `floatingpanel.State`, `hovercard.Scope`, `imageviewer.State`, and `notification.State` (`s.Close(c, id)`) when retiring owners.
+- **Never omit `Close()` on retained overlay states**: Call `Close()` on `floatingpanel.State`, `hovercard.Scope`, and `imageviewer.State` when retiring owners.
+- Use `notices.Dismiss(c, id)` for one active notice. Empty and unknown IDs have no effect. `DismissAll(c)` dismisses the original stack and preserves notices opened or replaced by callbacks.
