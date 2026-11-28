@@ -65,7 +65,9 @@ const (
 
 // OrchestrationOptions configures the visual block orchestration rail,
 // master pause/resume toggle, work batch progress cards, in-place checkout
-// with automatic draft stashing, and opposite-mode follow-up shortcuts.
+// with automatic draft stashing, and opposite-mode follow-up shortcuts. Outside
+// checkout, Ctrl/Cmd+Enter (SubmitEnter) or Alt+Enter (SubmitModEnter) submits
+// once with Steer from Queue, or Queue from Steer or Interrupt.
 type OrchestrationOptions struct {
 	Enabled   bool
 	Placement OrchestrationPlacement
@@ -85,13 +87,15 @@ type OrchestrationOptions struct {
 	// (or when Paused is true), the toggle is shown at the start of the rail.
 	OnPausedChange func(paused bool)
 	// OnSteer is called when the user triggers immediate send / compaction
-	// directly from a queued block's inline action button.
+	// directly from a queued block's inline action button. SteerBlock has already
+	// removed the supplied block from the queue.
 	OnSteer func(TurnBlock)
 	// OnChange is called after user-driven queue mutations (reorder, merge,
 	// split, remove, checkout commit/cancel, or clear).
 	OnChange func()
 	// OnReject is called when the user attempts a disallowed drop merge (for
-	// example across a /compact hard barrier) with a machine-readable reason.
+	// example across a /compact hard barrier). Merge validation reasons are same,
+	// not_found, barrier, batch, system, checked_out and crosses_barrier.
 	OnReject func(reason string)
 }
 

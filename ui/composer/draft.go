@@ -32,7 +32,7 @@ func (s *State) draftEmpty(text string, hasAttachments bool, files *dropzone.Sta
 }
 
 // ClearDraft clears Text, drops tracked references and collapsed pasted cards,
-// clears any internally owned attachment files, resets completion state for the
+// consumes included lightweight cards, clears internally owned attachment files, resets completion state for the
 // active draft slot, and moves the caret to the start on the next build.
 func (s *State) ClearDraft() {
 	if s != nil {

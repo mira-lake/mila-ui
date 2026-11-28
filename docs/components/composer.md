@@ -31,7 +31,7 @@ group order and per-group readings, and the tools on the right. Drag a
 [Compact Reorderable List](reorderable-list.md) pattern. Narrow bars give
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
-independently. Composer-06 uses this WorkingBar in the orchestration example,
+independently. Mount the reusable `composer.GoalPopover` with a retained `GoalState` for disclosure. The host supplies goal status and handles pause, resume, cancel and clear through `GoalOptions` callbacks. Composer-06 uses this WorkingBar in the orchestration example,
 with queue controls below the preview.
 
 Queue blocks share a fixed width and trailing Remove slot. When the next block
@@ -132,7 +132,7 @@ starts background work or timers.
   canvas with a constant 1-DIP border and a clickable Plan pill in the inner
   bottom toolbar.
 - **Multi-slot draft box (`DraftBoxOptions`)**: enabled by default with 2 cyclic
-  slots switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
+  slots (up to 32). Switching is blocked during active checkout. Slots are switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
   and `NextShortcut`, or disabled via `Disabled: true`). Each slot isolates its
   own text, structured references, pasted snippets, draft attachments, and
   attachment files; calling `ClearDraft()` on submit clears only the active
@@ -163,8 +163,7 @@ starts background work or timers.
 - **`StatusStreaming`**: an empty draft turns the primary button into Stop and
   routes clicks to `OnStop`. Typing any non-empty draft immediately switches the
   primary button back to Send, submitting with `State.SendMode` (`SendModeQueue`,
-  `SendModeSteer`, or `SendModeInterrupt`). Empty keyboard shortcuts never call
-  `OnStop`.
+  `SendModeSteer`, or `SendModeInterrupt`). Empty submit shortcuts never call `OnStop`. With an empty streaming editor, `EscapeStopSingle` stops on Escape and `EscapeStopDouble` requires two presses within 700 ms. The default is off.
 - **`StatusSubmitting`**: locks the primary button in submitting state and
   ignores duplicate submit shortcuts until the host transitions to another
   status.
@@ -291,7 +290,41 @@ func (m *Model) View(c *ui.Context) {
   inside a token still allows direct editing and drops stale metadata
   automatically.
 
+For popup matches, `CompletionOptions.Query(kind, query)` replaces `Items`.
+The query omits the trigger symbol, a recognized entity or mention category prefix,
+and any entity variant suffix. The host supplies matching results in ranked order.
+Composer skips fuzzy matching on these results but still applies trigger, category,
+and variant rules. For directory queries the host supplies the children. An empty grouped view may regroup rows by category.
+
+`CompletionItem.ArgHint` displays argument guidance. For static candidates with
+equal match scores and pin priority, a higher `RecentRank` sorts earlier (zero is
+unranked). A nonzero `ReplaceTrigger` inserts that trigger instead of a reference.
+Selecting an instant non-folder item (`ExecuteOnSelect` with zero `ReplaceTrigger`)
+calls `OnCommand` with trimmed trailing arguments, or empty arguments from the
+explicit picker. Selection never calls `OnSubmit`, even when `OnCommand` is nil.
+Ordinary command completions remain in the draft for normal submission.
+
 ## Attachments, drag-and-drop, and long-paste cards
+
+| Draft content | Ownership and submission |
+| --- | --- |
+| Files and images | `AttachmentOptions.Files` is a caller-owned `*dropzone.State`. When nil, Composer owns the file state. `SubmitEvent.Attachments` contains file summaries. |
+| Long-paste cards | Composer retains collapsed text in the active slot. `SubmitEvent.PastedSnippets` contains the cards and their text. |
+| Lightweight cards | Use `AddDraftAttachment` and inspect `DraftAttachments()`. Both `IncludedDraftAttachments()` and `SubmitEvent.DraftAttachments` omit excluded cards. `ConsumeIncludedDraftAttachments()` removes the included cards, while `ClearDraftAttachments()` removes all of them. |
+
+The host decides when to clear a submitted draft. `ClearDraft()` consumes included
+lightweight cards and calls `ClearAttachments(nil)`, clearing internal files and
+pasted snippets. Caller-owned files require explicit cleanup. `EnqueueSubmission(ev)`
+clones the event's lightweight attachments into the queued submission. Call it inside
+`OnSubmit` before clearing the draft so it can also read the original file data.
+
+With `InlineAnchors` enabled, clipboard file/image pastes and collapsed long
+pastes insert linked tokens at the caret. For host additions, use
+`InsertAttachmentAnchor` with rune offsets or `QueueAttachmentAnchor` for
+localized insertion on the next build. Use category `image`, `file` or `paste`.
+Intact anchors appear in `SubmitEvent.References` as `TriggerAttachment`.
+Removing a chip removes its token, and deleting a tracked anchor removes the
+backing file or snippet.
 
 Set `Options.Attachments.Enabled = true` (`AttachmentOptions`) to enable
 whole-card file drag-and-drop and text-safe clipboard image/file paste. Files,
@@ -356,9 +389,7 @@ func (m *Model) View(c *ui.Context) {
   ordinary plain-text copies to native editor paste. Raw in-memory attachment
   bytes are readable inside `OnSubmit` via `ev.AttachmentData(att.ID)` in both
   default zero-boilerplate mode (`Files: nil`) and caller-owned `dropzone.State`
-  mode. Call `State.Close()` when discarding a composer that used default
-  implicit attachments so pending preparation leases and decoded thumbnails are
-  released promptly.
+  mode. Slot switches and queue checkouts stash file selections in the active dropzone, including caller-owned `Files`. Call `State.Close()` on permanent disposal to release those stashes and internal resources. The host still closes its own `Files`.
 - **Image chips and `ImageViewer`**. A ready image preview appears as a
   16-DIP thumbnail. Clicking it opens `ui/imageviewer` with the decoded image
   at its source resolution. Images awaiting a preview, or without one, show
@@ -614,6 +645,11 @@ func (m *Model) View(c *ui.Context) {
   `ExecutionPicker` uses a compact trigger to keep trailing controls in view.
 
 ## Input orchestration, master pause toggle, and batch progress cards
+
+The Steer action calls `SteerBlock` before `OnSteer(popped)`. Dispatch the supplied
+block directly inside the callback. Outside checkout, the opposite-mode shortcut
+submits once with Steer when Queue is selected, or Queue when Steer or Interrupt
+is selected. Use Ctrl/Cmd+Enter with `SubmitEnter` or Alt+Enter with `SubmitModEnter`.
 
 Set `Options.Orchestration.Enabled = true` (`OrchestrationOptions`) to display
 the horizontal single-row orchestration rail above `TopTray` (default) or

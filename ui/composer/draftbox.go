@@ -38,7 +38,7 @@ type DraftBoxOptions struct {
 	// behavior, ignoring slot-switch shortcuts and hiding the indicator and preview.
 	Disabled bool
 	// Slots sets the number of cyclic draft slots. Values <= 0 default to 2;
-	// a value of 1 disables multi-slot cycling.
+	// a value of 1 disables multi-slot cycling. Values above 32 use 32 slots.
 	Slots int
 	// PrevShortcut overrides the keyboard shortcut that switches to the previous
 	// draft slot. The zero value defaults to Alt+Up.

@@ -55,7 +55,7 @@ func (s *State) AnchorBadge(id string) string {
 // QueueAttachmentAnchor schedules a localized inline anchor token (for example
 // "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
 // id to be inserted at the last caret position on the next build frame when
-// AttachmentOptions.InlineAnchors is enabled.
+// AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
 	if s == nil || id == "" {
 		return
@@ -71,7 +71,8 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // InsertAttachmentAnchor inserts an inline attachment anchor token at
 // [selStart, selEnd] (rune offsets; negative values append at the end of Text),
 // tracks it as an atomic TriggerAttachment reference, and binds badge metadata
-// for the attachment dock.
+// for the attachment dock. Use category "image", "file", or "paste". An empty
+// category defaults to "file".
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
 	if s == nil || id == "" || token == "" {
 		return false

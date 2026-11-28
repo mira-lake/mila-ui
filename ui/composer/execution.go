@@ -204,7 +204,8 @@ func (s *ExecutionState) Close() {
 // the neutral BasicReasoningSlider + speed tier or Fast toggle, with
 // CodexLevelRenderer for Codex capsule models), and an adaptive Permission
 // posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
-// modes).
+// modes). A valid ProviderID takes precedence over ExecutionState.ActiveProvider,
+// then the selected model’s provider and the available rail defaults.
 type ExecutionOptions struct {
 	Providers        []ExecutionProvider
 	ProviderID       string

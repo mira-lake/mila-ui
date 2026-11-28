@@ -32,7 +32,10 @@ const (
 // rune boundaries within [0, len(Text)] with Start < End; invalid, out-of-range
 // or overlapping entries are ignored without panicking. When Label is empty,
 // Text[Start:End] is displayed. Detail supplies optional hover tooltip text and
-// accessible description. Disabled prevents activation when OnInlineTagClick is set.
+// accessible description. Prefer unique stable IDs. Overlaps favor earlier starts,
+// then shorter ends and then input order. Convert composer.Reference.RuneStart
+// and RuneEnd from Unicode rune offsets to UTF-8 byte offsets before use here.
+// Disabled prevents activation when OnInlineTagClick is set.
 type InlineTag struct {
 	ID       string
 	Start    int

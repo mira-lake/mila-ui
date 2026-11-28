@@ -73,7 +73,7 @@ padding and an explicit 16 DIP body. Short examples flow naturally; long
 documents and streaming replies keep bounded viewports. The compact filename
 toolbar is secondary to the document, with 16 DIP separation before its body.
 
-`Style` selects the same Mila, Classic or Catppuccin code palettes as
+`Style` selects the same six code palettes (Mila, Classic, Catppuccin, GitHub, Tokyo Night and Dracula) listed by `codeblock.CodeStyles()` as
 [CodeBlock](code-block.md), [CodeEditor](code-editor.md) and
 [DiffViewer](diff-viewer.md). It styles fences, while prose retains its reading
 palette. `ColorMode` scopes light/dark to this reader. `Theme` optionally supplies
@@ -169,6 +169,8 @@ fence remains source unless a host renderer is supplied. This component adds no
 formula/diagram engine, shell execution, automatic source formatter or file I/O.
 The existing `FormatJSON` contract remains separate.
 
+Keep `ImagePreviewSurface` mounted with its preview state even when closed. The closed surface binds its owner and returns an empty element before building dialog actions.
+
 ## Gallery and shared usage code
 
 `MarkdownReader-01`–`12` cover typography, inline text, lists/tasks, quotes/alerts,
@@ -193,7 +195,7 @@ scrolls. Its zero value is false, keeping existing layout, margins and block
 hooks unchanged.
 
 When enabled, the reader reserves a narrow leading gutter (flipped in RTL
-layouts) and measures each top-level block's committed vertical span through the
+layouts) and measures each top-level block's committed vertical span, skipping thematic breaks and footnote definitions, through the
 native block hook chain while preserving `TrackHeadings` and any caller-owned
 `Native.Block` callback. Scrolling to the top locks the first block; scrolling
 to the bottom locks the last block; in between, the indicator tracks the block
@@ -208,7 +210,12 @@ and `State.FocusRailRange` to inspect the active block or rendered span in
 content coordinates without retaining any `Element` or `Context`. Switching
 source resets previous block geometry cleanly. `MarkdownReader-14` demonstrates
 the rail across mixed headings, paragraphs, lists, quotes, tables and code
-fences.
+fences. Its standalone `FocusRail` can span several replies. Retain one
+`FocusRailState` for the shared viewport, enable the rail, and call
+`FocusRailScope.Track` in vertical flow order with a stable sibling key for
+each reply or reading block. Build tool and status rows outside Track to skip
+them. A positive Height creates a bounded scroll viewport; zero flows in the
+parent. The official SDK requests a subsequent frame to read committed bounds.
 
 ## Measured heading navigation
 
@@ -218,7 +225,7 @@ If a host block renderer replaces a container, its omitted headings leave the
 outline. The remaining headings keep their source-offset identities. The
 current parser extensions determine their labels.
 The enhanced build refreshes snapshots after committed layout; the official
-build reads committed bounds on later views.
+build requests a later view to read committed bounds. Build the tracked reader before calling `State.Headings(c)`. Its snapshot reflects committed layout and can be empty after a source change. The `ScrollToHeading` offset is measured in DIPs below the viewport top. Negative offsets clamp to zero.
 
 ## Find in document
 
@@ -228,6 +235,8 @@ v0.10.0. Official builds retain the original reader without search controls or
 shortcut interception. Streaming and paused/hidden readers do not enable find.
 Keep one state and stable key per original document/window; replace source on
 that same owner when updating its version.
+
+`Controls` enables the header’s code-wrap toggle. `Find` independently enables search on supported documents. `HideHeader` hides both header buttons while the scoped find shortcut remains available.
 
 The header button or scoped Ctrl/Cmd+F opens a compact query bar and focuses it.
 Literal, case-sensitive, non-overlapping matches use the native rendered text,

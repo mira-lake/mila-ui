@@ -35,6 +35,8 @@ type State struct {
 // Paused flushes available text without reveal animation, preserving streaming
 // syntax. Set it while a retained reader is hidden; it does not cancel host work.
 // Theme is an optional native-theme snapshot; its zero fields use native defaults.
+// Controls enables the code-wrap toggle. HideHeader suppresses header actions
+// while leaving supported Find shortcuts available.
 type MarkdownReaderOptions struct {
 	Title, Label                                                  string
 	Height, BodySize                                              float32

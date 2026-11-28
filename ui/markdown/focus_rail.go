@@ -400,7 +400,8 @@ func (s *State) FocusRailRange() (top, height float32, ok bool) {
 
 // FocusRailState retains scroll state, committed block geometry, and indicator
 // animation state for a standalone FocusRail container across frames. Do not
-// copy this state after first use.
+// copy this state after first use. Share one container across replies to track
+// their vertical order. The official SDK reads committed bounds on a later frame.
 type FocusRailState struct {
 	Scroll ui.ScrollState
 	root   ui.Handle
@@ -430,7 +431,8 @@ type FocusRailScope struct {
 }
 
 // Track wraps a focusable block inside FocusRail so the leading margin rail
-// measures its vertical span and tracks it while scrolling.
+// measures its vertical span and tracks it while scrolling. Supply a stable
+// sibling key for each tracked block across replies.
 func (sc *FocusRailScope) Track(c *ui.Context, key any, content func()) ui.Element {
 	box := ui.Column(c.Key(key)).FillWidth().MinWidth(0)
 	if sc != nil && sc.enabled && sc.state != nil {

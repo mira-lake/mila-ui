@@ -64,7 +64,7 @@ source location and submission, including when the host accidentally reuses a
 revision label.
 
 `Range` contains start/end paragraph identities and half-open **rune** offsets.
-`Document.Quote` retains selected paragraph text verbatim, joining different
+`Document.Quote` returns an error for a whitespace-only selection. Otherwise it retains selected paragraph text verbatim, joining different
 paragraphs with two newlines. Those explicit separators are quote formatting;
 they are not Markdown source ranges. DOM UTF-16 offsets and UTF-8 source byte
 offsets cannot be passed through as rune positions. Repeated passages are located

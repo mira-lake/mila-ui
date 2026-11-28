@@ -362,15 +362,16 @@ func metricText(c *ui.Context, text string) ui.Element {
 
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots
 // display nothing. Settings sends original identity and location intent only;
-// nil means no settings action. Actions builds caller controls immediately.
+// location is "working" for WorkingBar and "round" for RoundMetrics. A nil
+// callback hides the action. Actions builds caller controls immediately.
 // Details are local to this keyed component/ref and never fetch asynchronously.
 type MetricsOptions struct {
 	Snapshot MetricsSnapshot
 	Slot     MetricsRef
 	IDs      []string
 	// DetailIDs selects and orders the readings in Details independently of
-	// IDs. Nil shows all readings in snapshot order. An empty slice hides the
-	// reading groups and keeps the round heading and available metadata.
+	// IDs. Nil uses snapshot order in WorkingBar and structured sections in
+	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
 	Scroll    *ui.ScrollState
 	Actions   func()
@@ -940,8 +941,8 @@ func workingFacePaletteFor(tok themepkg.Tokens, kind workingFaceKind) workingFac
 	return face
 }
 
-// WorkingBarOptions controls a reserved 36 DIP slot. Visible=false removes
-// Working content/focus while retaining geometry. Host actions belong outside
+// WorkingBarOptions reserves 28 DIPs when Minimal, otherwise 32 when Docked
+// or 36 by default. Visible=false keeps this space empty. Host actions belong outside
 // this slot and remain usable after stopping. Status must describe real facts;
 // disconnected/inactive consumers supply truthful stale wording and values.
 // Activity selects decoration only. All motion uses a shared paint clock;
@@ -951,7 +952,10 @@ type WorkingBarOptions struct {
 	Visible bool
 	Status  string
 	// Execution is an explicit observed task state. Zero retains the legacy
-	// Status/AnimateActivity/OrbPhase contract. Status may override its label.
+	// Status/AnimateActivity/OrbPhase contract. Explicit execution determines phase
+	// and running state instead of OrbPhase. AnimateActivity still gates motion.
+	// Waiting uses OrbResting.
+	// Status overrides the execution label unless Disconnected is set.
 	Execution ExecutionState
 	// Disconnected interrupts presentation without changing the execution or
 	// snapshot. Reconnection supplies a new authoritative host observation.

@@ -90,7 +90,7 @@ func View(c *ui.Context) {
 ## Message disclosure
 
 `Text` is literal text; newlines and Markdown punctuation remain intact.
-`PreviewLines` defaults to six. Text-only messages reuse
+`PreviewLines` defaults to six. Nonempty plain text with no content slot, attachment slot or valid inline tags and a nonnegative preview limit uses
 [`expandabletext.Text`](expandable-text.md) and its measured line boxes. Its opaque body supplies the exact material color
 for a small painted preview edge, avoiding a whole-text alpha mask during height
 changes. Unframed text keeps the transparent-surface behavior. When
@@ -146,9 +146,13 @@ see [button usage](button.md). `Attachments` appends native cards after Text or
 Content inside the same foldable message. The budget measures the complete
 presentation, rather than creating a separate image-count threshold.
 
+Clicking disclosure writes directly to the supplied `Expanded` boolean.
+With `Queued` and `Unframed` together, the body keeps its secondary ink and
+default queued caption but draws no dashed frame.
+
 ## Custom content and ownership
 
-`Content func()` replaces `Text` and builds synchronously inside the padded body.
+`Content func()` replaces `Text` and its inline tags and builds synchronously inside the padded body.
 Use this slot for a rich-text reader or other native content. The slot owns its
 own selection semantics when fully visible. Its native content shares the
 complete-message preview and is inert while cropped. `Actions func()` builds native
@@ -241,8 +245,14 @@ UTF-8 byte range `[Start, End)` with a stable `ID`, semantic `Kind`
 display `Label` (defaulting to `Text[Start:End]`), optional hover `Detail`
 tooltip/description and optional `Disabled` flag.
 
+Prefer a unique stable ID per chip. Duplicate or missing IDs are disambiguated
+by occurrence. Composer references expose Unicode rune offsets in `RuneStart`
+and `RuneEnd`. Convert both to UTF-8 byte offsets in the submitted text before
+constructing bubble tags. For example, the start of `@` in `猫 @file` is rune 2
+but byte 4.
+
 Invalid, out-of-range, non-UTF-8-boundary or overlapping ranges are ignored
-without panicking; unsorted inputs are ordered deterministically by range start.
+without panicking; unsorted inputs are ordered by start, then shorter end, then input order. The first accepted range wins each overlap.
 When `InlineTags` is empty (or contains no valid entries), `Bubble` takes its
 existing plain-text rendering path unchanged.
 

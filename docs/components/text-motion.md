@@ -21,6 +21,8 @@ Example imports for this page:
 
 ```go
 import (
+    "strconv"
+
     "github.com/mira-lake/mila-ui/ui/motion"
     "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -158,12 +160,12 @@ func renderOwnerScopedSwap(c *ui.Context, label string, show, suppress, reduced 
 
 `motion.NumericText` and `motion.ApplyNumeric` apply tabular lining numerals
 (`tnum`) and roll changing digits upward on increase and downward on decrease
-with `NumericCompact` (`240 ms`) or `NumericMetric` (`280 ms`) spring tempos:
+with `NumericCompact` (`240 ms`) or `NumericMetric` (`320 ms`) spring tempos:
 
 ```go
 func renderMetric(c *ui.Context, count int, reduced bool) {
     tok := theme.TokensFor(c.Theme())
-    motion.NumericText(c.Key("count"), "1,284", float64(count), motion.NumericOptions{
+    motion.NumericText(c.Key("count"), strconv.Itoa(count), float64(count), motion.NumericOptions{
         Tempo:        motion.NumericMetric,
         ReduceMotion: reduced,
     }).FontSize(24).FontWeight(600).TextColor(tok.Text.Primary)

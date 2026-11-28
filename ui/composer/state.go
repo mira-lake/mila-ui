@@ -92,7 +92,8 @@ const (
 // references still intact in Text at submission time; Attachments holds
 // zero-copy file summaries (raw bytes remain readable via
 // SubmitEvent.AttachmentData or dropzone.State.ItemData); PastedSnippets holds
-// a snapshot of active collapsed long-paste cards.
+// a snapshot of active collapsed long-paste cards. DraftAttachments contains
+// the included lightweight cards in the active draft.
 type SubmitEvent struct {
 	Text             string
 	Mode             SendMode
@@ -297,7 +298,8 @@ func (s *State) retireTransientUI() {
 // Close permanently disposes internally owned attachment and viewer resources
 // (canceling pending background preparation jobs and releasing owned thumbnails)
 // and resets transient UI state on s, including any image opened by s.
-// Caller-owned attachment resources remain caller-managed.
+// Close also releases draft-slot and checkout stashes held in caller-owned
+// file states. The caller remains responsible for closing those file states.
 func (s *State) Close() {
 	if s == nil {
 		return
@@ -562,6 +564,7 @@ func (s *State) EscapeStopArmed(now time.Time) bool {
 // yields space to that chrome and scrolls internally. Allow room for the
 // supplied slots and at least one line of editing. Synchronous slot callbacks
 // run during construction and must not retain build-scoped Elements.
+// OnEditor receives the configured native editor element during each build.
 type Options struct {
 	Label, Placeholder string
 	Status             Status

@@ -55,7 +55,7 @@ split is fixed at 50%.
 `Height` bounds the viewport (default 340). Native `FitContent` instead measures
 the full supplied text. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
-cached by both buffer identities/versions. The three palettes and local color
+cached by both buffer identities/versions. The six palettes listed by `codeblock.CodeStyles()` and local color
 modes reuse [CodeBlock](code-block.md); the entire frame, native panels and
 popups share that local appearance.
 

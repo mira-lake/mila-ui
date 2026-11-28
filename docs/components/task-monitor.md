@@ -8,7 +8,7 @@ publish jobs, and scheduled tasks. `TaskMonitor-01` (Background Task Monitor,
 It provides two synchronized presentation surfaces over the same `Task` slice
 and row layout:
 
-- **`taskmonitor.Popover(c, state, opts)`**: a quiet 26-DIP ghost trigger with
+- **`taskmonitor.Popover(c, state, opts)`**: a quiet 24-DIP ghost trigger with
   live status indicators and tabular-nums count badges that opens an upward
   floating panel above a composer toolbar or status bar.
 - **`taskmonitor.Panel(c, state, opts)`**: a three-stage collapsible section
@@ -55,6 +55,7 @@ func (m *Model) View(c *ui.Context) {
 		},
 		OnExpandAll: func() {
 			m.Panel.SetExpanded(true)
+			m.Panel.SetFullHeight(true)
 		},
 	}
 	ui.Row(c).FillWidth().Gap(16).Children(func() {

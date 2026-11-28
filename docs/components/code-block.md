@@ -54,7 +54,7 @@ unknown names use plain text; no language is guessed from the source.
 
 `Height` is the bounded body viewport in DIPs. With zero Height, the component
 estimates short logical content at 19.5 DIPs per line, with an 84 DIP minimum
-and `MaxHeight` cap (default 320). Additional wrapped rows scroll within that
+and an effective cap of `max(MaxHeight, 84)` (default 320). A cap of 40 therefore yields 84 DIPs. Compact and embedded automatic layouts cap the measured body plus padding at the configured limit without the 84-DIP floor. Additional wrapped rows scroll within that
 viewport. Horizontal scrolling remains native when wrapping is off. Native
 editor rendering handles the visible viewport of long content; initialization,
 snapshot replacement and full copy still process the complete source.

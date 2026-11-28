@@ -44,6 +44,10 @@ type CompletionCategory struct {
 // while preserving each item's original metadata and callbacks. Query results
 // distinguish equal IDs by trigger, category, label and insertion token.
 // Choices sharing all of these values follow their relative source order.
+// ArgHint describes command arguments. ReplaceTrigger inserts a new trigger rune.
+// With no replacement trigger, ExecuteOnSelect invokes OnCommand for a non-folder
+// item without submitting. Higher RecentRank breaks static ranking ties after pin
+// priority. Zero means unranked.
 type CompletionItem struct {
 	ID              string
 	Trigger         TriggerKind
@@ -112,6 +116,10 @@ func (k VariantCycleKey) matches(tk ui.TextKey) bool {
 
 // CompletionOptions configures four-symbol trigger completion ('@', '#', '$',
 // '/'), inline variant selection, and structured reference tracking.
+// For popup matches Query replaces Items and supplies ranked candidates without
+// local fuzzy scoring. Its query excludes the trigger symbol, recognized category
+// prefix and entity variant suffix. Trigger, category and variant filters still apply.
+// Instant selection with nil OnCommand does not fall back to OnSubmit.
 type CompletionOptions struct {
 	Items      []CompletionItem
 	Query      func(TriggerKind, string) []CompletionItem

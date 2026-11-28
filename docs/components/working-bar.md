@@ -50,7 +50,7 @@ if hasObservation {
 (color-cycling dot frames), `WorkingRaster` (Mila's original five-line mark),
 `WorkingOrb` (pearl-like internal folds), `WorkingParticles` (a round point sphere), or `WorkingParticleRing` (an independent circular orbit). These are presentation choices; they do not select
 a provider or infer execution. `WorkingActivity` exposes the same 28-DIP-wide
-decorative mark (28 DIP high for the two orb styles, 20 for the other variants) for a composition with its own truthful status label.
+decorative mark (28 DIP high for `WorkingOrb`, `WorkingParticles` and `WorkingParticleRing`, 20 for the other variants) for a composition with its own truthful status label.
 
 ## Codex dot
 
@@ -136,7 +136,7 @@ motion.
 
 ## Layout and observations
 
-The bar reserves 36 DIP in both visible and hidden states. The face uses a 1-DIP border, 8-DIP radius and 9-DIP horizontal padding.
+The bar reserves 28 DIP when minimal, otherwise 32 DIP when docked or 36 DIP by default, even when hidden. The default face uses a 1-DIP border, 5-DIP radius (`theme.RadiusCard`) and 9-DIP horizontal padding.
 Supplied active phases lift faintly from the quiet neutral surface with a restrained slate-accent border, subtle cool tint and a hairline top inner sheen in dark mode;
 waiting uses a very faint cool tint — noticeably subtler than active work — to set user-reply pauses apart from neutral terminal states, failure uses a whisper-muted danger hairline, disconnection uses a whisper-muted warning hairline, and completed, stopped, paused or ready observations rest on the quiet neutral face.
 The default Codex dot follows the same restrained semantic ink inside `WorkingBar` while preserving standalone `WorkingActivity` appearance.
@@ -145,20 +145,26 @@ Explicit execution facts determine the face independently of animation permissio
 The marker, label, readings region and fixed detail action stay on one line.
 Status text expands naturally to its label width without a fixed 112/180-DIP cap and retains leading priority on narrow bars. Inside `WorkingBar`, readings align to the right beside the fixed quiet `Details` button (separated by a 1-DIP hairline vertical divider whenever at least one reading fits) without horizontal scrolling: overflowing metric groups yield whole in order (`3 → 2 → 1 → 0`) while `Details` keeps the complete snapshot reachable (with optional `Metric.Group` section headers in the popover). Standalone `MetricStrip` retains horizontal scrolling. Reading values sit in subdued secondary regular weight (`400`) below the primary status label, unknown placeholders and units recede in muted caption ink, and the idle `Details` button rests in muted caption weight (`400`) before brightening on hover, press or open. The host owns the surrounding working area and actions; do not put a second editor or execution queue in this bar.
 
+### Metrics ownership and exact values
+
 With no metrics the bar presents only its marker and label. Supply a matching
 `MetricsOptions.Snapshot` and `Slot` for current-round readings and a fixed detail
-button; see [metrics ownership and exact values](working-bar.md). A mismatch
+button. A mismatch
 leaves the reserved slot empty. An explicitly empty `IDs` hides summary fields
 while keeping Details for an available snapshot. `DetailIDs` independently
 selects the visible detail rows in caller order. Sections follow the first
 listed row for each `Metric.Group`, and each section follows the row order.
-With nil `DetailIDs`, Details shows every available reading in snapshot order.
+With nil `DetailIDs`, `WorkingBar` shows every available reading in snapshot order, while `RoundMetrics` uses its structured sections.
 With an empty slice, Details keeps the available round information and omits
 the reading sections. Missing values remain missing;
 the component does not generate elapsed time, token counts, percentages or speed.
 
+With nil `IDs`, WorkingBar selects `elapsed`, `total`, `speed` in order.
+RoundMetrics selects `model`, `thinking`, `elapsed`, `total`, `speed`, `hit`.
+`Settings(ref, location)` receives the snapshot reference and either `"working"` (WorkingBar) or `"round"` (RoundMetrics).
+
 For new callers, supply explicit `Execution` and independent `Disconnected`
-facts, with `AnimateActivity` granting decorative motion. Waiting retains the
+facts. Explicit execution selects the phase and running state independently of `AnimateActivity`. Waiting retains the
 current task; a real resumable suspension can use ExecutionPaused. After a
 confirmed ending keep Visible=true with the original terminal snapshot and
 its Completed, Stopped or Failed result. An interrupted connection freezes
@@ -213,9 +219,7 @@ material; the generic OrbPaused phase remains available for real suspension.
 ## Execution and status-text motion
 
 Use explicit `Execution` and independent `Disconnected` observations for new
-consumers; [state definitions](working-state.md) describe their meaning. Keep
-`AnimateActivity: true` when motion is permitted, including when a logical phase
-becomes quiet. The state gates movement; stopping holds the pose immediately,
+consumers; [state definitions](working-state.md) describe their meaning. Set `AnimateActivity` to permit continuous motion while working or thinking. Waiting uses a resting phase. The state gates movement; stopping holds the pose immediately,
 then light, halo and glyph highlights fade for about 300ms. Reduced motion,
 inactive windows and hidden drawings settle immediately. The existing 300ms
 face/border transition remains.
@@ -264,12 +268,25 @@ Detail links connect work progress and readings to the distinct task, activity a
 
 ## Round metrics footer (`RoundMetrics`)
 
-`RoundMetrics` (`Working-12`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the structured details popover.
+`RoundMetrics` (`Working-12`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the details popover.
 
 Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
 
 - `Tone` applies only to `Known` readings; unknown readings (`Known == false`) remain quiet.
 - `MetricToneWarning` and `MetricToneDanger` render as semantic pills with an alert icon, add a subtle corner dot to the details trigger, and stay prioritized in narrow containers (e.g. 390 DIP).
-- The details popover organizes the round into a header (`model · thinking` subtitle + close button), hero KPIs (`total` / `elapsed` / `speed`), indented token breakdown (`input` → `read`/`write`, `output` → `reasoning`), a cache-hit progress bar with optional `AlertNote` callout, and compact metadata.
+
+For summary defaults and settings callbacks, see [Metrics ownership and exact values](#metrics-ownership-and-exact-values).
+
+With nil `DetailIDs`, the footer places readings by `Metric.ID`:
+
+| Section | IDs |
+| --- | --- |
+| Header subtitle | `model`, `thinking` |
+| Hero readings | `total`, `elapsed`, `speed` |
+| Token breakdown | `input` with indented `read`, `write`; `output` with indented `reasoning` |
+| Cache-hit bar | `hit` |
+| Trailing rows | Every reading not placed above |
+
+Any non-nil `DetailIDs` uses the plain grouped layout. An empty non-nil slice shows no readings.
 
 [Implementation](../../ui/working)
