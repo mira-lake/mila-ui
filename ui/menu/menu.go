@@ -531,7 +531,7 @@ func (s *menuHoverState) before(c *ui.Context, anchor ui.Element, open *bool, en
 	if !entered && !s.dwell.Active() {
 		return false
 	}
-	if s.dwell.Ready(c, c.Now(), overlay.HoverOpenDelay) && s.dwell.ConfirmAnchor(c, anchor) {
+	if s.dwell.ReadyOn(c, anchor, overlay.HoverOpenDelay) {
 		*open = true
 		s.session = true
 		return true

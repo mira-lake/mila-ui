@@ -337,3 +337,44 @@ func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing
 		t.Fatal("searchable sibling Filter B leaked Filter A's search query and hid its own items")
 	}
 }
+
+func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
+	for _, query := range []string{"", "Ap"} {
+		t.Run("query="+query, func(t *testing.T) {
+			open := false
+			groups := []menu.MenuGroup{{Items: []menu.Entry{{
+				ID: "fruit", Label: "Fruit", SearchPlaceholder: "Find fruit",
+				Children: []menu.MenuGroup{{Items: []menu.Entry{
+					{ID: "apple", Label: "Apple"}, {ID: "pear", Label: "Pear"},
+				}}},
+			}}}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Options"})
+			}, 640, 480)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeySlash)
+			tt.Type(query)
+			checkSearch := func() {
+				t.Helper()
+				if !tt.Focused("Find fruit") || !tt.HasText("Apple") || tt.HasText("Pear") != (query == "") {
+					t.Fatalf("expected focused search with results for %q", query)
+				}
+			}
+			checkSearch()
+			tt.Compose("ni", 2)
+			tt.Key(0, ui.KeyEscape)
+			checkSearch()
+			tt.Compose("", 0)
+			tt.Type("pl")
+			if !tt.HasText("Apple") || tt.HasText("Pear") {
+				t.Fatal("typing after composition did not filter the submenu")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !tt.HasText("Pear") {
+				t.Fatal("ordinary Escape did not clear the search filter")
+			}
+		})
+	}
+}

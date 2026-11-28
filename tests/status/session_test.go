@@ -631,3 +631,50 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionDotPaintAvailability(t *testing.T) {
+	for _, tone := range []status.SessionTone{status.SessionRunning, status.SessionInterrupting, status.SessionUnknown} {
+		for _, saturation := range []status.SessionDotSaturation{status.SessionDotStandard, status.SessionDotMonochrome} {
+			t.Run(fmt.Sprintf("%s/saturation=%d", tone, saturation), func(t *testing.T) {
+				var pause string
+				options := status.SessionStatusOptions{Tone: tone, Saturation: saturation, ReduceMotion: true}
+				var top float32
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Scroll(c).Size(60, 40).Children(func() {
+						status.SessionStatusDot(c, options).Absolute().Top(top).Disabled(pause == "dot")
+					}).Disabled(pause == "ancestor")
+				}, 60, 40)
+
+				for _, reason := range []string{"inactive", "hidden", "dot", "ancestor", "tangent"} {
+					pause = reason
+					tt.SetWindowActive(reason != "inactive")
+					tt.SetWindowHidden(reason == "hidden")
+					if reason == "tangent" {
+						top = 38.5 // 11-DIP halo starts at the bottom clip edge.
+						if tone == status.SessionUnknown {
+							top = 38 // 10-DIP arc starts at the same edge.
+						}
+					}
+					options.ReduceMotion = true
+					tt.Frame()
+					still := bytes.Clone(tt.Image().Pix)
+					options.ReduceMotion = false
+					tt.Frame()
+					if tt.FramePending() {
+						t.Errorf("%s: paused dot scheduled a frame", reason)
+					}
+					if reason != "tangent" && reason != "hidden" && !bytes.Equal(still, tt.Image().Pix) {
+						t.Errorf("%s: paused glyph differs from reduced motion", reason)
+					}
+					pause, top = "", 0
+					tt.SetWindowHidden(false)
+					tt.SetWindowActive(true)
+					tt.Frame()
+					if !tt.FramePending() {
+						t.Errorf("%s: visible enabled dot did not resume", reason)
+					}
+				}
+			})
+		}
+	}
+}

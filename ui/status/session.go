@@ -185,6 +185,11 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		slotW = 28
 	}
 	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
+	moving := !reduced && !focusedQuiet && (tone == SessionRunning || tone == SessionInterrupting || tone == SessionUnknown)
+	var watch paintutil.DisabledWatch
+	if moving {
+		watch = paintutil.BindDisabledWatch(c, dot)
+	}
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W/2
 		cy := r.Y + r.H/2
@@ -216,52 +221,65 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			p.Stroke(box, color, 3.5, 1)
 			return
 		}
-		if tone == SessionUnknown {
-			spinRect := ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}
-			if reduced {
-				spinnerpaint.PaintArc(p, spinRect, color, ui.Color{}, -math.Pi/4)
+		var animRect ui.Rect
+		animate := false
+		if moving {
+			size := float32(11)
+			if tone == SessionUnknown {
+				size = 10
+			}
+			animRect = ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}
+			if !paintutil.VisibleOverlap(animRect, p.Visible()) {
 				return
 			}
-			// MyGo can call Draw just beyond the clip. Schedule only when
-			// some of the animated arc intersects the visible area.
-			if !paintutil.VisibleOverlap(spinRect, p.Visible()) {
-				return
-			}
-			spinnerpaint.PaintArc(p, spinRect, color, ui.Color{}, spinnerpaint.ArcHead(p.Now(), false))
-			p.AnimationFrameRate(30)
-			return
+			animate = paintutil.PaintActive(c, animRect, p.Visible()) && !watch.Disabled(c)
 		}
-		if o.Saturation == SessionDotMonochrome {
-			paintMonochromeSessionDot(p, tok, tone, cx, cy, box, color, reduced)
+		if tone == SessionUnknown {
+			head := -math.Pi / 4
+			if animate {
+				head = spinnerpaint.ArcHead(p.Now(), false)
+				p.AnimationFrameRate(30)
+			}
+			spinnerpaint.PaintArc(p, ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, color, ui.Color{}, head)
 			return
 		}
 		ink := color
-		if !reduced && (tone == SessionRunning || tone == SessionInterrupting) {
-			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
-			// MyGo can call Draw just beyond the clip. Schedule only when
-			// some of the animated ink intersects the visible area.
-			if !paintutil.VisibleOverlap(halo, p.Visible()) {
+		if o.Saturation == SessionDotMonochrome {
+			if !animate {
+				paintMonochromeSessionDot(p, tok, tone, cx, cy, box, color)
 				return
 			}
-			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
-			ink = color.Alpha(.72 + .28*wave)
-			p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
-			p.AnimationFrameRate(30)
+			ink = tok.Text.Primary
 		}
-		if tone == SessionInterrupting {
-			p.Stroke(box, ink, 3.5, 1)
-			p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
+		if animate {
+			paintSessionPulse(p, tone, box, animRect, ink)
 			return
 		}
-		p.Fill(box, ink, 3.5)
+		paintSessionCore(p, tone, box, ink)
 	})
 	return dot
+}
+
+func paintSessionPulse(p *ui.Painter, tone SessionTone, box, halo ui.Rect, color ui.Color) {
+	wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
+	p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
+	paintSessionCore(p, tone, box, color.Alpha(.72+.28*wave))
+	p.AnimationFrameRate(30)
+}
+
+func paintSessionCore(p *ui.Painter, tone SessionTone, box ui.Rect, ink ui.Color) {
+	if tone == SessionInterrupting {
+		p.Stroke(box, ink, 3.5, 1)
+		p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
+		return
+	}
+	p.Fill(box, ink, 3.5)
 }
 
 // paintMonochromeSessionDot distinguishes every non-hollow/non-arc tone through
 // shape, contrast, and motion so monochrome and reduced-motion states remain
 // visually separable without color cues.
-func paintMonochromeSessionDot(p *ui.Painter, tok theme.Tokens, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color, reduced bool) {
+func paintMonochromeSessionDot(p *ui.Painter, tok theme.Tokens, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color) {
 	switch tone {
 	case SessionError:
 		p.Fill(box, tok.Text.Primary, 1.5)
@@ -276,32 +294,8 @@ func paintMonochromeSessionDot(p *ui.Painter, tok theme.Tokens, tone SessionTone
 	case SessionIdle:
 		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, tok.Border.Control, 2.5)
 	case SessionInterrupting:
-		ink := tok.Text.Primary
-		if !reduced {
-			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
-			if !paintutil.VisibleOverlap(halo, p.Visible()) {
-				return
-			}
-			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
-			ink = tok.Text.Primary.Alpha(.72 + .28*wave)
-			p.Fill(halo, tok.Text.Primary.Alpha(.05+.13*wave), 5.5)
-			p.AnimationFrameRate(30)
-		}
-		p.Stroke(box, ink, 3.5, 1)
-		p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
+		paintSessionCore(p, tone, box, tok.Text.Primary)
 	case SessionRunning:
-		if !reduced {
-			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
-			if !paintutil.VisibleOverlap(halo, p.Visible()) {
-				return
-			}
-			wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
-			ink := tok.Text.Primary.Alpha(.72 + .28*wave)
-			p.Fill(halo, tok.Text.Primary.Alpha(.05+.13*wave), 5.5)
-			p.Fill(box, ink, 3.5)
-			p.AnimationFrameRate(30)
-			return
-		}
 		// Under monochrome + reduced motion, draw a crisp outer halo ring around
 		// the active core so Running stays distinct from Unread and Interrupting.
 		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, tok.Border.Control, 4.5, 1)

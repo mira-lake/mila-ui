@@ -438,7 +438,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			if !st.hoverDwell.Ready(c, now, delay) || !st.hoverDwell.ConfirmAnchor(c, anchor) {
+			if !st.hoverDwell.ReadyOn(c, anchor, delay) {
 				if o.Scope.armPending(st.token, st.services) {
 					// Let the current panel prepare its exit while the successor waits.
 					c.Invalidate()
