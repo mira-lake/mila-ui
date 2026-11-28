@@ -500,7 +500,7 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 			OnPickFiles:              pickFn,
 			PickerUnavailableMessage: dropzoneCopy(locale, "WasmPickerBoundary"),
 			OnUpload:                 d.uploadHandler(now),
-			OnChange: func(items []dropzone.Item) {
+			OnChange: func(items []dropzone.ItemSummary) {
 				d.LastSummary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)})
 			},
 			OnRemove: func(item dropzone.Item) {

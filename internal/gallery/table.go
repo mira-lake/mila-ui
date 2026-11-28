@@ -149,7 +149,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 	if d.Empty {
 		count = 0
 	}
-	d.List.HeaderCell = func(_ ui.Element, col int) {
+	headerCell := func(_ ui.Element, col int) {
 		if columns[col].ID != "selection" {
 			return
 		}
@@ -157,7 +157,6 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 		checkbox.CheckboxState(c, &all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
 			OnClick(func() { d.selectAll(count, all == ui.CheckOn) })
 	}
-	defer func() { d.List.HeaderCell = nil }()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
@@ -216,7 +215,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
 				}
 			})
-		}, table.Options{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
+		}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			ui.Box(c).Grow(1)
@@ -252,8 +251,7 @@ columns := []ui.TableColumn{
     {ID: "due", Title: "Due", Width: 110, Sortable: true},
     {ID: "score", Title: "Score", Width: 90, Align: ui.End, Sortable: true},
 }%s
-// Build the header checkbox during this Table call; clear the callback after it.
-list.HeaderCell = func(_ ui.Element, col int) {
+headerCell := func(_ ui.Element, col int) {
     if columns[col].ID != "selection" { return }
     checked := 0
     for _, row := range rows { if selected.Has(row.ID) { checked++ } }
@@ -282,9 +280,9 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
     }
     renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
 }, table.Options{
+    HeaderCell: headerCell,
     Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
 }).Height(336)
-list.HeaderCell = nil
 // Restore supplied order without changing selected IDs:
 // sort = ui.SortOrder{}; rows = slices.Clone(sourceRows).`, empty, columnSettings, d.Reduced)
 	})

@@ -11,6 +11,10 @@ import (
 // Options configures native table presentation. The host owns rows,
 // ordering, selection, stable keys and the lifetime of its ListState.
 type Options struct {
+	// HeaderCell overrides state.HeaderCell for this build of a non-nil state.
+	// Table restores the previous handler on return, including nested calls and panic.
+	// A nil handler preserves the state's handler. A nil state uses native headers.
+	HeaderCell   func(ui.Element, int)
 	Label        string
 	ReduceMotion bool
 	EmptyMessage string
@@ -29,6 +33,11 @@ type Options struct {
 // horizontal scrolling, selection and keyboard behavior remain available.
 // Set a bounded Height or Grow on the returned table in its host layout.
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
+	if state != nil && o.HeaderCell != nil {
+		previous := state.HeaderCell
+		state.HeaderCell = o.HeaderCell
+		defer func() { state.HeaderCell = previous }()
+	}
 	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
 	tok := theme.TokensFor(c.Theme())
 	sortedSurface := tok.Surface.Base

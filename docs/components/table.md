@@ -71,9 +71,10 @@ source-data processing.
 
 The gallery adds a fixed, unsortable checkbox column using
 `checkbox.CheckboxState` with `checkbox.Options.HideLabel`. The label remains its
-accessible name. `ListState.HeaderCell` builds the all/mixed checkbox in that
-column; the host clears that callback after the table call rather than retaining
-its render Context. Checkbox clicks update the same stable-ID selection without
+accessible name. `table.Options.HeaderCell` builds the all/mixed checkbox in that
+column during this build. With a non-nil state, Table restores the previous
+handler on return. A nil option uses the state’s handler, and a nil state
+uses native headers. Checkbox clicks update the same stable-ID selection without
 also selecting a row. Native row Ctrl/Cmd and Shift selection remains available.
 
 Keep an authoritative source snapshot separately from sorted rows. Derive order
@@ -137,13 +138,12 @@ hidden := map[string]bool{} // Host defaults: all fields visible.
 
 // During each build, including builds with no hidden fields:
 columns := columnLayout.Project(&list.Columns, catalog, hidden)
-list.HeaderCell = func(header ui.Element, col int) {
+headerCell := func(header ui.Element, col int) {
     if columns[col].ID == "selection" { renderSelectAll(header) }
 }
 table.Table(c, &list, columns, len(rows), func(row, col int) {
     renderCellByID(rows[row], columns[col].ID)
-}, table.Options{Label: "Projects"}).Height(336)
-list.HeaderCell = nil // Never retain this build's Context or elements.
+}, table.Options{HeaderCell: headerCell, Label: "Projects"}).Height(336)
 ```
 
 Native Table supplies indexes into the **projected slice**, even when the visual

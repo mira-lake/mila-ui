@@ -39,7 +39,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 				Attachments: composer.AttachmentOptions{
 					Enabled: true,
 					Dropzone: dropzone.Options{
-						OnChange: func([]dropzone.Item) {
+						OnChange: func([]dropzone.ItemSummary) {
 							onChangeCount.Add(1)
 						},
 						OnUpload: func(_ dropzone.Item, _ dropzone.UploadAttempt) func() {
@@ -161,7 +161,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 				Attachments: composer.AttachmentOptions{
 					Enabled: true,
 					Dropzone: dropzone.Options{
-						OnChange: func([]dropzone.Item) {
+						OnChange: func([]dropzone.ItemSummary) {
 							if unmounted.Load() {
 								postUnmountChanges.Add(1)
 							}

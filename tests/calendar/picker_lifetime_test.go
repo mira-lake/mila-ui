@@ -50,7 +50,7 @@ func testCalendarFieldUnavailable(t *testing.T, form, cause string) {
 				calendar.DatePicker(c, state, &day, o)
 			} else {
 				calendar.DateRangePicker(c, state, &period, calendar.DateRangePickerOptions{
-					DatePickerOptions: o, OnChange: func(calendar.DateRange) { events++ },
+					Label: o.Label, Today: o.Today, Disabled: o.Disabled, OnChange: func(calendar.DateRange) { events++ },
 				})
 			}
 		})

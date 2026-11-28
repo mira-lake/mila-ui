@@ -33,7 +33,7 @@ func TestRestoreSelectionDetachesSupersededUploadsBeforeCancel(t *testing.T) {
 				}
 			}
 		},
-		OnChange: func(items []dropzone.Item) {
+		OnChange: func(items []dropzone.ItemSummary) {
 			if len(items) > 0 {
 				changes = append(changes, items[0].Name)
 			}
@@ -61,7 +61,7 @@ func TestUploadStashedDuringStartKeepsItsCancel(t *testing.T) {
 			var attempt dropzone.UploadAttempt
 			var cancels int
 			s.Configure(dropzone.Rules{
-				OnChange: func(items []dropzone.Item) {
+				OnChange: func(items []dropzone.ItemSummary) {
 					if during == "retry notification" && len(items) == 1 {
 						stash = s.StashSelection()
 					}
@@ -116,5 +116,38 @@ func TestReplaceCancelsOnlyUploadsFromPreviousSelection(t *testing.T) {
 	s.Close()
 	if !slices.Equal(canceled, []string{"old.txt", "new.txt"}) || fresh.Active() {
 		t.Fatalf("close canceled %q, new upload active = %t", canceled, fresh.Active())
+	}
+}
+
+func TestRetrySummarySurvivesReentrantCancellation(t *testing.T) {
+	for _, action := range []string{"clear", "close"} {
+		t.Run(action, func(t *testing.T) {
+			s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "retry", Name: "notes.txt", Data: []byte("notes"), Status: dropzone.StatusFailed, Retryable: true}})
+			defer s.Close()
+			var saved []dropzone.ItemSummary
+			s.Configure(dropzone.Rules{
+				OnChange: func(items []dropzone.ItemSummary) {
+					if len(items) == 0 {
+						if items != nil {
+							t.Error("empty selection has non-nil summary")
+						}
+						return
+					}
+					saved = items
+					if action == "clear" {
+						s.Clear()
+					} else {
+						s.Close()
+					}
+				},
+				OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() {
+					t.Fatal("canceled retry started upload")
+					return nil
+				},
+			})
+			if !s.Retry("retry") || s.Len() != 0 || len(saved) != 1 || saved[0].ID != "retry" || saved[0].Name != "notes.txt" || !saved[0].HasData || saved[0].Status != dropzone.StatusUploading {
+				t.Fatalf("retry snapshot after %s: %+v", action, saved)
+			}
+		})
 	}
 }

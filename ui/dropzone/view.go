@@ -73,8 +73,8 @@ type Options struct {
 	// When nil, added files remain plain local selections (StatusNone).
 	OnUpload UploadHandler
 	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
-	// Intermediate SetProgress ticks do not re-clone the items slice.
-	OnChange func([]Item)
+	// It receives detached metadata without file bytes. Intermediate SetProgress ticks are silent.
+	OnChange func([]ItemSummary)
 	// OnRemove runs when an item is explicitly removed from the current selection.
 	OnRemove func(Item)
 }

@@ -83,7 +83,7 @@ func TestCalendarRangeConstraintsAndPresets(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Padding(20).Children(func() {
 			c.Key("range")
-			calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Today: today, Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -15), Max: today.AddDate(0, 0, 30), MaxDays: 7}}, OnChange: func(r calendar.DateRange) {
+			calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{Label: "Period", Today: today, Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -15), Max: today.AddDate(0, 0, 30), MaxDays: 7}, OnChange: func(r calendar.DateRange) {
 				events++
 				if !r.Start.Equal(value.Start) || !r.End.Equal(value.End) {
 					t.Fatal("range callback before binding")
@@ -189,7 +189,7 @@ func TestCalendarRenderEvidence(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Padding(20).Children(func() {
 					c.Key("range")
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{DatePickerOptions: calendar.DatePickerOptions{Label: "Report period", Today: today, Clearable: true, ShowToday: true}, Months: 2})
+					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{Label: "Report period", Today: today, Clearable: true, ShowToday: true, Months: 2})
 				})
 			}, width, 620)
 			calClick(t, tt, "Report period")

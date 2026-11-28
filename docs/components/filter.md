@@ -95,8 +95,7 @@ For existing consumers, `Text`, `Date`, `Multiple` and unary predicate storage
 remain validated. `Condition.Text` stores nonblank text or an ISO civil date;
 `Values` stores option IDs. Unused storage must be empty. Their value editing
 belongs to the host; the basic toolbar does not provide free-text,
-calendar, multiselect or operator editors. Legacy action fields in `Labels`
-remain source-compatible but do not add confirmation UI. Nil `OnChange` allows
+calendar, multiselect or operator editors. Nil `OnChange` allows
 inspection and blocks mutation; `Disabled` blocks user interaction while still
 accepting host updates.
 

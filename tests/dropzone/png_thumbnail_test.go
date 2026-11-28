@@ -98,12 +98,16 @@ func TestPNGThumbnailAfterBufferReuse(t *testing.T) {
 				t.Cleanup(s.Close)
 				var changes, uploads int
 				s.Configure(dropzone.Rules{
-					OnChange: func(items []dropzone.Item) {
+					OnChange: func(items []dropzone.ItemSummary) {
 						changes++
-						if len(items) != 1 || !bytes.Equal(items[0].Data, original) {
+						if len(items) != 1 || !items[0].HasData {
+							t.Fatal("missing PNG summary")
+						}
+						data, ok := s.ItemData(items[0].ID)
+						if !ok || !bytes.Equal(data, original) {
 							t.Fatal("change snapshot did not contain the original PNG")
 						}
-						copy(items[0].Data, replacement)
+						copy(data, replacement)
 					},
 					OnUpload: func(item dropzone.Item, _ dropzone.UploadAttempt) func() {
 						uploads++

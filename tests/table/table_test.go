@@ -368,3 +368,56 @@ func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
 		})
 	}
 }
+
+func TestHeaderCellNestedOverrides(t *testing.T) {
+	cols := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "note", Title: "Note"}}
+	var state ui.ListState
+	var calls []string
+	state.HeaderCell = func(ui.Element, int) { calls = append(calls, "original") }
+	tt := ui.NewTester(func(c *ui.Context) {
+		calls = nil
+		outer := func(_ ui.Element, col int) {
+			calls = append(calls, "outer "+cols[col].ID)
+			if col == 0 {
+				// A ListState may appear only once per native window build.
+				innerCalled := false
+				ui.NewTester(func(inner *ui.Context) {
+					table.Table(inner, &state, cols[:1], 0, nil, table.Options{
+						HeaderCell: func(ui.Element, int) { innerCalled = true },
+					})
+				}, 300, 200)
+				if innerCalled {
+					calls = append(calls, "inner")
+				}
+			} else {
+				ui.Text(c, "Custom note")
+			}
+		}
+		table.Table(c.Key("outer"), &state, cols, 0, nil, table.Options{HeaderCell: outer})
+		state.HeaderCell(ui.Element{}, 0)
+		table.Table(c.Key("local"), nil, cols, 0, nil, table.Options{HeaderCell: func(ui.Element, int) { t.Fatal("nil state used override") }})
+	}, 700, 500)
+	if !slices.Equal(calls, []string{"outer name", "inner", "outer note", "original"}) || !tt.HasText("Custom note") || !tt.HasText("Name") {
+		t.Fatalf("nested table headers = %v", calls)
+	}
+}
+
+func TestHeaderCellRestoredAfterPanic(t *testing.T) {
+	restored := false
+	state := ui.ListState{HeaderCell: func(ui.Element, int) { restored = true }}
+	func() {
+		defer func() {
+			if got := recover(); got != "header" {
+				t.Fatalf("unexpected panic: %v", got)
+			}
+		}()
+		ui.NewTester(func(c *ui.Context) {
+			cols := []ui.TableColumn{{ID: "name", Title: "Name"}}
+			table.Table(c, &state, cols, 0, nil, table.Options{HeaderCell: func(ui.Element, int) { panic("header") }})
+		}, 300, 200)
+	}()
+	state.HeaderCell(ui.Element{}, 0)
+	if !restored {
+		t.Fatal("lost previous header after panic")
+	}
+}

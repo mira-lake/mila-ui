@@ -34,12 +34,11 @@ func TestColumnLayoutNativeResizeHideMoveRestore(t *testing.T) {
 		focused = tableHandle.Focused(c)
 		firstBuilt = 1000
 		cols := projection.Project(&list.Columns, catalog, hidden)
-		list.HeaderCell = func(e ui.Element, col int) { e.Label("header:" + cols[col].ID) }
-		defer func() { list.HeaderCell = nil }()
+		headerCell := func(e ui.Element, col int) { e.Label("header:" + cols[col].ID) }
 		table.Table(c, &list, cols, 40, func(row, col int) {
 			firstBuilt = min(firstBuilt, row)
 			ui.Text(c, "value:"+cols[col].ID)
-		}, table.Options{Label: "Records"}).Bind(&tableHandle).Fill()
+		}, table.Options{HeaderCell: headerCell, Label: "Records"}).Bind(&tableHandle).Fill()
 	}, 650, 240)
 	header := func(id string) ui.Rect {
 		t.Helper()
@@ -231,10 +230,9 @@ func ExampleColumnLayout() {
 	hidden := map[string]bool{"owner": true}
 	tt := ui.NewTester(func(c *ui.Context) {
 		columns := retained.Project(&list.Columns, catalog, hidden)
-		list.HeaderCell = func(header ui.Element, col int) {
+		headerCell := func(header ui.Element, col int) {
 			header.Label(columns[col].Title)
 		}
-		defer func() { list.HeaderCell = nil }()
 		table.Table(c, &list, columns, 1, func(row, col int) {
 			switch columns[col].ID {
 			case "name":
@@ -244,7 +242,7 @@ func ExampleColumnLayout() {
 			case "score":
 				ui.Text(c, "92")
 			}
-		}, table.Options{Label: "Projects"}).Height(200)
+		}, table.Options{HeaderCell: headerCell, Label: "Projects"}).Height(200)
 	}, 500, 240)
 	_ = tt
 	// Output:

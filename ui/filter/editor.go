@@ -15,9 +15,7 @@ import (
 )
 
 // Labels localizes toolbar actions. Empty labels use library locale defaults.
-// Apply, Cancel, Edit, Operator and Value remain for source compatibility with
-// the former rule editor; the facet toolbar does not render those actions.
-type Labels struct{ Add, Clear, Apply, Cancel, Remove, Edit, Field, Operator, Value, All, Empty, Invalid string }
+type Labels struct{ Add, Clear, Remove, Field, All, Empty, Invalid string }
 
 // MenuStyle selects field-to-value navigation without changing condition data.
 type MenuStyle uint8

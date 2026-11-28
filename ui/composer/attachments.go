@@ -127,7 +127,7 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 	userOnChange := dzOpts.OnChange
 	if userOnChange != nil || o.Attachments.OnAttachmentsChange != nil {
 		onAttachmentsChange := o.Attachments.OnAttachmentsChange
-		dzOpts.OnChange = func(items []dropzone.Item) {
+		dzOpts.OnChange = func(items []dropzone.ItemSummary) {
 			if userOnChange != nil {
 				userOnChange(items)
 			}

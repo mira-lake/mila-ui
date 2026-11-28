@@ -18,8 +18,8 @@ type Rules struct {
 	Locale     string
 	OnUpload   UploadHandler
 	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
-	// Intermediate SetProgress ticks do not re-clone the items slice.
-	OnChange func([]Item)
+	// It receives detached metadata without file bytes. Intermediate SetProgress ticks are silent.
+	OnChange func([]ItemSummary)
 	OnRemove func(Item)
 }
 
@@ -332,7 +332,7 @@ func (s *State) indexOf(id string) int {
 
 func (s *State) notifyChange() {
 	if s.rules.OnChange != nil {
-		s.rules.OnChange(s.Items())
+		s.rules.OnChange(s.Summaries())
 	}
 }
 

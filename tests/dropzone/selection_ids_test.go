@@ -68,7 +68,7 @@ func TestReplaceSkipsIDAwaitingUploadCancellation(t *testing.T) {
 	var changes []int
 	var added dropzone.UploadAttempt
 	s.Configure(dropzone.Rules{
-		OnChange: func(items []dropzone.Item) { changes = append(changes, len(items)) },
+		OnChange: func(items []dropzone.ItemSummary) { changes = append(changes, len(items)) },
 		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
 			if item.ID != "dz-0" {
 				added = attempt

@@ -99,8 +99,10 @@ func renderCalendarForm(c *ui.Context, index int, d *calendarDemo) {
 	} else if index < 11 {
 		calendar.DatePicker(c, &d.Field, &d.Day, o)
 	} else {
-		o.Clearable = true
-		rangeOptions := calendar.DateRangePickerOptions{DatePickerOptions: o, Months: 2}
+		rangeOptions := calendar.DateRangePickerOptions{
+			Label: o.Label, Today: o.Today, WeekStartsOn: &first, Constraints: o.Constraints,
+			Disabled: d.Disabled, ReadOnly: d.ReadOnly, ShowToday: d.ShowToday, Clearable: true, Months: 2,
+		}
 		if index == 12 {
 			rangeOptions.Presets = calPresets(c.Locale())
 		}
@@ -122,7 +124,7 @@ func (d *calendarDemo) source(index int, language string) string {
 			constraints = "\n    Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -3), Max: today.AddDate(0, 1, 0),\n        DisabledDate: func(d time.Time) bool { return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday }},"
 		}
 		if index == 13 {
-			constraints = "\n        Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -14), Max: today.AddDate(0, 1, 0), MaxDays: 7},"
+			constraints = "\n    Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -14), Max: today.AddDate(0, 1, 0), MaxDays: 7},"
 		}
 		if index < 11 {
 			return "// Window model: field calendar.DateFieldState, day time.Time. Zero day means empty.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"date\")\ncalendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{\n    " + common + "\n    Mode: calendar." + modes[calMode(index)] + fmt.Sprintf(", Clearable: %t, Confirm: %t,", index == 4, index == 6) + constraints + "\n})"
@@ -135,7 +137,7 @@ func (d *calendarDemo) source(index int, language string) string {
 		if index == 12 {
 			prefix += "month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())\n"
 		}
-		return prefix + "c.Key(\"date-range\")\ncalendar.DateRangePicker(c, &field, &value, calendar.DateRangePickerOptions{\n    DatePickerOptions: calendar.DatePickerOptions{\n        " + common + " Clearable: true," + constraints + "\n    },\n    Months: 2," + presets + "\n})"
+		return prefix + "c.Key(\"date-range\")\ncalendar.DateRangePicker(c, &field, &value, calendar.DateRangePickerOptions{\n    " + common + " Clearable: true," + constraints + "\n    Months: 2," + presets + "\n})"
 	})
 }
 func (s *State) calendarSections(index int) []documentSection {

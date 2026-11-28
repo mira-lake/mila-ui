@@ -12,7 +12,7 @@ import (
 
 func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 	for _, kind := range []string{
-		"call", "expanded call", "recap", "retry", "pixel outline", "compaction",
+		"call", "expanded call", "recap", "retry", "compaction",
 		"header", "trailing header", "folded group", "open group", "separated group",
 	} {
 		t.Run(kind, func(t *testing.T) {
@@ -34,9 +34,8 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 						o := card.ToolCallOptions{Name: "Read", Status: "Running", Icon: icons.Terminal(), Busy: true}
 						var el ui.Element
 						switch kind {
-						case "call", "retry", "pixel outline", "compaction":
+						case "call", "retry", "compaction":
 							o.RetryField = kind == "retry"
-							o.PixelOutline = kind == "pixel outline"
 							o.CompactionField = kind == "compaction"
 							el = card.ToolCall(c, nil, o)
 						case "expanded call":
@@ -90,7 +89,7 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 				// Isolate the field or leading icon from the status spinner.
 				pixels := toolIconRegion
 				attempts := 3
-				if kind == "retry" || kind == "pixel outline" || kind == "compaction" {
+				if kind == "retry" || kind == "compaction" {
 					pixels = func(tt *ui.Tester, r ui.Rect) []byte {
 						return regionPixels(tt, int(r.X)+30, int(r.Y)+2, int(r.X+r.W)-12, int(r.Y)+8)
 					}

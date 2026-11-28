@@ -98,8 +98,8 @@ func TestCalendarRangePresetAdoptsMidnightInOriginalLocation(t *testing.T) {
 		ui.Column(c).Padding(16).Children(func() {
 			c.Key("range")
 			calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
-				DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Today: today},
-				Presets:           []calendar.DateRangePreset{{ID: "period", Label: "Next period", Range: preset}},
+				Label: "Period", Today: today,
+				Presets: []calendar.DateRangePreset{{ID: "period", Label: "Next period", Range: preset}},
 				OnChange: func(r calendar.DateRange) {
 					events++
 					if r != value {

@@ -193,7 +193,7 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 				canceled[item.ID]++
 			}
 		},
-		OnChange: func(items []dropzone.Item) {
+		OnChange: func(items []dropzone.ItemSummary) {
 			eventLog = append(eventLog, "change")
 		},
 		OnRemove: func(item dropzone.Item) {
@@ -267,7 +267,7 @@ func TestUploadCancellationRejectsSynchronousReceipt(t *testing.T) {
 				completed = attempt.Complete()
 			}
 		},
-		OnChange: func(items []dropzone.Item) { sizes = append(sizes, len(items)) },
+		OnChange: func(items []dropzone.ItemSummary) { sizes = append(sizes, len(items)) },
 	})
 	item := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})[0]
 	if !s.Remove(item.ID) || active || completed || canceled != 1 || !slices.Equal(sizes, []int{1, 0}) {
@@ -303,7 +303,7 @@ func TestClearAfterSynchronousUploadCompletionDoesNotCancel(t *testing.T) {
 			attempt.Complete()
 			return func() { canceled = true }
 		},
-		OnChange: func(items []dropzone.Item) {
+		OnChange: func(items []dropzone.ItemSummary) {
 			if len(items) > 0 && items[0].Status == dropzone.StatusUploaded {
 				s.Clear()
 			}
@@ -324,7 +324,7 @@ func TestRetryPublishesStartBeforeSynchronousResult(t *testing.T) {
 			attempt.Complete()
 			return nil
 		},
-		OnChange: func(items []dropzone.Item) { changes = append(changes, items[0].Status) },
+		OnChange: func(items []dropzone.ItemSummary) { changes = append(changes, items[0].Status) },
 	})
 	if !s.Retry("notes") || !slices.Equal(changes, []dropzone.Status{dropzone.StatusUploading, dropzone.StatusUploaded}) {
 		t.Fatalf("retry notifications = %v, want uploading then uploaded", changes)
@@ -717,12 +717,12 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 	path := writeTempFile(t, t.TempDir(), "notes.txt", []byte("notes"))
 	mounted := true
-	var changes [][]dropzone.Item
+	var changes [][]dropzone.ItemSummary
 	tt := ui.NewTester(func(c *ui.Context) {
 		if mounted {
 			dropzone.View(c.Key("files"), nil, dropzone.Options{
 				Label: "Attachments", ReduceMotion: true,
-				OnChange: func(items []dropzone.Item) { changes = append(changes, items) },
+				OnChange: func(items []dropzone.ItemSummary) { changes = append(changes, items) },
 			})
 		}
 	}, 640, 480)
@@ -736,7 +736,7 @@ func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 		tt.Frame()
 		time.Sleep(time.Millisecond)
 	}
-	if len(changes) != 1 || len(changes[0]) != 1 || !tt.HasText("notes.txt") {
+	if len(changes) != 1 || len(changes[0]) != 1 || changes[0][0].Name != "notes.txt" || !tt.HasText("notes.txt") {
 		t.Fatalf("next frame did not adopt the fallback selection: %v", changes)
 	}
 	mounted = false
@@ -775,7 +775,7 @@ func TestRemoveDeliversOriginalCallbackAfterReentrantClose(t *testing.T) {
 	defer s.Close()
 	var removed []dropzone.Item
 	s.Configure(dropzone.Rules{
-		OnChange: func(items []dropzone.Item) {
+		OnChange: func(items []dropzone.ItemSummary) {
 			if len(items) == 0 {
 				s.Close()
 			}

@@ -53,8 +53,8 @@ func newPresetForm(t *testing.T, form string, choices ...presetChoice) *presetFo
 					presets = append(presets, calendar.DateRangePreset{ID: p.id, Label: p.label, Range: presetRange(p.day)})
 				}
 				calendar.DateRangePicker(c, &field, &f.period, calendar.DateRangePickerOptions{
-					DatePickerOptions: calendar.DatePickerOptions{Today: presetDay(4), Label: "Period", ReadOnly: f.readOnly, Constraints: f.constraints},
-					Presets:           presets,
+					Today: presetDay(4), Label: "Period", ReadOnly: f.readOnly, Constraints: f.constraints,
+					Presets: presets,
 					OnChange: func(value calendar.DateRange) {
 						f.events++
 						if value != f.period {

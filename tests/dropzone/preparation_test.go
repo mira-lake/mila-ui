@@ -242,7 +242,7 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 			view := ui.NewTester(func(c *ui.Context) {
 				dropzone.View(c, s, dropzone.Options{
 					Label: "Attachments", Accept: accept, SingleFile: tc.single, MaxFiles: 1, ReduceMotion: true,
-					OnChange: func(items []dropzone.Item) { adopted = append(adopted, items[0].Name) },
+					OnChange: func(items []dropzone.ItemSummary) { adopted = append(adopted, items[0].Name) },
 				})
 			}, 640, 480)
 			dir := t.TempDir()

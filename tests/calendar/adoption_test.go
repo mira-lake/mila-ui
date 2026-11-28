@@ -143,8 +143,8 @@ func TestCalendarRangeApplyUsesCurrentConstraints(t *testing.T) {
 				ui.Column(c).Padding(16).Children(func() {
 					c.Key("range")
 					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
-						DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Today: today, Constraints: current},
-						OnChange:          func(calendar.DateRange) { events++ },
+						Label: "Period", Today: today, Constraints: current,
+						OnChange: func(calendar.DateRange) { events++ },
 					})
 				})
 			}, 390, 650)

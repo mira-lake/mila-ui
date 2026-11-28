@@ -272,7 +272,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 			ui.Text(c, selectionToolbarCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
 			all := d.allState()
-			d.List.HeaderCell = func(_ ui.Element, col int) {
+			headerCell := func(_ ui.Element, col int) {
 				if col != 0 {
 					return
 				}
@@ -281,7 +281,6 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 					Disabled: len(d.Rows) == 0,
 				}).Height(28).OnClick(func() { d.selectAll(all == ui.CheckOn) })
 			}
-			defer func() { d.List.HeaderCell = nil }()
 			table.Table(c, &d.List, columns, len(d.Rows), func(i, col int) {
 				row := d.Rows[i]
 				if col == 0 {
@@ -311,7 +310,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 						tag.Tag(c, selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: selectionToolbarTone(row.Status), Borderless: true})
 					}
 				})
-			}, table.Options{
+			}, table.Options{HeaderCell: headerCell,
 				Label:           selectionToolbarCopy(locale, "Caption"),
 				ReduceMotion:    reduced,
 				SubtleSelection: true,

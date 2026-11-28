@@ -234,9 +234,6 @@ type ToolCallOptions struct {
 	RecapBeam bool
 	// RetryField paints a continuous neutral pixel sweep across the busy header.
 	RetryField bool
-	// PixelOutline selects RetryField for callers using the earlier preview.
-	// Deprecated: use RetryField.
-	PixelOutline bool
 	// Style controls resting framing for settled rows (ToolCallQuiet default).
 	Style                       ToolCallStyle
 	Detail, Actions, ResultMark func()
@@ -291,7 +288,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	if showingDetail {
 		tok.Shadow.Subtle.Apply(root)
 	}
-	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
+	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root, tok, false, activity)
 	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !o.Attention && !o.Failed {
@@ -378,7 +375,7 @@ func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *
 		return toolCallHeader(c, stateOwner, ui.Element{}, expanded, o, openness, toolHeadLayout{}, tok, activity)
 	}
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
-	retry := o.RetryField || o.PixelOutline
+	retry := o.RetryField
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
 	if stateOwner == (ui.Element{}) {
 		stateOwner = row
@@ -562,7 +559,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	} else if hovered {
 		head.Background(tok.Surface.Hover)
 	}
-	retry := o.RetryField || o.PixelOutline
+	retry := o.RetryField
 	switch {
 	case o.RecapBeam && visualBusy:
 		toolCallRecapBeam(c, head, tok, activity)

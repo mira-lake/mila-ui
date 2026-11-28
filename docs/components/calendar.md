@@ -114,7 +114,7 @@ the native popup fits into the space next to the field.
 // Window model: field calendar.DateFieldState; period calendar.DateRange.
 c.Key("report-period")
 calendar.DateRangePicker(c, &field, &period, calendar.DateRangePickerOptions{
-    DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Clearable: true},
+    Label: "Period", Clearable: true,
     Months: 2,
     Presets: []calendar.DateRangePreset{
         {ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{

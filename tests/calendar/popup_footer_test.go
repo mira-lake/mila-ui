@@ -20,7 +20,7 @@ func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
 				ui.Column(c).Padding(20).Children(func() {
 					ui.Box(c).Height(float32(viewport.offset)).Shrink(0)
 					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
-						DatePickerOptions: calendar.DatePickerOptions{Label: "Period", Today: today, ShowToday: true}, Months: 2,
+						Label: "Period", Today: today, ShowToday: true, Months: 2,
 						Presets: []calendar.DateRangePreset{
 							{ID: "today", Label: "Today", Range: calendar.DateRange{Start: today, End: today}},
 							{ID: "week", Label: "Last seven", Range: original},

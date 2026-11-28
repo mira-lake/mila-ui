@@ -108,24 +108,6 @@ func (s *State) StashedLen(id uint64) int {
 	return 0
 }
 
-// StashedHasItem reports whether stashed selection id contains an item with
-// itemID.
-func (s *State) StashedHasItem(id uint64, itemID string) bool {
-	if s == nil || id == 0 || itemID == "" {
-		return false
-	}
-	st, ok := s.stashed[id]
-	if !ok {
-		return false
-	}
-	for i := range st.items {
-		if st.items[i].ID == itemID {
-			return true
-		}
-	}
-	return false
-}
-
 // HasItem reports whether the live selection contains an item with itemID.
 func (s *State) HasItem(itemID string) bool {
 	if s == nil || itemID == "" {

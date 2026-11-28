@@ -44,11 +44,17 @@ type DateRangePreset struct {
 // DateRangePickerOptions adds shortcuts and an optional two-month view.
 // Two months collapse to one in windows narrower than 700 DIP.
 type DateRangePickerOptions struct {
-	// OnChange is the range adoption callback, not the embedded single-date callback.
-	OnChange func(DateRange)
-	DatePickerOptions
-	Presets []DateRangePreset
-	Months  int
+	// OnChange runs after Apply or Clear, including same-value adoption.
+	OnChange                      func(DateRange)
+	Label, Placeholder            string
+	Constraints                   DateConstraints
+	Today                         time.Time
+	WeekStartsOn                  *time.Weekday
+	Disabled, ReadOnly, Clearable bool
+	// ShowToday navigates to today without adopting a range.
+	ShowToday bool
+	Presets   []DateRangePreset
+	Months    int
 }
 
 func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
@@ -90,9 +96,12 @@ func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePicker
 // Missing/reversed/blocked/overlong candidates cannot be applied. Picking an
 // earlier endpoint orders the two selected days; a third pick starts a new range.
 func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateRangePickerOptions) ui.Element {
-	opts := o.DatePickerOptions
-	opts.Mode = CalendarRange
-	opts.Confirm = true
+	opts := DatePickerOptions{
+		Label: o.Label, Placeholder: o.Placeholder, Constraints: o.Constraints,
+		Today: o.Today, WeekStartsOn: o.WeekStartsOn, ShowToday: o.ShowToday,
+		Disabled: o.Disabled, ReadOnly: o.ReadOnly, Clearable: o.Clearable,
+		Mode: CalendarRange, Confirm: true,
+	}
 	return dateField(c, s, CalendarValue{DateRange: *value}, opts, o.Presets, o.Months, func(v CalendarValue) {
 		*value = DateRange{civil(v.Start), civil(v.End)}
 		if o.OnChange != nil {
