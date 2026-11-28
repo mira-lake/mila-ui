@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -51,7 +52,6 @@ func (a *buttonAvailability) disabledAtPaint(c *ui.Context) bool {
 // Keeping it private leaves the button's own Changed and OnChange untouched.
 func onButtonDeadline(c *ui.Context, b ui.Element, action func()) {
 	b.Children(func() {
-		ui.Box(c.Key("button-deadline")).Absolute().Size(0, 0).AccessHidden(true).
-			SetChanged().OnChange(action)
+		mount.ScheduleAction(c, "button-deadline", action)
 	})
 }

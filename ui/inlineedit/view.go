@@ -229,7 +229,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if action.command != 0 {
 			// Deliver from the document after the host finishes its tree.
 			// A late disable or replacement can still retire a queued press.
-			ui.Box(c.Key("dispatch")).Absolute().Size(0, 0).AccessHidden(true).SetChanged().OnChange(func() {
+			mount.ScheduleAction(c, "dispatch", func() {
 				if action.target == s.interaction() && (available == nil || available()) {
 					action.apply(c, s, o)
 					c.After(0)
