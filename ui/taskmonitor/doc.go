@@ -7,6 +7,6 @@
 //
 //   - Popover renders a compact ghost trigger with live status indicators and a
 //     floating panel that prefers opening above composer toolbars and status bars.
-//   - Panel renders a collapsible section via card.ExpandableCard (in either
-//     framed card or flat sidebar appearance) suited for inspector sidebars.
+//   - Panel renders a three-stage collapsible section (collapsed, compact bounded
+//     scroll, and full-height expansion) in framed card or flat sidebar appearance.
 package taskmonitor

@@ -11,9 +11,11 @@ and row layout:
 - **`taskmonitor.Popover(c, state, opts)`**: a quiet 26-DIP ghost trigger with
   live status indicators and tabular-nums count badges that opens an upward
   floating panel above a composer toolbar or status bar.
-- **`taskmonitor.Panel(c, state, opts)`**: a collapsible section built on
-  `card.ExpandableCard` (in either framed card or `Flat: true` sidebar stack
-  appearance) for inspector sidebars.
+- **`taskmonitor.Panel(c, state, opts)`**: a three-stage collapsible section
+  (collapsed header, compact bounded scrollable list defaulting to 212 DIPs via
+  `Options.CompactMaxHeight`, and full-height expansion toggled from the header
+  action or `State.SetFullHeight`) in framed card or `Flat: true` sidebar stack
+  appearance.
 
 ## Usage
 
@@ -67,10 +69,14 @@ func (m *Model) View(c *ui.Context) {
 ## Ownership and state
 
 - Retain one [`State`](../../ui/taskmonitor/state.go) per independent surface
-  and window. `State` holds only UI visibility (`Open`, `Expanded`), native
-  trigger focus handle, and scroll position.
-- A zero-value `State` starts `Panel` expanded (`Expanded == true`) on first
-  render. Call `State.SetExpanded(false)` beforehand to start collapsed.
+  and window. `State` holds only UI visibility (`Open`, `Expanded`,
+  `FullHeight`), native trigger focus handle, and scroll positions.
+- A zero-value `State` starts `Panel` expanded (`Expanded == true`,
+  `FullHeight == false`) in compact bounded scroll mode on first render. Call
+  `State.SetExpanded(false)` beforehand to start collapsed, or
+  `State.SetFullHeight(true)` to lift the compact height cap so the list expands
+  naturally to fit all rows and scrolls internally only when it reaches the
+  parent container's height limit.
 - Call `State.Close()` to dismiss an open popover programmatically.
 - The host owns task lifecycle, elapsed formatting, log/output navigation
   (`OnOpen`), cancellation (`OnStop`), per-row removal (`OnDismiss`), and bulk
@@ -82,8 +88,12 @@ func (m *Model) View(c *ui.Context) {
 - Rows are stably ordered by operational priority: `TaskRunning` →
   `TaskWaiting` → `TaskFailed` → `TaskCompleted` → `TaskCanceled`, preserving
   host order within each status group.
-- Quick row actions (`CanOpen`, `CanStop`, `CanDismiss`) remain in the semantic
-  tree and reveal on row hover or keyboard `FocusWithin` without shifting row
-  layout.
+- Each row pairs its status mark with a fixed 16×16 `TaskKind` icon (with
+  tooltip and accessible label) so titles align cleanly across all task kinds.
+  Failed task titles use danger text contrast (`tok.Status.Danger.Text`).
+- Quick row actions (`CanOpen`, `CanStop`, `CanDismiss`) float over the trailing
+  edge on row hover or keyboard `FocusWithin` with a matching hover backdrop,
+  leaving zero reserved dead space at rest and keeping buttons reachable via
+  Tab without shifting row layout.
 - Closed popovers build no task rows. `HideWhenEmpty: true` collapses `Open`
   and emits no trigger element when `Tasks` is empty.

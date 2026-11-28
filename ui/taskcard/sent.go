@@ -28,6 +28,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	open := expanded == nil || *expanded
 	phase := o.Observation.Phase
 	failed := phase == Failed
+	attention := o.Observation.Attention
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	busy := phase == Running && !reduced
 	var fill, edge ui.Color
@@ -43,18 +44,25 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if open {
 		fill, edge = tok.Surface.Base, tok.Border.Base
 	}
-	if failed {
+	switch {
+	case failed:
 		edge = tok.Status.Danger.Border
 		fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
 		if open {
 			fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+		}
+	case attention:
+		edge = tok.Status.Warning.Border
+		fill = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Canvas)
+		if open {
+			fill = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
 		}
 	}
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(theme.RadiusCard).Role(ui.RoleGroup)
-	if !open && !failed && !busy && expanded != nil && root.Hovered() {
+	if !open && !failed && !attention && !busy && expanded != nil && root.Hovered() {
 		switch o.Style {
 		case card.ToolCallQuiet:
 			edge = tok.Border.Subtle
@@ -118,7 +126,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				head.Bind(&state.trigger)
 			}
 			if o.Observation.Attention {
-				status.SessionStatusDot(c.Key("attention"), status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
+				renderAttentionChip(c.Key("attention"), l.Waiting, tok).MarginEnd(4)
 			}
 			if o.Observation.Unread {
 				ui.Box(c.Key("unread")).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {

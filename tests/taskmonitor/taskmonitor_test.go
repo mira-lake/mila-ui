@@ -567,3 +567,367 @@ func TestRestingTaskActionsReachableByTab(t *testing.T) {
 		t.Fatal("reverse Tab skipped resting row action")
 	}
 }
+
+func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
+	for _, flat := range []bool{false, true} {
+		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
+			var state taskmonitor.State
+			tasks := make([]taskmonitor.Task, 0, 10)
+			for i := range 10 {
+				tasks = append(tasks, taskmonitor.Task{
+					ID:      fmt.Sprintf("job-%d", i+1),
+					Title:   fmt.Sprintf("Background job %d", i+1),
+					Kind:    taskmonitor.TaskKind(i % 4),
+					Status:  taskmonitor.TaskRunning,
+					Elapsed: fmt.Sprintf("%d.0s", i+1),
+					CanOpen: true,
+					CanStop: true,
+				})
+			}
+
+			var panelBounds, footerBounds ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(320).Height(560).Padding(8).Gap(8).Children(func() {
+					panelBounds = taskmonitor.Panel(c, &state, taskmonitor.Options{
+						Title:        "Inspector tasks",
+						Tasks:        tasks,
+						Flat:         flat,
+						ReduceMotion: true,
+					}).Bounds()
+					ui.Box(c).Grow(1).MinHeight(0)
+					footerBounds = ui.Text(c, "Footer slot").Shrink(0).Bounds()
+				})
+			}, 360, 600)
+			tt.SetLocale("en")
+			tt.Frame()
+			initialFooterY := footerBounds.Y
+
+			// Stage 2 (default): expanded in compact bounded scroll mode.
+			if !state.Expanded || state.FullHeight {
+				t.Fatalf("initial state = (Expanded=%v, FullHeight=%v), want (true, false)", state.Expanded, state.FullHeight)
+			}
+			compactH := panelBounds.H
+			if compactH < 200 || compactH > 310 {
+				t.Fatalf("compact panel height = %.1f, want bounded ~212 DIP list + header", compactH)
+			}
+
+			// Stage 3: clicking Maximize2 expands naturally to fit all tasks without
+			// stretching into empty space below its content, and without collapsing.
+			headerBtn, ok := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
+			toggleBtn, toggleOK := tt.AccessByRole(ui.RoleButton, "Expand to full height")
+			if !ok || !toggleOK {
+				t.Fatalf("missing header buttons: header=%v toggle=%v", ok, toggleOK)
+			}
+			if headerBtn.Bounds.H > 44 {
+				t.Fatalf("header trigger height = %.1f, want single-line <= 44 DIP", headerBtn.Bounds.H)
+			}
+			if toggleBtn.Bounds.X <= headerBtn.Bounds.X+headerBtn.Bounds.W-1 || toggleBtn.Bounds.Y+toggleBtn.Bounds.H < headerBtn.Bounds.Y || toggleBtn.Bounds.Y > headerBtn.Bounds.Y+headerBtn.Bounds.H {
+				t.Fatalf("full-height button must share the header row to the right of trigger: header=%+v toggle=%+v", headerBtn.Bounds, toggleBtn.Bounds)
+			}
+			if err := tt.Click("Expand to full height"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !state.Expanded || !state.FullHeight {
+				t.Fatalf("after full-height toggle: (Expanded=%v, FullHeight=%v), want (true, true)", state.Expanded, state.FullHeight)
+			}
+			fullH := panelBounds.H
+			if fullH <= compactH+80 {
+				t.Fatalf("full-height panel did not expand to show all 10 rows: compact=%.1f full=%.1f", compactH, fullH)
+			}
+			if fullH >= 480 {
+				t.Fatalf("full-height panel stretched into empty container void: full=%.1f", fullH)
+			}
+			headerFull, _ := tt.AccessByRole(ui.RoleDisclosure, "Inspector tasks")
+			if headerFull.Bounds.H > 44 {
+				t.Fatalf("full-height header stretched vertically: %.1f DIP", headerFull.Bounds.H)
+			}
+
+			// When tasks overflow the container, full-height panel caps within the container,
+			// scrolls all the way to the last row, and keeps the footer pinned.
+			for i := 10; i < 22; i++ {
+				tasks = append(tasks, taskmonitor.Task{
+					ID:     fmt.Sprintf("job-%d", i+1),
+					Title:  fmt.Sprintf("Background job %d", i+1),
+					Kind:   taskmonitor.TaskKind(i % 4),
+					Status: taskmonitor.TaskRunning,
+				})
+			}
+			tt.Frame()
+			if panelBounds.H > 530 {
+				t.Fatalf("overflowing full-height panel exceeded container: got=%.1f", panelBounds.H)
+			}
+			if footerBounds.Y != initialFooterY {
+				t.Fatalf("overflowing panel shifted footer: got=%.1f want=%.1f", footerBounds.Y, initialFooterY)
+			}
+			firstBefore, ok := tt.Find("Background job 1")
+			if !ok {
+				t.Fatal("missing first task before scroll")
+			}
+			tt.Scroll(panelBounds.X+40, panelBounds.Y+panelBounds.H/2, 0, 600)
+			tt.Frame()
+			firstAfter, _ := tt.Find("Background job 1")
+			lastAfter, okLast := tt.Find("Background job 22")
+			if !okLast || firstAfter.Y >= firstBefore.Y || lastAfter.Y+lastAfter.H > panelBounds.Y+panelBounds.H+1 {
+				t.Fatalf("overflowing full-height panel did not scroll to last row: firstBefore=%+v firstAfter=%+v lastAfter=%+v panel=%+v", firstBefore, firstAfter, lastAfter, panelBounds)
+			}
+			if footerBounds.Y != initialFooterY {
+				t.Fatalf("scrolling shifted footer: got=%.1f want=%.1f", footerBounds.Y, initialFooterY)
+			}
+
+			// Collapse and reopen preserves scroll offset while omitting rows while fully collapsed.
+			if err := tt.Click("Inspector tasks"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if state.Expanded {
+				t.Fatal("clicking header should collapse panel")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Return to compact height"); ok {
+				t.Fatal("full-height toggle must be hidden while collapsed")
+			}
+			if tt.HasText("Background job 22") {
+				t.Fatal("fully collapsed panel should skip building task rows")
+			}
+			if err := tt.Click("Inspector tasks"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			lastReopened, okReopened := tt.Find("Background job 22")
+			if !okReopened || lastReopened.Y != lastAfter.Y {
+				t.Fatalf("reopening panel lost scroll position: before=%+v after=%+v", lastAfter, lastReopened)
+			}
+
+			// Clicking Minimize2 returns to Stage 2 compact mode without collapsing.
+			tasks = tasks[:10]
+			tt.Frame()
+			if err := tt.Click("Return to compact height"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !state.Expanded || state.FullHeight {
+				t.Fatalf("after compact toggle: (Expanded=%v, FullHeight=%v), want (true, false)", state.Expanded, state.FullHeight)
+			}
+			if panelBounds.H >= fullH-80 {
+				t.Fatalf("panel did not return to compact height: got=%.1f full=%.1f", panelBounds.H, fullH)
+			}
+		})
+	}
+}
+
+func TestPanelCollapseFromOverflowingFullHeightIsMonotonic(t *testing.T) {
+	var state taskmonitor.State
+	state.SetFullHeight(true)
+	tasks := make([]taskmonitor.Task, 0, 30)
+	for i := range 30 {
+		tasks = append(tasks, taskmonitor.Task{
+			ID:     fmt.Sprintf("job-%d", i+1),
+			Title:  fmt.Sprintf("Overflow job %d", i+1),
+			Kind:   taskmonitor.TaskCommand,
+			Status: taskmonitor.TaskRunning,
+		})
+	}
+
+	var panelBounds, footerBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Height(360).Padding(8).Gap(8).Children(func() {
+			panelBounds = taskmonitor.Panel(c, &state, taskmonitor.Options{
+				Title: "Overflow jobs",
+				Tasks: tasks,
+			}).Bounds()
+			ui.Box(c).Grow(1).MinHeight(0)
+			footerBounds = ui.Text(c, "Pinned footer").Shrink(0).Bounds()
+		})
+	}, 360, 400)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	prevH := panelBounds.H
+	initialFooterY := footerBounds.Y
+	if err := tt.Click("Overflow jobs"); err != nil {
+		t.Fatal(err)
+	}
+	for step := range 12 {
+		tt.Advance(25 * time.Millisecond)
+		if panelBounds.H > prevH+0.5 {
+			t.Fatalf("step %d: collapsing panel jumped taller: prev=%.1f got=%.1f", step, prevH, panelBounds.H)
+		}
+		if footerBounds.Y > initialFooterY+0.5 {
+			t.Fatalf("step %d: collapsing panel pushed footer down: initial=%.1f got=%.1f", step, initialFooterY, footerBounds.Y)
+		}
+		prevH = panelBounds.H
+	}
+}
+
+func TestPanelExternalCollapseReturnsFocusFromFullHeightButton(t *testing.T) {
+	var first, second taskmonitor.State
+	tasks := sampleTasks()[:2]
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Height(500).Padding(8).Gap(8).Children(func() {
+			c.Key("first")
+			taskmonitor.Panel(c, &first, taskmonitor.Options{Title: "First jobs", Tasks: tasks, ReduceMotion: true})
+			c.Key("second")
+			taskmonitor.Panel(c, &second, taskmonitor.Options{Title: "Second jobs", Tasks: tasks, ReduceMotion: true})
+		})
+	}, 360, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for i := 0; i < 4 && !tt.Focused("Expand to full height"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("Expand to full height") {
+		t.Fatal("Tab did not reach First jobs full-height toggle")
+	}
+
+	// Collapsing the second panel externally must not steal focus from the first.
+	second.SetExpanded(false)
+	tt.Frame()
+	if !tt.Focused("Expand to full height") {
+		t.Fatal("collapsing an unrelated panel stole focus from First jobs")
+	}
+
+	// Collapsing the focused panel externally returns focus to its disclosure trigger.
+	first.SetExpanded(false)
+	tt.Frame()
+	if !tt.Focused("First jobs") {
+		t.Fatal("external SetExpanded(false) did not return focus from full-height toggle to disclosure trigger")
+	}
+}
+
+func TestRowRestingFullWidthAndHoverOverlayZeroShift(t *testing.T) {
+	var state taskmonitor.State
+	tasks := []taskmonitor.Task{
+		{
+			ID:      "long-1",
+			Title:   "Run full architecture verification suite",
+			Kind:    taskmonitor.TaskBuild,
+			Status:  taskmonitor.TaskRunning,
+			Elapsed: "14.2s",
+			CanOpen: true,
+			CanStop: true,
+		},
+	}
+	var opened string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(280).Height(320).Padding(8).Children(func() {
+			taskmonitor.Panel(c, &state, taskmonitor.Options{
+				Title:        "Tasks",
+				Tasks:        tasks,
+				Flat:         true,
+				ReduceMotion: true,
+				OnOpen:       func(id string) { opened = id },
+				OnStop:       func(string) {},
+			})
+		})
+	}, 320, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	row, ok := tt.AccessByRole(ui.RoleListItem, "Run full architecture verification suite, Build, Running")
+	if !ok {
+		t.Fatal("missing task row")
+	}
+	elapsed, ok := tt.Find("14.2s")
+	if !ok {
+		t.Fatal("missing elapsed readout")
+	}
+	// At rest, elapsed sits flush against the row's right padding with zero reserved action gap.
+	trailingGap := (row.Bounds.X + row.Bounds.W) - (elapsed.X + elapsed.W)
+	if trailingGap > 16 {
+		t.Fatalf("resting row reserved dead trailing space: gap=%.1f (row=%+v elapsed=%+v)", trailingGap, row.Bounds, elapsed)
+	}
+
+	// Hovering reveals overlay actions without shifting elapsed or title geometry.
+	tt.Move(row.Bounds.X+24, row.Bounds.Y+row.Bounds.H/2)
+	elapsedHovered, ok := tt.Find("14.2s")
+	if !ok || elapsedHovered.X != elapsed.X || elapsedHovered.W != elapsed.W {
+		t.Fatalf("hover shifted row geometry: rest=%+v hovered=%+v", elapsed, elapsedHovered)
+	}
+	if err := tt.Click("View output: Run full architecture verification suite"); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "long-1" {
+		t.Fatalf("hover overlay open action got %q, want %q", opened, "long-1")
+	}
+}
+
+func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
+	var state taskmonitor.State
+	tasks := []taskmonitor.Task{
+		{ID: "cmd", Title: "Alpha command", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning},
+		{ID: "agt", Title: "Beta agent", Kind: taskmonitor.TaskAgent, Status: taskmonitor.TaskWaiting},
+		{ID: "bld", Title: "Gamma build", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskFailed},
+		{ID: "sch", Title: "Delta schedule", Kind: taskmonitor.TaskSchedule, Status: taskmonitor.TaskCompleted},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(320).Height(320).Padding(8).Children(func() {
+			taskmonitor.Panel(c, &state, taskmonitor.Options{
+				Title:        "Jobs",
+				Tasks:        tasks,
+				Flat:         true,
+				ReduceMotion: true,
+			})
+		})
+	}, 360, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	var firstIconX, firstTitleX float32
+	for i, tc := range []struct {
+		kind  string
+		title string
+	}{
+		{"Command", "Alpha command"},
+		{"Subagent", "Beta agent"},
+		{"Build", "Gamma build"},
+		{"Schedule", "Delta schedule"},
+	} {
+		icon, ok := tt.AccessByRole(ui.RoleImage, tc.kind)
+		if !ok {
+			t.Fatalf("missing accessible kind icon %q", tc.kind)
+		}
+		if icon.Bounds.W != 16 || icon.Bounds.H != 16 {
+			t.Fatalf("kind icon %q size = %.1fx%.1f, want 16x16", tc.kind, icon.Bounds.W, icon.Bounds.H)
+		}
+		titleRect, ok := tt.Find(tc.title)
+		if !ok {
+			t.Fatalf("missing title %q", tc.title)
+		}
+		if i == 0 {
+			firstIconX = icon.Bounds.X
+			firstTitleX = titleRect.X
+		} else {
+			if icon.Bounds.X != firstIconX {
+				t.Fatalf("kind icon %q X = %.1f, want %.1f", tc.kind, icon.Bounds.X, firstIconX)
+			}
+			if titleRect.X != firstTitleX {
+				t.Fatalf("title %q X = %.1f, want aligned %.1f", tc.title, titleRect.X, firstTitleX)
+			}
+		}
+	}
+
+	// Verify failed title renders with distinct red danger ink compared to running title.
+	runRect, _ := tt.Find("Alpha command")
+	failRect, _ := tt.Find("Gamma build")
+	img := tt.Image()
+	hasRedDominant := func(r ui.Rect) bool {
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				px := img.RGBAAt(x, y)
+				if int(px.R)-int(px.G) > 40 && int(px.R)-int(px.B) > 40 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !hasRedDominant(failRect) {
+		t.Fatal("failed task title did not render with danger red text color")
+	}
+	if hasRedDominant(runRect) {
+		t.Fatal("running task title unexpectedly rendered with danger red text color")
+	}
+}

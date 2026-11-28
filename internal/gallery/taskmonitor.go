@@ -28,8 +28,7 @@ func (d *taskMonitorDemo) init(language string) {
 		return
 	}
 	d.initialized = true
-	d.flat = true
-	d.nextID = 6
+	d.nextID = 11
 	d.tasks = defaultMonitorTasks(language)
 }
 
@@ -56,6 +55,33 @@ func defaultMonitorTasks(language string) []taskmonitor.Task {
 			CanStop: true,
 		},
 		{
+			ID:      "build-wasm",
+			Title:   galleryText(language, "taskMonitorDemoTaskBuildWasm"),
+			Kind:    taskmonitor.TaskBuild,
+			Status:  taskmonitor.TaskRunning,
+			Elapsed: "19.4s",
+			CanOpen: true,
+			CanStop: true,
+		},
+		{
+			ID:      "sdk-typecheck",
+			Title:   galleryText(language, "taskMonitorDemoTaskTypecheck"),
+			Kind:    taskmonitor.TaskCommand,
+			Status:  taskmonitor.TaskRunning,
+			Elapsed: "8.1s",
+			CanOpen: true,
+			CanStop: true,
+		},
+		{
+			ID:      "agent-docs",
+			Title:   galleryText(language, "taskMonitorDemoTaskAgentDocs"),
+			Kind:    taskmonitor.TaskAgent,
+			Status:  taskmonitor.TaskRunning,
+			Elapsed: "5.3s",
+			CanOpen: true,
+			CanStop: true,
+		},
+		{
 			ID:      "deploy-confirm",
 			Title:   galleryText(language, "taskMonitorDemoTaskWait"),
 			Kind:    taskmonitor.TaskSchedule,
@@ -76,6 +102,16 @@ func defaultMonitorTasks(language string) []taskmonitor.Task {
 			CanDismiss: true,
 		},
 		{
+			ID:         "locale-check",
+			Title:      galleryText(language, "taskMonitorDemoTaskLocale"),
+			Kind:       taskmonitor.TaskCommand,
+			Status:     taskmonitor.TaskCompleted,
+			Elapsed:    "1.4s",
+			Summary:    "exit 0",
+			CanOpen:    true,
+			CanDismiss: true,
+		},
+		{
 			ID:         "fmt-check",
 			Title:      galleryText(language, "taskMonitorDemoTaskDone"),
 			Kind:       taskmonitor.TaskCommand,
@@ -83,6 +119,15 @@ func defaultMonitorTasks(language string) []taskmonitor.Task {
 			Elapsed:    "0.8s",
 			Summary:    "exit 0",
 			CanOpen:    true,
+			CanDismiss: true,
+		},
+		{
+			ID:         "index-sync",
+			Title:      galleryText(language, "taskMonitorDemoTaskCancel"),
+			Kind:       taskmonitor.TaskSchedule,
+			Status:     taskmonitor.TaskCanceled,
+			Elapsed:    "2.1s",
+			Summary:    galleryText(language, "taskMonitorDemoSummaryCanceled"),
 			CanDismiss: true,
 		},
 	}
@@ -135,6 +180,7 @@ func (d *taskMonitorDemo) options(language string, appearance *theme.Appearance)
 		},
 		OnExpandAll: func() {
 			d.panel.SetExpanded(true)
+			d.panel.SetFullHeight(true)
 			d.lastAction = galleryText(language, "taskMonitorFeedbackExpandAll")
 		},
 	}
@@ -221,16 +267,31 @@ func (s *State) taskMonitorSections() []documentSection {
 								taskmonitor.Popover(c, &d.popover, opts)
 							})
 						})
-						// Right: Inspector sidebar collapsible panel
-						sidebar := ui.Column(c).MinWidth(0).Gap(8)
+						// Right: Fixed-height inspector sidebar stage demonstrating 3-stage height
+						// (collapsed -> compact bounded scroll -> natural full expansion with overflow scroll).
+						tok := theme.TokensFor(c.Theme())
+						sidebar := ui.Column(c).MinWidth(0).Height(560).Padding(10).Gap(8).
+							Radius(theme.RadiusPanel).Background(tok.Surface.Canvas).
+							Border(1, tok.Border.Subtle).Clip()
 						if narrow {
 							sidebar.FillWidth()
 						} else {
-							sidebar.Width(300).Shrink(0)
+							sidebar.Width(316).Shrink(0)
 						}
 						sidebar.Children(func() {
+							ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
+								FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).
+								Padding(0, 4).Shrink(0)
 							c.Key("tm-panel")
 							taskmonitor.Panel(c, &d.panel, opts)
+							ui.Box(c).Grow(1).MinHeight(0)
+							ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 10).
+								Radius(theme.RadiusControl).Background(tok.Surface.Subtle).
+								Border(1, tok.Border.Hairline).Children(func() {
+								ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarFooter")).
+									FontSize(theme.FontCaption).TextColor(tok.Text.Muted).
+									MinWidth(0).Grow(1)
+							})
 						})
 					}
 					if narrow {

@@ -1626,6 +1626,8 @@
   },
   "taskMonitorClearFinished": "清理已完成",
   "taskMonitorExpandAll": "在侧栏查看全部",
+  "taskMonitorFullHeightExpand": "展开全部高度",
+  "taskMonitorFullHeightCollapse": "收起至标准高度",
   "taskMonitorClose": "关闭后台任务",
   "taskMonitorRowAccessible": "{title}，{kind}，{status}",
   "@taskMonitorRowAccessible": {

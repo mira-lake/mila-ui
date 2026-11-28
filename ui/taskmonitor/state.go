@@ -72,15 +72,18 @@ type Task struct {
 }
 
 // State retains per-window UI state for a task monitor: popover visibility,
-// scroll offset, and collapsible panel disclosure. A zero-value State is ready
-// to use; Panel defaults Expanded to true on first render unless SetExpanded
-// was called beforehand. Retain one State per window or independent surface.
+// scroll offset, collapsible panel disclosure, and full-height expansion. A
+// zero-value State is ready to use; Panel defaults Expanded to true on first
+// render unless SetExpanded was called beforehand. Retain one State per window
+// or independent surface.
 type State struct {
 	Open         bool
 	Expanded     bool
+	FullHeight   bool
 	expandedInit bool
 	trigger      ui.Handle
 	scroll       ui.ScrollState
+	panelScroll  ui.ScrollState
 }
 
 // Close dismisses the floating task monitor popover.
@@ -101,6 +104,16 @@ func (s *State) SetExpanded(expanded bool) {
 	s.Expanded = expanded
 }
 
+// SetFullHeight toggles whether an expanded Panel lifts the CompactMaxHeight
+// cap to show all tasks naturally, scrolling internally only when the list
+// exceeds the parent container's remaining height.
+func (s *State) SetFullHeight(full bool) {
+	if s == nil {
+		return
+	}
+	s.FullHeight = full
+}
+
 func (s *State) ensureExpanded() {
 	if !s.expandedInit {
 		s.expandedInit = true
@@ -110,19 +123,21 @@ func (s *State) ensureExpanded() {
 
 // Options configures both Popover and Panel presentations over the same task list.
 // All task facts, ordering stability within status groups, and action execution
-// remain host-owned.
+// remain host-owned. CompactMaxHeight bounds the Panel task list in standard
+// expanded mode (defaulting to 212 DIPs, roughly six rows, when zero or non-finite).
 type Options struct {
-	Title           string
-	Tasks           []Task
-	HideWhenEmpty   bool
-	Flat            bool
-	Appearance      *theme.Appearance
-	ReduceMotion    bool
-	OnOpen          func(id string)
-	OnStop          func(id string)
-	OnDismiss       func(id string)
-	OnClearFinished func()
-	OnExpandAll     func()
+	Title            string
+	Tasks            []Task
+	HideWhenEmpty    bool
+	Flat             bool
+	CompactMaxHeight float32
+	Appearance       *theme.Appearance
+	ReduceMotion     bool
+	OnOpen           func(id string)
+	OnStop           func(id string)
+	OnDismiss        func(id string)
+	OnClearFinished  func()
+	OnExpandAll      func()
 }
 
 type taskCounts struct {
