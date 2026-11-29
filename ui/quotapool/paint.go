@@ -181,32 +181,32 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 			dashColor = tok.Border.Strong
 		}
 		if hasCornerBadge {
-			paintDashedArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), arcStart, arcStart+arcSpan, dashColor)
+			strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), arcStart, arcStart+arcSpan, dashColor, true)
 		} else {
-			paintDashedArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), -math.Pi/2, 1.5*math.Pi, dashColor)
+			strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), -math.Pi/2, 1.5*math.Pi, dashColor, true)
 		}
 	case params.hasSecondary:
 		if hasCornerBadge {
-			paintArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+arcSpan, trackColor)
+			strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+arcSpan, trackColor, false)
 			if params.secondaryTier == healthUnknown {
-				paintDashedArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), arcStart, arcStart+arcSpan, tok.Disabled.Border)
+				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), arcStart, arcStart+arcSpan, tok.Disabled.Border, true)
 			} else if params.secondaryFrac > 0.004 {
 				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
-				paintArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
 			} else if params.secondaryTier == healthDanger {
-				paintArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.24, secTone.Mark)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.24, secTone.Mark, false)
 			}
 		} else {
 			p.Stroke(ringRect, trackColor, (side-1)/2, ringStroke)
 			if params.secondaryTier == healthUnknown {
-				paintDashedArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), -math.Pi/2, 1.5*math.Pi, tok.Disabled.Border)
+				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), -math.Pi/2, 1.5*math.Pi, tok.Disabled.Border, true)
 			} else if params.secondaryFrac >= 0.996 {
 				p.Stroke(ringRect, ringFill, (side-1)/2, ringStroke)
 			} else if params.secondaryFrac > 0.004 {
 				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
-				paintArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
 			} else if params.secondaryTier == healthDanger {
-				paintArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.26, secTone.Mark)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.26, secTone.Mark, false)
 			}
 		}
 	default:
@@ -220,7 +220,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 			rimColor = priTone.Mark
 		}
 		if hasCornerBadge {
-			paintArc(p, cx, cy, ringR, rimStroke, arcStart, arcStart+arcSpan, rimColor)
+			strokeArc(p, cx, cy, ringR, rimStroke, arcStart, arcStart+arcSpan, rimColor, false)
 		} else {
 			p.Stroke(ringRect, rimColor, (side-1)/2, rimStroke)
 		}
@@ -233,7 +233,8 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 	}
 	p.Fill(innerRect, basinBg, innerR)
 
-	frontWave := (*ui.Path)(nil)
+	var frontWave ui.Path
+	hasWave := false
 	if params.primaryTier != healthUnknown && params.primaryFrac > 0.001 {
 		visualFrac := params.primaryFrac
 		// Keep tiny non-zero reserves visibly distinct from known 0%.
@@ -244,12 +245,20 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 		baseAmp := clampFloat32(innerR*0.095, 0.9, 2.8) * envelope
 		dynAmp := baseAmp * (0.65 + 0.55*params.waveEnergy)
 
-		var backWave *ui.Path
-		if visualFrac < 0.985 {
-			backWave = buildWavePath(innerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
-			frontWave = buildWavePath(innerRect, visualFrac, params.wavePhase, dynAmp)
+		var backWave, crest ui.Path
+		partial := visualFrac < 0.985
+		hasWave = true
+		if partial {
+			var samples [29][2]float32
+			sampleWave(&samples, innerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
+			traceWave(&backWave, &samples)
+			closeWave(&backWave, innerRect)
+			sampleWave(&samples, innerRect, visualFrac, params.wavePhase, dynAmp)
+			traceWave(&frontWave, &samples)
+			closeWave(&frontWave, innerRect)
+			traceWave(&crest, &samples)
 		} else {
-			frontWave = new(ui.Path).Circle(cx, cy, innerR+1)
+			frontWave.Circle(cx, cy, innerR+1)
 		}
 
 		// Translucent smoked-glass liquid fill driven entirely by V3 Tone roles:
@@ -277,22 +286,18 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 			crestColor = priTone.Mark
 		}
 
-		waterGrad := ui.LinearGradient{
-			Angle: 180,
-			Stops: []ui.GradientStop{
-				{At: 0, Color: topColor},
-				{At: 1, Color: botColor},
-			},
+		stops := [2]ui.GradientStop{
+			{At: 0, Color: topColor},
+			{At: 1, Color: botColor},
 		}
-
+		waterGrad := ui.LinearGradient{Angle: 180, Stops: stops[:]}
 		p.Clip(innerRect, innerR, func() {
-			if backWave != nil {
-				p.FillPath(backWave, backColor)
+			if partial {
+				p.FillPath(&backWave, backColor)
 			}
-			p.FillPathGradient(frontWave, waterGrad)
-			if visualFrac < 0.985 {
-				crest := buildWaveCrest(innerRect, visualFrac, params.wavePhase, dynAmp)
-				p.StrokePath(crest, clampFloat32(side*0.022, 0.75, 1.25), crestColor)
+			p.FillPathGradient(&frontWave, waterGrad)
+			if partial {
+				p.StrokePath(&crest, clampFloat32(side*0.022, 0.75, 1.25), crestColor)
 			}
 		})
 	} else if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {
@@ -324,8 +329,8 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
 
 		p.Clip(innerRect, innerR, func() {
 			p.Icon(params.icon, iconRect, aboveColor)
-			if frontWave != nil {
-				p.ClipPath(frontWave, func() {
+			if hasWave {
+				p.ClipPath(&frontWave, func() {
 					p.Icon(params.icon, iconRect, belowColor)
 				})
 			}
@@ -375,59 +380,42 @@ func shortBadgeText(badge string) string {
 	return s
 }
 
-func buildWavePath(box ui.Rect, frac float32, phase float64, amp float32) *ui.Path {
-	const samples = 28
-	path := new(ui.Path)
+func sampleWave(samples *[29][2]float32, box ui.Rect, frac float32, phase float64, amp float32) {
 	waterY := box.Y + box.H*(1-frac)
-	left := box.X - 2
-	width := box.W + 4
-	bottom := box.Y + box.H + 2
-
-	for i := 0; i <= samples; i++ {
-		u := float64(i) / float64(samples)
+	left, width := box.X-2, box.W+4
+	for i := range samples {
+		u := float64(i) / float64(len(samples)-1)
 		x := left + width*float32(u)
 		wave := math.Sin(u*2*math.Pi+phase)*0.78 + math.Sin(u*4*math.Pi-phase*0.7+0.6)*0.22
-		y := waterY + amp*float32(wave)
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
-		}
+		samples[i] = [2]float32{x, waterY + amp*float32(wave)}
 	}
-	path.LineTo(left+width, bottom)
-	path.LineTo(left, bottom)
-	path.Close()
-	return path
 }
 
-func buildWaveCrest(box ui.Rect, frac float32, phase float64, amp float32) *ui.Path {
-	const samples = 28
-	path := new(ui.Path)
-	waterY := box.Y + box.H*(1-frac)
-	left := box.X - 2
-	width := box.W + 4
-
-	for i := 0; i <= samples; i++ {
-		u := float64(i) / float64(samples)
-		x := left + width*float32(u)
-		wave := math.Sin(u*2*math.Pi+phase)*0.78 + math.Sin(u*4*math.Pi-phase*0.7+0.6)*0.22
-		y := waterY + amp*float32(wave)
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
-		}
+func traceWave(path *ui.Path, samples *[29][2]float32) {
+	path.MoveTo(samples[0][0], samples[0][1])
+	for _, point := range samples[1:] {
+		path.LineTo(point[0], point[1])
 	}
-	return path
 }
 
-func paintArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
+func closeWave(path *ui.Path, box ui.Rect) {
+	left, width, bottom := box.X-2, box.W+4, box.Y+box.H+2
+	path.LineTo(left+width, bottom).LineTo(left, bottom).Close()
+}
+
+func strokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color, dashed bool) {
 	span := endAngle - startAngle
 	if span <= 0 {
 		return
 	}
-	steps := max(6, int(math.Ceil(span/(2*math.Pi)*96)))
-	path := new(ui.Path).Cap(ui.RoundCap)
+	var path ui.Path
+	path.Cap(ui.RoundCap)
+	minSteps := 6
+	if dashed {
+		minSteps = 8
+		path.Dash(0, stroke*1.9, stroke*2.4)
+	}
+	steps := max(minSteps, int(math.Ceil(span/(2*math.Pi)*96)))
 	for i := 0; i <= steps; i++ {
 		angle := startAngle + span*float64(i)/float64(steps)
 		x := cx + radius*float32(math.Cos(angle))
@@ -438,27 +426,7 @@ func paintArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngl
 			path.LineTo(x, y)
 		}
 	}
-	p.StrokePath(path, stroke, color)
-}
-
-func paintDashedArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
-	span := endAngle - startAngle
-	if span <= 0 {
-		return
-	}
-	steps := max(8, int(math.Ceil(span/(2*math.Pi)*96)))
-	path := new(ui.Path).Cap(ui.RoundCap).Dash(0, stroke*1.9, stroke*2.4)
-	for i := 0; i <= steps; i++ {
-		angle := startAngle + span*float64(i)/float64(steps)
-		x := cx + radius*float32(math.Cos(angle))
-		y := cy + radius*float32(math.Sin(angle))
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
-		}
-	}
-	p.StrokePath(path, stroke, color)
+	p.StrokePath(&path, stroke, color)
 }
 
 func clampFloat32(v, lo, hi float32) float32 {

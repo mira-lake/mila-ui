@@ -37,7 +37,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	}
 	format := o.FormatValue
 	if format == nil {
-		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+		format = lineFormatValue
 	}
 	t := theme.TokensFor(c.Theme())
 	before, activated := s.inspected, ""
@@ -142,20 +142,11 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				if activeID != "" {
 					if item, ok := pieItem(s, activeID); ok {
 						label = item.Label
-						v := item.Values[0]
-						if math.IsNaN(v) {
-							meta = "—"
-						} else {
-							value = format(v)
-							share := "—"
-							if g.complete && g.total > 0 {
-								share = fmt.Sprintf("%.1f%%", v/g.total*100)
-							}
-							if o.Unit != "" {
-								meta = o.Unit + " · " + share
-							} else {
-								meta = share
-							}
+						var share string
+						value, share = formatPieItem(c, g, item.Values[0], format, "")
+						meta = share
+						if !math.IsNaN(item.Values[0]) && o.Unit != "" {
+							meta = o.Unit + " · " + share
 						}
 					}
 				} else if g.complete && len(g.visible) > 0 {
@@ -215,16 +206,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activ
 		if activeID != "" {
 			if item, ok := pieItem(s, activeID); ok {
 				color := s.legend.lineColor(t, item)
-				value, share := i18n.Text(c, "lineMissing", nil), "—"
-				if v := item.Values[0]; !math.IsNaN(v) {
-					value = format(v)
-					if unit != "" {
-						value += " " + unit
-					}
-					if g.complete && g.total > 0 {
-						share = fmt.Sprintf("%.1f%%", v/g.total*100)
-					}
-				}
+				value, share := formatPieItem(c, g, item.Values[0], format, unit)
 				ui.Box(c).Width(8).Height(8).Radius(4).Background(color)
 				ui.Text(c, item.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Primary)
 				ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
@@ -258,17 +240,22 @@ func pieReading(c *ui.Context, s *PieChartState, g *pieChartGeometry, id string,
 	if !ok {
 		return ""
 	}
-	value, share := i18n.Text(c, "lineMissing", nil), "—"
-	if v := item.Values[0]; !math.IsNaN(v) {
-		value = format(v)
-		if unit != "" {
-			value += " " + unit
-		}
-		if g.complete && g.total > 0 {
-			share = fmt.Sprintf("%.1f%%", v/g.total*100)
-		}
-	}
+	value, share := formatPieItem(c, g, item.Values[0], format, unit)
 	return item.Label + "  " + value + " · " + share
+}
+
+func formatPieItem(c *ui.Context, g *pieChartGeometry, v float64, format func(float64) string, unit string) (value, share string) {
+	if math.IsNaN(v) {
+		return i18n.Text(c, "lineMissing", nil), "—"
+	}
+	value, share = format(v), "—"
+	if unit != "" {
+		value += " " + unit
+	}
+	if g.complete && g.total > 0 {
+		share = fmt.Sprintf("%.1f%%", v/g.total*100)
+	}
+	return value, share
 }
 
 func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint) (activated string, announce bool) {

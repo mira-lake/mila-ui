@@ -1,7 +1,6 @@
 package chart
 
 import (
-	"fmt"
 	"math"
 	"time"
 
@@ -55,7 +54,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	}
 	format := o.FormatValue
 	if format == nil {
-		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+		format = lineFormatValue
 	}
 	t := theme.TokensFor(c.Theme())
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
@@ -77,7 +76,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
-		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Min >= o.Range.Max || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
+		if !validChartRange(o.Range) {
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
@@ -343,6 +342,9 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 		if st.clear(s.SelectedID()) {
 			s.selected = -1
 		}
+		if s.selected >= 0 {
+			area.Value(describe(s.selected))
+		}
 		return ""
 	}
 	old := s.selected
@@ -454,25 +456,5 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 			hi += pad
 		}
 	}
-	scale := chart.NewLinear(lo, hi)
-	// Native decimal ticks use a reciprocal power of ten below one. Avoid
-	// overflow there without changing the scale of supported tiny observations.
-	if hi-lo >= 4e-308 {
-		scale = scale.Nice(4)
-	}
-	if o.Range != nil {
-		scale = chart.NewLinear(o.Range.Min, o.Range.Max)
-	}
-	scale.Format = axisTickFormatter(scale, o.FormatValue)
-	if scale.Hi-scale.Lo >= 4e-308 {
-		out := scale.Ticks(4)
-		if scale.Format == nil {
-			out = trimDefaultTicks(out)
-		}
-		return scale, out
-	}
-	return scale, []chart.Tick{
-		{At: 0, Value: scale.Lo, Label: scale.Format(scale.Lo)},
-		{At: 1, Value: scale.Hi, Label: scale.Format(scale.Hi)},
-	}
+	return finishLinearScale(lo, hi, o.Range, o.FormatValue)
 }

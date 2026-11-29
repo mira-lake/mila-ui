@@ -2,6 +2,7 @@ package chart
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -16,6 +17,41 @@ func axisTickFormatter(axis chart.Linear, format func(float64) string) func(floa
 		return lineFormatValue
 	}
 	return format
+}
+
+func validChartRange(r *LineChartRange) bool {
+	return r == nil || (lineFinite(r.Min) && lineFinite(r.Max) && r.Min < r.Max &&
+		lineFinite(r.Max-r.Min) && max(math.Abs(r.Min), math.Abs(r.Max)) <= math.MaxFloat64/8)
+}
+
+func finishLinearScale(lo, hi float64, domain *LineChartRange, format func(float64) string) (chart.Linear, []chart.Tick) {
+	if domain != nil {
+		lo, hi = domain.Min, domain.Max
+	}
+	scale := chart.NewLinear(lo, hi)
+	// Native nice scales and round ticks use decimal reciprocals. Keep tiny
+	// domains in their original scale and label the endpoints.
+	const minTickSpan = 4 * 0x1p-1022
+	if domain == nil && hi-lo >= minTickSpan {
+		scale = scale.Nice(4)
+	}
+	scale.Format = axisTickFormatter(scale, format)
+	if scale.Hi-scale.Lo >= minTickSpan {
+		if ticks := scale.Ticks(4); len(ticks) != 0 {
+			if scale.Format == nil {
+				ticks = trimDefaultTicks(ticks)
+			}
+			return scale, ticks
+		}
+	}
+	format = scale.Format
+	if format == nil {
+		format = lineFormatValue
+	}
+	return scale, []chart.Tick{
+		{At: scale.At(scale.Lo), Value: scale.Lo, Label: format(scale.Lo)},
+		{At: scale.At(scale.Hi), Value: scale.Hi, Label: format(scale.Hi)},
+	}
 }
 
 func trimDecimalZero(label string) string {
@@ -46,20 +82,20 @@ type axisMeasureKey struct {
 }
 
 type plotAxisFit struct {
-	plotW         float32
-	winW          float32
-	plotHoriz     bool
-	measureKey    axisMeasureKey
-	numericLabels []string
-	widths        []float32
-	maxW          float32
-	fittedW       float32
-	fitted        []chart.Tick
+	plotW        float32
+	winW         float32
+	plotHoriz    bool
+	measureKey   axisMeasureKey
+	numericTicks []chart.Tick
+	widths       []float32
+	maxW         float32
+	fittedW      float32
+	fitted       []chart.Tick
 }
 
 func (f *plotAxisFit) reset() {
 	f.measureKey = axisMeasureKey{}
-	f.numericLabels = nil
+	f.numericTicks = nil
 	f.widths = nil
 	f.maxW = 0
 	f.fittedW = -1
@@ -94,7 +130,7 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 		horizontal: false,
 	}
 	if len(ticks) <= 1 {
-		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
+		f.measureKey, f.numericTicks, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
 		return ticks, nil
 	}
 	if f.measureKey != key || len(f.widths) != len(ticks) {
@@ -108,7 +144,7 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 			maxW = max(maxW, w)
 		}
 		f.measureKey = key
-		f.numericLabels = nil
+		f.numericTicks = nil
 		f.widths = widths
 		f.maxW = maxW
 		f.fittedW = -1
@@ -121,18 +157,6 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 	return f.fitted, f.widths
 }
 
-func sameTickLabels(labels []string, ticks []chart.Tick) bool {
-	if len(labels) != len(ticks) {
-		return false
-	}
-	for i, tick := range ticks {
-		if labels[i] != tick.Label {
-			return false
-		}
-	}
-	return true
-}
-
 func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.Tick, plotW float32) ([]chart.Tick, []float32) {
 	key := axisMeasureKey{
 		owner:      owner,
@@ -141,21 +165,19 @@ func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.T
 		horizontal: true,
 	}
 	if len(ticks) <= 1 {
-		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
+		f.measureKey, f.numericTicks, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, ticks
 		return ticks, nil
 	}
-	if f.measureKey != key || !sameTickLabels(f.numericLabels, ticks) || len(f.widths) != len(ticks) {
+	if f.measureKey != key || !slices.Equal(f.numericTicks, ticks) || len(f.widths) != len(ticks) {
 		widths := make([]float32, len(ticks))
-		labels := make([]string, len(ticks))
 		maxW := float32(0)
 		for i, tick := range ticks {
-			labels[i] = tick.Label
 			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
 			widths[i] = w
 			maxW = max(maxW, w)
 		}
 		f.measureKey = key
-		f.numericLabels = labels
+		f.numericTicks = slices.Clone(ticks)
 		f.widths = widths
 		f.maxW = maxW
 		f.fittedW = -1
@@ -181,7 +203,7 @@ func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, point
 	}
 	if len(points) == 1 {
 		out := []chart.Tick{{At: xs[0], Label: points[0].Label}}
-		f.measureKey, f.numericLabels, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, out
+		f.measureKey, f.numericTicks, f.widths, f.maxW, f.fittedW, f.fitted = key, nil, nil, 0, plotW, out
 		return out, nil, 0
 	}
 	if f.measureKey != key || len(f.widths) != len(points) {
@@ -195,7 +217,7 @@ func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, point
 			maxW = max(maxW, w)
 		}
 		f.measureKey = key
-		f.numericLabels = nil
+		f.numericTicks = nil
 		f.widths = widths
 		f.maxW = maxW
 		f.fittedW = -1

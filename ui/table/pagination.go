@@ -372,9 +372,9 @@ func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha
 func pageNavFontSize(page int) float32 {
 	switch {
 	case page >= 10000:
-		return 11
+		return theme.FontMicro
 	case page >= 1000:
-		return 12
+		return theme.FontCaption
 	default:
 		return theme.FontBody
 	}
