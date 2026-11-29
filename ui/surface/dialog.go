@@ -43,7 +43,7 @@ func AlertDialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(
 
 func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) ui.Element {
 	owner := modalOwner(c)
-	if !*open || !modalAvailable(c, owner) {
+	if open == nil || !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
 	const dialogRadius float32 = theme.RadiusPanel

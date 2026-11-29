@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const filterValueSize = 11
+const filterValueSize = theme.FontMicro
 
 func (item Item) filterValue() string {
 	if item.Variant != VariantFilter || item.Badge == nil || item.isSwitch() {

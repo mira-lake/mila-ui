@@ -58,10 +58,20 @@ type ActionMenuState struct {
 }
 
 // ArmedID returns the action awaiting confirmation, or an empty string.
-func (s *ActionMenuState) ArmedID() string { return s.armed }
+func (s *ActionMenuState) ArmedID() string {
+	if s == nil {
+		return ""
+	}
+	return s.armed
+}
 
 // DispatchedID returns the action currently guarded against repeated dispatch, or an empty string.
-func (s *ActionMenuState) DispatchedID() string { return s.dispatched }
+func (s *ActionMenuState) DispatchedID() string {
+	if s == nil {
+		return ""
+	}
+	return s.dispatched
+}
 
 func (s *ActionMenuState) close() {
 	s.Open, s.ContextOpen = false, false
@@ -92,6 +102,10 @@ type ActionMenuOptions struct {
 // With ContextOnly and a valid context target, ActionMenu returns a zero Element.
 // Otherwise it returns the trigger. Native parts own outside/Escape/repress/submenu focus behavior.
 func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
+
 	windowHidden := c.WindowHidden()
 	if windowHidden || s.hasObject && s.objectID != o.ObjectID {
 		s.close()
@@ -165,7 +179,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
 			appearance := resolveMenuAppearance(c, o.Appearance)
 			appearance.stylePopup(c, panel, menuPanelWidth(c, max(float32(280), commandPanelWidth), nested), height).Label(o.TriggerLabel)
-			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ActionItem, ui.Element, float32)
 			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32) {
 				shown := false
@@ -180,7 +194,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						continue
 					}
 					if shown {
-						menuSeparator(c)
+						menuSeparator(c, &appearance.tokens)
 					}
 					shown = true
 					for _, a := range list {

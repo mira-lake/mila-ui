@@ -58,6 +58,9 @@ func Breadcrumb(c *ui.Context, items []Item, o Options) ui.Element {
 	root := ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).
 		Gap(theme.SpaceMicro).Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled)
 	openID := ui.Local(root, "open-menu", func() breadcrumbKey { return breadcrumbKey{} })
+	if c.WindowHidden() {
+		*openID = breadcrumbKey{}
+	}
 	previous := *openID
 	var popups []breadcrumbPopup
 	var parts []ui.MenuParts
@@ -120,7 +123,7 @@ func Breadcrumb(c *ui.Context, items []Item, o Options) ui.Element {
 			}
 		}
 		*openID = breadcrumbKey{}
-		if active >= 0 {
+		if active >= 0 && !c.WindowHidden() {
 			p := &popups[active]
 			*openID = p.key
 			if previous != (breadcrumbKey{}) && previous != p.key {

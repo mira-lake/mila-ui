@@ -1136,3 +1136,17 @@ func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestGripInsetMirrorsWithDirection(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		reorderlist.List(c, &state, items, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}}).Width(320)
+	}, 320, 240)
+	lx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
+	tt.SetDirection(ui.RightToLeft)
+	rx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
+	if diff := lx + rx - 320; diff < -1 || diff > 1 {
+		t.Fatalf("grip centers %.1f and %.1f are asymmetric", lx, rx)
+	}
+}

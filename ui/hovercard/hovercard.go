@@ -282,36 +282,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 	prefs := c.Preferences()
 	reduced := o.ReduceMotion || prefs.ReduceMotion
-	setOpen := func(next bool, clearWarm bool) {
-		st.hoverDwell.Reset()
-		if !next {
-			o.Scope.release(st.token, now, warmWindow, clearWarm)
-		}
-		if st.open == next {
-			return
-		}
-		if next {
-			st.open = true
-			st.exitUntil = time.Time{}
-			o.Scope.clearExiting(st.token)
-		} else {
-			st.resetPreview()
-			if reduced {
-				st.exitUntil = time.Time{}
-				o.Scope.clearExiting(st.token)
-			} else {
-				st.exitUntil = now.Add(exitFadeDuration)
-				o.Scope.markExiting(st.token)
-			}
-		}
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(next)
-		}
-		if o.Scope != nil || o.OnOpenChange != nil {
-			// The host may already have rendered ActiveID or other dependent state.
-			c.After(0)
-		}
-	}
+	setOpen := func(next, clearWarm bool) { st.setOpen(c, o, now, warmWindow, reduced, next, clearWarm) }
 
 	hidden := c.WindowHidden()
 	if hidden {
@@ -319,6 +290,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 	if hidden || o.Disabled || content == nil || anchor.IsDisabled() {
 		setOpen(false, true)
+		st.exitUntil = time.Time{}
+		o.Scope.clearExiting(st.token)
 		return ui.Element{}
 	}
 
@@ -395,6 +368,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		st.dismissed = true
 		st.dismissedFocus = anchorFocusVis
 		setOpen(false, true)
+		st.exitUntil = time.Time{}
+		o.Scope.clearExiting(st.token)
 		return ui.Element{}
 	}
 
@@ -403,6 +378,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if bounds.W > 0 && bounds.H > 0 && !anchor.InView() {
 		// Focus can remain on a clipped trigger across unrelated rebuilds.
 		setOpen(false, true)
+		st.exitUntil = time.Time{}
+		o.Scope.clearExiting(st.token)
 		return ui.Element{}
 	}
 
@@ -568,16 +545,19 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 		t := c.Theme()
 		appearance := o.Appearance
-		if appearance != nil && appearance.Theme != nil && appearance.Theme != t {
-			appearance = nil
+		match := overlay.ForeignTheme
+		if appearance != nil {
+			match = overlay.MatchTheme(t, appearance.Theme)
 		}
 		var tok theme.Tokens
-		if appearance != nil && appearance.Theme != nil {
+		if match == overlay.WindowTheme {
 			tok = theme.TokensForAppearance(appearance)
 		} else {
 			tok = theme.TokensFor(t)
-			if appearance != nil {
+			if match == overlay.MaterialOnly {
 				tok.Surface.Overlay = appearance.Overlay
+			} else {
+				appearance = nil
 			}
 		}
 		// Keep the reading surface opaque over the page behind it.
@@ -687,4 +667,35 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		anchor.DescribedBy(panel)
 	}
 	return panel
+}
+
+func (st *cardLocal) setOpen(c *ui.Context, o Options, now time.Time, warmWindow time.Duration, reduced, next, clearWarm bool) {
+	st.hoverDwell.Reset()
+	if !next {
+		o.Scope.release(st.token, now, warmWindow, clearWarm)
+	}
+	if st.open == next {
+		return
+	}
+	if next {
+		st.open = true
+		st.exitUntil = time.Time{}
+		o.Scope.clearExiting(st.token)
+	} else {
+		st.resetPreview()
+		if reduced {
+			st.exitUntil = time.Time{}
+			o.Scope.clearExiting(st.token)
+		} else {
+			st.exitUntil = now.Add(exitFadeDuration)
+			o.Scope.markExiting(st.token)
+		}
+	}
+	if o.OnOpenChange != nil {
+		o.OnOpenChange(next)
+	}
+	if o.Scope != nil || o.OnOpenChange != nil {
+		// The host may already have rendered ActiveID or other dependent state.
+		c.After(0)
+	}
 }

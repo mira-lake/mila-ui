@@ -72,3 +72,119 @@ func watchPanelLayout(c *ui.Context, probe, owner ui.Element, s *State, height f
 		}
 	})
 }
+
+type panelLayout struct {
+	panelX     float32
+	topGap     float32
+	bottomGap  float32
+	estY       float32
+	placeAbove bool
+	hasAnchor  bool
+}
+
+func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float32, anchor ui.Rect, placement Placement, rtl bool) panelLayout {
+	maxAvailH := max(float32(0), winH-2*edgeMarginY)
+	if anchor.W <= 0 || anchor.H <= 0 {
+		x := clampAxis((winW-panelW)*0.5, edgeMarginX, winW-edgeMarginX-panelW)
+		estY := clampAxis(edgeMarginY+(maxAvailH-estH)*0.36, edgeMarginY, winH-edgeMarginY-estH)
+		return panelLayout{
+			panelX:    x,
+			estY:      estY,
+			hasAnchor: false,
+		}
+	}
+
+	x := anchor.X
+	if rtl {
+		x += anchor.W - panelW
+	}
+	var placeAbove bool
+	var desiredTop float32
+
+	switch placement {
+	case PlacementRight:
+		rightX := anchor.X + anchor.W + panelAnchorGap
+		leftX := anchor.X - panelAnchorGap - panelW
+		fitsRight, fitsLeft := rightX+panelW <= winW-edgeMarginX, leftX >= edgeMarginX
+		if fitsRight && (!rtl || !fitsLeft) {
+			x = rightX
+			desiredTop = anchor.Y - 4
+		} else if fitsLeft {
+			x = leftX
+			desiredTop = anchor.Y - 4
+		} else {
+			placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
+		}
+	case PlacementAbove:
+		placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, true)
+	default:
+		placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, anchor, false)
+	}
+
+	x = clampAxis(x, edgeMarginX, winW-edgeMarginX-panelW)
+	if placeAbove {
+		bottomGap := clampAxis((winH-edgeMarginY)-(anchor.Y-panelAnchorGap), 0, maxAvailH)
+		estY := clampAxis(anchor.Y-panelAnchorGap-estH, edgeMarginY, winH-edgeMarginY-estH)
+		return panelLayout{
+			panelX:     x,
+			bottomGap:  bottomGap,
+			estY:       estY,
+			placeAbove: true,
+			hasAnchor:  true,
+		}
+	}
+	topGap := clampAxis(desiredTop-edgeMarginY, 0, maxAvailH)
+	estY := clampAxis(edgeMarginY+topGap, edgeMarginY, winH-edgeMarginY-estH)
+	return panelLayout{
+		panelX:    x,
+		topGap:    topGap,
+		estY:      estY,
+		hasAnchor: true,
+	}
+}
+
+func verticalAnchorPlacement(winH, edgeMarginY, estH float32, anchor ui.Rect, preferAbove bool) (placeAbove bool, desiredTop float32) {
+	belowY := anchor.Y + anchor.H + panelAnchorGap
+	belowRoom := winH - edgeMarginY - belowY
+	aboveRoom := anchor.Y - panelAnchorGap - edgeMarginY
+	if preferAbove {
+		if aboveRoom >= estH || aboveRoom >= belowRoom {
+			return true, 0
+		}
+		return false, belowY
+	}
+	if belowRoom >= estH || belowRoom >= aboveRoom {
+		return false, belowY
+	}
+	return true, 0
+}
+
+func morphStartOffset(panelX, panelY, panelW, panelH float32, anchor ui.Rect, hasAnchor bool) (tx, ty float32) {
+	if !hasAnchor {
+		return 0, 8
+	}
+	acx := anchor.X + anchor.W*0.5
+	acy := anchor.Y + anchor.H*0.5
+	pcx := panelX + panelW*0.5
+	pcy := panelY + panelH*0.5
+	dx := clampFloat((acx-pcx)*0.12, -maxMorphShiftX, maxMorphShiftX)
+	dy := clampFloat((acy-pcy)*0.12, -maxMorphShiftY, maxMorphShiftY)
+	return dx, dy
+}
+
+func clampAxis(v, lo, hi float32) float32 {
+	if hi < lo {
+		return lo
+	}
+	return clampFloat(v, lo, hi)
+}
+
+func clampFloat(v, lo, hi float32) float32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}

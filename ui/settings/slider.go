@@ -18,7 +18,7 @@ type SliderEdit struct {
 // Preview returns the current preview for value, falling back to value when
 // the caller has replaced the committed value.
 func (s *SliderEdit) Preview(value float64) float64 {
-	if s.draft != nil && s.base == value {
+	if s != nil && s.draft != nil && s.base == value {
 		return *s.draft
 	}
 	return value
@@ -28,6 +28,10 @@ func (s *SliderEdit) Preview(value float64) float64 {
 // commits. OnChange observes live edits through Preview, and OnCommit runs
 // after value has been updated. Apply resets directly to value.
 func (s *SliderEdit) ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o slider.ElasticSliderOptions) ui.Element {
+	if s == nil || value == nil {
+		return ui.Element{}
+	}
+
 	if s.source != value || s.base != *value {
 		s.source, s.base = value, *value
 		s.draft = new(float64)

@@ -166,7 +166,10 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			AlignItems(ui.Center).Label(label).Expanded(open).Cursor(ui.CursorPointer)
 		// One geometric progress keeps the label and chevron in step with
 		// height, including a mid-flight reversal and reduced motion.
-		progress := max(float32(0), min(1, (height-limit)/(full-limit)))
+		var progress float32
+		if denom := full - limit; denom > 0 {
+			progress = max(float32(0), min(1, (height-limit)/denom))
+		}
 		ink := tok.Text.Muted
 		if b.Pressed() {
 			ink = tok.Action.OnGhost
@@ -178,8 +181,8 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		b.Radius(t.Radius)
 
 		b.Children(func() {
-			mw, _ := c.MeasureText(0, ui.Span{Text: more, Size: theme.FontLabel})
-			lw, _ := c.MeasureText(0, ui.Span{Text: less, Size: theme.FontLabel})
+			mw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: more, Size: theme.FontLabel})
+			lw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: less, Size: theme.FontLabel})
 			ui.Box(c).Width(max(mw, lw)).Children(func() {
 				// Reserve the wider label; only the button exposes a name.
 				ui.Text(c, more).FontSize(theme.FontLabel).TextColor(ink).Opacity(1 - progress).AccessHidden(true)

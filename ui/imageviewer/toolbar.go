@@ -149,6 +149,7 @@ func (t viewerToolbar) zoomControls(c *ui.Context, panel ui.Element, tok *theme.
 		panel.OnShortcut(0, ui.KeyMinus, zoomOut)
 		panel.OnShortcut(0, ui.Key0, fit)
 		panel.OnShortcut(0, ui.Key1, actualSize)
+		bindViewerNumpad(c, panel, t.opening)
 	}
 
 	zoomOutScale := clampZoom(scale/zoomStepFactor, scale)
@@ -206,4 +207,42 @@ type viewerToolbarState struct {
 
 func toolbarDivider(c *ui.Context, margin float32, border ui.Color) {
 	ui.Box(c).Size(1, 16).Shrink(0).Margin(0, margin).Background(border).AccessHidden(true)
+}
+
+func bindViewerNumpad(c *ui.Context, panel ui.Element, opening viewerOpening) {
+	if c.WindowHidden() {
+		return
+	}
+	services := c.Services()
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputKeyDown || ev.Mods != 0 || !opening.current() {
+			return
+		}
+		// Some platforms also deliver the keypad's logical shortcut.
+		switch ev.Code {
+		case ui.CodeNumpadAdd:
+			if ev.Key == ui.KeyEqual {
+				return
+			}
+			opening.state.ZoomIn()
+		case ui.CodeNumpadSubtract:
+			if ev.Key == ui.KeyMinus {
+				return
+			}
+			opening.state.ZoomOut()
+		case ui.CodeNumpad0:
+			if ev.Key == ui.Key0 {
+				return
+			}
+			opening.state.Fit()
+		case ui.CodeNumpad1:
+			if ev.Key == ui.Key1 {
+				return
+			}
+			opening.state.ActualSize()
+		default:
+			return
+		}
+		services.Invalidate()
+	})
 }

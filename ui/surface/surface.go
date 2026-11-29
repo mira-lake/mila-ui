@@ -157,7 +157,7 @@ func ownedDialog(c *ui.Context, owner ui.Element, binding, present *bool, style 
 func Surface(c *ui.Context, open *bool, o Options, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
 	// Consume the caller's key in its own scope whether the overlay is open or closed.
 	owner := modalOwner(c)
-	if !*open || !modalAvailable(c, owner) {
+	if open == nil || !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
 	w, h := c.Size()
@@ -296,7 +296,7 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	// Scope the popup's identity to its call site so another overlay can open
 	// or close without moving this popup's focus and scroll state.
 	identity := ui.Box(c).Hidden(true)
-	if !*open || !anchor.Valid() || anchor.IsDisabled() {
+	if open == nil || !*open || !anchor.Valid() || anchor.IsDisabled() {
 		return ui.Element{}
 	}
 	r := anchor.Bounds()
@@ -382,10 +382,10 @@ func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 
 func resolveOverlay(c *ui.Context, appearances ...*theme.Appearance) (theme.Tokens, []*theme.Appearance) {
 	t := c.Theme()
 	if len(appearances) > 0 && appearances[0] != nil {
-		switch app := appearances[0]; app.Theme {
-		case nil:
+		switch app := appearances[0]; overlay.MatchTheme(t, app.Theme) {
+		case overlay.MaterialOnly:
 			return theme.TokensFor(t), appearances[:1]
-		case t:
+		case overlay.WindowTheme:
 			return theme.TokensForAppearance(app), appearances[:1]
 		}
 	}

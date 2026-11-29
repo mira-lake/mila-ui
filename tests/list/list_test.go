@@ -529,3 +529,30 @@ func saveListImage(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(closeErr)
 	}
 }
+
+func TestExpansionLabelMirrorsWithinButton(t *testing.T) {
+	var state list.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, []list.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}, list.Options{Limit: 1, MoreLabel: "Expand", OnExpandedChange: func(bool) {}})
+	}, 320, 180)
+	offset := func(rtl bool) float32 {
+		control, ok := tt.AccessByRole(ui.RoleButton, "Expand")
+		if !ok {
+			t.Fatal("missing button")
+		}
+		label, ok := tt.Find("Expand")
+		if !ok {
+			t.Fatal("missing label")
+		}
+		if rtl {
+			return control.Bounds.X + control.Bounds.W - label.X - label.W
+		}
+		return label.X - control.Bounds.X
+	}
+	left := offset(false)
+	tt.SetDirection(ui.RightToLeft)
+	right := offset(true)
+	if math.Abs(float64(left-right)) > 1 {
+		t.Fatalf("label start offsets %.1f, %.1f", left, right)
+	}
+}

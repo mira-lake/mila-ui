@@ -331,3 +331,17 @@ func TestBreadcrumbKeyedInstancesAndFoldReplacement(t *testing.T) {
 		t.Fatalf("keyed instances dispatched wrong targets: %v", got)
 	}
 }
+
+func TestHiddenWindowRetiresBreadcrumbMenu(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		breadcrumb.Breadcrumb(c, []breadcrumb.Item{{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{{ID: "child", Label: "Child"}}}, {ID: "end", Label: "End"}}, breadcrumb.Options{})
+	}, 320, 220)
+	if err := tt.Click("Branch"); err != nil || !tt.HasText("Child") {
+		t.Fatal("menu did not open")
+	}
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	if tt.HasText("Child") {
+		t.Error("menu reopened with window")
+	}
+}

@@ -466,7 +466,7 @@ func renderWorkspaceSession(
 					}
 				})
 			}
-			tailReplacesDot := o.OnSessionTail != nil && (hovered || row.FocusVisible())
+			tailReplacesDot := o.OnSessionTail != nil && (hovered || row.FocusVisible() || row.FocusWithin())
 			if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
 				dotLayer.Opacity(0).IgnoreInput(true)
 			}

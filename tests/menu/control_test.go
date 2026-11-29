@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -403,5 +404,22 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 				t.Fatal("empty search did not return focus to the open submenu")
 			}
 		})
+	}
+}
+
+func TestCheckedIconlessRowHasOneIconBadge(t *testing.T) {
+	open, checked := false, true
+	tt := ui.NewTester(func(c *ui.Context) {
+		menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: &checked, IconBadge: &badge.Options{Text: "New"}}}}}, menu.Options{Label: "Actions"})
+	}, 360, 240)
+	menuClick(t, tt, "Actions")
+	count := 0
+	for _, v := range tt.Texts() {
+		if v == "New" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("checked row rendered %d badges", count)
 	}
 }

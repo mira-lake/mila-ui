@@ -33,8 +33,7 @@ func menuAvatar(c *ui.Context, avatar badge.PresenceAvatarOptions, size float32,
 	badge.PresenceAvatar(c, avatar)
 }
 
-func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {
-	tok := theme.TokensFor(c.Theme())
+func menuIdentityContent(c *ui.Context, tok *theme.Tokens, identity MenuIdentity, size float32) {
 	avatar := identity.Avatar
 	if avatar.Name == "" {
 		avatar.Name = identity.Name
@@ -49,7 +48,7 @@ func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {
 }
 
 func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o Options, open bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := resolveMenuAppearance(c, o.Appearance).tokens
 	face := o.Trigger.Style
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).
@@ -59,23 +58,23 @@ func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdenti
 	}
 	styleBlackMenuTrigger(c, trigger, face.Variant, open)
 	trigger.Children(func() {
-		menuIdentityContent(c, identity, 32)
+		menuIdentityContent(c, &tok, identity, 32)
 		chevron := icons.ChevronsUpDown()
 		ui.Icon(c, chevron).Size(14, 14).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
 }
 
-func menuFooter(c *ui.Context, parts ui.MenuParts, actions []MenuFooterAction, invoke func(string)) {
+func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []MenuFooterAction, invoke func(string)) {
 	if len(actions) == 0 {
 		return
 	}
-	tok := theme.TokensFor(c.Theme())
-	menuSeparator(c)
+	menuSeparator(c, tok)
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
 		for _, action := range actions {
 			c.Key(action.ID)
 			item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
-			StyleMenuItem(c, item).Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
+			styleMenuItem(c, item, *tok, false)
+			item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
 				Border(1, tok.Border.Control).FontSize(theme.FontCaption).FontWeight(500)
 			item.Children(func() {
 				if action.Icon != nil {

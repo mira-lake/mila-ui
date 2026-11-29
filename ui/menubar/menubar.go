@@ -53,10 +53,15 @@ func closeMenuBar(openID *string) { *openID = "" }
 // Native menus own item navigation, typeahead, checks, dismissal and focus return.
 // The returned bar and all native parts expire after this build.
 func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.Element {
-	bar := ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
+	bar := ui.ScrollHorizontal(c)
+	mount.Bind(c, bar, menuBarMountKey{}, openID, closeMenuBar)
+	if openID == nil {
+		bar.Hidden(true)
+		return ui.Element{}
+	}
+	bar.FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
 		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
-	mount.Bind(c, bar, menuBarMountKey{}, openID, closeMenuBar)
 	wasVisible := ui.Local(bar, "visible", func() bool { return false })
 	visible := bar.InView()
 	*wasVisible = *wasVisible || visible
@@ -74,8 +79,16 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 			interaction.quietPointer = false
 		}
 	})
-	parts := make([]ui.MenuParts, len(menus))
-	opened := make([]bool, len(menus))
+	var partScratch [16]ui.MenuParts
+	var openScratch [len(partScratch)]bool
+	n := len(menus)
+	var parts []ui.MenuParts
+	var opened []bool
+	if n <= len(partScratch) {
+		parts, opened = partScratch[:n], openScratch[:n]
+	} else {
+		parts, opened = make([]ui.MenuParts, n), make([]bool, n)
+	}
 	previous := *openID
 	active, hovered := -1, ""
 	bar.Children(func() {
@@ -160,10 +173,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 				// setting native focus-visible. Mark the returned opener.
 				trigger.BorderColor(c.Theme().Focus)
 			}
-			cutout := background
-			if cutout == ui.Transparent {
-				cutout = c.Theme().Background
-			}
+			cutout := theme.Composite(background, c.Theme().Background)
 			menuBarTriggerContent(c, trigger, menu, cutout)
 		}
 		if active < 0 {

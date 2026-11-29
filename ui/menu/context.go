@@ -30,6 +30,9 @@ func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGrou
 	// layout-free element owned by the menu call.
 	binding := ui.Box(c).Hidden(true)
 	mount.Bind(c, binding, menuMountKey{}, open, closeMenu)
+	if open == nil {
+		return
+	}
 	targetID := target.ID()
 	previous := ui.Local(binding, "target", func() uint64 { return targetID })
 	if *previous != targetID {

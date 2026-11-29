@@ -127,6 +127,7 @@ type Options struct {
 }
 
 type toolbarGuard struct {
+	firstSlots    map[string]int
 	measured      bool
 	lastWinW      float32
 	laidOut       bool
@@ -186,7 +187,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	mount.Bind(c, root, "toolbar-state", state, (*State).Close)
-	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{} })
+	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{firstSlots: make(map[string]int)} })
 	if guard.host != state {
 		guard.host = state
 		guard.inlineKey = toolbarItemKey{}
@@ -282,7 +283,8 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		if prevInline != (toolbarItemKey{}) {
 			focusKey = prevInline
 		}
-		firstSlots := make(map[string]int)
+		firstSlots := guard.firstSlots
+		clear(firstSlots)
 		layout.indexInlineSlots(firstSlots, focusKey.id)
 
 		index := -1

@@ -165,17 +165,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	resized := vertical != local.vertical || width != local.width || bounds.H != local.height
 	local.vertical, local.width, local.height = vertical, width, bounds.H
 
-	railWidth := o.RailWidth
-	if railWidth <= 0 {
-		railWidth = 176
-	}
-	railGap := float32(24)
-	if vertical && width > 0 {
-		if width < railWidth+220 {
-			railWidth = min(railWidth, max(float32(108), width*0.38), width/2)
-		}
-		railGap = min(railGap, width*0.15)
-	}
+	railWidth, railGap := subNavRailSize(o.RailWidth, width, vertical)
 
 	// Single unified container keyed identically in both orientations so crossing
 	// the SubNavAuto breakpoint preserves tab focus and active panel local state.
@@ -192,33 +182,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			layout.Gap(20)
 		}
 		layout.Children(func() {
-			var navFrame ui.Element
-			if bounded {
-				navFrame = ui.Scroll(c.Key("nav-frame")).TrackScroll(local.ownedScroll(&local.navScroll))
-			} else {
-				navFrame = ui.Column(c.Key("nav-frame"))
-			}
-			navFrame.MinWidth(0).Shrink(0)
-			if vertical {
-				navFrame.Width(railWidth).PaddingEnd(min(16, railWidth/4)).BorderColor(tok.Border.Hairline)
-				if bounded {
-					navFrame.FillHeight().MinHeight(0)
-				}
-				if rtl {
-					navFrame.BorderWidth(0, 0, 0, 1)
-				} else {
-					navFrame.BorderWidth(0, 1, 0, 0)
-				}
-			} else {
-				// Open pill-tab strip over a single calm bottom baseline: keeps
-				// wrapped multi-row strips airy at narrow widths and avoids a
-				// redundant outer wireframe box on OLED black.
-				if bounded {
-					// Long wrapped tab lists scroll within their half of a short window.
-					navFrame.MaxHeightPercent(50)
-				}
-				navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline)
-			}
+			navFrame := subNavFrame(c, local, bounded, vertical, rtl, railWidth, tok.Border.Hairline)
 
 			var activeTab ui.Element
 			selectedIdx := resolvedIdx
@@ -562,3 +526,49 @@ func resolveSubNavIndex(activeID string, items []SubNavItem) int {
 // SubNavSpacer keeps vertical rhythm consistent when composing custom blocks
 // inside a settings panel.
 const SubNavSpacer float32 = theme.SpaceSection
+
+func subNavRailSize(configured, width float32, vertical bool) (float32, float32) {
+	railWidth := configured
+	if railWidth <= 0 {
+		railWidth = 176
+	}
+	railGap := float32(24)
+	if vertical && width > 0 {
+		if width < railWidth+220 {
+			railWidth = min(railWidth, max(float32(108), width*0.38), width/2)
+		}
+		railGap = min(railGap, width*0.15)
+	}
+	return railWidth, railGap
+}
+
+func subNavFrame(c *ui.Context, local *subNavLocal, bounded, vertical, rtl bool, railWidth float32, edge ui.Color) ui.Element {
+	var navFrame ui.Element
+	if bounded {
+		navFrame = ui.Scroll(c.Key("nav-frame")).TrackScroll(local.ownedScroll(&local.navScroll))
+	} else {
+		navFrame = ui.Column(c.Key("nav-frame"))
+	}
+	navFrame.MinWidth(0).Shrink(0)
+	if vertical {
+		navFrame.Width(railWidth).PaddingEnd(min(16, railWidth/4)).BorderColor(edge)
+		if bounded {
+			navFrame.FillHeight().MinHeight(0)
+		}
+		if rtl {
+			navFrame.BorderWidth(0, 0, 0, 1)
+		} else {
+			navFrame.BorderWidth(0, 1, 0, 0)
+		}
+	} else {
+		// Open pill-tab strip over a single calm bottom baseline: keeps
+		// wrapped multi-row strips airy at narrow widths and avoids a
+		// redundant outer wireframe box on OLED black.
+		if bounded {
+			// Long wrapped tab lists scroll within their half of a short window.
+			navFrame.MaxHeightPercent(50)
+		}
+		navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(edge)
+	}
+	return navFrame
+}

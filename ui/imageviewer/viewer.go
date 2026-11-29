@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -61,119 +60,6 @@ func mediaTokens(window *theme.Tokens) *theme.Tokens {
 type viewerPaintKey struct{ state *State }
 type viewerModalKey struct{ state *State }
 type viewerFlightKey uint64
-
-// Thumbnail renders an accessible single-image trigger card that binds a live
-// ui.Handle for continuous open/close flight and opens state on activation.
-// Key before calling when rendering multiple independent triggers.
-func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
-	w, h := o.Width, o.Height
-	if !finitePositive(w) {
-		w = 240
-	}
-	if !finitePositive(h) {
-		h = 156
-	}
-	radius := o.Radius
-	if !finitePositive(radius) {
-		radius = theme.RadiusPanel
-	}
-	label := o.Label
-	if label == "" {
-		if item.Title != "" {
-			label = i18n.Text(c, "imageViewerOpenNamed", map[string]any{"title": item.Title})
-		} else {
-			label = i18n.Text(c, "imageViewerOpen", nil)
-		}
-	}
-
-	tok := theme.TokensFor(c.Theme())
-	btn := ui.ButtonBase(c).
-		Size(w, h).
-		Padding(0).
-		Radius(radius).
-		Clip().
-		Center().
-		Label(label)
-	if item.Caption != "" {
-		btn.Description(item.Caption)
-	} else if item.Metadata != "" {
-		btn.Description(item.Metadata)
-	}
-
-	trigger := item.Trigger
-	if trigger == nil {
-		trigger = handlepool.Local(c, btn, "viewer-trigger")
-	}
-	btn.Bind(trigger)
-
-	disabled := o.Disabled || state == nil || item.Image == nil
-	if disabled {
-		btn.Disabled(true)
-	} else {
-		btn.Cursor(ui.CursorZoomIn)
-	}
-
-	border := tok.Border.Control
-	bg := tok.Surface.Base
-	hovered := !disabled && btn.Hovered()
-	pressed := !disabled && btn.Pressed()
-	if pressed {
-		border = tok.Selection.Border
-		bg = tok.Action.SecondaryPressed
-	} else if hovered {
-		border = tok.Border.Strong
-		bg = tok.Action.SecondaryHover
-	}
-	tok.ConfigureFocusRing(btn.Background(bg).Border(1, border), false)
-	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
-	}
-
-	isLifted := state != nil && state.open && state.paintedOpen && state.item.Image != nil &&
-		(state.item.Trigger == trigger || (item.Origin != (Origin{}) && state.item.Origin == item.Origin))
-
-	btn.Children(func() {
-		if item.Image != nil {
-			img := ui.Image(c, item.Image).Fill().Fit(o.Fit)
-			if isLifted {
-				img.Opacity(0)
-			}
-		} else {
-			ui.Text(c, i18n.Text(c, "imageViewerUnavailable", nil)).
-				FontSize(theme.FontCaption).
-				TextColor(tok.Text.Muted)
-		}
-		if !disabled && !isLifted {
-			media := mediaTokens(&tok)
-			badgeBg := media.Surface.Raised
-			if hovered || pressed {
-				badgeBg = media.Action.SecondaryPressed
-			}
-			ui.Box(c).
-				Absolute().Right(8).Bottom(8).
-				Size(26, 26).Radius(theme.RadiusControl).Center().
-				Background(badgeBg).
-				Border(1, media.Border.Control).
-				IgnoreInput(true).
-				AccessHidden(true).
-				Children(func() {
-					ui.Icon(c, icons.Must("zoom-in")).Size(14, 14).TextColor(media.Text.Primary)
-				})
-		}
-	})
-
-	if !disabled {
-		openItem := item
-		openItem.Trigger = trigger
-		btn.OnClick(func() {
-			req := state.Open(openItem)
-			if o.OnOpen != nil {
-				o.OnOpen(req)
-			}
-		})
-	}
-	return btn
-}
 
 // Viewer mounts the modal single-image zoom stage while state is open. Place it
 // once per window scope (or per owner container with a stable Key). Once
@@ -262,7 +148,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if o.HideCaption {
 		title, caption, metadata = "", "", ""
 	}
-	hasFooter := title != "" || caption != "" || metadata != "" || item.Loading || item.Error != ""
+	iw, ih := ui.ImageSize(item.Image)
+	hasImage := item.Image != nil && iw > 0 && ih > 0
+	hasFooter := title != "" || caption != "" || metadata != "" || (hasImage && (item.Loading || item.Error != ""))
 	sidePad := float32(24)
 	if w < 560 {
 		sidePad = 12
@@ -278,9 +166,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	stageH := max(float32(1), h-topPad-bottomPad)
 	stageCX := stageX + stageW*0.5
 	stageCY := stageY + stageH*0.5
-
-	iw, ih := ui.ImageSize(item.Image)
-	hasImage := item.Image != nil && iw > 0 && ih > 0
 
 	fit := fittedScale(iw, ih, stageW, stageH)
 	state.lastFitScale = 0
@@ -302,56 +187,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
 
-	zoomAround := func(px, py, next float32, relative bool) {
-		// An Apply can replace the source before the next input-driven build.
-		// Resolve the scale and bounds together against the current source.
-		width, height := ui.ImageSize(state.item.Image)
-		if width <= 0 || height <= 0 {
-			return
-		}
-		cur := state.currentScale(fittedScale(width, height, stageW, stageH))
-		if relative {
-			next *= cur
-		}
-		if !finitePositive(next) {
-			return
-		}
-		next = clampZoom(next, cur)
-		if next == cur {
-			return
-		}
-		// Direct wheel and pinch inputs track the device without easing.
-		state.setScale(cur, next, px-stageCX, py-stageCY, relative)
-		nw, nh := width*next, height*next
-		state.panX = clampPanAxis(state.panX, nw, stageW)
-		state.panY = clampPanAxis(state.panY, nh, stageH)
-	}
-
-	liveTargetSpan := func() (float32, float32, bool) {
-		width, height := ui.ImageSize(state.item.Image)
-		if width <= 0 || height <= 0 {
-			return 0, 0, false
-		}
-		cur := state.currentScale(fittedScale(width, height, stageW, stageH))
-		tw, th := width*cur, height*cur
-		return tw, th, tw > stageW+0.5 || th > stageH+0.5
-	}
-
-	togglePointZoom := func(px, py float32) {
-		width, height := ui.ImageSize(state.item.Image)
-		if width <= 0 || height <= 0 {
-			return
-		}
-		fit := fittedScale(width, height, stageW, stageH)
-		if math.Abs(float64(state.currentScale(fit)-fit)) > 0.01 || math.Abs(float64(state.panX)) > 1 || math.Abs(float64(state.panY)) > 1 {
-			state.Fit()
-			return
-		}
-		zoomAround(px, py, max(float32(1), fit*2), false)
-	}
+	viewport := stageViewport{state: state, width: stageW, height: stageH, centerX: stageCX, centerY: stageCY}
 
 	var tok theme.Tokens
-	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
+	if o.Appearance != nil && overlay.MatchTheme(c.Theme(), o.Appearance.Theme) == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(o.Appearance)
 	} else {
 		o.Appearance = nil
@@ -512,7 +351,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if canPan {
 		panBy := func(dx, dy float32) func() {
 			return opening.action(func() {
-				tw, th, panable := liveTargetSpan()
+				tw, th, panable := viewport.liveTargetSpan()
 				if panable {
 					state.panX = clampPanAxis(state.panX+dx, tw, stageW)
 					state.panY = clampPanAxis(state.panY+dy, th, stageH)
@@ -559,7 +398,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				onImage := hasImage && imgRect.Contains(ev.X, ev.Y)
 				if ev.Clicks >= 2 && onImage {
 					state.drag = stageDrag{}
-					togglePointZoom(ev.X, ev.Y)
+					viewport.togglePointZoom(ev.X, ev.Y)
 					return true
 				}
 				state.drag = stageDrag{
@@ -577,7 +416,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				if dx*dx+dy*dy > 16 {
 					drag.moved = true
 				}
-				if tw, th, panable := liveTargetSpan(); panable {
+				if tw, th, panable := viewport.liveTargetSpan(); panable {
 					// Another input can zoom or move the image while the button
 					// is held. Apply only this move to the live viewport.
 					state.panX = clampPanAxis(state.panX+(ev.X-drag.lastX), tw, stageW)
@@ -599,7 +438,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				if !hasImage || ev.Scale <= 0 {
 					return false
 				}
-				zoomAround(ev.X, ev.Y, ev.Scale, true)
+				viewport.zoomAround(ev.X, ev.Y, ev.Scale, true)
 				return true
 
 			case ui.InputScroll:
@@ -618,34 +457,16 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 							factor = 1 / 1.2
 						}
 					}
-					zoomAround(ev.X, ev.Y, factor, true)
+					viewport.zoomAround(ev.X, ev.Y, factor, true)
 					return true
 				}
-				if tw, th, panable := liveTargetSpan(); panable {
+				if tw, th, panable := viewport.liveTargetSpan(); panable {
 					state.panX = clampPanAxis(state.panX-ev.DX, tw, stageW)
 					state.panY = clampPanAxis(state.panY-ev.DY, th, stageH)
 					state.immediate = true
 				}
 				return true
 
-			case ui.InputKeyDown:
-				if !hasImage {
-					return false
-				}
-				switch ev.Code {
-				case ui.CodeNumpadAdd:
-					state.ZoomIn()
-					return true
-				case ui.CodeNumpadSubtract:
-					state.ZoomOut()
-					return true
-				case ui.CodeNumpad0:
-					state.Fit()
-					return true
-				case ui.CodeNumpad1:
-					state.ActualSize()
-					return true
-				}
 			}
 			return false
 		})
@@ -678,59 +499,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 		// Quiet bottom caption / metadata pill when caller provides descriptive text.
 		if hasFooter {
-			padX, padY := viewerChromePadding(w)
-			c.Key("viewer-footer")
-			pill := ui.Column(c).
-				Absolute().Bottom(padY).Left(w*0.5).TranslatePercent(-50, 0).
-				MaxWidth(min(float32(640), max(float32(180), w-2*padX))).
-				MinWidth(0).
-				Padding(6, 12).Gap(2).
-				AlignItems(ui.Center).
-				IgnoreInput(true)
-			styleViewerFloating(pill, &tok, o.Appearance)
-			pill.Children(func() {
-				if title != "" || metadata != "" {
-					ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-						if title != "" {
-							ui.Text(c, title).
-								FontSize(theme.FontCaption).
-								FontWeight(600).
-								TextColor(tok.Text.Primary).
-								SingleLine().Ellipsis("…").MinWidth(0)
-						}
-						if metadata != "" {
-							ui.Text(c, metadata).
-								Shrink(0).
-								FontSize(theme.FontCaption).
-								FontFeatures("tnum").
-								TextColor(tok.Text.Muted).
-								SingleLine()
-						}
-					})
-				}
-				sub := caption
-				if item.Error != "" {
-					sub = item.Error
-				} else if item.Loading && hasImage {
-					if sub != "" {
-						sub += " · " + i18n.Text(c, "imageViewerLoading", nil)
-					} else {
-						sub = i18n.Text(c, "imageViewerLoading", nil)
-					}
-				}
-				if sub != "" {
-					col := tok.Text.Muted
-					if item.Error != "" {
-						col = tok.Status.Danger.Text
-					}
-					ui.Text(c, sub).
-						FontSize(theme.FontCaption).
-						TextColor(col).
-						MaxWidthPercent(100).
-						SingleLine().Ellipsis("…").MinWidth(0)
-				}
-			})
+			renderViewerFooter(c, w, item, title, caption, metadata, hasImage, &tok, o.Appearance)
 		}
+
 	})
 }
 
@@ -744,14 +515,4 @@ func styleViewerFloating(panel ui.Element, tok *theme.Tokens, appearance *theme.
 
 func viewerFlightLayer(c *ui.Context, generation uint64) ui.Element {
 	return ui.Box(c.Key(viewerFlightKey(generation))).Absolute().Fill().PassThrough()
-}
-
-func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float32 {
-	if imageWidth > 0 && imageHeight > 0 {
-		scale := min(float32(1), stageWidth/imageWidth, stageHeight/imageHeight)
-		if finitePositive(scale) {
-			return scale
-		}
-	}
-	return 1
 }

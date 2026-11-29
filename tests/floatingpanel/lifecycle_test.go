@@ -345,3 +345,22 @@ func TestPanelPlacementRechecksHeightWithoutFurtherInput(t *testing.T) {
 		t.Errorf("panel did not follow the moved anchor: %+v", moved)
 	}
 }
+
+func TestDroppingPanelBindingRetiresOpenSessionOnce(t *testing.T) {
+	var editor floatingpanel.State
+	state := &editor
+	state.Open(nil)
+	closes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		floatingpanel.Panel(c.Key("panel"), state, floatingpanel.PanelOptions{Title: "Editor", OnClose: func() { closes++ }}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
+	}, 480, 320)
+	if !tt.Focused("Inside") {
+		t.Fatal("editor was not focused")
+	}
+	state = nil
+	tt.Frame()
+	tt.Frame()
+	if editor.IsOpen() || closes != 1 || tt.Focused("Inside") {
+		t.Fatalf("retired session open=%v closes=%d", editor.IsOpen(), closes)
+	}
+}

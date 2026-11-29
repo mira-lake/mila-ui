@@ -58,14 +58,15 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 	// Preserve subtle surface & hairline border even for icon-only VariantSubtle items.
 	if item.Variant == VariantSubtle && !item.Danger && !toggled {
 		bg := subtleToolbarFill(tok, o)
+		base := restingCutout
 		restingCutout = bg
 		if !disabled {
 			if open || elem.Pressed() {
 				bg = tok.Surface.Pressed
-				restingCutout = tok.Surface.Pressed
+				restingCutout = theme.Composite(tok.Surface.Pressed, base)
 			} else if elem.Hovered() {
 				bg = tok.Surface.Hover
-				restingCutout = tok.Surface.Hover
+				restingCutout = theme.Composite(tok.Surface.Hover, base)
 			}
 		}
 		elem.Background(bg).Border(1, tok.Border.Subtle).TextColor(tok.Text.Primary)
@@ -109,7 +110,7 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 			bg = tok.Action.PrimaryPressed
 		}
 		elem.Background(bg)
-		return bg
+		return theme.Composite(bg, restingCutout)
 	}
 	if bStyle.Variant == button.Primary {
 		if !disabled && elem.Pressed() {
@@ -122,10 +123,10 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 	}
 	if !disabled {
 		if elem.Pressed() {
-			return tok.Surface.Pressed
+			return theme.Composite(tok.Surface.Pressed, restingCutout)
 		}
 		if elem.Hovered() {
-			return tok.Surface.Hover
+			return theme.Composite(tok.Surface.Hover, restingCutout)
 		}
 	}
 	return restingCutout

@@ -34,13 +34,13 @@ func (a *draftActions) current() bool {
 }
 
 func (a *draftActions) cancel() {
-	if a.pending.kind == noAction {
+	if a.pending != nil && a.pending.kind == noAction {
 		a.pending.kind = cancelAction
 	}
 }
 
 func (a *draftActions) submit() {
-	if a.pending.kind == noAction {
+	if a.pending != nil && a.pending.kind == noAction {
 		a.pending.kind = submitAction
 	}
 }
