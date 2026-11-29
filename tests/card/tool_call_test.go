@@ -1032,3 +1032,31 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestTrailingActionMirrorsHeaderCorners(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(16).Direction(direction).Children(func() {
+					card.ToolCallHeader(c, &open, card.ToolCallOptions{Name: "Read", Status: "Ready", ReduceMotion: true, TrailingAction: &card.ToolCallAction{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}}})
+				})
+			}, 320, 120)
+			head, ok := tt.Access("Read  Ready")
+			if !ok {
+				t.Fatalf("missing disclosure: %v", tt.AccessAll())
+			}
+			r := head.Bounds
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			img := tt.Image()
+			left, right, y := int(r.X+1), int(r.X+r.W-2), int(r.Y+1)
+			if direction == ui.RightToLeft {
+				left, right = right, left
+			}
+			face := img.RGBAAt(int(r.X+r.W/2), y)
+			if img.RGBAAt(right, y) != face || img.RGBAAt(left, y) == face {
+				t.Fatalf("corner fill direction=%v open=%v leading=%v trailing=%v face=%v", direction, open, img.RGBAAt(left, y), img.RGBAAt(right, y), face)
+			}
+		}
+	}
+}

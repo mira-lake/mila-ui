@@ -79,6 +79,9 @@ func TestPreviewReplacementDismissalReturnsFocus(t *testing.T) {
 			case "backdrop", "backdrop-after-frame":
 				tt.ClickAt(10, 10)
 			}
+			if p.Request().Generation == req.Generation {
+				t.Fatal("dismissal kept the previous request generation")
+			}
 			if p.IsOpen() || p.Apply(req, item) || !tt.Focused("Open chart") {
 				t.Fatalf("dismissal: open=%v opener focused=%v", p.IsOpen(), tt.Focused("Open chart"))
 			}

@@ -162,6 +162,7 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 	}
 	delete(s.orchSelectedIDs, blockID)
 	if checkedOut {
+		s.draftBox.editorEpoch++
 		s.restoreDraftAfterCheckout(stashed)
 	}
 	return snapshotTurnBlock(removed), true

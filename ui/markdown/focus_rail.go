@@ -460,6 +460,9 @@ func (sc *FocusRailScope) Track(c *ui.Context, key any, content func()) ui.Eleme
 // untracked rows. The caller owns the outer key via c.Key(...) when placing
 // multiple FocusRail containers under the same parent.
 func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	o.Height = finiteNonNegative(o.Height)
 	windowHidden := c.WindowHidden()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion

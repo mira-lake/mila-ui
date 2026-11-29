@@ -83,13 +83,13 @@ func buildToolbar(
 		leading := ui.Row(c).MinWidth(0).Grow(1).Shrink(1).AlignItems(ui.Center).Gap(gap)
 		leading.Children(func() {
 			renderPlusMenu(c, state, o, tok, palette, reduced)
-			renderPinnedActions(c, state, o, tok, palette, narrow, reduced)
+			renderPinnedActions(c, state, o, tok, palette, narrow)
 			if o.LeadingToolbar != nil {
 				c.Key("leading-slot")
 				o.LeadingToolbar(c)
 			}
 			if state.PlanMode && !planPinned {
-				renderPlanModePill(c, state, o, tok, palette, narrow, reduced)
+				renderPlanModePill(c, state, o, tok, palette, narrow)
 			}
 			renderCompactToolbarDock(c, state, files, viewer, o, tok, palette, armedRefIdx, preparing, reduced)
 		})
@@ -115,7 +115,7 @@ func buildToolbar(
 			} else {
 				state.execState.Close()
 			}
-			renderContextCapacity(c, o)
+			renderContextCapacity(c, o, reduced)
 			if !o.Disabled && status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
 				if now := c.Now(); state.EscapeStopArmed(now) {
 					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
@@ -140,7 +140,7 @@ func buildToolbar(
 	})
 }
 
-func renderContextCapacity(c *ui.Context, o Options) {
+func renderContextCapacity(c *ui.Context, o Options, reduced bool) {
 	if o.Toolbar.Context.State == nil {
 		return
 	}
@@ -157,7 +157,7 @@ func renderContextCapacity(c *ui.Context, o Options) {
 			Compacting:      o.Toolbar.Context.Compacting,
 			Buffer:          o.Toolbar.Context.Buffer,
 			ReserveLabel:    o.Toolbar.Context.ReserveLabel,
-			ReduceMotion:    o.Toolbar.Context.ReduceMotion,
+			ReduceMotion:    reduced || o.Toolbar.Context.ReduceMotion,
 			Compact:         true,
 			Placement:       surface.PopoverAboveEnd,
 			Appearance:      o.Appearance,
@@ -165,7 +165,7 @@ func renderContextCapacity(c *ui.Context, o Options) {
 	})
 }
 
-func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow, reduced bool) {
+func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
 	c.Key("plan-mode")
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
@@ -202,7 +202,6 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens
 			}
 		})
 	}
-	_ = reduced
 }
 
 func showSendModeSelector(vis SendModeVisibility, status Status) bool {

@@ -56,6 +56,9 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 // areas. Native list keys inspect and navigate; Enter repeats a jump.
 // Previews contain supplied text.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	return rail(c, s, entries, o, false, nil)
 }
 

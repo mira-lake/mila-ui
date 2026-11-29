@@ -48,25 +48,27 @@ var workingOrbRings = sync.OnceValue(func() [2]*ui.Path {
 func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *workingOrbMotion) {
 	aura := ui.Rect{X: cx - 14, Y: cy - 14, W: 28, H: 28}
 	strength := float32(motion.Profile.Aura)
-	p.FillRadialGradient(aura, ui.RadialGradient{Radius: 14, Stops: []ui.GradientStop{
+	auraStops := [...]ui.GradientStop{
 		{Color: ink.Alpha(.85 * strength), At: .65},
 		{Color: ink.Alpha(.42 * strength), At: .82},
 		{Color: ui.Transparent, At: 1},
-	}}, 14)
+	}
+	p.FillRadialGradient(aura, ui.RadialGradient{Radius: 14, Stops: auraStops[:]}, 14)
 	weight := float32(motion.Profile.Rings)
 	if weight == 0 {
 		return
 	}
 	p.Transform(ui.Translation(cx, cy), 0, 0, func() {
 		for i, ring := range workingOrbRings() {
+			ringStops := [...]ui.GradientStop{
+				{Color: ink.Alpha(.09 * weight), At: 0},
+				{Color: ink.Alpha(.34 * weight), At: .25},
+				{Color: ink.Alpha(.12 * weight), At: .5},
+				{Color: ink.Alpha(.24 * weight), At: .75},
+				{Color: ink.Alpha(.09 * weight), At: 1},
+			}
 			p.FillPathConicGradient(ring, ui.ConicGradient{Angle: float32(math.Mod(motion.Angle*.62, 360)) + float32(i)*180,
-				Stops: []ui.GradientStop{
-					{Color: ink.Alpha(.09 * weight), At: 0},
-					{Color: ink.Alpha(.34 * weight), At: .25},
-					{Color: ink.Alpha(.12 * weight), At: .5},
-					{Color: ink.Alpha(.24 * weight), At: .75},
-					{Color: ink.Alpha(.09 * weight), At: 1},
-				}})
+				Stops: ringStops[:]})
 		}
 	})
 }
@@ -90,11 +92,13 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl ui.Color, tok theme.Tok
 	// Small markers need broad dark and light surfaces: a bright base and
 	// reflection together would flatten the moving folds into one pale pixel mass.
 	base := ink.Mix(shade, .44).Mix(pearl, .06+.04*luster)
+	baseStops := [...]ui.GradientStop{{Color: base.Mix(pearl, .24*luster), At: 0}, {Color: base, At: .45}, {Color: shade, At: 1}}
 	p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .32, Y: .26}, Radius: 11 * scale,
-		Stops: []ui.GradientStop{{Color: base.Mix(pearl, .24*luster), At: 0}, {Color: base, At: .45}, {Color: shade, At: 1}}}, size/2)
+		Stops: baseStops[:]}, size/2)
 	p.Clip(ball, size/2, func() {
+		shadeStops := [...]ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
-			Stops: []ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}}, size/2)
+			Stops: shadeStops[:]}, size/2)
 		spread := float32(motion.Profile.Spread)
 		angle := float32(math.Mod(motion.Angle, 360))
 		folds := workingOrbFolds()
@@ -105,18 +109,20 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl ui.Color, tok theme.Tok
 			}
 			t := ui.Scaling(scale*spread, scale*(.85+.15*spread)).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
 			p.Transform(t, 0, 0, func() {
-				p.FillPathGradient(fold, ui.LinearGradient{Angle: 138, Stops: []ui.GradientStop{
+				foldStops := [...]ui.GradientStop{
 					{Color: pearl.Alpha(.12 * luster), At: 0},
 					{Color: pearl.Alpha(.95 * luster), At: .34},
 					{Color: base.Mix(pearl, .45).Alpha(.8 * luster), At: .52},
 					{Color: shade.Alpha(.25 + .4*luster), At: .76},
 					{Color: pearl.Alpha(.16 * luster), At: 1},
-				}})
+				}
+				p.FillPathGradient(fold, ui.LinearGradient{Angle: 138, Stops: foldStops[:]})
 			})
 		}
 		// The light source stays put as the folds turn under its soft reflection.
+		reflectionStops := [...]ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: ui.Transparent, At: 1}}
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .29, Y: .22}, Radius: 5.3 * scale,
-			Stops: []ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: ui.Transparent, At: 1}}}, size/2)
+			Stops: reflectionStops[:]}, size/2)
 	})
 	p.Stroke(ball, tok.Border.Hairline, size/2, .65)
 }

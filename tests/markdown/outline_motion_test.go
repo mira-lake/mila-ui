@@ -10,7 +10,7 @@ import (
 )
 
 func TestHeadingScrollMotion(t *testing.T) {
-	for _, mode := range []string{"smooth", "reduced", "instant", "reduce during glide", "instant during glide"} {
+	for _, mode := range []string{"smooth", "reduced", "reader reduced", "instant", "reduce during glide", "instant during glide"} {
 		t.Run(mode, func(t *testing.T) {
 			var state markdown.State
 			var dest markdown.Heading
@@ -18,7 +18,7 @@ func TestHeadingScrollMotion(t *testing.T) {
 				"## Destination\n\n" + strings.Repeat("Tail.\n\n", 12)
 			const offset = 12
 			instant := mode == "instant"
-			startSmooth := !instant && mode != "reduced"
+			startSmooth := !instant && mode != "reduced" && mode != "reader reduced"
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				if instant {
 					c.DisableAnimations()
@@ -40,7 +40,7 @@ func TestHeadingScrollMotion(t *testing.T) {
 						t.Fatalf("immediate jump: y=%g target=%g heading=%q", scroll.Y, dest.Position-offset, state.NavigationHeading())
 					}
 				})
-				markdown.MarkdownReader(c, &state, source, markdown.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
+				markdown.MarkdownReader(c, &state, source, markdown.MarkdownReaderOptions{Height: 180, TrackHeadings: true, ReduceMotion: mode == "reader reduced"})
 				if headings := state.Headings(c); len(headings) == 2 {
 					dest = headings[1]
 				}

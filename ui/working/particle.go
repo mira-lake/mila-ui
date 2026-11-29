@@ -131,10 +131,11 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, p
 		// round. Phase lighting never changes positions or the shell's size.
 		shellRadius := size * .415
 		shell := ui.Rect{X: r.X + r.W/2 - shellRadius, Y: r.Y + r.H/2 - shellRadius, W: 2 * shellRadius, H: 2 * shellRadius}
-		p.FillRadialGradient(shell, ui.RadialGradient{Center: ui.Point{X: .35, Y: .28}, Radius: 2 * shellRadius, Stops: []ui.GradientStop{
+		shellStops := [...]ui.GradientStop{
 			{Color: ink.Alpha(float32(.035 * opacity)), At: 0},
 			{Color: ink.Alpha(float32(.01 * opacity)), At: 1},
-		}}, shellRadius)
+		}
+		p.FillRadialGradient(shell, ui.RadialGradient{Center: ui.Point{X: .35, Y: .28}, Radius: 2 * shellRadius, Stops: shellStops[:]}, shellRadius)
 		p.Stroke(shell, ink.Alpha(float32(.14*opacity)), shellRadius, max(.5, min(.75, size/200)))
 	}
 	for i, point := range points {

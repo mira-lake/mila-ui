@@ -240,3 +240,14 @@ func BenchmarkDirectoryChangingQuery(b *testing.B) {
 		}
 	}
 }
+
+func TestDirectoryExcerptPreservesDottedI(t *testing.T) {
+	const label = "İİİİİİİİİİ/İnput"
+	state := messagenav.State{Query: "input"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Directory(c, &state, []messagenav.Entry{{ID: "a", Label: label}}, messagenav.DirectoryOptions{Search: true})
+	}, 400, 200)
+	if !tt.HasText("…İİİİİİİ/İnput") {
+		t.Fatalf("excerpt missing: %v", tt.AccessAll())
+	}
+}

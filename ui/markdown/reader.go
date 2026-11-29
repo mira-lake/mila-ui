@@ -73,6 +73,9 @@ type markdownStyleKey struct {
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOptions) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	if !(o.Height > 0 && o.Height <= math.MaxFloat32) {
 		o.Height = 0
 	}
@@ -98,7 +101,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		s.outline.sourceChanged = s.outline.source != source
 		if s.outline.sourceChanged {
 			s.outline = outlineState{
-				source: source, revision: outlineRevision(source), sourceChanged: true,
+				reduceMotion: reduced, source: source, revision: outlineRevision(source), sourceChanged: true,
 				root: s.outline.root, markers: s.outline.markers, tracking: s.outline.tracking,
 			}
 			c.AnimationFrame()

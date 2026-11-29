@@ -597,3 +597,25 @@ func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {
 		t.Fatal("oversized danger pill starved fitting warning pill")
 	}
 }
+
+func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
+	width := float32(24)
+	snap := working.MetricsSnapshot{Terminal: true, Outcome: "Completed"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Actions: func() { ui.Box(c).Width(width).Height(24) }})
+	}, 240, 80)
+	tt.Move(230, 70)
+	for range 3 {
+		tt.Frame()
+	}
+	if !tt.HasText("Completed") {
+		t.Fatal("outcome missing before action width change")
+	}
+	width = 190
+	for range 3 {
+		tt.Frame()
+	}
+	if tt.HasText("Completed") {
+		t.Fatal("outcome overlaps wider resting actions")
+	}
+}

@@ -160,7 +160,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			dispatchBody(c, state, o, l, tok.Text.Muted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
-				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true}})
+				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{ReduceMotion: o.ReduceMotion, Size: button.Small, Variant: button.Quiet, IconOnly: true}})
 				action(c, o, OpenDetails, o.Actions.Details)
 			})
 		})
@@ -184,8 +184,12 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.
 	if s.start.IsZero() || c.Now().Sub(s.start) >= duration || o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || c.WindowHidden() {
 		return
 	}
+	rtl := c.Direction() == ui.RightToLeft
 	start := s.start
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if !row.Valid() || row.IsDisabled() {
+			return
+		}
 		v := p.Visible()
 		if max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
 			return
@@ -198,6 +202,9 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.
 		for i := range 4 {
 			x := end - float32(i*3)
 			if x > r.X+5 {
+				if rtl {
+					x = r.X + r.W - (x - r.X) - 3
+				}
 				p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: 3, H: 1}, ink.Alpha(float32(math.Sin(math.Pi*f))*.42*(1-float32(i)/4)), .5)
 			}
 		}

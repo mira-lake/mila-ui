@@ -931,3 +931,14 @@ func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
 		t.Fatal("running task title unexpectedly rendered with danger red text color")
 	}
 }
+
+func TestUnknownStatusUsesCanceledMarkLabel(t *testing.T) {
+	var state taskmonitor.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskmonitor.Panel(c, &state, taskmonitor.Options{Tasks: []taskmonitor.Task{{ID: "task", Title: "Compile", Status: taskmonitor.TaskStatus(255)}}})
+	}, 320, 220)
+	tt.SetLocale("en")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Compile, Command, Canceled"); !ok {
+		t.Fatalf("missing fallback label: %v", tt.AccessAll())
+	}
+}

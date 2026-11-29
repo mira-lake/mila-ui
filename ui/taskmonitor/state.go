@@ -247,10 +247,8 @@ func statusLabel(c *ui.Context, s TaskStatus) string {
 		return i18n.Text(c, "taskMonitorStatusCompleted", nil)
 	case TaskFailed:
 		return i18n.Text(c, "taskMonitorStatusFailed", nil)
-	case TaskCanceled:
-		return i18n.Text(c, "taskMonitorStatusCanceled", nil)
 	default:
-		return i18n.Text(c, "taskMonitorStatusRunning", nil)
+		return i18n.Text(c, "taskMonitorStatusCanceled", nil)
 	}
 }
 
