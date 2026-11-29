@@ -6,8 +6,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/egoist/mygo/ui/editor"
 )
 
 // Range is a nonempty half-open UTF-8 byte range in a Document's LF-normalized
@@ -65,6 +63,8 @@ func (d *Document) position(offset int) (line, column int) {
 	return line, column + utf8.RuneCountInString(prefix)
 }
 
+var lineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 // NewDocument creates an immutable snapshot with native editor line endings.
 // CRLF and lone CR become LF. Identity and version must be nonempty.
 func NewDocument(id, version, title, path, text string) *Document {
@@ -72,7 +72,7 @@ func NewDocument(id, version, title, path, text string) *Document {
 		return nil
 	}
 	if strings.ContainsRune(text, '\r') {
-		text = editor.NewBuffer(text).String()
+		text = lineEndings.Replace(text)
 	}
 	return &Document{id: id, version: version, title: title, path: path, text: text, index: indexPositions(text)}
 }

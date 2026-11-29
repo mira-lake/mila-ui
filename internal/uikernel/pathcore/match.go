@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // MatchSpan marks an inclusive-exclusive rune range [Start, End) in a matched name.
@@ -30,7 +31,7 @@ func prepareQuery(query string) preparedQuery {
 		}
 	}
 	return preparedQuery{
-		lowQueryRunes: []rune(strings.ToLower(query)),
+		lowQueryRunes: lowerRunes(query),
 	}
 }
 
@@ -259,6 +260,14 @@ func scorePositionsASCII(raw string, pos []int) int {
 	return score
 }
 
+func lowerRunes(text string) []rune {
+	runes := []rune(text)
+	for i, r := range runes {
+		runes[i] = unicode.ToLower(r)
+	}
+	return runes
+}
+
 func fuzzyMatchUnicode(name, lowerName string, pq preparedQuery) (int, []MatchSpan, bool) {
 	lowQueryRunes := pq.lowQueryRunes
 	if len(lowQueryRunes) == 0 {
@@ -270,6 +279,9 @@ func fuzzyMatchUnicode(name, lowerName string, pq preparedQuery) (int, []MatchSp
 	}
 	rawRunes := []rune(name)
 	lowNameRunes := []rune(lowStr)
+	if len(lowNameRunes) != len(rawRunes) {
+		lowNameRunes = lowerRunes(name)
+	}
 
 	if len(lowNameRunes) < len(lowQueryRunes) {
 		return 0, nil, false
@@ -598,4 +610,27 @@ func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []Rank
 		results[i] = rows[i].ranked
 	}
 	return results, hiddenCount
+}
+
+func isWordBoundary(runes []rune, i int) bool {
+	if i <= 0 {
+		return true
+	}
+	prev, cur := runes[i-1], runes[i]
+	if isBoundarySep(prev) && !isBoundarySep(cur) {
+		return true
+	}
+	return unicode.IsLower(prev) && unicode.IsUpper(cur)
+}
+
+func isBoundarySep(r rune) bool {
+	if unicode.IsSpace(r) {
+		return true
+	}
+	switch r {
+	case '/', '\\', '-', '_', '.', ':', '(', ')', '[', ']':
+		return true
+	default:
+		return false
+	}
 }

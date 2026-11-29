@@ -45,7 +45,7 @@ func renderInlineCreateRow(
 		if o.OnCreateDirectory == nil {
 			return
 		}
-		state.submitCreate(state.currentDir, strings.TrimSpace(state.createDraft), "", style, o.OnCreateDirectory)
+		state.submitCreate(state.currentDir, state.createDraft, "", style, o.OnCreateDirectory)
 	}
 	cancel := func() {
 		state.CancelCreateFolder()

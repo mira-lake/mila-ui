@@ -83,6 +83,9 @@ type FileDocument struct {
 	Conflict                                                   *FileSnapshot
 	modeMessage, reasonMessage, detailMessage, locationMessage documentMessage
 	baseline                                                   string
+	dirtyBuffer                                                *editor.Buffer
+	dirtyVersion                                               uint64
+	dirty                                                      bool
 	crlf                                                       bool
 	lastLocation                                               FileLocation
 	read                                                       FileRead
@@ -191,7 +194,16 @@ func (d *FileDocument) CancelRead() { d.read = FileRead{} }
 // Dirty reports whether the current normalized editor text differs from the
 // last adopted or confirmed baseline. It does not inspect the filesystem.
 func (d *FileDocument) Dirty() bool {
-	return d.Editor.Buffer != nil && d.Editor.Buffer.String() != d.baseline
+	buffer := d.Editor.Buffer
+	if buffer == nil {
+		return false
+	}
+	version := buffer.Version()
+	if buffer != d.dirtyBuffer || version != d.dirtyVersion {
+		d.dirty = buffer.String() != d.baseline
+		d.dirtyBuffer, d.dirtyVersion = buffer, version
+	}
+	return d.dirty
 }
 
 // Protected reports whether a local draft, active save or unknown save outcome
@@ -249,6 +261,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	if d.Code.Buffer.String() != normalized {
 		d.Code.Buffer.Reset(s.Text)
 	}
+	d.dirtyBuffer = nil
 	d.baseline = normalized
 	d.Editor.Buffer.SetLanguage(editor.LanguageNamed(s.Language))
 	d.Code.Buffer.SetLanguage(editor.LanguageNamed(s.Language))
@@ -343,6 +356,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		}
 		d.Disk.Text = t.Text
 		d.Disk.Version = r.Version
+		d.dirtyBuffer = nil
 		d.baseline = fileLineEndings.Replace(t.Text)
 		d.Code.Buffer.Reset(t.Text)
 		if d.Dirty() {

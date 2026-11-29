@@ -1,0 +1,162 @@
+package searchresults
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func (v *panelView) matches(c *ui.Context, enter func()) ui.Element {
+	s, tok, narrow := v.s, v.tokens, v.narrow
+	label := v.text("Matches")
+	black := tok.Mode == theme.AppearanceBlack
+	match := tok.Status.Info
+	rows, search := s.results, s.searchID
+	s.list.Selected = &s.selected
+	s.list.Label = func(i int) string {
+		r := rows[i]
+		return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
+	}
+	list := ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(label).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return rows[i].id })
+	list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
+	list.OnChange(func() { s.serial++ })
+	list.Rows(func(row ui.ListRow) {
+		r := rows[row.Index]
+		target := r.hitKey(search)
+		isSelected := row.Index == s.selected && s.Query == s.ran && s.failure == ""
+		content := ui.ButtonBase(c.Key(target)).TabStop(false).KeepFocus().AccessHidden(true)
+		double := ui.Local(content, "double-click", func() bool { return false })
+		// Use the release count when the row's click is committed.
+		content.HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
+				*double = !ev.Canceled && ev.Clicks == 2
+			}
+			return false
+		}).OnClick(func() {
+			enterReader := narrow || *double
+			*double = false
+			i := s.resultIndex(r.id)
+			if i < 0 || s.results[i].hitKey(s.searchID) != target {
+				return
+			}
+			s.selectIndex(i)
+			if enterReader {
+				enter()
+			} else {
+				s.list.Handle.Focus(c)
+			}
+		}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(c.Theme().Radius).Border(1, ui.Transparent)
+		if isSelected {
+			fill := tok.Selection.Surface
+			switch {
+			case content.Pressed():
+				fill = tok.Selection.SurfacePressed
+			case content.Hovered():
+				fill = tok.Selection.SurfaceHover
+			}
+			content.Background(fill).Border(1, tok.Selection.Border)
+			rtl := c.Direction() == ui.RightToLeft
+			markX, markWidth := float32(3), float32(2.5)
+			if black {
+				markX, markWidth = 4, 2
+			}
+			content.Draw(func(p *ui.Painter, r ui.Rect) {
+				x := r.X + markX
+				if rtl {
+					x = r.X + r.W - markX - markWidth
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + 12, W: markWidth, H: max(float32(12), r.H-24)}, tok.Selection.Mark, markWidth/2)
+			})
+		} else if content.Pressed() {
+			content.Background(tok.Surface.Pressed)
+		} else if content.Hovered() {
+			if black {
+				content.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
+			} else {
+				content.Background(tok.Surface.Hover)
+			}
+		}
+		content.Children(func() {
+			iconColor := tok.Text.Muted
+			if isSelected {
+				iconColor = tok.Selection.Text
+			}
+			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(iconColor).AccessHidden(true)
+				rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(theme.FontLabel).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
+			})
+			ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
+				rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
+			})
+
+			ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
+				strip := ui.Row(c).FillWidth().MinWidth(0).Radius(4).Padding(3, 6).Background(tok.Surface.Inset)
+				if black {
+					strip.Border(1, tok.Border.Hairline)
+				}
+				strip.Children(func() {
+					rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font("monospace").FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
+				})
+			})
+		})
+	})
+	if r, ok := s.Selected(); ok && s.shown != r.id {
+		s.list.ScrollIntoView(s.selected)
+		s.shown = r.id
+	}
+	return list
+}
+
+func (v *panelView) empty(c *ui.Context, submit func()) {
+	s, o, tok, text := v.s, v.options, v.tokens, v.text
+	black := tok.Mode == theme.AppearanceBlack
+	empty := ui.Column(c.Key("empty")).FillWidth().Grow(1).MinHeight(0)
+	if s.loading {
+		empty.Padding(6).Gap(2)
+	} else {
+		empty.Padding(20).Gap(10).AlignItems(ui.Center).Justify(ui.Center)
+	}
+	empty.Children(func() {
+		if s.loading {
+			skel := func(el ui.Element, r float32) ui.Element {
+				el.Radius(r)
+				if black {
+					return el.Background(tok.Surface.Canvas).Border(1, tok.Border.Hairline)
+				}
+				return el.Background(tok.Surface.Hover)
+			}
+			for i := 0; i < 3; i++ {
+				ui.Column(c.Key(i)).FillWidth().Height(80).Padding(8, 10).Gap(5).Children(func() {
+					ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+						skel(ui.Box(c).Size(14, 14).Shrink(0), 3)
+						skel(ui.Box(c).WidthPercent(44).Height(14), 3)
+						ui.Spacer(c)
+						skel(ui.Box(c).Size(28, 11).Shrink(0), 3)
+					})
+					ui.Box(c).PaddingStart(20).FillWidth().Children(func() {
+						skel(ui.Box(c).WidthPercent(72).Height(11), 3)
+					})
+					ui.Box(c).PaddingStart(20).FillWidth().Children(func() {
+						skel(ui.Box(c).FillWidth().Height(22), 4)
+					})
+				})
+			}
+		} else if s.failure != "" {
+			ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
+			if o.OnSearch != nil {
+				button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
+			}
+		} else {
+			message := text("Empty")
+			if s.ran == "" {
+				message = text("Ready")
+			}
+			ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
+		}
+	})
+}

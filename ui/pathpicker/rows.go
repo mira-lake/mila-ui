@@ -1,8 +1,8 @@
 package pathpicker
 
 import (
-	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -13,9 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func chevronLeftGlyph() *ui.SVG  { return icons.ChevronLeft() }
-func chevronRightGlyph() *ui.SVG { return icons.ChevronRight() }
 
 type rowActions struct {
 	onSelect   func(item rankedItem)
@@ -184,7 +181,18 @@ func renderHighlightedName(
 		return
 	}
 
-	runes := []rune(name)
+	if !utf8.ValidString(name) {
+		name = string([]rune(name))
+	}
+	runeIndex, byteIndex := 0, 0
+	byteOffset := func(target int) int {
+		for runeIndex < target && byteIndex < len(name) {
+			_, size := utf8.DecodeRuneInString(name[byteIndex:])
+			byteIndex += size
+			runeIndex++
+		}
+		return byteIndex
+	}
 	rich := make([]ui.Span, 0, len(spans)*2+1)
 	matchInk := tok.Selection.Mark
 	if muted {
@@ -192,18 +200,18 @@ func renderHighlightedName(
 	}
 	pos := 0
 	for _, sp := range spans {
-		start := max(pos, min(sp.Start, len(runes)))
-		end := max(start, min(sp.End, len(runes)))
+		start := byteOffset(sp.Start)
+		end := byteOffset(sp.End)
 		if start > pos {
 			rich = append(rich, ui.Span{
-				Text:   string(runes[pos:start]),
+				Text:   name[pos:start],
 				Color:  baseColor,
 				Weight: baseWeight,
 			})
 		}
 		if end > start {
 			spn := ui.Span{
-				Text:   string(runes[start:end]),
+				Text:   name[start:end],
 				Color:  matchInk,
 				Weight: 700,
 			}
@@ -214,9 +222,9 @@ func renderHighlightedName(
 		}
 		pos = end
 	}
-	if pos < len(runes) {
+	if pos < len(name) {
 		rich = append(rich, ui.Span{
-			Text:   string(runes[pos:]),
+			Text:   name[pos:],
 			Color:  baseColor,
 			Weight: baseWeight,
 		})
@@ -338,7 +346,7 @@ func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compac
 		widths := []float32{168, 220, 144, 196, 158}
 		skelStyle := skeleton.Style{Animation: skeleton.Shimmer, ReduceMotion: reduced}
 		for i := range rows {
-			c.Key(fmt.Sprintf("skel-%d", i))
+			c.Key(i)
 			ui.Row(c).FillWidth().Height(entryRowHeight).Padding(0, 8).AlignItems(ui.Center).Gap(10).Children(func() {
 				skeleton.Block(c, skeleton.BlockOptions{
 					Style:  skelStyle,

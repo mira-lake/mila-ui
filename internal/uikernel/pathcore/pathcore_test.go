@@ -300,3 +300,22 @@ func BenchmarkFilterAndSort10k(b *testing.B) {
 		}
 	})
 }
+
+func TestUnicodeMatchKeepsOriginalRuneIndices(t *testing.T) {
+	for _, cached := range []string{"", "i\u0307_x"} {
+		_, spans, ok := fuzzyMatchUnicode("İ_X", cached, prepareQuery("x"))
+		if !ok || !slices.Equal(spans, []MatchSpan{{Start: 2, End: 3}}) {
+			t.Fatalf("cached %q: spans %v, matched %v", cached, spans, ok)
+		}
+	}
+	if _, _, ok := FuzzyMatch("istanbul", "İST"); !ok {
+		t.Fatal("dotted query did not match")
+	}
+}
+
+func TestWindowsRootRelativeBreadcrumbs(t *testing.T) {
+	want := []Segment{{Label: `\`, Path: `\`, IsRoot: true}, {Label: "foo", Path: `\foo`}, {Label: "bar", Path: `\foo\bar`}}
+	if got := Breadcrumbs(`\foo\bar`, "", StyleWindows); !slices.Equal(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}

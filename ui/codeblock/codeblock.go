@@ -56,7 +56,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	prefix := ""
 	if o.FollowOutput && changed && s.source != "" && !strings.HasPrefix(source, s.source) {
 		// A completion receipt can restore leading lines missed by the stream.
-		if before, after, ok := strings.Cut(source, s.source); ok && strings.HasSuffix(before, "\n") && !strings.Contains(after, s.source) {
+		if before, after, ok := strings.Cut(source, s.source); ok && (strings.HasSuffix(before, "\n") || strings.HasSuffix(before, "\r") && !strings.HasPrefix(s.source, "\n")) && !strings.Contains(after, s.source) {
 			prefix = before
 		}
 	}
@@ -77,7 +77,6 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	if s.LineNumbers {
 		s.view.LineNumbers = editor.LineNumbersOn
 	}
-	s.view.Theme = syntax
 	s.view.Label = o.Label
 	if s.view.Label == "" {
 		s.view.Label = o.Title
@@ -192,13 +191,19 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			}
 			if s.restoreReadingScroll {
 				if prefix != "" {
-					s.readingScroll += s.view.LineTop(strings.Count(prefix, "\n"))
+					line := s.view.Buffer.Snapshot().LineOf(s.viewOffset(len(prefix)))
+					s.readingScroll += s.view.LineTop(line)
 				}
 				s.view.SetScrollY(s.readingScroll)
 				s.restoreReadingScroll = false
 			}
 			if follow {
-				s.view.ScrollTo(s.lines)
+				if s.Wrap {
+					// A wrapped last line can be taller than the viewport.
+					s.view.SetScrollY(s.view.LineTop(s.lines) - s.view.ViewportHeight())
+				} else {
+					s.view.ScrollTo(max(0, s.lines-1))
+				}
 			}
 		})
 	})
@@ -242,7 +247,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 			}
 			langSize := theme.FontCaption
 			if o.Embedded {
-				langSize = 11
+				langSize = theme.FontMicro
 			}
 			ui.Text(c, language).FontSize(langSize).TextColor(tok.Text.Muted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}

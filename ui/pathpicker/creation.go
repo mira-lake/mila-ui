@@ -28,7 +28,7 @@ func (s *State) BeginCreateFolder(initialName string) {
 	}
 	s.invalidateCreate(false)
 	s.creatingOpen = true
-	s.createDraft = strings.TrimSpace(initialName)
+	s.createDraft = creationName(initialName, s.style)
 	s.createError = ""
 	s.createAutoFocus = true
 }
@@ -42,13 +42,20 @@ func (s *State) CancelCreateFolder() {
 	s.invalidateCreate(true)
 }
 
+func creationName(name string, style pathcore.Style) string {
+	if style == pathcore.StyleWindows {
+		return strings.TrimSpace(name)
+	}
+	return name
+}
+
 func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
 	var fullPath string
 	if targetDir != "" {
 		fullPath = pathcore.Normalize(targetDir, style)
 		s.createTargetDir = fullPath
 	} else {
-		name = strings.TrimSpace(name)
+		name = creationName(name, style)
 		fullPath = pathcore.Join(parentDir, name, style)
 		s.createTargetDir = ""
 	}
