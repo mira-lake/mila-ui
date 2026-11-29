@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 520 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 523 forms across 86 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -160,6 +160,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/breadcrumb](ui/breadcrumb) | Hierarchical path navigation with overflow menus |
 | | [ui/stepper](ui/stepper) | Linear, clickable, vertical, and validation-aware multi-step flows |
 | | [ui/pagetransition](ui/pagetransition) | Direction-aware fade, slide and rise between caller-owned pages in a bounded region; no history or page-state retention |
+| | [ui/compare](ui/compare) | Horizontal before/after dual-viewport clip slider (`Compare` with surface drag or handle-only pass-through, flick-to-edge inertia, edge peek/hide) and pure-hairline curtain transition (`Wipe`) |
 | | [ui/searchresults](ui/searchresults) | Persistent versioned text matches, native selection and host reader slot |
 | | [ui/commandpalette](ui/commandpalette) | Grouped command search, keyboard confirmation and host-owned search handoff |
 | | [ui/surface](ui/surface) | Popovers, dialogs, drawers, alert confirmations, panel headers |

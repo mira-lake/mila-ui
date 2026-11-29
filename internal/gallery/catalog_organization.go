@@ -45,6 +45,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08 " + sidebarIconTreeCode)},
 	{"基础控件", "步骤条", "stepper", strings.Fields("Stepper-01 Stepper-02 Stepper-03 Stepper-04 Stepper-05 Stepper-06 Stepper-07")},
 	{"基础控件", "页面过渡", "page-transition", strings.Fields("PageTransition-01")},
+	{"基础控件", "视图对比", "compare", strings.Fields("Compare-01 Compare-02 Compare-03")},
 	{"基础控件", "文本动效", "text-motion", strings.Fields("TextMotion-01")},
 	{"基础控件", "双态变形图标", "morph-icon", strings.Fields("MorphIcon-01")},
 	{"基础控件", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},

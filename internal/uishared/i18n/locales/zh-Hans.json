@@ -2117,5 +2117,9 @@
   "@scrollProgressLabel": {
     "description": "Default accessible label for a scroll reading progress bar or ring."
   },
+  "compareLabel": "前后对比滑块",
+  "@compareLabel": {
+    "description": "Default accessible label for a horizontal before/after comparison slider."
+  },
   "worktreeMenuViewDiff": "查看改动"
 }
