@@ -1,2 +1,2 @@
-// Package icons provides embedded Lucide SVG glyphs with lazy parsing and read-only caching.
+// Package icons provides embedded Lucide SVG glyphs, animated semantic recipes, and two-state geometric morphing icons.
 package icons

@@ -19,7 +19,7 @@ func sliderIndex(id string) int { return slices.Index(sliderIDs, id) }
 
 type sliderDemo struct {
 	Value, Low, High              float64
-	Disabled                      bool
+	Disabled, HideBubble          bool
 	ReduceMotion, Accent, Stepped bool
 	code                          exampleCodeCache[sliderCodeKey]
 }
@@ -43,9 +43,17 @@ func newSliderFamily() sliderFamily {
 }
 
 func sliderDemoOptions(index int, d *sliderDemo, language string) slider.Options {
-	o := slider.Options{Label: galleryText(language, "sliderLabel"), Disabled: d.Disabled}
+	o := slider.Options{
+		Label:        galleryText(language, "sliderLabel"),
+		Disabled:     d.Disabled,
+		HideBubble:   d.HideBubble,
+		ReduceMotion: d.ReduceMotion,
+	}
 	if index == 1 || index == 5 {
 		o.StartIcon, o.EndIcon = icons.Volume1(), icons.Volume2()
+	}
+	if index == 1 {
+		o.FormatBubble = func(v float64) string { return fmt.Sprintf("%.0f%%", v) }
 	}
 	if index == 2 || index == 3 {
 		o.Step = 10
@@ -77,7 +85,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 			}
 			ui.Text(c, o.Label).Grow(1).MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
 			value := fmt.Sprintf("%.0f", d.Value)
-			if index >= 6 {
+			if index == 1 || index >= 6 {
 				value += "%"
 			}
 			if index == 4 {
@@ -86,6 +94,8 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 			readout := ui.Text(c, value).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Shrink(0)
 			if index >= 6 {
 				readout.Font("monospace").Width(48).TextAlign(ui.End)
+			} else {
+				readout.FontFeatures("tnum")
 			}
 		})
 		c.Key("control")
@@ -129,6 +139,15 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
 	fmt.Fprintf(&b, "options := slider.Options{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
+	if o.HideBubble {
+		b.WriteString("    HideBubble: true,\n")
+	}
+	if o.ReduceMotion {
+		b.WriteString("    ReduceMotion: true,\n")
+	}
+	if o.FormatBubble != nil {
+		b.WriteString("    FormatBubble: func(v float64) string { return fmt.Sprintf(\"%.0f%%\", v) },\n")
+	}
 	if o.StartIcon != nil || o.EndIcon != nil {
 		fmt.Fprintf(&b, "    StartIcon: %s, EndIcon: %s,\n", iconSource(o.StartIcon), iconSource(o.EndIcon))
 	}
@@ -169,6 +188,9 @@ func (s *State) sliderSections(index int) []documentSection {
 			if index >= 6 {
 				checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
 				checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
+				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+			} else {
+				checkbox.Checkbox(c, &d.HideBubble, checkbox.Options{Label: galleryText(c.Locale(), "sliderHideBubble")})
 				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
 			}
 		}})

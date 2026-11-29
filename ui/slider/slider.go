@@ -2,8 +2,10 @@ package slider
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -14,7 +16,7 @@ type SliderMark struct {
 	Label string
 }
 
-// Options configures a horizontal native slider. Step zero is continuous;
+// Options configures a horizontal precision slider. Step zero is continuous;
 // a positive Step divides Max-Min into equal intervals, including both ends.
 // Marks label positions without changing the allowed values. Icons decorate the
 // endpoints; Label supplies the actual control's accessible name.
@@ -25,46 +27,115 @@ type Options struct {
 	StartIcon, EndIcon *ui.SVG
 	Disabled           bool
 	OnChange           func()
+	// FormatBubble formats the value shown in the floating bubble while
+	// dragging or adjusting with the keyboard. When nil, the value is
+	// formatted automatically from the step and range precision.
+	FormatBubble func(float64) string
+	// HideBubble disables the floating value bubble while keeping the
+	// precision track and hollow ring thumb.
+	HideBubble bool
+	// ReduceMotion disables spring overshoot and velocity-driven bubble tilt,
+	// combining with the window's reduced-motion preference.
+	ReduceMotion bool
 }
 
-// Slider sets a caller-owned value. It returns the native focusable slider for
-// this build, including its Changed notice and native pointer/keyboard behavior.
-// Keep value and a stable key with the original host. Bounds must be finite,
-// min < max, and Step must be zero or a positive divisor of max-min.
+// Slider sets a caller-owned value with a precision monochrome track, hollow
+// ring thumb, and an inverse value bubble during active drag or keyboard
+// adjustment. It returns the native focusable slider for this build, including
+// its Changed notice and native pointer/keyboard behavior. Keep value and a
+// stable key with the original host. Bounds must be finite, min < max, and
+// Step must be zero or a positive divisor of max-min.
 func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Element {
 	checkSliderBounds(min, max, o)
 	var control ui.Element
 	sliderLayout(c, min, max, o, func(track ui.Element) {
-		state := keySliderSingleControl(c, track, value, o.Disabled)
-		if o.Step > 0 {
-			control = ui.StepSlider(c, value, min, max, o.Step)
-		} else {
-			control = ui.Slider(c, value, min, max)
+		state, rotated := keySliderSingleControl(c, track, value, o.Disabled)
+		ticks := sliderTickCount(min, max, o.Step)
+		inset := c.Theme().Space(2.5)
+		height := c.Theme().Space(5)
+		if ticks > 0 {
+			height = c.Theme().Space(7)
 		}
-		control.FillWidth().MinWidth(0).Shrink(1).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
+		control = ui.SliderBase(c, value, min, max).
+			Step(o.Step).
+			Height(height).
+			PaddingX(inset).
+			FocusRing(false).
+			DimDisabled(false).
+			FillWidth().
+			MinWidth(0).
+			Shrink(1).
+			Label(o.Label).
+			Disabled(o.Disabled).
+			OnChange(o.OnChange)
 		recordSliderSingleControl(c, track, control, state, value)
-	})
-	return control
-}
 
-// RangeSlider edits ordered low/high values with two independently focusable
-// native thumbs. The thumbs cannot cross; Tab selects the other endpoint.
-// The native control clamps supplied values into the ordered range. Initialize
-// finite in-range values in the host; this is not a validator for external data.
-// The returned element is the native range group, with its Changed notice.
-func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o Options) ui.Element {
-	checkSliderBounds(min, max, o)
-	// Clamp both inputs before MyGo orders them. Its native normalization
-	// clamps only one side of each endpoint and can leave the first build
-	// out of order when both supplied values are outside the same bound.
-	*low = math.Max(min, math.Min(max, *low))
-	*high = math.Max(min, math.Min(max, *high))
-	var control ui.Element
-	sliderLayout(c, min, max, o, func(track ui.Element) {
-		state := keySliderRangeControl(c, track, low, high, o.Disabled)
-		control = ui.RangeSlider(c, low, high, min, max, o.Step).
-			FillWidth().MinWidth(0).Shrink(1).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
-		recordSliderRangeControl(track, control, state, low, high)
+		bs := ui.Local(track, "slider-bubble", func() sliderBubbleState { return sliderBubbleState{} })
+		watch := paintutil.BindDisabledWatch(c, control)
+		disabled := control.IsDisabled() || state.cut || bs.paintDisabled
+		keyStepFired, keyStepAt := state.keyStepFired, state.keyStepAt
+		state.keyStepFired = false
+
+		visible := control.InView() && !c.WindowHidden()
+		windowActive := c.WindowActive()
+		focused := control.FocusVisible() && !disabled && windowActive
+		hasFocus := control.Focused() && !disabled && windowActive
+		pressed := state.pressed && !disabled && visible && windowActive
+		hovered := control.Hovered() && !disabled && windowActive
+		rtl := c.Direction() == ui.RightToLeft
+
+		bf := bs.resolveFrame(c, o, disabled, visible, rotated, pressed, focused, hasFocus, keyStepFired, keyStepAt)
+
+		hoverTarget := float32(0)
+		if hovered || pressed {
+			hoverTarget = 1
+		}
+		activeTarget := float32(0)
+		if pressed || focused {
+			activeTarget = 1
+		}
+		hoverLevel := animatePrecisionLevel(track, "slider-thumb-hover", hoverTarget, bf.still || rotated)
+		activeLevel := animatePrecisionLevel(track, "slider-thumb-active", activeTarget, bf.still || rotated)
+
+		tok := theme.TokensFor(c.Theme())
+		pal := resolvePrecisionPalette(tok, disabled)
+		visualFrac := sliderVisualFraction(*value, min, max, rtl)
+		cyOffset := c.Theme().Space(2.5)
+		control.Draw(func(p *ui.Painter, r ui.Rect) {
+			paintDisabled, _ := watch.Sample(c, &bs.paintDisabled)
+			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
+			}
+			drawPal := pal
+			drawHover, drawActive, drawFocused := hoverLevel, activeLevel, focused
+			if paintDisabled && !disabled {
+				drawPal = resolvePrecisionPalette(tok, true)
+				drawHover, drawActive, drawFocused = 0, 0, false
+			}
+			cy := r.Y + cyOffset
+			thumbX := sliderThumbCenterX(r.X, r.W, inset, visualFrac)
+			fillStart := precisionFillStart(r, inset, rtl)
+			paintPrecisionTrack(p, r, inset, cy, drawPal, ticks, fillStart, thumbX)
+			paintPrecisionThumb(p, thumbX, cy, drawHover, drawActive, drawFocused, drawPal)
+		})
+
+		layout := control.LayoutBounds()
+		localX := sliderThumbCenterX(0, layout.W, inset, visualFrac)
+		renderSliderBubble(c, track, control, bs, bubbleRenderParams{
+			value:    *value,
+			minVal:   min,
+			maxVal:   max,
+			step:     o.Step,
+			thumbIdx: 0,
+			localX:   localX,
+			cy:       cyOffset,
+			active:   bf.bubbleActive,
+			dragging: pressed,
+			still:    bf.still,
+			hardCut:  bf.hardCut,
+			palette:  pal,
+			format:   o.FormatBubble,
+		})
 	})
 	return control
 }
@@ -104,10 +175,11 @@ type sliderControlState[T comparable] struct {
 	lastLow        float64
 	lastHigh       float64
 	pendingKeyStep bool
+	keyStepFired   bool
+	keyStepAt      time.Time
 	retireNext     bool
 	restoreFocus   bool
 	observeKey     func(ui.InputEvent)
-	observeRange   func(ui.InputEvent)
 }
 
 type sliderControlKey struct{ _ byte }
@@ -142,6 +214,7 @@ func keySliderControlState[T comparable](c *ui.Context, scope ui.Element, source
 		s.key = new(sliderControlKey)
 		s.pressed = false
 		s.pendingKeyStep = false
+		s.keyStepFired = false
 		s.retireNext = false
 		s.restoreFocus = false
 		if rebound {
@@ -160,7 +233,7 @@ func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, d
 	return cut
 }
 
-func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, disabled bool) *sliderControlState[*float64] {
+func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, disabled bool) (*sliderControlState[*float64], bool) {
 	s, _, rotated := keySliderControlState(c, scope, value, disabled)
 	if !rotated {
 		externalWrite := s.hasValue && !sameSliderFloat(*value, s.lastValue)
@@ -171,6 +244,7 @@ func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, dis
 			s.pendingKeyStep = false
 			s.retireNext = false
 			s.restoreFocus = true
+			rotated = true
 		case s.pressed && externalWrite:
 			// An external host assignment while primary pointer capture is held
 			// supersedes the in-flight drag; rotate key before native input runs.
@@ -179,10 +253,11 @@ func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, dis
 			s.pendingKeyStep = false
 			s.retireNext = false
 			s.restoreFocus = false
+			rotated = true
 		}
 	}
 	c.Key(s.key)
-	return s
+	return s, rotated
 }
 
 func recordSliderSingleControl(c *ui.Context, scope, control ui.Element, s *sliderControlState[*float64], value *float64) {
@@ -197,13 +272,21 @@ func recordSliderSingleControl(c *ui.Context, scope, control ui.Element, s *slid
 		s.pendingKeyStep = false
 		if s.pressed {
 			s.retireNext = true
+			s.keyStepFired = true
+			s.keyStepAt = c.Now()
 		}
 	}
-	if s.pressed {
+	if !control.IsDisabled() && !s.cut {
 		if s.observeKey == nil {
 			s.observeKey = func(ev ui.InputEvent) {
-				if s.pressed && isSliderStepKey(ev) {
+				if !isSliderStepKey(ev) {
+					return
+				}
+				if s.pressed {
 					s.pendingKeyStep = true
+				} else {
+					s.keyStepFired = true
+					s.keyStepAt = ev.Time
 				}
 			}
 		}
@@ -211,39 +294,18 @@ func recordSliderSingleControl(c *ui.Context, scope, control ui.Element, s *slid
 	}
 }
 
-func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, disabled bool) *sliderControlState[[2]*float64] {
+func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, disabled bool) (*sliderControlState[[2]*float64], bool) {
 	s, _, rotated := keySliderControlState(c, scope, [2]*float64{low, high}, disabled)
 	if !rotated {
 		externalWrite := s.hasPair && (!sameSliderFloat(*low, s.lastLow) || !sameSliderFloat(*high, s.lastHigh))
 		if s.pressed && externalWrite {
 			s.key = new(sliderControlKey)
 			s.pressed = false
+			rotated = true
 		}
 	}
 	c.Key(s.key)
-	return s
-}
-
-func recordSliderRangeControl(scope, control ui.Element, s *sliderControlState[[2]*float64], low, high *float64) {
-	s.hasPair, s.lastLow, s.lastHigh = true, *low, *high
-	if control.IsDisabled() || s.cut {
-		s.pressed = false
-		return
-	}
-	if s.observeRange == nil {
-		s.observeRange = func(ev ui.InputEvent) {
-			if ev.Button != 0 {
-				return
-			}
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				s.pressed = true
-			case ui.InputPointerUp:
-				s.pressed = false
-			}
-		}
-	}
-	scope.ObserveInput(s.observeRange)
+	return s, rotated
 }
 
 func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {

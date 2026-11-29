@@ -69,6 +69,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"步骤条":          icons.ListOrdered,
 	"页面过渡":         icons.ArrowLeftRight,
 	"文本动效":         icons.Type,
+	"双态变形图标":       icons.Blend,
 	"浮动面板":         func() *ui.SVG { return icons.Must("square-pen") },
 	"侧边栏":          icons.PanelLeft,
 	"导航":           icons.Compass,

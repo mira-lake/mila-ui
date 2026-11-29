@@ -494,6 +494,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderPageTransition(c, &s.PageTransitions.Previews[0], true) }
 	case textMotionID:
 		return func(s *State, c *ui.Context) { renderTextMotionPreview(c, &s.TextMotions.Previews[0]) }
+	case morphIconID:
+		return func(s *State, c *ui.Context) { renderMorphIconPreview(c, &s.MorphIcons.Previews[0]) }
 	case "command-palette":
 		return func(s *State, c *ui.Context) { renderCommandPalette(c, &s.CommandPalettes.Preview, true) }
 	case compactDescriptionsID:

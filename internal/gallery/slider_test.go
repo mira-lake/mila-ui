@@ -32,9 +32,22 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			if !d.Disabled || s.Sliders.Previews[i].Disabled || s.Sliders.Forms[(i+1)%len(sliderIDs)].Disabled {
 				t.Fatal("settings leaked")
 			}
+			if i < 6 {
+				for _, key := range []string{"sliderHideBubble", "sliderElasticReduced"} {
+					if err := tt.Click(galleryText("zh-Hans", key)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !d.HideBubble || !d.ReduceMotion || s.Sliders.Previews[i].HideBubble || s.Sliders.Forms[(i+1)%len(sliderIDs)].HideBubble {
+					t.Fatal("bubble/motion settings leaked or not adopted")
+				}
+			}
 			code := sliderCode(i, d, "zh-Hans")
 			if !strings.Contains(code, "Disabled: true") {
 				t.Fatal("usage mismatch")
+			}
+			if i < 6 && (!strings.Contains(code, "HideBubble: true") || !strings.Contains(code, "ReduceMotion: true")) {
+				t.Fatalf("missing bubble/motion options in generated code: %s", code)
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
