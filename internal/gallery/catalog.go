@@ -281,6 +281,7 @@ var catalogDiscoveryAliases = map[string][]string{
 	"CodeEditor-08": {"code autocomplete", "代码补全", "代码自动补全"},
 	"Composer-02":   {"mention autocomplete", "slash command autocomplete", "提及自动补全", "命令自动补全"},
 	"TextMotion-01": {"text motion", "blur out up", "text shimmer", "text swap", "numeric rolling", "文本动效", "柔焦上浮", "文字微光", "数字滚动"},
+	"MorphIcon-01":  {"morph icon", "morphing icons", "two state icon", "geometry morph", "双态变形图标", "几何变形图标", "图标变形"},
 }
 
 func prepareCatalogNavigation() {

@@ -51,6 +51,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Async directory or file path selection | `pathpicker.Browser` / `PathPickerDialog` / `PathInput` | Handle `OnLoadDirectory` and echo `RequestID` to `ApplyDirectoryResult`. Stale replies are discarded. Call `State.Close()` on retirement |
 | 2–5 exclusive visible modes | `segmented.Segmented` | Generic `T ~string`; preserves unknown IDs |
 | Multi-select compact bordered strip | `button.ToggleGroup` | Direct `*bool` per item; single Tab stop |
+| Two-state geometric morphing icon | `icons.Morph` (`MorphIcon-01`) | Decorative `active` bool; host owns button & label |
 | Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |
 
 ### Lists, Trees & Tables ([patterns-data.md](references/patterns-data.md))

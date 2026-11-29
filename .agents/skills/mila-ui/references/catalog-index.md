@@ -36,7 +36,7 @@
 | `ui/helptip` | Provides compact contextual help bubbles anchored to a subtle circular help ("?") or information ("i") trigger button. | `HelpTip`, `Options`, `RenderContent` | [doc.go](../../../../ui/helptip/doc.go) |
 | `ui/hovercard` | Provides anchored read-only rich preview overlays opened by pointer hover or keyboard focus without stealing focus or hijacking trigger activation. | `HoverCard`, `Options`, `Summary`, `SummaryOptions` | [doc.go](../../../../ui/hovercard/doc.go) |
 | `ui/iconpicker` | Provides searchable, categorized selection from Mila's embedded icons. | `Options`, `State`, `NewCatalog`, `Picker`, `DefaultCatalog` | [doc.go](../../../../ui/iconpicker/doc.go), [LICENSE](../../../../ui/iconpicker/LICENSE) |
-| `ui/icons` | Provides embedded Lucide SVG glyphs with lazy parsing and read-only caching. | `DrawFileType`, `DrawFolder`, `AArrowDown`, `AArrowUp`, `ALargeSmall`, `Accessibility`, `Activity`, `ActivitySquare` | [doc.go](../../../../ui/icons/doc.go), [LICENSE](../../../../ui/icons/LICENSE) |
+| `ui/icons` | Provides embedded Lucide SVG glyphs, animated semantic recipes, and two-state geometric morphing icons. | `DrawFileType`, `DrawFolder`, `Morph`, `MorphOptions`, `AArrowDown`, `AArrowUp`, `ALargeSmall`, `Accessibility` | [doc.go](../../../../ui/icons/doc.go), [LICENSE](../../../../ui/icons/LICENSE) |
 | `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | [doc.go](../../../../ui/icons/brands/doc.go), [LICENSE](../../../../ui/icons/brands/LICENSE) |
 | `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | [doc.go](../../../../ui/imageviewer/doc.go) |
 | `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | [doc.go](../../../../ui/inlineedit/doc.go) |
@@ -91,7 +91,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (517 forms, 109 modules)
+## Gallery showroom (518 forms, 110 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -137,6 +137,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Stepper | `Stepper-01..Stepper-07` | `stepper` | [stepper.go](../../../../internal/gallery/stepper.go) |
 | Page Transition | `PageTransition-01` | `page-transition` | [page_transition.go](../../../../internal/gallery/page_transition.go) |
 | Text Motion | `TextMotion-01` | `text-motion` | [text_motion.go](../../../../internal/gallery/text_motion.go) |
+| Morphing Icons | `MorphIcon-01` | `morph-icon` | [morph_icon.go](../../../../internal/gallery/morph_icon.go) |
 | Task Checklist | `TaskChecklist-01..TaskChecklist-02` | `stepper`, `task-checklist` | [stepper.go](../../../../internal/gallery/stepper.go), [task_checklist.go](../../../../internal/gallery/task_checklist.go) |
 | Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | [information_list.go](../../../../internal/gallery/information_list.go) |
 | Reorderable List | `ReorderableList-01..ReorderableList-05` | `reorderable-list` | [reorderable_list.go](../../../../internal/gallery/reorderable_list.go) |

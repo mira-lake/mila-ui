@@ -114,6 +114,7 @@ var navigationMessageKeys = map[string]string{
 	"步骤条":          "navSteppers",
 	"页面过渡":         "navPageTransition",
 	"文本动效":         "navTextMotion",
+	"双态变形图标":       "navMorphIcon",
 	"浮动面板":         "navFloatingPanel",
 	"导航":           "navNavigation",
 	"侧边栏":          "navSidebars",

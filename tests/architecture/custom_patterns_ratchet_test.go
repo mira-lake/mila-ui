@@ -47,7 +47,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"filetree":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"floatingpanel":      {directShadow: 0, numericFontSize: 1, rawMillis: 2},
 	"heatmap":            {directShadow: 0, numericFontSize: 0, rawMillis: 4},
-	"icons":              {directShadow: 0, numericFontSize: 0, rawMillis: 30},
+	"icons":              {directShadow: 0, numericFontSize: 0, rawMillis: 31},
 	"imageviewer":        {directShadow: 0, numericFontSize: 0, rawMillis: 5},
 	"inlineedit":         {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"markdown":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},

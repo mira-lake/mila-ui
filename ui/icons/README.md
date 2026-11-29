@@ -39,3 +39,15 @@ aligned to the exact 24×24 Lucide stroke geometry. Consuming controls (such as
 `card.ToolCall`) render the static `*ui.SVG` at rest with zero animation cost
 and invoke `Animated.Paint` / `Animated.PaintSettle` only while running,
 settling, or playing a single-shot hover pulse.
+
+## Two-state geometric morphing icons
+
+`Morph`, `PaintMorph`, `MorphVariants`, and `MorphVariantByName` provide eight
+native two-state geometric morph recipes (`MorphSidebar`, `MorphList`,
+`MorphGrid`, `MorphCompact`, `MorphMenu`, `MorphSearch`, `MorphPlay`, and
+`MorphCheck`) rendered directly with `ui.Path` primitives (`morph.go`,
+`morph_recipes.go`). Rapid `active` flips reverse smoothly from the current
+interpolated progress along a 300ms `cubic-bezier(0.645, 0.045, 0.355, 1)`
+curve, snap immediately under reduced motion, `c.Instant()`, hidden/inactive
+windows, offscreen clipping, or disabled ancestors, and schedule zero frames
+once settled. Host controls own actions, focus, and accessible labels.

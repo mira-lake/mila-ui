@@ -153,6 +153,7 @@ notices.Show(c, notification.Options{
 	"stepper":           `stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID})`,
 	"page-transition":   `pagetransition.Region(c, model.Page, pagetransition.Options{Effect: pagetransition.Slide, Direction: pagetransition.Forward}, pageBody).Grow(1).MinHeight(0)`,
 	"text-motion":       `motion.BlurOutUp(c.Key("headline"), headline, motion.BlurOutUpOptions{Key: replayCount})`,
+	"morph-icon":        `icons.Morph(c.Key("menu-glyph"), icons.MorphMenu, open, icons.MorphOptions{Size: theme.IconDefault})`,
 	"floating-panel":    `floatingpanel.TextPanel(c, &model.Rename, model.Source, floatingpanel.TextPanelOptions{PanelOptions: floatingpanel.PanelOptions{Title: "Rename session"}, OnConfirm: model.Confirm})`,
 	"tabs":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.Options{Label: "Content tabs"})`,
 	"breadcrumb":        `breadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: "Page path"})`,

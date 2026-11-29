@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 517 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 518 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -42,6 +42,7 @@ The inventory lists all 517 active forms in display order. Sidebar positions cou
 - **步骤条**: `Stepper-01`, `Stepper-02`, `Stepper-03`, `Stepper-04`, `Stepper-05`, `Stepper-06`, `Stepper-07`.
 - **页面过渡**: `PageTransition-01`.
 - **文本动效**: `TextMotion-01`.
+- **双态变形图标**: `MorphIcon-01`.
 - **任务清单**: `TaskChecklist-01`, `TaskChecklist-02`.
 - **列表与时间线**: `List-01`, `List-02`, `List-03`, `Timeline-01`.
 - **拖拽排序列表**: `ReorderableList-01`, `ReorderableList-02`, `ReorderableList-03`, `ReorderableList-04`, `ReorderableList-05`.
