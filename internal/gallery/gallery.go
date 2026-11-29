@@ -98,6 +98,7 @@ type State struct {
 	TaskMonitorPreview      taskMonitorDemo
 	Spinner                 spinnerDemo
 	ProgressRing            progressRingDemo
+	ScrollProgress          scrollProgressFamily
 	Steppers                stepperFamily
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily

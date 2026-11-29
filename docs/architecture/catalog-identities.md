@@ -525,3 +525,4 @@ All 517 active component forms use named families.
 | `ProjectNavigation-04` | Worktree & Session Tree | `project-navigation-workbench` | 796 | [Usage](../components/project-navigation.md#worktree-and-session-tree) |
 | `ProjectNavigation-05` | Navigation & List Settings | `project-navigation-settings` | 798 | [Usage](../components/project-navigation.md#navigation-and-list-settings) |
 | `Menu-12` | View & Filter Control Menu | `menu-control` | 799 | [Usage](../components/menu.md#view-and-filter-control-menu) |
+| `ScrollProgress-01` | Scroll Progress | `scroll-progress` | 803 | [Usage](../components/scroll-progress.md) |

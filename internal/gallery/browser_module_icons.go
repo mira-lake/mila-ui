@@ -84,6 +84,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"数据展示":         icons.Table,
 	"加载圈":          icons.LoaderCircle,
 	"进度环":          icons.CircleDot,
+	"滚动阅读进度":       icons.ScrollText,
 	"骨架屏":          icons.RectangleEllipsis,
 	"状态与反馈":        icons.Activity,
 	"状态指示器":        icons.Activity,

@@ -62,6 +62,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "状态指示器", "status-indicator", strings.Fields("StatusIndicator-01")},
 	{"基础控件", "加载圈", "spinner", strings.Fields("Spinner-01")},
 	{"基础控件", "进度环", "progress-ring", strings.Fields("ProgressRing-01")},
+	{"基础控件", "滚动阅读进度", "scroll-progress", strings.Fields("ScrollProgress-01")},
 	{"基础控件", "骨架屏", "skeleton", strings.Fields("Skeleton-01 Skeleton-02 Skeleton-03 Skeleton-04 Skeleton-05 Skeleton-06 Skeleton-07 Skeleton-08")},
 	{"基础控件", "通知提醒", "notification", strings.Fields("Notification-01 Notification-02 Notification-03 Notification-04 Notification-05 Notification-06 Notification-07")},
 	{"基础控件", "通知中心", "notification-center", strings.Fields("NotificationCenter-01")},

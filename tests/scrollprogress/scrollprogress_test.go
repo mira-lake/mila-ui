@@ -1,0 +1,857 @@
+package scrollprogress_test
+
+import (
+	"bytes"
+	"fmt"
+	"image/color"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/scrollprogress"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestBarZeroAndNonScrollableSilentInvisible(t *testing.T) {
+	// Baseline empty canvas with no Bar.
+	baseline := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas)
+	}, 200, 80)
+	emptyPix := bytes.Clone(baseline.Image().Pix)
+
+	cases := []struct {
+		name string
+		opts scrollprogress.BarOptions
+	}{
+		{name: "zero-value", opts: scrollprogress.BarOptions{}},
+		{name: "explicit-zero", opts: scrollprogress.BarOptions{Progress: 0}},
+		{name: "explicit-negative", opts: scrollprogress.BarOptions{Progress: -0.5}},
+		{name: "explicit-nan", opts: scrollprogress.BarOptions{Progress: float32(math.NaN())}},
+		{name: "explicit-inf", opts: scrollprogress.BarOptions{Progress: float32(math.Inf(1))}},
+		{name: "scroll-maxy-zero", opts: scrollprogress.BarOptions{Scroll: &ui.ScrollState{Y: 40, MaxY: 0}}},
+		{name: "scroll-maxy-neg", opts: scrollprogress.BarOptions{Scroll: &ui.ScrollState{Y: 40, MaxY: -10}}},
+		{name: "scroll-y-zero", opts: scrollprogress.BarOptions{Scroll: &ui.ScrollState{Y: 0, MaxY: 400}}},
+		{name: "scroll-y-nan", opts: scrollprogress.BarOptions{Scroll: &ui.ScrollState{Y: float32(math.NaN()), MaxY: 400}}},
+		{name: "scroll-maxy-inf", opts: scrollprogress.BarOptions{Scroll: &ui.ScrollState{Y: 40, MaxY: float32(math.Inf(1))}}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+					scrollprogress.Bar(c, tc.opts)
+				})
+			}, 200, 80)
+			if !bytes.Equal(emptyPix, tt.Image().Pix) {
+				t.Fatalf("%s: Bar painted visible pixels at 0%% / non-scrollable", tc.name)
+			}
+			if tt.FramePending() {
+				t.Fatalf("%s: Bar scheduled idle frame at 0%% / non-scrollable", tc.name)
+			}
+		})
+	}
+}
+
+func TestBarPositionsThicknessClampingAndRTL(t *testing.T) {
+	// Top vs Bottom attachment and thickness clamping.
+	for _, tc := range []struct {
+		name      string
+		pos       scrollprogress.Position
+		thickness float32
+		wantH     float32
+		wantY     float32
+	}{
+		{"top-default", scrollprogress.Top, 0, scrollprogress.DefaultBarThickness, 0},
+		{"top-nan", scrollprogress.Top, float32(math.NaN()), scrollprogress.DefaultBarThickness, 0},
+		{"top-inf", scrollprogress.Top, float32(math.Inf(1)), scrollprogress.DefaultBarThickness, 0},
+		{"top-min-clamp", scrollprogress.Top, 0.2, 1, 0},
+		{"top-max-clamp", scrollprogress.Top, 20, 8, 0},
+		{"bottom-default", scrollprogress.Bottom, 0, scrollprogress.DefaultBarThickness, 80 - scrollprogress.DefaultBarThickness},
+		{"bottom-custom", scrollprogress.Bottom, 4, 4, 76},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+					scrollprogress.Bar(c, scrollprogress.BarOptions{
+						Progress:  0.5,
+						Position:  tc.pos,
+						Thickness: tc.thickness,
+						Label:     "Reading bar",
+						NoSpring:  true,
+					})
+				})
+			}, 200, 80)
+			node, ok := tt.AccessByRole(ui.RoleProgress, "Reading bar")
+			if !ok {
+				t.Fatal("missing RoleProgress node for Bar")
+			}
+			if node.Bounds.H != tc.wantH || node.Bounds.Y != tc.wantY || node.Bounds.W != 200 {
+				t.Fatalf("bounds=%+v want Y=%v W=200 H=%v", node.Bounds, tc.wantY, tc.wantH)
+			}
+			if node.Min != 0 || node.Max != 1 || math.Abs(node.Now-0.5) > 0.01 || node.Value != "50%" {
+				t.Fatalf("unexpected progress access: min=%v max=%v now=%v value=%q", node.Min, node.Max, node.Now, node.Value)
+			}
+
+			// Verify pixels are painted on the left half at wantY and unpainted on the right half.
+			tok := theme.TokensFor(theme.Theme(true))
+			wantInk := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+			wantBg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+			py := int(tc.wantY)
+			if got := tt.Image().RGBAAt(40, py); got != wantInk {
+				t.Errorf("left half pixel at (40,%d) = %v, want %v", py, got, wantInk)
+			}
+			if got := tt.Image().RGBAAt(160, py); got != wantBg {
+				t.Errorf("right half pixel at (160,%d) = %v, want bg %v", py, got, wantBg)
+			}
+		})
+	}
+
+	// RTL fills from the right edge leftward.
+	ttRTL := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{
+				Progress: 0.5,
+				NoSpring: true,
+			})
+		})
+	}, 200, 80)
+	ttRTL.SetDirection(ui.RightToLeft)
+	tok := theme.TokensFor(theme.Theme(true))
+	wantInk := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+	wantBg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+	if got := ttRTL.Image().RGBAAt(160, 0); got != wantInk {
+		t.Errorf("RTL right half pixel = %v, want ink %v", got, wantInk)
+	}
+	if got := ttRTL.Image().RGBAAt(40, 0); got != wantBg {
+		t.Errorf("RTL left half pixel = %v, want bg %v", got, wantBg)
+	}
+}
+
+func TestBarAndRingBoundToLiveScrollContainer(t *testing.T) {
+	for _, placement := range []string{"after-scroll", "before-scroll", "inside-scroll"} {
+		t.Run(placement, func(t *testing.T) {
+			var scroll ui.ScrollState
+			contentHeight := float32(600)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				tok := theme.TokensFor(c.Theme())
+				ui.Box(c).Size(240, 200).Clip().Background(tok.Surface.Canvas).Children(func() {
+					if placement == "before-scroll" {
+						scrollprogress.Bar(c, scrollprogress.BarOptions{Scroll: &scroll, Label: "Doc bar", NoSpring: true})
+					}
+					ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() {
+						ui.Box(c).FillWidth().Height(contentHeight).Shrink(0)
+						if placement == "inside-scroll" {
+							scrollprogress.Bar(c, scrollprogress.BarOptions{Scroll: &scroll, Label: "Doc bar", NoSpring: true})
+						}
+					})
+					if placement == "after-scroll" {
+						scrollprogress.Bar(c, scrollprogress.BarOptions{Scroll: &scroll, Label: "Doc bar", NoSpring: true})
+					}
+					scrollprogress.Ring(c, scrollprogress.RingOptions{
+						Scroll:   &scroll,
+						Label:    "Doc ring",
+						NoSpring: true,
+					}).Absolute().Top(12).Right(12)
+				})
+			}, 240, 200)
+
+			if scroll.MaxY != 400 {
+				t.Fatalf("expected scroll.MaxY=400, got %v", scroll.MaxY)
+			}
+			tok := theme.TokensFor(theme.Theme(true))
+			ink := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+			bg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+
+			// At Y=0, Bar is completely invisible.
+			if got := tt.Image().RGBAAt(20, 0); got != bg {
+				t.Fatalf("Bar visible at Y=0: pixel=%v want bg=%v", got, bg)
+			}
+
+			// Scroll to 50% (Y = 200 / 400).
+			scroll.Y = 200
+			tt.Frame()
+			if got := tt.Image().RGBAAt(60, 0); got != ink {
+				t.Fatalf("Bar left half unpainted at 50%%: pixel=%v want ink=%v", got, ink)
+			}
+			if got := tt.Image().RGBAAt(180, 0); got != bg {
+				t.Fatalf("Bar right half painted at 50%%: pixel=%v want bg=%v", got, bg)
+			}
+			if barNode, ok := tt.AccessByRole(ui.RoleProgress, "Doc bar"); !ok || barNode.Value != "50%" {
+				t.Fatalf("Doc bar access mismatch at 50%%: ok=%v node=%+v", ok, barNode)
+			}
+			if ringNode, ok := tt.AccessByRole(ui.RoleProgress, "Doc ring"); !ok || ringNode.Value != "50%" {
+				t.Fatalf("Doc ring access mismatch at 50%%: ok=%v node=%+v", ok, ringNode)
+			}
+
+			// Scroll to 100% (Y = 400 / 400).
+			scroll.Y = 400
+			tt.Frame()
+			if got := tt.Image().RGBAAt(220, 0); got != ink {
+				t.Fatalf("Bar right end unpainted at 100%%: pixel=%v want ink=%v", got, ink)
+			}
+
+			// Content shrinks below viewport (MaxY == 0): Bar disappears immediately with zero frames.
+			contentHeight = 120
+			tt.Frame()
+			if scroll.MaxY != 0 {
+				t.Fatalf("expected non-scrollable MaxY=0, got %v", scroll.MaxY)
+			}
+			if got := tt.Image().RGBAAt(20, 0); got != bg {
+				t.Fatalf("Bar remained visible after becoming non-scrollable: pixel=%v want bg=%v", got, bg)
+			}
+			if tt.FramePending() {
+				t.Fatal("non-scrollable transition left pending animation frame")
+			}
+		})
+	}
+}
+
+func TestHasProgressOverridesNonNilScroll(t *testing.T) {
+	scroll := ui.ScrollState{Y: 300, MaxY: 400} // 75%
+	override := float32(0)
+	hasProgress := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{
+				Scroll:      &scroll,
+				Progress:    override,
+				HasProgress: hasProgress,
+				Label:       "Virtual bar",
+				NoSpring:    true,
+			})
+		})
+	}, 200, 60)
+
+	// HasProgress: true with Progress: 0 overrides 75% scroll to exact 0%.
+	n, ok := tt.AccessByRole(ui.RoleProgress, "Virtual bar")
+	if !ok || n.Now != 0 || n.Value != "0%" {
+		t.Fatalf("HasProgress=true Progress=0 did not override scroll: node=%+v", n)
+	}
+	bg := theme.TokensFor(theme.Theme(true)).Surface.Canvas
+	wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+	if got := tt.Image().RGBAAt(10, 0); got != wantBg {
+		t.Fatalf("Bar painted despite HasProgress=true Progress=0: got=%v want=%v", got, wantBg)
+	}
+
+	// Updating Progress to 0.4 renders 40%.
+	override = 0.4
+	tt.Frame()
+	if n, ok := tt.AccessByRole(ui.RoleProgress, "Virtual bar"); !ok || n.Value != "40%" {
+		t.Fatalf("HasProgress=true Progress=0.4 mismatch: node=%+v", n)
+	}
+
+	// Clearing HasProgress reverts to reading Scroll (75%).
+	hasProgress = false
+	tt.Frame()
+	if n, ok := tt.AccessByRole(ui.RoleProgress, "Virtual bar"); !ok || n.Value != "75%" {
+		t.Fatalf("HasProgress=false did not revert to Scroll: node=%+v", n)
+	}
+}
+
+func TestRingPassivePassThroughAndInteractiveButton(t *testing.T) {
+	// 1. Passive Ring (OnClick == nil): non-focusable, passes clicks through to button underneath.
+	underClicks := 0
+	ttPassive := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Size(80, 80).Children(func() {
+			ui.Button(c, "Underneath").Fill().OnClick(func() { underClicks++ })
+			scrollprogress.Ring(c, scrollprogress.RingOptions{
+				Progress: 0.65,
+				Label:    "Passive ring",
+				NoSpring: true,
+			}).Absolute().Top(25).Left(25)
+		})
+	}, 80, 80)
+
+	node, ok := ttPassive.AccessByRole(ui.RoleProgress, "Passive ring")
+	if !ok || node.Bounds.W != scrollprogress.DefaultRingSize || node.Bounds.H != scrollprogress.DefaultRingSize {
+		t.Fatalf("passive ring bounds/role mismatch: ok=%v node=%+v", ok, node)
+	}
+	if node.Value != "65%" {
+		t.Fatalf("passive ring value = %q, want 65%%", node.Value)
+	}
+	// Clicking dead center of the passive ring hits the button underneath.
+	cx, cy := node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2
+	ttPassive.ClickAt(cx, cy)
+	if underClicks != 1 {
+		t.Fatalf("passive ring intercepted pointer click: underClicks=%d, want 1", underClicks)
+	}
+	// Tab stops on Underneath, never on Passive ring.
+	ttPassive.Key(0, ui.KeyTab)
+	if ttPassive.Focused("Passive ring") {
+		t.Fatal("passive ring took keyboard focus")
+	}
+
+	// 2. Interactive Ring (OnClick != nil): native button, focusable, click & keyboard Enter/Space,
+	//    disabled blocks clicks, and switching OnClick back to nil drops button role/focus.
+	clicks := 0
+	disabled := false
+	interactive := true
+	ttBtn := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		var onClick func()
+		if interactive {
+			onClick = func() { clicks++ }
+		}
+		ui.Box(c).Size(100, 100).Center().Children(func() {
+			scrollprogress.Ring(c, scrollprogress.RingOptions{
+				Progress: 0.72,
+				Label:    "Back to top",
+				Tooltip:  "Scroll back to top",
+				OnClick:  onClick,
+				Disabled: disabled,
+				NoSpring: true,
+			})
+		})
+	}, 100, 100)
+
+	btnNode, ok := ttBtn.AccessByRole(ui.RoleButton, "Back to top")
+	if !ok || btnNode.Value != "72%" {
+		t.Fatalf("interactive ring role/value mismatch: ok=%v node=%+v", ok, btnNode)
+	}
+	// Pointer click activates OnClick.
+	if err := ttBtn.Click("Back to top"); err != nil {
+		t.Fatal(err)
+	}
+	if clicks != 1 {
+		t.Fatalf("pointer click did not fire OnClick: clicks=%d", clicks)
+	}
+	// Keyboard Tab focuses and Enter / Space activate OnClick.
+	ttBtn.Key(0, ui.KeyTab)
+	if !ttBtn.Focused("Back to top") {
+		t.Fatal("interactive ring did not receive Tab focus")
+	}
+	ttBtn.Key(0, ui.KeyEnter)
+	ttBtn.Key(0, ui.KeySpace)
+	if clicks != 3 {
+		t.Fatalf("keyboard activation did not fire OnClick: clicks=%d, want 3", clicks)
+	}
+
+	// Disabled interactive ring ignores clicks.
+	disabled = true
+	ttBtn.Frame()
+	bx, by := btnNode.Bounds.X+btnNode.Bounds.W/2, btnNode.Bounds.Y+btnNode.Bounds.H/2
+	ttBtn.ClickAt(bx, by)
+	if clicks != 3 {
+		t.Fatalf("disabled interactive ring fired OnClick: clicks=%d", clicks)
+	}
+
+	// Switching OnClick back to nil returns to passive RoleProgress without focus.
+	disabled = false
+	interactive = false
+	ttBtn.Frame()
+	if _, ok := ttBtn.AccessByRole(ui.RoleButton, "Back to top"); ok {
+		t.Fatal("ring kept RoleButton after OnClick became nil")
+	}
+	if _, ok := ttBtn.AccessByRole(ui.RoleProgress, "Back to top"); !ok {
+		t.Fatal("ring did not revert to RoleProgress after OnClick became nil")
+	}
+	if ttBtn.Focused("Back to top") {
+		t.Fatal("ring kept focus after OnClick became nil")
+	}
+}
+
+func TestRingSizeClampingAndClockwiseGeometry(t *testing.T) {
+	// Size & StrokeWidth sanitization.
+	for _, tc := range []struct {
+		size   float32
+		stroke float32
+		want   float32
+	}{
+		{0, 0, scrollprogress.DefaultRingSize},
+		{-5, -1, scrollprogress.DefaultRingSize},
+		{float32(math.NaN()), float32(math.Inf(1)), scrollprogress.DefaultRingSize},
+		{10, 0, 16},
+		{96, 30, 64},
+		{28, 1.75, 28},
+		{32, 2, 32},
+	} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			scrollprogress.Ring(c, scrollprogress.RingOptions{
+				Progress:    0.5,
+				Size:        tc.size,
+				StrokeWidth: tc.stroke,
+				Label:       "Ring",
+				NoSpring:    true,
+			})
+		}, 100, 100)
+		n, ok := tt.AccessByRole(ui.RoleProgress, "Ring")
+		if !ok || n.Bounds.W != tc.want || n.Bounds.H != tc.want {
+			t.Fatalf("size=%v stroke=%v: bounds=%+v want %v", tc.size, tc.stroke, n.Bounds, tc.want)
+		}
+	}
+
+	// Clockwise arc sweep from 12 o'clock: at 25% only the upper-right quadrant
+	// has primary ink (3 o'clock lit, 9 o'clock still track); at 75% both 3 and 6
+	// o'clock are lit; at 100% full ring including 9 o'clock is lit.
+	progress := float32(0)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		tok := theme.TokensFor(c.Theme())
+		ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+			scrollprogress.Ring(c, scrollprogress.RingOptions{
+				Progress:    progress,
+				Size:        40,
+				StrokeWidth: 4,
+				Label:       "Sweep",
+				NoSpring:    true,
+			})
+		})
+	}, 80, 80)
+
+	n, _ := tt.AccessByRole(ui.RoleProgress, "Sweep")
+	cx, cy := n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2
+	r := n.Bounds.W/2 - 2
+	px3 := [2]int{int(math.Round(float64(cx + r))), int(math.Round(float64(cy)))}
+	px6 := [2]int{int(math.Round(float64(cx))), int(math.Round(float64(cy + r)))}
+	px9 := [2]int{int(math.Round(float64(cx - r))), int(math.Round(float64(cy)))}
+
+	tok := theme.TokensFor(theme.Theme(true))
+	wantInk := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+	emptyTrackPix := bytes.Clone(tt.Image().Pix)
+	if tt.Image().RGBAAt(px3[0], px3[1]) == wantInk {
+		t.Fatal("0% ring lit primary ink at 3 o'clock")
+	}
+
+	progress = 0.30
+	tt.Frame()
+	if got := tt.Image().RGBAAt(px3[0], px3[1]); got != wantInk {
+		t.Errorf("30%% ring missing arc at 3 o'clock: got %v want %v", got, wantInk)
+	}
+	if got := tt.Image().RGBAAt(px9[0], px9[1]); got == wantInk {
+		t.Errorf("30%% ring unexpectedly lit 9 o'clock (counter-clockwise?): got %v", got)
+	}
+
+	progress = 0.60
+	tt.Frame()
+	if got := tt.Image().RGBAAt(px6[0], px6[1]); got != wantInk {
+		t.Errorf("60%% ring missing arc at 6 o'clock: got %v want %v", got, wantInk)
+	}
+	if got := tt.Image().RGBAAt(px9[0], px9[1]); got == wantInk {
+		t.Errorf("60%% ring unexpectedly lit 9 o'clock: got %v", got)
+	}
+
+	progress = 1.0
+	tt.Frame()
+	if got := tt.Image().RGBAAt(px9[0], px9[1]); got != wantInk {
+		t.Errorf("100%% ring missing full stroke at 9 o'clock: got %v want %v", got, wantInk)
+	}
+
+	progress = 0
+	tt.Frame()
+	if !bytes.Equal(emptyTrackPix, tt.Image().Pix) {
+		t.Fatal("returning to 0% left stray arc pixels on Ring")
+	}
+}
+
+func TestSpringSmoothingPaintOnlyAndZeroIdleFrames(t *testing.T) {
+	progress := float32(0)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		tok := theme.TokensFor(c.Theme())
+		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: progress})
+			scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress}).Absolute().Top(16).Right(16)
+		})
+	}, 240, 120)
+
+	if tt.FramePending() {
+		t.Fatal("initial mount scheduled unnecessary animation frames")
+	}
+
+	// Jump target to 0.8: spring starts gliding without rebuilding the view.
+	progress = 0.8
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("spring smoothing did not schedule animation frames on scroll change")
+	}
+	buildsAfterChange := builds
+	startPix := bytes.Clone(tt.Image().Pix)
+
+	tt.Advance(70 * time.Millisecond)
+	midPix := bytes.Clone(tt.Image().Pix)
+	if builds != buildsAfterChange {
+		t.Fatalf("spring glide rebuilt view during paint-only animation: builds %d -> %d", buildsAfterChange, builds)
+	}
+	if bytes.Equal(startPix, midPix) {
+		t.Fatal("spring did not advance pixels during glide")
+	}
+	if !tt.FramePending() {
+		t.Fatal("spring stopped prematurely at 70ms")
+	}
+
+	// Settle completely within ~600ms and verify 0 idle frames afterwards.
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("spring did not settle to zero pending frames")
+	}
+	settledPix := bytes.Clone(tt.Image().Pix)
+	settledBuilds := builds
+
+	// Compare with instant settled reference.
+	ref := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		tok := theme.TokensFor(c.Theme())
+		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: 0.8, NoSpring: true})
+			scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: 0.8, NoSpring: true}).Absolute().Top(16).Right(16)
+		})
+	}, 240, 120)
+	if !bytes.Equal(settledPix, ref.Image().Pix) {
+		t.Fatal("settled spring pixels differ from exact target pixels")
+	}
+
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() || builds != settledBuilds || !bytes.Equal(settledPix, tt.Image().Pix) {
+		t.Fatalf("settled indicator stayed active while idle: pending=%v builds=%d->%d", tt.FramePending(), settledBuilds, builds)
+	}
+}
+
+func TestMotionSuppressionConditions(t *testing.T) {
+	// 1. NoSpring, ReduceMotion option, system ReduceMotion, and c.Instant() snap immediately.
+	for _, mode := range []string{"no-spring", "option-reduce", "system-reduce", "instant-frame"} {
+		t.Run(mode, func(t *testing.T) {
+			progress := float32(0.1)
+			instant := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				if instant {
+					c.DisableAnimations()
+				}
+				scrollprogress.Bar(c, scrollprogress.BarOptions{
+					Progress:     progress,
+					NoSpring:     mode == "no-spring",
+					ReduceMotion: mode == "option-reduce",
+				})
+				scrollprogress.Ring(c, scrollprogress.RingOptions{
+					Progress:     progress,
+					NoSpring:     mode == "no-spring",
+					ReduceMotion: mode == "option-reduce",
+				}).Absolute().Top(16).Right(16)
+			}, 200, 100, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: mode == "system-reduce"},
+			})
+			progress = 0.9
+			instant = mode == "instant-frame"
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("%s scheduled frames instead of snapping immediately", mode)
+			}
+		})
+	}
+
+	// 2. Window inactive snaps in-flight spring to target with zero frames.
+	t.Run("window-inactive", func(t *testing.T) {
+		progress := float32(0.1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: progress})
+			scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress}).Absolute().Top(16).Right(16)
+		}, 200, 100)
+		progress = 0.9
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatal("expected active spring mid-flight")
+		}
+		tt.SetWindowActive(false)
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("inactive window kept scheduling spring frames")
+		}
+		snap := bytes.Clone(tt.Image().Pix)
+		tt.Advance(time.Second)
+		if tt.FramePending() || !bytes.Equal(snap, tt.Image().Pix) {
+			t.Fatal("inactive window mutated pixels or scheduled frames")
+		}
+		tt.SetWindowActive(true)
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("restoring active window replayed already-snapped spring")
+		}
+	})
+
+	// 3. Disabled ancestor (early and late) snaps immediately with zero frames.
+	for _, late := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled-ancestor-late=%t", late), func(t *testing.T) {
+			progress := float32(0.2)
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				col := ui.Box(c).Fill()
+				if !late {
+					col.Disabled(disabled)
+				}
+				col.Children(func() {
+					scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: progress})
+					scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress}).Absolute().Top(16).Right(16)
+				})
+				if late {
+					col.Disabled(disabled)
+				}
+			}, 200, 100)
+			progress = 0.85
+			tt.Frame()
+			tt.Advance(35 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("expected active spring before disabling")
+			}
+			disabled = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("late=%t: disabled ancestor kept scheduling frames", late)
+			}
+			progress = 0.4
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("late=%t: progress update while disabled scheduled frames", late)
+			}
+		})
+	}
+
+	// 4. Hidden route (Hidden(true) ancestor) schedules zero frames and snaps on reveal.
+	t.Run("hidden-route", func(t *testing.T) {
+		hidden := false
+		progress := float32(0.1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Hidden(hidden).Children(func() {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: progress})
+				scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress}).Absolute().Top(16).Right(16)
+			})
+		}, 200, 100)
+
+		hidden = true
+		progress = 0.8
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("hidden route scheduled spring frames")
+		}
+		tt.Advance(200 * time.Millisecond)
+		hidden = false
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("revealing route replayed stale motion from hidden state")
+		}
+	})
+
+	// 5. Offscreen indicator inside scrolled container schedules zero frames.
+	t.Run("offscreen", func(t *testing.T) {
+		progress := float32(0.1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Scroll(c).Size(120, 60).Children(func() {
+				ui.Box(c).Height(300).Shrink(0)
+				scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress})
+			})
+		}, 120, 60)
+		progress = 0.9
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("offscreen Ring scheduled animation frames")
+		}
+	})
+
+	// 6. Swapping *ui.ScrollState snaps cleanly instead of springing across documents.
+	t.Run("scroll-source-swap", func(t *testing.T) {
+		docA := ui.ScrollState{Y: 360, MaxY: 400} // 90%
+		docB := ui.ScrollState{Y: 40, MaxY: 400}  // 10%
+		active := &docA
+		tt := ui.NewTester(func(c *ui.Context) {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{Scroll: active})
+			scrollprogress.Ring(c, scrollprogress.RingOptions{Scroll: active}).Absolute().Top(16).Right(16)
+		}, 200, 100)
+		active = &docB
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("swapping ScrollState source animated across unrelated documents")
+		}
+	})
+
+	// 7. Unmounting mid-flight stops frame scheduling immediately.
+	t.Run("unmount-stops-frames", func(t *testing.T) {
+		show := true
+		progress := float32(0.1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			if show {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{Progress: progress})
+				scrollprogress.Ring(c, scrollprogress.RingOptions{Progress: progress}).Absolute().Top(16).Right(16)
+			}
+		}, 200, 100)
+		progress = 0.9
+		tt.Frame()
+		tt.Advance(30 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatal("expected in-flight spring before unmount")
+		}
+		show = false
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("unmounted indicators kept requesting frames")
+		}
+	})
+}
+
+func TestMonochromeContrastAcrossAppearances(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := theme.TokensForAppearance(app)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+						scrollprogress.Bar(c, scrollprogress.BarOptions{
+							Progress:  1,
+							Thickness: 3,
+							NoSpring:  true,
+						})
+						scrollprogress.Ring(c, scrollprogress.RingOptions{
+							Progress:    0.5,
+							Size:        40,
+							StrokeWidth: 4,
+							Label:       "Contrast ring",
+							NoSpring:    true,
+						}).Absolute().Top(20).Left(20)
+					})
+				}, 120, 80)
+
+				wantInk := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+				barPx := tt.Image().RGBAAt(60, 1)
+				if barPx != wantInk {
+					t.Errorf("Bar ink = %v, want tok.Text.Primary %v", barPx, wantInk)
+				}
+				if cr := theme.ContrastRatio(ui.RGB(barPx.R, barPx.G, barPx.B), tok.Surface.Canvas); cr < theme.ContrastNormalText {
+					t.Errorf("Bar contrast on Canvas = %.2f:1, want >= %.1f:1", cr, theme.ContrastNormalText)
+				}
+
+				n, ok := tt.AccessByRole(ui.RoleProgress, "Contrast ring")
+				if !ok {
+					t.Fatal("missing Contrast ring")
+				}
+				cx, cy := n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2
+				r := n.Bounds.W/2 - 2
+				arcPx := tt.Image().RGBAAt(int(math.Round(float64(cx+r))), int(math.Round(float64(cy))))
+				if arcPx != wantInk {
+					t.Errorf("Ring arc ink = %v, want tok.Text.Primary %v", arcPx, wantInk)
+				}
+				trackPx := tt.Image().RGBAAt(int(math.Round(float64(cx-r))), int(math.Round(float64(cy))))
+				bgPx := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+				if trackPx == bgPx || trackPx == wantInk {
+					t.Errorf("Ring track pixel %v blended into bg %v or ink %v", trackPx, bgPx, wantInk)
+				}
+			})
+		}
+	}
+}
+
+func TestCustomColorOverrides(t *testing.T) {
+	customInk := ui.RGB(210, 84, 52)
+	customTrack := ui.RGB(64, 72, 96)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{
+				Progress:  1,
+				Thickness: 4,
+				Color:     customInk,
+				NoSpring:  true,
+			})
+			scrollprogress.Ring(c, scrollprogress.RingOptions{
+				Progress:    0.5,
+				Size:        40,
+				StrokeWidth: 4,
+				Color:       customInk,
+				TrackColor:  customTrack,
+				Label:       "Custom",
+				NoSpring:    true,
+			}).Absolute().Top(20).Left(20)
+		})
+	}, 120, 80)
+
+	wantInk := color.RGBA{R: customInk.R, G: customInk.G, B: customInk.B, A: 255}
+	wantTrack := color.RGBA{R: customTrack.R, G: customTrack.G, B: customTrack.B, A: 255}
+	if got := tt.Image().RGBAAt(60, 2); got != wantInk {
+		t.Errorf("Bar custom color = %v, want %v", got, wantInk)
+	}
+	n, _ := tt.AccessByRole(ui.RoleProgress, "Custom")
+	cx, cy := n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2
+	r := n.Bounds.W/2 - 2
+	if got := tt.Image().RGBAAt(int(math.Round(float64(cx+r))), int(math.Round(float64(cy)))); got != wantInk {
+		t.Errorf("Ring custom arc color = %v, want %v", got, wantInk)
+	}
+	if got := tt.Image().RGBAAt(int(math.Round(float64(cx-r))), int(math.Round(float64(cy)))); got != wantTrack {
+		t.Errorf("Ring custom track color = %v, want %v", got, wantTrack)
+	}
+}
+
+func TestWheelScrollAndInteractiveBackToTop(t *testing.T) {
+	var scroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		tok := theme.TokensFor(c.Theme())
+		ui.Box(c).Size(280, 220).Clip().Radius(theme.RadiusCard).Background(tok.Surface.Canvas).Children(func() {
+			ui.Scroll(c.Key("article")).Fill().TrackScroll(&scroll).Children(func() {
+				ui.Box(c).FillWidth().Height(820).Shrink(0)
+			})
+			scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
+				Scroll: &scroll,
+				Label:  "Article bar",
+			})
+			scrollprogress.Ring(c.Key("ring"), scrollprogress.RingOptions{
+				Scroll:  &scroll,
+				Label:   "Back to top",
+				OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) },
+			}).Absolute().Top(12).Right(12)
+		})
+	}, 280, 220)
+
+	// Scroll down via real pointer wheel over the reading viewport.
+	tt.Scroll(120, 110, 0, 240)
+	tt.Advance(600 * time.Millisecond)
+	if scroll.Y <= 0 {
+		t.Fatalf("wheel scroll did not move ScrollState: Y=%v MaxY=%v", scroll.Y, scroll.MaxY)
+	}
+	if tt.FramePending() {
+		t.Fatal("wheel scroll did not settle to zero pending frames")
+	}
+	barNode, ok := tt.AccessByRole(ui.RoleProgress, "Article bar")
+	if !ok || barNode.Now <= 0 {
+		t.Fatalf("Article bar did not track wheel scroll: ok=%v node=%+v", ok, barNode)
+	}
+
+	// Click the interactive Ring to smoothly scroll back to top.
+	if err := tt.Click("Back to top"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2000 * time.Millisecond)
+	if scroll.Y != 0 {
+		t.Fatalf("clicking Ring did not scroll back to top: Y=%v", scroll.Y)
+	}
+	if tt.FramePending() {
+		t.Fatal("back-to-top glide did not settle to zero pending frames")
+	}
+	tok := theme.TokensFor(theme.Theme(true))
+	wantBg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+	if got := tt.Image().RGBAAt(40, 0); got != wantBg {
+		t.Fatalf("Bar remained visible after returning to top: got=%v want bg=%v", got, wantBg)
+	}
+}
+
+func BenchmarkScrollProgressRebuild(b *testing.B) {
+	scroll := ui.ScrollState{Y: 250, MaxY: 1000}
+	tt := ui.NewTester(func(c *ui.Context) {
+		scrollprogress.Bar(c, scrollprogress.BarOptions{Scroll: &scroll})
+		scrollprogress.Ring(c, scrollprogress.RingOptions{Scroll: &scroll}).Absolute().Top(12).Right(12)
+	}, 240, 120)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
+	}
+}

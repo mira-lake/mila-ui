@@ -2107,5 +2107,9 @@
   "worktreeMenuSync": "同步主线最新进度",
   "worktreeMenuSyncDirtyReason": "存在未提交改动，请先提交后再同步",
   "worktreeMenuTrigger": "工作树操作 · {branch}",
+  "scrollProgressLabel": "阅读进度",
+  "@scrollProgressLabel": {
+    "description": "Default accessible label for a scroll reading progress bar or ring."
+  },
   "worktreeMenuViewDiff": "查看改动"
 }

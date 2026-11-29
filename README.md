@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 517 forms across 84 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 518 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -146,6 +146,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/spoiler](ui/spoiler) | Click-to-reveal grain/veil covers for text and account fields |
 | | [ui/spinner](ui/spinner) | Compact arc/glow loading circles in five sizes, optional track and reduced-motion orbit |
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
+| | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome edge-attached scroll progress hairlines (`Bar`) and hollow circular rings (`Ring`) with critically damped spring smoothing |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
 | | [ui/status](ui/status) | Working states, session dots/program tags, status indicators, inline feedback |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |

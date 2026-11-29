@@ -1965,5 +1965,9 @@
   "worktreeMenuSync": "Sync with base",
   "worktreeMenuSyncDirtyReason": "Commit uncommitted changes before syncing",
   "worktreeMenuTrigger": "Worktree actions · {branch}",
+  "scrollProgressLabel": "Reading progress",
+  "@scrollProgressLabel": {
+    "description": "Default accessible label for a scroll reading progress bar or ring."
+  },
   "worktreeMenuViewDiff": "View changes"
 }
