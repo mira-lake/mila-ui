@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 519 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 520 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -17,7 +17,7 @@ The inventory lists all 519 active forms in display order. Sidebar positions cou
 - **工具栏**: `Toolbar-01`, `Toolbar-02`, `Toolbar-03`, `Toolbar-04`.
 - **命令面板**: `CommandPalette-01`.
 - **搜索结果**: `SearchResults-01`.
-- **输入框**: `Input-01`, `Input-02`, `Input-03`, `Input-04`, `Input-05`, `Input-06`, `Input-07`, `Input-08`, `Input-09`, `TagInput-01`, `TagInput-02`, `EditableText-01`, `EditableText-02`, `EnvEditor-01`.
+- **输入框**: `Input-01`, `Input-02`, `Input-03`, `Input-04`, `Input-05`, `Input-06`, `Input-07`, `Input-08`, `Input-09`, `Input-10`, `TagInput-01`, `TagInput-02`, `EditableText-01`, `EditableText-02`, `EnvEditor-01`.
 - **多行输入框**: `TextArea-01`, `TextArea-02`.
 - **组合输入框**: `InputGroup-01`, `InputGroup-02`, `InputGroup-03`, `InputGroup-04`.
 - **验证码输入**: `CodeInput-01`.

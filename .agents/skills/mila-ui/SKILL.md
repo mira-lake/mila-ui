@@ -41,7 +41,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 
 | Need | Choose | Key Contract |
 | --- | --- | --- |
-| Single-line text, password or number | `input.Input` / `PasswordInput` / `NumberInput` | Key before build and bind host `*string` |
+| Single-line text, floating-label, password or number | `input.Input` / `FloatInput` / `PasswordInput` / `NumberInput` | Key before build and bind host `*string` |
 | Verification code (OTP) | `input.CodeInput` | Retain the `*input.CodeInputState` returned by `input.NewCodeInput(length)` |
 | Multi-line prose or notes | `textarea.TextArea` | Enter inserts newline; host actions outside |
 | Click/F2 in-place object rename | `editabletext.Text` | Bind `Source` ID/revision + retained `State` |

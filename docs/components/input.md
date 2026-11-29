@@ -27,6 +27,7 @@ import (
 | `input-tooltip` / 102 | Input | Native supplementary hover help |
 | `input-password` / 103 | Input | Inline reveal, external reveal, disabled |
 | `input-appearance` / 104 | Input | Outlined, filled, underlined, local border, multiline |
+| `input-float` / 804 | Input | Floating label (`FloatInput`), top-border notch (`FloatNotch`) and contained inside-frame (`FloatInside`) styles, leading icon, password reveal, error/help, read-only, disabled |
 | `input-segments` / 105 | Input combination | Independent area code and phone fields |
 | `input-action` / 106 | Input combination | Text action; protocol prefix and icon action |
 | `input-select` / 107 | Input combination | Independent native selection and text |
@@ -82,6 +83,59 @@ help. Supply `input.Options.Invalid` as well when using the framed `Input` so it
 outer edge matches the field error.
 Multiline editing uses native `ui.TextArea` with existing `StyleInput` and an
 explicit height, not a single-line input pretending to accept paragraphs.
+
+## Floating label input
+
+```go
+// Retain email in the host model; key before calling.
+c.Key("work-email")
+field := input.FloatInput(c, &email, input.FloatOptions{
+    Label:       "Work email",
+    Placeholder: "name@example.com",
+    Help:        "Used for build receipts and account alerts.",
+    Icon:        icons.Mail(),
+})
+field.OnChange(updateLocalValidation)
+```
+
+`FloatInput` wraps and returns a real native `ui.TextInputBase` inside a framed
+field with an animated floating label. Because the returned element is the
+native editor, `.Bind(&handle)`, `.OnChange`, `.OnSubmit`, `.OnTextKey`,
+`.OnPaste`, and native selection or undo target the editor directly.
+
+While the field is empty and unfocused, the label rests vertically centered
+inside the input frame aligned with the text start edge. Focusing the editor,
+entering or binding a non-empty value, or composing text through a live input
+method (IME preedit) smoothly elevates the label to `0.85` scale over
+`theme.DurationSlow` using `ui.CubicBezier(0.4, 0, 0.2, 1)`. The focused label
+adopts `tok.Brand.Text` (or `tok.Status.Danger.Text` when `Invalid` or `Error`
+is active); blurring with a value keeps the label elevated in
+`tok.Text.Secondary`, while blurring an empty field returns the label to center.
+Placeholders appear only after the label lifts past the midpoint, preventing
+overlap in the resting state.
+
+`FloatOptions.Style` chooses between two layouts without changing editing
+semantics:
+
+- `FloatNotch` (default): keeps the standard `28` / `36` / `44` DIP height
+  shared with `Input` and `Button` with zero layout shift on sibling controls.
+  As the label crosses the top edge, both the 1 DIP border and the outer focus
+  ring open a matching cutout sized to the label width, with a transparent
+  outlined face so the notch blends cleanly over any surface. When a leading
+  icon is present, the label glides diagonally from the text column into the
+  start-side notch.
+- `FloatInside`: keeps the raised label inside a taller framed lane (`46` /
+  `52` / `58` DIP) with zero vertical overhang, suited to narrow mobile layouts
+  and clipped containers without top padding.
+
+`FloatOptions` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
+(`InputOutlined`, `InputFilled`, `InputUnderlined`), `BorderColor`, `Disabled`,
+`ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, `MaxLength`, and
+`ReduceMotion`. Long labels truncate on a single line with an ellipsis,
+preserving leading icon and trailing button clearance in both LTR and RTL
+layouts. Reduced motion (instance or system), `c.Instant()`, hidden routes,
+inactive windows, disabled state, and pointer rebinding settle immediately with
+zero idle frames.
 
 ## Local password visibility
 

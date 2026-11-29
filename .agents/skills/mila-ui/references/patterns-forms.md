@@ -6,7 +6,7 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
 
 - **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `UndoButton` (reversible wait window), `PixelButton`, and `SendButton` (`SendButton-01`).
 - **Text & structured fields**:
-  - `input.Input` / `PasswordInput` / `ActionInput` / `DecimalInput` / `CodeInput` / `InputGroup` (`Input-01`..`09`, `CodeInput-01`, `NumberInput-01`).
+  - `input.Input` / `FloatInput` (`FloatNotch` default 36 DIP, `FloatInside` 52 DIP) / `PasswordInput` / `ActionInput` / `DecimalInput` / `NumberInput` / `CodeInput` / `InputGroup` (`Input-01`..`10`, `CodeInput-01`, `NumberInput-01`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
   - `editabletext.Text` (`EditableText-01`..`02`) for click/F2 in-place rename bound to host `Source{ID, Revision, Value}`.
   - `taginput.Input` (`TagInput-01`..`02`) for free tags (`Suggestions: nil`) or completion-backed tags (`Suggestions != nil`).

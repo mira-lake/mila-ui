@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 519 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 520 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -131,7 +131,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/motion](ui/motion) | Finite row transitions and native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`) |
 | **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, timed undo |
 | | [ui/editabletext](ui/editabletext) | Ordinary names and descriptions edited in place, with stable identity and host adoption |
-| | [ui/input](ui/input) | Text, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
+| | [ui/input](ui/input) | Text, floating-label, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
 | | [ui/textarea](ui/textarea) | Multi-line text input, auto-grow, character counters, validation |
 | | [ui/checkbox](ui/checkbox) | Single checkbox, indeterminate select-all, vertical/horizontal groups |
 | | [ui/checkboxcard](ui/checkboxcard) | Independent checkbox cards with icons, metadata and list layout |

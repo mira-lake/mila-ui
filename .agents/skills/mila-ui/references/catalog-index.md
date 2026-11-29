@@ -40,7 +40,7 @@
 | `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | [doc.go](../../../../ui/icons/brands/doc.go), [LICENSE](../../../../ui/icons/brands/LICENSE) |
 | `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | [doc.go](../../../../ui/imageviewer/doc.go) |
 | `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | [doc.go](../../../../ui/inlineedit/doc.go) |
-| `ui/input` | Provides styled text inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | [doc.go](../../../../ui/input/doc.go) |
+| `ui/input` | Provides styled text inputs, floating-label inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | [doc.go](../../../../ui/input/doc.go) |
 | `ui/link` | Provides keyboard-accessible inline and standalone navigation links. | `Link`, `Options`, `Navigation` | [doc.go](../../../../ui/link/doc.go) |
 | `ui/list` | Provides compact native information lists and timeline rows. | `List`, `Options`, `State`, `Row`, `RowOptions` | [doc.go](../../../../ui/list/doc.go) |
 | `ui/markdown` | Provides streaming and static Markdown readers, media fallbacks, and verbatim raw source blocks. | `State`, `FocusRail`, `ImagePreviewSurface`, `MarkdownReader`, `FocusRailOptions`, `FocusRailState`, `MediaCard`, `RawBlock` | [doc.go](../../../../ui/markdown/doc.go) |
@@ -92,7 +92,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (519 forms, 111 modules)
+## Gallery showroom (520 forms, 111 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -113,7 +113,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Toolbar | `Toolbar-01..Toolbar-04` | `toolbar` | [toolbar.go](../../../../internal/gallery/toolbar.go) |
 | Command Palette | `CommandPalette-01` | `command-palette` | [command_palette.go](../../../../internal/gallery/command_palette.go) |
 | Search Results | `SearchResults-01` | `search-results` | [search_results.go](../../../../internal/gallery/search_results.go) |
-| Input | `Input-01..Input-09`, `TagInput-01..TagInput-02`, `EditableText-01..EditableText-02`, `EnvEditor-01` | `editable-text`, `env-editor`, `input`, `tag-input` | [editable_text.go](../../../../internal/gallery/editable_text.go), [env_editor.go](../../../../internal/gallery/env_editor.go), [input_family.go](../../../../internal/gallery/input_family.go), [taginput.go](../../../../internal/gallery/taginput.go) |
+| Input | `Input-01..Input-10`, `TagInput-01..TagInput-02`, `EditableText-01..EditableText-02`, `EnvEditor-01` | `editable-text`, `env-editor`, `input`, `tag-input` | [editable_text.go](../../../../internal/gallery/editable_text.go), [env_editor.go](../../../../internal/gallery/env_editor.go), [input_family.go](../../../../internal/gallery/input_family.go), [input_float.go](../../../../internal/gallery/input_float.go), [taginput.go](../../../../internal/gallery/taginput.go) |
 | Text Area | `TextArea-01..TextArea-02` | `textarea` | [input_family.go](../../../../internal/gallery/input_family.go) |
 | Input Group | `InputGroup-01..InputGroup-04` | `input` | [input_family.go](../../../../internal/gallery/input_family.go) |
 | Verification Code Input | `CodeInput-01` | `input` | [input_family.go](../../../../internal/gallery/input_family.go) |

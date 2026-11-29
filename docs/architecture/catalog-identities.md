@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 519 active component forms use named families.
+All 520 active component forms use named families.
 
 ## Current identity index
 
@@ -526,4 +526,5 @@ All 519 active component forms use named families.
 | `ProjectNavigation-05` | Navigation & List Settings | `project-navigation-settings` | 798 | [Usage](../components/project-navigation.md#navigation-and-list-settings) |
 | `Menu-12` | View & Filter Control Menu | `menu-control` | 799 | [Usage](../components/menu.md#view-and-filter-control-menu) |
 | `ScrollProgress-01` | Scroll Progress | `scroll-progress` | 803 | [Usage](../components/scroll-progress.md) |
+| `Input-10` | Floating Label Input | `input-float` | 804 | [Usage](../components/input.md#floating-label-input) |
 | `MorphIcon-01` | Morphing Icons | `morph-icon` | 805 | [Usage](../components/morph-icon.md) |

@@ -81,6 +81,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Input-07", "Tooltip Input", inputCatalogEntry(102, "input-tooltip", galleryText("zh-Hans", "catalog_input_tooltip_name"), "输入框", galleryText("zh-Hans", "catalog_input_tooltip_purpose"))),
 	catalogIdentity("Input-08", "Password Input", inputCatalogEntry(103, "input-password", galleryText("zh-Hans", "catalog_input_password_name"), "输入框", galleryText("zh-Hans", "catalog_input_password_purpose"))),
 	catalogIdentity("Input-09", "Input Appearance", inputCatalogEntry(104, "input-appearance", galleryText("zh-Hans", "catalog_input_appearance_name"), "输入框", galleryText("zh-Hans", "catalog_input_appearance_purpose"))),
+	catalogIdentity("Input-10", "Floating Label Input", floatInputCatalogEntry()),
 	catalogIdentity("InputGroup-01", "Segmented Input", inputCatalogEntry(105, "input-segments", galleryText("zh-Hans", "catalog_input_segments_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_segments_purpose"))),
 	catalogIdentity("InputGroup-02", "Input with Action", inputCatalogEntry(106, "input-action", galleryText("zh-Hans", "catalog_input_action_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_action_purpose"))),
 	catalogIdentity("InputGroup-03", "Input with Select", inputCatalogEntry(107, "input-select", galleryText("zh-Hans", "catalog_input_select_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_select_purpose"))),

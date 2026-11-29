@@ -334,6 +334,9 @@ func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry
 	}
 }
 func selectInputPreview(id string) catalogCardRenderer {
+	if id == floatInputID {
+		return func(s *State, c *ui.Context) { renderFloatInputPreview(c, &s.FloatInputs.Preview) }
+	}
 	specs := inputSpecs(id)
 	if len(specs) == 0 {
 		return nil
