@@ -21,6 +21,7 @@ type statusBarDemo struct {
 	locale       string
 	segments     []status.BarSegment
 	inspection   status.BarInspection
+	BlockStyle   bool
 	ShowLegend   bool
 	ShowCounts   bool
 	Compact      bool
@@ -108,6 +109,9 @@ func statusBarUsageCode(d *statusBarDemo) string {
 	b.WriteString("    Segments:   segments,\n")
 	b.WriteString("    StartLabel: \"24h ago\",\n")
 	b.WriteString("    EndLabel:   \"Now\",\n")
+	if d.BlockStyle {
+		b.WriteString("    Style:      status.BarStyleBlock,\n")
+	}
 	if d.Compact {
 		b.WriteString("    Compact:    true,\n")
 	}
@@ -171,11 +175,16 @@ func renderStatusBarShowcase(c *ui.Context, d *statusBarDemo, app *theme.Appeara
 			})
 		})
 
+		barStyle := status.BarStyleStrip
+		if d.BlockStyle {
+			barStyle = status.BarStyleBlock
+		}
 		status.Bar(c.Key("main-bar"), status.BarOptions{
 			Label:        statusBarCopy(locale, "ServiceTitle"),
 			Segments:     d.segments,
 			StartLabel:   statusBarCopy(locale, "StartLabel"),
 			EndLabel:     statusBarCopy(locale, "EndLabel"),
+			Style:        barStyle,
 			Compact:      d.Compact,
 			ShowLegend:   d.ShowLegend,
 			ShowCounts:   d.ShowCounts,
@@ -195,15 +204,15 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 		{ID: "canary", Label: statusBarCopy(locale, "CustomCanary"), Color: tok.Accent.Purple.Mark, Severity: 15},
 		{ID: "rollback", Label: statusBarCopy(locale, "CustomRollback"), Tone: status.BarToneDanger, Severity: 35},
 	}
-	customSegs := make([]status.BarSegment, 24)
+	customSegs := make([]status.BarSegment, 48)
 	for i := range customSegs {
 		st := status.BarStatusID("stable")
 		desc := ""
 		switch i {
-		case 11, 12, 13:
+		case 22, 23, 24:
 			st = "canary"
 			desc = statusBarCopy(locale, "CustomCanaryDesc")
-		case 14:
+		case 25:
 			st = "rollback"
 			desc = statusBarCopy(locale, "CustomRollbackDesc")
 		}
@@ -215,18 +224,47 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 		}
 	}
 
-	panel := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceControl)
-	tok.ApplyPanel(panel).Children(func() {
-		ui.Text(c, statusBarCopy(locale, "CustomHeading")).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
-		status.Bar(c.Key("custom-vocab"), status.BarOptions{
-			Label:        statusBarCopy(locale, "CustomHeading"),
-			Segments:     customSegs,
-			Statuses:     customStatuses,
-			StartLabel:   "v2.1",
-			EndLabel:     "v2.24",
-			ShowLegend:   true,
-			ShowCounts:   true,
-			ReduceMotion: d.ReduceMotion,
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+		stylePanel := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceControl)
+		tok.ApplyPanel(stylePanel).Children(func() {
+			ui.Text(c, statusBarCopy(locale, "StyleCompareHeading")).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+				ui.Text(c, statusBarCopy(locale, "StyleStripLabel")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+				status.Bar(c.Key("style-strip"), status.BarOptions{
+					Label:        statusBarCopy(locale, "StyleStripLabel"),
+					Segments:     d.segments,
+					StartLabel:   statusBarCopy(locale, "StartLabel"),
+					EndLabel:     statusBarCopy(locale, "EndLabel"),
+					Style:        status.BarStyleStrip,
+					ReduceMotion: d.ReduceMotion,
+				})
+			})
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+				ui.Text(c, statusBarCopy(locale, "StyleBlockLabel")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+				status.Bar(c.Key("style-block"), status.BarOptions{
+					Label:        statusBarCopy(locale, "StyleBlockLabel"),
+					Segments:     d.segments,
+					StartLabel:   statusBarCopy(locale, "StartLabel"),
+					EndLabel:     statusBarCopy(locale, "EndLabel"),
+					Style:        status.BarStyleBlock,
+					ReduceMotion: d.ReduceMotion,
+				})
+			})
+		})
+
+		panel := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceControl)
+		tok.ApplyPanel(panel).Children(func() {
+			ui.Text(c, statusBarCopy(locale, "CustomHeading")).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
+			status.Bar(c.Key("custom-vocab"), status.BarOptions{
+				Label:        statusBarCopy(locale, "CustomHeading"),
+				Segments:     customSegs,
+				Statuses:     customStatuses,
+				StartLabel:   "v2.1",
+				EndLabel:     "v2.48",
+				ShowLegend:   true,
+				ShowCounts:   true,
+				ReduceMotion: d.ReduceMotion,
+			})
 		})
 	})
 }
@@ -272,6 +310,7 @@ func (s *State) statusBarSections() []documentSection {
 								})
 							})
 							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+								checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: statusBarCopy(locale, "OptBlockStyle")})
 								checkbox.Checkbox(c, &d.ShowLegend, checkbox.Options{Label: statusBarCopy(locale, "OptLegend")})
 								checkbox.Checkbox(c, &d.ShowCounts, checkbox.Options{Label: statusBarCopy(locale, "OptCounts")})
 								checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: statusBarCopy(locale, "OptCompact")})

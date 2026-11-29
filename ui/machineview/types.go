@@ -140,6 +140,7 @@ type Options struct {
 	Statuses         []status.BarStatus
 	StartLabel       string
 	EndLabel         string
+	BarStyle         status.BarStyle
 	DefaultCollapsed bool
 	HideHeader       bool
 	HideLegend       bool

@@ -59,10 +59,16 @@ Unrecognized segment status IDs fall back to `BarUnknown`.
 
 ## Inspection, legend spotlighting, and live updates
 
-- **Gap-snapping hover and keyboard focus**: The plot uses one focusable
-  surface (`Left` / `Right` / `Home` / `End` step through intervals, `Escape`
-  dismisses the tooltip while keeping focus). Narrow gaps between bars snap to
-  the nearest bar so horizontal sweeps do not flicker.
+- **Segment silhouettes**: `BarStyleStrip` (default) renders tall, slender
+  capsule-rounded vertical strips (`32` DIP standard / `22` DIP compact) with
+  vertical pill swatches in `BarLegend`. Set `Style: status.BarStyleBlock` for
+  shorter rounded rectangular blocks (`20` DIP standard / `14` DIP compact).
+- **Gap-snapping hover and keyboard focus**: Narrow gaps between segments snap
+  to the nearest interval so horizontal sweeps do not flicker, and at most one
+  bar tooltip displays at a time across a window. Pointer clicks on the
+  read-only plot never show a focus ring or pin a tooltip. Keyboard `Tab` focus
+  steps through intervals with `Left` / `Right` / `Home` / `End`, and `Escape`
+  dismisses the tooltip while keeping focus.
 - **Bidirectional legend coordination**: Share one `*status.BarInspection`
   between `status.BarLegend` and one or more `status.Bar` strips. Hovering or
   focusing a legend item spotlights matching bars and softens others; clicking

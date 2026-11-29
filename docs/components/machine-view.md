@@ -26,9 +26,9 @@ type Model struct {
 func (m *Model) View(c *ui.Context) {
 	machineview.View(c.Key("fleet"), &m.Fleet, machineview.Options{
 		Title:      "Compute Fleet",
-		Subtitle:   "Last 6 hours",
+		Subtitle:   "Last 8 hours",
 		Machines:   m.Machines,
-		StartLabel: "6h ago",
+		StartLabel: "8h ago",
 		EndLabel:   "Now",
 		Appearance: m.Appearance,
 	})
@@ -50,7 +50,10 @@ func (m *Model) View(c *ui.Context) {
 - **Shared legend spotlight**: Hovering, focusing, or pinning a status in the
   shared fleet legend spotlights matching intervals across all collapsed and
   expanded machines simultaneously.
-- **Embeddable layouts**: Use `Flat: true`, `HideHeader: true`,
+- **Segment style and embeddable layouts**: `BarStyle` forwards
+  `status.BarStyleStrip` (default slender vertical strips) or
+  `status.BarStyleBlock` (compact rounded blocks) to the fleet legend, collapsed
+  rollup bars, and expanded service rows. Use `Flat: true`, `HideHeader: true`,
   `DefaultCollapsed: true`, and `State.CollapseHealthy` to embed the view
   inside tabbed pages or multi-panel dashboards.
 

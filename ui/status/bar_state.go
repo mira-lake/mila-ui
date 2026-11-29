@@ -44,6 +44,18 @@ const (
 	BarToneInfo
 )
 
+// BarStyle selects the visual silhouette of segments in a [Bar] and swatches
+// in a [BarLegend].
+type BarStyle uint8
+
+const (
+	// BarStyleStrip renders tall, slender capsule-rounded vertical strips.
+	BarStyleStrip BarStyle = iota
+	// BarStyleBlock renders shorter rounded rectangular blocks suited for
+	// compact horizontal bands.
+	BarStyleBlock
+)
+
 // BarStatus defines one status category's localized display label, visual tone
 // or explicit seed color, and severity rank for multi-service rollups.
 type BarStatus struct {
@@ -334,8 +346,15 @@ func (s *BarInspection) releaseOwner(owner uint64) bool {
 	return changed
 }
 
+type barWindowTooltipKey struct{}
+
+type barWindowTooltipState struct {
+	preferOwner uint64
+}
+
 type barInspectionMountKey struct {
 	insp    *BarInspection
+	winTip  *barWindowTooltipState
 	ownerID uint64
 }
 
@@ -700,7 +719,7 @@ type barGeometry struct {
 	rtl          bool
 }
 
-func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rtl bool) barGeometry {
+func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, style BarStyle, rtl bool) barGeometry {
 	if count <= 0 || r.W <= 0 || r.H <= 0 {
 		return barGeometry{}
 	}
@@ -716,16 +735,7 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rt
 
 	totalW := totalPx / scale
 	minPaintW := 1 / scale
-	gapPx := float32(math.Round(float64(theme.SpaceHairline * scale)))
-	if gapPx < 1 {
-		gapPx = 1
-	}
-	if count > 1 && totalPx < float32(count)*2+float32(count-1)*gapPx {
-		gapPx = 1
-	}
-	if count > 1 && totalPx < float32(count)+float32(count-1)*gapPx {
-		gapPx = 0
-	}
+	gapPx := computeBarGapPx(totalPx, scale, count, style)
 
 	var barW, gap, step float32
 	if totalPx < float32(count) {
@@ -746,9 +756,15 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rt
 	effH := min(visualH, r.H)
 	barY := r.Y + (r.H-effH)/2
 	paintW := max(barW, minPaintW)
-	radius := min(theme.RadiusMicro, min(paintW/2, effH/2))
-	if totalPx < float32(count) {
-		radius = 0
+	var radius float32
+	if totalPx >= float32(count) {
+		if style == BarStyleBlock {
+			radius = min(theme.RadiusMicro, min(paintW/2, effH/2))
+		} else {
+			// Capsule-rounded top and bottom caps for slender vertical strips,
+			// gently bounded on very wide segments.
+			radius = min(theme.RadiusControl, min(paintW/2, effH/2))
+		}
 	}
 	return barGeometry{
 		x:         left / scale,
@@ -766,6 +782,35 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rt
 		count:     count,
 		rtl:       rtl,
 	}
+}
+
+func computeBarGapPx(totalPx, scale float32, count int, style BarStyle) float32 {
+	if count <= 1 {
+		return 0
+	}
+	if style == BarStyleStrip {
+		// Prefer breathing room between slender vertical strips and tighten
+		// progressively as horizontal density increases.
+		gap4 := float32(math.Round(float64(theme.SpaceInline * scale)))
+		if gap4 >= 1 && totalPx >= float32(count)*5*scale+float32(count-1)*gap4 {
+			return gap4
+		}
+		gap3 := float32(math.Round(float64(3 * scale)))
+		if gap3 >= 1 && totalPx >= float32(count)*3.5*scale+float32(count-1)*gap3 {
+			return gap3
+		}
+	}
+	gapPx := float32(math.Round(float64(theme.SpaceHairline * scale)))
+	if gapPx < 1 {
+		gapPx = 1
+	}
+	if totalPx < float32(count)*2+float32(count-1)*gapPx {
+		gapPx = 1
+	}
+	if totalPx < float32(count)+float32(count-1)*gapPx {
+		gapPx = 0
+	}
+	return gapPx
 }
 
 func (g barGeometry) visualSlot(i int) int {
@@ -820,12 +865,18 @@ func (g barGeometry) at(localX, localY float32) int {
 	return g.visualSlot(slot)
 }
 
-func sanitizeBarHeight(height float32, compact bool) float32 {
+func sanitizeBarHeight(height float32, compact bool, style BarStyle) float32 {
 	if math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) || height <= 0 {
-		if compact {
-			return 16
+		if style == BarStyleBlock {
+			if compact {
+				return 14
+			}
+			return 20
 		}
-		return 28
+		if compact {
+			return 22
+		}
+		return 32
 	}
 	return max(float32(10), min(float32(64), height))
 }

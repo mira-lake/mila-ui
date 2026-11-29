@@ -19,6 +19,7 @@ type BarOptions struct {
 	Statuses     []BarStatus
 	StartLabel   string
 	EndLabel     string
+	Style        BarStyle
 	Height       float32
 	Compact      bool
 	ShowLegend   bool
@@ -40,6 +41,7 @@ type barLocal struct {
 	keyboardIndex     int
 	keyboardDismissed bool
 	wasFocused        bool
+	wasHovered        bool
 	keyboardMode      bool
 	pointerKnown      bool
 	pointerX          float32
@@ -55,10 +57,10 @@ type barLocal struct {
 // changed segments smoothly in place by stable segment ID.
 func Bar(c *ui.Context, o BarOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
-	visualH := sanitizeBarHeight(o.Height, o.Compact)
-	hitH := max(visualH+8, 28)
+	visualH := sanitizeBarHeight(o.Height, o.Compact, o.Style)
+	hitH := max(visualH+8, 32)
 	if o.Compact {
-		hitH = max(visualH+6, 22)
+		hitH = max(visualH+6, 24)
 	}
 
 	label := o.Label
@@ -92,14 +94,20 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		insp.reconcile(table.index)
 	}
 	ownerID := root.ID()
+	winTip := ui.Local(c.Root(), barWindowTooltipKey{}, func() barWindowTooltipState {
+		return barWindowTooltipState{}
+	})
 	if local.boundInsp != nil && local.boundInsp != insp {
 		if local.boundInsp.releaseOwner(ownerID) {
 			c.Invalidate()
 		}
 	}
 	local.boundInsp = insp
-	mount.Bind(c, root, "status-bar-mount", barInspectionMountKey{insp: insp, ownerID: ownerID}, func(k barInspectionMountKey) {
+	mount.Bind(c, root, "status-bar-mount", barInspectionMountKey{insp: insp, winTip: winTip, ownerID: ownerID}, func(k barInspectionMountKey) {
 		k.insp.releaseOwner(k.ownerID)
+		if k.winTip != nil && k.winTip.preferOwner == k.ownerID {
+			k.winTip.preferOwner = 0
+		}
 	})
 
 	disabled := o.Disabled || root.IsDisabled() || local.lateDisabled
@@ -114,6 +122,10 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		local.keyboardIndex = -1
 		local.keyboardDismissed = false
 		local.wasFocused = false
+		local.wasHovered = false
+		if winTip.preferOwner == ownerID {
+			winTip.preferOwner = 0
+		}
 		insp.setBarHover(c, ownerID, "")
 		insp.setBarFocus(c, ownerID, "")
 		root.Role(ui.RoleGroup).Label(label).Children(func() {
@@ -125,6 +137,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if o.ShowLegend {
 				BarLegend(c.Key("legend"), BarLegendOptions{
 					Statuses:     o.Statuses,
+					Style:        o.Style,
 					ShowCounts:   o.ShowCounts,
 					Inspection:   insp,
 					Disabled:     disabled,
@@ -156,7 +169,8 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 	x, y, _ := root.PointerPosition()
 	wx, wy := root.LocalToWindow(x, y)
-	if available && local.pointerKnown && overlay.PointerMoved(wx, wy, local.pointerX, local.pointerY, 1e-3) {
+	pointerMoved := available && local.pointerKnown && overlay.PointerMoved(wx, wy, local.pointerX, local.pointerY, 1e-3)
+	if pointerMoved {
 		local.keyboardMode = false
 	}
 	if root.LayoutBounds().W > 0 {
@@ -169,7 +183,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		c.Key("plot")
 		plot := ui.Box(c).FillWidth().MinWidth(0).Height(hitH).Role(ui.RoleGroup).Disabled(o.Disabled)
 		if !disabled {
-			plot.Focusable().Cursor(ui.CursorPointer)
+			plot.Focusable()
 			tok.ConfigureFocusRing(plot, false)
 		}
 
@@ -177,11 +191,15 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if !available {
 				return
 			}
-			switch ev.Kind {
-			case ui.InputKeyDown, ui.InputKeyUp:
-				local.keyboardMode = true
-			case ui.InputPointerDown:
+			if ev.Kind == ui.InputPointerDown {
+				// Clicking a read-only strip never activates the keyboard focus
+				// ring or locks a tooltip; remember the clicked segment only so
+				// subsequent arrow keys continue from here instead of jumping.
 				local.keyboardMode = false
+				local.keyboardDismissed = true
+				if idx := local.geom.at(ev.X, ev.Y); idx >= 0 {
+					local.keyboardIndex = idx
+				}
 			}
 		})
 
@@ -191,6 +209,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 			local.keyboardMode = true
 			local.keyboardDismissed = false
+			winTip.preferOwner = ownerID
 			if local.keyboardIndex < 0 {
 				if delta < 0 {
 					local.keyboardIndex = n - 1
@@ -214,6 +233,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 				local.keyboardMode = true
 				local.keyboardDismissed = false
 				local.keyboardIndex = 0
+				winTip.preferOwner = ownerID
 				c.Invalidate()
 			}
 		})
@@ -222,6 +242,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 				local.keyboardMode = true
 				local.keyboardDismissed = false
 				local.keyboardIndex = n - 1
+				winTip.preferOwner = ownerID
 				c.Invalidate()
 			}
 		})
@@ -232,7 +253,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 				geom := local.geom
 				if geom.count != n {
 					b := plot.LayoutBounds()
-					geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: b.W, H: b.H}, 1, n, visualH, rtl)
+					geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: b.W, H: b.H}, 1, n, visualH, o.Style, rtl)
 				}
 				hoverIdx = geom.at(px, py)
 			}
@@ -240,20 +261,60 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 		focusIdx := -1
 		focusedNow := available && plot.Focused()
+		focusVis := focusedNow && plot.FocusVisible()
 		if focusedNow {
 			if !local.wasFocused {
-				local.keyboardDismissed = false
+				if focusVis {
+					local.keyboardMode = true
+					local.keyboardDismissed = false
+					if local.keyboardIndex < 0 {
+						local.keyboardIndex = n - 1
+					}
+					if winTip.preferOwner != ownerID {
+						winTip.preferOwner = ownerID
+						c.Invalidate()
+					}
+				} else {
+					// Pointer click gave focus without keyboard navigation: do
+					// not show a focus ring or pin a tooltip on the end slot.
+					local.keyboardMode = false
+					local.keyboardDismissed = true
+				}
+			} else if focusVis && !local.keyboardMode && !local.keyboardDismissed {
+				local.keyboardMode = true
+			}
+			if (focusVis || local.keyboardMode) && !local.keyboardDismissed {
 				if local.keyboardIndex < 0 {
 					local.keyboardIndex = n - 1
 				}
-			}
-			if !local.keyboardDismissed {
 				focusIdx = local.keyboardIndex
 			}
 		} else {
+			local.keyboardMode = false
 			local.keyboardDismissed = false
 		}
 		local.wasFocused = focusedNow
+
+		// Keep at most one active period tooltip across all bars in a window:
+		// entering or sweeping onto this bar immediately claims tooltip ownership
+		// so previous rows never leave stacked or lingering overlays behind.
+		hoveredNow := available && hoverIdx >= 0
+		if hoveredNow && (!local.wasHovered || pointerMoved || winTip.preferOwner == 0) {
+			if winTip.preferOwner != ownerID {
+				winTip.preferOwner = ownerID
+				c.Invalidate()
+			}
+		}
+		local.wasHovered = hoveredNow
+
+		yieldTooltip := winTip.preferOwner != 0 && winTip.preferOwner != ownerID
+		tipHoverIdx := hoverIdx
+		tipFocusIdx := focusIdx
+		if yieldTooltip {
+			tipHoverIdx = -1
+			tipFocusIdx = -1
+			local.tooltip.reset()
+		}
 
 		if available && hoverIdx >= 0 && hoverIdx < len(local.statuses) {
 			insp.setBarHover(c, ownerID, local.statuses[hoverIdx])
@@ -269,8 +330,11 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		activeTooltipIdx := local.tooltip.render(
 			c, tok, o.Appearance, ownerID, plot, local.geom,
 			o.Segments, local.colors.keys, table,
-			hoverIdx, focusIdx, local.keyboardMode, available, reduced,
+			tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
 		)
+		if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
+			winTip.preferOwner = 0
+		}
 
 		// Layered Escape: register only while there is an active tooltip/focus
 		// indicator or legend pin to dismiss, consuming one layer at a time so
@@ -335,7 +399,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			geom := computeBarGeometry(r, p.Scale(), n, visualH, rtl)
+			geom := computeBarGeometry(r, p.Scale(), n, visualH, o.Style, rtl)
 			local.geom = geom
 			if geom.count == 0 {
 				return
@@ -405,6 +469,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			BarLegend(c.Key("legend"), BarLegendOptions{
 				Statuses:     o.Statuses,
 				Counts:       counts,
+				Style:        o.Style,
 				ShowCounts:   o.ShowCounts,
 				Inspection:   insp,
 				Disabled:     disabled,

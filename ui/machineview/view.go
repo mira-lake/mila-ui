@@ -168,6 +168,7 @@ func View(c *ui.Context, state *State, o Options) ui.Element {
 			status.BarLegend(c, status.BarLegendOptions{
 				Statuses:     o.Statuses,
 				Counts:       summary.SegmentCounts,
+				Style:        o.BarStyle,
 				ShowCounts:   true,
 				Inspection:   &state.inspection,
 				Disabled:     disabled,
@@ -393,6 +394,7 @@ func renderMachineGroup(
 						Label:        m.Name,
 						Segments:     rollup.Segments,
 						Statuses:     o.Statuses,
+						Style:        o.BarStyle,
 						Compact:      true,
 						Inspection:   &state.inspection,
 						Appearance:   o.Appearance,
@@ -511,11 +513,16 @@ func renderServiceRow(
 			}
 		})
 		ui.Box(c).Grow(1).MinWidth(160).Children(func() {
+			rowHeight := float32(26)
+			if o.BarStyle == status.BarStyleBlock {
+				rowHeight = 18
+			}
 			status.Bar(c, status.BarOptions{
 				Label:        name,
 				Segments:     svc.Segments,
 				Statuses:     o.Statuses,
-				Height:       22,
+				Style:        o.BarStyle,
+				Height:       rowHeight,
 				Inspection:   &state.inspection,
 				Appearance:   o.Appearance,
 				Disabled:     disabled,

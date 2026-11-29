@@ -23,6 +23,7 @@ type machineViewDemo struct {
 	machines      []machineview.Machine
 	state         machineview.State
 	embeddedState machineview.State
+	BlockStyle    bool
 	Flat          bool
 	HideHeader    bool
 	HideLegend    bool
@@ -62,7 +63,7 @@ func makeUniformSlots(n int, baseStatus status.BarStatusID) []status.BarSegment 
 	for i := 0; i < n; i++ {
 		segs[i] = status.BarSegment{
 			ID:     fmt.Sprintf("m-%02d", i),
-			Label:  fmt.Sprintf("%02d:%02d", 10+i/6, (i%6)*10),
+			Label:  fmt.Sprintf("%02d:%02d", 8+i/6, (i%6)*10),
 			Status: baseStatus,
 		}
 	}
@@ -70,43 +71,43 @@ func makeUniformSlots(n int, baseStatus status.BarStatusID) []status.BarSegment 
 }
 
 func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Machine {
-	const slots = 36
+	const slots = 48
 
 	alphaCoord := makeUniformSlots(slots, status.BarOperational)
 	alphaSup := makeUniformSlots(slots, status.BarOperational)
-	alphaSup[18].Status = status.BarDegraded
-	alphaSup[18].Description = machineViewCopy(locale, "DescLatency")
-	alphaSup[19].Status = status.BarDegraded
-	alphaSup[19].Description = machineViewCopy(locale, "DescLatency")
+	alphaSup[24].Status = status.BarDegraded
+	alphaSup[24].Description = machineViewCopy(locale, "DescLatency")
+	alphaSup[25].Status = status.BarDegraded
+	alphaSup[25].Description = machineViewCopy(locale, "DescLatency")
 
 	alphaPTY := makeUniformSlots(slots, status.BarOperational)
-	alphaPTY[24].Status = status.BarOutage
-	alphaPTY[24].Description = machineViewCopy(locale, "DescPTYOutage")
-	alphaPTY[25].Status = status.BarOutage
-	alphaPTY[25].Description = machineViewCopy(locale, "DescPTYOutage")
-	alphaPTY[26].Status = status.BarDegraded
-	alphaPTY[26].Description = machineViewCopy(locale, "DescPTYRecover")
+	alphaPTY[32].Status = status.BarOutage
+	alphaPTY[32].Description = machineViewCopy(locale, "DescPTYOutage")
+	alphaPTY[33].Status = status.BarOutage
+	alphaPTY[33].Description = machineViewCopy(locale, "DescPTYOutage")
+	alphaPTY[34].Status = status.BarDegraded
+	alphaPTY[34].Description = machineViewCopy(locale, "DescPTYRecover")
 
 	betaSup := makeUniformSlots(slots, status.BarOperational)
 	betaPTY := makeUniformSlots(slots, status.BarOperational)
-	betaPTY[10].Status = status.BarMaintenance
-	betaPTY[10].Description = machineViewCopy(locale, "DescMaint")
-	betaPTY[11].Status = status.BarMaintenance
-	betaPTY[11].Description = machineViewCopy(locale, "DescMaint")
-	betaPTY[29].Status = status.BarUnknown
-	betaPTY[29].Description = machineViewCopy(locale, "DescUnknown")
+	betaPTY[14].Status = status.BarMaintenance
+	betaPTY[14].Description = machineViewCopy(locale, "DescMaint")
+	betaPTY[15].Status = status.BarMaintenance
+	betaPTY[15].Description = machineViewCopy(locale, "DescMaint")
+	betaPTY[39].Status = status.BarUnknown
+	betaPTY[39].Description = machineViewCopy(locale, "DescUnknown")
 
 	gammaProxy := makeUniformSlots(slots, status.BarOperational)
 	gammaWorker := makeUniformSlots(slots, status.BarOperational)
 	gammaWorkerUptime := "100%"
 	if edgeIncident {
-		gammaWorker[33].Status = status.BarOutage
-		gammaWorker[33].Description = machineViewCopy(locale, "DescEdgeOutage")
-		gammaWorker[34].Status = status.BarOutage
-		gammaWorker[34].Description = machineViewCopy(locale, "DescEdgeOutage")
-		gammaWorker[35].Status = status.BarDegraded
-		gammaWorker[35].Description = machineViewCopy(locale, "DescEdgeDegraded")
-		gammaWorkerUptime = "91.7%"
+		gammaWorker[45].Status = status.BarOutage
+		gammaWorker[45].Description = machineViewCopy(locale, "DescEdgeOutage")
+		gammaWorker[46].Status = status.BarOutage
+		gammaWorker[46].Description = machineViewCopy(locale, "DescEdgeOutage")
+		gammaWorker[47].Status = status.BarDegraded
+		gammaWorker[47].Description = machineViewCopy(locale, "DescEdgeDegraded")
+		gammaWorkerUptime = "93.8%"
 	}
 
 	return []machineview.Machine{
@@ -116,8 +117,8 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 			Role: machineViewCopy(locale, "RolePrimary"),
 			Services: []machineview.Service{
 				{ID: "alpha-coord", Name: machineViewCopy(locale, "SvcCoordinator"), Role: machineViewCopy(locale, "RoleOrchestrator"), Uptime: "100%", Segments: alphaCoord},
-				{ID: "alpha-sup", Name: machineViewCopy(locale, "SvcSupervisor"), Role: machineViewCopy(locale, "RoleDaemon"), Uptime: "94.4%", Segments: alphaSup},
-				{ID: "alpha-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "91.7%", Current: status.BarDegraded, Segments: alphaPTY},
+				{ID: "alpha-sup", Name: machineViewCopy(locale, "SvcSupervisor"), Role: machineViewCopy(locale, "RoleDaemon"), Uptime: "95.8%", Segments: alphaSup},
+				{ID: "alpha-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "93.8%", Current: status.BarDegraded, Segments: alphaPTY},
 			},
 		},
 		{
@@ -126,7 +127,7 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 			Role: machineViewCopy(locale, "RoleWorker"),
 			Services: []machineview.Service{
 				{ID: "beta-sup", Name: machineViewCopy(locale, "SvcSupervisor"), Role: machineViewCopy(locale, "RoleDaemon"), Uptime: "100%", Segments: betaSup},
-				{ID: "beta-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "91.7%", Segments: betaPTY},
+				{ID: "beta-pty", Name: machineViewCopy(locale, "SvcTerminalPool"), Role: machineViewCopy(locale, "RoleContainer"), Uptime: "93.8%", Segments: betaPTY},
 			},
 		},
 		{
@@ -146,10 +147,13 @@ func machineViewUsageCode(d *machineViewDemo) string {
 	b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
 	b.WriteString("machineview.View(c.Key(\"fleet\"), &fleetState, machineview.Options{\n")
 	b.WriteString("    Title:      \"Compute Fleet\",\n")
-	b.WriteString("    Subtitle:   \"Last 6 hours\",\n")
+	b.WriteString("    Subtitle:   \"Last 8 hours\",\n")
 	b.WriteString("    Machines:   machines,\n")
-	b.WriteString("    StartLabel: \"6h ago\",\n")
+	b.WriteString("    StartLabel: \"8h ago\",\n")
 	b.WriteString("    EndLabel:   \"Now\",\n")
+	if d.BlockStyle {
+		b.WriteString("    BarStyle:   status.BarStyleBlock,\n")
+	}
 	if d.Flat {
 		b.WriteString("    Flat:       true,\n")
 	}
@@ -183,12 +187,17 @@ func renderMachineViewPreviewCard(c *ui.Context, d *machineViewDemo) {
 func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo, app *theme.Appearance) {
 	locale := c.Locale()
 	d.init(locale)
+	barStyle := status.BarStyleStrip
+	if d.BlockStyle {
+		barStyle = status.BarStyleBlock
+	}
 	machineview.View(c.Key("machine-view-main"), &d.state, machineview.Options{
 		Title:        machineViewCopy(locale, "FleetTitle"),
 		Subtitle:     machineViewCopy(locale, "FleetSubtitle"),
 		Machines:     d.machines,
 		StartLabel:   machineViewCopy(locale, "StartLabel"),
 		EndLabel:     machineViewCopy(locale, "EndLabel"),
+		BarStyle:     barStyle,
 		Flat:         d.Flat,
 		HideHeader:   d.HideHeader,
 		HideLegend:   d.HideLegend,
@@ -216,10 +225,15 @@ func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo, app *theme.
 	frame := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight)
 	tok.ApplyPanel(frame).Children(func() {
 		ui.Text(c, machineViewCopy(locale, "EmbeddedDesc")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		barStyle := status.BarStyleStrip
+		if d.BlockStyle {
+			barStyle = status.BarStyleBlock
+		}
 		machineview.View(c.Key("machine-view-embedded"), &d.embeddedState, machineview.Options{
 			Machines:         d.machines,
 			StartLabel:       machineViewCopy(locale, "StartLabel"),
 			EndLabel:         machineViewCopy(locale, "EndLabel"),
+			BarStyle:         barStyle,
 			DefaultCollapsed: true,
 			Flat:             true,
 			HideHeader:       true,
@@ -276,6 +290,7 @@ func (s *State) machineViewSections() []documentSection {
 								})
 							})
 							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+								checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
 								checkbox.Checkbox(c, &d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
 								checkbox.Checkbox(c, &d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
 								checkbox.Checkbox(c, &d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
