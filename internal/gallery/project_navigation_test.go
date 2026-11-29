@@ -933,3 +933,32 @@ func TestProjectNavigationScrollClipsInsidePane(t *testing.T) {
 		}
 	}
 }
+
+func TestNavWorkbenchWorktreeActionsUseLocalizedCopy(t *testing.T) {
+	cases := []struct {
+		action sidebar.WorktreeMenuActionID
+		key    string
+	}{
+		{sidebar.WorktreeActionCommit, "ActionCommit"},
+		{sidebar.WorktreeActionPublishBranch, "ActionPublish"},
+		{sidebar.WorktreeActionPush, "ActionPush"},
+		{sidebar.WorktreeActionSyncBase, "ActionSync"},
+	}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, tc := range cases {
+			var d navWorkbenchDemo
+			d.init(locale)
+			proj := d.Projects[0]
+			wt := proj.Worktrees[0]
+			d.handleWorktreeAction(locale, proj.ID, wt, tc.action)
+			wantPrefix := worktreeMenuCopy(locale, tc.key)
+			want := fmt.Sprintf("%s · %s", wantPrefix, wt.Branch)
+			if strings.Contains(wantPrefix, "menuWorktree") {
+				t.Fatalf("locale=%s key=%s resolved to raw key %q", locale, tc.key, wantPrefix)
+			}
+			if d.LastEvent != want {
+				t.Fatalf("locale=%s action=%s LastEvent = %q, want %q", locale, tc.action, d.LastEvent, want)
+			}
+		}
+	}
+}

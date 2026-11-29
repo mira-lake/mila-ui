@@ -40,6 +40,8 @@ func (s *State) Close() {
 	s.Switches.close()
 	s.NavWorkbench.close()
 	s.NavSettings.close()
+	s.closeHoverAndOverlayStates()
+	s.closeShortcutStates()
 	s.toolCallModule = nil
 	s.ContextWindows.Module = nil
 	clear(s.Selects.Modules[:])
@@ -47,7 +49,12 @@ func (s *State) Close() {
 	clear(s.Tabs.Modules[:])
 	clear(s.Menus.Modules[:])
 	clear(s.Layouts.ModuleSplits[:])
+	s.Browser.Documents = nil
 	s.Browser.ModuleDocuments = nil
+	s.Browser.Expanded = nil
+	s.Browser.SearchExpanded = nil
+	s.Browser.deferredCode = nil
+	s.Browser.paletteItems = nil
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()
@@ -64,4 +71,67 @@ func (s *State) Close() {
 	s.Browser.CatalogTitleOverflow = nil
 	s.Browser.CatalogFilterReady = false
 	s.Browser.CatalogFilter = catalogProjection{}
+}
+
+func (s *State) closeHoverAndOverlayStates() {
+	for i := range s.HoverCards.Forms {
+		s.HoverCards.Forms[i].Scope.Close()
+		s.HoverCards.Modules[i].Scope.Close()
+		s.HoverCards.Previews[i].Scope.Close()
+	}
+	s.HelpTips.BasicForm.HoverScope.Close()
+	s.HelpTips.BasicModule.HoverScope.Close()
+	s.HelpTips.BasicPreview.HoverScope.Close()
+	s.HelpTips.SectionsForm.HoverScope.Close()
+	s.HelpTips.SectionsModule.HoverScope.Close()
+	s.HelpTips.SectionsPreview.HoverScope.Close()
+	for _, d := range []*sessionHoverCardsDemo{
+		&s.SessionHoverCards.Form,
+		&s.SessionHoverCards.Module,
+		&s.SessionHoverCards.Preview,
+	} {
+		d.Scope.Close()
+		d.FieldOrder.Cancel()
+	}
+	for i := range s.FloatingPanels.Forms {
+		for _, d := range []*floatingPanelDemo{
+			&s.FloatingPanels.Forms[i],
+			&s.FloatingPanels.Modules[i],
+			&s.FloatingPanels.Previews[i],
+		} {
+			d.RenameState.Close()
+			d.NoteState.Close()
+			d.FormState.Close()
+		}
+	}
+}
+
+func (s *State) closeShortcutStates() {
+	for i := range s.Shortcuts.Forms {
+		for _, d := range []*shortcutDemo{
+			&s.Shortcuts.Forms[i],
+			&s.Shortcuts.Modules[i],
+			&s.Shortcuts.Previews[i],
+		} {
+			d.PrimaryState.Close()
+			for j := range d.Rows {
+				d.Rows[j].State.Close()
+			}
+		}
+	}
+	for _, slot := range []**keybindingsDemo{
+		&s.Keybindings.Form,
+		&s.Keybindings.Module,
+		&s.Keybindings.Preview,
+	} {
+		if d := *slot; d != nil {
+			d.AddRecorder.Close()
+			for _, item := range d.Items {
+				if item != nil {
+					item.State.Close()
+				}
+			}
+			*slot = nil
+		}
+	}
 }

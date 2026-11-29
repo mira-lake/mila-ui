@@ -27,9 +27,9 @@ var helpTipIDs = [...]string{
 }
 
 type helpTipFamily struct {
-	BasicForm, BasicPreview         helpTipBasicDemo
-	ShortcutsForm, ShortcutsPreview helpTipShortcutsDemo
-	SectionsForm, SectionsPreview   helpTipSectionsDemo
+	BasicForm, BasicModule, BasicPreview             helpTipBasicDemo
+	ShortcutsForm, ShortcutsModule, ShortcutsPreview helpTipShortcutsDemo
+	SectionsForm, SectionsModule, SectionsPreview    helpTipSectionsDemo
 }
 
 type helpTipBasicDemo struct {
@@ -386,6 +386,9 @@ func (s *State) helpTipSections(variant int) []documentSection {
 	switch variant {
 	case 0:
 		d := &s.HelpTips.BasicForm
+		if s.Browser.ModuleStageOnly {
+			d = &s.HelpTips.BasicModule
+		}
 		d.seed()
 		return []documentSection{
 			{
@@ -445,6 +448,9 @@ helptip.HelpTip(c, helptip.Options{
 		}
 	case 1:
 		d := &s.HelpTips.ShortcutsForm
+		if s.Browser.ModuleStageOnly {
+			d = &s.HelpTips.ShortcutsModule
+		}
 		d.seed()
 		return []documentSection{
 			{
@@ -504,6 +510,9 @@ helptip.HelpTip(c, helptip.Options{
 		}
 	default:
 		d := &s.HelpTips.SectionsForm
+		if s.Browser.ModuleStageOnly {
+			d = &s.HelpTips.SectionsModule
+		}
 		return []documentSection{
 			{
 				ID:    "usage",

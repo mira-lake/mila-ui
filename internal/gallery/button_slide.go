@@ -217,7 +217,7 @@ func (s *State) slideConfirmSections() []documentSection {
 					Label: slideConfirmCopy(locale, "DangerTitle"),
 					Code:  d.source(locale),
 					Preview: func() {
-						visible := s.Mode == "" || s.Browser.ModuleStageOnly
+						visible := s.stageActive(c)
 						d.advance(c, visible)
 						renderSlideConfirmDanger(c, d)
 						d.advance(c, visible)

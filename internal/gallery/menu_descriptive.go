@@ -17,7 +17,7 @@ type descriptiveMenuDemo struct {
 	code exampleCodeCache[string]
 }
 
-type descriptiveMenuFamily struct{ Form, Preview descriptiveMenuDemo }
+type descriptiveMenuFamily struct{ Form, Module, Preview descriptiveMenuDemo }
 
 func descriptiveMenuCopy(language, key string) string {
 	return galleryText(language, "menuDescriptive"+key)
@@ -60,8 +60,11 @@ func descriptiveMenuCode(language string) string {
 }
 
 func (s *State) descriptiveMenuSections() []documentSection {
+	d := &s.DescriptiveMenus.Form
+	if s.Browser.ModuleStageOnly {
+		d = &s.DescriptiveMenus.Module
+	}
 	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		d := &s.DescriptiveMenus.Form
 		s.documentExample(c, documentExampleOptions{ID: descriptiveMenuID, Label: menuCopy(c.Locale(), "Usage"), Code: d.code.get(c.Locale(), func() string { return descriptiveMenuCode(c.Locale()) }), Preview: func() {
 			renderDescriptiveMenu(c, d)
 		}, Feedback: func() {

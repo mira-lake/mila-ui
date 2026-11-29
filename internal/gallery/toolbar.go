@@ -33,7 +33,7 @@ func toolbarCopy(language, key string, args ...map[string]any) string {
 type toolbarCodeKey struct {
 	index                                      int
 	language                                   string
-	width                                      int
+	targetEnv                                  string
 	small, chrome, disabled, reduced, noDotSum bool
 	reviewCount                                int
 }
@@ -601,7 +601,7 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 	key := toolbarCodeKey{
 		index:       index,
 		language:    language,
-		width:       int(d.StageWidth),
+		targetEnv:   d.TargetEnv,
 		small:       d.Small,
 		chrome:      d.Chrome,
 		disabled:    d.Disabled,

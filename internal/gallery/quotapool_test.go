@@ -515,3 +515,134 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 		t.Fatal("QuotaPool-03 Antigravity card should display remaining percentages after toggle")
 	}
 }
+
+func TestQuotaPoolIndicatorPreviewIsolatedFromModuleOwner(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+
+	// Mutate module indicator owners before rendering catalog previews.
+	s.QuotaPools.BadgeModule.Primary = 11
+	s.QuotaPools.SubmergedModule.Primary = 22
+	s.QuotaPools.BadgeForm.Primary = 33
+	s.QuotaPools.SubmergedForm.Primary = 44
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.browserPreview(c, catalogEntry(778))
+		s.browserPreview(c, catalogEntry(779))
+	}, 640, 400)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if !s.QuotaPools.BadgePreview.Seeded || !s.QuotaPools.SubmergedPreview.Seeded {
+		t.Fatal("catalog indicator previews did not seed dedicated preview owners")
+	}
+	if s.QuotaPools.BadgeModule.Primary != 11 || s.QuotaPools.SubmergedModule.Primary != 22 {
+		t.Fatalf("catalog preview mutated module owners: badge=%v submerged=%v",
+			s.QuotaPools.BadgeModule.Primary, s.QuotaPools.SubmergedModule.Primary)
+	}
+	if s.QuotaPools.BadgeForm.Primary != 33 || s.QuotaPools.SubmergedForm.Primary != 44 {
+		t.Fatalf("catalog preview mutated detail form owners: badge=%v submerged=%v",
+			s.QuotaPools.BadgeForm.Primary, s.QuotaPools.SubmergedForm.Primary)
+	}
+	if s.QuotaPools.BadgePreview.Primary == s.QuotaPools.BadgeModule.Primary ||
+		s.QuotaPools.SubmergedPreview.Primary == s.QuotaPools.SubmergedModule.Primary {
+		t.Fatal("catalog preview aliased module owner values")
+	}
+}
+
+func TestQuotaPoolDatasetCacheZeroAllocsAndRefreshIsolation(t *testing.T) {
+	var cache quotaPoolDatasetCache
+	key := quotaPoolDatasetKey{
+		locale:         "en",
+		agyPrimary:     85,
+		codexPrimary:   8,
+		codexSecondary: 39,
+		showAGY:        true,
+		showCodex:      true,
+		showOpenCode:   true,
+		showKimi:       true,
+		showClaude:     true,
+		showQwen:       false,
+	}
+
+	first := cache.get(key)
+	if len(first) != 5 {
+		t.Fatalf("initial dataset len = %d, want 5", len(first))
+	}
+	origUpdated := first[0].Updated
+
+	// Transient refresh mutations on the returned slice must not leak into the next frame.
+	first[0].Refreshing = true
+	first[0].Updated = "mutated-for-frame"
+
+	second := cache.get(key)
+	if second[0].Refreshing || second[0].Updated != origUpdated {
+		t.Fatalf("transient refresh state leaked across frames: refreshing=%v updated=%q want=%q",
+			second[0].Refreshing, second[0].Updated, origUpdated)
+	}
+
+	allocs := testing.AllocsPerRun(50, func() {
+		_ = cache.get(key)
+	})
+	if allocs != 0 {
+		t.Fatalf("warmed quotaPoolDatasetCache.get allocated %.1f times, want 0", allocs)
+	}
+
+	// Changing a key input must rebuild the cached dataset.
+	key.splitAGY = true
+	split := cache.get(key)
+	if len(split) != 6 {
+		t.Fatalf("split dataset len = %d, want 6", len(split))
+	}
+}
+
+func TestQuotaPoolDatasetCacheOwnerAndLocaleIsolation(t *testing.T) {
+	baseKey := quotaPoolDatasetKey{
+		locale:         "en",
+		agyPrimary:     85,
+		codexPrimary:   8,
+		codexSecondary: 39,
+		showAGY:        true,
+		showCodex:      true,
+		showOpenCode:   true,
+		showKimi:       true,
+		showClaude:     true,
+		showQwen:       false,
+	}
+
+	var ownerA, ownerB quotaPoolDatasetCache
+	poolsA := ownerA.get(baseKey)
+	poolsB := ownerB.get(baseKey)
+
+	if &poolsA[0] == &poolsB[0] {
+		t.Fatal("independent dataset caches shared top-level slice backing")
+	}
+	if &poolsA[0].Groups[0] == &poolsB[0].Groups[0] {
+		t.Fatal("independent dataset caches shared nested Groups backing")
+	}
+	elapsedA := poolsA[0].Groups[0].Windows[0].Elapsed
+	elapsedB := poolsB[0].Groups[0].Windows[0].Elapsed
+	if elapsedA == nil || elapsedB == nil || elapsedA == elapsedB {
+		t.Fatal("independent dataset caches shared mutable Elapsed pointer")
+	}
+	*elapsedA = 99
+	if *elapsedB != 42.0 {
+		t.Fatalf("mutating ownerA Elapsed affected ownerB: got %v, want 42", *elapsedB)
+	}
+
+	// Switching locale on ownerB must rebuild localized labels and distinct Elapsed storage
+	// without affecting ownerA's cached English snapshot.
+	zhKey := baseKey
+	zhKey.locale = "zh-Hans"
+	poolsZH := ownerB.get(zhKey)
+	if poolsZH[0].Updated == poolsA[0].Updated {
+		t.Fatalf("locale switch did not rebuild localized pool copy: %q", poolsZH[0].Updated)
+	}
+	if poolsZH[0].Groups[0].Windows[0].Elapsed == elapsedB {
+		t.Fatal("locale rebuild reused prior Elapsed pointer")
+	}
+	if ownerA.get(baseKey)[0].Updated != quotaPoolCopy("en", "Updated1m") {
+		t.Fatal("ownerB locale switch affected ownerA")
+	}
+}

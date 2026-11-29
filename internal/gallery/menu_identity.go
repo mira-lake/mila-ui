@@ -25,7 +25,7 @@ type identityMenuCodeKey struct {
 	disabled bool
 }
 
-type identityMenuFamily struct{ Forms, Previews [2]identityMenuDemo }
+type identityMenuFamily struct{ Forms, Modules, Previews [2]identityMenuDemo }
 
 func identityMenuCopy(language, key string) string { return galleryText(language, "menuIdentity"+key) }
 
@@ -174,6 +174,9 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 
 func (s *State) identityMenuSections(index int) []documentSection {
 	d := &s.IdentityMenus.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.IdentityMenus.Modules[index]
+	}
 	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: identityMenuIDs[index], Label: menuCopy(c.Locale(), "Usage"), Code: identityMenuCode(c.Locale(), index, d), Preview: func() {
 			ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })

@@ -732,20 +732,20 @@ func (d *navWorkbenchDemo) handleWorktreeAction(locale, projID string, wt sideba
 		meta.DirtyFiles = 0
 		meta.Ahead++
 		meta.UnmergedCommits++
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "EventCommitted"), orig.Branch)
+		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionCommit"), orig.Branch)
 	case sidebar.WorktreeActionMergeToBase:
 		meta.UnmergedCommits = 0
 		d.LastEvent = fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventWorktreeMenu"), orig.Branch, string(action))
 	case sidebar.WorktreeActionPublishBranch:
 		meta.HasUpstream = true
 		meta.Ahead = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "EventPublished"), orig.Branch)
+		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPublish"), orig.Branch)
 	case sidebar.WorktreeActionPush:
 		meta.Ahead = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "EventPushed"), orig.Branch)
+		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPush"), orig.Branch)
 	case sidebar.WorktreeActionSyncBase:
 		meta.Behind = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "EventSynced"), orig.Branch)
+		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionSync"), orig.Branch)
 	case sidebar.WorktreeActionRemove:
 		d.removeWorktreeByID(locale, orig.ID, true)
 	default:

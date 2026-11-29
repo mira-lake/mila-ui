@@ -42,8 +42,9 @@ func availableMicrophone() microphoneOpener {
 				m.guard(m.activate)
 			}, m.reject)
 			permission := media.Call("getUserMedia", map[string]any{"audio": true, "video": false})
-			requestPending = true
+			settled := false
 			microphoneThen(permission, func(stream js.Value) {
+				settled = true
 				requestPending = false
 				if m.closed {
 					stopMicrophoneTracks(stream)
@@ -51,7 +52,14 @@ func availableMicrophone() microphoneOpener {
 				}
 				m.stream = stream
 				m.guard(m.activate)
-			}, func(err js.Value) { requestPending = false; m.reject(err) })
+			}, func(err js.Value) {
+				settled = true
+				requestPending = false
+				m.reject(err)
+			})
+			if !settled {
+				requestPending = true
+			}
 		})
 		return m.close
 	}
@@ -104,13 +112,17 @@ func (m *browserMicrophone) activate() {
 
 func (m *browserMicrophone) reject(err js.Value) {
 	key := "MicFailed"
-	switch err.Get("name").String() {
-	case "NotAllowedError", "SecurityError":
-		key = "MicDenied"
-	case "NotFoundError", "DevicesNotFoundError":
-		key = "MicMissing"
-	case "NotReadableError", "TrackStartError":
-		key = "MicBusy"
+	if err.Type() == js.TypeObject {
+		if name := err.Get("name"); name.Type() == js.TypeString {
+			switch name.String() {
+			case "NotAllowedError", "SecurityError":
+				key = "MicDenied"
+			case "NotFoundError", "DevicesNotFoundError":
+				key = "MicMissing"
+			case "NotReadableError", "TrackStartError":
+				key = "MicBusy"
+			}
+		}
 	}
 	m.fail(key)
 }
@@ -143,7 +155,11 @@ func (m *browserMicrophone) close() {
 	g := js.Global()
 	if m.timer.Type() == js.TypeNumber {
 		g.Call("clearInterval", m.timer)
+		m.timer = js.Undefined()
+	}
+	if m.tick.Value.Truthy() {
 		m.tick.Release()
+		m.tick = js.Func{}
 	}
 	if m.onPage.Value.Truthy() {
 		g.Call("removeEventListener", "pagehide", m.onPage)
@@ -186,17 +202,39 @@ func stopMicrophoneTracks(stream js.Value) {
 // late permission grant must stop its new tracks instead of reopening capture.
 func microphoneThen(promise js.Value, success, failure func(js.Value)) {
 	var yes, no js.Func
+	released := false
+	release := func() {
+		if released {
+			return
+		}
+		released = true
+		yes.Release()
+		no.Release()
+	}
 	yes = js.FuncOf(func(_ js.Value, args []js.Value) any {
-		defer yes.Release()
-		defer no.Release()
-		success(args[0])
+		defer release()
+		var arg js.Value
+		if len(args) > 0 {
+			arg = args[0]
+		}
+		success(arg)
 		return nil
 	})
 	no = js.FuncOf(func(_ js.Value, args []js.Value) any {
-		defer yes.Release()
-		defer no.Release()
-		failure(args[0])
+		defer release()
+		var arg js.Value
+		if len(args) > 0 {
+			arg = args[0]
+		}
+		failure(arg)
 		return nil
 	})
+	attached := false
+	defer func() {
+		if !attached {
+			release()
+		}
+	}()
 	promise.Call("then", yes, no)
+	attached = true
 }

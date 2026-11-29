@@ -21,10 +21,14 @@ type holdMenuDemo struct {
 	Disabled      bool
 	code          exampleCodeCache[holdMenuCodeKey]
 }
-type holdMenuFamily struct{ Form, Preview holdMenuDemo }
+type holdMenuFamily struct{ Form, Module, Preview holdMenuDemo }
 
 func newHoldMenuFamily() holdMenuFamily {
-	return holdMenuFamily{Form: holdMenuDemo{Current: "design"}, Preview: holdMenuDemo{Current: "design"}}
+	return holdMenuFamily{
+		Form:    holdMenuDemo{Current: "design"},
+		Module:  holdMenuDemo{Current: "design"},
+		Preview: holdMenuDemo{Current: "design"},
+	}
 }
 
 func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
@@ -58,6 +62,9 @@ func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 
 func (s *State) holdMenuSections() []documentSection {
 	d := &s.HoldMenus.Form
+	if s.Browser.ModuleStageOnly {
+		d = &s.HoldMenus.Module
+	}
 	return []documentSection{
 		{ID: "usage", Title: menuCopy(s.locale, "HoldTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {

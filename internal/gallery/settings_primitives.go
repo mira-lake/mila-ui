@@ -667,7 +667,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(theme.RadiusCard).
 			Background(cardBg).Border(1, borderColor)
 		if !t.Dark {
-			card.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04))
+			settingsCardLightShadow.Apply(card)
 		}
 		card.Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
@@ -754,6 +754,11 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 	})
 }
 
+var settingsCardLightShadow = theme.ShadowSpec{
+	X: 0, Y: 1, Blur: 2, Spread: 0,
+	Color: ui.RGBA(24, 22, 18, .04),
+}
+
 func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	t := c.Theme()
 	black := theme.ModeOf(t) == theme.AppearanceBlack
@@ -772,7 +777,7 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	shell := ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(18, 20).Radius(theme.RadiusPanel).
 		Background(shellBg).Border(1, shellEdge)
 	if !t.Dark {
-		shell.Shadow(0, 1, 2, 0, ui.RGBA(24, 22, 18, .04))
+		settingsCardLightShadow.Apply(shell)
 	}
 	shell.Children(func() {
 		settings.Section(c.Key("acct-sec"), settings.SectionOptions{
