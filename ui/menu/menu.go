@@ -192,6 +192,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o O
 
 func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
 	inside := false
+	var autoFocusTarget ui.Element
 	m.Popup(func(panel ui.Element) {
 		requestedHeight := o.MaxHeight
 		if !(requestedHeight > 0) {
@@ -206,7 +207,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		nested := requestedWidth > 0 && menuHasChildren(groups)
 		width := requestedWidth
 		if width > 0 {
-			width = menuPanelWidth(c, width, nested)
+			width = menuPanelWidthWithFloor(c, width, menuCommandMinPanelWidth(rootPrefixWidth, menuHasLeadingSlot(groups)), nested)
 		}
 		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, requestedHeight)
 		appearance := resolveMenuAppearance(c, o.Appearance)
@@ -218,22 +219,31 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		hover.observePanel(panel)
 		inside = panel.Hovered()
 		if o.HeaderIdentity != nil {
-			ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
-				menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
-			})
-			menuSeparator(c, &appearance.tokens)
+			panel.Padding(0, 6, 6, 6)
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+				Sticky().Top(0).
+				Background(menuStickySurface(&appearance.tokens)).
+				Padding(6, 0, 0, 0).
+				Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+				Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
+						menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
+					})
+					menuSeparator(c, &appearance.tokens)
+				})
 		} else {
-			menuHeader(c, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
 		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, string, overlay.SubmenuSource[MenuGroup])
 		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder, inheritedQuery string, source overlay.SubmenuSource[MenuGroup]) {
 			prefixWidth := rootPrefixWidth
 			if !root {
-				var requested float32
+				var requested, minFloor float32
 				if isControlSubmenu(groups, searchPlaceholder) {
 					prefixWidth = menuPrefixWidth(c, groups)
-					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder)
+					capW := menuPanelWidth(c, 1e6, true)
+					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder, capW)
 				} else {
 					var commandWidth float32
 					prefixWidth, commandWidth = menuCommandLayout(c, groups)
@@ -241,21 +251,26 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					if !(requested > 0) {
 						requested = max(float32(280), commandWidth)
 					}
+					minFloor = menuCommandMinPanelWidth(prefixWidth, menuHasLeadingSlot(groups))
 				}
-				width := menuPanelWidth(c, requested, true)
+				width := menuPanelWidthWithFloor(c, requested, minFloor, true)
 				appearance.stylePopup(c, panel, width, requestedHeight)
 				attachSubmenu(panel, anchor, width, 0)
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
 			searchQuery := inheritedQuery
-			if !root && searchPlaceholder != "" {
-				localQuery := renderSubmenuSearchBar(c, m, panel, anchor, appearance.tokens, searchPlaceholder)
+			hasSearch := !root && searchPlaceholder != ""
+			if hasSearch {
+				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &appearance.tokens, searchPlaceholder)
+				if focusTarget.Valid() {
+					autoFocusTarget = focusTarget
+				}
 				if strings.TrimSpace(localQuery) != "" {
 					searchQuery = localQuery
 				}
 			}
-			filtered := filterMenuGroups(groups, searchQuery)
+			filtered := filterMenuGroups(groups, source, searchQuery, hasSearch)
 			if len(filtered) == 0 && strings.TrimSpace(searchQuery) != "" {
 				ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
 					Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
@@ -298,7 +313,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 						if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
 							item.KeepOpen()
 						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, &appearance.tokens)
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, fe.category, &appearance.tokens)
 						if len(entry.Children) > 0 {
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true
@@ -339,6 +354,9 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			navigate(panel, rootSubmenu)
 		}
 	})
+	if autoFocusTarget.Valid() {
+		autoFocusTarget.Focus()
+	}
 	return inside
 }
 
@@ -421,16 +439,21 @@ func menuHasLeadingSlot(groups []MenuGroup) bool {
 	return false
 }
 
-// Keep adjacent native submenu levels narrow enough to fit together.
+// Keep adjacent native submenu levels narrow enough to fit together while
+// honoring an optional minimum width floor (such as full leading commands).
 func menuPanelWidth(c *ui.Context, width float32, nested bool) float32 {
+	return menuPanelWidthWithFloor(c, width, 0, nested)
+}
+
+func menuPanelWidthWithFloor(c *ui.Context, width, minFloor float32, nested bool) float32 {
 	if width <= 0 {
 		width = 280
 	}
-	if nested {
-		w, _ := c.Size()
-		width = min(width, max(float32(0), (w-48)/2))
-	}
 	w, _ := c.Size()
+	if nested {
+		half := max(float32(0), (w-48)/2)
+		width = min(width, max(half, minFloor))
+	}
 	return min(width, max(float32(0), w-24))
 }
 func menuHasChildren(groups []MenuGroup) bool {
@@ -467,24 +490,39 @@ func attachSubmenu(panel, item ui.Element, width, gap float32) {
 	panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width + gap)
 }
 
-func menuHeader(c *ui.Context, tok *theme.Tokens, title, detail string, icon *ui.SVG) {
+func menuStickySurface(tok *theme.Tokens) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Surface.Canvas
+	}
+	return tok.Surface.Overlay
+}
+
+func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detail string, icon *ui.SVG) {
 	if title == "" && detail == "" {
 		return
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			if title != "" {
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
-			}
-			if detail != "" {
-				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
-			}
+	panel.Padding(0, 6, 6, 6)
+	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+		Sticky().Top(0).
+		Background(menuStickySurface(tok)).
+		Padding(6, 0, 0, 0).
+		Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+		Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
+				if icon != nil {
+					ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+				}
+				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+					if title != "" {
+						ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+					}
+					if detail != "" {
+						ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
+					}
+				})
+			})
+			menuSeparator(c, tok)
 		})
-	})
-	menuSeparator(c, tok)
 }
 
 func menuSeparator(c *ui.Context, tok *theme.Tokens) {

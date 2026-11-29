@@ -212,7 +212,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	if wtFiltered, ok := tt.Find("feat/session-nav"); ok {
 		tt.RightClickAt(wtFiltered.X+wtFiltered.W/2, wtFiltered.Y+wtFiltered.H/2)
 		tt.Advance(200 * time.Millisecond)
-		remItem, okR := tt.AccessByRole(ui.RoleMenuItem, "长按移除工作树")
+		remItem, okR := tt.AccessByRole(ui.RoleMenuItem, "长按移除")
 		if !okR || !remItem.Disabled {
 			t.Fatalf("filtered-out running session bypassed WorktreeActionRemove guard: found=%v disabled=%v", okR, remItem.Disabled)
 		}

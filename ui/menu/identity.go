@@ -68,28 +68,30 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 	if len(actions) == 0 {
 		return
 	}
-	menuSeparator(c, tok)
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
-		for _, action := range actions {
-			c.Key(action.ID)
-			item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
-			styleMenuItem(c, item, *tok, false)
-			item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
-				Border(1, tok.Border.Control).FontSize(theme.FontCaption).FontWeight(500)
-			item.Children(func() {
-				if action.Icon != nil {
-					highlighted := item.Highlighted() && !item.IsDisabled()
-					ink := tok.Text.Muted
-					if highlighted {
-						ink = tok.Text.Primary
+	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
+		menuSeparator(c, tok)
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
+			for _, action := range actions {
+				c.Key(action.ID)
+				item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
+				styleMenuItem(c, item, *tok, false)
+				item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
+					Border(1, tok.Border.Control).FontSize(theme.FontCaption).FontWeight(500)
+				item.Children(func() {
+					if action.Icon != nil {
+						highlighted := item.Highlighted() && !item.IsDisabled()
+						ink := tok.Text.Muted
+						if highlighted {
+							ink = tok.Text.Primary
+						}
+						menuGlyph(c, action.Icon, 14, ink, highlighted)
 					}
-					menuGlyph(c, action.Icon, 14, ink, highlighted)
+					ui.Text(c, action.Label).SingleLine().MinWidth(0)
+				})
+				if invoke != nil && !action.Disabled {
+					item.OnClick(func() { invoke(action.ID) })
 				}
-				ui.Text(c, action.Label).SingleLine().MinWidth(0)
-			})
-			if invoke != nil && !action.Disabled {
-				item.OnClick(func() { invoke(action.ID) })
 			}
-		}
+		})
 	})
 }

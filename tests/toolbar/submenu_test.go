@@ -300,3 +300,94 @@ func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
 		t.Fatalf("inline and stacked descriptions have heights %g and %g", row.Bounds.H, stacked.Bounds.H)
 	}
 }
+
+func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *testing.T) {
+	coreChecked := false
+	firstDup, secondDup := false, false
+	disabled := false
+	var actions []string
+
+	children := []menu.MenuGroup{{
+		ID: "root",
+		Items: []menu.Entry{{
+			ID:                "filter",
+			Label:             "Filter",
+			SearchPlaceholder: "Search filters...",
+			Children: []menu.MenuGroup{{
+				ID: "facets",
+				Items: []menu.Entry{
+					{
+						ID:    "ws",
+						Label: "Workspace",
+						Children: []menu.MenuGroup{{
+							ID: "ws-opts",
+							Items: []menu.Entry{
+								{ID: "core", Label: "core-sdk", Checked: &coreChecked, Control: menu.MenuControlCheckbox},
+							},
+						}},
+					},
+					{
+						ID:    "group-a",
+						Label: "Alpha",
+						Children: []menu.MenuGroup{{
+							ID: "a-opts",
+							Items: []menu.Entry{
+								{ID: "dup", Label: "dup-alpha", Checked: &firstDup, Control: menu.MenuControlCheckbox},
+							},
+						}},
+					},
+					{
+						ID:    "group-b",
+						Label: "Beta",
+						Children: []menu.MenuGroup{{
+							ID: "b-opts",
+							Items: []menu.Entry{
+								{ID: "dup", Label: "dup-beta", Checked: &secondDup, Control: menu.MenuControlCheckbox},
+							},
+						}},
+					},
+				},
+			}},
+		}},
+	}}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		parent := ui.Column(c)
+		parent.Children(func() {
+			toolbar.Toolbar(c, nil, []toolbar.Group{{
+				Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
+			}}, toolbar.Options{
+				Width: 260, ReduceMotion: true,
+				OnAction: func(id string) { actions = append(actions, id) },
+			})
+		})
+		parent.Disabled(disabled)
+	}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	// 1. Open View -> hover Filter -> search "dup" -> toggle second duplicate-ID item only.
+	mustClick(t, tt, "View")
+	filterItem := mustAccess(t, tt, ui.RoleMenuItem, "Filter")
+	tt.Move(filterItem.Bounds.X+filterItem.Bounds.W/2, filterItem.Bounds.Y+filterItem.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tt.Type("dup")
+	dupBeta := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "dup-beta")
+	tt.ClickAt(dupBeta.Bounds.X+dupBeta.Bounds.W/2, dupBeta.Bounds.Y+dupBeta.Bounds.H/2)
+	tt.Frame()
+	if firstDup || !secondDup || len(actions) != 1 || actions[0] != "dup" {
+		t.Fatalf("duplicate-ID drill-down toggle hit wrong binding: first=%v second=%v actions=%v", firstDup, secondDup, actions)
+	}
+
+	// 2. Refocus search input via '/', clear "dup" with Escape, search "core", then disable
+	//    the toolbar ancestor before activating promoted core-sdk: SubmenuSource display copy
+	//    must prevent mutating coreChecked and block OnAction.
+	tt.Key(0, ui.KeySlash)
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("core")
+	coreItem := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "core-sdk")
+	disabled = true
+	tt.ClickAt(coreItem.Bounds.X+coreItem.Bounds.W/2, coreItem.Bounds.Y+coreItem.Bounds.H/2)
+	tt.Frame()
+	if coreChecked || len(actions) != 1 {
+		t.Fatalf("promoted leaf bypassed SubmenuSource host guard when ancestor disabled: coreChecked=%v actions=%v", coreChecked, actions)
+	}
+}

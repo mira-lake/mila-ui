@@ -135,30 +135,56 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 				Code:    sessionRuntimeSource(d),
 				Preview: func() { renderSessionRuntimeBadges(c, d) },
 				Settings: func() {
-					kindOptions := make([]picker.SelectOption, 0, len(sessionRuntimeKinds))
-					for _, kind := range sessionRuntimeKinds {
-						kindOptions = append(kindOptions, picker.SelectOption{ID: string(kind), Label: status.SessionRuntimeText(kind, "")})
-					}
-					picker.Select(c, &d.Kind, kindOptions, picker.SelectOptions{Label: sessionRuntimeCopy(c.Locale(), "KindLabel")})
-					if status.SessionRuntimeKind(d.Kind) == status.RuntimeShell {
-						profileOptions := make([]picker.SelectOption, 0, len(sessionShellProfiles))
-						for _, profile := range sessionShellProfiles {
-							profileOptions = append(profileOptions, picker.SelectOption{ID: profile, Label: profile})
-						}
-						picker.Select(c, &d.Profile, profileOptions, picker.SelectOptions{Label: sessionRuntimeCopy(c.Locale(), "ProfileLabel")})
-					}
-					picker.Select(c, &d.WorkerTone, []picker.SelectOption{
-						{ID: string(status.SessionWorkerActive), Label: sessionRuntimeCopy(c.Locale(), "WorkerActiveOption")},
-						{ID: string(status.SessionWorkerFamily), Label: sessionRuntimeCopy(c.Locale(), "WorkerFamilyOption")},
-					}, picker.SelectOptions{Label: sessionRuntimeCopy(c.Locale(), "WorkerToneLabel")})
-					picker.Select(c, &d.WorkerCount, []picker.SelectOption{
-						{ID: "0", Label: sessionRuntimeCopy(c.Locale(), "WorkerCountZero")},
-						{ID: "3", Label: "3"},
-						{ID: "12", Label: "12"},
-						{ID: "120", Label: "120 (99+)"},
-					}, picker.SelectOptions{Label: sessionRuntimeCopy(c.Locale(), "WorkerCountLabel")})
-					checkbox.Checkbox(c, &d.Worktree, checkbox.Options{Label: sessionRuntimeCopy(c.Locale(), "WorktreeToggle")})
-					ui.Text(c, sessionRuntimeCopy(c.Locale(), "TermRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					locale := c.Locale()
+					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
+								label := sessionRuntimeCopy(locale, "KindLabel")
+								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								kindOptions := make([]picker.SelectOption, 0, len(sessionRuntimeKinds))
+								for _, kind := range sessionRuntimeKinds {
+									kindOptions = append(kindOptions, picker.SelectOption{ID: string(kind), Label: status.SessionRuntimeText(kind, "")})
+								}
+								c.Key("runtime-kind")
+								picker.Select(c, &d.Kind, kindOptions, picker.SelectOptions{Label: label})
+							})
+							if status.SessionRuntimeKind(d.Kind) == status.RuntimeShell {
+								ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
+									label := sessionRuntimeCopy(locale, "ProfileLabel")
+									ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+									profileOptions := make([]picker.SelectOption, 0, len(sessionShellProfiles))
+									for _, profile := range sessionShellProfiles {
+										profileOptions = append(profileOptions, picker.SelectOption{ID: profile, Label: profile})
+									}
+									c.Key("runtime-profile")
+									picker.Select(c, &d.Profile, profileOptions, picker.SelectOptions{Label: label})
+								})
+							}
+							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
+								label := sessionRuntimeCopy(locale, "WorkerToneLabel")
+								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								c.Key("runtime-worker-tone")
+								picker.Select(c, &d.WorkerTone, []picker.SelectOption{
+									{ID: string(status.SessionWorkerActive), Label: sessionRuntimeCopy(locale, "WorkerActiveOption")},
+									{ID: string(status.SessionWorkerFamily), Label: sessionRuntimeCopy(locale, "WorkerFamilyOption")},
+								}, picker.SelectOptions{Label: label})
+							})
+							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
+								label := sessionRuntimeCopy(locale, "WorkerCountLabel")
+								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								c.Key("runtime-worker-count")
+								picker.Select(c, &d.WorkerCount, []picker.SelectOption{
+									{ID: "0", Label: sessionRuntimeCopy(locale, "WorkerCountZero")},
+									{ID: "3", Label: "3"},
+									{ID: "12", Label: "12"},
+									{ID: "120", Label: "120 (99+)"},
+								}, picker.SelectOptions{Label: label})
+							})
+						})
+						c.Key("runtime-worktree")
+						checkbox.Checkbox(c, &d.Worktree, checkbox.Options{Label: sessionRuntimeCopy(locale, "WorktreeToggle")})
+						ui.Text(c, sessionRuntimeCopy(locale, "TermRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					})
 				},
 			})
 		}},

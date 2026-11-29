@@ -352,11 +352,17 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 							c.Key("enable-slow-hover")
 							toggle.Switch(c, &d.Enabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
-						c.Key("warm-mode")
-						segmented.Segmented(c, &d.WarmMode, []segmented.SegmentOption{
-							{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
-							{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
-						}, segmented.Options{Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small})
+						ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+							label := navHoverCopy(locale, "WarmLabel")
+							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+							ui.Box(c).Width(220).MaxWidthPercent(100).Shrink(0).Children(func() {
+								c.Key("warm-mode")
+								segmented.Segmented(c, &d.WarmMode, []segmented.SegmentOption{
+									{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
+									{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
+								}, segmented.Options{Label: label, Size: button.Small, Block: true})
+							})
+						})
 						c.Key("reduced")
 						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
 

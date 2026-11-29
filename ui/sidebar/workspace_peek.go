@@ -177,7 +177,9 @@ func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o Wor
 }
 
 // renderWorkspaceRollupBadges renders right-anchored count rollups in strict
-// rarity-to-frequency order: [active shells] -> [purple workers] -> [running].
+// rarity-to-frequency 3-slot order: [active shells] -> [purple workers] -> [running].
+// Counts above 9 cap at "9+" so single-digit badges share uniform 28-DIP Slot 2
+// and Slot 1 widths with equal inter-pill spacing and zero shift on expand.
 func renderWorkspaceRollupBadges(
 	c *ui.Context,
 	shells, workers, running int,
@@ -190,6 +192,7 @@ func renderWorkspaceRollupBadges(
 	if shells <= 0 && !showWorkers && !showRunning {
 		return
 	}
+	reserveWorkerSlot := !hideWorkerBadges && (showWorkers || shells > 0)
 	badges := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
 	if fadeOut {
 		badges.Opacity(0).IgnoreInput(true)
@@ -198,25 +201,40 @@ func renderWorkspaceRollupBadges(
 	}
 	badges.Children(func() {
 		if shells > 0 {
-			status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: shells})
+			if sb := status.SessionShellBadge(c, status.SessionShellBadgeOptions{
+				Count: shells,
+				Max:   workspaceBadgeCountMax,
+			}); sb.Valid() {
+				sb.MinWidth(workspaceTailSlotWidth)
+			}
 		}
-		if showWorkers {
-			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-				Count:         workers,
-				Tone:          status.SessionWorkerActive,
-				TintIntensity: tint,
-				Monochrome:    monochrome || dimSpotlight,
+		if reserveWorkerSlot {
+			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if showWorkers {
+					if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+						Count:         workers,
+						Tone:          status.SessionWorkerActive,
+						Max:           workspaceBadgeCountMax,
+						TintIntensity: tint,
+						Monochrome:    monochrome || dimSpotlight,
+					}); wb.Valid() {
+						wb.MinWidth(workspaceWorkerSlotWidth)
+					}
+				}
 			})
 		}
-		if showRunning {
-			ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
+		ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			if showRunning {
+				if rb := status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
 					Count:         running,
+					Max:           workspaceBadgeCountMax,
 					TintIntensity: tint,
 					Monochrome:    monochrome || dimSpotlight,
-				})
-			})
-		}
+				}); rb.Valid() {
+					rb.MinWidth(workspaceTailSlotWidth)
+				}
+			}
+		})
 	})
 }
 

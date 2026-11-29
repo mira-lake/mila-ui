@@ -398,7 +398,11 @@ func TestConnectedSidebarIconTrunkAlignment(t *testing.T) {
 			}
 			y := int(child.Bounds.Y + 4)
 			img := tt.Image()
-			bg := img.RGBAAt(int(child.Bounds.X+2), y)
+			bgX := int(child.Bounds.X + 2)
+			if rtl {
+				bgX = int(child.Bounds.X + child.Bounds.W - 2)
+			}
+			bg := img.RGBAAt(bgX, y)
 			if img.RGBAAt(iconCenterX, y) == bg {
 				t.Fatalf("icon-backed branch trunk is missing at icon center x=%d", iconCenterX)
 			}
@@ -450,5 +454,85 @@ func TestConnectedSidebarGuideAlignmentAcrossTrees(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func colorDeltaRGB(a, b color.RGBA) float64 {
+	dr := float64(a.R) - float64(b.R)
+	dg := float64(a.G) - float64(b.G)
+	db := float64(a.B) - float64(b.B)
+	return dr*dr + dg*dg + db*db
+}
+
+func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/rtl=%t", mode, rtl), func(t *testing.T) {
+				nodes := []sidebar.SidebarNode{
+					{ID: "components", Label: "Components", Icon: icons.FolderOpen(), Expanded: true, Children: []sidebar.SidebarNode{
+						{ID: "buttons", Label: "Buttons", Icon: icons.MousePointer()},
+						{ID: "fields", Label: "Fields", Icon: icons.TextCursorInput()},
+					}},
+				}
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					sidebar.Sidebar(c, nodes, sidebar.Options{
+						TreeGuides:       true,
+						HideDisclosure:   true,
+						NeutralSelection: true,
+						GuideRowHeight:   34,
+						SelectedID:       "buttons",
+					}).Width(320).Height(200).Background(app.Theme.Background)
+				}, 340, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+
+				selRow, okS := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+				hovRow, okH := tt.AccessByRole(ui.RoleTreeItem, "Fields")
+				if !okS || !okH {
+					t.Fatalf("missing rows: sel=%v hov=%v", okS, okH)
+				}
+				// Hover the unselected sibling while Buttons stays selected.
+				tt.Move(hovRow.Bounds.X+hovRow.Bounds.W/2, hovRow.Bounds.Y+hovRow.Bounds.H/2)
+				tt.Frame()
+
+				img := tt.Image()
+				canvas := img.RGBAAt(2, 2)
+				sampleX := int(selRow.Bounds.X + selRow.Bounds.W - 10)
+				if rtl {
+					sampleX = int(selRow.Bounds.X + 10)
+				}
+				if mode == theme.AppearanceBlack {
+					// OLED Pure Black frames the content pill with Selection.Border (brighter) vs Border.Subtle (quieter).
+					selBorder := img.RGBAAt(sampleX, int(selRow.Bounds.Y))
+					hovBorder := img.RGBAAt(sampleX, int(hovRow.Bounds.Y))
+					if hovBorder == canvas {
+						t.Fatalf("OLED hover pill border missing: got canvas %v", hovBorder)
+					}
+					if selBorder == canvas {
+						t.Fatalf("OLED selected pill border missing: got canvas %v", selBorder)
+					}
+					if colorDeltaRGB(selBorder, canvas) <= colorDeltaRGB(hovBorder, canvas) {
+						t.Fatalf("OLED selected border (%v) does not outweigh hover border (%v) over canvas (%v)",
+							selBorder, hovBorder, canvas)
+					}
+					return
+				}
+				selFill := img.RGBAAt(sampleX, int(selRow.Bounds.Y+selRow.Bounds.H/2))
+				hovFill := img.RGBAAt(sampleX, int(hovRow.Bounds.Y+hovRow.Bounds.H/2))
+				if hovFill == canvas {
+					t.Fatalf("%s: hover fill missing on unselected row", mode)
+				}
+				if selFill == canvas {
+					t.Fatalf("%s: selected fill missing on active row", mode)
+				}
+				if colorDeltaRGB(selFill, canvas) <= colorDeltaRGB(hovFill, canvas) {
+					t.Fatalf("%s: selected fill (%v) does not outweigh hover fill (%v) over canvas (%v)",
+						mode, selFill, hovFill, canvas)
+				}
+			})
+		}
 	}
 }

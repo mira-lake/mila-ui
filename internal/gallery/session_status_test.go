@@ -83,11 +83,21 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	if !tt.HasText("Agent") || !tt.HasText("CLI") || !tt.HasText("Exec") || !tt.HasText("zsh") || !tt.HasText("pwsh") {
 		t.Fatal("SessionStatus-02 is missing universal English runtime tags")
 	}
+	for _, key := range []string{"KindLabel", "WorkerToneLabel", "WorkerCountLabel"} {
+		label := sessionRuntimeCopy("zh-Hans", key)
+		if !tt.HasText(label) {
+			t.Fatalf("SessionStatus-02 missing visible dropdown label %q", label)
+		}
+	}
 	mustClick(t, tt, sessionRuntimeCopy("zh-Hans", "WorktreeToggle"))
 	if s.SessionRuntimeBadges.Form.Worktree || s.SessionRuntimeBadges.Module.initialized {
 		t.Fatal("worktree toggle leaked out of SessionStatus-02 form state")
 	}
-	mustClick(t, tt, sessionRuntimeCopy("zh-Hans", "KindLabel"))
+	kindTrigger, ok := tt.AccessByRole(ui.RolePopUpButton, sessionRuntimeCopy("zh-Hans", "KindLabel"))
+	if !ok {
+		t.Fatal("missing runtime kind popup button")
+	}
+	tt.ClickAt(kindTrigger.Bounds.X+kindTrigger.Bounds.W/2, kindTrigger.Bounds.Y+kindTrigger.Bounds.H/2)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
@@ -95,6 +105,19 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	if s.SessionRuntimeBadges.Form.Kind != string(status.RuntimeShell) {
 		t.Fatalf("runtime selector = %q, want shell", s.SessionRuntimeBadges.Form.Kind)
 	}
+	if !tt.HasText(sessionRuntimeCopy("zh-Hans", "ProfileLabel")) {
+		t.Fatal("SessionStatus-02 missing visible shell profile dropdown label after selecting Shell")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, key := range []string{"KindLabel", "ProfileLabel", "WorkerToneLabel", "WorkerCountLabel"} {
+		label := sessionRuntimeCopy("en", key)
+		if !tt.HasText(label) {
+			t.Fatalf("SessionStatus-02 missing visible English dropdown label %q", label)
+		}
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
 	source := sessionRuntimeSource(&s.SessionRuntimeBadges.Form)
 	if !strings.Contains(source, `status.RuntimeShell`) || !strings.Contains(source, `Profile: "zsh"`) {
 		t.Fatalf("unexpected generated runtime source: %s", source)

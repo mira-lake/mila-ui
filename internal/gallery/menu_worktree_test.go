@@ -34,9 +34,13 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	if !tt.HasText("本地合回主线") || !tt.HasText("git merge") || !tt.HasText("git worktree remove") {
 		t.Fatal("clean worktree menu missing canonical actions or git command subtitles")
 	}
-	remItem, okR := tt.AccessByRole(ui.RoleMenuItem, "长按移除工作树")
-	if !okR || remItem.Disabled {
-		t.Fatalf("clean worktree remove should be enabled: ok=%v disabled=%v", okR, remItem.Disabled)
+	cmdBox, okCmd := tt.Find("git worktree remove")
+	remItem, okR := tt.AccessByRole(ui.RoleMenuItem, "长按移除")
+	if !okCmd || !okR || remItem.Disabled {
+		t.Fatalf("clean worktree remove should be enabled with leading command: cmd=%v ok=%v disabled=%v", okCmd, okR, remItem.Disabled)
+	}
+	if cmdBox.X < remItem.Bounds.X || cmdBox.X+cmdBox.W+12 >= remItem.Bounds.X+remItem.Bounds.W {
+		t.Fatalf("leading command did not leave room for trailing label: cmd=%+v row=%+v", cmdBox, remItem.Bounds)
 	}
 	cx, cy := remItem.Bounds.X+remItem.Bounds.W/2, remItem.Bounds.Y+remItem.Bounds.H/2
 	tt.Move(cx, cy)
@@ -103,7 +107,7 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	s.WorktreeMenus.Form.Menu.Open = true
 	tt.Frame()
 	tt.Frame()
-	for _, hidden := range []string{"本地合回主线", "重命名分支", "长按移除工作树"} {
+	for _, hidden := range []string{"本地合回主线", "重命名分支", "长按移除"} {
 		if _, ok := tt.AccessByRole(ui.RoleMenuItem, hidden); ok {
 			t.Fatalf("primary main preset unexpectedly exposed %q", hidden)
 		}
