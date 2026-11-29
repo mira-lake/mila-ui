@@ -45,6 +45,7 @@ type inventorySignature struct {
 	SHA256    string `json:"sha256"`
 	PublicKey string `json:"ed25519PublicKey"`
 	Signature string `json:"signature"`
+	formatted string
 }
 
 // This local operation can only sign the embedded inventory. The automatic
@@ -68,11 +69,14 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 	defer clear(key)
 	signature := ed25519.Sign(key, inventoryJSON)
 	sum := sha256.Sum256(inventoryJSON)
-	return &inventorySignature{
+	sig := &inventorySignature{
 		File: "inventory.json", SHA256: hex.EncodeToString(sum[:]),
 		PublicKey: base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)),
 		Signature: base64.StdEncoding.EncodeToString(signature),
-	}, ""
+	}
+	body, _ := json.MarshalIndent(sig, "", "  ")
+	sig.formatted = string(body)
+	return sig, ""
 }
 
 func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
@@ -125,8 +129,7 @@ func (r *signingRequest) render(c *ui.Context, width float32, prefs *toolCallIco
 			Style: prefs.selectedCardStyle(),
 			Name:  text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColor: prefs.colorForCategory(c.Theme(), "command"), Succeeded: true, Status: text("callDone"),
 			Detail: func() {
-				body, _ := json.MarshalIndent(r.signature, "", "  ")
-				r.execution.feedback(c, "signature", "json", string(body))
+				r.execution.feedback(c, "signature", "json", r.signature.formatted)
 			},
 		})
 	}

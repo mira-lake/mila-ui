@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -156,7 +157,79 @@ func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvid
 	}
 }
 
+type executionModelsCacheKey struct {
+	locale      string
+	favBits     [2]uint64
+	favOverflow string
+}
+
+var (
+	composerBaseExecutionModels = sync.OnceValue(buildBaseExecutionModels)
+
+	composerExecutionModelsMu    sync.RWMutex
+	composerExecutionModelsCache = map[executionModelsCacheKey][]composer.ExecutionModel{}
+)
+
+func executionModelsKey(locale string, base []composer.ExecutionModel, favs map[string]bool) executionModelsCacheKey {
+	key := executionModelsCacheKey{locale: locale}
+	if len(favs) == 0 {
+		return key
+	}
+	var overflow strings.Builder
+	for i, m := range base {
+		if !favs[m.ID] {
+			continue
+		}
+		if i < 128 {
+			key.favBits[i/64] |= 1 << uint(i%64)
+		} else {
+			if overflow.Len() > 0 {
+				overflow.WriteByte('\x00')
+			}
+			overflow.WriteString(m.ID)
+		}
+	}
+	key.favOverflow = overflow.String()
+	return key
+}
+
+// composerToolbarExecutionModels returns a memoized read-only model list keyed
+// by locale and active favorite flags. Callers that modify returned entries
+// must clone the slice first.
 func composerToolbarExecutionModels(locale string, favs map[string]bool) []composer.ExecutionModel {
+	base := composerBaseExecutionModels()
+	key := executionModelsKey(locale, base, favs)
+
+	composerExecutionModelsMu.RLock()
+	if cached, ok := composerExecutionModelsCache[key]; ok {
+		composerExecutionModelsMu.RUnlock()
+		return cached
+	}
+	composerExecutionModelsMu.RUnlock()
+
+	models := slices.Clone(base)
+	if len(favs) > 0 {
+		for i := range models {
+			if favs[models[i].ID] {
+				models[i].Favorite = true
+			}
+		}
+	}
+
+	composerExecutionModelsMu.Lock()
+	if cached, ok := composerExecutionModelsCache[key]; ok {
+		composerExecutionModelsMu.Unlock()
+		return cached
+	}
+	if len(composerExecutionModelsCache) >= 64 {
+		clear(composerExecutionModelsCache)
+	}
+	composerExecutionModelsCache[key] = models
+	composerExecutionModelsMu.Unlock()
+	return models
+}
+
+func buildBaseExecutionModels() []composer.ExecutionModel {
 	// Vendor effort levels matching the configured providers' supported stops.
 	// Only genuine ultra / ultrathink stops set Ultra: true.
 	codexLevels := []slider.ReasoningLevel{
@@ -453,14 +526,6 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 			ProviderID: "gemini-vertex", Provider: "Gemini Vertex", Meta: "2M", Icon: brands.Gemini(),
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
 		},
-	}
-
-	if favs != nil {
-		for i := range models {
-			if favs[models[i].ID] {
-				models[i].Favorite = true
-			}
-		}
 	}
 	return models
 }
