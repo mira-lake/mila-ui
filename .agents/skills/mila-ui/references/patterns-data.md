@@ -19,7 +19,7 @@ Package sources include [list](../../../../ui/list), [reorderlist](../../../../u
 | Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; zero background sampling |
 | Duration & event timestamps | `timer.Timer`, `timer.Controls`, `timer.RelativeTime` (`Timer-01`..`07`, `RelativeTime-01`..`02`) | Host supplies `Now` and owns clock ticks |
 | Loading states | `spinner.Spinner`, `progressring.Ring`, `skeleton.Group` (`Spinner-01`, `ProgressRing-01`, `Skeleton-01`..`08`) | Indeterminate orbit vs discrete steps vs layout shell |
-| Scroll reading progress | `scrollprogress.Bar` / `Ring` (`ScrollProgress-01`) | Edge hairline (`Top`/`Bottom`) or hollow ring bound to `*ui.ScrollState` or `Progress` |
+| Scroll reading progress | `scrollprogress.Scroll` / `Bar` / `Ring` (`ScrollProgress-01`) | Four-edge hairline (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact hollow ring, and `HideScrollbar` wrapper |
 
 ## 2. Key Composition Patterns
 

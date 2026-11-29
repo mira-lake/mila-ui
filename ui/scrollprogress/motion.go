@@ -14,19 +14,84 @@ const (
 	accessSyncDelta = 0.005
 )
 
-// springOmega defines the natural angular frequency of a critically damped
-// spring matching theme.DurationSlow (260 ms): responsive during continuous
-// scrolling, smooth across discrete wheel ticks, and strictly overshoot-free
-// from rest.
-var springOmega = 2 * math.Pi / theme.DurationSlow.Seconds()
+// springOmega and hoverOmega define natural angular frequencies for critically
+// damped springs aligned with theme.DurationSlow (scroll glide) and
+// theme.DurationFast (scrub hover thickness), strictly overshoot-free from rest.
+var (
+	springOmega = 2 * math.Pi / theme.DurationSlow.Seconds()
+	hoverOmega  = 2 * math.Pi / theme.DurationFast.Seconds()
+)
+
+type scalarSpring struct {
+	initialized bool
+	value       float64
+	velocity    float64
+	target      float64
+	at          time.Time
+	moving      bool
+}
+
+func (s *scalarSpring) sample(now time.Time, goal, omega float64, snap bool) (float32, bool) {
+	if snap || !s.initialized {
+		s.value = goal
+		s.target = goal
+		s.velocity = 0
+		s.at = now
+		s.moving = false
+		s.initialized = true
+		return clamp01(float32(goal)), false
+	}
+
+	if s.moving {
+		dt := now.Sub(s.at).Seconds()
+		if dt > 0 {
+			s.advance(dt, omega)
+		}
+	}
+	s.at = now
+
+	if goal != s.target {
+		s.target = goal
+		if math.Abs(s.value-s.target) > springPrecision || math.Abs(s.velocity) > springPrecision*omega {
+			s.moving = true
+		} else {
+			s.value = s.target
+			s.velocity = 0
+			s.moving = false
+		}
+	}
+
+	return clamp01(float32(s.value)), s.moving
+}
+
+func (s *scalarSpring) advance(dt, omega float64) {
+	x := s.value - s.target
+	b := s.velocity + omega*x
+	decay := math.Exp(-omega * dt)
+	s.value = s.target + (x+b*dt)*decay
+	s.velocity = (s.velocity - omega*b*dt) * decay
+
+	if s.value <= 0 {
+		s.value = 0
+		if s.velocity < 0 {
+			s.velocity = 0
+		}
+	} else if s.value >= 1 {
+		s.value = 1
+		if s.velocity > 0 {
+			s.velocity = 0
+		}
+	}
+
+	if math.Abs(s.value-s.target) <= springPrecision && math.Abs(s.velocity) <= springPrecision*omega {
+		s.value = s.target
+		s.velocity = 0
+		s.moving = false
+	}
+}
 
 type springState struct {
-	initialized  bool
-	value        float64
-	velocity     float64
-	target       float64
-	at           time.Time
-	moving       bool
+	scalar       scalarSpring
 	forceSnap    bool
 	builtAt      time.Time
 	pendingPaint bool
@@ -35,8 +100,12 @@ type springState struct {
 	lastExplicit bool
 }
 
+func (s *springState) willRebind(scroll *ui.ScrollState, explicit bool) bool {
+	return s.hasSource && (s.lastExplicit != explicit || (!explicit && s.lastScroll != scroll))
+}
+
 func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explicit, snap bool) {
-	if s.hasSource && (s.lastExplicit != explicit || (!explicit && s.lastScroll != scroll)) {
+	if s.willRebind(scroll, explicit) {
 		s.forceSnap = true
 	}
 	s.hasSource = true
@@ -58,67 +127,22 @@ func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explic
 
 func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool) float32 {
 	s.pendingPaint = false
-	now := p.Now()
 	goal := float64(clamp01(liveTarget))
+	immediate := snap || !liveScrollable || s.forceSnap || disabledNow || !paintutil.PaintActive(c, r, p.Visible())
+	s.forceSnap = false
 
-	if snap || !liveScrollable || !s.initialized || s.forceSnap || disabledNow || !paintutil.PaintActive(c, r, p.Visible()) {
-		s.value = goal
-		s.target = goal
-		s.velocity = 0
-		s.at = now
-		s.moving = false
-		s.initialized = true
-		s.forceSnap = false
-		return float32(goal)
-	}
-
-	if s.moving {
-		dt := now.Sub(s.at).Seconds()
-		if dt > 0 {
-			s.advance(dt)
-		}
-	}
-	s.at = now
-
-	if goal != s.target {
-		s.target = goal
-		if math.Abs(s.value-s.target) > springPrecision || math.Abs(s.velocity) > springPrecision*springOmega {
-			s.moving = true
-		} else {
-			s.value = s.target
-			s.velocity = 0
-			s.moving = false
-		}
-	}
-
-	if s.moving {
+	shown, moving := s.scalar.sample(p.Now(), goal, springOmega, immediate)
+	if moving {
 		p.AnimationFrame()
 	}
-	return clamp01(float32(s.value))
+	return shown
 }
 
-func (s *springState) advance(dt float64) {
-	x := s.value - s.target
-	b := s.velocity + springOmega*x
-	decay := math.Exp(-springOmega * dt)
-	s.value = s.target + (x+b*dt)*decay
-	s.velocity = (s.velocity - springOmega*b*dt) * decay
-
-	if s.value <= 0 {
-		s.value = 0
-		if s.velocity < 0 {
-			s.velocity = 0
-		}
-	} else if s.value >= 1 {
-		s.value = 1
-		if s.velocity > 0 {
-			s.velocity = 0
-		}
-	}
-
-	if math.Abs(s.value-s.target) <= springPrecision && math.Abs(s.velocity) <= springPrecision*springOmega {
-		s.value = s.target
-		s.velocity = 0
-		s.moving = false
-	}
+type barState struct {
+	spring      springState
+	hover       scalarSpring
+	scrubbing   bool
+	dragCut     bool
+	hasLastSeek bool
+	lastSeek    float32
 }

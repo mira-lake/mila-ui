@@ -8,46 +8,99 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Bar renders a monochrome hairline progress line attached flush to the top
-// or bottom inner edge of its parent container.
+// Bar renders a monochrome hairline progress line attached flush to the top,
+// bottom, right, or left inner edge of its parent container.
 //
 // At 0% progress or when the bound ScrollState is not scrollable (MaxY <= 0),
-// Bar paints nothing and schedules zero idle frames. Bar passes pointer events
-// through to content underneath and never takes keyboard focus.
+// a resting Bar paints nothing and schedules zero idle frames. By default Bar
+// passes pointer events through to content underneath and never takes keyboard
+// focus. When BarOptions.Scrub is set on a scrollable, enabled bar, a 10 DIP
+// edge strip thickens smoothly on hover and lets primary clicks or drags seek
+// directly without stealing focus.
 func Bar(c *ui.Context, o BarOptions) ui.Element {
 	thickness := finiteClamped(o.Thickness, DefaultBarThickness, minBarThickness, maxBarThickness)
+	expandedThickness := min(max(thickness+2, barScrubMinExpanded), maxBarThickness)
 	builtTarget, builtScrollable := resolveSource(o.Scroll, o.Progress, o.HasProgress)
 	explicit := o.HasProgress || o.Scroll == nil
 	rtl := c.Direction() == ui.RightToLeft
+	pos := normalizePosition(o.Position)
+	hasSeekTarget := o.OnSeek != nil || (!o.HasProgress && o.Scroll != nil)
+	scrubRequested := o.Scrub && hasSeekTarget
 
-	box := ui.Box(c).Absolute().Left(0).Right(0).Height(thickness).ZIndex(1).
-		PassThrough().IgnoreInput(true).
+	box := ui.Box(c).Absolute().ZIndex(1).
 		Label(resolveLabel(c, o.Label)).
 		Role(ui.RoleProgress).
 		Range(0, 1, float64(builtTarget)).
-		Value(formatPercent(builtTarget))
-	if o.Position == Bottom {
-		box.Bottom(0)
+		Value(formatPercent(builtTarget)).
+		Disabled(o.Disabled)
+
+	disabled := o.Disabled || box.IsDisabled()
+	canScrub := scrubRequested && builtScrollable && !disabled
+	hitSize := thickness
+	if canScrub {
+		hitSize = max(thickness, barScrubHitSize)
+		box.KeepFocus().Cursor(ui.CursorPointer)
 	} else {
-		box.Top(0)
+		box.PassThrough().IgnoreInput(true)
+	}
+	anchorBarEdge(box, pos, hitSize)
+
+	st := ui.Local(box, "scrollprogress-bar-state", func() barState { return barState{} })
+	rebound := st.spring.willRebind(o.Scroll, explicit)
+	cut := c.WindowHidden() || !c.WindowActive() || disabled || !canScrub
+
+	if canScrub {
+		_, _, dragged := box.Dragged()
+		if !dragged {
+			st.scrubbing = false
+			st.dragCut = false
+			st.hasLastSeek = false
+		} else if cut || rebound || st.dragCut {
+			st.scrubbing = false
+			st.dragCut = true
+		} else {
+			st.scrubbing = true
+			px, py, _ := box.PointerPosition()
+			bounds := box.LayoutBounds()
+			if frac, ok := scrubFraction(px, py, bounds, pos, rtl); ok {
+				applyScrubSeek(c, o, st, frac)
+				builtTarget = frac
+				box.Range(0, 1, float64(builtTarget)).Value(formatPercent(builtTarget))
+			}
+		}
+	} else {
+		if st.scrubbing {
+			st.dragCut = true
+		}
+		st.scrubbing = false
+		st.hasLastSeek = false
 	}
 
 	tok := theme.TokensFor(c.Theme())
+	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	ink := tok.Text.Primary
 	if o.Color.A != 0 {
 		ink = o.Color
 	}
+	trackInk := tok.Border.Subtle
+	if highContrast {
+		trackInk = tok.Border.Base
+	}
+	if o.TrackColor.A != 0 {
+		trackInk = o.TrackColor
+	}
 	disabledInk := tok.Disabled.Text
+	disabledTrack := tok.Disabled.Border
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	snapBuild := reduced || o.NoSpring || c.Instant() || c.WindowHidden() || !c.WindowActive() || box.IsDisabled() || !builtScrollable
-
-	st := ui.Local(box, "scrollprogress-bar-state", func() springState { return springState{} })
-	st.prepareBuild(c.Now(), o.Scroll, explicit, snapBuild)
+	snapBuild := reduced || o.NoSpring || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabled || !builtScrollable || st.scrubbing
+	st.spring.prepareBuild(c.Now(), o.Scroll, explicit, snapBuild)
 	watch := paintutil.BindDisabledWatch(c, box)
 	services := c.Services()
 
-	snapDraw := reduced || o.NoSpring || c.Instant()
+	snapDraw := reduced || o.NoSpring || c.Instant() || st.scrubbing
+	snapHover := reduced || c.Instant()
+	scrubbing := st.scrubbing
 	scrollRef := o.Scroll
 	progressVal := o.Progress
 	hasProgress := o.HasProgress
@@ -57,18 +110,52 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			return
 		}
 		liveTarget, liveScrollable := resolveSource(scrollRef, progressVal, hasProgress)
-		disabledNow := watch.Disabled(c)
-		if !explicit && !c.WindowHidden() && !disabledNow && paintutil.VisibleOverlap(r, p.Visible()) &&
-			math.Abs(float64(liveTarget-builtTarget)) >= accessSyncDelta {
-			services.Invalidate()
+		disabledNow := disabled || watch.Disabled(c)
+		visible := paintutil.VisibleOverlap(r, p.Visible())
+		if !c.WindowHidden() && !disabledNow && visible {
+			needsAccessSync := !explicit && math.Abs(float64(liveTarget-builtTarget)) >= accessSyncDelta
+			needsScrubSync := scrubRequested && liveScrollable != builtScrollable
+			if needsAccessSync || needsScrubSync {
+				services.Invalidate()
+			}
 		}
 
-		shown := st.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw, disabledNow)
-		if shown <= 0 {
+		shown := st.spring.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw, disabledNow)
+
+		paintActive := paintutil.PaintActive(c, r, p.Visible())
+		scrubActive := canScrub && !disabledNow && liveScrollable && paintActive
+		hoveredNow := false
+		if canScrub {
+			hoveredNow = box.Hovered()
+		}
+		hoverGoal := float64(0)
+		if scrubActive && (scrubbing || hoveredNow) {
+			hoverGoal = 1
+		}
+		hoverFrac, hoverMoving := st.hover.sample(p.Now(), hoverGoal, hoverOmega, snapHover || !scrubActive)
+		if hoverMoving {
+			p.AnimationFrame()
+		}
+
+		if shown <= 0 && hoverFrac <= 0 {
 			return
 		}
-		fillW := r.W * shown
-		if fillW <= 0 {
+
+		curThick := thickness + (expandedThickness-thickness)*hoverFrac
+		edge := barEdgeRect(r, pos, curThick)
+		if edge.W <= 0 || edge.H <= 0 {
+			return
+		}
+
+		if hoverFrac > 0.01 {
+			curTrack := trackInk
+			if disabledNow {
+				curTrack = disabledTrack
+			}
+			p.Fill(edge, theme.ScaleAlpha(curTrack, hoverFrac), 0)
+		}
+
+		if shown <= 0 {
 			return
 		}
 
@@ -77,21 +164,121 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			col = disabledInk
 		}
 
-		var fill ui.Rect
-		var radii [4]float32
-		tip := float32(0)
-		if shown < 0.999 {
-			tip = min(r.H/2, fillW/2)
-		}
-		if rtl {
-			fill = ui.Rect{X: r.X + r.W - fillW, Y: r.Y, W: fillW, H: r.H}
-			radii = [4]float32{tip, 0, 0, tip}
-		} else {
-			fill = ui.Rect{X: r.X, Y: r.Y, W: fillW, H: r.H}
-			radii = [4]float32{0, tip, tip, 0}
+		fill, radii := barFillGeometry(edge, pos, rtl, shown)
+		if fill.W <= 0 || fill.H <= 0 {
+			return
 		}
 		p.FillRadii(fill, radii, col)
 	})
 
 	return box
+}
+
+func normalizePosition(pos Position) Position {
+	switch pos {
+	case Bottom, Right, Left:
+		return pos
+	default:
+		return Top
+	}
+}
+
+func anchorBarEdge(box ui.Element, pos Position, hitSize float32) {
+	switch pos {
+	case Bottom:
+		box.Left(0).Right(0).Bottom(0).Height(hitSize)
+	case Right:
+		box.Top(0).Bottom(0).Right(0).Width(hitSize)
+	case Left:
+		box.Top(0).Bottom(0).Left(0).Width(hitSize)
+	default:
+		box.Left(0).Right(0).Top(0).Height(hitSize)
+	}
+}
+
+func barEdgeRect(r ui.Rect, pos Position, thick float32) ui.Rect {
+	switch pos {
+	case Bottom:
+		h := min(thick, r.H)
+		return ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h}
+	case Right:
+		w := min(thick, r.W)
+		return ui.Rect{X: r.X + r.W - w, Y: r.Y, W: w, H: r.H}
+	case Left:
+		w := min(thick, r.W)
+		return ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}
+	default:
+		h := min(thick, r.H)
+		return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: h}
+	}
+}
+
+func barFillGeometry(edge ui.Rect, pos Position, rtl bool, shown float32) (ui.Rect, [4]float32) {
+	if pos.vertical() {
+		fillH := edge.H * shown
+		if fillH <= 0 {
+			return ui.Rect{}, [4]float32{}
+		}
+		tip := float32(0)
+		if shown < 0.999 {
+			tip = min(edge.W/2, fillH/2)
+		}
+		return ui.Rect{X: edge.X, Y: edge.Y, W: edge.W, H: fillH}, [4]float32{0, 0, tip, tip}
+	}
+
+	fillW := edge.W * shown
+	if fillW <= 0 {
+		return ui.Rect{}, [4]float32{}
+	}
+	tip := float32(0)
+	if shown < 0.999 {
+		tip = min(edge.H/2, fillW/2)
+	}
+	if rtl {
+		return ui.Rect{X: edge.X + edge.W - fillW, Y: edge.Y, W: fillW, H: edge.H}, [4]float32{tip, 0, 0, tip}
+	}
+	return ui.Rect{X: edge.X, Y: edge.Y, W: fillW, H: edge.H}, [4]float32{0, tip, tip, 0}
+}
+
+func scrubFraction(px, py float32, bounds ui.Rect, pos Position, rtl bool) (float32, bool) {
+	if pos.vertical() {
+		if bounds.H <= 0 {
+			return 0, false
+		}
+		return clamp01(py / bounds.H), true
+	}
+	if bounds.W <= 0 {
+		return 0, false
+	}
+	frac := clamp01(px / bounds.W)
+	if rtl {
+		frac = 1 - frac
+	}
+	return frac, true
+}
+
+func applyScrubSeek(c *ui.Context, o BarOptions, st *barState, frac float32) {
+	if !o.HasProgress && o.Scroll != nil {
+		maxY := float64(o.Scroll.MaxY)
+		if !math.IsNaN(maxY) && !math.IsInf(maxY, 0) && maxY > 0 {
+			targetY := float32(float64(frac) * maxY)
+			changed := o.Scroll.Y != targetY || o.Scroll.Scrolling()
+			if o.Scroll.Scrolling() {
+				curX := o.Scroll.X
+				if math.IsNaN(float64(curX)) || math.IsInf(float64(curX), 0) {
+					curX = 0
+				}
+				o.Scroll.ScrollTo(curX, targetY, ui.Animation{})
+			}
+			o.Scroll.Y = targetY
+			if changed {
+				c.Services().Invalidate()
+			}
+		}
+	}
+	if o.OnSeek != nil && (!st.hasLastSeek || math.Abs(float64(frac-st.lastSeek)) > 1e-5) {
+		st.lastSeek = frac
+		st.hasLastSeek = true
+		o.OnSeek(frac)
+	}
 }

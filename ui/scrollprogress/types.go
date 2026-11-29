@@ -12,27 +12,40 @@ import (
 type Position uint8
 
 const (
-	// Top attaches Bar flush along the container's top inner edge (default).
+	// Top attaches Bar horizontally along the container's top inner edge (default).
 	Top Position = iota
-	// Bottom attaches Bar flush along the container's bottom inner edge.
+	// Bottom attaches Bar horizontally along the container's bottom inner edge.
 	Bottom
+	// Right attaches Bar vertically along the container's right inner edge.
+	Right
+	// Left attaches Bar vertically along the container's left inner edge.
+	Left
 )
 
+func (p Position) vertical() bool {
+	return p == Right || p == Left
+}
+
 const (
-	// DefaultBarThickness is the default Bar line height in DIPs.
+	// DefaultBarThickness is the default resting Bar thickness in DIPs.
 	DefaultBarThickness float32 = 2
 	// DefaultRingSize is the default Ring outer diameter in DIPs.
-	DefaultRingSize float32 = 30
+	DefaultRingSize float32 = 22
 	// DefaultRingStroke is the default Ring stroke width in DIPs.
-	DefaultRingStroke float32 = 2
+	DefaultRingStroke float32 = 1.75
 )
 
 const (
-	minBarThickness float32 = 1
-	maxBarThickness float32 = 8
-	minRingSize     float32 = 16
-	maxRingSize     float32 = 64
-	minRingStroke   float32 = 1
+	minBarThickness     float32 = 1
+	maxBarThickness     float32 = 8
+	barScrubHitSize     float32 = 10
+	barScrubMinExpanded float32 = 4
+	minRingSize         float32 = 14
+	maxRingSize         float32 = 64
+	minRingStroke       float32 = 1
+	defaultRingInset    float32 = 14
+	minRingInset        float32 = 4
+	maxRingInset        float32 = 64
 )
 
 // BarOptions configures an edge-attached scroll progress hairline.
@@ -42,10 +55,15 @@ const (
 // Otherwise Scroll.Y / Scroll.MaxY is read and clamped to [0, 1], with
 // non-scrollable states (MaxY <= 0 or non-finite) resolving immediately to 0.
 //
-// Zero values attach a 2 DIP monochrome hairline to the Top edge using the
-// active theme's primary ink (tok.Text.Primary) with critically damped spring
-// smoothing enabled. Set NoSpring to snap directly to the current scroll ratio
-// without spring damping.
+// Zero values attach a passive 2 DIP monochrome hairline to the Top edge using
+// the active theme's primary ink (tok.Text.Primary) with critically damped
+// spring smoothing enabled. Position accepts Top, Bottom, Right, or Left;
+// Right and Left render vertical hairlines filling from top to bottom.
+//
+// Set Scrub to enable a subtle 10 DIP edge hit target that expands smoothly on
+// hover and lets primary pointer clicks or drags seek Scroll (and/or invoke
+// OnSeek for virtualized containers) without stealing keyboard focus. Set
+// NoSpring to snap directly to the current scroll ratio without spring damping.
 type BarOptions struct {
 	Scroll       *ui.ScrollState
 	Progress     float32
@@ -53,7 +71,11 @@ type BarOptions struct {
 	Position     Position
 	Thickness    float32
 	Color        ui.Color
+	TrackColor   ui.Color
 	Label        string
+	Scrub        bool
+	OnSeek       func(float32)
+	Disabled     bool
 	NoSpring     bool
 	ReduceMotion bool
 }
@@ -64,7 +86,8 @@ type BarOptions struct {
 // Progress directly; otherwise Scroll.Y / Scroll.MaxY is read and clamped to
 // [0, 1].
 //
-// When OnClick is nil, Ring renders as a passive, non-focusable, pointer
+// Zero values render a 22 DIP hollow circle with a 1.75 DIP stroke. When
+// OnClick is nil, Ring renders as a passive, non-focusable, pointer
 // pass-through indicator (ui.RoleProgress). When OnClick is non-nil, Ring
 // renders as a native focusable circular button (ui.RoleButton) supporting
 // pointer clicks and keyboard activation (Enter/Space) while keeping the same
@@ -83,6 +106,29 @@ type RingOptions struct {
 	Disabled     bool
 	NoSpring     bool
 	ReduceMotion bool
+}
+
+// ScrollOptions configures the composable Scroll container wrapper.
+//
+// Zero values render a clipped scrollable container bound to the supplied
+// *ui.ScrollState with MyGo's native vertical scrollbar intact and a default
+// Top Bar. Set HideScrollbar to hide MyGo's native vertical scrollbar while
+// keeping wheel, trackpad, keyboard, and programmatic scrolling active.
+//
+// Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
+// top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults
+// to 14 DIP so a corner Ring stays clear of any 10 DIP Scrub edge strip. Bar
+// and Ring inherit scroll, NoSpring, and ReduceMotion from ScrollOptions unless
+// explicitly overridden in Bar or Ring.
+type ScrollOptions struct {
+	HideScrollbar bool
+	NoBar         bool
+	Bar           BarOptions
+	ShowRing      bool
+	Ring          RingOptions
+	RingInset     float32
+	NoSpring      bool
+	ReduceMotion  bool
 }
 
 func resolveSource(scroll *ui.ScrollState, progress float32, hasProgress bool) (fraction float32, scrollable bool) {

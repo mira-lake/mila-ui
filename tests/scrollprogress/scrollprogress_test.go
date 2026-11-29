@@ -360,6 +360,9 @@ func TestRingPassivePassThroughAndInteractiveButton(t *testing.T) {
 }
 
 func TestRingSizeClampingAndClockwiseGeometry(t *testing.T) {
+	if scrollprogress.DefaultRingSize != 22 || scrollprogress.DefaultRingStroke != 1.75 {
+		t.Fatalf("unexpected ring defaults: size=%v stroke=%v", scrollprogress.DefaultRingSize, scrollprogress.DefaultRingStroke)
+	}
 	// Size & StrokeWidth sanitization.
 	for _, tc := range []struct {
 		size   float32
@@ -369,10 +372,11 @@ func TestRingSizeClampingAndClockwiseGeometry(t *testing.T) {
 		{0, 0, scrollprogress.DefaultRingSize},
 		{-5, -1, scrollprogress.DefaultRingSize},
 		{float32(math.NaN()), float32(math.Inf(1)), scrollprogress.DefaultRingSize},
-		{10, 0, 16},
+		{10, 0, 14},
+		{18, 1.5, 18},
+		{22, 1.75, 22},
+		{28, 2, 28},
 		{96, 30, 64},
-		{28, 1.75, 28},
-		{32, 2, 32},
 	} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			scrollprogress.Ring(c, scrollprogress.RingOptions{
@@ -840,6 +844,384 @@ func TestWheelScrollAndInteractiveBackToTop(t *testing.T) {
 	wantBg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 	if got := tt.Image().RGBAAt(40, 0); got != wantBg {
 		t.Fatalf("Bar remained visible after returning to top: got=%v want bg=%v", got, wantBg)
+	}
+}
+
+func TestBarVerticalEdgesRightAndLeft(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pos       scrollprogress.Position
+		thickness float32
+		wantX     float32
+		wantW     float32
+		sampleX   int
+	}{
+		{"right-default", scrollprogress.Right, 0, 200 - scrollprogress.DefaultBarThickness, scrollprogress.DefaultBarThickness, 199},
+		{"right-custom", scrollprogress.Right, 4, 196, 4, 197},
+		{"left-default", scrollprogress.Left, 0, 0, scrollprogress.DefaultBarThickness, 0},
+		{"left-custom", scrollprogress.Left, 4, 0, 4, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			progress := float32(0)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Box(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
+					scrollprogress.Bar(c, scrollprogress.BarOptions{
+						Progress:  progress,
+						Position:  tc.pos,
+						Thickness: tc.thickness,
+						Label:     "Vertical bar",
+						NoSpring:  true,
+					})
+				})
+			}, 200, 120)
+
+			tok := theme.TokensFor(theme.Theme(true))
+			wantInk := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+			wantBg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+
+			node, ok := tt.AccessByRole(ui.RoleProgress, "Vertical bar")
+			if !ok {
+				t.Fatal("missing RoleProgress node for vertical Bar")
+			}
+			if node.Bounds.X != tc.wantX || node.Bounds.Y != 0 || node.Bounds.W != tc.wantW || node.Bounds.H != 120 {
+				t.Fatalf("bounds=%+v want X=%v Y=0 W=%v H=120", node.Bounds, tc.wantX, tc.wantW)
+			}
+			// 0% stays silent and invisible.
+			if got := tt.Image().RGBAAt(tc.sampleX, 10); got != wantBg {
+				t.Fatalf("vertical Bar visible at 0%%: got=%v want bg=%v", got, wantBg)
+			}
+
+			// 50% fills top half only.
+			progress = 0.5
+			tt.Frame()
+			if got := tt.Image().RGBAAt(tc.sampleX, 30); got != wantInk {
+				t.Errorf("vertical Bar top half at (%d,30) = %v, want ink %v", tc.sampleX, got, wantInk)
+			}
+			if got := tt.Image().RGBAAt(tc.sampleX, 90); got != wantBg {
+				t.Errorf("vertical Bar bottom half at (%d,90) = %v, want bg %v", tc.sampleX, got, wantBg)
+			}
+
+			// 100% fills flush to bottom edge.
+			progress = 1
+			tt.Frame()
+			if got := tt.Image().RGBAAt(tc.sampleX, 118); got != wantInk {
+				t.Errorf("vertical Bar bottom end at (%d,118) = %v, want ink %v", tc.sampleX, got, wantInk)
+			}
+		})
+	}
+}
+
+func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
+	t.Run("vertical-right-click-drag-hover-and-focus", func(t *testing.T) {
+		var scroll ui.ScrollState
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			c.SetTheme(theme.Theme(true))
+			tok := theme.TokensFor(c.Theme())
+			ui.Column(c).Fill().Children(func() {
+				ui.Button(c, "Keep focus").Height(28)
+				ui.Box(c).FillWidth().Height(200).Clip().Background(tok.Surface.Canvas).Children(func() {
+					ui.Scroll(c.Key("doc")).Fill().TrackScroll(&scroll).ScrollbarAxes(true, false).Children(func() {
+						ui.Box(c).FillWidth().Height(600).Shrink(0)
+					})
+					scrollprogress.Bar(c.Key("scrub-bar"), scrollprogress.BarOptions{
+						Scroll:   &scroll,
+						Position: scrollprogress.Right,
+						Scrub:    true,
+						Label:    "Edge scrub",
+					})
+				})
+			})
+		}, 240, 240)
+
+		// Frame 1 layout populates MaxY=400; Frame 2 activates the 10 DIP scrub hit strip.
+		tt.Frame()
+		if scroll.MaxY != 400 {
+			t.Fatalf("expected MaxY=400, got %v", scroll.MaxY)
+		}
+		node, ok := tt.AccessByRole(ui.RoleProgress, "Edge scrub")
+		if !ok || node.Bounds.W != 10 || node.Bounds.X != 230 || node.Bounds.Y != 28 || node.Bounds.H != 200 {
+			t.Fatalf("unexpected scrub hit bounds: ok=%v bounds=%+v", ok, node.Bounds)
+		}
+
+		// Focus the button above and settle its focus transition before measuring hover rebuilds.
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Keep focus") {
+			t.Fatal("failed to focus Keep focus button")
+		}
+		tt.Advance(400 * time.Millisecond)
+
+		// Hover over the right scrub strip: expands smoothly via paint-only frames without rebuilding the view.
+		tok := theme.TokensFor(theme.Theme(true))
+		bg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+		ink := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+		tt.Move(235, 128)
+		buildsAfterMove := builds
+		tt.Advance(300 * time.Millisecond)
+		if builds != buildsAfterMove {
+			t.Fatalf("hover animation rebuilt view during paint-only advance: %d -> %d", buildsAfterMove, builds)
+		}
+		if tt.FramePending() {
+			t.Fatal("hover expansion did not settle to zero pending frames")
+		}
+		// Subtle hover track should be visible inside the 4 DIP expanded edge (x=237).
+		if got := tt.Image().RGBAAt(237, 128); got == bg {
+			t.Fatalf("hovered scrub track missing at expanded edge (237,128): got bg %v", got)
+		}
+
+		// Primary press at midpoint (y = 28 + 100 = 128) jumps straight to ~50% (Y = 200).
+		tt.Press(235, 128)
+		tt.Frame()
+		if math.Abs(float64(scroll.Y-200)) > 2 {
+			t.Fatalf("click at 50%% gave scroll.Y=%v, want ~200", scroll.Y)
+		}
+		if !tt.Focused("Keep focus") {
+			t.Fatal("scrub press stole keyboard focus")
+		}
+		// Active expanded ink reaches x=236..239 in the upper half.
+		if got := tt.Image().RGBAAt(237, 60); got != ink {
+			t.Errorf("expanded scrub ink missing at (237,60): got=%v want ink=%v", got, ink)
+		}
+
+		// Drag sideways outside the 10 DIP strip down to 75% (y = 28 + 150 = 178).
+		tt.Move(150, 178)
+		tt.Frame()
+		if math.Abs(float64(scroll.Y-300)) > 2 {
+			t.Fatalf("drag outside strip to 75%% gave scroll.Y=%v, want ~300", scroll.Y)
+		}
+		// Drag above top clamps to 0, drag below bottom clamps to MaxY (400).
+		tt.Move(150, 0)
+		tt.Frame()
+		if scroll.Y != 0 {
+			t.Fatalf("drag above top gave scroll.Y=%v, want 0", scroll.Y)
+		}
+		tt.Move(150, 260)
+		tt.Frame()
+		if scroll.Y != 400 {
+			t.Fatalf("drag below bottom gave scroll.Y=%v, want 400", scroll.Y)
+		}
+		tt.Release(150, 260)
+		tt.Advance(350 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("hover collapse after drag release left pending frames")
+		}
+		// Resting hairline is back to 2 DIP (x=238..239), so x=236 returns to background.
+		if got := tt.Image().RGBAAt(236, 128); got != bg {
+			t.Errorf("resting hairline remained thickened at x=236: got=%v want bg=%v", got, bg)
+		}
+
+		// Grabbing scrub cancels an in-flight smooth ScrollTo glide.
+		scroll.ScrollTo(0, 0, ui.Smooth)
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		tt.Press(235, 128) // 50%
+		tt.Frame()
+		tt.Release(235, 128)
+		tt.Advance(400 * time.Millisecond)
+		if math.Abs(float64(scroll.Y-200)) > 4 {
+			t.Fatalf("scrub did not override in-flight ScrollTo glide: scroll.Y=%v, want ~200", scroll.Y)
+		}
+	})
+
+	t.Run("horizontal-ltr-rtl-onseek-and-non-primary-buttons", func(t *testing.T) {
+		var sought []float32
+		progress := float32(0.2)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Box(c).Fill().Children(func() {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{
+					Progress:    progress,
+					HasProgress: true,
+					Position:    scrollprogress.Top,
+					Scrub:       true,
+					OnSeek: func(f float32) {
+						sought = append(sought, f)
+						progress = f
+					},
+					Label: "Virtual scrub",
+				})
+			})
+		}, 200, 80)
+
+		// Secondary (right) and middle mouse buttons must NOT trigger OnSeek.
+		tt.PressButton(1, 50, 4)
+		tt.ReleaseButton(1, 50, 4)
+		tt.PressButton(2, 100, 4)
+		tt.ReleaseButton(2, 100, 4)
+		if len(sought) != 0 {
+			t.Fatalf("non-primary mouse buttons fired OnSeek: %v", sought)
+		}
+
+		// Primary click at x=50/200 => 0.25 in LTR.
+		tt.Press(50, 4)
+		tt.Release(50, 4)
+		if len(sought) != 1 || math.Abs(float64(sought[0]-0.25)) > 0.02 {
+			t.Fatalf("LTR OnSeek = %v, want ~0.25", sought)
+		}
+
+		// RTL click at x=50/200 => 0.75.
+		tt.SetDirection(ui.RightToLeft)
+		tt.Press(50, 4)
+		tt.Release(50, 4)
+		if len(sought) != 2 || math.Abs(float64(sought[1]-0.75)) > 0.02 {
+			t.Fatalf("RTL OnSeek = %v, want ~0.75", sought)
+		}
+	})
+
+	t.Run("passive-non-scrollable-and-cancel-conditions", func(t *testing.T) {
+		// Passive bar (Scrub: false) and non-scrollable Scrub bar both pass clicks through.
+		for _, scrub := range []bool{false, true} {
+			clicks := 0
+			scroll := ui.ScrollState{MaxY: 0}
+			if !scrub {
+				scroll.MaxY = 400
+				scroll.Y = 200
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Size(120, 80).Children(func() {
+					ui.Button(c, "Under edge").Fill().OnClick(func() { clicks++ })
+					scrollprogress.Bar(c, scrollprogress.BarOptions{
+						Scroll:   &scroll,
+						Position: scrollprogress.Right,
+						Scrub:    scrub,
+					})
+				})
+			}, 120, 80)
+			tt.ClickAt(118, 40)
+			if clicks != 1 {
+				t.Fatalf("scrub=%t (non-scrollable=%t) intercepted click: clicks=%d", scrub, scroll.MaxY == 0, clicks)
+			}
+		}
+
+		// Mid-drag disable, inactive window, and ScrollState swap all cancel scrub cleanly.
+		docA := ui.ScrollState{Y: 0, MaxY: 400}
+		docB := ui.ScrollState{Y: 100, MaxY: 400}
+		active := &docA
+		disabled := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Size(120, 200).Children(func() {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{
+					Scroll:   active,
+					Position: scrollprogress.Right,
+					Scrub:    true,
+					Disabled: disabled,
+				})
+			})
+		}, 120, 200)
+
+		// Start drag at 50% on docA.
+		tt.Press(116, 100)
+		tt.Frame()
+		if math.Abs(float64(docA.Y-200)) > 2 {
+			t.Fatalf("initial drag on docA gave Y=%v, want ~200", docA.Y)
+		}
+		// Swap to docB while mouse button is still held: must NOT overwrite docB!
+		active = &docB
+		tt.Move(116, 160)
+		tt.Frame()
+		if docB.Y != 100 {
+			t.Fatalf("source swap mid-drag mutated docB.Y to %v, want 100", docB.Y)
+		}
+		tt.Release(116, 160)
+
+		// Start fresh drag on docB, then disable mid-drag: must stop updating and not resurrect before release.
+		tt.Press(116, 100)
+		tt.Frame()
+		disabled = true
+		tt.Move(116, 180)
+		tt.Frame()
+		frozenY := docB.Y
+		disabled = false
+		tt.Move(116, 20)
+		tt.Frame()
+		if docB.Y != frozenY {
+			t.Fatalf("cut drag resurrected before pointer release: Y=%v want %v", docB.Y, frozenY)
+		}
+		tt.Release(116, 20)
+	})
+}
+
+func TestScrollContainerWrapperAndHideScrollbar(t *testing.T) {
+	render := func(hideScrollbar bool, showRing bool, noBar bool) (*ui.Tester, *ui.ScrollState, *int) {
+		var scroll ui.ScrollState
+		clicks := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			tok := theme.TokensFor(c.Theme())
+			scrollprogress.Scroll(c, &scroll, scrollprogress.ScrollOptions{
+				HideScrollbar: hideScrollbar,
+				NoBar:         noBar,
+				Bar: scrollprogress.BarOptions{
+					Position: scrollprogress.Right,
+					Scrub:    true,
+					Label:    "Wrapped bar",
+				},
+				ShowRing: showRing,
+				Ring: scrollprogress.RingOptions{
+					Label:   "Wrapped ring",
+					OnClick: func() { clicks++ },
+				},
+				NoSpring: true,
+			}, func() {
+				ui.Box(c).FillWidth().Height(800).Shrink(0)
+			}).Size(260, 200).Background(tok.Surface.Canvas)
+		}, 260, 200)
+		tt.Frame()
+		return tt, &scroll, &clicks
+	}
+
+	// 1. HideScrollbar: true keeps wheel scrolling, Bar scrub, and corner Ring active while omitting native scrollbar visuals.
+	ttHidden, scrollHidden, clicks := render(true, true, false)
+	ttShown, scrollShown, _ := render(false, true, false)
+
+	// Scroll both containers to 50% and hover center so MyGo would show native scrollbar when enabled.
+	ttHidden.Move(130, 100)
+	ttHidden.Scroll(130, 100, 0, 200)
+	ttHidden.Advance(400 * time.Millisecond)
+
+	ttShown.Move(130, 100)
+	ttShown.Scroll(130, 100, 0, 200)
+	ttShown.Advance(400 * time.Millisecond)
+
+	if scrollHidden.Y <= 0 || scrollShown.Y <= 0 {
+		t.Fatalf("wheel scroll failed: hidden.Y=%v shown.Y=%v", scrollHidden.Y, scrollShown.Y)
+	}
+	if bytes.Equal(ttHidden.Image().Pix, ttShown.Image().Pix) {
+		t.Fatal("HideScrollbar=true produced identical pixels to HideScrollbar=false while hovered and scrolled")
+	}
+
+	// Scrubbing the wrapped right Bar seeks the wrapped scroll viewport.
+	ttHidden.Press(256, 150) // 75% of 200
+	ttHidden.Frame()
+	ttHidden.Release(256, 150)
+	if math.Abs(float64(scrollHidden.Y-scrollHidden.MaxY*0.75)) > 4 {
+		t.Fatalf("wrapped right scrub gave Y=%v, want ~%v", scrollHidden.Y, scrollHidden.MaxY*0.75)
+	}
+
+	// Corner Ring stays clickable and clear of the 10 DIP right scrub strip.
+	ringNode, ok := ttHidden.AccessByRole(ui.RoleButton, "Wrapped ring")
+	if !ok {
+		t.Fatal("missing wrapped Ring button")
+	}
+	if ringNode.Bounds.X+ringNode.Bounds.W > 250 {
+		t.Fatalf("corner Ring overlapped 10 DIP right scrub strip: bounds=%+v", ringNode.Bounds)
+	}
+	if err := ttHidden.Click("Wrapped ring"); err != nil {
+		t.Fatal(err)
+	}
+	if *clicks != 1 {
+		t.Fatalf("clicking wrapped Ring did not invoke OnClick: clicks=%d", *clicks)
+	}
+
+	// 2. NoBar=true and ShowRing=false omit both indicators cleanly.
+	ttBare, _, _ := render(true, false, true)
+	if _, ok := ttBare.AccessByRole(ui.RoleProgress, "Wrapped bar"); ok {
+		t.Fatal("NoBar=true still rendered Bar")
+	}
+	if _, ok := ttBare.AccessByRole(ui.RoleButton, "Wrapped ring"); ok {
+		t.Fatal("ShowRing=false still rendered Ring")
 	}
 }
 

@@ -72,7 +72,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Side-by-side / unified code diff | `diffviewer.DiffViewer` / `DiffStats` | Host owns `editor.DiffState` and buffers |
 | Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
 | Streaming or long Markdown document | `markdown.MarkdownReader` | `Streaming` / `Paused` flags; no hidden I/O |
-| Global scroll reading progress (bar or ring) | `scrollprogress.Bar` / `Ring` | Binds `*ui.ScrollState` or `Progress`; optional `OnClick` on `Ring` |
+| Global scroll reading progress (bar, ring, or wrapped scroll) | `scrollprogress.Scroll` / `Bar` / `Ring` | Four-edge `Bar` (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact `Ring`, and `HideScrollbar` wrapper |
 | Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
 | Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
 | Live activity indicator or status bar | `working.WorkingBar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |

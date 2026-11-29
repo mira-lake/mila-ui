@@ -146,7 +146,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/spoiler](ui/spoiler) | Click-to-reveal grain/veil covers for text and account fields |
 | | [ui/spinner](ui/spinner) | Compact arc/glow loading circles in five sizes, optional track and reduced-motion orbit |
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
-| | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome edge-attached scroll progress hairlines (`Bar`) and hollow circular rings (`Ring`) with critically damped spring smoothing |
+| | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
 | | [ui/status](ui/status) | Working states, session dots/program tags, status indicators, inline feedback |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
