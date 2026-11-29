@@ -9,13 +9,12 @@ import (
 
 type railPopoverInput struct {
 	row, hoveredRow           *resolvedRailPool
-	anchor                    ui.Element
 	width, maxHeight          float32
 	now                       time.Time
 	still, focus, clickedPool bool
 }
 
-func renderRailPopover(c *ui.Context, root ui.Element, state *RailState, local *railLocal, o RailOptions, in railPopoverInput, dismissPopover func(), requestRefresh func(*resolvedRailPool)) (pointerOnCard, cardFocused, dismissed bool) {
+func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState, local *railLocal, o RailOptions, in railPopoverInput, dismissPopover func(), requestRefresh func(*resolvedRailPool)) (pointerOnCard, cardFocused, dismissed bool) {
 	// Render anchored detail popover overlay inside a scoped overlay.Owner layer
 	// so native exit copies cleanly finish and never leak or lock pointer input.
 	if in.row != nil {
@@ -28,7 +27,7 @@ func renderRailPopover(c *ui.Context, root ui.Element, state *RailState, local *
 			availH := max(float32(1), h-2*edgeMargin)
 
 			rb := root.Bounds()
-			ab := in.anchor.Bounds()
+			ab := anchor.Bounds()
 			// Clamp horizontally to the viewport; when space beside the rail is
 			// narrower than the card on tiny viewports, keep the card strictly
 			// inside [edgeMargin, w-edgeMargin] without overflowing off-screen.
@@ -78,7 +77,7 @@ func renderRailPopover(c *ui.Context, root ui.Element, state *RailState, local *
 			panel := ui.Box(c).Role(ui.RoleDialog).Label(in.row.pool.Label).TabStop(false)
 			if useAnchored {
 				panel.
-					AttachTo(in.anchor, anchorFrom, anchorTo).
+					AttachTo(anchor, anchorFrom, anchorTo).
 					AttachedOrigin().
 					AttachEdgeMargin(edgeMargin).
 					MarginStart(marginStart)

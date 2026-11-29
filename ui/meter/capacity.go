@@ -326,14 +326,8 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	})
 }
 
-type capacityRowHighlight struct {
-	trackIndex       int
-	mark, background ui.Element
-}
-
 type capacityInspection struct {
 	hovered, focused int
-	rows             []capacityRowHighlight
 }
 
 func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, comp ContextCompaction, local *contextCapacityLocal, ratio float64, known, paused bool) {
@@ -348,7 +342,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 	inspectionSlot := renderCapacityHero(c, v, ratioText, ratio, known, running, reduced, tok)
 	cells := renderCapacityPopoverTrack(c, v, data, local, comp, &inspection, ratioText, ratio, known, reduced, tok)
-	renderCapacityDetails(c, s, v, data, local, o.Read, &inspection, tok)
+	rowIndices, rowMarks, rowBackgrounds := renderCapacityDetails(c, s, v, data, local, o.Read, &inspection, tok)
 	// Resolve the highlight and update the header without moving the track or actions.
 	active := inspect.active(data.items, inspection.hovered, inspection.focused)
 	if !s.expanded && active >= 0 && active < len(data.items) {
@@ -378,13 +372,13 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	for i, cell := range cells {
 		contextUsageDim(cell, active >= 0 && i != active, reduced)
 	}
-	for _, row := range inspection.rows {
-		contextUsageDim(row.mark, active >= 0 && active != row.trackIndex, reduced)
+	for i, trackIndex := range rowIndices {
+		contextUsageDim(rowMarks[i], active >= 0 && active != trackIndex, reduced)
 		fade := float32(1)
-		if active == row.trackIndex {
+		if active == trackIndex {
 			fade = 0
 		}
-		usageFade(row.background, fade, reduced)
+		usageFade(rowBackgrounds[i], fade, reduced)
 	}
 
 	renderCapacityFooter(c, s, v, o, local, comp, data.hasDetails, known, reduced, paused, tok)
@@ -464,9 +458,9 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 	return cells
 }
 
-func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, data contextCapacityLayoutData, local *contextCapacityLocal, read func(ContextRead), inspection *capacityInspection, tok theme.Tokens) {
+func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, data contextCapacityLayoutData, local *contextCapacityLocal, read func(ContextRead), inspection *capacityInspection, tok theme.Tokens) (rowIndices []int, rowMarks, rowBackgrounds []ui.Element) {
 	if !s.expanded || !data.hasDetails {
-		return
+		return nil, nil, nil
 	}
 	c.Key("details-sep")
 	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
@@ -497,7 +491,9 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 				ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
 					mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0).Background(r.color).AccessHidden(true)
 					if r.trackIndex >= 0 {
-						inspection.rows = append(inspection.rows, capacityRowHighlight{r.trackIndex, mark, bg})
+						rowIndices = append(rowIndices, r.trackIndex)
+						rowMarks = append(rowMarks, mark)
+						rowBackgrounds = append(rowBackgrounds, bg)
 					}
 					ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Primary).AccessHidden(clickable)
 					amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
@@ -545,7 +541,9 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 							mark.Background(tok.Border.Base)
 						}
 						if br.trackIndex >= 0 {
-							inspection.rows = append(inspection.rows, capacityRowHighlight{br.trackIndex, mark, bg})
+							rowIndices = append(rowIndices, br.trackIndex)
+							rowMarks = append(rowMarks, mark)
+							rowBackgrounds = append(rowBackgrounds, bg)
 						}
 						ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 						ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
@@ -562,6 +560,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 			ui.Text(c, v.Detail).FontSize(theme.FontMicro).TextColor(tok.Text.Tertiary).Padding(4, 0, 0, 0).Selectable()
 		}
 	})
+	return rowIndices, rowMarks, rowBackgrounds
 }
 
 func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, local *contextCapacityLocal, comp ContextCompaction, hasDetails, known, reduced, paused bool, tok theme.Tokens) {

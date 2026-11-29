@@ -12,6 +12,32 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func galleryRegionsMatchArc(a, b []byte, maxChannelDiff int, maxDiffPixels int) (ok bool, diffPixels, maxDiff int) {
+	if len(a) == 0 || len(a) != len(b) || len(a)%4 != 0 {
+		return false, 0, 0
+	}
+	nonUniform := false
+	for i := 0; i < len(a); i += 4 {
+		if i > 0 && !nonUniform && (a[i] != a[0] || a[i+1] != a[1] || a[i+2] != a[2] || a[i+3] != a[3]) {
+			nonUniform = true
+		}
+		pxDiff := 0
+		for k := 0; k < 4; k++ {
+			d := absDiffUint8(a[i+k], b[i+k])
+			if d > pxDiff {
+				pxDiff = d
+			}
+		}
+		if pxDiff > 0 {
+			diffPixels++
+			if pxDiff > maxDiff {
+				maxDiff = pxDiff
+			}
+		}
+	}
+	return nonUniform && maxDiff <= maxChannelDiff && diffPixels <= maxDiffPixels, diffPixels, maxDiff
+}
+
 func galleryRegionPixels(tt *ui.Tester, left, top, right, bottom int) []byte {
 	im := tt.Image()
 	left = max(0, min(left, im.Rect.Dx()))
@@ -87,8 +113,10 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	slotY := int(headRect.Y + (headRect.H-16)/2)
 	gotSlot := galleryRegionPixels(tt, slotX, slotY, slotX+16, slotY+16)
 	wantSlot := galleryRegionPixels(tt, int(refNode.Bounds.X), int(refNode.Bounds.Y), int(refNode.Bounds.X)+16, int(refNode.Bounds.Y)+16)
-	if !bytes.Equal(gotSlot, wantSlot) {
-		t.Fatalf("running ToolCall-06 status slot did not match public Arc spinner at identical phase (slot=(%d,%d) ref=%v)", slotX, slotY, refNode.Bounds)
+	// Identical Arc polylines at shifted screen coordinates can differ slightly on
+	// antialiased edges from float32 vertex rounding while staying visually identical.
+	if ok, diffPx, maxDiff := galleryRegionsMatchArc(gotSlot, wantSlot, 8, 16); !ok {
+		t.Fatalf("running ToolCall-06 status slot did not match public Arc spinner at identical phase (slot=(%d,%d) ref=%v diffPx=%d maxDiff=%d)", slotX, slotY, refNode.Bounds, diffPx, maxDiff)
 	}
 
 	showArcRef = false

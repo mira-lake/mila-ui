@@ -19,7 +19,6 @@ type trendThreshold struct {
 	top           float32
 	label         string
 	rule, ink     ui.Color
-	badgeEl       ui.Element
 	width, height float32
 }
 
@@ -56,6 +55,7 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 	}
 	layer := ui.Box(c.Key("thresholds")).Absolute().Fill().IgnoreInput(true)
 	plot := layer.LayoutBounds()
+	badges := make([]ui.Element, len(labels))
 	layer.Children(func() {
 		// Only these unwrapped badges feed the fit calculation. Keep their
 		// native layout when the wrapping key below the plot is visible.
@@ -63,9 +63,9 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 		var next, widest float32
 		for i := range labels {
 			b := &labels[i]
-			b.badgeEl = b.badge(c.Key(thresholdBadgeKey{index: i, label: b.label}), t).
+			badges[i] = b.badge(c.Key(thresholdBadgeKey{index: i, label: b.label}), t).
 				Absolute().Right(thresholdInset).Top(0).NoWrap()
-			bounds := b.badgeEl.LayoutBounds()
+			bounds := badges[i].LayoutBounds()
 			b.width, b.height = bounds.W, bounds.H
 			ready = ready && b.height > 0
 			b.top = max(next, (1-scale.At(b.value))*plot.H-b.height)
@@ -82,11 +82,11 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 		// Use a wrapping key below the axes if the column is too tall or
 		// would take the space for an ordinary reading. Hover won't move it.
 		below = !ready || labels[0].top < 0 || plot.W-strip < readoutMinWidth+2*trendReadoutInset
-		for _, b := range labels {
+		for i, b := range labels {
 			if below {
-				b.badgeEl.Invisible()
+				badges[i].Invisible()
 			} else {
-				b.badgeEl.Top(b.top)
+				badges[i].Top(b.top)
 			}
 		}
 	})
@@ -97,10 +97,10 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 			services.Invalidate()
 			return
 		}
-		for _, b := range labels {
+		for i, b := range labels {
 			// A host can keep an outgoing paint snapshot after unmount.
-			if b.badgeEl.Valid() {
-				bounds := b.badgeEl.LayoutBounds()
+			if badges[i].Valid() {
+				bounds := badges[i].LayoutBounds()
 				if bounds.W != b.width || bounds.H != b.height {
 					services.Invalidate()
 					return

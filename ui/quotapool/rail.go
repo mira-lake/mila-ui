@@ -357,8 +357,8 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		dismissedThisFrame = true
 	}
 
-	pointerOnCard, cardFocused, dismissedByCard := renderRailPopover(c, root, state, local, o, railPopoverInput{
-		row: openRow, anchor: openAnchor, hoveredRow: hoveredRow,
+	pointerOnCard, cardFocused, dismissedByCard := renderRailPopover(c, root, openAnchor, state, local, o, railPopoverInput{
+		row: openRow, hoveredRow: hoveredRow,
 		width: cardWidth, maxHeight: cardMaxH, now: now, still: still,
 		focus: focusCard, clickedPool: clickedAnyPool,
 	}, dismissPopover, requestRefresh)
