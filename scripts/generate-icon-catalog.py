@@ -10,11 +10,12 @@ from pathlib import Path, PurePosixPath
 import sys
 import tarfile
 
+ROOT = Path(__file__).resolve().parents[1]
 REVISION = "a630cec77eac6568b989e87e4947a8bfe45caacd"
 
 
 def generate(archive):
-    destination = Path("ui/iconpicker")
+    destination = ROOT / "ui/iconpicker"
     with tarfile.open(archive) as source:
         root = source.getnames()[0] + "/"
         if root != f"lucide-{REVISION}/":
@@ -22,7 +23,7 @@ def generate(archive):
         metadata = {
             PurePosixPath(member.name).stem: json.load(source.extractfile(member))
             for member in source.getmembers()
-            if member.name.startswith(root + "icons/") and member.name.endswith(".json")
+            if member.isfile() and member.name.startswith(root + "icons/") and member.name.endswith(".json")
         }
 
         def resolve(name, field, seen=()):
@@ -37,7 +38,7 @@ def generate(archive):
             return sorted(set(values))
 
         rows = []
-        for asset in sorted(Path("ui/icons/svg").glob("*.svg")):
+        for asset in sorted((ROOT / "ui/icons/svg").glob("*.svg")):
             rows.append({
                 "Name": asset.stem,
                 "Categories": resolve(asset.stem, "categories") or ["other"],

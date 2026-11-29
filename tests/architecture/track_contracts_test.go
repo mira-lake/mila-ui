@@ -8,10 +8,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
-	"io/fs"
-	"os"
-	"path"
-	"path/filepath"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,14 +26,17 @@ type uiSource struct {
 // TestDualTrackPairContracts checks both SDK variants directly from source.
 func TestDualTrackPairContracts(t *testing.T) {
 	files := map[string]uiSource{}
-	err := walkUISource(t, func(name string) bool {
-		return strings.HasSuffix(name, officialSuffix) || strings.HasSuffix(name, enhancedSuffix)
-	}, func(name string, f uiSource) {
-		files[name] = f
+	walkPublicUIPackages(t, func(name string, _ *token.FileSet, src uiSource) {
+		if src.text == nil {
+			return
+		}
+		// Signature normalization edits its input, so give it a private tree.
+		file, err := parser.ParseFile(token.NewFileSet(), name, src.text, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = uiSource{file, src.text}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, problem := range dualTrackProblems(files) {
 		t.Error(problem)
 	}
@@ -144,15 +144,7 @@ func trackSignatures(f *ast.File) map[string]trackSignature {
 }
 
 func formatTrackSignature(f *ast.File, signature *ast.FuncType, receiver ast.Expr) string {
-	qualifiers := map[string]string{}
-	for _, imp := range f.Imports {
-		importPath, _ := strconv.Unquote(imp.Path.Value)
-		name := path.Base(importPath)
-		if imp.Name != nil {
-			name = imp.Name.Name
-		}
-		qualifiers[name] = importPath
-	}
+	qualifiers := maps.Collect(fileImports(f))
 
 	typeParams := map[string]string{}
 	paramIndex := 0
@@ -242,14 +234,11 @@ func formatTrackSignature(f *ast.File, signature *ast.FuncType, receiver ast.Exp
 
 // TestPublicMotionOptionNaming enforces ReduceMotion for public motion options.
 func TestPublicMotionOptionNaming(t *testing.T) {
-	err := walkUISource(t, nil, func(name string, f uiSource) {
+	walkPublicUIPackages(t, func(name string, _ *token.FileSet, f uiSource) {
 		for _, problem := range motionOptionProblems(f.syntax) {
 			t.Errorf("%s: %s", name, problem)
 		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func motionOptionProblems(f *ast.File) []string {
@@ -294,34 +283,4 @@ func embeddedTypeName(expr ast.Expr) string {
 		return embeddedTypeName(typ.X)
 	}
 	return ""
-}
-
-func walkUISource(t *testing.T, include func(string) bool, check func(string, uiSource)) error {
-	t.Helper()
-	root := repoRoot(t)
-	return filepath.WalkDir(filepath.Join(root, "ui"), func(file string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || filepath.Ext(file) != ".go" {
-			return nil
-		}
-		name, err := filepath.Rel(root, file)
-		if err != nil {
-			return err
-		}
-		name = filepath.ToSlash(name)
-		if include != nil && !include(name) {
-			return nil
-		}
-		source, err := os.ReadFile(file)
-		if err != nil {
-			return err
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), file, source, parser.ParseComments|parser.SkipObjectResolution)
-		if err == nil {
-			check(name, uiSource{f, source})
-		}
-		return err
-	})
 }

@@ -40,6 +40,9 @@ type componentCatalog struct {
 	packages    publicPackages
 	aliases     map[string][]string
 	assetStatus string
+	byCode      map[string]form
+	byID        map[string]string
+	byPage      map[int]string
 }
 
 func readCatalog(source fs.FS) (componentCatalog, error) {
@@ -72,7 +75,22 @@ func (in catalogInputs) build() (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	return componentCatalog{modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status}, nil
+	catalog := componentCatalog{
+		modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status,
+		byCode: make(map[string]form, len(registrations)),
+		byID:   make(map[string]string, len(registrations)),
+		byPage: make(map[int]string, len(registrations)),
+	}
+	for _, module := range modules {
+		for _, entry := range module.forms {
+			catalog.byCode[strings.ToLower(entry.Code)] = entry
+			catalog.byID[entry.id] = entry.Code
+			if entry.hasPage {
+				catalog.byPage[entry.page] = entry.Code
+			}
+		}
+	}
+	return catalog, nil
 }
 
 func (g *gallerySource) registrations() (map[string]bindings, error) {

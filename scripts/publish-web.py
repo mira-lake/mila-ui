@@ -208,8 +208,15 @@ def check_wasm_module_paths(wasm):
 
 
 def build_and_publish(config, build_only, publish_main, source, commit, dirty):
-    if not build_only:
-        target, token, production, branch = pages_destination(config, publish_main)
+    destination = None if build_only else pages_destination(config, publish_main)
+    public, record, info = _stage_public_site(config, build_only, source, commit, dirty)
+    if build_only:
+        print(public)
+        return
+    _upload_and_deploy(config, publish_main, destination, public, record, info)
+
+
+def _stage_public_site(config, build_only, source, commit, dirty):
     env = dict(os.environ)
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
@@ -272,12 +279,15 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
     (record/'README.md').write_text('Mila UI preview '+version+'. Source and version metadata are persistent. Published payload/compiler scratch are reclaimed by the owning build job; deployment.json retains the immutable URL and hashes. Explicit --build-only output is retained as a requested local artifact.\n')
     print('Built:', len(wasm), 'Wasm bytes;', len(compressed), 'download bytes', flush=True)
-    if build_only:
-        print(public)
-        return
+    return public, record, info
+
+
+def _upload_and_deploy(config, publish_main, destination, public, record, info):
+    target, token, production, branch = destination
+    commit, version, dirty = info["commit"], info["version"], info["working_tree_dirty"]
     project = config['project']
     jwt = api(target+'/upload-token', token)['jwt']
-    uploads, manifest = [], {}
+    uploads, manifest = {}, {}
     for file in sorted(public.rglob('*')):
         if not file.is_file() or file.name == '_headers':
             continue
@@ -286,12 +296,17 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
             raise RuntimeError('Pages asset exceeds 25 MiB: '+file.name)
         key = hashlib.blake2b(content+file.suffix.encode(), digest_size=16).hexdigest()
         manifest['/'+file.relative_to(public).as_posix()] = key
-        uploads.append({'key': key, 'value': base64.b64encode(content).decode(), 'metadata': {'contentType': ('application/gzip' if file.name.endswith('.gz') else mimetypes.guess_type(file.name)[0]) or 'application/octet-stream'}, 'base64': True})
-    missing = api('/pages/assets/check-missing', jwt, 'POST', {'hashes': list(manifest.values())})
-    pending = [x for x in uploads if x['key'] in missing]
+        if key not in uploads:
+            content_type = "application/gzip" if file.name.endswith(".gz") else mimetypes.guess_type(file.name)[0]
+            uploads[key] = {"key": key, "value": base64.b64encode(content).decode(),
+                            "metadata": {"contentType": content_type or "application/octet-stream"},
+                            "base64": True}
+    hashes = sorted(set(manifest.values()))
+    missing = set(api("/pages/assets/check-missing", jwt, "POST", {"hashes": hashes}))
+    pending = [upload for key, upload in uploads.items() if key in missing]
     if pending:
         api('/pages/assets/upload', jwt, 'POST', pending, timeout=180)
-    api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': list(manifest.values())})
+    api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': hashes})
     boundary = 'mila-'+uuid.uuid4().hex
     fields = {'manifest': json.dumps(manifest), 'branch': branch, 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
     parts = [(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode() for name, value in fields.items()]

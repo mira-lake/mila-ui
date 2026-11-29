@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"io/fs"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -120,18 +119,11 @@ type Node struct { next *Node }
 // Naming rules cover all source files, including inactive build variants.
 func forEachPublicUIType(t *testing.T, visit func(string, *ast.TypeSpec, token.Position)) {
 	t.Helper()
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(filepath.Join(repoRoot(t), "ui"), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	walkPublicUIPackages(t, func(name string, fset *token.FileSet, src uiSource) {
+		if strings.HasSuffix(name, "_test.go") {
+			return
 		}
-		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
+		file := src.syntax
 		for _, decl := range file.Decls {
 			group, ok := decl.(*ast.GenDecl)
 			if !ok || group.Tok != token.TYPE {
@@ -144,11 +136,7 @@ func forEachPublicUIType(t *testing.T, visit func(string, *ast.TypeSpec, token.P
 				}
 			}
 		}
-		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 // Compiler export data resolves field types and method sets for the active SDK.

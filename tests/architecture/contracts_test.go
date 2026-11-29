@@ -3,14 +3,14 @@ package architecture_test
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
+	"maps"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -33,15 +33,14 @@ func mirrorImportProblems(f *ast.File, component string) []string {
 	var problems []string
 	public := modulePath + "/ui/" + component
 	found := false
-	for _, imp := range f.Imports {
-		path, _ := strconv.Unquote(imp.Path.Value)
+	for name, path := range fileImports(f) {
 		if strings.HasPrefix(path, modulePath+"/internal/") {
 			problems = append(problems, "black-box tests must not import "+path)
 		}
 		if strings.HasPrefix(path, modulePath+"/tests/internal/") && path != modulePath+"/"+testkitDir {
 			problems = append(problems, "black-box tests must not import "+path)
 		}
-		if (path == public || strings.HasPrefix(path, public+"/")) && (imp.Name == nil || imp.Name.Name != "_") {
+		if (path == public || strings.HasPrefix(path, public+"/")) && name != "_" {
 			found = true
 		}
 	}
@@ -233,15 +232,7 @@ func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File
 		}
 	}
 	for _, f := range files {
-		imports := map[string]string{}
-		for _, imp := range f.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
-			name := filepath.Base(path)
-			if imp.Name != nil {
-				name = imp.Name.Name
-			}
-			imports[name] = path
-		}
+		imports := maps.Collect(fileImports(f))
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
 			case *ast.FuncDecl:
@@ -322,26 +313,11 @@ func methodFreeScalar(name string, files []*ast.File) bool {
 }
 
 func TestPublicModelsAndAliasMethodSets(t *testing.T) {
-	root := repoRoot(t)
 	packages := map[string][]*ast.File{}
-	for _, tree := range []string{"ui", "internal/uikernel", "internal/uishared"} {
-		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
-			}
-			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
-			if err != nil {
-				return err
-			}
-			rel, _ := filepath.Rel(root, filepath.Dir(path))
-			key := modulePath + "/" + filepath.ToSlash(rel)
-			packages[key] = append(packages[key], f)
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	walkLibrarySources(t, func(name string, file *ast.File) {
+		key := modulePath + "/" + path.Dir(name)
+		packages[key] = append(packages[key], file)
+	})
 	for pkg, files := range packages {
 		if strings.HasPrefix(pkg, modulePath+"/ui/") {
 			for _, problem := range publicModelProblems(files, packages) {

@@ -66,9 +66,6 @@ func TestSemanticTokenRatchet(t *testing.T) {
 	actual := map[string]tokenDebt{}
 	files := productionFiles(t)
 	for filename, f := range files {
-		if f.info == nil {
-			continue
-		}
 		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
 			pkg := path.Dir(rel)
 			if pkg == "theme" || pkg == "icons/brands" || isExemptPaletteDataFile(pkg, path.Base(rel)) {
@@ -219,6 +216,18 @@ func f(c ui.Color) {
 			want: tokenDebt{colorLit: 0, staticAlpha: 6},
 		},
 		{
+			name: "color_type_alias",
+			src: `package p
+import "github.com/egoist/mygo/ui"
+type ink = ui.Color
+func f(c ink) {
+	_ = ink{R: 12}
+	_ = c.Alpha(0.5)
+}
+`,
+			want: tokenDebt{colorLit: 1, staticAlpha: 1},
+		},
+		{
 			name: "static_branch_var_caught_dynamic_animation_allowed",
 			src: `package p
 import "github.com/egoist/mygo/ui"
@@ -291,6 +300,32 @@ func f(c ui.Color, dark bool, progress float32) {
 	}
 }
 
+func TestSemanticTokenRatchetScansInactiveFiles(t *testing.T) {
+	const source = `//go:build js
+
+package p
+import sdk "github.com/egoist/mygo/ui"
+import palettes "github.com/mira-lake/mila-ui/ui/theme"
+type ink = sdk.Color
+const half = 0.5
+func f(c ink, scale float32) {
+	_ = sdk.Hex
+	_ = ink{R: 12}
+	_ = sdk.Color{}
+	_ = c.Alpha(half)
+	_ = c.Alpha(scale)
+	_ = palettes.ScaleAlpha(c, 1-half)
+}
+`
+	file, err := parser.ParseFile(token.NewFileSet(), "palette_js.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tokenCounter(productionFile{file: file})(file), (tokenDebt{colorLit: 2, staticAlpha: 2}); got != want {
+		t.Errorf("inactive file token debt = %+v, want %+v", got, want)
+	}
+}
+
 func isExemptPaletteDataFile(relPkg, filename string) bool {
 	_, ok := exemptPaletteDataFiles[relPkg+"/"+filepath.ToSlash(filename)]
 	return ok
@@ -316,7 +351,7 @@ func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[str
 func sharedTokenProblems(files map[string]productionFile, allowed map[string]tokenDebt) []string {
 	actual := map[string]tokenDebt{}
 	for filename, f := range files {
-		if f.info == nil || !strings.HasPrefix(filename, "internal/uishared/") {
+		if !strings.HasPrefix(filename, "internal/uishared/") {
 			continue
 		}
 		count := tokenCounter(f)
@@ -335,6 +370,18 @@ func sharedTokenProblems(files map[string]productionFile, allowed map[string]tok
 // tokenCounter resolves file-wide bindings once, including assignments outside the declaration being counted.
 func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 	info := file.info
+	if info == nil {
+		imports := make(map[string]string, len(file.file.Imports))
+		for name, dependency := range fileImports(file.file) {
+			if name == "." {
+				name += dependency
+			}
+			imports[name] = dependency
+		}
+		return func(root ast.Node) tokenDebt {
+			return countSyntaxTokens(root, imports)
+		}
+	}
 	constVars := collectConstOnlyVars(file.file, info)
 	alphaFnVars, scaleFnVars := collectOpacityFnVars(file.file, info)
 	return func(root ast.Node) tokenDebt {
@@ -366,14 +413,129 @@ func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 }
 
 func isMyGoColorType(typ types.Type) bool {
-	if typ == nil {
+	return namedType(typ, mygoUIImportPath, "Color")
+}
+
+// countSyntaxTokens covers references that can be identified without linking
+// a platform file to the rest of its package.
+func countSyntaxTokens(root ast.Node, imports map[string]string) tokenDebt {
+	var total tokenDebt
+	selectorNames := map[*ast.Ident]bool{}
+	ast.Inspect(root, func(n ast.Node) bool {
+		var constructor ast.Expr
+		switch node := n.(type) {
+		case *ast.SelectorExpr:
+			selectorNames[node.Sel] = true
+			constructor = node
+		case *ast.Ident:
+			if !selectorNames[node] {
+				constructor = node
+			}
+		case *ast.CompositeLit:
+			if len(node.Elts) != 0 && syntaxColor(node.Type, imports, 0) {
+				total.colorLit++
+			}
+		case *ast.CallExpr:
+			fun := ast.Unparen(node.Fun)
+			if len(node.Args) == 2 && syntaxImportMember(fun, imports, milaThemeImportPath) == "ScaleAlpha" &&
+				syntaxStaticNumber(node.Args[1]) {
+				total.staticAlpha++
+			}
+			if sel, ok := fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Alpha" &&
+				(len(node.Args) == 1 || len(node.Args) == 2) &&
+				syntaxColor(sel.X, imports, 0) && syntaxStaticNumber(node.Args[len(node.Args)-1]) {
+				total.staticAlpha++
+			}
+		}
+		switch syntaxImportMember(constructor, imports, mygoUIImportPath) {
+		case "Hex", "RGB", "RGBA":
+			total.colorLit++
+		}
+		return true
+	})
+	return total
+}
+
+func syntaxImportMember(expr ast.Expr, imports map[string]string, dependency string) string {
+	switch node := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		if node.Obj == nil && imports["."+dependency] == dependency {
+			return node.Name
+		}
+	case *ast.SelectorExpr:
+		if pkg, ok := node.X.(*ast.Ident); ok && pkg.Obj == nil && imports[pkg.Name] == dependency {
+			return node.Sel.Name
+		}
+	}
+	return ""
+}
+
+func syntaxColor(expr ast.Expr, imports map[string]string, depth int) bool {
+	if depth > 32 {
 		return false
 	}
-	named, ok := typ.(*types.Named)
-	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
-		return false
+	if syntaxImportMember(expr, imports, mygoUIImportPath) == "Color" {
+		return true
 	}
-	return named.Obj().Pkg().Path() == mygoUIImportPath && named.Obj().Name() == "Color"
+	switch node := ast.Unparen(expr).(type) {
+	case *ast.CompositeLit:
+		return syntaxColor(node.Type, imports, depth+1)
+	case *ast.CallExpr:
+		switch syntaxImportMember(node.Fun, imports, mygoUIImportPath) {
+		case "Hex", "RGB", "RGBA":
+			return true
+		}
+		return syntaxColor(node.Fun, imports, depth+1)
+	case *ast.Ident:
+		if node.Obj == nil {
+			return false
+		}
+		switch decl := node.Obj.Decl.(type) {
+		case *ast.TypeSpec:
+			return decl.Assign.IsValid() && syntaxColor(decl.Type, imports, depth+1)
+		case *ast.Field:
+			return syntaxColor(decl.Type, imports, depth+1)
+		case *ast.ValueSpec:
+			if decl.Type != nil {
+				return syntaxColor(decl.Type, imports, depth+1)
+			}
+			if len(decl.Names) == len(decl.Values) {
+				for i, name := range decl.Names {
+					if name.Obj == node.Obj {
+						return syntaxColor(decl.Values[i], imports, depth+1)
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if len(decl.Lhs) == len(decl.Rhs) {
+				for i, lhs := range decl.Lhs {
+					if id, ok := lhs.(*ast.Ident); ok && id.Obj == node.Obj {
+						return syntaxColor(decl.Rhs[i], imports, depth+1)
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func syntaxStaticNumber(expr ast.Expr) bool {
+	switch node := ast.Unparen(expr).(type) {
+	case *ast.BasicLit:
+		return node.Kind == token.INT || node.Kind == token.FLOAT
+	case *ast.UnaryExpr:
+		return syntaxStaticNumber(node.X)
+	case *ast.BinaryExpr:
+		return syntaxStaticNumber(node.X) && syntaxStaticNumber(node.Y)
+	case *ast.Ident:
+		return node.Obj != nil && node.Obj.Kind == ast.Con
+	case *ast.CallExpr:
+		if id, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && id.Obj == nil &&
+			(id.Name == "float32" || id.Name == "float64") && len(node.Args) == 1 {
+			return syntaxStaticNumber(node.Args[0])
+		}
+	}
+	return false
 }
 
 func isColorAlphaSelector(sel *ast.SelectorExpr, info *types.Info) bool {

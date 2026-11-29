@@ -49,3 +49,42 @@ func TestFileChangeReturnsBeforeReadingBytes(t *testing.T) {
 		t.Fatal("file selection did not yield to the FileReader completion")
 	}
 }
+
+func TestMissingFileListReturnsNoCandidates(t *testing.T) {
+	for _, files := range []js.Value{js.Null(), js.Undefined()} {
+		if got := readBrowserFiles(files); len(got) != 0 {
+			t.Errorf("readBrowserFiles(%v) = %+v, want no candidates", files, got)
+		}
+	}
+}
+
+func TestEmptyFileReadDistinguishesSuccessFromFailure(t *testing.T) {
+	global := js.Global()
+	reader := global.Get("FileReader")
+	t.Cleanup(func() { global.Set("FileReader", reader) })
+	files := global.Get("Function").New(`
+		globalThis.FileReader = class {
+			readAsArrayBuffer(file) {
+				this.result = file.result;
+				setTimeout(() => this.onloadend(), 0);
+			}
+		};
+		return [
+			{ name: "empty.txt", size: 0, type: "text/plain", result: new ArrayBuffer(0) },
+			{ name: "null.txt", size: 0, type: "text/plain", result: null },
+			{ name: "undefined.txt", size: 0, type: "text/plain" },
+		];
+	`).Invoke()
+	selected := readBrowserFiles(files)
+	if len(selected) != 3 {
+		t.Fatalf("got %d candidates, want 3", len(selected))
+	}
+	if item := selected[0]; len(item.Data) != 0 || item.ReadError != "" {
+		t.Errorf("empty file should succeed: %+v", item)
+	}
+	for _, item := range selected[1:] {
+		if item.ReadError == "" {
+			t.Errorf("missing FileReader result has no error: %+v", item)
+		}
+	}
+}

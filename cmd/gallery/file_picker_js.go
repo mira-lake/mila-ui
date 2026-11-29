@@ -42,6 +42,9 @@ func openBrowserFilePicker(req dropzone.PickerRequest, deliver func(gallery.Host
 }
 
 func readBrowserFiles(files js.Value) []dropzone.Candidate {
+	if files.IsNull() || files.IsUndefined() {
+		return nil
+	}
 	const byteLimit = 64 << 20
 	remaining := int64(byteLimit)
 	var selected []dropzone.Candidate
@@ -54,8 +57,9 @@ func readBrowserFiles(files js.Value) []dropzone.Candidate {
 		if item.Size > remaining {
 			item.ReadError = "Selected file contents exceed 64 MiB"
 		} else {
-			item.Data = readBrowserFile(file)
-			if int64(len(item.Data)) != item.Size {
+			data, ok := readBrowserFile(file)
+			item.Data = data
+			if !ok || int64(len(data)) != item.Size {
 				item.ReadError = "Could not read the selected file"
 			}
 			remaining -= int64(len(item.Data))
@@ -65,7 +69,7 @@ func readBrowserFiles(files js.Value) []dropzone.Candidate {
 	return selected
 }
 
-func readBrowserFile(file js.Value) []byte {
+func readBrowserFile(file js.Value) ([]byte, bool) {
 	reader := js.Global().Get("FileReader").New()
 	done := make(chan struct{})
 	finish := js.FuncOf(func(_ js.Value, _ []js.Value) any {
@@ -78,11 +82,11 @@ func readBrowserFile(file js.Value) []byte {
 	reader.Set("onloadend", js.Null())
 	finish.Release()
 	result := reader.Get("result")
-	if result.IsNull() {
-		return nil
+	if result.IsNull() || result.IsUndefined() {
+		return nil, false
 	}
 	source := js.Global().Get("Uint8Array").New(result)
 	data := make([]byte, source.Length())
 	js.CopyBytesToGo(data, source)
-	return data
+	return data, true
 }

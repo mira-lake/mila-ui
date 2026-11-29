@@ -78,11 +78,12 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 }
 
 func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
-	api, err := readPackageAPI(source, "ui/codeblock")
+	const pkg = "ui/codeblock"
+	fset, files, err := parseGoFiles(source, pkg, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return syntaxAPI{}, err
 	}
-	_, files, err := parseGoFiles(source, "ui/codeblock", parser.SkipObjectResolution)
+	api, err := readPackageAPIFromFiles(pkg, fset, files)
 	if err != nil {
 		return syntaxAPI{}, err
 	}

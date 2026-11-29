@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +16,40 @@ import (
 	"testing/fstest"
 	"unicode/utf8"
 )
+
+func TestGalleryDataScopes(t *testing.T) {
+	const source = `package gallery
+func example() string {
+	name := "outer"
+	suffix := "unused"
+	if name := "if"; name == "if" {
+		name := "body"
+		_ = name
+	}
+	{
+		name := "block"
+		_ = name
+		suffix = " suffix"
+	}
+	switch name := name + suffix; name {
+	case "outer suffix":
+		return name
+	default:
+		return "wrong"
+	}
+}
+`
+	file, err := parser.ParseFile(token.NewFileSet(), "catalog.go", source, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gallery := &gallerySource{}
+	body := file.Decls[0].(*ast.FuncDecl).Body.List
+	got, returned := gallery.evalBlock(body, evalScope{}, 0)
+	if !returned || got != "outer suffix" {
+		t.Fatalf("gallery helper returned %v (returned %t), want outer suffix", got, returned)
+	}
+}
 
 func checkout(t *testing.T) fs.FS {
 	t.Helper()

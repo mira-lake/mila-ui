@@ -56,6 +56,24 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 	}
 	sort.Strings(names)
 
+	funcName := func(name string) string {
+		if custom, ok := specialNames[name]; ok {
+			return custom
+		}
+		return toPascal(name)
+	}
+	used := map[string]string{
+		"ByName": "ByName lookup", "NameOf": "NameOf lookup",
+		"Must": "Must lookup", "Names": "Names inventory",
+	}
+	claim := func(fn, name string) error {
+		if previous, ok := used[fn]; ok {
+			return fmt.Errorf("icon accessor %s collides for %q and %q", fn, previous, name)
+		}
+		used[fn] = name
+		return nil
+	}
+
 	var buf bytes.Buffer
 	buf.WriteString(headerComment)
 	buf.WriteString("\npackage " + pkgName + "\n\n")
@@ -142,16 +160,13 @@ var allNames = []string{
 	}
 	buf.WriteString("}\n\n")
 
-	used := map[string]bool{}
+	glyphs := make(map[string]bool, len(names))
 	for _, n := range names {
-		fn := toPascal(n)
-		if custom, ok := specialNames[n]; ok {
-			fn = custom
+		fn := funcName(n)
+		if err := claim(fn, n); err != nil {
+			return err
 		}
-		if used[fn] {
-			continue
-		}
-		used[fn] = true
+		glyphs[n] = true
 		if role := metadata.Roles[n]; role != "" {
 			fmt.Fprintf(&buf, "// %s returns the shared %q glyph (%s). Treat it as read-only.\n", fn, n, role)
 		} else {
@@ -160,15 +175,18 @@ var allNames = []string{
 		fmt.Fprintf(&buf, "func %s() *ui.SVG { return mustLoad(%q) }\n\n", fn, n)
 	}
 	for _, name := range aliasNames {
-		fn, target := toPascal(name), metadata.Aliases[name]
-		if used[fn] {
-			continue
-		}
-		if !used[toPascal(target)] {
+		fn, target := funcName(name), metadata.Aliases[name]
+		if !glyphs[target] {
 			return fmt.Errorf("alias %s targets missing glyph %s", name, target)
 		}
-		used[fn] = true
-		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return mustLoad(%q) }\n\n", fn, toPascal(target), fn, target)
+		if used[fn] == target {
+			// This spelling already resolves to the canonical accessor.
+			continue
+		}
+		if err := claim(fn, name); err != nil {
+			return err
+		}
+		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return mustLoad(%q) }\n\n", fn, funcName(target), fn, target)
 	}
 
 	formatted, err := format.Source(buf.Bytes())

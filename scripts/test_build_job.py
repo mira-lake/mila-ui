@@ -96,6 +96,19 @@ class BuildJobTest(unittest.TestCase):
                 with BuildJob(tmp):pass
             self.assertEqual(list(Path(tmp).glob('job-*')),[])
 
+    def test_interrupted_owner_write_reclaims_scratch_and_releases_lease(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def interrupt(path, _):
+                (path/'owner.next').write_text('partial marker')
+                raise KeyboardInterrupt
+
+            with patch('build_job.write_owner', side_effect=interrupt):
+                with self.assertRaises(KeyboardInterrupt), BuildJob(tmp):
+                    self.fail('entered an incomplete job')
+            self.assertEqual(list(Path(tmp).glob('job-*')), [])
+            with BuildJob(tmp) as job:
+                self.assertTrue((job.path/'owner.json').is_file())
+
     def test_low_cache_space_releases_lease_and_keeps_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             from types import SimpleNamespace
@@ -177,6 +190,39 @@ class BuildJobTest(unittest.TestCase):
                 self.assertTrue((cache/'keep').exists())
             finally:
                 if p.poll() is None:p.kill();p.wait()
+
+    def test_exited_leader_gives_descendant_time_to_handle_sigterm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            child = '''
+from pathlib import Path
+import signal
+import sys
+import time
+
+def stop(*_):
+    time.sleep(0.15)
+    Path(sys.argv[1]).write_text("stopped")
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, stop)
+print("ready", flush=True)
+signal.pause()
+'''
+            leader = '''
+import subprocess
+import sys
+
+child = subprocess.Popen([sys.executable, "-c", *sys.argv[1:]],
+                         stdout=subprocess.PIPE, text=True)
+assert child.stdout.readline().strip() == "ready"
+'''
+            with BuildJob(root/'scratch') as job:
+                receipt = root/'receipt'
+                self.assertEqual(job.run([sys.executable, '-c', leader, child, str(receipt)]), 0)
+                self.assertEqual(receipt.read_text(), 'stopped')
+                path = job.path
+            self.assertFalse(path.exists())
 
     def test_different_roots_and_jobs_share_cache_and_preserve_flags(self):
         with tempfile.TemporaryDirectory() as tmp:

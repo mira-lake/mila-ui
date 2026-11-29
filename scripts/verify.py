@@ -23,8 +23,9 @@ def build_env():
     for name in git('rev-parse', '--local-env-vars').splitlines():
         env.pop(name, None)
     binary = subprocess.run(['git', 'config', '--get', 'mila.goBinary'], capture_output=True, text=True)
-    if binary.returncode == 0:
-        env['PATH'] = str(Path(binary.stdout.strip()).parent) + os.pathsep + env.get('PATH', '')
+    configured = binary.stdout.strip()
+    if binary.returncode == 0 and configured:
+        env['PATH'] = str(Path(configured).parent) + os.pathsep + env.get('PATH', '')
     return env
 
 
