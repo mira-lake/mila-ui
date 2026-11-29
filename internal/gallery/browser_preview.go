@@ -492,6 +492,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	case pageTransitionID:
 		return func(s *State, c *ui.Context) { renderPageTransition(c, &s.PageTransitions.Previews[0], true) }
+	case panelRevealID:
+		return func(s *State, c *ui.Context) { renderPanelRevealPreview(c, &s.PanelReveals.Previews[0]) }
 	case textMotionID:
 		return func(s *State, c *ui.Context) { renderTextMotionPreview(c, &s.TextMotions.Previews[0]) }
 	case morphIconID:

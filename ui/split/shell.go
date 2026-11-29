@@ -9,12 +9,14 @@ import (
 // actual available content width. Retain both width values on the window model;
 // initialize them to 220 and 320 DIPs. Only native divider input changes them.
 // Pane selects an explicit single-region presentation for a narrow container.
+// ReduceMotion disables animated A2/C1 panel reveals in addition to the system preference.
 type ShellLayoutOptions struct {
 	Width                        float32
 	NavigationWidth, ToolWidth   *float32
 	NavigationClosed, ToolClosed bool
 	CardsClosed                  bool
 	Pane                         WorkbenchPane
+	ReduceMotion                 bool
 }
 
 // ShellLayoutSlots supplies region callbacks without transferring application state
@@ -63,6 +65,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 				Width: workspace, NavigationWidth: o.NavigationWidth, ToolWidth: o.ToolWidth,
 				NavigationReset: 220, ToolReset: 320, Pane: o.Pane,
 				NavigationClosed: o.NavigationClosed, ToolClosed: o.ToolClosed,
+				ReduceMotion: o.ReduceMotion,
 			}, func() {
 				if slots.Navigation != nil {
 					slots.Navigation()

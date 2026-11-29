@@ -105,6 +105,7 @@ type State struct {
 	Breadcrumbs             breadcrumbFamily
 	Segmented               segmentedFamily
 	PageTransitions         pageTransitionFamily
+	PanelReveals            panelRevealFamily
 	TextMotions             textMotionFamily
 	MorphIcons              morphIconFamily
 	FloatingPanels          floatingPanelFamily
@@ -171,6 +172,7 @@ func New() *State {
 		Layouts:         newLayoutFamily(),
 		Segmented:       newSegmentedFamily(),
 		PageTransitions: newPageTransitionFamily(),
+		PanelReveals:    newPanelRevealFamily(),
 		TextMotions:     newTextMotionFamily(),
 		MorphIcons:      newMorphIconFamily(),
 		FloatingPanels:  newFloatingPanelFamily(),

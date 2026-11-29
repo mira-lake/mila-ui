@@ -40,7 +40,9 @@ type dividerState struct {
 
 // nativeDivider owns only the lifetime of the native divider. Pane contents
 // stay under their existing parents when the divider loses its input owner.
-func nativeDivider(c *ui.Context, rail ui.Element, visible bool, width *float32, reset, minPane, room float32) {
+// When hideVisual is true, the native Split draws at opacity 0 while rail
+// keeps its opacity-1 disabled watcher and keyboard focusability.
+func nativeDivider(c *ui.Context, rail ui.Element, visible, hideVisual bool, width *float32, reset, minPane, room float32) {
 	state := ui.Local(rail, "divider", func() dividerState { return dividerState{} })
 	inView := rail.InView()
 	present := visible && width != nil && !c.WindowHidden()
@@ -71,22 +73,26 @@ func nativeDivider(c *ui.Context, rail ui.Element, visible bool, width *float32,
 	}
 	rail.Children(func() {
 		c.Key(state.generation)
+		var sp ui.Element
 		if *width >= minPane && *width <= room {
-			ui.Split(c, width, emptyPane, emptyPane).SplitReset(reset).Fill()
-			return
-		}
-		// Keep invalid or oversized preferences out of native flex arithmetic.
-		// Only a native user edit can replace the caller's saved value.
-		size := fittedWidth(width, minPane, room)
-		if *width > room {
-			// Stay just outside the visible range so resetting to the shown
-			// width still delivers a change, even while compressed.
-			size = math.Nextafter32(size, math.MaxFloat32)
-			if size == reset {
+			sp = ui.Split(c, width, emptyPane, emptyPane).SplitReset(reset).Fill()
+		} else {
+			// Keep invalid or oversized preferences out of native flex arithmetic.
+			// Only a native user edit can replace the caller's saved value.
+			size := fittedWidth(width, minPane, room)
+			if *width > room {
+				// Stay just outside the visible range so resetting to the shown
+				// width still delivers a change, even while compressed.
 				size = math.Nextafter32(size, math.MaxFloat32)
+				if size == reset {
+					size = math.Nextafter32(size, math.MaxFloat32)
+				}
 			}
+			sp = ui.Split(c, &size, emptyPane, emptyPane).SplitReset(reset).Fill().OnChange(func() { *width = size })
 		}
-		ui.Split(c, &size, emptyPane, emptyPane).SplitReset(reset).Fill().OnChange(func() { *width = size })
+		if hideVisual {
+			sp.Opacity(0)
+		}
 	})
 }
 
@@ -143,7 +149,7 @@ func SplitLayout(c *ui.Context, o Options, main, side func()) ui.Element {
 		c.Key("rail")
 		rail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
 			Hidden(!showRail)
-		nativeDivider(c, rail, showRail, o.SideWidth, o.Reset, minPane, width)
+		nativeDivider(c, rail, showRail, false, o.SideWidth, o.Reset, minPane, width)
 		c.Key("panes")
 		ui.Row(c).Fill().ZIndex(1).PassThrough().AlignItems(ui.Stretch).Children(func() {
 			c.Key("main")

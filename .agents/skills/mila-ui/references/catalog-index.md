@@ -48,7 +48,7 @@
 | `ui/menubar` | Provides horizontal application menu bars with roving focus and nested submenus. | `MenuBar`, `Options` | [doc.go](../../../../ui/menubar/doc.go) |
 | `ui/messagenav` | Provides conversation turn, chapter and search navigation. | `Options`, `State`, `Directory`, `Navigator`, `Rail`, `DirectoryOptions`, `NavigatorOptions`, `NavigatorState` | [doc.go](../../../../ui/messagenav/doc.go) |
 | `ui/meter` | Provides capacity bars and readings, resource usage meters and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextCapacityWith` | [doc.go](../../../../ui/meter/doc.go) |
-| `ui/motion` | Configures native collection row transitions, table styling, direction-aware numeric rolling, blur-and-rise text entrances, busy status text shimmer. | `ApplyNumeric`, `BlurOutUp`, `NumericText`, `BlurOutUpOptions`, `NumericOptions`, `RenderTextSwap`, `TextShimmer`, `TextSwap` | [doc.go](../../../../ui/motion/doc.go) |
+| `ui/motion` | Configures native collection row transitions, table styling, direction-aware numeric rolling, blur-and-rise text entrances, busy status text shimmer. | `ApplyNumeric`, `BlurOutUp`, `NumericText`, `BlurOutUpOptions`, `NumericOptions`, `PanelReveal`, `RenderTextSwap`, `TextShimmer` | [doc.go](../../../../ui/motion/doc.go) |
 | `ui/notification` | Provides non-modal window toast notifications with expanded and collapsible stack viewports. | `Options`, `State`, `NotificationViewport`, `NotificationViewportWithOptions`, `NotificationViewportOptions` | [doc.go](../../../../ui/notification/doc.go) |
 | `ui/notificationcenter` | Presents a bounded, host-owned notification inbox. | `Options`, `State`, `Center` | [doc.go](../../../../ui/notificationcenter/doc.go) |
 | `ui/pagetransition` | Provides direction-aware transitions between caller-owned pages inside a bounded region. | `Options`, `Region` | [doc.go](../../../../ui/pagetransition/doc.go) |
@@ -92,7 +92,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (520 forms, 111 modules)
+## Gallery showroom (521 forms, 112 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -137,6 +137,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Sidebar | `Sidebar-01..Sidebar-09` | `sidebar` | [sidebar.go](../../../../internal/gallery/sidebar.go) |
 | Stepper | `Stepper-01..Stepper-07` | `stepper` | [stepper.go](../../../../internal/gallery/stepper.go) |
 | Page Transition | `PageTransition-01` | `page-transition` | [page_transition.go](../../../../internal/gallery/page_transition.go) |
+| Panel Reveal | `PanelReveal-01` | `panel-reveal` | [panel_reveal.go](../../../../internal/gallery/panel_reveal.go) |
 | Text Motion | `TextMotion-01` | `text-motion` | [text_motion.go](../../../../internal/gallery/text_motion.go) |
 | Morphing Icons | `MorphIcon-01` | `morph-icon` | [morph_icon.go](../../../../internal/gallery/morph_icon.go) |
 | Task Checklist | `TaskChecklist-01..TaskChecklist-02` | `stepper`, `task-checklist` | [stepper.go](../../../../internal/gallery/stepper.go), [task_checklist.go](../../../../internal/gallery/task_checklist.go) |

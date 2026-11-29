@@ -54,6 +54,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),
 	catalogIdentity("Sidebar-01", "Grouped Sidebar", sidebarCatalogEntry(0)),
 	catalogIdentity("PageTransition-01", "Page Transition", pageTransitionCatalogEntry()),
+	catalogIdentity("PanelReveal-01", "Panel Reveal", panelRevealCatalogEntry()),
 	catalogIdentity("TextMotion-01", "Text Motion", textMotionCatalogEntry()),
 	catalogIdentity("MorphIcon-01", "Morphing Icons", morphIconCatalogEntry()),
 	catalogIdentity("Divider-01", "Single Line Divider", dividerCatalogEntry(0)),
