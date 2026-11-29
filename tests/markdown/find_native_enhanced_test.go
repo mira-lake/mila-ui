@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/markdown"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFindAfterCompletedStreamFinishesReveal(t *testing.T) {
@@ -110,6 +111,68 @@ func TestFindCurrentSurvivesNativeRecordRemoval(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused("正文压缩。") {
 		t.Fatal("close did not focus surviving text")
+	}
+}
+
+func TestFindMatchColorsDistinctAndLegible(t *testing.T) {
+	cases := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{name: "light", mode: theme.AppearanceLight},
+		{name: "dark", mode: theme.AppearanceDark},
+		{name: "black", mode: theme.AppearanceBlack},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			var state markdownui.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Themed(c, app.Theme).Fill().Background(app.Theme.Background).Children(func() {
+					markdownui.MarkdownReader(c, &state, "Alpha match beta match gamma.", markdownui.MarkdownReaderOptions{Find: true, Height: 160})
+				})
+			}, 440, 240)
+			tt.Frame()
+			if err := tt.Click("文内查找"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("match")
+			tt.Frame()
+			if state.Native.Find == nil || state.Native.Find.Count() != 2 {
+				t.Fatalf("expected 2 hits, got %v", state.Native.Find)
+			}
+			other := state.Native.Find.MatchColor
+			active := state.Native.Find.CurrentColor
+			if other == (ui.Color{}) || active == (ui.Color{}) {
+				t.Fatalf("expected non-zero find colors, got match=%v current=%v", other, active)
+			}
+			if other == active {
+				t.Fatalf("expected distinct current and non-current match colors, both %v", active)
+			}
+			tok := theme.TokensFor(app.Theme)
+			for label, fill := range map[string]ui.Color{"other": other, "current": active} {
+				bg := theme.Composite(fill, tok.Surface.Base)
+				if ratio := theme.ContrastRatio(tok.Text.Primary, bg); ratio < theme.ContrastNormalText {
+					t.Errorf("%s match background contrast %.2f < %.2f", label, ratio, theme.ContrastNormalText)
+				}
+			}
+			before := tt.Image()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			after := tt.Image()
+			if before.Bounds() != after.Bounds() {
+				t.Fatal("rendered image bounds changed")
+			}
+			diffPixels := 0
+			for i := range before.Pix {
+				if before.Pix[i] != after.Pix[i] {
+					diffPixels++
+				}
+			}
+			if diffPixels == 0 {
+				t.Fatal("advancing active find match did not visibly change highlight")
+			}
+		})
 	}
 }
 

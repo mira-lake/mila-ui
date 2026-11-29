@@ -13,6 +13,8 @@ import (
 // Do not copy it after use. Query may change between builds.
 type FindState struct {
 	Query                   string
+	MatchColor              ui.Color
+	CurrentColor            ui.Color
 	targetBlock, targetLine int
 	current, count, seen    int
 	source, query           string
@@ -97,11 +99,17 @@ func (f *FindState) index(block, line int, text string) *findText {
 	return cached
 }
 
-func (r findRecord) decorate(current int, th Theme) bool {
+func (r findRecord) decorate(current int, th Theme, matchColor, currentColor ui.Color) bool {
+	if matchColor == (ui.Color{}) {
+		matchColor = th.Link.Alpha(.18)
+	}
+	if currentColor == (ui.Color{}) {
+		currentColor = th.Link.Alpha(.38)
+	}
 	for j, hit := range r.text.ranges {
-		color := th.Link.Alpha(.18)
+		color := matchColor
 		if j == current {
-			color = th.Link.Alpha(.38)
+			color = currentColor
 		}
 		r.text.decorations[j] = ui.TextDecoration{Start: hit[0], End: hit[1], Color: color}
 	}
@@ -129,7 +137,7 @@ func (p *findPass) text(el ui.Element, block, line int, text string, th Theme) {
 	record := findRecord{element: el, block: block, line: line, text: cached}
 	at := f.current - f.seen
 	// A custom transform or unsupported paragraph must not create phantom hits.
-	if !record.decorate(at, th) {
+	if !record.decorate(at, th, f.MatchColor, f.CurrentColor) {
 		return
 	}
 	if f.seen == 0 {
@@ -151,7 +159,7 @@ func (p *findPass) finish(th Theme) {
 		// repair its decoration and target in this build, without a redraw loop.
 		f.current = 0
 		f.reveal++
-		if p.first.decorate(0, th) {
+		if p.first.decorate(0, th, f.MatchColor, f.CurrentColor) {
 			f.selectRecord(p.first, 0)
 		}
 	}
