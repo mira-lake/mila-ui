@@ -18,6 +18,13 @@ var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", 
 func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
 
+type readingLabelMeasureKey struct {
+	locale   string
+	font     string
+	fontSize float32
+	slim     bool
+}
+
 type usageCodeKey struct {
 	Locale                string
 	Added, Known, Unknown bool
@@ -26,6 +33,8 @@ type usageCodeKey struct {
 type usageDemo struct {
 	Added, Known, Expanded, Unknown, initialized bool
 	Step                                         int
+	labelMeasureKey                              readingLabelMeasureKey
+	labelMeasureW                                float32
 	code                                         exampleCodeCache[usageCodeKey]
 }
 type usageFamily struct{ Forms, Previews [13]usageDemo }
@@ -127,6 +136,10 @@ func usageSampleNumber(v float64) string {
 }
 
 func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
+	renderUsageMeterAtWidth(c, index, d, 0)
+}
+
+func renderUsageMeterAtWidth(c *ui.Context, index int, d *usageDemo, availW float32) {
 	d.init()
 	width := float32(460)
 	if index == 2 {
@@ -142,9 +155,13 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	if index != 9 && index != 12 {
 		root.MaxWidth(width)
 	}
+	effectiveW := availW
+	if effectiveW <= 0 {
+		effectiveW = root.LayoutBounds().W
+	}
 	root.Children(func() {
 		if index >= 7 {
-			renderCapacityReading(c, index, d)
+			renderCapacityReading(c, index, d, effectiveW)
 		} else if index == 6 {
 			meter.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
 		} else {
@@ -206,12 +223,11 @@ func (s *State) usageMeterSections(index int) []documentSection {
 			if !s.Browser.ModuleStageOnly && index < 7 {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
-			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
+			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeterAtWidth(c, index, d, width) }, Settings: func() {
 				if index >= 7 {
 					if capacityReadingBaseKind(index) == 7 {
 						button.Button(c, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start).OnClick(func() {
 							d.Step = (d.Step + 1) % 3
-							d.Added = d.Step > 0
 						})
 					} else {
 						button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)

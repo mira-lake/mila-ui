@@ -79,8 +79,15 @@ func (d *areaChartDemo) prepare(index int, language string) {
 		d.fixtureKey, d.initialized = key, true
 	}
 }
+func formatAreaValue(v float64) string {
+	if r := math.Round(v*10) / 10; r == math.Trunc(r) {
+		return fmt.Sprintf("%.0f", r+0)
+	}
+	return fmt.Sprintf("%.1f", v)
+}
+
 func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOptions {
-	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: areaCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "kToken", Height: 250, Curve: chart.CurveMonotone, ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}, Gradient: index == 1}
+	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: areaCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "kToken", Height: 250, Curve: chart.CurveMonotone, ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: formatAreaValue}, Gradient: index == 1}
 	if index == 0 {
 		o.Curve = chart.CurveLinear
 	}
@@ -144,7 +151,7 @@ func (d *areaChartDemo) source(index int, language string) string {
 		if index == 0 {
 			curve = "mygochart.CurveLinear"
 		}
-		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.1f\", v) },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
+		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string {\n            if r := math.Round(v*10) / 10; r == math.Trunc(r) {\n                return fmt.Sprintf(\"%%.0f\", r+0)\n            }\n            return fmt.Sprintf(\"%%.1f\", v)\n        },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
 		return b.String()
 	})
 }

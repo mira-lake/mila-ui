@@ -3,11 +3,17 @@ package segmented
 import (
 	"math"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	segmentedTrackGap   float32 = 2
+	segmentedFontWeight int     = 500
 )
 
 // SegmentOption is one exclusive choice. IDs must be nonempty and unique;
@@ -65,14 +71,47 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		group.FillWidth()
 	}
 	owner := ui.Local(group, "mila-segmented-motion", func() segmentedMotionOwner { return segmentedMotionOwner{} })
-	minWidths := owner.itemMinWidths(c, t.Font, options, o)
+	padding, fontSize := segmentedItemMetrics(o.Size)
+	style := segmentedMeasureStyle{
+		font:     ui.Font{Family: t.Font, Size: fontSize, Weight: segmentedFontWeight, Lang: c.Locale()},
+		padding:  padding,
+		iconSize: o.Size.IconSize(),
+		iconOnly: o.IconOnly,
+		vertical: o.Vertical,
+	}
+	availW := float32(0)
+	if gw := group.LayoutBounds().W; gw > 0 {
+		availW = max(0, gw-2*theme.SpaceMicro)
+	}
+	wordWidths := owner.itemWordWidths(style, options)
+	minWidths := owner.planMinWidths(wordWidths, availW, o)
+	planOpts := segmentedPlanOptions{
+		size:     o.Size,
+		block:    o.Block,
+		vertical: o.Vertical,
+		round:    o.Round,
+		iconOnly: o.IconOnly,
+	}
+	services := c.Services()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	group.Children(func() {
 		c.Key("choices")
-		segmentedTrack(c, o).Children(func() {
+		choices := segmentedTrack(c, o)
+		choices.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			if !group.Valid() {
+				return
+			}
+			if gw := group.LayoutBounds().W; gw > 0 {
+				observed := max(0, gw-2*theme.SpaceMicro)
+				if owner.planNeedsUpdate(observed, planOpts) {
+					services.Invalidate()
+				}
+			}
+		})
+		choices.Children(func() {
 			for i, option := range options {
 				c.Key(option.ID)
-				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, innerRadius, minWidths[i]).
+				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, style, innerRadius, minWidths[i]).
 					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled).FocusRingOffset(-3)
 				if o.IconOnly {
 					item.Tooltip(option.Label)
@@ -97,7 +136,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				if o.OnChange != nil {
 					item.OnChange(func() { o.OnChange(string(*selected)) })
 				}
-				item.Children(func() { segmentedContent(c, option, o) })
+				item.Children(func() { segmentedContent(c, option, o, style) })
 			}
 		})
 		// A noninteractive underlay gives the native matched face its target box.
@@ -108,12 +147,12 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		track.Children(func() {
 			for i, option := range options {
 				c.Key(option.ID)
-				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius, minWidths[i]).Disabled(groupDisabled || option.Disabled)
+				slot := segmentedItemGeometry(ui.Box(c), o, style, innerRadius, minWidths[i]).Disabled(groupDisabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
 						segmentedThumb(c, owner, innerRadius, reduced, tok)
 					}
-					segmentedContent(c, option, o).Opacity(0)
+					segmentedContent(c, option, o, style).Opacity(0)
 				})
 			}
 		})
@@ -122,7 +161,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 }
 
 func segmentedTrack(c *ui.Context, o Options) ui.Element {
-	track := ui.Row(c).Wrap().MinWidth(0).MaxWidthPercent(100).Gap(2).AlignItems(ui.Stretch)
+	track := ui.Row(c).Wrap().MinWidth(0).MaxWidthPercent(100).Gap(segmentedTrackGap).AlignItems(ui.Stretch)
 	if o.Vertical {
 		track.Column().NoWrap()
 	}
@@ -140,29 +179,28 @@ func segmentedItemMetrics(size button.Size) (padding, fontSize float32) {
 	}
 }
 
-func segmentedItemGeometry(item ui.Element, o Options, radius, minWidth float32) ui.Element {
-	padding, fontSize := segmentedItemMetrics(o.Size)
+func segmentedItemGeometry(item ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth float32) ui.Element {
 	item.Shrink(0).MinWidth(minWidth).MaxWidthPercent(100).MinHeight(o.Size.Height()).
-		Padding(theme.SpaceMicro, padding).Radius(radius).Center().FontSize(fontSize).FontWeight(500)
-	if o.Round {
-		item.MinWidth(max(minWidth, o.Size.Height()+8))
-	}
+		Padding(theme.SpaceMicro, style.padding).Radius(radius).Center().
+		Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight)
 	if o.Block && !o.Vertical {
 		item.Basis(0).Grow(1).Shrink(1)
 	}
 	if o.IconOnly {
-		item.Padding(theme.SpaceMicro).MinWidth(o.Size.Height())
+		item.Padding(theme.SpaceMicro)
 	}
 	return item
 }
 
-func segmentedContent(c *ui.Context, option SegmentOption, o Options) ui.Element {
+func segmentedContent(c *ui.Context, option SegmentOption, o Options, style segmentedMeasureStyle) ui.Element {
 	return ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceInline).Center().AccessHidden(true).Children(func() {
 		if option.Icon != nil {
-			ui.Icon(c, option.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).Shrink(0)
+			ui.Icon(c, option.Icon).Size(style.iconSize, style.iconSize).Shrink(0)
 		}
 		if !o.IconOnly || option.Icon == nil {
-			ui.Text(c, option.Label).MinWidth(0).Shrink(1).TextAlign(ui.Center)
+			ui.Text(c, option.Label).
+				Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight).Lang(style.font.Lang).
+				MinWidth(0).Shrink(1).TextAlign(ui.Center)
 		}
 	})
 }
@@ -172,77 +210,187 @@ type segmentedMinWidthItem struct {
 	hasIcon bool
 }
 
-type segmentedMotionOwner struct {
-	marker   byte
-	font     string
-	size     button.Size
+type segmentedMeasureStyle struct {
+	font     ui.Font
+	padding  float32
+	iconSize float32
 	iconOnly bool
 	vertical bool
-	items    []segmentedMinWidthItem
-	widths   []float32
 }
 
-func (owner *segmentedMotionOwner) itemMinWidths(c *ui.Context, font string, options []SegmentOption, o Options) []float32 {
-	if len(options) == 0 {
+type segmentedPlanOptions struct {
+	size     button.Size
+	block    bool
+	vertical bool
+	round    bool
+	iconOnly bool
+}
+
+type segmentedMotionOwner struct {
+	marker     byte
+	hasStyle   bool
+	style      segmentedMeasureStyle
+	items      []segmentedMinWidthItem
+	wordWidths []float32
+	planned    []float32
+}
+
+func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, options []SegmentOption) []float32 {
+	n := len(options)
+	if n == 0 {
+		clear(owner.items)
+		clear(owner.wordWidths)
+		clear(owner.planned)
+		owner.items = owner.items[:0]
+		owner.wordWidths = owner.wordWidths[:0]
+		owner.planned = owner.planned[:0]
 		return nil
 	}
-	same := owner.font == font && owner.size == o.Size && owner.iconOnly == o.IconOnly && owner.vertical == o.Vertical && len(owner.items) == len(options) && len(owner.widths) == len(options)
-	if same {
-		for i, opt := range options {
-			if owner.items[i].label != opt.Label || owner.items[i].hasIcon != (opt.Icon != nil) {
-				same = false
-				break
-			}
+	styleChanged := !owner.hasStyle || owner.style != style
+	oldLen := len(owner.items)
+	if n < oldLen {
+		clear(owner.items[n:])
+		clear(owner.wordWidths[n:])
+		owner.items = owner.items[:n]
+		owner.wordWidths = owner.wordWidths[:n]
+	} else if n > oldLen {
+		if cap(owner.items) < n {
+			nextItems := make([]segmentedMinWidthItem, n)
+			copy(nextItems, owner.items)
+			owner.items = nextItems
+		} else {
+			owner.items = owner.items[:n]
+		}
+		if cap(owner.wordWidths) < n {
+			nextWidths := make([]float32, n)
+			copy(nextWidths, owner.wordWidths)
+			owner.wordWidths = nextWidths
+		} else {
+			owner.wordWidths = owner.wordWidths[:n]
 		}
 	}
-	if same {
-		return owner.widths
-	}
-	owner.font = font
-	owner.size = o.Size
-	owner.iconOnly = o.IconOnly
-	owner.vertical = o.Vertical
-	if cap(owner.items) < len(options) {
-		owner.items = make([]segmentedMinWidthItem, len(options))
-	} else {
-		owner.items = owner.items[:len(options)]
-	}
-	if cap(owner.widths) < len(options) {
-		owner.widths = make([]float32, len(options))
-	} else {
-		owner.widths = owner.widths[:len(options)]
-	}
-	padding, fontSize := segmentedItemMetrics(o.Size)
 	for i, opt := range options {
-		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: opt.Icon != nil}
-		if o.Vertical || (o.IconOnly && opt.Icon != nil) || opt.Label == "" {
-			owner.widths[i] = 0
+		hasIcon := opt.Icon != nil
+		if !styleChanged && i < oldLen && owner.items[i].label == opt.Label && owner.items[i].hasIcon == hasIcon {
 			continue
 		}
-		wordW := segmentedWidestUnit(c, font, fontSize, opt.Label)
+		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: hasIcon}
+		if style.vertical || (style.iconOnly && hasIcon) || opt.Label == "" {
+			owner.wordWidths[i] = 0
+			continue
+		}
+		wordW := segmentedWidestUnit(style.font, opt.Label)
 		if wordW <= 0 {
-			owner.widths[i] = 0
+			owner.wordWidths[i] = 0
 			continue
 		}
-		minW := float32(math.Ceil(float64(wordW))) + 1 + 2*padding
-		if opt.Icon != nil {
-			minW += o.Size.IconSize() + theme.SpaceInline
+		minW := float32(math.Ceil(float64(wordW))) + 1 + 2*style.padding
+		if hasIcon {
+			minW += style.iconSize + theme.SpaceInline
 		}
-		owner.widths[i] = minW
+		owner.wordWidths[i] = minW
 	}
-	return owner.widths
+	owner.style = style
+	owner.hasStyle = true
+	return owner.wordWidths
+}
+
+func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW float32, o Options) []float32 {
+	n := len(wordWidths)
+	if n == 0 {
+		return nil
+	}
+	if len(owner.planned) > n {
+		clear(owner.planned[n:])
+		owner.planned = owner.planned[:n]
+	} else if cap(owner.planned) < n {
+		owner.planned = make([]float32, n)
+	} else {
+		owner.planned = owner.planned[:n]
+	}
+	opts := segmentedPlanOptions{
+		size:     o.Size,
+		block:    o.Block,
+		vertical: o.Vertical,
+		round:    o.Round,
+		iconOnly: o.IconOnly,
+	}
+	for i := range n {
+		owner.planned[i] = segmentedPlannedWidthAt(wordWidths, owner.items, i, availW, opts)
+	}
+	return owner.planned
+}
+
+func (owner *segmentedMotionOwner) planNeedsUpdate(availW float32, opts segmentedPlanOptions) bool {
+	if len(owner.planned) != len(owner.wordWidths) || len(owner.wordWidths) == 0 {
+		return false
+	}
+	for i, cur := range owner.planned {
+		next := segmentedPlannedWidthAt(owner.wordWidths, owner.items, i, availW, opts)
+		if math.Abs(float64(next-cur)) > 0.5 {
+			return true
+		}
+	}
+	return false
+}
+
+// segmentedPlannedWidthAt computes the MinWidth for item i given the track's
+// observed available width. Both the interactive radio track and the underlay
+// share this plan so selection motion and layout stay aligned while preventing
+// narrow-container overflow and preserving equal-width Block tracks.
+func segmentedPlannedWidthAt(wordWidths []float32, items []segmentedMinWidthItem, i int, availW float32, o segmentedPlanOptions) float32 {
+	if o.vertical {
+		return 0
+	}
+	if o.iconOnly {
+		want := o.size.Height()
+		if i < len(items) && !items[i].hasIcon && wordWidths[i] > want {
+			want = wordWidths[i]
+		}
+		if availW > 0 && want > availW {
+			return availW
+		}
+		return want
+	}
+	floor := float32(0)
+	if o.round {
+		floor = o.size.Height() + 8
+	}
+	if o.block {
+		if availW <= 0 {
+			return 0
+		}
+		var maxWord float32
+		for _, w := range wordWidths {
+			maxWord = max(maxWord, w)
+		}
+		uniform := max(maxWord, floor)
+		equalW := (availW - float32(len(wordWidths)-1)*segmentedTrackGap) / float32(len(wordWidths))
+		if uniform <= equalW || uniform > availW {
+			return 0
+		}
+		return uniform
+	}
+	// Natural-width horizontal items use Shrink(0) so words stay intact on wide
+	// tracks without forcing an explicit MinWidth that would defeat
+	// MaxWidthPercent(100) in narrow containers. Only Round enforces a floor,
+	// capped to the observed track width.
+	if floor > 0 && availW > 0 && floor > availW {
+		return 0
+	}
+	return floor
 }
 
 // segmentedWidestUnit measures the widest indivisible text unit in label so
 // Latin words stay intact on wide viewports while CJK phrases still wrap
 // naturally across characters in narrow containers.
-func segmentedWidestUnit(c *ui.Context, font string, fontSize float32, label string) float32 {
+func segmentedWidestUnit(font ui.Font, label string) float32 {
 	var widest float32
 	measure := func(token string) {
 		if token == "" {
 			return
 		}
-		w, _ := c.MeasureText(0, ui.Span{Text: token, Font: font, Size: fontSize, Weight: 500})
+		w, _ := ui.ShapeText(token, font, 0).Size()
 		widest = max(widest, w)
 	}
 	start := -1
@@ -259,7 +407,7 @@ func segmentedWidestUnit(c *ui.Context, font string, fontSize float32, label str
 				measure(label[start:i])
 				start = -1
 			}
-			measure(label[i : i+len(string(r))])
+			measure(label[i : i+utf8.RuneLen(r)])
 			continue
 		}
 		if start < 0 {

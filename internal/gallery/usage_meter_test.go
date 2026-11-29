@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
@@ -30,7 +31,11 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		if a := testing.AllocsPerRun(20, func() { usageMeterSource(i, &d, "zh-Hans") }); a != 0 {
 			t.Fatalf("cached source allocated %g", a)
 		}
-		d.Added = true
+		if capacityReadingBaseKind(i) == 7 {
+			d.Step = 1
+		} else {
+			d.Added = true
+		}
 		if source == usageMeterSource(i, &d, "zh-Hans") {
 			t.Fatal("source did not follow sample values")
 		}
@@ -383,29 +388,86 @@ func contextPanelEvidence(t *testing.T, tt *ui.Tester, name string) {
 }
 
 func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
-	// ReadingRow-01 and ReadingRow-02 give wide English labels enough width to avoid truncation.
-	for _, route := range []string{"ReadingRow-01", "ReadingRow-02"} {
-		t.Run(route, func(t *testing.T) {
-			s := New()
-			defer s.Close()
-			s.ComponentsOnly = true
-			s.locale = "en"
-			s.RestoreBrowserLocation("#components/" + route)
-			tt := ui.NewTester(s.View, 1440, 900)
-			tt.SetLocale("en")
-			tt.Frame()
+	// ReadingRow-01 and ReadingRow-02 give wide English labels enough width to avoid truncation,
+	// keep narrow viewports and 390px phone preview compact, and match their copied source.
+	for _, tc := range []struct {
+		route    string
+		index    int
+		fontSize float32
+	}{
+		{"ReadingRow-01", 8, theme.FontBody},
+		{"ReadingRow-02", 11, theme.FontCaption},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
 			label := usageCopy("en", "Storage")
-			bounds, ok := tt.Find(label)
+
+			// Wide desktop viewport (1440px): label column fits measured text without truncation.
+			sWide := New()
+			defer sWide.Close()
+			sWide.ComponentsOnly = true
+			sWide.locale = "en"
+			sWide.RestoreBrowserLocation("#components/" + tc.route)
+			var fontFamily string
+			ttWide := ui.NewTester(func(c *ui.Context) {
+				fontFamily = c.Theme().Font
+				sWide.View(c)
+			}, 1440, 900)
+			ttWide.SetLocale("en")
+			ttWide.Frame()
+
+			wantW, _ := ui.ShapeText(label, ui.Font{Family: fontFamily, Size: tc.fontSize, Weight: 400, Lang: "en"}, 0).Size()
+			wideBounds, ok := ttWide.Find(label)
 			if !ok {
-				t.Fatalf("%s: missing label %q", route, label)
+				t.Fatalf("%s: missing label %q on wide viewport", tc.route, label)
 			}
-			if bounds.W < 104 {
-				t.Fatalf("%s: label %q too narrow on 1440px viewport: %+v", route, label, bounds)
+			if wideBounds.W+0.5 < wantW {
+				t.Fatalf("%s: label %q truncated on 1440px viewport: renderedW=%.2f < measuredW=%.2f", tc.route, label, wideBounds.W, wantW)
+			}
+			code := usageMeterSource(tc.index, &sWide.UsageMeters.Forms[tc.index], "en")
+			wantSnippet := fmt.Sprintf("LabelWidth: %g", sWide.UsageMeters.Forms[tc.index].labelMeasureW)
+			if sWide.UsageMeters.Forms[tc.index].labelMeasureW > 96 && !strings.Contains(code, wantSnippet) {
+				t.Fatalf("%s: copied source missing matching %q:\n%s", tc.route, wantSnippet, code)
+			}
+
+			// Narrow 390px viewport uses the compact default column width (<= 96 DIP).
+			sNarrow := New()
+			defer sNarrow.Close()
+			sNarrow.ComponentsOnly = true
+			sNarrow.locale = "en"
+			sNarrow.RestoreBrowserLocation("#components/" + tc.route)
+			ttNarrow := ui.NewTester(sNarrow.View, 390, 900)
+			ttNarrow.SetLocale("en")
+			ttNarrow.Frame()
+			narrowBounds, ok := ttNarrow.Find(label)
+			if !ok {
+				t.Fatalf("%s: missing label %q on 390px viewport", tc.route, label)
+			}
+			if narrowBounds.W > 96.5 {
+				t.Fatalf("%s: narrow 390px viewport kept wide label column: %+v", tc.route, narrowBounds)
+			}
+
+			// 390px phone preview inside a 1440px window must also use the narrow label column.
+			sPhone := New()
+			defer sPhone.Close()
+			sPhone.ComponentsOnly = true
+			sPhone.locale = "en"
+			sPhone.Browser.PhonePreview = true
+			sPhone.RestoreBrowserLocation("#components/" + tc.route)
+			ttPhone := ui.NewTester(sPhone.View, 1440, 900)
+			ttPhone.SetLocale("en")
+			ttPhone.Frame()
+			phoneBounds, ok := ttPhone.Find(label)
+			if !ok {
+				t.Fatalf("%s: missing label %q in 390px phone preview", tc.route, label)
+			}
+			if phoneBounds.W > 96.5 {
+				t.Fatalf("%s: 390px phone preview inside 1440px window used wide label column: %+v", tc.route, phoneBounds)
 			}
 		})
 	}
 
-	// CapacityBar-01 Consume capacity button cycles through an overage (>100%) reading.
+	// CapacityBar-01 Consume capacity button cycles through an overage (>100%) reading
+	// whose painted fill clamps strictly to the track's right boundary.
 	t.Run("CapacityBar-01-overage", func(t *testing.T) {
 		s := New()
 		defer s.Close()
@@ -430,6 +492,20 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 			m, ok := tt.AccessByRole(ui.RoleMeter, label+" · "+want.pct)
 			if !ok || m.Now != want.val || m.Max != want.maxV {
 				t.Fatalf("meter reading = %+v (ok=%t), want %q now=%g max=%g", m, ok, want.pct, want.val, want.maxV)
+			}
+			if want.val > 100 {
+				img := tt.Image()
+				midY := int(m.Bounds.Y + m.Bounds.H/2)
+				insideRight := img.RGBAAt(int(m.Bounds.X+m.Bounds.W-3), midY)
+				outsideBg := img.RGBAAt(int(m.Bounds.X+m.Bounds.W+12), midY)
+				if insideRight == outsideBg {
+					t.Fatalf("112%% capacity bar did not paint full track to right edge: inside=%v bg=%v bounds=%+v", insideRight, outsideBg, m.Bounds)
+				}
+				for _, dx := range []int{2, 6} {
+					if px := img.RGBAAt(int(m.Bounds.X+m.Bounds.W)+dx, midY); px != outsideBg {
+						t.Fatalf("112%% capacity bar fill overflowed %d DIP past track right edge: px=%v bg=%v bounds=%+v", dx, px, outsideBg, m.Bounds)
+					}
+				}
 			}
 			mustClick(t, tt, consume)
 		}

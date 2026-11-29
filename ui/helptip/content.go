@@ -13,6 +13,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	// Pinned footer budget: 1 DIP divider + 10 DIP gap + 26 DIP action row + 12 DIP bottom padding.
+	pinnedFooterBarHeight      float32 = 49
+	minPinnedFooterUpperHeight float32 = 48
+	minPinnedFooterContentH    float32 = pinnedFooterBarHeight + minPinnedFooterUpperHeight
+)
+
 type spanThemeKey struct {
 	mode      theme.AppearanceMode
 	primary   ui.Color
@@ -62,7 +69,7 @@ func renderCardBody(
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	readOnlyHover := o.Trigger == TriggerHover
-	hasFooter := o.Footer != nil && strings.TrimSpace(o.Footer.Label) != ""
+	hasFooter := o.hasFooter()
 
 	hasHeader := strings.TrimSpace(o.Title) != "" || strings.TrimSpace(o.Markdown) != ""
 	hasSections := false
@@ -127,10 +134,12 @@ func renderCardBody(
 		}
 	}
 
-	// When bounded vertically with a footer action, scroll only the upper
-	// sections so the footer divider, action row, and bottom padding remain
-	// visible and unclipped even when content exceeds the height budget.
-	if hasFooter && hasUpper && maxContentHeight > 0 {
+	// When bounded vertically with enough room for both the pinned footer bar
+	// and a scrollable upper viewport, scroll only the upper sections so the
+	// footer divider, action row, and bottom padding remain unclipped. For
+	// tiny height budgets, fall back to the single outer scroll container so
+	// the footer remains scrollable and reachable rather than clipped.
+	if hasFooter && hasUpper && maxContentHeight >= minPinnedFooterContentH {
 		body := ui.Column(c).FillWidth().MinWidth(0).MaxHeight(maxContentHeight).Gap(0).
 			Disabled(o.Disabled).DimDisabled(false)
 		disabled := o.Disabled || body.IsDisabled()

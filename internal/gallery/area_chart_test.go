@@ -146,7 +146,7 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 	}{
 		{"stack-gap", 3, true, false, false, 0, "合计", "缺测"},
 		{"percent-gap", 4, true, false, false, 0, "", "占比未知"},
-		{"percent-zero", 4, false, true, false, 0, "合计", "0.0"},
+		{"percent-zero", 4, false, true, false, 0, "合计", "0"},
 		{"percent-negative", 4, false, false, true, 0, "", "百分比组成须为非负值"},
 		{"signed-stack", 3, false, false, true, 0, "", "每日用量"},
 		{"refresh-failed", 3, false, false, false, 2, "", "刷新失败"},

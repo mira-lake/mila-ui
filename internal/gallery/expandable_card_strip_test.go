@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
@@ -89,7 +90,7 @@ func TestStripCopiedConsumer%d(t *testing.T) {
  if err := tt.Click(%q); err != nil { t.Fatal(err) }
  if model.Open { t.Fatal("updated summary also toggled disclosure") }
 }
-`, i, stripCardSource(locale), cardCopy(locale, "Heading7"), usageCopy(locale, "Documents")+", 4.2 GB", usageCopy(locale, "Photos")+", 10.1 GB")
+`, i, stripCardSource(locale), cardCopy(locale, "Heading7"), usageCopy(locale, "Documents")+", 4.2 GB", cardCopy(locale, "StripMedia")+", 10.1 GB")
 		name := fmt.Sprintf("strip_copy_%d_test.go", i)
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
@@ -113,6 +114,9 @@ func TestStripCopiedConsumer%d(t *testing.T) {
 }
 
 func TestSummaryStripLegendSingleRowWithoutTruncation(t *testing.T) {
+	if got := usageCopy("en", "Photos"); got != "Images and media" {
+		t.Fatalf("shared usagePhotos locale altered: got %q, want %q", got, "Images and media")
+	}
 	for _, tc := range []struct {
 		locale string
 		labels []string
@@ -126,15 +130,24 @@ func TestSummaryStripLegendSingleRowWithoutTruncation(t *testing.T) {
 			s.ComponentsOnly = true
 			s.locale = tc.locale
 			s.RestoreBrowserLocation("#components/ExpandableCard-08")
-			tt := ui.NewTester(s.View, 1280, 1000)
+			var fontFamily string
+			tt := ui.NewTester(func(c *ui.Context) {
+				fontFamily = c.Theme().Font
+				s.View(c)
+			}, 1280, 1000)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 
+			font := ui.Font{Family: fontFamily, Size: theme.FontCaption, Weight: 400, Lang: tc.locale}
 			var rowY float32
 			for i, label := range tc.labels {
 				bounds, ok := tt.Find(label)
 				if !ok {
 					t.Fatalf("missing legend label %q", label)
+				}
+				wantW, _ := ui.ShapeText(label, font, 0).Size()
+				if bounds.W+0.5 < wantW {
+					t.Fatalf("legend label %q truncated: renderedW=%.2f < measuredW=%.2f (bounds=%+v)", label, bounds.W, wantW, bounds)
 				}
 				if i == 0 {
 					rowY = bounds.Y

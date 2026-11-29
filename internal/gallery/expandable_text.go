@@ -101,13 +101,13 @@ case theme.AppearanceDark:
 }
 // Keep message with its original window and stable ID.
 c.Key(message.ID)
-ui.Column(c).Background(background).Children(func() {
+ui.Column(c).FillWidth().MaxWidth(%d).MinWidth(0).Padding(12, 16).Background(background).Children(func() {
     c.Key("text")
     expandabletext.Text(c, &message.Expanded, message.Text, expandabletext.Options{
         Duration: %d * time.Millisecond,
         Lines: %d, FadeBackground: background, MoreLabel: %q, LessLabel: %q,
-    }).Width(%d).MaxWidthPercent(100)
-})`, light.R, light.G, light.B, dark.R, dark.G, dark.B, int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"), settings.width())
+    }).FillWidth().MaxWidthPercent(100)
+})`, light.R, light.G, light.B, dark.R, dark.G, dark.B, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
 }
 
 func (s *State) expandableTextSections(index int) []documentSection {

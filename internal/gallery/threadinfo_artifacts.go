@@ -69,7 +69,7 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 	})
 	descriptions.Descriptions(c, descriptions.Options{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
 		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
-			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal}).MarginStart(-8)
+			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal}).MarginStart(selectMinimalLeadingInset)
 		}},
 		{ID: "source", Label: t("ArtifactSource"), SingleLine: true, Content: func() {
 			if artifact.Source == "" {

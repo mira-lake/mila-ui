@@ -157,11 +157,8 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 			case on:
 				ink = tok.Text.Primary
-				if light {
-					btn.FontWeight(600)
-					if !tok.HighContrast && theme.ContrastRatio(tok.Action.InlineHover, activeFill) >= theme.ContrastNormalText {
-						ink = tok.Action.InlineHover
-					}
+				if light && !tok.HighContrast && theme.ContrastRatio(tok.Action.InlineHover, activeFill) >= theme.ContrastNormalText {
+					ink = tok.Action.InlineHover
 				}
 			}
 			btn.TextColor(ink)
@@ -210,6 +207,10 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			if oledHoverBorder || focusVisible {
 				joinedRun := on && (tgt.prevOn || tgt.nextOn)
 				focusColor := tok.Focus.Ring
+				if on && !black && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
+					theme.ContrastRatio(tok.Text.Primary, activeFill) >= theme.ContrastNonText {
+					focusColor = tok.Text.Primary
+				}
 				focusWidth := tok.Focus.Width
 				if focusWidth <= 0 {
 					focusWidth = theme.BorderWidthStrong

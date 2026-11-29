@@ -84,18 +84,15 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 				d.Selected[id] = items[0].Ref.Path
 			}
 		},
-		// Reserve 23 DIP trailing inset inside the 99-DIP slot so file stats and
-		// directory counts align with the shared R - 47 right column edge
-		// (inner 12 + fileTreeEdge 8 + row 23 + stats/text 4 = 47).
-		TrailingWidth: 99,
+		TrailingWidth: threadInfoFileTrailingWidth,
 		Trailing: func(c *ui.Context, item filetree.Item) {
 			if file, ok := tree.files[item.Ref.Path]; ok {
-				ui.Row(c).AlignItems(ui.Center).PaddingEnd(23).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).PaddingEnd(threadInfoFileRowStatsPadEnd).Children(func() {
 					threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
 				})
 			} else {
 				count := tree.counts[item.Ref.Path]
-				ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).PaddingEnd(27).
+				ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).PaddingEnd(threadInfoFileDirCountPadEnd).
 					Tooltip(fmt.Sprintf(threadInfoText(c.Locale(), "ChangedFileCount"), count))
 			}
 		},

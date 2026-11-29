@@ -13,6 +13,9 @@ import (
 
 func stripCardUsage(d *expandableCardDemo, locale string) meter.UsageMeterOptions {
 	o := usageOptions(2, &usageDemo{Added: d.More}, locale)
+	if len(o.Segments) > 1 {
+		o.Segments[1].Label = cardCopy(locale, "StripMedia")
+	}
 	o.Label = ""
 	o.Compact = false
 	return o

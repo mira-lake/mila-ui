@@ -24,6 +24,8 @@ func capacityReadingBaseKind(index int) int {
 	return index
 }
 
+const readingRowWideThreshold float32 = 460
+
 func capacityReadingSampleValue(kind int, d *usageDemo) float64 {
 	if kind == 7 {
 		switch d.Step % 3 {
@@ -31,11 +33,9 @@ func capacityReadingSampleValue(kind int, d *usageDemo) float64 {
 			return 78
 		case 2:
 			return 112
+		default:
+			return 62
 		}
-		if d.Added {
-			return 78
-		}
-		return 62
 	}
 	if d.Added {
 		return 78
@@ -43,14 +43,41 @@ func capacityReadingSampleValue(kind int, d *usageDemo) float64 {
 	return 62
 }
 
-func readingRowDefaultLabelWidth(index int, locale string) float32 {
-	if capacityReadingBaseKind(index) != 8 || !strings.HasPrefix(locale, "en") {
+func readingRowLabelFontSize(index int) float32 {
+	if capacityReadingIsSlim(index) {
+		return theme.FontCaption
+	}
+	return theme.FontBody
+}
+
+func readingRowMeasuredLabelWidth(index int, d *usageDemo, locale, fontFamily string, rows []capacityReadingDemoRow) float32 {
+	if capacityReadingBaseKind(index) != 8 {
 		return 0
 	}
-	if capacityReadingIsSlim(index) {
-		return 124
+	if fontFamily == "" {
+		fontFamily = theme.Theme(false).Font
 	}
-	return 140
+	key := readingLabelMeasureKey{
+		locale:   locale,
+		font:     fontFamily,
+		fontSize: readingRowLabelFontSize(index),
+		slim:     capacityReadingIsSlim(index),
+	}
+	if d != nil && d.labelMeasureKey == key && d.labelMeasureW > 0 {
+		return d.labelMeasureW
+	}
+	font := ui.Font{Family: key.font, Size: key.fontSize, Weight: 400, Lang: key.locale}
+	var maxW float32
+	for _, item := range rows {
+		w, _ := ui.ShapeText(item.row.Label, font, 0).Size()
+		maxW = max(maxW, w)
+	}
+	measured := min(float32(160), max(float32(96), float32(math.Ceil(float64(maxW)))+4))
+	if d != nil {
+		d.labelMeasureKey = key
+		d.labelMeasureW = measured
+	}
+	return measured
 }
 
 func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityReadingDemoRow {
@@ -69,15 +96,20 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 	if kind != 7 || !bar.Unknown {
 		valueText = fmt.Sprintf("%.0f / 100 GB", value)
 	}
-	labelWidth := readingRowDefaultLabelWidth(index, locale)
 	rows := []capacityReadingDemoRow{{
-		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: valueText, Bar: bar, LabelWidth: labelWidth},
+		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: valueText, Bar: bar},
 	}}
 	if kind == 8 {
 		rows = append(rows,
-			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Archive"), ValueText: "0 / 100 GB", Bar: meter.CapacityBarOptions{Capacity: 100, Size: size}, LabelWidth: labelWidth}},
-			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Media"), ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}, LabelWidth: labelWidth}},
+			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Archive"), ValueText: "0 / 100 GB", Bar: meter.CapacityBarOptions{Capacity: 100, Size: size}}},
+			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Media"), ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}}},
 		)
+		lw := readingRowMeasuredLabelWidth(index, d, locale, "", rows)
+		if lw > 96 {
+			for i := range rows {
+				rows[i].row.LabelWidth = lw
+			}
+		}
 	}
 	if kind == 9 {
 		elapsed := 30.0
@@ -99,23 +131,14 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 	return rows
 }
 
-func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
+func renderCapacityReading(c *ui.Context, index int, d *usageDemo, availW float32) {
 	rows := capacityReadingOptions(index, d, c.Locale())
 	kind := capacityReadingBaseKind(index)
 	var rowLabelWidth float32
-	if kind == 8 {
-		winW, _ := c.Size()
-		if winW >= 600 {
-			fontSize := theme.FontBody
-			if capacityReadingIsSlim(index) {
-				fontSize = theme.FontCaption
-			}
-			var maxW float32
-			for _, item := range rows {
-				w, _ := c.MeasureText(0, ui.Span{Text: item.row.Label, Font: c.Theme().Font, Size: fontSize})
-				maxW = max(maxW, w)
-			}
-			rowLabelWidth = min(float32(160), max(float32(96), float32(math.Ceil(float64(maxW)))+4))
+	if kind == 8 && availW >= readingRowWideThreshold {
+		lw := readingRowMeasuredLabelWidth(index, d, c.Locale(), c.Theme().Font, rows)
+		if lw > 96 {
+			rowLabelWidth = lw
 		}
 	}
 	gap := theme.SpaceMicro

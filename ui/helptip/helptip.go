@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	defaultWidth       float32 = 264
-	defaultMaxHeight   float32 = 480
-	defaultTriggerSize float32 = 24
-	minBubbleWidth     float32 = 180
+	defaultWidth           float32 = 264
+	defaultMaxHeight       float32 = 360
+	defaultFooterMaxHeight float32 = 480
+	defaultTriggerSize     float32 = 24
+	minBubbleWidth         float32 = 180
 )
 
 type popoverIdentityKey uint64
@@ -208,7 +209,11 @@ func renderClickPopover(
 	if winW > 0 {
 		wantW = min(wantW, max(minBubbleWidth, winW-24))
 	}
-	maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
+	fallbackMaxH := defaultMaxHeight
+	if o.hasFooter() {
+		fallbackMaxH = defaultFooterMaxHeight
+	}
+	maxH := finitePositive(o.MaxHeight, fallbackMaxH)
 	contentMaxH := popoverContentMaxHeight(c, anchor, o.Placement, wantW, maxH)
 
 	dialogLabel := o.Title
@@ -271,7 +276,9 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 		}
 		room = min(limit, avail)
 	}
-	border := min(float32(1), width/2, room/2)
+	availW := max(float32(0), w-2*edge)
+	clampedW := min(width, availW)
+	border := min(float32(1), clampedW/2, room/2)
 	return max(float32(0), room-2*border)
 }
 

@@ -138,7 +138,8 @@ type Action struct {
 
 // Options configures a [HelpTip] trigger button and its anchored help bubble.
 // Zero values select sensible defaults (circled "?" icon, click popover,
-// 264 DIP width, 480 DIP max height, 24 DIP trigger hit target).
+// 264 DIP width, 360 DIP max height or 480 DIP when a footer action is present,
+// 24 DIP trigger hit target).
 type Options struct {
 	Variant     Variant
 	Trigger     TriggerMode
@@ -173,4 +174,8 @@ type Options struct {
 	// mode/binding switch, or unmount). Direct host writes to *Open sync state
 	// silently without emitting OnOpenChange.
 	OnOpenChange func(open bool)
+}
+
+func (o Options) hasFooter() bool {
+	return o.Footer != nil && strings.TrimSpace(o.Footer.Label) != ""
 }

@@ -18,7 +18,13 @@ import (
 
 var metadataIDs = []string{"descriptions-icons", "descriptions-interactive", "select-minimal", "select-minimal-search"}
 
-const metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+const (
+	metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+	// selectMinimalLeadingInset offsets picker.SelectMinimal's 8-DIP leading
+	// trigger padding so minimal dropdown values align flush with plain text
+	// values in Descriptions rows.
+	selectMinimalLeadingInset float32 = -8
+)
 
 type metadataCodeKey struct {
 	index                                       int
@@ -98,7 +104,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 		if index >= 2 {
 			descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale())).MarginStart(-8)
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale())).MarginStart(selectMinimalLeadingInset)
 				}},
 			}})
 			return
@@ -136,7 +142,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
 					o := metadataSelectOptions(d, false, c.Locale())
 					o.Clearable = false
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o).MarginStart(-8)
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o).MarginStart(selectMinimalLeadingInset)
 				}},
 				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
 			}

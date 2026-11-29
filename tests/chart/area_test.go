@@ -109,12 +109,13 @@ func TestAreaChartMotionSettlesAndPreservesActivation(t *testing.T) {
 }
 
 func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T) {
-	// 1. Formatted integer Y-axis ticks omit trailing .0 while keeping real decimals.
-	t.Run("y-axis-trim-zero", func(t *testing.T) {
+	// 1. Default Y-axis ticks omit trailing .0 while keeping real decimals,
+	// whereas caller-supplied FormatValue output is preserved verbatim.
+	t.Run("default-ticks-trim-zero", func(t *testing.T) {
 		var s chartui.AreaChartState
 		data := chartui.AreaChartSnapshot{
-			Points: []chartui.AreaChartPoint{{ID: "0", Label: "P0", X: 0}, {ID: "1", Label: "P1", X: 1}},
-			Series: []chartui.AreaChartSeries{{ID: "s", Label: "Sol", Values: []float64{0, 200}}},
+			Points: []chartui.AreaChartPoint{{ID: "0", Label: "T0", X: 0}, {ID: "1", Label: "T1", X: 1}},
+			Series: []chartui.AreaChartSeries{{ID: "s", Label: "Luna", Values: []float64{0, 2}}},
 		}
 		if err := s.Replace(data); err != nil {
 			t.Fatal(err)
@@ -122,44 +123,61 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 		tt := ui.NewTester(func(c *ui.Context) {
 			chartui.AreaChart(c, &s, chartui.AreaChartOptions{
 				LineChartOptions: chartui.LineChartOptions{
-					Label:        "Integer ticks",
-					HideLegend:   true,
-					ReduceMotion: true,
-					Range:        &chartui.LineChartRange{Min: 0, Max: 200},
-					FormatValue:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
-				},
-			})
-		}, 640, 360)
-		for _, bad := range []string{"0.0", "50.0", "100.0", "150.0", "200.0"} {
-			if tt.HasText(bad) {
-				t.Fatalf("integer Y-axis tick retained redundant .0 (%q): %v", bad, tt.Texts())
-			}
-		}
-		if !tt.HasText("200") || !tt.HasText("0") {
-			t.Fatalf("expected clean integer ticks 0 and 200: %v", tt.Texts())
-		}
-
-		// Real fractional ticks remain intact.
-		var frac chartui.AreaChartState
-		if err := frac.Replace(chartui.AreaChartSnapshot{
-			Points: []chartui.AreaChartPoint{{ID: "0", Label: "P0", X: 0}, {ID: "1", Label: "P1", X: 1}},
-			Series: []chartui.AreaChartSeries{{ID: "s", Label: "Sol", Values: []float64{0, 2}}},
-		}); err != nil {
-			t.Fatal(err)
-		}
-		ft := ui.NewTester(func(c *ui.Context) {
-			chartui.AreaChart(c, &frac, chartui.AreaChartOptions{
-				LineChartOptions: chartui.LineChartOptions{
-					Label:        "Fractional ticks",
+					Label:        "Default ticks",
 					HideLegend:   true,
 					ReduceMotion: true,
 					Range:        &chartui.LineChartRange{Min: 0, Max: 2},
-					FormatValue:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
 				},
 			})
 		}, 640, 360)
-		if !ft.HasText("0.5") || !ft.HasText("1.5") || ft.HasText("1.0") || ft.HasText("2.0") {
-			t.Fatalf("expected 0.5/1.5 kept and 1.0/2.0 trimmed: %v", ft.Texts())
+		for _, bad := range []string{"0.0", "1.0", "2.0"} {
+			if tt.HasText(bad) {
+				t.Fatalf("default integer Y-axis tick retained redundant .0 (%q): %v", bad, tt.Texts())
+			}
+		}
+		if !tt.HasText("0.5") || !tt.HasText("1.5") || !tt.HasText("2") {
+			t.Fatalf("expected 0.5, 1.5 and 2 on default axis: %v", tt.Texts())
+		}
+	})
+
+	t.Run("explicit-format-value-preserved", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			minY   float64
+			maxY   float64
+			format func(float64) string
+			wants  []string
+		}{
+			{"fixed-2dp", 0, 100, func(v float64) string { return fmt.Sprintf("%.2f", v) }, []string{"0.00", "20.00", "100.00"}},
+			{"fixed-2dp-half", 50, 52, func(v float64) string { return fmt.Sprintf("%.2f", v) }, []string{"50.00", "50.50", "52.00"}},
+			{"currency", 0, 100, func(v float64) string { return fmt.Sprintf("$%.2f", v) }, []string{"$0.00", "$60.00", "$100.00"}},
+			{"percent", 0, 100, func(v float64) string { return fmt.Sprintf("%.1f%%", v) }, []string{"0.0%", "60.0%", "100.0%"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var s chartui.AreaChartState
+				if err := s.Replace(chartui.AreaChartSnapshot{
+					Points: []chartui.AreaChartPoint{{ID: "0", Label: "T0", X: 0}, {ID: "1", Label: "T1", X: 1}},
+					Series: []chartui.AreaChartSeries{{ID: "s", Label: "Luna", Values: []float64{tc.minY, tc.maxY}}},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+						LineChartOptions: chartui.LineChartOptions{
+							Label:        "Custom format",
+							HideLegend:   true,
+							ReduceMotion: true,
+							Range:        &chartui.LineChartRange{Min: tc.minY, Max: tc.maxY},
+							FormatValue:  tc.format,
+						},
+					})
+				}, 640, 360)
+				for _, want := range tc.wants {
+					if !tt.HasText(want) {
+						t.Fatalf("explicit FormatValue label %q was altered or missing: %v", want, tt.Texts())
+					}
+				}
+			})
 		}
 	})
 
@@ -176,7 +194,7 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 			data := chartui.AreaChartSnapshot{
 				Points: []chartui.AreaChartPoint{{ID: "0", Label: "11/01", X: 0}, {ID: "1", Label: "11/02", X: 1}},
 				Series: []chartui.AreaChartSeries{
-					{ID: "sol", Label: "Sol", Values: []float64{30, 40}},
+					{ID: "luna", Label: "Luna", Values: []float64{30, 40}},
 					{ID: "astra", Label: "Astra", Values: []float64{40, 50}},
 					{ID: "terra", Label: "Terra", Values: []float64{50, 60}},
 				},
@@ -197,15 +215,110 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 			}, 640, 360)
 			terra, okT := tt.Find("Terra")
 			astra, okA := tt.Find("Astra")
-			sol, okS := tt.Find("Sol")
-			if !okT || !okA || !okS {
+			luna, okL := tt.Find("Luna")
+			if !okT || !okA || !okL {
 				t.Fatalf("missing stacked readout labels: %v", tt.Texts())
 			}
-			if !(terra.Y < astra.Y && astra.Y < sol.Y) {
-				t.Fatalf("stacked readout not top-to-bottom (Terra < Astra < Sol): terra=%+v astra=%+v sol=%+v", terra, astra, sol)
+			if !(terra.Y < astra.Y && astra.Y < luna.Y) {
+				t.Fatalf("stacked readout not top-to-bottom (Terra < Astra < Luna): terra=%+v astra=%+v luna=%+v", terra, astra, luna)
 			}
 		})
 	}
+
+	// 3. Signed stacks: positive series reverse top-down, negative series follow
+	// downward from zero; hidden series stay omitted; horizontal stacked bars keep original order.
+	t.Run("signed-and-hidden-stacks", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			series []chartui.AreaChartSeries
+			hide   string
+			order  []string
+		}{
+			{
+				name: "all-negative",
+				series: []chartui.AreaChartSeries{
+					{ID: "a", Label: "Alpha", Values: []float64{-2, -4}},
+					{ID: "b", Label: "Beta", Values: []float64{-3, -5}},
+				},
+				order: []string{"Alpha", "Beta"},
+			},
+			{
+				name: "mixed-positive-negative-with-hidden",
+				series: []chartui.AreaChartSeries{
+					{ID: "a", Label: "NegFirst", Values: []float64{-2, -2}},
+					{ID: "b", Label: "PosLow", Values: []float64{10, 10}},
+					{ID: "h", Label: "HiddenSeries", Values: []float64{15, 15}},
+					{ID: "c", Label: "NegSecond", Values: []float64{-3, -3}},
+					{ID: "d", Label: "PosTop", Values: []float64{20, 20}},
+				},
+				hide:  "h",
+				order: []string{"PosTop", "PosLow", "NegFirst", "NegSecond"},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var s chartui.AreaChartState
+				if err := s.Replace(chartui.AreaChartSnapshot{
+					Points: []chartui.AreaChartPoint{{ID: "0", Label: "T0", X: 0}, {ID: "1", Label: "T1", X: 1}},
+					Series: tc.series,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if tc.hide != "" {
+					s.SetSeriesVisible(tc.hide, false)
+				}
+				s.Inspect("0")
+				tt := ui.NewTester(func(c *ui.Context) {
+					chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+						LineChartOptions: chartui.LineChartOptions{Label: "Signed", HideLegend: true, ReduceMotion: true},
+						Mode:             chartui.AreaStacked,
+					})
+				}, 640, 360)
+				if tc.hide != "" && tt.HasText("HiddenSeries") {
+					t.Fatalf("hidden series leaked into readout: %v", tt.Texts())
+				}
+				var prevY float32 = -1
+				for _, label := range tc.order {
+					r, ok := tt.Find(label)
+					if !ok {
+						t.Fatalf("missing readout row %q: %v", label, tt.Texts())
+					}
+					if prevY >= 0 && r.Y <= prevY {
+						t.Fatalf("row %q (Y=%.1f) not below previous row (Y=%.1f)", label, r.Y, prevY)
+					}
+					prevY = r.Y
+				}
+			})
+		}
+	})
+
+	t.Run("horizontal-stacked-bar-preserves-order", func(t *testing.T) {
+		var s chartui.BarChartState
+		if err := s.Replace(chartui.BarChartSnapshot{
+			Categories: []chartui.BarChartCategory{{ID: "c0", Label: "C0"}, {ID: "c1", Label: "C1"}},
+			Series: []chartui.BarChartSeries{
+				{ID: "luna", Label: "Luna", Values: []float64{10, 20}},
+				{ID: "astra", Label: "Astra", Values: []float64{20, 30}},
+				{ID: "terra", Label: "Terra", Values: []float64{30, 40}},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		s.Inspect("c0")
+		tt := ui.NewTester(func(c *ui.Context) {
+			chartui.BarChart(c, &s, chartui.BarChartOptions{
+				Label: "Horiz", Mode: chartui.BarStacked, Horizontal: true, HideLegend: true, ReduceMotion: true,
+			})
+		}, 640, 360)
+		luna, okL := tt.Find("Luna")
+		astra, okA := tt.Find("Astra")
+		terra, okT := tt.Find("Terra")
+		if !okL || !okA || !okT {
+			t.Fatalf("missing horizontal bar readout labels: %v", tt.Texts())
+		}
+		if !(luna.Y < astra.Y && astra.Y < terra.Y) {
+			t.Fatalf("horizontal bar readout reordered unexpectedly: luna=%+v astra=%+v terra=%+v", luna, astra, terra)
+		}
+	})
 }
 
 func BenchmarkAreaChart36(b *testing.B) {

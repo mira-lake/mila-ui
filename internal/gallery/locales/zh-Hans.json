@@ -6632,6 +6632,7 @@
   "expandCardStatus": "状态",
   "expandCardStripContract": "标题控制明细收放，摘要条常驻。悬停色块或分类双向高亮，点击固定读数，Esc 先取消固定再收起。",
   "expandCardStripDescription": "项目文件与附件",
+  "expandCardStripMedia": "图片与媒体",
   "expandCardStripMore": "增加照片用量",
   "expandCardTaskLayout": "整理组件的层级与对齐",
   "expandCardTaskMotion": "核对展开、收起和状态更新",

@@ -9,7 +9,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/list"
 )
 
-const threadInfoPage = 580
+const (
+	threadInfoPage = 580
+
+	// Shared right-column alignment geometry inside the ThreadInfo scroll panel.
+	// Commit RelativeTime buttons carry 4 DIP horizontal padding + 1 DIP border
+	// on each side (5 DIP), placing their right text edge 47 DIP inside the panel
+	// right edge (scrollPad 4 + cardPad 8 + actionSlot 24 + gap 6 + buttonFace 5).
+	threadInfoScrollPadX        float32 = 4
+	threadInfoCardPadX          float32 = 8
+	threadInfoSectionInnerPadX  float32 = threadInfoScrollPadX + threadInfoCardPadX
+	threadInfoRowActionWidth    float32 = 24
+	threadInfoRowActionGap      float32 = 6
+	threadInfoRelativeTimeInset float32 = 5
+	threadInfoRightColumnInset  float32 = threadInfoSectionInnerPadX + threadInfoRowActionWidth + threadInfoRowActionGap + threadInfoRelativeTimeInset
+	threadInfoFileStatsPadX     float32 = 4
+	threadInfoFileTreeEdgePadX  float32 = 8
+
+	// Derived trailing insets so Collaboration counts, Commit timestamps,
+	// Files changed totals, and FileTree rows share threadInfoRightColumnInset.
+	threadInfoFilesHeaderPadEnd  float32 = threadInfoRightColumnInset - threadInfoScrollPadX - threadInfoCardPadX - threadInfoFileStatsPadX
+	threadInfoFileRowStatsPadEnd float32 = threadInfoRightColumnInset - threadInfoSectionInnerPadX - threadInfoFileTreeEdgePadX - threadInfoFileStatsPadX
+	threadInfoFileDirCountPadEnd float32 = threadInfoRightColumnInset - threadInfoSectionInnerPadX - threadInfoFileTreeEdgePadX
+	threadInfoFileTrailingWidth  float32 = 76 + threadInfoFileRowStatsPadEnd
+	threadInfoCollabCountWidth   float32 = 16 + threadInfoRelativeTimeInset
+)
 
 type threadInfoModel struct {
 	initialized                                  bool
@@ -105,7 +129,7 @@ func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Elem
 		Background(c.Theme().Surface.Mix(c.Theme().Background, .35)).Border(1, c.Theme().Border.Alpha(.5)).Radius(6).Padding(2).Clip().
 		Role(ui.RoleGroup).Label(threadInfoText(c.Locale(), "Title")).Children(func() {
 		ui.Scroll(c).TrackScroll(&d.Scroll).Fill().Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(8, 4, 12).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(8, threadInfoScrollPadX, 12).Children(func() {
 				renderThreadInfoMetadata(c, d)
 				if d.Extras {
 					renderThreadInfoAutomations(c, d)

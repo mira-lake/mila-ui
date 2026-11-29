@@ -39,7 +39,7 @@ func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 func threadInfoTimestampWidth(c *ui.Context, d *threadInfoModel, minutes int) float32 {
 	value := timer.FormatRelativeTime(d.Now.Add(-time.Duration(minutes)*time.Minute), d.Now, c.Locale())
 	width, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.FontCaption, Weight: 500, Features: "tnum"})
-	return float32(math.Ceil(float64(width))) + 10
+	return float32(math.Ceil(float64(width))) + 2*threadInfoRelativeTimeInset
 }
 
 func renderThreadInfoForks(c *ui.Context, d *threadInfoModel) {
@@ -65,9 +65,7 @@ func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
 func renderThreadInfoFileSection(c *ui.Context, d *threadInfoModel, id, title, statsLabel string, files []threadInfoFile) {
 	added, deleted := threadInfoFileTotals(files)
 	d.section(c, id, title, len(files), func() {
-		// Align the header totals with the shared R - 47 right column edge
-		// (header 4 + card actions 8 + row 31 + stats 4 = 47) and center on the title row.
-		ui.Row(c).AlignItems(ui.Center).PaddingEnd(31).Children(func() { threadInfoFileStats(c, added, deleted, statsLabel, false) })
+		ui.Row(c).AlignItems(ui.Center).PaddingEnd(threadInfoFilesHeaderPadEnd).Children(func() { threadInfoFileStats(c, added, deleted, statsLabel, false) })
 	}, func() {
 		renderThreadInfoFiles(c, d, id, files)
 	}).BorderWidth(0)
@@ -81,7 +79,7 @@ func threadInfoFileStats(c *ui.Context, added, deleted uint64, label string, int
 	stats := diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
 		Added: added, Deleted: deleted, Status: diffviewer.StatsComplete,
 		Variant: variant, Label: label, CountWidth: 32,
-	}).Padding(0, 4).BorderWidth(0)
+	}).Padding(0, threadInfoFileStatsPadX).BorderWidth(0)
 	if interactive {
 		stats.Height(24)
 	}

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -190,7 +192,10 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	if err := tt.Click("Copy code: Usage"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") || !strings.Contains(tt.Clipboard(), ".Width(320).MaxWidthPercent(100)") {
+	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") ||
+		!strings.Contains(tt.Clipboard(), ".MaxWidth(320)") ||
+		!strings.Contains(tt.Clipboard(), ".Padding(12, 16)") ||
+		!strings.Contains(tt.Clipboard(), ".FillWidth().MaxWidthPercent(100)") {
 		t.Fatal("customization did not update copyable code")
 	}
 	s.Browser.ModuleStageOnly = true
@@ -250,7 +255,9 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		t.Run(language, func(t *testing.T) {
+			var th *ui.Theme
 			tt := ui.NewTester(func(c *ui.Context) {
+				th = c.Theme()
 				ui.Column(c).Fill().Children(func() { renderExpandableText(c, 0) })
 			}, 800, 1000)
 			tt.SetLocale(language)
@@ -280,11 +287,42 @@ func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
 				t.Fatalf("header copy button %.1f misaligned with footer toggle %.1f", copyBtn.Bounds.X, moreBtn.Bounds.X)
 			}
 
-			// Collapsed ExpandableText-01 promises a 3-line preview; verify the
-			// visible clip height before the toggle spans 3 lines (not 2).
+			// Measure actual shaped lines at the rendered body width and font,
+			// proving the collapsed clip exposes the first 3 non-empty lines and
+			// conceals the 4th non-empty line.
+			font := ui.Font{Family: th.Font, Size: th.FontSize, Weight: 400, LineHeight: 1.6, Lang: language}
+			shaped := ui.ShapeText(bodyText, font, body.W).Lines()
+			var nonEmpty []ui.Rect
+			offset, row := 0, 0
+			hasGlyph := make([]bool, len(shaped))
+			for _, r := range bodyText {
+				for row < len(shaped) && offset >= shaped[row].End {
+					row++
+				}
+				if row == len(shaped) {
+					break
+				}
+				if offset >= shaped[row].Start && !unicode.IsSpace(r) {
+					hasGlyph[row] = true
+				}
+				offset += utf16.RuneLen(r)
+			}
+			for i, line := range shaped {
+				if hasGlyph[i] {
+					nonEmpty = append(nonEmpty, line.Rect)
+				}
+			}
+			if len(nonEmpty) < 4 {
+				t.Fatalf("expected at least 4 non-empty shaped lines, got %d (total=%d)", len(nonEmpty), len(shaped))
+			}
 			visibleClipH := moreBtn.Bounds.Y - body.Y - 4 // minus 4 DIP column gap
-			if visibleClipH < 58 {
-				t.Fatalf("collapsed preview height %.1f too short for 3 visible lines (body=%+v more=%+v)", visibleClipH, body, moreBtn.Bounds)
+			thirdLineBottom := nonEmpty[2].Y + nonEmpty[2].H
+			fourthLineTop := nonEmpty[3].Y
+			if visibleClipH+0.5 < thirdLineBottom {
+				t.Fatalf("collapsed preview height %.2f clips 3rd line bottom %.2f (lines=%+v)", visibleClipH, thirdLineBottom, nonEmpty[:4])
+			}
+			if visibleClipH > fourthLineTop+0.5 {
+				t.Fatalf("collapsed preview height %.2f exposes 4th line top %.2f (lines=%+v)", visibleClipH, fourthLineTop, nonEmpty[:4])
 			}
 		})
 	}

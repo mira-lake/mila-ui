@@ -883,3 +883,126 @@ func TestToggleGroupLightContrastAndHoverSeparation(t *testing.T) {
 			offRestPx, offRestLuma, offHoverPx, offHoverLuma, activePx, activeLuma)
 	}
 }
+
+func TestToggleGroupLightHighContrastFocusDisabledAndStableNeighborBounds(t *testing.T) {
+	rgbaToColor := func(px color.RGBA) ui.Color {
+		return ui.RGBA(px.R, px.G, px.B, float32(px.A)/255)
+	}
+
+	for _, hc := range []bool{false, true} {
+		name := "light"
+		if hc {
+			name = "light-high-contrast"
+		}
+		t.Run(name, func(t *testing.T) {
+			onCase, onWord, onRegex, onLocked := false, false, false, true
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc})
+			tok := theme.TokensForAppearance(app)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					c.Key("tg-hc")
+					button.ToggleGroup(c, []button.ToggleItem{
+						{ID: "case", Label: "Match case", On: &onCase},
+						{ID: "word", Label: "Whole word", On: &onWord},
+						{ID: "regex", Label: "Regex", On: &onRegex},
+						{ID: "locked", Label: "Locked", On: &onLocked, Disabled: true},
+					}, button.ToggleGroupOptions{
+						Label:        "Search options",
+						ReduceMotion: true,
+					})
+				})
+			}, 560, 140)
+
+			rectOf := func(label string) ui.Rect {
+				t.Helper()
+				node, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+				if !ok {
+					t.Fatalf("missing toggle %q", label)
+				}
+				return node.Bounds
+			}
+
+			// Record initial bounds before toggling so we verify zero neighbor shift.
+			beforeCase := rectOf("Match case")
+			beforeWord := rectOf("Whole word")
+			beforeRegex := rectOf("Regex")
+
+			// Keyboard Tab enters the first enabled item, Space activates it.
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if !onCase {
+				t.Fatal("Space did not activate Match case")
+			}
+
+			afterCase := rectOf("Match case")
+			afterWord := rectOf("Whole word")
+			afterRegex := rectOf("Regex")
+			if afterCase != beforeCase || afterWord != beforeWord || afterRegex != beforeRegex {
+				t.Fatalf("toggling natural-width text button shifted bounds: before=(%v, %v, %v) after=(%v, %v, %v)",
+					beforeCase, beforeWord, beforeRegex, afterCase, afterWord, afterRegex)
+			}
+
+			// Verify standalone keyboard focus ring contrast on the active Light surface.
+			img := tt.Image()
+			activeFillPx := img.RGBAAt(int(afterCase.X+afterCase.W-6), int(afterCase.Y+6))
+			bestRingContrast := 0.0
+			for x := int(afterCase.X); x < int(afterCase.X+afterCase.W); x++ {
+				for _, y := range []int{int(afterCase.Y + 1), int(afterCase.Y + 2)} {
+					ratio := theme.ContrastRatio(rgbaToColor(img.RGBAAt(x, y)), rgbaToColor(activeFillPx))
+					if ratio > bestRingContrast {
+						bestRingContrast = ratio
+					}
+				}
+			}
+			if bestRingContrast < theme.ContrastNonText {
+				t.Fatalf("standalone active focus ring contrast %.2f < %.1f (activeFill=%v)",
+					bestRingContrast, theme.ContrastNonText, activeFillPx)
+			}
+
+			// Activate Whole word via keyboard so Match case + Whole word form a joined run,
+			// then verify the joined-run focus bar contrast on the active surface.
+			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if !onWord {
+				t.Fatal("Right+Space did not activate Whole word")
+			}
+			if rectOf("Regex") != beforeRegex {
+				t.Fatalf("activating Whole word shifted Regex: before=%v after=%v", beforeRegex, rectOf("Regex"))
+			}
+
+			img = tt.Image()
+			wordRect := rectOf("Whole word")
+			wordFillPx := img.RGBAAt(int(wordRect.X+wordRect.W-6), int(wordRect.Y+6))
+			bestBarContrast := 0.0
+			for x := int(wordRect.X + wordRect.W/2 - 10); x <= int(wordRect.X+wordRect.W/2+10); x++ {
+				for y := int(wordRect.Y + wordRect.H - 5); y <= int(wordRect.Y+wordRect.H-1); y++ {
+					ratio := theme.ContrastRatio(rgbaToColor(img.RGBAAt(x, y)), rgbaToColor(wordFillPx))
+					if ratio > bestBarContrast {
+						bestBarContrast = ratio
+					}
+				}
+			}
+			if bestBarContrast < theme.ContrastNonText {
+				t.Fatalf("joined-run active focus bar contrast %.2f < %.1f (activeFill=%v)",
+					bestBarContrast, theme.ContrastNonText, wordFillPx)
+			}
+
+			// Disabled item stays locked on click and renders distinct from enabled active fill.
+			lockedRect := rectOf("Locked")
+			if err := tt.Click("Locked"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !onLocked {
+				t.Fatal("disabled toggle item changed state on click")
+			}
+			lockedFillPx := tt.Image().RGBAAt(int(lockedRect.X+lockedRect.W-6), int(lockedRect.Y+6))
+			if lockedFillPx == activeFillPx {
+				t.Fatalf("disabled active item fill %v indistinguishable from enabled active fill %v", lockedFillPx, activeFillPx)
+			}
+		})
+	}
+}

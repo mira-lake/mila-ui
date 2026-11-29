@@ -195,17 +195,20 @@ func TestSegmentedWideEnglishLabelsStaySingleLine(t *testing.T) {
 		{ID: "monochrome", Label: "Monochrome"},
 	}
 	for _, tc := range []struct {
-		name  string
-		size  button.Size
-		width float32
-		block bool
+		name      string
+		size      button.Size
+		width     float32
+		block     bool
+		singleRow bool
 	}{
-		{"small-block-220", button.Small, 220, true},
-		{"small-block-264", button.Small, 264, true},
-		{"medium-block-320", button.Medium, 320, true},
-		{"small-natural-600", button.Small, 600, false},
-		{"medium-natural-600", button.Medium, 600, false},
-		{"large-natural-600", button.Large, 600, false},
+		{"small-block-220", button.Small, 220, true, false},
+		{"small-block-264", button.Small, 264, true, false},
+		{"small-block-300", button.Small, 300, true, true},
+		{"medium-block-320", button.Medium, 320, true, false},
+		{"medium-block-380", button.Medium, 380, true, true},
+		{"small-natural-600", button.Small, 600, false, true},
+		{"medium-natural-600", button.Medium, 600, false, true},
+		{"large-natural-600", button.Large, 600, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			selected := "standard"
@@ -221,8 +224,9 @@ func TestSegmentedWideEnglishLabelsStaySingleLine(t *testing.T) {
 					})
 				})
 			}, 1280, 320)
-			var rowY float32
-			for i, opt := range options {
+			tt.Frame()
+			var bounds []ui.Rect
+			for _, opt := range options {
 				item, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
 				if !ok {
 					t.Fatalf("missing radio %q", opt.Label)
@@ -230,17 +234,225 @@ func TestSegmentedWideEnglishLabelsStaySingleLine(t *testing.T) {
 				if item.Bounds.H > tc.size.Height()+1 {
 					t.Fatalf("label %q wrapped mid-word: bounds=%+v, want height <= %v", opt.Label, item.Bounds, tc.size.Height())
 				}
-				if i == 0 {
-					rowY = item.Bounds.Y
-				} else if absSegmented(item.Bounds.Y-rowY) > 1 {
-					t.Fatalf("label %q dropped onto second row: bounds=%+v (rowY=%v)", opt.Label, item.Bounds, rowY)
-				}
 				if item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > tc.width+1 {
 					t.Fatalf("label %q overflowed parent width %v: bounds=%+v", opt.Label, tc.width, item.Bounds)
+				}
+				bounds = append(bounds, item.Bounds)
+			}
+			if tc.singleRow {
+				for i := 1; i < len(bounds); i++ {
+					if absSegmented(bounds[i].Y-bounds[0].Y) > 1 {
+						t.Fatalf("label %q dropped onto second row: bounds=%+v (rowY=%v)", options[i].Label, bounds[i], bounds[0].Y)
+					}
+				}
+			}
+			if tc.block {
+				for i := range bounds {
+					for j := i + 1; j < len(bounds); j++ {
+						if absSegmented(bounds[i].Y-bounds[j].Y) <= 1 && absSegmented(bounds[i].W-bounds[j].W) > 1 {
+							t.Fatalf("same-row block items unequal: %q=%+v vs %q=%+v", options[i].Label, bounds[i], options[j].Label, bounds[j])
+						}
+					}
 				}
 			}
 		})
 	}
+}
+
+func TestSegmentedNarrowContainerNoOverflowAndBlockEquality(t *testing.T) {
+	options := []segmented.SegmentOption{
+		{ID: "standard", Label: "Standard", Icon: icons.List()},
+		{ID: "soft", Label: "Soft", Icon: icons.LayoutGrid()},
+		{ID: "monochrome", Label: "Monochrome", Icon: icons.Columns3()},
+	}
+	for _, tc := range []struct {
+		name     string
+		block    bool
+		round    bool
+		iconOnly bool
+	}{
+		{"natural-48", false, false, false},
+		{"block-48", true, false, false},
+		{"round-48", false, true, false},
+		{"block-round-48", true, true, false},
+		{"icon-only-48", false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := "monochrome"
+			const narrowW = float32(48)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Width(narrowW).Children(func() {
+					c.Key("narrow")
+					segmented.Segmented(c, &selected, options, segmented.Options{
+						Label:        "Narrow",
+						Block:        tc.block,
+						Round:        tc.round,
+						IconOnly:     tc.iconOnly,
+						ReduceMotion: true,
+					})
+				})
+			}, 400, 400)
+			tt.Frame()
+			var bounds []ui.Rect
+			for _, opt := range options {
+				item, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
+				if !ok {
+					t.Fatalf("missing radio %q", opt.Label)
+				}
+				if item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > narrowW+0.5 || item.Bounds.W <= 0 {
+					t.Fatalf("%q overflowed %v DIP container: bounds=%+v", opt.Label, narrowW, item.Bounds)
+				}
+				bounds = append(bounds, item.Bounds)
+			}
+			if tc.block {
+				for i := range bounds {
+					for j := i + 1; j < len(bounds); j++ {
+						if absSegmented(bounds[i].Y-bounds[j].Y) <= 1 && absSegmented(bounds[i].W-bounds[j].W) > 1 {
+							t.Fatalf("narrow block items on same row unequal: %+v vs %+v", bounds[i], bounds[j])
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSegmentedLocaleMutationInheritedFontAndRTL(t *testing.T) {
+	t.Run("same-mount-locale-and-option-mutation", func(t *testing.T) {
+		selected := "standard"
+		options := []segmented.SegmentOption{
+			{ID: "standard", Label: "Standard"},
+			{ID: "soft", Label: "Soft"},
+			{ID: "monochrome", Label: "Monochrome"},
+			{ID: "extra", Label: "Contrast"},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(360).Children(func() {
+				c.Key("mode")
+				segmented.Segmented(c, &selected, options, segmented.Options{
+					Label:        "Appearance",
+					Size:         button.Small,
+					Block:        true,
+					ReduceMotion: true,
+				})
+			})
+		}, 600, 240)
+		tt.SetLocale("en")
+		tt.Frame()
+		mono, ok := tt.AccessByRole(ui.RoleRadio, "Monochrome")
+		if !ok || mono.Bounds.H > button.Small.Height()+1 {
+			t.Fatalf("initial English Monochrome wrapped: ok=%v bounds=%+v", ok, mono.Bounds)
+		}
+
+		// Switch locale and mutate a single label on the same mount.
+		options = []segmented.SegmentOption{
+			{ID: "standard", Label: "标准"},
+			{ID: "soft", Label: "柔和"},
+			{ID: "monochrome", Label: "单色高对比"},
+			{ID: "extra", Label: "额外"},
+		}
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+		for _, opt := range options {
+			item, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
+			if !ok {
+				t.Fatalf("missing localized radio %q", opt.Label)
+			}
+			if item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > 361 {
+				t.Fatalf("localized radio %q overflowed: %+v", opt.Label, item.Bounds)
+			}
+		}
+
+		// Shorten options slice on the same mount.
+		options = []segmented.SegmentOption{
+			{ID: "standard", Label: "标准"},
+			{ID: "monochrome", Label: "Monochrome"},
+		}
+		tt.Frame()
+		tt.Frame()
+		first, ok1 := tt.AccessByRole(ui.RoleRadio, "标准")
+		second, ok2 := tt.AccessByRole(ui.RoleRadio, "Monochrome")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing shortened radios: %v %v", ok1, ok2)
+		}
+		if absSegmented(first.Bounds.W-second.Bounds.W) > 1 {
+			t.Fatalf("shortened block items unequal: %+v vs %+v", first.Bounds, second.Bounds)
+		}
+		if second.Bounds.H > button.Small.Height()+1 {
+			t.Fatalf("shortened Monochrome wrapped: %+v", second.Bounds)
+		}
+	})
+
+	t.Run("inherited-monospace-font", func(t *testing.T) {
+		selected := "monochrome"
+		options := []segmented.SegmentOption{
+			{ID: "standard", Label: "Standard"},
+			{ID: "soft", Label: "Soft"},
+			{ID: "monochrome", Label: "Monochrome"},
+		}
+		custom := theme.Theme(false)
+		custom.Font = "monospace"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(custom)
+			ui.Column(c).Width(240).Children(func() {
+				c.Key("mono-font")
+				segmented.Segmented(c, &selected, options, segmented.Options{
+					Label:        "Mono",
+					Size:         button.Small,
+					Block:        true,
+					ReduceMotion: true,
+				})
+			})
+		}, 600, 240)
+		tt.Frame()
+		for _, opt := range options {
+			item, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
+			if !ok {
+				t.Fatalf("missing monospace radio %q", opt.Label)
+			}
+			if item.Bounds.H > button.Small.Height()+1 {
+				t.Fatalf("monospace %q wrapped mid-word: %+v", opt.Label, item.Bounds)
+			}
+			if item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > 241 {
+				t.Fatalf("monospace %q overflowed: %+v", opt.Label, item.Bounds)
+			}
+		}
+	})
+
+	t.Run("rtl-order-and-single-line", func(t *testing.T) {
+		selected := "standard"
+		options := []segmented.SegmentOption{
+			{ID: "standard", Label: "Standard"},
+			{ID: "monochrome", Label: "Monochrome"},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(320).Children(func() {
+				c.Key("rtl")
+				segmented.Segmented(c, &selected, options, segmented.Options{
+					Label:        "RTL",
+					Block:        true,
+					ReduceMotion: true,
+				})
+			})
+		}, 600, 240)
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+		first, ok1 := tt.AccessByRole(ui.RoleRadio, "Standard")
+		second, ok2 := tt.AccessByRole(ui.RoleRadio, "Monochrome")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing RTL radios: %v %v", ok1, ok2)
+		}
+		if first.Bounds.X <= second.Bounds.X {
+			t.Fatalf("expected RTL ordering (Standard right of Monochrome): first=%+v second=%+v", first.Bounds, second.Bounds)
+		}
+		if second.Bounds.H > button.Medium.Height()+1 {
+			t.Fatalf("RTL Monochrome wrapped: %+v", second.Bounds)
+		}
+	})
 }
 
 func BenchmarkSegmentedRebuild(b *testing.B) {

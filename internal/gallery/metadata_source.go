@@ -39,7 +39,7 @@ picker.Select(c, &model.Selected, choices, picker.SelectOptions{
     Label: %q, Variant: picker.SelectMinimal, Clearable: %t,%s
     Disabled: %t, Loading: %t, Error: %q,
     OnChange: host.ChannelChanged,
-}).MarginStart(-8)`, choices[0].ID, choices[0].Label, choices[0].Group, choices[1].ID, choices[1].Label, choices[1].Group, choices[1].Description, choices[2].ID, choices[2].Label, choices[2].Group, t("Channel"), clearable, query, d.Disabled, d.Loading, errorText)
+}).MarginStart(%g)`, choices[0].ID, choices[0].Label, choices[0].Group, choices[1].ID, choices[1].Label, choices[1].Group, choices[1].Description, choices[2].ID, choices[2].Label, choices[2].Group, t("Channel"), clearable, query, d.Disabled, d.Loading, errorText, selectMinimalLeadingInset)
 }
 
 func buildMetadataCode(index int, d *metadataDemo, language string) string {

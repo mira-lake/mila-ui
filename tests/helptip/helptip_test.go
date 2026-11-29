@@ -843,3 +843,258 @@ func TestHelpTipFooterClearanceAndOverflowPinning(t *testing.T) {
 		})
 	}
 }
+
+func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
+	t.Run("upper-scroll-reveals-last-section-with-stationary-footer", func(t *testing.T) {
+		sections := make([]helptip.Section, 6)
+		for i := range sections {
+			heading := "Intermediate Section"
+			if i == len(sections)-1 {
+				heading = "Final Section"
+			}
+			sections[i] = helptip.Section{
+				Heading:  heading,
+				Markdown: "- Older `RequestID` replies are discarded automatically\n- Marshal background replies onto the UI thread via `Window.Update`",
+			}
+		}
+		tt := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("scroll-pin")
+				helptip.HelpTip(c, helptip.Options{
+					Label:     "Sync status",
+					Title:     "Directory Sync Status",
+					Markdown:  "Entries reflect the latest confirmed snapshot.",
+					Width:     280,
+					MaxHeight: 200,
+					Sections:  sections,
+					Footer:    &helptip.Action{Label: "Re-verify sync status", OnClick: func() {}},
+				})
+			})
+		}, 640, 640)
+
+		trigger, _ := tt.AccessByRole(ui.RoleButton, "Sync status")
+		clickCenter(tt, trigger.Bounds)
+
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Directory Sync Status")
+		if !ok {
+			t.Fatal("dialog did not open")
+		}
+		footerBefore, ok := tt.AccessByRole(ui.RoleButton, "Re-verify sync status")
+		if !ok {
+			t.Fatal("missing footer action")
+		}
+		finalBefore, ok := tt.Find("Final Section")
+		if !ok {
+			t.Fatal("missing Final Section text")
+		}
+		if finalBefore.Y < footerBefore.Bounds.Y {
+			t.Fatalf("expected Final Section initially below pinned footer viewport: final=%+v footer=%+v", finalBefore, footerBefore.Bounds)
+		}
+
+		// Wheel-scroll the upper scrollable viewport until Final Section enters view.
+		scrollX := dlg.Bounds.X + dlg.Bounds.W/2
+		scrollY := dlg.Bounds.Y + 40
+		tt.Wheel(scrollX, scrollY, 0, 4000)
+		tt.Advance(time.Second)
+		footerAfter, ok := tt.AccessByRole(ui.RoleButton, "Re-verify sync status")
+		if !ok {
+			t.Fatal("footer disappeared after scrolling")
+		}
+		if footerAfter.Bounds != footerBefore.Bounds {
+			t.Fatalf("pinned footer moved during upper scroll: before=%+v after=%+v", footerBefore.Bounds, footerAfter.Bounds)
+		}
+		finalAfter, ok := tt.Find("Final Section")
+		if !ok {
+			t.Fatal("missing Final Section after scroll")
+		}
+		if finalAfter.Y >= finalBefore.Y-20 || finalAfter.Y < dlg.Bounds.Y || finalAfter.Y+finalAfter.H > footerAfter.Bounds.Y {
+			t.Fatalf("upper scroll did not bring Final Section into view above footer: before=%+v after=%+v footer=%+v dlg=%+v",
+				finalBefore, finalAfter, footerAfter.Bounds, dlg.Bounds)
+		}
+	})
+
+	t.Run("keyboard-tab-enter-callback-and-url", func(t *testing.T) {
+		clicked := 0
+		ttCb := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("kb-cb")
+				helptip.HelpTip(c, helptip.Options{
+					Label:    "Help callback",
+					Title:    "Callback Help",
+					Markdown: "Body text.",
+					Footer:   &helptip.Action{Label: "Run check", OnClick: func() { clicked++ }},
+				})
+			})
+		}, 480, 400)
+		ttCb.Key(0, ui.KeyTab)
+		ttCb.Key(0, ui.KeyEnter)
+		ttCb.Frame()
+		ttCb.Key(0, ui.KeyTab)
+		ttCb.Key(0, ui.KeyEnter)
+		ttCb.Frame()
+		if clicked != 1 {
+			t.Fatalf("Tab+Enter callback count = %d, want 1", clicked)
+		}
+
+		ttURL := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("kb-url")
+				helptip.HelpTip(c, helptip.Options{
+					Label:    "Help link",
+					Title:    "Link Help",
+					Markdown: "Body text.",
+					Footer:   &helptip.Action{Label: "Open docs", URL: "https://example.com/docs"},
+				})
+			})
+		}, 480, 400)
+		ttURL.Key(0, ui.KeyTab)
+		ttURL.Key(0, ui.KeyEnter)
+		ttURL.Frame()
+		ttURL.Key(0, ui.KeyTab)
+		ttURL.Key(0, ui.KeyEnter)
+		ttURL.Frame()
+		urls := ttURL.OpenedURLs()
+		if len(urls) != 1 || urls[0] != "https://example.com/docs" {
+			t.Fatalf("Tab+Enter URL opened = %v, want [https://example.com/docs]", urls)
+		}
+	})
+
+	t.Run("whitespace-footer-adds-no-divider-or-height", func(t *testing.T) {
+		measure := func(footer *helptip.Action) float32 {
+			var h float32
+			tt := newEnTester(func(c *ui.Context) {
+				ui.Column(c).Width(264).Children(func() {
+					el := helptip.RenderContent(c, helptip.Options{
+						Title:    "No Footer",
+						Markdown: "Body copy only.",
+						Footer:   footer,
+					})
+					h = el.Bounds().H
+				})
+			}, 320, 320)
+			tt.Frame()
+			return h
+		}
+		hNil := measure(nil)
+		hBlank := measure(&helptip.Action{Label: "   \t  ", URL: "https://example.com"})
+		if hNil != hBlank {
+			t.Fatalf("whitespace footer changed card height: nil=%v blank=%v", hNil, hBlank)
+		}
+	})
+
+	t.Run("tiny-max-height-falls-back-to-single-scroll", func(t *testing.T) {
+		clicked := 0
+		tt := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("tiny")
+				helptip.HelpTip(c, helptip.Options{
+					Label:     "Tiny help",
+					Title:     "Tiny Bubble",
+					Markdown:  "Short summary text.",
+					MaxHeight: 24,
+					Footer:    &helptip.Action{Label: "Re-verify", OnClick: func() { clicked++ }},
+				})
+			})
+		}, 480, 360)
+		trigger, _ := tt.AccessByRole(ui.RoleButton, "Tiny help")
+		clickCenter(tt, trigger.Bounds)
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Tiny Bubble")
+		if !ok {
+			t.Fatal("tiny dialog did not open")
+		}
+		if dlg.Bounds.H > 25 {
+			t.Fatalf("tiny dialog exceeded MaxHeight 24: %+v", dlg.Bounds)
+		}
+		// Scroll the outer single scroll container down so the footer enters the dialog band.
+		tt.Wheel(dlg.Bounds.X+dlg.Bounds.W/2, dlg.Bounds.Y+dlg.Bounds.H/2, 0, 2000)
+		tt.Advance(time.Second)
+		act, ok := tt.AccessByRole(ui.RoleButton, "Re-verify")
+		if !ok {
+			t.Fatal("footer missing in tiny dialog")
+		}
+		if act.Offscreen || act.Bounds.Y+act.Bounds.H <= dlg.Bounds.Y || act.Bounds.Y >= dlg.Bounds.Y+dlg.Bounds.H {
+			t.Fatalf("scrolling tiny dialog did not reach footer: act=%+v dlg=%+v", act, dlg.Bounds)
+		}
+	})
+
+	t.Run("no-footer-keeps-360-default-max-height", func(t *testing.T) {
+		sections := make([]helptip.Section, 8)
+		for i := range sections {
+			sections[i] = helptip.Section{
+				Heading:  "Section",
+				Markdown: "- Line one of long documentation text\n- Line two of long documentation text",
+			}
+		}
+		tt := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("no-footer-cap")
+				helptip.HelpTip(c, helptip.Options{
+					Label:    "No footer help",
+					Title:    "Long Guide",
+					Sections: sections,
+				})
+			})
+		}, 640, 800)
+		trigger, _ := tt.AccessByRole(ui.RoleButton, "No footer help")
+		clickCenter(tt, trigger.Bounds)
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Long Guide")
+		if !ok {
+			t.Fatal("dialog did not open")
+		}
+		if dlg.Bounds.H > 361 {
+			t.Fatalf("no-footer HelpTip exceeded 360 DIP default max height: %+v", dlg.Bounds)
+		}
+	})
+
+	t.Run("anchor-flip-near-bottom-and-window-shrink", func(t *testing.T) {
+		tt := newEnTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Justify(ui.End).Padding(24).Children(func() {
+				c.Key("bottom-anchor")
+				helptip.HelpTip(c, helptip.Options{
+					Placement: helptip.PlacementAuto,
+					Label:     "Bottom help",
+					Title:     "Flipped Bubble",
+					Markdown:  "Positioned near the bottom edge so PlacementAuto flips above.",
+					Sections: []helptip.Section{
+						{Heading: "Rules", Markdown: "- Stays inside the viewport\n- Keeps footer visible"},
+					},
+					Footer: &helptip.Action{Label: "Re-verify status", OnClick: func() {}},
+				})
+			})
+		}, 600, 480)
+		trigger, _ := tt.AccessByRole(ui.RoleButton, "Bottom help")
+		clickCenter(tt, trigger.Bounds)
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Flipped Bubble")
+		if !ok {
+			t.Fatal("flipped dialog did not open")
+		}
+		if dlg.Bounds.Y+dlg.Bounds.H > trigger.Bounds.Y+1 {
+			t.Fatalf("expected PlacementAuto to flip above bottom trigger: dlg=%+v trigger=%+v", dlg.Bounds, trigger.Bounds)
+		}
+		act, ok := tt.AccessByRole(ui.RoleButton, "Re-verify status")
+		if !ok {
+			t.Fatal("missing footer in flipped dialog")
+		}
+		if (dlg.Bounds.Y+dlg.Bounds.H)-(act.Bounds.Y+act.Bounds.H) < 10 {
+			t.Fatalf("footer clipped in flipped dialog: act=%+v dlg=%+v", act.Bounds, dlg.Bounds)
+		}
+
+		// Shrink window and confirm bubble and footer remain within viewport bounds.
+		tt.SetSize(320, 260)
+		tt.Frame()
+		dlg, ok = tt.AccessByRole(ui.RoleDialog, "Flipped Bubble")
+		if !ok {
+			t.Fatal("dialog vanished after window shrink")
+		}
+		act, ok = tt.AccessByRole(ui.RoleButton, "Re-verify status")
+		if !ok {
+			t.Fatal("footer vanished after window shrink")
+		}
+		if dlg.Bounds.X < 0 || dlg.Bounds.X+dlg.Bounds.W > 321 || dlg.Bounds.Y < 0 || dlg.Bounds.Y+dlg.Bounds.H > 261 {
+			t.Fatalf("dialog overflowed shrunk 320x260 window: %+v", dlg.Bounds)
+		}
+		if (dlg.Bounds.Y+dlg.Bounds.H)-(act.Bounds.Y+act.Bounds.H) < 10 {
+			t.Fatalf("footer clipped after window shrink: act=%+v dlg=%+v", act.Bounds, dlg.Bounds)
+		}
+	})
+}
