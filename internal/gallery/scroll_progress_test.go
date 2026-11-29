@@ -99,4 +99,19 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, scrollProgressCopy("zh-Hans", "BackToTop")); ok {
 		t.Fatal("Ring remained RoleButton after disabling BackToTop")
 	}
+
+	// Re-enable BackToTop and enable ReduceMotion: usage snippet switches to zero-duration ScrollTo,
+	// and jumping mid-smooth-glide cancels the previous glide cleanly.
+	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptBackToTop"))
+	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpEnd"))
+	tt.Advance(50 * time.Millisecond)
+	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptReduceMotion"))
+	if !tt.HasText("ui.Animation{Duration: time.Nanosecond}") {
+		t.Fatal("usage snippet did not reflect ReduceMotion instant ScrollTo")
+	}
+	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpTop"))
+	tt.Advance(50 * time.Millisecond)
+	if s.ScrollProgress.Form.Scroll.Y != 0 {
+		t.Fatalf("ReduceMotion jump did not cancel in-flight smooth glide: Y=%v", s.ScrollProgress.Form.Scroll.Y)
+	}
 }

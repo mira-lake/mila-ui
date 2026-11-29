@@ -2,6 +2,7 @@ package scrollprogress
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -47,33 +48,45 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 	st := ui.Local(box, "scrollprogress-bar-state", func() barState { return barState{} })
 	rebound := st.spring.willRebind(o.Scroll, explicit)
-	cut := c.WindowHidden() || !c.WindowActive() || disabled || !canScrub
+	if rebound {
+		st.glideTaken = false
+	}
 
 	if canScrub {
 		_, _, dragged := box.Dragged()
 		if !dragged {
 			st.scrubbing = false
 			st.dragCut = false
+			st.pendingSeek = false
 			st.hasLastSeek = false
-		} else if cut || rebound || st.dragCut {
-			st.scrubbing = false
-			st.dragCut = true
+			st.glideTaken = false
 		} else {
-			st.scrubbing = true
-			px, py, _ := box.PointerPosition()
-			bounds := box.LayoutBounds()
-			if frac, ok := scrubFraction(px, py, bounds, pos, rtl); ok {
-				applyScrubSeek(c, o, st, frac)
-				builtTarget = frac
-				box.Range(0, 1, float64(builtTarget)).Value(formatPercent(builtTarget))
+			cut := c.WindowHidden() || !c.WindowActive() || disabled || !box.InView()
+			if cut || rebound || st.dragCut {
+				st.scrubbing = false
+				st.dragCut = true
+				st.pendingSeek = false
+				st.hasLastSeek = false
+				st.glideTaken = false
+			} else {
+				px, py, _ := box.PointerPosition()
+				bounds := box.LayoutBounds()
+				if frac, ok := scrubFraction(px, py, bounds, pos, rtl); ok {
+					// Defer committing Scroll/OnSeek until Draw, where late
+					// ancestor Disabled/Hidden flags are settled on the completed tree.
+					st.pendingSeek = true
+					st.pendingFrac = frac
+				}
 			}
 		}
 	} else {
-		if st.scrubbing {
+		if st.scrubbing || st.pendingSeek {
 			st.dragCut = true
 		}
 		st.scrubbing = false
+		st.pendingSeek = false
 		st.hasLastSeek = false
+		st.glideTaken = false
 	}
 
 	tok := theme.TokensFor(c.Theme())
@@ -98,20 +111,43 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	watch := paintutil.BindDisabledWatch(c, box)
 	services := c.Services()
 
-	snapDraw := reduced || o.NoSpring || c.Instant() || st.scrubbing
+	snapDraw := reduced || o.NoSpring || c.Instant()
 	snapHover := reduced || c.Instant()
-	scrubbing := st.scrubbing
 	scrollRef := o.Scroll
 	progressVal := o.Progress
 	hasProgress := o.HasProgress
+	onSeek := o.OnSeek
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		liveTarget, liveScrollable := resolveSource(scrollRef, progressVal, hasProgress)
 		disabledNow := disabled || watch.Disabled(c)
 		visible := paintutil.VisibleOverlap(r, p.Visible())
+		paintActive := !c.WindowHidden() && c.WindowActive() && visible
+		liveTarget, liveScrollable := resolveSource(scrollRef, progressVal, hasProgress)
+
+		scrubEligible := canScrub && !disabledNow && paintActive && liveScrollable && !st.dragCut
+		if st.pendingSeek {
+			frac := st.pendingFrac
+			st.pendingSeek = false
+			if !scrubEligible {
+				st.scrubbing = false
+				st.dragCut = true
+				st.hasLastSeek = false
+				st.glideTaken = false
+			} else {
+				st.scrubbing = true
+				applyScrubSeek(services, scrollRef, hasProgress, onSeek, st, frac)
+				liveTarget, liveScrollable = resolveSource(scrollRef, progressVal, hasProgress)
+			}
+		} else if st.scrubbing && !scrubEligible {
+			st.scrubbing = false
+			st.dragCut = true
+			st.hasLastSeek = false
+			st.glideTaken = false
+		}
+
 		if !c.WindowHidden() && !disabledNow && visible {
 			needsAccessSync := !explicit && math.Abs(float64(liveTarget-builtTarget)) >= accessSyncDelta
 			needsScrubSync := scrubRequested && liveScrollable != builtScrollable
@@ -120,16 +156,15 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 		}
 
-		shown := st.spring.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw, disabledNow)
+		shown := st.spring.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw || st.scrubbing, disabledNow)
 
-		paintActive := paintutil.PaintActive(c, r, p.Visible())
 		scrubActive := canScrub && !disabledNow && liveScrollable && paintActive
 		hoveredNow := false
 		if canScrub {
 			hoveredNow = box.Hovered()
 		}
 		hoverGoal := float64(0)
-		if scrubActive && (scrubbing || hoveredNow) {
+		if scrubActive && (st.scrubbing || hoveredNow) {
 			hoverGoal = 1
 		}
 		hoverFrac, hoverMoving := st.hover.sample(p.Now(), hoverGoal, hoverOmega, snapHover || !scrubActive)
@@ -257,28 +292,37 @@ func scrubFraction(px, py float32, bounds ui.Rect, pos Position, rtl bool) (floa
 	return frac, true
 }
 
-func applyScrubSeek(c *ui.Context, o BarOptions, st *barState, frac float32) {
-	if !o.HasProgress && o.Scroll != nil {
-		maxY := float64(o.Scroll.MaxY)
+func applyScrubSeek(services ui.Services, scroll *ui.ScrollState, hasProgress bool, onSeek func(float32), st *barState, frac float32) {
+	invalidate := false
+	if !hasProgress && scroll != nil {
+		maxY := float64(scroll.MaxY)
 		if !math.IsNaN(maxY) && !math.IsInf(maxY, 0) && maxY > 0 {
 			targetY := float32(float64(frac) * maxY)
-			changed := o.Scroll.Y != targetY || o.Scroll.Scrolling()
-			if o.Scroll.Scrolling() {
-				curX := o.Scroll.X
+			needGlideCancel := scroll.Scrolling() && (!st.glideTaken || st.glideTarget != targetY)
+			if scroll.Y != targetY || needGlideCancel {
+				invalidate = true
+			}
+			if needGlideCancel {
+				curX := scroll.X
 				if math.IsNaN(float64(curX)) || math.IsInf(float64(curX), 0) {
 					curX = 0
 				}
-				o.Scroll.ScrollTo(curX, targetY, ui.Animation{})
+				scroll.ScrollTo(curX, targetY, ui.Animation{Duration: time.Nanosecond})
+				st.glideTaken = true
+				st.glideTarget = targetY
+			} else if !scroll.Scrolling() {
+				st.glideTaken = false
 			}
-			o.Scroll.Y = targetY
-			if changed {
-				c.Services().Invalidate()
-			}
+			scroll.Y = targetY
 		}
 	}
-	if o.OnSeek != nil && (!st.hasLastSeek || math.Abs(float64(frac-st.lastSeek)) > 1e-5) {
+	if onSeek != nil && (!st.hasLastSeek || math.Abs(float64(frac-st.lastSeek)) > 1e-5) {
 		st.lastSeek = frac
 		st.hasLastSeek = true
-		o.OnSeek(frac)
+		invalidate = true
+		onSeek(frac)
+	}
+	if invalidate {
+		services.Invalidate()
 	}
 }

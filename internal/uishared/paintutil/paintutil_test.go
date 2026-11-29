@@ -302,3 +302,23 @@ func TestDisabledReadLeavesCompletedTreeIdle(t *testing.T) {
 		}
 	}
 }
+
+func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
+	arcInk := ui.RGB(0xFF, 0x00, 0x00)
+	bg := ui.RGB(0x00, 0x00, 0x00)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, r ui.Rect) {
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			paintutil.StrokeArc(p, cx, cy, 18, 4, -math.Pi/2, 0, arcInk)
+			// Non-positive span must be a no-op and not paint the left side.
+			paintutil.StrokeArc(p, cx, cy, 18, 4, math.Pi, math.Pi/2, arcInk)
+		})
+	}, 60, 60)
+	img := tt.Image()
+	if got := img.RGBAAt(48, 30); got.R < 200 {
+		t.Fatalf("expected clockwise quarter arc pixel at 3 o'clock, got %+v", got)
+	}
+	if got := img.RGBAAt(12, 30); got.R > 10 {
+		t.Fatalf("unexpected arc pixel at 9 o'clock, got %+v", got)
+	}
+}

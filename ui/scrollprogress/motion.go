@@ -143,6 +143,10 @@ type barState struct {
 	hover       scalarSpring
 	scrubbing   bool
 	dragCut     bool
+	pendingSeek bool
+	pendingFrac float32
 	hasLastSeek bool
 	lastSeek    float32
+	glideTaken  bool
+	glideTarget float32
 }

@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -81,6 +82,9 @@ func (d *scrollProgressDemo) ringDimensions() (size, stroke float32) {
 
 func (d *scrollProgressDemo) jumpTo(y float32) {
 	if d.ReduceMotion {
+		if d.Scroll.Scrolling() {
+			d.Scroll.ScrollTo(0, y, ui.Animation{Duration: time.Nanosecond})
+		}
 		d.Scroll.Y = y
 		return
 	}
@@ -262,9 +266,13 @@ func scrollProgressUsageCode(d *scrollProgressDemo) string {
 		ringOpts = append(ringOpts, fmt.Sprintf("Size: %g", size), fmt.Sprintf("StrokeWidth: %g", stroke))
 	}
 	if d.BackToTop {
+		jumpExpr := `OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) }`
+		if d.ReduceMotion {
+			jumpExpr = `OnClick: func() { scroll.ScrollTo(0, 0, ui.Animation{Duration: time.Nanosecond}) }`
+		}
 		ringOpts = append(ringOpts,
 			`Label: "Back to top"`,
-			`OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) }`,
+			jumpExpr,
 		)
 	}
 
@@ -288,8 +296,13 @@ func scrollProgressUsageCode(d *scrollProgressDemo) string {
 		scrollOpts = append(scrollOpts, "ReduceMotion: true")
 	}
 
+	importsLine := "// Imports: MyGo ui; Mila ui/scrollprogress, ui/theme.\n"
+	if d.BackToTop && d.ReduceMotion {
+		importsLine = "// Imports: time; MyGo ui; Mila ui/scrollprogress, ui/theme.\n"
+	}
+
 	return fmt.Sprintf(
-		"// Imports: MyGo ui; Mila ui/scrollprogress, ui/theme.\n"+
+		importsLine+
 			"card := scrollprogress.Scroll(c, &scroll, scrollprogress.ScrollOptions{\n"+
 			"    %s,\n"+
 			"}, renderArticle).FillWidth().Height(336)\n"+

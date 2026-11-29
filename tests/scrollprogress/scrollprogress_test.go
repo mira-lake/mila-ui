@@ -1126,13 +1126,20 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		}
 		tt.Release(116, 160)
 
-		// Start fresh drag on docB, then disable mid-drag: must stop updating and not resurrect before release.
+		// Start fresh drag on docB, then disable mid-drag: record baseline BEFORE disabling,
+		// verify disabled move does not mutate Y, and verify re-enabling does not resurrect before release.
 		tt.Press(116, 100)
 		tt.Frame()
+		frozenY := docB.Y
+		if math.Abs(float64(frozenY-200)) > 2 {
+			t.Fatalf("fresh drag on docB gave Y=%v, want ~200", frozenY)
+		}
 		disabled = true
 		tt.Move(116, 180)
 		tt.Frame()
-		frozenY := docB.Y
+		if docB.Y != frozenY {
+			t.Fatalf("disabled mid-drag mutated docB.Y: got=%v want %v", docB.Y, frozenY)
+		}
 		disabled = false
 		tt.Move(116, 20)
 		tt.Frame()
@@ -1141,6 +1148,166 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		}
 		tt.Release(116, 20)
 	})
+
+	t.Run("late-ancestor-disabled-and-hidden-cut-drag", func(t *testing.T) {
+		for _, mode := range []string{"late-disabled", "late-hidden"} {
+			t.Run(mode, func(t *testing.T) {
+				scroll := ui.ScrollState{Y: 0, MaxY: 400}
+				lateDisabled := false
+				lateHidden := false
+				seeks := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					parent := ui.Box(c).Size(120, 200)
+					parent.Children(func() {
+						scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
+							Scroll:   &scroll,
+							Position: scrollprogress.Right,
+							Scrub:    true,
+							OnSeek:   func(float32) { seeks++ },
+						})
+					})
+					// Applied AFTER Children so Bar cannot observe these during build.
+					parent.Disabled(lateDisabled).Hidden(lateHidden)
+				}, 120, 200)
+
+				// Start drag at 25% (y=50 -> Y=100).
+				tt.Press(116, 50)
+				tt.Frame()
+				if math.Abs(float64(scroll.Y-100)) > 2 || seeks != 1 {
+					t.Fatalf("initial press gave Y=%v seeks=%d, want ~100 and 1", scroll.Y, seeks)
+				}
+				baselineY := scroll.Y
+				baselineSeeks := seeks
+
+				// Apply late ancestor disable/hide while dragging to 75% (y=150 -> would be Y=300).
+				if mode == "late-disabled" {
+					lateDisabled = true
+				} else {
+					lateHidden = true
+				}
+				tt.Move(116, 150)
+				tt.Frame()
+				if scroll.Y != baselineY || seeks != baselineSeeks {
+					t.Fatalf("%s mutated state while dragging: Y=%v (want %v) seeks=%d (want %d)",
+						mode, scroll.Y, baselineY, seeks, baselineSeeks)
+				}
+
+				// Restore while the same press is still held and move to 15% (y=30 -> would be Y=60).
+				lateDisabled = false
+				lateHidden = false
+				tt.Move(116, 30)
+				tt.Frame()
+				if scroll.Y != baselineY || seeks != baselineSeeks {
+					t.Fatalf("%s resurrected stale press after restore: Y=%v (want %v) seeks=%d (want %d)",
+						mode, scroll.Y, baselineY, seeks, baselineSeeks)
+				}
+
+				// Release and confirm a fresh press works normally.
+				tt.Release(116, 30)
+				tt.Press(116, 150)
+				tt.Frame()
+				tt.Release(116, 150)
+				if math.Abs(float64(scroll.Y-300)) > 2 {
+					t.Fatalf("%s broke fresh press after release: Y=%v want ~300", mode, scroll.Y)
+				}
+			})
+		}
+	})
+
+	t.Run("rejected-virtual-onseek-keeps-access-synced-with-progress", func(t *testing.T) {
+		var requested []float32
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Box(c).Fill().Children(func() {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{
+					Progress:    0.2,
+					HasProgress: true,
+					Position:    scrollprogress.Top,
+					Scrub:       true,
+					OnSeek: func(f float32) {
+						// Host intentionally ignores the seek request.
+						requested = append(requested, f)
+					},
+					Label: "Locked virtual bar",
+				})
+			})
+		}, 200, 80)
+
+		tt.Press(150, 4) // 75%
+		tt.Frame()
+		if len(requested) != 1 || math.Abs(float64(requested[0]-0.75)) > 0.02 {
+			t.Fatalf("OnSeek requests = %v, want single ~0.75", requested)
+		}
+		n, ok := tt.AccessByRole(ui.RoleProgress, "Locked virtual bar")
+		if !ok || math.Abs(n.Now-0.2) > 0.01 || n.Value != "20%" {
+			t.Fatalf("access value drifted from accepted Progress=0.2: ok=%v node=%+v", ok, n)
+		}
+		tt.Release(150, 4)
+		tt.Advance(400 * time.Millisecond)
+		if tt.FramePending() {
+			t.Fatal("rejected virtual seek left pending frames")
+		}
+	})
+
+	t.Run("standalone-bar-pending-scrollto-does-not-loop-rebuilds", func(t *testing.T) {
+		scroll := ui.ScrollState{Y: 0, MaxY: 400}
+		// Pending ScrollTo with no mounted ui.Scroll viewport leaves scroll.Scrolling() == true.
+		scroll.ScrollTo(0, 320, ui.Smooth)
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			ui.Box(c).Size(120, 200).Children(func() {
+				scrollprogress.Bar(c, scrollprogress.BarOptions{
+					Scroll:   &scroll,
+					Position: scrollprogress.Right,
+					Scrub:    true,
+				})
+			})
+		}, 120, 200)
+
+		// Press at 50% (Y=200) and hold pointer still across 100 frame ticks.
+		tt.Press(116, 100)
+		tt.Frame()
+		tt.Advance(350 * time.Millisecond) // let hover thickness spring settle
+		if math.Abs(float64(scroll.Y-200)) > 2 {
+			t.Fatalf("standalone press gave Y=%v, want ~200", scroll.Y)
+		}
+		settledBuilds := builds
+		for range 100 {
+			tt.Advance(16 * time.Millisecond)
+		}
+		if builds != settledBuilds || tt.FramePending() {
+			t.Fatalf("stationary hold over pending ScrollTo looped rebuilds: builds %d -> %d pending=%t",
+				settledBuilds, builds, tt.FramePending())
+		}
+
+		// Moving pointer to 75% (Y=300) still updates target cleanly.
+		tt.Move(116, 150)
+		tt.Frame()
+		if math.Abs(float64(scroll.Y-300)) > 2 {
+			t.Fatalf("moving standalone scrub after hold gave Y=%v, want ~300", scroll.Y)
+		}
+		tt.Release(116, 150)
+	})
+}
+
+func TestExtremeFiniteScrollRatioClampsToOne(t *testing.T) {
+	scroll := ui.ScrollState{Y: math.MaxFloat32, MaxY: math.SmallestNonzeroFloat32}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Children(func() {
+			scrollprogress.Bar(c, scrollprogress.BarOptions{
+				Scroll:   &scroll,
+				Label:    "Extreme bar",
+				NoSpring: true,
+			})
+		})
+	}, 200, 60)
+
+	n, ok := tt.AccessByRole(ui.RoleProgress, "Extreme bar")
+	if !ok || n.Now != 1 || n.Value != "100%" {
+		t.Fatalf("extreme finite Y/MaxY did not clamp to 100%%: ok=%v node=%+v", ok, n)
+	}
 }
 
 func TestScrollContainerWrapperAndHideScrollbar(t *testing.T) {

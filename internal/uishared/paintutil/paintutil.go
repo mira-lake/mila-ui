@@ -50,3 +50,23 @@ func InsideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
 		p.Stroke(box, color, max(0, radius-inset), width)
 	})
 }
+
+// StrokeArc strokes a circular arc from startAngle to endAngle (in radians,
+// clockwise in screen coordinates) centered at (cx, cy) with the given radius
+// and stroke width. Non-positive spans are ignored.
+func StrokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
+	span := endAngle - startAngle
+	if span <= 0 {
+		return
+	}
+	steps := max(3, int(math.Ceil(span/(2*math.Pi)*128)))
+	var buf [129][2]float32
+	if steps > len(buf)-1 {
+		steps = len(buf) - 1
+	}
+	for i := 0; i <= steps; i++ {
+		angle := startAngle + span*float64(i)/float64(steps)
+		buf[i] = [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))}
+	}
+	p.StrokePolyline(buf[:steps+1], stroke, color)
+}

@@ -210,7 +210,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			for i, level := range segLevels {
 				start := -math.Pi/2 + float64(i)*step + gap/2
 				end := -math.Pi/2 + float64(i+1)*step - gap/2
-				paintArc(p, cx, cy, radius, stroke, start, end, arcColor(level))
+				paintutil.StrokeArc(p, cx, cy, radius, stroke, start, end, arcColor(level))
 			}
 			return
 		}
@@ -229,12 +229,12 @@ func Ring(c *ui.Context, o Options) ui.Element {
 		doneAngle := start + 2*math.Pi*float64(doneFrac)
 		if endFrac > doneFrac {
 			endAngle := start + 2*math.Pi*float64(endFrac)
-			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, activePaint)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, doneAngle, endAngle, activePaint)
 		}
 		if doneFrac == 1 {
 			p.Stroke(circle, complete, side/2, stroke)
 		} else if doneFrac > 0 {
-			paintArc(p, cx, cy, radius, stroke, start, doneAngle, complete)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, start, doneAngle, complete)
 		}
 	})
 
@@ -265,21 +265,4 @@ func segmentGap(total, maxSegments int, diameter, stroke float32) float64 {
 		return 0
 	}
 	return gap
-}
-
-func paintArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
-	span := endAngle - startAngle
-	if span <= 0 {
-		return
-	}
-	steps := max(3, int(math.Ceil(span/(2*math.Pi)*128)))
-	var buf [129][2]float32
-	if steps > len(buf)-1 {
-		steps = len(buf) - 1
-	}
-	for i := 0; i <= steps; i++ {
-		angle := startAngle + span*float64(i)/float64(steps)
-		buf[i] = [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))}
-	}
-	p.StrokePolyline(buf[:steps+1], stroke, color)
 }

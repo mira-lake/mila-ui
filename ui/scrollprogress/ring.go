@@ -141,25 +141,8 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 
 		const startAngle = -math.Pi / 2
 		endAngle := startAngle + 2*math.Pi*float64(shown)
-		paintArc(p, cx, cy, radius, stroke, startAngle, endAngle, curArc)
+		paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, endAngle, curArc)
 	})
 
 	return root
-}
-
-func paintArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
-	span := endAngle - startAngle
-	if span <= 0 {
-		return
-	}
-	steps := max(3, int(math.Ceil(span/(2*math.Pi)*128)))
-	var buf [129][2]float32
-	if steps > len(buf)-1 {
-		steps = len(buf) - 1
-	}
-	for i := 0; i <= steps; i++ {
-		angle := startAngle + span*float64(i)/float64(steps)
-		buf[i] = [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))}
-	}
-	p.StrokePolyline(buf[:steps+1], stroke, color)
 }

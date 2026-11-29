@@ -118,8 +118,9 @@ type RingOptions struct {
 // Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
 // top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults
 // to 14 DIP so a corner Ring stays clear of any 10 DIP Scrub edge strip. Bar
-// and Ring inherit scroll, NoSpring, and ReduceMotion from ScrollOptions unless
-// explicitly overridden in Bar or Ring.
+// and Ring inherit scroll unless overridden via their own Scroll or
+// HasProgress fields; setting NoSpring or ReduceMotion on ScrollOptions applies
+// to both indicators (logical OR with each child's flag).
 type ScrollOptions struct {
 	HideScrollbar bool
 	NoBar         bool
@@ -139,6 +140,12 @@ func resolveSource(scroll *ui.ScrollState, progress float32, hasProgress bool) (
 	maxY := float64(scroll.MaxY)
 	if math.IsNaN(y) || math.IsInf(y, 0) || math.IsNaN(maxY) || math.IsInf(maxY, 0) || maxY <= 0 {
 		return 0, false
+	}
+	if y <= 0 {
+		return 0, true
+	}
+	if y >= maxY {
+		return 1, true
 	}
 	return clamp01(float32(y / maxY)), true
 }
