@@ -246,3 +246,46 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 		t.Fatal("module leaked detail-only reading contract")
 	}
 }
+
+func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		t.Run(language, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() { renderExpandableText(c, 0) })
+			}, 800, 1000)
+			tt.SetLocale(language)
+			tt.Frame()
+
+			bodyText := galleryText(language, "etBody")
+			body, ok := tt.Find(bodyText)
+			if !ok {
+				t.Fatal("body text missing")
+			}
+			copyBtn, ok := tt.AccessByRole(ui.RoleButton, galleryText(language, "etCopy"))
+			if !ok {
+				t.Fatal("copy button missing")
+			}
+			moreBtn, ok := tt.AccessByRole(ui.RoleButton, galleryText(language, "etMore"))
+			if !ok {
+				t.Fatal("read more button missing")
+			}
+			// Body text must have left padding matching the header copy action and footer toggle text.
+			if body.X < 16 {
+				t.Fatalf("body text flush with card edge: body=%+v", body)
+			}
+			if diff := body.X - (moreBtn.Bounds.X + 4); diff < -1 || diff > 1 {
+				t.Fatalf("body left edge %.1f misaligned with toggle text %.1f", body.X, moreBtn.Bounds.X+4)
+			}
+			if diff := copyBtn.Bounds.X - moreBtn.Bounds.X; diff < -1 || diff > 1 {
+				t.Fatalf("header copy button %.1f misaligned with footer toggle %.1f", copyBtn.Bounds.X, moreBtn.Bounds.X)
+			}
+
+			// Collapsed ExpandableText-01 promises a 3-line preview; verify the
+			// visible clip height before the toggle spans 3 lines (not 2).
+			visibleClipH := moreBtn.Bounds.Y - body.Y - 4 // minus 4 DIP column gap
+			if visibleClipH < 58 {
+				t.Fatalf("collapsed preview height %.1f too short for 3 visible lines (body=%+v more=%+v)", visibleClipH, body, moreBtn.Bounds)
+			}
+		})
+	}
+}

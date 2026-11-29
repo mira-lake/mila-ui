@@ -495,3 +495,31 @@ func TestToggleReservesThemeFontWidth(t *testing.T) {
 		t.Fatalf("toggle width %.1f; label width %.1f", button.Bounds.W, expected)
 	}
 }
+
+func TestBodyTextMatchesToggleReadingEdge(t *testing.T) {
+	open := false
+	value := "First line of body text\nSecond line of body text\nThird line of body text\nFourth line of body text"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			c.Key("aligned")
+			expandabletext.Text(c, &open, value, expandabletext.Options{
+				Lines:        2,
+				ReduceMotion: true,
+			}).Width(360)
+		})
+	}, 480, 320)
+	tt.Frame()
+	body, ok := tt.Find(value)
+	if !ok {
+		t.Fatal("body text not found")
+	}
+	toggle, ok := tt.AccessByRole(ui.RoleButton, "Read more")
+	if !ok {
+		t.Fatal("toggle button not found")
+	}
+	// Toggle button has 4 DIP horizontal padding so its visible text starts at
+	// toggle.Bounds.X + 4, matching body.X.
+	if math.Abs(float64(body.X-(toggle.Bounds.X+4))) > 0.5 {
+		t.Fatalf("body left edge %.1f differs from toggle text edge %.1f (toggle=%+v)", body.X, toggle.Bounds.X+4, toggle.Bounds)
+	}
+}

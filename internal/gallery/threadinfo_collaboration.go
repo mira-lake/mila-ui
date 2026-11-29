@@ -196,7 +196,9 @@ func renderThreadInfoCollaboration(c *ui.Context, d *threadInfoModel) {
 						title.Tooltip(t(item.Title))
 					}
 					if count > 0 {
-						ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Width(16).TextAlign(ui.End).Shrink(0).
+						// Add 5 DIP trailing padding to match RelativeTime's button inset so
+						// Collaboration counts, Commit timestamps, and File stats share one right edge.
+						ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Width(21).PaddingEnd(5).TextAlign(ui.End).Shrink(0).
 							Tooltip(fmt.Sprintf(t("TreeCounts"), len(threadInfoChildren(id)), count))
 					}
 					sidebar.RowAction(c.Key("open-session"), row, t("OpenSession")+": "+t(item.Title), icons.ArrowUpRight()).

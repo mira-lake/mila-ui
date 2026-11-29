@@ -137,3 +137,25 @@ func TestMetadataSearchRetainsQueryAcrossLocaleAndResize(t *testing.T) {
 		t.Fatal("search confirmation lost original option identity")
 	}
 }
+
+func TestMetadataDropdownValueAlignsWithPlainValues(t *testing.T) {
+	d := metadataDemo{Selected: "stable"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(12).Children(func() { renderMetadata(c, 1, &d) })
+	}, 680, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	linkBounds, ok := tt.Find("Northstar Archive")
+	if !ok {
+		t.Fatal("missing plain link value")
+	}
+	selectText, ok := tt.Find(metadataText("en", "Stable"))
+	if !ok {
+		t.Fatal("missing select trigger text")
+	}
+	if diff := selectText.X - linkBounds.X; diff < -1 || diff > 1 {
+		t.Fatalf("Descriptions-09 dropdown value left edge %.1f misaligned with plain value %.1f", selectText.X, linkBounds.X)
+	}
+}

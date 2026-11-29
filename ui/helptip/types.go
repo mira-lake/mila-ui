@@ -138,7 +138,7 @@ type Action struct {
 
 // Options configures a [HelpTip] trigger button and its anchored help bubble.
 // Zero values select sensible defaults (circled "?" icon, click popover,
-// 264 DIP width, 360 DIP max height, 24 DIP trigger hit target).
+// 264 DIP width, 480 DIP max height, 24 DIP trigger hit target).
 type Options struct {
 	Variant     Variant
 	Trigger     TriggerMode

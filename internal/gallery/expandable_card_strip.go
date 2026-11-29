@@ -20,7 +20,7 @@ func stripCardUsage(d *expandableCardDemo, locale string) meter.UsageMeterOption
 
 func renderStripCard(c *ui.Context, d *expandableCardDemo) {
 	o := stripCardUsage(d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(460).Children(func() {
 		o.Layout = func(overview, breakdown func()) {
 			card.ExpandableCard(c, &d.Open, card.ExpandableCardOptions{
 				Title: cardCopy(c.Locale(), "Heading7"), Description: cardCopy(c.Locale(), "StripDescription"),
@@ -39,7 +39,7 @@ func stripCardSource(locale string) string {
 	for _, segment := range o.Segments {
 		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %g},\n", segment.ID, segment.Label, segment.Value)
 	}
-	b.WriteString("    },\n}\nif model.More {\n    options.Used += 4\n    options.Segments[1].Value += 4\n}\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() {\n")
+	b.WriteString("    },\n}\nif model.More {\n    options.Used += 4\n    options.Segments[1].Value += 4\n}\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(460).AlignSelf(ui.Start).Children(func() {\n")
 	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n            Title: %q, Description: %q,\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
 	b.WriteString("            Overview: func() { ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(overview) },\n        }, breakdown)\n    }\n    meter.UsageMeter(c, options)\n})")
 	return b.String()

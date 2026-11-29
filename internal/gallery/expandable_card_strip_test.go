@@ -111,3 +111,37 @@ func TestStripCopiedConsumer%d(t *testing.T) {
 		t.Fatalf("copied summary-strip consumers: %v\n%s", err, output)
 	}
 }
+
+func TestSummaryStripLegendSingleRowWithoutTruncation(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		labels []string
+	}{
+		{"en", []string{"Documents", "Media", "Backups", "Free"}},
+		{"zh-Hans", []string{"文档", "图片与媒体", "备份", "剩余额度"}},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = tc.locale
+			s.RestoreBrowserLocation("#components/ExpandableCard-08")
+			tt := ui.NewTester(s.View, 1280, 1000)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			var rowY float32
+			for i, label := range tc.labels {
+				bounds, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing legend label %q", label)
+				}
+				if i == 0 {
+					rowY = bounds.Y
+				} else if diff := bounds.Y - rowY; diff < -1 || diff > 1 {
+					t.Fatalf("legend label %q wrapped onto another row: bounds=%+v (rowY=%v)", label, bounds, rowY)
+				}
+			}
+		})
+	}
+}

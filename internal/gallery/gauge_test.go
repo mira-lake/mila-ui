@@ -115,3 +115,31 @@ func TestGaugeGalleryUnavailableRevealsMeasuredZero(t *testing.T) {
 		t.Fatalf("revealed reading = %+v, found %t; want measured zero", fact, ok)
 	}
 }
+
+func TestGaugeCompactIntegerFormatAndContract(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		want string
+	}{
+		{"Gauge-01", "67%"},
+		{"Gauge-04", "67%"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = "en"
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := ui.NewTester(s.View, 1280, 900)
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("en", "Label"))
+			if !ok || fact.Value != tc.want {
+				t.Fatalf("%s reading = %+v (ok=%t), want %q", tc.code, fact, ok, tc.want)
+			}
+		})
+	}
+	if strings.Contains(gaugeCopy("en", "Contract"), "threshold indicator change together") {
+		t.Fatal("Gauge-01 contract still claims a mandatory threshold indicator")
+	}
+}

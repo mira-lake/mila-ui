@@ -71,13 +71,14 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	return root.Children(func() {
 		c.Key("body")
-		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
+		clip := ui.Column(c).FillWidth().MinWidth(0).Padding(0, 4).Shrink(0).ClipY()
 		var body ui.Element
 		clip.Children(func() {
 			c.Key("text")
 			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(font.Family).FontSize(font.Size).FontWeight(font.Weight).LineHeight(font.LineHeight).PreserveSpaces().Lang(font.Lang)
 		})
-		width := clip.LayoutBounds().W
+		clipWidth := clip.LayoutBounds().W
+		width := body.LayoutBounds().W
 		full := body.LayoutBounds().H
 		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.font != font || cache.width != width)
 		if changed {
@@ -145,7 +146,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		// DrawOver has a single slot. Keep the width notification active
 		// even when painting the opaque edge, without retaining build values.
 		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W != width {
+			if r.W != clipWidth {
 				services.Invalidate()
 			}
 			if bg.A == 255 && fade > 0 {

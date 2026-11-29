@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultWidth       float32 = 264
-	defaultMaxHeight   float32 = 360
+	defaultMaxHeight   float32 = 480
 	defaultTriggerSize float32 = 24
 	minBubbleWidth     float32 = 180
 )
@@ -128,7 +128,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 			ReduceMotion: reduced,
 			OnOpenChange: o.OnOpenChange,
 		}, func() {
-			renderCardBody(c, o, nil, nil)
+			renderCardBody(c, o, nil, nil, 0)
 		})
 		return btn
 	}
@@ -209,6 +209,7 @@ func renderClickPopover(
 		wantW = min(wantW, max(minBubbleWidth, winW-24))
 	}
 	maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
+	contentMaxH := popoverContentMaxHeight(c, anchor, o.Placement, wantW, maxH)
 
 	dialogLabel := o.Title
 	if dialogLabel == "" {
@@ -225,7 +226,7 @@ func renderClickPopover(
 		NoPadding:  true,
 		Appearance: o.Appearance,
 	}, func() {
-		renderCardBody(c, o, func() { emitOpen(false) }, popupAvailable)
+		renderCardBody(c, o, func() { emitOpen(false) }, popupAvailable, contentMaxH)
 	})
 	if panel != (ui.Element{}) {
 		if panel.Dismissed() {
@@ -237,6 +238,41 @@ func renderClickPopover(
 			panel.KeepFocus()
 		}
 	}
+}
+
+func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placement, width, maxHeight float32) float32 {
+	w, h := c.Size()
+	if h <= 0 {
+		return maxHeight
+	}
+	edge := min(float32(12), max(float32(0), min(w, h)/4))
+	limit := max(float32(0), h-2*edge)
+	if maxHeight > 0 {
+		limit = min(limit, maxHeight)
+	}
+	room := limit
+	r := anchor.Bounds()
+	if r.W > 0 || r.H > 0 {
+		gap := float32(6)
+		if placement == PlacementAboveStart || placement == PlacementAboveEnd {
+			gap = 4
+		}
+		up, down := overlay.VerticalRoom(h, r, edge, gap)
+		avail := max(up, down)
+		switch placement {
+		case PlacementAboveStart, PlacementAboveEnd:
+			if up >= 80 {
+				avail = up
+			}
+		case PlacementBelowStart, PlacementBelowEnd:
+			if down >= 80 {
+				avail = down
+			}
+		}
+		room = min(limit, avail)
+	}
+	border := min(float32(1), width/2, room/2)
+	return max(float32(0), room-2*border)
 }
 
 func resolveTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {

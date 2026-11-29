@@ -135,8 +135,17 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 			}
 			activeFill := tok.Action.SecondaryPressed
+			light := tok.Mode == theme.AppearanceLight
 			if black {
 				activeFill = tok.Selection.Mark
+			} else if light {
+				// Separate active items cleanly from the warm inset track and
+				// keep hover on inactive items visually distinct from active.
+				mix := float32(.24)
+				if tok.HighContrast {
+					mix = .30
+				}
+				activeFill = tok.Action.SecondaryPressed.Mix(tok.Selection.Mark, mix)
 			}
 			ink := tok.Text.Muted
 			enabled := !btn.IsDisabled()
@@ -148,6 +157,12 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 			case on:
 				ink = tok.Text.Primary
+				if light {
+					btn.FontWeight(600)
+					if !tok.HighContrast && theme.ContrastRatio(tok.Action.InlineHover, activeFill) >= theme.ContrastNormalText {
+						ink = tok.Action.InlineHover
+					}
+				}
 			}
 			btn.TextColor(ink)
 			focusVisible := enabled && btn.FocusVisible()
@@ -167,12 +182,18 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					focused = btn
 				}
 				btn.Cursor(ui.CursorPointer)
-				if btn.Hovered() || focusVisible {
+				if (btn.Hovered() || focusVisible) && !on {
 					btn.TextColor(tok.Text.Primary)
 				}
 				if !on && btn.Hovered() {
 					if black {
 						oledHoverBorder = true
+					} else if light {
+						hoverBg := tok.Surface.Canvas
+						if hoverBg == trackBg {
+							hoverBg = tok.Surface.Raised
+						}
+						btn.Background(hoverBg)
 					} else {
 						btn.Background(tok.Action.GhostHover)
 					}

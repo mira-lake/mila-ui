@@ -3,6 +3,7 @@ package segmented_test
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -184,6 +185,61 @@ func TestSegmentedIconNamesAndIndependentGroups(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if tt.FramePending() {
 		t.Fatal("motion failed to settle")
+	}
+}
+
+func TestSegmentedWideEnglishLabelsStaySingleLine(t *testing.T) {
+	options := []segmented.SegmentOption{
+		{ID: "standard", Label: "Standard"},
+		{ID: "soft", Label: "Soft"},
+		{ID: "monochrome", Label: "Monochrome"},
+	}
+	for _, tc := range []struct {
+		name  string
+		size  button.Size
+		width float32
+		block bool
+	}{
+		{"small-block-220", button.Small, 220, true},
+		{"small-block-264", button.Small, 264, true},
+		{"medium-block-320", button.Medium, 320, true},
+		{"small-natural-600", button.Small, 600, false},
+		{"medium-natural-600", button.Medium, 600, false},
+		{"large-natural-600", button.Large, 600, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := "standard"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Width(tc.width).AlignItems(ui.Center).Children(func() {
+					c.Key("mode")
+					segmented.Segmented(c, &selected, options, segmented.Options{
+						Label:        "Appearance",
+						Size:         tc.size,
+						Block:        tc.block,
+						ReduceMotion: true,
+					})
+				})
+			}, 1280, 320)
+			var rowY float32
+			for i, opt := range options {
+				item, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
+				if !ok {
+					t.Fatalf("missing radio %q", opt.Label)
+				}
+				if item.Bounds.H > tc.size.Height()+1 {
+					t.Fatalf("label %q wrapped mid-word: bounds=%+v, want height <= %v", opt.Label, item.Bounds, tc.size.Height())
+				}
+				if i == 0 {
+					rowY = item.Bounds.Y
+				} else if absSegmented(item.Bounds.Y-rowY) > 1 {
+					t.Fatalf("label %q dropped onto second row: bounds=%+v (rowY=%v)", opt.Label, item.Bounds, rowY)
+				}
+				if item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > tc.width+1 {
+					t.Fatalf("label %q overflowed parent width %v: bounds=%+v", opt.Label, tc.width, item.Bounds)
+				}
+			}
+		})
 	}
 }
 

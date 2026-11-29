@@ -21,9 +21,11 @@ func usageCopy(locale, key string) string { return galleryText(locale, "usage"+k
 type usageCodeKey struct {
 	Locale                string
 	Added, Known, Unknown bool
+	Step                  int
 }
 type usageDemo struct {
 	Added, Known, Expanded, Unknown, initialized bool
+	Step                                         int
 	code                                         exampleCodeCache[usageCodeKey]
 }
 type usageFamily struct{ Forms, Previews [13]usageDemo }
@@ -133,6 +135,9 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	if index == 6 {
 		width = 360
 	}
+	if index == 8 || index == 11 {
+		width = 520
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	if index != 9 && index != 12 {
 		root.MaxWidth(width)
@@ -149,7 +154,7 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 }
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
-	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Unknown: d.Unknown}, func() string {
+	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Unknown: d.Unknown, Step: d.Step}, func() string {
 		if index >= 7 {
 			return capacityReadingSource(index, d, locale)
 		}
@@ -203,7 +208,14 @@ func (s *State) usageMeterSections(index int) []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index >= 7 {
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					if capacityReadingBaseKind(index) == 7 {
+						button.Button(c, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start).OnClick(func() {
+							d.Step = (d.Step + 1) % 3
+							d.Added = d.Step > 0
+						})
+					} else {
+						button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					}
 					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})
 				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.Options{Label: usageCopy(c.Locale(), "Known")})

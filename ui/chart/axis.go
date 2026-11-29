@@ -38,35 +38,61 @@ func finishLinearScale(lo, hi float64, domain *LineChartRange, format func(float
 	scale.Format = axisTickFormatter(scale, format)
 	if scale.Hi-scale.Lo >= minTickSpan {
 		if ticks := scale.Ticks(4); len(ticks) != 0 {
-			if scale.Format == nil {
-				ticks = trimDefaultTicks(ticks)
-			}
-			return scale, ticks
+			return scale, trimAxisTicks(ticks)
 		}
 	}
 	format = scale.Format
 	if format == nil {
 		format = lineFormatValue
 	}
-	return scale, []chart.Tick{
+	return scale, trimAxisTicks([]chart.Tick{
 		{At: scale.At(scale.Lo), Value: scale.Lo, Label: format(scale.Lo)},
 		{At: scale.At(scale.Hi), Value: scale.Hi, Label: format(scale.Hi)},
+	})
+}
+
+func isPlainDecimal(label string) bool {
+	if label == "" {
+		return false
 	}
+	i := 0
+	if label[0] == '-' || label[0] == '+' {
+		i = 1
+	}
+	if i >= len(label) {
+		return false
+	}
+	dots, digits := 0, 0
+	for ; i < len(label); i++ {
+		ch := label[i]
+		if ch == '.' {
+			dots++
+			if dots > 1 {
+				return false
+			}
+			continue
+		}
+		if ch < '0' || ch > '9' {
+			return false
+		}
+		digits++
+	}
+	return dots == 1 && digits > 0
 }
 
 func trimDecimalZero(label string) string {
-	if !strings.ContainsRune(label, '.') || strings.ContainsAny(label, "eE") {
+	if !isPlainDecimal(label) {
 		return label
 	}
 	trimmed := strings.TrimRight(label, "0")
 	trimmed = strings.TrimRight(trimmed, ".")
-	if trimmed == "-0" {
+	if trimmed == "-0" || trimmed == "+0" {
 		return "0"
 	}
 	return trimmed
 }
 
-func trimDefaultTicks(ticks []chart.Tick) []chart.Tick {
+func trimAxisTicks(ticks []chart.Tick) []chart.Tick {
 	for i := range ticks {
 		ticks[i].Label = trimDecimalZero(ticks[i].Label)
 	}
@@ -504,14 +530,23 @@ type chartReadout struct {
 	preferredWidth float32
 }
 
-func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, target *readoutRow) chartReadout {
+func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, target *readoutRow, reverseStack bool) chartReadout {
 	t := theme.TokensFor(c.Theme())
 	title := s.data.Points[index].Label
 	rows := make([]readoutRow, 0, len(s.data.Series)+2)
-	for _, series := range s.data.Series {
+	addSeries := func(series LineChartSeries) {
 		if !s.hidden[series.ID] {
 			value := chartSeriesValue(c, series.Values[index], geometry, index, format)
 			rows = append(rows, readoutRow{label: series.Label, value: value, color: s.lineColor(t, series)})
+		}
+	}
+	if reverseStack {
+		for k := len(s.data.Series) - 1; k >= 0; k-- {
+			addSeries(s.data.Series[k])
+		}
+	} else {
+		for _, series := range s.data.Series {
+			addSeries(series)
 		}
 	}
 	if geometry != nil && geometry.mode != AreaOverlay {

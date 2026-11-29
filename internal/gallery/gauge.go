@@ -64,7 +64,6 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 		o.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
 		o.Compact = true
-		o.Decimals = 1
 	}
 	return o
 }
@@ -92,7 +91,7 @@ func (d *gaugeDemo) source(index int, language string) string {
 			fmt.Fprintf(&b, "    Detail: %q,\n", o.Detail)
 		}
 		if o.Compact {
-			b.WriteString("    Compact: true, Decimals: 1,\n")
+			b.WriteString("    Compact: true,\n")
 		}
 		if o.Unknown {
 			b.WriteString("    Unknown: true,\n")

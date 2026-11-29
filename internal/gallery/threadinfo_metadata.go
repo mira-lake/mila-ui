@@ -49,7 +49,7 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	items := []descriptions.DescriptionItem{
 		{ID: "parent", Label: t("Parent"), SingleLine: true, Content: func() {
-			field := picker.Select(c, &d.Parent, []picker.SelectOption{{ID: "none", Label: t("NoParent")}, {ID: "review", Label: t("ParentTitle")}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Parent"), Query: &d.ParentQuery})
+			field := picker.Select(c, &d.Parent, []picker.SelectOption{{ID: "none", Label: t("NoParent")}, {ID: "review", Label: t("ParentTitle")}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Parent"), Query: &d.ParentQuery}).MarginStart(-8)
 			if d.Parent == "none" {
 				field.TextColor(c.Theme().TextMuted)
 			}
@@ -57,7 +57,7 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	}
 	if d.Parent != "none" {
 		items = append(items, descriptions.DescriptionItem{ID: "notify", Label: t("Notify"), SingleLine: true, Content: func() {
-			picker.Select(c, &d.Notify, []picker.SelectOption{{ID: "changes", Label: t("OnChanges")}, {ID: "off", Label: t("Off")}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Notify")})
+			picker.Select(c, &d.Notify, []picker.SelectOption{{ID: "changes", Label: t("OnChanges")}, {ID: "off", Label: t("Off")}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Notify")}).MarginStart(-8)
 		}})
 	}
 	items = append(items,
@@ -67,7 +67,7 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 		descriptions.DescriptionItem{ID: "directory", Label: t("Directory"), SingleLine: true, Content: func() { threadInfoPath(c, "/workspace/atlas/worktrees/review-markers", t("CopyDirectory")) }},
 		descriptions.DescriptionItem{ID: "branch", Label: t("Branch"), SingleLine: true, Content: func() { threadInfoPath(c, "feature/review-markers", t("CopyBranch")) }},
 		descriptions.DescriptionItem{ID: "base", Label: t("Base"), SingleLine: !strings.HasPrefix(c.Locale(), "en"), Content: func() {
-			picker.Select(c, &d.Base, []picker.SelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Base"), Query: &d.BaseQuery}).Font("monospace")
+			picker.Select(c, &d.Base, []picker.SelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Base"), Query: &d.BaseQuery}).Font("monospace").MarginStart(-8)
 		}},
 		descriptions.DescriptionItem{ID: "git", Label: t("GitStatus"), SingleLine: true, Content: func() {
 			ui.Text(c, fmt.Sprintf("↑ %d   ↓ %d", len(threadInfoCommits), threadInfoComparison.Behind)).FontSize(13).FontFeatures("tnum").Tooltip(threadInfoComparisonLabel(c.Locale(), d.Base)).Label(threadInfoComparisonLabel(c.Locale(), d.Base))

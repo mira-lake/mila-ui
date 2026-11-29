@@ -381,3 +381,57 @@ func contextPanelEvidence(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(closeErr)
 	}
 }
+
+func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
+	// ReadingRow-01 and ReadingRow-02 give wide English labels enough width to avoid truncation.
+	for _, route := range []string{"ReadingRow-01", "ReadingRow-02"} {
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = "en"
+			s.RestoreBrowserLocation("#components/" + route)
+			tt := ui.NewTester(s.View, 1440, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+			label := usageCopy("en", "Storage")
+			bounds, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("%s: missing label %q", route, label)
+			}
+			if bounds.W < 104 {
+				t.Fatalf("%s: label %q too narrow on 1440px viewport: %+v", route, label, bounds)
+			}
+		})
+	}
+
+	// CapacityBar-01 Consume capacity button cycles through an overage (>100%) reading.
+	t.Run("CapacityBar-01-overage", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.locale = "en"
+		s.RestoreBrowserLocation("#components/CapacityBar-01")
+		tt := ui.NewTester(s.View, 1280, 1100)
+		tt.SetLocale("en")
+		tt.Frame()
+		label := usageCopy("en", "Storage")
+		consume := usageCopy("en", "Consume")
+		for _, want := range []struct {
+			pct  string
+			val  float64
+			maxV float64
+		}{
+			{"62.0% · 62 / 100 GB", 62, 100},
+			{"78.0% · 78 / 100 GB", 78, 100},
+			{"112.0% · 112 / 100 GB", 112, 112},
+			{"62.0% · 62 / 100 GB", 62, 100},
+		} {
+			m, ok := tt.AccessByRole(ui.RoleMeter, label+" · "+want.pct)
+			if !ok || m.Now != want.val || m.Max != want.maxV {
+				t.Fatalf("meter reading = %+v (ok=%t), want %q now=%g max=%g", m, ok, want.pct, want.val, want.maxV)
+			}
+			mustClick(t, tt, consume)
+		}
+	})
+}

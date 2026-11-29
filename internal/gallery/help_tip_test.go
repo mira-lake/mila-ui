@@ -168,3 +168,44 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestHelpTipSectionsFooterNotClipped(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.locale = locale
+			s.RestoreBrowserLocation("#components/HelpTip-03")
+			tt := ui.NewTester(s.View, 1440, 900)
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			title := helpTipCopy(locale, "LegendCardTitle")
+			btn, ok := tt.AccessByRole(ui.RoleButton, title)
+			if !ok {
+				t.Fatalf("trigger button %q not found", title)
+			}
+			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Frame()
+
+			dlg, ok := tt.AccessByRole(ui.RoleDialog, title)
+			if !ok {
+				t.Fatalf("dialog %q not open", title)
+			}
+			actionLabel := helpTipCopy(locale, "RefreshCheckAction")
+			act, ok := tt.AccessByRole(ui.RoleButton, actionLabel)
+			if !ok {
+				t.Fatalf("footer button %q not found", actionLabel)
+			}
+			dlgBottom := dlg.Bounds.Y + dlg.Bounds.H
+			actBottom := act.Bounds.Y + act.Bounds.H
+			// Require full bottom padding (at least 10 DIP inside the dialog border)
+			// so the footer action and text descenders are never clipped.
+			if actBottom > dlgBottom-10 {
+				t.Fatalf("footer %q clipped at dialog bottom: act=%+v dlg=%+v (clearance=%v)",
+					actionLabel, act.Bounds, dlg.Bounds, dlgBottom-actBottom)
+			}
+		})
+	}
+}

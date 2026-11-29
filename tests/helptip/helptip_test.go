@@ -774,3 +774,72 @@ func TestHoverOpenDelay(t *testing.T) {
 		})
 	}
 }
+
+func TestHelpTipFooterClearanceAndOverflowPinning(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		maxHeight float32
+		sections  int
+	}{
+		{"multi-section-default", 0, 2},
+		{"overflow-pinned-footer", 200, 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clicked := 0
+			sections := make([]helptip.Section, tc.sections)
+			for i := range sections {
+				sections[i] = helptip.Section{
+					Heading:  "Section Heading",
+					Markdown: "- Older `RequestID` replies are discarded automatically\n- Marshal background replies onto the UI thread via `Window.Update`",
+				}
+			}
+			tt := newEnTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					c.Key("footer-test")
+					helptip.HelpTip(c, helptip.Options{
+						Variant:   helptip.VariantInfo,
+						Placement: helptip.PlacementBelowStart,
+						Label:     "Sync status",
+						Title:     "Directory Sync Status",
+						Markdown:  "Entries always reflect the latest confirmed snapshot from the host.",
+						Width:     280,
+						MaxHeight: tc.maxHeight,
+						Sections:  sections,
+						Footer: &helptip.Action{
+							Label: "Re-verify sync status",
+							OnClick: func() {
+								clicked++
+							},
+						},
+					})
+				})
+			}, 640, 760)
+
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "Sync status")
+			if !ok {
+				t.Fatal("missing trigger")
+			}
+			clickCenter(tt, trigger.Bounds)
+
+			dlg, ok := tt.AccessByRole(ui.RoleDialog, "Directory Sync Status")
+			if !ok {
+				t.Fatal("dialog did not open")
+			}
+			act, ok := tt.AccessByRole(ui.RoleButton, "Re-verify sync status")
+			if !ok {
+				t.Fatal("footer action missing")
+			}
+			clearance := (dlg.Bounds.Y + dlg.Bounds.H) - (act.Bounds.Y + act.Bounds.H)
+			if clearance < 10 {
+				t.Fatalf("footer clipped: clearance=%v (act=%+v dlg=%+v)", clearance, act.Bounds, dlg.Bounds)
+			}
+			if tc.maxHeight > 0 && dlg.Bounds.H > tc.maxHeight+1 {
+				t.Fatalf("dialog exceeded MaxHeight %v: %+v", tc.maxHeight, dlg.Bounds)
+			}
+			clickCenter(tt, act.Bounds)
+			if clicked != 1 {
+				t.Fatalf("footer click count = %d, want 1", clicked)
+			}
+		})
+	}
+}

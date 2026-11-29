@@ -1,6 +1,9 @@
 package segmented
 
 import (
+	"math"
+	"unicode"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -62,13 +65,14 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		group.FillWidth()
 	}
 	owner := ui.Local(group, "mila-segmented-motion", func() segmentedMotionOwner { return segmentedMotionOwner{} })
+	minWidths := owner.itemMinWidths(c, t.Font, options, o)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	group.Children(func() {
 		c.Key("choices")
 		segmentedTrack(c, o).Children(func() {
-			for _, option := range options {
+			for i, option := range options {
 				c.Key(option.ID)
-				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, innerRadius).
+				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, innerRadius, minWidths[i]).
 					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled).FocusRingOffset(-3)
 				if o.IconOnly {
 					item.Tooltip(option.Label)
@@ -102,9 +106,9 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		c.Key("underlay")
 		track := segmentedTrack(c, o).Absolute().Top(theme.SpaceMicro).Left(theme.SpaceMicro).Right(theme.SpaceMicro).Bottom(theme.SpaceMicro).ZIndex(-1).AccessHidden(true).HitTest(segmentedDecorationHitTest)
 		track.Children(func() {
-			for _, option := range options {
+			for i, option := range options {
 				c.Key(option.ID)
-				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius).Disabled(groupDisabled || option.Disabled)
+				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius, minWidths[i]).Disabled(groupDisabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
 						segmentedThumb(c, owner, innerRadius, reduced, tok)
@@ -125,18 +129,23 @@ func segmentedTrack(c *ui.Context, o Options) ui.Element {
 	return track
 }
 
-func segmentedItemGeometry(item ui.Element, o Options, radius float32) ui.Element {
-	padding := theme.SpaceControl
-	switch o.Size {
+func segmentedItemMetrics(size button.Size) (padding, fontSize float32) {
+	switch size {
 	case button.Small:
-		padding = 8
+		return 6, theme.FontCaption
 	case button.Large:
-		padding = 16
+		return 16, theme.FontBody
+	default:
+		return theme.SpaceControl, theme.FontBody
 	}
-	item.Shrink(0).MinWidth(0).MaxWidthPercent(100).MinHeight(o.Size.Height()).
-		Padding(theme.SpaceMicro, padding).Radius(radius).Center().FontSize(theme.FontBody).FontWeight(500)
+}
+
+func segmentedItemGeometry(item ui.Element, o Options, radius, minWidth float32) ui.Element {
+	padding, fontSize := segmentedItemMetrics(o.Size)
+	item.Shrink(0).MinWidth(minWidth).MaxWidthPercent(100).MinHeight(o.Size.Height()).
+		Padding(theme.SpaceMicro, padding).Radius(radius).Center().FontSize(fontSize).FontWeight(500)
 	if o.Round {
-		item.MinWidth(o.Size.Height() + 8)
+		item.MinWidth(max(minWidth, o.Size.Height()+8))
 	}
 	if o.Block && !o.Vertical {
 		item.Basis(0).Grow(1).Shrink(1)
@@ -158,7 +167,118 @@ func segmentedContent(c *ui.Context, option SegmentOption, o Options) ui.Element
 	})
 }
 
-type segmentedMotionOwner struct{ marker byte }
+type segmentedMinWidthItem struct {
+	label   string
+	hasIcon bool
+}
+
+type segmentedMotionOwner struct {
+	marker   byte
+	font     string
+	size     button.Size
+	iconOnly bool
+	vertical bool
+	items    []segmentedMinWidthItem
+	widths   []float32
+}
+
+func (owner *segmentedMotionOwner) itemMinWidths(c *ui.Context, font string, options []SegmentOption, o Options) []float32 {
+	if len(options) == 0 {
+		return nil
+	}
+	same := owner.font == font && owner.size == o.Size && owner.iconOnly == o.IconOnly && owner.vertical == o.Vertical && len(owner.items) == len(options) && len(owner.widths) == len(options)
+	if same {
+		for i, opt := range options {
+			if owner.items[i].label != opt.Label || owner.items[i].hasIcon != (opt.Icon != nil) {
+				same = false
+				break
+			}
+		}
+	}
+	if same {
+		return owner.widths
+	}
+	owner.font = font
+	owner.size = o.Size
+	owner.iconOnly = o.IconOnly
+	owner.vertical = o.Vertical
+	if cap(owner.items) < len(options) {
+		owner.items = make([]segmentedMinWidthItem, len(options))
+	} else {
+		owner.items = owner.items[:len(options)]
+	}
+	if cap(owner.widths) < len(options) {
+		owner.widths = make([]float32, len(options))
+	} else {
+		owner.widths = owner.widths[:len(options)]
+	}
+	padding, fontSize := segmentedItemMetrics(o.Size)
+	for i, opt := range options {
+		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: opt.Icon != nil}
+		if o.Vertical || (o.IconOnly && opt.Icon != nil) || opt.Label == "" {
+			owner.widths[i] = 0
+			continue
+		}
+		wordW := segmentedWidestUnit(c, font, fontSize, opt.Label)
+		if wordW <= 0 {
+			owner.widths[i] = 0
+			continue
+		}
+		minW := float32(math.Ceil(float64(wordW))) + 1 + 2*padding
+		if opt.Icon != nil {
+			minW += o.Size.IconSize() + theme.SpaceInline
+		}
+		owner.widths[i] = minW
+	}
+	return owner.widths
+}
+
+// segmentedWidestUnit measures the widest indivisible text unit in label so
+// Latin words stay intact on wide viewports while CJK phrases still wrap
+// naturally across characters in narrow containers.
+func segmentedWidestUnit(c *ui.Context, font string, fontSize float32, label string) float32 {
+	var widest float32
+	measure := func(token string) {
+		if token == "" {
+			return
+		}
+		w, _ := c.MeasureText(0, ui.Span{Text: token, Font: font, Size: fontSize, Weight: 500})
+		widest = max(widest, w)
+	}
+	start := -1
+	for i, r := range label {
+		if unicode.IsSpace(r) {
+			if start >= 0 {
+				measure(label[start:i])
+				start = -1
+			}
+			continue
+		}
+		if isBreakableIdeograph(r) {
+			if start >= 0 {
+				measure(label[start:i])
+				start = -1
+			}
+			measure(label[i : i+len(string(r))])
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		measure(label[start:])
+	}
+	return widest
+}
+
+func isBreakableIdeograph(r rune) bool {
+	return unicode.Is(unicode.Han, r) ||
+		unicode.Is(unicode.Hiragana, r) ||
+		unicode.Is(unicode.Katakana, r) ||
+		unicode.Is(unicode.Hangul, r)
+}
+
 type segmentedThumbMatch struct{ owner *segmentedMotionOwner }
 
 var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}

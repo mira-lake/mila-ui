@@ -824,3 +824,62 @@ func TestToggleGroupReleaseAfterAncestorDisabled(t *testing.T) {
 		t.Fatalf("disabled release toggled to %t, callbacks %d", on, changes)
 	}
 }
+
+func TestToggleGroupLightContrastAndHoverSeparation(t *testing.T) {
+	onA, onB := true, false
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := theme.TokensForAppearance(app)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+			c.Key("tg-light")
+			button.ToggleGroup(c, []button.ToggleItem{
+				{ID: "case", Label: "Match case", Icon: icons.CaseSensitive(), On: &onA},
+				{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: &onB},
+			}, button.ToggleGroupOptions{
+				Label:        "Search flags",
+				ReduceMotion: true,
+			})
+		})
+	}, 420, 140)
+
+	luma := func(c color.RGBA) float64 {
+		return 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+	}
+	nodeA, ok := tt.AccessByRole(ui.RoleToggleButton, "Match case")
+	if !ok {
+		t.Fatal("missing Match case toggle")
+	}
+	nodeB, ok := tt.AccessByRole(ui.RoleToggleButton, "Regex")
+	if !ok {
+		t.Fatal("missing Regex toggle")
+	}
+
+	// Sample interior background pixels away from glyphs and rounded corners.
+	sample := func(r ui.Rect) color.RGBA {
+		return tt.Image().RGBAAt(int(r.X+4), int(r.Y+4))
+	}
+	activePx := sample(nodeA.Bounds)
+	offRestPx := sample(nodeB.Bounds)
+	activeLuma := luma(activePx)
+	offRestLuma := luma(offRestPx)
+
+	if offRestLuma-activeLuma < 35 {
+		t.Fatalf("Light active vs off contrast too weak: off=%v (luma %.1f) active=%v (luma %.1f)",
+			offRestPx, offRestLuma, activePx, activeLuma)
+	}
+
+	// Hover the inactive item: its surface must stay clearly distinct from the
+	// active fill rather than landing halfway between off and on.
+	tt.Move(nodeB.Bounds.X+nodeB.Bounds.W/2, nodeB.Bounds.Y+nodeB.Bounds.H/2)
+	tt.Frame()
+	offHoverPx := sample(nodeB.Bounds)
+	offHoverLuma := luma(offHoverPx)
+	if offHoverPx == offRestPx {
+		t.Fatalf("hovering inactive item produced no visible change: %v", offHoverPx)
+	}
+	if offHoverLuma <= offRestLuma || offHoverLuma-activeLuma < 45 {
+		t.Fatalf("Light inactive hover looks half-on: offRest=%v(%.1f) offHover=%v(%.1f) active=%v(%.1f)",
+			offRestPx, offRestLuma, offHoverPx, offHoverLuma, activePx, activeLuma)
+	}
+}

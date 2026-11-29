@@ -265,7 +265,8 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				if target, ok := state.target(s.data.Points[s.selected].ID); ok {
 					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: t.Chart.Threshold}
 				}
-				readout := newChartReadout(c, s, g, s.selected, format, targetRow)
+				reverseStack := !o.Horizontal && g != nil && g.mode != AreaOverlay
+				readout := newChartReadout(c, s, g, s.selected, format, targetRow, reverseStack)
 				if !barFloatingReadout(c, area, band.Band(s.selected), o.Horizontal, readout) {
 					dockReadout = &readout
 				}

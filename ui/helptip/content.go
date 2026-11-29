@@ -49,7 +49,7 @@ func makeSpanThemeKey(tok theme.Tokens) spanThemeKey {
 // groups, shortcut rows, and optional footer inside the current container.
 // Use [HelpTip] for the complete anchored trigger-and-bubble control.
 func RenderContent(c *ui.Context, o Options) ui.Element {
-	return renderCardBody(c, o, nil, nil)
+	return renderCardBody(c, o, nil, nil, 0)
 }
 
 func renderCardBody(
@@ -57,20 +57,28 @@ func renderCardBody(
 	o Options,
 	closePopover func(),
 	available func() bool,
+	maxContentHeight float32,
 ) ui.Element {
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	readOnlyHover := o.Trigger == TriggerHover
+	hasFooter := o.Footer != nil && strings.TrimSpace(o.Footer.Label) != ""
 
-	body := ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).
-		Disabled(o.Disabled).DimDisabled(false)
-	disabled := o.Disabled || body.IsDisabled()
+	hasHeader := strings.TrimSpace(o.Title) != "" || strings.TrimSpace(o.Markdown) != ""
+	hasSections := false
+	for _, sec := range o.Sections {
+		if !sec.empty() {
+			hasSections = true
+			break
+		}
+	}
+	hasUpper := hasHeader || hasSections
 
-	return body.Children(func() {
+	renderUpper := func() {
 		hasContentAbove := false
 
 		// 1. Optional top summary block (title + concise Markdown overview).
-		if strings.TrimSpace(o.Title) != "" || strings.TrimSpace(o.Markdown) != "" {
+		if hasHeader {
 			hasContentAbove = true
 			c.Key("helptip-header")
 			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
@@ -117,10 +125,38 @@ func renderCardBody(
 				}
 			})
 		}
+	}
+
+	// When bounded vertically with a footer action, scroll only the upper
+	// sections so the footer divider, action row, and bottom padding remain
+	// visible and unclipped even when content exceeds the height budget.
+	if hasFooter && hasUpper && maxContentHeight > 0 {
+		body := ui.Column(c).FillWidth().MinWidth(0).MaxHeight(maxContentHeight).Gap(0).
+			Disabled(o.Disabled).DimDisabled(false)
+		disabled := o.Disabled || body.IsDisabled()
+		return body.Children(func() {
+			c.Key("helptip-scroll")
+			ui.Scroll(c).FillWidth().MinWidth(0).MinHeight(0).Shrink(1).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(12, 14, 10, 14).Gap(10).Children(renderUpper)
+			})
+			c.Key("helptip-footer-bar")
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(0, 14, 12, 14).Gap(10).Children(func() {
+				renderHairlineDivider(c, tok, highContrast, "footer-div")
+				renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
+			})
+		})
+	}
+
+	body := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(12, 14).Gap(10).
+		Disabled(o.Disabled).DimDisabled(false)
+	disabled := o.Disabled || body.IsDisabled()
+
+	return body.Children(func() {
+		renderUpper()
 
 		// 3. Optional footer action or external link below a divider.
-		if o.Footer != nil && strings.TrimSpace(o.Footer.Label) != "" {
-			if hasContentAbove {
+		if hasFooter {
+			if hasUpper {
 				renderHairlineDivider(c, tok, highContrast, "footer-div")
 			}
 			renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
@@ -295,7 +331,7 @@ func renderFooterAction(
 		// HoverCard contract forbids interactive buttons/links inside hover cards;
 		// present footer text calmly as a read-only note in TriggerHover mode.
 		c.Key("helptip-footer")
-		ui.Text(c, act.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Muted).Shrink(0).SingleLine()
 		return
 	}
 
@@ -308,7 +344,7 @@ func renderFooterAction(
 		linkEl := ui.Row(c).Role(ui.RoleLink).Label(act.Label).
 			Description(i18n.Text(c, "linkExternal", nil)).
 			Focusable().Disabled(disabled).DimDisabled(false).
-			AlignSelf(ui.Start).MaxWidthPercent(100).MinWidth(0).
+			AlignSelf(ui.Start).MaxWidthPercent(100).MinWidth(0).MinHeight(20).Shrink(0).
 			AlignItems(ui.Center).Gap(4).Radius(theme.RadiusSmall)
 		tok.ConfigureFocusRing(linkEl, false)
 		color := tok.Action.InlineText
@@ -326,7 +362,7 @@ func renderFooterAction(
 		}
 		oledControl(tok, linkEl, false, false, theme.RadiusSmall)
 		linkEl.Children(func() {
-			lbl := ui.Text(c, act.Label).FontSize(theme.FontCaption).TextColor(color).
+			lbl := ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(color).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").AccessHidden(true)
 			if underline {
 				lbl.Underline()
@@ -347,7 +383,7 @@ func renderFooterAction(
 	}
 
 	c.Key("helptip-footer")
-	btn := ui.ButtonBase(c).FillWidth().Height(26).Padding(0, 6).Radius(theme.RadiusSmall).
+	btn := ui.ButtonBase(c).FillWidth().Height(26).Shrink(0).Padding(0, 6).Radius(theme.RadiusSmall).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).
 		Label(act.Label).Disabled(disabled).DimDisabled(false)
 	ink := tok.Selection.Mark
@@ -364,7 +400,7 @@ func renderFooterAction(
 	}
 	oledControl(tok, btn, false, false, theme.RadiusSmall)
 	btn.Children(func() {
-		ui.Text(c, act.Label).FontSize(theme.FontCaption).FontWeight(500).
+		ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontWeight(500).
 			TextColor(ink).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 		ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(ink).Shrink(0).AccessHidden(true)
 	})

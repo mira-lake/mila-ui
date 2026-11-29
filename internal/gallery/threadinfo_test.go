@@ -317,3 +317,78 @@ func TestThreadInfoComparisonRefSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
+	d := threadInfoModel{}
+	tt := threadInfoTester(&d, 480, false, "en")
+	tt.Frame()
+
+	// 1. Dropdown values ("No parent", "main") align with plain text values ("atlas-workspace").
+	project, ok := tt.Find("atlas-workspace")
+	if !ok {
+		t.Fatal("missing atlas-workspace value")
+	}
+	parentText, ok := tt.Find(threadInfoText("en", "NoParent"))
+	if !ok {
+		t.Fatal("missing Parent dropdown value")
+	}
+	baseText, ok := tt.Find("main")
+	if !ok {
+		t.Fatal("missing Comparison base dropdown value")
+	}
+	for name, b := range map[string]ui.Rect{"Parent": parentText, "Base": baseText} {
+		if diff := b.X - project.X; diff < -1 || diff > 1 {
+			t.Fatalf("%s dropdown text left edge %.1f misaligned with plain value %.1f", name, b.X, project.X)
+		}
+	}
+
+	// 2. "+318 −74" aligns vertically with the "Files changed" header title.
+	filesTitle, ok := tt.Find(threadInfoText("en", "FilesChanged"))
+	if !ok {
+		t.Fatal("missing Files changed title")
+	}
+	addedTotal, ok := tt.Find("+318")
+	if !ok {
+		t.Fatal("missing +318 total")
+	}
+	deletedTotal, ok := tt.Find("−74")
+	if !ok {
+		t.Fatal("missing −74 total")
+	}
+	titleMid := filesTitle.Y + filesTitle.H/2
+	statsMid := addedTotal.Y + addedTotal.H/2
+	if diff := statsMid - titleMid; diff < -2 || diff > 2 {
+		t.Fatalf("+318 −74 vertical center %.1f misaligned with Files changed title %.1f (stats=%+v title=%+v)",
+			statsMid, titleMid, addedTotal, filesTitle)
+	}
+
+	// 3. Right edges of Collaboration child count, Commits timestamp, Files changed
+	// header total, and file row stats align on one vertical axis.
+	collabRow, ok := tt.Find("3") // descendant count on root revision branch
+	if !ok {
+		t.Fatal("missing Collaboration descendant count")
+	}
+	commitTime, ok := tt.Find("3m ago")
+	if !ok {
+		commitTime, ok = tt.Find("3m")
+	}
+	if !ok {
+		t.Fatalf("missing commit timestamp: %v", tt.Texts())
+	}
+	fileDel, ok := tt.Find("−12")
+	if !ok {
+		t.Fatal("missing file row deletion count")
+	}
+	headerRight := deletedTotal.X + deletedTotal.W
+	for name, r := range map[string]ui.Rect{
+		"Collaboration count": {X: collabRow.X, Y: collabRow.Y, W: collabRow.W - 5, H: collabRow.H},
+		"Commit timestamp":    commitTime,
+		"File row stats":      fileDel,
+	} {
+		right := r.X + r.W
+		if diff := right - headerRight; diff < -2 || diff > 2 {
+			t.Fatalf("%s right edge %.1f misaligned with Files changed total %.1f (item=%+v header=%+v)",
+				name, right, headerRight, r, deletedTotal)
+		}
+	}
+}

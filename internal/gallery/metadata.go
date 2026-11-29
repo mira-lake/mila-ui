@@ -98,7 +98,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 		if index >= 2 {
 			descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale()))
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale())).MarginStart(-8)
 				}},
 			}})
 			return
@@ -136,7 +136,7 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
 					o := metadataSelectOptions(d, false, c.Locale())
 					o.Clearable = false
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o)
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o).MarginStart(-8)
 				}},
 				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
 			}

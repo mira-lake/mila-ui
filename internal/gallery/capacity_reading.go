@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -23,16 +24,42 @@ func capacityReadingBaseKind(index int) int {
 	return index
 }
 
+func capacityReadingSampleValue(kind int, d *usageDemo) float64 {
+	if kind == 7 {
+		switch d.Step % 3 {
+		case 1:
+			return 78
+		case 2:
+			return 112
+		}
+		if d.Added {
+			return 78
+		}
+		return 62
+	}
+	if d.Added {
+		return 78
+	}
+	return 62
+}
+
+func readingRowDefaultLabelWidth(index int, locale string) float32 {
+	if capacityReadingBaseKind(index) != 8 || !strings.HasPrefix(locale, "en") {
+		return 0
+	}
+	if capacityReadingIsSlim(index) {
+		return 124
+	}
+	return 140
+}
+
 func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityReadingDemoRow {
 	size := meter.CapacityBarDefault
 	if capacityReadingIsSlim(index) {
 		size = meter.CapacityBarCompact
 	}
 	kind := capacityReadingBaseKind(index)
-	value := 62.0
-	if d.Added {
-		value = 78
-	}
+	value := capacityReadingSampleValue(kind, d)
 	bar := meter.CapacityBarOptions{Value: value, Capacity: 100, Unknown: d.Unknown, Size: size}
 	if kind == 7 && capacityReadingIsSlim(index) {
 		target := 50.0
@@ -42,13 +69,14 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 	if kind != 7 || !bar.Unknown {
 		valueText = fmt.Sprintf("%.0f / 100 GB", value)
 	}
+	labelWidth := readingRowDefaultLabelWidth(index, locale)
 	rows := []capacityReadingDemoRow{{
-		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: valueText, Bar: bar},
+		row: meter.ReadingRowOptions{Label: usageCopy(locale, "Storage"), ValueText: valueText, Bar: bar, LabelWidth: labelWidth},
 	}}
 	if kind == 8 {
 		rows = append(rows,
-			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Archive"), ValueText: "0 / 100 GB", Bar: meter.CapacityBarOptions{Capacity: 100, Size: size}}},
-			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Media"), ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}}},
+			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Archive"), ValueText: "0 / 100 GB", Bar: meter.CapacityBarOptions{Capacity: 100, Size: size}, LabelWidth: labelWidth}},
+			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Media"), ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}, LabelWidth: labelWidth}},
 		)
 	}
 	if kind == 9 {
@@ -74,6 +102,22 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
 	rows := capacityReadingOptions(index, d, c.Locale())
 	kind := capacityReadingBaseKind(index)
+	var rowLabelWidth float32
+	if kind == 8 {
+		winW, _ := c.Size()
+		if winW >= 600 {
+			fontSize := theme.FontBody
+			if capacityReadingIsSlim(index) {
+				fontSize = theme.FontCaption
+			}
+			var maxW float32
+			for _, item := range rows {
+				w, _ := c.MeasureText(0, ui.Span{Text: item.row.Label, Font: c.Theme().Font, Size: fontSize})
+				maxW = max(maxW, w)
+			}
+			rowLabelWidth = min(float32(160), max(float32(96), float32(math.Ceil(float64(maxW)))+4))
+		}
+	}
 	gap := theme.SpaceMicro
 	if kind == 9 {
 		gap = theme.SpaceSection
@@ -97,6 +141,7 @@ func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
 					Detail: item.detail, Meta: item.meta, Bar: row.Bar,
 				})
 			default:
+				row.LabelWidth = rowLabelWidth
 				meter.ReadingRow(c, row)
 			}
 		}
@@ -133,6 +178,9 @@ func capacityReadingSource(index int, d *usageDemo, locale string) string {
 				component = "CapacityReading"
 			}
 			fmt.Fprintf(&b, "meter.%s(c, meter.%sOptions{Label: %q, ValueText: %q, ", component, component, row.Label, row.ValueText)
+			if row.LabelWidth > 0 {
+				fmt.Fprintf(&b, "LabelWidth: %g, ", row.LabelWidth)
+			}
 			if row.ValueLabel != "" {
 				fmt.Fprintf(&b, "ValueLabel: %q, ", row.ValueLabel)
 			}

@@ -69,7 +69,7 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 	})
 	descriptions.Descriptions(c, descriptions.Options{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
 		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
-			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal})
+			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal}).MarginStart(-8)
 		}},
 		{ID: "source", Label: t("ArtifactSource"), SingleLine: true, Content: func() {
 			if artifact.Source == "" {
@@ -165,7 +165,7 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				}
 			}})
 		}
-		ui.Column(c.Key("artifact-list")).FillWidth().MinWidth(0).Margin(0, -6).Children(func() {
+		ui.Column(c.Key("artifact-list")).MinWidth(0).Margin(0, -6).Children(func() {
 			list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), TrailingWidth: 36, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
 				OnSelect: func(id string) { m.Selected = id }, OnActivate: m.open,
 			})

@@ -82,7 +82,9 @@ func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Ite
 		limit = 5
 	}
 	c.Key(id)
-	ui.Column(c).FillWidth().MinWidth(0).Margin(0, -6).Children(func() {
+	// Omit FillWidth so the stretched column absorbs both -6 DIP horizontal
+	// margins and keeps list.Row's 6-DIP insets aligned with both edges of the section.
+	ui.Column(c).MinWidth(0).Margin(0, -6).Children(func() {
 		list.List(c, state, items, list.Options{
 			Label: label, SelectedID: d.Selected[id], Timeline: timeline,
 			Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
