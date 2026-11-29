@@ -2,7 +2,7 @@ package meter
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -31,19 +31,13 @@ func watchDisabled(c *ui.Context, owner ui.Element) (disabled bool, attach func(
 	if owner.IsDisabled() {
 		*committed = true
 	}
+	watch := paintutil.BindDisabledWatch(c, owner)
 	return *committed, func() {
 		owner.Children(func() {
 			probe := ui.Box(c.Key(disabledObserverKey{})).Absolute().Left(0).Right(0).Top(0).Bottom(0).
 				AccessHidden(true).IgnoreInput(true)
-			ref := handlepool.Local(c, probe, "owner")
-			services := c.Services()
-			probe.Bind(ref).Draw(func(_ *ui.Painter, _ ui.Rect) {
-				if target := c.Resolve(*ref); target.Valid() {
-					if current := target.IsDisabled(); current != *committed {
-						*committed = current
-						services.Invalidate()
-					}
-				}
+			probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
+				watch.Sample(c, committed)
 			})
 		})
 	}

@@ -13,6 +13,49 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestHorizontalBarTicksFollowDomainAtFixedWidth(t *testing.T) {
+	var s chart.BarChartState
+	if err := s.Replace(barData()); err != nil {
+		t.Fatal(err)
+	}
+	domain := chart.LineChartRange{Min: 0, Max: 100}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &s, chart.BarChartOptions{
+			Label: "Values", Horizontal: true, Range: &domain, HideLegend: true, ReduceMotion: true,
+		})
+	}, 640, 360)
+	for _, d := range []chart.LineChartRange{domain, {Min: -10, Max: 110}, {Min: -20, Max: 120}} {
+		domain = d
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Values")
+		tick, found := tt.Find("0")
+		wantX := plot.Bounds.X + plot.Bounds.W*float32(-d.Min/(d.Max-d.Min))
+		if !ok || !found || tick.X+tick.W/2 < wantX-1 || tick.X+tick.W/2 > wantX+1 {
+			t.Fatalf("domain %+v: tick at %+v, want center at %g in plot %+v", d, tick, wantX, plot.Bounds)
+		}
+	}
+}
+
+func TestDisabledBarExposesProgrammaticInspection(t *testing.T) {
+	var s chart.BarChartState
+	if err := s.Replace(barData()); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &s, chart.BarChartOptions{
+			Label: "Values", HideLegend: true, Disabled: true, ReduceMotion: true,
+		})
+	}, 480, 360)
+	if !s.Inspect("a") {
+		t.Fatal("failed to inspect existing category")
+	}
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Values")
+	if !ok || !strings.Contains(plot.Value, "Goal: 12") || s.SelectedID() != "a" {
+		t.Fatalf("disabled plot lost its inspection: selection=%q, value=%q", s.SelectedID(), plot.Value)
+	}
+}
+
 func TestLineChartReadoutSurface(t *testing.T) {
 	for _, opts := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},

@@ -1,7 +1,6 @@
 package chart
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -92,7 +91,7 @@ type sparklineInputState struct {
 func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element {
 	format := o.FormatValue
 	if format == nil {
-		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+		format = lineFormatValue
 	}
 	t := theme.TokensFor(c.Theme())
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
@@ -126,7 +125,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		readoutW = 0
 	}
 
-	invalidRange := o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8)
+	invalidRange := !validChartRange(o.Range)
 
 	primaryColor := sparklineColor(t, o)
 	var lineWash ui.Color
@@ -302,9 +301,9 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	primaryText, secondaryText, numericVal, isMissing, inspecting := sparklineReadoutStrings(c, s, o, format)
 
 	valSize := float32(21)
-	subSize := float32(12)
+	subSize := theme.FontCaption
 	if inline {
-		valSize = 13
+		valSize = theme.FontLabel
 		subSize = 11.5
 	}
 

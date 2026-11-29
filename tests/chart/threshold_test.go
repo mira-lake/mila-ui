@@ -10,6 +10,40 @@ import (
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
+func TestTrendLongThresholdSettlesBelowPlot(t *testing.T) {
+	label := strings.Repeat("Threshold with a wide label ", 13) + "limit"
+	builds := 0
+	o := chart.LineChartOptions{
+		Height:     130,
+		Thresholds: []chart.LineChartThreshold{{Label: "Limit", Value: 37}},
+		FormatValue: func(value float64) string {
+			if value == 37 {
+				builds++
+			}
+			return fmt.Sprintf("%g", value)
+		},
+	}
+	tt, _ := thresholdPlot(t, false, &o)
+	o.Thresholds[0].Label = label
+	builds = 0
+	tt.Frame()
+	if builds > 2 {
+		t.Fatalf("changing to a wrapping threshold at fixed width took %d builds", builds)
+	}
+	for _, width := range []int{640, 400, 640} {
+		tt.SetSize(width, 450)
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+		badge, found := tt.Find(label + " · 37")
+		if !ok || !found || badge.Y < plot.Bounds.Y+plot.Bounds.H || badge.W <= 0 || badge.W > float32(width) {
+			t.Fatalf("width %d: want wrapped key below plot %+v, got %+v", width, plot.Bounds, badge)
+		}
+		if tt.FramePending() {
+			t.Fatalf("width %d: threshold layout keeps requesting frames", width)
+		}
+	}
+}
+
 func thresholdPlot(t *testing.T, area bool, options *chart.LineChartOptions) (*ui.Tester, *chart.LineChartState) {
 	t.Helper()
 	var state chart.LineChartState

@@ -188,33 +188,7 @@ func (g *areaChartGeometry) scale(o AreaChartOptions) (chart.Linear, []chart.Tic
 			hi += pad
 		}
 	}
-	y := chart.NewLinear(lo, hi)
-	// Native round-tick reciprocals can overflow below the normal range.
-	// Keep the actual domain rather than adopting a collapsed/NaN nice scale.
-	if hi-lo >= 4*0x1p-1022 {
-		y = y.Nice(4)
-	}
-	if o.Range != nil {
-		y = chart.NewLinear(o.Range.Min, o.Range.Max)
-	}
-	y.Format = axisTickFormatter(y, o.FormatValue)
-	var ticks []chart.Tick
-	if y.Hi-y.Lo >= 4*0x1p-1022 {
-		ticks = y.Ticks(4)
-		if y.Format == nil {
-			ticks = trimDefaultTicks(ticks)
-		}
-	}
-	if len(ticks) == 0 {
-		for _, value := range []float64{y.Lo, y.Hi} {
-			label := fmt.Sprintf("%g", value)
-			if y.Format != nil {
-				label = y.Format(value)
-			}
-			ticks = append(ticks, chart.Tick{At: y.At(value), Value: value, Label: label})
-		}
-	}
-	return y, ticks
+	return finishLinearScale(lo, hi, o.Range, o.FormatValue)
 }
 
 func chartSeriesValue(c *ui.Context, value float64, g *areaChartGeometry, i int, format func(float64) string) string {

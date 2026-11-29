@@ -10,6 +10,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 )
 
+func TestRailWithoutStateKeepsCallerKey(t *testing.T) {
+	var railID uint64
+	addSibling := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Gap(12).Children(func() {
+			if addSibling {
+				ui.Box(c).Size(20, 20)
+			}
+			railID = quotapool.Rail(c.Key("quota"), nil, nil, quotapool.RailOptions{
+				Label: "Quota rail", ReduceMotion: true,
+			}).ID()
+		})
+	}, 250, 200)
+	initialID := railID
+	rail, ok := tt.AccessByRole(ui.RoleGroup, "Quota rail")
+	if !ok || rail.Bounds.X != 0 {
+		t.Fatalf("rail starts at %g, want no preceding layout item", rail.Bounds.X)
+	}
+	addSibling = true
+	tt.Frame()
+	if railID != initialID {
+		t.Fatalf("inserting an unkeyed sibling changed keyed rail identity from %d to %d", initialID, railID)
+	}
+}
+
 type railFixture struct {
 	tt        *ui.Tester
 	state     quotapool.RailState

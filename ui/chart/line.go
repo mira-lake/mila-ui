@@ -75,7 +75,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
 		}
 		chartStatus(c, t, o.Loading, o.Error)
-		if o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8) {
+		if !validChartRange(o.Range) {
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text)
 			return
 		}
@@ -280,33 +280,7 @@ func (s *LineChartState) lineScale(o LineChartOptions) (chart.Linear, []chart.Ti
 		lo, hi = lo-pad, hi+pad
 	}
 
-	if o.Range != nil {
-		lo, hi = o.Range.Min, o.Range.Max
-	}
-	y := chart.NewLinear(lo, hi)
-	// Native nice scales and round ticks use decimal reciprocals. Keep
-	// subnormal domains in their original scale and label the endpoints.
-	const minTickSpan = 4 * 0x1p-1022
-	if o.Range == nil && hi-lo >= minTickSpan {
-		y = y.Nice(4)
-	}
-	y.Format = axisTickFormatter(y, o.FormatValue)
-	if y.Hi-y.Lo >= minTickSpan {
-		if ticks := y.Ticks(4); len(ticks) != 0 {
-			if y.Format == nil {
-				ticks = trimDefaultTicks(ticks)
-			}
-			return y, ticks
-		}
-	}
-	format := y.Format
-	if format == nil {
-		format = lineFormatValue
-	}
-	return y, []chart.Tick{
-		{At: 0, Value: y.Lo, Label: format(y.Lo)},
-		{At: 1, Value: y.Hi, Label: format(y.Hi)},
-	}
+	return finishLinearScale(lo, hi, o.Range, o.FormatValue)
 }
 
 func (s *LineChartState) lineReading(c *ui.Context, index int, format func(float64) string, unit string) string {
