@@ -71,14 +71,13 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
 	return root.Children(func() {
 		c.Key("body")
-		clip := ui.Column(c).FillWidth().MinWidth(0).Padding(0, 4).Shrink(0).ClipY()
+		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
 		var body ui.Element
 		clip.Children(func() {
 			c.Key("text")
 			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(font.Family).FontSize(font.Size).FontWeight(font.Weight).LineHeight(font.LineHeight).PreserveSpaces().Lang(font.Lang)
 		})
-		clipWidth := clip.LayoutBounds().W
-		width := body.LayoutBounds().W
+		width := clip.LayoutBounds().W
 		full := body.LayoutBounds().H
 		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.font != font || cache.width != width)
 		if changed {
@@ -146,7 +145,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		// DrawOver has a single slot. Keep the width notification active
 		// even when painting the opaque edge, without retaining build values.
 		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W != clipWidth {
+			if r.W != width {
 				services.Invalidate()
 			}
 			if bg.A == 255 && fade > 0 {
@@ -163,7 +162,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		if open {
 			label = less
 		}
-		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).Gap(5).
+		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).MarginStart(-4).Gap(5).
 			AlignItems(ui.Center).Label(label).Expanded(open).Cursor(ui.CursorPointer)
 		// One geometric progress keeps the label and chevron in step with
 		// height, including a mid-flight reversal and reduced motion.

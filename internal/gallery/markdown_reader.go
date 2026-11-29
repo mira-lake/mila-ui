@@ -772,16 +772,16 @@ func buildMarkdownFindDocumentZh() string {
 
 func buildMarkdownFindDocumentEn() string {
 	var b strings.Builder
-	b.WriteString("# Context Compaction Guide\n\n[Jump to pre-release checklist](#pre-release-checklist) · [Reading policy](https://example.test/guide)\n\nWhen reading long records, preserve goals and key decisions first, then organize recoverable working notes.\n\n")
+	b.WriteString("# Context Compaction Guide\n\n[Jump to pre-release checklist](#pre-release-checklist) · [Reading policy](https://example.test/guide)\n\nWhen reading long compaction records, preserve goals and key decisions first, then organize recoverable working notes.\n\n")
 	for i := 1; i <= 18; i++ {
 		fmt.Fprintf(&b, "## Reading Stage %d\n\nKeep the original material alongside current conclusions, and confirm what evidence the next step requires. Prose, tables, and code should each keep their own reading rhythm.\n\n", i)
 		switch i {
 		case 2:
-			b.WriteString("Co**mpaction** preserves key decisions and never drops open questions.\n\n")
+			b.WriteString("Structured co**mpaction** preserves key decisions and never drops open questions.\n\n")
 		case 5:
 			b.WriteString("- After recording [compaction](https://example.test/policy), keep checking against the source.\n\n")
 		case 8:
-			b.WriteString("| Policy | Outcome |\n| --- | --- |\n| Compaction | Keeps recovery cues intact |\n\n")
+			b.WriteString("| Policy | Outcome |\n| --- | --- |\n| Keep compaction | Keeps recovery cues intact |\n\n")
 		case 11:
 			b.WriteString("```go\n// Save the original source before compaction.\nconst keepOriginal = true\n```\n\n")
 		case 14:

@@ -62,7 +62,7 @@ func renderExpandableTextConfigured(c *ui.Context, index int, settings expandabl
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {
 		ui.Row(c).Children(func() {
-			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Padding(0, 4).BorderWidth(0)
+			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Padding(0, 4).MarginStart(-4).BorderWidth(0)
 		})
 		c.Key("message")
 		expandabletext.Text(c, open, value, expandabletext.Options{

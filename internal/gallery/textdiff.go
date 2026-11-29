@@ -98,11 +98,13 @@ func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
 	}
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		if !preview {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
 				picker.Select(c.Key("display"), &d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Width(140)
-				button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-				button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+					button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+					button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				})
 			})
 		}
 		mode := textdiff.Combined

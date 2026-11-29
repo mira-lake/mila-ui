@@ -201,15 +201,19 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok || resting.Checked {
 		t.Fatal("missing unselected light segment")
 	}
+	tok = theme.TokensFor(s.Appearance.Theme)
+	selSurface := color.RGBA{tok.Selection.Surface.R, tok.Selection.Surface.G, tok.Selection.Surface.B, tok.Selection.Surface.A}
 	for _, item := range []ui.AccessInfo{selected, resting} {
 		b := item.Bounds
 		x, y := int(b.X+b.W/2), int(math.Round(float64(b.Y)))
-		assertPixel(x, y+3, black)
+		fill := black
 		edge := black
 		if item.Checked {
+			fill = selSurface
 			muted := s.Appearance.Theme.TextMuted
 			edge = color.RGBA{muted.R, muted.G, muted.B, muted.A}
 		}
+		assertPixel(x, y+3, fill)
 		assertPixel(x, y, edge)
 	}
 

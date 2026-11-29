@@ -115,9 +115,9 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 	case selected:
 		fill = tok.Selection.Surface
 	case pressed:
-		fill = theme.ScaleAlpha(tok.Surface.Pressed, 0.72)
+		fill = tok.Surface.Pressed.Mix(tok.Surface.Base, 0.28)
 	case hovered:
-		fill = theme.ScaleAlpha(tok.Surface.Hover, 0.50)
+		fill = tok.Surface.Hover.Mix(tok.Surface.Base, 0.50)
 	}
 	if fill.A != 0 {
 		row.Draw(func(p *ui.Painter, r ui.Rect) {

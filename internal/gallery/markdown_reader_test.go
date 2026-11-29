@@ -453,7 +453,7 @@ func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
 		t.Fatal("Chinese find fixture lost long formatted document")
 	}
 	en := markdownFindDocument("en")
-	if strings.Count(en, "## Reading Stage ") != 18 || !strings.Contains(en, "Co**mpaction**") ||
+	if strings.Count(en, "## Reading Stage ") != 18 || !strings.Contains(en, "co**mpaction**") ||
 		!strings.Contains(en, "const keepOriginal = true") {
 		t.Fatal("English find fixture lost long formatted document")
 	}

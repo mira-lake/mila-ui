@@ -509,11 +509,11 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 	if !selected && containedSelected && !black {
 		switch {
 		case pressed:
-			fill = theme.ScaleAlpha(tok.Selection.SurfacePressed, 0.80)
+			fill = tok.Selection.SurfacePressed.Mix(tok.Surface.Base, 0.20)
 		case hovered:
-			fill = theme.ScaleAlpha(tok.Selection.SurfaceHover, 0.72)
+			fill = tok.Selection.SurfaceHover.Mix(tok.Surface.Base, 0.28)
 		default:
-			fill = theme.ScaleAlpha(tok.Selection.Surface, 0.50)
+			fill = tok.Selection.Surface.Mix(tok.Surface.Base, 0.50)
 		}
 	}
 	row.Background(fill)
@@ -535,7 +535,7 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 	}
 	if !selected && containedSelected {
 		rtl := c.Direction() == ui.RightToLeft
-		markInk := theme.ScaleAlpha(tok.Selection.Mark, 0.78)
+		markInk := tok.Selection.Mark.Mix(tok.Surface.Base, 0.22)
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
 			x := r.X
 			if rtl {
