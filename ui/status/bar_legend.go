@@ -173,7 +173,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 			if o.Style == BarStyleBlock {
 				ui.Box(c).Size(7, 7).Radius(theme.RadiusMicro).Background(swatchColor).Shrink(0).AccessHidden(true)
 			} else {
-				ui.Box(c).Size(4, 11).Radius(theme.RadiusPill).Background(swatchColor).Shrink(0).AccessHidden(true)
+				ui.Box(c).Size(3, 10).Radius(theme.RadiusMicro).Background(swatchColor).Shrink(0).AccessHidden(true)
 			}
 			ui.Text(c, entry.status.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(labelInk).NoWrap().AccessHidden(true)
 			if hasCount {

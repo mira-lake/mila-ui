@@ -758,13 +758,7 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, st
 	paintW := max(barW, minPaintW)
 	var radius float32
 	if totalPx >= float32(count) {
-		if style == BarStyleBlock {
-			radius = min(theme.RadiusMicro, min(paintW/2, effH/2))
-		} else {
-			// Capsule-rounded top and bottom caps for slender vertical strips,
-			// gently bounded on very wide segments.
-			radius = min(theme.RadiusControl, min(paintW/2, effH/2))
-		}
+		radius = min(theme.RadiusMicro, min(paintW/2, effH/2))
 	}
 	return barGeometry{
 		x:         left / scale,
@@ -784,21 +778,9 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, st
 	}
 }
 
-func computeBarGapPx(totalPx, scale float32, count int, style BarStyle) float32 {
+func computeBarGapPx(totalPx, scale float32, count int, _ BarStyle) float32 {
 	if count <= 1 {
 		return 0
-	}
-	if style == BarStyleStrip {
-		// Prefer breathing room between slender vertical strips and tighten
-		// progressively as horizontal density increases.
-		gap4 := float32(math.Round(float64(theme.SpaceInline * scale)))
-		if gap4 >= 1 && totalPx >= float32(count)*5*scale+float32(count-1)*gap4 {
-			return gap4
-		}
-		gap3 := float32(math.Round(float64(3 * scale)))
-		if gap3 >= 1 && totalPx >= float32(count)*3.5*scale+float32(count-1)*gap3 {
-			return gap3
-		}
 	}
 	gapPx := float32(math.Round(float64(theme.SpaceHairline * scale)))
 	if gapPx < 1 {
@@ -869,14 +851,14 @@ func sanitizeBarHeight(height float32, compact bool, style BarStyle) float32 {
 	if math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) || height <= 0 {
 		if style == BarStyleBlock {
 			if compact {
-				return 14
+				return 10
 			}
-			return 20
+			return 13
 		}
 		if compact {
-			return 22
+			return 16
 		}
-		return 32
+		return 20
 	}
-	return max(float32(10), min(float32(64), height))
+	return max(float32(8), min(float32(64), height))
 }

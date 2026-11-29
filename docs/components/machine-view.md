@@ -26,10 +26,10 @@ type Model struct {
 func (m *Model) View(c *ui.Context) {
 	machineview.View(c.Key("fleet"), &m.Fleet, machineview.Options{
 		Title:      "Compute Fleet",
-		Subtitle:   "Last 8 hours",
+		Subtitle:   "Last 90 days",
 		Machines:   m.Machines,
-		StartLabel: "8h ago",
-		EndLabel:   "Now",
+		StartLabel: "90d ago",
+		EndLabel:   "Today",
 		Appearance: m.Appearance,
 	})
 }

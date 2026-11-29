@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -53,45 +54,44 @@ func (d *statusBarDemo) init(locale string) {
 }
 
 func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment {
-	const total = 48
+	const total = 90
+	startDay := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
 	segs := make([]status.BarSegment, total)
 	for i := 0; i < total; i++ {
-		hour := (i / 2) % 24
-		minute := (i % 2) * 30
-		lbl := fmt.Sprintf("%02d:%02d", hour, minute)
+		lbl := startDay.AddDate(0, 0, i).Format("01-02")
 		st := status.BarOperational
 		desc := ""
 		switch i {
-		case 9, 10:
+		case 14, 15:
 			st = status.BarMaintenance
 			desc = statusBarCopy(locale, "DescMaintenance")
-		case 18:
+		case 31:
 			st = status.BarUnknown
 			desc = statusBarCopy(locale, "DescUnknown")
-		case 27, 28:
+		case 49, 50, 72:
 			st = status.BarDegraded
 			desc = statusBarCopy(locale, "DescDegraded")
-		case 35:
+		case 64:
 			st = status.BarOutage
 			desc = statusBarCopy(locale, "DescOutage")
-		case 36:
+		case 65:
 			st = status.BarDegraded
 			desc = statusBarCopy(locale, "DescRecovery")
 		}
 		segs[i] = status.BarSegment{
-			ID:          fmt.Sprintf("slot-%02d", i),
+			ID:          fmt.Sprintf("day-%02d", i),
 			Label:       lbl,
 			Status:      st,
 			Description: desc,
 		}
 	}
 	if incidentStep == 1 {
-		segs[44].Status = status.BarDegraded
-		segs[44].Description = statusBarCopy(locale, "DescLiveDegraded")
-		segs[45].Status = status.BarOutage
-		segs[45].Description = statusBarCopy(locale, "DescLiveOutage")
-		segs[46].Status = status.BarOutage
-		segs[46].Description = statusBarCopy(locale, "DescLiveOutage")
+		segs[87].Status = status.BarDegraded
+		segs[87].Description = statusBarCopy(locale, "DescLiveDegraded")
+		segs[88].Status = status.BarOutage
+		segs[88].Description = statusBarCopy(locale, "DescLiveOutage")
+		segs[89].Status = status.BarOutage
+		segs[89].Description = statusBarCopy(locale, "DescLiveOutage")
 	} else if incidentStep == 2 {
 		for i := range segs {
 			segs[i].Status = status.BarOperational
@@ -107,8 +107,8 @@ func statusBarUsageCode(d *statusBarDemo) string {
 	b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
 	b.WriteString("    Label:      \"API Gateway\",\n")
 	b.WriteString("    Segments:   segments,\n")
-	b.WriteString("    StartLabel: \"24h ago\",\n")
-	b.WriteString("    EndLabel:   \"Now\",\n")
+	b.WriteString("    StartLabel: \"90d ago\",\n")
+	b.WriteString("    EndLabel:   \"Today\",\n")
 	if d.BlockStyle {
 		b.WriteString("    Style:      status.BarStyleBlock,\n")
 	}

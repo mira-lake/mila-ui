@@ -58,9 +58,9 @@ type barLocal struct {
 func Bar(c *ui.Context, o BarOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	visualH := sanitizeBarHeight(o.Height, o.Compact, o.Style)
-	hitH := max(visualH+8, 32)
+	hitH := max(visualH+8, 26)
 	if o.Compact {
-		hitH = max(visualH+6, 24)
+		hitH = max(visualH+6, 22)
 	}
 
 	label := o.Label

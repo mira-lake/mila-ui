@@ -184,16 +184,16 @@ func View(c *ui.Context, state *State, o Options) ui.Element {
 			return
 		}
 
-		stackGap := theme.SpaceTight
-		if o.Flat {
-			stackGap = 0
-		}
 		c.Key("machines")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(stackGap).Children(func() {
+		listBox := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip()
+		if !o.Flat {
+			tok.ApplyPanel(listBox)
+		}
+		listBox.Children(func() {
 			for i, m := range o.Machines {
 				id := machineIdentity(m, i)
 				c.Key(id)
-				renderMachineGroup(c, tok, state, m, id, o, dict, disabled, reduced)
+				renderMachineGroup(c, tok, state, m, id, i > 0, o, dict, disabled, reduced)
 			}
 		})
 
@@ -263,6 +263,7 @@ func renderMachineGroup(
 	state *State,
 	m Machine,
 	id string,
+	hasTopDivider bool,
 	o Options,
 	dict rollupDict,
 	disabled, reduced bool,
@@ -272,11 +273,8 @@ func renderMachineGroup(
 	healthTone := status.ResolveBarTone(tok, worst.status)
 
 	cardBox := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup).Label(m.Name)
-	if o.Flat {
-		cardBox.BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Subtle)
-	} else {
-		tok.ApplyPanel(cardBox)
-		tok.Shadow.Subtle.Apply(cardBox)
+	if hasTopDivider {
+		cardBox.BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Subtle)
 	}
 
 	local := ui.Local(cardBox, "machine-card", func() machineCardLocal {
@@ -312,17 +310,22 @@ func renderMachineGroup(
 	}
 	local.wasRollupFocus = !open && rollup.Aligned && rollupFocusedNow
 
-	cardBox.Children(func() {
-		c.Key("header")
-		compactRollup := !open && rollup.Aligned
-		headerRow := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center)
-		if o.Flat {
-			headerRow.Padding(theme.SpaceInline, theme.SpaceMicro)
-		} else {
-			headerRow.Padding(theme.SpaceTight, theme.SpaceControl)
-		}
+	padH := theme.SpaceGroup
+	if o.Flat {
+		padH = theme.SpaceMicro
+	}
 
-		headerRow.Children(func() {
+	cardBox.Children(func() {
+		compactRollup := !open && rollup.Aligned
+
+		c.Key("header")
+		headerCol := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
+		if compactRollup {
+			headerCol.Padding(theme.SpaceTight, padH, theme.SpaceTight, padH)
+		} else {
+			headerCol.Padding(theme.SpaceTight, padH)
+		}
+		headerCol.Children(func() {
 			c.Key("trigger")
 			disclosureLabel := i18n.Text(c, "machineViewExpand", map[string]any{"name": m.Name})
 			if open {
@@ -330,17 +333,10 @@ func renderMachineGroup(
 			}
 			trigger := ui.ButtonBase(c).Bind(local.triggerHandle).
 				Role(ui.RoleDisclosure).Expanded(open).Label(disclosureLabel).
-				MinHeight(theme.ControlHeightSmall).
-				Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceInline).
+				FillWidth().MinWidth(0).MinHeight(theme.ControlHeightCompact).
+				Padding(theme.SpaceHairline, theme.SpaceMicro).Gap(theme.SpaceTight).
 				AlignItems(ui.Center).Radius(theme.RadiusControl).
 				Disabled(disabled).Cursor(ui.CursorPointer)
-			if compactRollup {
-				// Match renderServiceRow's 196 DIP label column so collapsed rollup
-				// bars and expanded service bars share the exact same horizontal track.
-				trigger.Width(196).MinWidth(168).Shrink(0)
-			} else {
-				trigger.Grow(1).MinWidth(180)
-			}
 			tok.ConfigureFocusRing(trigger, false)
 			trigger.OnClick(func() {
 				if disabled {
@@ -363,47 +359,41 @@ func renderMachineGroup(
 			}
 
 			trigger.Children(func() {
-				ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-					TextColor(tok.Text.Tertiary).Rotate(90 * progress).AccessHidden(true)
-				iconTint := tok.Text.Secondary
-				if affected > 0 {
-					iconTint = healthTone.Mark
+				ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(healthTone.Mark).Shrink(0).AccessHidden(true)
+				ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
+					SingleLine().Ellipsis("…").MinWidth(0)
+				if m.Role != "" {
+					ui.Text(c, m.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
 				}
-				ui.Icon(c, icons.Server()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-					TextColor(iconTint).AccessHidden(true)
-				if compactRollup {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHairline).AccessHidden(true).Children(func() {
-						ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
-							SingleLine().Ellipsis("…").MinWidth(0)
-						renderCollapsedMachineMeta(c, tok, m, healthTone, affected)
-					})
-				} else {
-					ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
-						SingleLine().Ellipsis("…").MinWidth(0)
-					if m.Role != "" {
-						ui.Row(c).Shrink(0).Padding(theme.SpaceHairline, theme.SpaceInline).Radius(theme.RadiusSmall).
-							Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
-							AlignItems(ui.Center).AccessHidden(true).Children(func() {
-							ui.Text(c, m.Role).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Tertiary).NoWrap()
-						})
-					}
-					ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
-					renderMachineHealthBadge(c, tok, m, healthTone, affected)
+				countText := i18n.Text(c, "machineViewNoServices", nil)
+				if len(m.Services) > 0 {
+					countText = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
 				}
+				ui.Row(c).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+					ui.Text(c, countText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).NoWrap()
+					ui.Icon(c, icons.ChevronRight()).Size(12, 12).Shrink(0).
+						TextColor(tok.Text.Tertiary).Rotate(90 * progress)
+				})
+				ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+				renderMachineRightMeta(c, tok, m, healthTone, affected)
 			})
 
 			// When collapsed and services align (or SummarySegments was provided),
-			// render a compact synthesized worst-case rollup bar beside the trigger
-			// as an independent interactive sibling so hovering inspects periods
-			// without colliding with disclosure clicks or Tab order.
+			// render a full-width slim synthesized worst-case rollup bar directly
+			// beneath the header row so every time slot breathes across 100% width.
 			if compactRollup {
 				c.Key("rollup-bar")
-				ui.Box(c).Bind(local.rollupHandle).Grow(1).MinWidth(160).Children(func() {
+				rollupHeight := float32(18)
+				if o.BarStyle == status.BarStyleBlock {
+					rollupHeight = 12
+				}
+				ui.Box(c).Bind(local.rollupHandle).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {
 					status.Bar(c, status.BarOptions{
 						Label:        m.Name,
 						Segments:     rollup.Segments,
 						Statuses:     o.Statuses,
 						Style:        o.BarStyle,
+						Height:       rollupHeight,
 						Compact:      true,
 						Inspection:   &state.inspection,
 						Appearance:   o.Appearance,
@@ -427,7 +417,7 @@ func renderMachineGroup(
 					if len(m.Services) == 0 {
 						ui.Row(c).FillWidth().MinWidth(0).
 							BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).
-							Padding(theme.SpaceTight, theme.SpaceControl).Children(func() {
+							Padding(theme.SpaceTight, padH).Children(func() {
 							ui.Text(c, i18n.Text(c, "machineViewNoServices", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 						})
 						return
@@ -443,7 +433,7 @@ func renderMachineGroup(
 							rk = serviceRowKey{id: serviceDisplayName(svc, sIdx), occurrence: sIdx, positional: true}
 						}
 						c.Key(rk)
-						renderServiceRow(c, tok, state, svc, sIdx, o, dict, disabled || !open)
+						renderServiceRow(c, tok, state, svc, sIdx, padH, o, dict, disabled || !open)
 					}
 				})
 			})
@@ -458,45 +448,19 @@ func renderMachineGroup(
 	})
 }
 
-func renderCollapsedMachineMeta(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
-	summary := i18n.Text(c, "machineViewNoServices", nil)
-	textColor := tok.Text.Tertiary
-	dotColor := tok.Status.Neutral.Mark
-	if len(m.Services) > 0 {
-		summary = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
-		dotColor = tok.Status.Success.Mark
+func renderMachineRightMeta(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
+	ui.Row(c).Shrink(0).Gap(theme.SpaceTight).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 		if affected > 0 {
-			summary = i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
-			textColor = tone.Text
-			dotColor = tone.Mark
+			label := i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
+			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap()
 		}
-	}
-	meta := summary
-	if m.Role != "" {
-		meta = m.Role + " · " + summary
-	}
-	ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(dotColor).Shrink(0)
-		ui.Text(c, meta).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(textColor).SingleLine().Ellipsis("…").MinWidth(0)
-	})
-}
-
-func renderMachineHealthBadge(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
-	if len(m.Services) == 0 {
-		ui.Text(c, i18n.Text(c, "machineViewNoServices", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
-		return
-	}
-	label := i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
-	textColor := tok.Text.Tertiary
-	dotColor := tok.Status.Success.Mark
-	if affected > 0 {
-		label = i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
-		textColor = tone.Text
-		dotColor = tone.Mark
-	}
-	ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(dotColor).Shrink(0)
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(textColor).NoWrap()
+		if m.Detail != "" {
+			detailInk := tok.Text.Tertiary
+			if affected > 0 {
+				detailInk = tok.Text.Secondary
+			}
+			ui.Text(c, m.Detail).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(detailInk).NoWrap()
+		}
 	})
 }
 
@@ -506,6 +470,7 @@ func renderServiceRow(
 	state *State,
 	svc Service,
 	index int,
+	padH float32,
 	o Options,
 	dict rollupDict,
 	disabled bool,
@@ -514,47 +479,38 @@ func renderServiceRow(
 	curStatus := dict.lookup(serviceCurrentStatus(svc))
 	curTone := status.ResolveBarTone(tok, curStatus.status)
 
-	rowPadH := theme.SpaceControl
-	if o.Flat {
-		rowPadH = theme.SpaceMicro
+	rowHeight := float32(16)
+	if o.BarStyle == status.BarStyleBlock {
+		rowHeight = 10
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center).
+	insetStart := padH + theme.SpaceControl
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).
-		Padding(theme.SpaceTight, rowPadH).Children(func() {
-		ui.Column(c).Width(196).MinWidth(168).Shrink(0).PaddingStart(theme.SpaceTight).Gap(theme.SpaceHairline).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").MinWidth(0)
-			})
-			meta := svc.Role
-			if svc.Uptime != "" {
-				if meta != "" {
-					meta += " · " + svc.Uptime
-				} else {
-					meta = svc.Uptime
-				}
+		Padding(theme.SpaceTight, padH, theme.SpaceTight, insetStart).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
+			ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
+				SingleLine().Ellipsis("…").MinWidth(0)
+			if svc.Role != "" {
+				ui.Text(c, svc.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
 			}
-			if meta != "" {
-				metaColor := tok.Text.Tertiary
+			ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+			if svc.Uptime != "" {
+				uptimeInk := tok.Text.Tertiary
 				if !dict.isHealthy(curStatus) {
-					metaColor = curTone.Text
+					uptimeInk = curTone.Text
 				}
-				ui.Text(c, meta).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(metaColor).
-					SingleLine().Ellipsis("…").PaddingStart(theme.SpaceControl)
+				ui.Text(c, svc.Uptime).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(uptimeInk).NoWrap()
 			}
 		})
-		ui.Box(c).Grow(1).MinWidth(160).Children(func() {
-			rowHeight := float32(26)
-			if o.BarStyle == status.BarStyleBlock {
-				rowHeight = 18
-			}
+		ui.Box(c).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {
 			status.Bar(c, status.BarOptions{
 				Label:        name,
 				Segments:     svc.Segments,
 				Statuses:     o.Statuses,
 				Style:        o.BarStyle,
 				Height:       rowHeight,
+				Compact:      true,
 				Inspection:   &state.inspection,
 				Appearance:   o.Appearance,
 				Disabled:     disabled,

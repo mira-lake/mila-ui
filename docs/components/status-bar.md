@@ -59,10 +59,10 @@ Unrecognized segment status IDs fall back to `BarUnknown`.
 
 ## Inspection, legend spotlighting, and live updates
 
-- **Segment silhouettes**: `BarStyleStrip` (default) renders tall, slender
-  capsule-rounded vertical strips (`32` DIP standard / `22` DIP compact) with
-  vertical pill swatches in `BarLegend`. Set `Style: status.BarStyleBlock` for
-  shorter rounded rectangular blocks (`20` DIP standard / `14` DIP compact).
+- **Segment silhouettes**: `BarStyleStrip` (default) renders slim, crisp
+  micro-rounded vertical strips (`20` DIP standard / `16` DIP compact) with
+  slim vertical swatches in `BarLegend`. Set `Style: status.BarStyleBlock` for
+  shorter compact blocks (`13` DIP standard / `10` DIP compact).
 - **Gap-snapping hover and keyboard focus**: Narrow gaps between segments snap
   to the nearest interval so horizontal sweeps do not flicker, and at most one
   bar tooltip displays at a time across a window. Pointer clicks on the
