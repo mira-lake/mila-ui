@@ -1,0 +1,152 @@
+package actioncluster
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type resolvedItem struct {
+	item        Item
+	key         string
+	shortcutKey ui.Key
+	badgeText   string
+	hasShortcut bool
+}
+
+// prepareItems resolves unique stable identity keys and deduplicated
+// single-key shortcuts in a single pass so shortcut registration and visible
+// keycap badges always agree.
+func prepareItems(items []Item) ([]resolvedItem, []string) {
+	out := make([]resolvedItem, len(items))
+	ids := make([]string, len(items))
+	seenIDs := make(map[string]int, len(items))
+	usedKeys := make(map[ui.Key]bool, len(items))
+
+	for i, it := range items {
+		base := it.ID
+		if base == "" {
+			base = "#" + strconv.Itoa(i)
+		}
+		occ := seenIDs[base]
+		seenIDs[base] = occ + 1
+		key := base
+		if occ > 0 {
+			key = base + "#" + strconv.Itoa(occ)
+		}
+
+		var sk ui.Key
+		var badge string
+		granted := false
+		if !it.Disabled {
+			if parsedKey, capText, ok := parseShortcutKey(it.Shortcut); ok && !usedKeys[parsedKey] {
+				usedKeys[parsedKey] = true
+				sk, badge, granted = parsedKey, capText, true
+			}
+		}
+
+		out[i] = resolvedItem{
+			item:        it,
+			key:         key,
+			shortcutKey: sk,
+			badgeText:   badge,
+			hasShortcut: granted,
+		}
+		ids[i] = key
+	}
+	return out, ids
+}
+
+// parseShortcutKey maps a single ASCII letter or digit into its MyGo Key and
+// canonical uppercase badge label.
+func parseShortcutKey(raw string) (ui.Key, string, bool) {
+	s := strings.TrimSpace(raw)
+	if len(s) != 1 {
+		return ui.KeyUnknown, "", false
+	}
+	ch := s[0]
+	switch {
+	case ch >= '0' && ch <= '9':
+		return ui.Key0 + ui.Key(ch-'0'), s, true
+	case ch >= 'a' && ch <= 'z':
+		return ui.KeyA + ui.Key(ch-'a'), strings.ToUpper(s), true
+	case ch >= 'A' && ch <= 'Z':
+		return ui.KeyA + ui.Key(ch-'A'), s, true
+	default:
+		return ui.KeyUnknown, "", false
+	}
+}
+
+func findItemByKey(items []resolvedItem, key string) int {
+	for i, ri := range items {
+		if ri.key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func firstEnabledIndex(items []resolvedItem) int {
+	for i, ri := range items {
+		if !ri.item.Disabled {
+			return i
+		}
+	}
+	return -1
+}
+
+func lastEnabledIndex(items []resolvedItem) int {
+	for i := len(items) - 1; i >= 0; i-- {
+		if !items[i].item.Disabled {
+			return i
+		}
+	}
+	return -1
+}
+
+func stepEnabledIndex(items []resolvedItem, current, delta int) int {
+	n := len(items)
+	if n == 0 {
+		return -1
+	}
+	if current < 0 || current >= n {
+		if delta >= 0 {
+			return firstEnabledIndex(items)
+		}
+		return lastEnabledIndex(items)
+	}
+	for step := 1; step <= n; step++ {
+		idx := (current + delta*step) % n
+		if idx < 0 {
+			idx += n
+		}
+		if !items[idx].item.Disabled {
+			return idx
+		}
+	}
+	return -1
+}
+
+func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
+	isZH := false
+	if c != nil {
+		loc := strings.ToLower(strings.TrimSpace(c.Locale()))
+		isZH = strings.HasPrefix(loc, "zh")
+	}
+	if strings.TrimSpace(label) == "" {
+		if isZH {
+			label = "快捷操作"
+		} else {
+			label = "Quick actions"
+		}
+	}
+	if strings.TrimSpace(closeLabel) == "" {
+		if isZH {
+			closeLabel = "收起操作"
+		} else {
+			closeLabel = "Close actions"
+		}
+	}
+	return label, closeLabel
+}

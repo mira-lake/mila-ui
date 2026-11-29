@@ -47,6 +47,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "页面过渡", "page-transition", strings.Fields("PageTransition-01")},
 	{"基础控件", "文本动效", "text-motion", strings.Fields("TextMotion-01")},
 	{"基础控件", "双态变形图标", "morph-icon", strings.Fields("MorphIcon-01")},
+	{"基础控件", "液态动作簇", "action-cluster", strings.Fields("ActionCluster-01 ActionCluster-02 ActionCluster-03")},
 	{"基础控件", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},
 	{"基础控件", "列表与时间线", "lists-timelines", strings.Fields("List-01 List-02 List-03 Timeline-01")},
 	{"基础控件", "拖拽排序列表", "reorderable-list", strings.Fields("ReorderableList-01 ReorderableList-02 ReorderableList-03 ReorderableList-04 ReorderableList-05")},

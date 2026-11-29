@@ -102,6 +102,7 @@ var navigationEnglishNames = map[string]string{
 	"页面过渡":         "Page Transition",
 	"文本动效":         "Text Motion",
 	"双态变形图标":       "Morphing Icons",
+	"液态动作簇":        "Action Cluster",
 	"浮动面板":         "Floating Panel",
 	"侧边栏":          "Sidebar",
 	"标签":           "Tag",

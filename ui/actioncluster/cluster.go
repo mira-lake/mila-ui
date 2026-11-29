@@ -1,0 +1,695 @@
+package actioncluster
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type (
+	clusterMountKey   struct{}
+	clusterOverlayKey uint64
+	triggerHandleKey  struct{}
+	itemHandleKey     struct{}
+	itemButtonKey     struct{ id string }
+	itemBadgeKey      struct{ id string }
+	itemShadowKey     struct{ id string }
+)
+
+const (
+	clusterEdgeMargin      = float64(theme.SpaceControl)
+	clusterHoverPad        = float64(theme.SpaceTight + theme.SpaceMicro)
+	shortcutBadgeDiameter  = float32(18)
+	bridgeReachMultiplier  = 1.48
+	itemSettledShowEpsilon = 0.015
+)
+
+func closeCluster(open *bool) {
+	if open != nil {
+		*open = false
+	}
+}
+
+// Cluster renders a circular trigger button that expands a floating cluster of
+// secondary icon actions with liquid metaball adhesion. Call c.Key(...) before
+// Cluster when sibling order can change, and retain open across builds.
+//
+// When open is nil, Cluster renders nothing and returns a zero Element.
+// Expansion floats above surrounding content without shifting layout and closes
+// on Escape, outside clicks, anchor loss, or item selection (unless KeepOpen is
+// set). The returned Element is the trigger button for this build.
+func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
+	if open == nil {
+		return ui.Element{}
+	}
+
+	trigDiam := o.Size.TriggerDiameter()
+	itemDiam := o.Size.ItemDiameter()
+	iconSize := o.Size.IconSize()
+	openLabel, closeLabel := fallbackLabels(c, o.Label, o.CloseLabel)
+	pal := resolvePalette(c, o.Appearance)
+	prepared, itemIDs := prepareItems(items)
+
+	host := ui.Box(c).Size(trigDiam, trigDiam).Shrink(0)
+	mount.Bind(c, host, clusterMountKey{}, open, closeCluster)
+
+	st := ui.Local(host, clusterStateKey{}, func() clusterState { return clusterState{} })
+	trigHandle := handlepool.Local(c, host, triggerHandleKey{})
+
+	unavailable := o.Disabled || host.IsDisabled() || c.WindowHidden()
+	if unavailable {
+		*open = false
+		st.clearPending()
+	}
+
+	// Track committed visibility: scrolling or hiding the anchor retires the
+	// cluster immediately with no lingering retraction over unrelated views.
+	inView := host.InView()
+	st.wasVisible = st.wasVisible || inView
+	anchorLost := st.wasVisible && !inView
+	if anchorLost {
+		*open = false
+		st.clearPending()
+		st.resetHover()
+	}
+
+	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	hoverEnabled := o.HoverOpen && !unavailable && !anchorLost && c.Preferences().Hover()
+
+	trigger := buildHostTrigger(c, host, st, trigHandle, open, trigDiam, openLabel, closeLabel, pal, unavailable, hoverEnabled)
+
+	if st.returnFocus && !*open && !unavailable && !anchorLost {
+		st.returnFocus = false
+		trigHandle.Focus(c)
+	}
+
+	// Watch anchor availability while logically open.
+	var guard func() bool
+	if *open {
+		guard = overlay.WatchAnchor(c, host, open, func() {
+			st.resetHover()
+			st.clearPending()
+		})
+		if guard == nil {
+			*open = false
+			anchorLost = true
+		}
+	}
+
+	// Use visual window-space bounds (including ancestor transforms) for both
+	// overlay placement and WatchAnchorLayout tracking so transforms never cause
+	// drift or redundant invalidation loops.
+	anchorBounds := trigger.Bounds()
+	if anchorLost {
+		st.lastAnchor = ui.Rect{}
+	} else if anchorBounds.W > 0 && anchorBounds.H > 0 {
+		st.lastAnchor = anchorBounds
+	} else {
+		anchorBounds = st.lastAnchor
+	}
+
+	now := c.Now()
+	instant := reduceMotion || c.Instant() || c.WindowHidden() || !c.WindowActive() || unavailable || anchorLost
+	st.syncMotion(*open, itemIDs, instant, now)
+	st.stepTo(now)
+
+	overlayActive := !anchorLost && st.motion.Active() && anchorBounds.W > 0 && anchorBounds.H > 0
+	if overlayActive {
+		overlay.WatchAnchorLayout(c, host, trigger, &anchorBounds)
+	}
+
+	if !overlayActive {
+		paintRestingHostTrigger(trigger, pal, iconSize, o.Icon, o.CloseIcon, unavailable)
+		return trigger
+	}
+
+	// Suppress duplicate host face/shadow while the floating overlay paints the
+	// seamless liquid trigger and bridges directly over this slot.
+	trigger.NoShadow().Background(ui.Color{}).Border(0, ui.Color{})
+
+	buildLiquidOverlay(c, host, trigger, overlayBuildParams{
+		trigHandle:   trigHandle,
+		st:           st,
+		open:         open,
+		items:        prepared,
+		itemIDs:      itemIDs,
+		o:            o,
+		pal:          pal,
+		anchorBounds: anchorBounds,
+		trigDiam:     trigDiam,
+		itemDiam:     itemDiam,
+		iconSize:     iconSize,
+		closeLabel:   closeLabel,
+		unavailable:  unavailable,
+		reduceMotion: reduceMotion,
+		hoverEnabled: hoverEnabled,
+		guard:        guard,
+	})
+	return trigger
+}
+
+func buildHostTrigger(
+	c *ui.Context,
+	host ui.Element,
+	st *clusterState,
+	trigHandle *ui.Handle,
+	open *bool,
+	trigDiam float32,
+	openLabel, closeLabel string,
+	pal clusterPalette,
+	unavailable, hoverEnabled bool,
+) ui.Element {
+	var trigger ui.Element
+	host.Children(func() {
+		curLabel := openLabel
+		if *open {
+			curLabel = closeLabel
+		}
+
+		trigger = ui.ButtonBase(c.Key("trigger")).
+			Bind(trigHandle).
+			Size(trigDiam, trigDiam).
+			Shrink(0).
+			Radius(theme.RadiusPill).
+			Role(ui.RoleMenuButton).
+			HasPopup(ui.PopupMenu).
+			Expanded(*open).
+			Label(curLabel).
+			Tooltip(curLabel).
+			Disabled(unavailable)
+		pal.tok.ConfigureFocusRing(trigger, false)
+
+		// Register arrow-to-open only while collapsed so expanded navigation keys
+		// belong exclusively to the overlay scope.
+		if !*open && trigger.Focused() && !unavailable {
+			if trigger.Shortcut(0, ui.KeyDown) || trigger.Shortcut(0, ui.KeyUp) {
+				*open = true
+				st.openedByHover = false
+				st.focusFirst = true
+			}
+		}
+
+		trigger.OnClick(func() {
+			if unavailable {
+				return
+			}
+			next := !*open
+			*open = next
+			st.openedByHover = false
+			st.clearPending()
+			if next {
+				st.focusFirst = false
+				st.hoverSuppress = false
+			} else {
+				st.hoverSuppress = hoverEnabled
+			}
+		})
+
+		overTrigger := !unavailable && trigger.Hovered()
+		st.updateHoverBefore(c, trigger, open, hoverEnabled, overTrigger)
+	})
+	return trigger
+}
+
+func paintRestingHostTrigger(trigger ui.Element, pal clusterPalette, iconSize float32, customIcon, closeIcon *ui.SVG, unavailable bool) {
+	if !pal.isOLED {
+		pal.tok.Shadow.Floating.Apply(trigger)
+	} else {
+		trigger.NoShadow()
+	}
+	trigHover := !unavailable && trigger.Hovered()
+	trigPress := !unavailable && trigger.Pressed()
+	trigBorder := pal.border
+	if unavailable {
+		trigBorder = pal.tok.Disabled.Border
+	}
+	trigger.Background(pal.surface).Border(pal.borderW, trigBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		paintTriggerForeground(p, r, pal, iconSize, 0, customIcon, closeIcon, trigHover, trigPress, unavailable)
+	})
+}
+
+type overlayBuildParams struct {
+	trigHandle   *ui.Handle
+	st           *clusterState
+	open         *bool
+	items        []resolvedItem
+	itemIDs      []string
+	o            Options
+	pal          clusterPalette
+	anchorBounds ui.Rect
+	trigDiam     float32
+	itemDiam     float32
+	iconSize     float32
+	closeLabel   string
+	unavailable  bool
+	reduceMotion bool
+	hoverEnabled bool
+	guard        func() bool
+}
+
+func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuildParams) {
+	winW, winH := c.Size()
+	if winW <= 0 {
+		winW = cfg.anchorBounds.X + cfg.anchorBounds.W + 160
+	}
+	if winH <= 0 {
+		winH = cfg.anchorBounds.Y + cfg.anchorBounds.H + 160
+	}
+
+	trigR := float64(cfg.trigDiam) * 0.5
+	itemR := float64(cfg.itemDiam) * 0.5
+	anchorCenter := clustercore.Point{
+		X: float64(cfg.anchorBounds.X) + float64(cfg.anchorBounds.W)*0.5,
+		Y: float64(cfg.anchorBounds.Y) + float64(cfg.anchorBounds.H)*0.5,
+	}
+
+	resolved := clustercore.ResolveLayout(clustercore.LayoutSpec{
+		Requested:     cfg.o.Layout.core(),
+		Count:         len(cfg.items),
+		TriggerRadius: trigR,
+		ItemRadius:    itemR,
+		Orbit:         float64(cfg.o.Orbit),
+		Gap:           cfg.o.Size.defaultGap(),
+		AnchorCenter:  anchorCenter,
+		ViewportW:     float64(winW),
+		ViewportH:     float64(winH),
+		EdgeMargin:    clusterEdgeMargin,
+		RTL:           c.Direction() == ui.RightToLeft,
+	})
+
+	st := cfg.st
+	isOpen := *cfg.open
+	openGen := st.openGen
+	isAnimating := st.motion.Animating()
+	services := c.Services()
+	watch := paintutil.BindDisabledWatch(c, host)
+
+	// Extract a plain item slice once for paint callbacks.
+	rawItems := make([]Item, len(cfg.items))
+	for i, ri := range cfg.items {
+		rawItems[i] = ri.item
+	}
+	isLine := resolved.Kind.IsLine()
+	maxBridgeDist := (trigR + itemR) * bridgeReachMultiplier
+	// Ensure bridges detach cleanly before droplets reach their settled rest
+	// positions across every size and layout (especially compact straight lines).
+	if isLine {
+		settledStep := 2*itemR + cfg.o.Size.defaultGap()
+		if limit := settledStep * 0.94; limit < maxBridgeDist {
+			maxBridgeDist = limit
+		}
+	} else if resolved.Orbit > 0 {
+		if limit := resolved.Orbit * 0.88; limit < maxBridgeDist {
+			maxBridgeDist = limit
+		}
+	}
+
+	dismiss := func(returnFocus bool) {
+		if st.openGen != openGen {
+			return
+		}
+		if *cfg.open {
+			*cfg.open = false
+		}
+		st.clearPending()
+		st.openedByHover = false
+		st.leaveSince = time.Time{}
+		if returnFocus {
+			st.returnFocus = true
+		}
+	}
+
+	activateItem := func(idx int) {
+		if st.openGen != openGen || idx < 0 || idx >= len(cfg.items) {
+			return
+		}
+		if cfg.guard != nil && !cfg.guard() {
+			return
+		}
+		it := cfg.items[idx].item
+		if it.Disabled {
+			return
+		}
+		if !it.KeepOpen {
+			*cfg.open = false
+			st.openedByHover = false
+			st.hoverSuppress = cfg.hoverEnabled
+			st.returnFocus = true
+		}
+		if cfg.o.OnSelect != nil {
+			cfg.o.OnSelect(it.ID)
+		}
+		if it.OnAction != nil {
+			it.OnAction()
+		}
+		// If a host callback synchronously reopened the cluster, cancel any
+		// stale focus-return request from the closed transition.
+		if *cfg.open {
+			st.returnFocus = false
+		}
+	}
+
+	pointerInside := !cfg.unavailable && trigger.Hovered()
+	layer := overlay.Owner(c, clusterOverlayKey(host.ID()))
+	layer.Children(func() {
+		if isOpen && (!cfg.hoverEnabled || !st.openedByHover) {
+			ui.Box(c.Key("backdrop")).Absolute().Fill().OnClick(func() {
+				dismiss(false)
+			})
+		}
+
+		// Shadow backing under settled circles (omitted on OLED Pure Black).
+		if !cfg.pal.isOLED {
+			trigShadow := ui.Box(c.Key("trig-shadow")).
+				Absolute().
+				Left(cfg.anchorBounds.X).Top(cfg.anchorBounds.Y).
+				Size(cfg.trigDiam, cfg.trigDiam).
+				Radius(theme.RadiusPill).
+				Background(cfg.pal.surface).
+				IgnoreInput(true).
+				AccessHidden(true)
+			cfg.pal.tok.Shadow.Floating.Apply(trigShadow)
+
+			if isOpen && !isAnimating {
+				for i, ctr := range resolved.Centers {
+					sh := ui.Box(c.Key(itemShadowKey{id: cfg.items[i].key})).
+						Absolute().
+						Left(float32(ctr.X-itemR)).Top(float32(ctr.Y-itemR)).
+						Size(cfg.itemDiam, cfg.itemDiam).
+						Radius(theme.RadiusPill).
+						Background(cfg.pal.surface).
+						IgnoreInput(true).
+						AccessHidden(true)
+					cfg.pal.tok.Shadow.Floating.Apply(sh)
+				}
+			}
+		}
+
+		// Unified metaball liquid canvas.
+		paintOverlayCanvas(c, st, cfg, anchorCenter, trigR, itemR, resolved.Offsets, rawItems, isLine, maxBridgeDist, watch, services)
+
+		if !isOpen {
+			return
+		}
+
+		if buildOverlayItems(c, cfg, openGen, isAnimating, resolved.Centers, itemR, watch, dismiss, activateItem) {
+			pointerInside = true
+		}
+
+		if cfg.hoverEnabled && st.openedByHover && !pointerInside {
+			if px, py, over := c.Root().PointerPosition(); over {
+				trigC := clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
+				itemCs := ensureCircles(st.paintCircles, len(resolved.Centers))
+				for i, ctr := range resolved.Centers {
+					itemCs[i] = clustercore.Circle{CX: ctr.X, CY: ctr.Y, R: itemR}
+				}
+				st.paintCircles = itemCs
+				if clustercore.PointNearCluster(float64(px), float64(py), trigC, itemCs, isLine, clusterHoverPad) {
+					pointerInside = true
+				}
+			}
+		}
+	})
+
+	st.updateHoverAfter(c, cfg.open, cfg.hoverEnabled, pointerInside)
+}
+
+func paintOverlayCanvas(
+	c *ui.Context,
+	st *clusterState,
+	cfg overlayBuildParams,
+	anchorCenter clustercore.Point,
+	trigR, itemR float64,
+	offsets []clustercore.Point,
+	rawItems []Item,
+	isLine bool,
+	maxBridgeDist float64,
+	watch paintutil.DisabledWatch,
+	services ui.Services,
+) {
+	canvas := ui.Box(c.Key("liquid-canvas")).
+		Absolute().Fill().
+		IgnoreInput(true).
+		AccessHidden(true)
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		clip := p.Visible()
+		if !paintutil.VisibleOverlap(r, clip) {
+			return
+		}
+		disabledNow := watch.Disabled(c)
+		if disabledNow || cfg.reduceMotion || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
+			if st.motion.Animating() {
+				st.motion.SnapIDs(st.motion.Open, cfg.itemIDs)
+				services.Invalidate()
+			}
+		} else if st.motion.Animating() {
+			if st.stepTo(p.Now()) {
+				p.AnimationFrame()
+			} else {
+				services.Invalidate()
+			}
+		}
+
+		n := len(offsets)
+		curCircles := ensureCircles(st.paintCircles, n)
+		curProg := ensureFloats(st.paintProgress, n)
+
+		trigCircle := clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
+		for i, off := range offsets {
+			prog := 0.0
+			if i < len(st.motion.Items) {
+				prog = st.motion.Items[i].Value
+			}
+			curProg[i] = prog
+			if prog <= itemSettledShowEpsilon {
+				curCircles[i] = clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: 0}
+				continue
+			}
+			radScale := 0.72 + 0.28*min(1.0, prog*1.25)
+			curCircles[i] = clustercore.Circle{
+				CX: anchorCenter.X + off.X*prog,
+				CY: anchorCenter.Y + off.Y*prog,
+				R:  itemR * radScale,
+			}
+		}
+		bridges := clustercore.BridgePairsInto(st.paintBridges, trigCircle, curCircles, isLine, maxBridgeDist)
+		st.paintCircles = curCircles
+		st.paintProgress = curProg
+		st.paintBridges = bridges
+
+		paintLiquidCluster(
+			p,
+			cfg.pal,
+			trigCircle,
+			curCircles,
+			curProg,
+			bridges,
+			rawItems,
+			st.motion.Trigger.Value,
+			cfg.iconSize,
+			cfg.o.Icon,
+			cfg.o.CloseIcon,
+			st.motion.Animating(),
+		)
+	})
+}
+
+func buildOverlayItems(
+	c *ui.Context,
+	cfg overlayBuildParams,
+	openGen uint64,
+	isAnimating bool,
+	centers []clustercore.Point,
+	itemR float64,
+	watch paintutil.DisabledWatch,
+	dismiss func(returnFocus bool),
+	activateItem func(idx int),
+) bool {
+	st := cfg.st
+	pointerInside := false
+
+	// Wrap interactive controls in scope so focus-chain Escape overrides native
+	// tooltips on focused items, while OverlayShortcut catches Escape elsewhere.
+	scope := ui.Box(c.Key("key-scope")).Absolute().Fill().PassThrough()
+	scope.OnChange(func() {
+		if st.pendingID != "" && st.pendingGen == openGen {
+			id := st.pendingID
+			st.clearPending()
+			if idx := findItemByKey(cfg.items, id); idx >= 0 {
+				activateItem(idx)
+			}
+		}
+	})
+	if scope.Shortcut(0, ui.KeyEscape) || scope.OverlayShortcut(0, ui.KeyEscape) {
+		dismiss(true)
+		st.returnFocus = false
+		st.hoverSuppress = cfg.hoverEnabled
+		cfg.trigHandle.Focus(c)
+		return false
+	}
+
+	scope.Children(func() {
+		closeBtn := ui.ButtonBase(c.Key("overlay-trigger")).
+			Absolute().
+			Left(cfg.anchorBounds.X).Top(cfg.anchorBounds.Y).
+			Size(cfg.trigDiam, cfg.trigDiam).
+			Radius(theme.RadiusPill).
+			Role(ui.RoleMenuButton).
+			Expanded(true).
+			Label(cfg.closeLabel).
+			Tooltip(cfg.closeLabel)
+		cfg.pal.tok.ConfigureFocusRing(closeBtn, false)
+		closeBtn.OnClick(func() {
+			dismiss(true)
+			st.hoverSuppress = cfg.hoverEnabled
+		})
+		if closeBtn.Hovered() {
+			pointerInside = true
+		}
+		if !isAnimating {
+			closeHover := closeBtn.Hovered()
+			closePress := closeBtn.Pressed()
+			closeBtn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paintTriggerForeground(p, r, cfg.pal, cfg.iconSize, 1, cfg.o.Icon, cfg.o.CloseIcon, closeHover, closePress, false)
+			})
+		}
+
+		// Per-button handles are leased directly to each button element so
+		// shrinking or removing items immediately returns unused handles to the pool.
+		itemHandles := make([]*ui.Handle, len(cfg.items))
+		focusedIdx := -1
+
+		for i, ri := range cfg.items {
+			idx := i
+			item := ri.item
+			ctr := centers[idx]
+
+			role := ui.RoleMenuItem
+			if item.KeepOpen || item.Active {
+				role = ui.RoleMenuItemCheckBox
+			}
+
+			left := float32(ctr.X - itemR)
+			top := float32(ctr.Y - itemR)
+			btn := ui.ButtonBase(c.Key(itemButtonKey{id: ri.key})).
+				Absolute().
+				Left(left).Top(top).
+				Size(cfg.itemDiam, cfg.itemDiam).
+				Radius(theme.RadiusPill).
+				Role(role).
+				Label(item.Label).
+				Tooltip(item.Label).
+				Disabled(item.Disabled)
+			h := handlepool.Local(c, btn, itemHandleKey{})
+			btn.Bind(h)
+			itemHandles[idx] = h
+			if btn.Focused() {
+				focusedIdx = idx
+			}
+			if role == ui.RoleMenuItemCheckBox {
+				btn.Checked(item.Active)
+			}
+			cfg.pal.tok.ConfigureFocusRing(btn, false)
+
+			if !item.Disabled {
+				btn.OnClick(func() {
+					activateItem(idx)
+				})
+				if ri.hasShortcut && (scope.Shortcut(0, ri.shortcutKey) || scope.OverlayShortcut(0, ri.shortcutKey)) {
+					st.pendingID = ri.key
+					st.pendingGen = openGen
+					scope.SetChanged()
+				}
+			}
+
+			if btn.Hovered() {
+				pointerInside = true
+			}
+
+			if !isAnimating {
+				hovered := !item.Disabled && btn.Hovered()
+				pressed := !item.Disabled && btn.Pressed()
+				pulseAllowed := item.Pulse && item.Status != StatusNone && !cfg.reduceMotion && !item.Disabled
+				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					var phase float32
+					pulsing := false
+					if pulseAllowed && !watch.Disabled(c) && !p.Preferences().ReduceMotion {
+						phase, pulsing = pulsePhaseAt(c, p, r)
+						if pulsing {
+							p.AnimationFrame()
+						}
+					}
+					paintSettledItemForeground(p, r, cfg.pal, item, cfg.iconSize, hovered, pressed, pulsing, phase)
+				})
+
+				if ri.hasShortcut {
+					badgeX := left + cfg.itemDiam - shortcutBadgeDiameter*0.72
+					badgeY := top - shortcutBadgeDiameter*0.24
+					badge := ui.Box(c.Key(itemBadgeKey{id: ri.key})).
+						Absolute().
+						Left(badgeX).Top(badgeY).
+						Size(shortcutBadgeDiameter, shortcutBadgeDiameter).
+						Center().
+						Radius(theme.RadiusPill).
+						Background(cfg.pal.badgeBg).
+						Border(theme.BorderWidthBase, cfg.pal.badgeBorder).
+						IgnoreInput(true).
+						AccessHidden(true)
+					badge.Children(func() {
+						txt := theme.TypeMono.Apply(ui.Text(c, ri.badgeText)).FontWeight(600).SingleLine()
+						txt.TextColor(cfg.pal.badgeText)
+					})
+				}
+			}
+		}
+
+		if st.focusFirst {
+			st.focusFirst = false
+			if idx := firstEnabledIndex(cfg.items); idx >= 0 {
+				itemHandles[idx].Focus(c)
+			}
+		}
+
+		clusterHasFocus := focusedIdx >= 0 || closeBtn.Focused() || cfg.trigHandle.Focused(c)
+		if clusterHasFocus {
+			moveFocus := func(nextIdx int) {
+				if nextIdx >= 0 && nextIdx < len(itemHandles) {
+					itemHandles[nextIdx].Focus(c)
+				}
+			}
+			if scope.Shortcut(0, ui.KeyRight) || scope.Shortcut(0, ui.KeyDown) ||
+				scope.OverlayShortcut(0, ui.KeyRight) || scope.OverlayShortcut(0, ui.KeyDown) {
+				moveFocus(stepEnabledIndex(cfg.items, focusedIdx, +1))
+			} else if scope.Shortcut(0, ui.KeyLeft) || scope.Shortcut(0, ui.KeyUp) ||
+				scope.OverlayShortcut(0, ui.KeyLeft) || scope.OverlayShortcut(0, ui.KeyUp) {
+				moveFocus(stepEnabledIndex(cfg.items, focusedIdx, -1))
+			} else if scope.Shortcut(0, ui.KeyHome) || scope.OverlayShortcut(0, ui.KeyHome) {
+				moveFocus(firstEnabledIndex(cfg.items))
+			} else if scope.Shortcut(0, ui.KeyEnd) || scope.OverlayShortcut(0, ui.KeyEnd) {
+				moveFocus(lastEnabledIndex(cfg.items))
+			}
+		}
+	})
+
+	return pointerInside
+}
+
+func ensureCircles(buf []clustercore.Circle, n int) []clustercore.Circle {
+	if cap(buf) < n {
+		return make([]clustercore.Circle, n)
+	}
+	return buf[:n]
+}
+
+func ensureFloats(buf []float64, n int) []float64 {
+	if cap(buf) < n {
+		return make([]float64, n)
+	}
+	return buf[:n]
+}
