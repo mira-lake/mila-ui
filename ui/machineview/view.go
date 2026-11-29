@@ -314,7 +314,8 @@ func renderMachineGroup(
 
 	cardBox.Children(func() {
 		c.Key("header")
-		headerRow := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center)
+		compactRollup := !open && rollup.Aligned
+		headerRow := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center)
 		if o.Flat {
 			headerRow.Padding(theme.SpaceInline, theme.SpaceMicro)
 		} else {
@@ -329,14 +330,16 @@ func renderMachineGroup(
 			}
 			trigger := ui.ButtonBase(c).Bind(local.triggerHandle).
 				Role(ui.RoleDisclosure).Expanded(open).Label(disclosureLabel).
-				MinWidth(180).MinHeight(theme.ControlHeightSmall).
+				MinHeight(theme.ControlHeightSmall).
 				Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceInline).
 				AlignItems(ui.Center).Radius(theme.RadiusControl).
 				Disabled(disabled).Cursor(ui.CursorPointer)
-			if open || !rollup.Aligned {
-				trigger.Grow(1)
+			if compactRollup {
+				// Match renderServiceRow's 196 DIP label column so collapsed rollup
+				// bars and expanded service bars share the exact same horizontal track.
+				trigger.Width(196).MinWidth(168).Shrink(0)
 			} else {
-				trigger.Basis(230).Grow(0).Shrink(1)
+				trigger.Grow(1).MinWidth(180)
 			}
 			tok.ConfigureFocusRing(trigger, false)
 			trigger.OnClick(func() {
@@ -368,28 +371,34 @@ func renderMachineGroup(
 				}
 				ui.Icon(c, icons.Server()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
 					TextColor(iconTint).AccessHidden(true)
-				ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").MinWidth(0)
-				if m.Role != "" {
-					ui.Row(c).Shrink(0).Padding(theme.SpaceHairline, theme.SpaceInline).Radius(theme.RadiusSmall).
-						Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
-						AlignItems(ui.Center).AccessHidden(true).Children(func() {
-						ui.Text(c, m.Role).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Tertiary).NoWrap()
+				if compactRollup {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHairline).AccessHidden(true).Children(func() {
+						ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
+							SingleLine().Ellipsis("…").MinWidth(0)
+						renderCollapsedMachineMeta(c, tok, m, healthTone, affected)
 					})
-				}
-				if open || !rollup.Aligned {
+				} else {
+					ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
+						SingleLine().Ellipsis("…").MinWidth(0)
+					if m.Role != "" {
+						ui.Row(c).Shrink(0).Padding(theme.SpaceHairline, theme.SpaceInline).Radius(theme.RadiusSmall).
+							Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
+							AlignItems(ui.Center).AccessHidden(true).Children(func() {
+							ui.Text(c, m.Role).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Tertiary).NoWrap()
+						})
+					}
 					ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+					renderMachineHealthBadge(c, tok, m, healthTone, affected)
 				}
-				renderMachineHealthBadge(c, tok, m, healthTone, affected)
 			})
 
 			// When collapsed and services align (or SummarySegments was provided),
 			// render a compact synthesized worst-case rollup bar beside the trigger
 			// as an independent interactive sibling so hovering inspects periods
 			// without colliding with disclosure clicks or Tab order.
-			if !open && rollup.Aligned {
+			if compactRollup {
 				c.Key("rollup-bar")
-				ui.Box(c).Bind(local.rollupHandle).Grow(1).MinWidth(150).Children(func() {
+				ui.Box(c).Bind(local.rollupHandle).Grow(1).MinWidth(160).Children(func() {
 					status.Bar(c, status.BarOptions{
 						Label:        m.Name,
 						Segments:     rollup.Segments,
@@ -449,6 +458,29 @@ func renderMachineGroup(
 	})
 }
 
+func renderCollapsedMachineMeta(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
+	summary := i18n.Text(c, "machineViewNoServices", nil)
+	textColor := tok.Text.Tertiary
+	dotColor := tok.Status.Neutral.Mark
+	if len(m.Services) > 0 {
+		summary = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
+		dotColor = tok.Status.Success.Mark
+		if affected > 0 {
+			summary = i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
+			textColor = tone.Text
+			dotColor = tone.Mark
+		}
+	}
+	meta := summary
+	if m.Role != "" {
+		meta = m.Role + " · " + summary
+	}
+	ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(dotColor).Shrink(0)
+		ui.Text(c, meta).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(textColor).SingleLine().Ellipsis("…").MinWidth(0)
+	})
+}
+
 func renderMachineHealthBadge(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
 	if len(m.Services) == 0 {
 		ui.Text(c, i18n.Text(c, "machineViewNoServices", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
@@ -484,12 +516,12 @@ func renderServiceRow(
 
 	rowPadH := theme.SpaceControl
 	if o.Flat {
-		rowPadH = theme.SpaceTight
+		rowPadH = theme.SpaceMicro
 	}
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).
 		Padding(theme.SpaceTight, rowPadH).Children(func() {
-		ui.Column(c).Width(168).MinWidth(132).Shrink(0).Gap(theme.SpaceHairline).Children(func() {
+		ui.Column(c).Width(196).MinWidth(168).Shrink(0).PaddingStart(theme.SpaceTight).Gap(theme.SpaceHairline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
 				ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
