@@ -25,9 +25,8 @@ func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o Appearance
 	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
 		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast) },
 		OnChange: func(id string) {
-			*selected = theme.AppearanceMode(id)
 			if o.OnChange != nil {
-				o.OnChange(*selected)
+				o.OnChange(theme.AppearanceMode(id))
 			}
 		},
 	})

@@ -346,3 +346,29 @@ func TestPixelButtonSecondaryPressDoesNotSendRipple(t *testing.T) {
 		t.Fatalf("secondary press activated or focused the action: calls=%d focused=%v", calls, tt.Focused("Work"))
 	}
 }
+
+func TestPixelFieldsRestAtZeroWidth(t *testing.T) {
+	width := float32(100)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).AlignItems(ui.Start).Children(func() {
+			target := ui.Box(c.Key("summary")).Size(width, 28)
+			button.SummaryField(c, target, true)
+			target = ui.Box(c.Key("retry")).Size(width, 28)
+			button.RetryFieldWithMotion(c, target, false)
+		})
+	}, 200, 120)
+	if !tt.FramePending() {
+		t.Fatal("visible pixel fields did not animate")
+	}
+	width = 0
+	tt.Frame()
+	tt.Advance(150 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("zero-width pixel fields scheduled a frame")
+	}
+	width = 100
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("restored pixel fields did not animate")
+	}
+}

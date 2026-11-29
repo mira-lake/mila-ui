@@ -832,3 +832,29 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderInPlaceLateDisabledStopsAnimation(t *testing.T) {
+	for _, phase := range []recorder.Phase{recorder.Recording, recorder.Processing} {
+		disabled := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Row(c).Padding(20).Children(func() {
+				recorder.Recorder(c, recorder.Options{Expansion: recorder.InPlace, Phase: phase})
+			}).Disabled(disabled)
+		}, 220, 100)
+		if !tt.FramePending() {
+			t.Fatalf("phase %v did not animate", phase)
+		}
+		disabled = true
+		tt.Frame()
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatalf("phase %v kept animating under a disabled ancestor", phase)
+		}
+		disabled = false
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatalf("phase %v did not resume animation", phase)
+		}
+	}
+}

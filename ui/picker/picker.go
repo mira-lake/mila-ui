@@ -382,7 +382,12 @@ func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string,
 			glyph = icons.X()
 		}
 		action := selectAction(c, i18n.Text(c, "selectClear", nil), glyph, o.Disabled || o.Loading, o.Variant).
-			OnClick(func() { clear(); selectChanged(o) })
+			OnClick(func() {
+				if !selectUnavailable(c, frame) {
+					clear()
+					selectChanged(o)
+				}
+			})
 		if o.Variant == SelectMinimal {
 			action.MarginEnd(2)
 		}

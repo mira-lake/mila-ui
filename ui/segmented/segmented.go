@@ -46,6 +46,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).Column().MinWidth(0).MaxWidthPercent(100).
 		Gap(0).Padding(theme.SpaceMicro).Radius(innerRadius + theme.SpaceMicro).
 		Background(tok.Surface.Base).Disabled(o.Disabled).DimDisabled(false)
+	groupDisabled := o.Disabled || group.IsDisabled()
 	black := tok.Mode == theme.AppearanceBlack
 	if black || tok.HighContrast {
 		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -67,8 +68,8 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		segmentedTrack(c, o).Children(func() {
 			for _, option := range options {
 				c.Key(option.ID)
-				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), option.Disabled), o, innerRadius).
-					Label(option.Label).Description(option.Description).Disabled(o.Disabled || option.Disabled).FocusRingOffset(-3)
+				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, innerRadius).
+					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled).FocusRingOffset(-3)
 				if o.IconOnly {
 					item.Tooltip(option.Label)
 				}
@@ -103,7 +104,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		track.Children(func() {
 			for _, option := range options {
 				c.Key(option.ID)
-				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius).Disabled(o.Disabled || option.Disabled)
+				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius).Disabled(groupDisabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
 						segmentedThumb(c, owner, innerRadius, reduced, tok)

@@ -277,7 +277,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 							if multiple == nil {
 								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
 							} else {
-								treeMultiRows(c, tree, nodes, state, *multiple, cascade, false, 0, confirm)
+								treeMultiRows(c, tree, nodes, state, *multiple, treeMultiCounts(nodes, *multiple, cascade), false, 0, confirm)
 							}
 						})
 						if len(nodes) == 0 {
@@ -287,7 +287,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					if multiple == nil {
 						treeBody()
 					} else {
-						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, treeBody)
+						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, available, treeBody)
 					}
 				})
 			})
@@ -441,25 +441,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 			open = &ns.open
 		}
 		c.Key(n.ID)
-		var row ui.Element
-		var children func(func())
-		if blocked {
-			// TreeBase's navigation includes every Item, even disabled ones.
-			// Unavailable subtrees remain readable but are not navigation stops.
-			row = ui.Row(c).Role(ui.RoleTreeItem).Level(depth + 1)
-			if open != nil {
-				row.Expanded(*open)
-			}
-			children = func(fn func()) {
-				if open != nil && *open {
-					ui.Column(c).FillWidth().Children(fn)
-				}
-			}
-		} else {
-			part := tree.Item(open)
-			row = ns.bind(c, part.Row)
-			children = func(fn func()) { part.Group(fn) }
-		}
+		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
 		selectOptionFaceState(c, row, choice, selected == n.ID, false, false, row.Hovered() || row.FocusVisible(), func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
@@ -487,4 +469,27 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 		})
 		children(func() { treeSelectRows(c, tree, n.Children, s, selected, blocked, depth+1, confirm) })
 	}
+}
+
+func treeRowShell(c *ui.Context, tree ui.TreeParts, ns *treeSelectNodeState, open *bool, blocked bool, depth int) (ui.Element, func(func())) {
+	var row ui.Element
+	var children func(func())
+	if blocked {
+		// TreeBase's navigation includes every Item, even disabled ones.
+		// Unavailable subtrees remain readable but are not navigation stops.
+		row = ui.Row(c).Role(ui.RoleTreeItem).Level(depth + 1)
+		if open != nil {
+			row.Expanded(*open)
+		}
+		children = func(fn func()) {
+			if open != nil && *open {
+				ui.Column(c).FillWidth().Children(fn)
+			}
+		}
+	} else {
+		part := tree.Item(open)
+		row = ns.bind(c, part.Row)
+		children = func(fn func()) { part.Group(fn) }
+	}
+	return row, children
 }

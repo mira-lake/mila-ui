@@ -1,0 +1,353 @@
+package shortcut
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding, state *RecorderState, o RecorderOptions, current Chord, interactive bool, labelBase, placeholder, recordingPrompt string, controlHeight float32, capSize CapSize, commitChange func(Chord, ChangeReason, bool)) {
+	t := c.Theme()
+	tok := theme.TokensFor(t)
+	small := o.Size == button.Small
+	outer.Children(func() {
+		// Descendant keys inherit the binding, including a press held across builds.
+		bar := ui.Row(c.Key(binding)).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+		if !o.Compact {
+			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(t.Radius).Border(1, tok.Border.Control).Disabled(o.Disabled)
+		} else {
+			bar.Justify(ui.End)
+		}
+
+		barActive := bar.Hovered() || bar.FocusWithin()
+		leadingActions := o.Compact && o.AutoHideActions
+		actionSize := float32(26)
+		if small {
+			actionSize = 24
+		}
+
+		renderClearButton := func() {
+			recorderAction(c, tok, o, "clear", "shortcutClear", icons.X(), actionSize, interactive, func() {
+				commitChange(Chord{}, ChangeCleared, true)
+			})
+		}
+		renderResetButton := func() {
+			recorderAction(c, tok, o, "reset", "shortcutReset", icons.RotateCcw(), actionSize, interactive, func() {
+				commitChange(o.ResetValue, ChangeReset, true)
+			})
+		}
+
+		renderCancelRecButton := func() {
+			c.Key("cancel-rec")
+			cancelLabel := i18n.Text(c, "shortcutCancelRecording", nil)
+			btn := button.Button(c, cancelLabel, button.Options{
+				Icon:  icons.X(),
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+			}).Size(actionSize, actionSize).Shrink(0).Tooltip(cancelLabel).KeepFocus()
+			btn.OnClick(func() {
+				state.Cancel()
+				state.focusTrigger = true
+			})
+		}
+
+		var triggerHovered, triggerFocused bool
+
+		bar.Children(func() {
+			if leadingActions && !o.Disabled {
+				if state.recording {
+					renderCancelRecButton()
+				} else if !o.HideActionButtons {
+					if o.HasReset && !current.Equal(o.ResetValue) {
+						renderResetButton()
+					}
+					if o.Clearable && !current.IsZero() {
+						if barActive {
+							renderClearButton()
+						} else if small {
+							ui.Box(c.Key("clear-space")).Size(actionSize, actionSize).Shrink(0).AccessHidden(true)
+						}
+					}
+				}
+			}
+
+			c.Key("trigger")
+			trigger := ui.Row(c).
+				AlignItems(ui.Center).
+				Gap(theme.SpaceInline).
+				Disabled(o.Disabled).
+				TabStop(!o.Disabled).
+				FocusRing(false).
+				Role(ui.RoleButton)
+
+			if o.Compact {
+				padY := float32(3)
+				recMinW := float32(120)
+				emptyMinW := float32(72)
+				if small {
+					padY = 2
+					recMinW = 112
+					emptyMinW = 60
+				}
+				trigger.MinHeight(controlHeight).Radius(t.Radius).Border(1, tok.Border.Control)
+				switch {
+				case state.recording:
+					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
+				case current.IsZero():
+					trigger.Padding(padY, 8).MinWidth(emptyMinW).Justify(ui.Center)
+				default:
+					trigger.Padding(padY, 5).Justify(ui.Center)
+				}
+			} else {
+				trigger.MinHeight(controlHeight-2).MinWidth(0).Grow(1).Padding(2, 6, 2, 0).Justify(ui.Start)
+			}
+
+			if state.focusTrigger && !o.Disabled {
+				trigger.Focus()
+				state.focusTrigger = false
+			}
+
+			wasRecording := state.recording
+			if state.recording {
+				if state.justStarted {
+					state.justStarted = false
+					if !trigger.Focused() && !o.Disabled {
+						trigger.Focus()
+					}
+				} else if !trigger.Focused() || trigger.FocusLeft() {
+					state.Cancel()
+					wasRecording = false
+				}
+			}
+
+			clicked := trigger.Clicked()
+			if interactive && !state.recording && clicked {
+				state.Start()
+				state.justStarted = false
+				state.focusTrigger = false
+				trigger.Focus()
+				c.Announce(i18n.Text(c, "shortcutRecordingAnnounce", nil))
+			}
+
+			if state.recording && !overlay.WatchAnchorLayout(c, trigger, trigger, nil) {
+				state.Cancel()
+			}
+			if interactive {
+				if state.recording {
+					state.captureKeys(c, trigger, binding.value, o, wasRecording)
+				} else if o.Clearable && !current.IsZero() && trigger.Focused() {
+					if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
+						commitChange(Chord{}, ChangeCleared, false)
+					}
+				}
+			}
+
+			triggerHovered = trigger.Hovered()
+			triggerFocused = trigger.Focused()
+
+			// Resolve current visual state after handling clicks and shortcuts in the same frame.
+			activeCurrent := boundChord(binding.value)
+			emphasis := tok.Action.InlineText
+			if o.Compact {
+				bg := ui.Color{}
+				edge := ui.Color{}
+				if activeCurrent.IsZero() && !state.recording && !state.HasConflict() {
+					edge = tok.Border.Control
+					if small {
+						bg = tok.Surface.Inset
+					}
+				}
+				if !o.Disabled {
+					if triggerHovered {
+						bg = tok.Surface.Hover
+						edge = tok.Border.Strong
+					}
+					if triggerFocused {
+						edge = tok.Focus.Ring
+					}
+				}
+				if state.HasConflict() {
+					edge = tok.Status.Warning.Border
+					bg = tok.Status.Warning.Surface
+				}
+				if state.recording {
+					edge = tok.Selection.Border
+					bg = tok.Selection.Surface
+				}
+				trigger.Background(bg).BorderColor(edge)
+				if triggerFocused && !o.Disabled {
+					tok.ApplyFocusRingRadius(trigger, t.Radius, false)
+				}
+			}
+			if !o.Disabled {
+				trigger.Cursor(ui.CursorPointer)
+			}
+
+			// Accessible description and persistent pressed state reflect current value and recording mode.
+			accessText := labelBase + ": "
+			switch {
+			case state.recording:
+				accessText += recordingPrompt
+			case activeCurrent.IsZero():
+				accessText += placeholder
+			default:
+				accessText += activeCurrent.Spoken(o.Platform)
+			}
+			trigger.Label(accessText).Checked(state.recording)
+
+			var heldMods ui.Modifiers
+			if state.recording {
+				heldMods = c.Modifiers() & knownModifiers
+			}
+			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion
+
+			trigger.Children(func() {
+				if state.recording {
+					c.Key("recording-body")
+					dotSize := float32(7)
+					modGap := float32(5)
+					if capSize == CapSmall {
+						dotSize = 6
+						modGap = 4
+					}
+					ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+						dot := ui.Box(c).Size(dotSize, dotSize).Shrink(0).AccessHidden(true)
+						watch := paintutil.BindDisabledWatch(c, dot)
+						dot.Draw(func(p *ui.Painter, r ui.Rect) {
+							alpha := float32(1)
+							if animatePulse && paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
+								wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
+								alpha = 0.42 + 0.58*wave
+								p.AnimationFrameRate(30)
+							}
+							p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
+						})
+						modCaps := ModifierParts(heldMods, o.Platform)
+						if len(modCaps) > 0 {
+							ui.Row(c).Gap(modGap).AlignItems(ui.Center).Shrink(0).Children(func() {
+								for idx, part := range modCaps {
+									c.Key(idx)
+									renderKbd(c, part, KbdOptions{Size: capSize, Pressed: true}, true)
+								}
+								ui.Text(c, "…").FontSize(theme.FontCaption).TextColor(emphasis).SingleLine().AccessHidden(true)
+							})
+						} else {
+							ui.Text(c, recordingPrompt).FontSize(theme.FontCaption).FontWeight(500).TextColor(emphasis).SingleLine().AccessHidden(true)
+						}
+					})
+					return
+				}
+
+				if activeCurrent.IsZero() {
+					c.Key("empty-body")
+					ui.Text(c, placeholder).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+					return
+				}
+
+				c.Key("bound-body")
+				Keys(c, activeCurrent, KeysOptions{
+					Platform: o.Platform,
+					Size:     capSize,
+					Muted:    o.Disabled,
+				}).AccessHidden(true)
+			})
+
+			if !o.Disabled && !leadingActions {
+				if state.recording {
+					renderCancelRecButton()
+				} else if !o.HideActionButtons {
+					if o.Clearable && !activeCurrent.IsZero() {
+						renderClearButton()
+					}
+					if o.HasReset && !activeCurrent.Equal(o.ResetValue) {
+						renderResetButton()
+					}
+				}
+			}
+		})
+
+		if !o.Compact {
+			bg := tok.Surface.Inset
+			edge := tok.Border.Control
+			if !o.Disabled {
+				if triggerHovered {
+					edge = tok.Border.Strong
+				}
+				if triggerFocused {
+					edge = tok.Focus.Ring
+				}
+			}
+			if state.HasConflict() {
+				edge = tok.Status.Warning.Border
+				bg = tok.Status.Warning.Surface
+			}
+			if state.recording {
+				edge = tok.Selection.Border
+				bg = tok.Selection.Surface
+			}
+			bar.Background(bg).BorderColor(edge)
+			if triggerFocused && !o.Disabled {
+				tok.ApplyFocusRingRadius(bar, t.Radius, false)
+			}
+		}
+
+		// The group owns Escape while any of its controls has focus. A detached
+		// footer also claims Escape for its own buttons.
+		if state.HasConflict() {
+			if outer.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+				state.cancelWithEscape(true)
+			}
+		} else if overlay.HoldEscapeUntilRelease(&state.escapeHeld, func() bool { return c.KeyDown(ui.KeyEscape) }) {
+			// Repeats from the press that canceled capture or a conflict must
+			// not dismiss the enclosing overlay as soon as the recorder is idle.
+			outer.Shortcut(0, ui.KeyEscape)
+		}
+		if p := state.pending; p != nil && o.HideConflictBanner {
+			p.bindRecorder(c, outer, state)
+		} else if p != nil {
+			p.recorder = nil
+			c.Key("conflict")
+			renderConflictBanner(c, state, o)
+		} else if state.Notice() != NoticeNone {
+			c.Key("notice")
+			var noteText string
+			tone := tok.Text.Muted
+			switch state.Notice() {
+			case NoticeModifierRequired:
+				noteText = i18n.Text(c, "shortcutModifierRequired", nil)
+				tone = tok.Status.Warning.Text
+			case NoticeReservedSystem:
+				noteText = i18n.Text(c, "shortcutReservedSystem", nil)
+				tone = tok.Status.Warning.Text
+			case NoticeReservedBrowser:
+				noteText = i18n.Text(c, "shortcutReservedBrowser", nil)
+			}
+			if noteText != "" {
+				ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleStatus).Children(func() {
+					ui.Icon(c, icons.CircleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(tone).Shrink(0).AccessHidden(true)
+					ui.Text(c, noteText).FontSize(theme.FontCaption).TextColor(tone).MinWidth(0)
+				})
+			}
+		}
+	})
+}
+
+func recorderAction(c *ui.Context, tok theme.Tokens, o RecorderOptions, key, labelKey string, icon *ui.SVG, size float32, interactive bool, action func()) {
+	c.Key(key)
+	label := i18n.Text(c, labelKey, nil)
+	btn := button.Button(c, label, button.Options{
+		Icon:  icon,
+		Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+	}).Size(size, size).Shrink(0).Tooltip(label)
+	if !btn.Hovered() && !btn.Focused() {
+		btn.TextColor(tok.Text.Muted)
+	}
+	if interactive {
+		btn.OnClick(action)
+	}
+}

@@ -184,3 +184,40 @@ func TestCodeInputResizesWithinItsHandleHighWaterMark(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeInputAppliesQueuedPasteToCurrentSlots(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		length   int
+		disabled bool
+		readOnly bool
+		want     string
+	}{
+		{name: "empty", length: 0},
+		{name: "shrunk", length: 3, want: "129"},
+		{name: "disabled", length: 6, disabled: true, want: "123456"},
+		{name: "readonly", length: 6, readOnly: true, want: "123456"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := input.NewCodeInput(6)
+			copy(state.Cells, []string{"1", "2", "3", "4", "5", "6"})
+			var disabled, readOnly bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Disabled(disabled).Children(func() {
+					input.CodeInput(c, state, input.CodeInputOptions{Label: "Code", ReadOnly: readOnly})
+				})
+			}, 320, 120)
+			tt.SetLocale("en")
+			if err := tt.Click("Code, digit 6"); err != nil {
+				t.Fatal(err)
+			}
+			tt.SetClipboard("9")
+			state.Cells = state.Cells[:tc.length]
+			disabled, readOnly = tc.disabled, tc.readOnly
+			tt.Command("paste")
+			if state.Value() != tc.want {
+				t.Fatalf("paste produced %q, want %q", state.Value(), tc.want)
+			}
+		})
+	}
+}

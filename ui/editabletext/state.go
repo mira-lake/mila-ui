@@ -81,7 +81,7 @@ func (s *State) sync(source Source) {
 	s.draft, s.errorText = source.Value, ""
 	s.epoch++
 	if !same {
-		s.editing, s.sawFocus = false, false
+		s.editing = false
 	}
 	s.focus, s.selectAll, s.sawFocus = same && (s.editing || s.focus), same && s.editing, false
 }

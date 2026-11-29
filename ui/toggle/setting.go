@@ -67,7 +67,7 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 			})
 		})
 		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() {
-			track := switchFace(c, e, tok, *on, unavailable, o.Switch)
+			track := switchFace(c, e, tok, *on, unavailable, o.Switch, switchWidth(c, o.Switch))
 			if e.FocusVisible() && !e.IsDisabled() {
 				tok.ApplyFocusRingRadius(track, switchTrackRadius, o.Switch.Invalid)
 			}

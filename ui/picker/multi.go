@@ -44,7 +44,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		font := theme.FontBody
 		inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
 		if o.Variant == SelectMinimal {
-			font = 13
+			font = theme.FontLabel
 			inputHeight, chipHeight, iconSize = 24, 24, 14
 		}
 		compactSingle := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == ""
@@ -82,23 +82,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			values.Children(func() {
 				var selectedIcon, selectedText ui.Element
 				if removable {
-					for i, id := range ids {
-						c.Key("tag:" + id)
-						label, glyph := tags[i].text, tags[i].icon
-						chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
-						styleSelectChip(c, chip).Children(func() {
-							if glyph != nil {
-								ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-							}
-							ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
-							selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
-								if i := slices.Index(*multiple, id); i >= 0 {
-									*multiple = slices.Delete(*multiple, i, i+1)
-									selectChanged(o)
-								}
-							})
-						})
-					}
+					renderRemovableChips(c, ids, multiple, tags, o, font, chipHeight)
 				} else if len(ids) > 0 && *query == "" {
 					if single != nil && summary.icon != nil {
 						selectedIcon = ui.Icon(c, summary.icon).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
@@ -254,4 +238,24 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			selectChanged(o)
 		}
 	})
+}
+
+func renderRemovableChips(c *ui.Context, ids []string, multiple *[]string, tags []selectValueLabel, o SelectOptions, font, chipHeight float32) {
+	for i, id := range ids {
+		c.Key("tag:" + id)
+		label, glyph := tags[i].text, tags[i].icon
+		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
+		styleSelectChip(c, chip).Children(func() {
+			if glyph != nil {
+				ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
+			}
+			ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
+			selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
+				if i := slices.Index(*multiple, id); i >= 0 {
+					*multiple = slices.Delete(*multiple, i, i+1)
+					selectChanged(o)
+				}
+			})
+		})
+	}
 }

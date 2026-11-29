@@ -132,7 +132,7 @@ func handleSlideKeyboard(
 		st.keyProgress = 0
 		st.keyMode = false
 	}
-	for _, commitKey := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+	for _, commitKey := range [2]ui.Key{ui.KeyEnter, ui.KeySpace} {
 		if track.Shortcut(0, commitKey) && !c.ShortcutRepeated() && !st.dragging {
 			if st.keyMode && st.keyProgress >= threshold {
 				st.pendingConfirm = true

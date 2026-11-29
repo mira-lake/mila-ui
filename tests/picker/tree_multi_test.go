@@ -362,3 +362,38 @@ func TestTreeMultiShortPopupKeepsFocusedRowsOnscreen(t *testing.T) {
 		t.Fatalf("ids=%v changes=%d", ids, changes)
 	}
 }
+
+func TestTreeMultiRemovalChecksAvailability(t *testing.T) {
+	for _, action := range []string{"移除 Beta", "清空选择"} {
+		t.Run(action, func(t *testing.T) {
+			var state picker.TreeSelectState
+			ids, changes, disabled := []string{"a", "b"}, 0, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(240).Children(func() {
+					picker.TreeMultiSelect(c, &ids, &state, treeChoices(), picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{
+						Label: "Choices", Clearable: true, OnChange: func() { changes++ },
+					}})
+				}).Disabled(disabled)
+			}, 320, 600)
+			if action == "移除 Beta" {
+				pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
+			}
+			control, ok := tt.AccessByRole(ui.RoleButton, action)
+			if !ok {
+				t.Fatalf("missing %q", action)
+			}
+			b := control.Bounds
+			x, y := b.X+b.W/2, b.Y+b.H/2
+			tt.Press(x, y)
+			if action == "移除 Beta" {
+				disabled = true
+			} else {
+				tt.SetWindowHidden(true)
+			}
+			tt.Release(x, y)
+			if !slices.Equal(ids, []string{"a", "b"}) || changes != 0 {
+				t.Fatalf("disabled action changed selection to %v and called back %d times", ids, changes)
+			}
+		})
+	}
+}

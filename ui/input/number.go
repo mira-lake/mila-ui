@@ -400,7 +400,13 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 				ed.Focus()
 				st.pendingFocusEditor = false
 			}
-			if ed.Changed() {
+			changed, focused := ed.Changed(), ed.Focused()
+			if !unavailable && !st.editing && (changed || focused) {
+				st.editing = true
+				st.hasEditOrigin = true
+				st.editOrigin = *value
+			}
+			if changed {
 				trimmed := strings.TrimSpace(st.draft)
 				if trimmed == "" {
 					st.fault = numberFine
@@ -412,7 +418,6 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 					st.fault = f
 				}
 			}
-			focused := ed.Focused()
 			if !unavailable {
 				keys := overlay.TrackPreedit(ed)
 				ed.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter && keys.Composing(k) }).

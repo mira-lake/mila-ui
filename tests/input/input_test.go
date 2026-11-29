@@ -289,3 +289,44 @@ func TestDecimalInputContainsNativeControlsInOneField(t *testing.T) {
 		}
 	}
 }
+
+func TestActionInputAncestorDisablesBeforeSubmit(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		value, disabled, submitted := "draft", false, 0
+		armDisable := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			parent := ui.Column(c).Disabled(disabled)
+			parent.Children(func() {
+				gate := ui.Box(c.Key("gate"))
+				if armDisable {
+					gate.SetChanged().OnChange(func() {
+						armDisable, disabled = false, true
+						parent.Disabled(true)
+					})
+				}
+				input.ActionInput(c, &value, input.ActionInputOptions{
+					Input:  input.Options{Label: "Request", ReadOnly: readOnly},
+					Action: "Send",
+					Submit: func(string) { submitted++ },
+				})
+			})
+		}, 350, 120)
+		if err := tt.Click("Request"); err != nil {
+			t.Fatal(err)
+		}
+		armDisable = true
+		tt.Key(0, ui.KeyEnter)
+		if !disabled || submitted != 0 || value != "draft" {
+			t.Fatalf("disabled Enter: read-only=%t submitted=%d value=%q", readOnly, submitted, value)
+		}
+		disabled = false
+		tt.Frame()
+		if err := tt.Click("Request"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		if submitted != 1 {
+			t.Fatalf("enabled Enter: read-only=%t submitted=%d", readOnly, submitted)
+		}
+	}
+}

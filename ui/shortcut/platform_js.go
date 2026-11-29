@@ -7,6 +7,8 @@ import (
 	"syscall/js"
 )
 
+var webMac = isWebMac()
+
 // isWebMac matches MyGo's internal/web platform check (navigator.platform
 // starting with "Mac"), ensuring host detection and Ctrl/Super modifier mapping
 // stay aligned with MyGo's DOM event translation.
@@ -20,9 +22,9 @@ func isWebMac() bool {
 }
 
 func hostIsMac() bool {
-	return isWebMac()
+	return webMac
 }
 
 func webMacSwapsCmd() bool {
-	return isWebMac()
+	return webMac
 }

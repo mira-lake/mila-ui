@@ -33,9 +33,18 @@ type slidePaintSnapshot struct {
 	confirmedIcon  *ui.SVG
 }
 
-// Layer 1: Machined track housing, architectural rail markings, docking cradle,
-// liquid energy wake, radial puck aura, and one-shot hover/focus shimmer sweep.
+type slideHazardGeometry struct {
+	rect ui.Rect
+	rtl  bool
+	path *ui.Path
+}
+
+// attachSlideTrackDraw paints the housing, rail, and energy wake below the puck.
 func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
+	var hazard *slideHazardGeometry
+	if snap.isDanger && (snap.pal.railPattern.A > 0 || snap.pal.railActive.A > 0) {
+		hazard = ui.Local(track, "slide-hazard", func() slideHazardGeometry { return slideHazardGeometry{} })
+	}
 	track.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
@@ -53,25 +62,27 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 		thumbCX := thumbX + thumbW/2
 		thumbCY := r.Y + r.H/2
 
-		// Build diagonal hazard geometry once per frame and reuse it for both
-		// the resting rail floor and the illuminated clipped energy wake.
 		var hazardPath *ui.Path
-		if snap.isDanger && (pal.railPattern.A > 0 || pal.railActive.A > 0) {
-			hazardPath = buildSlideHazardPath(r, snap.rtl)
+		if hazard != nil {
+			if hazard.path == nil || hazard.rect != r || hazard.rtl != snap.rtl {
+				*hazard = slideHazardGeometry{rect: r, rtl: snap.rtl, path: buildSlideHazardPath(r, snap.rtl)}
+			}
+			hazardPath = hazard.path
 		}
 
 		p.Clip(r, trackR, func() {
 			if pal.oled {
 				p.Fill(r, pal.trackTop, trackR)
 			} else {
+				stops := [...]ui.GradientStop{
+					{At: 0.00, Color: pal.trackTop},
+					{At: 0.24, Color: pal.trackMid},
+					{At: 0.80, Color: pal.trackMid},
+					{At: 1.00, Color: pal.trackBottom},
+				}
 				p.FillGradient(r, ui.LinearGradient{
 					Angle: 180,
-					Stops: []ui.GradientStop{
-						{At: 0.00, Color: pal.trackTop},
-						{At: 0.24, Color: pal.trackMid},
-						{At: 0.80, Color: pal.trackMid},
-						{At: 1.00, Color: pal.trackBottom},
-					},
+					Stops: stops[:],
 				}, trackR)
 			}
 
@@ -121,13 +132,14 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 					}
 					crest := pal.wakeCrest.Mix(pal.wakeMid, snap.armedBlend*0.45)
 					p.Clip(wakeRect, innerR, func() {
+						stops := [...]ui.GradientStop{
+							{At: 0.00, Color: pal.wakeStart},
+							{At: 0.62, Color: pal.wakeMid},
+							{At: 1.00, Color: crest},
+						}
 						p.FillGradient(wakeRect, ui.LinearGradient{
 							Angle: angle,
-							Stops: []ui.GradientStop{
-								{At: 0.00, Color: pal.wakeStart},
-								{At: 0.62, Color: pal.wakeMid},
-								{At: 1.00, Color: crest},
-							},
+							Stops: stops[:],
 						}, 0)
 						paintSlideRailFloor(p, r, pad, thumbW, span, snap.threshold, pal.railActive, hazardPath, snap.isDanger, snap.rtl)
 					})
@@ -150,13 +162,14 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 					W: haloR * 2,
 					H: haloR * 2,
 				}
+				stops := [...]ui.GradientStop{
+					{At: 0, Color: pal.halo.Alpha(haloIntensity * 0.30)},
+					{At: 1, Color: ui.Transparent},
+				}
 				p.FillRadialGradient(haloBox, ui.RadialGradient{
 					Center: ui.Point{X: 0.5, Y: 0.5},
 					Radius: haloR,
-					Stops: []ui.GradientStop{
-						{At: 0, Color: pal.halo.Alpha(haloIntensity * 0.30)},
-						{At: 1, Color: ui.Transparent},
-					},
+					Stops:  stops[:],
 				}, 0)
 			}
 
@@ -170,13 +183,14 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 						sx = r.X + r.W - travel*eased
 					}
 					sheenRect := ui.Rect{X: sx, Y: r.Y, W: bandW, H: r.H}
+					stops := [...]ui.GradientStop{
+						{At: 0.0, Color: ui.Transparent},
+						{At: 0.5, Color: pal.sheen.Alpha(env * 0.20)},
+						{At: 1.0, Color: ui.Transparent},
+					}
 					p.FillGradient(sheenRect, ui.LinearGradient{
 						Angle: 90,
-						Stops: []ui.GradientStop{
-							{At: 0.0, Color: ui.Transparent},
-							{At: 0.5, Color: pal.sheen.Alpha(env * 0.20)},
-							{At: 1.0, Color: ui.Transparent},
-						},
+						Stops: stops[:],
 					}, 0)
 				}
 			}

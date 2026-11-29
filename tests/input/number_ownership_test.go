@@ -395,3 +395,30 @@ func TestNumberInputScrubBinding(t *testing.T) {
 		})
 	}
 }
+
+func TestNumberInputRepairsAnInvalidHostValueOnBlur(t *testing.T) {
+	value := "broken"
+	h := newNumberHost(t, &value, input.NumberOptions{Max: "20"})
+	h.draft(t, "12")
+	if !h.view.Focused("Quantity") {
+		t.Fatal("valid draft lost the native editor before committing")
+	}
+	h.want(t, "broken")
+	if err := h.view.Click("Done"); err != nil {
+		t.Fatal(err)
+	}
+	h.want(t, "12", "12")
+}
+
+func TestNumberInputEmptyDraftRestoresInvalidHostValidation(t *testing.T) {
+	value := "30"
+	h := newNumberHost(t, &value, input.NumberOptions{Max: "20"})
+	h.view.ClickAt(h.point(t, ui.RoleTextField, "Quantity"))
+	h.view.Command("selectAll")
+	h.view.Key(0, ui.KeyBackspace)
+	h.view.Key(0, ui.KeyEnter)
+	h.want(t, "30")
+	if field, ok := h.view.AccessByRole(ui.RoleTextField, "Quantity"); !ok || !field.Invalid || !field.Focused || field.Value != "30" {
+		t.Fatalf("empty submit did not restore invalid host value: %+v", field)
+	}
+}
