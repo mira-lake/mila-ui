@@ -2,9 +2,9 @@ package gallery
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -264,6 +264,57 @@ func (d *composerConversationDemo) advance(c *ui.Context, active bool) {
 	d.voice.advance(c, &d.toolbar.Composer)
 }
 
+var (
+	composerConversationItemsMu    sync.RWMutex
+	composerConversationItemsCache = map[string][]composer.CompletionItem{}
+)
+
+// composerConversationCompletionItems returns the cached read-only completion
+// base list for the conversation composer in locale.
+func composerConversationCompletionItems(locale string) []composer.CompletionItem {
+	composerConversationItemsMu.RLock()
+	if cached, ok := composerConversationItemsCache[locale]; ok {
+		composerConversationItemsMu.RUnlock()
+		return cached
+	}
+	composerConversationItemsMu.RUnlock()
+
+	base := composerCompletionItems(locale)
+	workspace := composerWorkspaceItems(locale)
+	items := make([]composer.CompletionItem, 0, len(workspace)+12)
+	for _, item := range base {
+		if item.Trigger == composer.TriggerEntity {
+			items = append(items, item)
+		}
+	}
+	items = append(items, workspace...)
+	items = append(items,
+		composerCompletionFolder(locale, "../mila-ui/"),
+		composerCompletionFile("../mila-ui/README.md"),
+		composerPlanCommand(locale),
+		composer.CompletionItem{
+			ID: "cmd-goal", Trigger: composer.TriggerCommand, Label: "/goal", ShortToken: "goal",
+			ArgHint: composerRailCopy(locale, "CmdGoalArg"), Description: composerRailCopy(locale, "CmdGoalDesc"),
+		},
+		composer.CompletionItem{
+			ID: "cmd-compact", Trigger: composer.TriggerCommand, Label: "/compact", ShortToken: "compact",
+			Description: composerCompletionCopy(locale, "CmdCompactDesc"),
+		},
+	)
+
+	composerConversationItemsMu.Lock()
+	if cached, ok := composerConversationItemsCache[locale]; ok {
+		composerConversationItemsMu.Unlock()
+		return cached
+	}
+	if len(composerConversationItemsCache) >= 64 {
+		clear(composerConversationItemsCache)
+	}
+	composerConversationItemsCache[locale] = items
+	composerConversationItemsMu.Unlock()
+	return items
+}
+
 func (s *State) composerConversationOptions(c *ui.Context, d *composerConversationDemo, compact bool) composer.Options {
 	locale := c.Locale()
 	toolbar := &d.toolbar
@@ -281,24 +332,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 	if compacting {
 		status = composer.StatusSubmitting
 	}
-	items := slices.DeleteFunc(composerCompletionItems(locale), func(item composer.CompletionItem) bool {
-		return item.Trigger != composer.TriggerEntity
-	})
-	items = append(items, composerWorkspaceItems(locale)...)
-	items = append(items,
-		composerCompletionFolder(locale, "../mila-ui/"),
-		composerCompletionFile("../mila-ui/README.md"),
-		composerPlanCommand(locale),
-		composer.CompletionItem{
-			ID: "cmd-goal", Trigger: composer.TriggerCommand, Label: "/goal", ShortToken: "goal",
-			ArgHint: composerRailCopy(locale, "CmdGoalArg"), Description: composerRailCopy(locale, "CmdGoalDesc"),
-		},
-		composer.CompletionItem{
-			ID: "cmd-compact", Trigger: composer.TriggerCommand, Label: "/compact", ShortToken: "compact",
-			Description: composerCompletionCopy(locale, "CmdCompactDesc"),
-		},
-	)
-	completion := d.preferences.completionOptions(locale, items)
+	completion := d.preferences.completionOptions(locale, composerConversationCompletionItems(locale))
 	completion.OnCommand = func(item composer.CompletionItem, _ string) {
 		if item.ID == "cmd-plan" {
 			toolbar.Composer.PlanMode = !toolbar.Composer.PlanMode

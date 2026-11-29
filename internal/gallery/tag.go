@@ -193,312 +193,343 @@ func renderStatusRow(c *ui.Context, variant tag.Variant, d *tagDemo) {
 }
 
 func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
-	locale := c.Locale()
-	muted := c.Theme().TextMuted
-
 	switch index {
-	case 0: // Tag-01: Basic and Link Tag
-		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				c.Key("tag-1")
-				tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
-					Borderless: d.Borderless,
-					Disabled:   d.Disabled,
-				})
-				c.Key("tag-release")
-				tag.Tag(c, "v0.10.0", tag.Options{
-					Tone:       tag.TagBrand,
-					Borderless: d.Borderless,
-					Icon:       icons.Tag(),
-					Disabled:   d.Disabled,
-				})
-				c.Key("tag-link")
-				tag.LinkTag(c, tagCopy(locale, "LinkLabel"), repositoryURL, tag.LinkTagOptions{
+	case 0:
+		renderTagBasic(c, d, compact)
+	case 1:
+		renderTagClosable(c, d, compact)
+	case 2:
+		renderTagStatus(c, d, compact)
+	case 3:
+		renderTagColor(c, d, compact)
+	case 4:
+		renderTagCheckable(c, d, compact)
+	case 5:
+		renderTagEditable(c, d, compact)
+	case 6:
+		renderTagAnimated(c, d, compact)
+	}
+}
+
+func renderTagBasic(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			c.Key("tag-1")
+			tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
+				Borderless: d.Borderless,
+				Disabled:   d.Disabled,
+			})
+			c.Key("tag-release")
+			tag.Tag(c, "v0.10.0", tag.Options{
+				Tone:       tag.TagBrand,
+				Borderless: d.Borderless,
+				Icon:       icons.Tag(),
+				Disabled:   d.Disabled,
+			})
+			c.Key("tag-link")
+			tag.LinkTag(c, tagCopy(locale, "LinkLabel"), repositoryURL, tag.LinkTagOptions{
+				Borderless:   d.Borderless,
+				External:     d.External,
+				Disabled:     d.Disabled,
+				ReduceMotion: d.Reduced,
+			})
+			if !compact {
+				c.Key("tag-docs")
+				tag.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), repositoryURL, tag.LinkTagOptions{
+					Tone:         tag.TagProcessing,
 					Borderless:   d.Borderless,
+					Icon:         icons.BookOpen(),
 					External:     d.External,
 					Disabled:     d.Disabled,
 					ReduceMotion: d.Reduced,
 				})
-				if !compact {
-					c.Key("tag-docs")
-					tag.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), repositoryURL, tag.LinkTagOptions{
-						Tone:         tag.TagProcessing,
-						Borderless:   d.Borderless,
-						Icon:         icons.BookOpen(),
-						External:     d.External,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-					})
-				}
-			})
-		})
-
-	case 1: // Tag-02: Closable & Prevent Default + Custom Close Icons
-		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				c.Key("static")
-				tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
-					Borderless: d.Borderless,
-					Disabled:   d.Disabled,
-				})
-				c.Key("prevent")
-				tag.Tag(c, tagCopy(locale, "PreventDefault"), tag.Options{
-					Borderless: d.Borderless,
-					Disabled:   d.Disabled,
-					OnClose:    func() { d.Intercepted++ },
-				})
-				if d.ShowTag2 {
-					c.Key("tag-2")
-					tag.Tag(c, tagCopy(locale, "Closable2"), tag.Options{
-						Borderless: d.Borderless,
-						Disabled:   d.Disabled,
-						CloseIcon:  icons.CircleX(),
-						OnClose:    func() { d.ShowTag2 = false },
-					})
-				}
-				if d.ShowTag3 {
-					c.Key("tag-3")
-					tag.Tag(c, tagCopy(locale, "Closable3"), tag.Options{
-						Borderless: d.Borderless,
-						Disabled:   d.Disabled,
-						CloseIcon:  icons.Trash2(),
-						OnClose:    func() { d.ShowTag3 = false },
-					})
-				}
-				if !d.ShowTag2 || !d.ShowTag3 {
-					c.Key("restore")
-					button.Button(c, tagCopy(locale, "Restore"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
-					}).OnClick(func() {
-						d.ShowTag2 = true
-						d.ShowTag3 = true
-					})
-				}
-			})
-			if !compact && d.Intercepted > 0 {
-				ui.Text(c, tagCopy(locale, "InterceptedNote", map[string]any{"count": d.Intercepted})).
-					FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
+	})
+}
 
-	case 2: // Tag-03: Status & Animated Tag (Subtle + Solid + Optional Outline)
-		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			if !compact {
-				ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+func renderTagClosable(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	muted := c.Theme().TextMuted
+	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			c.Key("static")
+			tag.Tag(c, tagCopy(locale, "Basic1"), tag.Options{
+				Borderless: d.Borderless,
+				Disabled:   d.Disabled,
+			})
+			c.Key("prevent")
+			tag.Tag(c, tagCopy(locale, "PreventDefault"), tag.Options{
+				Borderless: d.Borderless,
+				Disabled:   d.Disabled,
+				OnClose:    func() { d.Intercepted++ },
+			})
+			if d.ShowTag2 {
+				c.Key("tag-2")
+				tag.Tag(c, tagCopy(locale, "Closable2"), tag.Options{
+					Borderless: d.Borderless,
+					Disabled:   d.Disabled,
+					CloseIcon:  icons.CircleX(),
+					OnClose:    func() { d.ShowTag2 = false },
+				})
 			}
-			c.Key("subtle-row")
-			renderStatusRow(c, tag.TagSubtle, d)
-			if compact {
-				return
+			if d.ShowTag3 {
+				c.Key("tag-3")
+				tag.Tag(c, tagCopy(locale, "Closable3"), tag.Options{
+					Borderless: d.Borderless,
+					Disabled:   d.Disabled,
+					CloseIcon:  icons.Trash2(),
+					OnClose:    func() { d.ShowTag3 = false },
+				})
 			}
+			if !d.ShowTag2 || !d.ShowTag3 {
+				c.Key("restore")
+				button.Button(c, tagCopy(locale, "Restore"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+				}).OnClick(func() {
+					d.ShowTag2 = true
+					d.ShowTag3 = true
+				})
+			}
+		})
+		if !compact && d.Intercepted > 0 {
+			ui.Text(c, tagCopy(locale, "InterceptedNote", map[string]any{"count": d.Intercepted})).
+				FontSize(theme.FontCaption).TextColor(muted)
+		}
+	})
+}
+
+func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	muted := c.Theme().TextMuted
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		if !compact {
+			ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+		}
+		c.Key("subtle-row")
+		renderStatusRow(c, tag.TagSubtle, d)
+		if compact {
+			return
+		}
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
+		})
+		c.Key("solid-row")
+		renderStatusRow(c, tag.TagSolid, d)
+		if d.ShowOutline {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+				ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 				ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 			})
-			c.Key("solid-row")
-			renderStatusRow(c, tag.TagSolid, d)
-			if d.ShowOutline {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
-					ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
-				})
-				c.Key("outline-row")
-				renderStatusRow(c, tag.TagOutline, d)
-			}
-		})
+			c.Key("outline-row")
+			renderStatusRow(c, tag.TagOutline, d)
+		}
+	})
+}
 
-	case 3: // Tag-04: Icon & Colored Tag (Semantic Tones + Custom Colors)
-		v := d.selectedVariant()
-		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				c.Key("branch")
-				tag.Tag(c, "release/v0.8", tag.Options{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
-				c.Key("ai")
-				tag.Tag(c, tagCopy(locale, "ColorCraft"), tag.Options{Tone: tag.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
-				c.Key("fast")
-				tag.Tag(c, tagCopy(locale, "ColorZeroAlloc"), tag.Options{Tone: tag.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
-				if !compact {
-					c.Key("audit")
-					tag.Tag(c, tagCopy(locale, "ColorVerified"), tag.Options{Tone: tag.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
-				}
-			})
+func renderTagColor(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	v := d.selectedVariant()
+	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			c.Key("branch")
+			tag.Tag(c, "release/v0.8", tag.Options{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
+			c.Key("ai")
+			tag.Tag(c, tagCopy(locale, "ColorCraft"), tag.Options{Tone: tag.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
+			c.Key("fast")
+			tag.Tag(c, tagCopy(locale, "ColorZeroAlloc"), tag.Options{Tone: tag.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
 			if !compact {
-				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					presets := []struct {
-						key, hex, name string
-					}{
-						{"violet", "#7c3aed", "#7c3aed"},
-						{"cyan", "#0891b2", "#0891b2"},
-						{"rose", "#db2777", "#db2777"},
-						{"amber", "#ca8a04", "#ca8a04"},
-					}
-					for _, p := range presets {
-						c.Key(p.key)
-						tag.Tag(c, p.name, tag.Options{
-							Color:      ui.Hex(p.hex),
-							Variant:    v,
-							Borderless: d.Borderless,
-							Icon:       icons.Bookmark(),
-							Disabled:   d.Disabled,
-						})
-					}
-				})
+				c.Key("audit")
+				tag.Tag(c, tagCopy(locale, "ColorVerified"), tag.Options{Tone: tag.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
 			}
 		})
-
-	case 4: // Tag-05: Checkable Tag
-		topics := [5]struct {
-			key   string
-			label string
-			tone  tag.Tone
-		}{
-			{"mygo", "MyGo", tag.TagProcessing},
-			{"tokens", tagCopy(locale, "FilterTokens"), tag.TagBrand},
-			{"a11y", tagCopy(locale, "FilterA11y"), tag.TagSuccess},
-			{"wasm", "Wasm", tag.TagProcessing},
-			{"motion", tagCopy(locale, "FilterMotion"), tag.TagWarning},
-		}
-		limit := len(topics)
-		if compact {
-			limit = 3
-		}
-		v := tag.TagSubtle
-		if d.Solid {
-			v = tag.TagSolid
-		}
-		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		if !compact {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				for i := range limit {
-					item := topics[i]
-					c.Key(item.key)
-					tag.CheckableTag(c, &d.Checked[i], item.label, tag.Options{
-						Tone:         item.tone,
-						Variant:      v,
-						Borderless:   d.Borderless,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-					})
+				presets := []struct {
+					key, hex, name string
+				}{
+					{"violet", "#7c3aed", "#7c3aed"},
+					{"cyan", "#0891b2", "#0891b2"},
+					{"rose", "#db2777", "#db2777"},
+					{"amber", "#ca8a04", "#ca8a04"},
 				}
-			})
-			if !compact {
-				var active []string
-				for i, item := range topics {
-					if d.Checked[i] {
-						active = append(active, item.label)
-					}
-				}
-				summary := tagCopy(locale, "FilterNone")
-				if len(active) > 0 {
-					summary = tagCopy(locale, "FilterSelected", map[string]any{"items": strings.Join(active, ", ")})
-				}
-				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted)
-			}
-		})
-
-	case 5: // Tag-06: Dynamic Editable Tags (+ New Tag)
-		ui.Column(c).MinWidth(0).Gap(10).Children(func() {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				for _, item := range d.Items {
-					id := item.ID
-					c.Key(id)
-					tag.Tag(c, item.Label, tag.Options{
+				for _, p := range presets {
+					c.Key(p.key)
+					tag.Tag(c, p.name, tag.Options{
+						Color:      ui.Hex(p.hex),
+						Variant:    v,
 						Borderless: d.Borderless,
+						Icon:       icons.Bookmark(),
 						Disabled:   d.Disabled,
-						OnClose: func() {
-							d.Items = slices.DeleteFunc(d.Items, func(x editableTagItem) bool { return x.ID == id })
-							d.DuplicateLabel = ""
-						},
-					})
-				}
-				// Keep the inline editor keyed and mounted under Hidden so opening
-				// focuses immediately and language switches preserve draft/undo.
-				c.Key("new-tag-editor")
-				editor := ui.Row(c).Hidden(!d.Editing).Disabled(d.Disabled).Gap(6).AlignItems(ui.Center)
-				editor.OnShortcut(0, ui.KeyEscape, func() {
-					d.Draft = ""
-					d.Editing = false
-				})
-				editor.Children(func() {
-					c.Key("input")
-					input.StyleInput(c, ui.TextInput(c, &d.Draft)).
-						Bind(&d.Focus).
-						Width(132).Height(26).Padding(0, 8).FontSize(theme.FontCaption).
-						Label(tagCopy(locale, "NewTagInputLabel")).
-						Placeholder(tagCopy(locale, "NewTagPlaceholder")).
-						OnSubmit(d.commitDraft)
-					c.Key("confirm")
-					button.Button(c, tagCopy(locale, "AddConfirm"), button.Options{
-						Style: button.Style{Variant: button.Primary, Size: button.Small},
-					}).Height(26).Padding(0, 8).OnClick(d.commitDraft)
-				})
-				if !d.Editing {
-					c.Key("new-tag-trigger")
-					btn := ui.ButtonBase(c).MinHeight(24).Padding(0, 8).Gap(4).AlignItems(ui.Center).
-						Radius(6).Border(1, c.Theme().Border).Background(ui.Transparent).
-						Label(tagCopy(locale, "NewTagButton")).Disabled(d.Disabled)
-					if !btn.IsDisabled() {
-						btn.Cursor(ui.CursorPointer)
-						if btn.Hovered() {
-							btn.Background(c.Theme().SurfaceHover)
-						}
-					}
-					fg := c.Theme().Text
-					if btn.IsDisabled() {
-						fg = theme.Colors(c.Theme().Dark).Muted
-					}
-					btn.Children(func() {
-						ui.Icon(c, icons.Plus()).Size(12, 12).TextColor(fg).AccessHidden(true)
-						ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
-					}).OnClick(func() {
-						d.Editing = true
-						d.DuplicateLabel = ""
-						d.Focus.Focus(c)
 					})
 				}
 			})
-			if !compact && d.DuplicateLabel != "" {
-				ui.Text(c, tagCopy(locale, "DuplicateNotice", map[string]any{"label": d.DuplicateLabel})).
-					FontSize(theme.FontCaption).TextColor(muted)
-			}
-		})
-
-	case 6: // Tag-07: Dual-Zone Animated Transfer Tags
-		items := animatedTagItems(locale, compact)
-		tone := tag.TagNeutral
-		if d.BrandTone {
-			tone = tag.TagBrand
 		}
-		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			c.Key("animated-transfer")
-			tag.AnimatedTags(c, &d.TransferSelected, items, tag.AnimatedTagsOptions{
-				SelectedTitle:  tagCopy(locale, "TransferSelectedTitle"),
-				AvailableTitle: tagCopy(locale, "TransferAvailableTitle"),
-				SelectedEmpty:  tagCopy(locale, "TransferSelectedEmpty"),
-				AvailableEmpty: tagCopy(locale, "TransferAvailableEmpty"),
-				ClearLabel:     tagCopy(locale, "TransferClear"),
-				ShowClear:      d.ShowClear && !compact,
-				Tone:           tone,
-				Disabled:       d.Disabled,
-				ReduceMotion:   d.Reduced,
-			})
-			if !compact {
-				names := make([]string, 0, len(d.TransferSelected))
-				for _, id := range d.TransferSelected {
-					for _, it := range items {
-						if it.ID == id {
-							names = append(names, it.Label)
-							break
-						}
-					}
-				}
-				summary := tagCopy(locale, "TransferSummaryEmpty")
-				if len(names) > 0 {
-					summary = tagCopy(locale, "TransferSummaryActive", map[string]any{"items": strings.Join(names, ", ")})
-				}
-				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted).Role(ui.RoleStatus)
+	})
+}
+
+func renderTagCheckable(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	muted := c.Theme().TextMuted
+	topics := [5]struct {
+		key   string
+		label string
+		tone  tag.Tone
+	}{
+		{"mygo", "MyGo", tag.TagProcessing},
+		{"tokens", tagCopy(locale, "FilterTokens"), tag.TagBrand},
+		{"a11y", tagCopy(locale, "FilterA11y"), tag.TagSuccess},
+		{"wasm", "Wasm", tag.TagProcessing},
+		{"motion", tagCopy(locale, "FilterMotion"), tag.TagWarning},
+	}
+	limit := len(topics)
+	if compact {
+		limit = 3
+	}
+	v := tag.TagSubtle
+	if d.Solid {
+		v = tag.TagSolid
+	}
+	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			for i := range limit {
+				item := topics[i]
+				c.Key(item.key)
+				tag.CheckableTag(c, &d.Checked[i], item.label, tag.Options{
+					Tone:         item.tone,
+					Variant:      v,
+					Borderless:   d.Borderless,
+					Disabled:     d.Disabled,
+					ReduceMotion: d.Reduced,
+				})
 			}
 		})
+		if !compact {
+			var active []string
+			for i, item := range topics {
+				if d.Checked[i] {
+					active = append(active, item.label)
+				}
+			}
+			summary := tagCopy(locale, "FilterNone")
+			if len(active) > 0 {
+				summary = tagCopy(locale, "FilterSelected", map[string]any{"items": strings.Join(active, ", ")})
+			}
+			ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted)
+		}
+	})
+}
+
+func renderTagEditable(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	muted := c.Theme().TextMuted
+	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			for _, item := range d.Items {
+				id := item.ID
+				c.Key(id)
+				tag.Tag(c, item.Label, tag.Options{
+					Borderless: d.Borderless,
+					Disabled:   d.Disabled,
+					OnClose: func() {
+						d.Items = slices.DeleteFunc(d.Items, func(x editableTagItem) bool { return x.ID == id })
+						d.DuplicateLabel = ""
+					},
+				})
+			}
+			// Keep the inline editor keyed and mounted under Hidden so opening
+			// focuses immediately and language switches preserve draft/undo.
+			c.Key("new-tag-editor")
+			editor := ui.Row(c).Hidden(!d.Editing).Disabled(d.Disabled).Gap(6).AlignItems(ui.Center)
+			editor.OnShortcut(0, ui.KeyEscape, func() {
+				d.Draft = ""
+				d.Editing = false
+			})
+			editor.Children(func() {
+				c.Key("input")
+				input.StyleInput(c, ui.TextInput(c, &d.Draft)).
+					Bind(&d.Focus).
+					Width(132).Height(26).Padding(0, 8).FontSize(theme.FontCaption).
+					Label(tagCopy(locale, "NewTagInputLabel")).
+					Placeholder(tagCopy(locale, "NewTagPlaceholder")).
+					OnSubmit(d.commitDraft)
+				c.Key("confirm")
+				button.Button(c, tagCopy(locale, "AddConfirm"), button.Options{
+					Style: button.Style{Variant: button.Primary, Size: button.Small},
+				}).Height(26).Padding(0, 8).OnClick(d.commitDraft)
+			})
+			if !d.Editing {
+				c.Key("new-tag-trigger")
+				btn := ui.ButtonBase(c).MinHeight(24).Padding(0, 8).Gap(4).AlignItems(ui.Center).
+					Radius(6).Border(1, c.Theme().Border).Background(ui.Transparent).
+					Label(tagCopy(locale, "NewTagButton")).Disabled(d.Disabled)
+				if !btn.IsDisabled() {
+					btn.Cursor(ui.CursorPointer)
+					if btn.Hovered() {
+						btn.Background(c.Theme().SurfaceHover)
+					}
+				}
+				fg := c.Theme().Text
+				if btn.IsDisabled() {
+					fg = theme.Colors(c.Theme().Dark).Muted
+				}
+				btn.Children(func() {
+					ui.Icon(c, icons.Plus()).Size(12, 12).TextColor(fg).AccessHidden(true)
+					ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+				}).OnClick(func() {
+					d.Editing = true
+					d.DuplicateLabel = ""
+					d.Focus.Focus(c)
+				})
+			}
+		})
+		if !compact && d.DuplicateLabel != "" {
+			ui.Text(c, tagCopy(locale, "DuplicateNotice", map[string]any{"label": d.DuplicateLabel})).
+				FontSize(theme.FontCaption).TextColor(muted)
+		}
+	})
+}
+
+func renderTagAnimated(c *ui.Context, d *tagDemo, compact bool) {
+	locale := c.Locale()
+	muted := c.Theme().TextMuted
+	items := animatedTagItems(locale, compact)
+	tone := tag.TagNeutral
+	if d.BrandTone {
+		tone = tag.TagBrand
 	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		c.Key("animated-transfer")
+		tag.AnimatedTags(c, &d.TransferSelected, items, tag.AnimatedTagsOptions{
+			SelectedTitle:  tagCopy(locale, "TransferSelectedTitle"),
+			AvailableTitle: tagCopy(locale, "TransferAvailableTitle"),
+			SelectedEmpty:  tagCopy(locale, "TransferSelectedEmpty"),
+			AvailableEmpty: tagCopy(locale, "TransferAvailableEmpty"),
+			ClearLabel:     tagCopy(locale, "TransferClear"),
+			ShowClear:      d.ShowClear && !compact,
+			Tone:           tone,
+			Disabled:       d.Disabled,
+			ReduceMotion:   d.Reduced,
+		})
+		if !compact {
+			names := make([]string, 0, len(d.TransferSelected))
+			for _, id := range d.TransferSelected {
+				for _, it := range items {
+					if it.ID == id {
+						names = append(names, it.Label)
+						break
+					}
+				}
+			}
+			summary := tagCopy(locale, "TransferSummaryEmpty")
+			if len(names) > 0 {
+				summary = tagCopy(locale, "TransferSummaryActive", map[string]any{"items": strings.Join(names, ", ")})
+			}
+			ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted).Role(ui.RoleStatus)
+		}
+	})
 }
 
 func tagVariantLiteral(v tag.Variant) string {

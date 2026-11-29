@@ -5,6 +5,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -47,7 +48,36 @@ func composerCompletionCategories(locale string) []composer.CompletionCategory {
 	}
 }
 
+var (
+	composerCompletionItemsMu    sync.RWMutex
+	composerCompletionItemsCache = map[string][]composer.CompletionItem{}
+)
+
+// composerCompletionItems returns the cached read-only base completion items
+// for locale. Callers must not mutate the returned slice in place.
 func composerCompletionItems(locale string) []composer.CompletionItem {
+	composerCompletionItemsMu.RLock()
+	if cached, ok := composerCompletionItemsCache[locale]; ok {
+		composerCompletionItemsMu.RUnlock()
+		return cached
+	}
+	composerCompletionItemsMu.RUnlock()
+
+	built := buildComposerCompletionItems(locale)
+	composerCompletionItemsMu.Lock()
+	if cached, ok := composerCompletionItemsCache[locale]; ok {
+		composerCompletionItemsMu.Unlock()
+		return cached
+	}
+	if len(composerCompletionItemsCache) >= 64 {
+		clear(composerCompletionItemsCache)
+	}
+	composerCompletionItemsCache[locale] = built
+	composerCompletionItemsMu.Unlock()
+	return built
+}
+
+func buildComposerCompletionItems(locale string) []composer.CompletionItem {
 	return []composer.CompletionItem{
 		{
 			ID:             "model-gpt-54",
@@ -310,10 +340,10 @@ func renderComposerCompletion(c *ui.Context, d *composerCompletionDemo, compactP
 		minLines, maxLines = 2, 4
 	}
 
-	items := composerCompletionItems(locale)
 	loading := !compactPreview && d.LoadingKey == "loading"
-	if loading {
-		items = nil
+	var items []composer.CompletionItem
+	if !loading {
+		items = composerCompletionItems(locale)
 	}
 
 	completionOpts := d.completionOptions(locale, items)
