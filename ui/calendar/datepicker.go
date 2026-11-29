@@ -171,13 +171,29 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			s.beginDraft(value, today, o.Mode)
 		}
 		edit := func() bool { return act() && !o.ReadOnly }
+		anchorRect := anchor.Bounds()
+		_ = overlay.WatchAnchorLayout(c, root, anchor, &anchorRect)
 		ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
+			w, h := c.Size()
+			edge := min(float32(12), max(0, min(w, h)/4))
+			const gap = float32(6)
 			width := float32(320)
-			w, _ := c.Size()
-			if months == 2 && w >= 700 && !s.calendar.zoom {
+			if months == 2 && w >= 700 && !s.calendar.zoom && o.Mode < CalendarMonth {
 				width = 624
 			}
-			surface.StylePopover(c, panel).Width(min(width, w-24)).Label(o.Label)
+			panelW := min(width, max(0, w-2*edge))
+			wideFooter := o.Confirm && panelW >= 420
+			naturalH := datePopoverNaturalHeight(o, len(presets) > 0, wideFooter, s.calendar.zoom)
+			openAbove, room := chooseDatePopoverPlacement(h, anchorRect, edge, gap, naturalH)
+			padV := min(theme.SpaceControl, max(0, (room-2-32)/2))
+			padH := min(theme.SpaceGroup, max(0, (panelW-2-32)/2))
+			surface.StylePopover(c, panel).Width(panelW).MaxHeight(room).Padding(padV, padH).Gap(theme.SpaceTight).Label(o.Label)
+			if openAbove {
+				panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, gap, 0)
+			} else {
+				panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(gap, 0, 0, 0)
+			}
+			tok := theme.TokensFor(c.Theme())
 			if len(presets) > 0 {
 				ui.Row(c.Key("presets")).Shrink(0).Wrap().Gap(theme.SpaceMicro).Children(func() {
 					seen := make(presetOccurrences, len(presets))
@@ -191,9 +207,11 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					}
 				})
 			}
-			ui.Scroll(c.Key("calendar-scroll")).MinHeight(0).MinWidth(0).Shrink(1).Clip().Children(func() {
+			stickyBg := tok.Surface.Overlay
+			stickyBg.A = 255
+			ui.Scroll(c.Key("calendar-scroll")).MinHeight(0).MinWidth(0).Shrink(1).Clip().KeepScrollbars(true).Children(func() {
 				c.Key("calendar")
-				Calendar(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
+				calendarView(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
 					OnChange: func(v CalendarValue) {
 						if !edit() {
 							return
@@ -205,30 +223,47 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 							adopt(v)
 						}
 					},
-				})
+				}, stickyBg)
 			})
 			if o.Confirm {
-				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceControl).Children(func() {
-					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline)
+				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceTight).Children(func() {
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Border.Hairline)
+					summary := ""
 					if o.Mode == CalendarRange && !s.draft.Start.IsZero() {
-						summary := dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
+						summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
 						if !s.draft.End.IsZero() {
 							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
 						}
-						ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 					}
-					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
-						c.Key("cancel")
-						button.Button(c, calendarText(c, "Cancel"), button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(s.dismiss)
-						c.Key("apply")
-						button.Button(c, calendarText(c, "Apply"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() {
-							if edit() {
-								v := s.draft
-								s.dismiss()
-								adopt(v)
-							}
+					actions := func() {
+						button.ActionGroup(c).Justify(ui.End).Children(func() {
+							c.Key("cancel")
+							button.Button(c, calendarText(c, "Cancel"), button.Options{Style: button.Style{Variant: button.Quiet}}).OnClick(s.dismiss)
+							c.Key("apply")
+							button.Button(c, calendarText(c, "Apply"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() {
+								if edit() {
+									v := s.draft
+									s.dismiss()
+									adopt(v)
+								}
+							})
 						})
-					})
+					}
+					if wideFooter {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
+							if summary != "" {
+								ui.Text(c, summary).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+							} else {
+								ui.Box(c).Grow(1).MinWidth(0)
+							}
+							actions()
+						})
+					} else {
+						if summary != "" {
+							ui.Text(c, summary).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+						}
+						ui.Row(c).FillWidth().Justify(ui.End).Children(actions)
+					}
 				})
 			}
 		})
@@ -237,4 +272,38 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		}
 	})
 	return anchor
+}
+
+func datePopoverNaturalHeight(o DatePickerOptions, hasPresets, wideFooter, zoom bool) float32 {
+	h := float32(2 + 2*theme.SpaceControl)
+	if hasPresets {
+		h += theme.ControlHeightSmall + theme.SpaceTight
+	}
+	switch {
+	case o.Mode == CalendarQuarter && !zoom:
+		h += 132
+	case o.Mode >= CalendarMonth || zoom:
+		h += 236
+	default:
+		h += 272
+	}
+	if o.Confirm {
+		h += theme.SpaceTight + 1 + theme.SpaceTight + theme.ControlHeightMedium
+		if o.Mode == CalendarRange && !wideFooter {
+			h += 20 + theme.SpaceTight
+		}
+	}
+	return h
+}
+
+func chooseDatePopoverPlacement(vh float32, anchor ui.Rect, edge, gap, naturalH float32) (openAbove bool, room float32) {
+	fallback := max(0, vh-2*edge)
+	if anchor.W <= 0 && anchor.H <= 0 {
+		return false, fallback
+	}
+	above, below := overlay.VerticalRoom(vh, anchor, edge, gap)
+	if below >= naturalH || below >= above {
+		return false, min(fallback, below)
+	}
+	return true, min(fallback, above)
 }

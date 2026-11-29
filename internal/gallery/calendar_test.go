@@ -85,6 +85,95 @@ func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
 	}
 }
 
+func TestDateRangePickerPresetPopoverGeometry(t *testing.T) {
+	for _, vp := range []struct {
+		name           string
+		w, h           int
+		componentsOnly bool
+		locale         string
+	}{
+		{"desktop-1440x900-comp-zh", 1440, 900, true, "zh-Hans"},
+		{"desktop-1440x900-comp-en", 1440, 900, true, "en"},
+		{"mobile-390x844-comp-zh", 390, 844, true, "zh-Hans"},
+		{"mobile-390x844-comp-en", 390, 844, true, "en"},
+	} {
+		t.Run(vp.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = vp.componentsOnly
+			s.RestoreBrowserLocation("#components/DateRangePicker-02")
+			tt := ui.NewTester(s.View, vp.w, vp.h)
+			tt.SetLocale(vp.locale)
+			label := "快捷日期范围"
+			applyLabel := "确定"
+			nov30Label := "2026年11月30日"
+			if vp.locale == "en" {
+				label = "Preset Range Picker"
+				applyLabel = "Apply"
+				nov30Label = "November 30, 2026"
+			}
+			trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+			if !ok {
+				t.Fatalf("missing trigger %q in %s", label, vp.name)
+			}
+			tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+			tt.Frame()
+			popup, ok := tt.AccessByRole(ui.RolePopup, label)
+			if !ok {
+				t.Fatalf("popup did not open in %s", vp.name)
+			}
+			nov30, ok30 := tt.AccessByRole(ui.RoleButton, nov30Label)
+			apply, okApply := tt.AccessByRole(ui.RoleButton, applyLabel)
+			if !ok30 || !okApply {
+				t.Fatalf("missing nov30 (%v) or apply (%v)", ok30, okApply)
+			}
+			if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > float32(vp.h)-11.5 {
+				t.Errorf("%s: popup escaped viewport bounds: popup=%+v viewport=%dx%d", vp.name, popup.Bounds, vp.w, vp.h)
+			}
+			if nov30.Bounds.Y+nov30.Bounds.H > apply.Bounds.Y-16 {
+				t.Errorf("%s: 6th week row (Nov 30) clipped behind footer: nov30=%+v apply=%+v", vp.name, nov30.Bounds, apply.Bounds)
+			}
+			if vp.w >= 1440 && popup.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H {
+				t.Errorf("%s: desktop popup flipped unnecessarily: trigger=%+v popup=%+v", vp.name, trigger.Bounds, popup.Bounds)
+			}
+		})
+	}
+}
+
+func TestCalendarQuarterAndYearContractCopy(t *testing.T) {
+	for _, tc := range []struct {
+		code      string
+		locale    string
+		wantSub   string
+		forbidSub string
+	}{
+		{"DatePicker-07", "zh-Hans", "Q1–Q4", "按日/周"},
+		{"DatePicker-07", "zh-Hans", "PageUp/Down 切换年份", "点月份标题跳月"},
+		{"DatePicker-07", "en", "Q1–Q4 grid", "by day or week"},
+		{"DatePicker-07", "en", "change years", "month heading"},
+		{"DatePicker-08", "zh-Hans", "12 年网格", "按日/周"},
+		{"DatePicker-08", "zh-Hans", "按 12 年翻页", "窄屏收为单月"},
+		{"DatePicker-08", "en", "12-year grid", "by day or week"},
+		{"DatePicker-08", "en", "12-year ranges", "Narrow layouts show one month"},
+	} {
+		t.Run(tc.code+"/"+tc.locale+"/"+tc.wantSub, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := ui.NewTester(s.View, 1280, 900)
+			tt.SetLocale(tc.locale)
+			joined := strings.Join(tt.Texts(), "\n")
+			if !strings.Contains(joined, tc.wantSub) {
+				t.Errorf("%s (%s) missing expected contract text %q", tc.code, tc.locale, tc.wantSub)
+			}
+			if strings.Contains(joined, tc.forbidSub) {
+				t.Errorf("%s (%s) still contains mismatched day-level contract text %q", tc.code, tc.locale, tc.forbidSub)
+			}
+		})
+	}
+}
+
 // The overview's 176-DIP cards cannot contain a full calendar. Keep native
 // snapshots there and the actual interactive grid on module/detail pages.
 func TestCalendarPreviewAssets(t *testing.T) {

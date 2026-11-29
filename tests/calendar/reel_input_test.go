@@ -285,3 +285,94 @@ func TestDateReelAnnouncesNavigationAfterConfirm(t *testing.T) {
 		t.Fatalf("announcements before and after confirming: first=%q confirmed=%q back=%q", first, confirmed, back)
 	}
 }
+
+func TestDateReelDiscreteWheelAndPreciseTrackpad(t *testing.T) {
+	initial := calDay(2026, 11, 12).Add(10 * time.Hour)
+	value := initial
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+			Today: initial, MinuteStep: 5, ReduceMotion: true,
+		})
+	}, 520, 540)
+	tt.SetLocale("en")
+	hour, ok := tt.Find("Hour")
+	if !ok {
+		t.Fatal("missing Hour drum")
+	}
+	hx, hy := hour.X+hour.W/2, hour.Y+hour.H/2
+
+	// 1. Discrete mouse wheel (!Precise): every single notch advances or retreats by exactly 1 item,
+	// regardless of whether the host sends 40, 100, or 120 DIP per detent.
+	for _, tc := range []struct {
+		dy       float32
+		wantHour int
+	}{
+		{100, 11},
+		{120, 12},
+		{40, 13},
+		{-100, 12},
+		{-120, 11},
+		{-40, 10},
+	} {
+		tt.Wheel(hx, hy, 0, tc.dy)
+		if got := state.Draft().Hour(); got != tc.wantHour {
+			t.Fatalf("discrete wheel dy=%v: hour=%d, want %d", tc.dy, got, tc.wantHour)
+		}
+	}
+
+	// Three consecutive discrete browser notches step exactly 3 items.
+	for range 3 {
+		tt.Wheel(hx, hy, 0, 120)
+	}
+	if got := state.Draft().Hour(); got != 13 {
+		t.Fatalf("three discrete notches: hour=%d, want 13", got)
+	}
+
+	// 2. Precise trackpad continuous scroll (Precise): accumulates small deltas smoothly
+	// until crossing the row threshold (rowH * 0.62) and resets on reversal or pause.
+	minRect, ok := tt.Find("Minute")
+	if !ok {
+		t.Fatal("missing Minute drum")
+	}
+	mx, my := minRect.X+minRect.W/2, minRect.Y+minRect.H/2
+	tt.Scroll(mx, my, 0, 10)
+	if got := state.Draft().Minute(); got != 0 {
+		t.Fatalf("small precise delta stepped prematurely: minute=%d", got)
+	}
+	tt.Advance(40 * time.Millisecond)
+	tt.Scroll(mx, my, 0, 10)
+	if got := state.Draft().Minute(); got != 0 {
+		t.Fatalf("sub-threshold accumulated precise deltas stepped prematurely: minute=%d", got)
+	}
+	tt.Advance(40 * time.Millisecond)
+	tt.Scroll(mx, my, 0, 10) // cumulative 30 > threshold (~27) -> +1 step (:05)
+	if got := state.Draft().Minute(); got != 5 {
+		t.Fatalf("accumulated precise scroll did not step once: minute=%d, want 5", got)
+	}
+
+	// Pause > 260ms clears residual accumulator; direction reversal clears partial positive delta cleanly.
+	tt.Advance(300 * time.Millisecond)
+	tt.Scroll(mx, my, 0, 12)
+	if got := state.Draft().Minute(); got != 5 {
+		t.Fatalf("sub-threshold positive delta stepped unexpectedly: minute=%d", got)
+	}
+	tt.Advance(40 * time.Millisecond)
+	tt.Scroll(mx, my, 0, -10)
+	if got := state.Draft().Minute(); got != 5 {
+		t.Fatalf("reversed small precise delta stepped unexpectedly: minute=%d", got)
+	}
+	tt.Advance(40 * time.Millisecond)
+	tt.Scroll(mx, my, 0, -15) // cumulative -25 crosses threshold -> steps back to :00
+	if got := state.Draft().Minute(); got != 0 {
+		t.Fatalf("continued reversed precise scroll did not step back: minute=%d, want 0", got)
+	}
+
+	// Multi-row continuous trackpad swipe steps proportionally.
+	tt.Advance(300 * time.Millisecond)
+	tt.Scroll(mx, my, 0, 90)
+	if got := state.Draft().Minute(); got < 10 {
+		t.Fatalf("continuous multi-row precise swipe did not advance proportionally: minute=%d", got)
+	}
+}

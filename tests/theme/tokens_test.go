@@ -426,7 +426,6 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 			"Surface.Inverse":        tok.Surface.Inverse,
 			"Disabled.Surface":       tok.Disabled.Surface,
 			"Brand.Surface":          tok.Brand.Surface,
-			"Selection.Surface":      tok.Selection.Surface,
 			"Status.Neutral.Surface": tok.Status.Neutral.Surface,
 			"Status.Info.Surface":    tok.Status.Info.Surface,
 			"Status.Success.Surface": tok.Status.Success.Surface,
@@ -450,6 +449,38 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 		}
 		if theme.ContrastRatio(tok.Focus.Ring, tok.Border.Base) < theme.ContrastNonText {
 			t.Errorf("OLED Black focus ring must stand out >= 3.0:1 from resting border")
+		}
+		// OLED Selection.Surface uses a restrained neutral lift above #000000
+		// and steps monotonically through hover and pressed states while
+		// preserving text and border contrast.
+		selRest := tok.Selection.Surface
+		selHover := tok.Selection.SurfaceHover
+		selPressed := tok.Selection.SurfacePressed
+		for label, col := range map[string]ui.Color{
+			"Selection.Surface":        selRest,
+			"Selection.SurfaceHover":   selHover,
+			"Selection.SurfacePressed": selPressed,
+		} {
+			if col.R != col.G || col.G != col.B || col.A != 255 {
+				t.Errorf("OLED Black (hc=%t) %s = %v, want opaque neutral gray", hc, label, col)
+			}
+		}
+		if selRest != ui.Hex("#141414") {
+			t.Errorf("OLED Black (hc=%t) Selection.Surface = %s, want #141414", hc, theme.FormatHex(selRest))
+		}
+		lCanvas := theme.RelativeLuminance(black)
+		lRest := theme.RelativeLuminance(selRest)
+		lHover := theme.RelativeLuminance(selHover)
+		lPressed := theme.RelativeLuminance(selPressed)
+		if !(lCanvas < lRest && lRest < lHover && lHover < lPressed) {
+			t.Errorf("OLED Black (hc=%t) selection surface ladder not strictly increasing: %.4f < %.4f < %.4f < %.4f",
+				hc, lCanvas, lRest, lHover, lPressed)
+		}
+		if lRest >= 0.015 {
+			t.Errorf("OLED Black (hc=%t) Selection.Surface luminance %.4f too bright for restrained OLED surface", hc, lRest)
+		}
+		if ratio := theme.ContrastRatio(tok.Selection.Border, selRest); ratio < theme.ContrastNonText {
+			t.Errorf("OLED Black (hc=%t) Selection.Border on Selection.Surface contrast %.2f:1 < 3.0:1", hc, ratio)
 		}
 	}
 

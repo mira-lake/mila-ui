@@ -163,8 +163,10 @@ type FocusTokens struct {
 
 // SelectionTokens define persistent item/row selection (Surface, SurfaceHover,
 // SurfacePressed, Border, Mark, Text, Track) separately from inline text
-// selection highlights (TextSurface). In OLED Pure Black, resting row Surface
-// stays #000000 while TextSurface retains the translucent text selection wash.
+// selection highlights (TextSurface). In OLED Pure Black, resting surfaces stay
+// #000000 while Surface uses a restrained charcoal fill (#141414) that steps
+// through SurfaceHover and SurfacePressed, and TextSurface retains the
+// translucent text selection wash.
 type SelectionTokens struct {
 	TextSurface    ui.Color
 	Surface        ui.Color

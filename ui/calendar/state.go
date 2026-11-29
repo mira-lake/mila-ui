@@ -56,7 +56,25 @@ type State struct {
 	mode             CalendarMode
 	zoom             bool
 	focus            bool
+	keyNav           bool
+	pointerAnchorOK  bool
+	pointerAnchorX   float32
+	pointerAnchorY   float32
+	pointerAnchorIn  bool
+	previewHoverDay  time.Time
 	days             [84]ui.Handle
+}
+
+func (s *State) enterKeyNav() {
+	s.keyNav = true
+	s.pointerAnchorOK = false
+	s.previewHoverDay = time.Time{}
+}
+
+func (s *State) clearTransient() {
+	s.keyNav = false
+	s.pointerAnchorOK = false
+	s.previewHoverDay = time.Time{}
 }
 
 // DateFieldState retains a popup's candidate separately from the caller's value.
@@ -73,6 +91,7 @@ func (s *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode C
 	s.presented, s.draft = true, value
 	// Reuse the window's bound handles across popup lifetimes.
 	s.calendar.observedLocation = nil
+	s.calendar.clearTransient()
 	s.calendar.sync(value, today, mode)
 	s.calendar.unitFocus, s.calendar.focus = false, true
 }
@@ -82,6 +101,7 @@ func (s *DateFieldState) dismiss() {
 	if s.presented {
 		s.presented, s.draft = false, CalendarValue{}
 		s.calendar.unitFocus, s.calendar.focus = false, false
+		s.calendar.clearTransient()
 	}
 }
 
@@ -244,6 +264,9 @@ func (s *State) sync(v CalendarValue, seed time.Time, mode CalendarMode) {
 	}
 	loc := d.Location()
 	if s.observedLocation == nil || s.observedDay != day || s.mode != mode {
+		if s.mode != mode {
+			s.clearTransient()
+		}
 		s.observedDay = day
 		s.cursor = civil(d)
 		s.month = monthStart(d)

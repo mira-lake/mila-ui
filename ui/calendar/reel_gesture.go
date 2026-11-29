@@ -201,7 +201,7 @@ func (d reelDrum) scroll(ev ui.InputEvent) bool {
 	col := d.col
 
 	// Keep vertical wheel input within the reel, including in read-only mode.
-	if ev.DY == 0 {
+	if ev.DY == 0 || math.IsNaN(float64(ev.DY)) {
 		return false
 	}
 	if d.options.ReadOnly {
@@ -209,16 +209,11 @@ func (d reelDrum) scroll(ev ui.InputEvent) bool {
 	}
 	if !ev.Precise {
 		col.wheelAcc = 0
-		steps := int(math.Round(float64(ev.DY) / 40.0))
-		if steps == 0 {
-			if ev.DY > 0 {
-				steps = 1
-			} else {
-				steps = -1
-			}
+		if ev.DY > 0 {
+			d.step(1)
+		} else {
+			d.step(-1)
 		}
-		steps = max(-4, min(4, steps))
-		d.step(steps)
 		return true
 	}
 	if ev.Time.Sub(col.wheelAt) > 260*time.Millisecond || (col.wheelAcc != 0 && (ev.DY > 0) != (col.wheelAcc > 0)) {

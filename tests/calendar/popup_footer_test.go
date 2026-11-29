@@ -94,3 +94,126 @@ func TestCalendarNarrowPopupKeepsLastColumnUsable(t *testing.T) {
 		})
 	}
 }
+
+func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
+	today := calDay(2026, time.November, 12)
+	presets := []calendar.DateRangePreset{
+		{ID: "today", Label: "Today", Range: calendar.DateRange{Start: today, End: today}},
+		{ID: "week", Label: "Last 7 days", Range: calendar.DateRange{Start: calDay(2026, 11, 6), End: today}},
+		{ID: "month", Label: "This month", Range: calendar.DateRange{Start: calDay(2026, 11, 1), End: calDay(2026, 11, 30)}},
+	}
+
+	t.Run("desktop-1440x900-six-weeks-visible", func(t *testing.T) {
+		var state calendar.DateFieldState
+		value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+		first := time.Monday
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Padding(20).Children(func() {
+				ui.Box(c).Height(390).Shrink(0)
+				calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+				})
+			})
+		}, 1440, 900)
+		tt.SetLocale("en")
+		clickDateField(t, tt, "Period")
+		popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+		if !ok {
+			t.Fatal("popup did not open")
+		}
+		trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Period")
+		nov30, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
+		apply, okApply := tt.AccessByRole(ui.RoleButton, "Apply")
+		if !ok30 || !okApply {
+			t.Fatalf("missing nov30 (%v) or apply (%v)", ok30, okApply)
+		}
+		if popup.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H {
+			t.Fatalf("expected desktop popup to open below trigger when full height fits: trigger=%+v popup=%+v", trigger.Bounds, popup.Bounds)
+		}
+		if popup.Bounds.Y+popup.Bounds.H > 900-11 {
+			t.Fatalf("desktop popup clipped past bottom viewport edge: %+v", popup.Bounds)
+		}
+		// Footer divider sits 9 DIP above Apply; Nov 30 must sit completely above the footer with zero clipping.
+		if nov30.Bounds.Y+nov30.Bounds.H > apply.Bounds.Y-16 {
+			t.Fatalf("6th week row (Nov 30) clipped behind footer: nov30=%+v apply=%+v", nov30.Bounds, apply.Bounds)
+		}
+	})
+
+	t.Run("narrow-390x844-prefers-larger-side", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			topOffset float32
+			wantAbove bool
+		}{
+			{"lower-half-opens-above", 430, true},
+			{"upper-half-opens-below", 220, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var state calendar.DateFieldState
+				value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+				first := time.Monday
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Padding(16).Children(func() {
+						ui.Box(c).Height(tc.topOffset).Shrink(0)
+						calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+							Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+						})
+					})
+				}, 390, 844)
+				tt.SetLocale("en")
+				clickDateField(t, tt, "Period")
+				trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Period")
+				popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+				if !ok {
+					t.Fatal("popup did not open")
+				}
+				if popup.Bounds.Y < 11.5 || popup.Bounds.Y+popup.Bounds.H > 844-11.5 {
+					t.Fatalf("narrow popup escaped viewport margin: popup=%+v", popup.Bounds)
+				}
+				openedAbove := popup.Bounds.Y+popup.Bounds.H <= trigger.Bounds.Y
+				if openedAbove != tc.wantAbove {
+					t.Fatalf("openedAbove=%v, want %v (trigger=%+v popup=%+v)", openedAbove, tc.wantAbove, trigger.Bounds, popup.Bounds)
+				}
+			})
+		}
+	})
+
+	t.Run("constrained-overflow-keeps-sticky-header", func(t *testing.T) {
+		var state calendar.DateFieldState
+		value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+		first := time.Monday
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Padding(12).Children(func() {
+				ui.Box(c).Height(20).Shrink(0)
+				calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+				})
+			})
+		}, 390, 380)
+		tt.SetLocale("en")
+		clickDateField(t, tt, "Period")
+		popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+		if !ok {
+			t.Fatal("popup did not open")
+		}
+		headingBefore, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
+		nov30Before, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
+		if !ok || !ok30 {
+			t.Fatalf("missing heading (%v) or nov30 (%v)", ok, ok30)
+		}
+		// Scroll down inside the constrained calendar scroll region.
+		tt.Scroll(popup.Bounds.X+120, headingBefore.Bounds.Y+60, 0, 120)
+		tt.Frame()
+		headingAfter, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
+		nov30After, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
+		if !ok || !ok30 {
+			t.Fatalf("missing heading (%v) or nov30 (%v) after scroll", ok, ok30)
+		}
+		if nov30After.Bounds.Y >= nov30Before.Bounds.Y {
+			t.Fatalf("calendar scroll did not advance week rows: before=%+v after=%+v", nov30Before.Bounds, nov30After.Bounds)
+		}
+		if headingAfter.Bounds.Y != headingBefore.Bounds.Y {
+			t.Fatalf("month heading did not stay sticky while scrolling: before=%+v after=%+v", headingBefore.Bounds, headingAfter.Bounds)
+		}
+	})
+}

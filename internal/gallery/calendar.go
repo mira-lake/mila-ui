@@ -162,8 +162,19 @@ func (s *State) calendarSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: calCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, calCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, calCopy(c.Locale(), calContractKey(index))).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
+	}
+}
+
+func calContractKey(index int) string {
+	switch calMode(index) {
+	case calendar.CalendarQuarter:
+		return "ContractQuarter"
+	case calendar.CalendarYear:
+		return "ContractYear"
+	default:
+		return "Contract"
 	}
 }
 func calendarCatalogEntry(index int) CatalogEntry {

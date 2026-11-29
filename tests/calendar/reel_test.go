@@ -374,8 +374,9 @@ func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
 		t.Fatal("missing Day reel")
 	}
 
-	// 1. Wheel on Minute turns only Minute and never scrolls the outer Scroll container!
-	tt.Wheel(minRect.X+minRect.W/2, minRect.Y+minRect.H/2, 0, 80) // +2 steps -> :10
+	// 1. Discrete wheel on Minute steps 1 item per notch and never scrolls the outer Scroll container!
+	tt.Wheel(minRect.X+minRect.W/2, minRect.Y+minRect.H/2, 0, 120) // +1 step -> :05
+	tt.Wheel(minRect.X+minRect.W/2, minRect.Y+minRect.H/2, 0, 120) // +1 step -> :10
 	if outerScroll.Y != 0 {
 		t.Fatalf("reel wheel leaked to behind scroll container: %v", outerScroll.Y)
 	}
@@ -623,10 +624,11 @@ func TestDateReelRapidReverseTypeaheadAndShortViewport(t *testing.T) {
 	hourRect, _ := tt.Find("Hour")
 	hx, hy := hourRect.X+hourRect.W/2, hourRect.Y+hourRect.H/2
 	tt.ClickAt(hx, hy)
-	tt.Wheel(hx, hy, 0, 120) // +3
+	tt.Wheel(hx, hy, 0, 120) // +1 (11:00 AM)
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
-	tt.Wheel(hx, hy, 0, -160) // -4 -> net -1 (9:00 AM)
+	tt.Wheel(hx, hy, 0, -120) // -1 (10:00 AM)
+	tt.Wheel(hx, hy, 0, -120) // -1 -> net -1 (9:00 AM)
 	tt.Advance(40 * time.Millisecond)
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
