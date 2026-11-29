@@ -153,8 +153,8 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					}
 					copySlot := ui.Box(c.Key("copy-slot")).Shrink(0)
 					if blockedHint != "" {
-						copySlot.Tooltip(blockedHint).ObserveInput(func(ev ui.InputEvent) {
-							if ev.Kind == ui.InputPointerDown {
+						copySlot.KeepFocus().Tooltip(blockedHint).ObserveInput(func(ev ui.InputEvent) {
+							if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 								s.revealDeferred()
 							}
 						})

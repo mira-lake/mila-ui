@@ -915,4 +915,64 @@ func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
 	if string(busyImg.Pix) == string(exhaustedImg.Pix) {
 		t.Fatal("busy and exhausted disabled pagination rendered identical pixels")
 	}
+
+	// Transitioning Busy -> idle leaves no pending animation frames.
+	o.HasMore = true
+	o.Busy = true
+	tt.Frame()
+	o.Busy = false
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("Busy -> idle transition left pending animation frames")
+	}
+}
+
+func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		reduceMotion     bool
+		disabledAncestor bool
+	}{
+		{"reduce-motion", true, false},
+		{"disabled-ancestor", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nextCalls := 0
+			o := table.PageOptions{
+				Page: 1, PageSize: 10, Loaded: 10, Total: -1,
+				HasMore: true, More: true, Busy: true,
+				Next: func() { nextCalls++ },
+			}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(16).Disabled(tc.disabledAncestor).Children(func() {
+					table.Pagination(c, o)
+				})
+			}, 640, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduceMotion}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			settled := tt.Image()
+
+			tt.Advance(200 * time.Millisecond)
+			tt.Advance(200 * time.Millisecond)
+			if tt.FramePending() {
+				t.Fatalf("%s left pending animation frames while busy", tc.name)
+			}
+			after := tt.Image()
+			if string(settled.Pix) != string(after.Pix) {
+				t.Fatalf("%s changed pixels across idle Advance ticks", tc.name)
+			}
+
+			load, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+			if !ok || !load.Disabled || !load.Busy {
+				t.Fatalf("%s Load more semantics = %+v (found=%v)", tc.name, load, ok)
+			}
+			tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
+			if nextCalls != 0 {
+				t.Fatalf("%s fired Next callback %d times while busy", tc.name, nextCalls)
+			}
+		})
+	}
 }

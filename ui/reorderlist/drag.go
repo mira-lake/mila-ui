@@ -60,6 +60,7 @@ const (
 type rowSlot struct {
 	id         string
 	x, y, w, h float32
+	ordinal    int
 }
 
 type settlePose struct {
@@ -307,12 +308,6 @@ func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element,
 	d.settleDeclined = false
 	clear(d.settles)
 	seeded := false
-	prevIndex := make(map[string]int, len(state.lastIDs))
-	if !config.grouped {
-		for idx, id := range state.lastIDs {
-			prevIndex[id] = idx
-		}
-	}
 	for i, it := range items {
 		// Element.Bounds() includes live transformed s.world from paint-only
 		// repose() frames, so consecutive mid-flight host reorders start from
@@ -326,13 +321,8 @@ func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element,
 			oldY := b.Y - lb.Y
 			res := oldY - cursor
 			if abs32(res) > .5 {
-				fromOrd := 0
-				if prev, ok := prevIndex[it.ID]; ok {
-					fromOrd = prev + 1
-				}
 				d.setSettle(it.ID, settlePose{
 					residual:  res,
-					fromOrd:   fromOrd,
 					needBreak: true,
 				})
 				seeded = true

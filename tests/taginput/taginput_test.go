@@ -982,8 +982,12 @@ func TestArmedTagTypingDisarmsAndEnterNeverDeletes(t *testing.T) {
 	var state taginput.State
 	values := []string{"release", "web"}
 	calls := 0
+	hostShortcuts := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
+		c.OnWindowShortcut(ui.Ctrl, ui.KeyK, func() { hostShortcuts++ })
+		c.OnWindowShortcut(ui.Cmd, ui.KeyK, func() { hostShortcuts++ })
+		c.OnWindowShortcut(ui.Alt, ui.KeyK, func() { hostShortcuts++ })
 		ui.Column(c).Width(320).Children(func() {
 			c.Key("tags")
 			taginput.Input(c, &state, &values, taginput.Options{
@@ -1004,14 +1008,40 @@ func TestArmedTagTypingDisarmsAndEnterNeverDeletes(t *testing.T) {
 		t.Fatal("Backspace on empty draft did not arm last tag")
 	}
 
-	// Enter and Space on an armed tag must never remove it.
+	// Enter on an armed tag must never remove it.
 	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeySpace)
 	if !slices.Equal(values, []string{"release", "web"}) || calls != 0 || !tt.Focused("Remove web") {
-		t.Fatalf("Enter/Space removed or disarmed tag unexpectedly: values=%v calls=%d", values, calls)
+		t.Fatalf("Enter removed or disarmed tag unexpectedly: values=%v calls=%d", values, calls)
+	}
+
+	// Host Ctrl/Cmd/Alt shortcuts pass through cleanly while a tag is armed.
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Key(ui.Alt, ui.KeyK)
+	if hostShortcuts != 3 || !slices.Equal(values, []string{"release", "web"}) || state.Draft != "" {
+		t.Fatalf("host shortcuts blocked or mutated armed tag: shortcuts=%d values=%v draft=%q", hostShortcuts, values, state.Draft)
+	}
+
+	// Space via TypeKey disarms into the editor with a space and never deletes the armed tag.
+	tt.TypeKey(0, ui.KeySpace, " ")
+	if !tt.Focused("Tags") || state.Draft != " " || !slices.Equal(values, []string{"release", "web"}) || calls != 0 {
+		t.Fatalf("TypeKey Space on armed tag: focused=%t draft=%q values=%v calls=%d", tt.Focused("Tags"), state.Draft, values, calls)
+	}
+	state.Draft = ""
+	tt.Frame()
+
+	// Escape returns focus to editor without removing the armed tag.
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove web") {
+		t.Fatal("expected web armed before Escape")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Tags") || !slices.Equal(values, []string{"release", "web"}) || calls != 0 {
+		t.Fatalf("Escape from armed tag: focused=%t values=%v calls=%d", tt.Focused("Tags"), values, calls)
 	}
 
 	// Typing printable text immediately disarms and appends to the editor at the caret end.
+	tt.Key(0, ui.KeyBackspace)
 	tt.Type("a")
 	if !tt.Focused("Tags") || state.Draft != "a" || !slices.Equal(values, []string{"release", "web"}) {
 		t.Fatalf("first printable char from armed state: focused=%t draft=%q values=%v", tt.Focused("Tags"), state.Draft, values)
@@ -1025,20 +1055,70 @@ func TestArmedTagTypingDisarmsAndEnterNeverDeletes(t *testing.T) {
 		t.Fatalf("Enter after typing from armed state: values=%v draft=%q calls=%d", values, state.Draft, calls)
 	}
 
-	// Armed tag with comma-terminated printable input commits cleanly without deleting armed tag.
+	// Compound ZWJ emoji typed from armed state stays intact and commits cleanly.
 	tt.Key(0, ui.KeyBackspace)
 	if !tt.Focused("Remove api") {
-		t.Fatal("expected api armed")
+		t.Fatal("expected api armed before emoji")
+	}
+	const emoji = "👩\u200d💻"
+	tt.Type(emoji)
+	if !tt.Focused("Tags") || state.Draft != emoji {
+		t.Fatalf("compound ZWJ emoji corrupted from armed tag: focused=%t draft=%q want=%q", tt.Focused("Tags"), state.Draft, emoji)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"release", "web", "api", emoji}) || state.Draft != "" || calls != 2 {
+		t.Fatalf("compound ZWJ emoji commit failed: values=%v draft=%q calls=%d", values, state.Draft, calls)
+	}
+
+	// Existing non-empty Draft appends new text at the end when disarming from a focused chip.
+	state.Draft = "pre"
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove " + emoji) {
+		t.Fatal("Shift+Tab did not focus last tag with existing draft")
+	}
+	tt.Type("fix")
+	if !tt.Focused("Tags") || state.Draft != "prefix" {
+		t.Fatalf("typing with existing draft from armed tag: focused=%t draft=%q", tt.Focused("Tags"), state.Draft)
+	}
+	state.Draft = ""
+	tt.Frame()
+
+	// Direct comma-terminated printable input commits cleanly without deleting armed tag.
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove " + emoji) {
+		t.Fatal("expected emoji armed")
 	}
 	tt.Type("中文,")
-	if !slices.Equal(values, []string{"release", "web", "api", "中文"}) || state.Draft != "" || !tt.Focused("Tags") || calls != 2 {
+	if !slices.Equal(values, []string{"release", "web", "api", emoji, "中文"}) || state.Draft != "" || !tt.Focused("Tags") || calls != 3 {
 		t.Fatalf("comma text from armed tag: values=%v draft=%q focused=%t calls=%d", values, state.Draft, tt.Focused("Tags"), calls)
 	}
 
-	// Backspace/Delete still remove the armed tag.
+	// Real IME composition on an armed tag suppresses trailing comma delimiter just like the editor.
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove 中文") {
+		t.Fatal("expected 中文 armed before IME")
+	}
+	tt.Compose("zhong", 5)
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("设计,")
+	if !tt.Focused("Tags") || state.Draft != "设计," || !slices.Equal(values, []string{"release", "web", "api", emoji, "中文"}) || calls != 3 {
+		t.Fatalf("IME commit with trailing comma on armed tag split unexpectedly: focused=%t draft=%q values=%v calls=%d", tt.Focused("Tags"), state.Draft, values, calls)
+	}
+	state.Draft = ""
+	tt.Frame()
+
+	// Delete removes the armed tag and returns focus to editor.
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyDelete)
+	if !slices.Equal(values, []string{"release", "web", "api", emoji}) || !tt.Focused("Tags") || calls != 4 {
+		t.Fatalf("Delete removal regressed: values=%v focused=%t calls=%d", values, tt.Focused("Tags"), calls)
+	}
+
+	// Double Backspace still removes the armed tag.
 	tt.Key(0, ui.KeyBackspace)
 	tt.Key(0, ui.KeyBackspace)
-	if !slices.Equal(values, []string{"release", "web", "api"}) || !tt.Focused("Tags") || calls != 3 {
+	if !slices.Equal(values, []string{"release", "web", "api"}) || !tt.Focused("Tags") || calls != 5 {
 		t.Fatalf("double Backspace removal regressed: values=%v focused=%t calls=%d", values, tt.Focused("Tags"), calls)
 	}
 }

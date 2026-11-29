@@ -336,7 +336,9 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	if len(d.Rows) > 0 {
 		tableHeight = 46 + float32(len(d.Rows))*48
 	}
-	bottomInset := float32(12) + selectionbar.FloatingBottomClearance(d.Selected.Len(), d.Bar.Bounds(c).H)
+	barH := d.Bar.Bounds(c).H
+	bottomInset := float32(12) + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || barH > 0, barH)
+	services := c.Services()
 	ui.Box(c).FillWidth().Height(304).Clip().MinWidth(0).Background(t.Background).
 		Border(1, t.Border).Radius(theme.RadiusPanel).Children(func() {
 		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
@@ -344,10 +346,27 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 				renderTable(tableHeight)
 			})
 		})
-		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
-			renderBar(true).Bind(&d.Bar)
-		})
+		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).
+			DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if r.H != barH {
+					services.Invalidate()
+				}
+			}).
+			Children(func() {
+				renderBar(true).Bind(&d.Bar)
+			})
 	})
+}
+
+func selectionToolbarFloatingClearance(active bool, barHeight float32) float32 {
+	if !active {
+		return 0
+	}
+	const minBarHeight, safeGap float32 = 40, 16
+	if barHeight < minBarHeight {
+		barHeight = minBarHeight
+	}
+	return barHeight + safeGap
 }
 
 func renderSelectionToolbarPreview(c *ui.Context, d *selectionToolbarDemo) {
@@ -438,18 +457,30 @@ selectionbar.Bar(c, options)`
 	}
 	return options + `
 options.Floating = true
-bottomInset := float32(12) + selectionbar.FloatingBottomClearance(options.Count, barHandle.Bounds(c).H)
+// Keep barHandle as a persistent ui.Handle field on the host state.
+barH := barHandle.Bounds(c).H
+bottomInset := float32(12)
+if options.Count > 0 || barH > 0 {
+    bottomInset += max(barH, 40) + 16
+}
+services := c.Services()
 
-// Position the bar inside the host's bounded container and reserve trailing
-// scroll clearance while visible so the final row scrolls clear of the bar.
+// Position the bar inside the host's bounded container and retain trailing
+// scroll clearance while the bar is visible or fading out.
 ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
     ui.Scroll(c).Fill().Children(func() {
         ui.Column(c).FillWidth().Padding(12, 12, bottomInset, 12).Children(func() { renderTable(c) })
     })
-    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
-        c.Key("selection-bar")
-        selectionbar.Bar(c, options).Bind(&barHandle)
-    })
+    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).
+        DrawOver(func(_ *ui.Painter, r ui.Rect) {
+            if r.H != barH {
+                services.Invalidate()
+            }
+        }).
+        Children(func() {
+            c.Key("selection-bar")
+            selectionbar.Bar(c, options).Bind(&barHandle)
+        })
 })`
 }
 

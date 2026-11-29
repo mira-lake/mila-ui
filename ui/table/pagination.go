@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -79,10 +78,7 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 			ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 			if o.Busy {
 				c.Key("loading")
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: tok.Text.Secondary}).AccessHidden(true)
-					ui.Text(c, i18n.Text(c, "paginationLoading", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).Role(ui.RoleStatus)
-				})
+				ui.Text(c, i18n.Text(c, "paginationLoading", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).Role(ui.RoleStatus)
 			}
 		})
 		c.Key("actions")

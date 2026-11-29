@@ -89,32 +89,34 @@ type State struct {
 	pointerX, pointerY            float32
 	pointerKnown                  bool
 
-	scope        string
-	revision     uint64
-	snapshot     []Condition
-	initialized  bool
-	sourceEpoch  uint64
-	open         bool
-	keepLayer    bool
-	menuStyle    MenuStyle
-	field        string
-	stage        uint64
-	scrollStage  uint64
-	scrollIndex  int
-	serial       uint64
-	addHandle    ui.Handle
-	focusRemove  conditionKey
-	focusAdd     bool
-	announcement string
+	scope         string
+	revision      uint64
+	snapshot      []Condition
+	initialized   bool
+	sourceEpoch   uint64
+	open          bool
+	keepLayer     bool
+	menuStyle     MenuStyle
+	field         string
+	stage         uint64
+	scrollStage   uint64
+	scrollIndex   int
+	serial        uint64
+	addHandle     ui.Handle
+	focusRemove   conditionKey
+	focusAdd      bool
+	focusAddEpoch uint64
+	announcement  string
 }
 
-// sync reports a condition edit within the same host, where a surviving
-// keyboard target can keep focus even though its old press must expire.
-func (s *State) sync(scope string, revision uint64, values []Condition) bool {
+// sync reports a condition edit within the same host and whether the host
+// switched scope or revision.
+func (s *State) sync(scope string, revision uint64, values []Condition) (conditionsEdited, sourceChanged bool) {
 	sameHost := s.initialized && s.scope == scope && s.revision == revision
 	if sameHost && sameConditions(s.snapshot, values) {
-		return false
+		return false, false
 	}
+	sourceChanged = s.initialized && !sameHost
 	s.open = false
 	s.field = ""
 	s.scope = scope
@@ -122,7 +124,11 @@ func (s *State) sync(scope string, revision uint64, values []Condition) bool {
 	s.snapshot = copyConditions(values)
 	s.initialized = true
 	s.sourceEpoch++
-	return sameHost
+	if sourceChanged {
+		s.focusAdd = false
+		s.focusRemove = conditionKey{}
+	}
+	return sameHost, sourceChanged
 }
 
 func sameConditions(a, b []Condition) bool {

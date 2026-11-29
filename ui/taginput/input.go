@@ -177,13 +177,19 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	submittedQuery := state.input.submittedQuery
 	state.input.submittedQuery = nil
 	armedText := ""
+	armedFromPreedit := false
 	if editable {
 		armedText = state.input.armedText
+		armedFromPreedit = state.input.armedFromPreedit
 	}
 	state.input.armedText = ""
+	state.input.armedFromPreedit = false
 	if armedText != "" {
 		state.duplicate = ""
 		state.Draft += armedText
+		if armedFromPreedit {
+			state.input.preeditComma = true
+		}
 	}
 	completion := o.Suggestions != nil
 	root.Children(func() {
@@ -197,9 +203,13 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		tok.ApplyControl(frame).Radius(t.Radius)
 		field = frame
 		frame.Children(func() {
+			anyChipFocused := false
 			for _, value := range *values {
 				c.Key(value)
 				h := tagHandle(value)
+				if h.Focused(c) {
+					anyChipFocused = true
+				}
 				name := value
 				if !o.ReadOnly {
 					name = i18n.Text(c, "tagClose", map[string]any{"label": value})
@@ -248,17 +258,62 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				if editable {
 					removeTag := func() { remove(value) }
-					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, removeTag).OnShortcut(0, ui.KeyDelete, removeTag)
+					keyRemoveTag := func() {
+						if !state.input.chipMarked {
+							remove(value)
+						}
+					}
+					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, keyRemoveTag).OnShortcut(0, ui.KeyDelete, keyRemoveTag)
 					// Only Backspace/Delete remove an armed tag by keyboard;
 					// Enter and Space must not trigger the chip's pointer removal.
 					chip.OnShortcut(0, ui.KeyEnter, func() {}).OnShortcut(0, ui.KeySpace, func() {})
-					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
-					chip.OnShortcut(0, previous, func() { focusNeighbor(value, -1) })
-					chip.OnShortcut(0, next, func() { focusNeighbor(value, 1) })
+					chip.OnShortcut(0, ui.KeyEscape, func() {
+						if !state.input.chipMarked {
+							state.editor.Focus(c)
+						}
+					})
+					chip.OnShortcut(0, previous, func() {
+						if !state.input.chipMarked {
+							focusNeighbor(value, -1)
+						}
+					})
+					chip.OnShortcut(0, next, func() {
+						if !state.input.chipMarked {
+							focusNeighbor(value, 1)
+						}
+					})
+					chip.ObserveInput(func(ev ui.InputEvent) {
+						switch ev.Kind {
+						case ui.InputCompose:
+							state.input.chipMarked = ev.Text != ""
+							if state.input.chipMarked {
+								state.input.chipCandidate = awaitingText
+							}
+						case ui.InputKeyDown:
+							if state.input.chipMarked {
+								if ev.Key == ui.KeyEnter && ev.Mods == 0 {
+									state.input.chipCandidate = confirmedByEnter
+								}
+							} else {
+								state.input.chipCandidate = noCandidate
+							}
+						case ui.InputCommand:
+							if !state.input.chipMarked {
+								state.input.chipCandidate = noCandidate
+							}
+						}
+					})
 					chip.TextCaret(ui.Rect{W: 1, H: 24}).HandleInput(func(ev ui.InputEvent) bool {
-						if ev.Kind == ui.InputText {
-							if typed := printableText(ev.Text); typed != "" {
+						switch ev.Kind {
+						case ui.InputCompose:
+							return true
+						case ui.InputText:
+							fromPreedit := state.input.chipMarked || state.input.chipCandidate == confirmedByEnter || (state.input.chipCandidate == awaitingText && ev.Text != ",")
+							state.input.chipMarked = false
+							state.input.chipCandidate = noCandidate
+							if typed := singleLineText(ev.Text); typed != "" {
 								state.input.armedText += typed
+								state.input.armedFromPreedit = fromPreedit
 								state.editor.Focus(c)
 								return true
 							}
@@ -266,6 +321,10 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 						return false
 					})
 				}
+			}
+			if !anyChipFocused {
+				state.input.chipMarked = false
+				state.input.chipCandidate = noCandidate
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
 			var editor ui.Element
@@ -283,7 +342,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				state.editor.Focus(c)
 				if completion {
 					cb.SetOpen(true)
-				} else if o.Comma && strings.HasSuffix(state.Draft, ",") {
+				} else if o.Comma && !armedFromPreedit && strings.HasSuffix(state.Draft, ",") {
 					editor.SetChanged()
 				}
 			}
@@ -377,15 +436,19 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	return root
 }
 
-func printableText(s string) string {
+// singleLineText filters control characters (including line breaks and tabs)
+// while preserving printable characters, spaces, combining marks, variation
+// selectors and ZWJ format characters used by compound emoji.
+func singleLineText(s string) string {
 	if s == "" {
 		return ""
 	}
 	var b strings.Builder
 	for _, r := range s {
-		if unicode.IsPrint(r) {
-			b.WriteRune(r)
+		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) {
+			continue
 		}
+		b.WriteRune(r)
 	}
 	return b.String()
 }

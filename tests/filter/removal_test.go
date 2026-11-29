@@ -318,3 +318,76 @@ func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
 		})
 	}
 }
+
+func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testing.T) {
+	t.Run("outside-button-keeps-focus-on-external-clear", func(t *testing.T) {
+		var state filter.State
+		values := []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
+				ui.Button(c, "Outside")
+				filter.Editor(c, &state, values, fields(), filter.Options{
+					Scope:     "sessions",
+					MenuStyle: filter.CascadingMenu,
+					OnChange:  func(next []filter.Condition) { values = next },
+				})
+			})
+		}, 1000, 480)
+		tt.SetLocale("en")
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Outside") {
+			t.Fatal("Outside button did not take focus")
+		}
+		values = nil
+		tt.Frame()
+		if !tt.Focused("Outside") || tt.Focused("Add filter") {
+			t.Fatal("external clear stole focus from outside button")
+		}
+	})
+
+	for _, cause := range []string{"hidden", "late-disabled"} {
+		t.Run(cause, func(t *testing.T) {
+			var state filter.State
+			values := []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
+					ui.Button(c, "Outside")
+					box := ui.Column(c).FillWidth().Hidden(unavailable && cause == "hidden").Children(func() {
+						filter.Editor(c, &state, values, fields(), filter.Options{
+							Scope:     "sessions",
+							MenuStyle: filter.CascadingMenu,
+							OnChange: func(next []filter.Condition) {
+								values = next
+								unavailable = true
+							},
+						})
+					})
+					if cause == "late-disabled" {
+						box.Disabled(unavailable)
+					}
+				})
+			}, 1000, 480)
+			tt.SetLocale("en")
+			for range 10 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused("Clear all") {
+					break
+				}
+			}
+			if !tt.Focused("Clear all") {
+				t.Fatal("Clear all did not take focus")
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if err := tt.Click("Outside"); err != nil {
+				t.Fatal(err)
+			}
+			unavailable = false
+			tt.Frame()
+			if !tt.Focused("Outside") || tt.Focused("Add filter") {
+				t.Fatalf("%s recovery stole focus from Outside to Add filter", cause)
+			}
+		})
+	}
+}

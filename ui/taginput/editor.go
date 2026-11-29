@@ -14,10 +14,13 @@ const (
 )
 
 type editorInput struct {
-	candidate      candidateState // Until the replacement text, a new editing gesture or blur.
-	preeditComma   bool           // The next change notice contains candidate text.
-	submittedQuery *string        // Enter arrived before the popup filtered this query.
-	armedText      string         // Printable text typed while a tag chip held focus.
+	candidate        candidateState // Until the replacement text, a new editing gesture or blur.
+	preeditComma     bool           // The next change notice contains candidate text.
+	submittedQuery   *string        // Enter arrived before the popup filtered this query.
+	armedText        string         // Single-line text typed/committed while a tag chip held focus.
+	armedFromPreedit bool           // Armed text came from an IME composition commit.
+	chipMarked       bool           // Active IME preedit while a tag chip holds focus.
+	chipCandidate    candidateState // Pending IME candidate state on a focused tag chip.
 }
 
 func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, previous ui.Key, focusLast func() bool) bool {

@@ -693,11 +693,27 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 		t.Fatalf("expected 2-item copy blocked hint, got texts=%v", tt.Texts())
 	}
 
-	// Attempting to click disabled Copy .env reveals deferred error on untouched row 4 without copying.
-	checkCopyBlocked(t, tt)
+	// Right-clicking disabled Copy .env must not trigger deferred validation or copy.
+	copyBtn4, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
+	if !ok || !copyBtn4.Disabled {
+		t.Fatalf("Copy .env should stay disabled: %+v", copyBtn4)
+	}
+	tt.SetClipboard("previous clipboard")
+	tt.RightClickAt(copyBtn4.Bounds.X+copyBtn4.Bounds.W/2, copyBtn4.Bounds.Y+copyBtn4.Bounds.H/2)
 	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
-	if !key4.Invalid {
-		t.Fatal("attempting copy did not reveal validation on untouched blank row")
+	if !key4.Focused || key4.Invalid || tt.Clipboard() != "previous clipboard" {
+		t.Fatalf("secondary click on disabled Copy .env should not reveal or copy: field=%+v clip=%q", key4, tt.Clipboard())
+	}
+
+	// Primary-clicking disabled Copy .env keeps focus in row 4 (no blur) while
+	// revealing deferred validation via ObserveInput without writing clipboard.
+	tt.ClickAt(copyBtn4.Bounds.X+copyBtn4.Bounds.W/2, copyBtn4.Bounds.Y+copyBtn4.Bounds.H/2)
+	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
+	if !key4.Focused || !key4.Invalid {
+		t.Fatalf("primary click on disabled Copy .env did not reveal via ObserveInput while preserving focus: %+v", key4)
+	}
+	if tt.Clipboard() != "previous clipboard" {
+		t.Fatalf("disabled Copy .env wrote clipboard: %q", tt.Clipboard())
 	}
 
 	// Localized Chinese hint works too.

@@ -1177,9 +1177,17 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Alpha")
 	}
+	beta0, ok := tt.Find("Beta")
+	if !ok {
+		t.Fatal("missing Beta")
+	}
 	ord01Before, ok := tt.Find("01")
 	if !ok {
 		t.Fatal("missing initial 01 ordinal")
+	}
+	ord02Before, ok := tt.Find("02")
+	if !ok {
+		t.Fatal("missing initial 02 ordinal")
 	}
 	if math.Abs(float64(ord01Before.Y-alpha0.Y)) > 20 {
 		t.Fatalf("initial 01 (%+v) not aligned with Alpha (%+v)", ord01Before, alpha0)
@@ -1197,14 +1205,18 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 		}
 		return out
 	}
-	beforeOrdPix := cropBytes(ord01Before)
+	before01Pix := cropBytes(ord01Before)
+	before02Pix := cropBytes(ord02Before)
+	if string(before01Pix) == string(before02Pix) {
+		t.Fatal("baseline 01 and 02 ordinal crops should differ")
+	}
 
 	state.FocusHandle(nil, "a")
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 
 	// At t=0 of the synchronized launch frame, Alpha is still seated at its prior
-	// slot Y and its painted ordinal must still show "01" (not already snapped to "02").
+	// slot Y and its painted ordinal still shows "01" (not already snapped to "02").
 	alphaLaunch, ok := tt.Find("Alpha")
 	if !ok {
 		t.Fatal("missing Alpha at launch")
@@ -1212,33 +1224,101 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 	if math.Abs(float64(alphaLaunch.Y-alpha0.Y)) > 1 {
 		t.Fatalf("Alpha jumped before spring started: before=%.1f launch=%.1f", alpha0.Y, alphaLaunch.Y)
 	}
-	if string(cropBytes(ord01Before)) != string(beforeOrdPix) {
+	if string(cropBytes(ord01Before)) != string(before01Pix) {
 		t.Fatal("ordinal painted a premature jump while Alpha was still at its old Y")
 	}
 	if !tt.FramePending() {
 		t.Fatal("expected active spring animation after keyboard move")
 	}
 
-	// Advancing a single motion step moves Alpha immediately off its old slot Y
-	// in lockstep with the ordinal transition.
+	// Advancing to the first moving frames moves both Alpha and Beta off their old
+	// slot Ys in lockstep with the rolling ordinal.
 	tt.Advance(32 * time.Millisecond)
 	alphaMid, _ := tt.Find("Alpha")
+	betaMid, _ := tt.Find("Beta")
 	if alphaMid.Y <= alpha0.Y+2 {
 		t.Fatalf("Alpha did not begin moving immediately after launch: before=%.1f mid=%.1f", alpha0.Y, alphaMid.Y)
 	}
+	if betaMid.Y >= beta0.Y-2 {
+		t.Fatalf("Beta did not begin moving up immediately after launch: before=%.1f mid=%.1f", beta0.Y, betaMid.Y)
+	}
+	ordAlphaMid, ok := tt.Find("02")
+	if !ok {
+		t.Fatal("missing Alpha moving ordinal at 32ms")
+	}
+	if string(cropBytes(ordAlphaMid)) == string(before01Pix) {
+		t.Fatal("ordinal stayed frozen at static 01 while Alpha was already mid-flight")
+	}
 
-	// Once settled, Alpha sits in slot 2 aligned with "02" and Beta sits in slot 1 aligned with "01".
+	// Rapid consecutive keyboard move while mid-flight advances cleanly to slot 3.
+	tt.Key(0, ui.KeyDown)
 	tt.Advance(time.Second)
-	if items[0].ID != "b" || items[1].ID != "a" {
-		t.Fatalf("unexpected settled order: %+v", items)
+	if items[0].ID != "b" || items[1].ID != "c" || items[2].ID != "a" {
+		t.Fatalf("rapid consecutive keyboard moves produced unexpected order: %+v", items)
+	}
+	if tt.FramePending() {
+		t.Fatal("rapid consecutive keyboard moves left pending frames after settle")
 	}
 	alphaSettled, _ := tt.Find("Alpha")
-	ord02Settled, _ := tt.Find("02")
-	if math.Abs(float64(ord02Settled.Y-alphaSettled.Y)) > 20 {
-		t.Fatalf("settled Alpha (%+v) not aligned with 02 (%+v)", alphaSettled, ord02Settled)
+	ord03Settled, _ := tt.Find("03")
+	if math.Abs(float64(ord03Settled.Y-alphaSettled.Y)) > 20 {
+		t.Fatalf("settled Alpha (%+v) not aligned with 03 (%+v)", alphaSettled, ord03Settled)
 	}
 	if alphaMid.Y >= alphaSettled.Y-1 {
 		t.Fatalf("Alpha had already snapped to settled Y=%.1f at 32ms (mid=%.1f)", alphaSettled.Y, alphaMid.Y)
+	}
+}
+
+func TestHostDirectSwapPermutesWithoutOrdinalOscillation(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			c.Key("list")
+			reorderlist.List(c, &state, items, reorderlist.Options{})
+		})
+	}, 520, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	alphaBefore, _ := tt.Find("Alpha")
+	betaBefore, _ := tt.Find("Beta")
+	// Direct host swap of stable IDs without keyboard or drag commit.
+	items[0], items[1] = items[1], items[0]
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("host direct swap did not trigger FLIP motion")
+	}
+	// At launch (t=0), Alpha is seeded at its prior Y with its target ordinal "02"
+	// already committed (no 02 -> 01 -> 02 oscillation).
+	alphaLaunch, _ := tt.Find("Alpha")
+	ord02Launch, ok := tt.Find("02")
+	if !ok || math.Abs(float64(ord02Launch.Y-alphaLaunch.Y)) > 20 {
+		t.Fatalf("host swap launch ordinal did not stay on 02 with Alpha: alpha=%+v ord02=%+v", alphaLaunch, ord02Launch)
+	}
+	// Verify Alpha's accessible ordinal stays at slot 2 across animation frames.
+	for step := range 4 {
+		tt.Advance(16 * time.Millisecond)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 3"); !ok {
+			t.Fatalf("step %d lost Alpha at item 2 of 3 during host swap", step)
+		}
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("host direct swap did not settle")
+	}
+	// Paint-only repose frames animate without rebuilding labels; trigger one
+	// build frame to read the settled label boxes.
+	tt.Frame()
+	alphaAfter, _ := tt.Find("Alpha")
+	ord02After, _ := tt.Find("02")
+	if math.Abs(float64(alphaAfter.Y-betaBefore.Y)) > 2 || alphaAfter.Y <= alphaBefore.Y+20 || math.Abs(float64(ord02After.Y-alphaAfter.Y)) > 20 {
+		t.Fatalf("host swap did not settle Alpha at slot 2 with 02: before=%+v betaBefore=%+v after=%+v ord02=%+v", alphaBefore, betaBefore, alphaAfter, ord02After)
 	}
 }
 
@@ -1249,16 +1329,20 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 		{ID: "b", Title: "Beta"},
 		{ID: "c", Title: "Gamma"},
 	}
+	disabled := false
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tok := theme.TokensFor(app.Theme)
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(app.Theme)
 		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
 			ui.Button(c, "Focus first handle").OnClick(func() {
-				state.FocusHandle(c, items[0].ID)
+				if len(items) > 0 {
+					state.FocusHandle(c, items[0].ID)
+				}
 			})
 			c.Key("list")
 			reorderlist.List(c, &state, items, reorderlist.Options{
+				Disabled:     disabled,
 				ReduceMotion: true,
 				OnReorder: func(m reorderlist.Move) {
 					items = reorderlist.MoveSlice(items, m.From, m.To)
@@ -1321,16 +1405,51 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 		t.Fatalf("moved handle %+v did not display keyboard focus ring after arrow reorder", movedGrip.Bounds)
 	}
 
-	// Clicking elsewhere with pointer exits keyboard focus modality.
+	// Clicking the SAME grip with pointer exits keyboard focus modality (ring disappears).
+	tt.ClickAt(movedGrip.Bounds.X+movedGrip.Bounds.W/2, movedGrip.Bounds.Y+movedGrip.Bounds.H/2)
+	tt.Frame()
+	if hasFocusRing(movedGrip.Bounds) {
+		t.Fatal("pointer click on the same grip did not clear keyboard focus ring")
+	}
+
+	// Moving again with Up arrow restores keyboard focus modality and ring immediately.
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	tt.Frame()
+	topGrip, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 1 of 3")
+	if !ok || !tt.Focused("Alpha, item 1 of 3") || !hasFocusRing(topGrip.Bounds) {
+		t.Fatalf("Up arrow did not restore keyboard focus ring on moved grip: %+v", topGrip)
+	}
+
+	// Disabling and re-enabling clears keyboard focus modality so no stale ring persists.
+	disabled = true
+	tt.Frame()
+	if hasFocusRing(topGrip.Bounds) {
+		t.Fatal("disabled list retained keyboard focus ring")
+	}
+	disabled = false
+	tt.Frame()
+	if hasFocusRing(topGrip.Bounds) {
+		t.Fatal("re-enabled list restored stale keyboard focus ring without keyboard input")
+	}
+
+	// Emptying and repopulating the list also clears keyboard focus modality cleanly.
 	if err := tt.Click("Focus first handle"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	betaGrip, ok := tt.AccessByRole(ui.RoleButton, "Beta, item 1 of 3")
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	saved := slices.Clone(items)
+	items = nil
+	tt.Frame()
+	items = saved
+	tt.Frame()
+	restoredGrip, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 3")
 	if !ok {
-		t.Fatal("missing Beta grip")
+		t.Fatal("missing restored Alpha grip")
 	}
-	if hasFocusRing(betaGrip.Bounds) {
-		t.Fatal("pointer-triggered Focus first handle should not show keyboard focus ring before arrow input")
+	if hasFocusRing(restoredGrip.Bounds) {
+		t.Fatal("emptying and restoring list retained stale keyboard focus ring")
 	}
 }

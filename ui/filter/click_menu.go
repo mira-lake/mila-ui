@@ -56,6 +56,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			s.open = false
 			s.focusAdd = true
+			s.focusAddEpoch = s.sourceEpoch
 			return
 		}
 		var rows []facetRow
@@ -198,6 +199,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 			case tab || shiftTab:
 				s.open = false
 				s.focusAdd = true
+				s.focusAddEpoch = s.sourceEpoch
 				return
 			}
 			if s.scrollStage != s.stage || s.scrollIndex != *active {

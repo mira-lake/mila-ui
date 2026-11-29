@@ -207,6 +207,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		state.reconcileMove(c, items, o, config, canReorder, reduced)
 	} else {
 		state.drag.commit = nil
+		state.keyboardFocusID = ""
 		state.clearIdleGeometry()
 	}
 
@@ -214,6 +215,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	if len(items) == 0 {
 		state.drag.resetAll()
 		state.clearIdleGeometry()
+		state.keyboardFocusID = ""
 		state.revealID = ""
 		empty := o.EmptyMessage
 		if empty == "" {
@@ -544,8 +546,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						grip.Bind(state.handleFor(pool, item.ID))
 					}
 					tok.ConfigureFocusRing(grip, false)
-					gripKeyboardFocus := grip.FocusVisible() || (grip.Focused() && state.keyboardFocusID == item.ID)
-					if grip.Focused() && !grip.FocusVisible() && state.keyboardFocusID == item.ID {
+					gripKeyboardFocus := rowReorderable && (grip.FocusVisible() || (grip.Focused() && state.keyboardFocusID == item.ID))
+					if rowReorderable && grip.Focused() && !grip.FocusVisible() && state.keyboardFocusID == item.ID {
 						tok.ApplyFocusRingRadius(grip, gripRadius, false)
 					}
 					gripFill, gripInk := ui.Transparent, tok.Text.Secondary
@@ -686,10 +688,13 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				if state.drag.pressID == "" && state.drag.commit == nil {
 					to := resolveKeyboardTarget(keyFrom, len(items), keyDir, config.allowMove)
 					if to >= 0 {
+						slots := captureRowSlots(nil, list, rows, items, topPad, gap)
+						if !reduced && !o.HideNumbers {
+							recordSlotOrdinals(slots, items, config)
+						}
 						state.drag.commit = &moveCommit{
 							move: Move{ID: items[keyFrom].ID, From: keyFrom, To: to}, snapshot: config.gestureIDs(state),
-							keyboard: true, slots: captureRowSlots(nil, list, rows, items, topPad, gap),
-							ordinals: captureRowOrdinals(items, config),
+							keyboard: true, slots: slots,
 						}
 						if !reduced {
 							state.drag.commit.visualYs = captureRowVisualYs(list, rows, items)
@@ -777,13 +782,16 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		}
 	}
 	if state.keyboardFocusID != "" {
-		keep := available && idsValid &&
-			(justFocusedID == state.keyboardFocusID ||
+		if !available || !idsValid || !canReorder {
+			state.keyboardFocusID = ""
+		} else {
+			keep := justFocusedID == state.keyboardFocusID ||
 				state.pendingFocusID == state.keyboardFocusID ||
-				(state.drag.commit != nil && state.drag.commit.keyboard && state.drag.commit.move.ID == state.keyboardFocusID))
-		if !keep {
-			if h := state.handles[state.keyboardFocusID]; h == nil || !h.Focused(c) {
-				state.keyboardFocusID = ""
+				(state.drag.commit != nil && state.drag.commit.keyboard && state.drag.commit.move.ID == state.keyboardFocusID)
+			if !keep {
+				if h := state.handles[state.keyboardFocusID]; h == nil || !h.Focused(c) {
+					state.keyboardFocusID = ""
+				}
 			}
 		}
 	}
@@ -804,9 +812,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	return root
 }
 
-func captureRowOrdinals(items []Item, cfg listConfig) map[string]int {
-	out := make(map[string]int, len(items))
-	for i, item := range items {
+func recordSlotOrdinals(slots []rowSlot, items []Item, cfg listConfig) {
+	if len(slots) != len(items) {
+		return
+	}
+	for i := range items {
 		if cfg.grouped && cfg.headers[i] != nil {
 			continue
 		}
@@ -814,7 +824,6 @@ func captureRowOrdinals(items []Item, cfg listConfig) map[string]int {
 		if cfg.ordinal != nil {
 			ord = cfg.ordinal(i)
 		}
-		out[item.ID] = ord
+		slots[i].ordinal = ord
 	}
-	return out
 }

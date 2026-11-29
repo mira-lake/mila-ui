@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,7 +69,7 @@ type mutationKey struct {
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
 	wasOpen := s.open
-	conditionsEdited := s.sync(o.Scope, o.Revision, conditions)
+	conditionsEdited, sourceChanged := s.sync(o.Scope, o.Revision, conditions)
 	mutation := mutationKey{s, s.sourceEpoch}
 	width, _ := c.Size()
 	menuStyle := o.MenuStyle
@@ -77,31 +78,13 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if s.menuStyle != menuStyle {
 		s.open, s.field, s.menuStyle = false, "", menuStyle
-		s.focusAdd = s.focusAdd || wasOpen
+		if wasOpen {
+			s.focusAdd = true
+			s.focusAddEpoch = s.sourceEpoch
+		}
 	}
 	cascade := menuStyle == CascadingMenu
 	l := labels(c, o.Labels)
-	// Mutation actions supply detached snapshots. Finish the editor's response
-	// before handing ownership to the host, which can reuse or edit the slice.
-	emit := func(next []Condition, announcement string, focusRemove conditionKey) {
-		if s.sourceEpoch != mutation.Epoch {
-			return
-		}
-		s.open = false
-		s.field = ""
-		s.focusRemove = focusRemove
-		s.focusAdd = true
-		s.announcement = announcement
-		if focusRemove == (conditionKey{}) && len(fields) > 0 && !o.Disabled {
-			s.addHandle.Focus(c)
-		}
-		o.OnChange(next)
-	}
-	chooseValue := func(f Field, row facetRow) {
-		if next, ok := s.selectValue(conditions, f, row.id); ok {
-			emit(next, f.Label+": "+row.label, conditionKey{})
-		}
-	}
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
@@ -114,13 +97,56 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if s.addHandle == (ui.Handle{}) {
 		s.addHandle = pool.Take()
 	}
-	effectiveDisabled := root.IsDisabled()
+	lateDisabled := ui.Local(root, "filter-disabled", func() bool { return false })
+	watch := paintutil.BindDisabledWatch(c, root)
+	root.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		if disabled, changed := watch.Sample(c, lateDisabled); disabled {
+			s.focusAdd = false
+			s.addHandle.CancelFocus(c)
+			if changed {
+				s.discardMenu()
+			}
+		}
+	})
+	wasVisible := ui.Local(root, "filter-visible", func() bool { return false })
+	inView := root.InView()
+	*wasVisible = *wasVisible || inView
+	hidden := c.WindowHidden() || (*wasVisible && !inView)
+	effectiveDisabled := root.IsDisabled() || *lateDisabled
 	addDisabled := effectiveDisabled || len(fields) == 0
-	if addDisabled {
+	if sourceChanged || addDisabled || hidden {
+		s.focusAdd = false
 		s.addHandle.CancelFocus(c)
 	}
-	if addDisabled || c.WindowHidden() {
+	if addDisabled || hidden {
 		s.discardMenu()
+	}
+	// Mutation actions supply detached snapshots. Finish the editor's response
+	// before handing ownership to the host, which can reuse or edit the slice.
+	emit := func(next []Condition, announcement string, focusRemove conditionKey) {
+		if s.sourceEpoch != mutation.Epoch || effectiveDisabled || c.WindowHidden() {
+			return
+		}
+		s.open = false
+		s.field = ""
+		s.focusRemove = focusRemove
+		s.announcement = announcement
+		if !addDisabled && !hidden {
+			addEl := c.Resolve(s.addHandle)
+			if addEl.Valid() && !addEl.IsDisabled() {
+				s.focusAdd = true
+				s.focusAddEpoch = mutation.Epoch
+				if focusRemove == (conditionKey{}) {
+					s.addHandle.Focus(c)
+				}
+			}
+		}
+		o.OnChange(next)
+	}
+	chooseValue := func(f Field, row facetRow) {
+		if next, ok := s.selectValue(conditions, f, row.id); ok {
+			emit(next, f.Label+": "+row.label, conditionKey{})
+		}
 	}
 
 	layoutWidth := root.LayoutBounds().W
@@ -225,9 +251,11 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if !s.open {
 		s.field = ""
 	}
+	validFocusAdd := s.focusAdd && !sourceChanged && !addDisabled && !hidden &&
+		(s.focusAddEpoch == s.sourceEpoch || (conditionsEdited && s.focusAddEpoch+1 == s.sourceEpoch))
 	if focusAction.Valid() && !focusAction.IsDisabled() {
 		focusAction.Focus()
-	} else if (s.focusAdd || (keepActionFocus && root.FocusWithin() && !add.Focused())) && !addDisabled {
+	} else if (validFocusAdd || (keepActionFocus && root.FocusWithin() && !add.Focused())) && !addDisabled && !hidden {
 		add.Focus()
 	}
 	s.focusAdd = false

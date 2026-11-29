@@ -140,6 +140,69 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		}
 	})
 
+	t.Run("floating-narrow-wrap-and-exit-fade-stability", func(t *testing.T) {
+		d := newSelectionToolbarDemo(2)
+		width := float32(840)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(width).Padding(16).Children(func() {
+				renderSelectionToolbar(c, d, true, false)
+			})
+		}, 900, 500)
+		tt.SetLocale("en")
+		tt.Advance(400 * time.Millisecond)
+
+		wideBar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("missing floating bar at wide width")
+		}
+		wideMaxY := d.Scroll.MaxY
+
+		// Narrow the host so the floating bar wraps onto multiple lines.
+		width = 340
+		tt.Frame()
+		tt.Frame()
+		narrowBar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("missing floating bar at narrow width")
+		}
+		if narrowBar.Bounds.H <= wideBar.Bounds.H+10 {
+			t.Fatalf("expected narrow floating bar to wrap taller: wide=%+v narrow=%+v", wideBar.Bounds, narrowBar.Bounds)
+		}
+		if d.Scroll.MaxY <= wideMaxY+10 {
+			t.Fatalf("scroll clearance did not grow after bar wrapped: wideMaxY=%v narrowMaxY=%v", wideMaxY, d.Scroll.MaxY)
+		}
+
+		// Scroll to bottom: last row must stay completely above the wrapped bar.
+		d.Scroll.Y = d.Scroll.MaxY
+		tt.Frame()
+		lastCheck, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
+		if !ok {
+			t.Fatal("missing last row checkbox at narrow bottom scroll")
+		}
+		if lastCheck.Bounds.Y+lastCheck.Bounds.H >= narrowBar.Bounds.Y {
+			t.Fatalf("last row %+v overlaps wrapped floating bar %+v", lastCheck.Bounds, narrowBar.Bounds)
+		}
+
+		// Clearing selection keeps bottom clearance stable during the exit fade,
+		// then shrinks cleanly once the exit transition finishes.
+		beforeClearMaxY := d.Scroll.MaxY
+		beforeClearY := d.Scroll.Y
+		d.clear()
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if d.Scroll.MaxY != beforeClearMaxY || d.Scroll.Y != beforeClearY {
+			t.Fatalf("scroll geometry jumped during floating bar exit fade: maxY %v->%v, y %v->%v",
+				beforeClearMaxY, d.Scroll.MaxY, beforeClearY, d.Scroll.Y)
+		}
+		tt.Advance(300 * time.Millisecond)
+		tt.Frame()
+		if d.Scroll.MaxY >= beforeClearMaxY-10 {
+			t.Fatalf("scroll clearance did not release after floating bar finished exiting: before=%v after=%v",
+				beforeClearMaxY, d.Scroll.MaxY)
+		}
+	})
+
 	t.Run("embedded-reveals-partial-fifth-row", func(t *testing.T) {
 		d := newSelectionToolbarDemo(0)
 		var tableBox ui.Rect
