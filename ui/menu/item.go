@@ -17,7 +17,7 @@ const (
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, tok *theme.Tokens) {
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, tok *theme.Tokens) {
 	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
 	cutout := styleMenuItem(c, item, *tok, selected)
 	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
@@ -28,14 +28,14 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	if e.Danger {
 		foreground = tok.Action.DangerText
 		iconColor = foreground
-	} else if e.Active {
-		foreground = tok.Status.Info.Text
-		secondary = tok.Status.Info.Text
-		iconColor = tok.Status.Info.Text
 	} else if isVisHidden {
 		foreground = tok.Text.Muted
 		secondary = tok.Text.Muted
 		iconColor = tok.Text.Muted
+	} else if e.Active {
+		foreground = tok.Status.Info.Text
+		secondary = tok.Status.Info.Text
+		iconColor = tok.Status.Info.Text
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
@@ -58,7 +58,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		item.Background(bg)
 	}
 	if highlighted {
-		if isVisHidden && !e.Active && !e.Danger && e.Highlight == nil {
+		if isVisHidden && !e.Danger && e.Highlight == nil {
 			foreground = tok.Text.Secondary
 			iconColor = tok.Text.Secondary
 		} else if !e.Active {
@@ -97,6 +97,9 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		if s := badge.AccessibleSummary(c, *e.Badge); s != "" && (len(metaParts) == 0 || metaParts[len(metaParts)-1] != s) {
 			metaParts = append(metaParts, s)
 		}
+	}
+	if searchCategory != "" && (len(metaParts) == 0 || metaParts[len(metaParts)-1] != searchCategory) {
+		metaParts = append(metaParts, searchCategory)
 	}
 	badgeDesc := strings.Join(metaParts, " · ")
 	if e.Description == "" && badgeDesc != "" {
@@ -187,6 +190,17 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			c.Key("icon-badge-fallback")
 			badge.Badge(c, bo)
 		}
+		if searchCategory != "" {
+			c.Key("search-category-badge")
+			badge.Badge(c, badge.Options{
+				Text:       searchCategory,
+				Tone:       badge.BadgeNeutral,
+				Size:       badge.BadgeSmall,
+				Decorative: true,
+				NoCutout:   true,
+				Disabled:   disabled,
+			})
+		}
 		if e.Badge != nil {
 			bo := *e.Badge
 			bo.Size = badge.BadgeSmall
@@ -249,6 +263,27 @@ func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
 	}
 	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 10, Weight: 600})
 	return max(float32(15), float32(math.Ceil(float64(w)))+8)
+}
+
+func menuCategoryBadgeWidth(c *ui.Context, category string) float32 {
+	if category == "" {
+		return 0
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: category, Font: c.Theme().Font, Size: 10, Weight: 600})
+	return max(float32(15), float32(math.Ceil(float64(w)))+8)
+}
+
+func menuCommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
+	if prefixWidth <= 0 {
+		return 0
+	}
+	// Panel padding/border (14) + row horizontal padding (20) + optional leading icon +
+	// full untruncated command + command gap + minimal room for trailing label.
+	w := float32(14) + 20 + prefixWidth + menuCommandGap + 68
+	if leadingSlot {
+		w += theme.IconDefault + menuItemGap
+	}
+	return w
 }
 
 func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool) float32 {

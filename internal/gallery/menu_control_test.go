@@ -60,14 +60,25 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if dy := updAfter.Bounds.Y - updBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
 		t.Fatalf("visibility submenu jumped vertically when Reset appeared: before=%.1f after=%.1f", updBefore.Bounds.Y, updAfter.Bounds.Y)
 	}
-	if showAll, okS := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll")); okS {
-		tt.ClickAt(showAll.Bounds.X+showAll.Bounds.W/2, showAll.Bounds.Y+showAll.Bounds.H/2)
-		tt.Frame()
-		if updAll, okUA := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated")); okUA {
-			if dy := updAll.Bounds.Y - updBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
-				t.Fatalf("visibility submenu jumped vertically when ShowAll disappeared: before=%.1f after=%.1f", updBefore.Bounds.Y, updAll.Bounds.Y)
-			}
-		}
+	showAll, okS := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll"))
+	if !okS {
+		t.Fatal("missing ShowAll header action inside visibility submenu")
+	}
+	tt.ClickAt(showAll.Bounds.X+showAll.Bounds.W/2, showAll.Bounds.Y+showAll.Bounds.H/2)
+	tt.Frame()
+	if !s.ControlMenus.Form.Open || !s.ControlMenus.Form.ShowUpdated || !s.ControlMenus.Form.ShowAgentKind || s.ControlMenus.Form.hiddenPropCount() != 0 {
+		t.Fatalf("ShowAll did not keep menu open and restore all visibility flags: open=%v updated=%v kind=%v hidden=%d",
+			s.ControlMenus.Form.Open, s.ControlMenus.Form.ShowUpdated, s.ControlMenus.Form.ShowAgentKind, s.ControlMenus.Form.hiddenPropCount())
+	}
+	if _, stillShown := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll")); stillShown {
+		t.Fatal("ShowAll header action remained visible after all properties became visible")
+	}
+	updAll, okUA := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated"))
+	if !okUA {
+		t.Fatal("visibility submenu closed or lost Updated row after clicking ShowAll")
+	}
+	if dy := updAll.Bounds.Y - updBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+		t.Fatalf("visibility submenu jumped vertically when ShowAll disappeared: before=%.1f after=%.1f", updBefore.Bounds.Y, updAll.Bounds.Y)
 	}
 	// Restore clean defaults before remaining checks.
 	s.ControlMenus.Form.reset()

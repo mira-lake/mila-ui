@@ -179,7 +179,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 				nested = nested || len(a.Children) > 0
 			}
 			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
-			width := menuPanelWidth(c, max(float32(280), commandPanelWidth), nested)
+			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), nested)
 			appearance := resolveMenuAppearance(c, o.Appearance)
 			appearance.stylePopup(c, panel, width, height).Label(o.TriggerLabel)
 			if isButton {
@@ -236,11 +236,11 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, &appearance.tokens)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, "", &appearance.tokens)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
-								width := menuPanelWidth(c, max(float32(280), commandPanelWidth), true)
+								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), true)
 								appearance.stylePopup(c, p, width, height)
 								attachSubmenu(p, item, width, 4)
 								actions(a.Children, p, prefixWidth)
@@ -285,7 +285,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, &appearance.tokens)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, "", &appearance.tokens)
 				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {

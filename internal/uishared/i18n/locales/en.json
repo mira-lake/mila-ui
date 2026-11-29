@@ -1956,7 +1956,7 @@
   "worktreeMenuPRNoUpstreamReason": "Publish branch first to configure upstream",
   "worktreeMenuPublish": "Publish branch",
   "worktreeMenuPush": "Push branch",
-  "worktreeMenuRemove": "Hold to remove worktree",
+  "worktreeMenuRemove": "Hold to remove",
   "worktreeMenuRemoveDirtyReason": "{count} uncommitted change(s); commit or ask AI first",
   "worktreeMenuRemoveLockedReason": "Worktree is locked; unlock before removing",
   "worktreeMenuRemoveRunningReason": "{count} active session(s) running; stop them first",

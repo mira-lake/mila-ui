@@ -762,24 +762,29 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 				t.Fatalf("%s: single-digit count badge widths mismatched: worker=%.1f run=%.1f", mode, workerBox.W, runBox.W)
 			}
 			restImg := tt.Image()
-			tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
-			tt.Frame()
-			hoverImg := tt.Image()
-			// Compare pixels inside the worker badge box (left of the two tail buttons) between rest and hover;
-			// at rest the badge is opaque, while on hover badges fade out for tail buttons.
-			diffCount := 0
-			for y := int(workerBox.Y); y < int(workerBox.Y+workerBox.H); y++ {
-				for x := int(workerBox.X); x < int(workerBox.X+workerBox.W); x++ {
-					if restImg.RGBAAt(x, y) != hoverImg.RGBAAt(x, y) {
-						diffCount++
+			// At rest (pointer outside row), sample the row's own background and verify
+			// each of the three badges paints distinct foreground pixels independently.
+			rowBg := restImg.RGBAAt(int(shellBox.X-6), int(shellBox.Y+shellBox.H/2))
+			for _, b := range []struct {
+				name string
+				rect ui.Rect
+			}{
+				{"shell", shellBox},
+				{"worker", workerBox},
+				{"running", runBox},
+			} {
+				ink := 0
+				for y := int(b.rect.Y); y < int(b.rect.Y+b.rect.H); y++ {
+					for x := int(b.rect.X); x < int(b.rect.X+b.rect.W); x++ {
+						if restImg.RGBAAt(x, y) != rowBg {
+							ink++
+						}
 					}
 				}
+				if ink == 0 {
+					t.Fatalf("%s: collapsed %s badge painted no visible foreground pixels at rest", mode, b.name)
+				}
 			}
-			if diffCount == 0 {
-				t.Fatalf("%s: collapsed worktree conservation badges stayed invisible (Opacity 0) after pointer left", mode)
-			}
-			tt.Move(0, 0)
-			tt.Frame()
 
 			// 2. Collapsed worktree containing the selected session keeps a restrained weak-selected visual mark
 			//    without setting Selected(true), distinct from unselected collapsed fix/scroll-clip.
@@ -791,24 +796,32 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			if navItem.Selected {
 				t.Fatal("collapsed ancestor worktree must not claim direct Selected(true)")
 			}
-			img := tt.Image()
 			barX := int(navItem.Bounds.X + 1)
 			if mode == theme.AppearanceBlack {
 				barX = int(navItem.Bounds.X + 7)
 			}
-			navBarPx := img.RGBAAt(barX, int(navItem.Bounds.Y+navItem.Bounds.H/2))
-			otherBarPx := img.RGBAAt(barX, int(otherItem.Bounds.Y+otherItem.Bounds.H/2))
+			navBarPx := restImg.RGBAAt(barX, int(navItem.Bounds.Y+navItem.Bounds.H/2))
+			otherBarPx := restImg.RGBAAt(barX, int(otherItem.Bounds.Y+otherItem.Bounds.H/2))
 			if navBarPx == otherBarPx {
 				t.Fatalf("%s: collapsed worktree containing selected session lacks weak-selected indicator: nav=%v other=%v",
 					mode, navBarPx, otherBarPx)
 			}
 
-			// 3. Counts above 9 cap at "9+" while preserving exact accessible totals.
+			// 3. Counts above 9 cap both badges at "9+" while preserving exact accessible totals.
 			projects[0].Worktrees[0].ActiveShells = 12
 			projects[0].Worktrees[0].Sessions[0].ActiveWorkers = 14
 			tt.Frame()
-			if !tt.HasText("9+") {
-				t.Fatalf("%s: counts above 9 did not cap display text at 9+", mode)
+			capped := 0
+			for _, txt := range tt.Texts() {
+				if txt == "9+" {
+					capped++
+				}
+			}
+			if capped < 2 {
+				t.Fatalf("%s: expected both >9 badges to cap at 9+, got %d in texts=%v", mode, capped, tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 12 active shells · 14 active background workers · 1 running sessions"); !ok {
+				t.Fatalf("%s: capped 9+ badges lost exact accessible totals", mode)
 			}
 		})
 	}

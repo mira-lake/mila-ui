@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -264,11 +265,14 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			tt.Frame()
 			tt.Frame()
 
-			// 1. Full git command sits first and never collides with trailing description.
+			// 1. Full git command sits first, stays untruncated, and never collides with trailing description.
 			cmdBox, okCmd := tt.Find("git worktree remove")
 			remItem, okR := tt.AccessByRole(ui.RoleMenuItem, tc.removeLabel)
 			if !okCmd || !okR {
 				t.Fatalf("missing full command or remove item: cmd=%v item=%v", okCmd, okR)
+			}
+			if !slices.Contains(tt.Texts(), "git worktree remove") || cmdBox.W < 120 {
+				t.Fatalf("git worktree remove was abbreviated or compressed: cmd=%+v texts=%v", cmdBox, tt.Texts())
 			}
 			if cmdBox.X < remItem.Bounds.X || cmdBox.X+cmdBox.W >= remItem.Bounds.X+remItem.Bounds.W-24 {
 				t.Fatalf("git command box out of row bounds: cmd=%+v row=%+v", cmdBox, remItem.Bounds)
@@ -303,6 +307,9 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			if !okP {
 				t.Fatal("missing open worktree menu panel")
 			}
+			if cmdBox.X+cmdBox.W > panel.Bounds.X+panel.Bounds.W-6 {
+				t.Fatalf("git command extended past panel right edge: cmd=%+v panel=%+v", cmdBox, panel.Bounds)
+			}
 			if panel.Bounds.Y < 11.5 || panel.Bounds.Y+panel.Bounds.H > 888.5 {
 				t.Fatalf("shifted popup escaped 900px viewport margins: panel=%+v", panel.Bounds)
 			}
@@ -311,6 +318,57 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			}
 		})
 	}
+
+	// 2b. Narrow 360-DIP viewport with ExternalApps still keeps the full "git worktree remove"
+	//     command completely visible inside the root menu panel without right-edge clipping.
+	t.Run("narrow-360-with-external-apps", func(t *testing.T) {
+		var state menu.ActionMenuState
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Box(c).Fill().Padding(16).Children(func() {
+				sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
+					ObjectID:    "wt-narrow",
+					Branch:      "feat/session-nav",
+					BaseBranch:  "main",
+					HasRemote:   true,
+					HasUpstream: true,
+					ExternalApps: []sidebar.WorktreeExternalApp{
+						{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+					},
+					OnAction: func(string, sidebar.WorktreeMenuActionID) {},
+				}, ui.Element{})
+			})
+		}, 360, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		state.Open = true
+		tt.Frame()
+		tt.Frame()
+
+		panel, okP := tt.AccessByRole(ui.RoleMenu, "Worktree actions · feat/session-nav")
+		cmdBox, okCmd := tt.Find("git worktree remove")
+		if !okP || !okCmd {
+			t.Fatalf("missing narrow panel or command: panel=%v cmd=%v", okP, okCmd)
+		}
+		if !slices.Contains(tt.Texts(), "git worktree remove") || cmdBox.W < 120 {
+			t.Fatalf("narrow viewport truncated git worktree remove: cmd=%+v", cmdBox)
+		}
+		if cmdBox.X < panel.Bounds.X+6 || cmdBox.X+cmdBox.W > panel.Bounds.X+panel.Bounds.W-6 {
+			t.Fatalf("git worktree remove clipped by narrow panel bounds: cmd=%+v panel=%+v", cmdBox, panel.Bounds)
+		}
+		img := tt.Image()
+		bg := img.RGBAAt(int(panel.Bounds.X+10), int(cmdBox.Y-2))
+		tailInk := 0
+		for y := int(cmdBox.Y); y < int(cmdBox.Y+cmdBox.H); y++ {
+			for x := int(cmdBox.X + cmdBox.W - 8); x < int(cmdBox.X+cmdBox.W); x++ {
+				if img.RGBAAt(x, y) != bg {
+					tailInk++
+				}
+			}
+		}
+		if tailInk == 0 {
+			t.Fatalf("last glyph of git worktree remove had no rendered ink inside panel: cmd=%+v panel=%+v", cmdBox, panel.Bounds)
+		}
+	})
 
 	// 3. When height truly requires internal scrolling, the header stays pinned at the top while items scroll.
 	var state menu.ActionMenuState

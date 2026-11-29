@@ -2098,7 +2098,7 @@
   "worktreeMenuPRNoUpstreamReason": "请先发布分支以配置远程上游",
   "worktreeMenuPublish": "发布分支",
   "worktreeMenuPush": "推送分支",
-  "worktreeMenuRemove": "长按移除工作树",
+  "worktreeMenuRemove": "长按移除",
   "worktreeMenuRemoveDirtyReason": "存在 {count} 处未提交改动，请先提交或交给 AI 收口",
   "worktreeMenuRemoveLockedReason": "工作树已锁定，请先解锁再移除",
   "worktreeMenuRemoveRunningReason": "仍有 {count} 个运行中会话，请先停止后再移除",

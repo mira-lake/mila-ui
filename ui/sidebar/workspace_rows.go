@@ -405,7 +405,7 @@ func renderWorkspaceSession(
 		// Slot 2 purple worker badge -> Slot 1 fixed 28-DIP status/archive/keycap).
 		// Runtime tags are completely independent of keyboard shortcuts and never
 		// replace purple worker badges: when worker badges are enabled and slot 3
-		// is shown, slot 2 reserves a fixed 34-DIP width for 0.0 DIP jitter.
+		// is shown, slot 2 reserves a fixed 28-DIP width for 0.0 DIP jitter.
 		// During either spotlight shortcut, competing pill badges desaturate to
 		// monochrome gray and dim without shifting layout.
 		actionFocused := workspaceRowActionFocused(row)

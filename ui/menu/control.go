@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -40,13 +39,10 @@ const (
 
 type submenuSearchKey struct{ anchorID uint64 }
 
-type submenuPanelTrackKey struct{}
-
-type submenuPanelTrack struct {
-	anchorID uint64
-}
+type submenuSearchStateKey struct{}
 
 type submenuSearchState struct {
+	anchorID       uint64
 	query          string
 	autoFocused    bool
 	releaseToPanel bool
@@ -57,6 +53,7 @@ type filteredMenuEntry struct {
 	origGroup  int
 	origItem   int
 	childQuery string
+	category   string
 }
 
 type filteredMenuGroup struct {
@@ -181,15 +178,14 @@ func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, 
 // ArrowUp/ArrowDown act on the current submenu instead of leaking to the parent.
 // Escape clears a non-empty query before returning focus to the submenu panel;
 // '/' and Ctrl+F refocus the field from the panel.
-func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.Tokens, placeholder string, switched bool) (string, ui.Element) {
-	key := submenuSearchKey{anchorID: anchor.ID()}
-	st := ui.Local(panel, key, func() submenuSearchState { return submenuSearchState{} })
-	if switched {
-		*st = submenuSearchState{}
+func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.Tokens, placeholder string) (string, ui.Element) {
+	st := ui.Local(panel, submenuSearchStateKey{}, func() submenuSearchState { return submenuSearchState{} })
+	if st.anchorID != anchor.ID() {
+		*st = submenuSearchState{anchorID: anchor.ID()}
 	}
 	panel.Padding(0, 6, 6, 6)
 	var searchEl ui.Element
-	c.Key(key)
+	c.Key(submenuSearchKey{anchorID: anchor.ID()})
 	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).
 		Sticky().Top(0).
 		Background(menuStickySurface(tok)).
@@ -278,41 +274,46 @@ func menuEntryMatchesQuery(e Entry, q string) bool {
 	return false
 }
 
-func collectMatchingLeaves(groups []MenuGroup, q, category string, origGroup, origItem int, out *[]filteredMenuEntry) {
-	for _, g := range groups {
-		for _, child := range g.Items {
+func collectMatchingLeaves(
+	groups []MenuGroup,
+	source overlay.SubmenuSource[MenuGroup],
+	q, category string,
+	ancestorDisabled bool,
+	origGroup, origItem int,
+	out *[]filteredMenuEntry,
+) {
+	for gi, g := range groups {
+		for ii, child := range g.Items {
+			childDisabled := ancestorDisabled || child.Disabled
 			if len(child.Children) > 0 {
 				nextCategory := category
 				if child.Label != "" {
 					nextCategory = child.Label
 				}
-				collectMatchingLeaves(child.Children, q, nextCategory, origGroup, origItem, out)
+				children := child.Children
+				var next overlay.SubmenuSource[MenuGroup]
+				if source != nil {
+					children, next = source(gi, ii)
+				}
+				collectMatchingLeaves(children, next, q, nextCategory, childDisabled, origGroup, origItem, out)
 				continue
 			}
 			if !menuEntryOwnMatch(child, q) {
 				continue
 			}
 			promoted := child
-			if category != "" {
-				if promoted.Badge == nil {
-					promoted.Badge = &badge.Options{
-						Text: category,
-						Tone: badge.BadgeNeutral,
-					}
-				} else if promoted.Value == "" {
-					promoted.Value = category
-				}
-			}
+			promoted.Disabled = childDisabled
 			*out = append(*out, filteredMenuEntry{
 				entry:     promoted,
 				origGroup: origGroup,
 				origItem:  origItem,
+				category:  category,
 			})
 		}
 	}
 }
 
-func filterMenuGroups(groups []MenuGroup, query string, drillDown bool) []filteredMenuGroup {
+func filterMenuGroups(groups []MenuGroup, source overlay.SubmenuSource[MenuGroup], query string, drillDown bool) []filteredMenuGroup {
 	q := strings.ToLower(strings.TrimSpace(query))
 	out := make([]filteredMenuGroup, 0, len(groups))
 	for gi, g := range groups {
@@ -335,7 +336,12 @@ func filterMenuGroups(groups []MenuGroup, query string, drillDown bool) []filter
 						origItem:  ii,
 					})
 				}
-				collectMatchingLeaves(e.Children, q, e.Label, gi, ii, &matched)
+				children := e.Children
+				var next overlay.SubmenuSource[MenuGroup]
+				if source != nil {
+					children, next = source(gi, ii)
+				}
+				collectMatchingLeaves(children, next, q, e.Label, e.Disabled, gi, ii, &matched)
 				continue
 			}
 			if own || menuEntryMatchesQuery(e, q) {
@@ -390,13 +396,14 @@ func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 	return false
 }
 
-func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth float32, searchPlaceholder string) float32 {
+func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32) float32 {
 	leadingSlot := menuHasLeadingSlot(groups)
 	minW := float32(160)
 	if searchPlaceholder != "" {
 		minW = 228
 	}
 	w := minW
+	var catWidths map[string]float32
 	for _, g := range groups {
 		if g.Label != "" || g.ActionLabel != "" {
 			hw := float32(28)
@@ -412,16 +419,36 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 		}
 		for _, e := range g.Items {
 			w = max(w, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+			if maxWidth > 0 && w >= maxWidth {
+				return maxWidth
+			}
 			if searchPlaceholder != "" && len(e.Children) > 0 {
-				w = max(w, menuDescendantSearchWidth(c, e.Children, e.Label, prefixWidth))
+				if catWidths == nil {
+					catWidths = make(map[string]float32, len(g.Items))
+				}
+				w = max(w, menuDescendantSearchWidth(c, e.Children, e.Label, prefixWidth, maxWidth, catWidths))
+				if maxWidth > 0 && w >= maxWidth {
+					return maxWidth
+				}
 			}
 		}
 	}
 	return w
 }
 
-func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category string, prefixWidth float32) float32 {
+func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category string, prefixWidth, maxWidth float32, catWidths map[string]float32) float32 {
 	var w float32
+	catW := float32(0)
+	if category != "" {
+		cached, ok := catWidths[category]
+		if !ok {
+			cached = menuCategoryBadgeWidth(c, category)
+			catWidths[category] = cached
+		}
+		if cached > 0 {
+			catW = cached + menuItemGap
+		}
+	}
 	for _, g := range groups {
 		for _, child := range g.Items {
 			if len(child.Children) > 0 {
@@ -429,14 +456,17 @@ func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category strin
 				if child.Label != "" {
 					nextCat = child.Label
 				}
-				w = max(w, menuDescendantSearchWidth(c, child.Children, nextCat, prefixWidth))
+				w = max(w, menuDescendantSearchWidth(c, child.Children, nextCat, prefixWidth, maxWidth, catWidths))
+				if maxWidth > 0 && w >= maxWidth {
+					return maxWidth
+				}
 				continue
 			}
-			promoted := child
-			if category != "" && promoted.Badge == nil {
-				promoted.Badge = &badge.Options{Text: category, Tone: badge.BadgeNeutral}
+			rowW := menuCommandRowWidth(c, child, prefixWidth, menuEntryHasLeadingSlot(child)) + catW
+			w = max(w, rowW)
+			if maxWidth > 0 && w >= maxWidth {
+				return maxWidth
 			}
-			w = max(w, menuCommandRowWidth(c, promoted, prefixWidth, menuEntryHasLeadingSlot(promoted)))
 		}
 	}
 	return w

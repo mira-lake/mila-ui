@@ -545,6 +545,182 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 	}
 }
 
+func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisibility(t *testing.T) {
+	open := true
+	wsCore := true
+	usWest := true
+	richFlag := true
+	var actions []string
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		groups := []menu.MenuGroup{{
+			ID: "root",
+			Items: []menu.Entry{{
+				ID:                "filter",
+				Label:             "Filter",
+				SearchPlaceholder: "Search filters...",
+				Children: []menu.MenuGroup{{
+					ID: "facets",
+					Items: []menu.Entry{
+						{
+							ID:       "ws",
+							Label:    "Workspace",
+							Disabled: true,
+							Children: []menu.MenuGroup{{
+								ID: "ws-opts",
+								Items: []menu.Entry{
+									{ID: "ws-core", Label: "core-sdk", Checked: &wsCore, Control: menu.MenuControlCheckbox},
+								},
+							}},
+						},
+						{
+							ID:       "cloud",
+							Label:    "Cloud",
+							Disabled: true,
+							Children: []menu.MenuGroup{{
+								ID: "cloud-regions",
+								Items: []menu.Entry{{
+									ID:    "region",
+									Label: "Region",
+									Children: []menu.MenuGroup{{
+										ID: "region-opts",
+										Items: []menu.Entry{
+											{ID: "reg-west", Label: "us-west-2", Checked: &usWest, Control: menu.MenuControlCheckbox},
+										},
+									}},
+								}},
+							}},
+						},
+						{
+							ID:    "labels",
+							Label: "Meta",
+							Children: []menu.MenuGroup{{
+								ID: "label-opts",
+								Items: []menu.Entry{
+									{
+										ID:      "rich-leaf",
+										Label:   "canary-build",
+										Value:   "v2",
+										Badge:   &badge.Options{Text: "Beta", Tone: badge.BadgeNeutral},
+										Checked: &richFlag,
+										Control: menu.MenuControlCheckbox,
+									},
+								},
+							}},
+						},
+					},
+				}},
+			}},
+		}}
+		ui.Box(c).Fill().Padding(16).Children(func() {
+			menu.DropdownMenu(c, &open, groups, menu.Options{
+				Label: "Controls", Width: 260,
+				OnAction: func(id string) { actions = append(actions, id) },
+			})
+		})
+	}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	filterRow, ok := tt.AccessByRole(ui.RoleMenuItem, "Filter")
+	if !ok {
+		t.Fatal("missing Filter row")
+	}
+	tt.Move(filterRow.Bounds.X+filterRow.Bounds.W/2, filterRow.Bounds.Y+filterRow.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+
+	// 1. Direct disabled parent category propagates Disabled=true to promoted leaf, keeping category tag.
+	tt.Type("core")
+	coreItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "core-sdk")
+	if !ok || !coreItem.Disabled || !tt.HasText("Workspace") {
+		t.Fatalf("promoted leaf under disabled Workspace must be disabled with category tag: ok=%v disabled=%v texts=%v", ok, coreItem.Disabled, tt.Texts())
+	}
+	tt.ClickAt(coreItem.Bounds.X+coreItem.Bounds.W/2, coreItem.Bounds.Y+coreItem.Bounds.H/2)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeySpace)
+	tt.Key(0, ui.KeyEnter)
+	if !wsCore || len(actions) != 0 {
+		t.Fatalf("disabled parent leaf activated via search: wsCore=%v actions=%v", wsCore, actions)
+	}
+
+	// 2. Two-level disabled grandparent propagates Disabled=true through enabled intermediate category.
+	tt.Key(0, ui.KeySlash)
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("us-west")
+	westItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "us-west-2")
+	if !ok || !westItem.Disabled || !tt.HasText("Region") {
+		t.Fatalf("promoted leaf under 2-level disabled ancestor must be disabled with category tag: ok=%v disabled=%v texts=%v", ok, westItem.Disabled, tt.Texts())
+	}
+	tt.ClickAt(westItem.Bounds.X+westItem.Bounds.W/2, westItem.Bounds.Y+westItem.Bounds.H/2)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeySpace)
+	if !usWest || len(actions) != 0 {
+		t.Fatalf("2-level disabled ancestor leaf activated via search: usWest=%v actions=%v", usWest, actions)
+	}
+
+	// 3. Leaf with both Badge and Value keeps its Badge, Value, and search category tag simultaneously.
+	tt.Key(0, ui.KeySlash)
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("canary")
+	if !tt.HasText("canary-build") || !tt.HasText("Meta") || !tt.HasText("Beta") || !tt.HasText("v2") {
+		t.Fatalf("promoted rich leaf lost category, badge, or value: texts=%v", tt.Texts())
+	}
+
+	// 4. Hidden visibility item with Active=true uses muted ink across Light/Dark/OLED,
+	//    while Danger and Highlight preserve their explicit overrides.
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run("active-hidden-"+string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(app)
+			openVis := true
+			hidden := false
+			vt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				groups := []menu.MenuGroup{{
+					ID: "g",
+					Items: []menu.Entry{
+						{ID: "act-on", Label: "ActiveBlueWWW", Active: true},
+						{ID: "vis-off-act", Label: "ActiveHiddenWWW", Active: true, Checked: &hidden, Control: menu.MenuControlVisibility},
+						{ID: "vis-off-danger", Label: "DangerHiddenWWW", Danger: true, Checked: &hidden, Control: menu.MenuControlVisibility},
+					},
+				}}
+				ui.Box(c).Fill().Padding(16).Children(func() {
+					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, Appearance: app, OnAction: func(string) {}})
+				})
+			}, 360, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			vt.Frame()
+			img := vt.Image()
+			hasColor := func(label string, target ui.Color) bool {
+				box, ok := vt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				for y := int(box.Y); y < int(box.Y+box.H); y++ {
+					for x := int(box.X); x < int(box.X+box.W); x++ {
+						px := img.RGBAAt(x, y)
+						dr := int(px.R) - int(target.R)
+						dg := int(px.G) - int(target.G)
+						db := int(px.B) - int(target.B)
+						if dr*dr+dg*dg+db*db < 180 {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if !hasColor("ActiveBlueWWW", tok.Status.Info.Text) {
+				t.Fatalf("%s: ActiveBlueWWW missing Status.Info.Text", mode)
+			}
+			if hasColor("ActiveHiddenWWW", tok.Status.Info.Text) {
+				t.Fatalf("%s: Active=true + Checked=false visibility row painted blue Status.Info.Text", mode)
+			}
+			if !hasColor("DangerHiddenWWW", tok.Action.DangerText) {
+				t.Fatalf("%s: Danger=true hidden visibility row lost Action.DangerText", mode)
+			}
+		})
+	}
+}
+
 func TestCheckedIconlessRowHasOneIconBadge(t *testing.T) {
 	open, checked := false, true
 	tt := ui.NewTester(func(c *ui.Context) {
