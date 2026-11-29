@@ -210,10 +210,11 @@ func TestOpenCallbackCanUnmountTrigger(t *testing.T) {
 }
 
 func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
-	for _, mode := range []string{"window hidden", "unmount", "animated trigger exit"} {
+	for _, mode := range []string{"window hidden", "disabled", "unmount", "animated trigger exit"} {
 		t.Run(mode, func(t *testing.T) {
 			var scope hovercard.Scope
 			mounted := true
+			disabled := false
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
@@ -225,7 +226,7 @@ func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
 				if mode == "animated trigger exit" {
 					anchor.Transition(ui.ElementTransition{ExitDuration: time.Second, Exit: &ui.Motion{Opacity: 0}})
 				}
-				hovercard.HoverCard(c, anchor, hovercard.Options{ID: "ref", Scope: &scope, OpenDelay: -1},
+				hovercard.HoverCard(c, anchor, hovercard.Options{ID: "ref", Scope: &scope, OpenDelay: -1, Disabled: disabled},
 					func() { ui.Text(c, "Preview") })
 			}, 440, 260)
 			moveToHoverTrigger(t, tt, "reference")
@@ -235,6 +236,9 @@ func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
 			}
 			if mode == "window hidden" {
 				tt.SetWindowHidden(true)
+			} else if mode == "disabled" {
+				disabled = true
+				tt.Frame()
 			} else {
 				mounted = false
 			}

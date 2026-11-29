@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 	"time"
@@ -613,5 +614,61 @@ func TestWorkspaceTreeIdleZeroRebuildAndOffscreenRunningSilent(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if builds != settled {
 		t.Fatalf("idle WorkspaceTree rebuilt %d times over 2s with only offscreen running rows", builds-settled)
+	}
+}
+
+func TestHiddenWorkspaceDoesNotCaptureJump(t *testing.T) {
+	projects := sampleWorkspaceProjects()
+	hidden := false
+	jumps := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Hidden(hidden).Children(func() {
+			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{Jump: sidebar.WorkspaceJumpOptions{Enabled: true, ForceActive: true}, OnSelectSession: func(_, _, _ string) { jumps++ }}).Width(340).Height(420)
+		})
+	}, 360, 440)
+	tt.Key(ui.Alt, ui.Key1)
+	if jumps != 1 {
+		t.Fatal("visible shortcut was unavailable")
+	}
+	hidden = true
+	tt.Frame()
+	tt.Key(ui.Alt, ui.Key1)
+	if jumps != 1 {
+		t.Fatal("hidden tree captured shortcut")
+	}
+}
+
+func TestFocusedTailReplacesStatusDot(t *testing.T) {
+	projects := sampleWorkspaceProjects()
+	force, focus := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, ReduceMotion: true, OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+			if s.ID != "s-main" {
+				return false
+			}
+			action := ui.ButtonBase(c).Size(8, 8).Label("Tail")
+			if focus {
+				action.Focus()
+			}
+			return force
+		}}).Width(340).Height(420)
+	}, 360, 440)
+	idle := append([]byte(nil), tt.Image().Pix...)
+	force = true
+	tt.Frame()
+	if bytes.Equal(idle, tt.Image().Pix) {
+		t.Fatal("fixture lacks visible status dot")
+	}
+	force = false
+	focus = true
+	tt.Frame()
+	if !tt.Focused("Tail") {
+		t.Fatal("tail did not receive focus")
+	}
+	focused := append([]byte(nil), tt.Image().Pix...)
+	force = true
+	tt.Frame()
+	if !bytes.Equal(focused, tt.Image().Pix) {
+		t.Error("focusing the tail left the status dot visible")
 	}
 }

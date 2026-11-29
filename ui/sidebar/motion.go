@@ -19,9 +19,9 @@ type guideTarget struct {
 	stop    float32
 }
 
-func animateGuideTrunk(row ui.Element, target guideTarget) float32 {
+func animateGuideTrunk(c *ui.Context, row ui.Element, target guideTarget) float32 {
 	previous := ui.Local(row, "guide-target", func() guideTarget { return target })
-	if previous.childID == target.childID && previous.stop != target.stop {
+	if c.Preferences().ReduceMotion || previous.childID == target.childID && previous.stop != target.stop {
 		// The same destination moved within its group. Follow its native row
 		// transition without animating to an unrelated sibling's junction.
 		row.Jump("guide-trunk", target.stop)

@@ -17,8 +17,8 @@ type PathValueOptions struct {
 }
 
 type pathFit struct {
-	text, font, locale, shown string
-	size, width               float32
+	text, font, locale, shown   string
+	size, width, shownW, shownH float32
 }
 
 // PathValue displays a single-line path with middle ellipsis, preferring the
@@ -31,7 +31,7 @@ type pathFit struct {
 func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
 	size := theme.FontBody
 	if o.Compact {
-		size = 13
+		size = theme.FontLabel
 	}
 	box := ui.Box(c).FillWidth().MinWidth(0).Height(size * 1.5).Clip().Role(ui.RoleText).Label(value).Tooltip(value)
 	fit := ui.Local(box, "path-fit", func() pathFit { return pathFit{width: -1} })
@@ -53,9 +53,11 @@ func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
 				return r
 			}, value)
 			*fit = pathFit{text: value, font: font, locale: locale, size: size, width: r.W, shown: fitPath(display, r.W, measure)}
+			span.Text = fit.shown
+			fit.shownW, fit.shownH = p.MeasureText(0, span)
 		}
 		span.Text = fit.shown
-		width, height := p.MeasureText(0, span)
+		width, height := fit.shownW, fit.shownH
 		x := r.X
 		if rtl {
 			x += r.W - width

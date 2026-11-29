@@ -79,6 +79,10 @@ type notificationClock struct {
 // dismisses the oldest. The returned ID can be used to update or close it.
 // Labels and callbacks belong to the host; this method performs no host I/O.
 func (s *State) Show(c *ui.Context, o Options) string {
+	if s == nil {
+		return ""
+	}
+
 	life := o.Duration
 	if life == 0 {
 		life = 4500 * time.Millisecond
@@ -148,7 +152,7 @@ func (s *State) Show(c *ui.Context, o Options) string {
 
 // Dismiss closes the active notice with id. Empty and unknown IDs have no effect.
 func (s *State) Dismiss(c *ui.Context, id string) {
-	if id == "" {
+	if s == nil || id == "" {
 		return
 	}
 	for _, clock := range s.clocks {
@@ -162,6 +166,10 @@ func (s *State) Dismiss(c *ui.Context, id string) {
 // DismissAll closes the original active notices. Notices opened or replaced
 // by dismissal callbacks remain active.
 func (s *State) DismissAll(c *ui.Context) {
+	if s == nil {
+		return
+	}
+
 	for _, clock := range slices.Clone(s.clocks) {
 		if clock.active {
 			c.CloseToast(clock.id)

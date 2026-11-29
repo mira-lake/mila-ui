@@ -164,7 +164,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			}
 			c.Key("expansion")
 			control := ui.ButtonBase(c).Label(label).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).Shrink(0).
-				Padding(0, 8, 0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
+				Padding(0).PaddingStart(6).PaddingEnd(8).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
 				TextColor(tok.Text.Muted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
 				if o.OnExpandedChange != nil {
 					o.OnExpandedChange(!o.Expanded)
@@ -174,7 +174,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				control.Margin(2, 0, 0, 0)
 			}
 			if o.Flush {
-				control.Padding(0, 6, 0, 0)
+				control.Padding(0).PaddingStart(0).PaddingEnd(6)
 			}
 			tok.ConfigureFocusRing(control, false).FocusRingOffset(0)
 			if !control.IsDisabled() {

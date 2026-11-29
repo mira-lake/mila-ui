@@ -57,6 +57,9 @@ type Options struct {
 func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
 	mount.Bind(c, owner, "palette-owner", s, (*State).dismiss)
+	if s == nil {
+		return ui.Element{}
+	}
 	if !s.Open || c.WindowHidden() || owner.IsDisabled() {
 		s.dismiss()
 		return ui.Element{}
@@ -89,16 +92,20 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	panelMaxH := min(height, max(0, h-topInset-edgeMargin))
 	title := text(o.Title, "paletteTitle")
 	t := c.Theme()
-	var tok theme.Tokens
 	var appearances []*theme.Appearance
-	if app := o.Appearance; app != nil && app.Theme == t {
+	app := o.Appearance
+	match := overlay.ForeignTheme
+	if app != nil {
+		match = overlay.MatchTheme(t, app.Theme)
+	}
+	var tok theme.Tokens
+	if match == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(app)
-		appearances = []*theme.Appearance{app}
 	} else {
 		tok = theme.TokensFor(t)
-		if app != nil && app.Theme == nil {
-			appearances = []*theme.Appearance{app}
-		}
+	}
+	if match != overlay.ForeignTheme {
+		appearances = []*theme.Appearance{app}
 	}
 	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
 		// Anchor the panel at a stable viewport-only top inset so filtering

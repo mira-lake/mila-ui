@@ -118,7 +118,11 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		index = 0
 	}
 	indexBeforeInput := index
-	elements := make([]ui.Element, len(items))
+	var elementsBuf [16]ui.Element
+	elements := elementsBuf[:min(len(items), len(elementsBuf))]
+	if len(elements) < len(items) {
+		elements = make([]ui.Element, len(items))
+	}
 	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1
 	var retainedListFocus bool
 	tok := theme.TokensFor(c.Theme())
@@ -212,38 +216,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 							}
 						}
 						tab.Children(func() {
-							if item.Icon != nil {
-								ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-								if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
-									ic.TextColor(mark)
-								}
-							}
-							label := ui.Text(c, item.Label).MinWidth(0).SingleLine()
-							tip := ""
-							if item.Attention != "" {
-								tip = item.Label + "\n" + item.Attention
-							} else if tab.LayoutBounds().W > 0 {
-								weight := 500
-								if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
-									weight = 600
-								}
-								width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: weight})
-								if width > label.LayoutBounds().W+.5 {
-									tip = item.Label
-								}
-							}
-							if tip != "" {
-								tab.Tooltip(tip)
-								// The full name is already supplied by Label.
-								tab.Description(item.Attention)
-							}
-							if item.Attention != "" {
-								ink := mark
-								if tab.IsDisabled() {
-									ink = tok.Disabled.Icon
-								}
-								ui.Text(c, "\u2022").TextColor(ink).Shrink(0).AccessHidden(true)
-							}
+							renderTabLabel(c, tab, item, on, o, tok, mark)
 							if item.Closable {
 								c.Key("close")
 								button.IconButton(c, closeLabel, icons.X(), button.Style{
@@ -606,4 +579,40 @@ func tabAtSlot(slot, from, to int) int {
 		slot++
 	}
 	return slot
+}
+
+func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on bool, o Options, tok theme.Tokens, mark ui.Color) {
+	if item.Icon != nil {
+		ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
+			ic.TextColor(mark)
+		}
+	}
+	label := ui.Text(c, item.Label).MinWidth(0).SingleLine()
+	tip := ""
+	if item.Attention != "" {
+		tip = item.Label + "\n" + item.Attention
+	} else if tab.LayoutBounds().W > 0 {
+		weight := 500
+		if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
+			weight = 600
+		}
+		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: weight})
+		if width > label.LayoutBounds().W+.5 {
+			tip = item.Label
+		}
+	}
+	if tip != "" {
+		tab.Tooltip(tip)
+		// The full name is already supplied by Label.
+		tab.Description(item.Attention)
+	}
+	if item.Attention != "" {
+		ink := mark
+		if tab.IsDisabled() {
+			ink = tok.Disabled.Icon
+		}
+		ui.Text(c, "\u2022").TextColor(ink).Shrink(0).AccessHidden(true)
+	}
+
 }

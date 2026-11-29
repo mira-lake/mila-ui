@@ -148,9 +148,9 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				Disabled(!r.expanded).DimDisabled(false).AccessHidden(!r.expanded)
 			var inner ui.Element
 			clip.Children(func() {
-				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 4, 2, 44).Children(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0, 1, 10).
-						BorderWidth(0, 0, 0, 2).BorderColor(tone.Border).Children(func() {
+				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 0, 2, 0).PaddingStart(44).PaddingEnd(4).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0).PaddingStart(10).
+						BorderStartWidth(2).BorderColor(tone.Border).Children(func() {
 						ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
 					})
 				})

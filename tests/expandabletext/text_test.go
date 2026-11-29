@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestMeasuredOverflowAndHostState(t *testing.T) {
@@ -475,5 +476,22 @@ func TestWindowHideSettlesDisclosureHeight(t *testing.T) {
 		if !ok || (now.Y > before.Y) != open || tt.FramePending() {
 			t.Fatalf("opening=%v: quick hide/show did not settle, before=%+v now=%+v pending=%v", open, before, now, tt.FramePending())
 		}
+	}
+}
+
+func TestToggleReservesThemeFontWidth(t *testing.T) {
+	host := theme.Theme(false)
+	host.Font = "monospace"
+	open := false
+	label := "iiiiiiiiiiiiii"
+	var expected float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(host)
+		expected, _ = c.MeasureText(0, ui.Span{Font: host.Font, Text: label, Size: theme.FontLabel})
+		expandabletext.Text(c, &open, "one\ntwo\nthree", expandabletext.Options{Lines: 1, MoreLabel: label, LessLabel: "less", ReduceMotion: true})
+	}, 440, 240)
+	button, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || math.Abs(float64(button.Bounds.W-(expected+8+5+12))) > 2 {
+		t.Fatalf("toggle width %.1f; label width %.1f", button.Bounds.W, expected)
 	}
 }

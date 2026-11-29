@@ -220,10 +220,10 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	if !disabled {
 		if elem.Pressed() {
 			bg = tok.Surface.Pressed
-			cutout = tok.Surface.Pressed
+			cutout = theme.Composite(tok.Surface.Pressed, base)
 		} else if elem.Hovered() {
 			bg = tok.Surface.Hover
-			cutout = tok.Surface.Hover
+			cutout = theme.Composite(tok.Surface.Hover, base)
 		}
 	}
 	ink := tok.Text.Primary

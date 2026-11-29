@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,7 +33,7 @@ type menuAppearance struct {
 
 func resolveMenuAppearance(c *ui.Context, appearances ...*theme.Appearance) menuAppearance {
 	if len(appearances) > 0 {
-		if a := appearances[0]; a != nil && a.Theme == c.Theme() {
+		if a := appearances[0]; a != nil && overlay.MatchTheme(c.Theme(), a.Theme) == overlay.WindowTheme {
 			return menuAppearance{adopted: a, tokens: theme.TokensForAppearance(a)}
 		}
 	}
@@ -143,7 +144,7 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 	}
 	item.Border(0, ui.Transparent)
 	if highlighted || pressed {
-		return fill
+		return theme.Composite(fill, tok.Surface.Overlay)
 	}
 	return tok.Surface.Overlay
 }

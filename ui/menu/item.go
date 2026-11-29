@@ -31,6 +31,9 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
+		if !selected {
+			bg = tok.InteractiveSurface(false, true, item.Pressed())
+		}
 		if e.Danger {
 			bg = resolveDangerRowSurface(*tok)
 			cutout = theme.Composite(bg, tok.Surface.Overlay)
@@ -158,7 +161,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 				}
 			}
 		})
-		if e.Icon == nil && legacyIcon == nil && e.IconBadge != nil && e.Avatar == nil {
+		if e.Icon == nil && legacyIcon == nil && e.IconBadge != nil && e.Avatar == nil && (e.Checked == nil || !*e.Checked) {
 			bo := *e.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
@@ -268,7 +271,7 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 	if e.TrailingIcon != nil || len(e.Children) > 0 {
 		w += theme.IconSmall + menuItemGap
 	}
-	if e.Selected != nil || (e.Avatar != nil && e.Checked != nil) {
+	if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
 		w += 16 + menuItemGap
 	}
 	return w

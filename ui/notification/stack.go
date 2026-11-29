@@ -182,14 +182,17 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 
 func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	host := c.Theme()
-	if appearance != nil && appearance.Theme == host {
-		return theme.TokensForAppearance(appearance)
+	if appearance != nil {
+		switch overlay.MatchTheme(host, appearance.Theme) {
+		case overlay.WindowTheme:
+			return theme.TokensForAppearance(appearance)
+		case overlay.MaterialOnly:
+			tok := theme.TokensFor(host)
+			tok.Surface.Overlay = appearance.Overlay
+			return tok
+		}
 	}
-	tok := theme.TokensFor(host)
-	if appearance != nil && appearance.Theme == nil {
-		tok.Surface.Overlay = appearance.Overlay
-	}
-	return tok
+	return theme.TokensFor(host)
 }
 
 type stackMaterialPalette struct {

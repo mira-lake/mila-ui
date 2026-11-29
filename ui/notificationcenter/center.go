@@ -75,16 +75,20 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		l.ReadCount = "{count} read"
 	}
 	t := c.Theme()
-	var tok theme.Tokens
 	var appearances []*theme.Appearance
-	if app := o.Appearance; app != nil && app.Theme == t {
+	app := o.Appearance
+	match := overlay.ForeignTheme
+	if app != nil {
+		match = overlay.MatchTheme(t, app.Theme)
+	}
+	var tok theme.Tokens
+	if match == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(app)
-		appearances = []*theme.Appearance{app}
 	} else {
 		tok = theme.TokensFor(t)
-		if app != nil && app.Theme == nil {
-			appearances = []*theme.Appearance{app}
-		}
+	}
+	if match != overlay.ForeignTheme {
+		appearances = []*theme.Appearance{app}
 	}
 
 	var anchor ui.Element
@@ -327,7 +331,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 			}
 			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
 				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-				Padding(2, 5).Radius(99).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
+				Padding(2, 5).Radius(theme.RadiusPill).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
 		}
 	})
 	b.OnClick(func() {

@@ -284,7 +284,8 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 			if shouldReveal {
 				motion.lastRevealSeq = o.RevealSeq
 			}
-			spotlight := resolveWorkspaceSpotlight(c, motion, o, treeDisabled)
+			spotlightUnavailable := treeDisabled || !root.InView()
+			spotlight := resolveWorkspaceSpotlight(c, motion, o, spotlightUnavailable)
 			clear(motion.nextOpen)
 
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
@@ -420,7 +421,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				}
 			})
 
-			bindWorkspaceJumpShortcuts(c, &spotlight, o, treeDisabled)
+			bindWorkspaceJumpShortcuts(c, &spotlight, o, spotlightUnavailable)
 
 			motion.openGroups, motion.nextOpen = motion.nextOpen, motion.openGroups
 			motion.showWorktrees = o.ShowWorktrees

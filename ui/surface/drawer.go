@@ -53,7 +53,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		anchor.Jump("drawer-progress", 0)
 		motion.open, motion.present = open, false
 	}
-	if !*open && !motion.present {
+	if open == nil || !*open && !motion.present {
 		return ui.Element{}
 	}
 	available := modalAvailable(c, anchor)

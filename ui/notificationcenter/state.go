@@ -72,6 +72,10 @@ type State struct {
 // Invalid IDs or capacity leave the previous snapshot unchanged. Call on the UI
 // thread when data changes. The slice is copied; icons are shared read-only resources.
 func (s *State) SetItems(items []Item) error {
+	if s == nil {
+		return fmt.Errorf("notificationcenter: nil state")
+	}
+
 	if len(items) > MaxItems {
 		return fmt.Errorf("notificationcenter: %d items exceeds capacity %d", len(items), MaxItems)
 	}
@@ -110,7 +114,12 @@ func (s *State) SetItems(items []Item) error {
 }
 
 // UnreadCount returns the accepted unread total, independently of panel visibility.
-func (s *State) UnreadCount() int { return len(s.unread) }
+func (s *State) UnreadCount() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.unread)
+}
 
 // visibleItem resolves a deferred row action against the accepted projection.
 func (s *State) visibleItem(id string) *Item {

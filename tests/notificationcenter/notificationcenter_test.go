@@ -712,6 +712,7 @@ func TestNotificationCenterTrailingOverlaysMirrorInRTL(t *testing.T) {
 				})
 			}, 720, 650)
 			tt.SetLocale("en")
+			var detailInset float32
 			for _, rtl := range []bool{false, true} {
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
@@ -730,6 +731,17 @@ func TestNotificationCenterTrailingOverlaysMirrorInRTL(t *testing.T) {
 						t.Fatal("missing disclosure row")
 					}
 					r := row.Bounds
+					if expanded {
+						detail, ok := tt.Find("Details")
+						if !ok {
+							t.Fatal("missing details")
+						}
+						if !rtl {
+							detailInset = detail.X - r.X
+						} else if delta := r.X + r.W - detail.X - detail.W - detailInset; delta < -1 || delta > 1 {
+							t.Fatalf("detail start inset changed by %.1f", delta)
+						}
+					}
 					tt.Move(r.X+r.W/2, r.Y+r.H/2)
 					action, ok := tt.AccessByRole(ui.RoleButton, "View update")
 					if !ok || (action.Bounds.X+action.Bounds.W/2 < r.X+r.W/2) != rtl {
@@ -746,5 +758,12 @@ func TestNotificationCenterTrailingOverlaysMirrorInRTL(t *testing.T) {
 				click(t, tt, "Update")
 			}
 		})
+	}
+}
+
+func TestAbsentCenterState(t *testing.T) {
+	var state *notificationcenter.State
+	if state.SetItems(nil) == nil || state.UnreadCount() != 0 {
+		t.Fatal("missing state accepted a snapshot or reported unread items")
 	}
 }

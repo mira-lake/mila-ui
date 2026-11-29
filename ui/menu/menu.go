@@ -116,6 +116,10 @@ type Options struct {
 func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o Options) ui.Element {
 	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy || c.WindowHidden())
 	mount.Bind(c, root, menuMountKey{}, open, closeMenu)
+	if open == nil {
+		root.Hidden(true)
+		return ui.Element{}
+	}
 	var trigger ui.Element
 	root.Children(func() {
 		anchor := ui.Box(c.Key(open)).MinWidth(0)
@@ -215,11 +219,11 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		inside = panel.Hovered()
 		if o.HeaderIdentity != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
-				menuIdentityContent(c, *o.HeaderIdentity, 36)
+				menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
 			})
-			menuSeparator(c)
+			menuSeparator(c, &appearance.tokens)
 		} else {
-			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
 		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, string, overlay.SubmenuSource[MenuGroup])
@@ -271,7 +275,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				}
 				groupBox.Children(func() {
 					if shown {
-						menuSeparator(c)
+						menuSeparator(c, &appearance.tokens)
 					}
 					shown = true
 					renderMenuGroupHeader(c, m, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
@@ -330,7 +334,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 		}
 		build(groups, panel, m.Trigger, true, "", "", source)
-		menuFooter(c, m, o.Footer, o.OnAction)
+		menuFooter(c, &appearance.tokens, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
 		}
@@ -463,7 +467,7 @@ func attachSubmenu(panel, item ui.Element, width, gap float32) {
 	panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width + gap)
 }
 
-func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
+func menuHeader(c *ui.Context, tok *theme.Tokens, title, detail string, icon *ui.SVG) {
 	if title == "" && detail == "" {
 		return
 	}
@@ -476,15 +480,15 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 			}
 			if detail != "" {
-				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).LineHeight(1.5)
+				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
 			}
 		})
 	})
-	menuSeparator(c)
+	menuSeparator(c, tok)
 }
 
-func menuSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).Margin(6, 4).Background(theme.TokensFor(c.Theme()).Border.Hairline).Role(ui.RoleSeparator)
+func menuSeparator(c *ui.Context, tok *theme.Tokens) {
+	ui.Box(c).Height(1).Margin(6, 4).Background(tok.Border.Hairline).Role(ui.RoleSeparator)
 }
 
 func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {

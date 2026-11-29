@@ -8,8 +8,8 @@ import (
 
 const (
 	rowHeight    = float32(28)
-	nameSize     = float32(13)
-	leadingWidth = float32(14)
+	nameSize     = theme.FontLabel
+	leadingWidth = theme.IconSmall
 )
 
 // Item describes one information object. ID must be nonempty and unique within

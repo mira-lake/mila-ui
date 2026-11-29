@@ -97,7 +97,7 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool, tok theme.Tokens) {
 	padding, font := float32(10), theme.FontBody
 	if o.Compact {
-		padding, font = 5, 13
+		padding, font = 5, theme.FontLabel
 	}
 	compactLine := o.Compact && item.SingleLine && item.Detail == "" && !o.Vertical
 	if compactLine {

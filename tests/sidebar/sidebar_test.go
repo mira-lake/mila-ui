@@ -410,6 +410,11 @@ func TestSidebarDisabledBranchBlocksDescendantsAndActions(t *testing.T) {
 			},
 		}).Width(300).Height(300)
 	}, 390, 400)
+	parent, ok := tt.AccessByRole(ui.RoleTreeItem, "Disabled project")
+	child, found := tt.AccessByRole(ui.RoleTreeItem, "Child")
+	if !ok || !found || !child.Disabled || child.Bounds.W != parent.Bounds.W {
+		t.Fatalf("disabled rows should occupy the tree width: parent=%+v child=%+v", parent, child)
+	}
 	tt.Click("Child")
 	tt.Click("Action child")
 	tt.Click("Disabled project")

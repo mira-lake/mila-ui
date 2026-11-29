@@ -120,10 +120,10 @@ func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width fl
 	} else if !trig.IsDisabled() {
 		if parts.Open() || trig.Pressed() {
 			trig.Background(tok.Surface.Pressed)
-			cutout = tok.Surface.Pressed
+			cutout = theme.Composite(tok.Surface.Pressed, cutout)
 		} else if trig.Hovered() {
 			trig.Background(tok.Surface.Hover)
-			cutout = tok.Surface.Hover
+			cutout = theme.Composite(tok.Surface.Hover, cutout)
 		}
 	}
 

@@ -95,6 +95,10 @@ type State struct {
 // Open freezes item's occurrence identity, increments the request generation,
 // resets zoom and pan to the initial fitted view, and opens the viewer.
 func (s *State) Open(item Item) Request {
+	if s == nil {
+		return Request{}
+	}
+
 	s.req.Generation = requestGeneration.Add(1)
 	s.req.Origin = item.Origin
 	s.item = item
@@ -109,6 +113,10 @@ func (s *State) Open(item Item) Request {
 // Close dismisses the viewer, advances the request generation so late updates
 // fail, and releases references to the opened item and trigger handle.
 func (s *State) Close() {
+	if s == nil {
+		return
+	}
+
 	s.open = false
 	s.req.Generation = requestGeneration.Add(1)
 	s.item = Item{}
@@ -119,7 +127,7 @@ func (s *State) Close() {
 // Invalidate closes the viewer and rejects pending updates only when the
 // currently open occurrence matches origin. It reports whether it closed.
 func (s *State) Invalidate(origin Origin) bool {
-	if !s.open || s.req.Origin != origin {
+	if s == nil || !s.open || s.req.Origin != origin {
 		return false
 	}
 	s.Close()
@@ -131,7 +139,7 @@ func (s *State) Invalidate(origin Origin) bool {
 // earlier preview while zoomed manually, Apply preserves the on-screen DIP
 // scale so the viewport does not jump unexpectedly.
 func (s *State) Apply(req Request, item Item) bool {
-	if !s.open || req != s.req || item.Origin != req.Origin {
+	if s == nil || !s.open || req != s.req || item.Origin != req.Origin {
 		return false
 	}
 	oldW, oldH := ui.ImageSize(s.item.Image)
@@ -153,15 +161,20 @@ func (s *State) Apply(req Request, item Item) bool {
 }
 
 // IsOpen reports whether the viewer is currently open.
-func (s *State) IsOpen() bool { return s.open }
+func (s *State) IsOpen() bool { return s != nil && s.open }
 
 // Request returns the active or most recent request token.
-func (s *State) Request() Request { return s.req }
+func (s *State) Request() Request {
+	if s == nil {
+		return Request{}
+	}
+	return s.req
+}
 
 // Current returns a snapshot of the currently displayed item, or a zero Item
 // when closed.
 func (s *State) Current() Item {
-	if !s.open {
+	if s == nil || !s.open {
 		return Item{}
 	}
 	return s.item
@@ -170,12 +183,15 @@ func (s *State) Current() Item {
 // IsFitted reports whether the viewer is resting in fit-to-stage mode with zero
 // pan offset.
 func (s *State) IsFitted() bool {
-	return s.mode == zoomFit && s.panX == 0 && s.panY == 0
+	return s != nil && s.mode == zoomFit && s.panX == 0 && s.panY == 0
 }
 
 // EffectiveScale returns the most recently resolved DIP scale factor, or 1 when
 // not yet laid out.
 func (s *State) EffectiveScale() float32 {
+	if s == nil {
+		return 1
+	}
 	if s.mode == zoomCustom && s.scale > 0 {
 		return s.scale
 	}
@@ -186,11 +202,16 @@ func (s *State) EffectiveScale() float32 {
 }
 
 // Pan returns the current stage center offset in DIPs.
-func (s *State) Pan() (x, y float32) { return s.panX, s.panY }
+func (s *State) Pan() (x, y float32) {
+	if s == nil {
+		return 0, 0
+	}
+	return s.panX, s.panY
+}
 
 // Fit returns the image to the available stage bounds and centers the viewport.
 func (s *State) Fit() {
-	if !s.open {
+	if s == nil || !s.open {
 		return
 	}
 	s.resetViewport()
@@ -218,7 +239,7 @@ func (s *State) ZoomOut() {
 }
 
 func (s *State) zoom(action stageAction) {
-	if !s.open {
+	if s == nil || !s.open {
 		return
 	}
 	if s.lastFitScale <= 0 {

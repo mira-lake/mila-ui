@@ -205,3 +205,51 @@ func TestImageDragDoesNotSurviveWindowHide(t *testing.T) {
 		t.Fatalf("a press from before the window hid still acted on the viewer: pan=%v, open=%v", after, state.IsOpen())
 	}
 }
+
+func TestViewerModalNumpadCommands(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(1200, 800)})
+	tt := ui.NewTester(func(c *ui.Context) { imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true}) }, 600, 400)
+	for _, key := range []ui.KeyCode{ui.CodeNumpadAdd, ui.CodeNumpad1, ui.CodeNumpadSubtract, ui.CodeNumpad0} {
+		before := state.EffectiveScale()
+		for _, mods := range []ui.Modifiers{ui.Ctrl, ui.Alt, ui.Super, ui.Shift} {
+			tt.CodeDown(mods, key)
+			tt.CodeUp(mods, key)
+			if got := state.EffectiveScale(); got != before {
+				t.Fatalf("modified keypad chord %v+%v changed scale from %v to %v", mods, key, before, got)
+			}
+		}
+		tt.CodeDown(0, key)
+		tt.CodeUp(0, key)
+		if before == state.EffectiveScale() {
+			t.Errorf("scale unchanged after %v", key)
+		}
+	}
+	if !state.IsFitted() {
+		t.Error("numpad zero did not restore fit")
+	}
+}
+func TestAbsentViewerState(t *testing.T) {
+	var state *imageviewer.State
+	req := state.Open(imageviewer.Item{})
+	state.ZoomIn()
+	state.Close()
+	if state.IsOpen() || state.Apply(req, imageviewer.Item{}) || state.Request() != (imageviewer.Request{}) || state.EffectiveScale() != 1 {
+		t.Error("absent viewer reported active image")
+	}
+}
+
+func TestEmptyStageShowsErrorOnce(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Title: "Preview", Error: "Image unavailable"})
+	tt := ui.NewTester(func(c *ui.Context) { imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true}) }, 600, 400)
+	count := 0
+	for _, v := range tt.Texts() {
+		if v == "Image unavailable" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("found %d copies of error", count)
+	}
+}
