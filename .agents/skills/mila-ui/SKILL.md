@@ -79,6 +79,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Live activity indicator or status bar | `working.WorkingBar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |
 | Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` | Observed counts only; host runs compaction |
 | Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` | Retain `RailState`; call `RailState.Close()` |
+| Discrete service uptime history bar & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |
+| Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollup bars with affected-service tooltips |
 
 ## 3. State, identity and appearance
 

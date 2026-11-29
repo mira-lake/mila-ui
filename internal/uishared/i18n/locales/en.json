@@ -1975,5 +1975,144 @@
   "@scrollProgressLabel": {
     "description": "Default accessible label for a scroll reading progress bar or ring."
   },
+  "statusBarLabel": "Service status history",
+  "@statusBarLabel": {
+    "description": "Default accessible label for a discrete service status history bar."
+  },
+  "statusBarEmpty": "No status history",
+  "@statusBarEmpty": {
+    "description": "Fallback text shown when a status history bar has no segments."
+  },
+  "statusBarOperational": "Operational",
+  "@statusBarOperational": {
+    "description": "Default label for the operational status bar category."
+  },
+  "statusBarDegraded": "Degraded",
+  "@statusBarDegraded": {
+    "description": "Default label for the degraded status bar category."
+  },
+  "statusBarOutage": "Outage",
+  "@statusBarOutage": {
+    "description": "Default label for the outage status bar category."
+  },
+  "statusBarMaintenance": "Maintenance",
+  "@statusBarMaintenance": {
+    "description": "Default label for the maintenance status bar category."
+  },
+  "statusBarUnknown": "Unknown",
+  "@statusBarUnknown": {
+    "description": "Default label for unknown or missing status bar segments."
+  },
+  "statusBarLegendLabel": "Status legend",
+  "@statusBarLegendLabel": {
+    "description": "Accessible label for the status bar legend group."
+  },
+  "statusBarInspectHint": "Hover or use Left and Right arrows to inspect periods; Esc dismisses",
+  "@statusBarInspectHint": {
+    "description": "Accessible keyboard inspection hint for a status history bar."
+  },
+  "statusBarSegmentAccessible": "{label}, {status}",
+  "@statusBarSegmentAccessible": {
+    "description": "Accessible reading combining a segment label and its status.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "statusBarSegmentFallback": "Period {index}",
+  "@statusBarSegmentFallback": {
+    "description": "Fallback segment label when a status bar segment omits its label.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewTitle": "Machine view",
+  "@machineViewTitle": {
+    "description": "Default title for the multi-machine service status overview."
+  },
+  "machineViewEmpty": "No machines available",
+  "@machineViewEmpty": {
+    "description": "Empty-state text when no machines are supplied to the machine view."
+  },
+  "machineViewNoServices": "No monitored services",
+  "@machineViewNoServices": {
+    "description": "Empty-state text when a machine has no monitored services."
+  },
+  "machineViewAllHealthy": "All operational",
+  "@machineViewAllHealthy": {
+    "description": "Summary badge text when every machine or service is operational."
+  },
+  "machineViewHealthyRatio": "{healthy}/{total} healthy",
+  "@machineViewHealthyRatio": {
+    "description": "Summary count of operational machines or services out of total.",
+    "placeholders": {
+      "healthy": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewServiceCount": "{count} services",
+  "@machineViewServiceCount": {
+    "description": "Service count subtitle for a machine group.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewAllServicesOperational": "All {count} services operational",
+  "@machineViewAllServicesOperational": {
+    "description": "Collapsed rollup tooltip note when every service on a machine is operational in a period.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewMoreAffected": "+{count} more",
+  "@machineViewMoreAffected": {
+    "description": "Overflow suffix listing additional affected services in a collapsed rollup tooltip.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewIssueCount": "{count} affected",
+  "@machineViewIssueCount": {
+    "description": "Summary count of non-operational services on a machine.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewExpand": "Expand {name}",
+  "@machineViewExpand": {
+    "description": "Accessible disclosure label to expand a collapsed machine group.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "machineViewCollapse": "Collapse {name}",
+  "@machineViewCollapse": {
+    "description": "Accessible disclosure label to collapse an expanded machine group.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "worktreeMenuViewDiff": "View changes"
 }

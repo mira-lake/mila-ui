@@ -145,6 +145,8 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"工作台":          icons.PanelsLeftBottom,
 	"设置页面":         icons.Settings,
 	"资源管理页面":       icons.Boxes,
+	"服务状态条":        icons.Activity,
+	"机器视图":         icons.Server,
 }
 
 func browserModuleIcon(module string) *ui.SVG {

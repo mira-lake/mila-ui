@@ -134,6 +134,8 @@ var navigationEnglishNames = map[string]string{
 	"项目与会话导航":      "Projects & Sessions",
 	"遮盖文本":         "Spoiler Text",
 	"活动指示器":        "Activity Indicator",
+	"服务状态条":        "Status Bar",
+	"机器视图":         "Machine View",
 }
 
 type catalogNames struct {

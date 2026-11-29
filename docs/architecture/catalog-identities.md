@@ -528,3 +528,5 @@ All 520 active component forms use named families.
 | `ScrollProgress-01` | Scroll Progress | `scroll-progress` | 803 | [Usage](../components/scroll-progress.md) |
 | `Input-10` | Floating Label Input | `input-float` | 804 | [Usage](../components/input.md#floating-label-input) |
 | `MorphIcon-01` | Morphing Icons | `morph-icon` | 805 | [Usage](../components/morph-icon.md) |
+| `StatusBar-01` | Service Status Bar | `status-bar` | 806 | [Usage](../components/status-bar.md) |
+| `MachineView-01` | Machine Status View | `machine-view` | 807 | [Usage](../components/machine-view.md) |

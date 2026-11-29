@@ -85,7 +85,7 @@ var responsibilityLayer = map[string]int{
 	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
 	"ui/annotation": 3,
 	"ui/inlineedit": 3, "ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
-	"ui/markdown": 3, "ui/meter": 3, "ui/pathpicker": 3, "ui/quotapool": 3, "ui/sidebar": 3, "ui/split": 3,
+	"ui/markdown": 3, "ui/machineview": 3, "ui/meter": 3, "ui/pathpicker": 3, "ui/quotapool": 3, "ui/sidebar": 3, "ui/split": 3,
 	"ui/table": 3, "ui/terrain": 3, "ui/timer": 3, "ui/treetable": 3, "ui/working": 3,
 }
 

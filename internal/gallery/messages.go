@@ -128,6 +128,8 @@ var navigationMessageKeys = map[string]string{
 	"分页":           "navPagination",
 	"数据展示":         "navData",
 	"状态与反馈":        "navFeedback",
+	"服务状态条":        "navStatusBar",
+	"机器视图":         "navMachineView",
 	"悬浮卡片":         "navHoverCard",
 	"图片查看器":        "navImageViewer",
 	"布局与容器":        "navLayout",

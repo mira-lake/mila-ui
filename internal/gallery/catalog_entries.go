@@ -551,4 +551,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("HelpTip-01", "Markdown Help & Info Bubble", helpTipCatalogEntry(0)),
 	catalogIdentity("HelpTip-02", "Grouped Shortcuts Cheat Sheet", helpTipCatalogEntry(1)),
 	catalogIdentity("HelpTip-03", "Multi-Section & Custom Legend Bubble", helpTipCatalogEntry(2)),
+	catalogIdentity("StatusBar-01", "Service Status Bar", statusBarCatalogEntry()),
+	catalogIdentity("MachineView-01", "Machine Status View", machineViewCatalogEntry()),
 })
