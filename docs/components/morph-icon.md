@@ -100,8 +100,9 @@ func (s *ToolbarState) View(c *ui.Context) {
   grid), staying sharp at 14, 16, 20, and 24 DIP across HiDPI scales and Light,
   Dark, and OLED Pure Black appearances. Omitting `MorphOptions.Color` inherits
   the painter's active theme `Text` color; `MorphCheck` automatically chooses
-  the higher-contrast checkmark color between the active theme's `Background`
-  and `Text` unless `MorphOptions.CheckColor` is supplied.
+  the highest-contrast visible color among the active theme's `Background`,
+  `Text`, and `Surface` against the resolved fill unless
+  `MorphOptions.CheckColor` is supplied.
 
 ## Low-level painting and lookup
 

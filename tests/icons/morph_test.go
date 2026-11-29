@@ -46,18 +46,28 @@ func TestMorphVariantCatalogAndLookup(t *testing.T) {
 		t.Fatalf("invalid variant Valid=%v String=%q, want false and empty", invalid.Valid(), invalid.String())
 	}
 
-	// Invalid variant must render nothing and schedule zero frames.
-	active := false
+	// Invalid variant must render nothing, schedule zero frames, and reset
+	// any prior local state on the same key (valid -> invalid -> valid).
+	variant := icons.MorphMenu
+	active := true
 	tt := ui.NewTester(func(c *ui.Context) {
-		icons.Morph(c.Key("invalid"), invalid, active, icons.MorphOptions{Size: 24})
+		icons.Morph(c.Key("slot"), variant, active, icons.MorphOptions{Size: 24})
 	}, 32, 32)
 	if tt.FramePending() {
-		t.Fatal("invalid variant scheduled frame on mount")
+		t.Fatal("initial valid mount scheduled idle frame")
 	}
-	active = true
+	variant = invalid
+	active = false
 	tt.Frame()
 	if tt.FramePending() {
-		t.Fatal("invalid variant scheduled frame on toggle")
+		t.Fatal("invalid variant scheduled frame")
+	}
+	// Returning to the original variant with active=false must mount freshly settled
+	// rather than animating from the stale active=true state before invalidation.
+	variant = icons.MorphMenu
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("returning from invalid to prior variant reused stale local state and animated")
 	}
 }
 
@@ -223,6 +233,35 @@ func TestMorphMidFlightReversalSeamlessAndZeroIdleFrames(t *testing.T) {
 	}
 }
 
+func TestMorphSubMillisecondDurationBound(t *testing.T) {
+	ink := ui.RGB(235, 240, 248)
+	bg := ui.RGB(18, 20, 24)
+	active := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(24, 24).Background(bg).Children(func() {
+			icons.Morph(c.Key("fast"), icons.MorphSidebar, active, icons.MorphOptions{
+				Size:     24,
+				Color:    ink,
+				Duration: 500 * time.Microsecond,
+			})
+		})
+	}, 24, 24)
+	activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+		icons.PaintMorph(p, r, icons.MorphSidebar, 1, ink)
+	})
+	active = true
+	tt.Frame()
+	// Advance past 500us; short custom duration must settle cleanly without
+	// being stretched to 1ms.
+	tt.Advance(20 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("sub-millisecond custom duration did not settle")
+	}
+	if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+		t.Fatal("sub-millisecond custom duration did not settle on active pose")
+	}
+}
+
 func TestMorphReduceMotionAndInstant(t *testing.T) {
 	ink := ui.RGB(235, 240, 248)
 	bg := ui.RGB(18, 20, 24)
@@ -304,46 +343,123 @@ func TestMorphReduceMotionAndInstant(t *testing.T) {
 }
 
 func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
-	t.Run("hidden_route", func(t *testing.T) {
+	ink := ui.RGB(235, 240, 248)
+	bg := ui.RGB(18, 20, 24)
+
+	t.Run("hidden_route_immediate_settle_on_return", func(t *testing.T) {
+		hidden := false
 		active := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Hidden(true).Children(func() {
-				icons.Morph(c.Key("m"), icons.MorphGrid, active, icons.MorphOptions{Size: 24})
+			ui.Box(c).Size(24, 24).Background(bg).Children(func() {
+				ui.Box(c).Size(24, 24).Hidden(hidden).Children(func() {
+					icons.Morph(c.Key("m"), icons.MorphGrid, active, icons.MorphOptions{Size: 24, Color: ink})
+				})
 			})
-		}, 64, 64)
+		}, 24, 24)
+		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphGrid, 1, ink)
+		})
+
+		// Hide route, flip active, then immediately reveal at the exact same timestamp:
+		// must already be settled at target with zero pending frames.
+		hidden = true
+		tt.Frame()
 		active = true
 		tt.Frame()
 		if tt.FramePending() {
 			t.Fatal("hidden ancestor route scheduled animation frames")
 		}
+		hidden = false
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("returning from hidden route resumed animation instead of settling immediately")
+		}
+		if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+			t.Fatal("returning from hidden route did not show settled target pose")
+		}
+
+		// Also verify hiding mid-flight settles immediately when revealed back.
+		active = false
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		if !tt.FramePending() {
+			t.Fatal("expected active animation before hiding")
+		}
+		hidden = true
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("hiding mid-flight did not halt frames")
+		}
+		hidden = false
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("revealing after mid-flight hide resumed stale animation")
+		}
+		inactiveRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphGrid, 0, ink)
+		})
+		if !bytes.Equal(tt.Image().Pix, inactiveRef.Pix) {
+			t.Fatal("revealing after mid-flight hide did not settle at target pose")
+		}
 	})
 
-	t.Run("offscreen_clip", func(t *testing.T) {
+	t.Run("offscreen_clip_immediate_settle_on_return", func(t *testing.T) {
+		spacer := float32(0)
 		active := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Size(64, 64).Clip().Children(func() {
-				ui.Box(c).Size(64, 240)
-				icons.Morph(c.Key("m"), icons.MorphPlay, active, icons.MorphOptions{Size: 24})
+			ui.Column(c).Size(24, 24).Clip().Background(bg).Children(func() {
+				if spacer > 0 {
+					ui.Box(c).Size(24, spacer).Shrink(0)
+				}
+				icons.Morph(c.Key("m"), icons.MorphPlay, active, icons.MorphOptions{Size: 24, Color: ink})
 			})
-		}, 64, 64)
+		}, 24, 24)
+		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphPlay, 1, ink)
+		})
+
+		// Push completely outside clip, flip active, then immediately bring back at same timestamp.
+		spacer = 240
+		tt.Frame()
 		active = true
 		tt.Frame()
 		if tt.FramePending() {
 			t.Fatal("offscreen clipped Morph scheduled animation frames")
+		}
+		spacer = 0
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("returning from offscreen clip resumed animation instead of settling")
+		}
+		if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+			t.Fatal("returning from offscreen clip did not render settled target pose")
 		}
 	})
 
 	t.Run("inactive_and_hidden_window", func(t *testing.T) {
 		active := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			icons.Morph(c.Key("m"), icons.MorphSidebar, active, icons.MorphOptions{Size: 24})
-		}, 48, 48)
+			ui.Box(c).Size(24, 24).Background(bg).Children(func() {
+				icons.Morph(c.Key("m"), icons.MorphSidebar, active, icons.MorphOptions{Size: 24, Color: ink})
+			})
+		}, 24, 24)
+		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphSidebar, 1, ink)
+		})
+		inactiveRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphSidebar, 0, ink)
+		})
+
 		tt.SetWindowActive(false)
 		active = true
 		tt.Frame()
 		if tt.FramePending() {
 			t.Fatal("inactive window scheduled animation frames")
 		}
+		if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+			t.Fatal("inactive window did not settle to active pose")
+		}
+
 		tt.SetWindowActive(true)
 		tt.SetWindowHidden(true)
 		active = false
@@ -351,32 +467,63 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("hidden window scheduled animation frames")
 		}
+		tt.SetWindowHidden(false)
+		if tt.FramePending() {
+			t.Fatal("unhiding window resumed stale animation")
+		}
+		if !bytes.Equal(tt.Image().Pix, inactiveRef.Pix) {
+			t.Fatal("unhiding window did not show settled inactive pose")
+		}
 	})
 
 	t.Run("disabled_ancestor_early_and_late", func(t *testing.T) {
 		active := false
+		earlyDisabled := false
 		lateDisabled := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			// Apply Disabled(true) AFTER Children so build-pass box.IsDisabled() is still false.
-			wrap := ui.Box(c).Size(32, 32).Children(func() {
-				icons.Morph(c.Key("m"), icons.MorphCheck, active, icons.MorphOptions{Size: 24})
+			outer := ui.Box(c).Size(24, 24).Background(bg).Disabled(earlyDisabled).DimDisabled(false)
+			outer.Children(func() {
+				wrap := ui.Box(c).Size(24, 24).DimDisabled(false).Children(func() {
+					icons.Morph(c.Key("m"), icons.MorphCheck, active, icons.MorphOptions{Size: 24, Color: ink})
+				})
+				if lateDisabled {
+					wrap.Disabled(true)
+				}
 			})
-			if lateDisabled {
-				wrap.Disabled(true)
-			}
-		}, 32, 32)
+		}, 24, 24)
+		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphCheck, 1, ink)
+		})
+		inactiveRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
+			icons.PaintMorph(p, r, icons.MorphCheck, 0, ink)
+		})
 
-		// Toggle while late-disabled: must settle immediately with 0 pending frames.
-		lateDisabled = true
+		// Early Disabled(true) applied before Children.
+		earlyDisabled = true
 		active = true
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("early-disabled ancestor scheduled animation frames")
+		}
+		if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+			t.Fatal("early-disabled ancestor did not settle to active pose")
+		}
+
+		// Late Disabled(true) applied after Children.
+		earlyDisabled = false
+		lateDisabled = true
+		active = false
 		tt.Frame()
 		if tt.FramePending() {
 			t.Fatal("late-disabled ancestor scheduled animation frames")
 		}
+		if !bytes.Equal(tt.Image().Pix, inactiveRef.Pix) {
+			t.Fatal("late-disabled ancestor did not settle to inactive pose")
+		}
 
-		// Mid-flight late-disable must immediately halt animation.
+		// Mid-flight late-disable must immediately halt animation and settle.
 		lateDisabled = false
-		active = false
+		active = true
 		tt.Frame()
 		if !tt.FramePending() {
 			t.Fatal("expected active animation after re-enabling")
@@ -387,10 +534,13 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("late-disabling mid-flight did not halt animation frames")
 		}
+		if !bytes.Equal(tt.Image().Pix, activeRef.Pix) {
+			t.Fatal("late-disabling mid-flight did not settle to active pose")
+		}
 	})
 }
 
-func TestMorphThemesDPIAndHostButtonComposition(t *testing.T) {
+func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 	modes := []theme.AppearanceMode{
 		theme.AppearanceLight,
 		theme.AppearanceDark,
@@ -400,39 +550,77 @@ func TestMorphThemesDPIAndHostButtonComposition(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			for _, scale := range []float32{1, 2} {
-				active := true
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
 					tok := theme.TokensForAppearance(app)
 					ui.Row(c).Background(tok.Surface.Canvas).Padding(8).Gap(8).Children(func() {
 						for _, v := range icons.MorphVariants() {
-							icons.Morph(c.Key(v.String()), v, active, icons.MorphOptions{Size: 20})
+							icons.Morph(c.Key(v.String()), v, true, icons.MorphOptions{Size: 20})
 						}
-						// MorphCheck with light foreground on Primary surface must still draw a contrasting checkmark.
-						icons.Morph(c.Key("check-on-primary"), icons.MorphCheck, true, icons.MorphOptions{
-							Size:  20,
-							Color: tok.Action.OnPrimary,
-						})
 					})
-				}, 300, 48)
+				}, 260, 48)
 				tt.SetScale(scale)
 				if tt.FramePending() {
 					t.Fatalf("%s scale=%g kept frames pending at rest", mode, scale)
 				}
-				// Verify MorphCheck active differs from plain filled square (checkmark cutout is visible).
-				checkOn := renderThemeIcon(t, app, 24, func(c *ui.Context) {
-					icons.Morph(c.Key("chk"), icons.MorphCheck, true, icons.MorphOptions{Size: 24})
-				})
-				checkOff := renderThemeIcon(t, app, 24, func(c *ui.Context) {
-					icons.Morph(c.Key("chk"), icons.MorphCheck, false, icons.MorphOptions{Size: 24})
-				})
-				if changed, _, _ := pixelDiffStats(checkOff, checkOn); changed < 20 {
-					t.Errorf("%s MorphCheck active vs inactive diff too small: %d px", mode, changed)
+
+				// At the exact same DPR scale, verify active MorphCheck renders a visible
+				// checkmark cutout that differs from a plain solid filled box of the same ink.
+				for _, tc := range []struct {
+					label string
+					color ui.Color
+				}{
+					{"inherited_text", ui.Color{}},
+					{"on_primary", theme.TokensForAppearance(app).Action.OnPrimary},
+				} {
+					ink := tc.color
+					if ink == (ui.Color{}) {
+						ink = app.Theme.Text
+					}
+					checkOn := renderThemeIconScaled(t, app.Theme, 24, scale, func(c *ui.Context) {
+						icons.Morph(c.Key("chk"), icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: tc.color})
+					})
+					solidBox := renderThemeIconScaled(t, app.Theme, 24, scale, func(c *ui.Context) {
+						ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+							p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, ink, 4)
+							p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, ink, 4, 2)
+						})
+					})
+					changed, maxDelta, _ := pixelDiffStats(solidBox, checkOn)
+					if changed < int(10*scale) || maxDelta < 40 {
+						t.Errorf("%s %s scale=%g: MorphCheck checkmark cutout not clearly visible over solid fill (changed=%d maxDelta=%d)",
+							mode, tc.label, scale, changed, maxDelta)
+					}
 				}
 			}
 		})
 	}
 
+	// Custom theme with transparent Background (e.g. vibrancy window), white Text,
+	// and dark Surface must NOT pick transparent Background and drop the checkmark.
+	t.Run("transparent_background_theme", func(t *testing.T) {
+		customTheme := ui.DarkTheme()
+		customTheme.Background = ui.Color{} // transparent black
+		customTheme.Text = ui.RGB(255, 255, 255)
+		customTheme.Surface = ui.RGB(24, 26, 30)
+
+		checkOn := renderThemeIconScaled(t, customTheme, 24, 1, func(c *ui.Context) {
+			icons.Morph(c.Key("chk"), icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: customTheme.Text})
+		})
+		solidBox := renderThemeIconScaled(t, customTheme, 24, 1, func(c *ui.Context) {
+			ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, customTheme.Text, 4)
+				p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, customTheme.Text, 4, 2)
+			})
+		})
+		changed, maxDelta, _ := pixelDiffStats(solidBox, checkOn)
+		if changed < 10 || maxDelta < 80 {
+			t.Fatalf("transparent-background theme dropped MorphCheck checkmark (changed=%d maxDelta=%d)", changed, maxDelta)
+		}
+	})
+}
+
+func TestMorphHostButtonCompositionAndVariantChange(t *testing.T) {
 	// Host button owns click & accessible name; icon stays decorative and passes clicks through.
 	toggled := false
 	variant := icons.MorphPlay
@@ -483,14 +671,19 @@ func TestMorphNonFiniteSizeAndStrokeFallback(t *testing.T) {
 	}
 }
 
-func renderThemeIcon(t *testing.T, app *theme.Appearance, size int, build func(*ui.Context)) *image.RGBA {
+func renderThemeIconScaled(t *testing.T, th *ui.Theme, size int, scale float32, build func(*ui.Context)) *image.RGBA {
 	t.Helper()
+	bg := th.Background
+	if bg.A == 0 {
+		bg = ui.RGB(18, 20, 24)
+	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		ui.Box(c).Size(float32(size), float32(size)).Background(app.Theme.Background).Children(func() {
+		c.SetTheme(th)
+		ui.Box(c).Size(float32(size), float32(size)).Background(bg).Children(func() {
 			build(c)
 		})
 	}, size, size)
+	tt.SetScale(scale)
 	return cloneRGBA(tt.Image())
 }
 

@@ -12,12 +12,13 @@ import (
 )
 
 const (
-	morphIconID   = "morph-icon"
-	morphIconPage = 805
+	morphIconID    = "morph-icon"
+	morphIconPage  = 805
+	morphIconCount = len(morphIconItems)
 )
 
 type morphIconDemo struct {
-	Active     [8]bool
+	Active     [morphIconCount]bool
 	BtnSidebar bool
 	BtnMenu    bool
 	BtnPlay    bool
@@ -26,12 +27,7 @@ type morphIconDemo struct {
 	BtnPrimary bool
 	Size       string
 	Reduced    bool
-	code       exampleCodeCache[morphIconCodeKey]
-}
-
-type morphIconCodeKey struct {
-	Size    string
-	Reduced bool
+	code       exampleCodeCache[string]
 }
 
 type morphIconFamily struct {
@@ -43,9 +39,7 @@ func newMorphIconFamily() morphIconFamily {
 		Size: "24",
 	}
 	preview := morphIconDemo{
-		Active:  [8]bool{false, true, false, true, true, false, false, true},
-		Size:    "20",
-		Reduced: true,
+		Active: [morphIconCount]bool{false, true, false, true, true, false, false, true},
 	}
 	return morphIconFamily{
 		Forms:    [1]morphIconDemo{live},
@@ -78,7 +72,7 @@ type morphIconMeta struct {
 	onKey   string
 }
 
-var morphIconItems = [8]morphIconMeta{
+var morphIconItems = [...]morphIconMeta{
 	{variant: icons.MorphSidebar, title: "Sidebar", offKey: "SidebarOff", onKey: "SidebarOn"},
 	{variant: icons.MorphList, title: "List", offKey: "ListOff", onKey: "ListOn"},
 	{variant: icons.MorphGrid, title: "Grid", offKey: "GridOff", onKey: "GridOn"},
@@ -160,7 +154,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 					button.Button(c, morphIconCopy(locale, "Reset"), button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: activeCount == 0, ReduceMotion: d.Reduced},
 					}).OnClick(func() {
-						d.Active = [8]bool{}
+						d.Active = [morphIconCount]bool{}
 					})
 				})
 			})
@@ -341,10 +335,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 }
 
 func (d *morphIconDemo) source() string {
-	return d.code.get(morphIconCodeKey{
-		Size:    d.Size,
-		Reduced: d.Reduced,
-	}, func() string {
+	return d.code.get(d.Size, func() string {
 		size := morphIconSizeDIP(d.Size)
 		return fmt.Sprintf(`// Standalone decorative morphing icon driven by caller-owned state.
 icons.Morph(c.Key("menu-glyph"), icons.MorphMenu, open, icons.MorphOptions{

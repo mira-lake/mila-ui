@@ -62,16 +62,11 @@ func (v MorphVariant) String() string {
 // MorphVariants returns a fresh slice containing all built-in two-state morph
 // variants in display order.
 func MorphVariants() []MorphVariant {
-	return []MorphVariant{
-		MorphSidebar,
-		MorphList,
-		MorphGrid,
-		MorphCompact,
-		MorphMenu,
-		MorphSearch,
-		MorphPlay,
-		MorphCheck,
+	out := make([]MorphVariant, len(morphVariantNames))
+	for i := range morphVariantNames {
+		out[i] = MorphVariant(i)
 	}
+	return out
 }
 
 func paintMorphRecipe(
@@ -293,7 +288,6 @@ func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32,
 	if t < .999 {
 		fillInk = ink.Alpha(t)
 	}
-	emitMorphRoundRect(scratch, ox, oy, scale, 4, 4, 16, 16, 4)
 	p.FillPath(scratch, fillInk)
 
 	mark := checkInk
@@ -320,22 +314,63 @@ func morphContrastColor(ink ui.Color, t *ui.Theme) ui.Color {
 	if t == nil {
 		return ui.Color{}
 	}
-	if morphContrastRatio(ink, t.Background) >= morphContrastRatio(ink, t.Text) {
-		return t.Background
+	fill := morphRGBA(ink)
+	if t.Background.A > 0 {
+		fill = morphBlendOver(fill, morphRGBA(t.Background))
 	}
-	return t.Text
+	fillLum := morphRGBLuminance(fill)
+
+	candidates := [3]ui.Color{t.Background, t.Text, t.Surface}
+	var best ui.Color
+	bestRatio := float64(-1)
+	for _, cand := range candidates {
+		if cand.A == 0 {
+			continue
+		}
+		over := morphBlendOver(morphRGBA(cand), fill)
+		candLum := morphRGBLuminance(over)
+		hi, lo := fillLum, candLum
+		if hi < lo {
+			hi, lo = lo, hi
+		}
+		ratio := (hi + 0.05) / (lo + 0.05)
+		if ratio > bestRatio {
+			bestRatio = ratio
+			best = cand
+		}
+	}
+	return best
 }
 
-func morphContrastRatio(a, b ui.Color) float64 {
-	la := morphRelativeLuminance(a)
-	lb := morphRelativeLuminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
+func morphRGBA(c ui.Color) [4]uint8 {
+	return [4]uint8{c.R, c.G, c.B, c.A}
 }
 
-func morphRelativeLuminance(c ui.Color) float64 {
+func morphBlendOver(fg, bg [4]uint8) [4]uint8 {
+	if fg[3] == 255 || bg[3] == 0 {
+		return fg
+	}
+	if fg[3] == 0 {
+		return bg
+	}
+	fa := float64(fg[3]) / 255.0
+	ba := float64(bg[3]) / 255.0
+	outA := fa + ba*(1-fa)
+	if outA <= 0 {
+		return [4]uint8{}
+	}
+	blend := func(fc, bc uint8) uint8 {
+		return uint8(math.Round((float64(fc)*fa + float64(bc)*ba*(1-fa)) / outA))
+	}
+	return [4]uint8{
+		blend(fg[0], bg[0]),
+		blend(fg[1], bg[1]),
+		blend(fg[2], bg[2]),
+		uint8(math.Round(outA * 255.0)),
+	}
+}
+
+func morphRGBLuminance(rgba [4]uint8) float64 {
 	lin := func(v uint8) float64 {
 		s := float64(v) / 255.0
 		if s <= 0.04045 {
@@ -343,5 +378,5 @@ func morphRelativeLuminance(c ui.Color) float64 {
 		}
 		return math.Pow((s+0.055)/1.055, 2.4)
 	}
-	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
+	return 0.2126*lin(rgba[0]) + 0.7152*lin(rgba[1]) + 0.0722*lin(rgba[2])
 }

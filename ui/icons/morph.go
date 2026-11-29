@@ -36,8 +36,8 @@ type MorphOptions struct {
 	// painter's active theme Text color.
 	Color ui.Color
 	// CheckColor overrides the contrasting checkmark cutout stroke color for
-	// MorphCheck. Zero chooses the higher-contrast color between the active
-	// theme's Background and Text against the resolved foreground color.
+	// MorphCheck. Zero chooses the highest-contrast visible color among the
+	// active theme's Background, Text, and Surface against the resolved fill.
 	CheckColor ui.Color
 	// Duration overrides the full 0-to-1 morph transition duration (defaults
 	// to 300ms when non-positive). Mid-flight reversals scale proportionally
@@ -57,6 +57,7 @@ type morphMotionState struct {
 	from        float32
 	to          float32
 	startAt     time.Time
+	lastAt      time.Time
 	dur         time.Duration
 	animating   bool
 }
@@ -64,23 +65,34 @@ type morphMotionState struct {
 func (s *morphMotionState) snap(target float32) {
 	s.from = target
 	s.to = target
+	s.startAt = time.Time{}
+	s.lastAt = time.Time{}
 	s.dur = 0
 	s.animating = false
 }
 
-func (s *morphMotionState) sample(now time.Time) float32 {
-	if !s.animating || s.dur <= 0 {
-		return s.to
+func (s *morphMotionState) sampleTime(now time.Time) time.Time {
+	if !s.lastAt.IsZero() && now.Before(s.lastAt) {
+		return s.lastAt
 	}
-	elapsed := now.Sub(s.startAt)
+	s.lastAt = now
+	return now
+}
+
+func (s *morphMotionState) sample(now time.Time) (float32, bool) {
+	if !s.animating || s.dur <= 0 {
+		return s.to, true
+	}
+	at := s.sampleTime(now)
+	elapsed := at.Sub(s.startAt)
 	if elapsed <= 0 {
-		return s.from
+		return s.from, false
 	}
 	if elapsed >= s.dur {
-		return s.to
+		return s.to, true
 	}
 	u := float32(float64(elapsed) / float64(s.dur))
-	return lerp32(s.from, s.to, morphEase(clamp01(u)))
+	return lerp32(s.from, s.to, morphEase(clamp01(u))), false
 }
 
 func morphTarget(active bool) float32 {
@@ -112,10 +124,24 @@ func scaledMorphDuration(full time.Duration, dist float32) time.Duration {
 		return full
 	}
 	scaled := time.Duration(math.Round(float64(full) * float64(dist)))
-	if scaled < morphMinStep {
-		scaled = morphMinStep
+	minStep := min(full, morphMinStep)
+	if minStep < 1 {
+		minStep = 1
+	}
+	if scaled < minStep {
+		scaled = minStep
 	}
 	return scaled
+}
+
+func resolveMorphInk(p *ui.Painter, explicit ui.Color) ui.Color {
+	if explicit != (ui.Color{}) {
+		return explicit
+	}
+	if t := p.Theme(); t != nil {
+		return t.Text
+	}
+	return ui.Color{}
 }
 
 // MorphVariantByName returns the built-in morph variant matching a
@@ -153,17 +179,19 @@ func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32
 func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.Element {
 	size := morphSlotSize(o.Size)
 	box := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
+	st := ui.Local(box, morphStateKey{}, func() morphMotionState { return morphMotionState{} })
 	if !variant.Valid() {
+		*st = morphMotionState{}
 		return box
 	}
 
 	target := morphTarget(active)
+	inView := box.InView()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	instant := reduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || box.IsDisabled()
+	instant := !inView || reduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || box.IsDisabled()
 	fullDur := morphDuration(o.Duration)
 	now := c.Now()
 
-	st := ui.Local(box, morphStateKey{}, func() morphMotionState { return morphMotionState{} })
 	if !st.initialized || st.variant != variant {
 		st.initialized = true
 		st.variant = variant
@@ -173,7 +201,8 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 		st.active = active
 		st.snap(target)
 	} else if active != st.active {
-		cur := st.sample(now)
+		cur, _ := st.sample(now)
+		at := st.sampleTime(now)
 		st.active = active
 		dist := abs32(target - cur)
 		if dist <= 1e-4 {
@@ -181,55 +210,49 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 		} else {
 			st.from = cur
 			st.to = target
-			st.startAt = now
+			st.startAt = at
+			st.lastAt = at
 			st.dur = scaledMorphDuration(fullDur, dist)
 			st.animating = true
 		}
-	} else if st.animating && now.Sub(st.startAt) >= st.dur {
-		st.snap(st.to)
+	} else if st.animating {
+		if _, done := st.sample(now); done {
+			st.snap(st.to)
+		}
 	}
 
-	watch := paintutil.BindDisabledWatch(c, box)
 	explicitColor := o.Color
 	checkColor := o.CheckColor
 	strokeW := o.StrokeWidth
 
+	if !st.animating {
+		settled := st.to
+		return box.Draw(func(p *ui.Painter, r ui.Rect) {
+			paintMorphRecipe(p, r, variant, settled, resolveMorphInk(p, explicitColor), checkColor, strokeW)
+		})
+	}
+
+	watch := paintutil.BindDisabledWatch(c, box)
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
-			if st.animating && st.dur > 0 && p.Now().Sub(st.startAt) >= st.dur {
-				st.snap(st.to)
-			}
+			st.snap(st.to)
 			return
 		}
 
-		ink := explicitColor
-		if ink == (ui.Color{}) {
-			if t := p.Theme(); t != nil {
-				ink = t.Text
-			}
-		}
-
-		disabled := watch.Disabled(c)
-		if disabled || reduced || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
-			if st.animating {
-				st.snap(st.to)
-			}
+		ink := resolveMorphInk(p, explicitColor)
+		if watch.Disabled(c) || reduced || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
+			st.snap(st.to)
 			paintMorphRecipe(p, r, variant, st.to, ink, checkColor, strokeW)
 			return
 		}
 
-		progress := st.to
-		if st.animating {
-			pNow := p.Now()
-			elapsed := pNow.Sub(st.startAt)
-			if st.dur <= 0 || elapsed >= st.dur {
-				st.snap(st.to)
-				progress = st.to
-			} else {
-				progress = st.sample(pNow)
-				p.AnimationFrame()
-			}
+		progress, done := st.sample(p.Now())
+		if done {
+			st.snap(st.to)
+			progress = st.to
+		} else {
+			p.AnimationFrame()
 		}
 		paintMorphRecipe(p, r, variant, progress, ink, checkColor, strokeW)
 	})
