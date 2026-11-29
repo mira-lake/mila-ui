@@ -36,6 +36,14 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 		t.Fatalf("collapsed badge order wrong (want shell < worker < running): shell=%.1f worker=%.1f run=%.1f",
 			shellInfo.Bounds.X, workerInfo.Bounds.X, runInfo.Bounds.X)
 	}
+	gapSW := workerInfo.Bounds.X - (shellInfo.Bounds.X + shellInfo.Bounds.W)
+	gapWR := runInfo.Bounds.X - (workerInfo.Bounds.X + workerInfo.Bounds.W)
+	if diff := gapSW - gapWR; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("collapsed badge spacing uneven: shell->worker=%.1f worker->run=%.1f", gapSW, gapWR)
+	}
+	if diff := workerInfo.Bounds.W - runInfo.Bounds.W; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("single-digit badge widths mismatched: worker=%.1f run=%.1f", workerInfo.Bounds.W, runInfo.Bounds.W)
+	}
 	collapsedShellX := shellInfo.Bounds.X
 
 	// Expand via switch: running count unfolds off the worktree row onto child rows while active shell stays fixed in Slot 3.

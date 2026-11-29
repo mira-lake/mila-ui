@@ -178,8 +178,8 @@ func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o Wor
 
 // renderWorkspaceRollupBadges renders right-anchored count rollups in strict
 // rarity-to-frequency 3-slot order: [active shells] -> [purple workers] -> [running].
-// Slot 2 (34 DIP) and Slot 1 (28 DIP) stay reserved whenever an earlier slot
-// badge is present so expanding a worktree never shifts [>_ N] horizontally.
+// Counts above 9 cap at "9+" so single-digit badges share uniform 28-DIP Slot 2
+// and Slot 1 widths with equal inter-pill spacing and zero shift on expand.
 func renderWorkspaceRollupBadges(
 	c *ui.Context,
 	shells, workers, running int,
@@ -201,27 +201,38 @@ func renderWorkspaceRollupBadges(
 	}
 	badges.Children(func() {
 		if shells > 0 {
-			status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: shells})
+			if sb := status.SessionShellBadge(c, status.SessionShellBadgeOptions{
+				Count: shells,
+				Max:   workspaceBadgeCountMax,
+			}); sb.Valid() {
+				sb.MinWidth(workspaceTailSlotWidth)
+			}
 		}
 		if reserveWorkerSlot {
 			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if showWorkers {
-					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+					if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
 						Count:         workers,
 						Tone:          status.SessionWorkerActive,
+						Max:           workspaceBadgeCountMax,
 						TintIntensity: tint,
 						Monochrome:    monochrome || dimSpotlight,
-					})
+					}); wb.Valid() {
+						wb.MinWidth(workspaceWorkerSlotWidth)
+					}
 				}
 			})
 		}
 		ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 			if showRunning {
-				status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
+				if rb := status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
 					Count:         running,
+					Max:           workspaceBadgeCountMax,
 					TintIntensity: tint,
 					Monochrome:    monochrome || dimSpotlight,
-				})
+				}); rb.Valid() {
+					rb.MinWidth(workspaceTailSlotWidth)
+				}
 			}
 		})
 	})

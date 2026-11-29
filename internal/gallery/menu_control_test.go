@@ -34,6 +34,45 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 		t.Fatal("clicking Menu-12 trigger did not open menu")
 	}
 
+	// Regression: toggling an eye visibility item from clean defaults introduces
+	// the group-header Reset button (and ShowAll can disappear when all are visible);
+	// neither root rows nor the open submenu may jump vertically.
+	visRowBefore, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Visibility"))
+	if !ok {
+		t.Fatal("missing Visibility submenu trigger")
+	}
+	tt.Move(visRowBefore.Bounds.X+visRowBefore.Bounds.W/2, visRowBefore.Bounds.Y+visRowBefore.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	updBefore, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated"))
+	if !ok {
+		t.Fatal("missing Updated visibility item inside submenu")
+	}
+	tt.ClickAt(updBefore.Bounds.X+updBefore.Bounds.W/2, updBefore.Bounds.Y+updBefore.Bounds.H/2)
+	tt.Frame()
+	visRowAfter, okV := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Visibility"))
+	updAfter, okU := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated"))
+	if !okV || !okU {
+		t.Fatalf("visibility menu closed or lost item after toggle: vis=%v upd=%v", okV, okU)
+	}
+	if dy := visRowAfter.Bounds.Y - visRowBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+		t.Fatalf("parent Visibility row jumped vertically when Reset appeared: before=%.1f after=%.1f", visRowBefore.Bounds.Y, visRowAfter.Bounds.Y)
+	}
+	if dy := updAfter.Bounds.Y - updBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+		t.Fatalf("visibility submenu jumped vertically when Reset appeared: before=%.1f after=%.1f", updBefore.Bounds.Y, updAfter.Bounds.Y)
+	}
+	if showAll, okS := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll")); okS {
+		tt.ClickAt(showAll.Bounds.X+showAll.Bounds.W/2, showAll.Bounds.Y+showAll.Bounds.H/2)
+		tt.Frame()
+		if updAll, okUA := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated")); okUA {
+			if dy := updAll.Bounds.Y - updBefore.Bounds.Y; dy < -0.5 || dy > 0.5 {
+				t.Fatalf("visibility submenu jumped vertically when ShowAll disappeared: before=%.1f after=%.1f", updBefore.Bounds.Y, updAll.Bounds.Y)
+			}
+		}
+	}
+	// Restore clean defaults before remaining checks.
+	s.ControlMenus.Form.reset()
+	tt.Frame()
+
 	// Inline switch toggles live list without closing the menu or affecting Module state.
 	hideItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "HideHibernated"))
 	if !ok {

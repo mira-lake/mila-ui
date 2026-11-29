@@ -69,7 +69,9 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 	if label == "" && actionLabel == "" {
 		return
 	}
-	ui.Row(c.Key("group-header")).FillWidth().MinWidth(0).Padding(6, 10, 4).Gap(8).
+	// Reserve the 20-DIP inline action height so showing or hiding Reset / Show all
+	// never shifts sibling items or attached submenus vertically.
+	ui.Row(c.Key("group-header")).FillWidth().MinWidth(0).MinHeight(30).Padding(6, 10, 4).Gap(8).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		if label != "" {
 			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(400).

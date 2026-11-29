@@ -753,6 +753,14 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			if !(shellBox.X < workerBox.X && workerBox.X < runBox.X) {
 				t.Fatalf("collapsed conservation badge order wrong: shell=%.1f worker=%.1f run=%.1f", shellBox.X, workerBox.X, runBox.X)
 			}
+			gapSW := workerBox.X - (shellBox.X + shellBox.W)
+			gapWR := runBox.X - (workerBox.X + workerBox.W)
+			if diff := gapSW - gapWR; diff < -0.5 || diff > 0.5 {
+				t.Fatalf("%s: collapsed conservation badge gaps uneven: shell->worker=%.1f worker->run=%.1f", mode, gapSW, gapWR)
+			}
+			if diff := workerBox.W - runBox.W; diff < -0.5 || diff > 0.5 {
+				t.Fatalf("%s: single-digit count badge widths mismatched: worker=%.1f run=%.1f", mode, workerBox.W, runBox.W)
+			}
 			restImg := tt.Image()
 			tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
 			tt.Frame()
@@ -784,12 +792,23 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 				t.Fatal("collapsed ancestor worktree must not claim direct Selected(true)")
 			}
 			img := tt.Image()
-			barX := int(navItem.Bounds.X + 5)
+			barX := int(navItem.Bounds.X + 1)
+			if mode == theme.AppearanceBlack {
+				barX = int(navItem.Bounds.X + 7)
+			}
 			navBarPx := img.RGBAAt(barX, int(navItem.Bounds.Y+navItem.Bounds.H/2))
 			otherBarPx := img.RGBAAt(barX, int(otherItem.Bounds.Y+otherItem.Bounds.H/2))
 			if navBarPx == otherBarPx {
 				t.Fatalf("%s: collapsed worktree containing selected session lacks weak-selected indicator: nav=%v other=%v",
 					mode, navBarPx, otherBarPx)
+			}
+
+			// 3. Counts above 9 cap at "9+" while preserving exact accessible totals.
+			projects[0].Worktrees[0].ActiveShells = 12
+			projects[0].Worktrees[0].Sessions[0].ActiveWorkers = 14
+			tt.Frame()
+			if !tt.HasText("9+") {
+				t.Fatalf("%s: counts above 9 did not cap display text at 9+", mode)
 			}
 		})
 	}

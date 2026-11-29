@@ -165,8 +165,9 @@ const (
 	workspaceWorktreeHeight  float32 = 30
 	workspaceSessionHeight   float32 = 34
 	workspaceTailSlotWidth   float32 = 28
-	workspaceWorkerSlotWidth float32 = 34
-	workspaceWorktreeIndent  float32 = 10
+	workspaceWorkerSlotWidth float32 = 28
+	workspaceBadgeCountMax   int     = 9
+	workspaceWorktreeIndent  float32 = 12
 	workspaceSessionIndent   float32 = 28
 	workspaceFlatIndent      float32 = 12
 	workspaceGuideCenterX    float32 = 18

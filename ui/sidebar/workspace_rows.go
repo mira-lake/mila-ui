@@ -156,42 +156,44 @@ func renderWorkspaceWorktree(
 			if wtDisabled {
 				chevColor = tok.Disabled.Icon
 			}
-			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
+			ui.Box(c).Size(12, 12).Shrink(0).Center().AccessHidden(true).Children(func() {
 				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).Rotate(angle).TextColor(chevColor).AccessHidden(true)
 			})
 		} else {
-			// Empty worktree retains its 16-DIP leading gutter so branch glyphs stay aligned.
-			ui.Box(c).Size(16, 16).Shrink(0).AccessHidden(true)
+			// Empty worktree retains its 12-DIP leading gutter so branch glyphs stay aligned.
+			ui.Box(c).Size(12, 12).Shrink(0).AccessHidden(true)
 		}
 
-		branchIconColor := tok.Text.Muted
-		if selected || containsSelected || hovered || wtHero {
-			branchIconColor = tok.Text.Primary
-		}
-		if wtDisabled {
-			branchIconColor = tok.Disabled.Icon
-		}
-		ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(branchIconColor).AccessHidden(true)
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+			branchIconColor := tok.Text.Muted
+			if selected || containsSelected || hovered || wtHero {
+				branchIconColor = tok.Text.Primary
+			}
+			if wtDisabled {
+				branchIconColor = tok.Disabled.Icon
+			}
+			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(branchIconColor).AccessHidden(true)
 
-		textColor := tok.Text.Secondary
-		fontWeight := 400
-		if selected {
-			textColor = tok.Selection.Text
-			fontWeight = 500
-		} else if containsSelected || wtHero {
-			textColor = tok.Text.Primary
-			fontWeight = 500
-		} else if hovered {
-			textColor = tok.Text.Primary
-		} else if wtDimmed {
-			textColor = tok.Text.Muted
-		}
-		if wtDisabled {
-			textColor = tok.Disabled.Text
-		}
-		ui.Text(c, wt.Branch).Grow(1).MinWidth(0).
-			Font("monospace").FontSize(theme.FontCaption).FontWeight(fontWeight).
-			TextColor(textColor).SingleLine().Ellipsis("…")
+			textColor := tok.Text.Secondary
+			fontWeight := 400
+			if selected {
+				textColor = tok.Selection.Text
+				fontWeight = 500
+			} else if containsSelected || wtHero {
+				textColor = tok.Text.Primary
+				fontWeight = 500
+			} else if hovered {
+				textColor = tok.Text.Primary
+			} else if wtDimmed {
+				textColor = tok.Text.Muted
+			}
+			if wtDisabled {
+				textColor = tok.Disabled.Text
+			}
+			ui.Text(c, wt.Branch).Grow(1).MinWidth(0).
+				Font("monospace").FontSize(theme.FontCaption).FontWeight(fontWeight).
+				TextColor(textColor).SingleLine().Ellipsis("…")
+		})
 
 		// Information-conservation trailing badges ordered left-to-right from
 		// rarest to most frequent: active shells -> purple workers -> right-anchored running.
@@ -439,11 +441,15 @@ func renderWorkspaceSession(
 					wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
 						Count:         sess.ActiveWorkers,
 						Tone:          status.SessionWorkerActive,
+						Max:           workspaceBadgeCountMax,
 						TintIntensity: spotlight.badgeTint,
 						Monochrome:    pillMono,
 					})
-					if jumpMode && wb.Valid() {
-						wb.Opacity(workspaceJumpDimOpacity)
+					if wb.Valid() {
+						wb.MinWidth(workspaceWorkerSlotWidth)
+						if jumpMode {
+							wb.Opacity(workspaceJumpDimOpacity)
+						}
 					}
 				}
 			})
@@ -531,11 +537,11 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 		rtl := c.Direction() == ui.RightToLeft
 		markInk := theme.ScaleAlpha(tok.Selection.Mark, 0.78)
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + 3 + markIndent
+			x := r.X
 			if rtl {
-				x = r.X + r.W - 5 - markIndent
+				x = r.X + r.W - 2
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-12)/2, W: 2, H: 12}, markInk, 1)
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 2, H: 14}, markInk, 1)
 		})
 	}
 	if row.FocusVisible() {

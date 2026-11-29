@@ -18,7 +18,8 @@ import (
 const (
 	projectNavigationRowsID         = "project-navigation-row-elements"
 	navRowsTailSlotWidth    float32 = 28
-	navRowsWorkerSlotWidth  float32 = 34
+	navRowsWorkerSlotWidth  float32 = 28
+	navRowsBadgeCountMax    int     = 9
 )
 
 type navRowsCodeKey struct {
@@ -86,45 +87,59 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 	row.Children(func() {
 		if onToggle != nil {
 			c.Key("toggle")
-			btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Center().Radius(theme.RadiusSmall).
+			btn := ui.ButtonBase(c).Size(16, 16).Shrink(0).Center().Radius(theme.RadiusSmall).
 				Label(branch).OnClick(onToggle)
 			btn.Children(func() {
 				ui.Icon(c, chevron).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 		} else {
-			ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true).Children(func() {
+			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
 				ui.Icon(c, chevron).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 		}
-		ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.FontCaption).
-			TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.FontCaption).
+				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+		})
 		// Information-conservation summary ordered left-to-right across three
 		// aligned slots: Slot 3 rare active shells -> Slot 2 purple workers
-		// (34 DIP) -> Slot 1 right-anchored running sessions (28 DIP). When
-		// expanded, running sessions and workers unfold onto child rows below
-		// while Slot 2 and Slot 1 stay reserved so active shells never jump.
+		// (28 DIP) -> Slot 1 right-anchored running sessions (28 DIP). Counts
+		// above 9 cap at "9+" so single-digit pills keep equal inter-pill gaps.
 		showWorkers := !expanded && workers > 0
 		showRunning := !expanded && running > 0
 		if shells > 0 || showWorkers || showRunning {
 			reserveWorkerSlot := showWorkers || shells > 0
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 				if shells > 0 {
-					status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: shells})
+					if sb := status.SessionShellBadge(c, status.SessionShellBadgeOptions{
+						Count: shells,
+						Max:   navRowsBadgeCountMax,
+					}); sb.Valid() {
+						sb.MinWidth(navRowsTailSlotWidth)
+					}
 				}
 				if reserveWorkerSlot {
 					ui.Row(c).MinWidth(navRowsWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 						if showWorkers {
-							status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+							if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
 								Count: workers,
 								Tone:  status.SessionWorkerActive,
-							})
+								Max:   navRowsBadgeCountMax,
+							}); wb.Valid() {
+								wb.MinWidth(navRowsWorkerSlotWidth)
+							}
 						}
 					})
 				}
 				ui.Row(c).MinWidth(navRowsTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 					if showRunning {
-						status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: running})
+						if rb := status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
+							Count: running,
+							Max:   navRowsBadgeCountMax,
+						}); rb.Valid() {
+							rb.MinWidth(navRowsTailSlotWidth)
+						}
 					}
 				})
 			})
@@ -155,7 +170,13 @@ func renderSessionElementRow(c *ui.Context, icon *ui.SVG, worktreeBranch, title 
 			status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: runtime})
 			ui.Row(c).MinWidth(navRowsWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if workers > 0 {
-					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: workers, Tone: status.SessionWorkerActive})
+					if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+						Count: workers,
+						Tone:  status.SessionWorkerActive,
+						Max:   navRowsBadgeCountMax,
+					}); wb.Valid() {
+						wb.MinWidth(navRowsWorkerSlotWidth)
+					}
 				}
 			})
 			ui.Box(c).Size(navRowsTailSlotWidth, navRowsTailSlotWidth).Shrink(0).Center().Children(func() {
