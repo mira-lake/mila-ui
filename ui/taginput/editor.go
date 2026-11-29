@@ -17,6 +17,7 @@ type editorInput struct {
 	candidate      candidateState // Until the replacement text, a new editing gesture or blur.
 	preeditComma   bool           // The next change notice contains candidate text.
 	submittedQuery *string        // Enter arrived before the popup filtered this query.
+	armedText      string         // Printable text typed while a tag chip held focus.
 }
 
 func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, previous ui.Key, focusLast func() bool) bool {

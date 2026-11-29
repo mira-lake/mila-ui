@@ -161,14 +161,23 @@ func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
 	}
 	mustClick(t, tt, "Busy")
 	load := assertAction("Load more", true)
+	if !load.Busy || !tt.HasText("Loading…") {
+		t.Fatalf("busy Load more lacked busy semantics or loading status: btn=%+v texts=%v", load, tt.Texts())
+	}
 	tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
 	assertStatus("Page 1 · 10 per page · 10 loaded · Total unknown")
 	mustClick(t, tt, "Busy")
+	if tt.HasText("Loading…") {
+		t.Fatal("clearing Busy left Loading… status visible")
+	}
 	mustClick(t, tt, "Load more")
 	assertStatus("Page 2 · 10 per page · 20 loaded · Total unknown")
 	mustClick(t, tt, "Load more")
 	assertStatus("Page 3 · 10 per page · 30 loaded · Total unknown")
-	assertAction("Load more", true)
+	exhausted := assertAction("Load more", true)
+	if exhausted.Busy || tt.HasText("Loading…") {
+		t.Fatalf("exhausted Load more looked busy: %+v", exhausted)
+	}
 	mustClick(t, tt, "Known total (30)")
 	assertStatus("Page 3 · 10 per page · 30 loaded · 30 total")
 	mustClick(t, tt, "Previous/next mode")

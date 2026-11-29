@@ -2,6 +2,7 @@ package reorderlist_test
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type modelEntry struct {
@@ -1148,5 +1150,187 @@ func TestGripInsetMirrorsWithDirection(t *testing.T) {
 	rx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
 	if diff := lx + rx - 320; diff < -1 || diff > 1 {
 		t.Fatalf("grip centers %.1f and %.1f are asymmetric", lx, rx)
+	}
+}
+
+func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			c.Key("list")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				OnReorder: func(m reorderlist.Move) {
+					items = reorderlist.MoveSlice(items, m.From, m.To)
+				},
+			})
+		})
+	}, 520, 360)
+	tt.SetLocale("en")
+
+	alpha0, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha")
+	}
+	ord01Before, ok := tt.Find("01")
+	if !ok {
+		t.Fatal("missing initial 01 ordinal")
+	}
+	if math.Abs(float64(ord01Before.Y-alpha0.Y)) > 20 {
+		t.Fatalf("initial 01 (%+v) not aligned with Alpha (%+v)", ord01Before, alpha0)
+	}
+	cropBytes := func(r ui.Rect) []byte {
+		img := tt.Image()
+		x0, y0 := int(r.X)-2, int(r.Y)-2
+		x1, y1 := int(r.X+r.W)+2, int(r.Y+r.H)+2
+		out := make([]byte, 0, max(0, (x1-x0)*(y1-y0)*4))
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				p := img.RGBAAt(x, y)
+				out = append(out, p.R, p.G, p.B, p.A)
+			}
+		}
+		return out
+	}
+	beforeOrdPix := cropBytes(ord01Before)
+
+	state.FocusHandle(nil, "a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+
+	// At t=0 of the synchronized launch frame, Alpha is still seated at its prior
+	// slot Y and its painted ordinal must still show "01" (not already snapped to "02").
+	alphaLaunch, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha at launch")
+	}
+	if math.Abs(float64(alphaLaunch.Y-alpha0.Y)) > 1 {
+		t.Fatalf("Alpha jumped before spring started: before=%.1f launch=%.1f", alpha0.Y, alphaLaunch.Y)
+	}
+	if string(cropBytes(ord01Before)) != string(beforeOrdPix) {
+		t.Fatal("ordinal painted a premature jump while Alpha was still at its old Y")
+	}
+	if !tt.FramePending() {
+		t.Fatal("expected active spring animation after keyboard move")
+	}
+
+	// Advancing a single motion step moves Alpha immediately off its old slot Y
+	// in lockstep with the ordinal transition.
+	tt.Advance(32 * time.Millisecond)
+	alphaMid, _ := tt.Find("Alpha")
+	if alphaMid.Y <= alpha0.Y+2 {
+		t.Fatalf("Alpha did not begin moving immediately after launch: before=%.1f mid=%.1f", alpha0.Y, alphaMid.Y)
+	}
+
+	// Once settled, Alpha sits in slot 2 aligned with "02" and Beta sits in slot 1 aligned with "01".
+	tt.Advance(time.Second)
+	if items[0].ID != "b" || items[1].ID != "a" {
+		t.Fatalf("unexpected settled order: %+v", items)
+	}
+	alphaSettled, _ := tt.Find("Alpha")
+	ord02Settled, _ := tt.Find("02")
+	if math.Abs(float64(ord02Settled.Y-alphaSettled.Y)) > 20 {
+		t.Fatalf("settled Alpha (%+v) not aligned with 02 (%+v)", alphaSettled, ord02Settled)
+	}
+	if alphaMid.Y >= alphaSettled.Y-1 {
+		t.Fatalf("Alpha had already snapped to settled Y=%.1f at 32ms (mid=%.1f)", alphaSettled.Y, alphaMid.Y)
+	}
+}
+
+func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := theme.TokensFor(app.Theme)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
+			ui.Button(c, "Focus first handle").OnClick(func() {
+				state.FocusHandle(c, items[0].ID)
+			})
+			c.Key("list")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				ReduceMotion: true,
+				OnReorder: func(m reorderlist.Move) {
+					items = reorderlist.MoveSlice(items, m.From, m.To)
+				},
+			})
+		})
+	}, 520, 420)
+	tt.SetLocale("en")
+
+	hasFocusRing := func(box ui.Rect) bool {
+		img := tt.Image()
+		want := tok.Focus.Ring
+		x := int(box.X + box.W/2)
+		for dy := 1; dy <= 5; dy++ {
+			p := img.RGBAAt(x, int(box.Y)-dy)
+			dr := int(p.R) - int(want.R)
+			dg := int(p.G) - int(want.G)
+			db := int(p.B) - int(want.B)
+			if dr < 0 {
+				dr = -dr
+			}
+			if dg < 0 {
+				dg = -dg
+			}
+			if db < 0 {
+				db = -db
+			}
+			if dr < 45 && dg < 45 && db < 45 {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Pointer-click Focus first handle (pointer modality: focus ring initially hidden).
+	if err := tt.Click("Focus first handle"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("Alpha, item 1 of 3") {
+		t.Fatal("Focus first handle did not focus Alpha grip")
+	}
+
+	// Move handle with Down arrow without ever pressing Tab: focus ring must appear immediately.
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Frame()
+	if items[1].ID != "a" {
+		t.Fatalf("Down arrow did not move Alpha to index 1: %+v", items)
+	}
+	movedLabel := "Alpha, item 2 of 3"
+	if !tt.Focused(movedLabel) {
+		t.Fatalf("moved handle lost focus after Down arrow")
+	}
+	movedGrip, ok := tt.AccessByRole(ui.RoleButton, movedLabel)
+	if !ok {
+		t.Fatal("missing moved handle access node")
+	}
+	if !hasFocusRing(movedGrip.Bounds) {
+		t.Fatalf("moved handle %+v did not display keyboard focus ring after arrow reorder", movedGrip.Bounds)
+	}
+
+	// Clicking elsewhere with pointer exits keyboard focus modality.
+	if err := tt.Click("Focus first handle"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	betaGrip, ok := tt.AccessByRole(ui.RoleButton, "Beta, item 1 of 3")
+	if !ok {
+		t.Fatal("missing Beta grip")
+	}
+	if hasFocusRing(betaGrip.Bounds) {
+		t.Fatal("pointer-triggered Focus first handle should not show keyboard focus ring before arrow input")
 	}
 }

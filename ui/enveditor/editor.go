@@ -135,7 +135,37 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					// nonempty rows retain the same button.
 					key = "copy-empty"
 				}
-				button.CopyButton(c.Key(key), text("Copy"), export.text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
+				var blockedHint string
+				if !canCopy {
+					switch {
+					case !idsOK:
+						blockedHint = text("CopyBlockedIDs")
+					case len(export.issues) == 1:
+						blockedHint = text("CopyBlockedOne")
+					default:
+						blockedHint = i18n.Text(c, "envCopyBlockedMany", map[string]any{"count": len(export.issues)})
+					}
+				}
+				ui.Row(c.Key("copy-actions")).AlignItems(ui.Center).Gap(8).Wrap().Shrink(0).Children(func() {
+					if blockedHint != "" {
+						c.Key("copy-hint")
+						ui.Text(c, blockedHint).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+					}
+					copySlot := ui.Box(c.Key("copy-slot")).Shrink(0)
+					if blockedHint != "" {
+						copySlot.Tooltip(blockedHint).ObserveInput(func(ev ui.InputEvent) {
+							if ev.Kind == ui.InputPointerDown {
+								s.revealDeferred()
+							}
+						})
+					}
+					copySlot.Children(func() {
+						btn := button.CopyButton(c.Key(key), text("Copy"), export.text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
+						if blockedHint != "" {
+							btn.Description(blockedHint)
+						}
+					})
+				})
 			}
 		})
 		c.Key(sectionKey{s, "rows"})
@@ -149,14 +179,25 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				id := values[i].ID
 				r := s.rows[id]
 				edit := func() {
+					r.deferred = false
 					if next, _, ok := s.proposal(values, id); ok {
 						emit(next)
+					}
+				}
+				if r.deferred {
+					if r.keyHandle.Focused(c) {
+						r.sawKeyFocus = true
+					} else if r.sawKeyFocus {
+						r.deferred = false
 					}
 				}
 				code := ""
 				if len(issues) > 0 && issues[0].Row == i+1 {
 					code = issues[0].Code
 					issues = issues[1:]
+				}
+				if r.deferred && code == "name" && values[i].Key == "" {
+					code = ""
 				}
 				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
 				c.Key(id)
@@ -170,6 +211,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 								OnChange(edit)
 							if focus.targetID == id {
 								r.keyHandle.Focus(c)
+								r.sawKeyFocus = true
 							}
 						})
 						c.Key("value-slot")
@@ -223,7 +265,9 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					return
 				}
 				next = s.appendPairs(next, []Pair{{}})
-				s.focus = rowFocus{targetID: next[len(next)-1].ID}
+				addedID := next[len(next)-1].ID
+				s.focus = rowFocus{targetID: addedID}
+				s.addedBlankID = addedID
 				emit(next)
 			})
 			if focus.removedID != "" && focus.targetID == "" {

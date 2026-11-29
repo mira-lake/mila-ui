@@ -98,3 +98,67 @@ func BenchmarkSelectionToolbarUsageWhileSelecting(b *testing.B) {
 		d.usage(false, "en")
 	}
 }
+
+func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
+	t.Run("floating-bottom-row-clears-toolbar", func(t *testing.T) {
+		d := newSelectionToolbarDemo(1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				renderSelectionToolbar(c, d, true, true)
+			})
+		}, 900, 500)
+		tt.SetLocale("en")
+		tt.Frame()
+		if d.Scroll.MaxY <= 0 {
+			t.Fatalf("expected scrollable floating container, MaxY=%v", d.Scroll.MaxY)
+		}
+		d.Scroll.Y = d.Scroll.MaxY
+		tt.Frame()
+
+		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("missing floating selection toolbar")
+		}
+		lastCheck, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
+		if !ok {
+			t.Fatal("missing last row checkbox after scrolling to bottom")
+		}
+		lastText, ok := tt.Find("Docs refresh")
+		if !ok {
+			t.Fatal("missing last row text after scrolling to bottom")
+		}
+		if lastCheck.Bounds.Y+lastCheck.Bounds.H >= bar.Bounds.Y {
+			t.Fatalf("last row checkbox %+v overlaps or touches floating toolbar %+v", lastCheck.Bounds, bar.Bounds)
+		}
+		if lastText.Y+lastText.H >= bar.Bounds.Y {
+			t.Fatalf("last row text %+v overlaps or touches floating toolbar %+v", lastText, bar.Bounds)
+		}
+		mustClick(t, tt, "Select Docs refresh")
+		if !d.Selected.Has("docs") {
+			t.Fatal("clicking bottom row checkbox above floating toolbar did not select Docs refresh")
+		}
+	})
+
+	t.Run("embedded-reveals-partial-fifth-row", func(t *testing.T) {
+		d := newSelectionToolbarDemo(0)
+		var tableBox ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				renderSelectionToolbar(c, d, false, true)
+			})
+			tableBox = d.Focus.Bounds(c)
+		}, 900, 500)
+		tt.SetLocale("en")
+		tt.Frame()
+		fifth, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
+		if !ok {
+			t.Fatal("fifth row missing from embedded table")
+		}
+		tableBottom := tableBox.Y + tableBox.H
+		if fifth.Bounds.Y >= tableBottom || fifth.Bounds.Y+fifth.Bounds.H <= tableBottom {
+			t.Fatalf("fifth row %+v does not partially peek across table bottom %v (table=%+v)", fifth.Bounds, tableBottom, tableBox)
+		}
+	})
+}

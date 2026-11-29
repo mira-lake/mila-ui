@@ -102,6 +102,7 @@ type State struct {
 	scrollStage  uint64
 	scrollIndex  int
 	serial       uint64
+	addHandle    ui.Handle
 	focusRemove  conditionKey
 	focusAdd     bool
 	announcement string

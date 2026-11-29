@@ -31,8 +31,10 @@ type selectionToolbarDemo struct {
 	Rows     []selectionToolbarRow
 	Source   []selectionToolbarRow
 	List     ui.ListState
+	Scroll   ui.ScrollState
 	Selected ui.Selection[string]
 	Focus    ui.Handle
+	Bar      ui.Handle
 	Result   selectionToolbarResult
 	code     exampleCodeCache[selectionToolbarCodeKey]
 }
@@ -317,25 +319,33 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 			}).Height(height).Bind(&d.Focus)
 		})
 	}
-	renderBar := func(floating bool) {
+	renderBar := func(floating bool) ui.Element {
 		c.Key("selection-bar")
-		selectionbar.Bar(c, d.options(c, floating, reduced))
+		return selectionbar.Bar(c, d.options(c, floating, reduced))
 	}
 	if !floating {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-			renderTable(238)
+			// Leave the fifth row half-visible at rest so scrollability is immediately apparent.
+			renderTable(260)
 			renderBar(false)
 		})
 		return
 	}
 	t := c.Theme()
+	tableHeight := float32(140)
+	if len(d.Rows) > 0 {
+		tableHeight = 46 + float32(len(d.Rows))*48
+	}
+	bottomInset := float32(12) + selectionbar.FloatingBottomClearance(d.Selected.Len(), d.Bar.Bounds(c).H)
 	ui.Box(c).FillWidth().Height(304).Clip().MinWidth(0).Background(t.Background).
 		Border(1, t.Border).Radius(theme.RadiusPanel).Children(func() {
-		ui.Column(c).Fill().MinWidth(0).Padding(12).Children(func() {
-			renderTable(252)
+		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 12, bottomInset, 12).Children(func() {
+				renderTable(tableHeight)
+			})
 		})
 		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
-			renderBar(true)
+			renderBar(true).Bind(&d.Bar)
 		})
 	})
 }
@@ -428,14 +438,17 @@ selectionbar.Bar(c, options)`
 	}
 	return options + `
 options.Floating = true
+bottomInset := float32(12) + selectionbar.FloatingBottomClearance(options.Count, barHandle.Bounds(c).H)
 
-// Position the bar inside the host's bounded container; it is never fixed to
-// the window. This host allows the bar to overlay the table's lower inset.
+// Position the bar inside the host's bounded container and reserve trailing
+// scroll clearance while visible so the final row scrolls clear of the bar.
 ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
-    ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c) })
+    ui.Scroll(c).Fill().Children(func() {
+        ui.Column(c).FillWidth().Padding(12, 12, bottomInset, 12).Children(func() { renderTable(c) })
+    })
     ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
         c.Key("selection-bar")
-        selectionbar.Bar(c, options)
+        selectionbar.Bar(c, options).Bind(&barHandle)
     })
 })`
 }

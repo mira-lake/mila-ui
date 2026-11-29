@@ -1048,6 +1048,7 @@
     }
   },
   "paginationLabel": "分页导航",
+  "paginationLoading": "加载中…",
   "paginationLoadMore": "加载更多",
   "paginationNext": "下一页",
   "paginationPage": "第 {page} 页",
@@ -1274,6 +1275,9 @@
   "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
   "envTrailingError": "结束引号后有多余内容。",
   "envNotAdopted": "导入未被采纳，粘贴内容已保留。",
+  "envCopyBlockedOne": "待修正 1 项后可复制",
+  "envCopyBlockedMany": "待修正 {count} 项后可复制",
+  "envCopyBlockedIDs": "修正行标识后可复制",
   "settingsReset": "恢复默认",
   "settingsResetShort": "恢复",
   "settingsResetCount": "恢复默认 ({count})",

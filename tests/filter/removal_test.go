@@ -3,9 +3,11 @@ package filter_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRemoveResolvesConditionAtActivation(t *testing.T) {
@@ -217,6 +219,101 @@ func TestRemoveRequiresEditableConditions(t *testing.T) {
 			tt.Release(x, y)
 			if !access(t, tt, ui.RoleButton, target).Disabled {
 				t.Fatal("remove button stayed enabled")
+			}
+		})
+	}
+}
+
+func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		style filter.MenuStyle
+		role  ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleButton},
+		{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state filter.State
+			values := []filter.Condition{
+				{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+				{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+			}
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			tok := theme.TokensFor(app.Theme)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).FillWidth().Padding(24).Gap(12).Children(func() {
+					ui.Button(c, "Before")
+					filter.Editor(c, &state, values, fields(), filter.Options{
+						Scope:     "sessions",
+						MenuStyle: tc.style,
+						OnChange:  func(next []filter.Condition) { values = next },
+					})
+					ui.Button(c, "After")
+				})
+			}, 1000, 480)
+			tt.SetLocale("en")
+
+			for range 10 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused("Clear all") {
+					break
+				}
+			}
+			if !tt.Focused("Clear all") {
+				t.Fatal("Clear all did not receive keyboard focus")
+			}
+
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(400 * time.Millisecond)
+			if len(values) != 0 {
+				t.Fatalf("Clear all left %d conditions", len(values))
+			}
+			if !tt.Focused("Add filter") {
+				t.Fatal("keyboard Clear all did not restore focus to Add filter")
+			}
+
+			// Verify visible keyboard focus ring around the Add filter trigger.
+			add := access(t, tt, tc.role, "Add filter")
+			img := tt.Image()
+			want := tok.Focus.Ring
+			x := int(add.Bounds.X + add.Bounds.W/2)
+			foundRing := false
+			for dy := 1; dy <= 5; dy++ {
+				p := img.RGBAAt(x, int(add.Bounds.Y)-dy)
+				dr := int(p.R) - int(want.R)
+				dg := int(p.G) - int(want.G)
+				db := int(p.B) - int(want.B)
+				if dr < 0 {
+					dr = -dr
+				}
+				if dg < 0 {
+					dg = -dg
+				}
+				if db < 0 {
+					db = -db
+				}
+				if dr < 45 && dg < 45 && db < 45 {
+					foundRing = true
+					break
+				}
+			}
+			if !foundRing {
+				t.Fatal("Add filter lost visible keyboard focus ring after keyboard Clear all")
+			}
+
+			// External clear while Clear all has focus must also return focus to Add filter.
+			values = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
+			tt.Frame()
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Clear all") {
+				t.Fatal("expected focus on Clear all before external clear")
+			}
+			values = nil
+			tt.Frame()
+			if !tt.Focused("Add filter") {
+				t.Fatal("external clear while Clear all was focused did not restore focus to Add filter")
 			}
 		})
 	}

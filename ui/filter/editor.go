@@ -2,6 +2,7 @@ package filter
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -91,6 +92,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.focusRemove = focusRemove
 		s.focusAdd = true
 		s.announcement = announcement
+		if focusRemove == (conditionKey{}) && len(fields) > 0 && !o.Disabled {
+			s.addHandle.Focus(c)
+		}
 		o.OnChange(next)
 	}
 	chooseValue := func(f Field, row facetRow) {
@@ -101,9 +105,20 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
-	mount.Bind(c, root, "filter-mount", s, func(s *State) { *s = State{sourceEpoch: s.sourceEpoch + 1} })
+	pool := handlepool.For(c)
+	mount.Bind(c, root, "filter-mount", s, func(s *State) {
+		pool.Put(s.addHandle)
+		*s = State{sourceEpoch: s.sourceEpoch + 1}
+	})
+	pool = handlepool.For(c)
+	if s.addHandle == (ui.Handle{}) {
+		s.addHandle = pool.Take()
+	}
 	effectiveDisabled := root.IsDisabled()
 	addDisabled := effectiveDisabled || len(fields) == 0
+	if addDisabled {
+		s.addHandle.CancelFocus(c)
+	}
 	if addDisabled || c.WindowHidden() {
 		s.discardMenu()
 	}
@@ -150,7 +165,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(theme.RadiusControl)
+			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Bind(&s.addHandle).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(theme.RadiusControl)
 			if !addDisabled {
 				bg, edge := ui.Transparent, tok.Border.Control
 				if len(conditions) == 0 {
@@ -212,7 +227,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if focusAction.Valid() && !focusAction.IsDisabled() {
 		focusAction.Focus()
-	} else if s.focusAdd && !addDisabled {
+	} else if (s.focusAdd || (keepActionFocus && root.FocusWithin() && !add.Focused())) && !addDisabled {
 		add.Focus()
 	}
 	s.focusAdd = false

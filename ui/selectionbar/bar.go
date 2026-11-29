@@ -49,14 +49,37 @@ type Options struct {
 }
 
 const (
-	enterDuration        = theme.DurationSlow
-	reducedEnterDuration = 160 * time.Millisecond
-	exitDuration         = 140 * time.Millisecond
-	reducedExitDuration  = theme.DurationFast
-	countSlotMinDigits   = 2
-	nounSlotMaxWidth     = float32(160)
-	actionMaxWidth       = float32(200)
+	// FloatingClearance is the minimum trailing clearance in DIP that a
+	// bounded scroll container should reserve below its content while a
+	// floating selection bar is visible (single-line bar height plus safe gap).
+	FloatingClearance float32 = barMinHeight + floatingClearanceGap
+
+	barMinHeight         float32 = 40
+	floatingClearanceGap float32 = 16
+	enterDuration                = theme.DurationSlow
+	reducedEnterDuration         = 160 * time.Millisecond
+	exitDuration                 = 140 * time.Millisecond
+	reducedExitDuration          = theme.DurationFast
+	countSlotMinDigits           = 2
+	nounSlotMaxWidth             = float32(160)
+	actionMaxWidth               = float32(200)
 )
+
+// FloatingBottomClearance returns the trailing bottom clearance in DIP needed
+// for scrollable content beneath a floating selection bar so the last item
+// scrolls fully clear of the bar. Pass the bar's committed height (for example
+// via a bound ui.Handle) when actions may wrap across lines; values smaller
+// than the single-line bar height fall back to the default height. Returns 0
+// when count is not positive.
+func FloatingBottomClearance(count int, barHeight float32) float32 {
+	if count <= 0 {
+		return 0
+	}
+	if barHeight < barMinHeight {
+		barHeight = barMinHeight
+	}
+	return barHeight + floatingClearanceGap
+}
 
 type barState struct {
 	shown     bool

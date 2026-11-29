@@ -12,14 +12,15 @@ import (
 // in-flight drag gesture across frames. Give every mounted instance its own
 // State; its zero value is ready to use.
 type State struct {
-	scroll         ui.ScrollState
-	handles        map[string]*ui.Handle
-	itemIDs        []string
-	idsValid       bool
-	lastIDs        []string
-	pendingFocusID string
-	revealID       string
-	drag           dragState
+	scroll          ui.ScrollState
+	handles         map[string]*ui.Handle
+	itemIDs         []string
+	idsValid        bool
+	lastIDs         []string
+	pendingFocusID  string
+	keyboardFocusID string
+	revealID        string
+	drag            dragState
 }
 
 // FocusHandle requests keyboard focus on the grip handle of the item with the

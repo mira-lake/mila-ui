@@ -773,3 +773,18 @@ func TestBarLiveReductionSettlesSpatialEntranceAndKeepsFocus(t *testing.T) {
 		t.Fatal("bar kept animating or lost focus after settling")
 	}
 }
+
+func TestFloatingBottomClearance(t *testing.T) {
+	if got := selectionbar.FloatingBottomClearance(0, 42); got != 0 {
+		t.Fatalf("count=0 clearance = %v, want 0", got)
+	}
+	if got := selectionbar.FloatingBottomClearance(-1, 42); got != 0 {
+		t.Fatalf("count=-1 clearance = %v, want 0", got)
+	}
+	if got := selectionbar.FloatingBottomClearance(2, 0); got != selectionbar.FloatingClearance {
+		t.Fatalf("unmeasured bar height clearance = %v, want %v", got, selectionbar.FloatingClearance)
+	}
+	if got := selectionbar.FloatingBottomClearance(2, 76); got <= 76 {
+		t.Fatalf("wrapped bar clearance = %v, want > 76", got)
+	}
+}

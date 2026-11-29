@@ -10,6 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // State retains the current draft and native focus identities for one instance.
@@ -174,6 +176,15 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	var composing bool
 	submittedQuery := state.input.submittedQuery
 	state.input.submittedQuery = nil
+	armedText := ""
+	if editable {
+		armedText = state.input.armedText
+	}
+	state.input.armedText = ""
+	if armedText != "" {
+		state.duplicate = ""
+		state.Draft += armedText
+	}
 	completion := o.Suggestions != nil
 	root.Children(func() {
 		var label ui.Element
@@ -238,9 +249,22 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				if editable {
 					removeTag := func() { remove(value) }
 					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, removeTag).OnShortcut(0, ui.KeyDelete, removeTag)
+					// Only Backspace/Delete remove an armed tag by keyboard;
+					// Enter and Space must not trigger the chip's pointer removal.
+					chip.OnShortcut(0, ui.KeyEnter, func() {}).OnShortcut(0, ui.KeySpace, func() {})
 					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
 					chip.OnShortcut(0, previous, func() { focusNeighbor(value, -1) })
 					chip.OnShortcut(0, next, func() { focusNeighbor(value, 1) })
+					chip.TextCaret(ui.Rect{W: 1, H: 24}).HandleInput(func(ev ui.InputEvent) bool {
+						if ev.Kind == ui.InputText {
+							if typed := printableText(ev.Text); typed != "" {
+								state.input.armedText += typed
+								state.editor.Focus(c)
+								return true
+							}
+						}
+						return false
+					})
 				}
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
@@ -253,6 +277,16 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			}
 			editor.Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
 				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
+			if armedText != "" {
+				end := utf8.RuneCountInString(state.Draft)
+				editor.SetTextSelection(end, end)
+				state.editor.Focus(c)
+				if completion {
+					cb.SetOpen(true)
+				} else if o.Comma && strings.HasSuffix(state.Draft, ",") {
+					editor.SetChanged()
+				}
+			}
 			if label.Valid() {
 				editor.LabelledBy(label)
 			}
@@ -341,4 +375,17 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		}
 	}
 	return root
+}
+
+func printableText(s string) string {
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

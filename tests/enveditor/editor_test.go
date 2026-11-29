@@ -647,3 +647,73 @@ func TestEditorUnmountReusesWindowHandles(t *testing.T) {
 		}
 	}
 }
+
+func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
+	_, tt := setup()
+
+	// Initially valid: no blocked hint and Copy .env enabled.
+	if tt.HasText("Fix 1 item to copy") {
+		t.Fatal("valid editor showed copy blocked hint")
+	}
+
+	// Clicking Add variable creates a blank row focused on its key without immediate red error.
+	click(t, tt, "Add variable")
+	key3, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 3")
+	if !ok || !key3.Focused || key3.Invalid {
+		t.Fatalf("newly added blank row should be focused and not yet invalid: %+v", key3)
+	}
+	if _, hasAlert := tt.AccessByRole(ui.RoleAlert, ""); hasAlert {
+		t.Fatal("newly added blank row showed inline error alert before blur")
+	}
+	if !tt.HasText("Fix 1 item to copy") {
+		t.Fatalf("disabled copy button did not explain remaining fix count: %v", tt.Texts())
+	}
+	copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
+	if !ok || !copyBtn.Disabled {
+		t.Fatalf("Copy .env should be disabled while blank row exists: %+v", copyBtn)
+	}
+
+	// First blur (Tab away from empty key) reveals validation error.
+	tt.Key(0, ui.KeyTab)
+	key3, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 3")
+	if !key3.Invalid {
+		t.Fatal("blank row did not validate after first blur")
+	}
+	if _, hasAlert := tt.AccessByRole(ui.RoleAlert, ""); !hasAlert {
+		t.Fatal("expected inline error alert after blurring empty key")
+	}
+
+	// Add a second blank row: row 4 is untouched, hint reports 2 items to fix.
+	click(t, tt, "Add variable")
+	key4, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 4")
+	if !ok || !key4.Focused || key4.Invalid {
+		t.Fatalf("second newly added blank row should defer validation: %+v", key4)
+	}
+	if !tt.HasText("Fix 2 items to copy") {
+		t.Fatalf("expected 2-item copy blocked hint, got texts=%v", tt.Texts())
+	}
+
+	// Attempting to click disabled Copy .env reveals deferred error on untouched row 4 without copying.
+	checkCopyBlocked(t, tt)
+	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
+	if !key4.Invalid {
+		t.Fatal("attempting copy did not reveal validation on untouched blank row")
+	}
+
+	// Localized Chinese hint works too.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("待修正 2 项后可复制") {
+		t.Fatalf("missing Chinese copy blocked hint: %v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Fixing both blank rows clears the blocked hint and enables Copy .env.
+	replaceField(t, tt, "Variable name 3", "THIRD")
+	replaceField(t, tt, "Variable name 4", "FOURTH")
+	if tt.HasText("Fix 1 item to copy") || tt.HasText("Fix 2 items to copy") {
+		t.Fatal("copy blocked hint remained after fixing all rows")
+	}
+	checkCopy(t, tt, "APP=\"first\"\nREGION=\"west\"\nTHIRD=\"\"\nFOURTH=\"\"\n")
+}

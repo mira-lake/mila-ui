@@ -868,3 +868,51 @@ func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 		})
 	}
 }
+
+func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
+	o := table.PageOptions{
+		Page: 1, PageSize: 10, Loaded: 10, Total: -1,
+		HasMore: true, More: true, Busy: true,
+		Next: func() {},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			table.Pagination(c, o)
+		})
+	}, 640, 140)
+	tt.SetLocale("en")
+
+	busyBtn, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+	if !ok || !busyBtn.Disabled || !busyBtn.Busy {
+		t.Fatalf("busy Load more semantics = %+v (found=%v), want disabled+busy", busyBtn, ok)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Loading…"); !ok {
+		t.Fatalf("busy pagination missing Loading… status: %v", tt.Texts())
+	}
+	busyImg := tt.Image()
+
+	// Chinese locale uses localized loading copy.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "加载中…"); !ok {
+		t.Fatalf("busy pagination missing Chinese loading status: %v", tt.Texts())
+	}
+
+	// Exhausted disabled state (not busy) drops loading indicator and looks distinct.
+	tt.SetLocale("en")
+	o.Busy = false
+	o.HasMore = false
+	tt.Frame()
+	exhaustedBtn, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+	if !ok || !exhaustedBtn.Disabled || exhaustedBtn.Busy {
+		t.Fatalf("exhausted Load more semantics = %+v (found=%v), want disabled+not busy", exhaustedBtn, ok)
+	}
+	if tt.HasText("Loading…") {
+		t.Fatal("exhausted pagination retained Loading… indicator")
+	}
+	exhaustedImg := tt.Image()
+	if string(busyImg.Pix) == string(exhaustedImg.Pix) {
+		t.Fatal("busy and exhausted disabled pagination rendered identical pixels")
+	}
+}

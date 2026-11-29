@@ -186,6 +186,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	}
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Disabled(o.Disabled)
+	root.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			state.keyboardFocusID = ""
+		}
+	})
 	guard := ui.Local(root, "reorderlist-layout", func() layoutMemory { return layoutMemory{} })
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "reorderlist-mount", state, func(s *State) {
@@ -484,7 +489,15 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						return
 					}
 					c.Key("ordinal")
-					ordText := formatOrdinal(ordPos)
+					displayOrd := ordPos
+					if !reduced && !visActive {
+						if sp, ok := state.drag.settles[item.ID]; ok && sp.fromOrd > 0 && (sp.needBreak || !sp.seeded) {
+							// Hold the pre-move ordinal while FLIP seeds the row at its
+							// prior Y so digits roll on the exact frame the row begins moving.
+							displayOrd = sp.fromOrd
+						}
+					}
+					ordText := formatOrdinal(displayOrd)
 					ordColor := tok.Text.Muted
 					if visActive && i == visFrom {
 						ordColor = selection.Text
@@ -503,7 +516,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 							ui.Row(c).Size(1, 14).Shrink(0).Background(tok.Border.Hairline)
 						}
 						c.Key("num")
-						motion.NumericText(c, ordText, float64(ordPos), motion.NumericOptions{
+						motion.NumericText(c, ordText, float64(displayOrd), motion.NumericOptions{
 							Animation:    &ordinalSpring,
 							ReduceMotion: reduced,
 						}).
@@ -531,6 +544,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						grip.Bind(state.handleFor(pool, item.ID))
 					}
 					tok.ConfigureFocusRing(grip, false)
+					gripKeyboardFocus := grip.FocusVisible() || (grip.Focused() && state.keyboardFocusID == item.ID)
+					if grip.Focused() && !grip.FocusVisible() && state.keyboardFocusID == item.ID {
+						tok.ApplyFocusRingRadius(grip, gripRadius, false)
+					}
 					gripFill, gripInk := ui.Transparent, tok.Text.Secondary
 					if tok.Mode != theme.AppearanceLight && !flatSurface {
 						gripFill = tok.Surface.Inset
@@ -539,7 +556,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 						gripInk = tok.Disabled.Icon
 					} else {
 						grip.Cursor(ui.CursorGrab)
-						if grip.Hovered() || grip.FocusVisible() {
+						if grip.Hovered() || gripKeyboardFocus {
 							gripFill = tok.Action.GhostHover
 							gripInk = tok.Text.Primary
 						} else if rowHovered {
@@ -661,15 +678,22 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			}
 
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
-			if keyFrom >= 0 && state.drag.pressID == "" && state.drag.commit == nil {
-				to := resolveKeyboardTarget(keyFrom, len(items), keyDir, config.allowMove)
-				if to >= 0 {
-					state.drag.commit = &moveCommit{
-						move: Move{ID: items[keyFrom].ID, From: keyFrom, To: to}, snapshot: config.gestureIDs(state),
-						keyboard: true, slots: captureRowSlots(nil, list, rows, items, topPad, gap),
-					}
-					if !reduced {
-						state.drag.commit.visualYs = captureRowVisualYs(list, rows, items)
+			if keyFrom >= 0 {
+				if state.keyboardFocusID != items[keyFrom].ID {
+					state.keyboardFocusID = items[keyFrom].ID
+					c.Invalidate()
+				}
+				if state.drag.pressID == "" && state.drag.commit == nil {
+					to := resolveKeyboardTarget(keyFrom, len(items), keyDir, config.allowMove)
+					if to >= 0 {
+						state.drag.commit = &moveCommit{
+							move: Move{ID: items[keyFrom].ID, From: keyFrom, To: to}, snapshot: config.gestureIDs(state),
+							keyboard: true, slots: captureRowSlots(nil, list, rows, items, topPad, gap),
+							ordinals: captureRowOrdinals(items, config),
+						}
+						if !reduced {
+							state.drag.commit.visualYs = captureRowVisualYs(list, rows, items)
+						}
 					}
 				}
 			}
@@ -741,13 +765,26 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		}
 	})
 
+	justFocusedID := ""
 	if state.pendingFocusID != "" {
 		idx := itemIndexByID(items, state.pendingFocusID)
 		if idx >= 0 && canReorder && !items[idx].Disabled && config.movableAt(idx) {
+			justFocusedID = state.pendingFocusID
 			state.handleFor(pool, state.pendingFocusID).Focus(c)
 			state.pendingFocusID = ""
 			// The SDK can defer focus until the grip's enabled state commits.
 			c.Invalidate()
+		}
+	}
+	if state.keyboardFocusID != "" {
+		keep := available && idsValid &&
+			(justFocusedID == state.keyboardFocusID ||
+				state.pendingFocusID == state.keyboardFocusID ||
+				(state.drag.commit != nil && state.drag.commit.keyboard && state.drag.commit.move.ID == state.keyboardFocusID))
+		if !keep {
+			if h := state.handles[state.keyboardFocusID]; h == nil || !h.Focused(c) {
+				state.keyboardFocusID = ""
+			}
 		}
 	}
 	if state.revealID != "" {
@@ -765,4 +802,19 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	}
 
 	return root
+}
+
+func captureRowOrdinals(items []Item, cfg listConfig) map[string]int {
+	out := make(map[string]int, len(items))
+	for i, item := range items {
+		if cfg.grouped && cfg.headers[i] != nil {
+			continue
+		}
+		ord := i + 1
+		if cfg.ordinal != nil {
+			ord = cfg.ordinal(i)
+		}
+		out[item.ID] = ord
+	}
+	return out
 }

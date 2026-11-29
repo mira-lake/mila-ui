@@ -880,6 +880,7 @@
     }
   },
   "paginationLabel": "Pagination",
+  "paginationLoading": "Loading…",
   "paginationLoadMore": "Load more",
   "paginationNext": "Next page",
   "paginationPage": "Page {page}",
@@ -1099,6 +1100,9 @@
   "envEscapeError": "Unsupported escape. Check the character after the backslash.",
   "envTrailingError": "Unexpected text after the closing quote.",
   "envNotAdopted": "Import was not accepted. Your pasted text is unchanged.",
+  "envCopyBlockedOne": "Fix 1 item to copy",
+  "envCopyBlockedMany": "Fix {count} items to copy",
+  "envCopyBlockedIDs": "Fix row IDs to copy",
   "settingsReset": "Reset to default",
   "settingsResetShort": "Reset",
   "settingsResetCount": "Reset ({count})",

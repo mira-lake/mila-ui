@@ -24,6 +24,7 @@ type State struct {
 	next                   uint64
 	resync                 bool
 	focus                  rowFocus
+	addedBlankID           string
 	add, paste, pasteInput ui.Handle
 	importing              bool
 	pasteText, importError string
@@ -32,6 +33,7 @@ type State struct {
 type rowState struct {
 	key, value             string
 	keyHandle, valueHandle ui.Handle
+	deferred, sawKeyFocus  bool
 }
 
 // A retained view can identify its source revision without holding past rows.
@@ -67,16 +69,29 @@ func (s *State) sync(c *ui.Context, values []Variable) *rowRevision {
 	for _, v := range values {
 		r := s.rows[v.ID]
 		if r == nil {
-			r = &rowState{keyHandle: pool.Take(), valueHandle: pool.Take()}
+			r = &rowState{
+				keyHandle:   pool.Take(),
+				valueHandle: pool.Take(),
+				deferred:    v.ID != "" && v.ID == s.addedBlankID && v.Key == "" && v.Value == "",
+			}
 			s.rows[v.ID] = r
+		} else if v.Key != "" || v.Value != "" {
+			r.deferred = false
 		}
 		r.key, r.value = v.Key, v.Value
 	}
+	s.addedBlankID = ""
 	if changed {
 		s.source = slices.Clone(values)
 		s.revision = &rowRevision{validIDs: valid}
 	}
 	return s.revision
+}
+
+func (s *State) revealDeferred() {
+	for _, r := range s.rows {
+		r.deferred = false
+	}
 }
 
 func (s *State) retire() {

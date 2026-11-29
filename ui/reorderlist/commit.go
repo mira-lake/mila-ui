@@ -22,6 +22,7 @@ type moveCommit struct {
 	snapshot []string
 	keyboard bool
 	slots    []rowSlot
+	ordinals map[string]int
 	visualYs map[string]float32
 	visualY  float32
 	velocity float32
@@ -108,6 +109,9 @@ func (p *moveCommit) settleRows(d *dragState, items []Item, o Options, cfg listC
 		slot := previous[item.ID]
 		oldY, measured := p.visualYs[item.ID]
 		pose := settlePose{primary: item.ID == p.move.ID, needBreak: true}
+		if p.keyboard && p.ordinals != nil {
+			pose.fromOrd = p.ordinals[item.ID]
+		}
 		if pose.primary && !p.keyboard {
 			oldY, measured = p.visualY, true
 			pose.velocity, pose.needBreak = p.velocity, false

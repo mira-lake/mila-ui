@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,7 +63,8 @@ type PageOptions struct {
 // Pagination presents explicit previous/next or load-more intentions. It never
 // infers network page size from the viewport or mutates selection/query/scroll.
 func Pagination(c *ui.Context, o PageOptions) ui.Element {
-	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+	tok := theme.TokensFor(c.Theme())
+	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Children(func() {
 		statusKey := "paginationStatusTotal"
 		args := map[string]any{
 			"page":     o.Page,
@@ -73,21 +75,44 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 		if o.Total < 0 {
 			statusKey = "paginationStatusUnknown"
 		}
-		ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+		ui.Row(c.Key("status")).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+			ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			if o.Busy {
+				c.Key("loading")
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+					spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: tok.Text.Secondary}).AccessHidden(true)
+					ui.Text(c, i18n.Text(c, "paginationLoading", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).Role(ui.RoleStatus)
+				})
+			}
+		})
 		c.Key("actions")
 		button.ActionGroup(c).Shrink(0).Children(func() {
 			if !o.More {
 				c.Key("previous")
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "paginationPrevious", nil)), button.Style{}).
-					Disabled(o.Busy || o.Page <= 1 || o.Previous == nil).OnClick(o.Previous)
+				prev := button.Button(c, i18n.Text(c, "paginationPrevious", nil), button.Options{
+					Style: button.Style{
+						Busy:     o.Busy,
+						Disabled: !o.Busy && (o.Page <= 1 || o.Previous == nil),
+					},
+				})
+				if !o.Busy && o.Page > 1 && o.Previous != nil {
+					prev.OnClick(o.Previous)
+				}
 			}
 			nextKey := "paginationNext"
 			if o.More {
 				nextKey = "paginationLoadMore"
 			}
 			c.Key("next")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, nextKey, nil)), button.Style{}).
-				Disabled(o.Busy || !o.HasMore || o.Next == nil).OnClick(o.Next)
+			next := button.LoadingButton(c, i18n.Text(c, nextKey, nil), button.Options{
+				Style: button.Style{
+					Busy:     o.Busy,
+					Disabled: !o.Busy && (!o.HasMore || o.Next == nil),
+				},
+			})
+			if !o.Busy && o.HasMore && o.Next != nil {
+				next.OnClick(o.Next)
+			}
 		})
 	})
 }

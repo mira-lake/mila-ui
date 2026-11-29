@@ -977,3 +977,105 @@ func TestTagInputArrowsFollowRTLOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestArmedTagTypingDisarmsAndEnterNeverDeletes(t *testing.T) {
+	var state taginput.State
+	values := []string{"release", "web"}
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(320).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{
+				Label:        "Tags",
+				Comma:        true,
+				ReduceMotion: true,
+				OnChange:     func([]string) { calls++ },
+			})
+		})
+	}, 400, 240)
+	tt.SetLocale("en")
+
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove web") {
+		t.Fatal("Backspace on empty draft did not arm last tag")
+	}
+
+	// Enter and Space on an armed tag must never remove it.
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeySpace)
+	if !slices.Equal(values, []string{"release", "web"}) || calls != 0 || !tt.Focused("Remove web") {
+		t.Fatalf("Enter/Space removed or disarmed tag unexpectedly: values=%v calls=%d", values, calls)
+	}
+
+	// Typing printable text immediately disarms and appends to the editor at the caret end.
+	tt.Type("a")
+	if !tt.Focused("Tags") || state.Draft != "a" || !slices.Equal(values, []string{"release", "web"}) {
+		t.Fatalf("first printable char from armed state: focused=%t draft=%q values=%v", tt.Focused("Tags"), state.Draft, values)
+	}
+	tt.Type("pi")
+	if state.Draft != "api" {
+		t.Fatalf("subsequent typing did not append after caret: draft=%q", state.Draft)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"release", "web", "api"}) || state.Draft != "" || calls != 1 {
+		t.Fatalf("Enter after typing from armed state: values=%v draft=%q calls=%d", values, state.Draft, calls)
+	}
+
+	// Armed tag with comma-terminated printable input commits cleanly without deleting armed tag.
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove api") {
+		t.Fatal("expected api armed")
+	}
+	tt.Type("中文,")
+	if !slices.Equal(values, []string{"release", "web", "api", "中文"}) || state.Draft != "" || !tt.Focused("Tags") || calls != 2 {
+		t.Fatalf("comma text from armed tag: values=%v draft=%q focused=%t calls=%d", values, state.Draft, tt.Focused("Tags"), calls)
+	}
+
+	// Backspace/Delete still remove the armed tag.
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyBackspace)
+	if !slices.Equal(values, []string{"release", "web", "api"}) || !tt.Focused("Tags") || calls != 3 {
+		t.Fatalf("double Backspace removal regressed: values=%v focused=%t calls=%d", values, tt.Focused("Tags"), calls)
+	}
+}
+
+func TestArmedTagTypingWithSuggestionsOpensPopup(t *testing.T) {
+	var state taginput.State
+	values := []string{"release"}
+	suggestions := []string{"design", "docs"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(320).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{
+				Label:        "Tags",
+				Suggestions:  suggestions,
+				ReduceMotion: true,
+			})
+		})
+	}, 400, 300)
+	tt.SetLocale("en")
+
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove release") {
+		t.Fatal("expected release armed")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"release"}) {
+		t.Fatalf("Enter deleted armed tag in suggestions mode: %v", values)
+	}
+	tt.Type("de")
+	if !tt.Focused("Tags") || state.Draft != "de" {
+		t.Fatalf("typing from armed tag in suggestions mode: focused=%t draft=%q", tt.Focused("Tags"), state.Draft)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "design"); !ok {
+		t.Fatal("expected matching suggestion option after typing from armed tag")
+	}
+}
