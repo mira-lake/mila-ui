@@ -16,18 +16,18 @@ type Palette struct {
 // Colors returns the warm neutral and clay roles for an appearance.
 func Colors(dark bool) Palette {
 	if dark {
-		return Palette{ui.Hex("#d97757"), ui.Hex("#c2bfb6"), ui.Hex("#a19e95"), ui.Hex("#77756e"), ui.Hex("#191918"), ui.Hex("#9c4149"), ui.Hex("#ffffff")}
+		return Palette{rgbD97757, rgbC2BFB6, rgbA19E95, rgb77756E, rgb191918, rgb9C4149, rgbFFFFFF}
 	}
-	return Palette{ui.Hex("#a64e35"), ui.Hex("#58564f"), ui.Hex("#706d65"), ui.Hex("#969188"), ui.Hex("#eeece6"), ui.Hex("#9c4149"), ui.Hex("#ffffff")}
+	return Palette{rgbA64E35, rgb58564F, rgb706D65, rgb969188, rgbEEECE6, rgb9C4149, rgbFFFFFF}
 }
 
 // PaletteFor returns the supplemental roles for the adopted window theme.
 func PaletteFor(t *ui.Theme) Palette {
-	p := Colors(t.Dark)
+	p := Colors(t != nil && t.Dark)
 	if ModeOf(t) == AppearanceBlack {
-		p.Secondary = ui.Hex("#c6c6c6")
-		p.Tertiary = ui.Hex("#a8a8a8")
-		p.Muted = ui.Hex("#808080")
+		p.Secondary = rgbC6C6C6
+		p.Tertiary = rgbA8A8A8
+		p.Muted = rgb808080
 		p.Inset = t.Background
 	}
 	return p
@@ -42,36 +42,36 @@ func Theme(dark bool) *ui.Theme {
 	}
 	p := Colors(dark)
 	if dark {
-		t.Background = ui.Hex("#1e1e1c")
-		t.Surface = ui.Hex("#272725")
-		t.SurfaceHover = ui.Hex("#32322f")
-		t.SurfacePressed = ui.Hex("#3b3b37")
-		t.Border = ui.Hex("#41413b")
-		t.Text = ui.Hex("#e8e6e0")
-		t.Accent = ui.Hex("#3875b8")
-		t.AccentHover = ui.Hex("#326caa")
-		t.AccentPressed = ui.Hex("#2c639d")
-		t.Focus = ui.Hex("#88b9f0")
-		t.Danger = ui.Hex("#ee9da2")
-		t.Success = ui.Hex("#86b99c")
-		t.Warning = ui.Hex("#e0b773")
+		t.Background = rgb1E1E1C
+		t.Surface = rgb272725
+		t.SurfaceHover = rgb32322F
+		t.SurfacePressed = rgb3B3B37
+		t.Border = rgb41413B
+		t.Text = rgbE8E6E0
+		t.Accent = rgb3875B8
+		t.AccentHover = rgb326CAA
+		t.AccentPressed = rgb2C639D
+		t.Focus = rgb88B9F0
+		t.Danger = rgbEE9DA2
+		t.Success = rgb86B99C
+		t.Warning = rgbE0B773
 	} else {
-		t.Background = ui.Hex("#f7f6f2")
-		t.Surface = ui.Hex("#eeede8")
-		t.SurfaceHover = ui.Hex("#e5e3dc")
-		t.SurfacePressed = ui.Hex("#dad7ce")
-		t.Border = ui.Hex("#d2cec3")
-		t.Text = ui.Hex("#292822")
-		t.Accent = ui.Hex("#2867a8")
-		t.AccentHover = ui.Hex("#20598f")
-		t.AccentPressed = ui.Hex("#194b7b")
-		t.Focus = ui.Hex("#2867a8")
-		t.Danger = ui.Hex("#a6303c")
-		t.Success = ui.Hex("#367653")
-		t.Warning = ui.Hex("#946000")
+		t.Background = rgbF7F6F2
+		t.Surface = rgbEEEDE8
+		t.SurfaceHover = rgbE5E3DC
+		t.SurfacePressed = rgbDAD7CE
+		t.Border = rgbD2CEC3
+		t.Text = rgb292822
+		t.Accent = rgb2867A8
+		t.AccentHover = rgb20598F
+		t.AccentPressed = rgb194B7B
+		t.Focus = rgb2867A8
+		t.Danger = rgbA6303C
+		t.Success = rgb367653
+		t.Warning = rgb946000
 	}
 	t.TextMuted = p.Tertiary
-	t.AccentText = ui.Hex("#ffffff")
+	t.AccentText = rgbFFFFFF
 	t.InactiveAccent = t.Accent
 	t.FocusRingWidth = 2
 	t.FocusRingOffset = 2
@@ -124,10 +124,10 @@ const (
 // ModeOf classifies a window's adopted theme. A dark theme with an opaque
 // black background uses the black appearance roles.
 func ModeOf(t *ui.Theme) AppearanceMode {
-	if !t.Dark {
+	if t == nil || !t.Dark {
 		return AppearanceLight
 	}
-	if t.Background == ui.Hex("#000000") {
+	if t.Background == rgb000000 {
 		return AppearanceBlack
 	}
 	return AppearanceDark
@@ -157,26 +157,26 @@ type Appearance struct {
 func NewAppearance(o AppearanceOptions) *Appearance {
 	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
 	if o.Mode == AppearanceBlack {
-		t.Background = ui.Hex("#000000")
+		t.Background = rgb000000
 		t.Surface = t.Background
-		t.SurfaceHover = ui.Hex("#232323")
-		t.SurfacePressed = ui.Hex("#303030")
-		t.Border = ui.Hex("#6b6b6b")
-		t.Text = ui.Hex("#ededed")
+		t.SurfaceHover = rgb232323
+		t.SurfacePressed = rgb303030
+		t.Border = rgb6B6B6B
+		t.Text = rgbEDEDED
 		t.TextMuted = PaletteFor(t).Tertiary
-		t.Focus = ui.Hex("#dedede")
+		t.Focus = rgbDEDEDE
 		t.Selection = t.Focus.Alpha(.32)
 		t.Scrollbar = t.Text.Alpha(.16)
 	}
 	if o.HighContrast {
 		if t.Dark {
-			t.Text = ui.Hex("#ffffff")
-			t.TextMuted = ui.Hex("#cacaca")
-			t.Border = ui.Hex("#888888")
+			t.Text = rgbFFFFFF
+			t.TextMuted = rgbCACACA
+			t.Border = rgb888888
 		} else {
-			t.Text = ui.Hex("#000000")
-			t.TextMuted = ui.Hex("#444444")
-			t.Border = ui.Hex("#666666")
+			t.Text = rgb000000
+			t.TextMuted = rgb444444
+			t.Border = rgb666666
 		}
 		t.Scrollbar = t.TextMuted
 		t.FocusRingWidth = 3
@@ -193,13 +193,13 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	ed := editor.DefaultTheme(t)
 	if o.HighContrastDiff {
 		if t.Dark {
-			ed.Added = ui.Hex("#8ee6a1")
-			ed.Deleted = ui.Hex("#ffaaaa")
-			ed.Modified = ui.Hex("#a5cfff")
+			ed.Added = rgb8EE6A1
+			ed.Deleted = rgbFFAAAA
+			ed.Modified = rgbA5CFFF
 		} else {
-			ed.Added = ui.Hex("#125a2b")
-			ed.Deleted = ui.Hex("#92232f")
-			ed.Modified = ui.Hex("#064c8e")
+			ed.Added = rgb125A2B
+			ed.Deleted = rgb92232F
+			ed.Modified = rgb064C8E
 		}
 	}
 	opts := o
@@ -236,9 +236,9 @@ func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 	case AppearanceBlack:
 		return t.Background
 	case AppearanceDark:
-		return ui.Hex("#2a2a27")
+		return rgb2A2A27
 	default:
-		return ui.Hex("#ffffff")
+		return rgbFFFFFF
 	}
 }
 
@@ -247,6 +247,9 @@ func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 // Tokens.Border.Floating for V3 floating surfaces, which calibrates Light (.82
 // alpha), Dark (white-mixed rim), and HighContrast borders.
 func FloatingBorderColor(t *ui.Theme) ui.Color {
+	if t == nil {
+		t = fallbackLightTheme
+	}
 	if ModeOf(t) == AppearanceBlack {
 		return t.Border
 	}
@@ -256,8 +259,11 @@ func FloatingBorderColor(t *ui.Theme) ui.Color {
 // PopupHighlightColor returns a contrasting fill for callers that request a
 // filled highlight. Standard black menus mark the active item with a line.
 func PopupHighlightColor(t *ui.Theme) ui.Color {
+	if t == nil {
+		t = fallbackLightTheme
+	}
 	if ModeOf(t) == AppearanceBlack {
-		return ui.Hex("#5c5c5c")
+		return rgb5C5C5C
 	}
 	return t.SurfaceHover
 }

@@ -140,12 +140,9 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		// Focused details take Escape before another open overlay can claim it.
 		panel.OnShortcut(0, ui.KeyEscape, dismiss)
 		w, _ := c.Size()
-		border := tok.Border.Floating
-		if tok.HighContrast {
-			border = tok.Border.Base
-		}
+
 		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
-			Padding(10, 12).Gap(6).Radius(6).Border(1, border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+			Padding(10, 12).Gap(6).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Floating).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
 		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
 		ui.Text(c, detail).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
 		if note != "" {

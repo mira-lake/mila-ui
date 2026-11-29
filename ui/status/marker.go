@@ -2,6 +2,7 @@ package status
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,13 +34,19 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 	previous := ui.Local(marker, "previous-status", func() State { return o.State })
 	progress := float32(1)
 	if o.State == StatusDone {
+		late := ui.Local(marker, "completion-disabled", func() bool { return false })
 		if *previous != StatusDone {
+			*late = false
 			marker.Jump("check", 0)
 		}
-		if skipRevealMotion(c, marker, reduced) {
+		if *late || skipRevealMotion(c, marker, reduced) {
 			marker.Jump("check", 1)
 		} else {
 			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: theme.DurationNormal})
+		}
+		if progress < 1 || *late {
+			watch := paintutil.BindDisabledWatch(c, marker)
+			marker.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, late) })
 		}
 		marker.Background(ink)
 		paper := tok.Surface.Overlay

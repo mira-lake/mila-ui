@@ -673,3 +673,20 @@ func TestTagSpinnerDoesNotRepaintOutsideClip(t *testing.T) {
 		t.Fatal("partially visible spinner failed to repaint")
 	}
 }
+
+func TestCheckableTagPressSettlesOnReducedMotion(t *testing.T) {
+	selected := false
+	tt := ui.NewTester(func(c *ui.Context) { tag.CheckableTag(c, &selected, "Choice", tag.Options{}) }, 140, 60)
+	bounds, ok := tt.Find("Choice")
+	if !ok {
+		t.Fatal("missing choice")
+	}
+	tt.Press(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	if !tt.FramePending() {
+		t.Fatal("press did not animate")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if tt.FramePending() {
+		t.Fatal("press continued after reduced motion")
+	}
+}

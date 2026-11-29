@@ -393,3 +393,31 @@ func TestAnimatedTagsLongLabelsCJKRTLDisabledHiddenAndThemes(t *testing.T) {
 		t.Fatalf("nil selected did not render disabled: %+v ok=%v", info, ok)
 	}
 }
+
+func TestOutlineRemoveInkUsesTrayBackdrop(t *testing.T) {
+	selected := []string{"search"}
+	appearance := theme.Theme(false)
+	tok := theme.TokensFor(appearance)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appearance)
+		tag.AnimatedTags(c, &selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{Variant: tag.TagOutline, ReduceMotion: true})
+	}, 480, 320)
+	tt.SetLocale("en")
+	tt.SetScale(3)
+	node, ok := tt.AccessByRole(ui.RoleButton, "Remove Code Search")
+	if !ok {
+		t.Fatal("missing selected item")
+	}
+	b := node.Bounds
+	want := tok.Selection.Text.Mix(tok.Surface.Inset, .24)
+	img := tt.Image()
+	for y := int(3 * (b.Y + b.H/2 - 6)); y < int(3*(b.Y+b.H/2+6)); y++ {
+		for x := int(3 * (b.X + b.W - 22)); x < int(3*(b.X+b.W-6)); x++ {
+			p := img.RGBAAt(x, y)
+			if p.R == want.R && p.G == want.G && p.B == want.B {
+				return
+			}
+		}
+	}
+	t.Fatalf("remove glyph missing tray-mixed ink %v in %v, image %v", want, b, img.Bounds())
+}

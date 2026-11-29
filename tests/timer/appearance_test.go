@@ -55,3 +55,35 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeTimeHighContrastDetailPerimeter(t *testing.T) {
+	a := theme.NewAppearance(theme.AppearanceOptions{HighContrast: true})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(a.Theme)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			timer.RelativeTime(c, timer.RelativeTimeOptions{Label: "Event"})
+		})
+	}, 360, 260)
+	if err := tt.Click("Event"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	edge := theme.TokensFor(a.Theme).Border.Floating
+	img := tt.Image()
+	longest := 0
+	for y := 42; y < img.Bounds().Dy(); y++ {
+		run := 0
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			p := img.RGBAAt(x, y)
+			if p.R == edge.R && p.G == edge.G && p.B == edge.B {
+				run++
+				longest = max(longest, run)
+			} else {
+				run = 0
+			}
+		}
+	}
+	if longest < 40 {
+		t.Fatalf("longest floating perimeter span = %d pixels", longest)
+	}
+}

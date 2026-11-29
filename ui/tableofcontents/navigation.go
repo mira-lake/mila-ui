@@ -57,6 +57,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		label = "Contents"
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleNavigation).Label(label)
+	if s == nil {
+		s = ui.Local(root, "navigation-state", func() State { return State{} })
+	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || root.IsDisabled() ||
 		c.WindowHidden() || !c.WindowActive() || !root.InView()
 	s.advanceMarker(c, target, reduced)

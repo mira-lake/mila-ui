@@ -103,7 +103,10 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		f.pendingValue = empty
 		if !current {
 			f.State = Unsaved
-			f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil) + " · " + detail
+			f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil)
+			if detail != "" {
+				f.Detail += " · " + detail
+			}
 			f.earlierReceipt = &preferenceReceipt{original: f.Detail, detail: detail}
 			f.Applied = ""
 		}

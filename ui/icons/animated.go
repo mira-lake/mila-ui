@@ -330,7 +330,7 @@ func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c ui.Color, sample func(*
 		}
 		ink := c
 		if pose.alpha < .999 {
-			ink = c.Alpha((float32(c.A) / 255) * clamp01(pose.alpha))
+			ink = c.Alpha(clamp01(pose.alpha))
 		}
 		px, py := layer.pivotX, layer.pivotY
 		if px == 0 && py == 0 {

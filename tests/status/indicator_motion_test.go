@@ -78,33 +78,39 @@ func TestRunningPaintAvailability(t *testing.T) {
 }
 
 func TestDisabledCompletionSkipsReveal(t *testing.T) {
-	for _, late := range []bool{false, true} {
+	for _, placement := range []string{"direct", "late marker", "late ancestor"} {
 		state := status.StatusPending
 		var disabled bool
 		tt := ui.NewTester(func(c *ui.Context) {
-			marker := ui.Box(c).Size(24, 24).Center().Disabled(disabled && !late)
-			glyph, ink := state.Glyph(), state.Color(c)
-			status.Symbol(c, marker, state, glyph, "", ink, 16, false)
-			if late && disabled {
-				marker.Disabled(true)
+			parent := ui.Row(c)
+			parent.Children(func() {
+				marker := ui.Box(c).Size(24, 24).Center().Disabled(disabled && placement == "direct")
+				glyph, ink := state.Glyph(), state.Color(c)
+				status.Symbol(c, marker, state, glyph, "", ink, 16, false)
+				if placement == "late marker" && disabled {
+					marker.Disabled(true)
+				}
+			})
+			if placement == "late ancestor" {
+				parent.Disabled(disabled)
 			}
 		}, 64, 48)
 		disabled, state = true, status.StatusDone
 		tt.Frame()
 		if tt.FramePending() {
-			t.Fatalf("late=%t: disabled completion requested a reveal", late)
+			t.Fatalf("%s: disabled completion requested a reveal", placement)
 		}
 		disabled = false
 		tt.Frame()
 		if tt.FramePending() {
-			t.Fatalf("late=%t: enabling a completed marker replayed its reveal", late)
+			t.Fatalf("%s: enabling a completed marker replayed its reveal", placement)
 		}
 		state = status.StatusPending
 		tt.Frame()
 		state = status.StatusDone
 		tt.Frame()
 		if !tt.FramePending() {
-			t.Fatalf("late=%t: a later enabled completion did not animate", late)
+			t.Fatalf("%s: a later enabled completion did not animate", placement)
 		}
 	}
 }

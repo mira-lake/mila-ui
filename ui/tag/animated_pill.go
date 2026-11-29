@@ -100,7 +100,11 @@ func renderAnimatedSelectedPill(
 			// pills remain opaque and never bleed text during multi-line reflow.
 			bg = theme.Composite(bg, trayBackdrop)
 		}
-		badgeFg = fg.Mix(bg, 0.24)
+		backdrop := bg
+		if backdrop.A == 0 {
+			backdrop = trayBackdrop
+		}
+		badgeFg = fg.Mix(backdrop, 0.24)
 		btn.Cursor(ui.CursorPointer)
 	}
 	btn.Background(bg).Border(theme.BorderWidthBase, edge)

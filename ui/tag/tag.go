@@ -169,7 +169,8 @@ func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) 
 }
 
 func tagPressMotion(c *ui.Context, e ui.Element, reduceMotion bool) {
-	if reduceMotion || c.Preferences().ReduceMotion {
+	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !e.InView() {
+		e.Jump("mila-tag-press", 1)
 		return
 	}
 	target := float32(1)
@@ -268,6 +269,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 			c.Key("close")
 			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(tagCloseRadius).
 				Label(closeLabel).Tooltip(closeLabel).Disabled(o.Disabled)
+			tok.ConfigureFocusRing(btn, false)
 			if !btn.IsDisabled() {
 				btn.Cursor(ui.CursorPointer)
 				if btn.Pressed() {
@@ -312,6 +314,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	case link.Hovered():
 		bg = colors.hoverBg
 	}
+	tok.ConfigureFocusRing(link, false)
 	link.Background(bg).TextColor(fg).Border(theme.BorderWidthBase, edge)
 	if o.External {
 		link.Description(i18n.Text(c, "linkExternal", nil))
@@ -395,6 +398,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	if o.Icon != nil {
 		padStart = tagIconPad
 	}
+	tok.ConfigureFocusRing(cb, false)
 	cb.Padding(0, tagPadX).PaddingStart(padStart)
 
 	bg, fg, edge := colors.bg, colors.fg, colors.edge

@@ -205,3 +205,12 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestNilThemeUsesLightAppearance(t *testing.T) {
+	light := theme.Theme(false)
+	if theme.ModeOf(nil) != theme.AppearanceLight || theme.PaletteFor(nil) != theme.PaletteFor(light) ||
+		theme.OverlaySurfaceColor(nil) != theme.OverlaySurfaceColor(light) || theme.FloatingBorderColor(nil) != theme.FloatingBorderColor(light) ||
+		theme.PopupHighlightColor(nil) != theme.PopupHighlightColor(light) {
+		t.Fatal("nil theme diverged from light appearance")
+	}
+}

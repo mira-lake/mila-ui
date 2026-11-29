@@ -71,7 +71,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	const eyeSize, eyeInset = 28, 4
 	// Put the eye's clearance at the focus edge without changing the text box.
 	b := ui.ButtonBase(c).Width(width).MaxWidthPercent(100).MinWidth(0).Shrink(1).
-		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(4).MinHeight(eyeSize).
+		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(theme.RadiusControl).MinHeight(eyeSize).
 		ClipX().Label(actionLabel).Expanded(shown).
 		Disabled(o.Disabled || s == nil || value == "")
 	tok.ConfigureFocusRing(b, false)
@@ -140,13 +140,16 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		glyph = icons.EyeOff()
 	}
 	px, py, over := b.PointerPosition()
+	if rtl {
+		px -= eyeSize + eyeInset
+	}
 	cover := coverStyle{variant: o.Variant, origin: origin, pointer: ui.Point{X: px, Y: py}, ink: ink,
 		secondary: tok.Text.Secondary, surface: tok.Action.GhostHover, rtl: rtl, fromPointer: local.origin.pointer,
 		epoch: local.epoch, hovered: hovered && over}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
-			Radius(4).Clip().Unselectable()
+			Radius(theme.RadiusControl).Clip().Unselectable()
 		body.Children(func() {
 			c.Key("text")
 			text := ui.Text(c, value).FillWidth().MinWidth(0).

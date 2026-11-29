@@ -13,7 +13,7 @@ import (
 func Kbd(c *ui.Context, hint string) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	return ui.Text(c, hint).Font("monospace").FontSize(theme.FontCaption).
-		Padding(3, 6).Radius(4).Border(theme.BorderWidthBase, tok.Border.Base).
+		Padding(3, 6).Radius(theme.RadiusControl).Border(theme.BorderWidthBase, tok.Border.Base).
 		Background(tok.Surface.Inset)
 }
 
