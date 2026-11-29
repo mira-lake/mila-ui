@@ -221,6 +221,7 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 			tt.Move(1, 1)
 			tt.SetWindowActive(false)
 			img := tt.Image()
+			wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
 			for _, label := range []string{"one.go", "two.go"} {
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
 				if !ok || !row.Selected {
@@ -228,8 +229,8 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 				}
 				r := row.Bounds
 				x, y := int(r.X+r.W-24), int(r.Y)
-				if got := img.RGBAAt(x, y+int(r.H/2)); got.R != 0 || got.G != 0 || got.B != 0 || got.A != 255 {
-					t.Errorf("%s OLED face = %v, want opaque black", label, got)
+				if got := img.RGBAAt(x, y+int(r.H/2)); got != wantSel {
+					t.Errorf("%s OLED face = %v, want %v", label, got, wantSel)
 				}
 				// The accessory body may be inset inside the native tree row.
 				var borderVisible bool

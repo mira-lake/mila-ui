@@ -181,15 +181,23 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 	if calls != 2 {
 		t.Fatal("adoption repeated during rendering")
 	}
-	for _, label := range []string{"Black", "Dark"} {
-		row, ok := tt.AccessByRole(ui.RoleRadio, label)
+	selFace := theme.TokensForAppearance(adopted).Selection.Surface
+	wantSelected := color.RGBA{R: selFace.R, G: selFace.G, B: selFace.B, A: 255}
+	for _, tc := range []struct {
+		label string
+		want  color.RGBA
+	}{
+		{"Black", wantSelected},
+		{"Dark", color.RGBA{A: 255}},
+	} {
+		row, ok := tt.AccessByRole(ui.RoleRadio, tc.label)
 		if !ok {
-			t.Fatalf("missing appearance option %q", label)
+			t.Fatalf("missing appearance option %q", tc.label)
 		}
 		b := row.Bounds
 		x, y := int(b.X+b.W/2), int(b.Y+8)
-		if face := tt.Image().RGBAAt(x, y); face != (color.RGBA{A: 255}) {
-			t.Errorf("option %q has a tinted interior: %v", label, face)
+		if face := tt.Image().RGBAAt(x, y); face != tc.want {
+			t.Errorf("option %q interior = %v, want %v", tc.label, face, tc.want)
 		}
 	}
 }

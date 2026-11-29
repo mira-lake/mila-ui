@@ -52,20 +52,20 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 			if !ok || bRow.Selected {
 				t.Fatal("highlight was mistaken for selection")
 			}
-			checkFaces := func(active, idle ui.Rect, activeFace ui.Color) {
+			checkFaces := func(active, idle ui.Rect, activeFace, idleFace ui.Color) {
 				t.Helper()
 				img := tt.Image()
 				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y+active.H/2)); got != pickerPixel(activeFace) {
 					t.Fatalf("highlighted face = %v, want %v", got, pickerPixel(activeFace))
 				}
-				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y+idle.H/2)); got != black {
-					t.Fatalf("resting face = %v, want opaque black", got)
+				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y+idle.H/2)); got != pickerPixel(idleFace) {
+					t.Fatalf("resting face = %v, want %v", got, pickerPixel(idleFace))
 				}
 				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != pickerPixel(tok.Focus.Ring) {
 					t.Fatalf("highlighted edge = %v, want %v", got, pickerPixel(tok.Focus.Ring))
 				}
-				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y)); got != black {
-					t.Fatalf("resting edge = %v, want opaque black", got)
+				if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y)); got != pickerPixel(idleFace) {
+					t.Fatalf("resting edge = %v, want %v", got, pickerPixel(idleFace))
 				}
 				r := aRow.Bounds
 				for y := int(r.Y + r.H/2 - 8); y < int(r.Y+r.H/2+8); y++ {
@@ -77,9 +77,9 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 				}
 				t.Fatal("selected option check mark is missing")
 			}
-			checkFaces(bRow.Bounds, aRow.Bounds, tok.Surface.Hover)
+			checkFaces(bRow.Bounds, aRow.Bounds, tok.Surface.Hover, tok.Selection.Surface)
 			tt.Move(aRow.Bounds.X+aRow.Bounds.W/2, aRow.Bounds.Y+aRow.Bounds.H/2)
-			checkFaces(aRow.Bounds, bRow.Bounds, tok.Selection.SurfaceHover)
+			checkFaces(aRow.Bounds, bRow.Bounds, tok.Selection.SurfaceHover, tok.Surface.Canvas)
 			if selected != "a" || changes != 0 {
 				t.Fatal("pointing changed the selected value")
 			}
@@ -116,13 +116,15 @@ func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 		t.Fatalf("keyboard focus did not reach Beta independently: %+v", beta)
 	}
 	img := tt.Image()
-	black := color.RGBA{A: 255}
 	if r := beta.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != pickerPixel(tok.Focus.Ring) ||
 		img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != pickerPixel(tok.Surface.Hover) {
 		t.Fatal("keyboard focus lost its semantic ring or hover face")
 	}
-	if r := alpha.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != black {
-		t.Fatal("the selected tree item has an idle outline")
+	selFace := pickerPixel(tok.Selection.Surface)
+	if r := alpha.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != selFace ||
+		img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != selFace {
+		t.Fatalf("selected unfocused tree item expected uniform selection surface %v without outline, got interior=%v edge=%v",
+			selFace, img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)), img.RGBAAt(int(r.X+r.W/2), int(r.Y)))
 	}
 	tt.Key(0, ui.KeyEnter)
 	if selected != "b" || !tt.Focused("Project") {

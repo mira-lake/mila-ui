@@ -216,4 +216,125 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			t.Fatalf("month heading did not stay sticky while scrolling: before=%+v after=%+v", headingBefore.Bounds, headingAfter.Bounds)
 		}
 	})
+
+	t.Run("many-wrapping-presets-keep-calendar-and-apply-usable", func(t *testing.T) {
+		many := make([]calendar.DateRangePreset, 60)
+		for i := range many {
+			many[i] = calendar.DateRangePreset{
+				ID:    fmt.Sprintf("p%d", i+1),
+				Label: fmt.Sprintf("P%d", i+1),
+				Range: calendar.DateRange{Start: today, End: today},
+			}
+		}
+
+		t.Run("390x900-reachable-calendar-and-apply", func(t *testing.T) {
+			var state calendar.DateFieldState
+			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			first := time.Monday
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(16).Children(func() {
+					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
+					})
+				})
+			}, 390, 900)
+			tt.SetLocale("en")
+			clickDateField(t, tt, "Period")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+			if !ok {
+				t.Fatal("popup did not open")
+			}
+			apply, okApply := tt.AccessByRole(ui.RoleButton, "Apply")
+			heading, okHead := tt.AccessByRole(ui.RoleButton, "November 2026")
+			if !okApply || !okHead {
+				t.Fatalf("missing apply (%v) or heading (%v)", okApply, okHead)
+			}
+			if popup.Bounds.Y+popup.Bounds.H > 900-11 {
+				t.Fatalf("popup escaped 390x900 viewport: %+v", popup.Bounds)
+			}
+			if apply.Bounds.Y < popup.Bounds.Y || apply.Bounds.Y+apply.Bounds.H > popup.Bounds.Y+popup.Bounds.H {
+				t.Fatalf("Apply pushed outside popup by wrapping presets: apply=%+v popup=%+v", apply.Bounds, popup.Bounds)
+			}
+			if heading.Bounds.Y < popup.Bounds.Y || heading.Bounds.Y+heading.Bounds.H > apply.Bounds.Y {
+				t.Fatalf("month heading pushed outside visible calendar area: heading=%+v apply=%+v popup=%+v", heading.Bounds, apply.Bounds, popup.Bounds)
+			}
+			calClick(t, tt, "November 10, 2026")
+			calClick(t, tt, "November 14, 2026")
+			apply, _ = tt.AccessByRole(ui.RoleButton, "Apply")
+			tt.ClickAt(apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2)
+			if state.Open || !value.Start.Equal(calDay(2026, 11, 10)) || !value.End.Equal(calDay(2026, 11, 14)) {
+				t.Fatalf("could not select range and Apply with 60 presets: open=%v value=%+v", state.Open, value)
+			}
+		})
+
+		t.Run("390x460-scroll-to-date-and-apply", func(t *testing.T) {
+			var state calendar.DateFieldState
+			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			first := time.Monday
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(12).Children(func() {
+					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
+					})
+				})
+			}, 390, 460)
+			tt.SetLocale("en")
+			clickDateField(t, tt, "Period")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+			if !ok {
+				t.Fatal("popup did not open")
+			}
+			apply, okApply := tt.AccessByRole(ui.RoleButton, "Apply")
+			heading, okHead := tt.AccessByRole(ui.RoleButton, "November 2026")
+			if !okApply || !okHead {
+				t.Fatalf("missing apply (%v) or heading (%v)", okApply, okHead)
+			}
+			if apply.Bounds.Y+apply.Bounds.H > popup.Bounds.Y+popup.Bounds.H {
+				t.Fatalf("Apply pushed outside constrained popup: apply=%+v popup=%+v", apply.Bounds, popup.Bounds)
+			}
+			// Scroll inside the calendar scroll area to bring week 6 (Nov 30) into view above Apply.
+			tt.Scroll(popup.Bounds.X+120, heading.Bounds.Y+60, 0, 180)
+			tt.Frame()
+			nov28, ok28 := tt.AccessByRole(ui.RoleButton, "November 28, 2026")
+			nov30, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
+			if !ok28 || !ok30 {
+				t.Fatalf("missing scrolled target dates nov28=%v nov30=%v", ok28, ok30)
+			}
+			tt.ClickAt(nov28.Bounds.X+nov28.Bounds.W/2, nov28.Bounds.Y+nov28.Bounds.H/2)
+			tt.ClickAt(nov30.Bounds.X+nov30.Bounds.W/2, nov30.Bounds.Y+nov30.Bounds.H/2)
+			applyAfter, _ := tt.AccessByRole(ui.RoleButton, "Apply")
+			tt.ClickAt(applyAfter.Bounds.X+applyAfter.Bounds.W/2, applyAfter.Bounds.Y+applyAfter.Bounds.H/2)
+			if state.Open || !value.Start.Equal(calDay(2026, 11, 28)) || !value.End.Equal(calDay(2026, 11, 30)) {
+				t.Fatalf("scrolling calendar with 60 presets did not complete range selection: open=%v value=%+v", state.Open, value)
+			}
+		})
+
+		t.Run("wrapping-presets-accounted-in-placement", func(t *testing.T) {
+			wrapped := many[:12]
+			var state calendar.DateFieldState
+			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			first := time.Monday
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(12).Children(func() {
+					// With viewport height 920: trigger sits around y=460..496, so above (~442) > below (~406),
+					// while a single-row preset height (~415) would have underestimated naturalH.
+					ui.Box(c).Height(424).Shrink(0)
+					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: wrapped,
+					})
+				})
+			}, 390, 920)
+			tt.SetLocale("en")
+			clickDateField(t, tt, "Period")
+			tt.Frame()
+			trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Period")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
+			if !ok {
+				t.Fatal("popup did not open")
+			}
+			if popup.Bounds.Y+popup.Bounds.H > trigger.Bounds.Y {
+				t.Fatalf("wrapping presets did not flip popover to taller upper side: trigger=%+v popup=%+v", trigger.Bounds, popup.Bounds)
+			}
+		})
+	})
 }

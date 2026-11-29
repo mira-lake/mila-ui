@@ -2,6 +2,7 @@ package searchresults_test
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"slices"
 	"strings"
@@ -704,12 +705,14 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 	tt.Move(second.X+20, second.Y+20)
 	tt.Advance(time.Second)
 	img := tt.Image()
-	// Interior pixels of both selected and hovered rows remain pure OLED black.
-	for name, rect := range map[string]ui.Rect{"selected": first, "hovered": second} {
-		px := img.RGBAAt(int(rect.X+rect.W-20), int(rect.Y+32))
-		if px.R != 0 || px.G != 0 || px.B != 0 {
-			t.Fatalf("OLED %s row interior is not pure black: %+v", name, px)
-		}
+	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black.
+	tok := theme.TokensForAppearance(app)
+	wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+	if px := img.RGBAAt(int(first.X+first.W-20), int(first.Y+32)); px != wantSel {
+		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSel)
+	}
+	if px := img.RGBAAt(int(second.X+second.W-20), int(second.Y+32)); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("OLED hovered row interior is not pure black: %+v", px)
 	}
 	// Selected row draws a visible leading indicator at X+4..X+5; hovered row does not.
 	selBar := img.RGBAAt(int(first.X+5), int(first.Y+20))

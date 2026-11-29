@@ -74,12 +74,17 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 				if !marked {
 					t.Fatalf("selected row is missing its leading token mark %v", wantMark)
 				}
+				_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
 				if app.Mode == theme.AppearanceBlack {
-					if px := img.RGBAAt(300, int(gy0)); px != (color.RGBA{A: 255}) {
-						t.Fatalf("OLED selected row interior = %v, want opaque black", px)
+					sel := theme.TokensForAppearance(appearance).Selection.Surface
+					wantSel := color.RGBA{R: sel.R, G: sel.G, B: sel.B, A: 255}
+					if px := img.RGBAAt(300, int(gy0)); px != wantSel {
+						t.Fatalf("OLED selected row interior = %v, want %v", px, wantSel)
+					}
+					if px := img.RGBAAt(300, int(gy2)); px != (color.RGBA{A: 255}) {
+						t.Fatalf("OLED unselected row interior = %v, want opaque black", px)
 					}
 				}
-				_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
 				tt.Press(gx0, gy0)
 				tt.Move(gx0, gy2+8)
 				if !state.Dragging() || state.TargetIndex() != 2 {

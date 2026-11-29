@@ -2,7 +2,9 @@ package calendar
 
 import (
 	"fmt"
+	"math"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
@@ -177,16 +179,25 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			w, h := c.Size()
 			edge := min(float32(12), max(0, min(w, h)/4))
 			const gap = float32(6)
-			width := float32(320)
+			width := calendarMonthWidth + 2*theme.SpaceGroup + 8
 			if months == 2 && w >= 700 && !s.calendar.zoom && o.Mode < CalendarMonth {
-				width = 624
+				width = 2*calendarMonthWidth + theme.SpaceSection + 2*theme.SpaceGroup + 8
 			}
 			panelW := min(width, max(0, w-2*edge))
 			wideFooter := o.Confirm && panelW >= 420
-			naturalH := datePopoverNaturalHeight(o, len(presets) > 0, wideFooter, s.calendar.zoom)
+			padH := min(theme.SpaceGroup, max(0, (panelW-2-32)/2))
+			innerW := max(1, panelW-2-2*padH)
+			presetsH := float32(0)
+			if len(presets) > 0 {
+				if s.presetsHeight > 0 {
+					presetsH = s.presetsHeight
+				} else {
+					presetsH = estimateDatePresetsHeight(presets, innerW)
+				}
+			}
+			naturalH := datePopoverNaturalHeight(o, presetsH, wideFooter, s.calendar.zoom)
 			openAbove, room := chooseDatePopoverPlacement(h, anchorRect, edge, gap, naturalH)
 			padV := min(theme.SpaceControl, max(0, (room-2-32)/2))
-			padH := min(theme.SpaceGroup, max(0, (panelW-2-32)/2))
 			surface.StylePopover(c, panel).Width(panelW).MaxHeight(room).Padding(padV, padH).Gap(theme.SpaceTight).Label(o.Label)
 			if openAbove {
 				panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, gap, 0)
@@ -194,22 +205,45 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 				panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(gap, 0, 0, 0)
 			}
 			tok := theme.TokensFor(c.Theme())
-			if len(presets) > 0 {
-				ui.Row(c.Key("presets")).Shrink(0).Wrap().Gap(theme.SpaceMicro).Children(func() {
-					seen := make(presetOccurrences, len(presets))
-					for i, p := range presets {
-						c.Key(seen.key(p.ID, i))
-						button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
-							if edit() {
-								s.draft = CalendarValue{DateRange: p.Range}
-							}
-						})
-					}
-				})
-			}
 			stickyBg := tok.Surface.Overlay
 			stickyBg.A = 255
-			ui.Scroll(c.Key("calendar-scroll")).MinHeight(0).MinWidth(0).Shrink(1).Clip().KeepScrollbars(true).Children(func() {
+			services := c.Services()
+			if len(presets) > 0 {
+				avail := max(0, room-2-2*padV-datePopoverFooterHeight(o, wideFooter))
+				presetsCap := min(datePresetsMaxHeight, max(theme.ControlHeightSmall, avail/3))
+				presetsCap = min(presetsCap, max(0, avail-theme.SpaceTight))
+				presetsScroll := ui.Scroll(c.Key("presets-scroll")).FillWidth().MinWidth(0).MinHeight(0).MaxHeight(presetsCap).Shrink(0).Clip()
+				if presetsH > presetsCap {
+					presetsScroll.KeepScrollbars(true)
+				}
+				presetsScroll.Children(func() {
+					presetsRow := ui.Row(c.Key("presets")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro)
+					presetsRow.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+						if r.H > 0 && math.Abs(float64(r.H-s.presetsHeight)) > 0.5 {
+							s.presetsHeight = r.H
+							nextNaturalH := datePopoverNaturalHeight(o, r.H, wideFooter, s.calendar.zoom)
+							nextAbove, nextRoom := chooseDatePopoverPlacement(h, anchorRect, edge, gap, nextNaturalH)
+							if nextAbove != openAbove || nextRoom != room {
+								services.Invalidate()
+							}
+						}
+					})
+					presetsRow.Children(func() {
+						seen := make(presetOccurrences, len(presets))
+						for i, p := range presets {
+							c.Key(seen.key(p.ID, i))
+							button.Button(c, p.Label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(p.Range)}}).OnClick(func() {
+								if edit() {
+									s.draft = CalendarValue{DateRange: p.Range}
+								}
+							})
+						}
+					})
+				})
+			} else {
+				s.presetsHeight = 0
+			}
+			ui.Scroll(c.Key("calendar-scroll")).FillWidth().MinHeight(0).MinWidth(0).Shrink(1).Clip().KeepScrollbars(true).Children(func() {
 				c.Key("calendar")
 				calendarView(c, &s.calendar, Options{Label: o.Label, Value: s.draft, Mode: o.Mode, Constraints: o.Constraints, Today: today, WeekStartsOn: o.WeekStartsOn, Months: months, ReadOnly: o.ReadOnly, ShowToday: o.ShowToday,
 					OnChange: func(v CalendarValue) {
@@ -274,25 +308,46 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 	return anchor
 }
 
-func datePopoverNaturalHeight(o DatePickerOptions, hasPresets, wideFooter, zoom bool) float32 {
-	h := float32(2 + 2*theme.SpaceControl)
-	if hasPresets {
-		h += theme.ControlHeightSmall + theme.SpaceTight
+const datePresetsMaxHeight float32 = 120
+
+func datePopoverFooterHeight(o DatePickerOptions, wideFooter bool) float32 {
+	if !o.Confirm {
+		return 0
 	}
-	switch {
-	case o.Mode == CalendarQuarter && !zoom:
-		h += 132
-	case o.Mode >= CalendarMonth || zoom:
-		h += 236
-	default:
-		h += 272
+	h := theme.SpaceTight + 1 + theme.SpaceTight + theme.ControlHeightMedium
+	if o.Mode == CalendarRange && !wideFooter {
+		h += 20 + theme.SpaceTight
 	}
-	if o.Confirm {
-		h += theme.SpaceTight + 1 + theme.SpaceTight + theme.ControlHeightMedium
-		if o.Mode == CalendarRange && !wideFooter {
-			h += 20 + theme.SpaceTight
+	return h
+}
+
+func estimateDatePresetsHeight(presets []DateRangePreset, innerW float32) float32 {
+	if len(presets) == 0 {
+		return 0
+	}
+	rows := 1
+	rowW := float32(0)
+	for _, p := range presets {
+		itemW := max(float32(36), 16+float32(utf8.RuneCountInString(p.Label))*7.5)
+		if rowW > 0 && rowW+theme.SpaceMicro+itemW > innerW {
+			rows++
+			rowW = itemW
+		} else if rowW > 0 {
+			rowW += theme.SpaceMicro + itemW
+		} else {
+			rowW = itemW
 		}
 	}
+	return float32(rows)*theme.ControlHeightSmall + float32(rows-1)*theme.SpaceMicro
+}
+
+func datePopoverNaturalHeight(o DatePickerOptions, presetsH float32, wideFooter, zoom bool) float32 {
+	h := float32(2 + 2*theme.SpaceControl)
+	if presetsH > 0 {
+		h += min(presetsH, datePresetsMaxHeight) + theme.SpaceTight
+	}
+	h += calendarContentHeight(o.Mode, zoom)
+	h += datePopoverFooterHeight(o, wideFooter)
 	return h
 }
 

@@ -46,49 +46,50 @@ type DateConstraints struct {
 // With no Start, Today or the window clock supplies the navigation location.
 // A location change preserves browsed civil dates that exist in the new location.
 type State struct {
-	units            [12]ui.Handle
-	unitCursor       int
-	unitFocus        bool
-	labels           calendarLabels
-	month, cursor    time.Time
-	observedDay      int
-	observedLocation *time.Location
-	mode             CalendarMode
-	zoom             bool
-	focus            bool
-	keyNav           bool
-	pointerAnchorOK  bool
-	pointerAnchorX   float32
-	pointerAnchorY   float32
-	pointerAnchorIn  bool
-	previewHoverDay  time.Time
-	days             [84]ui.Handle
+	units             [12]ui.Handle
+	unitCursor        int
+	unitFocus         bool
+	labels            calendarLabels
+	month, cursor     time.Time
+	observedDay       int
+	observedLocation  *time.Location
+	mode              CalendarMode
+	zoom              bool
+	focus             bool
+	keyNav            bool
+	pointerAnchorOK   bool
+	pointerAnchorX    float32
+	pointerAnchorY    float32
+	pointerAnchorIn   bool
+	pointerRootBounds ui.Rect
+	headers           [2]ui.Handle
+	days              [84]ui.Handle
 }
 
 func (s *State) enterKeyNav() {
 	s.keyNav = true
 	s.pointerAnchorOK = false
-	s.previewHoverDay = time.Time{}
 }
 
 func (s *State) clearTransient() {
 	s.keyNav = false
 	s.pointerAnchorOK = false
-	s.previewHoverDay = time.Time{}
 }
 
 // DateFieldState retains a popup's candidate separately from the caller's value.
 // Dismissal or an unavailable trigger discards the candidate. Reopening starts
 // from the current caller value. Do not share across objects/windows.
 type DateFieldState struct {
-	Open      bool
-	presented bool
-	draft     CalendarValue
-	calendar  State
+	Open          bool
+	presented     bool
+	draft         CalendarValue
+	calendar      State
+	presetsHeight float32
 }
 
 func (s *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
 	s.presented, s.draft = true, value
+	s.presetsHeight = 0
 	// Reuse the window's bound handles across popup lifetimes.
 	s.calendar.observedLocation = nil
 	s.calendar.clearTransient()
@@ -100,6 +101,7 @@ func (s *DateFieldState) dismiss() {
 	s.Open = false
 	if s.presented {
 		s.presented, s.draft = false, CalendarValue{}
+		s.presetsHeight = 0
 		s.calendar.unitFocus, s.calendar.focus = false, false
 		s.calendar.clearTransient()
 	}

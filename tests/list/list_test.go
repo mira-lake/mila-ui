@@ -2,6 +2,7 @@ package list_test
 
 import (
 	"fmt"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -455,12 +456,14 @@ func TestAppearanceBlackBorderedAndDisabledHover(t *testing.T) {
 	second, _ := tt.AccessByRole(ui.RoleListItem, "Beta")
 	tt.Move(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
 	img := tt.Image()
-	// Selected and hovered interiors must remain pure OLED black (#000000).
-	for _, y := range []int{int(first.Bounds.Y + first.Bounds.H/2), int(second.Bounds.Y + second.Bounds.H/2)} {
-		px := img.RGBAAt(240, y)
-		if px.R != 0 || px.G != 0 || px.B != 0 {
-			t.Fatalf("OLED black row interior washed out at y=%d: %+v", y, px)
-		}
+	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black (#000000).
+	tok := theme.TokensFor(black)
+	wantSelected := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+	if px := img.RGBAAt(240, int(first.Bounds.Y+first.Bounds.H/2)); px != wantSelected {
+		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSelected)
+	}
+	if px := img.RGBAAt(240, int(second.Bounds.Y+second.Bounds.H/2)); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Fatalf("OLED unselected hovered row interior washed out: %+v", px)
 	}
 	// Disabled item must not acquire a hover outline in black or a hover fill in dark.
 	third, _ := tt.AccessByRole(ui.RoleListItem, "Archived")

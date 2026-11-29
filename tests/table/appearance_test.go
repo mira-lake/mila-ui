@@ -93,8 +93,8 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					}
 					if enhanced && quiet && !cells && options.Mode == theme.AppearanceBlack {
 						black := ui.RGB(0, 0, 0)
-						if got != tableRGBA(black) || theme.ContrastRatio(tok.Selection.Border, black) < 3 {
-							t.Fatalf("OLED selection fill=%v, border=%v", got, tok.Selection.Border)
+						if want == black || theme.ContrastRatio(tok.Selection.Border, want) < 3 || theme.ContrastRatio(tok.Selection.Text, want) < 4.5 {
+							t.Fatalf("OLED selection fill=%v, border=%v, text=%v", got, tok.Selection.Border, tok.Selection.Text)
 						}
 					}
 					chosen, ok := tt.AccessByRole(ui.RoleRow, "Record 0")
