@@ -16,22 +16,19 @@ import (
 // Derive visibility from native parts, so shortcuts, Escape and host renderers
 // cannot leave a second open/closed model out of sync.
 type PanelParts struct {
-	find     *editor.FindBar
-	line     *editor.GoToLineBar
-	findRect ui.Rect
-	lineRect ui.Rect
+	find        *editor.FindBar
+	line        *editor.GoToLineBar
+	panelBounds *ui.Rect
 }
 
 // FindOpen reports whether the native view has mounted its find panel.
 func (p PanelParts) FindOpen() bool { return p.find != nil }
 
-// PanelBounds returns the committed bounds of the active native find or go-to-line panel.
+// PanelBounds returns the laid-out bounds of the active native find or
+// go-to-line panel when observed during the current frame.
 func (p PanelParts) PanelBounds() ui.Rect {
-	if p.find != nil && p.findRect.H > 0 {
-		return p.findRect
-	}
-	if p.line != nil && p.lineRect.H > 0 {
-		return p.lineRect
+	if p.panelBounds != nil && p.panelBounds.H > 0 {
+		return *p.panelBounds
 	}
 	return ui.Rect{}
 }
@@ -45,9 +42,17 @@ func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 		// must not retain the parts observed during this completed build.
 		observed = PanelParts{}
 	}()
+	trackPanelBounds := func(bar ui.Element) {
+		rect := new(ui.Rect)
+		*rect = bar.Bounds()
+		observed.panelBounds = rect
+		// Record fresh layout bounds right before the parent view's DrawOver
+		// runs; invoked before the renderer so custom DrawOver hooks remain intact.
+		bar.DrawOver(func(_ *ui.Painter, pr ui.Rect) { *rect = pr })
+	}
 	s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 		observed.find = f
-		observed.findRect = bar.Bounds()
+		trackPanelBounds(bar)
 		if find != nil {
 			find(c, bar, f)
 		} else {
@@ -56,7 +61,7 @@ func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 	}
 	s.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 		observed.line = g
-		observed.lineRect = bar.Bounds()
+		trackPanelBounds(bar)
 		if line != nil {
 			line(c, bar, g)
 		} else {

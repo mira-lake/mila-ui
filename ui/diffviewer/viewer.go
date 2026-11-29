@@ -3,7 +3,6 @@ package diffviewer
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -40,6 +39,8 @@ type diffViewerLocal struct {
 	hunks                  []editor.DiffHunk
 	count, added, deleted  int
 	statsCached            bool
+	attached               bool
+	comparing              bool
 	hunkIndex              int
 	hunk                   editor.DiffHunk
 	hunkActions            *editor.DiffHunkActions
@@ -57,7 +58,7 @@ func (l *diffViewerLocal) clearHunkBar() {
 	l.hunkGrace.Reset()
 }
 
-func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
+func (l *diffViewerLocal) syncOwner(s *editor.DiffState) {
 	sameBuffers := l.old == s.Old && l.new == s.New
 	sameOwner := l.owner == s
 	if sameOwner && !sameBuffers {
@@ -66,21 +67,36 @@ func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
 	}
 	if !sameOwner || !sameBuffers {
 		l.statsCached = false
+		l.attached = false
+		l.comparing = false
 		l.hunks = nil
+		l.count, l.added, l.deleted = 0, 0, 0
 		l.clearHunkBar()
 	}
 	l.owner, l.old, l.new = s, s.Old, s.New
+}
+
+func (l *diffViewerLocal) updateStats(s *editor.DiffState, stats bool) {
 	if !stats {
 		return
 	}
+	if s.Comparing() {
+		l.comparing = true
+		l.statsCached = false
+		l.hunks = nil
+		l.count, l.added, l.deleted = 0, 0, 0
+		return
+	}
 	oldVersion, newVersion := s.Old.Version(), s.New.Version()
-	if l.statsCached && l.oldVersion == oldVersion && l.newVersion == newVersion {
+	if l.statsCached && !l.comparing && l.oldVersion == oldVersion && l.newVersion == newVersion {
 		return
 	}
 	l.hunks = s.Hunks()
 	l.count = len(l.hunks)
 	l.added, l.deleted = s.Stats()
-	l.oldVersion, l.newVersion, l.statsCached = oldVersion, newVersion, true
+	l.oldVersion, l.newVersion = oldVersion, newVersion
+	l.statsCached = true
+	l.comparing = false
 }
 
 // DiffViewer uses MyGo's split/unified diff, editing, folding, alignment and
@@ -128,7 +144,8 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		}
 		s.Theme = local.diffSyntax
 	}
-	local.update(s, o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers))
+	local.syncOwner(s)
+	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers)
 	height := o.Height
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 340
@@ -140,6 +157,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 				diffViewerHeader(c, o, tok.Text.Muted)
 			}
 			var find, line ui.Element
+			wasAttached, prevCount, prevComparing := local.attached, local.count, local.comparing
 			if o.Controls {
 				find, line = diffViewerToolbar(c, s, local, o.CopyNew, tok.Text.Muted)
 			}
@@ -158,6 +176,11 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 					}
 					return editor.DiffView(c.Key("diff"), s)
 				})
+				local.attached = true
+				local.updateStats(s, needStats)
+				if o.Controls && (!wasAttached && (local.count > 0 || local.comparing) || local.count != prevCount || local.comparing != prevComparing) {
+					c.Invalidate()
+				}
 				input.FillWidth().MinWidth(0)
 				if !s.FitContent {
 					input.FillHeight()
@@ -168,7 +191,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 					}
 				})
 				paintDiffGutterContinuity(input, s, local, face)
-				if (s.Old == nil || s.Old.Len() == 0) && (s.New == nil || s.New.Len() == 0) && !s.Comparing() {
+				if (s.Old == nil || s.Old.Len() == 0) && (s.New == nil || s.New.Len() == 0) && !local.comparing && !s.Comparing() {
 					diffEmptyOverlay(c, face, tok)
 				}
 				diffStickyHunkBar(c, s, local, renderHunkActions, observedHunk, height, c.WindowHidden() || root.IsDisabled())
@@ -183,7 +206,9 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 						key = "diffEditable"
 					}
 					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					if local.count == 0 {
+					if local.comparing {
+						diffStats(c.Key("statistics"), DiffStatsOptions{Status: StatsPending}, tok, diff)
+					} else if local.count == 0 {
 						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 					} else {
 						diffStats(c.Key("statistics"), DiffStatsOptions{Added: uint64(local.added), Deleted: uint64(local.deleted), Status: StatsComplete}, tok, diff)
@@ -195,15 +220,9 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	return input
 }
 
-func diffEmptyCopy(locale string) (title, detail string) {
-	if locale == "" || strings.HasPrefix(strings.ToLower(locale), "zh") {
-		return "两侧均为空文件", "旧版本与新版本当前均无内容"
-	}
-	return "Empty file", "Both sides have no content to compare"
-}
-
 func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens) {
-	title, detail := diffEmptyCopy(c.Locale())
+	title := i18n.Text(c, "diffEmptyTitle", nil)
+	detail := i18n.Text(c, "diffEmptyDetail", nil)
 	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).PassThrough().Children(func() {
 		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
 			ui.Icon(c, icons.FileText()).Size(16, 16).TextColor(tok.Text.Muted).AccessHidden(true)
@@ -241,13 +260,16 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			return diffToolbarAction(b, run)
 		}
 		ui.Row(c.Key("navigation")).Gap(2).AlignItems(ui.Center).Children(func() {
-			current, inside := s.CurrentHunk()
+			current, inside := -1, false
+			if l.attached && !l.comparing && l.count > 0 {
+				current, inside = s.CurrentHunk()
+			}
 			previous, next := current, current+1
 			if inside {
 				previous--
 			}
-			button("previous", "diffPrevious", icons.ArrowUp(), false, previous < 0, func() { s.GoToHunk(previous) })
-			button("next", "diffNext", icons.ArrowDown(), false, next >= l.count, func() { s.GoToHunk(next) })
+			button("previous", "diffPrevious", icons.ArrowUp(), false, l.comparing || previous < 0, func() { s.GoToHunk(previous) })
+			button("next", "diffNext", icons.ArrowDown(), false, l.comparing || next >= l.count, func() { s.GoToHunk(next) })
 			ui.Text(c, fmt.Sprintf("%d / %d", min(max(current+1, 0), l.count), l.count)).FontSize(theme.FontCaption).TextColor(muted).MinWidth(42).SingleLine()
 		})
 		ui.Row(c.Key("view-options")).Gap(2).Children(func() {

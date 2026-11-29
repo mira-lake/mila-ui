@@ -30,13 +30,26 @@ func LineHeight(font ui.Font, lineHeight, scale float32) float32 {
 	return float32(math.Round(float64(font.Size*lineHeight*scale))) / scale
 }
 
-// GutterWidth returns the native editor line-number gutter width for lineCount.
+// GutterWidth returns the native editor line-number gutter width for lineCount
+// when folding and diff decorations are absent (matching CodeBlock).
 func GutterWidth(charWidth float32, lineCount int) float32 {
 	if !(charWidth > 0) {
 		return 0
 	}
 	digits := max(3, len(strconv.Itoa(max(lineCount, 1))))
-	return float32(digits)*charWidth + charWidth*1.5
+	w := float32(digits)*charWidth + charWidth*1.5 + 4
+	return float32(math.Ceil(float64(w)))
+}
+
+// DiffGutterWidth returns the native diff-editor line-number gutter width for
+// lineCount, including the 6-DIP change-bar margin added by native diff decor.
+func DiffGutterWidth(charWidth float32, lineCount int) float32 {
+	if !(charWidth > 0) {
+		return 0
+	}
+	digits := max(3, len(strconv.Itoa(max(lineCount, 1))))
+	w := float32(digits)*charWidth + charWidth*1.5 + 4 + 6
+	return float32(math.Ceil(float64(w)))
 }
 
 // GutterNumberRight returns the right-alignment anchor for native gutter line numbers.

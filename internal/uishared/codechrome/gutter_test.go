@@ -17,14 +17,26 @@ func TestGutterGeometryHelpers(t *testing.T) {
 	if lh := codechrome.LineHeight(ui.Font{}, 0, 1); lh != 20 {
 		t.Fatalf("LineHeight(default, scale=1) = %v, want 20", lh)
 	}
-	if gw := codechrome.GutterWidth(8, 10); gw != 36 {
-		t.Fatalf("GutterWidth(8, 10) = %v, want 36", gw)
+	if gw := codechrome.GutterWidth(8, 10); gw != 40 {
+		t.Fatalf("GutterWidth(8, 10) = %v, want 40", gw)
 	}
-	if gw := codechrome.GutterWidth(8, 10000); gw != 52 {
-		t.Fatalf("GutterWidth(8, 10000) = %v, want 52", gw)
+	if gw := codechrome.GutterWidth(8, 10000); gw != 56 {
+		t.Fatalf("GutterWidth(8, 10000) = %v, want 56", gw)
 	}
-	if right := codechrome.GutterNumberRight(10, 52, 8); right != 54 {
-		t.Fatalf("GutterNumberRight(10, 52, 8) = %v, want 54", right)
+	if gw := codechrome.GutterWidth(7.8, 10); gw != 40 {
+		t.Fatalf("GutterWidth(7.8, 10) = %v, want ceil(39.1)=40", gw)
+	}
+	if dgw := codechrome.DiffGutterWidth(8, 10); dgw != 46 {
+		t.Fatalf("DiffGutterWidth(8, 10) = %v, want 46", dgw)
+	}
+	if dgw := codechrome.DiffGutterWidth(8, 10000); dgw != 62 {
+		t.Fatalf("DiffGutterWidth(8, 10000) = %v, want 62", dgw)
+	}
+	if dgw := codechrome.DiffGutterWidth(7.8, 10); dgw != 46 {
+		t.Fatalf("DiffGutterWidth(7.8, 10) = %v, want ceil(45.1)=46", dgw)
+	}
+	if right := codechrome.GutterNumberRight(10, 56, 8); right != 58 {
+		t.Fatalf("GutterNumberRight(10, 56, 8) = %v, want 58", right)
 	}
 }
 

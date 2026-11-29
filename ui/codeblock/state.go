@@ -28,19 +28,20 @@ type State struct {
 	derivedDiff                  bool
 	derivedFocused               bool
 	derivedHunkInk               ui.Color
-	highlights           []CodeLineRange
-	highlightLines       int
-	highlightColor       ui.Color
-	highlightMarks       bool
-	highlightPulseLine   int
-	highlightPulseColor  ui.Color
-	readingScroll        float64
+	highlights          []CodeLineRange
+	highlightLines      int
+	highlightColor      ui.Color
+	highlightMarks      bool
+	staticBgCount       int
+	highlightPulseLine  int
+	highlightPulseColor ui.Color
+	readingScroll       float64
 	restoreReadingScroll bool
-	pendingScrollLine    int
-	pulseLine            int
-	pulseActive          bool
-	pulsePending         bool
-	pulseStarted         time.Time
+	pendingScrollLine   int
+	pulseLine           int
+	pulseActive         bool
+	pulsePending        bool
+	pulseStarted        time.Time
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw
@@ -160,14 +161,13 @@ func (s *State) ScrollTo(line int) {
 	s.pulseActive = true
 	s.pulsePending = true
 	s.pulseStarted = time.Time{}
+	s.pendingScrollLine = idx + 1
 	if viewH := s.view.ViewportHeight(); viewH > 0 {
 		s.applyUpperThirdScroll(idx, viewH)
-		s.pendingScrollLine = 0
 		return
 	}
 	s.view.ScrollTo(idx)
 	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
-	s.pendingScrollLine = idx + 1
 }
 
 func (s *State) applyUpperThirdScroll(idx int, viewH float64) {

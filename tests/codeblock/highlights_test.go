@@ -120,10 +120,116 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 			if got := img.RGBAAt(8, yHi); got != wantRow {
 				t.Fatalf("highlighted gutter pixel = %v, want continuous row color %v", got, wantRow)
 			}
+			// Sample right at the gutter seam (x=37..39 for 3-digit 40-DIP gutter) so
+			// any width shortfall leaves an unhighlighted vertical strip.
+			if got := img.RGBAAt(38, yHi); got != wantRow {
+				t.Fatalf("highlighted gutter seam pixel (x=38) = %v, want continuous row color %v", got, wantRow)
+			}
 			if got := img.RGBAAt(8, yUn); got != wantBg {
 				t.Fatalf("unhighlighted gutter pixel = %v, want bg %v", got, wantBg)
 			}
 		})
+	}
+}
+
+func TestCodeBlockFindPanelClipsHighlightedGutterAndNumber(t *testing.T) {
+	// Line 1 wraps across multiple visual rows so the open Find panel intersects
+	// part of its gutter while Controls=false and HideHeader=true.
+	source := strings.Repeat("word ", 60) + "\nsecond line\nthird line\n"
+	s := codeblock.State{LineNumbers: true, Wrap: true}
+	s.SetSource(source)
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+			HideHeader: true,
+			Controls:   false,
+			Height:     160,
+			Highlights: []codeblock.CodeLineRange{{First: 1, Last: 3}},
+		})
+	}, 260, 180)
+	s.Editor().Find("word")
+	tt.Frame()
+	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+	if !ok {
+		panel, ok = tt.AccessByRole(ui.RoleToolbar, "查找")
+	}
+	if !ok || panel.Bounds.H <= 0 {
+		t.Fatalf("expected open native find panel, got %+v", panel)
+	}
+	img := tt.Image()
+	// Sample inside the panel interior overlapping the gutter column (x=12..36):
+	// neither the highlight row wash nor line-number ink may paint over the panel.
+	fill := s.Editor().LineBackgrounds[0].Color.Over(s.Editor().Theme.Background)
+	wantRow := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
+	rail := theme.TokensFor(theme.Theme(false)).Accent.Blue.Mark
+	wantRail := color.RGBA{R: rail.R, G: rail.G, B: rail.B, A: 255}
+	py := int(panel.Bounds.Y) + 8
+	for x := int(panel.Bounds.X) + 4; x < min(int(panel.Bounds.X+panel.Bounds.W)-4, 38); x++ {
+		if got := img.RGBAAt(x, py); got == wantRow || got == wantRail {
+			t.Fatalf("gutter highlight leaked over open find panel at (%d,%d): %v", x, py, got)
+		}
+	}
+}
+
+func TestCodeBlockScrollToRecomputesAfterWrapAndResize(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 600; i++ {
+		fmt.Fprintf(&b, "const longLine%04d = %q;\n", i, strings.Repeat("alpha ", 12))
+	}
+	source := b.String()
+	height := float32(220)
+	s := codeblock.State{LineNumbers: true, Wrap: false}
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: height, HideHeader: true})
+	}, 320, 420)
+	// ScrollTo(300) followed immediately by toggling Wrap and resizing viewport before next frame.
+	s.ScrollTo(300)
+	s.Wrap = true
+	height = 300
+	tt.Frame()
+	tt.Frame()
+	viewH := s.Editor().ViewportHeight()
+	lineY := s.Editor().LineTop(299) - s.Editor().ScrollY()
+	if viewH <= 0 || lineY < viewH*0.18 || lineY > viewH*0.48 {
+		t.Fatalf("ScrollTo(300) after wrap+resize landed at y=%v (viewH=%v), want upper third", lineY, viewH)
+	}
+	// User scrolling afterwards must stay free (pendingScrollLine cleared).
+	before := s.Editor().ScrollY()
+	s.Editor().SetScrollY(before + 120)
+	tt.Frame()
+	if got := s.Editor().ScrollY(); math.Abs(got-(before+120)) > 1 {
+		t.Fatalf("manual scroll after ScrollTo was overridden: got %v, want %v", got, before+120)
+	}
+}
+
+func TestCodeBlockPulseDoesNotRebuildStaticGutterMarksOnOLED(t *testing.T) {
+	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	var b strings.Builder
+	for i := 1; i <= 500; i++ {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	source := b.String()
+	s := codeblock.State{LineNumbers: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(parent)
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+			Height:     200,
+			HideHeader: true,
+			Highlights: []codeblock.CodeLineRange{{First: 1, Last: 500}},
+		})
+	}, 440, 240)
+	if len(s.Editor().GutterMarks) != 500 {
+		t.Fatalf("expected 500 static OLED gutter marks, got %d", len(s.Editor().GutterMarks))
+	}
+	markPtr := &s.Editor().GutterMarks[0]
+	s.ScrollTo(250)
+	tt.Frame()
+	tt.Advance(theme.DurationSlow + 50*time.Millisecond)
+	if len(s.Editor().GutterMarks) != 500 || &s.Editor().GutterMarks[0] != markPtr {
+		t.Fatal("pulse animation rebuilt static OLED gutter marks")
+	}
+	tt.Advance(2*theme.DurationRelease + 50*time.Millisecond)
+	if len(s.Editor().LineBackgrounds) != 0 || len(s.Editor().GutterMarks) != 500 || tt.FramePending() {
+		t.Fatalf("pulse did not settle cleanly on OLED: bgs=%d marks=%d pending=%t", len(s.Editor().LineBackgrounds), len(s.Editor().GutterMarks), tt.FramePending())
 	}
 }
 

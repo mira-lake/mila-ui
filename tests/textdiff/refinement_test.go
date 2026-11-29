@@ -197,4 +197,65 @@ func TestWhitespaceDiffRendersVisibleSymbols(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("consecutive inserted newlines wrap, copy, and reuse display strings", func(t *testing.T) {
+		before, after := "top\nbottom", "top\n\n\n\nbottom"
+		cmp, err := textdiff.Compare(before, after, textdiff.Words)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			textdiff.View(c, cmp, textdiff.Options{})
+		}, 400, 240)
+		ins, ok := tt.AccessByRole(ui.RoleInsertion, "⏎\n⏎\n⏎\n")
+		if !ok {
+			t.Fatalf("consecutive inserted newlines did not render with insertion role; segments=%+v", cmp.Segments())
+		}
+		// 3 inserted lines at default 14 DIP × 1.7 line height = 71.4 DIP.
+		if ins.Bounds.H < 65 {
+			t.Fatalf("consecutive inserted newlines did not span 3 lines: bounds=%+v", ins.Bounds)
+		}
+		wantCombined := "top\n⏎\n⏎\n⏎\nbottom"
+		full, ok := tt.Find(wantCombined)
+		if !ok || full.H <= ins.Bounds.H {
+			t.Fatalf("combined text bounds %+v did not wrap around inserted newlines %+v", full, ins.Bounds)
+		}
+		if err := tt.Click(wantCombined); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Key(ui.Ctrl, ui.KeyC)
+		if got := tt.Clipboard(); got != wantCombined {
+			t.Fatalf("copied combined text = %q, want %q", got, wantCombined)
+		}
+	})
+}
+
+func TestWordDiffPunctuationShiftPreservesCombiningMarks(t *testing.T) {
+	before := "a.\u0301"
+	after := "a. next.\u0301"
+	cmp, err := textdiff.Compare(before, after, textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segs := cmp.Segments()
+	assertExactRuneRanges(t, before, after, segs)
+	for _, s := range segs {
+		if strings.HasPrefix(s.Text, "\u0301") {
+			t.Fatalf("combining mark was split from its base punctuation: %+v", segs)
+		}
+	}
+}
+
+func TestWordDiffRefinementBudgetReportsCoarse(t *testing.T) {
+	before := "A" + strings.Repeat(" ", 9000)
+	after := "B" + strings.Repeat("\t", 9000)
+	cmp, err := textdiff.Compare(before, after, textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cmp.Coarse() {
+		t.Fatal("secondary token budget fallback did not report Coarse() == true")
+	}
+	assertExactRuneRanges(t, before, after, cmp.Segments())
 }

@@ -487,6 +487,8 @@
   "diffCopied": "已复制新版本文本",
   "diffCopyNew": "复制新版本文本",
   "diffEditable": "新版本可编辑",
+  "diffEmptyDetail": "旧版本与新版本当前均无内容",
+  "diffEmptyTitle": "两侧均为空文件",
   "diffEqual": "没有文本差异",
   "diffExpand": "展开全部上下文",
   "diffKeep": "采用",

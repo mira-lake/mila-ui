@@ -116,10 +116,9 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 		}
 		pulseColor = pulseBase.Alpha(peakAlpha * pulseStrength)
 	}
-	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines ||
-		s.highlightPulseLine != pulseLine || s.highlightPulseColor != pulseColor {
+	staticChanged := !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines
+	if staticChanged {
 		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
-		s.highlightPulseLine, s.highlightPulseColor = pulseLine, pulseColor
 		s.view.LineBackgrounds = s.view.LineBackgrounds[:0]
 		if markLines || s.highlightMarks {
 			s.view.GutterMarks = s.view.GutterMarks[:0]
@@ -137,6 +136,14 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 				}
 			}
 		}
+		s.staticBgCount = len(s.view.LineBackgrounds)
+	}
+	if staticChanged || s.highlightPulseLine != pulseLine || s.highlightPulseColor != pulseColor {
+		s.highlightPulseLine, s.highlightPulseColor = pulseLine, pulseColor
+		if s.staticBgCount > len(s.view.LineBackgrounds) {
+			s.staticBgCount = len(s.view.LineBackgrounds)
+		}
+		s.view.LineBackgrounds = s.view.LineBackgrounds[:s.staticBgCount]
 		if pulseColor.A > 0 && pulseLine >= 0 && pulseLine < s.lines {
 			s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: pulseLine, Last: pulseLine, Color: pulseColor})
 		}
@@ -205,22 +212,16 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			find = codeBlockHeader(c, s, o, tok, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
-			var view ui.Element
-			var panelRect ui.Rect
-			if o.Controls && !o.HideHeader {
-				var panels codechrome.PanelParts
-				view, panels = codechrome.ViewWithPanels(c.Key(s), &s.view)
-				if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
-					// Leave space for the two find rows and a visible matching line.
-					height = min(max(height, 104), limit)
-				}
-				view.FillWidth().MinWidth(0).Height(height)
-				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
-				panelRect = panels.PanelBounds()
-			} else {
-				view = editor.View(c.Key(s), &s.view).FillWidth().MinWidth(0).Height(height)
+			view, panels := codechrome.ViewWithPanels(c.Key(s), &s.view)
+			if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
+				// Leave space for the two find rows and a visible matching line.
+				height = min(max(height, 104), limit)
 			}
-			if s.LineNumbers && len(s.view.LineBackgrounds) > 0 {
+			view.FillWidth().MinWidth(0).Height(height)
+			if o.Controls && !o.HideHeader {
+				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
+			}
+			if (s.LineNumbers && len(s.view.LineBackgrounds) > 0) || s.pendingScrollLine > 0 {
 				numInk := effectiveSyntax.LineNumber
 				if o.Theme == nil && style == CodeStyleMila {
 					numInk = tok.Accent.Blue.Text
@@ -229,18 +230,10 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 				if tok.Mode == theme.AppearanceBlack {
 					railColor = tok.Focus.Ring
 				}
-				paintCodeBlockGutterHighlights(view, s, effectiveSyntax.Background, effectiveSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panelRect)
+				paintCodeBlockGutterHighlights(c.Services(), view, s, effectiveSyntax.Background, effectiveSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panels)
 			}
 			if s.pendingScrollLine > 0 {
-				idx := min(max(s.pendingScrollLine, 1)-1, s.lines-1)
-				if viewH := s.view.ViewportHeight(); viewH > 0 {
-					s.applyUpperThirdScroll(idx, viewH)
-					s.pendingScrollLine = 0
-					s.restoreReadingScroll = false
-				} else if height > 0 {
-					s.applyUpperThirdScroll(idx, float64(height))
-					s.restoreReadingScroll = false
-				}
+				s.restoreReadingScroll = false
 			} else if s.restoreReadingScroll {
 				if prefix != "" {
 					line := s.view.Buffer.Snapshot().LineOf(s.viewOffset(len(prefix)))

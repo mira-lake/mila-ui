@@ -50,6 +50,7 @@ type Segment struct {
 type Comparison struct {
 	original, replacement string
 	segments              []Segment
+	wsText                []string
 	coarse                bool
 }
 
@@ -69,22 +70,86 @@ func Compare(original, replacement string, granularity Granularity) (*Comparison
 	c := &Comparison{original: original, replacement: replacement, coarse: r.Coarse}
 	if len(r.Segments) > 0 {
 		if granularity == Words && !r.Coarse {
-			c.segments = refineWordSegments(r.Segments)
+			segs, refinedCoarse := refineWordSegments(r.Segments)
+			c.segments = segs
+			c.coarse = r.Coarse || refinedCoarse
 		} else {
 			c.segments = make([]Segment, len(r.Segments))
 			for i, s := range r.Segments {
 				c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
 			}
 		}
+		c.initWhitespaceDisplay()
 	}
 	return c, nil
+}
+
+func (c *Comparison) initWhitespaceDisplay() {
+	for i, s := range c.segments {
+		if s.Kind == Unchanged || !isWhitespaceOnly(s.Text) {
+			continue
+		}
+		if c.wsText == nil {
+			c.wsText = make([]string, len(c.segments))
+		}
+		c.wsText[i] = formatWhitespaceMarkers(s.Text, s.Kind)
+	}
+}
+
+func (c *Comparison) whitespaceDisplay(i int) string {
+	if c != nil && i >= 0 && i < len(c.wsText) && c.wsText[i] != "" {
+		return c.wsText[i]
+	}
+	if c != nil && i >= 0 && i < len(c.segments) {
+		return formatWhitespaceMarkers(c.segments[i].Text, c.segments[i].Kind)
+	}
+	return ""
+}
+
+// formatWhitespaceMarkers turns pure ASCII whitespace/line-break runs into
+// visible symbols (· space, → tab, ⏎ line break). Inserted line breaks retain
+// a real trailing LF so subsequent text wraps to the next line.
+func formatWhitespaceMarkers(text string, kind Kind) string {
+	var b strings.Builder
+	b.Grow(len(text) * 4)
+	for i := 0; i < len(text); {
+		switch text[i] {
+		case ' ':
+			b.WriteRune('·')
+			i++
+		case '\t':
+			b.WriteRune('→')
+			i++
+		case '\r':
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i += 2
+			} else {
+				i++
+			}
+			b.WriteRune('⏎')
+			if kind == Inserted {
+				b.WriteByte('\n')
+			}
+		case '\n':
+			i++
+			b.WriteRune('⏎')
+			if kind == Inserted {
+				b.WriteByte('\n')
+			}
+		default:
+			b.WriteByte(text[i])
+			i++
+		}
+	}
+	return b.String()
 }
 
 // refineWordSegments separates spaces and tabs from preceding words and
 // punctuation within changed hunks so appending text after punctuation or
 // changing whitespace into a line break preserves the unchanged prefix token.
-func refineWordSegments(raw []textdiffcore.Segment) []Segment {
+func refineWordSegments(raw []textdiffcore.Segment) ([]Segment, bool) {
 	var out []Segment
+	coarse := false
 	appendSeg := func(kind Kind, text string) {
 		if text == "" {
 			return
@@ -117,17 +182,19 @@ func refineWordSegments(raw []textdiffcore.Segment) []Segment {
 			appendSeg(Inserted, insText)
 			continue
 		}
-		for _, seg := range refineChangedPair(delText, insText) {
+		pairSegs, pairCoarse := refineChangedPair(delText, insText)
+		coarse = coarse || pairCoarse
+		for _, seg := range pairSegs {
 			appendSeg(seg.Kind, seg.Text)
 		}
 	}
 
 	out = shiftTrailingPunctuationInsertions(out)
 	assignRuneRanges(out)
-	return out
+	return out, coarse
 }
 
-func refineChangedPair(delText, insText string) []Segment {
+func refineChangedPair(delText, insText string) ([]Segment, bool) {
 	a := wordTokens(delText)
 	b := wordTokens(insText)
 
@@ -145,6 +212,7 @@ func refineChangedPair(delText, insText string) []Segment {
 	a = a[:suffixStart]
 
 	var out []Segment
+	coarse := false
 	if prefixBuf.Len() > 0 {
 		out = append(out, Segment{Kind: Unchanged, Text: prefixBuf.String()})
 	}
@@ -155,6 +223,7 @@ func refineChangedPair(delText, insText string) []Segment {
 	case len(b) == 0:
 		out = append(out, Segment{Kind: Deleted, Text: strings.Join(a, "")})
 	case len(a)+len(b) > 8192 || int64(len(a))*int64(len(b)) > 1<<20:
+		coarse = true
 		out = append(out, Segment{Kind: Deleted, Text: strings.Join(a, "")}, Segment{Kind: Inserted, Text: strings.Join(b, "")})
 	default:
 		ids := make(map[string]rune, len(a)+len(b))
@@ -194,7 +263,7 @@ func refineChangedPair(delText, insText string) []Segment {
 	if len(suffixTokens) > 0 {
 		out = append(out, Segment{Kind: Unchanged, Text: strings.Join(suffixTokens, "")})
 	}
-	return out
+	return out, coarse
 }
 
 // wordTokens splits text into non-CJK word runs and individual Unicode grapheme
@@ -297,7 +366,8 @@ func collapseSandwichedSpace(segs []Segment) []Segment {
 // shiftTrailingPunctuationInsertions shifts an insertion like
 // Unchanged("end") + Inserted(". Next") + Unchanged(".") to
 // Unchanged("end.") + Inserted(" Next.") so appended sentences keep the
-// original sentence-ending punctuation unchanged.
+// original sentence-ending punctuation unchanged without splitting a grapheme
+// cluster (such as punctuation followed by a combining mark).
 func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
 	for i := 1; i+1 < len(segs); i++ {
 		if segs[i].Kind != Inserted || segs[i-1].Kind != Unchanged || segs[i+1].Kind != Unchanged {
@@ -307,21 +377,25 @@ func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
 		if prev == "" || next == "" || endsWithSpace(prev) {
 			continue
 		}
-		p, pSize := utf8.DecodeRuneInString(ins)
-		if !unicode.IsPunct(p) || pSize >= len(ins) {
+		insLead := firstGrapheme(ins)
+		if insLead == "" || len(insLead) >= len(ins) {
 			continue
 		}
-		after, _ := utf8.DecodeRuneInString(ins[pSize:])
+		p, _ := utf8.DecodeRuneInString(insLead)
+		if !unicode.IsPunct(p) {
+			continue
+		}
+		after, _ := utf8.DecodeRuneInString(ins[len(insLead):])
 		if after != ' ' && after != '\t' && after != '\n' && after != '\r' {
 			continue
 		}
-		punct := ins[:pSize]
-		if !strings.HasPrefix(next, punct) {
+		nextLead := firstGrapheme(next)
+		if nextLead != insLead {
 			continue
 		}
-		segs[i-1].Text = prev + punct
-		segs[i].Text = ins[pSize:] + punct
-		segs[i+1].Text = next[pSize:]
+		segs[i-1].Text = prev + insLead
+		segs[i].Text = ins[len(insLead):] + insLead
+		segs[i+1].Text = next[len(insLead):]
 	}
 	out := segs[:0]
 	for _, s := range segs {
@@ -335,6 +409,20 @@ func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
 		out = append(out, s)
 	}
 	return out
+}
+
+func firstGrapheme(s string) string {
+	if s == "" {
+		return ""
+	}
+	var seg segmenter.Segmenter
+	seg.InitWithString(s)
+	it := seg.GraphemeIterator()
+	if !it.Next() {
+		return ""
+	}
+	g := it.Grapheme()
+	return s[g.OffsetInBytes : g.OffsetInBytes+g.LengthInBytes]
 }
 
 func assignRuneRanges(segs []Segment) {

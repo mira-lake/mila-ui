@@ -9,8 +9,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
+type diffAnnotationKey struct {
+	side editor.DiffSide
+	line int
+}
+
 func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme) {
-	if s.NoBackground || s.NoLineNumbers || len(local.hunks) == 0 {
+	if s.NoBackground || s.NoLineNumbers || local.comparing || len(local.hunks) == 0 {
 		return
 	}
 	def := editor.DefaultTheme(face)
@@ -40,7 +45,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 		font := codechrome.EditorFont(s.Font)
 		charW := codechrome.MeasureCharWidth(p, font)
 		maxLines := max(s.Old.LineCount(), s.New.LineCount())
-		gutterW := codechrome.GutterWidth(charW, maxLines)
+		gutterW := codechrome.DiffGutterWidth(charW, maxLines)
 		if !(gutterW > 0) {
 			return
 		}
@@ -62,14 +67,18 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			newX = r.X + leftW + 1
 			newW = max(float32(0), r.W-leftW-1)
 		}
-		annHeight := func(side editor.DiffSide, line int) float64 {
-			var sum float64
-			for _, a := range s.Annotations {
-				if a.Side == side && a.Line == line && a.Height > 0 {
-					sum += float64(a.Height)
+		var annHeights map[diffAnnotationKey]float64
+		var oneLineH float32
+		if s.Wrap {
+			_, oneLineH = p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
+			if len(s.Annotations) > 0 {
+				annHeights = make(map[diffAnnotationKey]float64, len(s.Annotations))
+				for _, a := range s.Annotations {
+					if a.Height > 0 {
+						annHeights[diffAnnotationKey{side: a.Side, line: a.Line}] += float64(a.Height)
+					}
 				}
 			}
-			return sum
 		}
 		paintLines := func(side editor.DiffSide, paneX, paneW float32, start, end int, stopY float64, tint ui.Color) {
 			if tint.A == 0 || end <= start || paneW <= 0 {
@@ -84,13 +93,21 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 				buf = s.Old
 			}
 			wrapW := diffSideWrapWidth(paneW, gutterW, charW, s, face)
-			for line := start; line < end; line++ {
-				if isSelected(side, line) {
-					continue
-				}
+			// Binary-search the first potentially visible line inside large hunks,
+			// keeping one predecessor in case its wrapped rows cross scrollY.
+			firstLine := start + sort.Search(end-start, func(i int) bool {
+				return s.LineTop(side, start+i) >= scrollY
+			})
+			if firstLine > start {
+				firstLine--
+			}
+			for line := firstLine; line < end; line++ {
 				top := s.LineTop(side, line)
 				if top >= visBottom {
 					break
+				}
+				if isSelected(side, line) {
+					continue
 				}
 				bottom := top + float64(lh)
 				if s.Wrap {
@@ -98,9 +115,12 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 					if line+1 < end {
 						nextTop = s.LineTop(side, line+1)
 					}
-					avail := nextTop - top - annHeight(side, line)
+					if nextTop <= scrollY {
+						continue
+					}
+					avail := nextTop - top - annHeights[diffAnnotationKey{side: side, line: line}]
 					if avail > float64(lh) {
-						rows := wrappedLineRows(p, buf, line, font, wrapW)
+						rows := wrappedLineRows(p, buf, line, font, wrapW, oneLineH)
 						bottom = min(top+avail, top+float64(rows)*float64(lh))
 					}
 				}
@@ -188,16 +208,12 @@ func diffSideWrapWidth(paneW, gutterW, charW float32, s *editor.DiffState, face 
 	return max(ww, charW*8)
 }
 
-func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, wrapW float32) int {
-	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) {
+func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, wrapW, oneH float32) int {
+	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) || !(oneH > 0) {
 		return 1
 	}
 	text := buf.Line(line)
 	if text == "" {
-		return 1
-	}
-	_, oneH := p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
-	if !(oneH > 0) {
 		return 1
 	}
 	_, h := p.MeasureText(wrapW, ui.Span{Text: text, Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})

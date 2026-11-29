@@ -1,8 +1,11 @@
 package diffviewer_test
 
 import (
+	"fmt"
 	"image/color"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -211,27 +214,72 @@ func TestDiffViewerGutterContinuityAcrossAppearances(t *testing.T) {
 					diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
 				}, 600, 150)
 				img := tt.Image()
-				// Row 1 is deleted on the left pane (or unified top); compare gutter blank (x=8) to code blank (x=245).
+				// Row 1 is deleted on the left pane (or unified top); compare gutter blank (x=8)
+				// and the final gutter pixels right before the code seam (x=42..44) to code blank (x=245).
 				delGutter := img.RGBAAt(8, 30)
+				delSeam := img.RGBAAt(43, 30)
 				delCode := img.RGBAAt(245, 30)
-				if !nearColor(delGutter, delCode) {
-					t.Errorf("deleted gutter %v != code row %v", delGutter, delCode)
+				if !nearColor(delGutter, delCode) || !nearColor(delSeam, delCode) {
+					t.Errorf("deleted gutter (%v) / seam (%v) != code row (%v)", delGutter, delSeam, delCode)
 				}
 				if layout == editor.DiffSplit {
 					addGutter := img.RGBAAt(308, 30)
+					addSeam := img.RGBAAt(343, 30)
 					addCode := img.RGBAAt(545, 30)
-					if !nearColor(addGutter, addCode) {
-						t.Errorf("added split gutter %v != code row %v", addGutter, addCode)
+					if !nearColor(addGutter, addCode) || !nearColor(addSeam, addCode) {
+						t.Errorf("added split gutter (%v) / seam (%v) != code row (%v)", addGutter, addSeam, addCode)
 					}
 				} else {
 					addGutter := img.RGBAAt(8, 51)
+					addSeam := img.RGBAAt(43, 51)
 					addCode := img.RGBAAt(545, 51)
-					if !nearColor(addGutter, addCode) {
-						t.Errorf("added unified gutter %v != code row %v", addGutter, addCode)
+					if !nearColor(addGutter, addCode) || !nearColor(addSeam, addCode) {
+						t.Errorf("added unified gutter (%v) / seam (%v) != code row (%v)", addGutter, addSeam, addCode)
 					}
 				}
 			})
 		}
+	}
+}
+
+func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
+	var oldBuf, newBuf strings.Builder
+	for i := 1; i <= 5500; i++ {
+		fmt.Fprintf(&oldBuf, "const line_%05d = %d;\n", i, i)
+		fmt.Fprintf(&newBuf, "const line_%05d = %d;\n", i, i)
+	}
+	d := &editor.DiffState{
+		Old: editor.NewBuffer(oldBuf.String()),
+		New: editor.NewBuffer(newBuf.String()),
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, d, diffviewer.Options{Title: "large.ts", Controls: true, Height: 220})
+	}, 640, 320)
+	waitReady := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for d.Comparing() {
+			if time.Now().After(deadline) {
+				t.Fatal("async diff did not finish in time")
+			}
+			time.Sleep(5 * time.Millisecond)
+			tt.Frame()
+		}
+		tt.Frame()
+	}
+	waitReady()
+	if !tt.HasText("0 / 0") {
+		t.Fatal("initial identical large diff did not report 0 / 0")
+	}
+	// Replace the entire mounted buffer so diffModel triggers an async full comparison.
+	d.New.Reset(strings.Replace(newBuf.String(), "const line_00001 = 1;", "const line_00001 = 999;", 1))
+	tt.Frame()
+	waitReady()
+	if !tt.HasText("0 / 1") && !tt.HasText("1 / 1") {
+		t.Fatal("mounted large diff kept stale 0 / 0 hunk count after async comparison completed")
+	}
+	if !tt.HasText("+1") || !tt.HasText("−1") {
+		t.Fatal("mounted large diff kept stale stats after async comparison completed")
 	}
 }
 
