@@ -182,7 +182,7 @@ func notificationCenterCatalogEntry() CatalogEntry {
 				s.documentExample(c, documentExampleOptions{ID: "notification-center", Label: ncText(c, "Title"), Code: notificationCenterSource, Preview: func() {
 					// The browser retains hidden detail content. Unmount this
 					// overlay trigger when leaving it, retaining the host model.
-					if s.Browser.ModuleStageOnly || s.Mode == "" {
+					if s.documentStageActive() {
 						s.notificationCenterOwner().render(c)
 					}
 				}})

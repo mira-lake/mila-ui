@@ -181,7 +181,7 @@ func (s *State) pixelButtonSections() []documentSection {
 				Preview: func() {
 					// The detail tree stays mounted when the gallery shows the
 					// directory. Reconcile its deadline without waking it there.
-					d.advance(c, s.Mode == "" || s.Browser.ModuleStageOnly)
+					d.advance(c, s.stageActive(c))
 					renderPixelButtonState(c, d)
 				},
 				Settings: func() {

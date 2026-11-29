@@ -325,7 +325,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := inlineReadoutIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderInlineReadout(c, index, &s.InlineReadouts.Previews[index], true, s.Mode == "catalog")
+			renderInlineReadout(c, index, &s.InlineReadouts.Previews[index], true, s.previewStageActive(c))
 		}
 	}
 	if index := dateReelIndex(id); index >= 0 {
@@ -333,7 +333,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := timerIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderTimer(c, index, &s.Timers.Previews[index], true, s.Mode == "catalog")
+			renderTimer(c, index, &s.Timers.Previews[index], true, s.previewStageActive(c))
 		}
 	}
 	if index := gaugeIndex(id); index >= 0 {
@@ -344,7 +344,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := markdownReaderIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.Mode == "catalog")
+			renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.previewStageActive(c))
 		}
 	}
 	if index := inlineEditIndex(id); index >= 0 {
@@ -446,11 +446,11 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderCodexUltraBar(c, &s.ModelSelectors.CodexPreview, true) }
 	case quotaPoolBadgeID:
 		return func(s *State, c *ui.Context) {
-			renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.BadgeModule, quotapool.VariantCornerBadge, true)
+			renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.BadgePreview, quotapool.VariantCornerBadge, true)
 		}
 	case quotaPoolSubmergedID:
 		return func(s *State, c *ui.Context) {
-			renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.SubmergedModule, quotapool.VariantSubmergedLogo, true)
+			renderQuotaPoolIndicatorShowcase(c, &s.QuotaPools.SubmergedPreview, quotapool.VariantSubmergedLogo, true)
 		}
 	case quotaPoolRailID:
 		return func(s *State, c *ui.Context) { renderQuotaPoolRailDemo(c, &s.QuotaPools.RailPreview, true) }

@@ -199,7 +199,7 @@ func (s *State) timerSections(index int) []documentSection {
 		if !s.Browser.ModuleStageOnly {
 			ui.Text(c, timerCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
-		s.documentExample(c, documentExampleOptions{ID: timerIDs[index], Label: timerCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderTimer(c, index, d, false, s.Mode == "" || s.Browser.ModuleStageOnly) }, Settings: func() {
+		s.documentExample(c, documentExampleOptions{ID: timerIDs[index], Label: timerCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderTimer(c, index, d, false, s.stageActive(c)) }, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: timerCopy(c.Locale(), "Disabled")})
 				if index == 5 {

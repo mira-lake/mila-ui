@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -170,5 +171,42 @@ func TestToolbarGalleryTargetActionAcrossPartitions(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("Toolbar-04 requested idle frames after target activation")
+	}
+}
+
+func TestToolbarCodeCacheTracksTargetEnvNotStageWidth(t *testing.T) {
+	var d toolbarDemo
+	d.ensureSeeded(3)
+
+	staging := toolbarCode(3, &d, "en")
+	if !strings.Contains(staging, toolbarEnvLabel("en", "staging")) {
+		t.Fatalf("initial Toolbar-04 code missing staging target: %s", staging)
+	}
+
+	d.TargetEnv = "prod"
+	prod := toolbarCode(3, &d, "en")
+	if prod == staging || !strings.Contains(prod, toolbarEnvLabel("en", "prod")) {
+		t.Fatalf("Toolbar-04 code did not update for prod target: %s", prod)
+	}
+
+	d.TargetEnv = "sandbox"
+	sandbox := toolbarCode(3, &d, "en")
+	if sandbox == prod || !strings.Contains(sandbox, toolbarEnvLabel("en", "sandbox")) {
+		t.Fatalf("Toolbar-04 code did not update for sandbox target: %s", sandbox)
+	}
+
+	// Dragging stage width must not invalidate the cached snippet.
+	allocs := testing.AllocsPerRun(50, func() {
+		d.StageWidth = 220
+		if got := toolbarCode(3, &d, "en"); got != sandbox {
+			t.Fatalf("stage width change altered cached snippet")
+		}
+		d.StageWidth = 520
+		if got := toolbarCode(3, &d, "en"); got != sandbox {
+			t.Fatalf("stage width change altered cached snippet")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("toolbarCode allocated %.1f times across StageWidth drags, want 0", allocs)
 	}
 }

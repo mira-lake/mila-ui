@@ -84,7 +84,7 @@ func (s *State) browserPalette(c *ui.Context) {
 			s.runBrowserPaletteCommand(id)
 		},
 		OnSearch: func(query string) {
-			s.Recorders.stopMicrophones()
+			s.leaveCurrentView()
 			s.Query = strings.TrimSpace(query)
 			s.Mode = "catalog"
 			s.Browser.CatalogScroll.Y = 0

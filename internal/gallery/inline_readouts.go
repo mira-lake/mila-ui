@@ -271,7 +271,7 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: inlineReadoutIDs[index], Label: inlineCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: code, Preview: func() {
-			renderInlineReadout(c, index, d, false, s.Mode == "" || s.Browser.ModuleStageOnly)
+			renderInlineReadout(c, index, d, false, s.stageActive(c))
 		}, Settings: func() { renderInlineReadoutSettings(c, index, d) }, Feedback: func() {
 			ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}})
