@@ -801,6 +801,7 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		{ID: "r2-2", Label: "10:20", Status: status.BarOperational, Description: "Row2 Slot2"},
 		{ID: "r2-3", Label: "10:30", Status: status.BarOperational, Description: "Row2 EndSlot"},
 	}
+	showRow2 := true
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Padding(24).Gap(20).Children(func() {
@@ -810,12 +811,14 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 				Segments:     row1Segs,
 				ReduceMotion: true,
 			})
-			c.Key("row-2")
-			status.Bar(c, status.BarOptions{
-				Label:        "Row Two",
-				Segments:     row2Segs,
-				ReduceMotion: true,
-			})
+			if showRow2 {
+				c.Key("row-2")
+				status.Bar(c, status.BarOptions{
+					Label:        "Row Two",
+					Segments:     row2Segs,
+					ReduceMotion: true,
+				})
+			}
 		})
 	}, 520, 260)
 	tt.SetLocale("en")
@@ -831,31 +834,41 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		t.Fatal("expected Row Two plot")
 	}
 
-	// Click slot 1 on Row One: must NOT snap a focus ring/tooltip to the end slot,
+	tooltips := func(tester *ui.Tester) []string {
+		var out []string
+		for _, node := range tester.AccessAll() {
+			if node.Role == ui.RoleTooltip {
+				out = append(out, node.Name)
+			}
+		}
+		return out
+	}
+
+	// 1. Click slot 1 on Row One: must NOT snap a focus ring/tooltip to the end slot,
 	// and moving the pointer off Row One must not leave a sticky tooltip behind.
 	slot1X := plot1.Bounds.X + plot1.Bounds.W*0.375
 	slot1Y := plot1.Bounds.Y + plot1.Bounds.H*0.5
 	tt.ClickAt(slot1X, slot1Y)
 	tt.Frame()
-	if tt.HasText("Row1 EndSlot") {
-		t.Fatalf("pointer click on slot 1 must not snap tooltip to end slot; texts=%v", tt.Texts())
-	}
-	if !tt.HasText("Row1 Slot1") {
-		t.Fatalf("expected hover tooltip on clicked slot 1; texts=%v", tt.Texts())
+	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot1") || strings.Contains(tips[0], "Row1 EndSlot") {
+		t.Fatalf("pointer click on slot 1 must show only slot 1 tooltip; tips=%v", tips)
 	}
 
-	// Immediately move pointer to Row Two slot 1 (within leave-grace window):
-	// Row One's tooltip must yield immediately so two tooltips never stack.
+	// 2. Single-frame handoff A -> B (within leave-grace window, single Frame):
+	// Row One's tooltip must yield on the very first handoff frame with zero overlap.
 	row2Slot1X := plot2.Bounds.X + plot2.Bounds.W*0.375
 	row2Slot1Y := plot2.Bounds.Y + plot2.Bounds.H*0.5
 	tt.Move(row2Slot1X, row2Slot1Y)
 	tt.Frame()
-	tt.Frame()
-	if tt.HasText("Row1 Slot1") || tt.HasText("Row1 EndSlot") {
-		t.Fatalf("Row One tooltip lingered while hovering Row Two; texts=%v", tt.Texts())
+	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
+		t.Fatalf("A->B first handoff frame must mount only Row Two tooltip; tips=%v", tips)
 	}
-	if !tt.HasText("Row2 Slot1") {
-		t.Fatalf("expected Row Two tooltip while hovering Row Two; texts=%v", tt.Texts())
+
+	// Single-frame reverse handoff B -> A (single Frame): Row Two yields immediately.
+	tt.Move(slot1X, slot1Y)
+	tt.Frame()
+	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot1") {
+		t.Fatalf("B->A first handoff frame must mount only Row One tooltip; tips=%v", tips)
 	}
 
 	// Moving pointer to empty area after a click leaves zero tooltips once grace elapses.
@@ -863,12 +876,11 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
-		t.Fatalf("expected no sticky tooltip after pointer click and exit; texts=%v", tt.Texts())
+	if tips := tooltips(tt); len(tips) != 0 {
+		t.Fatalf("expected no sticky tooltip after pointer click and exit; tips=%v", tips)
 	}
 
-	// Pressing Right arrow after clicking Row One slot 1 continues smoothly to slot 2
-	// rather than jumping to the end slot.
+	// 3. Pressing Right arrow after clicking Row One slot 1 continues smoothly to slot 2.
 	tt.ClickAt(slot1X, slot1Y)
 	tt.Frame()
 	tt.Move(2, 2)
@@ -877,39 +889,119 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if !tt.HasText("Row1 Slot2") {
-		t.Fatalf("expected Right arrow after clicking slot 1 to inspect slot 2; texts=%v", tt.Texts())
+	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
+		t.Fatalf("expected Right arrow after clicking slot 1 to inspect slot 2; tips=%v", tips)
 	}
 
-	// Hovering Row Two while Row One holds keyboard focus must yield Row One's tooltip
-	// so only Row Two's tooltip is displayed.
-	tt.Move(row2Slot1X, row2Slot1Y)
+	// 4. Tab focus on Row One -> move pointer onto a different slot on the SAME bar:
+	// pointer hover must override keyboard tooltip, then arrow key resumes keyboard mode.
+	tt.Move(2, 2)
 	tt.Frame()
-	tt.Frame()
-	if tt.HasText("Row1 Slot2") || !tt.HasText("Row2 Slot1") {
-		t.Fatalf("expected hovering Row Two to suppress Row One keyboard tooltip; texts=%v", tt.Texts())
+	tabTT := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Padding(24).Gap(20).Children(func() {
+			c.Key("tab-row-1")
+			status.Bar(c, status.BarOptions{
+				Label:        "Tab Row One",
+				Segments:     row1Segs,
+				ReduceMotion: true,
+			})
+			if showRow2 {
+				c.Key("tab-row-2")
+				status.Bar(c, status.BarOptions{
+					Label:        "Tab Row Two",
+					Segments:     row2Segs,
+					ReduceMotion: true,
+				})
+			}
+		})
+	}, 520, 260)
+	tabTT.SetLocale("en")
+	tabTT.Move(2, 2)
+	tabTT.Frame()
+	tPlot1, _ := tabTT.AccessByRole(ui.RoleGroup, "Tab Row One")
+	tPlot2, _ := tabTT.AccessByRole(ui.RoleGroup, "Tab Row Two")
+
+	tabTT.Key(0, ui.KeyTab)
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 EndSlot") {
+		t.Fatalf("expected Tab to inspect Row1 EndSlot; tips=%v", tips)
+	}
+	// Sweep mouse onto slot 0 of the same focused bar.
+	tabTT.Move(tPlot1.Bounds.X+tPlot1.Bounds.W*0.125, tPlot1.Bounds.Y+tPlot1.Bounds.H*0.5)
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot0") {
+		t.Fatalf("hovering another slot on a Tab-focused bar must switch tooltip to hovered slot; tips=%v", tips)
+	}
+	// Pressing Left arrow resumes keyboard navigation from keyboard cursor (3 -> 2).
+	tabTT.Key(0, ui.KeyLeft)
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
+		t.Fatalf("expected Left arrow to resume keyboard inspection at Row1 Slot2; tips=%v", tips)
 	}
 
-	// BarStyleStrip vs BarStyleBlock must render distinct silhouettes.
+	// 5. Hovering Row Two while Row One holds keyboard focus suppresses Row One on the
+	// first frame; exiting Row Two past leave-grace recovers Row One under ReduceMotion.
+	tabTT.Move(tPlot2.Bounds.X+tPlot2.Bounds.W*0.375, tPlot2.Bounds.Y+tPlot2.Bounds.H*0.5)
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
+		t.Fatalf("first frame hovering Row Two should show only Row Two tooltip; tips=%v", tips)
+	}
+	tabTT.Move(2, 2)
+	tabTT.Advance(250 * time.Millisecond)
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
+		t.Fatalf("after Row Two leave-grace elapses under ReduceMotion, Row One keyboard tooltip must recover; tips=%v", tips)
+	}
+
+	// Re-hover Row Two and unmount it: Row One keyboard tooltip must recover cleanly.
+	tabTT.Move(tPlot2.Bounds.X+tPlot2.Bounds.W*0.375, tPlot2.Bounds.Y+tPlot2.Bounds.H*0.5)
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
+		t.Fatalf("expected Row Two tooltip before unmount; tips=%v", tips)
+	}
+	showRow2 = false
+	tabTT.Frame()
+	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
+		t.Fatalf("unmounting hovered Row Two must restore Row One keyboard tooltip; tips=%v", tips)
+	}
+
+	// 6. BarStyleStrip vs BarStyleBlock with ShowLegend=false must render distinct plot heights and pixels.
 	segs := sampleBarSegments()
-	renderStyle := func(st status.BarStyle) []byte {
+	measurePlot := func(st status.BarStyle) (float32, []byte) {
 		stTT := ui.NewTester(func(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(16).Children(func() {
 				status.Bar(c, status.BarOptions{
 					Label:        "Styled",
 					Segments:     segs,
 					Style:        st,
-					ShowLegend:   true,
+					ShowLegend:   false,
 					ReduceMotion: true,
 				})
 			})
-		}, 480, 140)
+		}, 480, 120)
 		stTT.SetLocale("en")
 		stTT.Move(2, 2)
 		stTT.Frame()
-		return bytes.Clone(stTT.Image().Pix)
+		node, ok := stTT.AccessByRole(ui.RoleGroup, "Styled")
+		if !ok {
+			t.Fatalf("missing Styled plot for style %v", st)
+		}
+		img := stTT.Image()
+		r := node.Bounds
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(img.Bounds().Dx(), int(r.X+r.W)), min(img.Bounds().Dy(), int(r.Y+r.H))
+		var out []byte
+		for y := y0; y < y1; y++ {
+			off := y*img.Stride + x0*4
+			out = append(out, img.Pix[off:off+(x1-x0)*4]...)
+		}
+		return r.H, out
 	}
-	if bytes.Equal(renderStyle(status.BarStyleStrip), renderStyle(status.BarStyleBlock)) {
-		t.Fatal("expected BarStyleStrip and BarStyleBlock to render distinct silhouettes")
+	stripH, stripPix := measurePlot(status.BarStyleStrip)
+	blockH, blockPix := measurePlot(status.BarStyleBlock)
+	if stripH <= blockH {
+		t.Fatalf("expected BarStyleStrip plot height (%.1f) > BarStyleBlock plot height (%.1f)", stripH, blockH)
+	}
+	if bytes.Equal(stripPix, blockPix) {
+		t.Fatal("expected BarStyleStrip and BarStyleBlock plots to render distinct pixels without legend")
 	}
 }

@@ -41,6 +41,7 @@ type barLocal struct {
 	keyboardIndex     int
 	keyboardDismissed bool
 	wasFocused        bool
+	wasFocusVisible   bool
 	wasHovered        bool
 	keyboardMode      bool
 	pointerKnown      bool
@@ -94,6 +95,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		insp.reconcile(table.index)
 	}
 	ownerID := root.ID()
+	services := c.Services()
 	winTip := ui.Local(c.Root(), barWindowTooltipKey{}, func() barWindowTooltipState {
 		return barWindowTooltipState{}
 	})
@@ -105,8 +107,8 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	local.boundInsp = insp
 	mount.Bind(c, root, "status-bar-mount", barInspectionMountKey{insp: insp, winTip: winTip, ownerID: ownerID}, func(k barInspectionMountKey) {
 		k.insp.releaseOwner(k.ownerID)
-		if k.winTip != nil && k.winTip.preferOwner == k.ownerID {
-			k.winTip.preferOwner = 0
+		if k.winTip.removeBar(k.ownerID) {
+			services.Invalidate()
 		}
 	})
 
@@ -122,9 +124,12 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		local.keyboardIndex = -1
 		local.keyboardDismissed = false
 		local.wasFocused = false
+		local.wasFocusVisible = false
 		local.wasHovered = false
+		winTip.setBar(ownerID, ui.Rect{}, false)
 		if winTip.preferOwner == ownerID {
 			winTip.preferOwner = 0
+			c.Invalidate()
 		}
 		insp.setBarHover(c, ownerID, "")
 		insp.setBarFocus(c, ownerID, "")
@@ -247,13 +252,20 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 		})
 
+		pb := plot.LayoutBounds()
+		if pb.W > 0 && pb.H > 0 {
+			pwx, pwy := plot.LocalToWindow(0, 0)
+			winTip.setBar(ownerID, ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}, available)
+		} else {
+			winTip.setBar(ownerID, ui.Rect{}, false)
+		}
+
 		hoverIdx := -1
 		if available {
 			if px, py, over := plot.PointerPosition(); over {
 				geom := local.geom
 				if geom.count != n {
-					b := plot.LayoutBounds()
-					geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: b.W, H: b.H}, 1, n, visualH, o.Style, rtl)
+					geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: pb.W, H: pb.H}, 1, n, visualH, rtl)
 				}
 				hoverIdx = geom.at(px, py)
 			}
@@ -280,8 +292,13 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 					local.keyboardMode = false
 					local.keyboardDismissed = true
 				}
-			} else if focusVis && !local.keyboardMode && !local.keyboardDismissed {
+			} else if focusVis && !local.wasFocusVisible && !local.keyboardDismissed {
+				// Transitioned from pointer focus into visible keyboard focus.
 				local.keyboardMode = true
+				if winTip.preferOwner != ownerID {
+					winTip.preferOwner = ownerID
+					c.Invalidate()
+				}
 			}
 			if (focusVis || local.keyboardMode) && !local.keyboardDismissed {
 				if local.keyboardIndex < 0 {
@@ -294,15 +311,24 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			local.keyboardDismissed = false
 		}
 		local.wasFocused = focusedNow
+		local.wasFocusVisible = focusVis
 
-		// Keep at most one active period tooltip across all bars in a window:
-		// entering or sweeping onto this bar immediately claims tooltip ownership
-		// so previous rows never leave stacked or lingering overlays behind.
+		// Keep at most one active period tooltip across all bars in a window on
+		// every single frame: if the pointer just moved onto a later-built bar,
+		// yield immediately before mounting this bar's overlay so two tooltips
+		// never coexist even on the first handoff frame.
 		hoveredNow := available && hoverIdx >= 0
 		if hoveredNow && (!local.wasHovered || pointerMoved || winTip.preferOwner == 0) {
 			if winTip.preferOwner != ownerID {
 				winTip.preferOwner = ownerID
 				c.Invalidate()
+			}
+		} else if !hoveredNow && pointerMoved {
+			if otherID := winTip.barAt(wx, wy, ownerID); otherID != 0 {
+				if winTip.preferOwner != otherID {
+					winTip.preferOwner = otherID
+					c.Invalidate()
+				}
 			}
 		}
 		local.wasHovered = hoveredNow
@@ -334,6 +360,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		)
 		if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
 			winTip.preferOwner = 0
+			c.Invalidate()
 		}
 
 		// Layered Escape: register only while there is an active tooltip/focus
@@ -399,7 +426,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			geom := computeBarGeometry(r, p.Scale(), n, visualH, o.Style, rtl)
+			geom := computeBarGeometry(r, p.Scale(), n, visualH, rtl)
 			local.geom = geom
 			if geom.count == 0 {
 				return

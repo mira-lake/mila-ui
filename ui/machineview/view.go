@@ -119,11 +119,11 @@ func (l *machineCardLocal) getRollup(c *ui.Context, m Machine, custom []status.B
 // View renders a collapsible multi-machine service status overview backed by
 // [status.Bar] strips and a shared interactive [status.BarLegend].
 //
-// Each machine expands to show every monitored service's own history bar and
-// collapses into a single header row containing a worst-case rolled-up status
-// bar (when services align or SummarySegments is supplied). Hovering or pinning
-// a status in the shared legend spotlights matching intervals across both
-// collapsed and expanded machines simultaneously.
+// Each machine expands to show every monitored service's own full-width history
+// bar and collapses into a compact header line above a full-width worst-case
+// rolled-up status bar (when services align or SummarySegments is supplied).
+// Hovering or pinning a status in the shared legend spotlights matching
+// intervals across both collapsed and expanded machines simultaneously.
 func View(c *ui.Context, state *State, o Options) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 
@@ -361,9 +361,10 @@ func renderMachineGroup(
 			trigger.Children(func() {
 				ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(healthTone.Mark).Shrink(0).AccessHidden(true)
 				ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").MinWidth(0)
+					SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
 				if m.Role != "" {
-					ui.Text(c, m.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
+					ui.Text(c, m.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
+						SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
 				}
 				countText := i18n.Text(c, "machineViewNoServices", nil)
 				if len(m.Services) > 0 {
@@ -449,17 +450,18 @@ func renderMachineGroup(
 }
 
 func renderMachineRightMeta(c *ui.Context, tok theme.Tokens, m Machine, tone theme.Tone, affected int) {
-	ui.Row(c).Shrink(0).Gap(theme.SpaceTight).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+	ui.Row(c).MinWidth(0).Shrink(2).Gap(theme.SpaceTight).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 		if affected > 0 {
 			label := i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap()
+			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().Shrink(0)
 		}
 		if m.Detail != "" {
 			detailInk := tok.Text.Tertiary
 			if affected > 0 {
 				detailInk = tok.Text.Secondary
 			}
-			ui.Text(c, m.Detail).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(detailInk).NoWrap()
+			ui.Text(c, m.Detail).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(detailInk).
+				SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 		}
 	})
 }
@@ -490,9 +492,10 @@ func renderServiceRow(
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
 			ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
-				SingleLine().Ellipsis("…").MinWidth(0)
+				SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
 			if svc.Role != "" {
-				ui.Text(c, svc.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).NoWrap().AccessHidden(true)
+				ui.Text(c, svc.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
+					SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
 			}
 			ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
 			if svc.Uptime != "" {
@@ -500,7 +503,8 @@ func renderServiceRow(
 				if !dict.isHealthy(curStatus) {
 					uptimeInk = curTone.Text
 				}
-				ui.Text(c, svc.Uptime).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(uptimeInk).NoWrap()
+				ui.Text(c, svc.Uptime).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(uptimeInk).
+					SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 			}
 		})
 		ui.Box(c).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {

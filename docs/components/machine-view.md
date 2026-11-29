@@ -38,15 +38,16 @@ func (m *Model) View(c *ui.Context) {
 ## Collapse rollup and shared spotlighting
 
 - **Collapsed worst-case rollup**: When a machine is collapsed,
-  `machineview.RollupMachine` synthesizes a single compact status bar right in
-  the machine header row by picking the highest-severity status across aligned
-  service intervals (`Outage > Degraded > Maintenance > Unknown > Operational`),
-  attributing affected services in each interval's tooltip. Host-supplied
-  `Machine.SummarySegments` take precedence; unaligned service slices fall back
-  to the machine's live health summary without fabricating misaligned buckets.
-- **Expanded detail rows**: Expanding a machine hides the header rollup bar to
-  avoid duplication and reveals every monitored service's own aligned
-  `status.Bar`, role, and uptime readout.
+  `machineview.RollupMachine` synthesizes a full-width compact status bar
+  directly beneath the machine header line by picking the highest-severity
+  status across aligned service intervals (`Outage > Degraded > Maintenance >
+  Unknown > Operational`), attributing affected services in each interval's
+  tooltip. Host-supplied `Machine.SummarySegments` take precedence; unaligned
+  service slices fall back to the machine's live health summary without
+  fabricating misaligned buckets.
+- **Expanded detail rows**: Expanding a machine hides the collapsed rollup bar
+  to avoid duplication and reveals indented full-width service rows with each
+  service's own `status.Bar`, role, and uptime readout.
 - **Shared legend spotlight**: Hovering, focusing, or pinning a status in the
   shared fleet legend spotlights matching intervals across all collapsed and
   expanded machines simultaneously.

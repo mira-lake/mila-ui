@@ -346,10 +346,54 @@ func (s *BarInspection) releaseOwner(owner uint64) bool {
 	return changed
 }
 
+type barWindowEntry struct {
+	rect      ui.Rect
+	available bool
+}
+
 type barWindowTooltipKey struct{}
 
 type barWindowTooltipState struct {
 	preferOwner uint64
+	bars        map[uint64]barWindowEntry
+}
+
+func (w *barWindowTooltipState) setBar(owner uint64, rect ui.Rect, available bool) {
+	if w == nil || owner == 0 {
+		return
+	}
+	if w.bars == nil {
+		w.bars = make(map[uint64]barWindowEntry, 4)
+	}
+	w.bars[owner] = barWindowEntry{rect: rect, available: available}
+}
+
+func (w *barWindowTooltipState) barAt(wx, wy float32, exclude uint64) uint64 {
+	if w == nil || len(w.bars) == 0 {
+		return 0
+	}
+	for id, entry := range w.bars {
+		if id == exclude || !entry.available || entry.rect.W <= 0 || entry.rect.H <= 0 {
+			continue
+		}
+		if wx >= entry.rect.X && wx <= entry.rect.X+entry.rect.W &&
+			wy >= entry.rect.Y && wy <= entry.rect.Y+entry.rect.H {
+			return id
+		}
+	}
+	return 0
+}
+
+func (w *barWindowTooltipState) removeBar(owner uint64) bool {
+	if w == nil || owner == 0 {
+		return false
+	}
+	delete(w.bars, owner)
+	if w.preferOwner == owner {
+		w.preferOwner = 0
+		return true
+	}
+	return false
 }
 
 type barInspectionMountKey struct {
@@ -719,7 +763,7 @@ type barGeometry struct {
 	rtl          bool
 }
 
-func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, style BarStyle, rtl bool) barGeometry {
+func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rtl bool) barGeometry {
 	if count <= 0 || r.W <= 0 || r.H <= 0 {
 		return barGeometry{}
 	}
@@ -735,7 +779,7 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, st
 
 	totalW := totalPx / scale
 	minPaintW := 1 / scale
-	gapPx := computeBarGapPx(totalPx, scale, count, style)
+	gapPx := computeBarGapPx(totalPx, scale, count)
 
 	var barW, gap, step float32
 	if totalPx < float32(count) {
@@ -778,7 +822,7 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, st
 	}
 }
 
-func computeBarGapPx(totalPx, scale float32, count int, _ BarStyle) float32 {
+func computeBarGapPx(totalPx, scale float32, count int) float32 {
 	if count <= 1 {
 		return 0
 	}
