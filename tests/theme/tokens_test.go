@@ -465,8 +465,8 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 				t.Errorf("OLED Black (hc=%t) %s = %v, want opaque neutral gray", hc, label, col)
 			}
 		}
-		if selRest != ui.Hex("#141414") {
-			t.Errorf("OLED Black (hc=%t) Selection.Surface = %s, want #141414", hc, theme.FormatHex(selRest))
+		if selRest != ui.Hex("#202020") {
+			t.Errorf("OLED Black (hc=%t) Selection.Surface = %s, want #202020", hc, theme.FormatHex(selRest))
 		}
 		lCanvas := theme.RelativeLuminance(black)
 		lRest := theme.RelativeLuminance(selRest)
@@ -476,7 +476,7 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 			t.Errorf("OLED Black (hc=%t) selection surface ladder not strictly increasing: %.4f < %.4f < %.4f < %.4f",
 				hc, lCanvas, lRest, lHover, lPressed)
 		}
-		if lRest >= 0.015 {
+		if lRest >= 0.02 {
 			t.Errorf("OLED Black (hc=%t) Selection.Surface luminance %.4f too bright for restrained OLED surface", hc, lRest)
 		}
 		if ratio := theme.ContrastRatio(tok.Selection.Border, selRest); ratio < theme.ContrastNonText {

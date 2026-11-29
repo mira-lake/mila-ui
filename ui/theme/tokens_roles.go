@@ -470,14 +470,14 @@ func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, s
 	// Separate inline text selection (TextSurface) from persistent row/item
 	// selection (Surface/SurfaceHover/SurfacePressed). In OLED Pure Black,
 	// resting surfaces remain #000000 while Selection.Surface uses a restrained
-	// charcoal fill (#141414) stepping cleanly to hover (#242424) and pressed
-	// (#333333) alongside Border + Mark.
+	// charcoal fill (#202020) stepping cleanly to hover (#2c2c2c) and pressed
+	// (#383838) alongside Border + Mark.
 	var selRow, selHover, selPress, selBorder, selMark, selText, selTrack ui.Color
 	switch mode {
 	case AppearanceBlack:
-		selRow = rgb141414
-		selHover = rgb242424
-		selPress = rgb333333
+		selRow = rgb202020
+		selHover = rgb2C2C2C
+		selPress = rgb383838
 		selBorder = rgbA8A8A8
 		if highContrast {
 			selBorder = rgbD4D4D4
