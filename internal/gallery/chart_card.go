@@ -309,15 +309,22 @@ func renderChartCard(c *ui.Context, index int, d *chartCardDemo, compact bool) {
 		Disabled:     d.Disabled,
 		ReduceMotion: d.Reduced,
 		Controls: func() {
-			c.Key("range")
-			segmented.Segmented(c, &d.Range, []segmented.SegmentOption{
-				{ID: string(chartCardRange7D), Label: "7D"},
-				{ID: string(chartCardRange14D), Label: "14D"},
-			}, segmented.Options{
-				Label:        chartCardCopy(locale, "RangeLabel"),
-				Size:         button.Small,
-				Disabled:     d.Disabled,
-				ReduceMotion: d.Reduced,
+			c.Key("range-wrap")
+			ui.Box(c).Width(92).Children(func() {
+				c.Key("range")
+				seg := segmented.Segmented(c, &d.Range, []segmented.SegmentOption{
+					{ID: string(chartCardRange7D), Label: "7D"},
+					{ID: string(chartCardRange14D), Label: "14D"},
+				}, segmented.Options{
+					Label:        chartCardCopy(locale, "RangeLabel"),
+					Size:         button.Small,
+					Block:        true,
+					Disabled:     d.Disabled,
+					ReduceMotion: d.Reduced,
+				})
+				if t.Mode == theme.AppearanceDark {
+					seg.Background(t.Surface.Inset)
+				}
 			})
 		},
 		Series: items,

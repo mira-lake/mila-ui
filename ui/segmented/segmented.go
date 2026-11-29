@@ -92,18 +92,19 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		round:    o.Round,
 		iconOnly: o.IconOnly,
 	}
+	wrap := owner.shouldWrap(availW, planOpts)
 	services := c.Services()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	group.Children(func() {
 		c.Key("choices")
-		choices := segmentedTrack(c, o)
+		choices := segmentedTrack(c, o, wrap)
 		choices.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 			if !group.Valid() {
 				return
 			}
 			if gw := group.LayoutBounds().W; gw > 0 {
 				observed := max(0, gw-2*theme.SpaceMicro)
-				if owner.planNeedsUpdate(observed, planOpts) {
+				if owner.planNeedsUpdate(observed, planOpts) || owner.shouldWrap(observed, planOpts) != wrap {
 					services.Invalidate()
 				}
 			}
@@ -143,7 +144,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		// The real radios paint above the entire underlay, so a moving opaque
 		// face never covers a neighboring label. Both layers share geometry.
 		c.Key("underlay")
-		track := segmentedTrack(c, o).Absolute().Top(theme.SpaceMicro).Left(theme.SpaceMicro).Right(theme.SpaceMicro).Bottom(theme.SpaceMicro).ZIndex(-1).AccessHidden(true).HitTest(segmentedDecorationHitTest)
+		track := segmentedTrack(c, o, wrap).Absolute().Top(theme.SpaceMicro).Left(theme.SpaceMicro).Right(theme.SpaceMicro).Bottom(theme.SpaceMicro).ZIndex(-1).AccessHidden(true).HitTest(segmentedDecorationHitTest)
 		track.Children(func() {
 			for i, option := range options {
 				c.Key(option.ID)
@@ -160,10 +161,14 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	return group
 }
 
-func segmentedTrack(c *ui.Context, o Options) ui.Element {
-	track := ui.Row(c).Wrap().MinWidth(0).MaxWidthPercent(100).Gap(segmentedTrackGap).AlignItems(ui.Stretch)
+func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
+	track := ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(segmentedTrackGap).AlignItems(ui.Stretch)
 	if o.Vertical {
 		track.Column().NoWrap()
+	} else if wrap {
+		track.Wrap()
+	} else {
+		track.NoWrap()
 	}
 	return track
 }
@@ -227,12 +232,13 @@ type segmentedPlanOptions struct {
 }
 
 type segmentedMotionOwner struct {
-	marker     byte
-	hasStyle   bool
-	style      segmentedMeasureStyle
-	items      []segmentedMinWidthItem
-	wordWidths []float32
-	planned    []float32
+	marker        byte
+	hasStyle      bool
+	style         segmentedMeasureStyle
+	items         []segmentedMinWidthItem
+	wordWidths    []float32
+	naturalWidths []float32
+	planned       []float32
 }
 
 func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, options []SegmentOption) []float32 {
@@ -240,9 +246,11 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 	if n == 0 {
 		clear(owner.items)
 		clear(owner.wordWidths)
+		clear(owner.naturalWidths)
 		clear(owner.planned)
 		owner.items = owner.items[:0]
 		owner.wordWidths = owner.wordWidths[:0]
+		owner.naturalWidths = owner.naturalWidths[:0]
 		owner.planned = owner.planned[:0]
 		return nil
 	}
@@ -251,8 +259,10 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 	if n < oldLen {
 		clear(owner.items[n:])
 		clear(owner.wordWidths[n:])
+		clear(owner.naturalWidths[n:])
 		owner.items = owner.items[:n]
 		owner.wordWidths = owner.wordWidths[:n]
+		owner.naturalWidths = owner.naturalWidths[:n]
 	} else if n > oldLen {
 		if cap(owner.items) < n {
 			nextItems := make([]segmentedMinWidthItem, n)
@@ -268,6 +278,13 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 		} else {
 			owner.wordWidths = owner.wordWidths[:n]
 		}
+		if cap(owner.naturalWidths) < n {
+			nextNatural := make([]float32, n)
+			copy(nextNatural, owner.naturalWidths)
+			owner.naturalWidths = nextNatural
+		} else {
+			owner.naturalWidths = owner.naturalWidths[:n]
+		}
 	}
 	for i, opt := range options {
 		hasIcon := opt.Icon != nil
@@ -277,8 +294,23 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: hasIcon}
 		if style.vertical || (style.iconOnly && hasIcon) || opt.Label == "" {
 			owner.wordWidths[i] = 0
+			if !style.vertical && hasIcon {
+				pad := style.padding
+				if style.iconOnly {
+					pad = theme.SpaceMicro
+				}
+				owner.naturalWidths[i] = style.iconSize + 2*pad
+			} else {
+				owner.naturalWidths[i] = 0
+			}
 			continue
 		}
+		fullW, _ := ui.ShapeText(opt.Label, style.font, 0).Size()
+		natW := fullW + 2*style.padding
+		if hasIcon {
+			natW += style.iconSize + theme.SpaceInline
+		}
+		owner.naturalWidths[i] = natW
 		wordW := segmentedWidestUnit(style.font, opt.Label)
 		if wordW <= 0 {
 			owner.wordWidths[i] = 0
@@ -293,6 +325,48 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 	owner.style = style
 	owner.hasStyle = true
 	return owner.wordWidths
+}
+
+func (owner *segmentedMotionOwner) naturalTrackWidth(o segmentedPlanOptions) float32 {
+	n := len(owner.naturalWidths)
+	if o.vertical || n == 0 {
+		return 0
+	}
+	floor := float32(0)
+	if o.round {
+		floor = o.size.Height() + 8
+	} else if o.iconOnly {
+		floor = o.size.Height()
+	}
+	var sum float32
+	for i, w := range owner.naturalWidths {
+		itemW := max(w, floor)
+		if o.iconOnly && i < len(owner.items) && owner.items[i].hasIcon {
+			itemW = o.size.Height()
+		}
+		sum += itemW
+	}
+	if n > 1 {
+		sum += segmentedTrackGap * float32(n-1)
+	}
+	return sum
+}
+
+func (owner *segmentedMotionOwner) shouldWrap(availW float32, o segmentedPlanOptions) bool {
+	if o.vertical {
+		return false
+	}
+	if o.block {
+		return true
+	}
+	if availW <= 0 {
+		return false
+	}
+	// Only enable flex wrapping when the observed track is genuinely narrower
+	// than the natural single-line width of all items. Auto-sized tracks add
+	// and subtract outer padding in float32, which can lose 1 ULP across
+	// power-of-two boundaries (e.g. 64 DIP) and trigger a spurious wrap.
+	return availW+0.5 < owner.naturalTrackWidth(o)
 }
 
 func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW float32, o Options) []float32 {
