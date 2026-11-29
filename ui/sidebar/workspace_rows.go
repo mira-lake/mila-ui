@@ -17,6 +17,22 @@ type worktreeClickState struct {
 	suppressRelease   bool
 }
 
+func workspaceWorktreeContainsSelected(w *WorkspaceWorktree, selectedID string) bool {
+	if selectedID == "" || w.ID == selectedID {
+		return false
+	}
+	for i := range w.Sessions {
+		if w.Sessions[i].ID == selectedID && !w.Sessions[i].Exiting {
+			return true
+		}
+	}
+	return false
+}
+
+func workspaceRowActionFocused(row ui.Element) bool {
+	return row.FocusWithin() && !row.Focused()
+}
+
 func renderWorkspaceWorktree(
 	c *ui.Context,
 	tree ui.TreeParts,
@@ -43,6 +59,7 @@ func renderWorkspaceWorktree(
 	wtDimmed := spotlight.mode == workspaceSpotlightJump
 	showFoldedStats := hasSessions && (!*wtOpen || wtHero)
 	selected := o.SelectedID == wt.ID
+	containsSelected := !selected && hasSessions && !*wtOpen && workspaceWorktreeContainsSelected(wt, o.SelectedID)
 	wtLabel := wt.Branch
 	if wt.ActiveShells > 0 {
 		wtLabel += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": wt.ActiveShells})
@@ -73,7 +90,7 @@ func renderWorkspaceWorktree(
 		Padding(0, theme.SpaceTight).PaddingStart(workspaceWorktreeIndent).
 		Gap(theme.SpaceMicro).AlignItems(ui.Center).Radius(theme.RadiusControl).
 		Label(wtLabel)
-	styleWorkspaceRowSurface(c, row, tok, black, selected, !wtDisabled, workspaceWorktreeIndent)
+	styleWorkspaceRowSurface(c, row, tok, black, selected, containsSelected && !wtDisabled, !wtDisabled, workspaceWorktreeIndent)
 	if rowAnimate {
 		row.Transition(workspaceRowTransition)
 	} else {
@@ -116,7 +133,7 @@ func renderWorkspaceWorktree(
 	}
 
 	hovered := row.Hovered() && !wtDisabled
-	tailRevealed := hovered || row.FocusVisible() || row.FocusWithin()
+	tailRevealed := hovered || row.FocusVisible() || workspaceRowActionFocused(row)
 	row.Children(func() {
 		if hasSessions {
 			progress := float32(0)
@@ -133,7 +150,7 @@ func renderWorkspaceWorktree(
 				angle = -angle
 			}
 			chevColor := tok.Text.Muted
-			if hovered || selected {
+			if hovered || selected || containsSelected {
 				chevColor = tok.Text.Secondary
 			}
 			if wtDisabled {
@@ -148,7 +165,7 @@ func renderWorkspaceWorktree(
 		}
 
 		branchIconColor := tok.Text.Muted
-		if selected || hovered || wtHero {
+		if selected || containsSelected || hovered || wtHero {
 			branchIconColor = tok.Text.Primary
 		}
 		if wtDisabled {
@@ -161,7 +178,7 @@ func renderWorkspaceWorktree(
 		if selected {
 			textColor = tok.Selection.Text
 			fontWeight = 500
-		} else if wtHero {
+		} else if containsSelected || wtHero {
 			textColor = tok.Text.Primary
 			fontWeight = 500
 		} else if hovered {
@@ -318,7 +335,7 @@ func renderWorkspaceSession(
 	if sess.Exiting {
 		row.IgnoreInput(true).AccessDisabled(true)
 	}
-	styleWorkspaceRowSurface(c, row, tok, black, selected, !sessDisabled && !sess.Exiting, indent)
+	styleWorkspaceRowSurface(c, row, tok, black, selected, false, !sessDisabled && !sess.Exiting, indent)
 	if wtMode {
 		row.Opacity(workspaceWorktreeDimSession)
 	}
@@ -389,8 +406,9 @@ func renderWorkspaceSession(
 		// is shown, slot 2 reserves a fixed 34-DIP width for 0.0 DIP jitter.
 		// During either spotlight shortcut, competing pill badges desaturate to
 		// monochrome gray and dim without shifting layout.
+		actionFocused := workspaceRowActionFocused(row)
 		showRuntime := sess.Runtime != "" && (o.RuntimeTagMode == RuntimeTagAlways ||
-			(o.RuntimeTagMode == RuntimeTagHover && (hovered || row.FocusVisible() || row.FocusWithin())))
+			(o.RuntimeTagMode == RuntimeTagHover && (hovered || row.FocusVisible() || actionFocused)))
 		showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
 		reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
 		pillMono := spotlight.badgeMono || jumpMode || wtMode
@@ -466,7 +484,7 @@ func renderWorkspaceSession(
 					}
 				})
 			}
-			tailReplacesDot := o.OnSessionTail != nil && (hovered || row.FocusVisible() || row.FocusWithin())
+			tailReplacesDot := o.OnSessionTail != nil && (hovered || row.FocusVisible() || actionFocused)
 			if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
 				dotLayer.Opacity(0).IgnoreInput(true)
 			}
@@ -477,15 +495,50 @@ func renderWorkspaceSession(
 	}
 }
 
-func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, interactive bool, indent float32) {
+func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, containedSelected, interactive bool, indent float32) {
 	radius := theme.RadiusControl
-	fill := navigationRowFill(tok, selected, interactive && row.Hovered(), interactive && row.Pressed())
+	hovered := interactive && row.Hovered()
+	pressed := interactive && row.Pressed()
+	fill := navigationRowFill(tok, selected, hovered, pressed)
+	if !selected && containedSelected && !black {
+		switch {
+		case pressed:
+			fill = theme.ScaleAlpha(tok.Selection.SurfacePressed, 0.80)
+		case hovered:
+			fill = theme.ScaleAlpha(tok.Selection.SurfaceHover, 0.72)
+		default:
+			fill = theme.ScaleAlpha(tok.Selection.Surface, 0.50)
+		}
+	}
 	row.Background(fill)
+	markIndent := max(float32(0), indent-8)
 	if black {
 		// Place the 2-DIP pure-black selection bar in the gutter leading the row content.
-		markIndent := max(float32(0), indent-8)
 		styleBlackNavigationRow(c, row, tok, radius, markIndent, interactive, selected)
-	} else if row.FocusVisible() {
+		if !selected && containedSelected {
+			rtl := c.Direction() == ui.RightToLeft
+			row.Draw(func(p *ui.Painter, r ui.Rect) {
+				x := r.X + 3 + markIndent
+				if rtl {
+					x = r.X + r.W - 5 - markIndent
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-10)/2, W: 2, H: 10}, tok.Selection.Border, 0)
+			})
+		}
+		return
+	}
+	if !selected && containedSelected {
+		rtl := c.Direction() == ui.RightToLeft
+		markInk := theme.ScaleAlpha(tok.Selection.Mark, 0.78)
+		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			x := r.X + 3 + markIndent
+			if rtl {
+				x = r.X + r.W - 5 - markIndent
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-12)/2, W: 2, H: 12}, markInk, 1)
+		})
+	}
+	if row.FocusVisible() {
 		paintNavigationFocus(row, tok, radius)
 	}
 }

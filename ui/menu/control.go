@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -38,6 +39,18 @@ const (
 )
 
 type submenuSearchKey struct{ anchorID uint64 }
+
+type submenuPanelTrackKey struct{}
+
+type submenuPanelTrack struct {
+	anchorID uint64
+}
+
+type submenuSearchState struct {
+	query          string
+	autoFocused    bool
+	releaseToPanel bool
+}
 
 type filteredMenuEntry struct {
 	entry      Entry
@@ -141,14 +154,17 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 
 func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, highlighted, disabled bool) {
 	glyph := icons.Eye()
-	ink := tok.Text.Muted
+	ink := tok.Text.Secondary
 	if !visible {
 		glyph = icons.EyeOff()
-		ink = tok.Status.Info.Text
+		ink = tok.Text.Muted
+		if highlighted {
+			ink = tok.Text.Secondary
+		}
 	} else if active {
 		ink = tok.Status.Info.Text
 	} else if highlighted {
-		ink = tok.Text.Secondary
+		ink = tok.Text.Primary
 	}
 	if disabled {
 		ink = tok.Disabled.Icon
@@ -159,38 +175,41 @@ func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, 
 }
 
 // renderSubmenuSearchBar mounts a per-anchor searchable header inside a submenu
-// panel. Keyboard users can focus the field via '/', Ctrl+F, or by highlighting
-// the search row with Arrow keys and pressing Enter/Space; pressing ArrowDown
-// returns navigation smoothly to the filtered menu results.
-func renderSubmenuSearchBar(c *ui.Context, m ui.MenuParts, panel, anchor ui.Element, tok theme.Tokens, placeholder string) string {
+// panel. Opening the submenu focuses the field immediately so typing and
+// ArrowUp/ArrowDown act on the current submenu instead of leaking to the parent.
+// Escape clears a non-empty query before returning focus to the submenu panel;
+// '/' and Ctrl+F refocus the field from the panel.
+func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.Tokens, placeholder string, switched bool) (string, ui.Element) {
 	key := submenuSearchKey{anchorID: anchor.ID()}
-	query := ui.Local(panel, key, func() string { return "" })
+	st := ui.Local(panel, key, func() submenuSearchState { return submenuSearchState{} })
+	if switched {
+		*st = submenuSearchState{}
+	}
+	panel.Padding(0, 6, 6, 6)
 	var searchEl ui.Element
 	c.Key(key)
-	row := m.Item().KeepOpen().FillWidth().MinWidth(0).Padding(2, 4, 6).Gap(4).
-		Radius(theme.RadiusControl).AlignItems(ui.Center).Label(placeholder)
-	if row.Highlighted() && !row.FocusWithin() {
-		if tok.Mode == theme.AppearanceBlack {
-			row.Border(theme.BorderWidthBase, tok.Focus.Ring)
-		} else {
-			row.Background(tok.Surface.Subtle)
-		}
-	}
+	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).
+		Sticky().Top(0).
+		Background(menuStickySurface(tok)).
+		Padding(8, 4, 6, 4).
+		Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+		Gap(4).AlignItems(ui.Center)
 	row.Children(func() {
 		c.Key("submenu-search-input")
-		searchEl = input.Input(c, query, input.Options{
+		searchEl = input.Input(c, &st.query, input.Options{
 			Label:       placeholder,
 			Placeholder: placeholder,
 			Icon:        icons.Search(),
 			Size:        buttonpkg.Small,
 		}).FillWidth()
-		if *query != "" {
+		if st.query != "" {
 			c.Key("submenu-search-clear")
 			buttonpkg.Button(c, i18n.Text(c, "menuClearSearch", nil), buttonpkg.Options{
 				Icon:  icons.X(),
 				Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true},
 			}).OnClick(func() {
-				*query = ""
+				st.query = ""
+				st.releaseToPanel = false
 				if searchEl.Valid() {
 					searchEl.Focus()
 				}
@@ -198,23 +217,43 @@ func renderSubmenuSearchBar(c *ui.Context, m ui.MenuParts, panel, anchor ui.Elem
 		}
 	})
 	focusSearch := func() {
+		st.releaseToPanel = false
 		if searchEl.Valid() {
 			searchEl.Focus()
 		}
 	}
-	row.OnClick(focusSearch)
 	panel.OnShortcut(0, ui.KeySlash, focusSearch)
 	panel.OnShortcut(ui.Ctrl, ui.KeyF, focusSearch)
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown && ev.Mods == 0 {
+			switch ev.Key {
+			case ui.KeyDown, ui.KeyUp, ui.KeyTab:
+				st.releaseToPanel = true
+			}
+		}
+	})
 	if keys := overlay.TrackPreedit(searchEl); keys.Shortcut(searchEl, 0, ui.KeyEscape) {
 		searchEl.SetChanged().OnChange(func() {
-			if *query != "" {
-				*query = ""
+			if st.query != "" {
+				st.query = ""
 			} else {
+				st.releaseToPanel = true
 				panel.Focus()
 			}
 		})
 	}
-	return *query
+	if searchEl.Valid() && searchEl.Pressed() {
+		st.releaseToPanel = false
+	}
+	var focusTarget ui.Element
+	if !st.autoFocused {
+		st.autoFocused = true
+		st.releaseToPanel = false
+		focusTarget = searchEl
+	} else if searchEl.Valid() && searchEl.Focused() && anchor.Valid() && anchor.Hovered() && !panel.Hovered() && !st.releaseToPanel {
+		focusTarget = searchEl
+	}
+	return st.query, focusTarget
 }
 
 func menuEntryOwnMatch(e Entry, q string) bool {
@@ -237,7 +276,41 @@ func menuEntryMatchesQuery(e Entry, q string) bool {
 	return false
 }
 
-func filterMenuGroups(groups []MenuGroup, query string) []filteredMenuGroup {
+func collectMatchingLeaves(groups []MenuGroup, q, category string, origGroup, origItem int, out *[]filteredMenuEntry) {
+	for _, g := range groups {
+		for _, child := range g.Items {
+			if len(child.Children) > 0 {
+				nextCategory := category
+				if child.Label != "" {
+					nextCategory = child.Label
+				}
+				collectMatchingLeaves(child.Children, q, nextCategory, origGroup, origItem, out)
+				continue
+			}
+			if !menuEntryOwnMatch(child, q) {
+				continue
+			}
+			promoted := child
+			if category != "" {
+				if promoted.Badge == nil {
+					promoted.Badge = &badge.Options{
+						Text: category,
+						Tone: badge.BadgeNeutral,
+					}
+				} else if promoted.Value == "" {
+					promoted.Value = category
+				}
+			}
+			*out = append(*out, filteredMenuEntry{
+				entry:     promoted,
+				origGroup: origGroup,
+				origItem:  origItem,
+			})
+		}
+	}
+}
+
+func filterMenuGroups(groups []MenuGroup, query string, drillDown bool) []filteredMenuGroup {
 	q := strings.ToLower(strings.TrimSpace(query))
 	out := make([]filteredMenuGroup, 0, len(groups))
 	for gi, g := range groups {
@@ -252,6 +325,17 @@ func filterMenuGroups(groups []MenuGroup, query string) []filteredMenuGroup {
 		var matched []filteredMenuEntry
 		for ii, e := range g.Items {
 			own := menuEntryOwnMatch(e, q)
+			if drillDown && len(e.Children) > 0 {
+				if own {
+					matched = append(matched, filteredMenuEntry{
+						entry:     e,
+						origGroup: gi,
+						origItem:  ii,
+					})
+				}
+				collectMatchingLeaves(e.Children, q, e.Label, gi, ii, &matched)
+				continue
+			}
 			if own || menuEntryMatchesQuery(e, q) {
 				childQ := ""
 				if !own {
@@ -308,7 +392,7 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 	leadingSlot := menuHasLeadingSlot(groups)
 	minW := float32(160)
 	if searchPlaceholder != "" {
-		minW = 204
+		minW = 228
 	}
 	w := minW
 	for _, g := range groups {
@@ -326,6 +410,31 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 		}
 		for _, e := range g.Items {
 			w = max(w, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+			if searchPlaceholder != "" && len(e.Children) > 0 {
+				w = max(w, menuDescendantSearchWidth(c, e.Children, e.Label, prefixWidth))
+			}
+		}
+	}
+	return w
+}
+
+func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category string, prefixWidth float32) float32 {
+	var w float32
+	for _, g := range groups {
+		for _, child := range g.Items {
+			if len(child.Children) > 0 {
+				nextCat := category
+				if child.Label != "" {
+					nextCat = child.Label
+				}
+				w = max(w, menuDescendantSearchWidth(c, child.Children, nextCat, prefixWidth))
+				continue
+			}
+			promoted := child
+			if category != "" && promoted.Badge == nil {
+				promoted.Badge = &badge.Options{Text: category, Tone: badge.BadgeNeutral}
+			}
+			w = max(w, menuCommandRowWidth(c, promoted, prefixWidth, menuEntryHasLeadingSlot(promoted)))
 		}
 	}
 	return w

@@ -52,26 +52,87 @@ func (h *guideHandles) Close() error {
 	return nil
 }
 
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool, tok theme.Tokens) ui.Color {
+func connectedRowPillRect(r ui.Rect, depth int, rtl bool) ui.Rect {
+	if depth <= 0 {
+		return r
+	}
+	inset := max(float32(0), float32(depth)*connectedIndent-6)
+	if inset >= r.W {
+		return ui.Rect{}
+	}
+	if rtl {
+		return ui.Rect{X: r.X, Y: r.Y, W: r.W - inset, H: r.H}
+	}
+	return ui.Rect{X: r.X + inset, Y: r.Y, W: r.W - inset, H: r.H}
+}
+
+func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive, selected bool, tok theme.Tokens) ui.Color {
+	const radius float32 = 6
+	rtl := c.Direction() == ui.RightToLeft
 	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(6).Background(ui.Transparent)
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(radius).Background(ui.Transparent)
+	hovered := interactive && row.Hovered()
+	pressed := interactive && row.Pressed()
 	if tok.Mode == theme.AppearanceBlack {
 		row.Background(tok.Surface.Canvas)
-		styleBlackNavigationRow(c, row, tok, 6, 0, interactive, false)
+		if row.FocusVisible() {
+			ring := tok.Focus
+			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
+					p.Stroke(pr, ring.Ring, radius, ring.Width)
+				}
+			})
+			return tok.Surface.Canvas
+		}
+		var edge ui.Color
+		switch {
+		case selected && pressed:
+			edge = tok.Text.Primary
+		case selected && hovered:
+			edge = tok.Text.Secondary
+		case selected:
+			edge = tok.Selection.Border
+		case pressed:
+			edge = tok.Border.Strong
+		case hovered:
+			edge = tok.Border.Subtle
+		}
+		if edge.A != 0 {
+			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
+					p.Stroke(pr, edge, radius, 1)
+				}
+			})
+		}
 		return tok.Surface.Canvas
 	}
 	fill := ui.Transparent
 	switch {
-	case interactive && row.Pressed():
-		fill = tok.Surface.Pressed
-	case interactive && row.Hovered():
-		fill = tok.Surface.Hover
+	case selected && pressed:
+		fill = tok.Selection.SurfacePressed
+	case selected && hovered:
+		fill = tok.Selection.SurfaceHover
+	case selected:
+		fill = tok.Selection.Surface
+	case pressed:
+		fill = theme.ScaleAlpha(tok.Surface.Pressed, 0.72)
+	case hovered:
+		fill = theme.ScaleAlpha(tok.Surface.Hover, 0.50)
 	}
 	if fill.A != 0 {
-		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, fill, 6) })
+		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
+				p.Fill(pr, fill, radius)
+			}
+		})
 	}
 	if row.FocusVisible() {
-		paintNavigationFocus(row, tok, theme.RadiusControl)
+		ring := tok.Focus
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
+				p.Stroke(pr, ring.Ring, theme.RadiusControl, ring.Width)
+			}
+		})
 	}
 	return fill
 }

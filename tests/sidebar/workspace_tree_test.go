@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -670,5 +671,126 @@ func TestFocusedTailReplacesStatusDot(t *testing.T) {
 	tt.Frame()
 	if !bytes.Equal(focused, tt.Image().Pix) {
 		t.Error("focusing the tail left the status dot visible")
+	}
+}
+
+func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			projects := []sidebar.WorkspaceProject{
+				{
+					ID: "proj-git", Label: "mila-ui", Expanded: true,
+					Worktrees: []sidebar.WorkspaceWorktree{
+						{
+							ID: "wt-nav", Branch: "feat/session-nav", Expanded: true, ActiveShells: 1,
+							Sessions: []sidebar.WorkspaceSession{
+								{
+									ID: "s-selected", Title: "Active routing", ProviderIcon: brands.OpenAI(),
+									Runtime: status.RuntimeAgent, ActiveWorkers: 3,
+									Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+								},
+							},
+						},
+						{
+							ID: "wt-other", Branch: "fix/scroll-clip", Expanded: false,
+							Sessions: []sidebar.WorkspaceSession{
+								{
+									ID: "s-other", Title: "Other run", ProviderIcon: brands.Claude(),
+									Runtime: status.RuntimeAgent,
+									Status:  status.SessionStatusOptions{Tone: status.SessionRunning},
+								},
+							},
+						},
+					},
+				},
+			}
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			selectedID := "s-selected"
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+					Label:         "Workspace",
+					SelectedID:    selectedID,
+					ShowWorktrees: true,
+					ReduceMotion:  true,
+					OnWorktreeTail: func(c *ui.Context, _ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+						c.Key("wt-open")
+						sidebar.RowAction(c, row, "Open "+wt.Branch, icons.AppWindow())
+						c.Key("wt-new")
+						sidebar.RowAction(c, row, "New "+wt.Branch, icons.MessageSquarePlus())
+					},
+					OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+						c.Key("sess-arch")
+						sidebar.RowAction(c, row, "Archive "+s.Title, icons.Archive())
+						return false
+					},
+				}).Width(340).Height(320).Background(app.Theme.Background)
+			}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+
+			// Single click feat/session-nav to collapse it, then move mouse completely away.
+			wtBox, ok := tt.Find("feat/session-nav")
+			if !ok {
+				t.Fatal("missing feat/session-nav row")
+			}
+			tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+			tt.Frame()
+			tt.Move(0, 0)
+			tt.Frame()
+
+			if projects[0].Worktrees[0].Expanded {
+				t.Fatal("clicking feat/session-nav did not collapse it")
+			}
+
+			// 1. All three conservation badges ([>_ 1], [• 3], [● 1]) MUST stay visibly painted after pointer leaves.
+			runBox, okR := tt.Find("1 running sessions")
+			workerBox, okW := tt.Find("3 active background workers")
+			shellBox, okS := tt.Find("1 active shells")
+			if !okR || !okW || !okS {
+				t.Fatalf("collapsed feat/session-nav missing conservation badges: shell=%v worker=%v run=%v", okS, okW, okR)
+			}
+			if !(shellBox.X < workerBox.X && workerBox.X < runBox.X) {
+				t.Fatalf("collapsed conservation badge order wrong: shell=%.1f worker=%.1f run=%.1f", shellBox.X, workerBox.X, runBox.X)
+			}
+			restImg := tt.Image()
+			tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+			tt.Frame()
+			hoverImg := tt.Image()
+			// Compare pixels inside the worker badge box (left of the two tail buttons) between rest and hover;
+			// at rest the badge is opaque, while on hover badges fade out for tail buttons.
+			diffCount := 0
+			for y := int(workerBox.Y); y < int(workerBox.Y+workerBox.H); y++ {
+				for x := int(workerBox.X); x < int(workerBox.X+workerBox.W); x++ {
+					if restImg.RGBAAt(x, y) != hoverImg.RGBAAt(x, y) {
+						diffCount++
+					}
+				}
+			}
+			if diffCount == 0 {
+				t.Fatalf("%s: collapsed worktree conservation badges stayed invisible (Opacity 0) after pointer left", mode)
+			}
+			tt.Move(0, 0)
+			tt.Frame()
+
+			// 2. Collapsed worktree containing the selected session keeps a restrained weak-selected visual mark
+			//    without setting Selected(true), distinct from unselected collapsed fix/scroll-clip.
+			navItem, okN := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 active shells · 3 active background workers · 1 running sessions")
+			otherItem, okO := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 running sessions")
+			if !okN || !okO {
+				t.Fatalf("missing collapsed worktree items: nav=%v other=%v", okN, okO)
+			}
+			if navItem.Selected {
+				t.Fatal("collapsed ancestor worktree must not claim direct Selected(true)")
+			}
+			img := tt.Image()
+			barX := int(navItem.Bounds.X + 5)
+			navBarPx := img.RGBAAt(barX, int(navItem.Bounds.Y+navItem.Bounds.H/2))
+			otherBarPx := img.RGBAAt(barX, int(otherItem.Bounds.Y+otherItem.Bounds.H/2))
+			if navBarPx == otherBarPx {
+				t.Fatalf("%s: collapsed worktree containing selected session lacks weak-selected indicator: nav=%v other=%v",
+					mode, navBarPx, otherBarPx)
+			}
+		})
 	}
 }

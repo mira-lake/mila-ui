@@ -359,6 +359,21 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 									},
 								}},
 							},
+							{
+								ID:     "facet-workspace",
+								Label:  controlMenuCopy(locale, "GroupWorkspace"),
+								Icon:   icons.Folder(),
+								Active: !d.WsMilaUI || !d.WsDocsSite || !d.WsCoreSDK,
+								Children: []menu.MenuGroup{{
+									ID:    "facet-workspace-opts",
+									Label: controlMenuCopy(locale, "GroupWorkspace"),
+									Items: []menu.Entry{
+										{ID: "f-ws-mila", Label: "mila-ui", Checked: &d.WsMilaUI, Control: menu.MenuControlCheckbox},
+										{ID: "f-ws-docs", Label: "docs-site", Checked: &d.WsDocsSite, Control: menu.MenuControlCheckbox},
+										{ID: "f-ws-core", Label: "core-sdk", Checked: &d.WsCoreSDK, Control: menu.MenuControlCheckbox},
+									},
+								}},
+							},
 						},
 					}},
 				},

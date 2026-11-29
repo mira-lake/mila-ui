@@ -40,6 +40,48 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("CLI runtime tag unexpectedly shown at rest under default RuntimeTagHover mode")
 	}
 
+	// Single-clicking an expanded worktree containing the selected session collapses it;
+	// after moving the pointer away, its summary count badges must stay visibly rendered.
+	if wtBox, ok := tt.Find("feat/session-nav"); ok {
+		tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+		tt.Frame()
+		tt.Move(0, 0)
+		tt.Frame()
+		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
+			t.Fatal("clicking feat/session-nav did not collapse the worktree")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话"); !ok {
+			t.Fatal("collapsed feat/session-nav missing rollup summary accessible label")
+		}
+		shellBadge, okS := tt.Find("1 个活跃终端")
+		workerBadge, okW := tt.Find("3 个活跃后台子任务")
+		if !okS || !okW || shellBadge.W <= 0 || workerBadge.W <= 0 {
+			t.Fatalf("collapsed feat/session-nav missing rollup badges after pointer leaves: shell=%v worker=%v", okS, okW)
+		}
+		img := tt.Image()
+		bg := img.At(int(workerBadge.X)-2, int(workerBadge.Y+workerBadge.H/2))
+		diff := 0
+		for py := int(workerBadge.Y); py < int(workerBadge.Y+workerBadge.H); py++ {
+			for px := int(workerBadge.X); px < int(workerBadge.X+workerBadge.W); px++ {
+				if img.At(px, py) != bg {
+					diff++
+				}
+			}
+		}
+		if diff == 0 {
+			t.Fatal("collapsed feat/session-nav rollup badges faded invisible after pointer left")
+		}
+		// Re-expand via a distinct single click (past the double-click window) for subsequent assertions.
+		tt.Advance(700 * time.Millisecond)
+		tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+		tt.Frame()
+		tt.Move(0, 0)
+		tt.Frame()
+		if !s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
+			t.Fatal("re-clicking feat/session-nav did not expand the worktree")
+		}
+	}
+
 	// Hovering a worktree reveals [Open workspace] to the left of rightmost [+ New session],
 	// and clicking [Open workspace] opens the worktree without collapsing it.
 	wtBox, ok := tt.Find("feat/session-nav")

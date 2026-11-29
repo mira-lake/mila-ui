@@ -21,7 +21,7 @@ func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Ele
 // Set active while feedback or an undo window must remain visible after hover.
 // The supplied control owns activation; do not add an OnClick to an UndoButton.
 func StyleRowAction(row, action ui.Element, active bool) ui.Element {
-	visible := active || row.Hovered() || row.FocusVisible() || action.Focused()
+	visible := active || row.Hovered() || row.FocusVisible() || action.Focused() || (row.FocusWithin() && !row.Focused())
 	action.IgnoreInput(!visible)
 	if !visible {
 		action.Opacity(0)

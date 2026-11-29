@@ -36,8 +36,9 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 		t.Fatalf("collapsed badge order wrong (want shell < worker < running): shell=%.1f worker=%.1f run=%.1f",
 			shellInfo.Bounds.X, workerInfo.Bounds.X, runInfo.Bounds.X)
 	}
+	collapsedShellX := shellInfo.Bounds.X
 
-	// Expand via switch: running count unfolds off the worktree row onto child rows while active shell stays.
+	// Expand via switch: running count unfolds off the worktree row onto child rows while active shell stays fixed in Slot 3.
 	sw, ok := tt.AccessByRole(ui.RoleSwitch, navRowsCopy("zh-Hans", "ExpandedToggle"))
 	if !ok {
 		t.Fatal("missing ExpandedToggle switch")
@@ -46,6 +47,27 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	tt.Frame()
 	if !s.NavRows.Form.Expanded || s.NavRows.Module.initialized {
 		t.Fatal("expand toggle leaked out of ProjectNavigation-02 form state")
+	}
+	expandedShellInfo, okES := tt.AccessByRole(ui.RoleGroup, "1 个活跃终端")
+	if !okES {
+		t.Fatal("expanded worktree missing active shell badge")
+	}
+	if dx := expandedShellInfo.Bounds.X - collapsedShellX; dx < -0.5 || dx > 0.5 {
+		t.Fatalf("active shell badge jumped horizontally on expand: collapsed=%.1f expanded=%.1f", collapsedShellX, expandedShellInfo.Bounds.X)
+	}
+	agentTag, okA := tt.AccessByRole(ui.RoleGroup, "运行类型：Agent")
+	cliTag, okC := tt.AccessByRole(ui.RoleGroup, "运行类型：CLI")
+	if !okA || !okC {
+		t.Fatalf("expanded session rows missing runtime tags: agent=%v cli=%v", okA, okC)
+	}
+	agentRight := agentTag.Bounds.X + agentTag.Bounds.W
+	cliRight := cliTag.Bounds.X + cliTag.Bounds.W
+	shellRight := expandedShellInfo.Bounds.X + expandedShellInfo.Bounds.W
+	if d := agentRight - cliRight; d < -1 || d > 1 {
+		t.Fatalf("Agent and CLI trailing edges misaligned: agentRight=%.1f cliRight=%.1f", agentRight, cliRight)
+	}
+	if d := shellRight - agentRight; d < -1 || d > 1 {
+		t.Fatalf("Shell badge and Agent tag trailing edges misaligned: shellRight=%.1f agentRight=%.1f", shellRight, agentRight)
 	}
 	if allocations := testing.AllocsPerRun(20, func() { navRowsSource(&s.NavRows.Form) }); allocations != 0 {
 		t.Fatal("unchanged row-elements source regenerated on steady frames")
@@ -86,6 +108,11 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if s.SessionHoverCards.Form.OpenCount != 1 || s.SessionHoverCards.Form.Scope.IsOpen() {
 		t.Fatalf("in-card family action failed: openCount=%d isOpen=%v",
 			s.SessionHoverCards.Form.OpenCount, s.SessionHoverCards.Form.Scope.IsOpen())
+	}
+
+	// Warm-handoff segmented control displays a visible row label alongside sibling settings rows.
+	if !tt.HasText(navHoverCopy("zh-Hans", "WarmLabel")) {
+		t.Fatal("ProjectNavigation-03 missing visible WarmLabel for warm-handoff segmented control")
 	}
 
 	// Toggle master switch off suppresses hover without affecting Module state.

@@ -48,6 +48,33 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 		t.Fatalf("filtered count after hiding hibernated = %d, want 4", got)
 	}
 
+	// Opening the Filter submenu auto-focuses its search field so typing drills
+	// directly down to descendant workspace options with their owning category tag.
+	filterRow, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter"))
+	if !ok {
+		t.Fatal("missing Filter cascading entry")
+	}
+	tt.Move(filterRow.Bounds.X+filterRow.Bounds.W/2, filterRow.Bounds.Y+filterRow.Bounds.H/2)
+	tt.Advance(250 * time.Millisecond)
+	tt.Type("core")
+	tt.Frame()
+	coreItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "core-sdk")
+	if !ok {
+		t.Fatal("typing 'core' in auto-focused Filter search did not surface descendant 'core-sdk'")
+	}
+	if !tt.HasText(controlMenuCopy("zh-Hans", "GroupWorkspace")) {
+		t.Fatal("promoted drill-down option missing owning category tag")
+	}
+	tt.ClickAt(coreItem.Bounds.X+coreItem.Bounds.W/2, coreItem.Bounds.Y+coreItem.Bounds.H/2)
+	tt.Frame()
+	if !s.ControlMenus.Form.Open || s.ControlMenus.Form.WsCoreSDK {
+		t.Fatalf("clicking promoted core-sdk did not toggle WsCoreSDK while keeping menu open: open=%v wsCore=%v",
+			s.ControlMenus.Form.Open, s.ControlMenus.Form.WsCoreSDK)
+	}
+	if got := len(s.ControlMenus.Form.filteredItems("zh-Hans")); got != 3 {
+		t.Fatalf("filtered count after unchecking core-sdk = %d, want 3", got)
+	}
+
 	// Zero steady-frame allocations for generated usage source.
 	_ = s.ControlMenus.Form.source()
 	if allocs := testing.AllocsPerRun(20, func() { _ = s.ControlMenus.Form.source() }); allocs != 0 {

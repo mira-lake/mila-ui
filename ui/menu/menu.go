@@ -192,6 +192,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o O
 
 func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
 	inside := false
+	var autoFocusTarget ui.Element
 	m.Popup(func(panel ui.Element) {
 		requestedHeight := o.MaxHeight
 		if !(requestedHeight > 0) {
@@ -218,12 +219,20 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		hover.observePanel(panel)
 		inside = panel.Hovered()
 		if o.HeaderIdentity != nil {
-			ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
-				menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
-			})
-			menuSeparator(c, &appearance.tokens)
+			panel.Padding(0, 6, 6, 6)
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+				Sticky().Top(0).
+				Background(menuStickySurface(&appearance.tokens)).
+				Padding(6, 0, 0, 0).
+				Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+				Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
+						menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
+					})
+					menuSeparator(c, &appearance.tokens)
+				})
 		} else {
-			menuHeader(c, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
 		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, string, overlay.SubmenuSource[MenuGroup])
@@ -248,14 +257,24 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
+			switched := false
+			if !root {
+				track := ui.Local(panel, submenuPanelTrackKey{}, func() submenuPanelTrack { return submenuPanelTrack{} })
+				switched = track.anchorID != anchor.ID()
+				track.anchorID = anchor.ID()
+			}
 			searchQuery := inheritedQuery
-			if !root && searchPlaceholder != "" {
-				localQuery := renderSubmenuSearchBar(c, m, panel, anchor, appearance.tokens, searchPlaceholder)
+			hasSearch := !root && searchPlaceholder != ""
+			if hasSearch {
+				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &appearance.tokens, searchPlaceholder, switched)
+				if focusTarget.Valid() {
+					autoFocusTarget = focusTarget
+				}
 				if strings.TrimSpace(localQuery) != "" {
 					searchQuery = localQuery
 				}
 			}
-			filtered := filterMenuGroups(groups, searchQuery)
+			filtered := filterMenuGroups(groups, searchQuery, hasSearch)
 			if len(filtered) == 0 && strings.TrimSpace(searchQuery) != "" {
 				ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
 					Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
@@ -339,6 +358,9 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			navigate(panel, rootSubmenu)
 		}
 	})
+	if autoFocusTarget.Valid() {
+		autoFocusTarget.Focus()
+	}
 	return inside
 }
 
@@ -467,24 +489,39 @@ func attachSubmenu(panel, item ui.Element, width, gap float32) {
 	panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width + gap)
 }
 
-func menuHeader(c *ui.Context, tok *theme.Tokens, title, detail string, icon *ui.SVG) {
+func menuStickySurface(tok *theme.Tokens) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Surface.Canvas
+	}
+	return tok.Surface.Overlay
+}
+
+func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detail string, icon *ui.SVG) {
 	if title == "" && detail == "" {
 		return
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			if title != "" {
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
-			}
-			if detail != "" {
-				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
-			}
+	panel.Padding(0, 6, 6, 6)
+	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+		Sticky().Top(0).
+		Background(menuStickySurface(tok)).
+		Padding(6, 0, 0, 0).
+		Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+		Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
+				if icon != nil {
+					ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+				}
+				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+					if title != "" {
+						ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+					}
+					if detail != "" {
+						ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
+					}
+				})
+			})
+			menuSeparator(c, tok)
 		})
-	})
-	menuSeparator(c, tok)
 }
 
 func menuSeparator(c *ui.Context, tok *theme.Tokens) {

@@ -357,7 +357,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		})
 		remove := menu.ActionItem{
 			ID:           string(WorktreeActionRemove),
-			Label:        i18n.Text(c, "worktreeMenuRemove", nil),
+			Label:        worktreeRemoveLabel(c),
 			Command:      "git worktree remove",
 			Section:      2,
 			Danger:       true,
@@ -386,6 +386,13 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		items = append(items, o.ExtraActions...)
 	}
 	return items
+}
+
+func worktreeRemoveLabel(c *ui.Context) string {
+	label := i18n.Text(c, "worktreeMenuRemove", nil)
+	label = strings.TrimSuffix(label, " worktree")
+	label = strings.TrimSuffix(label, "工作树")
+	return strings.TrimSpace(label)
 }
 
 // WorktreeActionMenu attaches a Git worktree action menu to an inline trigger

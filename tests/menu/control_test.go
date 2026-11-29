@@ -370,7 +370,6 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyEnter)
 			tt.Key(0, ui.KeyRight)
-			tt.Key(0, ui.KeySlash)
 			tt.Type(query)
 			checkSearch := func() {
 				t.Helper()
@@ -399,9 +398,148 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 				}
 			}
 			tt.Key(0, ui.KeyEscape)
-			row := menuAccess(t, tt, ui.RoleMenuItem, "Find fruit")
-			if editing, _ := tt.TextInputActive(); !open || editing || !row.Focused || !tt.HasText("Apple") {
-				t.Fatal("empty search did not return focus to the open submenu")
+			submenu := menuAccess(t, tt, ui.RoleMenu, "Fruit")
+			if editing, _ := tt.TextInputActive(); !open || editing || !submenu.Focused || !tt.HasText("Apple") {
+				t.Fatalf("empty search did not return focus to the open submenu: open=%v editing=%v focused=%v", open, editing, submenu.Focused)
+			}
+			tt.Key(0, ui.KeySlash)
+			if editing, _ := tt.TextInputActive(); !editing || !tt.Focused("Find fruit") {
+				t.Fatal("pressing '/' from open submenu did not refocus search input")
+			}
+		})
+	}
+}
+
+func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.T) {
+	open := false
+	wsMila, wsCore := true, true
+	visShown, visHidden := true, false
+	var actions []string
+
+	view := func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		groups := []menu.MenuGroup{{
+			ID: "props", Label: "Properties",
+			Items: []menu.Entry{
+				{
+					ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...",
+					Children: []menu.MenuGroup{{
+						ID: "facets", Label: "Filter",
+						Items: []menu.Entry{
+							{
+								ID: "facet-ws", Label: "Workspace", Icon: icons.Folder(),
+								Children: []menu.MenuGroup{{
+									ID: "ws-opts",
+									Items: []menu.Entry{
+										{ID: "ws-mila", Label: "mila-ui", Checked: &wsMila, Control: menu.MenuControlCheckbox},
+										{ID: "ws-core", Label: "core-sdk", Checked: &wsCore, Control: menu.MenuControlCheckbox},
+									},
+								}},
+							},
+						},
+					}},
+				},
+				{
+					ID: "visibility", Label: "Display properties", Icon: icons.Eye(),
+					Children: []menu.MenuGroup{{
+						ID: "vis-opts",
+						Items: []menu.Entry{
+							{ID: "vis-shown", Label: "Status", Icon: icons.CircleDot(), Checked: &visShown, Control: menu.MenuControlVisibility},
+							{ID: "vis-hidden", Label: "Kind tag", Icon: icons.Network(), Checked: &visHidden, Control: menu.MenuControlVisibility},
+						},
+					}},
+				},
+			},
+		}}
+		ui.Box(c).Fill().Padding(16).Children(func() {
+			menu.DropdownMenu(c, &open, groups, menu.Options{
+				Label: "View options", Width: 264, MaxHeight: 420,
+				OnAction: func(id string) { actions = append(actions, id) },
+			})
+		})
+	}
+
+	tt := ui.NewTesterWith(view, 900, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	// 1. Opening Filter submenu by hover immediately focuses search input; pointer jiggle on Filter keeps focus.
+	menuClick(t, tt, "View options")
+	filterRow := menuAccess(t, tt, ui.RoleMenuItem, "Filter")
+	tt.Move(filterRow.Bounds.X+filterRow.Bounds.W/2, filterRow.Bounds.Y+filterRow.Bounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if editing, _ := tt.TextInputActive(); !editing || !tt.Focused("Search filters...") {
+		t.Fatalf("opening searchable submenu did not auto-focus search input: editing=%v", editing)
+	}
+	// Slight pointer jiggle while still over Filter must not steal focus back to parent menu.
+	tt.Move(filterRow.Bounds.X+filterRow.Bounds.W/2+2, filterRow.Bounds.Y+filterRow.Bounds.H/2)
+	tt.Frame()
+	if !tt.Focused("Search filters...") {
+		t.Fatal("pointer jiggle over opener stole focus from submenu search input back to parent")
+	}
+
+	// 2. Typing "core" drills down into Workspace children, surfacing core-sdk with its owning category tag.
+	tt.Type("core")
+	if !tt.HasText("core-sdk") || !tt.HasText("Workspace") || tt.HasText("mila-ui") {
+		t.Fatalf("drill-down search for 'core' did not surface core-sdk + Workspace tag: texts=%v", tt.Texts())
+	}
+
+	// 3. ArrowDown + Space operates on the submenu's matched core-sdk without controlling the parent menu.
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeySpace)
+	if !open || wsCore || !wsMila {
+		t.Fatalf("ArrowDown+Space on drilled-down match failed or leaked to parent: open=%v wsCore=%v wsMila=%v", open, wsCore, wsMila)
+	}
+	if !tt.HasText("core-sdk") {
+		t.Fatal("ArrowDown leaked to parent menu and closed Filter submenu")
+	}
+
+	// 4. Hidden visibility override items do NOT use blue accent Status.Info.Text ink across Light/Dark/OLED.
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run("visibility-"+string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensForAppearance(app)
+			openVis := true
+			shown, hidden := true, false
+			vt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				groups := []menu.MenuGroup{{
+					ID: "g",
+					Items: []menu.Entry{
+						{ID: "act", Label: "ActiveWWW", Active: true},
+						{ID: "vis-on", Label: "VisibleWWW", Checked: &shown, Control: menu.MenuControlVisibility},
+						{ID: "vis-off", Label: "HiddenWWW", Checked: &hidden, Control: menu.MenuControlVisibility},
+					},
+				}}
+				ui.Box(c).Fill().Padding(16).Children(func() {
+					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, Appearance: app, OnAction: func(string) {}})
+				})
+			}, 360, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			vt.Frame()
+			img := vt.Image()
+			infoInk := tok.Status.Info.Text
+			hasInfoInk := func(label string) bool {
+				box, ok := vt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				for y := int(box.Y); y < int(box.Y+box.H); y++ {
+					for x := int(box.X); x < int(box.X+box.W); x++ {
+						px := img.RGBAAt(x, y)
+						dr := int(px.R) - int(infoInk.R)
+						dg := int(px.G) - int(infoInk.G)
+						db := int(px.B) - int(infoInk.B)
+						if dr*dr+dg*dg+db*db < 180 {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if !hasInfoInk("ActiveWWW") {
+				t.Fatalf("%s: Active item did not paint Status.Info.Text", mode)
+			}
+			if hasInfoInk("HiddenWWW") {
+				t.Fatalf("%s: hidden visibility item mistakenly painted blue Status.Info.Text accent", mode)
 			}
 		})
 	}

@@ -280,7 +280,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						guideIndex := -1
 						if o.TreeGuides {
 							interactive := !rowDisabled && (collapsible || !branch || selectable)
-							rowFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive, tok)
+							rowFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive, selected, tok)
 							if depth == 0 && above {
 								row.Margin(20+guideRowHeight-32, 0, 0, 0)
 							}

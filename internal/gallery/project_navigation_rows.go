@@ -15,7 +15,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-const projectNavigationRowsID = "project-navigation-row-elements"
+const (
+	projectNavigationRowsID         = "project-navigation-row-elements"
+	navRowsTailSlotWidth    float32 = 28
+	navRowsWorkerSlotWidth  float32 = 34
+)
 
 type navRowsCodeKey struct {
 	expanded   bool
@@ -95,28 +99,34 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 		ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 		ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.FontCaption).
 			TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
-		// Information-conservation summary ordered left-to-right by rarity:
-		// rare active shells -> purple active workers -> right-anchored running sessions.
-		// When expanded, running sessions and workers live on child rows below;
-		// only short-lived active shells remain on the worktree row.
-		if shells > 0 || (!expanded && (workers > 0 || running > 0)) {
+		// Information-conservation summary ordered left-to-right across three
+		// aligned slots: Slot 3 rare active shells -> Slot 2 purple workers
+		// (34 DIP) -> Slot 1 right-anchored running sessions (28 DIP). When
+		// expanded, running sessions and workers unfold onto child rows below
+		// while Slot 2 and Slot 1 stay reserved so active shells never jump.
+		showWorkers := !expanded && workers > 0
+		showRunning := !expanded && running > 0
+		if shells > 0 || showWorkers || showRunning {
+			reserveWorkerSlot := showWorkers || shells > 0
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 				if shells > 0 {
 					status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: shells})
 				}
-				if !expanded {
-					if workers > 0 {
-						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-							Count: workers,
-							Tone:  status.SessionWorkerActive,
-						})
-					}
-					if running > 0 {
-						ui.Row(c).MinWidth(28).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-							status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: running})
-						})
-					}
+				if reserveWorkerSlot {
+					ui.Row(c).MinWidth(navRowsWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+						if showWorkers {
+							status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+								Count: workers,
+								Tone:  status.SessionWorkerActive,
+							})
+						}
+					})
 				}
+				ui.Row(c).MinWidth(navRowsTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+					if showRunning {
+						status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: running})
+					}
+				})
 			})
 		}
 	})
@@ -143,8 +153,14 @@ func renderSessionElementRow(c *ui.Context, icon *ui.SVG, worktreeBranch, title 
 			ui.Text(c, title).Grow(1).MinWidth(0).FontSize(theme.FontLabel).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: runtime})
-			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: workers, Tone: status.SessionWorkerActive})
-			status.SessionStatusDot(c, dot)
+			ui.Row(c).MinWidth(navRowsWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if workers > 0 {
+					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: workers, Tone: status.SessionWorkerActive})
+				}
+			})
+			ui.Box(c).Size(navRowsTailSlotWidth, navRowsTailSlotWidth).Shrink(0).Center().Children(func() {
+				status.SessionStatusDot(c, dot)
+			})
 		})
 }
 

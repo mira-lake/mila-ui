@@ -177,7 +177,9 @@ func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o Wor
 }
 
 // renderWorkspaceRollupBadges renders right-anchored count rollups in strict
-// rarity-to-frequency order: [active shells] -> [purple workers] -> [running].
+// rarity-to-frequency 3-slot order: [active shells] -> [purple workers] -> [running].
+// Slot 2 (34 DIP) and Slot 1 (28 DIP) stay reserved whenever an earlier slot
+// badge is present so expanding a worktree never shifts [>_ N] horizontally.
 func renderWorkspaceRollupBadges(
 	c *ui.Context,
 	shells, workers, running int,
@@ -190,6 +192,7 @@ func renderWorkspaceRollupBadges(
 	if shells <= 0 && !showWorkers && !showRunning {
 		return
 	}
+	reserveWorkerSlot := !hideWorkerBadges && (showWorkers || shells > 0)
 	badges := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
 	if fadeOut {
 		badges.Opacity(0).IgnoreInput(true)
@@ -200,23 +203,27 @@ func renderWorkspaceRollupBadges(
 		if shells > 0 {
 			status.SessionShellBadge(c, status.SessionShellBadgeOptions{Count: shells})
 		}
-		if showWorkers {
-			status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-				Count:         workers,
-				Tone:          status.SessionWorkerActive,
-				TintIntensity: tint,
-				Monochrome:    monochrome || dimSpotlight,
+		if reserveWorkerSlot {
+			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if showWorkers {
+					status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+						Count:         workers,
+						Tone:          status.SessionWorkerActive,
+						TintIntensity: tint,
+						Monochrome:    monochrome || dimSpotlight,
+					})
+				}
 			})
 		}
-		if showRunning {
-			ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			if showRunning {
 				status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
 					Count:         running,
 					TintIntensity: tint,
 					Monochrome:    monochrome || dimSpotlight,
 				})
-			})
-		}
+			}
+		})
 	})
 }
 

@@ -86,7 +86,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	if !tt.HasText("Push branch") || tt.HasText("Publish branch") {
 		t.Fatal("published worktree should show Push branch instead of Publish branch")
 	}
-	for _, label := range []string{"Merge into base", "Sync with base", "Hold to remove worktree"} {
+	for _, label := range []string{"Merge into base", "Sync with base", "Hold to remove"} {
 		info, ok := tt.AccessByRole(ui.RoleMenuItem, label)
 		if !ok || !info.Disabled {
 			t.Fatalf("dirty worktree should disable %q: ok=%v disabled=%v", label, ok, info.Disabled)
@@ -107,7 +107,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	opts.UnmergedCommits = 2
 	opts.RunningSessions = 1
 	openMenu()
-	remRun, okRR := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove worktree")
+	remRun, okRR := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove")
 	if !okRR || !remRun.Disabled || !tt.HasText("1 active session(s) running; stop them first") {
 		t.Fatalf("running session guard missing: ok=%v disabled=%v", okRR, remRun.Disabled)
 	}
@@ -123,7 +123,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	opts.UnmergedCommits = 0
 	gotAction = ""
 	openMenu()
-	remClean, okRC := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove worktree")
+	remClean, okRC := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove")
 	if !okRC || remClean.Disabled {
 		t.Fatalf("clean worktree remove should be enabled: ok=%v disabled=%v", okRC, remClean.Disabled)
 	}
@@ -146,7 +146,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	opts.Branch = "main"
 	opts.BaseBranch = "origin/main"
 	openMenu()
-	for _, forbidden := range []string{"Merge into base", "Rename branch", "Hold to remove worktree"} {
+	for _, forbidden := range []string{"Merge into base", "Rename branch", "Hold to remove"} {
 		if _, ok := tt.AccessByRole(ui.RoleMenuItem, forbidden); ok {
 			t.Fatalf("primary worktree unexpectedly exposed %q", forbidden)
 		}
@@ -216,5 +216,143 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 		tt.Frame()
 		tt.SetDirection(ui.RightToLeft)
 		tt.Frame()
+	}
+}
+
+func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *testing.T) {
+	for _, tc := range []struct {
+		locale      string
+		removeLabel string
+	}{
+		{"en", "Hold to remove"},
+		{"zh-Hans", "长按移除"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var state menu.ActionMenuState
+			opts := sidebar.WorktreeMenuOptions{
+				ObjectID:    "wt-shift",
+				Branch:      "feat/session-nav",
+				BaseBranch:  "main",
+				Behind:      1,
+				HasRemote:   true,
+				HasUpstream: true,
+				ExternalApps: []sidebar.WorktreeExternalApp{
+					{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+				},
+				OnAction: func(string, sidebar.WorktreeMenuActionID) {},
+			}
+			// Trigger sits vertically near the middle of a 1440x900 viewport.
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Fill().Padding(420, 0, 0, 560).AlignItems(ui.Start).Children(func() {
+					sidebar.WorktreeActionMenu(c, &state, opts, ui.Element{})
+				})
+			}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+
+			trig, ok := tt.AccessByRole(ui.RoleMenuButton, "")
+			if !ok {
+				trig, ok = tt.AccessByRole(ui.RoleMenuButton, "Worktree actions · feat/session-nav")
+				if !ok {
+					trig, ok = tt.AccessByRole(ui.RoleMenuButton, "工作树操作 · feat/session-nav")
+				}
+			}
+			if !ok {
+				t.Fatal("missing worktree menu trigger")
+			}
+			tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+			tt.Frame()
+			tt.Frame()
+
+			// 1. Full git command sits first and never collides with trailing description.
+			cmdBox, okCmd := tt.Find("git worktree remove")
+			remItem, okR := tt.AccessByRole(ui.RoleMenuItem, tc.removeLabel)
+			if !okCmd || !okR {
+				t.Fatalf("missing full command or remove item: cmd=%v item=%v", okCmd, okR)
+			}
+			if cmdBox.X < remItem.Bounds.X || cmdBox.X+cmdBox.W >= remItem.Bounds.X+remItem.Bounds.W-24 {
+				t.Fatalf("git command box out of row bounds: cmd=%+v row=%+v", cmdBox, remItem.Bounds)
+			}
+			// Verify an unbroken background gutter (>= 8 DIP) separates the full command
+			// from the trailing label, and that label ink renders to its right.
+			img := tt.Image()
+			bg := img.RGBAAt(int(remItem.Bounds.X+2), int(remItem.Bounds.Y+2))
+			gapStart := int(cmdBox.X + cmdBox.W + 1)
+			gapEnd := gapStart + 8
+			for y := int(cmdBox.Y); y < int(cmdBox.Y+cmdBox.H); y++ {
+				for x := gapStart; x < gapEnd; x++ {
+					if img.RGBAAt(x, y) != bg {
+						t.Fatalf("git command collided with trailing label at (%d,%d): cmd=%+v row=%+v", x, y, cmdBox, remItem.Bounds)
+					}
+				}
+			}
+			labelInk := 0
+			for y := int(remItem.Bounds.Y + 4); y < int(remItem.Bounds.Y+remItem.Bounds.H-4); y++ {
+				for x := gapEnd; x < int(remItem.Bounds.X+remItem.Bounds.W-4); x++ {
+					if img.RGBAAt(x, y) != bg {
+						labelInk++
+					}
+				}
+			}
+			if labelInk == 0 {
+				t.Fatalf("missing trailing remove label ink to the right of command: cmd=%+v row=%+v", cmdBox, remItem.Bounds)
+			}
+
+			// 2. Under 1440x900, the tall popup shifts vertically into the viewport so bottom items fit without clipping.
+			panel, okP := tt.AccessByRole(ui.RoleMenu, "")
+			if !okP {
+				t.Fatal("missing open worktree menu panel")
+			}
+			if panel.Bounds.Y < 11.5 || panel.Bounds.Y+panel.Bounds.H > 888.5 {
+				t.Fatalf("shifted popup escaped 900px viewport margins: panel=%+v", panel.Bounds)
+			}
+			if remItem.Bounds.Y+remItem.Bounds.H > panel.Bounds.Y+panel.Bounds.H {
+				t.Fatalf("remove item clipped in 900px viewport: panel=%+v item=%+v", panel.Bounds, remItem.Bounds)
+			}
+		})
+	}
+
+	// 3. When height truly requires internal scrolling, the header stays pinned at the top while items scroll.
+	var state menu.ActionMenuState
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Box(c).Fill().Padding(16).Children(func() {
+			sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
+				ObjectID:    "wt-scroll",
+				Branch:      "feat/session-nav",
+				BaseBranch:  "main",
+				HasRemote:   true,
+				HasUpstream: true,
+				MaxHeight:   240,
+				OnAction:    func(string, sidebar.WorktreeMenuActionID) {},
+			}, ui.Element{})
+		})
+	}, 640, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	state.Open = true
+	tt.Frame()
+	tt.Frame()
+
+	headerBefore, okH := tt.Find("feat/session-nav")
+	firstBefore, okF := tt.Find("Open worktree workspace")
+	if !okH || !okF {
+		t.Fatalf("missing header or first item before scroll: header=%v first=%v", okH, okF)
+	}
+	panel, okP := tt.AccessByRole(ui.RoleMenu, "Worktree actions · feat/session-nav")
+	if !okP {
+		t.Fatal("missing scrolling worktree menu panel")
+	}
+	tt.Scroll(panel.Bounds.X+panel.Bounds.W/2, panel.Bounds.Y+panel.Bounds.H-20, 0, 120)
+	tt.Frame()
+
+	headerAfter, okHA := tt.Find("feat/session-nav")
+	if !okHA {
+		t.Fatal("menu header disappeared after scrolling")
+	}
+	if diff := headerAfter.Y - headerBefore.Y; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("menu header scrolled away instead of staying pinned: before=%.1f after=%.1f", headerBefore.Y, headerAfter.Y)
+	}
+	if firstAfter, okFA := tt.Find("Open worktree workspace"); okFA && firstAfter.Y >= firstBefore.Y-1 {
+		t.Fatalf("menu body did not scroll beneath pinned header: before=%.1f after=%.1f", firstBefore.Y, firstAfter.Y)
 	}
 }

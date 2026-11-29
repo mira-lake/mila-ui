@@ -315,7 +315,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					if pi > 0 {
 						row.Margin(theme.SpaceTight, 0, 0, 0)
 					}
-					styleWorkspaceRowSurface(c, row, tok, black, false, !projDisabled, 0)
+					styleWorkspaceRowSurface(c, row, tok, black, false, false, !projDisabled, 0)
 					if spotlight.mode == workspaceSpotlightWorktree {
 						row.Opacity(workspaceWorktreeDimProject)
 					}

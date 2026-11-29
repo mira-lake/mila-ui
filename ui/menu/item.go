@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -9,7 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const menuItemGap float32 = 10
+const (
+	menuItemGap    float32 = 10
+	menuCommandGap float32 = 12
+)
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
@@ -24,10 +28,14 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 	if e.Danger {
 		foreground = tok.Action.DangerText
 		iconColor = foreground
-	} else if e.Active || isVisHidden {
+	} else if e.Active {
 		foreground = tok.Status.Info.Text
 		secondary = tok.Status.Info.Text
 		iconColor = tok.Status.Info.Text
+	} else if isVisHidden {
+		foreground = tok.Text.Muted
+		secondary = tok.Text.Muted
+		iconColor = tok.Text.Muted
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
 		bg := cutout
@@ -49,8 +57,13 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		}
 		item.Background(bg)
 	}
-	if highlighted && !e.Active && !isVisHidden {
-		iconColor = foreground
+	if highlighted {
+		if isVisHidden && !e.Active && !e.Danger && e.Highlight == nil {
+			foreground = tok.Text.Secondary
+			iconColor = tok.Text.Secondary
+		} else if !e.Active {
+			iconColor = foreground
+		}
 	}
 	if item.IsDisabled() {
 		foreground, secondary, iconColor = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
@@ -130,9 +143,13 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		}
 
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+			rowGap := theme.SpaceInline
+			if e.Prefix != "" {
+				rowGap = menuCommandGap
+			}
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(rowGap).Children(func() {
 				if e.Prefix != "" {
-					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(secondary).Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
+					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(secondary).MinWidth(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 				}
 				if e.InlineDescription && e.Description != "" {
 					description := e.Description
@@ -145,7 +162,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 						ui.Span{Text: "  " + e.Description, Weight: 400, Color: secondary},
 					).MinWidth(0).Shrink(1).SingleLine().AccessHidden(true)
 				} else {
-					ui.Text(c, e.Label).MinWidth(0).Shrink(1).SingleLine().FontWeight(600)
+					ui.Text(c, e.Label).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").FontWeight(600)
 				}
 			})
 			if e.Description != "" && !e.InlineDescription {
@@ -219,7 +236,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 
 func menuCommandWidth(c *ui.Context, command string) float32 {
 	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: "monospace", Size: theme.FontCaption})
-	return w
+	return float32(math.Ceil(float64(w))) + 2
 }
 
 func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
@@ -231,13 +248,13 @@ func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
 		return 10
 	}
 	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 10, Weight: 600})
-	return max(float32(15), w+8)
+	return max(float32(15), float32(math.Ceil(float64(w)))+8)
 }
 
 func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool) float32 {
 	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
-	w := float32(20) + label + 22
+	w := float32(20) + float32(math.Ceil(float64(label))) + 24
 	if leadingSlot || e.Avatar != nil {
 		leading := theme.IconDefault
 		if e.Avatar != nil {
@@ -246,22 +263,22 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 		w += leading + menuItemGap
 	}
 	if e.Prefix != "" {
-		w += prefixWidth + theme.SpaceInline
+		w += prefixWidth + menuCommandGap
 	}
 	if e.InlineDescription && e.Description != "" {
 		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: c.Theme().Font, Size: theme.FontBody, Weight: 400})
-		w += min(desc, 180)
+		w += min(float32(math.Ceil(float64(desc))), 180)
 	}
 	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
 		w += bw + menuItemGap
 	}
 	if e.Value != "" {
 		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: c.Theme().Font, Size: theme.FontCaption})
-		w += valW + menuItemGap
+		w += float32(math.Ceil(float64(valW))) + menuItemGap
 	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
 		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: theme.FontCaption})
-		w += hint + menuItemGap
+		w += float32(math.Ceil(float64(hint))) + menuItemGap
 	}
 	if e.Checked != nil && e.Control == MenuControlSwitch {
 		w += menuSwitchTrackW + menuItemGap

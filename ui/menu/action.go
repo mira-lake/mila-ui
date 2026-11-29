@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -165,21 +166,40 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 		s.armed = ""
 	}
 
-	build := func(m ui.MenuParts) {
+	build := func(m ui.MenuParts, isButton bool) {
 		m.Popup(func(panel ui.Element) {
+			w, h := c.Size()
+			maxPanel := max(float32(0), h-24)
 			height := o.MaxHeight
 			if !(height > 0) {
-				_, h := c.Size()
-				height = max(float32(0), h-24)
+				height = maxPanel
 			}
 			nested := false
 			for _, a := range o.Actions {
 				nested = nested || len(a.Children) > 0
 			}
 			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
+			width := menuPanelWidth(c, max(float32(280), commandPanelWidth), nested)
 			appearance := resolveMenuAppearance(c, o.Appearance)
-			appearance.stylePopup(c, panel, menuPanelWidth(c, max(float32(280), commandPanelWidth), nested), height).Label(o.TriggerLabel)
-			menuHeader(c, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
+			appearance.stylePopup(c, panel, width, height).Label(o.TriggerLabel)
+			if isButton {
+				r := m.Trigger.Bounds()
+				track := ui.Local(panel, "action-menu-track", func() menuPopupTrack { return menuPopupTrack{} })
+				if track.size != [2]float32{w, h} || track.bounds != r {
+					track.size = [2]float32{w, h}
+					track.bounds = r
+					c.Invalidate()
+				}
+				if r.W > 0 || r.H > 0 {
+					up, down := overlay.VerticalRoom(h, r, 12, 4)
+					capH := min(height, maxPanel)
+					estH := actionMenuEstimatedHeight(o, s.armed != "")
+					if min(estH, capH) > max(up, down) {
+						attachMenu(panel, m.Trigger, width, MenuAfter)
+					}
+				}
+			}
+			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ActionItem, ui.Element, float32)
 			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32) {
 				shown := false
@@ -274,10 +294,10 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 		})
 	}
 	if showTrigger {
-		build(m)
+		build(m, true)
 	}
 	if contextEnabled {
-		build(context)
+		build(context, false)
 	}
 	return trigger
 }
@@ -323,6 +343,42 @@ func hasConfirmation(actions []ActionItem, id string) bool {
 	return false
 }
 
+func actionMenuEstimatedHeight(o ActionMenuOptions, armed bool) float32 {
+	h := float32(14) // panel top/bottom padding + border
+	if o.Title != "" || o.Detail != "" {
+		if o.Title != "" && o.Detail != "" {
+			h += 76
+		} else {
+			h += 56
+		}
+	}
+	var sectionSeen [actionSectionCount]bool
+	sections := 0
+	for _, a := range o.Actions {
+		if a.Section < 0 || a.Section >= actionSectionCount {
+			continue
+		}
+		if !sectionSeen[a.Section] {
+			sectionSeen[a.Section] = true
+			sections++
+		}
+		h += 36
+		if a.Reason != "" {
+			h += 24
+		}
+	}
+	if sections > 1 {
+		h += float32(sections-1) * 13
+	}
+	if armed {
+		h += 36
+	}
+	if o.Outcome != "" {
+		h += 36
+	}
+	return h
+}
+
 func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, panelWidth float32) {
 	for _, action := range actions {
 		if action.Command != "" {
@@ -332,8 +388,12 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, 
 	if prefixWidth == 0 {
 		return
 	}
+	var childMarker [1]MenuGroup
 	for _, action := range actions {
 		e := Entry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
+		if len(action.Children) > 0 {
+			e.Children = childMarker[:]
+		}
 		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
 		if action.ConfirmLabel != "" {
 			e.Label = action.ConfirmLabel
