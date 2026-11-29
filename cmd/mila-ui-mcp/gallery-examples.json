@@ -1238,7 +1238,7 @@
     "// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\noptions := slider.Options{Label: \"Volume\", Step: 0, Disabled: false,\n}\nslider.Slider(c, &model.Value, 0, 100, options)"
   ],
   "Slider-02": [
-    "// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\noptions := slider.Options{Label: \"Volume\", Step: 0, Disabled: false,\n    StartIcon: icons.Must(\"volume-1\"), EndIcon: icons.Must(\"volume-2\"),\n}\nslider.Slider(c, &model.Value, 0, 100, options)"
+    "// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\noptions := slider.Options{Label: \"Volume\", Step: 0, Disabled: false,\n    FormatBubble: func(v float64) string { return fmt.Sprintf(\"%.0f%%\", v) },\n    StartIcon: icons.Must(\"volume-1\"), EndIcon: icons.Must(\"volume-2\"),\n}\nslider.Slider(c, &model.Value, 0, 100, options)"
   ],
   "Slider-03": [
     "// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\noptions := slider.Options{Label: \"Volume\", Step: 10, Disabled: false,\n}\nslider.Slider(c, &model.Value, 0, 100, options)"

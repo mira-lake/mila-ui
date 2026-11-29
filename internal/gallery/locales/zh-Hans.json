@@ -3293,6 +3293,9 @@
   "@sliderDisabled": {
     "description": "Horizontal slider gallery form, interaction or host label; no service integration."
   },
+  "@sliderHideBubble": {
+    "description": "Horizontal slider gallery setting checkbox label to hide the floating value bubble."
+  },
   "@sliderInputContract": {
     "description": "Horizontal slider gallery form, interaction or host label; no service integration."
   },
@@ -9493,17 +9496,18 @@
   "slideConfirmResetVariants": "重置变体状态",
   "slideConfirmVariantsDescription": "除默认破坏性 Danger 外，提供 Primary 与 Neutral 两种精密刻度变体，适用于不可逆发布上线、封存归档等非破坏但高后果的关键动作。",
   "slideConfirmVariantsTitle": "常规高权重变体（Primary / Neutral）",
-  "sliderContract": "拖动或点击滑轨调值；聚焦后可用方向键、Page Up/Down 与 Home/End，步进模式自动对齐刻度。",
+  "sliderContract": "拖动或点击滑轨调值，激活时在滑钮上方弹出高对比反色数值气泡并随拖动速度微倾回正，减少动态下直立直出直收；聚焦后可用方向键、Page Up/Down 与 Home/End，步进模式自动对齐刻度。",
   "sliderContractTitle": "操作说明",
   "sliderDisabled": "禁用当前示例",
   "sliderElasticAccent": "强调色",
   "sliderElasticContract": "点按定位、拖动连调，键盘沿用原生滑块。悬停格栅起伏、按住鼓起，超限拉动产生阻力并在松手后弹回 0–100；减少动态时关闭弹性形变。",
   "sliderElasticReduced": "减少动态效果",
   "sliderElasticStep": "5% 步进",
-  "sliderInputContract": "拖动滑块实时调值，或在右侧输入 0–100 整数按回车／失焦生效；无效输入提示错误并保留原值。",
+  "sliderHideBubble": "隐藏数值气泡",
+  "sliderInputContract": "拖动滑块实时调值并伴随上方数值气泡，或在右侧输入 0–100 整数按回车／失焦生效；无效输入提示错误并保留原值。",
   "sliderInputLabel": "音量数值",
   "sliderLabel": "音量",
-  "sliderRangeContract": "双滑块设置上下限且始终保持下限不大于上限；点滑轨移动较近一端，Tab 切换端点，方向键微调。",
+  "sliderRangeContract": "双滑块设置上下限且始终保持下限不大于上限，仅在当前活跃端点上方弹出数值气泡；点滑轨移动较近一端，Tab 切换端点，方向键微调。",
   "sliderRangeLabel": "消耗范围",
   "sliderUsage": "用法与交互",
   "sparklineActivatedPrefix": "已触发激活：",

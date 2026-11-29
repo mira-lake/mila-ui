@@ -9,6 +9,8 @@ Example imports for this page:
 
 ```go
 import (
+    "fmt"
+
     "github.com/mira-lake/mila-ui/ui/icons"
     "github.com/mira-lake/mila-ui/ui/slider"
 )
@@ -23,12 +25,20 @@ slider.Slider(c, &model.Volume, 0, 100, slider.Options{
 })
 ```
 
-MyGo v0.10.0 `Slider`, `StepSlider` and `RangeSlider` own dragging, focus, keyboard
-input and slider accessibility metadata. Mila supplies shared endpoint/mark
-layout and a minimum 36 DIP control row without changing native thumb geometry.
-The native light/dark face and focus treatment follow the consuming theme.
-Supply an accessible `Label`; decorative icons do not replace it. A visible
-caption/current-value display belongs to the consuming setting's layout.
+MyGo v0.10.0 `SliderBase` owns single-slider pointer capture, focus,
+keyboard navigation and slider accessibility metadata, while `RangeSlider`
+composes two native focusable `RoleSlider` thumbs inside a `RoleGroup`. Mila
+paints a monochrome precision rail with a hollow circular ring thumb and an
+active inverse value bubble drawn in a window overlay layer so parent clips do
+not crop the readout. At rest the bubble stays hidden; pressing, dragging, or
+keyboard focusing/stepping springs the inverse capsule above the active thumb
+with tabular numerals (`tnum`), tilting gently against fast horizontal drag
+velocity (capped at `±14°`) and settling upright on stop. `ReduceMotion` or
+`c.Instant()` disables spring overshoot and tilt while keeping immediate
+upright readouts and zero idle frames; an inactive or hidden window suppresses
+the bubble immediately with zero idle frames. Supply an accessible `Label`;
+decorative icons do not replace it. A persistent caption/current-value display
+belongs to the consuming setting's layout.
 
 ## Continuous, stepped and labelled scales
 
@@ -37,12 +47,13 @@ range; Page Up/Down move by a tenth. Home/End reach the endpoints. A positive
 `Step` snaps pointer values and arrow keys to evenly spaced stops. Bounds must
 be finite and increasing; Step must be finite, nonnegative and divide the full
 range into equal intervals. Invalid scale configuration panics with an explicit
-message, rather than drawing misleading native tick positions. Initialize finite
+message, rather than drawing misleading tick positions. Initialize finite
 in-range host values; these components do not validate external application data.
 
 ```go
 slider.Slider(c, &model.Quality, 0, 100, slider.Options{
     Label: "Quality", Step: 10,
+    FormatBubble: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
     Marks: []slider.SliderMark{
         {Value: 0, Label: "0"},
         {Value: 50, Label: "50"},
@@ -51,17 +62,23 @@ slider.Slider(c, &model.Quality, 0, 100, slider.Options{
 })
 ```
 
+`FormatBubble` customizes the floating bubble text; when omitted, values format
+automatically from `Step` and range precision. Set `HideBubble: true` to keep
+only the precision track and ring thumb, or `ReduceMotion: true` to disable
+spring bounce and drag tilt independently of the system preference.
+
 `Marks` label positions without changing allowed values. Keep labels short and
 sparse: each gets a 48 DIP reading slot, endpoints align inward and the outer
-layout follows the native thumb inset. The host chooses labels that fit its
-narrowest layout. Native ticks are hidden when there would be more than 61;
+layout follows the 10 DIP thumb inset. The host chooses labels that fit its
+narrowest layout. Step ticks are hidden when there would be more than 61;
 stepping still works. This is an evenly spaced numeric scale, not a list of
 arbitrary categorical stops. Right-to-left uses native mirrored positioning.
 
 `Slider` returns its actual native control for this build; `Bind`, `Changed` and
 additional native control metadata target it. `OnChange` reports user value
-changes, not rendering or persistence. `Disabled` blocks pointer and key edits.
-Keys, host values and editing identity stay independent of locale and appearance.
+changes, not rendering or persistence. `Disabled` blocks pointer and key edits
+and suppresses the floating bubble. Keys, host values and editing identity stay
+independent of locale and appearance.
 
 ## Ordered range
 
@@ -74,19 +91,18 @@ slider.RangeSlider(c, &model.Low, &model.High, 0, 100, slider.Options{
 ```
 
 Clicking the track moves the nearest thumb. Each thumb has its own Tab stop;
-arrows, Home and End adjust the focused endpoint. The thumbs cannot cross. The
-native group exposes two slider nodes named with its Label plus `minimum` and
-`maximum`. The returned element and its Changed notice belong to that group.
-`RangeSlider` clamps each bound value to the supplied minimum and maximum,
-then passes both values to the native control for ordering. Initialize the
+arrows, Page Up/Down, Home and End adjust the focused endpoint. The thumbs
+cannot cross. Only the active endpoint shows a floating value bubble so close
+or equal bounds never produce overlapping readouts. The group exposes two
+slider nodes named with its Label plus `minimum` and `maximum`. The returned
+element and its Changed notice belong to that group. `RangeSlider` clamps and
+orders both endpoints within the supplied minimum and maximum. Initialize the
 binding with finite values in range.
 
-With the [enhanced MyGo SDK](../architecture/sdk-enhancements.md#overlapping-range-slider-thumbs),
-dragging overlapping thumbs first selects the minimum when the value decreases
-or the maximum when it increases, including in RTL. The selected thumb stays
-active until release. Official MyGo v0.10.0 can leave the thumbs stuck together
-when dragging the overlap. Track clicks and keyboard adjustments can still
-separate them.
+When both thumbs overlap at the same value, dragging waits for the first
+effective movement to select the minimum when the value decreases or the
+maximum when it increases, including in RTL, and keeps the selected thumb
+active until release.
 
 ## Slider with numeric input
 
@@ -121,8 +137,9 @@ money/protocol strings; this control does not imply localized decimal editing.
 
 The six gallery routes are `slider`, `slider-icons`, `slider-step`, `slider-marks`,
 `slider-range` and `slider-input` (numeric aliases 139–144). Each has independent
-state, a below-preview disabled setting and configuration-matched usage. Vertical
-sliders and arbitrary stops are outside the range control’s API.
+state, below-preview disabled, hide-bubble and reduced-motion settings, and
+configuration-matched usage. Vertical sliders and arbitrary stops are outside
+the range control’s API.
 
 Native Tester metadata is not a browser accessibility bridge. The pinned SDK's
 Web accessibility limitation remains documented in [publishing](../architecture/publish-web.md#web-accessibility-support).
