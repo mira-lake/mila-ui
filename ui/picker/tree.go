@@ -269,7 +269,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 							if multiple == nil {
 								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
 							} else {
-								treeMultiRows(c, tree, nodes, state, *multiple, treeMultiCounts(nodes, *multiple, cascade), false, 0, confirm)
+								treeMultiRows(c, tree, nodes, state, treeMultiCounts(nodes, *multiple, cascade), false, 0, confirm)
 							}
 						})
 						if len(nodes) == 0 {

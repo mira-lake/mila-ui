@@ -215,7 +215,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 
 		var panel ui.Element
 		if available != nil {
-			panel = renderPopupSearchPanel(c, frame, st, choices, ids, multiple != nil, query, o, available, confirm, closePopup)
+			panel = renderPopupSearchPanel(c, frame, st, choices, ids, multiple, query, o, available, confirm, closePopup)
 		}
 
 		// Anchor the overlay in focusOrder at frame (skipping frame and trigger during

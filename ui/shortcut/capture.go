@@ -75,6 +75,39 @@ func (m heldModifierCodes) runtimeModifiers() ui.Modifiers {
 	return runtimeModifiers(logical)
 }
 
+func (m heldModifierCodes) clearGroups(logical ui.Modifiers) heldModifierCodes {
+	if logical&ui.Ctrl != 0 {
+		m &^= heldCtrlLeft | heldCtrlRight
+	}
+	if logical&ui.Alt != 0 {
+		m &^= heldAltLeft | heldAltRight
+	}
+	if logical&ui.Shift != 0 {
+		m &^= heldShiftLeft | heldShiftRight
+	}
+	if logical&ui.Super != 0 {
+		m &^= heldSuperLeft | heldSuperRight
+	}
+	return m
+}
+
+func (m heldModifierCodes) reconcile(runtimeMods ui.Modifiers, keep heldModifierCodes) heldModifierCodes {
+	missing := knownModifiers &^ logicalModifiers(runtimeMods)
+	if keep&(heldCtrlLeft|heldCtrlRight) != 0 {
+		missing &^= ui.Ctrl
+	}
+	if keep&(heldAltLeft|heldAltRight) != 0 {
+		missing &^= ui.Alt
+	}
+	if keep&(heldShiftLeft|heldShiftRight) != 0 {
+		missing &^= ui.Shift
+	}
+	if keep&(heldSuperLeft|heldSuperRight) != 0 {
+		missing &^= ui.Super
+	}
+	return m.clearGroups(missing)
+}
+
 func (s *RecorderState) observeInput(ev ui.InputEvent) {
 	if !s.recording || s.justStarted {
 		return
@@ -82,8 +115,10 @@ func (s *RecorderState) observeInput(ev ui.InputEvent) {
 	switch ev.Kind {
 	case ui.InputCompose:
 		s.composing = ev.Text != ""
+		s.heldModCodes = 0
 	case ui.InputText:
 		s.composing = false
+		s.heldModCodes = 0
 	case ui.InputCommand:
 		// On macOS the Edit menu can deliver the command in place of a key-down.
 		// Only the shortcut the SDK subsequently delivers may complete it.
@@ -94,11 +129,18 @@ func (s *RecorderState) observeInput(ev ui.InputEvent) {
 		}
 	case ui.InputKeyDown:
 		if bit := modifierCodeBit(ev.Code); bit != 0 {
+			if ev.Mods&knownModifiers != 0 {
+				s.heldModCodes = s.heldModCodes.reconcile(ev.Mods, bit)
+			}
 			s.heldModCodes |= bit
 			return
 		}
-		if ResolveEventKey(ev) != ui.KeyUnknown && ev.Mods&knownModifiers == 0 {
-			s.heldModCodes = 0
+		if ResolveEventKey(ev) != ui.KeyUnknown {
+			if ev.Mods&knownModifiers == 0 {
+				s.heldModCodes = 0
+			} else {
+				s.heldModCodes = s.heldModCodes.reconcile(ev.Mods, 0)
+			}
 		}
 		// Even an ignored repeat must claim its native delivery before a later raw key can end capture.
 		if ch := NewChord(ev.Mods, ev.Key); ch.Key != ui.KeyUnknown && ch.Modifiers == ev.Mods {
@@ -107,6 +149,9 @@ func (s *RecorderState) observeInput(ev ui.InputEvent) {
 	case ui.InputKeyUp:
 		if bit := modifierCodeBit(ev.Code); bit != 0 {
 			s.heldModCodes &^= bit
+			if ev.Mods&knownModifiers != 0 {
+				s.heldModCodes = s.heldModCodes.reconcile(ev.Mods, 0)
+			}
 		}
 	}
 }

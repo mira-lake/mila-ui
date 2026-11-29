@@ -167,8 +167,10 @@ func (s *State) Invalid() bool {
 	return s != nil && s.invalid
 }
 
-// Clamped reports whether the last accepted text input was clamped or
-// perceptually gamut-mapped into 8-bit sRGB.
+// Clamped reports whether the active color came from a clamped or perceptually
+// gamut-mapped text draft. It persists across submit normalization, editor blur,
+// and format switches, and clears on subsequent in-gamut edits, slider or swatch
+// selection, host color updates or rebinds, ResetDraft, or closing the panel.
 func (s *State) Clamped() bool {
 	return s != nil && s.gamutClamped
 }

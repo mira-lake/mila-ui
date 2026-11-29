@@ -1,11 +1,13 @@
 package picker_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 
 type multiTreeFixture struct {
@@ -459,5 +461,84 @@ func TestTreeMultiRemovalChecksAvailability(t *testing.T) {
 				t.Fatalf("disabled action changed selection to %v and called back %d times", ids, changes)
 			}
 		})
+	}
+}
+
+func TestTreeMultiWrappedTagHeightConvergesAndSupportsRTL(t *testing.T) {
+	var state picker.TreeSelectState
+	state.SetExpanded("group", true)
+	nodes := []picker.TreeSelectNode{{ID: "group", Label: "Category"}}
+	for i := range 12 {
+		id := string(rune('a' + i))
+		nodes[0].Children = append(nodes[0].Children, picker.TreeSelectNode{
+			ID: id, Label: "Item " + strings.ToUpper(id), Selectable: true,
+		})
+	}
+	ids := []string{"a"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(220).Children(func() {
+			picker.TreeMultiSelect(c, &ids, &state, nodes, picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices"},
+			})
+		})
+	}, 320, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
+	panel1, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("popup did not open")
+	}
+	cat1, ok := tt.AccessByRole(ui.RoleTreeItem, "Category")
+	if !ok {
+		t.Fatal("missing Category row")
+	}
+
+	// Expanding from 1 chip row to 2 wrapped chip rows must update tree position immediately
+	// in the same frame without overflowing the popup budget.
+	ids = []string{"a", "b", "c", "d", "e"}
+	tt.Frame()
+	panel2, _ := tt.AccessByRole(ui.RolePopup, "")
+	cat2, _ := tt.AccessByRole(ui.RoleTreeItem, "Category")
+	delta := cat2.Bounds.Y - cat1.Bounds.Y
+	if delta < 20 || delta > 36 {
+		t.Fatalf("expected 1->2 chip row shift ~28 DIP, got %.1f (cat1=%v cat2=%v)", delta, cat1.Bounds, cat2.Bounds)
+	}
+	if panel2.Bounds.Y+panel2.Bounds.H > 420 {
+		t.Fatalf("popup exceeded viewport after wrapping to 2 rows: %v", panel2.Bounds)
+	}
+	if tt.FramePending() {
+		t.Fatal("wrapping tag rows left repaint pending")
+	}
+
+	// Collapsing back to 1 chip row must immediately reclaim the vertical space with no stale gap.
+	ids = []string{"a"}
+	tt.Frame()
+	cat3, _ := tt.AccessByRole(ui.RoleTreeItem, "Category")
+	if cat3.Bounds.Y != cat1.Bounds.Y {
+		t.Fatalf("collapsing back to 1 chip row left stale offset: got %.1f want %.1f (panel1=%v)", cat3.Bounds.Y, cat1.Bounds.Y, panel1.Bounds)
+	}
+	if tt.FramePending() {
+		t.Fatal("shrinking tag rows left repaint pending")
+	}
+
+	// RTL layout mirrors chip padding and keeps the remove button on the leading-end (left) side.
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Remove Item A")
+	var chipTextBounds ui.Rect
+	okText := false
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleText && a.Name == "Item A" && a.Bounds.Y >= panel1.Bounds.Y {
+			chipTextBounds, okText = a.Bounds, true
+			break
+		}
+	}
+	if !ok || !okText {
+		t.Fatalf("missing RTL chip elements: btn=%v text=%v", ok, okText)
+	}
+	if btn.Bounds.X >= chipTextBounds.X {
+		t.Fatalf("RTL remove button should sit left of chip label: btn=%v text=%v", btn.Bounds, chipTextBounds)
 	}
 }

@@ -48,9 +48,20 @@ type RecorderOptions struct {
 	// ReduceMotion disables the recording indicator pulse animation.
 	ReduceMotion bool
 	// ConflictFunc supplies custom host conflict detection. It is queried when recording,
-	// while displaying a pending conflict, and again when confirming it.
+	// while displaying a pending conflict, and again when confirming it. When ConflictFunc
+	// is set, persistent idle conflict badges are driven by ActiveConflicts rather than
+	// BindingIndex or Bindings so confirmation and idle indicators obey the same rule.
 	ConflictFunc func(candidate Chord, selfID, selfScope string) *Conflict
-	// Bindings supplies existing bindings for built-in scope-aware conflict checks when ConflictFunc is nil.
+	// ActiveConflicts supplies persistent overlapping bindings to indicate while the recorder
+	// is idle. Hosts using custom ConflictFunc rules pass current conflicts here; when nil and
+	// ConflictFunc is nil, Recorder derives active conflicts from BindingIndex or Bindings.
+	ActiveConflicts []Conflict
+	// BindingIndex supplies a pre-indexed snapshot created by IndexBindings for shared
+	// chord-bucketed conflict lookups across lists of recorders when ConflictFunc is nil.
+	// It takes precedence over Bindings.
+	BindingIndex *BindingIndex
+	// Bindings supplies existing bindings for built-in scope-aware conflict checks when
+	// ConflictFunc and BindingIndex are nil.
 	Bindings []Binding
 	// ScopesOverlap customizes whether two Scope strings can collide when checking Bindings.
 	// When nil, global scopes ("", "Always", "always", "global", "*") overlap every scope and identical non-empty scopes overlap.

@@ -354,3 +354,73 @@ func TestRecorderLiveModifierPreviewDuringCapture(t *testing.T) {
 		t.Fatalf("stale modifier leaked into next recording session: texts=%q", tt.Texts())
 	}
 }
+
+func TestRecorderModifierPreviewReconcilesDroppedKeyup(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	var state shortcut.RecorderState
+	tt := ui.NewTester(func(c *ui.Context) {
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			Label:        "Palette",
+			Platform:     shortcut.PlatformStandard,
+			ReduceMotion: true,
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+
+	startRecording := func() {
+		t.Helper()
+		trig, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+		if !ok {
+			t.Fatal("missing Palette trigger")
+		}
+		tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+		if !state.Recording() {
+			t.Fatal("failed to start recording")
+		}
+	}
+	hasExactText := func(want string) bool { return slices.Contains(tt.Texts(), want) }
+
+	startRecording()
+
+	// 1. Composition swallows Ctrl keyup: subsequent Shift with Mods=Shift must not show stale Ctrl.
+	tt.CodeDown(ui.Ctrl, ui.CodeControlLeft)
+	if !hasExactText("Ctrl") {
+		t.Fatalf("expected live Ctrl cap, texts=%q", tt.Texts())
+	}
+	tt.Compose("ni", 2)
+	tt.Compose("", 0)
+	tt.CodeDown(ui.Shift, ui.CodeShiftLeft)
+	if hasExactText("Ctrl") || !hasExactText("Shift") {
+		t.Fatalf("composition-dropped Ctrl leaked into Shift preview: texts=%q", tt.Texts())
+	}
+	// Holding right Shift and lifting left Shift with Mods=Shift keeps Shift active.
+	tt.CodeDown(ui.Shift, ui.CodeShiftRight)
+	tt.CodeUp(ui.Shift, ui.CodeShiftLeft)
+	if !hasExactText("Shift") || hasExactText("Ctrl") {
+		t.Fatalf("same-group right Shift was lost on left Shift keyup: texts=%q", tt.Texts())
+	}
+	tt.CodeUp(0, ui.CodeShiftRight)
+	if !hasExactText("Press keys…") {
+		t.Fatalf("lifting both Shift keys did not restore prompt: texts=%q", tt.Texts())
+	}
+
+	// 2. Dropped raw keyup without composition is reconciled when a later event reports non-zero Mods.
+	tt.CodeDown(0, ui.CodeControlLeft)
+	if !hasExactText("Ctrl") {
+		t.Fatalf("expected raw Ctrl cap, texts=%q", tt.Texts())
+	}
+	tt.CodeDown(ui.Shift, ui.CodeShiftLeft)
+	if hasExactText("Ctrl") || !hasExactText("Shift") {
+		t.Fatalf("non-zero Mods snapshot did not reconcile dropped Ctrl: texts=%q", tt.Texts())
+	}
+	tt.CodeUp(0, ui.CodeShiftLeft)
+
+	// 3. Runtime HoldModifiers drop clears physical bits for the dropped group even without CodeUp.
+	tt.HoldModifiers(ui.Ctrl)
+	tt.CodeDown(ui.Ctrl, ui.CodeControlLeft)
+	tt.HoldModifiers(0)
+	tt.CodeDown(0, ui.CodeShiftLeft)
+	if hasExactText("Ctrl") || !hasExactText("Shift") {
+		t.Fatalf("runtime modifier drop did not clear stale Ctrl bit: texts=%q", tt.Texts())
+	}
+}

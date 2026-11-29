@@ -56,10 +56,13 @@ picker.MultiSelect(c, &model.Providers, choices, picker.MultiSelectOptions{
 
 Multiple selection uses the same native combobox navigation and focus. Explicit
 confirmation toggles one ID, preserves order of others and keeps the popup open.
-Without `Removable`, selected labels form a compact summary. With it, each tag
-has an accessible native remove button; clear/removal affects the original IDs,
-including selections outside the current filter/catalog. Empty search text is
-not a new option and Backspace does not implicitly remove a selection.
+Without `Removable`, selected labels form a compact summary. With it, the
+trigger displays selected values as compact chips without per-chip remove
+buttons, keeping a single trigger-level clear-all action when `Clearable` is
+set; individual toggling lives in the popup, and any selected IDs that are
+disabled or absent from the catalog receive removable chips inside the popup
+independently of active search filtering. Empty search text is not a new option
+and Backspace does not implicitly remove a selection.
 
 Arrow keys navigate enabled candidates, Enter confirms and Escape dismisses.
 Native clear/remove/disclosure buttons also support keyboard activation. Disabled
@@ -285,12 +288,12 @@ row/checkbox/group toggle, tag removal or clear calls it exactly once after the
 value changes. Clear explicitly removes the entire host set, including unknown
 and disabled IDs; removing a tag removes only that ID, independently of folding.
 
-The field stays one line: first selected name plus `+N`, with a native remove
-button for the first item inside the same chip. Clear-all and disclosure remain
-separate actions outside it. Opening it exposes every selected name as a removable
-tag above the tree, including absent and disabled selections. The selected
-region shows up to two complete tag rows and scrolls independently; a divider
-separates it from the tree viewport. Tree navigation and scrolling leave the
+The field stays one line: first selected name plus `+N`, with clear-all and
+disclosure kept as separate actions outside the value chip. Opening it exposes
+every selected name as a compact wrapping removable chip above the tree,
+including absent and disabled selections, while folded parent rows display a
+subtle selected-descendant count. The selected region caps at two complete chip
+rows and scrolls independently; a divider separates it from the tree viewport. Tree navigation and scrolling leave the
 selected region in place, within the same bounded popup. Long names truncate with a full-name tooltip; tags never grow the
 field indefinitely. Escape restores trigger focus, Tab leaves without changing
 the set, and outside presses keep their destination focus. Up/Down/Home/End and

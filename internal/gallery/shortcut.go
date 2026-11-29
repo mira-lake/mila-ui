@@ -258,7 +258,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 			alwaysFill = th.Text.Alpha(0.045)
 		}
 		activeRows := d.Rows[:4]
-		bindings := shortcutBindings(activeRows, loc)
+		bindingIndex := shortcut.IndexBindings(shortcutBindings(activeRows, loc), nil)
 		rowsShown := activeRows
 		if preview {
 			rowsShown = activeRows[:3]
@@ -285,7 +285,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 					ResetValue:         row.Default,
 					Disabled:           d.Disabled,
 					ReduceMotion:       preview,
-					Bindings:           bindings,
+					BindingIndex:       bindingIndex,
 					OnChange: func(ch shortcut.ChangeDetail) {
 						d.applyScopedChange(activeRows, row, ch, loc)
 					},
@@ -331,7 +331,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 			scopeFill = th.Text.Alpha(0.085)
 		}
 		activeRows := d.Rows[:]
-		bindings := shortcutBindings(activeRows, loc)
+		bindingIndex := shortcut.IndexBindings(shortcutBindings(activeRows, loc), nil)
 		rowsShown := activeRows
 		if preview {
 			rowsShown = d.Rows[:4]
@@ -365,7 +365,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 					ResetValue:         row.Default,
 					Disabled:           d.Disabled,
 					ReduceMotion:       preview,
-					Bindings:           bindings,
+					BindingIndex:       bindingIndex,
 					OnChange: func(ch shortcut.ChangeDetail) {
 						d.applyScopedChange(activeRows, row, ch, loc)
 					},

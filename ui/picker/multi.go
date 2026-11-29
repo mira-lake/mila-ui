@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,6 +54,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		var cb ui.ComboboxParts
 		draft := ui.Local(frame, "search-draft", func() selectDraft { return selectDraft{} })
 		composition := ui.Local(frame, "search-composition", func() comboComposition { return comboComposition{} })
+		panelHandle := handlepool.Local(c, frame, "combo-popup-handle")
 		if draft.query != query {
 			draft.discard()
 			draft.query = query
@@ -128,6 +131,9 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					cb.Input.MinWidth(36).Grow(1)
 				}
 			})
+			if draft.open && !unavailable && !cb.Open() && panelHandle.FocusWithin(c) {
+				cb.SetOpen(true)
+			}
 			selectClear(c, frame, o, ids, func() {
 				if multiple != nil {
 					*multiple = nil
@@ -157,11 +163,21 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		watchNativePopup(c, frame, cb.Open(), cb.SetOpen)
 		highlighted, firstEnabled := "", ""
 		cb.Popup(func(panel ui.Element) {
-			panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
+			panel.Bind(panelHandle).Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				cb.SetOpen(false)
+				cb.Input.Focus()
+			}
 			selectPopup(c, panel, frame, o, func() {
 				if selectStatus(c, o) {
 					return
 				}
+				renderUnavailableSelectedChips(c, ids, multiple, choices, o, func() bool {
+					return !selectUnavailable(c, frame) && frame.InView() && !o.Loading && o.Error == "" && cb.Open()
+				}, func() {
+					cb.SetOpen(true)
+					cb.Input.Focus()
+				})
 				group, count := "", 0
 				needle := ""
 				if cb.Filtering() || composition.filterOnReopen {
@@ -254,4 +270,80 @@ func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, f
 			ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
 		})
 	}
+}
+
+type unavailableSelectedTag struct {
+	id, label string
+}
+
+func collectUnavailableSelectedTags(ids []string, choices []SelectOption, missing map[string]string) []unavailableSelectedTag {
+	if len(ids) == 0 {
+		return nil
+	}
+	var byID map[string]*SelectOption
+	if len(ids) > 8 && len(choices) > 8 {
+		byID = make(map[string]*SelectOption, len(ids))
+		indexSelectedOptions(byID, ids, choices)
+	}
+	var out []unavailableSelectedTag
+	for _, id := range ids {
+		if slices.ContainsFunc(out, func(tag unavailableSelectedTag) bool { return tag.id == id }) {
+			continue
+		}
+		var choice *SelectOption
+		if byID != nil {
+			choice = byID[id]
+		} else {
+			choice = firstSelectOption(id, choices)
+		}
+		if choice != nil && !choice.Disabled {
+			continue
+		}
+		out = append(out, unavailableSelectedTag{
+			id:    id,
+			label: optionLabel(id, choice, missing).text,
+		})
+	}
+	return out
+}
+
+// renderUnavailableSelectedChips exposes per-ID removal inside the popup for
+// selected IDs that cannot be toggled via option rows (out-of-catalog or
+// disabled choices), independent of active search filtering.
+func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]string, choices []SelectOption, o SelectOptions, canAct func() bool, onRemoved func()) {
+	if multiple == nil {
+		return
+	}
+	tags := collectUnavailableSelectedTags(ids, choices, o.MissingLabels)
+	if len(tags) == 0 {
+		return
+	}
+	tok := theme.TokensFor(c.Theme())
+	c.Key(multiple)
+	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+		c.Key("unavailable-selected-tags")
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(4).Padding(4, 8).AlignItems(ui.Center).Children(func() {
+			for _, item := range tags {
+				c.Key("unavailable:" + item.id)
+				id, label := item.id, item.label
+				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(4).AlignItems(ui.Center)
+				styleSelectChip(c, chip).Children(func() {
+					ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
+					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).KeepFocus().OnClick(func() {
+						if canAct == nil || !canAct() {
+							return
+						}
+						if idx := slices.Index(*multiple, id); idx >= 0 {
+							*multiple = slices.Delete(*multiple, idx, idx+1)
+							if onRemoved != nil {
+								onRemoved()
+							}
+							selectChanged(o)
+						}
+					})
+				})
+			}
+		})
+		ui.Box(c).FillWidth().Height(1).Margin(2, 0, 4, 0).Background(tok.Border.Hairline).AccessHidden(true)
+	})
 }

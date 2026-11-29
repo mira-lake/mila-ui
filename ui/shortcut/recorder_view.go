@@ -57,7 +57,10 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 		}
 
 		var triggerHovered, triggerFocused bool
-		activeConflicts := resolveActiveConflicts(current, o)
+		var activeConflictMsg string
+		if !state.recording && !state.HasConflict() {
+			activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(current, o))
+		}
 
 		bar.Children(func() {
 			if leadingActions && !o.Disabled {
@@ -77,8 +80,8 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 				}
 			}
 			var leadingConflictBadge ui.Element
-			if o.Compact && !state.recording && !state.HasConflict() && len(activeConflicts) > 0 {
-				leadingConflictBadge = renderActiveConflictBadge(c, tok, small, activeConflicts)
+			if o.Compact && activeConflictMsg != "" {
+				leadingConflictBadge = renderActiveConflictBadge(c, tok, small, activeConflictMsg)
 			}
 
 			c.Key("trigger")
@@ -157,11 +160,13 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 			// Resolve current visual state after handling clicks and shortcuts in the same frame.
 			activeCurrent := boundChord(binding.value)
-			if activeCurrent != current {
-				activeConflicts = resolveActiveConflicts(activeCurrent, o)
-				if leadingConflictBadge.Valid() && len(activeConflicts) == 0 {
-					leadingConflictBadge.Hidden(true)
-				}
+			if state.recording || state.HasConflict() {
+				activeConflictMsg = ""
+			} else if activeCurrent != current {
+				activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(activeCurrent, o))
+			}
+			if leadingConflictBadge.Valid() && activeConflictMsg == "" {
+				leadingConflictBadge.Hidden(true)
 			}
 			emphasis := tok.Action.InlineText
 			if o.Compact {
@@ -213,13 +218,18 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 			var heldMods ui.Modifiers
 			if state.recording {
-				heldMods = (c.Modifiers() | state.heldModCodes.runtimeModifiers()) & knownModifiers
+				curMods := c.Modifiers() & knownModifiers
+				if dropped := logicalModifiers(state.lastRuntimeMods) &^ logicalModifiers(curMods); dropped != 0 {
+					state.heldModCodes = state.heldModCodes.clearGroups(dropped)
+				}
+				state.lastRuntimeMods = curMods
+				heldMods = (curMods | state.heldModCodes.runtimeModifiers()) & knownModifiers
 			}
 			switch {
 			case state.recording && heldMods != 0:
 				trigger.Description(modifierSpoken(heldMods, o.Platform))
-			case !state.recording && !state.HasConflict() && len(activeConflicts) > 0:
-				trigger.Description(activeConflictsText(c, activeConflicts))
+			case activeConflictMsg != "":
+				trigger.Description(activeConflictMsg)
 			}
 			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion
 
@@ -274,8 +284,8 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 				}).AccessHidden(true)
 			})
 
-			if !o.Compact && !state.recording && !state.HasConflict() && len(activeConflicts) > 0 {
-				renderActiveConflictBadge(c, tok, small, activeConflicts)
+			if !o.Compact && activeConflictMsg != "" {
+				renderActiveConflictBadge(c, tok, small, activeConflictMsg)
 			}
 
 			if !o.Disabled && !leadingActions {

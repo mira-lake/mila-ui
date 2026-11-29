@@ -56,7 +56,7 @@ func (s *SettingsRow) View(c *ui.Context) {
 ## Keycaps and Chords (`ShortcutKeys-01`)
 
 - `Chord` pairs runtime `ui.Modifiers` (`Ctrl`, `Alt`, `Shift`, `Super`) with a primary `ui.Key` (`A`–`Z`, `0`–`9`, `F1`–`F12`, navigation/editing keys, and punctuation). `ParseChord` / `ParseChordFor` parse portable strings such as `"Ctrl+Shift+F"`, `"mod+k"`, or `"⌘⇧P"`, and `Chord.String()` emits canonical portable storage text (`"Ctrl+Shift+F"`, `"Super+K"`) that round-trips cleanly across native and Web runtimes.
-- `PlatformAuto` formats macOS symbols (`⌃`, `⌥`, `⇧`, `⌘`) on Darwin and macOS browsers while formatting standard labels (`Ctrl`, `Alt`, `⇧`, `Super`) elsewhere. On macOS browsers where Web runtimes map physical Command to `ui.Ctrl` and physical Control to `ui.Super`, `Chord` normalizes logical and runtime modifiers symmetrically across `String`, `ParseChordFor`, `Format`, `Spoken`, `ModifierParts`, and `Reserved` for both `PlatformAuto` and explicit `PlatformMac`.
+- `PlatformAuto` formats macOS symbols (`⌃`, `⌥`, `⇧`, `⌘`) on Darwin and macOS browsers while formatting standard labels (`Ctrl`, `Alt`, `Shift`, `Super`) elsewhere. On macOS browsers where Web runtimes map physical Command to `ui.Ctrl` and physical Control to `ui.Super`, `Chord` normalizes logical and runtime modifiers symmetrically across `String`, `ParseChordFor`, `Format`, `Spoken`, `ModifierParts`, and `Reserved` for both `PlatformAuto` and explicit `PlatformMac`.
 - `Kbd` renders one keycap: tactile `CapMedium` with bottom-lip depth, or flat `CapSmall` for dense hints. Both support optional `Pressed` travel (`+1px`) and default or custom spoken screen-reader text (`⌘` announces `"Command"`, `⇧` announces `"Shift"`, `⏎` announces `"Enter"`).
 - `Keys` renders a normalized chord group and optionally tracks live physical modifier/key presses when `LivePressed` is enabled.
 
@@ -87,15 +87,18 @@ the standard scale's bottom lip.
 
 ## Scoped Conflict Resolution (`ShortcutRecorder-02` & `ShortcutRecorder-03`)
 
-- Supply `BindingID`, `Scope`, and `Bindings` to compare chord equality and scope
-  overlap. By default, `ScopesCollide` trims scope strings, compares them without
-  regard to case, and treats empty, `always`, `global`, and `*` as global scopes.
-  Set `ScopesOverlap` to customize overlap while keeping built-in chord matching
-  against `Bindings`. Set `ConflictFunc` to provide the full conflict check.
+- Supply `BindingID`, `Scope`, and either `BindingIndex` (built once per frame via
+  `IndexBindings(bindings, scopesOverlap)` for shared chord-bucketed lookups across
+  lists) or `Bindings` to compare chord equality and scope overlap. By default,
+  `ScopesCollide` trims scope strings, compares them without regard to case, and
+  treats empty, `always`, `global`, and `*` as global scopes. Set `ScopesOverlap`
+  to customize overlap while keeping built-in chord matching against `Bindings`.
+  Set `ConflictFunc` to provide custom confirmation-time conflict checks, paired
+  with `ActiveConflicts` when custom rules should also drive idle conflict badges.
 - When a recorded chord collides with another binding in an overlapping scope, `Recorder` holds the candidate in `RecorderState` and displays an inline conflict prompt naming the conflicting action and scope without mutating `*Chord` or unbinding the other entry behind the caller's back.
-- Explicit confirmation (`Use anyway`) commits the candidate to `*Chord` and reports `ChangeDetail{Reason: ChangeUseAnyway, Conflict: ...}` so the host can apply its own replacement or coexistence policy; `Keep current` or `Escape` discards the candidate without dismissing any outer modal.
+- Explicit confirmation (`Use anyway`) commits the candidate to `*Chord` and reports `ChangeDetail{Reason: ChangeUseAnyway, Conflict: ...}` so the host can apply its own replacement or coexistence policy; `Keep current` or `Escape` discards the candidate without dismissing any outer modal. While committed bindings remain in conflict, each affected idle recorder shows a muted status badge (with tooltip and accessible trigger description) that clears automatically once the overlap is resolved.
 - In two-column settings rows where a right-aligned compact trigger shares horizontal space with a command title, set `HideConflictBanner: true` on `RecorderOptions` and call `shortcut.ConflictBanner(c, &chord, &state, opts)` beneath the row so long conflict notices span the full row width without compressing the title column.
-- `ShortcutRecorder-02` presents comfortable two-line scoped rows with a secondary `When` line. `ShortcutRecorder-03` uses `Compact: true` and `Size: button.Small` for a 28-DIP trigger and 24-DIP inline actions. Its title, scope and recorder share one line when they fit. At 330 DIPs or narrower the `Always` scope is hidden. Context scopes give way to the title, and long chords or recording controls can move to a second line. With `AutoHideActions`, the Small recorder reserves room for Clear to appear without moving the trigger.
+- `ShortcutRecorder-02` presents comfortable two-line scoped rows with a secondary `When` line. `ShortcutRecorder-03` uses `Compact: true` and `Size: button.Small` for a 28-DIP trigger and 24-DIP inline actions. Its title, scope and recorder share one line when they fit. At 330 DIPs or narrower the `Always` scope is hidden, and context scope pills wrap beneath the title rather than clipping to an empty pill while long chords or recording controls can move to a second line. With `AutoHideActions`, the Small recorder reserves room for Clear to appear without moving the trigger.
 
 Call `RecorderState.Close()` on the UI thread when retiring the recorder.
 It cancels capture and discards any unconfirmed candidate. The stored chord

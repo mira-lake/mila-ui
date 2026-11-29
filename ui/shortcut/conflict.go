@@ -28,12 +28,86 @@ func isGlobalScope(scope string) bool {
 	return scope == "" || scope == "*" || strings.EqualFold(scope, "always") || strings.EqualFold(scope, "global")
 }
 
+// BindingIndex pre-indexes a binding snapshot by normalized chord so lists of
+// recorders can check pending and persistent conflicts without scanning every
+// binding on each row.
+type BindingIndex struct {
+	byChord map[Chord][]Binding
+	overlap func(scopeA, scopeB string) bool
+}
+
+// IndexBindings builds a read-only BindingIndex over bindings using scopesOverlap.
+// When scopesOverlap is nil, ScopesCollide is used.
+func IndexBindings(bindings []Binding, scopesOverlap func(scopeA, scopeB string) bool) *BindingIndex {
+	if scopesOverlap == nil {
+		scopesOverlap = ScopesCollide
+	}
+	idx := &BindingIndex{overlap: scopesOverlap}
+	if len(bindings) == 0 {
+		return idx
+	}
+	idx.byChord = make(map[Chord][]Binding, len(bindings))
+	for _, b := range bindings {
+		n := b.Chord.Normalized()
+		if n.IsZero() {
+			continue
+		}
+		b.Chord = n
+		idx.byChord[n] = append(idx.byChord[n], b)
+	}
+	return idx
+}
+
+// FirstConflict returns the first overlapping binding in idx for chord, or nil.
+func (idx *BindingIndex) FirstConflict(chord Chord, selfID, selfScope string) *Conflict {
+	if idx == nil || len(idx.byChord) == 0 {
+		return nil
+	}
+	n := chord.Normalized()
+	if n.IsZero() {
+		return nil
+	}
+	for _, b := range idx.byChord[n] {
+		if selfID != "" && b.ID == selfID {
+			continue
+		}
+		if idx.overlap(selfScope, b.Scope) {
+			return &Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope}
+		}
+	}
+	return nil
+}
+
+// Conflicts returns all overlapping bindings in idx for chord in snapshot order.
+func (idx *BindingIndex) Conflicts(chord Chord, selfID, selfScope string) []Conflict {
+	if idx == nil || len(idx.byChord) == 0 {
+		return nil
+	}
+	n := chord.Normalized()
+	if n.IsZero() {
+		return nil
+	}
+	var out []Conflict
+	for _, b := range idx.byChord[n] {
+		if selfID != "" && b.ID == selfID {
+			continue
+		}
+		if idx.overlap(selfScope, b.Scope) {
+			out = append(out, Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope})
+		}
+	}
+	return out
+}
+
 func resolveConflict(candidate Chord, o RecorderOptions) *Conflict {
 	if candidate.IsZero() {
 		return nil
 	}
 	if o.ConflictFunc != nil {
 		return o.ConflictFunc(candidate, o.BindingID, o.Scope)
+	}
+	if o.BindingIndex != nil {
+		return o.BindingIndex.FirstConflict(candidate, o.BindingID, o.Scope)
 	}
 	if len(o.Bindings) == 0 {
 		return nil
@@ -256,7 +330,20 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 }
 
 func resolveActiveConflicts(current Chord, o RecorderOptions) []Conflict {
-	if current.IsZero() || len(o.Bindings) == 0 {
+	if current.IsZero() {
+		return nil
+	}
+	if o.ActiveConflicts != nil {
+		return o.ActiveConflicts
+	}
+	if o.ConflictFunc != nil {
+		// Respect custom host conflict rules instead of contradicting them with Bindings.
+		return nil
+	}
+	if o.BindingIndex != nil {
+		return o.BindingIndex.Conflicts(current, o.BindingID, o.Scope)
+	}
+	if len(o.Bindings) == 0 {
 		return nil
 	}
 	overlap := o.ScopesOverlap
@@ -302,8 +389,7 @@ func activeConflictsText(c *ui.Context, conflicts []Conflict) string {
 	}
 }
 
-func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, conflicts []Conflict) ui.Element {
-	msg := activeConflictsText(c, conflicts)
+func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, msg string) ui.Element {
 	size, iconSize := float32(22), float32(13)
 	if small {
 		size, iconSize = 20, 12

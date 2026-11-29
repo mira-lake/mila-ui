@@ -68,15 +68,13 @@ func (h *keybindingsHost) View(c *ui.Context) {
 	}
 	width, _ := c.Size()
 	narrow := width > 0 && width < 560
-	findConflict := func(chord shortcut.Chord, selfID, scope string) *shortcut.Conflict {
-		for i := range h.Rows {
-			other := &h.Rows[i]
-			if other.ID != selfID && !chord.IsZero() && other.Chord.Equal(chord) && shortcut.ScopesCollide(scope, other.Scope) {
-				return &shortcut.Conflict{ID: other.ID, Label: other.Title, Scope: other.Scope}
-			}
+	bindings := make([]shortcut.Binding, len(h.Rows))
+	for i := range h.Rows {
+		bindings[i] = shortcut.Binding{
+			ID: h.Rows[i].ID, Label: h.Rows[i].Title, Scope: h.Rows[i].Scope, Chord: h.Rows[i].Chord,
 		}
-		return nil
 	}
+	bindingIndex := shortcut.IndexBindings(bindings, nil)
 
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
 		c.Key("search")
@@ -107,7 +105,7 @@ func (h *keybindingsHost) View(c *ui.Context) {
 						Clearable:          true,
 						HasReset:           true,
 						ResetValue:         item.Default,
-						ConflictFunc:       findConflict,
+						BindingIndex:       bindingIndex,
 					}
 					row := ui.Column(c).FillWidth().Padding(12, 18).Gap(8)
 					if pos > 0 {
@@ -148,7 +146,7 @@ func (h *keybindingsHost) View(c *ui.Context) {
 								renderWhen()
 								if !item.State.Recording() {
 									if !item.Chord.Equal(item.Default) {
-										ui.Button(c.Key("reset"), "Reset").Disabled(findConflict(item.Default, item.ID, item.Scope) != nil).OnClick(func() {
+										ui.Button(c.Key("reset"), "Reset").Disabled(bindingIndex.FirstConflict(item.Default, item.ID, item.Scope) != nil).OnClick(func() {
 											item.State.Cancel()
 											item.Chord = item.Default
 										})

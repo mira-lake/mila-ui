@@ -182,19 +182,8 @@ func (c Chord) Spoken(platform Platform) string {
 	if n.Key == ui.KeyUnknown {
 		return ""
 	}
-	eff, mods := platform.Effective(), logicalModifiers(n.Modifiers)
 	var parts [5]string
-	out := parts[:0]
-	for _, m := range modifierNames {
-		if mods&m.bit != 0 {
-			word := m.standardSpoken
-			if eff == PlatformMac {
-				word = m.macSpoken
-			}
-			out = append(out, word)
-		}
-	}
-	return strings.Join(append(out, KeySpoken(n.Key)), " + ")
+	return strings.Join(append(appendModifierSpoken(parts[:0], n.Modifiers, platform), KeySpoken(n.Key)), " + ")
 }
 
 func appendModifierTokens(dst []string, mods ui.Modifiers) []string {
@@ -255,19 +244,22 @@ func ModifierParts(mods ui.Modifiers, platform Platform) []string {
 }
 
 func modifierSpoken(mods ui.Modifiers, platform Platform) string {
-	eff, logical := platform.Effective(), logicalModifiers(mods)
 	var parts [4]string
-	out := parts[:0]
+	return strings.Join(appendModifierSpoken(parts[:0], mods, platform), " + ")
+}
+
+func appendModifierSpoken(dst []string, mods ui.Modifiers, platform Platform) []string {
+	eff, logical := platform.Effective(), logicalModifiers(mods)
 	for _, m := range modifierNames {
 		if logical&m.bit != 0 {
 			word := m.standardSpoken
 			if eff == PlatformMac {
 				word = m.macSpoken
 			}
-			out = append(out, word)
+			dst = append(dst, word)
 		}
 	}
-	return strings.Join(out, " + ")
+	return dst
 }
 
 func appendModifierCaps(dst []string, mods ui.Modifiers, platform Platform) []string {

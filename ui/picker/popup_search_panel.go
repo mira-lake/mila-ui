@@ -11,7 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchState, choices []SelectOption, ids []string, multi bool, query *string, o SelectOptions, available func() bool, confirm func(SelectOption), closePopup func(bool)) ui.Element {
+func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchState, choices []SelectOption, ids []string, multiple *[]string, query *string, o SelectOptions, available func() bool, confirm func(SelectOption), closePopup func(bool)) ui.Element {
+	multi := multiple != nil
 	var panel ui.Element
 	w, h := c.Size()
 	r := frame.Bounds()
@@ -85,6 +86,11 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 				if selectStatus(c, o) {
 					return
 				}
+				renderUnavailableSelectedChips(c, ids, multiple, choices, o, func() bool {
+					return st.open && available() && !o.Loading && o.Error == ""
+				}, func() {
+					st.input.Focus(c)
+				})
 				group := ""
 				for i, choice := range filtered {
 					if choice.Group != group {

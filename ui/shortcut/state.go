@@ -1,5 +1,7 @@
 package shortcut
 
+import "github.com/egoist/mygo/ui"
+
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
 	// ID is the stable caller identifier for this binding (never a filtered row index).
@@ -64,16 +66,17 @@ const (
 // Each mounted Recorder requires its own RecorderState instance; do not copy an active
 // RecorderState by value or share one pointer across multiple mounted controls or windows.
 type RecorderState struct {
-	recording    bool
-	justStarted  bool
-	focusTrigger bool
-	escapeHeld   bool
-	composing    bool
-	heldModCodes heldModifierCodes
-	presses      []recorderPress
-	pending      *pendingConflict
-	notice       RecorderNotice
-	mount        *recorderMount
+	recording       bool
+	justStarted     bool
+	focusTrigger    bool
+	escapeHeld      bool
+	composing       bool
+	heldModCodes    heldModifierCodes
+	lastRuntimeMods ui.Modifiers
+	presses         []recorderPress
+	pending         *pendingConflict
+	notice          RecorderNotice
+	mount           *recorderMount
 }
 
 type recorderBinding struct {
@@ -137,6 +140,7 @@ func (s *RecorderState) Cancel() {
 	s.escapeHeld = false
 	s.composing = false
 	s.heldModCodes = 0
+	s.lastRuntimeMods = 0
 	s.presses = nil
 	s.pending = nil
 	if s.notice == NoticeModifierRequired {

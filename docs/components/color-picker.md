@@ -110,7 +110,10 @@ Although MyGo's `ui.Color` can carry extended wide-gamut channels internally,
 outside `[0, 1]` are perceptually gamut-mapped to sRGB per W3C CSS Color 4 §13.2
 (`deltaEOK < 0.02`, `epsilon = 0.0001`, `maxChroma = 1.0`) before 8-bit
 quantization. When chroma reduction is noticeable, the field keeps the mapped
-sRGB color and surfaces a non-error `DescribedBy` gamut notice.
+sRGB color and surfaces a non-error `DescribedBy` gamut notice (`State.Clamped()`).
+The notice persists across `Enter` normalization, editor blur, and format cycling,
+and clears on subsequent in-gamut edits, slider or swatch changes, host color
+updates or rebinds, `ResetDraft`, or closing the popover.
 
 ### Draft lifecycle and `Escape`
 

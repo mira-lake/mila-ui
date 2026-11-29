@@ -57,6 +57,7 @@ func treeMultiTargets(dst []string, n TreeSelectNode, cascade bool) []string {
 type treeTargetCounts struct {
 	total, checked int
 	descSelected   int
+	selfSelected   bool
 }
 
 func (counts treeTargetCounts) state() ui.CheckState {
@@ -85,17 +86,18 @@ func treeMultiCounts(nodes []TreeSelectNode, selected []string, cascade bool) ma
 	visit = func(n TreeSelectNode, disabled bool) treeTargetCounts {
 		blocked := disabled || n.Disabled
 		var count treeTargetCounts
+		count.selfSelected = selection[n.ID]
 		if !blocked {
 			if cascade {
 				if n.Selectable && len(n.Children) == 0 {
 					count.total = 1
-					if selection[n.ID] {
+					if count.selfSelected {
 						count.checked = 1
 					}
 				}
 			} else if n.Selectable {
 				count.total = 1
-				if selection[n.ID] {
+				if count.selfSelected {
 					count.checked = 1
 				}
 			}
@@ -107,7 +109,7 @@ func treeMultiCounts(nodes []TreeSelectNode, selected []string, cascade bool) ma
 				count.checked += childCounts.checked
 			}
 			count.descSelected += childCounts.descSelected
-			if selection[child.ID] {
+			if childCounts.selfSelected {
 				count.descSelected++
 			}
 		}
@@ -172,25 +174,40 @@ func treeMultiRemove(selected *[]string, id string, changed func()) {
 func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, available func() bool, treeBody func()) {
 	const regionGap, dividerHeight = 6, 1
 	const separator = 2*regionGap + dividerHeight
-	ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap).Children(func() {
-		treeRoom := room
-		if count := len(*selected); count > 0 {
-			maxTagHeight := treeMultiTagHeight(2)
-			if count == 1 || maxTagHeight+separator+selectRowMinHeight > room {
-				maxTagHeight = treeMultiTagHeight(1)
-			}
-			tagScroll := treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
-			usedTagHeight := maxTagHeight
-			if h := tagScroll.Bounds().H; h > 0 && h <= maxTagHeight {
-				usedTagHeight = h
-			}
-			treeRoom -= usedTagHeight + separator
+	count := len(*selected)
+	maxTagHeight := float32(0)
+	fitsBoth := false
+	if count > 0 {
+		maxTagHeight = treeMultiTagHeight(2)
+		if count == 1 || maxTagHeight+separator+selectRowMinHeight > room {
+			maxTagHeight = treeMultiTagHeight(1)
+		}
+		fitsBoth = maxTagHeight+separator+selectRowMinHeight <= room
+	}
+	col := ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap)
+	if count > 0 && fitsBoth {
+		// Constrain the shared column to room so single-pass flex layout gives
+		// the tree viewport exact remaining height based on wrapped chip height.
+		col.MaxHeight(room)
+	}
+	col.Children(func() {
+		if count > 0 {
+			treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
 			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline).AccessHidden(true)
 		}
 		// Keep room for a complete tree row. In very short windows the outer
 		// viewport can scroll the tag strip and tree viewport together.
 		c.Key("tree-viewport")
-		ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(max(selectRowMinHeight, treeRoom)).Shrink(0).Children(treeBody)
+		treeScroll := ui.Scroll(c).FillWidth().MinWidth(0)
+		switch {
+		case count == 0:
+			treeScroll.MaxHeight(max(selectRowMinHeight, room)).Shrink(0)
+		case fitsBoth:
+			treeScroll.MinHeight(0).Shrink(1)
+		default:
+			treeScroll.MaxHeight(selectRowMinHeight).Shrink(0)
+		}
+		treeScroll.Children(treeBody)
 	})
 }
 
@@ -214,7 +231,7 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 				if i > 0 {
 					label = otherLabels[id]
 				}
-				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).Padding(0, 2, 0, 8).Radius(4).AlignItems(ui.Center)
+				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(4).AlignItems(ui.Center)
 				styleSelectChip(c, tag).Children(func() {
 					ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
 					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).OnClick(func() {
@@ -240,7 +257,7 @@ func treeMultiCollapsedCountText(c *ui.Context, count int) string {
 	})
 }
 
-func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected []string, counts map[string]treeTargetCounts, disabled bool, depth int, confirm func(string)) {
+func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, counts map[string]treeTargetCounts, disabled bool, depth int, confirm func(string)) {
 	tok := theme.TokensFor(c.Theme())
 	for _, n := range nodes {
 		ns := s.node(n.ID)
@@ -253,7 +270,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
 		count := counts[n.ID]
 		check := count.state()
-		if blocked && slices.Contains(selected, n.ID) {
+		if blocked && count.selfSelected {
 			check = ui.CheckOn
 		}
 		// Categories remain keyboard navigation stops, but a row with no
@@ -329,6 +346,6 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				}
 			}
 		})
-		children(func() { treeMultiRows(c, tree, n.Children, s, selected, counts, blocked, depth+1, confirm) })
+		children(func() { treeMultiRows(c, tree, n.Children, s, counts, blocked, depth+1, confirm) })
 	}
 }

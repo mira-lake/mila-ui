@@ -42,6 +42,7 @@ ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 
 width, _ := c.Size()
 narrow := width > 0 && width < 560
+bindingIndex := shortcut.IndexBindings(host.Bindings(), host.ScopesOverlap)
 c.Key("groups")
 ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Children(func() {
     for _, group := range host.VisibleGroups() {
@@ -71,7 +72,7 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
                         Clearable:          true,
                         HasReset:           !item.Custom,
                         ResetValue:         item.Default,
-                        ConflictFunc:       host.FindConflict,
+                        BindingIndex:       bindingIndex,
                         OnChange: func(d shortcut.ChangeDetail) {
                             host.ApplyKeybindingChange(d, %t)
                         },

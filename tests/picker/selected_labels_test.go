@@ -223,6 +223,123 @@ func TestMultiSelectPopupSearchKeepsFullSelectionDuringFiltering(t *testing.T) {
 	}
 }
 
+func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		popup bool
+		role  ui.Role
+	}{
+		{"inline", false, ui.RoleComboBox},
+		{"popup-search", true, ui.RolePopUpButton},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			choices := []picker.SelectOption{
+				{ID: "a", Label: "Alpha"},
+				{ID: "locked", Label: "Locked", Disabled: true},
+				{ID: "b", Label: "Beta"},
+			}
+			ids := []string{"a", "missing", "locked"}
+			other := []string{"missing", "b"}
+			active := &ids
+			query := ""
+			changes := 0
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(320).Disabled(disabled).Children(func() {
+					picker.MultiSelect(c, active, choices, picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label:         "Choices",
+							Query:         &query,
+							PopupSearch:   tc.popup,
+							Clearable:     false,
+							MissingLabels: map[string]string{"missing": "Archived"},
+							OnChange:      func() { changes++ },
+						},
+						Removable: true,
+					})
+				})
+			}, 400, 420)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			// Closed trigger exposes no per-chip remove buttons and no clear button.
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleButton && (strings.HasPrefix(a.Name, "Remove ") || a.Name == "Clear selection") {
+					t.Fatalf("closed trigger exposed unexpected button %q", a.Name)
+				}
+			}
+
+			pickerClickRole(t, tt, tc.role, "Choices")
+			// Filtering options must not hide unavailable selected removal controls.
+			tt.Type("Alpha")
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Alpha"); ok {
+				t.Fatal("enabled catalog option should be toggled from its option row, not unavailable chip strip")
+			}
+			removeMissing, ok := tt.AccessByRole(ui.RoleButton, "Remove Archived")
+			if !ok || removeMissing.Offscreen {
+				t.Fatalf("missing remove button for out-of-catalog ID: %+v", removeMissing)
+			}
+			removeLocked, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked")
+			if !ok || removeLocked.Offscreen {
+				t.Fatalf("missing remove button for disabled ID: %+v", removeLocked)
+			}
+
+			// Rebinding the target slice between press and release must not mutate the new binding.
+			mx, my := removeMissing.Bounds.X+removeMissing.Bounds.W/2, removeMissing.Bounds.Y+removeMissing.Bounds.H/2
+			tt.Press(mx, my)
+			active = &other
+			tt.Release(mx, my)
+			if !slices.Equal(ids, []string{"a", "missing", "locked"}) || !slices.Equal(other, []string{"missing", "b"}) || changes != 0 {
+				t.Fatalf("late release after rebind mutated selections: ids=%v other=%v changes=%d", ids, other, changes)
+			}
+			active = &ids
+			tt.Frame()
+
+			// Disabling an ancestor mid-press must reject late release.
+			removeMissing, _ = tt.AccessByRole(ui.RoleButton, "Remove Archived")
+			mx, my = removeMissing.Bounds.X+removeMissing.Bounds.W/2, removeMissing.Bounds.Y+removeMissing.Bounds.H/2
+			tt.Press(mx, my)
+			disabled = true
+			tt.Release(mx, my)
+			if !slices.Equal(ids, []string{"a", "missing", "locked"}) || changes != 0 {
+				t.Fatalf("late release while disabled mutated ids=%v changes=%d", ids, changes)
+			}
+			disabled = false
+			tt.Frame()
+
+			// Re-open after disabled dismissal and remove missing via pointer click.
+			pickerClickRole(t, tt, tc.role, "Choices")
+			pickerClickRole(t, tt, ui.RoleButton, "Remove Archived")
+			if !slices.Equal(ids, []string{"a", "locked"}) || changes != 1 {
+				t.Fatalf("after removing missing: ids=%v changes=%d", ids, changes)
+			}
+			if node, _ := tt.AccessByRole(tc.role, "Choices"); !node.Expanded {
+				t.Fatal("removing unavailable ID closed popup")
+			}
+
+			// Remove disabled ID via keyboard focus + Enter.
+			focusedRemove := false
+			for range 6 {
+				tt.Key(0, ui.KeyTab)
+				if btn, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked"); ok && btn.Focused {
+					focusedRemove = true
+					break
+				}
+			}
+			if !focusedRemove {
+				t.Fatal("Remove Locked button was not reachable via keyboard Tab")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !slices.Equal(ids, []string{"a"}) || changes != 2 {
+				t.Fatalf("after keyboard removing disabled ID: ids=%v changes=%d", ids, changes)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked"); ok {
+				t.Fatal("removed disabled chip remained rendered")
+			}
+		})
+	}
+}
+
 func TestMultiSelectSummaryPreservesRepeatedValues(t *testing.T) {
 	choices := []picker.SelectOption{{ID: "a", Label: "First A"}, {ID: "a", Label: "Later A"}}
 	for _, name := range []string{"B", "C", "D", "E", "F", "G", "H", "I"} {

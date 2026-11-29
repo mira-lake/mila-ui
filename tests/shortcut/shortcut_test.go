@@ -1090,3 +1090,102 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
+	shared := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	other := shortcut.NewChord(ui.Ctrl, ui.KeyJ)
+	idx := shortcut.IndexBindings([]shortcut.Binding{
+		{ID: "a", Label: "Palette", Scope: "Always", Chord: shared},
+		{ID: "b", Label: "Search", Scope: "editorFocus", Chord: shared},
+		{ID: "c", Label: "Terminal Find", Scope: "terminalFocus", Chord: shared},
+		{ID: "empty", Label: "Empty", Scope: "Always"},
+	}, nil)
+	if first := idx.FirstConflict(shared, "b", "editorFocus"); first == nil || first.ID != "a" {
+		t.Fatalf("FirstConflict = %+v, want a", first)
+	}
+	if conflicts := idx.Conflicts(shared, "a", "Always"); len(conflicts) != 2 || conflicts[0].ID != "b" || conflicts[1].ID != "c" {
+		t.Fatalf("Conflicts(a) = %+v, want [b, c]", conflicts)
+	}
+	if conflicts := idx.Conflicts(shared, "b", "editorFocus"); len(conflicts) != 1 || conflicts[0].ID != "a" {
+		t.Fatalf("Conflicts(b) = %+v, want [a]", conflicts)
+	}
+	if got := idx.Conflicts(other, "a", "Always"); len(got) != 0 {
+		t.Fatalf("unexpected conflict on distinct chord: %+v", got)
+	}
+
+	// Custom ConflictFunc takes precedence over Bindings: an exempted pair must not
+	// show a stale Bindings badge, and explicit ActiveConflicts drives the idle badge
+	// without querying ConflictFunc on idle frames.
+	bound := shared
+	var state shortcut.RecorderState
+	var active []shortcut.Conflict
+	exempt := true
+	idleCalls := 0
+	recordingPhase := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			BindingID: "a",
+			Label:     "Palette",
+			Scope:     "Always",
+			Platform:  shortcut.PlatformStandard,
+			Compact:   true,
+			Bindings: []shortcut.Binding{
+				{ID: "a", Label: "Palette", Scope: "Always", Chord: bound},
+				{ID: "b", Label: "Search", Scope: "editorFocus", Chord: shared},
+			},
+			ConflictFunc: func(candidate shortcut.Chord, selfID, selfScope string) *shortcut.Conflict {
+				if !recordingPhase {
+					idleCalls++
+				}
+				if exempt {
+					return nil
+				}
+				return &shortcut.Conflict{ID: "custom", Label: "Custom Action", Scope: "editor"}
+			},
+			ActiveConflicts: active,
+		})
+	}, 480, 200)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if idleCalls != 0 {
+		t.Fatalf("ConflictFunc was called %d times while idle", idleCalls)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Search (editorFocus)"); ok {
+		t.Fatal("Bindings leaked persistent conflict badge when ConflictFunc owns conflict detection")
+	}
+
+	// Supplying explicit ActiveConflicts renders the muted badge and trigger description,
+	// then clears dynamically when the host resolves the overlap.
+	active = []shortcut.Conflict{{ID: "custom", Label: "Custom Action", Scope: "editor"}}
+	tt.Frame()
+	if idleCalls != 0 {
+		t.Fatalf("ConflictFunc was called %d times while showing ActiveConflicts", idleCalls)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); !ok {
+		t.Fatal("missing persistent conflict badge for explicit ActiveConflicts")
+	}
+	if trig, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K"); !ok || trig.Description != "Already used by Custom Action (editor)" {
+		t.Fatalf("trigger description = %q (ok=%v)", trig.Description, ok)
+	}
+
+	// Recording a conflicting chord with custom rule triggers confirmation, then clearing ActiveConflicts clears badge.
+	exempt = false
+	recordingPhase = true
+	trig, _ := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.Key(ui.Ctrl, ui.KeyL)
+	if !state.HasConflict() || !tt.HasText("Already used by Custom Action (editor)") {
+		t.Fatalf("expected custom conflict confirmation banner, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Use anyway"); err != nil {
+		t.Fatal(err)
+	}
+	recordingPhase = false
+	active = nil
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); ok {
+		t.Fatal("persistent conflict badge did not clear after ActiveConflicts became nil")
+	}
+}

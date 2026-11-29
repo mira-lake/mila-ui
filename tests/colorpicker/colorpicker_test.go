@@ -1077,13 +1077,15 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 	state.Open = true
 	state.Format = colorpicker.FormatRGB
 	color := ui.Hex("#2563eb")
+	sameColor := color
+	active := &color
 	swatches := []ui.Color{ui.Hex("#2867a8")}
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
+			colorpicker.ColorPicker(c, &state, active, colorpicker.Options{
 				Label:        "Accent",
 				Swatches:     swatches,
 				ReduceMotion: true,
@@ -1092,42 +1094,62 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 	}, 440, 560)
 	tt.SetLocale("en")
 
-	// Enter an out-of-gamut OKLCH value -> maps into sRGB and shows the quiet clamped hint.
-	if err := tt.Click("Color value"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("oklch(0.7 0.4 30)")
-	if state.Invalid() || !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
-		t.Fatalf("expected gamut-clamped hint while typing: invalid=%v clamped=%v texts=%q", state.Invalid(), state.Clamped(), tt.Texts())
+	typeOutOfGamut := func() {
+		t.Helper()
+		if err := tt.Click("Color value"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("oklch(0.7 0.4 30)")
+		if state.Invalid() || !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
+			t.Fatalf("expected gamut-clamped hint while typing: invalid=%v clamped=%v texts=%q", state.Invalid(), state.Clamped(), tt.Texts())
+		}
 	}
 
-	// Pressing Enter normalizes the text to the current RGB format while keeping the clamped hint visible.
+	// 1. Fresh out-of-gamut draft -> Enter normalizes text to RGB while keeping the clamped hint.
+	typeOutOfGamut()
 	tt.Key(0, ui.KeyEnter)
-	if state.Draft() != colorpicker.FormatColor(color, colorpicker.FormatRGB) {
+	if state.Draft() != colorpicker.FormatColor(*active, colorpicker.FormatRGB) {
 		t.Fatalf("Enter did not normalize draft to RGB: got %q", state.Draft())
 	}
 	if !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
 		t.Fatalf("Enter cleared gamut-clamped hint prematurely: clamped=%v texts=%q", state.Clamped(), tt.Texts())
 	}
 
-	// Blurring and cycling format directly (without opening any dropdown menu) keep the hint readable.
+	// 2. Fresh unsubmitted out-of-gamut draft -> Tab blur normalizes manualDraft while keeping the clamped hint.
+	typeOutOfGamut()
+	if state.Draft() != "oklch(0.7 0.4 30)" {
+		t.Fatalf("expected raw unsubmitted draft before Tab blur, got %q", state.Draft())
+	}
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
+	if state.Draft() != colorpicker.FormatColor(*active, colorpicker.FormatRGB) {
+		t.Fatalf("Tab blur did not normalize unsubmitted draft to RGB: got %q", state.Draft())
+	}
 	if !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
 		t.Fatalf("blur cleared gamut-clamped hint prematurely: clamped=%v texts=%q", state.Clamped(), tt.Texts())
+	}
+
+	// 3. Fresh unsubmitted out-of-gamut draft -> direct format button click cycles format,
+	// normalizes draft without opening a menu, and keeps the clamped hint readable.
+	typeOutOfGamut()
+	if state.Draft() != "oklch(0.7 0.4 30)" {
+		t.Fatalf("expected raw unsubmitted draft before format cycle, got %q", state.Draft())
 	}
 	if err := tt.Click("Color format"); err != nil {
 		t.Fatal(err)
 	}
-	if state.Format != colorpicker.FormatHSL || !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
-		t.Fatalf("format cycle lost format or clamped hint: format=%v clamped=%v", state.Format, state.Clamped())
+	if state.Format != colorpicker.FormatHSL || state.Draft() != colorpicker.FormatColor(*active, colorpicker.FormatHSL) {
+		t.Fatalf("format cycle did not switch and normalize draft: format=%v draft=%q", state.Format, state.Draft())
+	}
+	if !state.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
+		t.Fatalf("format cycle cleared gamut-clamped hint prematurely: clamped=%v texts=%q", state.Clamped(), tt.Texts())
 	}
 	if _, hasMenu := tt.AccessByRole(ui.RoleMenu, ""); hasMenu {
 		t.Fatal("format cycle button unexpectedly opened a menu")
 	}
 
-	// Editing a new in-gamut value clears the clamped hint immediately.
+	// 4. Editing a new in-gamut value clears the clamped hint immediately.
 	if err := tt.Click("Color value"); err != nil {
 		t.Fatal(err)
 	}
@@ -1137,12 +1159,28 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 		t.Fatalf("in-gamut edit did not clear clamped hint: clamped=%v texts=%q", state.Clamped(), tt.Texts())
 	}
 
-	// Re-trigger clamped hint, then verify closing the panel resets it for the next open.
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("oklch(0.7 0.4 30)")
+	// 5. Rebinding to a different *ui.Color pointer holding the same sRGB value clears the clamped hint.
+	typeOutOfGamut()
+	sameColor = *active
+	active = &sameColor
+	tt.Frame()
+	if state.Clamped() || tt.HasText("Mapped into sRGB gamut.") {
+		t.Fatalf("same-value pointer rebind did not clear clamped hint: clamped=%v texts=%q", state.Clamped(), tt.Texts())
+	}
+
+	// 6. ResetDraft clears the clamped hint while staying open.
+	typeOutOfGamut()
+	state.ResetDraft(*active)
+	tt.Frame()
+	if state.Clamped() || tt.HasText("Mapped into sRGB gamut.") {
+		t.Fatalf("ResetDraft did not clear clamped hint: clamped=%v texts=%q", state.Clamped(), tt.Texts())
+	}
+
+	// 7. Closing the panel after an accepted clamped input resets the clamped hint for the next open.
+	typeOutOfGamut()
 	tt.Key(0, ui.KeyEnter)
 	if !state.Clamped() {
-		t.Fatal("expected clamped hint on second out-of-gamut input")
+		t.Fatal("expected clamped hint to persist after Enter before close")
 	}
 	tt.Key(0, ui.KeyEscape)
 	if state.Open || state.Clamped() {
