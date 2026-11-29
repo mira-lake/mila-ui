@@ -115,6 +115,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"日期时间滚轮":       icons.Calendar,
 	"饼环图":          icons.ChartPie,
 	"柱状图":          icons.ChartColumn,
+	"图表卡片":         icons.ChartColumn,
 	"面积图":          icons.ChartArea,
 	"折线图":          icons.ChartLine,
 	"迷你趋势图":        icons.ChartSpline,

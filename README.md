@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 520 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 522 forms across 85 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -190,7 +190,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
-| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/normalized bar, and pie/donut charts |
+| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, pie/donut charts, and framed chart cards |
 | | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
 | | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
 | | [ui/terrain](ui/terrain) | 3D isometric/perspective activity terrain with orbit and fly-to-cell camera |

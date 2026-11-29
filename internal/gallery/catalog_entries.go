@@ -341,6 +341,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("BarChart-05", "100% Stacked Bar Chart", barChartCatalogEntry(4)),
 	catalogIdentity("BarChart-06", "Diverging Bar Chart", barChartCatalogEntry(5)),
 	catalogIdentity("BarChart-07", "Target Bar Chart", barChartCatalogEntry(6)),
+	catalogIdentity("ChartCard-01", "Daily Breakdown Chart Card", chartCardCatalogEntry(0)),
+	catalogIdentity("ChartCard-02", "Horizontal Breakdown Chart Card", chartCardCatalogEntry(1)),
 	catalogIdentity("PieChart-01", "Basic Pie Chart", pieChartCatalogEntry(0)),
 	catalogIdentity("PieChart-02", "Donut Chart", pieChartCatalogEntry(1)),
 	catalogIdentity("PieChart-03", "Metric Donut Chart", pieChartCatalogEntry(2)),

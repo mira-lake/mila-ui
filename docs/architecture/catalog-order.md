@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 520 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 522 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -94,6 +94,7 @@ The inventory lists all 520 active forms in display order. Sidebar positions cou
 - **折线图**: `LineChart-01`, `LineChart-02`, `LineChart-03`, `LineChart-04`, `LineChart-05`, `LineChart-06`.
 - **面积图**: `AreaChart-01`, `AreaChart-02`, `AreaChart-03`, `AreaChart-04`, `AreaChart-05`.
 - **柱状图**: `BarChart-01`, `BarChart-02`, `BarChart-03`, `BarChart-04`, `BarChart-05`, `BarChart-06`, `BarChart-07`.
+- **图表卡片**: `ChartCard-01`, `ChartCard-02`.
 - **饼环图**: `PieChart-01`, `PieChart-02`, `PieChart-03`, `PieChart-04`.
 - **迷你趋势图**: `Sparkline-01`, `Sparkline-02`, `Sparkline-03`.
 - **环形仪表**: `Gauge-01`, `Gauge-02`, `Gauge-03`, `Gauge-04`, `Gauge-05`.
