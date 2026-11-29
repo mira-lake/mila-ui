@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 from build_cache import BuildCache, prune_cache
@@ -79,6 +80,7 @@ class BuildJob:
         self.root = Path(root or os.environ.get('MILA_BUILD_ROOT', Path.home()/'.cache/mila-ui/build-work')).absolute()
         self.cache = BuildCache(cache_root)
         self.process = None
+        self.path = None
 
     def __enter__(self):
         scratch, cache = self.root.resolve(), self.cache.root.resolve()
@@ -120,10 +122,14 @@ class BuildJob:
             return self
         except BaseException:
             try:
-                if hasattr(self.cache, 'lock'):
-                    self.cache.__exit__(maintain=False)
+                if self.path is not None:
+                    shutil.rmtree(self.path)
             finally:
-                self.lock.close()
+                try:
+                    if hasattr(self.cache, 'lock'):
+                        self.cache.__exit__(maintain=False)
+                finally:
+                    self.lock.close()
             raise
 
     def run(self, command):
@@ -141,16 +147,19 @@ class BuildJob:
     def stop(self):
         if self.process is None:
             return
-        if alive(self.process.pid):
+        group = self.process.pid
+        if alive(group):
             with contextlib.suppress(ProcessLookupError):
-                os.killpg(self.process.pid, signal.SIGTERM)
+                os.killpg(group, signal.SIGTERM)
+        deadline = time.monotonic() + 5
         try:
-            self.process.wait(timeout=5)
+            self.process.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             pass
-        if alive(self.process.pid):
+        if not wait_for_group(group, deadline):
             with contextlib.suppress(ProcessLookupError):
-                os.killpg(self.process.pid, signal.SIGKILL)
+                os.killpg(group, signal.SIGKILL)
+            wait_for_group(group, time.monotonic() + 0.5)
         self.process.wait()
 
     def __exit__(self, *_):
@@ -165,6 +174,15 @@ class BuildJob:
                 self.cache.__exit__(maintain=reclaimed)
             finally:
                 self.lock.close()
+
+
+def wait_for_group(group, deadline):
+    while alive(group):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(0.05, remaining))
+    return True
 
 
 def active_job():

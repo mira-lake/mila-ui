@@ -2,17 +2,18 @@ package architecture_test
 
 import (
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -310,8 +311,7 @@ func checkTestkit(t *testing.T, root string) {
 			t.Errorf("parse %s: %v", path, err)
 			continue
 		}
-		for _, imp := range parsed.Imports {
-			dependency, _ := strconv.Unquote(imp.Path.Value)
+		for _, dependency := range fileImports(parsed) {
 			if dependency != "github.com/egoist/mygo/ui" &&
 				(!slices.Contains(std, dependency) || strings.HasPrefix(dependency, "vendor/")) {
 				t.Errorf("%s: testkit cannot import %q", path, dependency)
@@ -323,37 +323,21 @@ func checkTestkit(t *testing.T, root string) {
 // TestStrictLayerDAG checks responsibility boundaries separately from graph order.
 // Every build-tag branch is included; library code never depends on its consumers.
 func TestStrictLayerDAG(t *testing.T) {
-	root := repoRoot(t)
 	graph := map[string][]string{}
-	for _, tree := range []string{"ui", "internal/uikernel", "internal/uishared"} {
-		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
-			}
-			pkg, _ := filepath.Rel(root, filepath.Dir(path))
-			pkg = filepath.ToSlash(pkg)
-			if _, ok := responsibilityLayer[pkg]; !ok {
-				t.Errorf("unregistered library responsibility: %s", pkg)
-			}
-			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
-			if err != nil {
-				return err
-			}
-			for _, imp := range f.Imports {
-				dependency := strings.Trim(imp.Path.Value, `"`)
-				if problem := libraryImportProblem(pkg, dependency); problem != "" {
-					t.Errorf("%s: %s", path, problem)
-				}
-				if strings.HasPrefix(dependency, modulePath+"/") {
-					graph[pkg] = append(graph[pkg], strings.TrimPrefix(dependency, modulePath+"/"))
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
+	walkLibrarySources(t, func(name string, f *ast.File) {
+		pkg := path.Dir(name)
+		if _, ok := responsibilityLayer[pkg]; !ok {
+			t.Errorf("unregistered library responsibility: %s", pkg)
 		}
-	}
+		for _, dependency := range fileImports(f) {
+			if problem := libraryImportProblem(pkg, dependency); problem != "" {
+				t.Errorf("%s: %s", name, problem)
+			}
+			if strings.HasPrefix(dependency, modulePath+"/") {
+				graph[pkg] = append(graph[pkg], strings.TrimPrefix(dependency, modulePath+"/"))
+			}
+		}
+	})
 	for _, edge := range unusedPeerCompositionEdges(graph, peerComposition) {
 		t.Errorf("unused peer composition: %s", edge)
 	}
@@ -366,22 +350,9 @@ func TestStrictLayerDAG(t *testing.T) {
 // "// Package <pkg> ..." overview in doc.go and that every exported type, func,
 // and method begins its GoDoc comment with its exact exported identifier.
 func TestGoDocCommentConventions(t *testing.T) {
-	root := repoRoot(t)
-	uiRoot := filepath.Join(root, "ui")
-	fset := token.NewFileSet()
-
-	err := filepath.WalkDir(uiRoot, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
-			return err
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
-		if err != nil {
-			t.Errorf("parse %s: %v", rel, err)
-			return nil
-		}
-		if filepath.Base(path) == "doc.go" {
+	walkPublicUIPackages(t, func(rel string, _ *token.FileSet, src uiSource) {
+		f := src.syntax
+		if path.Base(rel) == "doc.go" {
 			pkg := f.Name.Name
 			doc := ""
 			if f.Doc != nil {
@@ -396,22 +367,11 @@ func TestGoDocCommentConventions(t *testing.T) {
 			t.Errorf("%s: %s", rel, problem)
 		}
 
-		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func hasSymbolPrefix(doc, name string) bool {
 	return doc == name || strings.HasPrefix(doc, name+" ") || strings.HasPrefix(doc, name+"\n")
-}
-
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
 
 // TestPublicMarkdownLinks checks the files and anchors distributed with the repository.

@@ -76,6 +76,9 @@ func indexSummary(pkg, summary string) string {
 			summary = prefix[:space] + "…"
 		}
 	}
+	if summary == "" {
+		return ""
+	}
 	first, size := utf8.DecodeRuneInString(summary)
 	return string(unicode.ToUpper(first)) + summary[size:]
 }

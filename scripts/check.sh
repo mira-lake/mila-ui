@@ -38,6 +38,7 @@ python3 scripts/check-doc-examples.py "${1:-official}"
 "${check_go[@]}" test -count=1 -timeout=20m -coverpkg=./ui/... ./...
 "${check_go[@]}" tool mygo vet .
 check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
+trap 'rm -rf -- "$check_output"' EXIT
 printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"
 "${check_go[@]}" build -o "$check_output/gallery" ./cmd/gallery
 GOOS=js GOARCH=wasm "${check_go[@]}" build -o "$check_output/gallery.wasm" ./cmd/gallery

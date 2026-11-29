@@ -11,11 +11,14 @@ import (
 	"go/types"
 	"io"
 	"io/fs"
+	"iter"
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +87,102 @@ type productionFile struct {
 	info *types.Info
 }
 
+func fileImports(f *ast.File) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, spec := range f.Imports {
+			dependency, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				continue
+			}
+			name := path.Base(dependency)
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			if !yield(name, dependency) {
+				return
+			}
+		}
+	}
+}
+
+type uiSources struct {
+	fset  *token.FileSet
+	files map[string]uiSource
+	names []string
+}
+
+// Keep the syntax read-only so the source checks share one parse of all build variants.
+var uiSourceFiles = sync.OnceValues(func() (uiSources, error) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		return uiSources{}, err
+	}
+	sources := uiSources{fset: token.NewFileSet(), files: map[string]uiSource{}}
+	err = walkGoSources(root, "ui", func(name, filename string) error {
+		data, err := os.ReadFile(filename)
+		if err != nil {
+			return err
+		}
+		file, err := parser.ParseFile(sources.fset, filename, data, parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		if !strings.HasSuffix(name, officialSuffix) && !strings.HasSuffix(name, enhancedSuffix) {
+			data = nil
+		}
+		sources.files[name] = uiSource{file, data}
+		sources.names = append(sources.names, name)
+		return nil
+	})
+	return sources, err
+})
+
+func walkGoSources(root, tree string, visit func(name, filename string) error) error {
+	return fs.WalkDir(os.DirFS(root), tree, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go") {
+			return err
+		}
+		return visit(name, filepath.Join(root, filepath.FromSlash(name)))
+	})
+}
+
+func walkPublicUIPackages(t *testing.T, visit func(string, *token.FileSet, uiSource)) {
+	t.Helper()
+	sources, err := uiSourceFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range sources.names {
+		visit(name, sources.fset, sources.files[name])
+	}
+}
+
+func walkLibrarySources(t *testing.T, visit func(string, *ast.File)) {
+	t.Helper()
+	walkPublicUIPackages(t, func(name string, _ *token.FileSet, source uiSource) {
+		if !strings.HasSuffix(name, "_test.go") {
+			visit(name, source.syntax)
+		}
+	})
+	root := repoRoot(t)
+	fset := token.NewFileSet()
+	for _, tree := range []string{"internal/uikernel", "internal/uishared"} {
+		err := walkGoSources(root, tree, func(name, filename string) error {
+			if strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(fset, filename, nil, parser.SkipObjectResolution)
+			if err == nil {
+				visit(name, file)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func newTypeInfo() *types.Info {
 	return &types.Info{
 		Types:      make(map[ast.Expr]types.TypeAndValue),
@@ -98,8 +197,12 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	sources, err := uiSourceFiles()
+	if err != nil {
+		return nil, err
+	}
 	result := map[string]productionFile{}
-	fset := token.NewFileSet()
+	fset := sources.fset
 	conf := types.Config{Importer: newExportImporter(fset, index.exports)}
 	for _, pkg := range index.packages {
 		rel, local := strings.CutPrefix(pkg.ImportPath, modulePath+"/")
@@ -112,35 +215,40 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 		info := newTypeInfo()
 		var files []*ast.File
 		for _, name := range pkg.GoFiles {
-			f, err := parser.ParseFile(fset, filepath.Join(pkg.Dir, name), nil, 0)
-			if err != nil {
-				return nil, err
+			key := rel + "/" + name
+			f := sources.files[key].syntax
+			if f == nil {
+				var err error
+				f, err = parser.ParseFile(fset, filepath.Join(pkg.Dir, name), nil, 0)
+				if err != nil {
+					return nil, err
+				}
 			}
 			files = append(files, f)
-			result[rel+"/"+name] = productionFile{f, info}
+			result[key] = productionFile{f, info}
 		}
 		if _, err := conf.Check(pkg.ImportPath, fset, files, info); err != nil {
 			return nil, err
 		}
 	}
-	// Parse inactive files separately so mutually exclusive declarations never share a type check.
-	for _, tree := range []string{"ui", "internal/uishared"} {
-		err := fs.WalkDir(os.DirFS("../.."), tree, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
-			}
-			if _, ok := result[path]; !ok {
-				f, err := parser.ParseFile(fset, filepath.Join("../..", path), nil, 0)
-				if err != nil {
-					return err
-				}
-				result[path] = productionFile{file: f}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+	// Keep inactive variants available for checks that only need syntax.
+	for name, source := range sources.files {
+		if _, ok := result[name]; !ok && !strings.HasSuffix(name, "_test.go") {
+			result[name] = productionFile{file: source.syntax}
 		}
+	}
+	err = walkGoSources("../..", "internal/uishared", func(name, filename string) error {
+		if _, ok := result[name]; ok || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, filename, nil, 0)
+		if err == nil {
+			result[name] = productionFile{file: file}
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return result, nil
 })

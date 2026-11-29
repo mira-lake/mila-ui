@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,10 @@ type gallerySource struct {
 }
 
 type bindings map[string]any
+
+// Cloning a scope preserves existing variables while allowing local declarations
+// to bind the same name independently.
+type evalScope map[string]*any
 
 func (in catalogInputs) parseGallery() (*gallerySource, error) {
 	fset, files, err := in.gallery.parse(0)
@@ -84,7 +89,7 @@ func decodeMessages(data []byte, locale string) (map[string]string, error) {
 	return messages, nil
 }
 
-func (g *gallerySource) eval(node ast.Expr, scope bindings, depth int) any {
+func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 	if depth > 64 {
 		return nil
 	}
@@ -101,7 +106,7 @@ func (g *gallerySource) eval(node ast.Expr, scope bindings, depth int) any {
 		}
 	case *ast.Ident:
 		if value, ok := scope[node.Name]; ok {
-			return value
+			return *value
 		}
 		switch node.Name {
 		case "true":
@@ -226,7 +231,7 @@ func dataBinary(op token.Token, x, y any) any {
 	return nil
 }
 
-func (g *gallerySource) entry(literal *ast.CompositeLit, scope bindings, depth int) bindings {
+func (g *gallerySource) entry(literal *ast.CompositeLit, scope evalScope, depth int) bindings {
 	row := bindings{}
 	for _, elt := range literal.Elts {
 		if field, ok := elt.(*ast.KeyValueExpr); ok {
@@ -292,12 +297,12 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 		if fn == nil || depth > 64 || !isDataFunction(fn) {
 			return nil
 		}
-		scope := bindings{}
+		scope := evalScope{}
 		i := 0
 		for _, field := range fn.Type.Params.List {
 			for _, param := range field.Names {
 				if i < len(args) {
-					scope[param.Name] = args[i]
+					scope[param.Name] = new(args[i])
 				}
 				i++
 			}
@@ -316,7 +321,7 @@ func isDataFunction(fn *ast.FuncDecl) bool {
 	return ok && (result.Name == "string" || result.Name == "CatalogEntry")
 }
 
-func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (any, bool) {
+func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) (any, bool) {
 	eval := func(expr ast.Expr) any { return g.eval(expr, scope, depth+1) }
 	for _, node := range stmts {
 		switch node := node.(type) {
@@ -329,7 +334,11 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (
 				for i, expr := range node.Lhs {
 					switch expr := expr.(type) {
 					case *ast.Ident:
-						scope[expr.Name] = values[i]
+						if variable := scope[expr.Name]; node.Tok == token.ASSIGN && variable != nil {
+							*variable = values[i]
+						} else {
+							scope[expr.Name] = &values[i]
+						}
 					case *ast.SelectorExpr:
 						if fields, ok := eval(expr.X).(bindings); ok {
 							switch name := expr.Sel.Name; name {
@@ -343,28 +352,33 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (
 				}
 			}
 		case *ast.IfStmt:
+			local := maps.Clone(scope)
 			if node.Init != nil {
-				g.evalBlock([]ast.Stmt{node.Init}, scope, depth)
+				g.evalBlock([]ast.Stmt{node.Init}, local, depth)
 			}
-			condition, ok := eval(node.Cond).(bool)
+			condition, ok := g.eval(node.Cond, local, depth+1).(bool)
 			if !ok {
 				continue
 			}
 			if condition {
-				if value, returned := g.evalBlock(node.Body.List, scope, depth); returned {
+				if value, returned := g.evalBlock(node.Body.List, local, depth); returned {
 					return value, true
 				}
 			} else if node.Else != nil {
-				if value, returned := g.evalBlock([]ast.Stmt{node.Else}, scope, depth); returned {
+				if value, returned := g.evalBlock([]ast.Stmt{node.Else}, local, depth); returned {
 					return value, true
 				}
 			}
 		case *ast.BlockStmt:
-			if value, returned := g.evalBlock(node.List, scope, depth); returned {
+			if value, returned := g.evalBlock(node.List, maps.Clone(scope), depth); returned {
 				return value, true
 			}
 		case *ast.SwitchStmt:
-			tag := eval(node.Tag)
+			local := maps.Clone(scope)
+			if node.Init != nil {
+				g.evalBlock([]ast.Stmt{node.Init}, local, depth)
+			}
+			tag := g.eval(node.Tag, local, depth+1)
 			if node.Tag == nil {
 				tag = true
 			}
@@ -375,13 +389,13 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope bindings, depth int) (
 					body = clause.Body
 				}
 				if slices.ContainsFunc(clause.List, func(expr ast.Expr) bool {
-					return dataBinary(token.EQL, tag, eval(expr)) == true
+					return dataBinary(token.EQL, tag, g.eval(expr, local, depth+1)) == true
 				}) {
 					body = clause.Body
 					break
 				}
 			}
-			if value, returned := g.evalBlock(body, scope, depth); returned {
+			if value, returned := g.evalBlock(body, local, depth); returned {
 				return value, true
 			}
 		case *ast.ReturnStmt:

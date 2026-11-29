@@ -69,19 +69,7 @@ func catalogReferences(catalog componentCatalog, query string) []form {
 	if !strings.ContainsAny(query, "-#") {
 		return nil
 	}
-	byCode := make(map[string]form)
-	byID := make(map[string]string)
-	byPage := make(map[int]string)
-	for _, module := range catalog.modules {
-		for _, entry := range module.forms {
-			byCode[strings.ToLower(entry.Code)] = entry
-			byID[entry.id] = entry.Code
-			if entry.hasPage {
-				byPage[entry.page] = entry.Code
-			}
-		}
-	}
-	code := func(v string) string { return byCode[strings.ToLower(v)].Code }
+	code := func(v string) string { return catalog.byCode[strings.ToLower(v)].Code }
 	route := func(v string) string {
 		if v == "" {
 			return ""
@@ -89,19 +77,19 @@ func catalogReferences(catalog componentCatalog, query string) []form {
 		if match := code(v); match != "" {
 			return match
 		}
-		if match := byID[v]; match != "" {
+		if match := catalog.byID[v]; match != "" {
 			return match
 		}
 		page, err := strconv.Atoi(v)
 		if err != nil {
 			return ""
 		}
-		return byPage[page]
+		return catalog.byPage[page]
 	}
 	_, codes := catalogref.Read(query, code, route)
 	out := make([]form, 0, len(codes))
 	for _, c := range codes {
-		out = append(out, byCode[strings.ToLower(c)])
+		out = append(out, catalog.byCode[strings.ToLower(c)])
 	}
 	return out
 }

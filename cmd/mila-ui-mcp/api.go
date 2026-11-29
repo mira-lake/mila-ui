@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
 	"go/ast"
-	"go/doc"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -114,12 +112,18 @@ func readPackageAPI(source fs.FS, pkg string) (packageAPI, error) {
 	if err != nil {
 		return packageAPI{}, err
 	}
-	documentation, err := doc.NewFromFiles(fset, files, modulePath+"/"+pkg, doc.AllDecls|doc.PreserveAST)
-	if err != nil {
-		return packageAPI{}, fmt.Errorf("document %s: %w", pkg, err)
-	}
-	api := packageAPI{Package: pkg, Doc: documentation.Doc}
+	return readPackageAPIFromFiles(pkg, fset, files)
+}
+
+func readPackageAPIFromFiles(pkg string, fset *token.FileSet, files []*ast.File) (packageAPI, error) {
+	api := packageAPI{Package: pkg}
 	for _, file := range files {
+		if file.Doc != nil {
+			if api.Doc != "" {
+				api.Doc += "\n"
+			}
+			api.Doc += file.Doc.Text()
+		}
 		build, err := fileDeclarationBuild(fset.File(file.Package), file)
 		if err != nil {
 			return packageAPI{}, err

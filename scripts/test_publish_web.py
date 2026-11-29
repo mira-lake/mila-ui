@@ -58,6 +58,46 @@ class DeploymentVersionTest(unittest.TestCase):
 
 
 class PayloadLifecycleTest(unittest.TestCase):
+    def test_equal_assets_share_one_upload_and_keep_both_manifest_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp)
+            public = record/'public'
+            public.mkdir()
+            (public/'first.js').write_text('same')
+            (public/'second.js').write_text('same')
+            (public/'third.js').write_text('different')
+            (public/'_headers').write_text('headers')
+            config = {'project': 'example', 'output': tmp}
+            info = {'version': 'build-1', 'commit': 'sha', 'working_tree_dirty': False}
+            target = '/projects/example'
+            hashes = []
+
+            def api(path, token, method='GET', payload=None, content_type=None, **_):
+                if path.endswith('upload-token'):
+                    return {'jwt': 'fixture'}
+                if path.endswith('check-missing'):
+                    hashes.extend(payload['hashes'])
+                    self.assertEqual(len(hashes), 2)
+                    self.assertEqual(hashes, sorted(set(hashes)))
+                    return hashes
+                if path.endswith('/upload'):
+                    self.assertCountEqual([asset['key'] for asset in payload], hashes)
+                if path.endswith('upsert-hashes'):
+                    self.assertEqual(payload['hashes'], hashes)
+                if path == target:
+                    return {'production_branch': 'main'}
+                if path.endswith('/deployments'):
+                    manifest = json.loads(payload.split(b'\r\n')[3])
+                    self.assertEqual(manifest['/first.js'], manifest['/second.js'])
+                    self.assertCountEqual(set(manifest.values()), hashes)
+                return {'id': 'deployment', 'url': 'https://fixed.example', 'latest_stage': {'status': 'success'}}
+
+            with (patch.object(publisher, 'api', side_effect=api) as requests,
+                  patch.object(publisher, 'confirms_version', return_value=True)):
+                publisher._upload_and_deploy(config, False, (target, 'token', 'main', 'preview'),
+                                             public, record, info)
+            self.assertEqual(sum(call.args[0].endswith('/upload') for call in requests.call_args_list), 1)
+
     def test_publication_and_guard_failures(self):
         from build_job import BuildJob
         cases = ('main', 'preview', 'compile-error', 'main-advanced', 'custom-production',

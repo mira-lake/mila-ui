@@ -13,6 +13,30 @@ import unittest
 from test_worktree import Repository, SCRIPTS
 
 
+class CheckOutputTest(unittest.TestCase):
+    def test_gate_reclaims_outputs_on_success_and_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts, commands, scratch = root/'scripts', root/'bin', root/'scratch'
+            for directory in (scripts, commands, scratch):
+                directory.mkdir()
+            script = scripts/'check.sh'
+            shutil.copyfile(SCRIPTS/'check.sh', script)
+            for name in ('python3', 'git', 'gofmt', 'go'):
+                command = commands/name
+                command.write_text('#!/bin/sh\n[ "$1" != build ] || exit "$BUILD_STATUS"\n')
+                command.chmod(0o755)
+            for status in (0, 7):
+                with self.subTest(status=status):
+                    result = subprocess.run(['bash', str(script), 'official'],
+                                            env=dict(os.environ, TMPDIR=str(scratch),
+                                                     PATH=str(commands)+os.pathsep+os.environ['PATH'],
+                                                     BUILD_STATUS=str(status)),
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                    self.assertEqual(list(scratch.iterdir()), [])
+
+
 class QuickCheckScratchTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -94,6 +118,17 @@ sys.stdin.read()
     def finish(self, process):
         output, _ = process.communicate(timeout=10)
         self.assertEqual(process.returncode, 0, output)
+
+    def test_blank_go_binary_does_not_add_checkout_to_path(self):
+        r = self.repo
+        r.git(r.primary, 'config', 'mila.goBinary', '  ')
+        result = subprocess.run(
+            [sys.executable, '-c',
+             'import runpy,sys; print(runpy.run_path(sys.argv[1])["build_env"]()["PATH"])',
+             str(SCRIPTS/'verify.py')],
+            cwd=r.primary, env=self.env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(result.stdout.rstrip('\n'), self.env['PATH'])
 
     def test_linked_worktrees_enter_while_an_unrelated_build_holds_the_default_lock(self):
         r = self.repo

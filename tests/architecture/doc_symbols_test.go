@@ -1,0 +1,373 @@
+package architecture_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
+
+func TestPublicDocumentSymbols(t *testing.T) {
+	root := repoRoot(t)
+	exports := loadPublicUIExports(t)
+	tree := os.DirFS(root)
+	err := fs.WalkDir(tree, "docs", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
+			return err
+		}
+		data, err := fs.ReadFile(tree, path)
+		if err != nil {
+			return err
+		}
+		for _, msg := range unknownDocumentSymbols(path, string(data), exports) {
+			t.Error(msg)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// These prose spans describe a migration's old spelling and native MyGo
+// members that share a package name with a Mila UI package.
+var otherDocumentAPIs = map[string][]string{
+	"docs/architecture/migration.md": {"`button.ButtonOptions{Style: button.ButtonStyle{}}`"},
+	"docs/architecture/sdk-enhancements.md": {
+		"`markdown.CodeBlockView.CopyButton`", "`markdown.Options.Find`", "`markdown.Reveal.Blur`",
+	},
+}
+
+func TestDocumentSymbolExceptionSpans(t *testing.T) {
+	root := repoRoot(t)
+	for file, spans := range otherDocumentAPIs {
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		prose, _ := documentExamples(string(data))
+		for _, span := range spans {
+			if !strings.Contains(prose, span) {
+				t.Errorf("%s: remove the unused symbol exception for %s", file, span)
+			}
+		}
+	}
+}
+
+func unknownDocumentSymbols(filename, text string, exports map[string]map[string]bool) []string {
+	prose, blocks := documentExamples(text)
+	for _, span := range otherDocumentAPIs[filename] {
+		prose = strings.ReplaceAll(prose, span, "")
+	}
+	var references strings.Builder
+	references.WriteString(prose)
+	var pageImports documentImports
+	var hasImportBlock bool
+	for _, file := range blocks {
+		imports := pageImports
+		explicit := len(file.Imports) > 0
+		if explicit {
+			imports = exampleImports(file)
+			// Fragments inherit the page's import block, or the first example
+			// that imports this library. Complete programs have their own scope.
+			if isImportBlock(file) {
+				pageImports, hasImportBlock = imports, true
+			} else if !hasImportBlock && (pageImports.paths == nil || !pageImports.hasLibrary && imports.hasLibrary) {
+				pageImports = imports
+			}
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || !sel.Sel.IsExported() {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok || id.Obj != nil {
+				return true // A field or method on a value declared in the example.
+			}
+			pkg := id.Name
+			if imported, ok := imports.paths[id.Name]; ok {
+				if !strings.HasPrefix(imported, milaUIPrefix) {
+					return true
+				}
+				pkg = path.Base(imported)
+			} else if explicit || imports.hasLibrary {
+				return true // A host binding outside the documented imports.
+			}
+			fmt.Fprintf(&references, "\n%s.%s", pkg, sel.Sel.Name)
+			return true
+		})
+	}
+	return unknownSkillSymbols(filename, references.String(), exports)
+}
+
+func isImportBlock(file *ast.File) bool {
+	for _, decl := range file.Decls {
+		if group, ok := decl.(*ast.GenDecl); !ok || group.Tok != token.IMPORT {
+			return false
+		}
+	}
+	return len(file.Imports) != 0
+}
+
+type documentImports struct {
+	paths      map[string]string
+	hasLibrary bool
+}
+
+func exampleImports(file *ast.File) documentImports {
+	imports := documentImports{paths: make(map[string]string, len(file.Imports))}
+	for name, importPath := range fileImports(file) {
+		imports.paths[name] = importPath
+		imports.hasLibrary = imports.hasLibrary || strings.HasPrefix(importPath, milaUIPrefix)
+	}
+	return imports
+}
+
+var documentFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+
+// documentExamples separates prose from fenced content. Only Go blocks
+// contribute selectors; strings, comments and non-Go samples are data.
+func documentExamples(text string) (string, []*ast.File) {
+	var prose, code strings.Builder
+	var blocks []*ast.File
+	var fence string
+	var goBlock bool
+	for line := range strings.Lines(text) {
+		m := documentFence.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
+		switch {
+		case fence == "" && (m == nil || (m[1][0] == '`' && strings.Contains(m[2], "`"))):
+			prose.WriteString(line)
+		case fence == "":
+			info := strings.Fields(m[2])
+			fence, goBlock = m[1], len(info) > 0 && info[0] == "go"
+		case m != nil && strings.HasPrefix(m[1], fence) && strings.TrimSpace(m[2]) == "":
+			if goBlock {
+				blocks = append(blocks, parseDocumentExample(code.String()))
+				code.Reset()
+			}
+			fence = ""
+		case goBlock:
+			code.WriteString(line)
+		}
+	}
+	if fence != "" && goBlock {
+		blocks = append(blocks, parseDocumentExample(code.String()))
+	}
+	return prose.String(), blocks
+}
+
+func parseDocumentExample(src string) *ast.File {
+	fset := token.NewFileSet()
+	if _, err := parser.ParseFile(fset, "", src, parser.PackageClauseOnly); err == nil {
+		file, _ := parser.ParseFile(fset, "", src, 0)
+		return file
+	}
+	const header = "package example\n"
+	decls, err := parser.ParseFile(fset, "", header+src, 0)
+	if err == nil || len(decls.Imports) > 0 || slices.ContainsFunc(decls.Decls, func(decl ast.Decl) bool {
+		_, function := decl.(*ast.FuncDecl)
+		return function
+	}) {
+		// Imports and named functions can only occur at file scope. Preserve
+		// their parsed selectors when the body contains a placeholder.
+		return decls
+	}
+	// Contextual snippets may contain placeholders. Use the parsed part of
+	// the function body even when the complete example cannot compile alone.
+	file, _ := parser.ParseFile(fset, "", header+"func example() {\n"+src+"\n}", 0)
+	return file
+}
+
+func loadPublicUIExports(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	exports := map[string]map[string]bool{}
+	walkPublicUIPackages(t, func(name string, _ *token.FileSet, source uiSource) {
+		if strings.HasSuffix(name, "_test.go") {
+			return
+		}
+		pkg := path.Base(path.Dir(name))
+		symbols := exports[pkg]
+		if symbols == nil {
+			symbols = map[string]bool{}
+			exports[pkg] = symbols
+		}
+		for _, decl := range source.syntax.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil && d.Name.IsExported() {
+					symbols[d.Name.Name] = true
+				}
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						if s.Name.IsExported() {
+							symbols[s.Name.Name] = true
+						}
+					case *ast.ValueSpec:
+						for _, name := range s.Names {
+							if name.IsExported() {
+								symbols[name.Name] = true
+							}
+						}
+					}
+				}
+			}
+		}
+	})
+	return exports
+}
+
+func checkSkillSymbols(t *testing.T, path, text string, exports map[string]map[string]bool) {
+	t.Helper()
+	for _, msg := range unknownSkillSymbols(path, text, exports) {
+		t.Error(msg)
+	}
+}
+
+func unknownSkillSymbols(path, text string, exports map[string]map[string]bool) []string {
+	seen := map[string]bool{}
+	var errs []string
+	for _, match := range skillSymbolReference.FindAllStringSubmatch(text, -1) {
+		pkg, sym, wildcard := match[1], match[2], match[3] == "*"
+		pkgExports, ok := exports[pkg]
+		if !ok {
+			continue
+		}
+		key := pkg + "." + sym
+		if wildcard {
+			key += "*"
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if wildcard {
+			matched := false
+			for exported := range pkgExports {
+				if strings.HasPrefix(exported, sym) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol prefix %q in ui/%s", path, key, pkg))
+			}
+			continue
+		}
+		if !pkgExports[sym] {
+			errs = append(errs, fmt.Sprintf("%s refers to unknown exported symbol %q in ui/%s", path, key, pkg))
+		}
+	}
+	return errs
+}
+
+func TestSkillSymbolCheckDetectsStaleExports(t *testing.T) {
+	exports := loadPublicUIExports(t)
+	valid := "Use `button.Options`, `codeblock.CodeStyle*`, and `theme.TokensFor`."
+	if got := unknownSkillSymbols("sample.md", valid, exports); len(got) != 0 {
+		t.Fatalf("unexpected errors for valid symbols: %v", got)
+	}
+	stale := "Use `button.DoesNotExist` and `theme.NoSuchPrefix*`."
+	if got := unknownSkillSymbols("sample.md", stale, exports); len(got) != 2 {
+		t.Fatalf("expected 2 stale symbol errors, got %d: %v", len(got), got)
+	}
+}
+
+func TestDocumentSymbolScopes(t *testing.T) {
+	exports := map[string]map[string]bool{
+		"chart": {"Plot": true}, "button": {"Options": true}, "settings": {"Row": true},
+	}
+	const text = `Use chart.StaleProse and chart.Pl*.
+~~~go
+import action "github.com/mira-lake/mila-ui/ui/button"
+~~~
+~~~go
+package view
+
+import (
+	"github.com/mira-lake/mila-ui/ui/button"
+	action "github.com/egoist/mygo/ui/chart"
+)
+
+func view() {
+	_ = button.StaleProgram
+	_ = action.Native
+	button := struct{ Local int }{}
+	_ = button.Local
+}
+var label = "button.StringLiteral" // button.Comment
+~~~
+~~~go
+_ = action.Options{}
+_ = action.StaleFragment
+_ = settings.Email
+~~~
+~~~sh
+echo chart.ShellOutput
+~~~
+`
+	got := unknownDocumentSymbols("sample.md", text, exports)
+	want := []string{"chart.StaleProse", "button.StaleProgram", "button.StaleFragment"}
+	if len(got) != len(want) {
+		t.Fatalf("symbol errors = %v, want only %v", got, want)
+	}
+	for i, symbol := range want {
+		if !strings.Contains(got[i], symbol) {
+			t.Errorf("error %d = %q, want %s", i, got[i], symbol)
+		}
+	}
+}
+
+func TestDocumentSymbolFragments(t *testing.T) {
+	exports := map[string]map[string]bool{"chart": {"Plot": true}}
+	for _, tc := range []struct{ name, text string }{
+		{"SDK program before fragment", `~~~go
+package example
+import ui "github.com/egoist/mygo/ui"
+var _ ui.Element
+~~~
+~~~go
+_ = chart.Missing
+~~~
+`},
+		{"only external page imports", `~~~go
+import "time"
+~~~
+~~~go
+_ = time.Second
+_ = chart.Missing
+~~~
+`},
+		{"partial declaration with import", `~~~go
+import plots "github.com/mira-lake/mila-ui/ui/chart"
+func draw() {
+	_ = plots.Missing
+	...
+}
+~~~
+`},
+		{"partial function declaration", "~~~go\nfunc draw() { _ = chart.Missing; ... }\n~~~\n"},
+		{"annotated Go fence", "```go no-run\n_ = chart.Missing\n```\n"},
+		{"prose after a code span", "```sample```\nUse `chart.Missing` here.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := unknownDocumentSymbols("sample.md", tc.text, exports)
+			if len(got) != 1 || !strings.Contains(got[0], "chart.Missing") {
+				t.Errorf("symbol errors = %v, want only chart.Missing", got)
+			}
+		})
+	}
+}
