@@ -24,12 +24,13 @@ func (s *exampleCodeCache[K]) get(key K, build func() string) string {
 type sliderCodeKey struct {
 	index                    int
 	language                 string
+	segments                 string
 	disabled, hideBubble     bool
 	reduced, accent, stepped bool
 }
 
 func sliderCode(index int, d *sliderDemo, language string) string {
-	key := sliderCodeKey{index: index, language: language, disabled: d.Disabled, hideBubble: d.HideBubble, reduced: d.ReduceMotion, accent: d.Accent, stepped: d.Stepped}
+	key := sliderCodeKey{index: index, language: language, segments: d.Segments, disabled: d.Disabled, hideBubble: d.HideBubble, reduced: d.ReduceMotion, accent: d.Accent, stepped: d.Stepped}
 	return d.code.get(key, func() string { return buildSliderCode(index, d, language) })
 }
 

@@ -28,15 +28,18 @@ func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			for _, disabled := range []bool{false, true, false} {
 				d.Disabled = disabled
-				if got, want := sliderCode(index, &d, language), buildSliderCode(index, &d, language); got != want {
-					t.Fatalf("stale slider source: %d %s %v", index, language, disabled)
-				}
-				key := d.code.key
-				d.Value++
-				d.Low++
-				d.High++
-				if sliderCode(index, &d, language) != d.code.text || key != d.code.key {
-					t.Fatal("value-only edit invalidated source")
+				for _, seg := range []string{"0", "24", "0"} {
+					d.Segments = seg
+					if got, want := sliderCode(index, &d, language), buildSliderCode(index, &d, language); got != want {
+						t.Fatalf("stale slider source: %d %s %v %s", index, language, disabled, seg)
+					}
+					key := d.code.key
+					d.Value++
+					d.Low++
+					d.High++
+					if sliderCode(index, &d, language) != d.code.text || key != d.code.key {
+						t.Fatal("value-only edit invalidated source")
+					}
 				}
 			}
 		}
