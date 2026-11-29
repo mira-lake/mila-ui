@@ -30,6 +30,9 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 			return
 		}
 		f.ensureSize(r)
+		if f.w <= 0 || len(f.cells) == 0 {
+			return
+		}
 		moving := !still && !availability.disabledAtPaint(c)
 		phase := float32(.35)
 		if moving {

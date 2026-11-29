@@ -803,3 +803,24 @@ func BenchmarkToggleGroupPaintStep(b *testing.B) {
 		tt.Advance(time.Second / 60)
 	}
 }
+
+func TestToggleGroupReleaseAfterAncestorDisabled(t *testing.T) {
+	on, disabled, changes := false, false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Disabled(disabled).Children(func() {
+			button.ToggleGroup(c, []button.ToggleItem{{ID: "pin", Label: "Pin", On: &on}}, button.ToggleGroupOptions{OnChange: func(string, bool) { changes++ }})
+		})
+	}, 300, 130)
+	pin, ok := tt.AccessByRole(ui.RoleToggleButton, "Pin")
+	if !ok {
+		t.Fatal("missing Pin")
+	}
+	b := pin.Bounds
+	x, y := b.X+b.W/2, b.Y+b.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	if on || changes != 0 {
+		t.Fatalf("disabled release toggled to %t, callbacks %d", on, changes)
+	}
+}

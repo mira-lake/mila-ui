@@ -159,7 +159,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				panelMaxHeight = 380
 				searchHeight   = 32
 				footerHeight   = 28
-				noticeSize     = 11
+				noticeSize     = theme.FontMicro
 				emptyHeight    = 112
 			)
 			border := tok.Border.Floating

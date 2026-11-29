@@ -61,11 +61,12 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
 		Gap(theme.SpaceControl).Disabled(o.Disabled).DimDisabled(false)
+	groupDisabled := o.Disabled || group.IsDisabled()
 	owner := ui.Local(group, "mila-radio-card-motion", func() radioCardMotionOwner { return radioCardMotionOwner{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	group.Children(func() {
 		for _, option := range options {
-			unavailable := option.Disabled || option.DisabledReason != ""
+			unavailable := groupDisabled || option.Disabled || option.DisabledReason != ""
 			c.Key(option.ID)
 			card := choiceinput.Radio(c, selected, T(option.ID), unavailable).
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).

@@ -240,3 +240,38 @@ func TestRecorderAfterNativeDragEscape(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderRetiredEscapeDoesNotRequestAnotherFrame(t *testing.T) {
+	var state shortcut.RecorderState
+	var bound shortcut.Chord
+	var afterBuild func()
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Children(func() {
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{ReduceMotion: true})
+			ui.Box(c).Size(100, 50).Label("Drag").KeepFocus().Drag("item")
+		})
+		if afterBuild != nil {
+			afterBuild()
+			afterBuild = nil
+		}
+	}, 480, 160)
+	state.Start()
+	tt.Frame()
+	r, ok := tt.Find("Drag")
+	if !ok {
+		t.Fatal("missing drag source")
+	}
+	tt.Press(r.X+10, r.Y+10)
+	tt.Move(r.X+70, r.Y+10)
+	var retiredAt int
+	afterBuild = func() {
+		state.Cancel()
+		retiredAt = builds
+	}
+	tt.KeyDown(ui.KeyEscape)
+	if retiredAt == 0 || state.Recording() || builds != retiredAt {
+		t.Fatalf("retired capture scheduled another build: retired=%d builds=%d recording=%v", retiredAt, builds, state.Recording())
+	}
+}

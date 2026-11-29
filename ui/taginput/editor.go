@@ -19,7 +19,7 @@ type editorInput struct {
 	submittedQuery *string        // Enter arrived before the popup filtered this query.
 }
 
-func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, focusLast func() bool) bool {
+func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, previous ui.Key, focusLast func() bool) bool {
 	suppressComma := overlay.TakePreeditSubmit(&in.preeditComma) || marked || in.candidate != noCandidate
 	// Only a confirmed candidate can still be awaiting text after a build
 	// with no marked range. A change or blur ends that transaction.
@@ -63,7 +63,7 @@ func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, co
 					return true
 				}
 			}
-		case ui.KeyLeft, ui.KeyBackspace:
+		case previous, ui.KeyBackspace:
 			if k.Mods == 0 && k.Text() == "" && !overlay.TextKeyComposing(k, marked) {
 				return focusLast()
 			}

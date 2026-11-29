@@ -108,11 +108,10 @@ func (s *RecorderState) captureKeys(c *ui.Context, trigger ui.Element, value *Ch
 	if len(s.presses) > 0 && s.presses[0].chord == (Chord{Key: ui.KeyEscape}) {
 		// A native drag can take Escape after observation. Give the shortcut
 		// router its next frame before retiring an undelivered Escape.
-		escape := &s.presses[0]
 		window := c.Services()
 		trigger.Draw(func(*ui.Painter, ui.Rect) {
-			if !escape.waitedFrame {
-				escape.waitedFrame = true
+			if len(s.presses) > 0 && s.presses[0].chord == (Chord{Key: ui.KeyEscape}) && !s.presses[0].waitedFrame {
+				s.presses[0].waitedFrame = true
 				window.Invalidate()
 			}
 		})

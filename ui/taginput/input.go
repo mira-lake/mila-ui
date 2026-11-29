@@ -52,6 +52,10 @@ type Options struct {
 // Tag actions locate the rendered string in the host's current values.
 // Give each instance a stable Context key and its own State. Returns the frame.
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
+	previous, next := ui.KeyLeft, ui.KeyRight
+	if c.Direction() == ui.RightToLeft {
+		previous, next = next, previous
+	}
 	t := c.Theme()
 	tok := theme.TokensFor(t)
 	disabled := o.Disabled || state == nil || values == nil
@@ -235,8 +239,8 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					removeTag := func() { remove(value) }
 					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, removeTag).OnShortcut(0, ui.KeyDelete, removeTag)
 					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
-					chip.OnShortcut(0, ui.KeyLeft, func() { focusNeighbor(value, -1) })
-					chip.OnShortcut(0, ui.KeyRight, func() { focusNeighbor(value, 1) })
+					chip.OnShortcut(0, previous, func() { focusNeighbor(value, -1) })
+					chip.OnShortcut(0, next, func() { focusNeighbor(value, 1) })
 				}
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
@@ -255,7 +259,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			composing = editor.Composing()
 			var suppressComma bool
 			if editable {
-				suppressComma = state.input.bindKeys(editor, composing, state.Draft, completion, func() bool {
+				suppressComma = state.input.bindKeys(editor, composing, state.Draft, completion, previous, func() bool {
 					if len(*values) == 0 {
 						return false
 					}

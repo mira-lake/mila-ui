@@ -73,8 +73,9 @@ type ActionInputOptions struct {
 // ActionInput routes Enter and the attached button to the same explicit action.
 // It preserves the draft and never clears or submits from rendering/OnChange.
 func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element {
+	var frame ui.Element
 	submit := func() {
-		if !o.Input.Disabled && !o.Busy && o.Submit != nil {
+		if !frame.IsDisabled() && !o.Busy && o.Submit != nil {
 			o.Submit(*value)
 		}
 	}
@@ -93,7 +94,7 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		}
 		button.OnClick(submit)
 	})
-	if o.Input.ReadOnly && !o.Input.Disabled && !o.Busy && o.Submit != nil {
+	if o.Input.ReadOnly && !frame.IsDisabled() && !o.Busy && o.Submit != nil {
 		// The read-only native editor leaves Enter to scoped shortcuts.
 		input.OnShortcut(0, ui.KeyEnter, submit)
 	}

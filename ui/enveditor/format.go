@@ -103,17 +103,18 @@ func Format(pairs []Pair) (string, error) {
 	return text, nil
 }
 
+var valueEscaper = strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\n", "\\n", "\r", "\\r", "\t", "\\t")
+
 // formatPairs returns either the complete export or all row diagnostics.
 func formatPairs(pairs []Pair) (string, []Problem) {
 	if issues := Validate(pairs); len(issues) > 0 {
 		return "", issues
 	}
 	var b strings.Builder
-	escape := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\n", "\\n", "\r", "\\r", "\t", "\\t")
 	for _, p := range pairs {
 		b.WriteString(p.Key)
 		b.WriteString("=\"")
-		b.WriteString(escape.Replace(p.Value))
+		b.WriteString(valueEscaper.Replace(p.Value))
 		b.WriteString("\"\n")
 	}
 	return b.String(), nil

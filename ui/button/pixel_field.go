@@ -126,6 +126,9 @@ func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
 
 func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool) {
 	f.ensureSize(r)
+	if len(f.cells) == 0 {
+		return
+	}
 	now := p.Now()
 	if f.still || disabled {
 		f.last = now
@@ -191,6 +194,11 @@ func (f *pixelField) ensureSize(r ui.Rect) {
 	// 4-DIP pitch for standard buttons.
 	cols := int(min(math.Ceil(float64(f.w)/float64(pixelPitch)), pixelMaxCols))
 	rows := int(min(math.Ceil(float64(f.h)/float64(pixelPitch)), pixelMaxRows))
+	f.ripples = f.ripples[:0]
+	f.foldActive = false
+	if cols <= 0 || rows <= 0 {
+		return
+	}
 	pitchX := max(pixelPitch, f.w/float32(cols))
 	pitchY := max(pixelPitch, f.h/float32(rows))
 	offsetX := (f.w - float32(cols)*pitchX + pitchX - pixelPitch) / 2
@@ -205,8 +213,6 @@ func (f *pixelField) ensureSize(r ui.Rect) {
 			})
 		}
 	}
-	f.ripples = f.ripples[:0]
-	f.foldActive = false
 }
 
 func pixelBaseAlpha() float32 {
@@ -242,7 +248,7 @@ func (f *pixelField) animate(now time.Time, norm float32) {
 	f.animateRipples(now, norm)
 	if f.busy {
 		f.animateFold(now, norm)
-		if f.foldActive && rand.Float32() < .008*norm {
+		if f.foldActive && len(f.cells) > 0 && rand.Float32() < .008*norm {
 			cell := &f.cells[rand.IntN(len(f.cells))]
 			f.light(cell, cell.level)
 		}

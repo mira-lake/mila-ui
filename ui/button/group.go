@@ -70,9 +70,6 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 	tok := theme.TokensFor(t)
 	black := tok.Mode == theme.AppearanceBlack
 	trackBg, trackEdge := tok.Surface.Inset, tok.Border.Control
-	if o.Disabled {
-		trackBg, trackEdge = tok.Disabled.Surface, tok.Disabled.Border
-	}
 
 	// Configure the native track before building its members so its
 	// disabled state and retained focus are available during input.
@@ -86,17 +83,21 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 		MaxWidthPercent(100).
 		Padding(toggleGroupPad).
 		Gap(toggleGroupGap).
-		Radius(innerRadius+toggleGroupPad).
-		Background(trackBg).
-		Border(theme.BorderWidthBase, trackEdge).
+		Radius(innerRadius + toggleGroupPad).
 		Disabled(o.Disabled).
 		DimDisabled(false)
+
+	groupDisabled := o.Disabled || group.IsDisabled()
+	if groupDisabled {
+		trackBg, trackEdge = tok.Disabled.Surface, tok.Disabled.Border
+	}
+	group.Background(trackBg).Border(theme.BorderWidthBase, trackEdge)
 
 	lastFocused := ui.Local(group, "mila-tg-focus", func() string { return "" })
 	group.Children(func() {
 		var first, firstActive, focused ui.Element
 		for i, item := range items {
-			disabled := o.Disabled || item.Disabled || item.On == nil
+			disabled := groupDisabled || item.Disabled || item.On == nil
 			on := toggleItemActive(item)
 			tgt := toggleFaceTarget{on: on, rtl: rtl, radius: innerRadius}
 			if i > 0 {
@@ -106,7 +107,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			if i+1 < len(items) {
 				next := items[i+1]
 				tgt.nextID, tgt.nextOn = next.ID, toggleItemActive(next)
-				tgt.overlapNext = tgt.nextOn && (o.Disabled || !next.Disabled)
+				tgt.overlapNext = tgt.nextOn && (groupDisabled || !next.Disabled)
 			}
 
 			c.Key(item.ID)

@@ -127,24 +127,23 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 			s.bindCell(c, input, i, o, towardPrevious, towardNext)
 		}
 	})
-	if s.pasteText != "" {
-		start := s.pasteAt
-		if len(s.pasteText) >= len(s.Cells) {
+	text := s.pasteText
+	s.pasteText = ""
+	if len(s.Cells) > 0 && text != "" && !root.IsDisabled() && !o.ReadOnly {
+		start := min(max(0, s.pasteAt), len(s.Cells)-1)
+		if len(text) >= len(s.Cells) {
 			start = 0
 		}
-		count := min(len(s.pasteText), len(s.Cells)-start)
+		count := min(len(text), len(s.Cells)-start)
 		for j := 0; j < count; j++ {
-			s.Cells[start+j] = s.pasteText[j : j+1]
+			s.Cells[start+j] = text[j : j+1]
 		}
-		s.pasteText = ""
-		if !o.Disabled && !o.ReadOnly {
-			target := min(start+count, len(s.Cells)-1)
-			if target == focused {
-				// Select the pasted character after its native editor reloads.
-				s.focused = -1
-			}
-			s.handles[target].Focus(c)
+		target := min(start+count, len(s.Cells)-1)
+		if target == focused {
+			// Select the pasted character after its native editor reloads.
+			s.focused = -1
 		}
+		handles[target].Focus(c)
 		c.After(0)
 	}
 	return root
@@ -204,7 +203,7 @@ func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o Cod
 		}
 		return true
 	}).OnChange(func() {
-		if o.Disabled || o.ReadOnly {
+		if editor.IsDisabled() || o.ReadOnly {
 			return
 		}
 		if editor.Composing() {

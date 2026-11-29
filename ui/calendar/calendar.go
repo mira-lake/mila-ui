@@ -377,7 +377,7 @@ func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.W
 		s.month = monthStart(d)
 		s.focus = true
 	}
-	for _, k := range []struct {
+	for _, k := range [...]struct {
 		key ui.Key
 		n   int
 	}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -7}, {ui.KeyDown, 7}} {
@@ -457,7 +457,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month time.Time, pick fun
 					s.units[n].Focus(c)
 					s.unitFocus = false
 				}
-				for _, key := range []struct {
+				for _, key := range [...]struct {
 					k     ui.Key
 					delta int
 				}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -columns}, {ui.KeyDown, columns}} {
@@ -472,7 +472,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month time.Time, pick fun
 						}
 					})
 				}
-				for _, key := range []struct {
+				for _, key := range [...]struct {
 					k     ui.Key
 					delta int
 				}{{ui.KeyPageUp, -1}, {ui.KeyPageDown, 1}} {

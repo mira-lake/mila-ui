@@ -111,9 +111,11 @@ func (b numberBinding) finishEdit(restoreFocus, clamp bool) {
 	}
 	trimmed := strings.TrimSpace(b.draft)
 	if trimmed == "" {
-		b.draft = b.canonical()
-		b.fault = numberFine
-		b.retireSession()
+		b.adoptHost(*b.value)
+		if b.fault != numberFine {
+			b.pendingFocusEditor = restoreFocus
+			return
+		}
 	} else {
 		v, f := parseExactDecimal(trimmed, b.scale)
 		if f == numberFine && !clamp {

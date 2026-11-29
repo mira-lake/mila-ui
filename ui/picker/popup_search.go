@@ -1,7 +1,6 @@
 package picker
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -9,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -110,23 +108,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 				}
 				ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center).Children(func() {
-					for i, id := range ids {
-						c.Key("tag:" + id)
-						label, glyph := tags[i].text, tags[i].icon
-						chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
-						styleSelectChip(c, chip).Children(func() {
-							if glyph != nil {
-								ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-							}
-							ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
-							selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
-								if i := slices.Index(*multiple, id); i >= 0 {
-									*multiple = slices.Delete(*multiple, i, i+1)
-									selectChanged(o)
-								}
-							})
-						})
-					}
+					renderRemovableChips(c, ids, multiple, tags, o, font, chipHeight)
 					c.Key("trigger")
 					trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary.text).Tooltip(summary.text).
@@ -232,147 +214,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 
 		var panel ui.Element
 		if available != nil {
-			w, h := c.Size()
-			r := frame.Bounds()
-			overlay.Owner(c, popupSearchOverlayKey(frame.ID())).Children(func() {
-				panel = ui.Box(c).Bind(st.popup).Role(ui.RolePopup).KeepFocus().OnClick(func() {})
-				track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
-				previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
-				if *previous != track {
-					*previous = track
-					c.Invalidate()
-				}
-				selectPopupStyle(c, panel, frame, o, w)
-				room := selectPopupRoom(h, r, o)
-				listRoom := max(float32(1), room-popupSearchHeaderHeight)
-				_, _, hasPtr := panel.PointerPosition()
-				wx, wy, inWindow := c.Root().PointerPosition()
-				ptrMoved := hasPtr && inWindow && st.hasPointer && overlay.PointerMoved(wx, wy, st.pointer[0], st.pointer[1], 1e-3)
-				if inWindow {
-					st.pointer, st.hasPointer = [2]float32{wx, wy}, true
-				}
-				var escape bool
-				panel.Children(func() {
-					var searchInput ui.Element
-					placeholder := o.SearchPlaceholder
-					if placeholder == "" {
-						placeholder = i18n.Text(c, "searchResultsSearch", nil)
-					}
-					c.Key("search-header")
-					overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8).Children(func() {
-						ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
-						c.Key(query)
-						searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
-							MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.FontLabel).
-							Placeholder(placeholder).Label(placeholder).FocusRing(false)
-						if *query != "" {
-							c.Key("clear-query")
-							selectAction(c, i18n.Text(c, "selectClear", nil), icons.X(), o.Disabled, SelectMinimal).
-								TabStop(false).KeepFocus().OnClick(func() {
-								if !st.open || !available() {
-									return
-								}
-								*query = ""
-								st.lastQuery = ""
-								st.activeID = popupSearchFirstEnabledID(choices)
-							})
-						}
-					})
-					ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(theme.TokensFor(c.Theme()).Border.Hairline)
-
-					needle := strings.ToLower(strings.TrimSpace(*query))
-					filtered := choices
-					if needle != "" {
-						filtered = nil
-						for _, choice := range choices {
-							if MatchOption(choice, needle) {
-								filtered = append(filtered, choice)
-							}
-						}
-					}
-					if *query != st.lastQuery {
-						st.lastQuery = *query
-						st.activeID = popupSearchFirstEnabledID(filtered)
-						st.scrollToHL = true
-					}
-					hlIdx := popupSearchIndexByID(filtered, st.activeID)
-					if hlIdx < 0 {
-						st.activeID = ""
-					}
-
-					keys := overlay.TrackPreedit(searchInput)
-					searchInput.OnTextKey(func(k ui.TextKey) bool {
-						return k.Key == ui.KeyEnter && keys.Composing(k)
-					})
-					escape = keys.Shortcut(searchInput, 0, ui.KeyEscape)
-					step := 0
-					if keys.Shortcut(searchInput, 0, ui.KeyDown) {
-						step = 1
-					}
-					if keys.Shortcut(searchInput, 0, ui.KeyUp) {
-						step = -1
-					}
-					if step != 0 && !o.Loading && o.Error == "" {
-						if next := popupSearchStep(filtered, hlIdx, step); next >= 0 {
-							hlIdx = next
-							st.activeID = filtered[next].ID
-							st.scrollToHL = true
-						}
-					}
-					if hlIdx >= 0 {
-						choice := filtered[hlIdx]
-						searchInput.OnSubmit(func() { confirm(choice) })
-					}
-
-					c.Key("options")
-					ui.Scroll(c).FillWidth().MaxHeight(listRoom).Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label).Children(func() {
-						if selectStatus(c, o) {
-							return
-						}
-						group := ""
-						for i, choice := range filtered {
-							if choice.Group != group {
-								group = choice.Group
-								if group != "" {
-									selectHeading(c, group)
-								}
-							}
-							c.Key(choice.ID)
-							item := ui.Row(c).Role(ui.RoleOption).KeepFocus()
-							if !choice.Disabled {
-								choiceCopy := choice
-								item.OnClick(func() { confirm(choiceCopy) })
-								if ptrMoved && item.Hovered() && st.activeID != choice.ID {
-									st.activeID = choice.ID
-									hlIdx = i
-									c.Invalidate()
-								}
-							}
-							isHL := !choice.Disabled && i == hlIdx
-							selected := slices.Contains(ids, choice.ID)
-							item.AccessSelected(selected)
-							selectOptionFaceState(c, item, choice, selected, multiple != nil, o.Variant == SelectMinimal, isHL, nil)
-							if isHL {
-								searchInput.ActiveDescendant(item)
-								if st.scrollToHL {
-									item.ScrollIntoView()
-								}
-							}
-						}
-						if len(filtered) == 0 {
-							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
-						}
-					})
-					st.scrollToHL = false
-				})
-				if st.open {
-					if panel.OverlayShortcut(0, ui.KeyEscape) || escape {
-						closePopup(available())
-					} else if panel.PressedOutside() && frame.PressedOutside() {
-						closePopup(false)
-					}
-				}
-			})
+			panel = renderPopupSearchPanel(c, frame, st, choices, ids, multiple != nil, query, o, available, confirm, closePopup)
 		}
 
 		// Anchor the overlay in focusOrder at frame (skipping frame and trigger during

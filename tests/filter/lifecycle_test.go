@@ -162,3 +162,30 @@ func TestMenuDismissalMotion(t *testing.T) {
 		})
 	}
 }
+
+func TestFacetArrowSeedsFromCurrentRowsAfterTheyShrink(t *testing.T) {
+	for _, tc := range []struct {
+		key  ui.Key
+		want string
+	}{{ui.KeyDown, "a"}, {ui.KeyUp, "b"}} {
+		var state filter.State
+		var values []filter.Condition
+		fs := []filter.Field{{ID: "field", Label: "Field", Kind: filter.Choice,
+			Operators: []filter.Operator{{ID: "eq", Label: "is"}},
+			Options:   []filter.Option{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}, {ID: "d", Label: "Fourth"}},
+		}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) { values = next }})
+		}, 580, 400)
+		tt.SetLocale("en")
+		click(t, tt, ui.RoleButton, "Add filter")
+		click(t, tt, ui.RoleMenuItem, "Field")
+		tt.Key(0, ui.KeyEnd)
+		fs[0].Options = fs[0].Options[:2]
+		tt.Key(0, tc.key)
+		tt.Key(0, ui.KeyEnter)
+		if len(values) != 1 || len(values[0].Values) != 1 || values[0].Values[0] != tc.want {
+			t.Fatalf("key %v selected %+v, want %q", tc.key, values, tc.want)
+		}
+	}
+}

@@ -953,3 +953,27 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestTagInputArrowsFollowRTLOrder(t *testing.T) {
+	h := tagHost{values: []string{"first", "last"}}
+	tt := h.tester(taginput.Options{})
+	tt.SetDirection(ui.RightToLeft)
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		key     ui.Key
+		focused string
+	}{
+		{ui.KeyRight, "Remove last"},
+		{ui.KeyRight, "Remove first"},
+		{ui.KeyLeft, "Remove last"},
+		{ui.KeyLeft, "Tags"},
+		{ui.KeyBackspace, "Remove last"},
+	} {
+		tt.Key(0, step.key)
+		if !tt.Focused(step.focused) || !slices.Equal(h.values, []string{"first", "last"}) {
+			t.Fatalf("key %v did not focus %q without changing tags: %v", step.key, step.focused, h.values)
+		}
+	}
+}

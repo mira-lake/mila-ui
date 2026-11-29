@@ -3,6 +3,7 @@ package dropzone
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -67,13 +68,13 @@ func ParseAccept(accept string) FilterSpec {
 		}
 		if strings.HasPrefix(token, ".") {
 			ext := strings.TrimPrefix(token, ".")
-			if ext != "" && !containsString(spec.Extensions, ext) {
+			if ext != "" && !slices.Contains(spec.Extensions, ext) {
 				spec.Extensions = append(spec.Extensions, ext)
 			}
 			continue
 		}
 		if strings.Contains(token, "/") {
-			if !containsString(spec.MIMETypes, token) {
+			if !slices.Contains(spec.MIMETypes, token) {
 				spec.MIMETypes = append(spec.MIMETypes, token)
 			}
 		}
@@ -286,13 +287,4 @@ func decodableBitmapExtension(name, mimeType string) bool {
 func fileExtension(name string) string {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(strings.TrimSpace(name)), "."))
 	return ext
-}
-
-func containsString(list []string, target string) bool {
-	for _, v := range list {
-		if v == target {
-			return true
-		}
-	}
-	return false
 }

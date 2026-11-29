@@ -58,14 +58,15 @@ func (v *view) drawTarget(zone ui.Element, zoneRadius float32, dragging, promptH
 			if tok.Mode == theme.AppearanceLight {
 				washAlpha = float32(0.065) * dragGlow
 			}
+			stops := [...]ui.GradientStop{
+				{Color: accent.Alpha(washAlpha), At: 0},
+				{Color: ui.Transparent, At: 0.72},
+			}
 			pt.FillRadialGradient(r, ui.RadialGradient{
 				Center: ui.Point{X: glowX, Y: glowY},
 				Radius: 260,
 				Oklab:  true,
-				Stops: []ui.GradientStop{
-					{Color: accent.Alpha(washAlpha), At: 0},
-					{Color: ui.Transparent, At: 0.72},
-				},
+				Stops:  stops[:],
 			}, rad)
 		}
 		inset := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}

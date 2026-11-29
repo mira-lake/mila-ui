@@ -35,8 +35,9 @@ type SwitchOptions struct {
 func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	e, unavailable := switchInput(c, tok, on, o, o.Label)
-	e.Width(switchWidth(c, o)).MinHeight(36).AlignSelf(ui.Start).Center()
-	e.Children(func() { switchFace(c, e, tok, *on, unavailable, o) })
+	width := switchWidth(c, o)
+	e.Width(width).MinHeight(36).AlignSelf(ui.Start).Center()
+	e.Children(func() { switchFace(c, e, tok, *on, unavailable, o, width) })
 	return e
 }
 
@@ -61,7 +62,7 @@ func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions, too
 		Invalid(o.Invalid).Busy(o.Busy).Radius(switchTrackRadius).Shrink(0), unavailable
 }
 
-func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions) ui.Element {
+func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions, width float32) ui.Element {
 	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
 	if o.OnColor.A != 0 || active.A != 255 {
@@ -91,15 +92,16 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	if on {
 		text, glyph = o.OnText, o.OnIcon
 	}
-	width := switchWidth(c, o)
 	trackColor := inactive.Mix(active, pos)
-	ink := theme.ContrastInk(trackColor, offInk, onInk)
-	thumb := theme.ContrastInk(trackColor, offThumb, onInk)
+	var ink, thumb ui.Color
 	switch pos {
 	case 0:
 		ink, thumb = offInk, offThumb
 	case 1:
 		ink, thumb = onInk, onInk
+	default:
+		ink = theme.ContrastInk(trackColor, offInk, onInk)
+		thumb = theme.ContrastInk(trackColor, offThumb, onInk)
 	}
 	edge := tok.Border.Control.Alpha(1 - pos)
 	if o.OffColor.A != 0 {
@@ -154,7 +156,10 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 func switchWidth(c *ui.Context, o SwitchOptions) float32 {
 	t := c.Theme()
 	textWidth := float32(0)
-	for _, label := range []string{o.OnText, o.OffText} {
+	for _, label := range [2]string{o.OnText, o.OffText} {
+		if label == "" {
+			continue
+		}
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Font: t.Font, Size: theme.FontCaption})
 		textWidth = max(textWidth, w)
 	}
