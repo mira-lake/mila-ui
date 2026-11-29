@@ -36,13 +36,13 @@ func (f *textDiffFamily) owner(i int, preview, module bool, language string) *te
 }
 
 type textDiffDemo struct {
-	Before, After, Display           string
+	Before, After, Display            string
 	seedLocale, seedBefore, seedAfter string
-	Granularity                      textdiff.Granularity
-	Comparison                       *textdiff.Comparison
-	Error                            string
-	Scroll                           ui.ScrollState
-	code                             exampleCodeCache[textDiffCodeKey]
+	Granularity                       textdiff.Granularity
+	Comparison                        *textdiff.Comparison
+	Error                             string
+	Scroll                            ui.ScrollState
+	code                              exampleCodeCache[textDiffCodeKey]
 }
 
 type textDiffCodeKey struct {

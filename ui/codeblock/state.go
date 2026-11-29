@@ -28,20 +28,20 @@ type State struct {
 	derivedDiff                  bool
 	derivedFocused               bool
 	derivedHunkInk               ui.Color
-	highlights          []CodeLineRange
-	highlightLines      int
-	highlightColor      ui.Color
-	highlightMarks      bool
-	staticBgCount       int
-	highlightPulseLine  int
-	highlightPulseColor ui.Color
-	readingScroll       float64
-	restoreReadingScroll bool
-	pendingScrollLine   int
-	pulseLine           int
-	pulseActive         bool
-	pulsePending        bool
-	pulseStarted        time.Time
+	highlights                   []CodeLineRange
+	highlightLines               int
+	highlightColor               ui.Color
+	highlightMarks               bool
+	staticBgCount                int
+	highlightPulseLine           int
+	highlightPulseColor          ui.Color
+	readingScroll                float64
+	restoreReadingScroll         bool
+	pendingScrollLine            int
+	pulseLine                    int
+	pulseActive                  bool
+	pulsePending                 bool
+	pulseStarted                 time.Time
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw

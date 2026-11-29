@@ -40,11 +40,11 @@ func assertExactRuneRanges(t *testing.T, before, after string, segs []textdiff.S
 
 func TestWordDiffPreservesPunctuationOnAppend(t *testing.T) {
 	cases := []struct {
-		name      string
-		before    string
-		after     string
-		wantUnch  string
-		wantIns   string
+		name     string
+		before   string
+		after    string
+		wantUnch string
+		wantIns  string
 	}{
 		{
 			name:     "exclamation sentence append",

@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-text/typesetting/segmenter"
-	"github.com/sergi/go-diff/diffmatchpatch"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
+	"github.com/sergi/go-diff/diffmatchpatch"
 )
 
 // Granularity chooses the units used to compare text.
