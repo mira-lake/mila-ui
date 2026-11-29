@@ -3090,6 +3090,7 @@
   "codeBlockHighlight": "Highlight lines",
   "codeBlockLanguage": "Declared language",
   "codeBlockLastLine": "Jump to line 10,000",
+  "codeBlockMidLine": "Jump to line 5,000",
   "codeBlockModeAuto": "Follow app",
   "codeBlockModeDark": "Dark code",
   "codeBlockModeLight": "Light code",

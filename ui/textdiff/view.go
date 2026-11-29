@@ -68,25 +68,99 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 				ui.Text(c.Key(i), s.Text)
 				continue
 			}
-			// Native span padding adds visual separation without adding copy
-			// characters or changing the comparison's exact-source ranges.
-			body := strings.TrimRight(s.Text, " \t\r\n")
-			if body == "" {
-				body = s.Text
-			}
-			span := ui.Span{Text: body}
 			role := ui.RoleNone
 			switch s.Kind {
 			case Deleted:
-				span.Color, span.Background, span.Strikethrough = diff.DeletedText, diff.DeletedSurface, true
 				role = ui.RoleDeletion
 			case Inserted:
-				span.Color, span.Background, span.Underline = diff.AddedText, diff.AddedSurface, true
 				role = ui.RoleInsertion
 			}
-			span.PaddingX, span.Radius = 2, 2
-			ui.RichText(c.Key(i), span, ui.Span{Text: s.Text[len(body):]}).Role(role)
+			trimmedLeft := strings.TrimLeft(s.Text, " \t\r\n")
+			if trimmedLeft == "" {
+				ui.RichText(c.Key(i), whitespaceSpans(s.Text, s.Kind, diff)...).Role(role)
+				continue
+			}
+			// Native span padding adds visual separation without adding copy
+			// characters or changing the comparison's exact-source ranges.
+			lead := s.Text[:len(s.Text)-len(trimmedLeft)]
+			body := strings.TrimRight(trimmedLeft, " \t\r\n")
+			trail := trimmedLeft[len(body):]
+			span := ui.Span{Text: body, PaddingX: 2, Radius: 2}
+			switch s.Kind {
+			case Deleted:
+				span.Color, span.Background, span.Strikethrough = diff.DeletedText, diff.DeletedSurface, true
+			case Inserted:
+				span.Color, span.Background, span.Underline = diff.AddedText, diff.AddedSurface, true
+			}
+			var buf [3]ui.Span
+			spans := buf[:0]
+			if lead != "" {
+				spans = append(spans, ui.Span{Text: lead})
+			}
+			spans = append(spans, span)
+			if trail != "" {
+				spans = append(spans, ui.Span{Text: trail})
+			}
+			ui.RichText(c.Key(i), spans...).Role(role)
 		}
 	})
 	return root
+}
+
+// whitespaceSpans renders pure ASCII whitespace and line-break differences with
+// visible markers (· for space, → for tab, ⏎ for line breaks). Deleted markers
+// omit strikethrough so · and → remain readable; inserted line breaks emit a
+// trailing real newline so subsequent text wraps to the next line.
+func whitespaceSpans(text string, kind Kind, diff theme.DiffTokens) []ui.Span {
+	style := ui.Span{PaddingX: 2, Radius: 2}
+	switch kind {
+	case Deleted:
+		style.Color, style.Background = diff.DeletedText, diff.DeletedSurface
+	case Inserted:
+		style.Color, style.Background, style.Underline = diff.AddedText, diff.AddedSurface, true
+	}
+	var spans []ui.Span
+	var run strings.Builder
+	flush := func() {
+		if run.Len() == 0 {
+			return
+		}
+		s := style
+		s.Text = run.String()
+		spans = append(spans, s)
+		run.Reset()
+	}
+	for i := 0; i < len(text); {
+		switch text[i] {
+		case ' ':
+			run.WriteRune('·')
+			i++
+		case '\t':
+			run.WriteRune('→')
+			i++
+		case '\r':
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i += 2
+			} else {
+				i++
+			}
+			run.WriteRune('⏎')
+			if kind == Inserted {
+				flush()
+				spans = append(spans, ui.Span{Text: "\n"})
+			}
+		case '\n':
+			i++
+			run.WriteRune('⏎')
+			if kind == Inserted {
+				flush()
+				spans = append(spans, ui.Span{Text: "\n"})
+			}
+		default:
+			run.WriteByte(text[i])
+			i++
+		}
+	}
+	flush()
+	return spans
 }

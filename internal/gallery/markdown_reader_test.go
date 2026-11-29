@@ -448,11 +448,16 @@ func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
 	if !ok || entry.Index != 613 || entry.ID != "markdown-reader-find" {
 		t.Fatal("find identity collision", entry)
 	}
-	source := markdownFindDocument()
-	if strings.Count(source, "## 阅读阶段 ") != 18 || !strings.Contains(source, "压**缩**") {
-		t.Fatal("find fixture lost long formatted document")
+	zh := markdownFindDocument("zh-Hans")
+	if strings.Count(zh, "## 阅读阶段 ") != 18 || !strings.Contains(zh, "压**缩**") {
+		t.Fatal("Chinese find fixture lost long formatted document")
 	}
-	t.Logf("find fixture: %d source bytes, 18 reading stages, 7 visible keyword matches", len(source))
+	en := markdownFindDocument("en")
+	if strings.Count(en, "## Reading Stage ") != 18 || !strings.Contains(en, "Co**mpaction**") ||
+		!strings.Contains(en, "const keepOriginal = true") {
+		t.Fatal("English find fixture lost long formatted document")
+	}
+	t.Logf("find fixtures: zh=%d bytes, en=%d bytes, 18 reading stages, 7 keyword matches", len(zh), len(en))
 }
 
 func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
@@ -461,13 +466,16 @@ func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/MarkdownReader-13")
 	tt := ui.NewTester(s.View, 1440, 1050)
+	if !tt.HasText("上下文压缩指南") {
+		t.Fatal("Chinese find document missing")
+	}
 	if markdown.FindAvailable() {
 		if err := tt.Click("文内查找"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("压缩")
 		if !tt.HasText("1/7") {
-			t.Fatal("find did not index the displayed document")
+			t.Fatal("find did not index the displayed Chinese document")
 		}
 	}
 	tt.SetLocale("en")
@@ -478,11 +486,20 @@ func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Code theme"); !ok {
 		t.Fatal("code theme setting did not refresh")
 	}
+	if !tt.HasText("Context Compaction Guide") {
+		t.Fatal("English find document did not replace Chinese copy")
+	}
+	shot(t, tt, "markdown-13-en")
 	if !markdown.FindAvailable() {
 		return
 	}
-	if !tt.HasText("1/7") || !tt.Focused("Find text") {
-		t.Fatal("language refresh dropped the query or its focus")
+	if !tt.Focused("Find text") {
+		t.Fatal("language refresh dropped find input focus")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("compaction")
+	if !tt.HasText("1/7") {
+		t.Fatal("find did not index the displayed English document")
 	}
 	for range 4 {
 		tt.Key(0, ui.KeyEnter)
@@ -494,9 +511,62 @@ func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.SetClipboard("")
 	tt.Key(ui.Cmd, ui.KeyC)
-	if copied := tt.Clipboard(); !strings.Contains(copied, "上下文压缩指南") ||
-		!strings.Contains(copied, "const keepOriginal = true") || !strings.Contains(copied, "阅读阶段 18") {
+	if copied := tt.Clipboard(); !strings.Contains(copied, "Context Compaction Guide") ||
+		!strings.Contains(copied, "const keepOriginal = true") || !strings.Contains(copied, "Reading Stage 18") {
 		t.Fatal("closing find after a code jump lost continuous document copy")
+	}
+}
+
+func TestMarkdownReaderFocusRailEnglishAndScrollbarClearance(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-14")
+	var scrollBounds, bubbleBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.View(c)
+		if d := s.MarkdownReaders.Forms[17]; d != nil {
+			scrollBounds = d.ThreadRail.Scroll.Bounds(c)
+			bubbleBounds = d.Handles[1].Bounds(c)
+		}
+	}, 1440, 1300)
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText("P99 latency on the product detail endpoint") || !tt.HasText("Read 6 files and searched 14 call sites") {
+		t.Fatal("English conversation thread content missing in MarkdownReader-14")
+	}
+	if tt.HasText("最近高峰期商品详情接口") {
+		t.Fatal("Chinese conversation text remained under English locale")
+	}
+	clearance := (scrollBounds.X + scrollBounds.W) - (bubbleBounds.X + bubbleBounds.W)
+	if scrollBounds.W <= 0 || bubbleBounds.W <= 0 || clearance < 16 {
+		t.Fatalf("user bubble overlaps scrollbar track: scroll=%+v bubble=%+v clearance=%g", scrollBounds, bubbleBounds, clearance)
+	}
+	shot(t, tt, "markdown-14-en-conversation")
+
+	d := s.MarkdownReaders.Forms[17]
+	d.FocusMode = "document"
+	tt.Frame()
+	shot(t, tt, "markdown-14-en-document")
+	if !tt.HasText("Spatial Anchoring for Long-Form Reading") {
+		t.Fatal("English focus-rail document missing")
+	}
+	if tt.HasText("长文阅读的空间锚定") {
+		t.Fatal("Chinese focus-rail document remained under English locale")
+	}
+	if err := tt.Click(markdownCopy("en", "JumpTable")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Layout Rhythm Reference") || d.Reader.Scroll.Y <= 0 {
+		t.Fatalf("English Jump to table did not scroll to table heading: scrollY=%g", d.Reader.Scroll.Y)
+	}
+	if err := tt.Click(markdownCopy("en", "JumpCode")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Core Tracking Implementation") {
+		t.Fatal("English Jump to code block did not scroll to code heading")
 	}
 }
 

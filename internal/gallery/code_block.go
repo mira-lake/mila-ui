@@ -279,7 +279,10 @@ func (s *State) codeBlockSections(index int) []documentSection {
 					})
 				}
 				if index == 8 {
-					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { r.ScrollTo(10000) })
+					ui.Row(c).Wrap().Gap(8).Children(func() {
+						button.Button(c, codeBlockCopy(c.Locale(), "MidLine"), button.Options{}).OnClick(func() { r.ScrollTo(5000) })
+						button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).OnClick(func() { r.ScrollTo(10000) })
+					})
 				}
 			},
 		}

@@ -29,17 +29,20 @@ func (f *textDiffFamily) owner(i int, preview, module bool, language string) *te
 	}
 	if owners[i] == nil {
 		owners[i] = newTextDiffDemo(i, language)
+	} else {
+		owners[i].syncDefaultLocale(i, language)
 	}
 	return owners[i]
 }
 
 type textDiffDemo struct {
-	Before, After, Display string
-	Granularity            textdiff.Granularity
-	Comparison             *textdiff.Comparison
-	Error                  string
-	Scroll                 ui.ScrollState
-	code                   exampleCodeCache[textDiffCodeKey]
+	Before, After, Display           string
+	seedLocale, seedBefore, seedAfter string
+	Granularity                      textdiff.Granularity
+	Comparison                       *textdiff.Comparison
+	Error                            string
+	Scroll                           ui.ScrollState
+	code                             exampleCodeCache[textDiffCodeKey]
 }
 
 type textDiffCodeKey struct {
@@ -47,17 +50,36 @@ type textDiffCodeKey struct {
 	Display  string
 }
 
+func textDiffDefaultSample(i int, language string) (before, after string) {
+	if i == 5 {
+		return strings.Repeat(galleryText(language, "textDiffLargeBefore"), 1100),
+			strings.Repeat(galleryText(language, "textDiffLargeAfter"), 1100)
+	}
+	return galleryText(language, fmt.Sprintf("textDiffSample%dBefore", i)),
+		galleryText(language, fmt.Sprintf("textDiffSample%dAfter", i))
+}
+
 func newTextDiffDemo(i int, language string) *textDiffDemo {
-	d := &textDiffDemo{Before: galleryText(language, fmt.Sprintf("textDiffSample%dBefore", i)), After: galleryText(language, fmt.Sprintf("textDiffSample%dAfter", i)), Display: "combined"}
+	before, after := textDiffDefaultSample(i, language)
+	d := &textDiffDemo{
+		Before: before, After: after, Display: "combined",
+		seedLocale: language, seedBefore: before, seedAfter: after,
+	}
 	if i == 1 {
 		d.Granularity = textdiff.Characters
 	}
-	if i == 5 {
-		d.Before = strings.Repeat(galleryText(language, "textDiffLargeBefore"), 1100)
-		d.After = strings.Repeat(galleryText(language, "textDiffLargeAfter"), 1100)
-	}
 	d.compare()
 	return d
+}
+
+func (d *textDiffDemo) syncDefaultLocale(i int, language string) {
+	if language == "" || d.seedLocale == language || d.Before != d.seedBefore || d.After != d.seedAfter {
+		return
+	}
+	before, after := textDiffDefaultSample(i, language)
+	d.Before, d.After = before, after
+	d.seedLocale, d.seedBefore, d.seedAfter = language, before, after
+	d.compare()
 }
 
 func (d *textDiffDemo) compare() {
@@ -76,9 +98,9 @@ func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
 	}
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		if !preview {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
+			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
-				picker.Select(c.Key("display"), &d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Width(180)
+				picker.Select(c.Key("display"), &d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Width(140)
 				button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
 				button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
 			})
@@ -144,15 +166,14 @@ textdiff.View(c.Key("comparison"), comparison, textdiff.Options{
 func (s *State) textDiffSections(i int) []documentSection {
 	d := s.TextDiffs.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "textDiffUsage"), Body: func(c *ui.Context, width float32) {
+		d.syncDefaultLocale(i, c.Locale())
 		code := textDiffUsage(d)
 		previewMax := float32(760)
 		switch i {
 		case 0:
 			previewMax = 560
-		case 1:
+		case 1, 2, 3, 4:
 			previewMax = 500
-		case 2, 3, 4:
-			previewMax = 420
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
 			ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {

@@ -5820,6 +5820,7 @@
   "codeBlockHighlight": "强调指定行",
   "codeBlockLanguage": "声明语言",
   "codeBlockLastLine": "定位第10000行",
+  "codeBlockMidLine": "定位第5000行",
   "codeBlockModeAuto": "跟随应用",
   "codeBlockModeDark": "暗色代码",
   "codeBlockModeLight": "亮色代码",

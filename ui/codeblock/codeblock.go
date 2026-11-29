@@ -86,6 +86,11 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	}
 	s.view.Placeholder = i18n.Text(c, "codeBlockEmpty", nil)
 	shade := tok.Accent.Blue.Surface
+	if tok.Mode == theme.AppearanceLight {
+		// Bright warm code surfaces need a stronger blue wash so highlighted
+		// lines read cleanly against the inset canvas.
+		shade = tok.Accent.Blue.SurfacePressed
+	}
 	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
 		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
 	if tok.Mode == theme.AppearanceBlack {
@@ -94,8 +99,27 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			shade = tok.Focus.Ring
 		}
 	}
-	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines {
+	pulseStrength := advanceLocatePulse(c, s, o.Collapsible && s.Collapsed)
+	pulseBase := tok.Accent.Blue.Mark
+	if tok.Mode == theme.AppearanceBlack {
+		pulseBase = tok.Focus.Ring
+	}
+	var pulseColor ui.Color
+	pulseLine := -1
+	if pulseStrength > 0 && s.pulseLine >= 0 && s.pulseLine < s.lines {
+		pulseLine = s.pulseLine
+		peakAlpha := float32(0.24)
+		if tok.Mode == theme.AppearanceLight {
+			peakAlpha = 0.28
+		} else if tok.Mode == theme.AppearanceBlack {
+			peakAlpha = 0.22
+		}
+		pulseColor = pulseBase.Alpha(peakAlpha * pulseStrength)
+	}
+	if !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines ||
+		s.highlightPulseLine != pulseLine || s.highlightPulseColor != pulseColor {
 		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
+		s.highlightPulseLine, s.highlightPulseColor = pulseLine, pulseColor
 		s.view.LineBackgrounds = s.view.LineBackgrounds[:0]
 		if markLines || s.highlightMarks {
 			s.view.GutterMarks = s.view.GutterMarks[:0]
@@ -112,6 +136,9 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 					s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
 				}
 			}
+		}
+		if pulseColor.A > 0 && pulseLine >= 0 && pulseLine < s.lines {
+			s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: pulseLine, Last: pulseLine, Color: pulseColor})
 		}
 	}
 	height, limit := o.Height, o.MaxHeight
@@ -178,18 +205,43 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			find = codeBlockHeader(c, s, o, tok, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
+			var view ui.Element
+			var panelRect ui.Rect
 			if o.Controls && !o.HideHeader {
-				view, panels := codechrome.ViewWithPanels(c.Key(s), &s.view)
+				var panels codechrome.PanelParts
+				view, panels = codechrome.ViewWithPanels(c.Key(s), &s.view)
 				if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
 					// Leave space for the two find rows and a visible matching line.
 					height = min(max(height, 104), limit)
 				}
 				view.FillWidth().MinWidth(0).Height(height)
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
+				panelRect = panels.PanelBounds()
 			} else {
-				editor.View(c.Key(s), &s.view).FillWidth().MinWidth(0).Height(height)
+				view = editor.View(c.Key(s), &s.view).FillWidth().MinWidth(0).Height(height)
 			}
-			if s.restoreReadingScroll {
+			if s.LineNumbers && len(s.view.LineBackgrounds) > 0 {
+				numInk := effectiveSyntax.LineNumber
+				if o.Theme == nil && style == CodeStyleMila {
+					numInk = tok.Accent.Blue.Text
+				}
+				railColor := tok.Accent.Blue.Mark
+				if tok.Mode == theme.AppearanceBlack {
+					railColor = tok.Focus.Ring
+				}
+				paintCodeBlockGutterHighlights(view, s, effectiveSyntax.Background, effectiveSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panelRect)
+			}
+			if s.pendingScrollLine > 0 {
+				idx := min(max(s.pendingScrollLine, 1)-1, s.lines-1)
+				if viewH := s.view.ViewportHeight(); viewH > 0 {
+					s.applyUpperThirdScroll(idx, viewH)
+					s.pendingScrollLine = 0
+					s.restoreReadingScroll = false
+				} else if height > 0 {
+					s.applyUpperThirdScroll(idx, float64(height))
+					s.restoreReadingScroll = false
+				}
+			} else if s.restoreReadingScroll {
 				if prefix != "" {
 					line := s.view.Buffer.Snapshot().LineOf(s.viewOffset(len(prefix)))
 					s.readingScroll += s.view.LineTop(line)
@@ -274,7 +326,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				button("latest", label, icons.ArrowDownToLine(), false, func() {
 					end := s.view.Buffer.Len()
 					s.view.Select(end, end)
-					s.ScrollTo(s.lines)
+					s.scrollToEnd()
 				}).Tooltip(label)
 			}
 			if o.Compact || o.Controls {

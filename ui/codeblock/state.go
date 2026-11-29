@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"sort"
 	"strings"
+	"time"
 )
 
 // State belongs to one reading view of an original code object
@@ -27,12 +28,19 @@ type State struct {
 	derivedDiff                  bool
 	derivedFocused               bool
 	derivedHunkInk               ui.Color
-	highlights                   []CodeLineRange
-	highlightLines               int
-	highlightColor               ui.Color
-	highlightMarks               bool
-	readingScroll                float64
-	restoreReadingScroll         bool
+	highlights           []CodeLineRange
+	highlightLines       int
+	highlightColor       ui.Color
+	highlightMarks       bool
+	highlightPulseLine   int
+	highlightPulseColor  ui.Color
+	readingScroll        float64
+	restoreReadingScroll bool
+	pendingScrollLine    int
+	pulseLine            int
+	pulseActive          bool
+	pulsePending         bool
+	pulseStarted         time.Time
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw
@@ -80,6 +88,9 @@ func (s *State) setSource(source string, prefixBytes int) {
 	} else {
 		s.view.Buffer.Reset(source)
 	}
+	if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
+		s.clearPulse()
+	}
 	if len(selections) > 0 {
 		for i := range selections {
 			selections[i].Anchor = s.viewOffset(selections[i].Anchor)
@@ -116,6 +127,7 @@ func (s *State) Select(start, end int) {
 		s.SetSource("")
 	}
 	s.restoreReadingScroll = false
+	s.pendingScrollLine = 0
 	s.view.Select(s.viewOffset(start), s.viewOffset(end))
 }
 
@@ -136,13 +148,54 @@ func (s *State) SelectedSource() string {
 	return strings.Join(parts, "\n")
 }
 
-// ScrollTo reveals an original logical line, numbered from one, without
-// selecting or activating another object.
+// ScrollTo reveals an original logical line, numbered from one, placing it near
+// the upper third of the viewport (clamped at document boundaries) and triggering
+// a brief locate highlight without selecting or activating another object.
 func (s *State) ScrollTo(line int) {
-	if s.ready {
-		s.view.ScrollTo(min(max(line, 1)-1, s.lines-1))
-		s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
+	if !s.ready {
+		return
 	}
+	idx := min(max(line, 1)-1, s.lines-1)
+	s.pulseLine = idx
+	s.pulseActive = true
+	s.pulsePending = true
+	s.pulseStarted = time.Time{}
+	if viewH := s.view.ViewportHeight(); viewH > 0 {
+		s.applyUpperThirdScroll(idx, viewH)
+		s.pendingScrollLine = 0
+		return
+	}
+	s.view.ScrollTo(idx)
+	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
+	s.pendingScrollLine = idx + 1
+}
+
+func (s *State) applyUpperThirdScroll(idx int, viewH float64) {
+	total := s.view.LineTop(s.lines)
+	maxScroll := max(0.0, total-viewH)
+	target := max(0.0, min(s.view.LineTop(idx)-viewH/3.0, maxScroll))
+	s.view.SetScrollY(target)
+	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
+}
+
+func (s *State) scrollToEnd() {
+	if !s.ready {
+		return
+	}
+	s.pendingScrollLine = 0
+	s.clearPulse()
+	if viewH := s.view.ViewportHeight(); viewH > 0 {
+		s.view.SetScrollY(max(0.0, s.view.LineTop(s.lines)-viewH))
+	} else {
+		s.view.ScrollTo(max(0, s.lines-1))
+	}
+	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
+}
+
+func (s *State) clearPulse() {
+	s.pulseActive = false
+	s.pulsePending = false
+	s.pulseStarted = time.Time{}
 }
 
 func (s *State) rawOffset(offset int) int {

@@ -40,12 +40,24 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 				diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
 			}, 600, 150)
 			img := tt.Image()
-			// Sample the blank right half of each changed row, away from the
-			// glyphs, divider and scroll gutters.
-			for _, p := range [][2]int{{245, 30}, {545, 30}, {545, 51}} {
+			// Unchanged row 0 and blank panel area remain pure black (#000000) on OLED.
+			for _, p := range [][2]int{{245, 10}, {545, 10}, {245, 95}, {545, 95}} {
 				if got := img.RGBAAt(p[0], p[1]); got != surface {
-					t.Errorf("row at %v = %v, want shared inset %v", p, got, background)
+					t.Errorf("unchanged/panel pixel at %v = %v, want pure black %v", p, got, surface)
 				}
+			}
+			// Changed rows receive a restrained dark red/green full-row tint on OLED.
+			delRow := img.RGBAAt(245, 30)
+			if delRow == surface || delRow.R <= delRow.G || delRow.R <= delRow.B || delRow.R > 36 {
+				t.Errorf("OLED deleted row pixel = %v, want restrained dark red tint", delRow)
+			}
+			addY := 30
+			if tc.layout == editor.DiffUnified {
+				addY = 51
+			}
+			addRow := img.RGBAAt(545, addY)
+			if addRow == surface || addRow.G <= addRow.R || addRow.G <= addRow.B || addRow.G > 36 {
+				t.Errorf("OLED added row pixel = %v, want restrained dark green tint", addRow)
 			}
 			// The narrow indicator regions still contain distinct deletion
 			// and addition ink in both native modes. Include the signs after
@@ -119,11 +131,11 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 			t.Errorf("%s: native NoBackground = %t, want %t", name, d.NoBackground, want)
 		}
 	}
-	check("automatic black", true)
+	check("automatic black keeps restrained row tint", false)
 	d.Indicators = editor.DiffNoIndicators
 	check("background is the only line indicator", false)
 	d.Indicators = editor.DiffClassic
-	check("classic indicators", true)
+	check("classic indicators keep restrained row tint", false)
 	o.Theme = &editor.Theme{Background: ui.Hex("#020304")}
 	check("explicit palette", false)
 	if d.Theme != o.Theme {
@@ -146,27 +158,110 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	check("host-restored tint on light", false)
 }
 
-func TestAutomaticBlackDiffReleasesLineTintOnUnmount(t *testing.T) {
+func TestAutomaticBlackDiffPreservesCallerNoBackgroundPreference(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	var owned, host editor.DiffState
-	host.NoBackground = true
+	var defaultState, hostDisabled editor.DiffState
+	hostDisabled.NoBackground = true
 	mounted := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(parent)
 		if mounted {
-			diffviewer.DiffViewer(c.Key("owned"), &owned, diffviewer.Options{})
-			diffviewer.DiffViewer(c.Key("host"), &host, diffviewer.Options{})
+			diffviewer.DiffViewer(c.Key("default"), &defaultState, diffviewer.Options{})
+			diffviewer.DiffViewer(c.Key("host"), &hostDisabled, diffviewer.Options{})
 		}
 	}, 450, 440)
-	if !owned.NoBackground {
-		t.Fatal("automatic OLED appearance did not suppress line tint")
+	if defaultState.NoBackground || !hostDisabled.NoBackground {
+		t.Fatalf("unexpected NoBackground state: default=%v host=%v", defaultState.NoBackground, hostDisabled.NoBackground)
 	}
 	mounted = false
 	for range 3 {
 		tt.Frame()
 	}
-	if owned.NoBackground || !host.NoBackground {
-		t.Fatalf("unmount left wrong tint preference: viewer-owned=%v host-owned=%v", owned.NoBackground, host.NoBackground)
+	if defaultState.NoBackground || !hostDisabled.NoBackground {
+		t.Fatalf("unmount changed tint preference: default=%v host=%v", defaultState.NoBackground, hostDisabled.NoBackground)
+	}
+}
+
+func TestDiffViewerGutterContinuityAcrossAppearances(t *testing.T) {
+	nearColor := func(a, b color.RGBA) bool {
+		diff := func(x, y uint8) int {
+			d := int(x) - int(y)
+			if d < 0 {
+				return -d
+			}
+			return d
+		}
+		return diff(a.R, b.R) <= 2 && diff(a.G, b.G) <= 2 && diff(a.B, b.B) <= 2
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+			name := string(mode) + "/split"
+			if layout == editor.DiffUnified {
+				name = string(mode) + "/unified"
+			}
+			t.Run(name, func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				d := editor.DiffState{
+					Old:    editor.NewBuffer("package config\nvar timeout = 10\n"),
+					New:    editor.NewBuffer("package config\nvar timeout = 30\n"),
+					Layout: layout,
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(app.Theme)
+					diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
+				}, 600, 150)
+				img := tt.Image()
+				// Row 1 is deleted on the left pane (or unified top); compare gutter blank (x=8) to code blank (x=245).
+				delGutter := img.RGBAAt(8, 30)
+				delCode := img.RGBAAt(245, 30)
+				if !nearColor(delGutter, delCode) {
+					t.Errorf("deleted gutter %v != code row %v", delGutter, delCode)
+				}
+				if layout == editor.DiffSplit {
+					addGutter := img.RGBAAt(308, 30)
+					addCode := img.RGBAAt(545, 30)
+					if !nearColor(addGutter, addCode) {
+						t.Errorf("added split gutter %v != code row %v", addGutter, addCode)
+					}
+				} else {
+					addGutter := img.RGBAAt(8, 51)
+					addCode := img.RGBAAt(545, 51)
+					if !nearColor(addGutter, addCode) {
+						t.Errorf("added unified gutter %v != code row %v", addGutter, addCode)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		title  string
+		body   string
+	}{
+		{"zh-Hans", "两侧均为空文件", "旧版本与新版本当前均无内容"},
+		{"en", "Empty file", "Both sides have no content to compare"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			d := &editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("")}
+			tt := ui.NewTester(func(c *ui.Context) {
+				diffviewer.DiffViewer(c, d, diffviewer.Options{Title: "empty.txt", Height: 180})
+			}, 560, 260)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			if !tt.HasText(tc.title) || !tt.HasText(tc.body) {
+				t.Fatalf("empty diff missing centered notice (%q / %q)", tc.title, tc.body)
+			}
+			// Equal non-empty buffers must NOT display the empty-file notice.
+			d.Old = editor.NewBuffer("same line\n")
+			d.New = editor.NewBuffer("same line\n")
+			tt.Frame()
+			if tt.HasText(tc.title) || tt.HasText(tc.body) {
+				t.Fatalf("equal non-empty diff unexpectedly showed empty-file notice")
+			}
+		})
 	}
 }
 

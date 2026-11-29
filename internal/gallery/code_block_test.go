@@ -355,3 +355,27 @@ func TestCodeBlockGalleryComparisonKeepsIndependentReadersAndUsage(t *testing.T)
 		t.Fatal("comparison used different source snapshots")
 	}
 }
+
+func TestCodeBlockLargeJumpUpperThirdAndMidLineButton(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-09")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click(codeBlockCopy("en", "MidLine")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	r := s.CodeBlocks.Forms[8].reader(8)
+	viewH := r.Editor().ViewportHeight()
+	lineY := r.Editor().LineTop(4999) - r.Editor().ScrollY()
+	if viewH <= 0 || lineY < viewH*0.20 || lineY > viewH*0.45 {
+		t.Fatalf("Jump to line 5,000 landed at y=%v (viewH=%v), want upper third", lineY, viewH)
+	}
+	if len(r.Editor().LineBackgrounds) != 1 || r.Editor().LineBackgrounds[0].First != 4999 {
+		t.Fatalf("Jump to line 5,000 did not trigger locate pulse: %+v", r.Editor().LineBackgrounds)
+	}
+	shot(t, tt, "codeblock-09-pulse")
+}

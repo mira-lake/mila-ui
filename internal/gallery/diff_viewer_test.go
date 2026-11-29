@@ -334,3 +334,35 @@ func TestDiffViewerHostReviewHoverClickWithoutCaret(t *testing.T) {
 		t.Fatalf("review feedback = %q, want %q", d.Feedback, diffCopy("en", "Reviewed"))
 	}
 }
+
+func TestDiffViewerThemeSettingsLabelsAndEmptyNotice(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DiffViewer-12")
+	tt := ui.NewTester(s.View, 1440, 1050)
+	if !tt.HasText("代码主题") || !tt.HasText("代码外观") {
+		t.Fatal("DiffViewer-12 missing Chinese visible labels for theme/appearance settings")
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText("Code theme") || !tt.HasText("Code appearance") {
+		t.Fatal("DiffViewer-12 missing English visible labels for theme/appearance settings")
+	}
+	shot(t, tt, "diffviewer-12-bright-en")
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	tt.Frame()
+	shot(t, tt, "diffviewer-12-oled-en")
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+	s.RestoreBrowserLocation("#components/DiffViewer-15")
+	tt.Frame()
+	if !tt.HasText("Empty file") || !tt.HasText("Both sides have no content to compare") {
+		t.Fatal("DiffViewer-15 missing centered empty-file notice in English")
+	}
+	shot(t, tt, "diffviewer-15-bright-en")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("两侧均为空文件") || !tt.HasText("旧版本与新版本当前均无内容") {
+		t.Fatal("DiffViewer-15 missing centered empty-file notice in Chinese")
+	}
+}

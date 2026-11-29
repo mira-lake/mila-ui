@@ -155,7 +155,7 @@ func paintActiveHunkHighlight(c *ui.Context, stage ui.Element, s *editor.DiffSta
 	mark := tok.Selection.Mark
 	edge := tok.Selection.Border
 	wash := tok.Selection.TextSurface
-	noWash := s.NoBackground
+	noWash := s.NoBackground || tok.Mode == theme.AppearanceBlack
 	stage.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return

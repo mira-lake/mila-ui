@@ -99,3 +99,30 @@ func TestTextDiffRecompareErrorAndCopyTargets(t *testing.T) {
 		t.Fatal("empty recovery failed")
 	}
 }
+
+func TestTextDiffToolbarSingleRowAtStandardWidth(t *testing.T) {
+	for _, code := range []string{"TextDiff-03", "TextDiff-04"} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(code+"/"+locale, func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := ui.NewTester(s.View, 1440, 960)
+				tt.SetLocale(locale)
+				tt.Frame()
+				sel, ok1 := tt.AccessByRole(ui.RolePopUpButton, galleryText(locale, "textDiffDisplay"))
+				orig, ok2 := tt.AccessByRole(ui.RoleButton, galleryText(locale, "textDiffCopyOriginal"))
+				repl, ok3 := tt.AccessByRole(ui.RoleButton, galleryText(locale, "textDiffCopyReplacement"))
+				if !ok1 || !ok2 || !ok3 {
+					t.Fatalf("toolbar controls missing: sel=%v orig=%v repl=%v", ok1, ok2, ok3)
+				}
+				yCenter := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+				if d1, d2 := yCenter(orig.Bounds)-yCenter(sel.Bounds), yCenter(repl.Bounds)-yCenter(sel.Bounds); d1 < -4 || d1 > 4 || d2 < -4 || d2 > 4 {
+					t.Fatalf("toolbar wrapped onto multiple rows: sel=%+v orig=%+v repl=%+v", sel.Bounds, orig.Bounds, repl.Bounds)
+				}
+				shot(t, tt, strings.ToLower(code)+"-"+locale)
+			})
+		}
+	}
+}

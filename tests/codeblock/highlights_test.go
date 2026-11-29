@@ -1,8 +1,12 @@
 package codeblock_test
 
 import (
+	"fmt"
 	"image/color"
+	"math"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -66,5 +70,128 @@ func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	tt.Frame()
 	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 0 {
 		t.Fatal("switching back to OLED with no highlights left stale emphasis")
+	}
+}
+
+func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
+	const source = "line one\nline two\nline three\nline four\n"
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := theme.TokensFor(app.Theme)
+			s := codeblock.State{LineNumbers: true}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				codeblock.CodeBlock(c, &s, source, codeblock.Options{
+					HideHeader: true,
+					Height:     140,
+					Highlights: []codeblock.CodeLineRange{{First: 2, Last: 3}},
+				})
+			}, 440, 160)
+			if len(s.Editor().LineBackgrounds) != 1 {
+				t.Fatalf("expected 1 line background range, got %+v", s.Editor().LineBackgrounds)
+			}
+			fill := s.Editor().LineBackgrounds[0].Color
+			bg := s.Editor().Theme.Background
+			rowColor := fill.Over(bg)
+			if mode == theme.AppearanceLight {
+				delta := math.Abs(float64(rowColor.R)-float64(bg.R)) +
+					math.Abs(float64(rowColor.G)-float64(bg.G)) +
+					math.Abs(float64(rowColor.B)-float64(bg.B))
+				if delta < 40 {
+					t.Fatalf("Bright highlight row %v is too close to background %v (delta=%g)", rowColor, bg, delta)
+				}
+			}
+			if ratio := theme.ContrastRatio(tok.Accent.Blue.Text, rowColor); ratio < theme.ContrastNormalText {
+				t.Fatalf("highlighted gutter line-number contrast %.2f < %.1f", ratio, theme.ContrastNormalText)
+			}
+			img := tt.Image()
+			wantRow := color.RGBA{R: rowColor.R, G: rowColor.G, B: rowColor.B, A: 255}
+			wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+			// Row 0 is unhighlighted; row 1 (line 2) is highlighted across both gutter and code column.
+			yUn := int(s.Editor().LineTop(0)) + 10
+			yHi := int(s.Editor().LineTop(1)) + 10
+			if got := img.RGBAAt(380, yUn); got != wantBg {
+				t.Fatalf("unhighlighted code row pixel = %v, want bg %v", got, wantBg)
+			}
+			if got := img.RGBAAt(380, yHi); got != wantRow {
+				t.Fatalf("highlighted code row pixel = %v, want %v", got, wantRow)
+			}
+			if got := img.RGBAAt(8, yHi); got != wantRow {
+				t.Fatalf("highlighted gutter pixel = %v, want continuous row color %v", got, wantRow)
+			}
+			if got := img.RGBAAt(8, yUn); got != wantBg {
+				t.Fatalf("unhighlighted gutter pixel = %v, want bg %v", got, wantBg)
+			}
+		})
+	}
+}
+
+func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 1000; i++ {
+		fmt.Fprintf(&b, "export const item%04d = %d;\n", i, i)
+	}
+	source := b.String()
+
+	for _, reduced := range []bool{false, true} {
+		name := "standard"
+		if reduced {
+			name = "reduced-motion"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := codeblock.State{LineNumbers: true}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 240, HideHeader: true})
+			}, 480, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+
+			s.ScrollTo(500)
+			tt.Frame()
+			viewH := s.Editor().ViewportHeight()
+			lineOffset := s.Editor().LineTop(499) - s.Editor().ScrollY()
+			if viewH <= 0 || lineOffset < viewH*0.20 || lineOffset > viewH*0.45 {
+				t.Fatalf("ScrollTo(500) landed at viewport y=%v (viewH=%v), want upper third", lineOffset, viewH)
+			}
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 499 {
+				t.Fatalf("ScrollTo(500) did not activate locate pulse on line 500: %+v", s.Editor().LineBackgrounds)
+			}
+			peakAlpha := s.Editor().LineBackgrounds[0].Color.A
+			if peakAlpha == 0 {
+				t.Fatal("locate pulse started with zero alpha")
+			}
+			// Advance into fade phase and verify pulse weakens then clears with zero pending frames.
+			if reduced {
+				tt.Advance(2 * theme.DurationRelease)
+				if len(s.Editor().LineBackgrounds) == 0 {
+					t.Fatal("reduced-motion pulse ended before hold completed")
+				}
+				tt.Advance(theme.DurationSlow + 50*time.Millisecond)
+			} else {
+				tt.Advance(theme.DurationSlow + theme.DurationRelease)
+				if len(s.Editor().LineBackgrounds) == 1 && s.Editor().LineBackgrounds[0].Color.A >= peakAlpha {
+					t.Fatalf("pulse did not fade during release: alpha=%d peak=%d", s.Editor().LineBackgrounds[0].Color.A, peakAlpha)
+				}
+				tt.Advance(theme.DurationRelease + 100*time.Millisecond)
+			}
+			if len(s.Editor().LineBackgrounds) != 0 {
+				t.Fatalf("locate pulse did not clear after completion: %+v", s.Editor().LineBackgrounds)
+			}
+			if tt.FramePending() {
+				t.Fatal("settled locate pulse left a pending animation frame")
+			}
+
+			// Boundary clamping: first line and last line clamp naturally and trigger pulse.
+			s.ScrollTo(1)
+			tt.Frame()
+			if s.Editor().ScrollY() != 0 || len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 0 {
+				t.Fatalf("ScrollTo(1) scroll=%v bgs=%+v", s.Editor().ScrollY(), s.Editor().LineBackgrounds)
+			}
+			s.ScrollTo(1000)
+			tt.Frame()
+			first, last := s.Editor().VisibleLines()
+			if first > 999 || last < 999 || len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 999 {
+				t.Fatalf("ScrollTo(1000) visible=%d..%d bgs=%+v", first, last, s.Editor().LineBackgrounds)
+			}
+		})
 	}
 }

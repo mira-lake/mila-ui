@@ -3,13 +3,13 @@ package diffviewer
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -55,35 +55,6 @@ func (l *diffViewerLocal) clearHunkBar() {
 	l.hunkActions = nil
 	l.hunkClear = false
 	l.hunkGrace.Reset()
-}
-
-type tintOverridesKey struct{}
-
-type tintOverrides struct {
-	active  map[*editor.DiffState]bool
-	restore func(*editor.DiffState)
-}
-
-func updateLineTint(c *ui.Context, root ui.Element, s *editor.DiffState, untinted bool) {
-	// The SDK reads this field during paint. Retain an override only while
-	// using automatic black and an explicit change indicator. The window
-	// remembers who set it if an owner remounts during a native exit.
-	overrides := ui.Local(c.Root(), tintOverridesKey{}, func() tintOverrides {
-		active := make(map[*editor.DiffState]bool)
-		return tintOverrides{active: active, restore: func(state *editor.DiffState) {
-			if active[state] {
-				state.NoBackground = false
-				delete(active, state)
-			}
-		}}
-	})
-	mount.Bind(c, root, "diff-line-tint", s, overrides.restore)
-	if !untinted {
-		overrides.restore(s)
-	} else if !s.NoBackground {
-		s.NoBackground = true
-		overrides.active[s] = true
-	}
 }
 
 func (l *diffViewerLocal) update(s *editor.DiffState, stats bool) {
@@ -157,11 +128,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		}
 		s.Theme = local.diffSyntax
 	}
-	automaticBlack := o.Theme == nil && style == codeblock.CodeStyleMila &&
-		o.ColorMode != codeblock.CodeColorLight && o.ColorMode != codeblock.CodeColorDark &&
-		tok.Mode == theme.AppearanceBlack
-	updateLineTint(c, root, s, automaticBlack && s.Indicators != editor.DiffNoIndicators)
-	local.update(s, o.Controls || !o.HideStatus)
+	local.update(s, o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers))
 	height := o.Height
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 340
@@ -200,6 +167,10 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 						local.hunkClear = true
 					}
 				})
+				paintDiffGutterContinuity(input, s, local, face)
+				if (s.Old == nil || s.Old.Len() == 0) && (s.New == nil || s.New.Len() == 0) && !s.Comparing() {
+					diffEmptyOverlay(c, face, tok)
+				}
 				diffStickyHunkBar(c, s, local, renderHunkActions, observedHunk, height, c.WindowHidden() || root.IsDisabled())
 			})
 			if o.Controls {
@@ -222,6 +193,24 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		})
 	})
 	return input
+}
+
+func diffEmptyCopy(locale string) (title, detail string) {
+	if locale == "" || strings.HasPrefix(strings.ToLower(locale), "zh") {
+		return "两侧均为空文件", "旧版本与新版本当前均无内容"
+	}
+	return "Empty file", "Both sides have no content to compare"
+}
+
+func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens) {
+	title, detail := diffEmptyCopy(c.Locale())
+	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).PassThrough().Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
+			ui.Icon(c, icons.FileText()).Size(16, 16).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, title).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
+			ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).TextAlign(ui.Center)
+		})
+	})
 }
 
 func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {

@@ -3,7 +3,12 @@ package textdiff
 import (
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/go-text/typesetting/segmenter"
+	"github.com/sergi/go-diff/diffmatchpatch"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
 
@@ -11,8 +16,9 @@ import (
 type Granularity int
 
 const (
-	// Words groups non-CJK letter/number runs with following spaces/tabs and
-	// compares CJK by grapheme.
+	// Words compares non-CJK letter/number runs as words, keeps punctuation
+	// and whitespace tokens distinct so trailing spaces do not invalidate
+	// unchanged words or punctuation, and compares CJK by grapheme.
 	Words Granularity = iota
 	// Characters compares Unicode grapheme clusters, keeping emoji intact.
 	Characters
@@ -62,12 +68,309 @@ func Compare(original, replacement string, granularity Granularity) (*Comparison
 	}
 	c := &Comparison{original: original, replacement: replacement, coarse: r.Coarse}
 	if len(r.Segments) > 0 {
-		c.segments = make([]Segment, len(r.Segments))
-	}
-	for i, s := range r.Segments {
-		c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
+		if granularity == Words && !r.Coarse {
+			c.segments = refineWordSegments(r.Segments)
+		} else {
+			c.segments = make([]Segment, len(r.Segments))
+			for i, s := range r.Segments {
+				c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
+			}
+		}
 	}
 	return c, nil
+}
+
+// refineWordSegments separates spaces and tabs from preceding words and
+// punctuation within changed hunks so appending text after punctuation or
+// changing whitespace into a line break preserves the unchanged prefix token.
+func refineWordSegments(raw []textdiffcore.Segment) []Segment {
+	var out []Segment
+	appendSeg := func(kind Kind, text string) {
+		if text == "" {
+			return
+		}
+		if n := len(out); n > 0 && out[n-1].Kind == kind {
+			out[n-1].Text += text
+			return
+		}
+		out = append(out, Segment{Kind: kind, Text: text})
+	}
+
+	for i := 0; i < len(raw); {
+		if raw[i].Kind == textdiffcore.Equal {
+			appendSeg(Unchanged, raw[i].Text)
+			i++
+			continue
+		}
+		var delBuf, insBuf strings.Builder
+		for i < len(raw) && raw[i].Kind != textdiffcore.Equal {
+			if raw[i].Kind == textdiffcore.Delete {
+				delBuf.WriteString(raw[i].Text)
+			} else {
+				insBuf.WriteString(raw[i].Text)
+			}
+			i++
+		}
+		delText, insText := delBuf.String(), insBuf.String()
+		if delText == "" || insText == "" {
+			appendSeg(Deleted, delText)
+			appendSeg(Inserted, insText)
+			continue
+		}
+		for _, seg := range refineChangedPair(delText, insText) {
+			appendSeg(seg.Kind, seg.Text)
+		}
+	}
+
+	out = shiftTrailingPunctuationInsertions(out)
+	assignRuneRanges(out)
+	return out
+}
+
+func refineChangedPair(delText, insText string) []Segment {
+	a := wordTokens(delText)
+	b := wordTokens(insText)
+
+	var prefixBuf strings.Builder
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		prefixBuf.WriteString(a[0])
+		a, b = a[1:], b[1:]
+	}
+	suffixStart := len(a)
+	for suffixStart > 0 && len(b) > 0 && a[suffixStart-1] == b[len(b)-1] {
+		suffixStart--
+		b = b[:len(b)-1]
+	}
+	suffixTokens := a[suffixStart:]
+	a = a[:suffixStart]
+
+	var out []Segment
+	if prefixBuf.Len() > 0 {
+		out = append(out, Segment{Kind: Unchanged, Text: prefixBuf.String()})
+	}
+	switch {
+	case len(a) == 0 && len(b) == 0:
+	case len(a) == 0:
+		out = append(out, Segment{Kind: Inserted, Text: strings.Join(b, "")})
+	case len(b) == 0:
+		out = append(out, Segment{Kind: Deleted, Text: strings.Join(a, "")})
+	case len(a)+len(b) > 8192 || int64(len(a))*int64(len(b)) > 1<<20:
+		out = append(out, Segment{Kind: Deleted, Text: strings.Join(a, "")}, Segment{Kind: Inserted, Text: strings.Join(b, "")})
+	default:
+		ids := make(map[string]rune, len(a)+len(b))
+		texts := []string{""}
+		encode := func(tokens []string) []rune {
+			encoded := make([]rune, len(tokens))
+			for i, tok := range tokens {
+				id, ok := ids[tok]
+				if !ok {
+					id = rune(len(texts))
+					texts = append(texts, tok)
+					ids[tok] = id
+				}
+				encoded[i] = id
+			}
+			return encoded
+		}
+		dmp := diffmatchpatch.New()
+		dmp.DiffTimeout = 0
+		ops := dmp.DiffMainRunes(encode(a), encode(b), false)
+		middle := make([]Segment, 0, len(ops))
+		for _, op := range ops {
+			var buf strings.Builder
+			for _, id := range op.Text {
+				buf.WriteString(texts[id])
+			}
+			kind := Unchanged
+			if op.Type == diffmatchpatch.DiffDelete {
+				kind = Deleted
+			} else if op.Type == diffmatchpatch.DiffInsert {
+				kind = Inserted
+			}
+			middle = append(middle, Segment{Kind: kind, Text: buf.String()})
+		}
+		out = append(out, collapseSandwichedSpace(middle)...)
+	}
+	if len(suffixTokens) > 0 {
+		out = append(out, Segment{Kind: Unchanged, Text: strings.Join(suffixTokens, "")})
+	}
+	return out
+}
+
+// wordTokens splits text into non-CJK word runs and individual Unicode grapheme
+// clusters without merging spaces or tabs onto the preceding token.
+func wordTokens(text string) []string {
+	var seg segmenter.Segmenter
+	seg.InitWithString(text)
+	it := seg.GraphemeIterator()
+	var out []string
+	start, end := 0, 0
+	inWord := false
+	for it.Next() {
+		g := it.Grapheme()
+		r := g.Text[0]
+		word := (unicode.IsLetter(r) || unicode.IsNumber(r)) &&
+			!unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+		if word && inWord {
+			end = g.OffsetInBytes + g.LengthInBytes
+			continue
+		}
+		if inWord {
+			out = append(out, text[start:end])
+		}
+		start, end, inWord = g.OffsetInBytes, g.OffsetInBytes+g.LengthInBytes, word
+		if !word {
+			out = append(out, text[start:end])
+		}
+	}
+	if inWord {
+		out = append(out, text[start:end])
+	}
+	return out
+}
+
+// collapseSandwichedSpace prevents isolated spaces or tabs from fragmenting
+// multi-word replacements when both surrounding changes contain non-whitespace.
+func collapseSandwichedSpace(segs []Segment) []Segment {
+	type group struct {
+		unchanged bool
+		text      string
+		del, ins  string
+		hasText   bool
+	}
+	var groups []group
+	for i := 0; i < len(segs); {
+		if segs[i].Kind == Unchanged {
+			groups = append(groups, group{unchanged: true, text: segs[i].Text})
+			i++
+			continue
+		}
+		var delBuf, insBuf strings.Builder
+		hasText := false
+		for i < len(segs) && segs[i].Kind != Unchanged {
+			if segs[i].Kind == Deleted {
+				delBuf.WriteString(segs[i].Text)
+			} else {
+				insBuf.WriteString(segs[i].Text)
+			}
+			if !isWhitespaceOnly(segs[i].Text) {
+				hasText = true
+			}
+			i++
+		}
+		groups = append(groups, group{del: delBuf.String(), ins: insBuf.String(), hasText: hasText})
+	}
+
+	var merged []group
+	for i := 0; i < len(groups); i++ {
+		g := groups[i]
+		if g.unchanged && isHorizontalSpaceOnly(g.text) && len(merged) > 0 && i+1 < len(groups) {
+			prev := &merged[len(merged)-1]
+			next := groups[i+1]
+			if !prev.unchanged && !next.unchanged && prev.hasText && next.hasText {
+				prev.del += g.text + next.del
+				prev.ins += g.text + next.ins
+				prev.hasText = true
+				i++
+				continue
+			}
+		}
+		merged = append(merged, g)
+	}
+
+	out := make([]Segment, 0, len(segs))
+	for _, g := range merged {
+		if g.unchanged {
+			out = append(out, Segment{Kind: Unchanged, Text: g.text})
+			continue
+		}
+		if g.del != "" {
+			out = append(out, Segment{Kind: Deleted, Text: g.del})
+		}
+		if g.ins != "" {
+			out = append(out, Segment{Kind: Inserted, Text: g.ins})
+		}
+	}
+	return out
+}
+
+// shiftTrailingPunctuationInsertions shifts an insertion like
+// Unchanged("end") + Inserted(". Next") + Unchanged(".") to
+// Unchanged("end.") + Inserted(" Next.") so appended sentences keep the
+// original sentence-ending punctuation unchanged.
+func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
+	for i := 1; i+1 < len(segs); i++ {
+		if segs[i].Kind != Inserted || segs[i-1].Kind != Unchanged || segs[i+1].Kind != Unchanged {
+			continue
+		}
+		prev, ins, next := segs[i-1].Text, segs[i].Text, segs[i+1].Text
+		if prev == "" || next == "" || endsWithSpace(prev) {
+			continue
+		}
+		p, pSize := utf8.DecodeRuneInString(ins)
+		if !unicode.IsPunct(p) || pSize >= len(ins) {
+			continue
+		}
+		after, _ := utf8.DecodeRuneInString(ins[pSize:])
+		if after != ' ' && after != '\t' && after != '\n' && after != '\r' {
+			continue
+		}
+		punct := ins[:pSize]
+		if !strings.HasPrefix(next, punct) {
+			continue
+		}
+		segs[i-1].Text = prev + punct
+		segs[i].Text = ins[pSize:] + punct
+		segs[i+1].Text = next[pSize:]
+	}
+	out := segs[:0]
+	for _, s := range segs {
+		if s.Text == "" {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].Kind == s.Kind {
+			out[n-1].Text += s.Text
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func assignRuneRanges(segs []Segment) {
+	oldAt, newAt := 0, 0
+	for i := range segs {
+		n := utf8.RuneCountInString(segs[i].Text)
+		segs[i].OldStart, segs[i].NewStart = oldAt, newAt
+		if segs[i].Kind != Inserted {
+			oldAt += n
+		}
+		if segs[i].Kind != Deleted {
+			newAt += n
+		}
+		segs[i].OldEnd, segs[i].NewEnd = oldAt, newAt
+	}
+}
+
+func isHorizontalSpaceOnly(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] != ' ' && s[i] != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+func isWhitespaceOnly(s string) bool {
+	return strings.Trim(s, " \t\r\n") == ""
+}
+
+func endsWithSpace(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return unicode.IsSpace(r)
 }
 
 // Original returns the original input verbatim, including whitespace.

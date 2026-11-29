@@ -434,9 +434,20 @@ func (s *State) diffViewerSections(i int) []documentSection {
 					options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
 					picker.Select(c, &d.Inline, options, picker.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Width(220)
 				case 11:
-					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
-					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
+					locale := c.Locale()
+					themeLabel := codeBlockCopy(locale, "Theme")
+					modeLabel := codeBlockCopy(locale, "ColorMode")
+					ui.Row(c.Key("theme-settings")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).Children(func() {
+						ui.Column(c.Key("style")).Width(220).Gap(theme.SpaceMicro).Children(func() {
+							ui.Text(c, themeLabel).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+							picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).FillWidth()
+						})
+						ui.Column(c.Key("color-mode")).Width(220).Gap(theme.SpaceMicro).Children(func() {
+							ui.Text(c, modeLabel).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+							modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
+							picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).FillWidth()
+						})
+					})
 				case 12:
 					modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
 					picker.Select(c, &d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
