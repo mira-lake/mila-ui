@@ -93,8 +93,7 @@ The inventory lists all 522 active forms in display order. Sidebar positions cou
 - **日期时间滚轮**: `DateReel-01`, `DateReel-02`, `DateReel-03`, `DateReel-04`.
 - **折线图**: `LineChart-01`, `LineChart-02`, `LineChart-03`, `LineChart-04`, `LineChart-05`, `LineChart-06`.
 - **面积图**: `AreaChart-01`, `AreaChart-02`, `AreaChart-03`, `AreaChart-04`, `AreaChart-05`.
-- **柱状图**: `BarChart-01`, `BarChart-02`, `BarChart-03`, `BarChart-04`, `BarChart-05`, `BarChart-06`, `BarChart-07`.
-- **图表卡片**: `ChartCard-01`, `ChartCard-02`.
+- **柱状图**: `BarChart-01`, `BarChart-02`, `BarChart-03`, `BarChart-04`, `BarChart-05`, `BarChart-06`, `BarChart-07`, `BarChart-08`, `BarChart-09`.
 - **饼环图**: `PieChart-01`, `PieChart-02`, `PieChart-03`, `PieChart-04`.
 - **迷你趋势图**: `Sparkline-01`, `Sparkline-02`, `Sparkline-03`.
 - **环形仪表**: `Gauge-01`, `Gauge-02`, `Gauge-03`, `Gauge-04`, `Gauge-05`.

@@ -133,7 +133,7 @@ type State struct {
 	NotificationCenter      [3]notificationCenterDemo
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily
-	ChartCards              chartCardFamily
+	BarSegmented            barSegmentedFamily
 	AreaCharts              areaChartFamily
 	LineCharts              lineChartFamily
 	Sparklines              sparklineFamily

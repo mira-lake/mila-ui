@@ -268,8 +268,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	if index := barChartIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderBarChart(c, index, &s.BarCharts.Previews[index], true) }
 	}
-	if index := chartCardIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderChartCard(c, index, &s.ChartCards.Previews[index], true) }
+	if index := barSegmentedIndex(id); index >= 0 {
+		return func(s *State, c *ui.Context) { renderBarSegmented(c, index, &s.BarSegmented.Previews[index], true) }
 	}
 	if index := areaChartIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderAreaChart(c, index, &s.AreaCharts.Previews[index], true) }

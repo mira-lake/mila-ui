@@ -190,7 +190,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
-| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, pie/donut charts, and framed chart cards |
+| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, and pie/donut charts |
 | | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
 | | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
 | | [ui/terrain](ui/terrain) | 3D isometric/perspective activity terrain with orbit and fly-to-cell camera |

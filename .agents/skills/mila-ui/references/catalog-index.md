@@ -12,7 +12,7 @@
 | `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm, slide-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [doc.go](../../../../ui/button/doc.go) |
 | `ui/calendar` | Provides single-date, multi-date, and date-range calendars, popover date pickers, and cylindrical date-time reels. | `Calendar`, `Options`, `State`, `DatePicker`, `DateRangePicker`, `DateReel`, `DateFieldState`, `DatePickerOptions` | [doc.go](../../../../ui/calendar/doc.go) |
 | `ui/card` | Provides collapsible disclosure cards and flat sections with preserved body state. | `ExpandableCard`, `Recap`, `ToolCall`, `ExpandableCardOptions`, `OverviewStyle`, `ToolCallHeader`, `ToolGroup`, `ToolIconColor` | [doc.go](../../../../ui/card/doc.go) |
-| `ui/chart` | Provides interactive line, area, bar, pie/donut, sparkline charts, and framed chart cards. | `AreaChart`, `BarChart`, `ChartCard`, `AreaChartOptions`, `AreaChartState`, `LineChart`, `PieChart`, `Sparkline` | [doc.go](../../../../ui/chart/doc.go) |
+| `ui/chart` | Provides interactive line, area, bar, pie/donut, and compact sparkline charts. | `AreaChart`, `BarChart`, `LineChart`, `AreaChartOptions`, `AreaChartState`, `PieChart`, `Sparkline`, `BarChartOptions` | [doc.go](../../../../ui/chart/doc.go) |
 | `ui/checkbox` | Provides individual checkboxes, descriptive choice rows, select-all groups, and hierarchical checkbox trees. | `Checkbox`, `Options`, `CheckboxGroup`, `CheckboxState`, `IconCheckbox`, `CheckboxGroupOptions`, `IconCheckboxOptions`, `StateColors` | [doc.go](../../../../ui/checkbox/doc.go) |
 | `ui/checkboxcard` | Provides independent native checkbox choices in structured cards. | `CheckboxCards`, `Options` | [doc.go](../../../../ui/checkboxcard/doc.go) |
 | `ui/checklist` | Presents caller-owned task lists and external AI plan popovers with explicit completion counts. | `TaskChecklist`, `TodoList`, `TodoPopover`, `TaskChecklistOptions`, `TodoOptions`, `TodoRail`, `TodoState` | [doc.go](../../../../ui/checklist/doc.go) |
@@ -92,7 +92,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (522 forms, 112 modules)
+## Gallery showroom (522 forms, 111 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -191,8 +191,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Date-Time Reels | `DateReel-01..DateReel-04` | `date-reel` | [date_reel.go](../../../../internal/gallery/date_reel.go) |
 | Line Chart | `LineChart-01..LineChart-06` | `line-chart` | [line_chart.go](../../../../internal/gallery/line_chart.go) |
 | Area Chart | `AreaChart-01..AreaChart-05` | `area-chart` | [area_chart.go](../../../../internal/gallery/area_chart.go) |
-| Bar Chart | `BarChart-01..BarChart-07` | `bar-chart` | [bar_chart.go](../../../../internal/gallery/bar_chart.go) |
-| Chart Cards | `ChartCard-01..ChartCard-02` | `chart-card` | [chart_card.go](../../../../internal/gallery/chart_card.go) |
+| Bar Chart | `BarChart-01..BarChart-09` | `bar-chart` | [bar_chart.go](../../../../internal/gallery/bar_chart.go), [bar_segmented.go](../../../../internal/gallery/bar_segmented.go) |
 | Pie & Donut | `PieChart-01..PieChart-04` | `pie-chart` | [pie_chart.go](../../../../internal/gallery/pie_chart.go) |
 | Sparkline | `Sparkline-01..Sparkline-03` | `sparkline` | [sparkline.go](../../../../internal/gallery/sparkline.go) |
 | Gauge | `Gauge-01..Gauge-05` | `gauge` | [gauge.go](../../../../internal/gallery/gauge.go) |

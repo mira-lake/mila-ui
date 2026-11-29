@@ -1,8 +1,9 @@
 # Bar charts
 
 `BarChart` compares categories using native MyGo Band, Plot and Rect marks.
-Discover seven forms, `BarChart-01..07`: vertical, horizontal ranking, grouped,
-stacked, normalized, signed changes and per-category target comparison.
+Discover nine forms, `BarChart-01..09`: vertical, horizontal ranking, grouped,
+stacked, normalized, signed changes, per-category target comparison, vertical
+segmented stacked breakdown, and horizontal segmented stacked breakdown.
 
 Example imports for this page:
 
@@ -139,8 +140,8 @@ affecting the default forms above:
   `area.Value` and keyboard announcements share one readout model; moving the
   pointer directly over a bar mark emphasizes that series row inside the
   floating readout.
-- `HighlightSeriesID` accepts an external series highlight (for example from
-  [ChartCard](chart-card.md)), `OnVisibilityChange` reports built-in legend
+- `HighlightSeriesID` accepts an external series highlight from a host-owned
+  series list or legend, `OnVisibilityChange` reports built-in legend
   visibility toggles after state commits, and `BarChartState.SeriesColor`
   returns a series' resolved base color under the active theme.
 
