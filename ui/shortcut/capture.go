@@ -16,6 +16,65 @@ type recorderPress struct {
 	waitedFrame bool
 }
 
+// heldModifierCodes tracks physical left/right modifier keys observed while
+// recording so live modifier keycaps stay accurate even when a platform or
+// browser delivers a modifier keydown before setting its own modifier bit.
+type heldModifierCodes uint8
+
+const (
+	heldCtrlLeft heldModifierCodes = 1 << iota
+	heldCtrlRight
+	heldAltLeft
+	heldAltRight
+	heldShiftLeft
+	heldShiftRight
+	heldSuperLeft
+	heldSuperRight
+)
+
+func modifierCodeBit(code ui.KeyCode) heldModifierCodes {
+	switch code {
+	case ui.CodeControlLeft:
+		return heldCtrlLeft
+	case ui.CodeControlRight:
+		return heldCtrlRight
+	case ui.CodeAltLeft:
+		return heldAltLeft
+	case ui.CodeAltRight:
+		return heldAltRight
+	case ui.CodeShiftLeft:
+		return heldShiftLeft
+	case ui.CodeShiftRight:
+		return heldShiftRight
+	case ui.CodeSuperLeft:
+		return heldSuperLeft
+	case ui.CodeSuperRight:
+		return heldSuperRight
+	default:
+		return 0
+	}
+}
+
+func (m heldModifierCodes) runtimeModifiers() ui.Modifiers {
+	if m == 0 {
+		return 0
+	}
+	var logical ui.Modifiers
+	if m&(heldCtrlLeft|heldCtrlRight) != 0 {
+		logical |= ui.Ctrl
+	}
+	if m&(heldAltLeft|heldAltRight) != 0 {
+		logical |= ui.Alt
+	}
+	if m&(heldShiftLeft|heldShiftRight) != 0 {
+		logical |= ui.Shift
+	}
+	if m&(heldSuperLeft|heldSuperRight) != 0 {
+		logical |= ui.Super
+	}
+	return runtimeModifiers(logical)
+}
+
 func (s *RecorderState) observeInput(ev ui.InputEvent) {
 	if !s.recording || s.justStarted {
 		return
@@ -34,9 +93,20 @@ func (s *RecorderState) observeInput(ev ui.InputEvent) {
 			}
 		}
 	case ui.InputKeyDown:
+		if bit := modifierCodeBit(ev.Code); bit != 0 {
+			s.heldModCodes |= bit
+			return
+		}
+		if ResolveEventKey(ev) != ui.KeyUnknown && ev.Mods&knownModifiers == 0 {
+			s.heldModCodes = 0
+		}
 		// Even an ignored repeat must claim its native delivery before a later raw key can end capture.
 		if ch := NewChord(ev.Mods, ev.Key); ch.Key != ui.KeyUnknown && ch.Modifiers == ev.Mods {
 			s.presses = append(s.presses, recorderPress{chord: ch, composing: s.composing})
+		}
+	case ui.InputKeyUp:
+		if bit := modifierCodeBit(ev.Code); bit != 0 {
+			s.heldModCodes &^= bit
 		}
 	}
 }

@@ -2,6 +2,7 @@ package shortcut_test
 
 import (
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -273,5 +274,83 @@ func TestRecorderRetiredEscapeDoesNotRequestAnotherFrame(t *testing.T) {
 	tt.KeyDown(ui.KeyEscape)
 	if retiredAt == 0 || state.Recording() || builds != retiredAt {
 		t.Fatalf("retired capture scheduled another build: retired=%d builds=%d recording=%v", retiredAt, builds, state.Recording())
+	}
+}
+
+func TestRecorderLiveModifierPreviewDuringCapture(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	var state shortcut.RecorderState
+	tt := ui.NewTester(func(c *ui.Context) {
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			Label:        "Palette",
+			Platform:     shortcut.PlatformStandard,
+			ReduceMotion: true,
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+	if !ok {
+		t.Fatal("missing Palette trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	if !state.Recording() || !tt.HasText("Press keys…") {
+		t.Fatalf("expected armed prompt, recording=%v texts=%q", state.Recording(), tt.Texts())
+	}
+
+	// 1. Raw modifier key events delivered with Mods == 0 still display live caps immediately.
+	hasExactText := func(want string) bool { return slices.Contains(tt.Texts(), want) }
+	tt.CodeDown(0, ui.CodeControlLeft)
+	if hasExactText("Press keys…") || !hasExactText("Ctrl") {
+		t.Fatalf("expected live Ctrl cap on raw modifier press, texts=%q", tt.Texts())
+	}
+	if rec, ok := tt.AccessByRole(ui.RoleButton, "Palette: Press keys…"); !ok || rec.Description != "Control" {
+		t.Fatalf("live Ctrl description = %q (ok=%v)", rec.Description, ok)
+	}
+	tt.CodeDown(0, ui.CodeShiftLeft)
+	if !hasExactText("Ctrl") || !hasExactText("Shift") {
+		t.Fatalf("expected live Ctrl + Shift text caps on non-macOS, texts=%q", tt.Texts())
+	}
+	if rec, _ := tt.AccessByRole(ui.RoleButton, "Palette: Press keys…"); rec.Description != "Control + Shift" {
+		t.Fatalf("live Ctrl+Shift description = %q", rec.Description)
+	}
+	// Holding right Shift while releasing left Shift keeps Shift visible until both lift.
+	tt.CodeDown(0, ui.CodeShiftRight)
+	tt.CodeUp(0, ui.CodeShiftLeft)
+	if !hasExactText("Shift") {
+		t.Fatalf("releasing left Shift while right Shift held hid Shift cap: texts=%q", tt.Texts())
+	}
+	tt.CodeUp(0, ui.CodeShiftRight)
+	if hasExactText("Shift") || !hasExactText("Ctrl") {
+		t.Fatalf("expected only Ctrl after both Shift keys lifted: texts=%q", tt.Texts())
+	}
+	tt.CodeUp(0, ui.CodeControlLeft)
+	if !hasExactText("Press keys…") || hasExactText("Ctrl") {
+		t.Fatalf("lifting all modifiers did not restore recording prompt: texts=%q", tt.Texts())
+	}
+
+	// 2. Context ModifiersChanged (HoldModifiers) also drives live preview and clears on lift.
+	tt.HoldModifiers(ui.Ctrl | ui.Alt)
+	if hasExactText("Press keys…") || !hasExactText("Ctrl") || !hasExactText("Alt") {
+		t.Fatalf("HoldModifiers did not display live Ctrl + Alt caps: texts=%q", tt.Texts())
+	}
+	tt.HoldModifiers(0)
+	if !hasExactText("Press keys…") {
+		t.Fatalf("HoldModifiers(0) did not restore recording prompt: texts=%q", tt.Texts())
+	}
+
+	// 3. Cancelling with Escape while raw modifiers are held clears them cleanly for the next capture.
+	tt.CodeDown(0, ui.CodeAltLeft)
+	if !hasExactText("Alt") {
+		t.Fatalf("expected Alt cap before Escape: texts=%q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.Recording() {
+		t.Fatal("Escape did not cancel recording")
+	}
+	trig, _ = tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	if !state.Recording() || !hasExactText("Press keys…") || hasExactText("Alt") {
+		t.Fatalf("stale modifier leaked into next recording session: texts=%q", tt.Texts())
 	}
 }

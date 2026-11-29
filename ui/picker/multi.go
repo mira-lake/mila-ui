@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,7 +81,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			values.Children(func() {
 				var selectedIcon, selectedText ui.Element
 				if removable {
-					renderRemovableChips(c, ids, multiple, tags, o, font, chipHeight)
+					renderSelectedChips(c, ids, tags, font, chipHeight, nil)
 				} else if len(ids) > 0 && *query == "" {
 					if single != nil && summary.icon != nil {
 						selectedIcon = ui.Icon(c, summary.icon).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
@@ -240,22 +239,19 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	})
 }
 
-func renderRemovableChips(c *ui.Context, ids []string, multiple *[]string, tags []selectValueLabel, o SelectOptions, font, chipHeight float32) {
+func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, font, chipHeight float32, onClick func()) {
 	for i, id := range ids {
 		c.Key("tag:" + id)
 		label, glyph := tags[i].text, tags[i].icon
-		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).AlignItems(ui.Center)
+		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).Padding(0, 8).Radius(4).AlignItems(ui.Center)
+		if onClick != nil {
+			chip.OnClick(onClick)
+		}
 		styleSelectChip(c, chip).Children(func() {
 			if glyph != nil {
 				ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
 			}
 			ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
-			selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
-				if i := slices.Index(*multiple, id); i >= 0 {
-					*multiple = slices.Delete(*multiple, i, i+1)
-					selectChanged(o)
-				}
-			})
 		})
 	}
 }

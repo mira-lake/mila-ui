@@ -62,7 +62,7 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	if !ok || std.Modifiers != (shortcut.PrimaryModifier(shortcut.PlatformStandard)|ui.Shift) || std.Key != ui.KeyF {
 		t.Fatalf("unexpected standard mod chord: %+v ok=%v", std, ok)
 	}
-	if !slices.Equal(std.Parts(shortcut.PlatformStandard), []string{"Ctrl", "⇧", "F"}) {
+	if !slices.Equal(std.Parts(shortcut.PlatformStandard), []string{"Ctrl", "Shift", "F"}) {
 		t.Fatalf("unexpected standard parts: %v", std.Parts(shortcut.PlatformStandard))
 	}
 	if got := std.Format(shortcut.PlatformStandard); got != "Ctrl+Shift+F" {
@@ -960,5 +960,133 @@ func TestEventChordCodeFallbackForMenuAndKeypadDigits(t *testing.T) {
 		if got, ok := shortcut.EventChord(ev); !ok || got != shortcut.NewChord(ui.Shift, pair.key) {
 			t.Errorf("code %v fallback = %v, %v, want %v", pair.code, got, ok, pair.key)
 		}
+	}
+}
+
+func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		name := "full"
+		if compact {
+			name = "compact"
+		}
+		t.Run(name, func(t *testing.T) {
+			palette := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			editorFind := shortcut.NewChord(ui.Ctrl, ui.KeyF)
+			var paletteState, editorState shortcut.RecorderState
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				bindings := []shortcut.Binding{
+					{ID: "nav.palette", Label: "Command Palette", Scope: "Always", Chord: palette},
+					{ID: "editor.find", Label: "Editor: Find", Scope: "editorFocus", Chord: editorFind},
+				}
+				ui.Column(c).Width(560).Padding(16).Gap(12).Children(func() {
+					c.Key("palette")
+					optsA := shortcut.RecorderOptions{
+						BindingID:          "nav.palette",
+						Label:              "Command Palette",
+						Scope:              "Always",
+						Platform:           shortcut.PlatformStandard,
+						Compact:            compact,
+						AutoHideActions:    compact,
+						HideConflictBanner: compact,
+						Clearable:          true,
+						ReduceMotion:       true,
+						Bindings:           bindings,
+					}
+					shortcut.Recorder(c, &palette, &paletteState, optsA)
+					if compact && paletteState.HasConflict() {
+						shortcut.ConflictBanner(c, &palette, &paletteState, optsA)
+					}
+
+					c.Key("editor")
+					optsB := shortcut.RecorderOptions{
+						BindingID:          "editor.find",
+						Label:              "Editor: Find",
+						Scope:              "editorFocus",
+						Platform:           shortcut.PlatformStandard,
+						Compact:            compact,
+						AutoHideActions:    compact,
+						HideConflictBanner: compact,
+						Clearable:          true,
+						ReduceMotion:       true,
+						Bindings:           bindings,
+					}
+					shortcut.Recorder(c, &editorFind, &editorState, optsB)
+					if compact && editorState.HasConflict() {
+						shortcut.ConflictBanner(c, &editorFind, &editorState, optsB)
+					}
+				})
+			}, 600, 320)
+			tt.SetLocale("en")
+
+			// Initially no active conflict badge exists.
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+				t.Fatal("unexpected conflict badge before any overlap")
+			}
+
+			// Record conflicting Ctrl+F on Command Palette and confirm with "Use anyway".
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
+			if !ok {
+				t.Fatal("missing Command Palette recorder")
+			}
+			tt.ClickAt(btn.Bounds.X+8, btn.Bounds.Y+8)
+			tt.Key(ui.Ctrl, ui.KeyF)
+			if !paletteState.HasConflict() {
+				t.Fatal("expected pending conflict banner")
+			}
+			if err := tt.Click("Use anyway"); err != nil {
+				t.Fatal(err)
+			}
+			if paletteState.HasConflict() {
+				t.Fatal("pending conflict banner stayed open after Use anyway")
+			}
+
+			// Both overlapping rows must retain persistent conflict indicators naming their peer.
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); !ok {
+				t.Fatal("Command Palette missing persistent conflict indicator after Use anyway")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); !ok {
+				t.Fatal("Editor: Find missing persistent conflict indicator after Use anyway")
+			}
+			if trigA, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + F"); !ok || trigA.Description != "Already used by Editor: Find (editorFocus)" {
+				t.Fatalf("Command Palette trigger description = %q (ok=%v)", trigA.Description, ok)
+			}
+			if trigB, ok := tt.AccessByRole(ui.RoleButton, "Editor: Find: Control + F"); !ok || trigB.Description != "Already used by Command Palette" {
+				t.Fatalf("Editor: Find trigger description = %q (ok=%v)", trigB.Description, ok)
+			}
+
+			// Rebinding one side resolves the conflict and removes both indicators automatically.
+			trigA, _ := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + F")
+			tt.ClickAt(trigA.Bounds.X+8, trigA.Bounds.Y+8)
+			tt.Key(ui.Ctrl, ui.KeyG)
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+				t.Fatal("Command Palette kept stale conflict badge after rebinding")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
+				t.Fatal("Editor: Find kept stale conflict badge after peer rebound")
+			}
+
+			// Reintroduce conflict and clear with Backspace: both indicators must vanish immediately.
+			trigA, _ = tt.AccessByRole(ui.RoleButton, "Command Palette: Control + G")
+			tt.ClickAt(trigA.Bounds.X+8, trigA.Bounds.Y+8)
+			tt.Key(ui.Ctrl, ui.KeyF)
+			if err := tt.Click("Use anyway"); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); !ok {
+				t.Fatal("missing persistent badge on second overlap")
+			}
+			tt.Key(0, ui.KeyBackspace)
+			if !palette.IsZero() {
+				t.Fatalf("Backspace did not clear binding: %v", palette)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+				t.Fatal("Command Palette kept conflict badge after Backspace clear")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
+				t.Fatal("Editor: Find kept conflict badge after peer Backspace clear")
+			}
+		})
 	}
 }

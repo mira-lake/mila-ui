@@ -110,7 +110,7 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 	}
 }
 
-func TestMinimalMultiSelectRetainsRemovalAndSearch(t *testing.T) {
+func TestMinimalMultiSelectRetainsChipsSearchAndClear(t *testing.T) {
 	ids, query := []string{"a", "missing"}, ""
 	changes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -121,22 +121,28 @@ func TestMinimalMultiSelectRetainsRemovalAndSearch(t *testing.T) {
 			}, Removable: true})
 		})
 	}, 240, 500)
-	if err := tt.Click("移除 Original unavailable choice"); err != nil {
-		t.Fatal(err)
+	if !tt.HasText("Original unavailable choice") {
+		t.Fatal("minimal trigger missing out-of-catalog chip label")
 	}
-	if !slices.Equal(ids, []string{"a"}) || changes != 1 {
-		t.Fatal("minimal removal lost original ID")
+	if _, hasSingleRemove := tt.AccessByRole(ui.RoleButton, "移除 Original unavailable choice"); hasSingleRemove {
+		t.Fatal("minimal trigger chip unexpectedly exposed per-chip remove button")
 	}
 	pickerClickRole(t, tt, ui.RoleComboBox, "Choices")
 	tt.Type("Gamma")
 	tt.Key(0, ui.KeyEnter)
-	if !slices.Equal(ids, []string{"a", "c"}) || changes != 2 {
+	if !slices.Equal(ids, []string{"a", "missing", "c"}) || changes != 1 {
 		t.Fatal("minimal multiple confirmation failed")
 	}
 	if node, _ := tt.AccessByRole(ui.RoleComboBox, "Choices"); !node.Expanded {
 		t.Fatal("minimal multiple confirmation closed popup")
 	}
 	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("清空选择"); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 0 || changes != 2 {
+		t.Fatalf("minimal clear-all failed: ids=%v changes=%d", ids, changes)
+	}
 }
 
 func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {

@@ -255,6 +255,86 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	return banner
 }
 
+func resolveActiveConflicts(current Chord, o RecorderOptions) []Conflict {
+	if current.IsZero() || len(o.Bindings) == 0 {
+		return nil
+	}
+	overlap := o.ScopesOverlap
+	if overlap == nil {
+		overlap = ScopesCollide
+	}
+	var out []Conflict
+	for _, b := range o.Bindings {
+		if o.BindingID != "" && b.ID == o.BindingID {
+			continue
+		}
+		if b.Chord.IsZero() || !b.Chord.Equal(current) {
+			continue
+		}
+		if overlap(o.Scope, b.Scope) {
+			out = append(out, Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope})
+		}
+	}
+	return out
+}
+
+func activeConflictsText(c *ui.Context, conflicts []Conflict) string {
+	switch len(conflicts) {
+	case 0:
+		return ""
+	case 1:
+		return conflictText(c, conflicts[0])
+	default:
+		parts := make([]string, len(conflicts))
+		for i, conf := range conflicts {
+			action := strings.TrimSpace(conf.Label)
+			if action == "" {
+				action = conf.ID
+			}
+			scope := strings.TrimSpace(conf.Scope)
+			if scope != "" && !isGlobalScope(scope) {
+				parts[i] = action + " (" + scope + ")"
+			} else {
+				parts[i] = action
+			}
+		}
+		return i18n.Text(c, "shortcutConflict", map[string]any{"action": strings.Join(parts, ", ")})
+	}
+}
+
+func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, conflicts []Conflict) ui.Element {
+	msg := activeConflictsText(c, conflicts)
+	size, iconSize := float32(22), float32(13)
+	if small {
+		size, iconSize = 20, 12
+	}
+	c.Key("active-conflict")
+	badge := ui.Row(c).
+		Size(size, size).
+		Shrink(0).
+		Radius(theme.RadiusSmall).
+		AlignItems(ui.Center).
+		Justify(ui.Center).
+		Role(ui.RoleStatus).
+		Label(msg).
+		Tooltip(msg)
+	bg := tok.Surface.Inset
+	border := tok.Border.Subtle
+	ink := tok.Text.Muted
+	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		border = tok.Border.Control
+	}
+	if badge.Hovered() {
+		bg = tok.Surface.Hover
+		ink = tok.Text.Secondary
+	}
+	badge.Background(bg).Border(theme.BorderWidthBase, border)
+	badge.Children(func() {
+		ui.Icon(c, icons.TriangleAlert()).Size(iconSize, iconSize).TextColor(ink).Shrink(0).AccessHidden(true)
+	})
+	return badge
+}
+
 func conflictText(c *ui.Context, conf Conflict) string {
 	action := strings.TrimSpace(conf.Label)
 	if action == "" {

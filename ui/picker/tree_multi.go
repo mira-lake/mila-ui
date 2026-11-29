@@ -2,12 +2,19 @@ package picker
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	treeMultiChipHeight = 24
+	treeMultiTagPad     = 4
+	treeMultiTagGap     = 4
 )
 
 // TreeMultiSelectOptions configures a finite tree multiple picker.
@@ -49,6 +56,7 @@ func treeMultiTargets(dst []string, n TreeSelectNode, cascade bool) []string {
 
 type treeTargetCounts struct {
 	total, checked int
+	descSelected   int
 }
 
 func (counts treeTargetCounts) state() ui.CheckState {
@@ -61,38 +69,53 @@ func (counts treeTargetCounts) state() ui.CheckState {
 	return ui.CheckMixed
 }
 
-// treeMultiCounts aggregates each selectable target once for cascade rows.
+// treeMultiCounts aggregates selectable targets for each row (cascade leaves
+// or independent selectable nodes) and counts selected descendants strictly
+// below each branch in a single traversal.
 func treeMultiCounts(nodes []TreeSelectNode, selected []string, cascade bool) map[string]treeTargetCounts {
-	if !cascade {
-		return nil
-	}
-	selection := make(map[string]bool, len(selected))
-	for _, id := range selected {
-		selection[id] = true
+	var selection map[string]bool
+	if len(selected) > 0 {
+		selection = make(map[string]bool, len(selected))
+		for _, id := range selected {
+			selection[id] = true
+		}
 	}
 	counts := make(map[string]treeTargetCounts)
-	var visit func(TreeSelectNode) treeTargetCounts
-	visit = func(n TreeSelectNode) treeTargetCounts {
+	var visit func(TreeSelectNode, bool) treeTargetCounts
+	visit = func(n TreeSelectNode, disabled bool) treeTargetCounts {
+		blocked := disabled || n.Disabled
 		var count treeTargetCounts
-		if n.Disabled {
-			return count
-		}
-		if n.Selectable && len(n.Children) == 0 {
-			count.total = 1
-			if selection[n.ID] {
-				count.checked = 1
+		if !blocked {
+			if cascade {
+				if n.Selectable && len(n.Children) == 0 {
+					count.total = 1
+					if selection[n.ID] {
+						count.checked = 1
+					}
+				}
+			} else if n.Selectable {
+				count.total = 1
+				if selection[n.ID] {
+					count.checked = 1
+				}
 			}
 		}
 		for _, child := range n.Children {
-			childCounts := visit(child)
-			count.total += childCounts.total
-			count.checked += childCounts.checked
+			childCounts := visit(child, blocked)
+			if cascade && !blocked {
+				count.total += childCounts.total
+				count.checked += childCounts.checked
+			}
+			count.descSelected += childCounts.descSelected
+			if selection[child.ID] {
+				count.descSelected++
+			}
 		}
 		counts[n.ID] = count
 		return count
 	}
 	for _, n := range nodes {
-		visit(n)
+		visit(n, false)
 	}
 	return counts
 }
@@ -152,12 +175,16 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 	ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap).Children(func() {
 		treeRoom := room
 		if count := len(*selected); count > 0 {
-			tagHeight := treeMultiTagHeight(min(count, 2))
-			if tagHeight+separator+selectRowMinHeight > room {
-				tagHeight = treeMultiTagHeight(1)
+			maxTagHeight := treeMultiTagHeight(2)
+			if count == 1 || maxTagHeight+separator+selectRowMinHeight > room {
+				maxTagHeight = treeMultiTagHeight(1)
 			}
-			treeMultiTags(c, selected, firstLabel, otherLabels, o, tagHeight, available)
-			treeRoom -= tagHeight + separator
+			tagScroll := treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
+			usedTagHeight := maxTagHeight
+			if h := tagScroll.Bounds().H; h > 0 && h <= maxTagHeight {
+				usedTagHeight = h
+			}
+			treeRoom -= usedTagHeight + separator
 			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline).AccessHidden(true)
 		}
 		// Keep room for a complete tree row. In very short windows the outer
@@ -168,25 +195,29 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 }
 
 func treeMultiTagHeight(rows int) float32 {
-	// Size to complete 28-DIP tags and their spacing; clipping halfway through
-	// the next tag makes the following tree appear to paint over the selection.
-	return float32(rows*32 + 4)
+	// Size to complete compact chips and their vertical spacing; clipping halfway
+	// through a wrapped row makes the following tree appear to paint over chips.
+	if rows <= 0 {
+		return 0
+	}
+	return float32(rows*treeMultiChipHeight + (rows-1)*treeMultiTagGap + 2*treeMultiTagPad)
 }
 
-func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, height float32, available func() bool) {
+func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, maxHeight float32, available func() bool) ui.Element {
 	c.Key("selected-tags")
-	ui.Scroll(c).FillWidth().MinWidth(0).Height(height).Shrink(0).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Padding(4).Children(func() {
+	scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxHeight).Shrink(0)
+	scroll.Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(treeMultiTagGap).Padding(treeMultiTagPad).AlignItems(ui.Center).Children(func() {
 			for i, id := range *selected {
 				c.Key("tag:" + id)
 				label := firstLabel
 				if i > 0 {
 					label = otherLabels[id]
 				}
-				tag := ui.Row(c).FillWidth().MinWidth(0).Radius(4).AlignItems(ui.Center).PaddingStart(8)
+				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).Padding(0, 2, 0, 8).Radius(4).AlignItems(ui.Center)
 				styleSelectChip(c, tag).Children(func() {
-					ui.Text(c, label).SingleLine().MinWidth(0).Grow(1).Tooltip(label)
-					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectDefault).OnClick(func() {
+					ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
+					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).OnClick(func() {
 						if available() {
 							treeMultiRemove(selected, id, o.OnChange)
 						}
@@ -194,6 +225,18 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 				})
 			}
 		})
+	})
+	return scroll
+}
+
+func treeMultiCollapsedCountText(c *ui.Context, count int) string {
+	nounKey := "selectionBarItems"
+	if count == 1 {
+		nounKey = "selectionBarItem"
+	}
+	return i18n.Text(c, "selectionBarAnnounce", map[string]any{
+		"count": count,
+		"noun":  i18n.Text(c, nounKey, nil),
 	})
 }
 
@@ -209,12 +252,6 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		c.Key(n.ID)
 		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
 		count := counts[n.ID]
-		if counts == nil && n.Selectable && !blocked {
-			count.total = 1
-			if slices.Contains(selected, n.ID) {
-				count.checked = 1
-			}
-		}
 		check := count.state()
 		if blocked && slices.Contains(selected, n.ID) {
 			check = ui.CheckOn
@@ -222,7 +259,31 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		// Categories remain keyboard navigation stops, but a row with no
 		// selection action must not advertise a pointer action with a full fill.
 		highlighted := !blocked && (row.FocusVisible() || count.total > 0 && row.Hovered())
+		foldedCount := 0
+		if open != nil && !*open && count.descSelected > 0 {
+			foldedCount = count.descSelected
+		}
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
+		var suffix func()
+		if foldedCount > 0 {
+			suffix = func() {
+				badge := ui.Row(c).Height(18).MinWidth(18).Padding(0, 6).Gap(4).Radius(9).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
+					Background(tok.Selection.Surface).AccessHidden(true)
+				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+					badge.Border(theme.BorderWidthBase, tok.Selection.Border)
+				}
+				badge.Children(func() {
+					dotColor := tok.Selection.Mark
+					textColor := tok.Text.Secondary
+					if blocked {
+						dotColor = tok.Disabled.Icon
+						textColor = tok.Disabled.Text
+					}
+					ui.Box(c).Size(4, 4).Radius(2).Background(dotColor).Shrink(0).AccessHidden(true)
+					ui.Text(c, strconv.Itoa(foldedCount)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(textColor).SingleLine().AccessHidden(true)
+				})
+			}
+		}
 		selectOptionFaceState(c, row, choice, false, false, false, highlighted, func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 			if open != nil {
@@ -248,7 +309,14 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 					}
 				})
 			}
-		})
+		}, suffix)
+		if foldedCount > 0 {
+			desc := treeMultiCollapsedCountText(c, foldedCount)
+			if n.Description != "" {
+				desc = n.Description + " · " + desc
+			}
+			row.Description(desc)
+		}
 		row.Padding(0, 12).Checked(check == ui.CheckOn)
 		if check == ui.CheckMixed {
 			row.Mixed()

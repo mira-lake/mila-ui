@@ -96,11 +96,15 @@ func TestSelectSearchDraftAndMultiConfirmation(t *testing.T) {
 			if a, _ := tt.AccessByRole(ui.RoleComboBox, "Choice"); !a.Expanded {
 				t.Fatal("multi closed after choice")
 			}
-			if err := tt.Click("移除 Same"); err != nil {
+			if _, hasSingleRemove := tt.AccessByRole(ui.RoleButton, "移除 Same"); hasSingleRemove {
+				t.Fatal("trigger tag unexpectedly exposed per-chip remove button")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if err := tt.Click("清空选择"); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(ids, []string{"c"}) || changes != 2 {
-				t.Fatalf("remove ids=%v changes=%d", ids, changes)
+			if len(ids) != 0 || changes != 2 {
+				t.Fatalf("clear ids=%v changes=%d", ids, changes)
 			}
 		} else if single != "c" || changes != 1 {
 			t.Fatalf("single=%s changes=%d", single, changes)

@@ -57,6 +57,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 		}
 
 		var triggerHovered, triggerFocused bool
+		activeConflicts := resolveActiveConflicts(current, o)
 
 		bar.Children(func() {
 			if leadingActions && !o.Disabled {
@@ -74,6 +75,10 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 						}
 					}
 				}
+			}
+			var leadingConflictBadge ui.Element
+			if o.Compact && !state.recording && !state.HasConflict() && len(activeConflicts) > 0 {
+				leadingConflictBadge = renderActiveConflictBadge(c, tok, small, activeConflicts)
 			}
 
 			c.Key("trigger")
@@ -152,6 +157,12 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 			// Resolve current visual state after handling clicks and shortcuts in the same frame.
 			activeCurrent := boundChord(binding.value)
+			if activeCurrent != current {
+				activeConflicts = resolveActiveConflicts(activeCurrent, o)
+				if leadingConflictBadge.Valid() && len(activeConflicts) == 0 {
+					leadingConflictBadge.Hidden(true)
+				}
+			}
 			emphasis := tok.Action.InlineText
 			if o.Compact {
 				bg := ui.Color{}
@@ -202,7 +213,13 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 			var heldMods ui.Modifiers
 			if state.recording {
-				heldMods = c.Modifiers() & knownModifiers
+				heldMods = (c.Modifiers() | state.heldModCodes.runtimeModifiers()) & knownModifiers
+			}
+			switch {
+			case state.recording && heldMods != 0:
+				trigger.Description(modifierSpoken(heldMods, o.Platform))
+			case !state.recording && !state.HasConflict() && len(activeConflicts) > 0:
+				trigger.Description(activeConflictsText(c, activeConflicts))
 			}
 			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion
 
@@ -256,6 +273,10 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 					Muted:    o.Disabled,
 				}).AccessHidden(true)
 			})
+
+			if !o.Compact && !state.recording && !state.HasConflict() && len(activeConflicts) > 0 {
+				renderActiveConflictBadge(c, tok, small, activeConflicts)
+			}
 
 			if !o.Disabled && !leadingActions {
 				if state.recording {

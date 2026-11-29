@@ -211,24 +211,34 @@ func TestTreeMultiNarrowOverflowAndReorder(t *testing.T) {
 
 func TestTreeMultiSelectedTagsDoNotRunIntoTree(t *testing.T) {
 	f := newMultiTree(true)
-	f.ids = []string{"a", "b", "c", "missing"}
+	f.ids = []string{"a", "b", "c", "missing", "extra-one", "extra-two", "extra-three"}
+	f.options.MissingLabels = map[string]string{
+		"missing":     "Missing item",
+		"extra-one":   "Extra One",
+		"extra-two":   "Extra Two",
+		"extra-three": "Extra Three",
+	}
 	f.tt.Frame()
 	f.open(t)
-	second, ok := f.tt.AccessByRole(ui.RoleButton, "移除 Beta")
-	if !ok || second.Offscreen {
-		t.Fatal("second selected tag must be fully reachable")
+	first, okFirst := f.tt.AccessByRole(ui.RoleButton, "移除 Alpha")
+	second, okSecond := f.tt.AccessByRole(ui.RoleButton, "移除 Beta")
+	if !okFirst || first.Offscreen || !okSecond || second.Offscreen {
+		t.Fatal("compact wrapped tags should place first two items onscreen")
+	}
+	if first.Bounds.Y != second.Bounds.Y {
+		t.Fatalf("compact short tags should wrap horizontally on the same row: first=%v second=%v", first.Bounds, second.Bounds)
 	}
 	category, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
 	if category.Bounds.Y < second.Bounds.Y+second.Bounds.H+8 {
 		t.Fatalf("selected tags and tree have no separation: tag=%v tree=%v", second.Bounds, category.Bounds)
 	}
-	hidden, _ := f.tt.AccessByRole(ui.RoleButton, "移除 missing")
+	hidden, _ := f.tt.AccessByRole(ui.RoleButton, "移除 Extra Three")
 	if !hidden.Offscreen {
 		t.Fatal("overflow tag escaped selected viewport")
 	}
 	// Scroll the selected region only; tree position must remain unchanged.
-	f.tt.Scroll(second.Bounds.X-40, second.Bounds.Y+10, 0, 100)
-	last, _ := f.tt.AccessByRole(ui.RoleButton, "移除 missing")
+	f.tt.Scroll(first.Bounds.X, first.Bounds.Y+10, 0, 120)
+	last, _ := f.tt.AccessByRole(ui.RoleButton, "移除 Extra Three")
 	if last.Offscreen {
 		t.Fatal("last selected ID is unreachable")
 	}
@@ -236,8 +246,8 @@ func TestTreeMultiSelectedTagsDoNotRunIntoTree(t *testing.T) {
 	if after.Bounds.Y != category.Bounds.Y {
 		t.Fatal("tag scroll moved the tree")
 	}
-	pickerClickRole(t, f.tt, ui.RoleButton, "移除 missing")
-	f.want(t, []string{"a", "b", "c"}, 1)
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 Extra Three")
+	f.want(t, []string{"a", "b", "c", "missing", "extra-one", "extra-two"}, 1)
 }
 
 func TestTreeMultiTagLabelsFollowHostEdits(t *testing.T) {
@@ -300,20 +310,74 @@ func TestTreeMultiHighlightedCheckboxKeepsVisibleBox(t *testing.T) {
 	}
 }
 
-func TestTreeMultiFirstChipRemovalPreservesIdentity(t *testing.T) {
+func TestTreeMultiTriggerOmitsPerChipRemoveAndClearPreservesIdentity(t *testing.T) {
 	f := newMultiTree(false)
 	f.open(t)
 	multiTreeCheckbox(t, f.tt, "Alpha")
 	f.tt.Key(0, ui.KeyEscape)
-	pickerClickRole(t, f.tt, ui.RoleButton, "移除 Alpha")
+	if _, hasSingleRemove := f.tt.AccessByRole(ui.RoleButton, "移除 Alpha"); hasSingleRemove {
+		t.Fatal("closed tree multi trigger unexpectedly exposed per-chip remove button")
+	}
+	pickerClickRole(t, f.tt, ui.RoleButton, "清空选择")
 	f.want(t, nil, 2)
 	if !f.tt.Focused("Choices") {
-		t.Fatal("removal did not return focus to retained trigger")
+		t.Fatal("clear did not return focus to retained trigger")
 	}
 	f.tt.Key(0, ui.KeyDown)
 	treeFocused(t, f.tt, "Alpha")
 	f.tt.Key(0, ui.KeySpace)
 	f.want(t, []string{"a"}, 3)
+}
+
+func TestTreeMultiCollapsedParentShowsSelectedDescendantCount(t *testing.T) {
+	for _, cascade := range []bool{false, true} {
+		name := "independent"
+		if cascade {
+			name = "cascade"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newMultiTree(cascade)
+			f.tt.SetLocale("en")
+			f.ids = []string{"a", "b"}
+			f.state.SetExpanded("group", true)
+			f.state.SetExpanded("nested", false)
+			f.tt.Frame()
+			f.open(t)
+
+			// Expanded parent hides collapsed count; collapsed child branch shows count 1.
+			cat, ok := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+			if !ok || cat.Description != "" {
+				t.Fatalf("expanded Category should not show collapsed count: %+v", cat)
+			}
+			branch, ok := f.tt.AccessByRole(ui.RoleTreeItem, "Branch")
+			if !ok || branch.Description != "1 item selected" {
+				t.Fatalf("collapsed Branch description = %q, want %q", branch.Description, "1 item selected")
+			}
+
+			// Collapsing top-level Category aggregates both selected descendants (Alpha + Beta).
+			f.state.SetExpanded("group", false)
+			f.tt.Frame()
+			cat, ok = f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+			if !ok || cat.Description != "2 items selected" {
+				t.Fatalf("collapsed Category description = %q, want %q", cat.Description, "2 items selected")
+			}
+
+			// Expanding Category clears its collapsed count while Branch retains its own.
+			f.state.SetExpanded("group", true)
+			f.tt.Frame()
+			cat, _ = f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+			if cat.Description != "" {
+				t.Fatalf("re-expanded Category kept collapsed count: %q", cat.Description)
+			}
+
+			// Removing Beta inside the popup clears Branch's collapsed count immediately.
+			pickerClickRole(t, f.tt, ui.RoleButton, "Remove Beta")
+			branch, _ = f.tt.AccessByRole(ui.RoleTreeItem, "Branch")
+			if branch.Description != "" {
+				t.Fatalf("collapsed Branch kept stale count after deselection: %q", branch.Description)
+			}
+		})
+	}
 }
 
 func TestTreeMultiShortPopupKeepsFocusedRowsOnscreen(t *testing.T) {
@@ -344,9 +408,9 @@ func TestTreeMultiShortPopupKeepsFocusedRowsOnscreen(t *testing.T) {
 		}
 	}
 	assertFocusOnscreen("Alpha")
-	second, ok := tt.AccessByRole(ui.RoleButton, "移除 Beta")
-	if !ok || !second.Offscreen {
-		t.Fatal("short popup should show one complete tag row")
+	lastBefore, ok := tt.AccessByRole(ui.RoleButton, "移除 missing")
+	if !ok || !lastBefore.Offscreen {
+		t.Fatal("short popup should cap wrapped tags to one complete row")
 	}
 	tt.Scroll(panel.Bounds.X+20, panel.Bounds.Y+15, 0, 100)
 	lastTag, ok := tt.AccessByRole(ui.RoleButton, "移除 missing")

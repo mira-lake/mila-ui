@@ -69,6 +69,7 @@ type RecorderState struct {
 	focusTrigger bool
 	escapeHeld   bool
 	composing    bool
+	heldModCodes heldModifierCodes
 	presses      []recorderPress
 	pending      *pendingConflict
 	notice       RecorderNotice
@@ -135,6 +136,7 @@ func (s *RecorderState) Cancel() {
 	s.focusTrigger = false
 	s.escapeHeld = false
 	s.composing = false
+	s.heldModCodes = 0
 	s.presses = nil
 	s.pending = nil
 	if s.notice == NoticeModifierRequired {

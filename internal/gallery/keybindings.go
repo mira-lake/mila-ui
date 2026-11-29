@@ -457,7 +457,7 @@ func (d *keybindingsDemo) renderSettingsHeaderAndToolbar(c *ui.Context, matchedT
 		})
 }
 
-func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, isNarrow bool, plat shortcut.Platform, whenChoices []picker.SelectOption, findConflict func(shortcut.Chord, string, string) *shortcut.Conflict) {
+func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, isNarrow bool, plat shortcut.Platform, whenChoices []picker.SelectOption, bindings []shortcut.Binding, findConflict func(shortcut.Chord, string, string) *shortcut.Conflict) {
 	t := c.Theme()
 	locale := c.Locale()
 	txt := func(k string) string { return keybindingsCopy(locale, k) }
@@ -508,7 +508,7 @@ func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, is
 					Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Clip().
 					Children(func() {
 						for pos, item := range items {
-							d.renderKeybindingRow(c, tok, item, pos, padX, padY, rowGap, isNarrow, plat, whenChoices, findConflict)
+							d.renderKeybindingRow(c, tok, item, pos, padX, padY, rowGap, isNarrow, plat, whenChoices, bindings, findConflict)
 						}
 					})
 			})
@@ -516,7 +516,7 @@ func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, is
 	})
 }
 
-func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, item *keybindingItem, pos int, padX, padY, rowGap float32, isNarrow bool, plat shortcut.Platform, whenChoices []picker.SelectOption, findConflict func(shortcut.Chord, string, string) *shortcut.Conflict) {
+func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, item *keybindingItem, pos int, padX, padY, rowGap float32, isNarrow bool, plat shortcut.Platform, whenChoices []picker.SelectOption, bindings []shortcut.Binding, findConflict func(shortcut.Chord, string, string) *shortcut.Conflict) {
 	t := c.Theme()
 	locale := c.Locale()
 	txt := func(k string) string { return keybindingsCopy(locale, k) }
@@ -551,6 +551,8 @@ func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, i
 		HasReset:           !item.Custom,
 		ResetValue:         item.Default,
 		ConflictFunc:       findConflict,
+		Bindings:           bindings,
+		ScopesOverlap:      keybindingsScopesOverlap,
 		OnChange: func(detail shortcut.ChangeDetail) {
 			d.applyChordChange(locale, item, detail)
 		},
@@ -819,6 +821,12 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 		}
 		return nil
 	}
+	bindings := make([]shortcut.Binding, len(d.Items))
+	for i, item := range d.Items {
+		bindings[i] = shortcut.Binding{
+			ID: item.ID, Label: item.title(locale), Scope: item.Scope, Chord: item.Chord,
+		}
+	}
 	whenChoices := keybindingWhenOptions(locale)
 	modifiedCount := d.modifiedCount()
 	matchedTotal := d.groupFilteredItems(locale, plat)
@@ -831,7 +839,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 	}
 	col.Children(func() {
 		d.renderSettingsHeaderAndToolbar(c, matchedTotal, modifiedCount, isNarrow)
-		d.renderSettingsList(c, matchedTotal, isNarrow, plat, whenChoices, findConflict)
+		d.renderSettingsList(c, matchedTotal, isNarrow, plat, whenChoices, bindings, findConflict)
 		d.renderAddDialog(c, plat, whenChoices, findConflict)
 		d.renderJSONDialog(c, modifiedCount)
 	})

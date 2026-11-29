@@ -284,6 +284,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			if !*retired && !disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
 				state.normalizeDraft(*color)
 			}
+			state.gamutClamped = false
 		}
 		state.wasOpen = state.Open
 		if o.OnOpenChange != nil {
@@ -332,7 +333,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 					next := state.Format.Next()
 					state.Format = next
 					state.lastFormat = next
-					state.normalizeDraft(*color)
+					state.normalizeDraftText(*color)
 					if o.OnFormatChange != nil {
 						o.OnFormatChange(next)
 					}
@@ -343,7 +344,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				if !reduced {
 					txt.ContentTransition(ui.ContentTransition{Morph: true})
 				}
-				ui.Icon(c, icons.ChevronsUpDown()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Icon(c, icons.Repeat()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
 
 			c.Key("draft-frame")
@@ -370,7 +371,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				focused := editor.Focused()
 				if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
 					prevDraft := state.draft
-					state.normalizeDraft(*color)
+					state.normalizeDraftText(*color)
 					if state.draft != prevDraft {
 						c.Invalidate()
 					}
@@ -412,7 +413,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 							return
 						}
 						if !state.invalid {
-							state.normalizeDraft(*color)
+							state.normalizeDraftText(*color)
 						}
 					})
 				}

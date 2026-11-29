@@ -64,11 +64,20 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 					var labels []string
 					for _, a := range tt.AccessAll() {
 						if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
-							labels = append(labels, strings.TrimPrefix(a.Name, "Remove "))
+							t.Errorf("trigger chip unexpectedly exposed per-chip remove button %q", a.Name)
+						}
+						if a.Role == ui.RoleText && a.Name != "Choose items" {
+							labels = append(labels, a.Name)
 						}
 					}
-					if !slices.Equal(labels, want) {
-						t.Errorf("removal labels = %q, want %q", labels, want)
+					var wantVisible []string
+					for _, w := range want {
+						if w != "" {
+							wantVisible = append(wantVisible, w)
+						}
+					}
+					if !slices.Equal(labels, wantVisible) {
+						t.Errorf("chip labels = %q, want %q", labels, wantVisible)
 					}
 				}
 				placeholder := node.Placeholder == "Choose items"
@@ -96,18 +105,29 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 			if tc.removable {
 				disabled = true
 				tt.Frame()
-				if btn, ok := tt.AccessByRole(ui.RoleButton, "Remove Second"); !ok || !btn.Disabled {
-					t.Fatal("disabled removal action missing or enabled")
+				for _, a := range tt.AccessAll() {
+					if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
+						t.Fatalf("unexpected trigger removal action %q", a.Name)
+					}
 				}
-				pickerClickRole(t, tt, ui.RoleButton, "Remove Second")
+				pickerClickRole(t, tt, role, "Choices")
 				if changes != 0 || ids[0] != "a" {
-					t.Fatalf("disabled removal changed ids=%q, callbacks=%d", ids, changes)
+					t.Fatalf("disabled trigger interaction changed ids=%q, callbacks=%d", ids, changes)
 				}
 				disabled = false
 				tt.Frame()
-				pickerClickRole(t, tt, ui.RoleButton, "Remove Second")
+				// Deselecting an item happens inside the popup rather than via per-chip trigger buttons.
+				pickerClickRole(t, tt, role, "Choices")
+				if tc.popup {
+					pickerClickRole(t, tt, ui.RoleOption, "Second")
+					tt.Key(0, ui.KeyEscape)
+				} else {
+					tt.Key(0, ui.KeyDown)
+					tt.Key(0, ui.KeyEnter)
+					tt.Key(0, ui.KeyEscape)
+				}
 				if want := []string{"saved", "z", "blank", "absent", "locked", "extra", "q", "r"}; !slices.Equal(ids, want) || changes != 1 {
-					t.Fatalf("removal returned ids=%q, callbacks=%d", ids, changes)
+					t.Fatalf("popup toggle returned ids=%q, callbacks=%d", ids, changes)
 				}
 				check("Renamed", "Zinc alloy", "", "Quartz", "Locked", "Extra", "q", "Reed")
 			}

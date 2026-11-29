@@ -83,9 +83,11 @@ type SelectOptions struct {
 	Appearance                            *theme.Appearance
 }
 
-// MultiSelectOptions adds individually removable selected chips to the shared
-// field. Without Removable the field shows a compact comma-separated summary.
-// The caller retains the ordered unique IDs; unavailable choices are preserved.
+// MultiSelectOptions adds compact selected chips to the shared trigger field
+// when Removable is true. Without it, the field shows a comma-separated
+// summary. Individual item toggling takes place in the popup while Clearable
+// provides the single trigger-level clear-all action. The caller retains the
+// ordered unique IDs; unavailable choices are preserved.
 type MultiSelectOptions struct {
 	SelectOptions
 	Removable bool
@@ -529,10 +531,10 @@ func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.FontCaption).FontWeight(500).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleHeading)
 }
 func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal bool) {
-	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), nil)
+	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), nil, nil)
 }
 
-func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix func()) {
+func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix, suffix func()) {
 	tok := theme.TokensFor(c.Theme())
 	padX, radius := float32(12), c.Theme().Radius
 	if minimal {
@@ -578,6 +580,9 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		})
 		if choice.Meta != "" {
 			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
+		}
+		if suffix != nil {
+			suffix()
 		}
 		if selected && !multi {
 			ui.Icon(c, icons.Check()).Size(16, 16).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)

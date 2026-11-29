@@ -217,10 +217,14 @@ func (s *State) ResetDraft(color ui.Color) {
 }
 
 func (s *State) normalizeDraft(color ui.Color) {
+	s.normalizeDraftText(color)
+	s.gamutClamped = false
+}
+
+func (s *State) normalizeDraftText(color ui.Color) {
 	s.draft = FormatColor(color, s.Format)
 	s.manualDraft = false
 	s.invalid = false
-	s.gamutClamped = false
 }
 
 func (s *State) bind(color *ui.Color) {
@@ -272,7 +276,7 @@ func (s *State) sync(color ui.Color) {
 	if s.Format != s.lastFormat {
 		s.lastFormat = s.Format
 		if !s.manualDraft {
-			s.normalizeDraft(srgb)
+			s.normalizeDraftText(srgb)
 		}
 	}
 }

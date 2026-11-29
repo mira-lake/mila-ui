@@ -108,7 +108,14 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 				}
 				ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center).Children(func() {
-					renderRemovableChips(c, ids, multiple, tags, o, font, chipHeight)
+					togglePopup := func() {
+						if st.open {
+							closePopup(true)
+						} else {
+							openPopup()
+						}
+					}
+					renderSelectedChips(c, ids, tags, font, chipHeight, togglePopup)
 					c.Key("trigger")
 					trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary.text).Tooltip(summary.text).
@@ -116,13 +123,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					if o.Variant == SelectMinimal {
 						trigger.FontSize(theme.FontLabel)
 					}
-					trigger.OnClick(func() {
-						if st.open {
-							closePopup(true)
-						} else {
-							openPopup()
-						}
-					})
+					trigger.OnClick(togglePopup)
 					trigger.OnShortcut(0, ui.KeyDown, openPopup)
 					trigger.OnShortcut(0, ui.KeyUp, openPopup)
 					if len(ids) == 0 {

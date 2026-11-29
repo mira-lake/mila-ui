@@ -118,11 +118,12 @@ for i := range rows {
     }
     ui.Column(c).FillWidth().Gap(6).Padding(5, 12).Children(func() {
         ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).GapX(10).GapY(4).Children(func() {
-            ui.Row(c).Basis(116).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Clip().Children(func() {
+            ui.Row(c).Basis(116).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).GapX(8).GapY(3).Children(func() {
                 ui.Text(c, row.Title).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…").
-                    MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Title)
+                    MinWidth(0).MaxWidthPercent(100).Tooltip(row.Title)
                 if row.Scope != "Always" || showGlobalScope {
-                    ui.Text(c, row.Scope).Font("monospace").FontSize(11).SingleLine().Ellipsis("…").MinWidth(0)
+                    ui.Text(c, row.Scope).Font("monospace").FontSize(11).SingleLine().Ellipsis("…").
+                        MinWidth(0).MaxWidthPercent(100).Shrink(0)
                 }
             })
             c.Key("recorder")

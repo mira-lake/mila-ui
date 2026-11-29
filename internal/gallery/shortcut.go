@@ -168,7 +168,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 					}{
 						{"Esc", "Escape", false},
 						{"↵", "Enter", false},
-						{"⇧", "Shift", false},
+						{shortcut.ModifierParts(ui.Shift, plat)[0], "Shift", false},
 						{"↑", "Up Arrow", false},
 						{"Space", "Space", false},
 						{"F5", "F5", !preview && !d.Muted},
@@ -379,14 +379,15 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 				}
 				rowBox.Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).GapX(10).GapY(4).Children(func() {
-						// Keep a readable title before placing an unusually wide recorder on its own line.
-						ui.Row(c).Basis(116).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Clip().Children(func() {
+						// Keep a readable title and wrap the scope pill underneath when narrow,
+						// rather than crushing the scope label into an empty ellipsis pill.
+						ui.Row(c).Basis(116).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).GapX(8).GapY(3).Children(func() {
 							title := t(row.Title)
-							ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(th.Text).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(title)
+							ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(th.Text).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Tooltip(title)
 							if row.Scope != "Always" {
-								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(row.Scope)
+								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Scope)
 							} else if showGlobalScope {
-								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(pal.Muted).SingleLine().Ellipsis("…").MinWidth(0)
+								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(pal.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
 							}
 						})
 						c.Key("recorder")

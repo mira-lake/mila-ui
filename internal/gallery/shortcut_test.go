@@ -70,6 +70,14 @@ func TestShortcutGalleryKeycapsAndRecorderHostActions(t *testing.T) {
 			t.Fatalf("replace=%v: host confirmation target=%v, other=%v, conflict=%v, receipt=%q",
 				replace, target.Chord, other.Chord, target.State.HasConflict(), scoped.LastChange)
 		}
+		_, hasTargetMark := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)")
+		_, hasOtherMark := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette: Toggle")
+		if !replace && (!hasTargetMark || !hasOtherMark) {
+			t.Fatalf("replace=false: expected persistent conflict badges on both rows, got target=%v other=%v", hasTargetMark, hasOtherMark)
+		}
+		if replace && (hasTargetMark || hasOtherMark) {
+			t.Fatalf("replace=true: expected no persistent conflict badges after clearing peer, got target=%v other=%v", hasTargetMark, hasOtherMark)
+		}
 	}
 }
 
@@ -278,5 +286,36 @@ func TestShortcutCompactUsesNarrowParent(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Always") {
 		t.Fatal("the global scope label did not return with room")
+	}
+}
+
+func TestShortcutCompactNarrow390WrapsScopeWithoutCrushingToEllipsis(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ShortcutRecorder-03")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for _, scope := range []string{"!terminalFocus", "editorFocus", "terminalFocus"} {
+		bounds, ok := tt.Find(scope)
+		if !ok {
+			t.Fatalf("missing scope label %q at 390px", scope)
+		}
+		if bounds.W < 60 {
+			t.Fatalf("scope label %q was crushed to narrow pill at 390px: %+v", scope, bounds)
+		}
+		if bounds.X < 0 || bounds.X+bounds.W > 390 {
+			t.Fatalf("scope label %q escaped 390px viewport: %+v", scope, bounds)
+		}
+	}
+	titleBounds, okTitle := tt.Find("Project Search: Toggle")
+	scopeBounds, okScope := tt.Find("!terminalFocus")
+	if !okTitle || !okScope {
+		t.Fatal("missing Project Search title or scope at 390px")
+	}
+	if scopeBounds.Y <= titleBounds.Y {
+		t.Fatalf("expected !terminalFocus to wrap beneath title at 390px: title=%+v scope=%+v", titleBounds, scopeBounds)
 	}
 }

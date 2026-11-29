@@ -13,7 +13,7 @@ type Platform uint8
 const (
 	// PlatformAuto uses the current runtime's native shortcut convention.
 	PlatformAuto Platform = iota
-	// PlatformStandard uses Windows and Linux key labels (Ctrl, Alt, ⇧, Super).
+	// PlatformStandard uses Windows and Linux key labels (Ctrl, Alt, Shift, Super).
 	PlatformStandard
 	// PlatformMac uses macOS key symbols (⌃, ⌥, ⇧, ⌘).
 	PlatformMac
@@ -132,7 +132,7 @@ type modifierName struct {
 var modifierNames = [...]modifierName{
 	{ui.Ctrl, "Ctrl", "⌃", "Ctrl", "Control", "Control"},
 	{ui.Alt, "Alt", "⌥", "Alt", "Alt", "Option"},
-	{ui.Shift, "Shift", "⇧", "⇧", "Shift", "Shift"},
+	{ui.Shift, "Shift", "⇧", "Shift", "Shift", "Shift"},
 	{ui.Super, "Super", "⌘", "Super", "Super", "Command"},
 }
 
@@ -252,6 +252,22 @@ func (c Chord) Reserved(platform Platform) ReservedKind {
 // ModifierParts returns ordered keycap tokens for held or bound modifiers.
 func ModifierParts(mods ui.Modifiers, platform Platform) []string {
 	return appendModifierCaps(nil, mods, platform.Effective())
+}
+
+func modifierSpoken(mods ui.Modifiers, platform Platform) string {
+	eff, logical := platform.Effective(), logicalModifiers(mods)
+	var parts [4]string
+	out := parts[:0]
+	for _, m := range modifierNames {
+		if logical&m.bit != 0 {
+			word := m.standardSpoken
+			if eff == PlatformMac {
+				word = m.macSpoken
+			}
+			out = append(out, word)
+		}
+	}
+	return strings.Join(out, " + ")
 }
 
 func appendModifierCaps(dst []string, mods ui.Modifiers, platform Platform) []string {

@@ -170,17 +170,9 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					value.TextColor(c.Theme().TextMuted)
 				}
 				if multiple != nil && len(*multiple) > 1 {
-					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).Shrink(0).AccessHidden(true)
+					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Shrink(0).AccessHidden(true)
 				}
 			})
-			if multiple != nil && len(*multiple) > 0 {
-				id := (*multiple)[0]
-				c.Key("remove-first")
-				selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": firstLabel}), icons.X(), o.Disabled || o.Loading || o.Error != "", options.Variant).OnClick(func() {
-					treeMultiRemove(multiple, id, o.OnChange)
-					trigger.Focus()
-				})
-			}
 		}
 		if multiple == nil {
 			buildValue()
@@ -456,7 +448,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 				}
 				arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
 			}
-		})
+		}, nil)
 		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth))).AccessSelected(selected == n.ID)
 		row.OnClick(func() {
 			if !blocked {

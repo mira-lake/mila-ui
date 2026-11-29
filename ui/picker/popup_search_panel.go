@@ -107,7 +107,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 					isHL := !choice.Disabled && i == hlIdx
 					selected := slices.Contains(ids, choice.ID)
 					item.AccessSelected(selected)
-					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, nil)
+					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, nil, nil)
 					if isHL {
 						searchInput.ActiveDescendant(item)
 						if st.scrollToHL {
