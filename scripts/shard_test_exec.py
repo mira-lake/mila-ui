@@ -38,11 +38,18 @@ def flag_parts(arg):
 
 
 def requires_passthrough(args):
-    for arg, following in zip(args, [*args[1:], '']):
+    if '--' in args:
+        return True
+    for arg, following in zip(args, [*args[1:], None]):
         name, equals, value = flag_parts(arg)
         if not equals:
-            value = following
+            value = following or ''
+        # Go's bare boolean flag leaves a following positional token in place.
+        # Go stops parsing there, so appended shard flags would be ignored.
+        verbose_positional = name == 'test.v' and not equals and following is not None and (
+            following == '-' or not following.startswith('-'))
         if (name in PASSTHROUGH_FLAGS
+                or verbose_positional
                 or (name == 'test.v' and value == 'test2json')
                 or (name == 'test.count' and re.fullmatch(r'[+-]?0+(?:[xXbBoO]0+)?', value))):
             return True
@@ -53,14 +60,11 @@ def batch_flags(args):
     """Force verbose output for accounting and retain the caller's output preference."""
     flags = []
     verbose = failfast = False
-    remaining = iter(enumerate(args))
-    for index, arg in remaining:
+    for arg in args:
         name, equals, value = flag_parts(arg)
         if name == 'test.v':
             if not equals:
                 value = 'true'
-                if index + 1 < len(args) and args[index + 1] in BOOL_VALUES:
-                    _, value = next(remaining)
             verbose = value in TRUE_VALUES
             if value not in BOOL_VALUES:
                 raise ValueError(f'invalid -test.v value: {value!r}')
@@ -81,7 +85,7 @@ def discover(binary):
 
 
 def make_batches(tests, shards):
-    count = min(len(tests), max(shards * 6, 24))
+    count = min(len(tests), shards * 2)
     groups = [[] for _ in range(count)]
     for index, name in enumerate(sorted(tests)):
         groups[index % count].append(name)
@@ -109,28 +113,34 @@ class BatchRunner:
         self.command = command
         self.failfast = failfast
         self.lock = Lock()
-        self.stopped = Event()
+        self.interrupted = Event()
+        self.failed = Event()
         self.children = set()
 
     def stop(self):
         with self.lock:
-            self.stopped.set()
-            children = tuple(self.children)
+            self.interrupted.set()
+            self.failed.set()
+            children = set(self.children)
             for child in children:
                 child.terminate()
         deadline = time.monotonic() + 1
+        # Each worker owns communicate() and the associated wait.
+        while children:
+            children = {child for child in children if child.poll() is None}
+            remaining = deadline - time.monotonic()
+            if not children or remaining <= 0:
+                break
+            time.sleep(min(0.01, remaining))
         for child in children:
-            try:
-                child.wait(timeout=max(0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                child.kill()
+            child.kill()
 
     def run(self, batch):
         pattern = '^(?:' + '|'.join(map(re.escape, batch)) + ')$'
-        # Checking the stop event and registering the child share a lock with
+        # Checking cancellation and registering the child share a lock with
         # failure handling so a queued batch cannot start after cancellation.
         with self.lock:
-            if self.stopped.is_set():
+            if self.failed.is_set() or self.interrupted.is_set():
                 return None
             child = subprocess.Popen([*self.command, '-test.run=' + pattern],
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -140,8 +150,9 @@ class BatchRunner:
         missing = set(batch).difference(RESULT.findall(output))
         with self.lock:
             self.children.remove(child)
-            if (child.returncode or missing) and not self.stopped.is_set():
-                self.stopped.set()
+            if ((child.returncode or missing) and not self.interrupted.is_set()
+                    and not (self.failfast and self.failed.is_set())):
+                self.failed.set()
                 if self.failfast:
                     for active in self.children:
                         active.kill()
@@ -169,7 +180,7 @@ def run_sharded(binary, args, tests, shards):
         except BaseException:
             runner.stop()
             raise
-    if runner.stopped.is_set():
+    if runner.failed.is_set():
         return 1
     if verbose:
         sys.stdout.writelines(outputs)

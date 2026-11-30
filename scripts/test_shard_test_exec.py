@@ -41,10 +41,12 @@ def wait_for_second():
         time.sleep(.01)
 
 mode = os.environ.get('BATCH_MODE')
-if mode in {'fail', 'interrupt', 'parallel'} and first == 'Test000':
+if mode in {'fail', 'fail-both', 'interrupt', 'parallel'} and first == 'Test000':
     wait_for_second()
     if mode == 'fail':
         sys.exit('fixture batch failure')
+if mode == 'fail-both':
+    sys.exit(f'fixture batch failure in {first}')
 if mode in {'fail', 'interrupt'}:
     time.sleep(30)
     sys.exit('batch was never cancelled')
@@ -109,6 +111,22 @@ class ShardTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('MILA_GALLERY_SHARDS must be a positive integer', result.stderr)
 
+    def test_double_dash_passes_through(self):
+        args = ['-test.v', '--', 'positional']
+        result = self.run_fixture(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), args)
+
+    def test_verbose_flag_leaves_following_positional_token(self):
+        args = ['-test.v', 'false']
+        flags, verbose, failfast = shard.batch_flags(args)
+        self.assertEqual(flags, ['false', '-test.v=true'])
+        self.assertTrue(verbose)
+        self.assertFalse(failfast)
+        result = self.run_fixture(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), args)
+
     def test_duplicate_discovery_fails_and_single_test_passes_through(self):
         self.names = ['TestOne', 'TestOne']
         result = self.run_fixture()
@@ -126,13 +144,12 @@ class ShardTest(unittest.TestCase):
         result = self.run_fixture(*flags, '-test.v=false', '-test.v', BATCH_MODE='parallel')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertCountEqual(shard.RESULT.findall(result.stdout), self.names)
-        # Round-robin over 24 batches begins with the alphabetical names,
-        # each paired with its later entry when one is available.
+        # Two shards produce four round-robin batches.
         expected = sorted(self.names)
         self.assertEqual(shard.RESULT.findall(result.stdout),
-                         [name for i in range(24) for name in expected[i::24]])
+                         [name for i in range(4) for name in expected[i::4]])
         commands = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('[')]
-        self.assertEqual(len(commands), 24)
+        self.assertEqual(len(commands), 4)
         for command in commands:
             self.assertEqual(command[:-1], [*flags, '-test.v=true'])
             self.assertTrue(command[-1].startswith('-test.run=^(?:'))
@@ -140,7 +157,7 @@ class ShardTest(unittest.TestCase):
     def test_patterns_split_before_the_argument_limit(self):
         self.names = [f'Test{i:03d}' + '漢'*4000 for i in range(72)]
         batches = shard.make_batches(self.names, 2)
-        self.assertGreater(len(batches), 24)
+        self.assertGreater(len(batches), 4)
         self.assertCountEqual([name for batch in batches for name in batch], self.names)
         for batch in batches:
             pattern = '-test.run=^(?:' + '|'.join(map(shard.re.escape, batch)) + ')$'
@@ -162,6 +179,15 @@ class ShardTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('fixture batch failure', result.stdout)
         self.assertIn('exited with status 1', result.stderr)
+        self.assertEqual(result.stderr.count('exited with status'), 1)
+        self.assertCountEqual([p.name for p in self.root.glob('Test*')], ['Test000', 'Test001'])
+
+    def test_reports_both_active_failures_without_failfast(self):
+        result = self.run_fixture(BATCH_MODE='fail-both')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('fixture batch failure in Test000', result.stdout)
+        self.assertIn('fixture batch failure in Test001', result.stdout)
+        self.assertEqual(result.stderr.count('exited with status 1'), 2)
         self.assertCountEqual([p.name for p in self.root.glob('Test*')], ['Test000', 'Test001'])
 
     def test_signals_terminate_and_reap_active_children(self):
