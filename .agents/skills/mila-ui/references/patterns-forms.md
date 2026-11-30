@@ -18,7 +18,7 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
   - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`, `AppearanceCards-01`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
   - Binary switches & checks: `checkbox.Checkbox`, `checkbox.CheckboxGroup`, `toggle.Switch`, `toggle.SwitchRow`, `toggle.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
-  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` overrides tick count in `12..64`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
+  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Close()` on disposal), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`..`02`).
@@ -78,7 +78,7 @@ Return the original request to `w.field.Receive` on the owning window and call
 
 ### Sliders & Dynamic Rows: Stable Keys + Host Pointers
 
-`slider.Slider`, `slider.RangeSlider`, `slider.ElasticSlider` (`ElasticSliderOptions.Segments` tunes tick density in `12..64`), `slider.ReasoningSlider`, and `slider.BasicReasoningSlider` bind directly to caller-owned pointers and manage native pointer capture across builds:
+`slider.Slider`, `slider.RangeSlider`, `slider.ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count in `12..64`, automatically thinning drawn ticks down to as few as `1` on narrow tracks), `slider.ReasoningSlider`, and `slider.BasicReasoningSlider` bind directly to caller-owned pointers and manage native pointer capture across builds:
 
 ```go
 c.Key("temp-slider")

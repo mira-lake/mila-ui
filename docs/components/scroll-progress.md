@@ -56,7 +56,9 @@ func (m *ReaderModel) View(c *ui.Context) {
 		},
 	}, func() {
 		ui.Column(c).FillWidth().Padding(24, 52, 24, 24).Gap(16).Children(func() {
-			ui.Text(c, "Long reading content…")
+			for range 24 {
+				ui.Text(c, "Long reading paragraph with enough vertical content to scroll the container.")
+			}
 		})
 	}).FillWidth().Height(360)
 	theme.TokensFor(c.Theme()).ApplyPanel(card)
@@ -110,8 +112,10 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   a `nil` `content` callback); child indicators then use their own `Scroll` or
   explicit `Progress`/`HasProgress` (defaulting to `0`). Set `NoBar: true` to
   omit `Bar`; set `ShowRing: true` to mount the top-trailing corner `Ring` inset
-  by `RingInset` (defaults to `14` DIP when `<= 0` or non-finite, clamped to
-  `[4, 64]` DIP so the ring stays clear of a 10 DIP scrub edge strip).
+  by `RingInset` (defaults to `14` DIP when `<= 0` or non-finite, keeping the
+  default corner ring clear of a 10 DIP scrub edge strip, and clamps to
+  `[4, 64]` DIP; smaller custom insets such as `4`–`9` DIP can overlap a scrub
+  strip).
 - **Four edges, thickness, and `Scrub`**: `Position` accepts `Top` (default),
   `Bottom`, `Right`, or `Left`. `Right` and `Left` fill top-to-bottom flush
   along the vertical edge. `BarOptions.Thickness` defaults to `2` DIP and
@@ -127,11 +131,12 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   non-scrollable, or rebound mid-drag.
 - **Zero and non-scrollable safety**: `Scroll.Y / Scroll.MaxY` clamps to
   `[0, 1]`, and non-finite inputs (`NaN`, `Inf`) or non-scrollable states
-  (`MaxY <= 0`) resolve cleanly to `0`. When not scrollable or at `0%` without
-  active hover/scrub, `Bar` paints zero pixels; a scrollable bar with
-  `Scrub: true` at `0%` still paints its expanded track strip while hovered or
-  scrubbed (with zero progress fill). `Ring` always paints its quiet track
-  circle at `0%`.
+  (`MaxY <= 0`) resolve cleanly to `0`. Once settled at `0%` with hover
+  retracted, or when not scrollable, `Bar` paints zero pixels; while retracting
+  toward `0%` or fading out from hover/scrub, `Bar` continues painting until
+  settled, and a scrollable bar with `Scrub: true` at `0%` paints its expanded
+  track strip while hovered or scrubbed (with zero progress fill). `Ring`
+  always paints its quiet track circle at `0%`.
 - **Compact passive vs. interactive `Ring`**: `Ring` defaults to 22 DIP
   diameter (clamped to `[14, 64]` DIP) and 1.75 DIP stroke (clamped to
   `[1, Size*0.25]` DIP), with a localized default accessible label when `Label`
@@ -142,19 +147,22 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   activation, and `Tooltip` while keeping the same minimal hollow appearance at
   rest.
 - **Critically damped spring and zero idle frames**: Spring smoothing is
-  enabled by default and advances in paint-only frames without rebuilding the
-  parent view, stopping completely once settled; active scrub drags track 1:1
-  immediately. Set `NoSpring: true` to snap directly to the live ratio.
-  `ReduceMotion`, system reduced motion, `c.Instant()`, hidden or inactive
-  windows, hidden routes, offscreen bounds, disabled ancestors, source swaps,
-  and non-scrollable transitions snap immediately with zero pending frames.
+  enabled by default; spring sampling itself advances in paint-only frames
+  without rebuilding the parent view and stops completely once settled (changes
+  that cross the accessibility sync threshold or flip scrub scrollability still
+  request `Invalidate` to keep assistive state and scrub availability current).
+  Active scrub drags track 1:1 immediately. Set `NoSpring: true` to snap
+  directly to the live ratio. `ReduceMotion`, system reduced motion,
+  `c.Instant()`, hidden or inactive windows, hidden routes, offscreen bounds,
+  disabled ancestors, source swaps, and non-scrollable transitions snap
+  immediately with zero pending frames.
 - **Appearances, `TrackColor`, and direction**: Monochrome ink resolves from
   `tok.Text.Primary` and `tok.Border.Subtle` (`tok.Border.Base` in High
   Contrast) across Moon Light, Moon Dark, and OLED Pure Black, with optional
   `Color` and `TrackColor` overrides. On `Bar`, `TrackColor` only paints while
-  a scrub-enabled bar is hovered or actively scrubbed (passive and resting bars
-  never draw a track). Horizontal `Bar` mirrors fill and scrub direction in
-  right-to-left layouts, and `Scroll` mirrors its corner `Ring` to the top-left
-  edge in RTL.
+  a scrub-enabled bar is hovered, actively scrubbed, or finishing its hover
+  fade-out transition (passive and settled resting bars never draw a track).
+  Horizontal `Bar` mirrors fill and scrub direction in right-to-left layouts,
+  and `Scroll` mirrors its corner `Ring` to the top-left edge in RTL.
 
 [Implementation](../../ui/scrollprogress)

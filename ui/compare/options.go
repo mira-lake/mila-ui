@@ -81,15 +81,20 @@ type Options struct {
 	// ReduceMotion suppresses spring glide and hover/press transitions for this
 	// instance, converging with the system ReduceMotion preference.
 	ReduceMotion bool
-	// OnChange runs when user interaction updates *position (or local state when
-	// position is nil). During a drag it fires on each drag update; for clicks,
-	// double-clicks, flicks, and keyboard steps it fires once immediately when
-	// the target value is written, before the visual spring glide finishes.
-	// Canceled drags that revert to the drag origin also invoke OnChange.
+	// OnChange runs when user interaction changes *position (or local state when
+	// position is nil). Pointer/gesture edits (drag updates past threshold,
+	// flicks, clicks, double-clicks, and PressCanceled reverts that actually
+	// change *position) commit at tree end so a late ancestor Disabled(true)
+	// vetoes them; keyboard shortcut edits write and fire OnChange immediately
+	// inside the shortcut callback. For flicks, OnChange compares the target
+	// edge against *position, while OnCommit compares the target edge against
+	// the drag origin, so either callback may fire without the other.
 	OnChange func()
-	// OnCommit runs once immediately when a drag release, flick, click,
-	// double-click, or keyboard edit finishes with a changed value (before any
-	// visual spring glide settles). It also runs when position is nil.
+	// OnCommit runs once when an edit finishes with a changed value (before any
+	// visual spring glide settles). Pointer/gesture commits (slow-drag release,
+	// flick, click, double-click) run at tree end and can be vetoed by a late
+	// ancestor Disabled(true); keyboard shortcut commits run immediately after
+	// OnChange inside the shortcut callback. Also runs when position is nil.
 	OnCommit func()
 }
 

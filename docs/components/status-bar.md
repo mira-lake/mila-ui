@@ -123,13 +123,22 @@ neutral `BarUnknown` entry (and `CountBarSegments` counts them under
 - **Bidirectional legend coordination**: Share one `*status.BarInspection`
   between `status.BarLegend` and one or more `status.Bar` strips. Hovering or
   focusing a legend item spotlights matching bars and softens others; clicking
-  pins that spotlight until clicked again or cleared with `Escape`. Hovering or
-  focusing a bar softly illuminates its status in the legend.
+  pins that spotlight until clicked again, cleared with `Escape`, or reconciled
+  away if the pinned status is removed from the legend's `Statuses` dictionary.
+  Hovering or focusing a bar softly illuminates its status in the legend,
+  yielding whenever a legend hover, active legend focus, or pin is active.
+  `Escape` handling is scoped to the focused control (`Bar` plot or `BarLegend`
+  root) and dismisses one layer at a time (on a focused `Bar`, the first
+  `Escape` clears active segment inspection/tooltip while a subsequent `Escape`
+  clears the legend pin).
 - **Segment fields and in-place color updates**: Each `BarSegment` carries `ID`
-  (stable unique key for in-place color transitions and tooltip tracking; empty
-  or duplicate IDs fall back to positional occurrence matching), `Label`
+  (stable unique key for live updates and tooltip tracking—color transitions
+  match by `(ID, occurrence index)`, while tooltip leave-grace requires the
+  same slot index and key, and for empty or duplicate IDs additionally requires
+  the full `BarSegment` value at that slot to remain identical), `Label`
   (tooltip header; empty falls back to a localized 1-based label), `Status`,
-  and optional `Description` (up to 3 lines in the tooltip). Idle settled bars
+  and optional `Description` (appended in full to the accessible label, while
+  the visual floating tooltip clamps display to 3 lines). Idle settled bars
   schedule zero animation frames. Hidden, inactive, or disabled views suppress
   motion and floating tooltips immediately, while `ReduceMotion` disables
   transition animations and keeps period tooltips inspectable.

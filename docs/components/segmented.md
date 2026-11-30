@@ -62,8 +62,11 @@ Natural-width horizontal tracks enable wrapping only when the observed track
 width is more than 0.5 DIP narrower than the items' natural single-line width
 (preventing sub-pixel rounding wraps), while long labels wrap within each item.
 `Block` rows split parent width equally across the container and wrap onto
-additional rows when uniform minimum widths exceed a single row; `Vertical`
-stacks items. Very small parents still need room for their icon and padding.
+additional rows when the uniform minimum item width still fits within the track
+but exceeds a single equal-width row (if the track is even narrower than that
+uniform minimum, the minimum width falls back to `0` so items shrink instead of
+overflowing); `Vertical` stacks items. Very small parents still need room for
+their icon and padding.
 Prefer short labels for this control. For custom native `SegmentedBase` or
 `TabsBase` compositions, `segmented.StyleChoice` styles individual choices
 while preserving the primitive's native radio or tab semantics.

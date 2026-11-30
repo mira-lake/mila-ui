@@ -157,11 +157,12 @@ func (s *State) CollapseAll(machines []Machine) {
 	}
 }
 
-// CollapseHealthy records sticky overrides that collapse machines having at
-// least one service where live status and every history segment are healthy
-// (at or below the minimum severity in statuses), while expanding machines with
-// zero services or any non-healthy current status or historical segment.
-// Calling CollapseHealthy on a nil receiver is a no-op.
+// CollapseHealthy records sticky overrides that collapse a machine only when it
+// has at least one service and every service's live status and every historical
+// segment in all of its services are healthy (at or below the minimum severity
+// in statuses, non-synthetic); machines with zero services or any non-healthy
+// service or historical segment are expanded. Calling CollapseHealthy on a nil
+// receiver is a no-op.
 func (s *State) CollapseHealthy(machines []Machine, statuses []status.BarStatus) {
 	if s == nil {
 		return
@@ -194,11 +195,12 @@ type Options struct {
 	Subtitle string
 	// Machines lists the machine groups to render in caller-supplied order.
 	Machines []Machine
-	// Statuses optionally supplies a custom status dictionary ordered by
-	// [status.BarStatus.Severity] for health evaluation, rollups, and legend
-	// display. The lowest Severity among valid entries defines the healthy
-	// baseline; higher Severity values represent more severe states. If empty,
-	// [status.DefaultBarStatuses] is used.
+	// Statuses optionally supplies a custom status dictionary. The supplied
+	// slice order is preserved for legend display, while
+	// [status.BarStatus.Severity] is used for health evaluation and worst-case
+	// rollup comparisons (the lowest Severity among valid entries defines the
+	// healthy baseline; higher Severity values represent more severe states).
+	// If empty, [status.DefaultBarStatuses] is used.
 	Statuses []status.BarStatus
 	// StartLabel optionally renders the leading time-range caption below the
 	// machine list.

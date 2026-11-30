@@ -43,8 +43,9 @@ type MorphOptions struct {
 	// transparent.
 	CheckColor ui.Color
 	// Duration overrides the full 0-to-1 morph transition duration (defaults
-	// to 300ms when non-positive). Mid-flight reversals scale proportionally
-	// to the remaining progress distance.
+	// to 300ms when non-positive). Mid-flight reversals within <= 1e-4 progress
+	// distance snap immediately; larger reversals scale proportionally to the
+	// remaining distance with a floor of 1ms (or Duration itself if shorter).
 	Duration time.Duration
 	// ReduceMotion disables animated interpolation for this instance,
 	// converging with the system ReduceMotion preference and c.Instant().

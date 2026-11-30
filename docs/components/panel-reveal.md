@@ -22,6 +22,7 @@ Example imports for this page:
 
 ```go
 import (
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -144,18 +145,21 @@ semantics without `PanelReveal` by retaining a `motion.PanelRevealState` in
    ancestor), mount a tiny `PassThrough().IgnoreInput(true).AccessHidden(true)`
    probe outside any self-disabled closing subtree and pass it to
    `WatchDisabled`.
-3. **Positioning (`frame.Progress` / `frame.SlidePercent()`)** — push hosts
-   scale pane width/height by `frame.Progress`; overlay hosts pass
-   `dx, dy := frame.SlidePercent()` (signed percentages in `[-100, 100]`,
-   `(0, 0)` when settled open) to `Element.TranslatePercent`.
-4. **`frame.ApplyContent(content)`** — when `frame.Visible` is true, applies
-   `Opacity`, `Blur`, and closing inertness (`Disabled(true).DimDisabled(false).
-   IgnoreInput(true).AccessHidden(true)`) without attaching `Draw` callbacks
-   (zero-overhead no-op when settled open).
-5. **`frame.NeedsLayerFlush()` + `frame.MarkLayerFlushed()`** — when
-   `!frame.Visible && frame.NeedsLayerFlush()`, paint one minimal effect-free
-   pass on the retained closed layer calling `frame.MarkLayerFlushed()` inside
-   `Draw` so MyGo releases any offscreen blur/opacity bitmap immediately;
-   otherwise mark the closed layer `Hidden(true)`.
+3. **Three-branch rendering on the same keyed panel layer**:
+   - **Visible (`frame.Visible`)**: size push panes from `frame.Progress` or
+     translate overlay layers via `dx, dy := frame.SlidePercent()` (signed
+     percentages in `[-100, 100]`, `(0, 0)` when settled open) passed to
+     `Element.TranslatePercent`, then call `frame.ApplyContent(layer)` to apply
+     `Opacity`, `Blur`, and closing inertness (`Disabled(true).DimDisabled(false).
+     IgnoreInput(true).AccessHidden(true)` without attaching `Draw` callbacks;
+     zero-overhead no-op when settled open).
+   - **Closed awaiting layer flush (`!frame.Visible && frame.NeedsLayerFlush()`)**:
+     keep the **same keyed layer** mounted as a paintable, effect-free `1×1`
+     pass-through/inert box (with the retained body content itself marked
+     `Hidden(true)`) and call `frame.MarkLayerFlushed()` inside that layer's
+     `Draw` callback so MyGo actually paints the layer effect-free and releases
+     its offscreen blur/opacity bitmap.
+   - **Settled closed (`!frame.Visible && !frame.NeedsLayerFlush()`)**: mark
+     the keyed layer `Hidden(true)` (along with inert flags).
 
 [Implementation](../../ui/motion) · [Workbench layout](shell-layout.md)

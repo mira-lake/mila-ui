@@ -11,7 +11,7 @@ Package sources include [list](../../../../ui/list), [reorderlist](../../../../u
 | Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollups across aligned service intervals |
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
 | Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`05`) | Use `reorderlist.MoveSlice` in `OnReorder`; grip drag |
-| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` + `table.PageNav` (`Table-01`..`03`, `Pagination-01`..`02`) | Host owns `ui.ListState`, sort order, page state & cell data |
+| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`03`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Host owns `ui.ListState`, sort order, page state & cell data |
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |

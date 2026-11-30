@@ -15,10 +15,11 @@ import (
 // chosen edge; mount it inside a bounded (typically clipped) parent container
 // and key it with c.Key(...) when sibling order can change.
 //
-// At 0% progress while not hovered/scrubbing, or when the bound ScrollState is
-// not scrollable (MaxY <= 0), Bar paints zero pixels and schedules zero idle
-// frames; a scrub-enabled scrollable bar hovered at 0% still paints its
-// expanded track strip. By default Bar passes pointer events through to content
+// Once settled at 0% progress with hover retracted, or when the bound
+// ScrollState is not scrollable (MaxY <= 0), Bar paints zero pixels and
+// schedules zero idle frames; while retracting toward 0% or fading out from
+// hover/scrub, Bar continues painting until settled, and a scrub-enabled
+// scrollable bar hovered at 0% paints its expanded track strip. By default Bar passes pointer events through to content
 // underneath and never takes keyboard focus. When BarOptions.Scrub is set on a
 // scrollable, enabled bar with an active seek target (OnSeek != nil, or
 // !HasProgress && Scroll != nil), a 10 DIP edge strip thickens smoothly on

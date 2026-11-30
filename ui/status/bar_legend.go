@@ -48,7 +48,10 @@ type barLegendLocal struct {
 // BarLegend renders a compact horizontal status legend with optional per-status
 // counts and bidirectional spotlight highlighting. Hovering or focusing an item
 // highlights matching segments across connected [Bar] instances; clicking pins
-// that status until clicked again or cleared with Escape. Passing a nil
+// that status until clicked again, cleared with Escape within the legend's
+// scope, or reconciled away if the pinned status is removed from Statuses.
+// While legend hover, active legend focus, or pinning is active, reverse
+// bar-segment highlighting yields to the legend spotlight. Passing a nil
 // Inspection uses component-local state so the legend remains locally
 // interactive without affecting external bars.
 func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {

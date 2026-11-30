@@ -121,12 +121,13 @@ Horizontal bars also cap the width of the category labels on the left.
 affecting the default forms above:
 
 - `Segmented` draws `BarStacked` and `BarNormalized` categories as individual
-  rounded blocks separated by a 2 DIP gap along the value axis, guarantees a
-  3 DIP minimum visible floor for tiny nonzero segments while preserving total
-  stack proportions when space permits, and renders a single neutral baseline
-  slot for complete all-zero categories (never for missing `NaN` or all-hidden
-  stacks). Both vertical and horizontal (`Horizontal: true`) orientations use
-  the same domain-clipped layout.
+  rounded blocks targeting a 2 DIP gap along the value axis and a 3 DIP minimum
+  visible floor for tiny nonzero segments (when available space is too tight,
+  gaps shrink first and then segment lengths shrink below 3 DIP so the stack
+  fits) while preserving total stack proportions when space permits, and renders
+  a single neutral baseline slot for complete all-zero categories (never for
+  missing `NaN` or all-hidden stacks). Both vertical and horizontal
+  (`Horizontal: true`) orientations use the same domain-clipped layout.
 - `HideLabel` omits the visible title and unit header while preserving `Label`
   and `Unit` for assistive readings; `HideValueAxis` omits numeric value ticks,
   gridlines and baseline rules while retaining category labels (using tight
@@ -140,12 +141,13 @@ affecting the default forms above:
   `area.Value` and keyboard announcements share one readout model; moving the
   pointer directly over a bar mark emphasizes that series row inside the
   floating readout.
-- `Height` defaults to `250` DIP when left `<= 0`.
+- `Height` defaults to `250` DIP when left `<= 0` or non-finite.
 - `HighlightSeriesID` accepts an external series highlight from a host-owned
-  series list or legend—yielding to an active built-in legend hover and ignoring
-  hidden series—`OnVisibilityChange` reports built-in legend visibility toggles
-  after state commits, and `BarChartState.SeriesColor` returns a series'
-  resolved base color under the active theme.
+  series list or legend—yielding to an active built-in legend hover or visible
+  keyboard focus (`FocusVisible`) and ignoring hidden series—`OnVisibilityChange`
+  reports built-in legend visibility toggles after state commits, and
+  `BarChartState.SeriesColor` returns a series' resolved base color under the
+  active theme.
 
 `BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
 

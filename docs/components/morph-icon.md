@@ -12,7 +12,7 @@ MyGo's `ui.Path` vector primitives:
 - `MorphPlay` (`"play"`) — morphs a filled play triangle into a filled stop square.
 - `MorphCheck` (`"check"`) — fills a rounded square and draws a contrasting checkmark via `ui.Path.Trim`.
 
-Example imports and complete consumer program:
+Example imports and consumer view example:
 
 ```go
 package example
@@ -86,9 +86,12 @@ func (s *ToolbarState) View(c *ui.Context) {
   tooltips, and accessible names.
 - **Seamless mid-flight reversal**: Transitions run along a `300 ms`
   `cubic-bezier(0.645, 0.045, 0.355, 1)` curve by default (overridable via
-  `MorphOptions.Duration`). Flipping `active` mid-flight reverses smoothly from
-  the current interpolated progress with duration scaled proportionally to the
-  remaining distance, without jumping back to either endpoint.
+  `MorphOptions.Duration`). Flipping `active` mid-flight snaps directly to the
+  target when remaining progress distance is `<= 1e-4`; otherwise it reverses
+  smoothly from the current interpolated progress with duration scaled
+  proportionally to the remaining distance (floored at `1 ms`, or at the
+  configured duration if shorter than `1 ms`), without jumping back to either
+  endpoint.
 - **Zero idle frames & dormancy**: Initial mounts start settled at `active`.
   Once a transition reaches its target, `Morph` schedules zero animation frames.
   Transitions snap immediately with zero pending frames under

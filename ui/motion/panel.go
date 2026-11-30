@@ -303,11 +303,16 @@ func (f PanelRevealFrame) NeedsDisabledWatch() bool {
 //  1. Call Step(c, host, key, open, o) to obtain the PanelRevealFrame.
 //  2. When frame.NeedsDisabledWatch() is true, mount a tiny pass-through probe
 //     outside the closing subtree and call WatchDisabled(c, probe).
-//  3. Size or translate the pane from frame.Progress / frame.SlidePercent().
-//  4. When frame.Visible is true, call frame.ApplyContent(layer).
-//  5. When !frame.Visible && frame.NeedsLayerFlush(), paint one effect-free
-//     pass on the retained closed layer calling frame.MarkLayerFlushed() in
-//     Draw; otherwise mark the layer Hidden(true).
+//  3. Branch the single keyed panel layer into three states:
+//     a. frame.Visible is true: size or translate the layer from frame.Progress
+//     or frame.SlidePercent() and call frame.ApplyContent(layer).
+//     b. !frame.Visible && frame.NeedsLayerFlush(): keep the same keyed layer
+//     mounted as a paintable, effect-free 1x1 pass-through/inert box with
+//     its body content Hidden(true), and call frame.MarkLayerFlushed()
+//     inside layer's Draw callback so an actual effect-free paint releases
+//     MyGo's retained offscreen bitmap.
+//     c. All other closed frames (!frame.Visible && !frame.NeedsLayerFlush()):
+//     mark the layer Hidden(true).
 type PanelRevealState struct {
 	initialized    bool
 	lastOpen       bool

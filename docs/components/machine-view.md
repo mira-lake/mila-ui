@@ -42,15 +42,18 @@ func (m *Model) View(c *ui.Context) {
   Calling `machineview.View(c, nil, o)` falls back to element-local state so
   disclosure toggles and legend spotlighting still work within that mounted
   view.
-- **`State` methods and sticky overrides**: `Expanded(id, defaultExpanded)`,
-  `SetExpanded(id, open)`, `ExpandAll(machines)`, `CollapseAll(machines)`, and
-  `CollapseHealthy(machines, statuses)` read and write per-machine disclosure
-  overrides (all are no-ops on a `nil` `*State`; `SetExpanded` also ignores an
-  empty ID). Recorded overrides are sticky and take precedence over later
-  changes to `Options.DefaultCollapsed`. `CollapseHealthy` collapses machines
-  that have at least one service whose live status and every historical segment
-  are healthy (at or below the lowest severity in `statuses`) and expands
-  machines with zero services or any non-healthy current or historical entry.
+- **`State` methods and sticky overrides**: `Expanded(id, defaultExpanded)`
+  reads the per-machine disclosure override (returning `defaultExpanded` on a
+  `nil` `*State` or when no override exists). `SetExpanded(id, open)`,
+  `ExpandAll(machines)`, `CollapseAll(machines)`, and `CollapseHealthy(machines,
+  statuses)` write sticky per-machine disclosure overrides (all writing methods
+  are no-ops on a `nil` `*State`; `SetExpanded` also ignores an empty ID).
+  Recorded overrides are sticky and take precedence over later changes to
+  `Options.DefaultCollapsed`. `CollapseHealthy` collapses a machine only when
+  it has at least one service and **all** of its services have healthy live
+  status and **all** of their historical segments are healthy (at or below the
+  lowest severity in `statuses`, non-synthetic); machines with zero services or
+  with any non-healthy service or historical segment are expanded.
   `Inspection()` returns the embedded `*status.BarInspection` (ready on a
   zero-value `State`, or `nil` on a `nil` `*State`).
 - **Stable IDs**: Provide unique, non-empty `Machine.ID` values across
@@ -62,10 +65,11 @@ func (m *Model) View(c *ui.Context) {
   service's live status uses `Service.Current` when non-empty; otherwise it
   falls back to the last entry of `Service.Segments`, or `status.BarUnknown`
   when `Segments` is empty.
-- **Custom `Statuses` and severity ordering**: When `Options.Statuses` is
-  supplied, `BarStatus.Severity` defines health and worst-case ranking: the
-  lowest `Severity` among valid entries is the healthy baseline and higher
-  values represent more severe faults. If a custom dictionary omits
+- **Custom `Statuses`, display order, and severity comparison**: When
+  `Options.Statuses` is supplied, the caller's slice order is preserved for
+  legend display, while `BarStatus.Severity` is used for health and worst-case
+  comparison: the lowest `Severity` among valid entries is the healthy baseline
+  and higher values represent more severe faults. If a custom dictionary omits
   `status.BarUnknown`, a synthetic fallback `BarUnknown` ranks strictly above
   the healthy baseline and strictly below any explicit higher-severity fault
   regardless of numeric spacing.
@@ -76,8 +80,10 @@ func (m *Model) View(c *ui.Context) {
   collapsed, `machineview.RollupMachine` synthesizes a full-width compact
   status bar directly beneath the machine header line by picking the
   highest-severity status across aligned service intervals (`Outage > Degraded
-  > Maintenance > Unknown > Operational` for the default vocabulary),
-  attributing affected services in each interval's tooltip. Host-supplied
+  > Maintenance > Unknown > Operational` for the default vocabulary) and
+  attributing affected services in each interval's tooltip (listing the top
+  three most severe affected services when multiple services are impacted, plus
+  a remaining count for any additional services). Host-supplied
   `Machine.SummarySegments` take precedence (returning `Aligned: true`).
   Otherwise alignment requires at least one service, identical non-zero segment
   counts across all services, and matching non-empty `Label` values at each
@@ -99,7 +105,9 @@ func (m *Model) View(c *ui.Context) {
 - **Shared legend spotlight**: Hovering, focusing, or pinning a status in the
   shared fleet legend spotlights matching intervals across all collapsed and
   expanded machines simultaneously. Pressing `Escape` while a pin is active
-  clears the pin.
+  clears the pin within this view's scope; when keyboard focus is inside a
+  child `status.Bar`, the first `Escape` may dismiss that bar's active period
+  inspection before a subsequent `Escape` clears the pin.
 - **Segment style and embeddable layouts**: `BarStyle` forwards
   `status.BarStyleStrip` (default slender vertical strips) or
   `status.BarStyleBlock` (compact rounded blocks) to the fleet legend, collapsed

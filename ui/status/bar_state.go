@@ -81,8 +81,10 @@ type BarStatus struct {
 // color in place without replaying an entrance animation.
 type BarSegment struct {
 	// ID is a stable caller-supplied key for matching this segment across live
-	// updates and tooltip tracking. Empty or duplicate IDs fall back to
-	// occurrence-indexed matching by position.
+	// updates and tooltip tracking. Color transitions match by (ID, occurrence
+	// index); tooltip leave-grace requires the same slot index and key, and for
+	// empty or duplicate IDs additionally requires the full BarSegment value at
+	// that slot to remain identical.
 	ID string
 	// Label names the time period shown in the tooltip header and accessible
 	// name. When empty, a localized 1-based fallback period label is used.
@@ -91,8 +93,9 @@ type BarSegment struct {
 	// [DefaultBarStatuses] when omitted). Unrecognized IDs fall back to
 	// [BarUnknown].
 	Status BarStatusID
-	// Description optionally provides up to three lines of supplemental detail
-	// in the floating period tooltip and accessible label.
+	// Description optionally provides supplemental period detail. The full
+	// string is appended to the accessible label, while the visual floating
+	// tooltip clamps display to three lines.
 	Description string
 }
 

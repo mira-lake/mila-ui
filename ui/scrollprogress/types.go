@@ -59,9 +59,10 @@ const (
 // spring smoothing enabled. Position accepts Top, Bottom, Right, or Left;
 // Right and Left render vertical hairlines filling from top to bottom.
 // Thickness defaults to DefaultBarThickness (2 DIP) and clamps to [1, 8] DIP.
-// TrackColor is only painted while a scrub-enabled bar is hovered or actively
-// scrubbed; passive and resting bars never paint a track. Empty Label falls
-// back to a localized accessible name.
+// TrackColor is only painted while a scrub-enabled bar is hovered, actively
+// scrubbed, or finishing its hover fade-out transition; passive and settled
+// resting bars never paint a track. Empty Label falls back to a localized
+// accessible name.
 //
 // Set Scrub to enable a subtle 10 DIP edge hit target that expands smoothly on
 // hover and lets primary pointer clicks or drags seek without stealing keyboard
@@ -125,8 +126,9 @@ type RingOptions struct {
 //
 // Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
 // top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults
-// to 14 DIP when non-positive or non-finite and clamps to [4, 64] DIP so a
-// corner Ring stays clear of any 10 DIP Scrub edge strip. Bar and Ring inherit
+// to 14 DIP when non-positive or non-finite (keeping the default corner Ring
+// clear of a 10 DIP Scrub edge strip) and clamps to [4, 64] DIP; smaller
+// custom insets (4..9 DIP) can overlap a Scrub strip. Bar and Ring inherit
 // scroll unless overridden via their own Scroll or HasProgress fields; setting
 // NoSpring or ReduceMotion on ScrollOptions applies to both indicators (logical
 // OR with each child's flag).
