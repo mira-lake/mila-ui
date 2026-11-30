@@ -74,6 +74,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
 | Streaming or long Markdown document | `markdown.MarkdownReader` | `Streaming` / `Paused` flags; no hidden I/O |
 | Global scroll reading progress (bar, ring, or wrapped scroll) | `scrollprogress.Scroll` / `Bar` / `Ring` | Four-edge `Bar` (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact `Ring`, and `HideScrollbar` wrapper |
+| Before/after viewport comparison or curtain-wipe switch | `compare.Compare` / `Wipe` | Caller-owned `*float64` `[0,1]`; `SurfaceDrag` or `HandleOnly` live pass-through; `Wipe` switches `Before`/`After` with a pure sweep hairline |
 | Chat input, queue, attachments, model/goal | `composer.Composer` + `button.SendButton` | Retain `composer.State`; host runs requests |
 | Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
 | Live activity indicator or status bar | `working.WorkingBar` / `WorkingActivity` | Truthful host `ExecutionState`; no timers |

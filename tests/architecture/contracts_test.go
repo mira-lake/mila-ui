@@ -75,6 +75,7 @@ var responsibilityLayer = map[string]int{
 	"ui/searchresults":      2,
 	"ui/messagenav":         2,
 	"ui/pagetransition":     2,
+	"ui/compare":            2,
 	"ui/selectionbar":       2,
 	"ui/settings":           2,
 	"ui/enveditor":          3,

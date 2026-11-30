@@ -492,6 +492,12 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	case pageTransitionID:
 		return func(s *State, c *ui.Context) { renderPageTransition(c, &s.PageTransitions.Previews[0], true) }
+	case compareSliderID:
+		return func(s *State, c *ui.Context) { renderCompareSliderDemo(c, &s.Compare.SliderPreview, true) }
+	case compareLiveID:
+		return func(s *State, c *ui.Context) { renderCompareLiveDemo(c, &s.Compare.LivePreview, true) }
+	case compareWipeID:
+		return func(s *State, c *ui.Context) { renderCompareWipeDemo(c, &s.Compare.WipePreview, true) }
 	case textMotionID:
 		return func(s *State, c *ui.Context) { renderTextMotionPreview(c, &s.TextMotions.Previews[0]) }
 	case morphIconID:
