@@ -20,6 +20,7 @@ var browserUsage = map[string]string{
 	"list":                listSource(0, "en", &listDemo{}),
 	"reorderable-list":    reorderListSource(0, "en", &reorderListDemo{}),
 	"diff-statistics":     `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
+	"turn-changes":        `diffviewer.TurnChanges(c.Key("turn-changes"), &summaryState, files, diffviewer.TurnChangesOptions{VisibleLimit: 5, OnOpenDiff: openFullDiff, OnOpenFile: openSourceFile})`,
 	"relative-time":       `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,
 
 	"filter":     (&filterDemo{}).source(0, "en"),

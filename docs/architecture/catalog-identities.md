@@ -539,3 +539,4 @@ All 531 active component forms use named families.
 | `ActionCluster-03` | Corner Stack & Guard Cluster | `action-cluster-rail` | 814 | [Usage](../components/action-cluster.md) |
 | `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
+| `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 817 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |

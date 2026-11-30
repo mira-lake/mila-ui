@@ -18,6 +18,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"设计基础":         icons.Palette,
 	"状态定义":         icons.Workflow,
 	"工作状态":         icons.Workflow,
+	"回合变更":         icons.FileDiff,
 	"读数标准":         icons.Gauge,
 	"上下文":          icons.Gauge,
 	"上下文窗口":        icons.CircleDot,

@@ -24,7 +24,7 @@
 | `ui/compare` | Provides horizontal before/after viewport comparison and automated curtain-wipe transitions for static media and live interactive UI. | `Compare`, `Options`, `Wipe`, `WipeOptions` | [doc.go](../../../../ui/compare/doc.go) |
 | `ui/composer` | Provides a native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection, native TextRanges highlighting. | `Composer`, `Options`, `State`, `NewState`, `CodexLevelRenderer`, `DraftBoxShortcutRows`, `ExecutionPanel`, `AttachmentOptions` | [doc.go](../../../../ui/composer/doc.go) |
 | `ui/descriptions` | Provides structured key-value metadata lists and responsive summary grids. | `Descriptions`, `Options`, `PathValue`, `PathValueOptions` | [doc.go](../../../../ui/descriptions/doc.go) |
-| `ui/diffviewer` | Provides standalone change statistics and split and unified diff viewers with intraline highlights, hunk actions, and review annotations. | `DiffViewer`, `Options`, `DiffStats`, `DiffStatsOptions` | [doc.go](../../../../ui/diffviewer/doc.go) |
+| `ui/diffviewer` | Provides standalone change statistics, turn change summary cards, and split and unified diff viewers with intraline highlights, hunk actions, and review annotations. | `DiffViewer`, `Options`, `DiffStats`, `TurnChanges`, `DiffStatsOptions`, `TurnChangesOptions`, `TurnChangesState` | [doc.go](../../../../ui/diffviewer/doc.go) |
 | `ui/divider` | Provides quiet horizontal section breaks with text or native content slots. | `Divider`, `Options` | [doc.go](../../../../ui/divider/doc.go) |
 | `ui/dropzone` | Renders native file drop targets, validation, and attachment lists. | `Options`, `State`, `NewState`, `NewStateWithItems`, `View`, `ClassifyFile`, `FileIcon`, `FormatFileSize` | [doc.go](../../../../ui/dropzone/doc.go) |
 | `ui/editabletext` | Provides native, object-bound ordinary text editing in place. | `Options`, `State`, `Text` | [doc.go](../../../../ui/editabletext/doc.go) |
@@ -95,7 +95,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (531 forms, 116 modules)
+## Gallery showroom (532 forms, 117 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -234,6 +234,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Send Button | `SendButton-01` | `send-button` | [send_button.go](../../../../internal/gallery/send_button.go) |
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inlineedit.go](../../../../internal/gallery/inlineedit.go) |
 | Working State | `Working-01..Working-12` | `working-bar`, `working-state` | [working_bar.go](../../../../internal/gallery/working_bar.go), [working_round_metrics.go](../../../../internal/gallery/working_round_metrics.go), [working_state.go](../../../../internal/gallery/working_state.go) |
+| Turn Changes | `TurnChanges-01` | `turn-changes` | [turn_changes.go](../../../../internal/gallery/turn_changes.go) |
 | Context | `Context-01..Context-03` | `context-percent`, `context-window`, `usage-meter` | [context_percent.go](../../../../internal/gallery/context_percent.go), [context_window.go](../../../../internal/gallery/context_window.go), [usage_meter.go](../../../../internal/gallery/usage_meter.go) |
 | AI Composer | `Composer-01..Composer-08` | `composer` | [composer.go](../../../../internal/gallery/composer.go), [composer_attachments.go](../../../../internal/gallery/composer_attachments.go), [composer_completion.go](../../../../internal/gallery/composer_completion.go), [composer_conversation.go](../../../../internal/gallery/composer_conversation.go), [composer_orchestration.go](../../../../internal/gallery/composer_orchestration.go), [composer_settings.go](../../../../internal/gallery/composer_settings.go), [composer_toolbar.go](../../../../internal/gallery/composer_toolbar.go), [composer_utility_rail.go](../../../../internal/gallery/composer_utility_rail.go) |
 | Model Selector | `ModelSelector-01..ModelSelector-03` | `composer`, `slider` | [model_selector.go](../../../../internal/gallery/model_selector.go) |

@@ -122,6 +122,7 @@ type State struct {
 	CodeBlocks              codeBlockFamily
 	CodeEditors             codeEditorFamily
 	DiffViewers             diffViewerFamily
+	TurnChanges             turnChangesFamily
 	TextDiffs               textDiffFamily
 	InlineEdits             inlineEditFamily
 	Annotations             annotationFamily

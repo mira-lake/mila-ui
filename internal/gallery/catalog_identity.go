@@ -20,6 +20,7 @@ var navigationEnglishNames = map[string]string{
 	"长文本折叠":        "Expandable Text",
 	"搜索结果":         "Search Results",
 	"工作状态":         "Working State",
+	"回合变更":         "Turn Changes",
 	"条件筛选器":        "Condition Filter",
 	"日期时间滚轮":       "Date-Time Reels",
 	"上下文":          "Context",

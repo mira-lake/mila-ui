@@ -2139,5 +2139,72 @@
   "actionClusterCloseLabel": "Close actions",
   "@actionClusterCloseLabel": {
     "description": "Default accessible label for an ActionCluster trigger button when expanded."
+  },
+  "turnChangesTitle": "{count} changed files",
+  "@turnChangesTitle": {
+    "description": "Default summary heading for a turn changes card with multiple changed files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "turnChangesTitleSingle": "1 changed file",
+  "@turnChangesTitleSingle": {
+    "description": "Default summary heading for a turn changes card with one changed file."
+  },
+  "turnChangesEmpty": "No files changed",
+  "@turnChangesEmpty": {
+    "description": "Default summary heading when a turn changes card has no files."
+  },
+  "turnChangesAdded": "Added",
+  "@turnChangesAdded": {
+    "description": "Short status badge label for an added file row."
+  },
+  "turnChangesDeleted": "Deleted",
+  "@turnChangesDeleted": {
+    "description": "Short status badge label for a deleted file row."
+  },
+  "turnChangesRenamed": "Renamed",
+  "@turnChangesRenamed": {
+    "description": "Short status badge label for a renamed file row."
+  },
+  "turnChangesOpenDiff": "Open full diff",
+  "@turnChangesOpenDiff": {
+    "description": "Action label to open the host full diff view for a changed file."
+  },
+  "turnChangesOpenFile": "Open file",
+  "@turnChangesOpenFile": {
+    "description": "Action label to open the host source file view for a changed file."
+  },
+  "turnChangesOpenAll": "View all diffs",
+  "@turnChangesOpenAll": {
+    "description": "Footer action label to open the full diff view for the whole turn."
+  },
+  "turnChangesShowMore": "Show {count} more files",
+  "@turnChangesShowMore": {
+    "description": "Toggle label revealing additional folded file rows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "turnChangesShowMoreSingle": "Show 1 more file",
+  "@turnChangesShowMoreSingle": {
+    "description": "Toggle label revealing one additional folded file row."
+  },
+  "turnChangesShowLess": "Show fewer files",
+  "@turnChangesShowLess": {
+    "description": "Toggle label folding extra file rows back to the initial limit."
+  },
+  "turnChangesRenamedFrom": "Renamed from {path}",
+  "@turnChangesRenamedFrom": {
+    "description": "Accessible description noting the prior path of a renamed file.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
   }
 }

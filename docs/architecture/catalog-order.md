@@ -129,6 +129,7 @@ The inventory lists all 531 active forms in display order. Sidebar positions cou
 - **发送按钮**: `SendButton-01`.
 - **AI 行内编辑**: `AIInlineEdit-01`, `AIInlineEdit-02`, `AIInlineEdit-03`, `AIInlineEdit-04`, `AIInlineEdit-05`, `AIInlineEdit-06`.
 - **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`, `Working-12`.
+- **回合变更**: `TurnChanges-01`.
 - **上下文**: `Context-01`, `Context-02`, `Context-03`.
 - **AI 输入框**: `Composer-01`, `Composer-02`, `Composer-03`, `Composer-04`, `Composer-05`, `Composer-06`, `Composer-07`, `Composer-08`.
   Keep **05 WorkingBar and visible settings → 06 input orchestration → 07
