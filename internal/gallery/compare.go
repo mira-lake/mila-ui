@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	compareSliderPage = 806
+	compareSliderPage = 808
 
 	compareSliderID = "compare-slider"
 	compareLiveID   = "compare-live"
@@ -79,10 +79,13 @@ type compareWipeCodeKey struct {
 
 type compareFamily struct {
 	Slider        compareSliderDemo
+	SliderModule  compareSliderDemo
 	SliderPreview compareSliderDemo
 	Live          compareLiveDemo
+	LiveModule    compareLiveDemo
 	LivePreview   compareLiveDemo
 	Wipe          compareWipeDemo
+	WipeModule    compareWipeDemo
 	WipePreview   compareWipeDemo
 }
 
@@ -108,10 +111,13 @@ func newCompareFamily() compareFamily {
 	}
 	return compareFamily{
 		Slider:        slider,
+		SliderModule:  slider,
 		SliderPreview: slider,
 		Live:          live,
+		LiveModule:    live,
 		LivePreview:   live,
 		Wipe:          wipe,
+		WipeModule:    wipe,
 		WipePreview:   wipe,
 	}
 }
@@ -753,6 +759,9 @@ func (s *State) compareSections(kind int) []documentSection {
 	switch kind {
 	case 0:
 		d := &s.Compare.Slider
+		if s.Browser.ModuleStageOnly {
+			d = &s.Compare.SliderModule
+		}
 		return []documentSection{
 			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
 				s.documentExample(c, documentExampleOptions{
@@ -767,6 +776,9 @@ func (s *State) compareSections(kind int) []documentSection {
 		}
 	case 1:
 		d := &s.Compare.Live
+		if s.Browser.ModuleStageOnly {
+			d = &s.Compare.LiveModule
+		}
 		return []documentSection{
 			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
 				s.documentExample(c, documentExampleOptions{
@@ -781,6 +793,9 @@ func (s *State) compareSections(kind int) []documentSection {
 		}
 	default:
 		d := &s.Compare.Wipe
+		if s.Browser.ModuleStageOnly {
+			d = &s.Compare.WipeModule
+		}
 		return []documentSection{
 			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
 				s.documentExample(c, documentExampleOptions{

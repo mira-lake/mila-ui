@@ -152,6 +152,7 @@ notices.Show(c, notification.Options{
 	"selection-toolbar": `selectionbar.Bar(c, selectionbar.Options{Count: selection.Len(), Total: len(rows), Actions: actions, OnClear: selection.Clear, ReturnFocus: &tableFocus})`,
 	"stepper":           `stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID})`,
 	"page-transition":   `pagetransition.Region(c, model.Page, pagetransition.Options{Effect: pagetransition.Slide, Direction: pagetransition.Forward}, pageBody).Grow(1).MinHeight(0)`,
+	"compare":           `compare.Compare(c.Key("scene-compare"), &model.Position, compare.Options{Label: "Scene comparison", BeforeLabel: "Before", AfterLabel: "After", Radius: theme.RadiusPanel}, beforeView, afterView).Height(300)`,
 	"panel-reveal":      `motion.PanelReveal(c.Key("inspector"), model.Open, motion.PanelRevealOptions{Mode: motion.PanelRevealPush, Edge: motion.PanelEdgeRight, Size: 248}, inspectorBody)`,
 	"text-motion":       `motion.BlurOutUp(c.Key("headline"), headline, motion.BlurOutUpOptions{Key: replayCount})`,
 	"morph-icon":        `icons.Morph(c.Key("menu-glyph"), icons.MorphMenu, open, icons.MorphOptions{Size: theme.IconDefault})`,

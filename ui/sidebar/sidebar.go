@@ -207,6 +207,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 				}
 				var scratch [32]*SidebarNode
 				var ancestors []*SidebarNode
+				var chevronToggledRow *SidebarNode
 				var build func([]SidebarNode, int, float32, bool, int, bool)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int, mayContainSelection bool) {
 					siblingHasLeafIcon := !o.TreeGuides && sidebarHasLeafIcon(siblings)
@@ -343,13 +344,13 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							row.Label(label)
 						}
 
-						chevronToggled := false
 						if command {
 							row.OnClick(n.OnActivate)
 						} else if collapsible || !branch || selectable {
 							row.OnClick(func() {
 								switch {
-								case chevronToggled:
+								case chevronToggledRow == n:
+									chevronToggledRow = nil
 									return
 								case selectable && o.SeparateBranchDisclosure:
 									if o.OnSelect != nil {
@@ -525,7 +526,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								if selectable {
 									c.Key("disclosure")
 									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
-										chevronToggled = true
+										chevronToggledRow = n
 										setSidebarOpen(siblings, i, !*open, o.Accordion)
 									}).Children(func() {
 										ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
@@ -536,23 +537,25 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							}
 						})
 
-						buildChildren := func() {
-							childIndent := indent + connectedIndent
-							if !o.TreeGuides {
-								childIndent = plainSidebarChildIndent(n, indent, topSection)
-							}
-							// A plain section defers the search to its visible children.
-							build(n.Children, depth+1, childIndent, rowDisabled, guideIndex, activeBranch || (plainSection && mayContainSelection))
-						}
 						var group ui.Element
-						if collapsible && !rowDisabled {
-							group = part.Group(buildChildren)
-						} else if (collapsible && *open) || (branch && n.Fixed && len(n.Children) > 0) {
-							// Match TreeItemParts.Group's key so the child rows keep
-							// their identity when the host changes disclosure policy.
-							c.Key(row.ID())
-							group = ui.Column(c).Shrink(0).FillWidth().MinWidth(0).Disabled(rowDisabled)
-							group.Children(buildChildren)
+						if (collapsible && !rowDisabled) || (collapsible && *open) || (branch && n.Fixed && len(n.Children) > 0) {
+							buildChildren := func() {
+								childIndent := indent + connectedIndent
+								if !o.TreeGuides {
+									childIndent = plainSidebarChildIndent(n, indent, topSection)
+								}
+								// A plain section defers the search to its visible children.
+								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex, activeBranch || (plainSection && mayContainSelection))
+							}
+							if collapsible && !rowDisabled {
+								group = part.Group(buildChildren)
+							} else {
+								// Match TreeItemParts.Group's key so the child rows keep
+								// their identity when the host changes disclosure policy.
+								c.Key(row.ID())
+								group = ui.Column(c).Shrink(0).FillWidth().MinWidth(0).Disabled(rowDisabled)
+								group.Children(buildChildren)
+							}
 						}
 						if group.Valid() {
 							group.Gap(rowGap)

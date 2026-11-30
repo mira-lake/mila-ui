@@ -17,7 +17,7 @@ import (
 
 const (
 	panelRevealID   = "panel-reveal"
-	panelRevealPage = 806
+	panelRevealPage = 811
 )
 
 type panelRevealDemo struct {

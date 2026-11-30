@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const actionClusterBasePage = 806
+const actionClusterBasePage = 812
 
 var actionClusterIDs = [...]string{
 	"action-cluster-fan",

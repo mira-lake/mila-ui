@@ -272,7 +272,7 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 	reduced := d.Reduced || c.Preferences().ReduceMotion
 
 	c.Key("bar-segmented-root")
-	root := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(600).
+	root := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(600).AlignSelf(ui.Center).
 		Gap(theme.SpaceGroup).Disabled(d.Disabled)
 	root.Children(func() {
 		disabled := d.Disabled || root.IsDisabled()
@@ -489,7 +489,7 @@ func (s *State) barSegmentedSections(index int) []documentSection {
 
 func barSegmentedCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            806 + index,
+		Index:            815 + index,
 		ID:               barSegmentedIDs[index],
 		Name:             barSegmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        barSegmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
