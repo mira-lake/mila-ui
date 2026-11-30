@@ -433,18 +433,9 @@ func TestRollingUnreadBadgeNeverHasBlankFrame(t *testing.T) {
 				t.Fatal("latest accepted count missing from accessible name")
 			}
 			img := tt.Image()
-			ink := 0
-			right, top := int(trigger.Bounds.X+trigger.Bounds.W)+5, int(trigger.Bounds.Y)-5
-			for y := top + 3; y < top+15; y++ {
-				for x := right - 15; x < right-3; x++ {
-					r, g, b, _ := img.At(x, y).RGBA()
-					if r > 45000 && g > 45000 && b > 45000 {
-						ink++
-					}
-				}
-			}
-			if ink == 0 {
-				t.Fatalf("empty numeral for %d, frame %d", n, frame)
+			dark, ink := badgeInteriorPixels(img, trigger.Bounds, false)
+			if dark == 0 || ink == 0 {
+				t.Fatalf("empty numeral for %d, frame %d (dark=%d ink=%d)", n, frame, dark, ink)
 			}
 		}
 	}

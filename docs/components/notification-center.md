@@ -86,14 +86,23 @@ One center explicitly accepts at most 200 records. Oversize input returns an
 error; nothing is silently truncated. This is a bounded eagerly rendered panel,
 not a virtual list. Host data changes build the index and read projections once;
 views do not parse details or refresh time labels. No goroutines, per-row timers,
-network interception or persistent clock run in the component. Button rotation,
-direction-aware rolling unread numerals and finite row layout transitions settle.
-Details grow inside a clipped region; following rows track that layout directly
-while data reordering uses a separate position transition. The row action strip
-stays independent of disclosure state; collapsing details does not remove the
-header actions. The unread count rolls on one opaque clipped track; it does not
-crossfade into an empty badge. `ReduceMotion` and system preferences skip
-movement. Closing removes the list and its transitions.
+network interception or persistent clock run in the component. The trigger renders
+a two-part vector bell (body and clapper) pivoted near the top hanger: opening
+tilts the bell to `-12` degrees, while strictly increasing accepted unread counts
+trigger a finite damped swing (about 600 ms) with inertial clapper lag and smooth
+coalescing across rapid arrivals. Pre-existing unread items on initial mount,
+pointer hover, and unread decreases do not ring the bell; new arrivals while the
+panel is open apply a restrained swing around the open tilt and settle back to
+`-12` degrees. Direction-aware rolling unread numerals, `0` to non-zero scale-in,
+incremental badge pop, finite zero-out dismissal and row layout transitions all
+settle to zero pending frames. Details grow inside a clipped region; following
+rows track that layout directly while data reordering uses a separate position
+transition. The row action strip stays independent of disclosure state; collapsing
+details does not remove the header actions. The unread count rolls on one opaque
+clipped track; it does not crossfade into an empty badge. `ReduceMotion`, system
+preferences, disabled ancestors, inactive or hidden windows and offscreen
+clipping skip movement without replaying stale transitions when restored. Closing
+removes the list and its transitions.
 
 This is independent of [window notifications](notification.md): toast expiry and
 capacity eviction do not create inbox history. Persistence, delivery, real

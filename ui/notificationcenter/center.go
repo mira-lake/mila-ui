@@ -9,13 +9,17 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type groupHeaderKey string
+type (
+	groupHeaderKey      string
+	triggerLateStateKey struct{}
+)
 
 // Labels supplies localized interface copy. Empty fields use English defaults.
 type Labels struct {
@@ -93,7 +97,8 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 
 	var anchor ui.Element
 	var available func() bool
-	wrap := ui.Row(c).Shrink(0).Center()
+	wrap := ui.Row(c).Size(40, 40).Shrink(0).Center()
+	lateDisabled := ui.Local(wrap, triggerLateStateKey{}, func() bool { return false })
 	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
 	wrap.Children(func() {
 		label := fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread)
@@ -101,13 +106,18 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(theme.RadiusControl)
 		available = overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
 		anchor.Expanded(s.Open).Tooltip(label)
-		angle := float32(0)
-		if s.Open {
-			angle = -12
+		disabledNow := anchor.IsDisabled()
+		if disabledNow {
+			*lateDisabled = true
 		}
-		button.RenderContent(c, anchor, label, button.Options{Style: style, Icon: icons.Bell(), IconAngle: angle})
+		deferLate := *lateDisabled && !disabledNow
+		var bellActive bool
+		var bellSync func() bool
+		anchor.Children(func() {
+			bellActive, bellSync = renderBellIcon(c, s, anchor, &tok, disabledNow, deferLate, o.ReduceMotion)
+		})
 		switch {
-		case anchor.IsDisabled():
+		case disabledNow:
 			anchor.BorderColor(tok.Disabled.Border)
 		case s.Open:
 			anchor.Background(tok.Action.Secondary).BorderColor(tok.Action.SecondaryBorderHover)
@@ -120,7 +130,26 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				s.Open = !s.Open
 			}
 		})
-		unreadBadge(c, &tok, s.UnreadCount(), o.ReduceMotion)
+		badgeActive, badgeSync := unreadBadge(c, s, &tok, s.UnreadCount(), anchor.InView(), disabledNow, deferLate, o.ReduceMotion)
+		if deferLate || bellActive || badgeActive {
+			watch := paintutil.WatchDisabledHandle(c, &s.trigger)
+			services := c.Services()
+			wrap.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+				disabled, _ := watch.Sample(c, lateDisabled)
+				if disabled {
+					changed := false
+					if bellSync != nil {
+						changed = bellSync() || changed
+					}
+					if badgeSync != nil {
+						changed = badgeSync() || changed
+					}
+					if changed {
+						services.Invalidate()
+					}
+				}
+			})
+		}
 	})
 	if available == nil {
 		if s.wasOpen && !anchor.IsDisabled() && !c.WindowHidden() && anchor.InView() {
