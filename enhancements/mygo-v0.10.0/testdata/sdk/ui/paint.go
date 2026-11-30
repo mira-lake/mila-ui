@@ -1014,8 +1014,12 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 			if s.Motion != nil && s.Motion.Active {
 				// Native glyphs paint after Draw callbacks. Keep them live rather
 				// than replaying only the callback over a cached text scene.
-				p.AnimationFrameRate(30)
-				break
+				if s.Motion.FrameRate > 0 {
+					p.AnimationFrameRate(s.Motion.FrameRate)
+				} else {
+					p.AnimationFrame()
+					break
+				}
 			}
 		}
 	}

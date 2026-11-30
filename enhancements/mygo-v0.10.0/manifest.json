@@ -199,7 +199,7 @@
       "kind": "sdk-derived",
       "path": "ui/paint.go",
       "before": "fc64d75c13840e498e65f1b763d36b692a23b383c046b3a1c625f44942fda26e",
-      "after": "b246b5584e85236393a8a9c6b0161830ae62f5b3acc45435aaf6479e7e2f0fc8"
+      "after": "256277e380f7ba7834021d052dffa274a8d8ea31f6bd00b1860bb85e8ffeeba1"
     },
     {
       "kind": "sdk-derived",
@@ -211,7 +211,7 @@
       "kind": "sdk-derived",
       "path": "ui/repaint_rate_test.go",
       "before": null,
-      "after": "7b0123f712456b0165ddbcde70c80d25a2f2eeaf78d10bf78691b66a54f3a337"
+      "after": "040b1f9db4896bcf408d333a70f6406e9863e9a488c5b82ced3896b9c1953c3d"
     },
     {
       "kind": "sdk-derived",
@@ -223,7 +223,7 @@
       "kind": "sdk-derived",
       "path": "ui/richtext.go",
       "before": "cd618ac6b87cb5b56ae39b7b8b60187efe9cf3fb18c22374d26052a94becc151",
-      "after": "9debe4acd5f638de6685df6946bbd1d83e3ac5a3a3e95c410662e737529ab7e1"
+      "after": "b2ef22c37242e57d341648116e14273291cc38f29440ab55df0bdbabc0d438b1"
     },
     {
       "kind": "sdk-derived",
@@ -241,7 +241,7 @@
       "kind": "sdk-derived",
       "path": "ui/runtime.go",
       "before": "ba08e33f5c43cb8ee8cedf57b34c1f2f09505a56da835064623aedb7e09432dd",
-      "after": "033cf0562cc4016a18cee3cb30a801fc33b3a28fd75264852797010385181e42"
+      "after": "82e9fd45f5ad10aa9436d7a5896ca8b166f6a48680ad7fd7e447361e0d8c11f0"
     },
     {
       "kind": "sdk-derived",
@@ -283,7 +283,7 @@
       "kind": "sdk-derived",
       "path": "ui/text_motion_test.go",
       "before": null,
-      "after": "fd09bc20cfc215c03122c97a0929ae2d471d58a56997bb4b46d656a9b28dd684"
+      "after": "8c717dfb5e131497e78328cd688fb6ddedf637e715f4ef3ca5d0d0d8f79413f6"
     },
     {
       "kind": "sdk-derived",

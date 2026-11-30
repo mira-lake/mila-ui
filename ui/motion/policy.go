@@ -1,0 +1,128 @@
+package motion
+
+import "github.com/egoist/mygo/ui"
+
+const (
+	// FPSAuto follows the native display refresh rate on accelerated surfaces.
+	FPSAuto float32 = 0
+	// FPS30 requests up to thirty paint frames per second.
+	FPS30 float32 = 30
+	// FPS60 requests up to sixty paint frames per second.
+	FPS60 float32 = 60
+	// FPS120 requests up to one hundred twenty paint frames per second.
+	FPS120 float32 = 120
+)
+
+// Cadence selects the automatic software-rendering budget.
+type Cadence uint8
+
+const (
+	// CadenceInteractive allows sixty software frames per second for responsive motion.
+	CadenceInteractive Cadence = iota
+	// CadenceAmbient allows thirty software frames per second for continuous effects.
+	CadenceAmbient
+)
+
+// Policy configures paint pacing and reduced motion for a window.
+type Policy struct {
+	// MaxFPS selects a foreground rate. Nonpositive and nonfinite values select FPSAuto.
+	MaxFPS float32
+	// NoBackgroundThrottle disables the additional thirty FPS cap for inactive windows.
+	NoBackgroundThrottle bool
+	// ReduceMotion requests reduced motion throughout the window.
+	ReduceMotion bool
+}
+
+// FramePace contains build-time paint rates for capture by a Draw callback.
+type FramePace struct {
+	// FPS is the accelerated rate. Zero follows the display.
+	FPS float32
+	// SoftwareFPS is the software renderer's rate. Zero follows the display.
+	SoftwareFPS float32
+}
+
+// Cap limits both rates to a finite positive content frame rate.
+func (p FramePace) Cap(fps float32) FramePace {
+	if finitePositive(fps) {
+		if p.FPS == 0 || p.FPS > fps {
+			p.FPS = fps
+		}
+		if p.SoftwareFPS == 0 || p.SoftwareFPS > fps {
+			p.SoftwareFPS = fps
+		}
+	}
+	return p
+}
+
+// EffectiveFPS returns the paint rate for the current renderer.
+func (p FramePace) EffectiveFPS(accelerated bool) float32 {
+	if accelerated {
+		return p.FPS
+	}
+	return p.SoftwareFPS
+}
+
+type policyKey struct{}
+type policyScope struct {
+	adopted ui.Handle
+	policy  Policy
+}
+
+func scopeOf(c *ui.Context) *policyScope {
+	if c == nil {
+		return nil
+	}
+	return ui.Local(c.Root(), policyKey{}, func() policyScope { return policyScope{} })
+}
+
+// Adopt installs the window policy for the current build pass.
+func Adopt(c *ui.Context, policy Policy) {
+	if s := scopeOf(c); s != nil {
+		if !finitePositive(policy.MaxFPS) {
+			policy.MaxFPS = FPSAuto
+		}
+		c.Root().Bind(&s.adopted)
+		s.policy = policy
+	}
+}
+
+// PolicyOf returns the window policy, or the zero policy when unset.
+func PolicyOf(c *ui.Context) Policy {
+	if s := scopeOf(c); s != nil && c.Resolve(s.adopted).Valid() {
+		return s.policy
+	}
+	return Policy{}
+}
+
+// Reduced combines component, window and system reduced-motion preferences.
+func Reduced(c *ui.Context, local bool) bool {
+	return local || PolicyOf(c).ReduceMotion || c != nil && c.Preferences().ReduceMotion
+}
+
+// PaceOf resolves the window's paint rates during build.
+func PaceOf(c *ui.Context, cadence Cadence) FramePace {
+	policy := PolicyOf(c)
+	pace := FramePace{FPS: policy.MaxFPS, SoftwareFPS: policy.MaxFPS}
+	if policy.MaxFPS == FPSAuto {
+		pace.SoftwareFPS = FPS60
+		if cadence == CadenceAmbient {
+			pace.SoftwareFPS = FPS30
+		}
+	}
+	if !policy.NoBackgroundThrottle && c != nil && !c.WindowActive() {
+		return pace.Cap(FPS30)
+	}
+	return pace
+}
+
+// RequestFrame requests another paint at the resolved rate.
+func RequestFrame(p *ui.Painter, pace FramePace) {
+	if p == nil {
+		return
+	}
+	if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 {
+		p.AnimationFrameRate(fps)
+	} else {
+		p.AnimationFrame()
+	}
+}

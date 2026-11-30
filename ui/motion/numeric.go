@@ -140,7 +140,7 @@ func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value
 		st.animUntil = time.Time{}
 	}
 	now := c.Now()
-	suppressed := o.ReduceMotion || c.Preferences().ReduceMotion || disabledNow || st.lateDisabled || c.WindowHidden()
+	suppressed := Reduced(c, o.ReduceMotion) || disabledNow || st.lateDisabled || c.WindowHidden()
 	if (valueChanged || formatOnly && o.AnimateFormatChanges) && !suppressed {
 		st.animUntil = now.Add(numericSettleWindow(o))
 	} else if suppressed {

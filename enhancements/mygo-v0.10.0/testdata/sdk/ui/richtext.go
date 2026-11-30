@@ -36,11 +36,13 @@ type TextGlyphMotion struct {
 // TextMotionFrame holds caller-updated poses indexed by source rune offset.
 // All glyphs of a shaped cluster use its starting rune's pose. Missing entries
 // retain their ordinary appearance. Update poses before text paints. Active
-// requests 30-fps native text painting, including outside Draw-only repaint
+// requests native text painting, including outside Draw-only repaint
 // caches; layout and accessibility stay unchanged.
 type TextMotionFrame struct {
 	Glyphs []TextGlyphMotion
 	Active bool
+	// FrameRate sets the active paint rate. Zero follows the display.
+	FrameRate float32
 }
 
 // Span is a run of a RichText with a style of its own. What it leaves

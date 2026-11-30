@@ -223,7 +223,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	if disabledNow {
 		st.lateDisabled = true
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := Reduced(c, o.ReduceMotion)
 	buildFallback := shimmerNeedsBuildFallback(text, singleLine)
 	canShimmer := o.Active && !reduced && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && text != "" && !buildFallback
 	paused := !canShimmer || st.fallbackActive
@@ -279,6 +279,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 		leaf.TextColor(ui.Transparent)
 		watch := paintutil.BindDisabledWatch(c, leaf)
 		services := c.Services()
+		pace := PaceOf(c, CadenceAmbient)
 		leaf.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabled, _ := watch.Sample(c, &st.lateDisabled)
 			clip := p.Visible()
@@ -337,7 +338,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 			bandEnd = min(outerRight, bandEnd)
 			if bandEnd <= bandStart {
 				p.TextLayout(layout, drawX, drawY, base)
-				p.AnimationFrameRate(30)
+				RequestFrame(p, pace)
 				return
 			}
 			if bandStart > outerLeft {
@@ -369,7 +370,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 					p.TextLayout(layout, drawX, drawY, base)
 				})
 			}
-			p.AnimationFrameRate(30)
+			RequestFrame(p, pace)
 		})
 	})
 	return host

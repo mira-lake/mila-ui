@@ -227,7 +227,7 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		st.lateDisabled = true
 	}
 	inView := root.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := Reduced(c, o.ReduceMotion)
 	unavailable := reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive()
 
 	if !st.initialized {
@@ -299,6 +299,7 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 
 	if st.active || (st.lateDisabled && !disabledNow) {
 		watch := paintutil.BindDisabledWatch(c, root)
+		pace := PaceOf(c, CadenceInteractive)
 		root.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabled, changed := watch.Sample(c, &st.lateDisabled)
 			if changed && disabled {
@@ -366,7 +367,8 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 			}
 			frame.Glyphs = st.glyphs
 			frame.Active = true
-			p.AnimationFrameRate(60)
+			frame.FrameRate = pace.EffectiveFPS(p.Accelerated())
+			RequestFrame(p, pace)
 		})
 	}
 	return root

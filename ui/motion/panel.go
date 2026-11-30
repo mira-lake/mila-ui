@@ -367,7 +367,7 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 	// subscribes the view to hide/show and focus-change rebuilds.
 	windowHidden := c.WindowHidden()
 	windowActive := c.WindowActive()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := Reduced(c, o.ReduceMotion)
 	disabledNow := owner.IsDisabled()
 
 	edge := normalizePanelEdge(o.Edge)

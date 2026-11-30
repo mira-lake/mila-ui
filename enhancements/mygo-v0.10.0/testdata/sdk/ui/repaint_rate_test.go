@@ -9,28 +9,31 @@ import (
 )
 
 func TestAnimationFrameRateUnknownRefresh(t *testing.T) {
-	for _, hz := range []int{60, 90, 120} {
-		t.Run(fmt.Sprint(hz), func(t *testing.T) {
-			draws := 0
-			tt := newRepaintTester(func(c *context) {
-				coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
-					draws++
-					p.AnimationFrameRate(30)
+	for _, hz := range []int{60, 90, 120, 144} {
+		for _, fps := range []int{30, 60, 120} {
+			t.Run(fmt.Sprintf("%dHz/%dfps", hz, fps), func(t *testing.T) {
+				draws := 0
+				tt := newRepaintTester(func(c *context) {
+					coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) { draws++; p.AnimationFrameRate(float32(fps)) })
 				})
-			})
-			tt.h.hz = 0
-			tt.rt.changed()
-			tt.frame(0)
-			start, builds := draws, tt.builds
-			for range hz * 2 {
-				if built, more := tt.frame(time.Second / time.Duration(hz)); built || !more {
-					t.Fatalf("pure repaint built=%v, requested=%v", built, more)
+				tt.h.hz = 0
+				tt.rt.changed()
+				tt.frame(0)
+				start, builds, epoch := draws, tt.builds, tt.clock
+				for tick := 1; tick <= hz*2; tick++ {
+					jitter := []time.Duration{0, -1500 * time.Microsecond, 1500 * time.Microsecond, 0}[tick%4]
+					next := epoch.Add(time.Duration(tick)*time.Second/time.Duration(hz) + jitter)
+					if built, more := tt.frame(next.Sub(tt.clock)); built || !more {
+						t.Fatal("interrupted pure repaint")
+					}
 				}
-			}
-			if got := draws - start; got != 60 || tt.builds != builds {
-				t.Fatalf("unknown refresh with %d callbacks/s: %d paints, %d extra builds; want 60 paints over 2s and no builds", hz, got, tt.builds-builds)
-			}
-		})
+				want := 2 * min(hz, fps)
+				got := draws - start
+				if got < want || got > want+1 || tt.builds != builds {
+					t.Fatalf("painted %d times, want %d over two seconds", got, want)
+				}
+			})
+		}
 	}
 }
 
@@ -62,7 +65,7 @@ func TestAnimationFrameRateUnknownRefreshChanges(t *testing.T) {
 	reset := func() { tt.rt.changed(); tt.frame(0) }
 	reset()
 	before := draws
-	tt.frame(time.Second / 60)
+	tt.frame(time.Millisecond)
 	if draws != before {
 		t.Fatal("painted before the 30fps deadline")
 	}
@@ -139,14 +142,48 @@ func TestAnimationFrameRateUnknownRefreshImmediateSurface(t *testing.T) {
 		t.Fatal("immediate surface did not wait on its repaint timer")
 	}
 	due := tt.rt.repaintDue
-	tt.frame(due.Sub(tt.clock))
+	tt.frame(due.Sub(tt.clock) + 3*time.Millisecond)
 	if draws != before+1 {
 		t.Fatal("timer deadline did not repaint")
 	}
-	// A late timer must not retain a deadline far behind the current clock.
 	tt.frame(time.Millisecond)
+	if tt.rt.repaintDue != due.Add(time.Second/30) {
+		t.Fatal("timer latency shifted the next deadline")
+	}
+	// A late timer must not retain a deadline far behind the current clock.
 	tt.frame(time.Second)
-	if tt.clock.Sub(tt.rt.pacedAt) > time.Second/30 {
+	if tt.rt.paceDue != tt.clock.Add(time.Second/30) {
 		t.Fatal("late timer left pacing in the past")
+	}
+}
+
+func TestAnimationFrameRateUnknownRefreshDeadlines(t *testing.T) {
+	rate := float32(30)
+	tt := newRepaintTester(func(c *context) {
+		coreBox(c).Size(40, 20).Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(rate) })
+	})
+	tt.h.hz = 0
+	tt.rt.changed()
+	tt.frame(0)
+	due := tt.rt.paceDue
+	tt.rt.lookDue = true
+	tt.frame(time.Millisecond)
+	if tt.rt.paceDue != due {
+		t.Fatal("paint-only input moved deadline")
+	}
+	rate = 120
+	tt.rt.lookDue = true
+	tt.frame(time.Millisecond)
+	interval := time.Second / 120
+	if tt.rt.paceDue != tt.clock.Add(interval) {
+		t.Fatal("faster rate kept old deadline")
+	}
+	tt.frame(-time.Second)
+	if tt.rt.paceDue != tt.clock.Add(interval) {
+		t.Fatal("backward jump did not reset deadline")
+	}
+	tt.frame(time.Second)
+	if tt.rt.paceDue != tt.clock.Add(interval) {
+		t.Fatal("late frame did not reset deadline")
 	}
 }

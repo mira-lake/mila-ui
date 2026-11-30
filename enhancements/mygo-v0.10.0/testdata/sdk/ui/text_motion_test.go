@@ -8,12 +8,11 @@ import (
 )
 
 func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
-	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true}
+	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true, FrameRate: 30}
 	builds := 0
 	tt := NewTester(func(c *Context) {
 		builds++
-		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20).
-			Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(30) })
+		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20)
 	}, 200, 80)
 	r, ok := tt.Find("xxAB")
 	if !ok {
@@ -68,6 +67,27 @@ func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestTextMotionFrameRate(t *testing.T) {
+	for _, rates := range [][]float32{{0}, {30}, {60}, {30, 0}, {0, 30}, {30, 60}, {60, 30}} {
+		tt := NewTester(func(c *Context) {
+			var spans []Span
+			for _, rate := range rates {
+				spans = append(spans, Span{Text: "x", Motion: &TextMotionFrame{Active: true, FrameRate: rate}})
+			}
+			RichText(c, spans...)
+		}, 100, 40)
+		var fastest float32
+		full := false
+		for _, rate := range rates {
+			full = full || rate == 0
+			fastest = max(fastest, rate)
+		}
+		if !tt.rt.repainting || tt.rt.repaintFull != full || (!full && tt.rt.repaintRate != fastest) {
+			t.Fatalf("rates %v: full=%v, fastest=%v", rates, tt.rt.repaintFull, tt.rt.repaintRate)
 		}
 	}
 }

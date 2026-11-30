@@ -175,7 +175,7 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		return TextSwapFrame{}
 	}
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := Reduced(c, o.ReduceMotion)
 	ownerHidden := !inView
 	unavailable := o.Cancel || !o.Visible || ownerHidden || reduced || c.WindowHidden() || !c.WindowActive() || disabledNow || st.lateDisabled
 

@@ -7,6 +7,7 @@ import "github.com/egoist/mygo/ui"
 // the owning UI thread before building the collection.
 // It returns true for a non-nil state in the enhanced SDK build, even when
 // reduced is true. Official MyGo keeps immediate reordering and returns false.
+// Pass Reduced(c, local) to include the window policy.
 // Passing reduced=true clears the animation on the next build. MyGo also
 // honors system ReduceMotion and keeps scrolling, resizing and newly
 // materialized virtual rows immediate.

@@ -141,7 +141,7 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 		st.lateDisabled = true
 	}
 	inView := el.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := Reduced(c, o.ReduceMotion)
 	unavailable := reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive()
 
 	if !st.initialized {
