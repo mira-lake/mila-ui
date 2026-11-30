@@ -204,7 +204,7 @@ func TestResponsibilityAndCycleFixtures(t *testing.T) {
 	}
 	for _, edge := range [][2]string{
 		{"ui/input", modulePath + "/ui/button"},
-		{"ui/checklist", modulePath + "/ui/surface"},
+		{"ui/helptip", modulePath + "/ui/surface"},
 		{"ui/meter", modulePath + "/ui/surface"},
 		{"ui/codeeditor", modulePath + "/ui/filetree"},
 		{"internal/uikernel/gaugecore", "math"},
