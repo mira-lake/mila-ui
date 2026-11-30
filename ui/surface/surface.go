@@ -338,30 +338,16 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 }
 
 func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight, edge float32) float32 {
-	limit := max(0, h-2*edge)
-	if maxHeight > 0 {
-		limit = min(limit, maxHeight)
-	}
-	if r.W <= 0 && r.H <= 0 {
-		return limit
-	}
 	gap := float32(popoverGap)
-	if placement == PopoverAboveStart || placement == PopoverAboveEnd {
-		gap = popoverAboveGap
-	}
-	up, down := overlay.VerticalRoom(h, r, edge, gap)
-	room := max(up, down)
+	pref := overlay.PreferRoomier
 	switch placement {
 	case PopoverAboveStart, PopoverAboveEnd:
-		if up >= 80 {
-			room = up
-		}
+		gap = popoverAboveGap
+		pref = overlay.PreferAbove
 	case PopoverBelowStart, PopoverBelowEnd:
-		if down >= 80 {
-			room = down
-		}
+		pref = overlay.PreferBelow
 	}
-	return min(limit, room)
+	return overlay.AnchoredVerticalRoom(h, r, pref, maxHeight, edge, gap)
 }
 
 func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 {

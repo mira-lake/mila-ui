@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// codePanelParts exists only within one build and its native action callbacks.
+// PanelParts exists only within one build and its native action callbacks.
 // Derive visibility from native parts, so shortcuts, Escape and host renderers
 // cannot leave a second open/closed model out of sync.
 type PanelParts struct {
@@ -33,6 +33,8 @@ func (p PanelParts) PanelBounds() ui.Rect {
 	return ui.Rect{}
 }
 
+// ViewWithPanels builds editor.View while capturing the current frame's native
+// find and go-to-line panel parts.
 func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 	find, line := s.RenderFindBar, s.RenderGoToLine
 	var observed PanelParts
@@ -72,6 +74,8 @@ func ViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, PanelParts) {
 	return e, observed
 }
 
+// Bind synchronizes toolbar buttons with the active native find, replace, and
+// go-to-line panels.
 func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.Element) {
 	active := func(button ui.Element, on bool) {
 		button.Checked(on).Expanded(on)

@@ -1,14 +1,10 @@
 package reorderlist
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -305,8 +301,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		} else {
 			rows, grips, surfaces = make([]ui.Element, n), make([]ui.Element, n), make([]ui.Element, n)
 		}
-		keyFrom := -1
-		var keyDir keyMoveDir
 
 		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
 		minRowHeight := rowMinHeight
@@ -331,6 +325,32 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			}
 		}
 
+		rb := rowBuilder{
+			state:             state,
+			pool:              pool,
+			items:             items,
+			o:                 o,
+			config:            config,
+			tok:               tok,
+			selection:         selection,
+			rowEdge:           rowEdge,
+			available:         available,
+			idsValid:          idsValid,
+			canReorder:        canReorder,
+			reduced:           reduced,
+			narrow:            guard.narrow,
+			flatSurface:       flatSurface,
+			minRowHeight:      minRowHeight,
+			gripSize:          gSize,
+			visActive:         visActive,
+			visFrom:           visFrom,
+			visTo:             visTo,
+			sourceGroupID:     sourceGroupID,
+			targetGroupID:     targetGroupID,
+			disallowedGroupID: disallowedGroupID,
+			keyFrom:           -1,
+		}
+
 		// Native capture and row-local state belong to this list owner.
 		list := ui.Column(c.Key(state)).
 			FillWidth().
@@ -341,359 +361,25 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			Label(label)
 
 		list.Children(func() {
-			for i, item := range items {
-				item := item
-				i := i
-				if idsValid {
-					c.Key(item.ID)
-				} else {
-					c.Key(i)
-				}
-
-				if config.grouped && config.headers[i] != nil {
-					hdr := config.headers[i]
-					row := renderGroupHeaderRow(c, tok, selection, item, hdr, o, config.onToggleCollapse, targetGroupID, sourceGroupID, disallowedGroupID, i == 0)
-					rows[i] = row
-					continue
-				}
-
-				ordPos := previewOrdinal(i, visActive, visFrom, visTo)
-				if config.ordinal != nil {
-					ordPos = config.ordinal(i)
-				}
-
-				rowReorderable := canReorder && !item.Disabled && config.movableAt(i)
-				pinnedRow := item.Disabled && !o.Disabled
-				selectedRow := o.SelectedID != "" && item.ID == o.SelectedID
-				stackAccessories := !o.Compact && guard.narrow && (item.Trailing != nil || item.Actions != nil)
-				allowTextSelect := o.DragHandle == HandleGripOnly && o.OnSelect == nil
-
-				row := ui.Row(c).
-					FillWidth().
-					MinWidth(0).
-					MinHeight(minRowHeight).
-					TransformOrigin(.5, .5).
-					Role(ui.RoleListItem)
-				if selectedRow {
-					row.Selected(true)
-				}
-
-				rowHovered := !visActive && row.Hovered()
-				if flatSurface {
-					row.Radius(0).Background(ui.Transparent)
-					if tok.Mode == theme.AppearanceBlack {
-						row.Background(tok.Surface.Canvas)
-					}
-					prevIsHeader := i > 0 && config.grouped && config.headers[i-1] != nil
-					showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!visActive || (i != visFrom && i != visTo))
-					if selectedRow {
-						styleSelectedRow(c, row, selection, rowHovered && !o.Disabled, true, tok.Mode == theme.AppearanceBlack)
-					} else if rowHovered && !o.Disabled {
-						row.Background(tok.Surface.Hover)
-					}
-					if showTopDivider {
-						insetX := float32(12)
-						if o.Surface == SurfaceFlush {
-							insetX = 0
-						}
-						row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-							if r.W <= insetX*2 {
-								return
-							}
-							p.Fill(ui.Rect{X: r.X + insetX, Y: r.Y, W: r.W - insetX*2, H: 1}, tok.Border.Hairline, 0)
-						})
-					}
-				} else {
-					row.Radius(theme.RadiusPanel).Border(1, rowEdge).Background(tok.Surface.Raised)
-					tok.Shadow.Subtle.Apply(row)
-					if selectedRow {
-						styleSelectedRow(c, row, selection, rowHovered && !o.Disabled, false, false)
-					} else if rowHovered && !o.Disabled {
-						row.BorderColor(tok.Border.Control)
-					}
-				}
-
-				if o.Compact {
-					row.Gap(8).Padding(3, 0).PaddingStart(3).PaddingEnd(8).AlignItems(ui.Center)
-				} else if stackAccessories {
-					row.Gap(8).Padding(8, 0).PaddingStart(8).PaddingEnd(12).AlignItems(ui.Start)
-				} else if guard.narrow {
-					row.Gap(8).Padding(7, 0).PaddingStart(7).PaddingEnd(12).AlignItems(ui.Center)
-				} else {
-					row.Gap(10).Padding(7, 0).PaddingStart(7).PaddingEnd(14).AlignItems(ui.Center)
-				}
-				if !reduced {
-					row.Transition(ui.ElementTransition{
-						Colors:    true,
-						Animation: &ui.Animation{Duration: theme.DurationFast},
-					})
-				}
-				rows[i] = row
-
-				handlePosition, handleTotal := ordPos, len(items)
-				if config.position != nil {
-					handlePosition, handleTotal = config.position(i)
-				}
-				titleForLabel := item.Title
-				if titleForLabel == "" {
-					titleForLabel = i18n.Text(c, "reorderListUntitled", map[string]any{"position": handlePosition})
-				}
-				handleLabel := i18n.Text(c, "reorderListHandle", map[string]any{
-					"title":    titleForLabel,
-					"position": handlePosition,
-					"total":    handleTotal,
-				})
-				handleHint := ""
-				if rowReorderable {
-					handleHint = i18n.Text(c, "reorderListHandleHint", nil)
-				}
-				if config.grouped && i < len(config.itemGroupTitles) && config.itemGroupTitles[i] != "" {
-					if handleHint != "" {
-						handleHint = config.itemGroupTitles[i] + " · " + handleHint
-					} else {
-						handleHint = config.itemGroupTitles[i]
-					}
-				}
-
-				renderTrailing := func(inlineDesktop bool) {
-					if item.Trailing == nil {
-						return
-					}
-					c.Key("trailing")
-					tr := ui.Row(c).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
-					if inlineDesktop && item.Actions != nil {
-						tr.PaddingEnd(2)
-					}
-					if visActive {
-						tr.Opacity(.62)
-					}
-					tr.Children(func() {
-						item.Trailing(c)
-					})
-				}
-
-				renderActions := func() {
-					if item.Actions == nil {
-						return
-					}
-					c.Key("actions")
-					act := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
-					if visActive {
-						act.Opacity(.58)
-					}
-					act.Children(func() {
-						item.Actions(c)
-					})
-				}
-
-				renderOrdinal := func(showDivider bool) {
-					if o.HideNumbers {
-						return
-					}
-					c.Key("ordinal")
-					displayOrd := ordPos
-					if !reduced && !visActive {
-						if sp, ok := state.drag.settles[item.ID]; ok && sp.fromOrd > 0 && (sp.needBreak || !sp.seeded) {
-							// Hold the pre-move ordinal while FLIP seeds the row at its
-							// prior Y so digits roll on the exact frame the row begins moving.
-							displayOrd = sp.fromOrd
-						}
-					}
-					ordText := formatOrdinal(displayOrd)
-					ordColor := tok.Text.Muted
-					if visActive && i == visFrom {
-						ordColor = selection.Text
-					} else if pinnedRow {
-						ordColor = tok.Text.Tertiary
-					}
-					ordWrap := ui.Row(c).Shrink(0).AlignItems(ui.Center).Justify(ui.End)
-					if showDivider {
-						ordWrap.Gap(10).MinWidth(34)
-					} else {
-						ordWrap.MinWidth(22)
-					}
-					ordWrap.Children(func() {
-						if showDivider {
-							c.Key("sep")
-							ui.Row(c).Size(1, 14).Shrink(0).Background(tok.Border.Hairline)
-						}
-						c.Key("num")
-						motion.NumericText(c, ordText, float64(displayOrd), motion.NumericOptions{
-							Animation:    &ordinalSpring,
-							ReduceMotion: reduced,
-						}).
-							FontSize(theme.FontCaption).
-							FontWeight(500).
-							TextColor(ordColor).
-							Shrink(0)
-					})
-				}
-
-				renderGrip := func() {
-					c.Key("grip")
-					grip := ui.ButtonBase(c).
-						Size(gSize, gSize).
-						Shrink(0).
-						Radius(gripRadius).
-						AlignItems(ui.Center).
-						Justify(ui.Center).
-						Label(handleLabel).
-						Description(handleHint).
-						Disabled(!rowReorderable).
-						TabStop(rowReorderable).
-						DimDisabled(false)
-					if idsValid && item.ID != "" {
-						grip.Bind(state.handleFor(pool, item.ID))
-					}
-					tok.ConfigureFocusRing(grip, false)
-					gripKeyboardFocus := rowReorderable && (grip.FocusVisible() || (grip.Focused() && state.keyboardFocusID == item.ID))
-					if rowReorderable && grip.Focused() && !grip.FocusVisible() && state.keyboardFocusID == item.ID {
-						tok.ApplyFocusRingRadius(grip, gripRadius, false)
-					}
-					gripFill, gripInk := ui.Transparent, tok.Text.Secondary
-					if tok.Mode != theme.AppearanceLight && !flatSurface {
-						gripFill = tok.Surface.Inset
-					}
-					if !rowReorderable {
-						gripInk = tok.Disabled.Icon
-					} else {
-						grip.Cursor(ui.CursorGrab)
-						if grip.Hovered() || gripKeyboardFocus {
-							gripFill = tok.Action.GhostHover
-							gripInk = tok.Text.Primary
-						} else if rowHovered {
-							gripFill = tok.Surface.Subtle
-						}
-						grip.KeyShortcuts(0, ui.KeyUp).
-							KeyShortcuts(0, ui.KeyDown).
-							KeyShortcuts(0, ui.KeyHome).
-							KeyShortcuts(0, ui.KeyEnd)
-					}
-					grip.Background(gripFill).TextColor(gripInk)
-					if !reduced {
-						grip.Transition(ui.ElementTransition{
-							Colors:    true,
-							Animation: &ui.Animation{Duration: 110 * time.Millisecond},
-						})
-					}
-					grip.Children(func() {
-						if pinnedRow {
-							ui.Icon(c, icons.Lock()).
-								Size(theme.IconSmall, theme.IconSmall).
-								Shrink(0).
-								AccessHidden(true)
-							return
-						}
-						ui.Icon(c, icons.GripVertical()).
-							Size(theme.IconDefault, theme.IconDefault).
-							Shrink(0).
-							AccessHidden(true)
-					})
-					if rowReorderable {
-						// Register keyboard reorder shortcuts every active frame so the
-						// innermost focused handle claims Up/Down/Home/End before Scroll.
-						up := grip.Shortcut(0, ui.KeyUp) || grip.Shortcut(ui.Alt, ui.KeyUp)
-						down := grip.Shortcut(0, ui.KeyDown) || grip.Shortcut(ui.Alt, ui.KeyDown)
-						home := grip.Shortcut(0, ui.KeyHome)
-						end := grip.Shortcut(0, ui.KeyEnd)
-						switch {
-						case up:
-							keyFrom, keyDir = i, keyMoveUp
-						case down:
-							keyFrom, keyDir = i, keyMoveDown
-						case home:
-							keyFrom, keyDir = i, keyMoveHome
-						case end:
-							keyFrom, keyDir = i, keyMoveEnd
-						}
-					}
-					grips[i] = grip
-				}
-
-				needSurface := o.DragHandle == HandleRow || o.OnSelect != nil
-				attachSurfaceBehavior := func(el ui.Element) {
-					surfaces[i] = el
-					if !available {
-						return
-					}
-					if o.DragHandle == HandleRow && rowReorderable {
-						el.Cursor(ui.CursorGrab)
-					} else if o.OnSelect != nil {
-						el.Cursor(ui.CursorPointer)
-					}
-					// When HandleRow is active on a reorderable row, stepReorderDrag
-					// distinguishes a sub-threshold tap (OnSelect) from a drag (>=4 DIP).
-					// Otherwise, wire click selection directly on the body surface.
-					if o.OnSelect != nil && !(o.DragHandle == HandleRow && rowReorderable) {
-						selID := item.ID
-						el.OnClick(func() {
-							o.OnSelect(selID)
-						})
-					}
-				}
-
-				row.Children(func() {
-					renderGrip()
-
-					if stackAccessories {
-						c.Key("stack")
-						ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-							c.Key("primary")
-							primary := ui.Row(c).FillWidth().MinWidth(0).MinHeight(gSize).Gap(8).AlignItems(ui.Center)
-							if needSurface {
-								attachSurfaceBehavior(primary)
-							}
-							primary.Children(func() {
-								renderRowLeading(c, item, o, &tok, guard.narrow)
-								renderRowCopy(c, item, o, &tok, allowTextSelect)
-								renderOrdinal(false)
-							})
-							c.Key("accessories")
-							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-								renderTrailing(false)
-								renderActions()
-							})
-						})
-						return
-					}
-
-					if needSurface {
-						c.Key("body-surface")
-						bodyGap := float32(10)
-						if o.Compact || guard.narrow {
-							bodyGap = 8
-						}
-						surf := ui.Row(c).Grow(1).MinWidth(0).Gap(bodyGap).AlignItems(ui.Center)
-						attachSurfaceBehavior(surf)
-						surf.Children(func() {
-							renderRowLeading(c, item, o, &tok, guard.narrow)
-							renderRowCopy(c, item, o, &tok, allowTextSelect)
-						})
-					} else {
-						renderRowLeading(c, item, o, &tok, guard.narrow)
-						renderRowCopy(c, item, o, &tok, allowTextSelect)
-					}
-					renderTrailing(true)
-					renderActions()
-					renderOrdinal(item.Actions != nil || item.Trailing != nil)
-				})
+			for i := range items {
+				rows[i], grips[i], surfaces[i] = rb.buildRow(c, i)
 			}
 
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
-			if keyFrom >= 0 {
-				if state.keyboardFocusID != items[keyFrom].ID {
-					state.keyboardFocusID = items[keyFrom].ID
+			if rb.keyFrom >= 0 {
+				if state.keyboardFocusID != items[rb.keyFrom].ID {
+					state.keyboardFocusID = items[rb.keyFrom].ID
 					c.Invalidate()
 				}
 				if state.drag.pressID == "" && state.drag.commit == nil {
-					to := resolveKeyboardTarget(keyFrom, len(items), keyDir, config.allowMove)
+					to := resolveKeyboardTarget(rb.keyFrom, len(items), rb.keyDir, config.allowMove)
 					if to >= 0 {
 						slots := captureRowSlots(nil, list, rows, items, topPad, gap)
 						if !reduced && !o.HideNumbers {
 							recordSlotOrdinals(slots, items, config)
 						}
 						state.drag.commit = &moveCommit{
-							move: Move{ID: items[keyFrom].ID, From: keyFrom, To: to}, snapshot: config.gestureIDs(state),
+							move: Move{ID: items[rb.keyFrom].ID, From: rb.keyFrom, To: to}, snapshot: config.gestureIDs(state),
 							keyboard: true, slots: slots,
 						}
 						if !reduced {

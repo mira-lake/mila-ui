@@ -552,3 +552,127 @@ func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
+	d := editor.DiffState{
+		Old:         editor.NewBuffer("a\n"),
+		New:         editor.NewBuffer("a"),
+		Editable:    false,
+		HunkActions: true,
+	}
+	actionsObserved := 0
+	d.RenderHunkActions = func(c *ui.Context, bar ui.Element, _ *editor.DiffHunkActions) {
+		actionsObserved++
+		bar.Row().Children(func() {
+			ui.Button(c.Key("act"), "HunkAction").Height(20)
+		})
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 220})
+	}, 600, 320)
+	tt.SetLocale("en")
+
+	oldVer, newVer := d.Old.Version(), d.New.Version()
+	readOnlyHunks := len(d.Hunks())
+	readOnlyAdded, readOnlyDeleted := d.Stats()
+
+	// Hover the first line to mount sticky hunk action if a hunk exists in read-only mode.
+	if readOnlyHunks > 0 {
+		if line, ok := tt.AccessByRole(ui.RoleDeletion, "a"); ok {
+			tt.Move(line.Bounds.X+20, line.Bounds.Y+line.Bounds.H/2)
+		} else if line, ok := tt.AccessByRole(ui.RoleInsertion, "a"); ok {
+			tt.Move(line.Bounds.X+20, line.Bounds.Y+line.Bounds.H/2)
+		}
+	}
+
+	// Toggle Editable without touching buffer versions; stats, hunk counter, and sticky hunk bar must refresh.
+	d.Editable = true
+	tt.Frame()
+	tt.Frame()
+	if d.Old.Version() != oldVer || d.New.Version() != newVer {
+		t.Fatal("test precondition: buffer versions changed")
+	}
+	editHunks := len(d.Hunks())
+	editAdded, editDeleted := d.Stats()
+	if editHunks == readOnlyHunks && editAdded == readOnlyAdded && editDeleted == readOnlyDeleted {
+		t.Fatalf("test precondition: toggling Editable on \"a\\n\" vs \"a\" did not change native diff (hunks=%d +%d -%d)",
+			editHunks, editAdded, editDeleted)
+	}
+	if editHunks == 0 {
+		if !tt.HasText("0 / 0") {
+			t.Fatalf("toolbar hunk count did not refresh to 0 / 0 after Editable=true: texts=%v", tt.Texts())
+		}
+		if !tt.HasText("No changes") && !tt.HasText("无差异") {
+			t.Fatalf("status bar did not refresh to equal state after Editable=true: texts=%v", tt.Texts())
+		}
+		if _, dangling := tt.AccessByRole(ui.RoleButton, "HunkAction"); dangling {
+			t.Fatal("sticky hunk action bar remained dangling after Editable toggle removed hunks")
+		}
+	}
+
+	// Toggle Editable back to false with unchanged buffer versions; stats and hunks must refresh back.
+	d.Editable = false
+	tt.Frame()
+	tt.Frame()
+	if gotHunks := len(d.Hunks()); gotHunks != readOnlyHunks {
+		t.Fatalf("toggling Editable back gave %d hunks, want %d", gotHunks, readOnlyHunks)
+	}
+	gotAdded, gotDeleted := d.Stats()
+	if gotAdded != readOnlyAdded || gotDeleted != readOnlyDeleted {
+		t.Fatalf("stats mismatch after toggling back: got (+%d,-%d), want (+%d,-%d)", gotAdded, gotDeleted, readOnlyAdded, readOnlyDeleted)
+	}
+	if readOnlyHunks > 0 && !tt.HasText(fmt.Sprintf("0 / %d", readOnlyHunks)) && !tt.HasText(fmt.Sprintf("1 / %d", readOnlyHunks)) {
+		t.Fatalf("toolbar hunk count did not refresh after toggling Editable back to false: texts=%v (editHunks=%d +%d -%d)", tt.Texts(), editHunks, editAdded, editDeleted)
+	}
+}
+
+func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
+	longOld := strings.Repeat("oldword ", 30) + "\nunchanged\n"
+	longNew := strings.Repeat("newword ", 30) + "\nunchanged\n"
+	first := &editor.DiffState{
+		Old:  editor.NewBuffer(longOld),
+		New:  editor.NewBuffer(longNew),
+		Wrap: true,
+		Annotations: []editor.DiffAnnotation{
+			{Side: editor.DiffNew, Line: 0, Height: 48, Key: "n1"},
+			{Side: editor.DiffNew, Line: 0, Height: 24, Key: "n2"},
+		},
+		RenderAnnotation: func(c *ui.Context, a editor.DiffAnnotation) {
+			ui.Text(c, fmt.Sprint(a.Key))
+		},
+	}
+	second := &editor.DiffState{
+		Old:  editor.NewBuffer("alpha\nbeta\n"),
+		New:  editor.NewBuffer("alpha\ngamma\n"),
+		Wrap: true,
+	}
+	active := first
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, active, diffviewer.Options{Height: 260})
+	}, 520, 320)
+	tt.Frame()
+	withTwo := append([]byte(nil), tt.Image().Pix...)
+
+	// Reduce annotations on the same owner: reused annotation height map must clear removed entries.
+	first.Annotations = first.Annotations[:1]
+	tt.Frame()
+	withOne := append([]byte(nil), tt.Image().Pix...)
+	if string(withOne) == string(withTwo) {
+		t.Fatal("removing one annotation did not update rendered wrapped diff")
+	}
+
+	// Close all annotations on the same owner.
+	first.Annotations = nil
+	tt.Frame()
+	withNone := append([]byte(nil), tt.Image().Pix...)
+	if string(withNone) == string(withOne) {
+		t.Fatal("closing all annotations did not update rendered wrapped diff")
+	}
+
+	// Swap DiffState owner and render cleanly without stale annotation heights.
+	active = second
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleInsertion, "gamma"); !ok {
+		t.Fatalf("swapping DiffState owner failed to render new diff: access=%v", tt.AccessAll())
+	}
+}

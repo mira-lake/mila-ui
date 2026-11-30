@@ -39,6 +39,7 @@ type diffViewerLocal struct {
 	hunks                  []editor.DiffHunk
 	count, added, deleted  int
 	statsCached            bool
+	statsEditable          bool
 	attached               bool
 	comparing              bool
 	hunkIndex              int
@@ -46,8 +47,10 @@ type diffViewerLocal struct {
 	hunkActions            *editor.DiffHunkActions
 	hunkOldVer, hunkNewVer uint64
 	hunkLayout             editor.DiffLayout
+	hunkEditable           bool
 	hunkGrace              overlay.LeaveGrace
 	hunkClear              bool
+	annHeights             map[diffAnnotationKey]float64
 }
 
 func (l *diffViewerLocal) clearHunkBar() {
@@ -71,6 +74,7 @@ func (l *diffViewerLocal) syncOwner(s *editor.DiffState) {
 		l.comparing = false
 		l.hunks = nil
 		l.count, l.added, l.deleted = 0, 0, 0
+		clear(l.annHeights)
 		l.clearHunkBar()
 	}
 	l.owner, l.old, l.new = s, s.Old, s.New
@@ -88,13 +92,14 @@ func (l *diffViewerLocal) updateStats(s *editor.DiffState, stats bool) {
 		return
 	}
 	oldVersion, newVersion := s.Old.Version(), s.New.Version()
-	if l.statsCached && !l.comparing && l.oldVersion == oldVersion && l.newVersion == newVersion {
+	if l.statsCached && !l.comparing && l.oldVersion == oldVersion && l.newVersion == newVersion && l.statsEditable == s.Editable {
 		return
 	}
 	l.hunks = s.Hunks()
 	l.count = len(l.hunks)
 	l.added, l.deleted = s.Stats()
 	l.oldVersion, l.newVersion = oldVersion, newVersion
+	l.statsEditable = s.Editable
 	l.statsCached = true
 	l.comparing = false
 }

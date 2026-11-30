@@ -105,8 +105,8 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 		scrollY := s.view.ScrollY()
 		bgs := s.view.LineBackgrounds
 		pulseIdx := -1
-		if pulseStrength > 0 && pulseLine >= 0 && len(bgs) > 0 && bgs[len(bgs)-1].First == pulseLine && bgs[len(bgs)-1].Last == pulseLine {
-			pulseIdx = len(bgs) - 1
+		if len(bgs) > s.staticBgCount {
+			pulseIdx = s.staticBgCount
 		}
 		for _, strip := range strips {
 			stripTop, stripBot := strip[0], strip[1]

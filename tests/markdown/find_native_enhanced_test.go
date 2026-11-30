@@ -4,6 +4,8 @@ package markdown_test
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +175,91 @@ func TestFindMatchColorsDistinctAndLegible(t *testing.T) {
 				t.Fatal("advancing active find match did not visibly change highlight")
 			}
 		})
+	}
+}
+
+func TestFindBlackModeNonCurrentMatchVisibleAndSwitches(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensFor(app.Theme)
+	var state markdownui.State
+	const (
+		line1 = "First line match here."
+		line2 = "Second line match here."
+	)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Themed(c, app.Theme).Fill().Background(app.Theme.Background).Children(func() {
+			markdownui.MarkdownReader(c, &state, line1+"\n\n"+line2, markdownui.MarkdownReaderOptions{Find: true, Height: 180})
+		})
+	}, 440, 260)
+	tt.Frame()
+	if err := tt.Click("文内查找"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	// Capture unsearched baseline with the find bar already open so paragraph positions stay identical.
+	p1, ok1 := tt.Find(line1)
+	p2, ok2 := tt.Find(line2)
+	if !ok1 || !ok2 {
+		t.Fatalf("missing markdown paragraphs: p1=%v p2=%v", ok1, ok2)
+	}
+	unsearched := tt.Image()
+
+	tt.Type("match")
+	tt.Frame()
+	if state.Native.Find == nil || state.Native.Find.Count() != 2 || state.Native.Find.Current() != 1 {
+		t.Fatalf("expected 2 hits with hit 1 active, got %v", state.Native.Find)
+	}
+	if state.Native.Find.MatchColor != tok.Accent.Blue.SurfacePressed {
+		t.Fatalf("OLED MatchColor = %v, want Accent.Blue.SurfacePressed %v", state.Native.Find.MatchColor, tok.Accent.Blue.SurfacePressed)
+	}
+	hit1Img := tt.Image()
+
+	// Count pure-canvas background pixels (avoiding text glyphs and caret) inside rect that changed
+	// from the unsearched canvas to a visible non-canvas highlight fill.
+	canvas := color.RGBA{R: tok.Surface.Base.R, G: tok.Surface.Base.G, B: tok.Surface.Base.B, A: 255}
+	countHighlightedCanvas := func(base, curr *image.RGBA, rect ui.Rect) int {
+		n := 0
+		for y := int(rect.Y); y < int(rect.Y+rect.H); y++ {
+			for x := int(rect.X); x < int(rect.X+rect.W); x++ {
+				if base.RGBAAt(x, y) == canvas && curr.RGBAAt(x, y) != canvas {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	diffRect := func(a, b *image.RGBA, rect ui.Rect) int {
+		n := 0
+		for y := int(rect.Y); y < int(rect.Y+rect.H); y++ {
+			for x := int(rect.X); x < int(rect.X+rect.W); x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	if got := countHighlightedCanvas(unsearched, hit1Img, p2); got == 0 {
+		t.Fatal("OLED non-current second match painted no visible background difference against pure black canvas")
+	}
+
+	// Switch active hit from 1 -> 2 and verify both paragraphs visibly swap highlight roles.
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if state.Native.Find.Current() != 2 {
+		t.Fatalf("expected current hit 2 after Enter, got %d", state.Native.Find.Current())
+	}
+	hit2Img := tt.Image()
+	if diffRect(hit1Img, hit2Img, p1) == 0 {
+		t.Fatal("switching from hit 1 to hit 2 did not visibly update first match highlight")
+	}
+	if diffRect(hit1Img, hit2Img, p2) == 0 {
+		t.Fatal("switching from hit 1 to hit 2 did not visibly update second match highlight")
+	}
+	if got := countHighlightedCanvas(unsearched, hit2Img, p1); got == 0 {
+		t.Fatal("OLED non-current first match lost visible background highlight after advancing to hit 2")
 	}
 }
 

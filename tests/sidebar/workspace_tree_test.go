@@ -826,3 +826,222 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 		})
 	}
 }
+
+func TestWorkspaceTreeWorktreeDoubleClickReleaseSuppression(t *testing.T) {
+	newFixture := func() (*ui.Tester, []sidebar.WorkspaceProject, *int, float32, float32) {
+		projects := []sidebar.WorkspaceProject{
+			{
+				ID: "p1", Label: "repo", Expanded: true,
+				Worktrees: []sidebar.WorkspaceWorktree{
+					{
+						ID: "w1", Branch: "feat/dbl", Expanded: true,
+						Sessions: []sidebar.WorkspaceSession{
+							{ID: "s1", Title: "Session 1", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						},
+					},
+				},
+			},
+		}
+		opened := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				Label:            "Nav",
+				ShowWorktrees:    true,
+				ReduceMotion:     true,
+				OnSelectWorktree: func(_, _ string) { opened++ },
+			}).Width(320).Height(220)
+		}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		wtRow, ok := tt.Find("feat/dbl")
+		if !ok {
+			t.Fatal("missing feat/dbl worktree row")
+		}
+		return tt, projects, &opened, wtRow.X + wtRow.W/2, wtRow.Y + wtRow.H/2
+	}
+
+	t.Run("coalesced-double-click-then-hover-click", func(t *testing.T) {
+		tt, projects, opened, wx, wy := newFixture()
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("first click did not collapse worktree")
+		}
+		// Coalesced second click (press+release in same frame) triggers DoubleClicked and Clicked together.
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if *opened != 1 || !projects[0].Worktrees[0].Expanded {
+			t.Fatalf("coalesced double-click failed: opened=%d expanded=%v", *opened, projects[0].Worktrees[0].Expanded)
+		}
+		// Stay hovered past the double-click window; the next single click must not be swallowed.
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("single click after coalesced double-click while hovered was swallowed")
+		}
+	})
+
+	t.Run("split-frame-double-click", func(t *testing.T) {
+		tt, projects, opened, wx, wy := newFixture()
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("first click did not collapse worktree")
+		}
+		// Second press fires DoubleClicked before release.
+		tt.Press(wx, wy)
+		tt.Frame()
+		if *opened != 1 || !projects[0].Worktrees[0].Expanded {
+			t.Fatalf("split-frame double-click press failed: opened=%d expanded=%v", *opened, projects[0].Worktrees[0].Expanded)
+		}
+		// Trailing release must be suppressed so fold state stays restored.
+		tt.Release(wx, wy)
+		tt.Frame()
+		if !projects[0].Worktrees[0].Expanded {
+			t.Fatal("trailing release of split-frame double-click inverted fold state")
+		}
+		// Subsequent single click while still hovered works normally.
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("single click after split-frame double-click while hovered was swallowed")
+		}
+	})
+
+	t.Run("canceled-second-press-while-hovered", func(t *testing.T) {
+		tt, projects, opened, wx, wy := newFixture()
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("first click did not collapse worktree")
+		}
+		tt.Press(wx, wy)
+		tt.Frame()
+		if *opened != 1 || !projects[0].Worktrees[0].Expanded {
+			t.Fatalf("second press failed to open and restore: opened=%d expanded=%v", *opened, projects[0].Worktrees[0].Expanded)
+		}
+		// Cancel the second press while pointer remains over the row.
+		tt.CancelPress()
+		tt.Frame()
+		if !projects[0].Worktrees[0].Expanded {
+			t.Fatal("canceled second press altered fold state")
+		}
+		// Next single click while still hovered must toggle fold state.
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("single click after canceled second press while hovered was swallowed")
+		}
+	})
+}
+
+func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "w1", Branch: "feat/cache", Primary: false, Expanded: false, ActiveShells: 1,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s1", Title: "Build", ActiveWorkers: 2,
+							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+						},
+					},
+				},
+			},
+		},
+	}
+	opts := sidebar.WorkspaceTreeOptions{
+		Label:         "Nav",
+		ShowWorktrees: true,
+		ReduceMotion:  true,
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, opts).Width(320).Height(220)
+	}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 2 active background workers · 1 running sessions"); !ok {
+		t.Fatal("initial collapsed worktree label mismatch")
+	}
+
+	// HideWorkerBadges invalidates worktree label.
+	opts.HideWorkerBadges = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
+		t.Fatal("HideWorkerBadges change did not update worktree label")
+	}
+
+	// Expanding worktree hides folded stats unless worktree spotlight is active.
+	projects[0].Worktrees[0].Expanded = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells"); !ok {
+		t.Fatal("expanding worktree did not update worktree label")
+	}
+	opts.WorktreePeek.Enabled = true
+	opts.WorktreePeek.ForceActive = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
+		t.Fatal("spotlight activation did not restore folded stats in worktree label")
+	}
+	opts.WorktreePeek.ForceActive = false
+	opts.HideWorkerBadges = false
+
+	// Locale switch invalidates both worktree and session labels.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 个活跃终端"); !ok {
+		t.Fatalf("locale switch did not update worktree label: %v", tt.AccessAll())
+	}
+
+	// Flattened mode + QueuePaused + Unread invalidates session label.
+	tt.SetLocale("en")
+	opts.ShowWorktrees = false
+	projects[0].Worktrees[0].Sessions[0].Status = status.SessionStatusOptions{
+		Tone:        status.SessionIdle,
+		Unread:      true,
+		QueuePaused: true,
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree: feat/cache · 2 active background workers · Idle, round finished or interrupted · sessionStatusUnreadSuffix · Queue paused"); !ok {
+		t.Fatalf("session state/option changes did not update session label: %v", tt.AccessAll())
+	}
+}
+
+func BenchmarkWorkspaceTreeWarmFrame(b *testing.B) {
+	sessions := make([]sidebar.WorkspaceSession, 0, 20)
+	for i := range 20 {
+		sessions = append(sessions, sidebar.WorkspaceSession{
+			ID:            fmt.Sprintf("s-%02d", i),
+			Title:         fmt.Sprintf("Session %02d", i),
+			Runtime:       status.RuntimeAgent,
+			ActiveWorkers: i % 3,
+			Status:        status.SessionStatusOptions{Tone: status.SessionIdle, Unread: i%4 == 0, QueuePaused: i%5 == 0},
+		})
+	}
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{ID: "w1", Branch: "main", Primary: true, Expanded: true, ActiveShells: 2, Sessions: sessions[:10]},
+				{ID: "w2", Branch: "feat/cache", Expanded: false, ActiveShells: 1, Sessions: sessions[10:]},
+			},
+		},
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "Nav",
+			ShowWorktrees: true,
+			ReduceMotion:  true,
+		}).Width(320).Height(420)
+	}, 360, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		tt.Frame()
+	}
+}

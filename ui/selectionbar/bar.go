@@ -104,7 +104,7 @@ func Bar(c *ui.Context, o Options) ui.Element {
 		}
 		st.announced = true
 		st.lastCount = o.Count
-		st.last = cloneOptions(o)
+		st.last = cloneOptions(o, st.last.Actions)
 	case st.shown:
 		if !st.exiting {
 			// Read committed focus before disabling the disappearing children.
@@ -120,6 +120,7 @@ func Bar(c *ui.Context, o Options) ui.Element {
 		remaining := st.exitAt.Sub(now)
 		if remaining <= 0 {
 			st.shown, st.entering, st.exiting = false, false, false
+			clear(st.last.Actions)
 			st.lastCount, st.last = 0, Options{}
 			return root
 		}
@@ -280,7 +281,23 @@ func reduced(c *ui.Context, o Options) bool {
 	return o.ReduceMotion || c.Preferences().ReduceMotion
 }
 
-func cloneOptions(o Options) Options {
+func cloneOptions(o Options, dst []Action) Options {
+	prevLen := len(dst)
+	if len(o.Actions) == 0 {
+		clear(dst)
+		o.Actions = dst[:0]
+		return o
+	}
+	if cap(dst) >= len(o.Actions) {
+		dst = dst[:len(o.Actions)]
+		copy(dst, o.Actions)
+		if prevLen > len(dst) {
+			clear(dst[len(dst):prevLen])
+		}
+		o.Actions = dst
+		return o
+	}
+	clear(dst)
 	o.Actions = append([]Action(nil), o.Actions...)
 	return o
 }

@@ -301,3 +301,41 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeBlockStaticSingleLineHighlightRailSurvivesPulseTailFrame(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := theme.TokensFor(app.Theme)
+	source := "line 1\nline 2\nline 3\nline 4\n"
+	s := codeblock.State{LineNumbers: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+			HideHeader: true,
+			Height:     140,
+			Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
+		})
+	}, 440, 160)
+	s.ScrollTo(2)
+	tt.Frame()
+	if len(s.Editor().LineBackgrounds) != 2 {
+		t.Fatalf("expected static + pulse backgrounds during peak, got %+v", s.Editor().LineBackgrounds)
+	}
+	// Advance to the very tail of the fade where pulseStrength > 0 but pulseColor.A rounds to 0,
+	// so LineBackgrounds shrinks back to the single static highlight on line 2.
+	tailWait := theme.DurationSlow + 2*theme.DurationRelease - 5*time.Millisecond
+	tt.Advance(tailWait)
+	if len(s.Editor().LineBackgrounds) != 1 {
+		t.Fatalf("expected only static background at pulse tail (A==0), got %+v", s.Editor().LineBackgrounds)
+	}
+	if !tt.FramePending() {
+		t.Fatal("expected pulse animation still active on tail frame")
+	}
+	img := tt.Image()
+	rail := tok.Accent.Blue.Mark
+	wantRail := color.RGBA{R: rail.R, G: rail.G, B: rail.B, A: 255}
+	yHi := int(s.Editor().LineTop(1)) + 10
+	// The 2-DIP static rail starts at the left edge of the editor body (inside the 1-DIP border).
+	if got := img.RGBAAt(1, yHi); got != wantRail {
+		t.Fatalf("static single-line highlight rail faded during pulse tail: pixel(1,%d)=%v, want %v", yHi, got, wantRail)
+	}
+}

@@ -235,8 +235,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
-		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, string, overlay.SubmenuSource[MenuGroup])
-		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder, inheritedQuery string, source overlay.SubmenuSource[MenuGroup]) {
+		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, overlay.SubmenuSource[MenuGroup])
+		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder string, source overlay.SubmenuSource[MenuGroup]) {
 			prefixWidth := rootPrefixWidth
 			if !root {
 				var requested, minFloor float32
@@ -259,30 +259,74 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
-			searchQuery := inheritedQuery
-			hasSearch := !root && searchPlaceholder != ""
-			if hasSearch {
+			searchQuery := ""
+			if !root && searchPlaceholder != "" {
 				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &appearance.tokens, searchPlaceholder)
 				if focusTarget.Valid() {
 					autoFocusTarget = focusTarget
 				}
-				if strings.TrimSpace(localQuery) != "" {
-					searchQuery = localQuery
+				searchQuery = strings.TrimSpace(localQuery)
+			}
+			var filtered []filteredMenuGroup
+			var leadingSlot bool
+			if searchQuery != "" {
+				filtered = filterMenuGroups(groups, source, searchQuery)
+				if len(filtered) == 0 {
+					ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
+						Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
+					return
 				}
+				leadingSlot = menuHasFilteredLeadingSlot(filtered)
+			} else {
+				leadingSlot = menuHasLeadingSlot(groups)
 			}
-			filtered := filterMenuGroups(groups, source, searchQuery, hasSearch)
-			if len(filtered) == 0 && strings.TrimSpace(searchQuery) != "" {
-				ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
-					Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
-				return
-			}
-			leadingSlot := menuHasFilteredLeadingSlot(filtered)
 			shown := false
-			for _, fg := range filtered {
-				group := fg.group
-				if len(fg.items) == 0 {
-					continue
+			renderEntry := func(entry Entry, origGroup, origItem int, category string) {
+				c.Key(entry.ID)
+				var item ui.Element
+				switch {
+				case len(entry.Children) > 0:
+					item = m.SubmenuItem()
+				case entry.Checked != nil:
+					item = m.CheckItem(*entry.Checked)
+				case entry.Selected != nil:
+					item = m.RadioItem(*entry.Selected)
+				default:
+					item = m.Item()
 				}
+				disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
+				item.Disabled(disabled)
+				if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
+					item.KeepOpen()
+				}
+				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, &appearance.tokens)
+				if len(entry.Children) > 0 {
+					if root && item.Highlighted() && !disabled {
+						rootSubmenu = true
+					}
+					m.Submenu(item, func(panel ui.Element) {
+						children := entry.Children
+						var next overlay.SubmenuSource[MenuGroup]
+						if source != nil {
+							children, next = source(origGroup, origItem)
+						}
+						build(children, panel, item, false, entry.SearchPlaceholder, next)
+					})
+				} else {
+					item.OnClick(func() {
+						if disabled {
+							return
+						}
+						if entry.Checked != nil {
+							*entry.Checked = !*entry.Checked
+						}
+						if o.OnAction != nil {
+							o.OnAction(entry.ID)
+						}
+					})
+				}
+			}
+			renderGroup := func(group MenuGroup, items func()) {
 				c.Key(group.ID)
 				groupBox := ui.Column(c).FillWidth().MinWidth(0).Gap(2)
 				if group.Label != "" {
@@ -294,52 +338,29 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					}
 					shown = true
 					renderMenuGroupHeader(c, m, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
+					items()
+				})
+			}
+			if searchQuery == "" {
+				for gi, group := range groups {
+					if len(group.Items) == 0 {
+						continue
+					}
+					renderGroup(group, func() {
+						for ii, entry := range group.Items {
+							renderEntry(entry, gi, ii, "")
+						}
+					})
+				}
+				return
+			}
+			for _, fg := range filtered {
+				if len(fg.items) == 0 {
+					continue
+				}
+				renderGroup(fg.group, func() {
 					for _, fe := range fg.items {
-						entry := fe.entry
-						c.Key(entry.ID)
-						var item ui.Element
-						switch {
-						case len(entry.Children) > 0:
-							item = m.SubmenuItem()
-						case entry.Checked != nil:
-							item = m.CheckItem(*entry.Checked)
-						case entry.Selected != nil:
-							item = m.RadioItem(*entry.Selected)
-						default:
-							item = m.Item()
-						}
-						disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
-						item.Disabled(disabled)
-						if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
-							item.KeepOpen()
-						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, fe.category, &appearance.tokens)
-						if len(entry.Children) > 0 {
-							if root && item.Highlighted() && !disabled {
-								rootSubmenu = true
-							}
-							origG, origI, childQ := fe.origGroup, fe.origItem, fe.childQuery
-							m.Submenu(item, func(panel ui.Element) {
-								children := entry.Children
-								var next overlay.SubmenuSource[MenuGroup]
-								if source != nil {
-									children, next = source(origG, origI)
-								}
-								build(children, panel, item, false, entry.SearchPlaceholder, childQ, next)
-							})
-						} else {
-							item.OnClick(func() {
-								if disabled {
-									return
-								}
-								if entry.Checked != nil {
-									*entry.Checked = !*entry.Checked
-								}
-								if o.OnAction != nil {
-									o.OnAction(entry.ID)
-								}
-							})
-						}
+						renderEntry(fe.entry, fe.origGroup, fe.origItem, fe.category)
 					}
 				})
 			}
@@ -348,7 +369,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		if nested {
 			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 		}
-		build(groups, panel, m.Trigger, true, "", "", source)
+		build(groups, panel, m.Trigger, true, "", source)
 		menuFooter(c, &appearance.tokens, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)

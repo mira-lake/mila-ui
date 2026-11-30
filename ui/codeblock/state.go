@@ -55,6 +55,7 @@ func (s *State) setSource(source string, prefixBytes int) {
 	if s.ready && s.source == source {
 		return
 	}
+	unrelated := s.ready && prefixBytes == 0 && (s.source == "" || !strings.HasPrefix(source, s.source))
 	var selections []editor.Selection
 	scroll := s.view.ScrollY()
 	if s.ready {
@@ -89,7 +90,10 @@ func (s *State) setSource(source string, prefixBytes int) {
 	} else {
 		s.view.Buffer.Reset(source)
 	}
-	if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
+	if unrelated {
+		s.pendingScrollLine = 0
+		s.clearPulse()
+	} else if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
 		s.clearPulse()
 	}
 	if len(selections) > 0 {

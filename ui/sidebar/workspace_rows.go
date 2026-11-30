@@ -17,6 +17,87 @@ type worktreeClickState struct {
 	suppressRelease   bool
 }
 
+type worktreeLabelKey struct {
+	locale           string
+	branch           string
+	activeShells     int
+	showFoldedStats  bool
+	hideWorkerBadges bool
+	workers          int
+	running          int
+}
+
+type worktreeLabelCache struct {
+	ready bool
+	key   worktreeLabelKey
+	label string
+}
+
+type sessionLabelKey struct {
+	locale           string
+	title            string
+	branch           string
+	hideWorkerBadges bool
+	activeWorkers    int
+	tone             status.SessionTone
+	unread           bool
+	queuePaused      bool
+}
+
+type sessionLabelCache struct {
+	ready bool
+	key   sessionLabelKey
+	label string
+}
+
+func workspaceWorktreeLabel(c *ui.Context, row ui.Element, key worktreeLabelKey) string {
+	cache := ui.Local(row, "wt-label", func() worktreeLabelCache { return worktreeLabelCache{} })
+	if cache.ready && cache.key == key {
+		return cache.label
+	}
+	label := key.branch
+	if key.activeShells > 0 {
+		label += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": key.activeShells})
+	}
+	if key.showFoldedStats {
+		if !key.hideWorkerBadges && key.workers > 0 {
+			label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.workers})
+		}
+		if key.running > 0 {
+			label += " · " + i18n.Text(c, "sessionRunningCount", map[string]any{"count": key.running})
+		}
+	}
+	cache.ready = true
+	cache.key = key
+	cache.label = label
+	return label
+}
+
+func workspaceSessionLabel(c *ui.Context, row ui.Element, key sessionLabelKey) string {
+	cache := ui.Local(row, "sess-label", func() sessionLabelCache { return sessionLabelCache{} })
+	if cache.ready && cache.key == key {
+		return cache.label
+	}
+	label := key.title
+	if key.branch != "" {
+		label += " · " + i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": key.branch})
+	}
+	if !key.hideWorkerBadges && key.activeWorkers > 0 {
+		label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.activeWorkers})
+	}
+	label += " · " + status.SessionStatusText(c, key.tone)
+	if key.unread {
+		label += " · " + i18n.Text(c, "sessionStatusUnreadSuffix", nil)
+	}
+	if key.queuePaused {
+		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
+	}
+	cache.ready = true
+	cache.key = key
+	cache.label = label
+	return label
+}
+
 func workspaceWorktreeContainsSelected(w *WorkspaceWorktree, selectedID string) bool {
 	if selectedID == "" || w.ID == selectedID {
 		return false
@@ -60,18 +141,6 @@ func renderWorkspaceWorktree(
 	showFoldedStats := hasSessions && (!*wtOpen || wtHero)
 	selected := o.SelectedID == wt.ID
 	containsSelected := !selected && hasSessions && !*wtOpen && workspaceWorktreeContainsSelected(wt, o.SelectedID)
-	wtLabel := wt.Branch
-	if wt.ActiveShells > 0 {
-		wtLabel += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": wt.ActiveShells})
-	}
-	if showFoldedStats {
-		if !o.HideWorkerBadges && workers > 0 {
-			wtLabel += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": workers})
-		}
-		if running > 0 {
-			wtLabel += " · " + i18n.Text(c, "sessionRunningCount", map[string]any{"count": running})
-		}
-	}
 
 	c.Key(wtKey)
 	var part ui.TreeItemParts
@@ -85,6 +154,15 @@ func renderWorkspaceWorktree(
 		part = tree.Item(nil)
 		row = part.Row
 	}
+	wtLabel := workspaceWorktreeLabel(c, row, worktreeLabelKey{
+		locale:           c.Locale(),
+		branch:           wt.Branch,
+		activeShells:     wt.ActiveShells,
+		showFoldedStats:  showFoldedStats,
+		hideWorkerBadges: o.HideWorkerBadges,
+		workers:          workers,
+		running:          running,
+	})
 	row.Level(2).Disabled(wtDisabled).Selected(selected).
 		FillWidth().MinWidth(0).Height(workspaceWorktreeHeight).Shrink(0).
 		Padding(0, theme.SpaceTight).PaddingStart(workspaceWorktreeIndent).
@@ -114,7 +192,7 @@ func renderWorkspaceWorktree(
 				*wtOpen = !*wtOpen
 			}
 			st.firstClickToggled = false
-			st.suppressRelease = true
+			st.suppressRelease = !clicked && row.Pressed()
 			if o.OnSelectWorktree != nil {
 				o.OnSelectWorktree(projID, wtID)
 			}
@@ -128,6 +206,8 @@ func renderWorkspaceWorktree(
 			}
 		} else if !row.Pressed() && !row.Hovered() {
 			st.firstClickToggled = false
+		}
+		if !row.Pressed() {
 			st.suppressRelease = false
 		}
 	}
@@ -307,19 +387,9 @@ func renderWorkspaceSession(
 		jumpSlot = spotlight.nextJumpSlot(proj.ID, wtID, sess.ID)
 	}
 
-	rowLabel := sess.Title
+	branchForLabel := ""
 	if !o.ShowWorktrees && wt != nil && !wt.Primary && wt.Branch != "" {
-		rowLabel += " · " + i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": wt.Branch})
-	}
-	if !o.HideWorkerBadges && sess.ActiveWorkers > 0 {
-		rowLabel += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": sess.ActiveWorkers})
-	}
-	rowLabel += " · " + status.SessionStatusText(c, dotOpts.Tone)
-	if unread {
-		rowLabel += " · " + i18n.Text(c, "sessionStatusUnreadSuffix", nil)
-	}
-	if dotOpts.QueuePaused {
-		rowLabel = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": rowLabel})
+		branchForLabel = wt.Branch
 	}
 
 	c.Key("s:" + sess.ID)
@@ -329,6 +399,16 @@ func renderWorkspaceSession(
 	} else {
 		row = tree.Item(nil).Row
 	}
+	rowLabel := workspaceSessionLabel(c, row, sessionLabelKey{
+		locale:           c.Locale(),
+		title:            sess.Title,
+		branch:           branchForLabel,
+		hideWorkerBadges: o.HideWorkerBadges,
+		activeWorkers:    sess.ActiveWorkers,
+		tone:             dotOpts.Tone,
+		unread:           unread,
+		queuePaused:      dotOpts.QueuePaused,
+	})
 	row.Level(level).Disabled(sessDisabled).Selected(selected).
 		FillWidth().MinWidth(0).Height(workspaceSessionHeight).Shrink(0).
 		Padding(0, theme.SpaceTight).PaddingStart(indent).
