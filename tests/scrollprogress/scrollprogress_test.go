@@ -1295,9 +1295,10 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		lateDisabled := false
 		seeks := 0
 		underClicks := 0
-		var barBounds ui.Rect
+		builds := 0
 
 		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
 			root := ui.Box(c).Size(200, 100)
 			root.Children(func() {
 				// Clickable button positioned strictly inside y=[3..10] outside the
@@ -1307,28 +1308,35 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 
 				wrap := ui.Box(c.Key("wrap")).Absolute().Fill().PassThrough()
 				wrap.Children(func() {
-					b := scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
+					scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
 						Scroll:   &scroll,
 						Position: scrollprogress.Top,
 						Scrub:    true,
 						OnSeek:   func(float32) { seeks++ },
 						Label:    "Late disabled scrub bar",
 					})
-					barBounds = b.Bounds()
 				})
 				// Applied AFTER Children so Bar observes it only via DisabledWatch.
 				wrap.Disabled(lateDisabled)
 			})
 		}, 200, 100)
 
-		tt.Frame()
-		if math.Abs(float64(barBounds.H-10)) > 0.5 {
-			t.Fatalf("enabled scrub bar height=%v, want 10", barBounds.H)
+		accessBar := func(t *testing.T) ui.AccessInfo {
+			t.Helper()
+			node, ok := tt.AccessByRole(ui.RoleProgress, "Late disabled scrub bar")
+			if !ok {
+				t.Fatal("missing progress bar in accessibility tree")
+			}
+			return node
+		}
+
+		if got := accessBar(t).Bounds.H; math.Abs(float64(got-10)) > 0.5 {
+			t.Fatalf("enabled scrub bar height=%v, want 10", got)
 		}
 
 		// Transition to late-disabled while clicking inside the 10 DIP strip:
 		// must NOT seek on the late-disabled frame, and must shrink back to
-		// DefaultBarThickness (2 DIP) with pointer pass-through on the next frame.
+		// DefaultBarThickness (2 DIP) with pointer pass-through.
 		lateDisabled = true
 		tt.Press(100, 6)
 		tt.Frame()
@@ -1337,28 +1345,73 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 			t.Fatalf("late-disabled frame sought: Y=%v seeks=%d, want 0/0", scroll.Y, seeks)
 		}
 
-		tt.Frame()
-		if math.Abs(float64(barBounds.H-float32(scrollprogress.DefaultBarThickness))) > 0.5 {
-			t.Fatalf("late-disabled bar kept expanded height=%v, want %v", barBounds.H, scrollprogress.DefaultBarThickness)
+		if tt.FramePending() {
+			tt.Frame()
+		}
+		if got := accessBar(t).Bounds.H; math.Abs(float64(got-float32(scrollprogress.DefaultBarThickness))) > 0.5 {
+			t.Fatalf("late-disabled bar kept expanded height=%v, want %v", got, scrollprogress.DefaultBarThickness)
 		}
 		beforeUnder := underClicks
 		tt.ClickAt(100, 6)
 		if underClicks != beforeUnder+1 {
 			t.Fatalf("late-disabled bar blocked pointer pass-through at y=6: underClicks=%d, want %d", underClicks, beforeUnder+1)
 		}
+		// Move pointer away from the edge strip so restoring scrubability does
+		// not immediately start a hover-thickness animation.
+		tt.Move(100, 50)
 
-		// Clearing late-disabled must restore the 10 DIP hit strip and scrubbing.
+		// Clearing late-disabled must automatically invalidate and restore the
+		// 10 DIP hit strip without requiring an unrelated second manual frame.
 		lateDisabled = false
+		beforeRecoverBuilds := builds
 		tt.Frame()
-		tt.Frame()
-		if math.Abs(float64(barBounds.H-10)) > 0.5 {
-			t.Fatalf("re-enabled bar did not restore 10 DIP hit strip: height=%v", barBounds.H)
+		scheduled := tt.FramePending()
+		if scheduled {
+			tt.Frame()
+		}
+		if !scheduled && builds-beforeRecoverBuilds < 2 {
+			t.Fatalf("clearing late-disabled did not trigger an automatic rebuild: scheduled=%v builds=%d", scheduled, builds-beforeRecoverBuilds)
+		}
+		if tt.FramePending() {
+			t.Fatal("re-enabled bar left FramePending true")
+		}
+		if got := accessBar(t).Bounds.H; math.Abs(float64(got-10)) > 0.5 {
+			t.Fatalf("re-enabled bar did not restore 10 DIP hit strip: height=%v", got)
 		}
 		tt.Press(100, 6)
 		tt.Frame()
 		tt.Release(100, 6)
 		if math.Abs(float64(scroll.Y-200)) > 2 || seeks == 0 {
 			t.Fatalf("re-enabled bar failed to scrub: Y=%v seeks=%d", scroll.Y, seeks)
+		}
+	})
+
+	t.Run("early-disabled-then-late-reenabled-parent-stays-idle", func(t *testing.T) {
+		scroll := ui.ScrollState{Y: 120, MaxY: 400}
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			parent := ui.Box(c).Size(200, 100).Disabled(true)
+			parent.Children(func() {
+				scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
+					Scroll:   &scroll,
+					Position: scrollprogress.Top,
+					Scrub:    true,
+					NoSpring: true,
+					Label:    "Toggle disabled bar",
+				})
+			})
+			parent.Disabled(false)
+		}, 200, 100)
+
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("early-disabled then late-reenabled parent left FramePending true")
+		}
+		settledBuilds := builds
+		tt.Advance(200 * time.Millisecond)
+		if builds != settledBuilds || tt.FramePending() {
+			t.Fatalf("bar kept rebuilding at rest: builds %d -> %d pending=%v", settledBuilds, builds, tt.FramePending())
 		}
 	})
 }

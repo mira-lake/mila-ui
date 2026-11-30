@@ -36,11 +36,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		Disabled(o.Disabled)
 
 	st := ui.Local(box, "scrollprogress-bar-state", func() barState { return barState{} })
-	earlyDisabled := o.Disabled || box.IsDisabled()
-	if earlyDisabled {
-		st.lateDisabled = true
-	}
-	disabled := earlyDisabled || st.lateDisabled
+	disabled := o.Disabled || box.IsDisabled() || st.lateDisabled
 	canScrub := scrubRequested && builtScrollable && !disabled
 	hitSize := thickness
 	if canScrub {

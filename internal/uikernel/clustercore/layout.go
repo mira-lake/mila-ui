@@ -126,7 +126,6 @@ type LayoutSpec struct {
 	ViewportW    float64
 	ViewportH    float64
 	EdgeMargin   float64
-	RTL          bool
 }
 
 // ResolvedLayout contains the concrete layout mode, target offsets from the

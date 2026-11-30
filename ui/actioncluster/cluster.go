@@ -280,7 +280,6 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 		ViewportW:     float64(winW),
 		ViewportH:     float64(winH),
 		EdgeMargin:    clusterEdgeMargin,
-		RTL:           c.Direction() == ui.RightToLeft,
 	})
 
 	st := cfg.st

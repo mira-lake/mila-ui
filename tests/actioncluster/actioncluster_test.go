@@ -5,8 +5,10 @@ import (
 	"image"
 	"math"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -701,6 +703,7 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 
 	minExpandTrigInk := math.MaxInt
 	minExpandItemInk := math.MaxInt
+	sampledItem := false
 	sawExpandLanding := false
 	for step := range 120 {
 		tt.Advance(16 * time.Millisecond)
@@ -710,8 +713,11 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 		if tInk < minExpandTrigInk {
 			minExpandTrigInk = tInk
 		}
-		if step > 15 && iInk < minExpandItemInk {
-			minExpandItemInk = iInk
+		if step > 15 {
+			sampledItem = true
+			if iInk < minExpandItemInk {
+				minExpandItemInk = iInk
+			}
 		}
 		if !tt.FramePending() {
 			sawExpandLanding = true
@@ -721,10 +727,16 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	if !sawExpandLanding {
 		t.Fatal("expand animation did not settle")
 	}
+	if !sampledItem || minExpandItemInk == math.MaxInt {
+		t.Fatal("expand loop settled before sampling item ink past step 15")
+	}
 	tt.Frame()
 	settledOpenImg := tt.Image()
 	settledOpenTrigInk := countLocalInkPixels(settledOpenImg, trigCX, trigCY, 10, surfaceCol)
 	settledOpenItemInk := countLocalInkPixels(settledOpenImg, item0CX, item0CY, 10, surfaceCol)
+	if settledOpenTrigInk == 0 || settledOpenItemInk == 0 {
+		t.Fatalf("expected non-zero settled open ink: trig=%d item=%d", settledOpenTrigInk, settledOpenItemInk)
+	}
 	if minExpandTrigInk < settledOpenTrigInk/2 {
 		t.Fatalf("trigger glyph vanished during expand landing: min=%d settled=%d", minExpandTrigInk, settledOpenTrigInk)
 	}
@@ -758,6 +770,9 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 		t.Fatal("settled collapsed cluster still has FramePending")
 	}
 	settledClosedTrigInk := countLocalInkPixels(tt.Image(), trigCX, trigCY, 10, surfaceCol)
+	if settledClosedTrigInk == 0 {
+		t.Fatal("expected non-zero settled closed trigger ink")
+	}
 	if minCloseTrigInk < settledClosedTrigInk/2 {
 		t.Fatalf("trigger glyph vanished during collapse landing: min=%d settled=%d", minCloseTrigInk, settledClosedTrigInk)
 	}
@@ -898,6 +913,32 @@ func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
 }
 
 func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
+	checkCase := func(t *testing.T, locale, label, closeLabel, wantOpen, wantClose string) {
+		t.Helper()
+		open := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Center().Children(func() {
+				c.Key("loc-cluster")
+				actioncluster.Cluster(c, &open, []actioncluster.Item{
+					{ID: "a", Label: "Item A", Icon: icons.FileText()},
+				}, actioncluster.Options{
+					Label:        label,
+					CloseLabel:   closeLabel,
+					ReduceMotion: true,
+				})
+			})
+		}, 320, 240)
+		tt.SetLocale(locale)
+		if _, ok := tt.Access(wantOpen); !ok {
+			t.Fatalf("collapsed trigger label want %q not found in locale %q", wantOpen, locale)
+		}
+		open = true
+		tt.Frame()
+		if _, ok := tt.Access(wantClose); !ok {
+			t.Fatalf("expanded trigger label want %q not found in locale %q", wantClose, locale)
+		}
+	}
+
 	cases := []struct {
 		name       string
 		locale     string
@@ -907,37 +948,37 @@ func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 		wantClose  string
 	}{
 		{"empty locale", "", "", "", "Quick actions", "Close actions"},
-		{"non-zh locale fr", "fr", "", "", "Quick actions", "Close actions"},
+		{"non-zh locale fr without override", "fr", "", "", "Quick actions", "Close actions"},
 		{"zh-TW", "zh-TW", "", "", "快捷操作", "收起操作"},
 		{"zh-Hans", "zh-Hans", "", "", "快捷操作", "收起操作"},
 		{"custom label only en", "en", "Tools", "", "Tools", "Close actions"},
 		{"custom close only zh", "zh-Hans", "", "关闭工具", "快捷操作", "关闭工具"},
 	}
-
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Center().Children(func() {
-					c.Key("loc-cluster")
-					actioncluster.Cluster(c, &open, []actioncluster.Item{
-						{ID: "a", Label: "Item A", Icon: icons.FileText()},
-					}, actioncluster.Options{
-						Label:        tc.label,
-						CloseLabel:   tc.closeLabel,
-						ReduceMotion: true,
-					})
-				})
-			}, 320, 240)
-			tt.SetLocale(tc.locale)
-			if _, ok := tt.Access(tc.wantOpen); !ok {
-				t.Fatalf("collapsed trigger label want %q not found in locale %q", tc.wantOpen, tc.locale)
-			}
-			open = true
-			tt.Frame()
-			if _, ok := tt.Access(tc.wantClose); !ok {
-				t.Fatalf("expanded trigger label want %q not found in locale %q", tc.wantClose, tc.locale)
-			}
+			checkCase(t, tc.locale, tc.label, tc.closeLabel, tc.wantOpen, tc.wantClose)
 		})
 	}
+
+	// Register a host catalog overriding mila.actionClusterLabel for French:
+	// the French override must win for fr while unoverridden keys still fall
+	// back to English and explicit Options remain highest priority.
+	hostCatalog, err := i18n.NewCatalog(fstest.MapFS{
+		"en.json": {Data: []byte(`{}`)},
+		"fr.json": {Data: []byte(`{"mila.actionClusterLabel":"Actions rapides"}`)},
+	}, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i18n.Register(hostCatalog)
+
+	t.Run("host fr catalog override", func(t *testing.T) {
+		checkCase(t, "fr", "", "", "Actions rapides", "Close actions")
+	})
+	t.Run("explicit option beats host fr override", func(t *testing.T) {
+		checkCase(t, "fr", "Custom tools", "Fermer", "Custom tools", "Fermer")
+	})
+	t.Run("unoverridden non-zh locale still falls back to English", func(t *testing.T) {
+		checkCase(t, "de", "", "", "Quick actions", "Close actions")
+	})
 }

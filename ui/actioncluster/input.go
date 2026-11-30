@@ -130,17 +130,28 @@ func stepEnabledIndex(items []resolvedItem, current, delta int) int {
 }
 
 func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
-	lang := "en"
-	if c != nil {
-		if loc := strings.TrimSpace(c.Locale()); strings.HasPrefix(strings.ToLower(loc), "zh") {
-			lang = loc
-		}
-	}
 	if strings.TrimSpace(label) == "" {
-		label = i18n.Catalog.Format(lang, "actionClusterLabel", nil)
+		label = resolveFallbackLabel(c, "actionClusterLabel")
 	}
 	if strings.TrimSpace(closeLabel) == "" {
-		closeLabel = i18n.Catalog.Format(lang, "actionClusterCloseLabel", nil)
+		closeLabel = resolveFallbackLabel(c, "actionClusterCloseLabel")
 	}
 	return label, closeLabel
+}
+
+func resolveFallbackLabel(c *ui.Context, key string) string {
+	if c != nil {
+		if loc := strings.TrimSpace(c.Locale()); loc != "" {
+			if strings.HasPrefix(strings.ToLower(loc), "zh") {
+				return i18n.Catalog.Format(loc, key, nil)
+			}
+			// Prefer any host-registered mila.* override matching the actual
+			// locale; fall back to English when lookup only reaches the
+			// library's zh-Hans source catalog.
+			if _, lang, ok := i18n.Catalog.Message(loc, key); ok && lang != i18n.Catalog.Source() {
+				return i18n.Catalog.Format(loc, key, nil)
+			}
+		}
+	}
+	return i18n.Catalog.Format("en", key, nil)
 }
