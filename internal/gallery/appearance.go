@@ -24,6 +24,12 @@ func (s *State) currentAppearanceOptions() theme.AppearanceOptions {
 	}
 }
 
+func (s *State) updateAppearanceOptions(mutate func(*theme.AppearanceOptions)) {
+	opts := s.currentAppearanceOptions()
+	mutate(&opts)
+	s.AdoptAppearance(theme.NewAppearance(opts))
+}
+
 func (s *State) selectAppearance(mode theme.AppearanceMode) {
 	opts := s.currentAppearanceOptions()
 	if opts.Mode != mode {
@@ -32,18 +38,54 @@ func (s *State) selectAppearance(mode theme.AppearanceMode) {
 	}
 }
 
+func (s *State) applyPreset(mode theme.AppearanceMode, preset theme.PresetID) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.Mode = mode
+		switch mode {
+		case theme.AppearanceLight:
+			o.LightPreset = preset
+		case theme.AppearanceDark:
+			o.DarkPreset = preset
+		}
+	})
+}
+
+func (s *State) setRadiusStyle(style theme.RadiusStyle) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.Radius = style
+	})
+}
+
+func (s *State) setPanelMaterial(material theme.PanelMaterial) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.PanelMaterial = material
+	})
+}
+
+func (s *State) setAccentColor(accent ui.Color) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.Accent = accent
+	})
+}
+
+func (s *State) setAppearanceTint(tint theme.Tint) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.Tint = tint
+	})
+}
+
 func (s *State) setHighContrast(enabled bool) {
 	s.HighContrast = enabled
-	opts := s.currentAppearanceOptions()
-	opts.HighContrast = enabled
-	s.AdoptAppearance(theme.NewAppearance(opts))
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.HighContrast = enabled
+	})
 }
 
 func (s *State) setHighContrastDiff(enabled bool) {
 	s.HighContrastDiff = enabled
-	opts := s.currentAppearanceOptions()
-	opts.HighContrastDiff = enabled
-	s.AdoptAppearance(theme.NewAppearance(opts))
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.HighContrastDiff = enabled
+	})
 }
 
 func (s *State) appearanceSegments(c *ui.Context, width float32) {

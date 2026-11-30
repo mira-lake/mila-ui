@@ -299,3 +299,71 @@ func TestCompatibilityModeSwitchRetainsAppearanceOptions(t *testing.T) {
 		t.Fatalf("adopted %+v, want %+v", got, opts)
 	}
 }
+
+func TestGalleryShellSurfacesFollowSemanticPresetTokens(t *testing.T) {
+	cases := []struct {
+		name string
+		opts theme.AppearanceOptions
+	}{
+		{"light-paper-slate", theme.AppearanceOptions{Mode: theme.AppearanceLight, LightPreset: theme.PresetPaperSlate}},
+		{"light-mist-slate", theme.AppearanceOptions{Mode: theme.AppearanceLight, LightPreset: theme.PresetMistSlate}},
+		{"dark-quiet-noir", theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}},
+		{"dark-midnight-slate", theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetMidnightSlate}},
+		{"black-oled", theme.AppearanceOptions{Mode: theme.AppearanceBlack}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			app := theme.NewAppearance(tc.opts)
+			s.AdoptAppearance(app)
+			tok := app.Tokens()
+			s.RestoreBrowserLocation("#components?q=DesignFoundation-01")
+			tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			toRGBA := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+			// Top-right toolbar sits on Surface.Canvas.
+			if got := tt.Image().RGBAAt(1278, 2); got != toRGBA(tok.Surface.Canvas) {
+				t.Errorf("canvas pixel = %v, want %v", got, toRGBA(tok.Surface.Canvas))
+			}
+			// Left sidebar sits on navigationBackground (Light=Subtle, Dark=Inset, Black=Canvas).
+			wantSidebar := tok.Surface.Subtle
+			switch tok.Mode {
+			case theme.AppearanceBlack:
+				wantSidebar = tok.Surface.Canvas
+			case theme.AppearanceDark:
+				wantSidebar = tok.Surface.Inset
+			}
+			if got := tt.Image().RGBAAt(8, 860); got != toRGBA(wantSidebar) {
+				t.Errorf("sidebar pixel = %v, want %v", got, toRGBA(wantSidebar))
+			}
+			// Catalog card backing sits on browserCatalogSurface (Light=Raised, Dark=Subtle, Black=Canvas).
+			wantCard := tok.Surface.Raised
+			switch tok.Mode {
+			case theme.AppearanceBlack:
+				wantCard = tok.Surface.Canvas
+			case theme.AppearanceDark:
+				wantCard = tok.Surface.Subtle
+			}
+			entry, _ := LookupCatalogCode("DesignFoundation-01")
+			var cardRect ui.Rect
+			tt2 := ui.NewTesterWith(func(c *ui.Context) {
+				s.View(c)
+				if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
+					cardRect = h.card.Bounds(c)
+				}
+			}, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt2.SetLocale("en")
+			tt2.Frame()
+			if cardRect.W <= 0 || cardRect.H <= 0 {
+				t.Fatalf("missing catalog card bounds: %+v", cardRect)
+			}
+			if got := tt2.Image().RGBAAt(int(cardRect.X+4), int(cardRect.Y+4)); got != toRGBA(wantCard) {
+				t.Errorf("catalog card pixel = %v, want %v", got, toRGBA(wantCard))
+			}
+		})
+	}
+}

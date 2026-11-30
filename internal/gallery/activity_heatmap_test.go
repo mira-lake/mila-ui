@@ -19,7 +19,7 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 		d := family.form(1)
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(uitheme.Theme(dark))
-			ui.Column(c).Fill().Padding(32).Gap(20).Background(browserStageColor(dark)).Children(func() {
+			ui.Column(c).Fill().Padding(32).Gap(20).Background(browserStageSurface(uitheme.TokensOf(c))).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "catalog_heatmap_tokens_name")).FontSize(22).FontWeight(600)
 				renderHeatmap(c, 1, d)
 			})
@@ -183,7 +183,7 @@ func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
 				theme := uitheme.Theme(dark)
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme)
-					ui.Column(c).Fill().Padding(16).Background(browserStageColor(dark)).Children(func() { renderHeatmap(c, index, d) })
+					ui.Column(c).Fill().Padding(16).Background(browserStageSurface(uitheme.TokensOf(c))).Children(func() { renderHeatmap(c, index, d) })
 				}, 820, 320)
 				if err := os.MkdirAll(export, 0755); err != nil {
 					t.Fatal(err)

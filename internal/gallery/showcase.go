@@ -34,7 +34,8 @@ func (s *State) View(c *ui.Context) {
 		}
 		s.selectAppearance(mode)
 	}
-	c.SetTheme(s.Appearance.Theme)
+	theme.Adopt(c, s.Appearance)
+	tok := theme.TokensOf(c)
 	w, h := c.Size()
 	toolbarHeight := showcaseToolbarHeight
 	if s.ComponentsOnly {
@@ -46,11 +47,11 @@ func (s *State) View(c *ui.Context) {
 		s.browserView(c)
 		return
 	}
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+	ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
 		ui.Row(c).Height(showcaseToolbarHeight).FillWidth().Padding(theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			action(c, "showcase-home", "mila / ui", button.Style{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Mode = "catalog" })
 			if s.PreviewVersion != "" {
-				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
 			}
 			s.appearanceSegments(c, w)
 		})
@@ -63,10 +64,10 @@ func (s *State) View(c *ui.Context) {
 }
 
 func (s *State) catalogView(c *ui.Context, width float32) {
-	p := theme.Colors(s.Dark)
+	tok := theme.TokensOf(c)
 	ui.Text(c, "把界面，放回使用之中。").FontSize(theme.FontTitle).FontWeight(600)
-	text(c, fmt.Sprintf("Mila UI · %d 个可操作组件示例。", PageCount()), theme.FontSection, p.Secondary)
-	text(c, "从用途寻找部件，在同一程序里体验交互与阅读。全部数据为合成示例。", theme.FontBody, p.Tertiary)
+	text(c, fmt.Sprintf("Mila UI · %d 个可操作组件示例。", PageCount()), theme.FontSection, tok.Text.Secondary)
+	text(c, "从用途寻找部件，在同一程序里体验交互与阅读。全部数据为合成示例。", theme.FontBody, tok.Text.Tertiary)
 	c.Key("catalog-search")
 	input.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").Placeholder("例如：保存、Markdown、快捷键").FillWidth()
 	categories := append([]string{"全部分类"}, catalogCategories...)
@@ -75,7 +76,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 	}
 	ui.Select(c, &s.Category, categories).Label("分类").FillWidth()
 	matches := SearchCatalog(s.Query, s.Category)
-	text(c, fmt.Sprintf("%d / %d 个示例", len(matches), PageCount()), theme.FontCaption, p.Tertiary)
+	text(c, fmt.Sprintf("%d / %d 个示例", len(matches), PageCount()), theme.FontCaption, tok.Text.Tertiary)
 	if len(matches) == 0 {
 		ui.Text(c, "没有匹配的示例，试试名称或用途。")
 		return
@@ -103,8 +104,8 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 					}
 					surface.InfoCard(c).Width(cardWidth).Padding(theme.SpaceControl).Gap(theme.SpaceInline).Children(func() {
 						action(c, fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Page = e.Index; s.Mode = "" })
-						text(c, e.Purpose, theme.FontCaption, p.Secondary)
-						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Topic), theme.FontCaption, p.Tertiary)
+						text(c, e.Purpose, theme.FontCaption, tok.Text.Secondary)
+						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Topic), theme.FontCaption, tok.Text.Tertiary)
 					})
 				}
 			})

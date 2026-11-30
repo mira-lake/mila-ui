@@ -198,7 +198,7 @@ func (d *settingsPrimitivesDemo) resetCLI() {
 
 func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 	d.ensureInit()
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
@@ -213,7 +213,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 		// Showcase switcher bar: compare SurfaceGrouped vs SurfaceFlat live,
 		// visually separated from the Settings PageHeader below.
 		ui.Row(c.Key("surface-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
-			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.34)).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("surface-seg"), &d.surfaceMode, []segmented.SegmentOption{
 				{ID: "grouped", Label: text("settingsDemoSurfaceGrouped")},
@@ -350,9 +350,9 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 
 			sc.Block(c.Key("note"), settings.BlockOptions{}, func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Info()).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, icons.Info()).Size(14, 14).Shrink(0).TextColor(tok.Text.Tertiary).AccessHidden(true)
 					ui.Text(c, text("settingsDemoBlockNote")).FontSize(theme.FontCaption).
-						TextColor(t.TextMuted).LineHeight(1.45)
+						TextColor(tok.Text.Tertiary).LineHeight(1.45)
 				})
 			})
 		})
@@ -412,8 +412,8 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 		{ID: "cli", Label: text("settingsDemoTabCLI"), Icon: icons.Terminal(), Modified: d.cliModifiedCount() > 0},
 	}
 
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensOf(c)
+	black := tok.Mode == theme.AppearanceBlack
 	pinLabel := text("settingsDemoPinSubNav")
 	pinIcon := icons.PinOff()
 	if d.pinSubNav {
@@ -421,10 +421,10 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 		pinIcon = icons.Pin()
 	}
 	profileLabel := text("settingsDemoProviderContext")
-	profileDot := t.Success
+	profileDot := tok.Status.Success.Mark
 	if d.altProfile {
 		profileLabel = text("settingsDemoProfileAlt")
-		profileDot = t.Warning
+		profileDot = tok.Status.Warning.Mark
 	}
 	var subNavViewport float32
 	if d.pinSubNav {
@@ -433,7 +433,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 
 	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
 		ui.Row(c.Key("nav-mode-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
-			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.34)).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("nav-orient"), &d.subNavMode, []segmented.SegmentOption{
 				{ID: "auto", Label: text("settingsDemoOrientAuto")},
@@ -459,34 +459,34 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			Description: text("settingsDemoProviderDesc"),
 			ContextSlot: func() {
 				// Interactive context switcher beside Title (ContextSlot).
-				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(999).
+				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(theme.RadiusPill).
 					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 					Label(profileLabel).Tooltip(text("settingsDemoProfileSwitchTip"))
-				bg, edge, ink := t.Surface, t.Border.Alpha(.54), theme.PaletteFor(t).Secondary
+				bg, edge, ink := tok.Surface.Base, tok.Border.Subtle, tok.Text.Secondary
 				if black {
-					bg = t.Background
-					edge = t.Border.Alpha(.44)
+					bg = tok.Surface.Canvas
+					edge = tok.Border.Subtle
 					if btn.Pressed() || btn.Focused() {
-						edge = t.Focus
-						ink = t.Text
+						edge = tok.Focus.Ring
+						ink = tok.Text.Primary
 					} else if btn.Hovered() {
-						edge = t.Border.Alpha(.78)
-						ink = t.Text
+						edge = tok.Border.Base
+						ink = tok.Text.Primary
 					}
 				} else if btn.Pressed() {
-					bg = t.SurfacePressed
-					ink = t.Text
+					bg = tok.Surface.Pressed
+					ink = tok.Text.Primary
 				} else if btn.Hovered() || btn.Focused() {
-					bg = t.SurfaceHover
-					edge = t.Border.Alpha(.76)
-					ink = t.Text
+					bg = tok.Surface.Hover
+					edge = tok.Border.Base
+					ink = tok.Text.Primary
 				}
-				btn.Background(bg).Border(1, edge).OnClick(func() {
+				btn.Background(bg).Border(theme.BorderWidthBase, edge).OnClick(func() {
 					d.altProfile = !d.altProfile
 				}).Children(func() {
 					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(profileDot).AccessHidden(true)
 					ui.Text(c, profileLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
-					ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+					ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).TextColor(tok.Text.Tertiary).AccessHidden(true)
 				})
 			},
 		})
@@ -620,7 +620,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 }
 
 func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fillHeight bool) {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
@@ -649,24 +649,21 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 			padV = 7
 		}
 		fontSize := float32(13 * (fontScale / 100.0))
-		black := theme.ModeOf(t) == theme.AppearanceBlack
-		cardBg := ui.Hex("#ffffff").Mix(t.Background, .12)
-		if t.Dark {
-			cardBg = t.Background
+		black := tok.Mode == theme.AppearanceBlack
+		cardBg := tok.Surface.Raised
+		if tok.Mode != theme.AppearanceLight {
+			cardBg = tok.Surface.Canvas
 		}
-		borderColor := t.Border.Alpha(.62)
-		if black {
-			borderColor = t.Border.Alpha(.46)
-		}
+		borderColor := tok.Border.Subtle
 		if d.highContrast {
-			borderColor = t.Text.Alpha(.52)
+			borderColor = tok.Border.Strong
 			if black {
-				borderColor = t.Focus
+				borderColor = tok.Focus.Ring
 			}
 		}
-		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(theme.RadiusCard).
-			Background(cardBg).Border(1, borderColor)
-		if !t.Dark {
+		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(tok.Radius.Card).
+			Background(cardBg).Border(theme.BorderWidthBase, borderColor)
+		if tok.Mode == theme.AppearanceLight {
 			settingsCardLightShadow.Apply(card)
 		}
 		card.Children(func() {
@@ -675,25 +672,25 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 				if d.showLineNumbers {
 					title = "01  " + title
 				}
-				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(t.Text).
+				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(tok.Text.Primary).
 					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				scaleChipBg := t.Text.Alpha(.05)
+				scaleChipBg := tok.Surface.Hover
 				scaleChipPadH := float32(6)
 				if black {
 					scaleChipBg = ui.Transparent
 					scaleChipPadH = 0
 				}
-				ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(5).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(tok.Radius.Small).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d%%", fontScalePct)).
-						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine()
 				})
 			})
-			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.34)).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 			hintKey := "settingsDemoPreviewHintPinned"
 			if !d.pinnedPreview {
 				hintKey = "settingsDemoPreviewHintUnpinned"
 			}
-			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(t.TextMuted).LineHeight(1.4)
+			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(tok.Text.Tertiary).LineHeight(1.4)
 		})
 	}, func() {
 		settings.Section(c.Key("app-sec"), settings.SectionOptions{
@@ -760,23 +757,22 @@ var settingsCardLightShadow = theme.ShadowSpec{
 }
 
 func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
-	t := c.Theme()
-	black := theme.ModeOf(t) == theme.AppearanceBlack
+	tok := theme.TokensOf(c)
+	black := tok.Mode == theme.AppearanceBlack
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
 	// Demonstrates SurfaceFlat inside an existing framed container (no card-in-card).
-	shellBg := ui.Hex("#ffffff").Mix(t.Background, .15)
-	shellEdge := t.Border.Alpha(.62)
+	shellBg := tok.Surface.Raised
+	shellEdge := tok.Border.Subtle
 	if black {
-		shellBg = t.Background
-		shellEdge = t.Border.Alpha(.62)
-	} else if t.Dark {
-		shellBg = t.Background.Mix(t.Surface, .86)
+		shellBg = tok.Surface.Canvas
+	} else if tok.Mode == theme.AppearanceDark {
+		shellBg = tok.Surface.Base
 	}
-	shell := ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(18, 20).Radius(theme.RadiusPanel).
-		Background(shellBg).Border(1, shellEdge)
-	if !t.Dark {
+	shell := ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(18, 20).Radius(tok.Radius.Panel).
+		Background(shellBg).Border(theme.BorderWidthBase, shellEdge)
+	if tok.Mode == theme.AppearanceLight {
 		settingsCardLightShadow.Apply(shell)
 	}
 	shell.Children(func() {
@@ -789,21 +785,20 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 				Title:       text("settingsDemoPlan"),
 				Description: text("settingsDemoPlanDesc"),
 			}, func() {
-				pillBg := t.Text.Alpha(.06)
-				pillEdge := t.Border.Alpha(.48)
+				pillBg := tok.Surface.Hover
+				pillEdge := tok.Border.Subtle
 				if black {
-					pillBg = t.Background
-					pillEdge = t.Border.Alpha(.46)
+					pillBg = tok.Surface.Canvas
 				}
-				ui.Row(c).Shrink(0).Padding(2, 8).Radius(6).Background(pillBg).Border(1, pillEdge).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "Pro").FontSize(12).FontWeight(600).TextColor(t.Text).SingleLine()
+				ui.Row(c).Shrink(0).Padding(2, 8).Radius(tok.Radius.Panel).Background(pillBg).Border(theme.BorderWidthBase, pillEdge).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "Pro").FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 				})
 			})
 			sc.Row(c.Key("region"), settings.RowOptions{
 				Title:       text("settingsDemoRegion"),
 				Description: text("settingsDemoRegionDesc"),
 			}, func() {
-				ui.Text(c, "US-West").FontSize(13).FontFeatures("tnum").TextColor(t.TextMuted)
+				ui.Text(c, "US-West").FontSize(13).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 			})
 		})
 	})

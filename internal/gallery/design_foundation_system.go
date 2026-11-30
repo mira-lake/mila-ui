@@ -17,7 +17,7 @@ func foundationColorSystemCatalogEntry() CatalogEntry {
 		Category:         "基础与动作",
 		Topic:            "foundation",
 		sourceFile:       "design_foundation_system.go",
-		Measure:          MeasureReading,
+		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) []documentSection { return s.foundationColorSystemSections() },
@@ -97,17 +97,123 @@ func (cache *foundationCatalogCache) ensure(app *uitheme.Appearance) {
 		return
 	}
 	cache.opts = opts
-	cache.activeSpecs = uitheme.CatalogForAppearance(app)
+	cache.activeSpecs = app.Catalog()
 	lightOpts := opts
 	lightOpts.Mode = uitheme.AppearanceLight
 	darkOpts := opts
 	darkOpts.Mode = uitheme.AppearanceDark
 	blackOpts := opts
 	blackOpts.Mode = uitheme.AppearanceBlack
-	cache.lightSpecs = uitheme.CatalogForAppearance(uitheme.NewAppearance(lightOpts))
-	cache.darkSpecs = uitheme.CatalogForAppearance(uitheme.NewAppearance(darkOpts))
-	cache.blackSpecs = uitheme.CatalogForAppearance(uitheme.NewAppearance(blackOpts))
+	cache.lightSpecs = uitheme.NewAppearance(lightOpts).Catalog()
+	cache.darkSpecs = uitheme.NewAppearance(darkOpts).Catalog()
+	cache.blackSpecs = uitheme.NewAppearance(blackOpts).Catalog()
 	cache.ready = true
+}
+
+var (
+	foundationLightPresets = uitheme.PresetsFor(uitheme.AppearanceLight)
+	foundationDarkPresets  = uitheme.PresetsFor(uitheme.AppearanceDark)
+)
+
+func foundationPresetsFor(mode uitheme.AppearanceMode) []uitheme.PresetInfo {
+	if mode == uitheme.AppearanceDark {
+		return foundationDarkPresets
+	}
+	return foundationLightPresets
+}
+
+func foundationPresetKey(id uitheme.PresetID) string {
+	if id == uitheme.PresetMoon {
+		return "moon"
+	}
+	return string(id)
+}
+
+func foundationPresetLabel(locale string, info uitheme.PresetInfo) string {
+	switch info.Mode {
+	case uitheme.AppearanceBlack:
+		return foundationCopy(locale, "PresetOLED")
+	case uitheme.AppearanceDark:
+		switch info.ID {
+		case uitheme.PresetQuietNoir:
+			return foundationCopy(locale, "PresetQuietNoir")
+		case uitheme.PresetGraphiteEmber:
+			return foundationCopy(locale, "PresetGraphiteEmber")
+		case uitheme.PresetMidnightSlate:
+			return foundationCopy(locale, "PresetMidnightSlate")
+		default:
+			return foundationCopy(locale, "PresetMoonDark")
+		}
+	default:
+		switch info.ID {
+		case uitheme.PresetPaperSlate:
+			return foundationCopy(locale, "PresetPaperSlate")
+		case uitheme.PresetMistSlate:
+			return foundationCopy(locale, "PresetMistSlate")
+		case uitheme.PresetPaperInk:
+			return foundationCopy(locale, "PresetPaperInk")
+		default:
+			return foundationCopy(locale, "PresetMoonLight")
+		}
+	}
+}
+
+func foundationPresetTag(locale string, info uitheme.PresetInfo) string {
+	switch info.Mode {
+	case uitheme.AppearanceBlack:
+		return foundationCopy(locale, "PresetOLEDDesc")
+	case uitheme.AppearanceDark:
+		switch info.ID {
+		case uitheme.PresetQuietNoir:
+			return foundationCopy(locale, "PresetQuietNoirDesc")
+		case uitheme.PresetGraphiteEmber:
+			return foundationCopy(locale, "PresetGraphiteEmberDesc")
+		case uitheme.PresetMidnightSlate:
+			return foundationCopy(locale, "PresetMidnightSlateDesc")
+		default:
+			return foundationCopy(locale, "PresetMoonDarkDesc")
+		}
+	default:
+		switch info.ID {
+		case uitheme.PresetPaperSlate:
+			return foundationCopy(locale, "PresetPaperSlateDesc")
+		case uitheme.PresetMistSlate:
+			return foundationCopy(locale, "PresetMistSlateDesc")
+		case uitheme.PresetPaperInk:
+			return foundationCopy(locale, "PresetPaperInkDesc")
+		default:
+			return foundationCopy(locale, "PresetMoonLightDesc")
+		}
+	}
+}
+
+func foundationActivePresetInfo(tok uitheme.Tokens) uitheme.PresetInfo {
+	if tok.Mode == uitheme.AppearanceBlack {
+		return uitheme.PresetInfo{Mode: uitheme.AppearanceBlack, Name: "Pure Black (OLED)"}
+	}
+	for _, info := range foundationPresetsFor(tok.Mode) {
+		if info.ID == tok.Preset {
+			return info
+		}
+	}
+	return uitheme.PresetInfo{Mode: tok.Mode, ID: uitheme.PresetMoon, Name: "Moon"}
+}
+
+func foundationAppearanceSummary(locale string, tok uitheme.Tokens) string {
+	info := foundationActivePresetInfo(tok)
+	name := foundationPresetLabel(locale, info)
+	radKey := "RadiusCompact"
+	switch tok.Radius.Style {
+	case uitheme.RadiusSharp:
+		radKey = "RadiusSharp"
+	case uitheme.RadiusSoft:
+		radKey = "RadiusSoft"
+	}
+	matKey := "MaterialSolid"
+	if tok.PanelMaterial == uitheme.PanelTranslucent && tok.Mode != uitheme.AppearanceBlack {
+		matKey = "MaterialTranslucent"
+	}
+	return name + " · " + foundationCopy(locale, radKey) + " · " + foundationCopy(locale, matKey)
 }
 
 type foundationCopyReceipt struct {
