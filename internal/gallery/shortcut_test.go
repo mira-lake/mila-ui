@@ -324,16 +324,22 @@ func TestShortcutUsageSourceUsesPrecomputedBindingIndex(t *testing.T) {
 	d := newShortcutDemo()
 	for _, index := range []int{2, 3} {
 		src := shortcutCode(index, &d, "en")
-		if count := strings.Count(src, "shortcut.IndexBindings("); count != 1 {
-			t.Fatalf("index=%d expected 1 IndexBindings call outside loop, got %d:\n%s", index, count, src)
+		if strings.Contains(src, "bindingIndex := shortcut.IndexBindings(") {
+			t.Fatalf("index=%d View snippet must not rebuild IndexBindings per frame:\n%s", index, src)
+		}
+		if count := strings.Count(src, "bindingIndex := host.BindingIndex()"); count != 1 {
+			t.Fatalf("index=%d expected 1 host.BindingIndex() read outside loop, got %d:\n%s", index, count, src)
+		}
+		if !strings.Contains(src, "shortcut.IndexBindings(") {
+			t.Fatalf("index=%d snippet comment should document host IndexBindings rebuild:\n%s", index, src)
 		}
 		if !strings.Contains(src, "BindingIndex:       bindingIndex") || strings.Contains(src, "Bindings:           bindings") {
 			t.Fatalf("index=%d snippet should pass BindingIndex instead of Bindings:\n%s", index, src)
 		}
-		indexPos := strings.Index(src, "shortcut.IndexBindings(")
+		indexPos := strings.Index(src, "bindingIndex := host.BindingIndex()")
 		loopPos := strings.Index(src, "for i := range rows")
 		if indexPos < 0 || loopPos < 0 || indexPos > loopPos {
-			t.Fatalf("index=%d IndexBindings must precede row loop:\n%s", index, src)
+			t.Fatalf("index=%d host.BindingIndex() must precede row loop:\n%s", index, src)
 		}
 	}
 }
@@ -353,8 +359,15 @@ type copiedShortcutRow struct {
 	Default, Chord   shortcut.Chord
 }
 type copiedShortcutHost struct {
-	rows   []copiedShortcutRow
-	states map[string]*shortcut.RecorderState
+	rows        []copiedShortcutRow
+	states      map[string]*shortcut.RecorderState
+	index       *shortcut.BindingIndex
+	indexBuilds int
+}
+func newCopiedShortcutHost(rows []copiedShortcutRow) *copiedShortcutHost {
+	h := &copiedShortcutHost{rows: rows, states: map[string]*shortcut.RecorderState{}}
+	h.RebuildIndex()
+	return h
 }
 func (h *copiedShortcutHost) CurrentBindings() []shortcut.Binding {
 	out := make([]shortcut.Binding, len(h.rows))
@@ -363,13 +376,22 @@ func (h *copiedShortcutHost) CurrentBindings() []shortcut.Binding {
 	}
 	return out
 }
+func (h *copiedShortcutHost) RebuildIndex() {
+	h.index = shortcut.IndexBindings(h.CurrentBindings(), nil)
+	h.indexBuilds++
+}
+func (h *copiedShortcutHost) BindingIndex() *shortcut.BindingIndex {
+	return h.index
+}
 func (h *copiedShortcutHost) RecorderState(id string) *shortcut.RecorderState {
 	if h.states[id] == nil {
 		h.states[id] = &shortcut.RecorderState{}
 	}
 	return h.states[id]
 }
-func (h *copiedShortcutHost) ResolveScopedChange(shortcut.ChangeDetail) {}
+func (h *copiedShortcutHost) ResolveScopedChange(shortcut.ChangeDetail) {
+	h.RebuildIndex()
+}
 
 func TestCopiedShortcutUsage(t *testing.T) {
 	makeRows := func() []copiedShortcutRow {
@@ -380,22 +402,49 @@ func TestCopiedShortcutUsage(t *testing.T) {
 			{ID: "editor.find", Title: "Editor Find", Scope: "editorFocus", Default: f, Chord: f},
 		}
 	}
+	verifyReuseAndConflict := func(t *testing.T, rows []copiedShortcutRow, host *copiedShortcutHost, tt *ui.Tester) {
+		t.Helper()
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+		if host.indexBuilds != 1 {
+			t.Fatalf("expected 1 index build across steady frames, got %d", host.indexBuilds)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor Find (editorFocus)"); ok {
+			t.Fatal("unexpected conflict before rebinding")
+		}
+		// Host updates a binding and rebuilds the shared index once; both rows read the conflict immediately.
+		rows[1].Chord = rows[0].Chord
+		host.RebuildIndex()
+		tt.Frame()
+		tt.Frame()
+		if host.indexBuilds != 2 {
+			t.Fatalf("expected 2 index builds after single host update, got %d", host.indexBuilds)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor Find (editorFocus)"); !ok {
+			t.Fatal("first row did not read updated conflict after host index rebuild")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); !ok {
+			t.Fatal("second row did not read updated conflict after host index rebuild")
+		}
+	}
 	t.Run("scoped", func(t *testing.T) {
 		rows := makeRows()
-		host := &copiedShortcutHost{rows: rows, states: map[string]*shortcut.RecorderState{}}
+		host := newCopiedShortcutHost(rows)
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + src2 + `
 		}, 600, 320)
-		tt.Frame()
+		verifyReuseAndConflict(t, rows, host, tt)
 	})
 	t.Run("compact", func(t *testing.T) {
 		rows := makeRows()
-		host := &copiedShortcutHost{rows: rows, states: map[string]*shortcut.RecorderState{}}
+		host := newCopiedShortcutHost(rows)
 		parentWidth := float32(480)
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + src3 + `
 		}, 600, 320)
-		tt.Frame()
+		verifyReuseAndConflict(t, rows, host, tt)
 	})
 }
 `

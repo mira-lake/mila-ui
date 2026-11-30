@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -121,12 +122,22 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 	a.seed()
 	b.seed()
 
+	enLabel := scrollProgressCopy("en", "BackToTop")
 	src := scrollProgressUsageCode(&a, "en")
-	if !strings.Contains(src, `Tooltip: "Back to top"`) {
-		t.Fatalf("BackToTop snippet missing Tooltip:\n%s", src)
+	if !strings.Contains(src, fmt.Sprintf("Label: %q", enLabel)) || !strings.Contains(src, fmt.Sprintf("Tooltip: %q", enLabel)) {
+		t.Fatalf("English BackToTop snippet missing localized Label/Tooltip:\n%s", src)
 	}
 	if allocs := testing.AllocsPerRun(50, func() { _ = scrollProgressUsageCode(&a, "en") }); allocs != 0 {
 		t.Fatalf("scrollProgressUsageCode allocated when unchanged: %g", allocs)
+	}
+
+	zhLabel := scrollProgressCopy("zh-Hans", "BackToTop")
+	zhSrc := scrollProgressUsageCode(&a, "zh-Hans")
+	if zhSrc == src || !strings.Contains(zhSrc, fmt.Sprintf("Label: %q", zhLabel)) || !strings.Contains(zhSrc, fmt.Sprintf("Tooltip: %q", zhLabel)) {
+		t.Fatalf("switching locale en -> zh-Hans did not localize BackToTop snippet:\n%s", zhSrc)
+	}
+	if strings.Contains(zhSrc, enLabel) {
+		t.Fatalf("zh-Hans snippet retained English BackToTop copy:\n%s", zhSrc)
 	}
 
 	a.BackToTop = false

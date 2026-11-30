@@ -120,16 +120,12 @@ func TestCopiedBarSegmentedUsage(t *testing.T) {
 		}
 		fmt.Fprintf(&source, "\tt.Run(%q, func(t *testing.T) {\n", barSegmentedIDs[i])
 		source.WriteString("\t\tvar model struct { Chart chart.BarChartState }\n")
-		source.WriteString("\t\tvar formatTokens func(float64) string\n")
-		source.WriteString("\t\tvar snapshot chart.BarChartSnapshot\n")
 		source.WriteString("\t\tif err := func() error {\n")
-		// Bind snapshot and formatTokens to outer variables so the view closure shares them.
-		patchedSetup := strings.Replace(setup, "formatTokens :=", "formatTokens =", 1)
-		patchedSetup = strings.Replace(patchedSetup, "snapshot :=", "snapshot =", 1)
-		source.WriteString(patchedSetup + "\n\t\t\treturn nil\n\t\t}(); err != nil { t.Fatal(err) }\n")
-		source.WriteString("\t\ttt := ui.NewTester(func(c *ui.Context) {\n")
+		source.WriteString(setup + "\n")
+		source.WriteString("\t\t\ttt := ui.NewTester(func(c *ui.Context) {\n")
 		source.WriteString("// View (" + view + "\n")
-		source.WriteString("\t\t}, 640, 420)\n\t\ttt.Frame()\n\t})\n")
+		source.WriteString("\t\t\t}, 640, 420)\n\t\t\ttt.Frame()\n")
+		source.WriteString("\t\t\treturn nil\n\t\t}(); err != nil { t.Fatal(err) }\n\t})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedBarSegmentedUsage")

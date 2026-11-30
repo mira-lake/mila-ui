@@ -301,9 +301,10 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 			if d.ReduceMotion {
 				jumpExpr = `OnClick: func() { scroll.ScrollTo(0, 0, ui.Animation{Duration: time.Nanosecond}) }`
 			}
+			backToTop := scrollProgressCopy(locale, "BackToTop")
 			ringOpts = append(ringOpts,
-				`Label: "Back to top"`,
-				`Tooltip: "Back to top"`,
+				fmt.Sprintf("Label: %q", backToTop),
+				fmt.Sprintf("Tooltip: %q", backToTop),
 				jumpExpr,
 			)
 		}
