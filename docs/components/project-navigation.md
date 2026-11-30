@@ -60,8 +60,10 @@ The gallery pane is 340×360 DIP with 18 DIP vertical and 16 DIP horizontal
 insets and a subtle 1-DIP border across light, dark and black appearances. When both projects and all conversations are open, the pane scrolls.
 The current path and current group marker use neutral primary ink. Every project
 keeps a muted marker in that same slot, whether expanded or collapsed.
-`NeutralSelection` uses normal title ink and selected weight without a persistent
-selected surface. Provider unread ink remains independent. The example includes a long
+`NeutralSelection` keeps only the selected title and default icon in normal
+foreground ink (with selected weight); the selected row still retains its
+indented selection surface in light/dark (`tok.Selection.Surface`) or outline in
+pure black (`tok.Selection.Border`). Provider unread ink remains independent. The example includes a long
 conversation title: it ellipsizes before the reserved tail while its full name
 remains available to the row tooltip, accessibility and object actions.
 
@@ -233,20 +235,31 @@ persistent session hierarchy with live dynamic creation and removal motion:
   (empty 0-session worktrees stay visible with their disclosure chevron hidden),
   drawing a single subtle vertical guide under expanded worktrees so titles keep
   wide horizontal room. Non-Git projects mount sessions directly at two levels.
-- **Single-click fold, double-click and tail workspace entry**: clicking any
+- **Single-click fold, double-click rollback, collapsed selection cue and tail workspace entry**: clicking any
   non-empty worktree row folds or expands it just like a project header while
   updating trailing conservation badges (`[active shells] -> [purple workers] ->
-  [right-anchored running sessions]`). Entering a worktree workspace uses
-  double-click, a caller-injected hover workspace icon placed to the left of the
-  rightmost `+` action, or its context menu.
+  [right-anchored running sessions]`). When a collapsed worktree contains the
+  currently selected non-exiting session (`containsSelected`), the row displays
+  a subtle selection-tinted surface with a 2-DIP leading accent bar in
+  light/dark (or a 2-DIP `tok.Selection.Border` gutter bar in pure black) and
+  emphasized branch text/icon ink. Entering a worktree workspace uses
+  double-click (which invokes `OnSelectWorktree` and automatically rolls back
+  the first click's fold toggle within `600ms` so double-clicking does not
+  accidentally toggle disclosure), a caller-injected hover workspace icon placed
+  to the left of the rightmost `+` action, or its context menu. Worktree and
+  session rows aggregate their visible status counts, branch context, and
+  unread/paused states into their accessible `Label` for screen readers.
 - **Configurable runtime tags, worker badges, tint intensity, and strict 3-slot alignment**:
   session rows align non-Git sessions to the same vertical axis as Git worktree
   sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three
   fixed right-to-left slots: Slot 1 (`28 DIP`, status dot / hover archive /
-  `1–9` jump keycap), Slot 2 (`34 DIP` when purple worker badges are enabled and
+  `1–9` jump keycap), Slot 2 (`28 DIP` when purple worker badges are enabled and
   Slot 3 is visible, collapsing to zero when `HideWorkerBadges` is true), and
   Slot 3 (`Agent` / `CLI` runtime tag, defaulting to `RuntimeTagHover`,
   independent of keyboard shortcuts, and never replacing purple worker badges).
+  Worktree count rollup columns (`[active shells]`, `[purple workers]`, and
+  `[running sessions]`) share the same uniform `28 DIP` column width and cap
+  counts above `9` at `9+` so badges align cleanly with zero shift on expand.
   `BadgeTintIntensity` (zero restores `0.60`) and `MonochromeBadges` scale pill badge
   saturation between `0%` monochrome and `100%` vivid without altering semantic
   status dots.

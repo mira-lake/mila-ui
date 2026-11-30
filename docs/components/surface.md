@@ -108,6 +108,9 @@ The [expandable card guide](expandable-card.md) shows retained disclosure.
 `CardInfo` (also used by `InfoCard`) has 12 DIP padding and a border.
 `CardMedia` has 16 DIP padding and a border. `CardRequest` and
 `CardQuestion` have 20 DIP padding, with a border on `CardRequest`.
+In OLED pure black (`theme.AppearanceBlack`), `CardInfo`, `CardMedia` and
+`CardRequest` paint four corner brackets (`theme.ApplyCornerBrackets`) instead
+of a full perimeter border, while `CardQuestion` remains borderless.
 Callers own content, identity and layout.
 
 [Implementation](../../ui/surface)

@@ -25,8 +25,13 @@ an overlay or editor configuration. `theme.PaletteFor(c.Theme())` provides
 supplemental neutral and brand roles for the adopted window.
 
 `AppearanceBlack` targets OLED displays and uses opaque `#000000` for the
-window, ordinary controls, cards, inset editors and floating panels—never
-layered dark-gray fills. Group content with spacing, draw a thin neutral line
+window and all unselected resting surfaces—ordinary controls, cards, inset
+editors and floating panels—never layered dark-gray elevation fills. Persistent
+row/item selection surfaces use a restrained charcoal ladder
+(`Selection.Surface` `#202020`, `Selection.SurfaceHover` `#2c2c2c`,
+`Selection.SurfacePressed` `#383838`) alongside `Selection.Border` and
+`Selection.Mark`, while unselected resting surfaces remain `#000000`. Group
+content with spacing, draw a thin neutral line
 (`Border.Base` / `Border.Floating`) where a boundary matters, and use a brighter
 line (`Focus`) for keyboard focus. A check, underline, outline or leading bar
 identifies the current choice while another item has focus. Reserve colored
@@ -240,7 +245,9 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   (including `InlineText`/`InlineHover` and OLED-safe hover/press borders), `Status`
   (5 families × 10 roles), `Accent` (8 categorical families × 10 roles, plus
   `ToneFromSeed` for custom seeds), `Focus`, `Selection` (decoupled `TextSurface` vs
-  row `Surface`/`SurfaceHover`/`SurfacePressed`/`Border`/`Mark`/`Text`/`Track`),
+  row `Surface`/`SurfaceHover`/`SurfacePressed`/`Border`/`Mark`/`Text`/`Track`,
+  where OLED pure black keeps unselected resting surfaces at `#000000` and steps
+  `Selection.Surface`/`SurfaceHover`/`SurfacePressed` through charcoal `#202020`/`#2c2c2c`/`#383838`),
   `Shadow` (5 elevation layers, zero-alpha on OLED with explicit `el.NoShadow()`),
   `Chart` (8 data series + AA >= 4.5:1 `Axis`), `Diff` (plus `DiffTokensFor`),
   and `Progress` (track, active peak, breathing trough, and completed arc).

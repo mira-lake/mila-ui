@@ -55,25 +55,25 @@ split is fixed at 50%.
 `Height` bounds the viewport (default 340). Native `FitContent` instead measures
 the full supplied text. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
-cached by both buffer identities/versions. The six palettes listed by `codeblock.CodeStyles()` and local color
+cached by both buffer identities, buffer versions, and `Editable`; while
+`Comparing()` is true, statistics show a pending state and hunk navigation
+disables until comparison completes, then triggers a refresh automatically. The six palettes listed by `codeblock.CodeStyles()` and local color
 modes reuse [CodeBlock](code-block.md); the entire frame, native panels and
 popups share that local appearance.
 
-Automatic Mila on OLED leaves changed rows and gutters on the shared black
-surface. Native change bars or classic `+`/`-` signs, colored line numbers,
-intraline highlights and text selection still apply. When
-`Indicators` is `editor.DiffNoIndicators`, the changed-row tint stays
-available as the line indicator.
-
-MyGo reads `DiffState.NoBackground` during paint. The mounted viewer sets it for
-the automatic OLED treatment when native indicators are enabled, and restores
-its own override when leaving that treatment. A host-supplied `true` before
-mounting is preserved. Set the desired value explicitly if transferring the
-state to another owner.
+`DiffState.NoBackground` is honored verbatim across all appearances (including
+OLED pure black); the viewer does not override it automatically. When
+`!NoBackground` and `!NoLineNumbers` (and comparison is complete with hunks
+present), added and deleted row tints extend continuously across the line-number
+gutter in both split and unified layouts (skipping selected lines and respecting
+soft-wrapped rows and annotations). Native change bars or classic `+`/`-` signs,
+colored line numbers, intraline highlights and text selection still apply.
 
 ## Editing and hunk actions
 
-`Editable` permits typing into New, including in unified mode. Old stays
+`Editable` permits typing into New, including in unified mode; toggling it
+refreshes the cached comparison statistics and status bar alongside `Comparing()`
+transitions. Old stays
 read-only. Native undo/redo commands remain available through `comparison.Run`.
 `HunkActions` is a separate explicit opt-in for memory mutations: Revert places
 Old lines back in New; Keep adopts New lines into Old. Enabling hunk actions
@@ -115,8 +115,10 @@ edit version. The native Copy menu item exports the selection in the active pane
 
 Retain the original raw patch separately for exact byte copy using an `Actions`
 header slot and the clipboard service. Binary, malformed, unreadable and
-metadata-only changes need their own honest host presentation. An empty text
-diff is not an error state. Repository observations, original scope/file identity
+metadata-only changes need their own honest host presentation. When both `Old`
+and `New` buffers are empty (and not currently comparing), the viewer renders a
+centered pass-through empty-state prompt overlay inside the viewport; an empty
+text diff is not an error state. Repository observations, original scope/file identity
 and complete/partial patch authority already belong to the caller's repository
 model; this lower-level component does not replace it.
 

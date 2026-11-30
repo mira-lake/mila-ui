@@ -112,9 +112,17 @@ current trunk endpoint on each selection change. As siblings reflow, the
 junctions follow their rows. Reduced motion updates immediately. Every
 top-level group keeps a short marker in the same slot when open or closed:
 muted for ordinary groups and primary ink for the current item's group.
-The marker never forces disclosure. A quiet row surface appears on hover and
-deepens on press, including on arrowless group headings. Selected weight and ink
-identify the destination, and a focus outline identifies keyboard focus. Full titles are
+The marker never forces disclosure. Nested rows paint their hover, press,
+selection and focus shapes inside an indented pill starting just before their
+content (preserving the tree guide rail outside the pill, mirrored in RTL);
+top-level rows span full width. In light and dark appearances, a quiet pill
+surface appears on hover and deepens on press (including on arrowless group
+headings), while the selected row uses a persistent `tok.Selection.Surface`
+pill (`SurfaceHover` / `SurfacePressed` on interaction). In pure black, the
+selected row uses an indented 1-DIP `tok.Selection.Border` outline (with subtle
+neutral outlines on unselected hover/press). Selected weight and ink identify
+the destination, and an indented `tok.Focus.Ring` outline identifies keyboard
+focus across all appearances. Full titles are
 available in accessibility and in a tooltip when the title is truncated.
 The example uses text-only group headings and keeps icons on destinations.
 A branch with no `Icon` starts at the title inset, without an empty icon slot.

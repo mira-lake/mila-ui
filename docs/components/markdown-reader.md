@@ -208,14 +208,18 @@ Set `MarkdownReaderOptions.ReduceMotion` (converged with the system
 indicator immediately with zero idle animation frames. Use `State.FocusRailBlock`
 and `State.FocusRailRange` to inspect the active block or rendered span in
 content coordinates without retaining any `Element` or `Context`. Switching
-source resets previous block geometry cleanly. `MarkdownReader-14` demonstrates
-the rail across mixed headings, paragraphs, lists, quotes, tables and code
-fences. Its standalone `FocusRail` can span several replies. Retain one
-`FocusRailState` for the shared viewport, enable the rail, and call
-`FocusRailScope.Track` in vertical flow order with a stable sibling key for
-each reply or reading block. Build tool and status rows outside Track to skip
-them. A positive Height creates a bounded scroll viewport; zero flows in the
-parent. The official SDK requests a subsequent frame to read committed bounds.
+source resets previous block geometry cleanly. `MarkdownReader-14` defaults to
+conversation mode using the standalone `FocusRail` spanning multiple replies
+alongside untracked tool and status rows, and includes a mode switcher for
+single-document `MarkdownReaderOptions.FocusRail` across mixed headings,
+paragraphs, lists, quotes, tables and code fences. For standalone `FocusRail`,
+retain one `FocusRailState` for the shared viewport, enable the rail, call
+`FocusRailScope.Track` in vertical flow order with a stable sibling key for each
+reply or reading block, and inspect tracked geometry through
+`FocusRailState.ActiveBlock()` and `FocusRailState.Range()`. Build tool and
+status rows outside Track to skip them. A positive Height creates a bounded
+scroll viewport; zero flows in the parent. The official SDK requests a
+subsequent frame to read committed bounds.
 
 ## Measured heading navigation
 
@@ -250,8 +254,12 @@ text records are outside this search scope. Code searches stay within native
 
 The status is `current/total`, with `0/0` for an empty query or no results.
 Enter/Shift+Enter and the arrow buttons advance/backtrack, wrapping at either
-end; a single result stays selected. Current and other hits have different
-background intensity in both themes. Each explicit jump reveals the native
+end; a single result stays selected. In enhanced builds, matches use blue and
+brand dual-hue backgrounds across light, dark and pure black: non-current hits
+use `tok.Accent.Blue.Surface` in light/dark (`tok.Accent.Blue.SurfacePressed` in
+pure black), while the current hit uses `tok.Accent.Brand.Border` in light/dark
+(blended 45% toward `tok.Accent.Brand.SurfacePressed` in pure black to preserve
+AA text contrast). Each explicit jump reveals the native
 layout range once, including horizontal code scrolling. Resizing or changing
 font size uses the original layout rather than estimated line heights. Manual
 scrolling remains free after the jump. Escape or close removes decorations and

@@ -44,10 +44,16 @@ Pass `calendar.Options.Value` and `OnChange`. Modes are `CalendarDay`,
 `CalendarQuarter` and `CalendarYear`. `CalendarValue.Start/End` are inclusive;
 `Days` is the multiple-date selection, cloned before changes. Range mode emits
 a start-only draft on the first pick, an ordered range on the second, and starts
-a new candidate on the third. Week/month/quarter/year select whole units.
+a new candidate on the third. Confirmed multi-day spans render as a connected
+band across rows with solid endpoints and a tinted interior; while picking the
+second endpoint, hovering or moving keyboard focus over an eligible day renders
+a live preview band and framed candidate endpoint in either direction.
+Week/month/quarter/year select whole units.
 The header keeps the month or year title on the left and the optional current-date
-action followed by previous/next arrows on the right. The current day retains its
-subtle outline until selected. Clicking the month heading opens a month grid.
+action followed by previous/next arrows on the right. The current day and current
+month/quarter/year unit use `tok.Action.InlineText` bold text with a persistent
+3.5-DIP bottom dot (switching to `tok.Action.OnPrimary` on solid selected fills
+and `tok.Disabled.Icon` when disabled). Clicking the month heading opens a month grid.
 Two visible months share one navigation group in the second month's header. Both arrows move the displayed
 pair together; a narrow or zoomed single-month view retains that same group.
 There is no standalone current-date row below the grid.
@@ -87,8 +93,11 @@ Navigation does not select: in the day grid, arrows move a day/week; Home/End th
 PageUp/Down a month, Shift+PageUp/Down a year, clamping month-end. Enter/Space
 select with native button activation. Month/quarter/year grids use arrows to move by cell/row and PageUp/Down to change the displayed year block. Tab leaves the date grid after its current
 keyboard stop; headers, unit buttons, presets and footer remain native controls.
-Selected days and units use a contrasting native focus ring, separate from their
-accent selection fill; pointer selection does not force a keyboard ring.
+Day and unit cells disable the default native focus ring and paint a custom
+`DrawOver` focus ring (`tok.Focus.Ring`, adding an inner separator stroke on
+solid selected fills); pointer selection does not force a keyboard ring. While
+navigating by keyboard (`keyNav`), pointer hover fills on cells are suppressed
+until actual pointer movement or press.
 `ReadOnly` allows navigation but blocks selection. `Disabled` blocks all actions.
 Opening a month's title in a two-month view focuses that month in its year grid.
 Choosing a month there navigates the view, including in read-only fields.
@@ -107,8 +116,11 @@ caller-owned; library actions use the component catalog.
 
 ## Inclusive range field
 
-Presets sit above the scrolling month grid. Confirmation stays below it when
-the native popup fits into the space next to the field.
+Popovers open below the trigger when space allows and flip above automatically
+when space below is shorter than their natural height and more room exists
+above. Presets sit above the scrolling month grid in their own height-capped
+scroll container (`presets-scroll`, capped at up to 120 DIP or one third of
+available vertical room), and confirmation stays below the grid.
 
 ```go
 // Window model: field calendar.DateFieldState; period calendar.DateRange.
@@ -125,15 +137,19 @@ calendar.DateRangePicker(c, &field, &period, calendar.DateRangePickerOptions{
 ```
 
 Optional `DateRangePickerOptions.OnChange(DateRange)` observes explicit range adoption after binding. Both endpoints are required for Apply. Selecting backwards orders the selected
-endpoints. Presets only fill the draft. Relative preset dates are computed by the
+endpoints; confirmed ranges paint a connected span band, and moving the pointer
+or keyboard cursor after the first pick renders a live end-date preview band. Presets only fill the draft. Relative preset dates are computed by the
 host using its own clock and zone. Cancel, outside click and Escape adopt nothing;
 reopening resets from the current caller value. Clear is an explicit adoption of
 an absent range. Two months use one shared navigation state and collapse to one
 below 700 DIP window width.
 Day and unit columns contract with the available width in narrower popovers.
-In short popovers, scrolling is confined to the calendar grid. The preset row
-stays above `calendar-scroll`, and the range draft summary and right-aligned
-Cancel/Apply actions stay below it.
+In short popovers, scrolling is confined to `calendar-scroll` while each month's
+header and weekday row stay sticky at the top on an opaque overlay surface. The
+bounded `presets-scroll` row stays above `calendar-scroll`, and the footer stays
+below it; popovers at least 420 DIP wide place the range draft summary and
+right-aligned Cancel/Apply actions on a single row, while narrower popovers
+stack the summary above the actions.
 
 Both fields close and discard their candidate when the field or an ancestor is
 disabled, the route or window is hidden, the field is removed, or another
