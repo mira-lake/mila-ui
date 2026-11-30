@@ -1,0 +1,485 @@
+package sidebar_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func makeLongSidebarNodes(groups, itemsPerGroup int, open []bool) []sidebar.SidebarNode {
+	nodes := make([]sidebar.SidebarNode, 0, groups)
+	for g := range groups {
+		children := make([]sidebar.SidebarNode, 0, itemsPerGroup)
+		for i := range itemsPerGroup {
+			id := fmt.Sprintf("item-%d-%d", g, i)
+			children = append(children, sidebar.SidebarNode{
+				ID:    id,
+				Label: fmt.Sprintf("Item %d-%d", g, i),
+			})
+		}
+		nodes = append(nodes, sidebar.SidebarNode{
+			ID:       fmt.Sprintf("group-%d", g),
+			Label:    fmt.Sprintf("Group %d", g),
+			Section:  true,
+			Open:     &open[g],
+			Children: children,
+		})
+	}
+	return nodes
+}
+
+func TestSidebarRevealSelectedScrollsOwnPaneAndRespectsManualScroll(t *testing.T) {
+	open := []bool{true, true, true, true}
+	nodes := makeLongSidebarNodes(4, 10, open)
+	selected := "item-3-8"
+	var navScroll, outerScroll ui.ScrollState
+	mounted := true
+	builds := 0
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Scroll(c.Key("outer")).Fill().TrackScroll(&outerScroll).Children(func() {
+			ui.Box(c).Height(120)
+			if mounted {
+				c.Key("nav")
+				sidebar.Sidebar(c, nodes, sidebar.Options{
+					Label:          "Navigation",
+					SelectedID:     selected,
+					Scroll:         &navScroll,
+					RevealSelected: true,
+				}).Width(260).Height(260)
+			}
+			ui.Box(c).Height(900)
+		})
+	}, 400, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Initial off-screen selection reveals into view without moving the outer scroll pane.
+	if navScroll.Y <= 0 {
+		t.Fatalf("off-screen initial selection did not scroll sidebar: navScroll.Y=%g", navScroll.Y)
+	}
+	if outerScroll.Y != 0 {
+		t.Fatalf("sidebar reveal scrolled outer ancestor container: outerScroll.Y=%g", outerScroll.Y)
+	}
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 3-8")
+	if !ok {
+		t.Fatal("missing selected item 3-8")
+	}
+	if row.Bounds.Y < 120 || row.Bounds.Y+row.Bounds.H > 380 {
+		t.Fatalf("selected row not inside sidebar viewport [120, 380]: %+v", row.Bounds)
+	}
+
+	// Settled state must not keep rebuilding.
+	afterReveal := builds
+	tt.Advance(500 * time.Millisecond)
+	if builds != afterReveal {
+		t.Fatalf("settled sidebar kept rebuilding: %d -> %d", afterReveal, builds)
+	}
+
+	// 2. Selecting an already-visible neighbor keeps scroll position completely still.
+	beforeVisibleSelect := navScroll.Y
+	selected = "item-3-7"
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y != beforeVisibleSelect {
+		t.Fatalf("selecting an already-visible row moved scroll from %g to %g", beforeVisibleSelect, navScroll.Y)
+	}
+
+	// 3. Manual scrolling away is never overridden while SelectedID stays unchanged.
+	navScroll.Y = 0
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y != 0 {
+		t.Fatalf("manual scroll was overridden without selection change: %g", navScroll.Y)
+	}
+
+	// 4. Unmounting and remounting (drawer close/reopen) reveals current off-screen selection again.
+	mounted = false
+	tt.Frame()
+	mounted = true
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y <= 0 {
+		t.Fatalf("remounted sidebar drawer did not reveal off-screen selection: %g", navScroll.Y)
+	}
+	if outerScroll.Y != 0 {
+		t.Fatalf("remounted sidebar moved outer scroll: %g", outerScroll.Y)
+	}
+
+	// 5. Jumping back to the top item scrolls back near zero.
+	selected = "item-0-0"
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y > 8 {
+		t.Fatalf("jumping to top item left sidebar scrolled at %g", navScroll.Y)
+	}
+}
+
+func TestSidebarRevealWaitsQuietlyForFoldedBranchAndWorksWithoutHostScroll(t *testing.T) {
+	open := []bool{true, false, false}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-2-9"
+	builds := 0
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			RevealSelected: true,
+		}).Width(260).Height(240)
+	}, 320, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	// Hidden inside folded branch: must not spin frames.
+	settled := builds
+	tt.Advance(400 * time.Millisecond)
+	if builds != settled {
+		t.Fatalf("folded selected item spun frames: %d -> %d", settled, builds)
+	}
+
+	// Unfolding the target branch reveals it using the internal fallback scroller.
+	open[2] = true
+	tt.Frame()
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 2-9")
+	if !ok {
+		t.Fatal("unfolded selected row missing")
+	}
+	if row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 240 {
+		t.Fatalf("unfolded row not revealed into fallback scroller viewport [0, 240]: %+v", row.Bounds)
+	}
+}
+
+func TestSidebarRevealSmoothAnimationSettlesToIdle(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-0-0"
+	var navScroll ui.ScrollState
+	builds := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			Scroll:         &navScroll,
+			RevealSelected: true,
+		}).Width(260).Height(220)
+	}, 320, 300)
+	tt.Frame()
+
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	if navScroll.Y <= 0 {
+		t.Fatalf("smooth reveal did not scroll down to item-2-10: %g", navScroll.Y)
+	}
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 2-10")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 {
+		t.Fatalf("smooth reveal did not land inside viewport [0, 220]: ok=%v bounds=%+v", ok, row.Bounds)
+	}
+	if navScroll.Scrolling() {
+		t.Fatal("smooth scroll glide remained active after settling")
+	}
+	settled := builds
+	tt.Advance(500 * time.Millisecond)
+	if builds != settled {
+		t.Fatalf("smooth reveal did not settle to idle: %d -> %d", settled, builds)
+	}
+}
+
+func TestSidebarRevealHaltsInFlightGlideOnReversalAndUnmount(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-0-0"
+	var navScroll ui.ScrollState
+	mounted := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		if mounted {
+			c.Key("nav")
+			sidebar.Sidebar(c, nodes, sidebar.Options{
+				Label:          "Navigation",
+				SelectedID:     selected,
+				Scroll:         &navScroll,
+				RevealSelected: true,
+			}).Width(260).Height(220)
+		}
+	}, 320, 300)
+	tt.Frame()
+
+	// Jump far down to start a smooth glide, then immediately reverse to item-0-0
+	// while item-0-0 is still comfortably visible near the top.
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	selected = "item-0-0"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 0-0")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 {
+		t.Fatalf("in-flight glide dragged reversed selection out of view: ok=%v bounds=%+v scrollY=%g", ok, row.Bounds, navScroll.Y)
+	}
+	if navScroll.Scrolling() {
+		t.Fatal("reversed reveal left prior glide running")
+	}
+
+	// Start another glide toward the bottom, unmount mid-flight (drawer closed),
+	// switch back to top item, and remount sharing navScroll.
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	mounted = false
+	tt.Frame()
+	selected = "item-0-0"
+	navScroll.Y = 0
+	mounted = true
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+
+	row, ok = tt.AccessByRole(ui.RoleTreeItem, "Item 0-0")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 {
+		t.Fatalf("unmounted glide survived drawer reopen: ok=%v bounds=%+v scrollY=%g", ok, row.Bounds, navScroll.Y)
+	}
+
+	// Same unmount mid-flight without resetting navScroll.Y: reopening with
+	// item-0-0 still cancels the old bottom destination and snaps item-0-0 into view.
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	mounted = false
+	tt.Frame()
+	selected = "item-0-0"
+	mounted = true
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+
+	row, ok = tt.AccessByRole(ui.RoleTreeItem, "Item 0-0")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 {
+		t.Fatalf("unmounted glide without scroll reset survived drawer reopen: ok=%v bounds=%+v scrollY=%g", ok, row.Bounds, navScroll.Y)
+	}
+}
+
+func TestSidebarRevealEpochAndOnToggle(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-2-10"
+	var epoch uint64
+	var navScroll ui.ScrollState
+	type toggleEvent struct {
+		id   string
+		open bool
+	}
+	var toggles []toggleEvent
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			RevealSelected: true,
+			RevealEpoch:    epoch,
+			Scroll:         &navScroll,
+			OnToggle: func(id string, isOpen bool) {
+				toggles = append(toggles, toggleEvent{id: id, open: isOpen})
+			},
+		}).Width(260).Height(220)
+	}, 320, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y <= 0 {
+		t.Fatalf("initial off-screen selection did not scroll: %g", navScroll.Y)
+	}
+
+	// Manual scroll away stays untouched on ordinary redraws, then RevealEpoch re-reveals same SelectedID.
+	navScroll.Y = 0
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y != 0 {
+		t.Fatalf("ordinary redraw overrode manual scroll: %g", navScroll.Y)
+	}
+	epoch++
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y <= 0 {
+		t.Fatalf("RevealEpoch did not re-reveal same SelectedID: %g", navScroll.Y)
+	}
+
+	// Click a section header and use keyboard Left/Right to verify OnToggle fires accurately.
+	navScroll.Y = 0
+	tt.Frame()
+	if err := tt.Click("Group 0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyLeft)
+	want := []toggleEvent{
+		{id: "group-0", open: false},
+		{id: "group-0", open: true},
+		{id: "group-0", open: false},
+	}
+	if len(toggles) != len(want) {
+		t.Fatalf("OnToggle events = %+v, want %+v", toggles, want)
+	}
+	for i := range want {
+		if toggles[i] != want[i] {
+			t.Fatalf("OnToggle[%d] = %+v, want %+v", i, toggles[i], want[i])
+		}
+	}
+}
+
+func TestSidebarRevealYieldsToManualWheelDuringWaitFrame(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-0-0"
+	var navScroll ui.ScrollState
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			Scroll:         &navScroll,
+			RevealSelected: true,
+		}).Width(260).Height(220)
+	}, 320, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Change selection (arms waitCommit on Frame 1), then user scrolls via wheel
+	// before the reveal commit frame fires.
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Scroll(120, 120, 0, 120)
+	manualY := navScroll.Y
+	if manualY <= 0 {
+		t.Fatalf("wheel input did not scroll sidebar: %g", manualY)
+	}
+	tt.Frame()
+	tt.Frame()
+	if navScroll.Y != manualY {
+		t.Fatalf("queued reveal overrode user wheel scroll during wait frame: %g -> %g", manualY, navScroll.Y)
+	}
+}
+
+func TestSidebarRevealSnapsMidGlideWhenReduceMotionTurnsOn(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-0-0"
+	var navScroll ui.ScrollState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			Scroll:         &navScroll,
+			RevealSelected: true,
+		}).Width(260).Height(220)
+	}, 320, 300)
+	tt.Frame()
+
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	if !navScroll.Scrolling() {
+		t.Fatal("expected smooth reveal glide to be running")
+	}
+
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if navScroll.Scrolling() {
+		t.Fatal("turning on ReduceMotion mid-glide did not snap and settle immediately")
+	}
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 2-10")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 220 {
+		t.Fatalf("snapped row outside viewport after ReduceMotion toggle: ok=%v bounds=%+v", ok, row.Bounds)
+	}
+}
+
+func TestSidebarRevealScrollStateSwapPreservesExternalGlide(t *testing.T) {
+	open := []bool{true, true, true}
+	nodes := makeLongSidebarNodes(3, 12, open)
+	selected := "item-0-0"
+	var scrollA, scrollB ui.ScrollState
+	activeScroll := &scrollA
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:          "Navigation",
+			SelectedID:     selected,
+			Scroll:         activeScroll,
+			RevealSelected: true,
+		}).Width(260).Height(220)
+	}, 320, 300)
+	tt.Frame()
+
+	// Start a reveal glide on scrollA, then swap to scrollB (which has a real
+	// MaxY and its own caller-initiated glide) and clear selection.
+	selected = "item-2-10"
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+
+	scrollB.MaxY = scrollA.MaxY
+	scrollB.ScrollTo(0, 260, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear})
+	activeScroll = &scrollB
+	selected = ""
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+
+	if scrollB.Y < 200 {
+		t.Fatalf("swapping ScrollState halted caller-owned glide on scrollB: scrollB.Y=%g", scrollB.Y)
+	}
+}
+
+func TestSidebarAccordionOnToggleObservesFinalState(t *testing.T) {
+	open := []bool{true, false}
+	nodes := makeLongSidebarNodes(2, 3, open)
+	sawBothOpen := false
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.Sidebar(c, nodes, sidebar.Options{
+			Label:     "Accordion",
+			Accordion: true,
+			OnToggle: func(_ string, _ bool) {
+				if open[0] && open[1] {
+					sawBothOpen = true
+				}
+			},
+		}).Width(260).Height(300)
+	}, 320, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	if err := tt.Click("Group 1"); err != nil {
+		t.Fatal(err)
+	}
+	if sawBothOpen {
+		t.Fatal("OnToggle observed both accordion branches open at once")
+	}
+	if open[0] || !open[1] {
+		t.Fatalf("accordion did not switch cleanly: open=%v", open)
+	}
+}

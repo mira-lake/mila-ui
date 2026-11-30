@@ -326,7 +326,7 @@ func TestBrowserLeaveCurrentViewClearsOriginalSizeAndImageViewers(t *testing.T) 
 	assertCleared("browserNavigate")
 
 	arm()
-	s.browserNavigateModule(browserModuleKey("基础控件", "按钮"), true)
+	s.browserNavigateModule(browserModuleKey("基础控件", "按钮"))
 	assertCleared("browserNavigateModule")
 
 	arm()

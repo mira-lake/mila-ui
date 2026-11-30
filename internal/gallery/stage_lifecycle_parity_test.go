@@ -249,7 +249,7 @@ func TestGalleryModuleOwners(t *testing.T) {
 			modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
 			s.RestoreBrowserLocation("#components/" + test.id)
 			tt := ui.NewTesterWith(s.View, 1440, 1050, reducedMotionTesterOptions)
-			s.browserNavigateModule(modKey, true)
+			s.browserNavigateModule(modKey)
 			s.activeContentsState().Pending = test.id
 			tt.Frame()
 			check := test.exercise(t, s, tt)

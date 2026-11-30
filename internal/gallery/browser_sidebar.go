@@ -10,6 +10,185 @@ import (
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func (s *State) browserRouteTarget() string {
+	b := &s.Browser
+	if s.Mode == "module" && b.Module != "" {
+		return b.Module
+	}
+	if s.Mode == "" {
+		return catalogEntry(s.Page).ID
+	}
+	if s.Mode == "catalog" && slices.Contains(browserGroups, s.Category) {
+		return s.Category
+	}
+	return "catalog-overview"
+}
+
+func (s *State) browserDisplayTarget() string {
+	if s.Mode == "catalog" && s.Browser.CatalogActiveTarget != "" {
+		return s.Browser.CatalogActiveTarget
+	}
+	return s.browserRouteTarget()
+}
+
+// browserNavigationAncestors returns the branch keys that must be open so
+// target is visible in the sidebar tree without expanding child variant lists
+// for module destinations.
+func browserNavigationAncestors(target string) (group, module string) {
+	if target == "" || target == "catalog-overview" {
+		return "", ""
+	}
+	if slices.Contains(browserGroups, target) {
+		return target, ""
+	}
+	// Check exact entry IDs before module keys so a component ID like "button"
+	// never collides with a module slug.
+	if entry, ok := LookupCatalogID(target); ok {
+		g := navigationGroup(entry)
+		if g != pendingGroup && entry.NavigationModule != "" {
+			return g, browserModuleKey(g, entry.NavigationModule)
+		}
+		return g, ""
+	}
+	if len(browserModuleEntries(target)) > 0 {
+		g, _ := splitBrowserModuleKey(target)
+		return g, ""
+	}
+	return "", ""
+}
+
+func (s *State) markAutoExpanded(key string) {
+	b := &s.Browser
+	if b.AutoExpanded == nil {
+		b.AutoExpanded = make(map[string]bool)
+	}
+	b.AutoExpanded[key] = true
+}
+
+func (s *State) searchBranchOpen(key string) *bool {
+	b := &s.Browser
+	if b.SearchExpanded == nil {
+		b.SearchExpanded = make(map[string]*bool)
+	}
+	if b.SearchExpanded[key] == nil {
+		open := true
+		b.SearchExpanded[key] = &open
+	}
+	return b.SearchExpanded[key]
+}
+
+func (s *State) resetSearchDisclosureIfNeeded() {
+	b := &s.Browser
+	if b.SearchDisclosureQuery != s.Query {
+		b.SearchDisclosureQuery = s.Query
+		b.SearchExpanded = nil
+		b.navNodes = nil
+	}
+}
+
+func (s *State) openBranchPtr(key string, searchMode bool) *bool {
+	if searchMode {
+		return s.searchBranchOpen(key)
+	}
+	if slices.Contains(browserGroups, key) {
+		return s.browserGroupOpen(key)
+	}
+	group, module := splitBrowserModuleKey(key)
+	if group != "" && module != "" {
+		return s.browserModuleOpen(group, module)
+	}
+	return nil
+}
+
+// syncNavigationTarget expands the ancestor branches needed to reveal target
+// and folds earlier auto-expanded branches in normal browsing while preserving
+// user-opened branches.
+func (s *State) syncNavigationTarget(target string, searchMode bool) {
+	b := &s.Browser
+	wantGroup, wantModule := browserNavigationAncestors(target)
+
+	// In normal browsing, fold earlier auto-expanded branches when leaving them.
+	// In search mode, matching branches stay open so search hits remain visible.
+	if !searchMode {
+		for key := range b.AutoExpanded {
+			if key == wantGroup || key == wantModule {
+				continue
+			}
+			if ptr := b.Expanded[key]; ptr != nil {
+				*ptr = false
+			}
+			delete(b.AutoExpanded, key)
+		}
+	}
+
+	openNeeded := func(key string) {
+		if key == "" {
+			return
+		}
+		ptr := s.openBranchPtr(key, searchMode)
+		if ptr == nil {
+			return
+		}
+		if !*ptr {
+			*ptr = true
+			if !searchMode {
+				s.markAutoExpanded(key)
+			}
+		}
+	}
+	openNeeded(wantGroup)
+	openNeeded(wantModule)
+
+	b.navSyncTarget = target
+	b.navSyncSearch = searchMode
+	b.navSyncReady = true
+}
+
+// browserQueryIncludesTarget reports whether target is present in the sidebar
+// projection for query. An empty query or overview target is always compatible.
+func browserQueryIncludesTarget(query, target string) bool {
+	if strings.TrimSpace(query) == "" || target == "" || target == "catalog-overview" {
+		return true
+	}
+	projection := browserCatalogProjection(query, "")
+	if slices.Contains(browserGroups, target) {
+		entries, _ := projection.groupSubsections(target)
+		return len(entries) > 0
+	}
+	if entry, ok := LookupCatalogID(target); ok {
+		entries, _ := projection.groupSubsections(navigationGroup(entry))
+		return slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.Index == entry.Index })
+	}
+	if len(browserModuleEntries(target)) > 0 {
+		group, _ := splitBrowserModuleKey(target)
+		_, subs := projection.groupSubsections(group)
+		return slices.ContainsFunc(subs, func(sub catalogSubsection) bool { return sub.key == target })
+	}
+	return true
+}
+
+func (s *State) syncNavigationForRoute() {
+	b := &s.Browser
+	s.resetSearchDisclosureIfNeeded()
+	searchMode := strings.TrimSpace(s.Query) != ""
+	if s.Mode == "catalog" && b.CatalogScroll.Y > 8 && len(b.catalogPlan.groups) > 0 &&
+		b.CatalogLayoutQuery == s.Query && b.CatalogLayoutCategory == s.Category {
+		viewportH := b.catalogLastViewportH
+		if viewportH <= 0 {
+			viewportH = 600
+		}
+		b.CatalogActiveTarget = s.catalogScrollTarget(&b.catalogPlan, viewportH)
+	}
+	target := s.browserDisplayTarget()
+	if !b.navSyncReady && !searchMode && target == "catalog-overview" && len(b.Expanded) == 0 {
+		b.navSyncTarget = target
+		b.navSyncSearch = false
+		b.navSyncReady = true
+		return
+	}
+	s.syncNavigationTarget(target, searchMode)
+}
+
 // Both presentations use the same grouped index and original selection.
 func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Element {
 	b := &s.Browser
@@ -17,83 +196,125 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 	if locale == "" {
 		locale = galleryCatalog.Source()
 	}
-	if b.SearchDisclosureQuery != s.Query {
-		b.SearchDisclosureQuery = s.Query
-		b.SearchExpanded = nil
-		b.navNodes = nil
-	}
-	target := "catalog-overview"
-	if s.Mode == "module" && b.Module != "" {
-		target = b.Module
-	} else if s.Mode == "" {
-		target = catalogEntry(s.Page).ID
-	} else if s.Mode == "catalog" && slices.Contains(browserGroups, s.Category) {
-		target = s.Category
-	}
-	b.NavigationSelected = target
+	s.resetSearchDisclosureIfNeeded()
+	hasQuery := strings.TrimSpace(s.Query) != ""
 
-	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (strings.TrimSpace(s.Query) == "" && b.Expanded == nil) {
-		hasQuery := strings.TrimSpace(s.Query) != ""
+	routeTarget := s.browserRouteTarget()
+	displayTarget := s.browserDisplayTarget()
+	pinnedTarget := ""
+	if hasQuery && (s.Mode == "" || s.Mode == "module") && !browserQueryIncludesTarget(s.Query, routeTarget) {
+		pinnedTarget = routeTarget
+	}
+
+	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || b.navPinnedTarget != pinnedTarget || (!hasQuery && b.Expanded == nil) {
 		var projection catalogProjection
 		if s.Category == "" {
 			projection = s.cachedCatalogProjection()
 		} else {
 			projection = browserCatalogProjection(s.Query, "")
 		}
-		// Initialize the saved group defaults even when the first drawer view is filtered.
-		for _, group := range browserGroups {
-			s.browserGroupOpen(group)
-		}
-		searchOpen := func(key string) *bool {
-			if b.SearchExpanded == nil {
-				b.SearchExpanded = make(map[string]*bool)
+		// Initialize the saved group defaults only in normal browsing so
+		// cold-starting a filtered URL never pollutes normal disclosure state.
+		if !hasQuery {
+			for _, group := range browserGroups {
+				s.browserGroupOpen(group)
 			}
-			if b.SearchExpanded[key] == nil {
-				open := true
-				b.SearchExpanded[key] = &open
-			}
-			return b.SearchExpanded[key]
 		}
 		nodes := make([]sidebar.SidebarNode, 0, 1+len(browserGroups))
 		nodes = append(nodes, sidebar.SidebarNode{ID: "catalog-overview", Label: galleryText(locale, "shellAll"), Icon: icons.LayoutGrid()})
-		for _, group := range projection.groups {
+		var pinnedEntry CatalogEntry
+		var pinnedGroup, pinnedModKey, pinnedModName string
+		hasPinnedEntry := false
+		if pinnedTarget != "" {
+			if e, ok := LookupCatalogID(pinnedTarget); ok {
+				pinnedEntry, hasPinnedEntry = e, true
+				pinnedGroup = navigationGroup(e)
+				if pinnedGroup != pendingGroup && e.NavigationModule != "" {
+					pinnedModName = e.NavigationModule
+					pinnedModKey = browserModuleKey(pinnedGroup, pinnedModName)
+				}
+			} else if len(browserModuleEntries(pinnedTarget)) > 0 {
+				pinnedModKey = pinnedTarget
+				pinnedGroup, pinnedModName = splitBrowserModuleKey(pinnedTarget)
+			}
+		}
+		for _, group := range browserGroups {
 			entries, subsections := projection.groupSubsections(group)
-			if len(entries) == 0 {
+			pinHere := pinnedGroup != "" && group == pinnedGroup
+			if len(entries) == 0 && !pinHere {
 				continue
+			}
+			var groupOpen *bool
+			if hasQuery {
+				groupOpen = s.searchBranchOpen(group)
+			} else {
+				groupOpen = s.browserGroupOpen(group)
 			}
 			g := sidebar.SidebarNode{
 				ID:         group,
 				Label:      navigationText(locale, group),
 				Section:    true,
 				Selectable: true,
-				Open:       s.browserGroupOpen(group),
+				Open:       groupOpen,
 				Children:   []sidebar.SidebarNode{},
 			}
-			if hasQuery {
-				g.Open = searchOpen(group)
-			}
 			if group == pendingGroup {
-				g.Children = make([]sidebar.SidebarNode, 0, len(entries))
+				g.Children = make([]sidebar.SidebarNode, 0, len(entries)+1)
+				hasEntry := false
 				for _, e := range entries {
+					if hasPinnedEntry && e.ID == pinnedEntry.ID {
+						hasEntry = true
+					}
 					g.Children = append(g.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 				}
+				if pinHere && hasPinnedEntry && !hasEntry {
+					g.Children = append(g.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
+				}
 			} else {
+				hasPinnedMod := false
 				for _, sub := range subsections {
 					module := sub.module
 					modKey := sub.key
+					var modOpen *bool
+					if hasQuery {
+						modOpen = s.searchBranchOpen(modKey)
+					} else {
+						modOpen = s.browserModuleOpen(group, module)
+					}
 					child := sidebar.SidebarNode{
 						ID:         modKey,
 						Label:      navigationText(locale, module),
 						Icon:       browserModuleIcon(module),
 						Selectable: true,
-						Open:       s.browserModuleOpen(group, module),
-						Children:   make([]sidebar.SidebarNode, 0, len(sub.entries)),
+						Open:       modOpen,
+						Children:   make([]sidebar.SidebarNode, 0, len(sub.entries)+1),
 					}
-					if hasQuery {
-						child.Open = searchOpen(modKey)
-					}
+					hasEntry := false
 					for _, e := range sub.entries {
+						if hasPinnedEntry && e.ID == pinnedEntry.ID {
+							hasEntry = true
+						}
 						child.Children = append(child.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
+					}
+					if pinHere && modKey == pinnedModKey {
+						hasPinnedMod = true
+						if hasPinnedEntry && !hasEntry {
+							child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
+						}
+					}
+					g.Children = append(g.Children, child)
+				}
+				if pinHere && pinnedModKey != "" && !hasPinnedMod {
+					child := sidebar.SidebarNode{
+						ID:         pinnedModKey,
+						Label:      navigationText(locale, pinnedModName),
+						Icon:       browserModuleIcon(pinnedModName),
+						Selectable: true,
+						Open:       s.searchBranchOpen(pinnedModKey),
+						Children:   []sidebar.SidebarNode{},
+					}
+					if hasPinnedEntry {
+						child.Children = append(child.Children, sidebar.SidebarNode{ID: pinnedEntry.ID, Label: sidebarLabel(locale, pinnedEntry), Badge: sidebarBadge(pinnedEntry)})
 					}
 					g.Children = append(g.Children, child)
 				}
@@ -103,39 +324,83 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 		b.navNodes = nodes
 		b.navLocale = locale
 		b.navQuery = s.Query
+		b.navPinnedTarget = pinnedTarget
 	}
+
+	if !b.navSyncReady {
+		if displayTarget != "catalog-overview" {
+			s.syncNavigationTarget(displayTarget, hasQuery)
+		} else {
+			b.navSyncTarget = displayTarget
+			b.navSyncSearch = hasQuery
+			b.navSyncReady = true
+		}
+	} else if displayTarget != b.navSyncTarget {
+		s.syncNavigationTarget(displayTarget, hasQuery)
+	} else if b.navSyncSearch != hasQuery {
+		// Switching search mode without changing destination preserves saved disclosure.
+		b.navSyncSearch = hasQuery
+	}
+
+	b.NavigationSelected = displayTarget
+
 	c.Key("component-sidebar")
 	return sidebar.Sidebar(c, b.navNodes, sidebar.Options{
 		Label:                    galleryText(c.Locale(), "shellBrowse"),
-		SelectedID:               target,
+		SelectedID:               displayTarget,
 		SelectOnFocus:            true,
 		SeparateBranchDisclosure: true,
+		RevealSelected:           true,
+		RevealEpoch:              b.navRevealEpoch,
 		ContentPadding:           [4]float32{16, horizontalInset, 16, horizontalInset},
 		Scroll:                   &s.NavScroll,
+		OnToggle: func(id string, _ bool) {
+			if strings.TrimSpace(s.Query) == "" {
+				delete(b.AutoExpanded, id)
+			}
+		},
 		OnSelect: func(id string) {
 			b.NavigationSelected = id
+			searchMode := strings.TrimSpace(s.Query) != ""
 			switch {
 			case slices.Contains(browserGroups, id):
-				open := b.SearchExpanded[id]
-				if open == nil {
-					open = s.browserGroupOpen(id)
+				open := s.openBranchPtr(id, searchMode)
+				wasAuto := !searchMode && b.AutoExpanded[id]
+				if !searchMode {
+					delete(b.AutoExpanded, id)
 				}
-				*open = !*open
-				if id != target {
-					// Keep the tree available to choose a module in this group.
+				if id == routeTarget {
+					*open = !*open
+				} else {
+					wantOpen := !*open
+					if !searchMode && b.CatalogActiveTarget != "" && wasAuto && *open && s.Mode == "catalog" && s.Category != id {
+						wantOpen = true
+					}
 					drawerOpen := b.NavigationOpen
 					s.browserNavigate(-1, id)
+					*open = wantOpen
+					if !searchMode {
+						delete(b.AutoExpanded, id)
+					}
 					b.NavigationOpen = drawerOpen
 				}
-			case id == target:
-				b.NavigationOpen = false
 			case id == "catalog-overview":
-				s.browserNavigate(-1, "")
+				if routeTarget == "catalog-overview" {
+					b.CatalogScroll.Y = 0
+					b.CatalogActiveTarget = ""
+					b.NavigationOpen = false
+					b.navRevealEpoch++
+					s.syncNavigationTarget("catalog-overview", searchMode)
+				} else {
+					s.browserNavigate(-1, "")
+				}
+			case id == routeTarget:
+				b.NavigationOpen = false
 			default:
 				if entry, ok := LookupCatalogID(id); ok {
 					s.browserNavigate(entry.Index, "~")
 				} else if modKey, ok := lookupBrowserModule(id); ok {
-					s.browserNavigateModule(modKey, false)
+					s.browserNavigateModule(modKey)
 				}
 			}
 		},

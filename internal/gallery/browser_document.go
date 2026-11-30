@@ -344,7 +344,7 @@ func (s *State) documentBreadcrumb(c *ui.Context, entry CatalogEntry) {
 			modKey := browserModuleKey(group, module)
 			c.Key("crumb-module")
 			documentBreadcrumbButton(c, navigationText(c.Locale(), module)+" /", func() {
-				s.browserNavigateModule(modKey, true)
+				s.browserNavigateModule(modKey)
 			})
 		}
 		ui.Text(c, entry.Code).Font("monospace").FontSize(theme.FontCaption).TextColor(p.Secondary).Selectable()
@@ -598,7 +598,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 						uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 							MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
 							FontSize(theme.FontSection).FontWeight(600).TextColor(c.Theme().Text).
-							OnClick(func() { s.browserNavigate(entry.Index, "~") })
+							OnClick(func() { s.browserNavigateReference(entry) })
 						if entry.Code != "" {
 							ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
 								ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
@@ -609,7 +609,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 						uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.Options{
 							EndIcon: icons.ArrowRight(),
 							Style:   uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small},
-						}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
+						}).TextColor(p.Secondary).OnClick(func() { s.browserNavigateReference(entry) })
 					})
 					body()
 				})
@@ -1093,7 +1093,7 @@ func (s *State) relatedControls(c *ui.Context, entry CatalogEntry) {
 		}
 		c.Key("related:" + code)
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(color).OnClick(func() { s.browserNavigate(target.Index, "~") })
+			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(color).OnClick(func() { s.browserNavigateReference(target) })
 			ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
 	}

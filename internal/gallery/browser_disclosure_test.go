@@ -109,18 +109,20 @@ func TestCatalogGroupRowsToggleAndModuleRowsNavigate(t *testing.T) {
 			}
 			s.BrowserBack()
 			tt.Frame()
-			if s.Mode != "catalog" || s.Category != group || *groupOpen || *moduleOpen {
-				t.Fatal("back did not restore the group route and retain disclosure")
+			if s.Mode != "catalog" || s.Category != group || !*groupOpen || *moduleOpen {
+				t.Fatal("back did not restore the group route and reveal its group branch")
 			}
+			*groupOpen = false
 			s.BrowserForward()
 			tt.Frame()
-			if s.BrowserLocation() != before || *groupOpen || *moduleOpen {
-				t.Fatal("forward did not restore the module route and retain disclosure")
+			if s.BrowserLocation() != before || !*groupOpen || *moduleOpen {
+				t.Fatal("forward did not restore the module route and reveal its parent group without unfolding child variants")
 			}
+			*groupOpen = false
 			s.RestoreBrowserLocation("#components/module/button")
 			tt.Frame()
-			if !*groupOpen || !*moduleOpen {
-				t.Fatal("explicit module link did not reveal its path")
+			if !*groupOpen || *moduleOpen {
+				t.Fatal("explicit module link did not reveal its parent group while keeping child variants folded")
 			}
 		})
 	}
