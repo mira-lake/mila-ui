@@ -197,7 +197,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok || !selected.Checked {
 		t.Fatal("missing selected OLED segment")
 	}
-	resting, ok := tt.AccessByRole(ui.RoleRadio, "Bright Side of the Moon")
+	resting, ok := tt.AccessByRole(ui.RoleRadio, "Moon bright")
 	if !ok || resting.Checked {
 		t.Fatal("missing unselected light segment")
 	}

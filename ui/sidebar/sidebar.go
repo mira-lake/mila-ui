@@ -86,6 +86,17 @@ type Options struct {
 	Label, SelectedID   string
 	Disabled, Accordion bool
 	SelectOnFocus       bool
+	// RevealSelected scrolls only the sidebar's own scroller to keep the
+	// selected destination row comfortably visible when SelectedID changes,
+	// when RevealEpoch advances, or when the sidebar mounts with an off-screen
+	// selection. Rows already inside the viewport stay still, ancestor scroll
+	// containers are never moved, and manual scrolling immediately takes
+	// precedence.
+	RevealSelected bool
+	// RevealEpoch lets a host request a fresh reveal for the current SelectedID
+	// (for example when a route transition keeps the same SelectedID) without
+	// disturbing manual scrolling on ordinary redraws.
+	RevealEpoch uint64
 	// ContentPadding insets the scrollable tree (top, right, bottom, left) inside
 	// the full-bleed scroll pane so the right-edge scrollbar never overlaps rows.
 	// Leave zero for the default inset. TreeGuides keeps at least 10 DIP at
@@ -93,6 +104,9 @@ type Options struct {
 	ContentPadding [4]float32
 	Scroll         *ui.ScrollState
 	OnSelect       func(string)
+	// OnToggle reports user-initiated branch disclosure changes from clicks,
+	// disclosure chevrons, or tree arrow keys.
+	OnToggle       func(id string, open bool)
 	Header, Footer func(*ui.Context)
 	Trailing       func(*ui.Context, string, ui.Element)
 }
@@ -170,19 +184,41 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 
 	guideRowHeight := max(32, o.GuideRowHeight)
 	var pendingSelect string
+	type sidebarToggle struct {
+		id   string
+		open bool
+	}
+	var pendingToggles []sidebarToggle
+	recordToggle := func(id string, open bool) {
+		if o.OnToggle != nil {
+			pendingToggles = append(pendingToggles, sidebarToggle{id: id, open: open})
+		}
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Clip().Disabled(o.Disabled)
 	root.Children(func() {
 		if o.Header != nil {
 			c.Key("header")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header(c) })
 		}
+		var reveal *sidebarReveal
+		scrollState := o.Scroll
+		var committedScrollY float32
+		if o.RevealSelected {
+			reveal = ui.Local(root, "reveal", func() sidebarReveal {
+				return sidebarReveal{pool: handlepool.For(c)}
+			})
+			scrollState = reveal.scroller(o.Scroll)
+			committedScrollY = scrollState.Y
+			reveal.prepare(c, o.SelectedID, o.RevealEpoch, scrollState, committedScrollY)
+		}
 		c.Key("scroll")
 		scroller := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).
 			Padding(pad[0], pad[1], pad[2], pad[3]).
 			ScrollbarInsets(4, 0, 4, 0)
-		if o.Scroll != nil {
-			scroller.TrackScroll(o.Scroll)
+		if scrollState != nil {
+			scroller.TrackScroll(scrollState)
 		}
+		selectedRendered := false
 		scroller.Children(func() {
 			tree := ui.TreeBase(c)
 			var lastFocused *string
@@ -242,8 +278,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							part = tree.Item(open)
 							row = part.Row
 						}
-						if collapsible && !before && *open {
-							setSidebarOpen(siblings, i, true, o.Accordion)
+						if collapsible && *open != before {
+							recordToggle(n.ID, *open)
+							if *open {
+								setSidebarOpen(siblings, i, true, o.Accordion, recordToggle)
+							}
 						}
 
 						matchesID := n.ID == o.SelectedID
@@ -260,6 +299,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							activeBranch = depth < len(ancestors) && ancestors[depth] == n
 						}
 						row.Level(depth + 1).Disabled(rowDisabled).Selected(selected)
+						if reveal != nil && selected && !selectedRendered {
+							row.Bind(reveal.targetHandle())
+							selectedRendered = true
+						}
 						rowFill := ui.Transparent
 						if !o.TreeGuides {
 							rowFill = styleNavigationRow(c, row, indent, selected, topSection, tok)
@@ -357,10 +400,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 										o.OnSelect(n.ID)
 									}
 								case collapsible && (!selectable || selected):
-									setSidebarOpen(siblings, i, !*open, o.Accordion)
+									setSidebarOpen(siblings, i, !*open, o.Accordion, o.OnToggle)
 								case !selected:
 									if collapsible && !*open {
-										setSidebarOpen(siblings, i, true, o.Accordion)
+										setSidebarOpen(siblings, i, true, o.Accordion, o.OnToggle)
 									}
 									if o.OnSelect != nil {
 										o.OnSelect(n.ID)
@@ -527,7 +570,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 									c.Key("disclosure")
 									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
 										chevronToggledRow = n
-										setSidebarOpen(siblings, i, !*open, o.Accordion)
+										setSidebarOpen(siblings, i, !*open, o.Accordion, o.OnToggle)
 									}).Children(func() {
 										ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
 									})
@@ -598,11 +641,17 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 				}
 			})
 		})
+		if reveal != nil {
+			reveal.finish(c, o.SelectedID, selectedRendered, scrollState, committedScrollY)
+		}
 		if o.Footer != nil {
 			c.Key("footer")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer(c) })
 		}
 	})
+	for _, toggle := range pendingToggles {
+		o.OnToggle(toggle.id, toggle.open)
+	}
 	if pendingSelect != "" && o.OnSelect != nil {
 		chosen := pendingSelect
 		root.SetChanged().OnChange(func() { o.OnSelect(chosen) })
@@ -637,16 +686,35 @@ func plainSidebarChildIndent(n *SidebarNode, indent float32, topSection bool) fl
 	return max(indent+14, titleStart)
 }
 
-func setSidebarOpen(nodes []SidebarNode, index int, open, accordion bool) {
-	*sidebarNodeOpen(&nodes[index]) = open
-	if !open || !accordion {
+func setSidebarOpen(nodes []SidebarNode, index int, open, accordion bool, onToggle func(string, bool)) {
+	ptr := sidebarNodeOpen(&nodes[index])
+	changed := *ptr != open
+	*ptr = open
+	var closedPeers []string
+	if open && accordion {
+		for i := range nodes {
+			peer := &nodes[i]
+			if i == index || peer.Children == nil || peer.Fixed {
+				continue
+			}
+			peerOpen := sidebarNodeOpen(peer)
+			if *peerOpen {
+				*peerOpen = false
+				if onToggle != nil {
+					closedPeers = append(closedPeers, peer.ID)
+				}
+			}
+		}
+	}
+	// Dispatch after every disclosure pointer settles so callbacks observe the
+	// final Accordion state consistently across pointer and keyboard paths.
+	if onToggle == nil {
 		return
 	}
-	for i := range nodes {
-		peer := &nodes[i]
-		if i == index || peer.Children == nil || peer.Fixed {
-			continue
-		}
-		*sidebarNodeOpen(peer) = false
+	if changed {
+		onToggle(nodes[index].ID, open)
+	}
+	for _, peerID := range closedPeers {
+		onToggle(peerID, false)
 	}
 }

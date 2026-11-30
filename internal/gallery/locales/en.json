@@ -506,6 +506,15 @@
   "@etUsage": {
     "description": "Expandable text gallery and usage."
   },
+  "@foundationModeMoonDark": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
+  },
+  "@foundationModeMoonLight": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
+  },
+  "@foundationThreeModesMeaning": {
+    "description": "Design foundations overview; preserve exact appearance names \"Moon bright\", \"Moon dark\", and \"OLED Pure Black\"."
+  },
   "@modelSelectorBasicFeedback": {
     "placeholders": {
       "count": {
@@ -583,6 +592,12 @@
         "type": "String"
       }
     }
+  },
+  "@radioCardDark": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
+  },
+  "@radioCardLight": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
   },
   "@recorderInPlaceListening": {
     "placeholders": {
@@ -837,6 +852,12 @@
   },
   "@sendButtonVariantsTitle": {
     "description": "Send and stop button gallery copy."
+  },
+  "@shellDark": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
+  },
+  "@shellLight": {
+    "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
   },
   "@stepAdvance": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
@@ -4172,9 +4193,9 @@
   "foundationMedium": "Standard · {height}",
   "foundationMediumUsage": "Default desktop forms, dialogs, settings rows and primary task actions.",
   "foundationMetadataSample": "Metadata 12 · Source and version",
-  "foundationModeMoonDark": "Moon Dark",
+  "foundationModeMoonDark": "Moon dark",
   "foundationModeMoonDarkDesc": "Charcoal #1e1e1c canvas with elevated surfaces to reduce glare and keep contrast sharp.",
-  "foundationModeMoonLight": "Moon Light",
+  "foundationModeMoonLight": "Moon bright",
   "foundationModeMoonLightDesc": "Warm stone #f7f6f2 canvas using subtle tonal layers and hairline borders.",
   "foundationModeOLEDBlack": "OLED Pure Black",
   "foundationModeOLEDBlackDesc": "True #000000 canvas using whitespace, neutral strokes, and crisp accents.",
@@ -4280,7 +4301,7 @@
   "foundationTextPrimary": "Primary text · headings and core content",
   "foundationTextSecondary": "Secondary text · supporting descriptions",
   "foundationTextTertiary": "Metadata · timestamps, paths and labels",
-  "foundationThreeModesMeaning": "Mila UI ships three native appearances—Moon Light, Moon Dark, and OLED Pure Black—resolved live across all tokens.",
+  "foundationThreeModesMeaning": "Mila UI ships three native appearances—Moon bright, Moon dark, and OLED Pure Black—resolved live across all tokens.",
   "foundationThreeModesTitle": "Three-Appearance Philosophy",
   "foundationTitleSample": "A clear task",
   "foundationTokenBackground": "Window canvas",
@@ -6216,7 +6237,7 @@
   "radioCardCompactDescription": "Fit more information into the same space for quick scanning.",
   "radioCardContract": "Click anywhere on a card to select one option in the group. Tab focuses the current option. Use the arrows, Home, or End to move past disabled options, and Space to confirm. Use cards for choices with descriptions or thumbnails. Place separate actions outside the cards.",
   "radioCardContractTitle": "Interaction and usage",
-  "radioCardDark": "Dark Side of the Moon",
+  "radioCardDark": "Moon dark",
   "radioCardDedicated": "Dedicated plan",
   "radioCardDedicatedDescription": "Use dedicated resources with more flexible configuration.",
   "radioCardDisable": "Disable group",
@@ -6225,7 +6246,7 @@
   "radioCardFocusDescription": "Hide secondary areas to give the main text more room.",
   "radioCardFree": "Free",
   "radioCardGroupLabel": "Choose a plan",
-  "radioCardLight": "Bright Side of the Moon",
+  "radioCardLight": "Moon bright",
   "radioCardLocal": "Local plan",
   "radioCardLocalDescription": "Work on this device for personal projects.",
   "radioCardPurpose0": "Choose one of a few short options by clicking anywhere on its card.",
@@ -6739,11 +6760,11 @@
   "shellClearSearch": "Clear search",
   "shellComponents": "Components",
   "shellContents": "On this page",
-  "shellDark": "Dark Side of the Moon",
+  "shellDark": "Moon dark",
   "shellDirectory": "Components",
   "shellLanguage": "Language",
   "shellLibrary": "Library",
-  "shellLight": "Bright Side of the Moon",
+  "shellLight": "Moon bright",
   "shellNoResults": "No matching components",
   "shellNoResultsHelp": "Try another term or clear the filters.",
   "shellOpen": "Open example",

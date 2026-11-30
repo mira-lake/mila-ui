@@ -23,8 +23,14 @@ type browserState struct {
 	CatalogBuilt, DetailBuilt                                bool
 	Expanded                                                 map[string]*bool
 	SearchExpanded                                           map[string]*bool
+	AutoExpanded                                             map[string]bool
 	SearchDisclosureQuery                                    string
 	NavigationSelected                                       string
+	CatalogActiveTarget                                      string
+	navSyncTarget                                            string
+	navSyncSearch                                            bool
+	navSyncReady                                             bool
+	navRevealEpoch                                           uint64
 	CatalogScroll, InfoScroll                                ui.ScrollState
 	InfoOpen                                                 bool
 	NavigationOpen                                           bool
@@ -46,13 +52,14 @@ type browserState struct {
 	deferredCode                                             []deferredCodeEntry
 	captureExampleCode                                       func(string)
 	navNodes                                                 []sidebar.SidebarNode
-	navLocale, navQuery                                      string
+	navLocale, navQuery, navPinnedTarget                     string
 	VisitedCatalogCards                                      map[int]bool
 	InteractedCatalogCards                                   map[int]bool
 	CatalogCardHandles                                       map[int]*catalogCardHandles
 	CatalogRowHeights                                        map[catalogRowKey]float32
 	catalogFilterBar                                         ui.Handle
 	catalogFilterHeight                                      float32
+	catalogLastViewportH                                     float32
 	catalogPlan                                              catalogLayoutPlan
 	CatalogMountedRows                                       []catalogMountedRow
 	CatalogLayoutColumns                                     int
@@ -154,15 +161,15 @@ func (s *State) BrowserLocation() string {
 
 // RestoreBrowserLocation opens an explicit location and reveals its destination.
 func (s *State) RestoreBrowserLocation(fragment string) {
-	s.restoreBrowserLocation(fragment, true)
+	s.restoreBrowserLocation(fragment)
 }
 
-// RestoreBrowserHistory restores a visited route with the current disclosure state.
+// RestoreBrowserHistory restores a visited route and synchronizes sidebar positioning.
 func (s *State) RestoreBrowserHistory(fragment string) {
-	s.restoreBrowserLocation(fragment, false)
+	s.restoreBrowserLocation(fragment)
 }
 
-func (s *State) restoreBrowserLocation(fragment string, reveal bool) {
+func (s *State) restoreBrowserLocation(fragment string) {
 	u, err := url.Parse(strings.TrimPrefix(fragment, "#"))
 	if err != nil {
 		return
@@ -188,6 +195,7 @@ func (s *State) restoreBrowserLocation(fragment string, reveal bool) {
 	}
 	s.leaveCurrentView()
 	s.Mode = "catalog"
+	s.Browser.CatalogActiveTarget = ""
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
 			s.Browser.InfoScroll.Y = 0
@@ -208,13 +216,8 @@ func (s *State) restoreBrowserLocation(fragment string, reveal bool) {
 			s.Category = group
 		}
 	}
-	if reveal {
-		if modTarget != "" {
-			s.revealBrowserModule(modTarget)
-		} else if page >= 0 {
-			s.expandGroup(browserGroup(page))
-		}
-	}
+	s.Browser.navRevealEpoch++
+	s.syncNavigationForRoute()
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
 }
@@ -229,14 +232,6 @@ func (s *State) ConfigureBrowserNavigation(navigate func(string, bool), goHistor
 	}
 }
 
-func (s *State) expandGroup(group string) {
-	*s.browserGroupOpen(group) = true
-	entry := catalogEntry(s.Page)
-	if group != pendingGroup && group == navigationGroup(entry) && entry.NavigationModule != "" {
-		*s.browserModuleOpen(group, entry.NavigationModule) = true
-	}
-}
-
 func (s *State) browserModuleOpen(group, module string) *bool {
 	key := browserModuleKey(group, module)
 	if s.Browser.Expanded == nil {
@@ -248,6 +243,9 @@ func (s *State) browserModuleOpen(group, module string) *bool {
 		entry := catalogEntry(s.Page)
 		open := s.Mode == "" && group == navigationGroup(entry) && module == entry.NavigationModule
 		s.Browser.Expanded[key] = &open
+		if open {
+			s.markAutoExpanded(key)
+		}
 	}
 	return s.Browser.Expanded[key]
 }
@@ -266,6 +264,9 @@ func (s *State) browserGroupOpen(group string) *bool {
 			open = group == activeGroup
 		}
 		s.Browser.Expanded[group] = &open
+		if open {
+			s.markAutoExpanded(group)
+		}
 	}
 	return s.Browser.Expanded[group]
 }
@@ -288,24 +289,26 @@ func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
 		s.Query, s.Category = "", ""
 	}
 	s.Mode = "catalog"
+	s.Browser.CatalogActiveTarget = ""
 	if page >= 0 {
 		if page != s.Page {
 			s.Browser.InfoScroll.Y = 0
 		}
 		s.Page = page
 		s.Mode = ""
-		s.expandGroup(browserGroup(page))
 	}
 	if group != "~" {
 		s.Category = group
 		s.Browser.CatalogScroll.Y = 0
 	}
+	s.Browser.navRevealEpoch++
+	s.syncNavigationForRoute()
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
 	s.browserRemember(false)
 }
 
-func (s *State) browserNavigateModule(modKey string, reveal bool) {
+func (s *State) browserNavigateModule(modKey string) {
 	if len(browserModuleEntries(modKey)) == 0 {
 		return
 	}
@@ -316,18 +319,15 @@ func (s *State) browserNavigateModule(modKey string, reveal bool) {
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
-	if reveal {
-		s.revealBrowserModule(modKey)
+	if !browserQueryIncludesTarget(s.Query, modKey) {
+		s.Query = ""
 	}
+	s.Browser.CatalogActiveTarget = ""
+	s.Browser.navRevealEpoch++
+	s.syncNavigationForRoute()
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
 	s.browserRemember(false)
-}
-
-func (s *State) revealBrowserModule(modKey string) {
-	group, module := splitBrowserModuleKey(modKey)
-	*s.browserGroupOpen(group) = true
-	*s.browserModuleOpen(group, module) = true
 }
 
 func (s *State) browserRemember(replace bool) {
@@ -506,7 +506,7 @@ func (s *State) browserView(c *ui.Context) {
 					catalogScroll.TrackScroll(&b.CatalogScroll)
 				}
 				catalogScroll.Children(func() {
-					ui.Column(c).Width(catOuter).Padding(24, catPad, 48, catPad).Gap(24).Children(func() {
+					ui.Column(c).Width(catOuter).Padding(catalogScrollTopPad, catPad, 48, catPad).Gap(24).Children(func() {
 						if b.CatalogBuilt {
 							s.browserCatalog(c, catContent, max(float32(0), h-toolbarHeight))
 						}
@@ -529,7 +529,7 @@ func (s *State) browserView(c *ui.Context) {
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{
 								Icon:  icons.LayoutGrid(),
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.browserNavigateModule(modKey, true) })
+							}).OnClick(func() { s.browserNavigateModule(modKey) })
 						} else if entry.Legacy {
 							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -544,14 +544,14 @@ func (s *State) browserView(c *ui.Context) {
 								prevBtn := button.IconButton(c, galleryText(c.Locale(), "siblingPrev"), icons.ChevronLeft(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx == 0)
 								if siblingIdx > 0 {
 									prevEntry := siblings[siblingIdx-1]
-									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigate(prevEntry.Index, "~") })
+									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigateReference(prevEntry) })
 								}
 								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
 								c.Key("sibling-next")
 								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
 								if siblingIdx+1 < len(siblings) {
 									nextEntry := siblings[siblingIdx+1]
-									nextBtn.Tooltip(sidebarName(c.Locale(), nextEntry)).OnClick(func() { s.browserNavigate(nextEntry.Index, "~") })
+									nextBtn.Tooltip(sidebarName(c.Locale(), nextEntry)).OnClick(func() { s.browserNavigateReference(nextEntry) })
 								}
 							})
 						}
@@ -612,6 +612,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		s.leaveCurrentView()
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
+		s.Browser.CatalogActiveTarget = ""
 		s.browserRemember(true)
 	}
 	// Keep ordinary editor Escape semantics so the surrounding drawer can
@@ -635,7 +636,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 				s.browserNavigate(entry.Index, "~")
 			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
 				s.Category = ""
-				s.browserNavigateModule(modKey, true)
+				s.browserNavigateModule(modKey)
 			}
 		})
 		if s.Query != "" {

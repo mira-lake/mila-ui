@@ -54,7 +54,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				if d.Value == "中文 draft" {
 					t.Fatal("translation reset native undo")
 				}
-				wantAppearance := map[bool]string{true: "Dark Side of the Moon", false: "Bright Side of the Moon"}[dark]
+				wantAppearance := map[bool]string{true: "Moon dark", false: "Moon bright"}[dark]
 				appearance, ok := tt.AccessByRole(ui.RoleRadio, wantAppearance)
 				if !ok || !appearance.Checked {
 					t.Fatalf("localized toolbar appearance = %+v, want %q", appearance, wantAppearance)
@@ -152,5 +152,34 @@ func TestEnglishCatalogEntriesHaveNoChineseFallback(t *testing.T) {
 	custom := CatalogEntry{ID: "custom-probe", EnglishName: "Custom Probe", Purpose: "中文回退", PurposeKey: "quotaPoolRailPurpose"}
 	if got := catalogText("en", custom, "purpose"); got == "" || containsCJK(got) {
 		t.Fatalf("PurposeKey did not resolve English translation: %q", got)
+	}
+}
+
+func TestMoonAppearanceEnglishNamesLocked(t *testing.T) {
+	// Keep exact wording and casing for the two moon-themed English appearance names.
+	wantEnglish := map[string]string{
+		"shellLight":              "Moon bright",
+		"shellDark":               "Moon dark",
+		"radioCardLight":          "Moon bright",
+		"radioCardDark":           "Moon dark",
+		"foundationModeMoonLight": "Moon bright",
+		"foundationModeMoonDark":  "Moon dark",
+	}
+	for key, want := range wantEnglish {
+		if got := galleryText("en", key); got != want {
+			t.Errorf("en %s = %q, want locked name %q", key, got, want)
+		}
+	}
+	meaning := galleryText("en", "foundationThreeModesMeaning")
+	for _, want := range []string{"Moon bright", "Moon dark", "OLED Pure Black"} {
+		if !strings.Contains(meaning, want) {
+			t.Errorf("en foundationThreeModesMeaning = %q, missing %q", meaning, want)
+		}
+	}
+	if got := galleryText("zh-Hans", "foundationModeMoonLight"); got != "月之亮面 · Moon bright" {
+		t.Errorf("zh-Hans foundationModeMoonLight = %q", got)
+	}
+	if got := galleryText("zh-Hans", "foundationModeMoonDark"); got != "月之暗面 · Moon dark" {
+		t.Errorf("zh-Hans foundationModeMoonDark = %q", got)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const catalogScrollTopPad float32 = 12
+
 func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 	total := s.cachedCatalogProjection().total
 	title := navigationText(c.Locale(), s.Category)
@@ -18,34 +20,51 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 		title = galleryText(c.Locale(), "shellComponents")
 	}
 	catOuter, _, catPad := browserCatalogLayout(available)
-	ui.Row(c).Width(catOuter).AlignSelf(ui.Center).Padding(20, catPad, 0, catPad).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Shrink(0).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(28).FontWeight(600)
-			ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
-		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			s.browserPaletteButton(c)
-			ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
-			identities := append([]string{""}, browserGroups...)
-			options := make([]string, len(identities))
-			label := ""
-			for i, group := range identities {
-				options[i] = navigationText(c.Locale(), group)
-				if group == "" {
-					options[i] = galleryText(c.Locale(), "shellAll")
-				}
-				if s.Category == group {
-					label = options[i]
-				}
-			}
-			c.Key("browser-category")
-			ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Width(160).OnChange(func() {
-				for i, option := range options {
-					if label == option {
-						s.browserNavigate(-1, identities[i])
-						return
+	divider := ui.Transparent
+	if s.Browser.CatalogScroll.Y > 0.5 {
+		tok := uitheme.TokensFor(c.Theme())
+		if tok.Mode == uitheme.AppearanceBlack {
+			divider = tok.Border.Subtle
+		} else {
+			divider = c.Theme().Border.Alpha(.25)
+		}
+	}
+	c.Key("browser-catalog-toolbar")
+	ui.Column(c).FillWidth().AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(divider).Children(func() {
+		ui.Row(c).Width(catOuter).Padding(16, catPad, 14, catPad).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Shrink(0).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, title).FontSize(28).FontWeight(600)
+				ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				s.browserPaletteButton(c)
+				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+				identities := append([]string{""}, browserGroups...)
+				options := make([]string, len(identities))
+				label := ""
+				for i, group := range identities {
+					options[i] = navigationText(c.Locale(), group)
+					if group == "" {
+						options[i] = galleryText(c.Locale(), "shellAll")
+					}
+					if s.Category == group {
+						label = options[i]
 					}
 				}
+				c.Key("browser-category")
+				ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Width(160).OnChange(func() {
+					for i, option := range options {
+						if label == option {
+							group := identities[i]
+							if group != "" && !browserQueryIncludesTarget(s.Query, group) {
+								s.navigateBrowser(-1, group, true)
+							} else {
+								s.browserNavigate(-1, group)
+							}
+							return
+						}
+					}
+				})
 			})
 		})
 	})
@@ -89,6 +108,7 @@ type catalogLayoutGroup struct {
 	name             string
 	entryCount       int
 	firstSub, endSub int
+	top, bottom      float32
 }
 
 type catalogLayoutSubsection struct {
@@ -110,7 +130,7 @@ func (b *browserState) planCatalog(projection catalogProjection, columns int, to
 	y := top
 	for _, name := range projection.groups {
 		entries, sections := projection.groupCatalogSections(name)
-		group := catalogLayoutGroup{name: name, entryCount: len(entries), firstSub: len(plan.subsections)}
+		group := catalogLayoutGroup{name: name, entryCount: len(entries), firstSub: len(plan.subsections), top: y}
 		if len(entries) > 0 {
 			y += 44 // Group heading and its gap.
 			for i, sec := range sections {
@@ -146,11 +166,126 @@ func (b *browserState) planCatalog(projection catalogProjection, columns int, to
 			}
 			y += 24 // The next group's gap, or the last group's bottom padding.
 		}
+		group.bottom = y
 		group.endSub = len(plan.subsections)
 		plan.groups = append(plan.groups, group)
 	}
 	plan.height = y
 	return plan
+}
+
+// catalogScrollTarget resolves the sidebar target from the active layout plan
+// using the committed CatalogScroll.MaxY for bottom-reach detection when available.
+func (s *State) catalogScrollTarget(plan *catalogLayoutPlan, viewportH float32) string {
+	if plan == nil {
+		return ""
+	}
+	scrollMax := s.Browser.CatalogScroll.MaxY
+	if scrollMax <= 0 {
+		scrollMax = max(float32(0), plan.height-viewportH)
+	}
+	effectiveY := min(max(float32(0), s.Browser.CatalogScroll.Y), scrollMax)
+	return catalogScrollTargetForPlan(plan, effectiveY, viewportH, scrollMax)
+}
+
+// catalogScrollTargetForPlan resolves the sidebar group or module matching the
+// current catalog scroll position. Returning "" falls back to the route target
+// at the top of the list.
+func catalogScrollTargetForPlan(plan *catalogLayoutPlan, effectiveY, viewportH, maxScroll float32) string {
+	if plan == nil || len(plan.groups) == 0 || effectiveY <= 8 {
+		return ""
+	}
+	lead := min(float32(72), max(float32(16), viewportH/4))
+	anchorY := effectiveY + lead
+	var chosen *catalogLayoutGroup
+	for i := range plan.groups {
+		g := &plan.groups[i]
+		if g.entryCount == 0 {
+			continue
+		}
+		if g.top <= anchorY {
+			chosen = g
+		} else {
+			break
+		}
+	}
+	var activeSub *catalogLayoutSubsection
+	normalTarget := ""
+	if chosen != nil {
+		if chosen.name == pendingGroup {
+			normalTarget = pendingGroup
+		} else {
+			subs := plan.subsections[chosen.firstSub:chosen.endSub]
+			for i := range subs {
+				if subs[i].top <= anchorY {
+					activeSub = &subs[i]
+				} else {
+					break
+				}
+			}
+			switch {
+			case activeSub == nil:
+				normalTarget = chosen.name
+			case !activeSub.mergedSingles && activeSub.module != "":
+				normalTarget = activeSub.key
+			default:
+				rows := plan.rows[activeSub.firstRow:activeSub.endRow]
+				if len(rows) == 0 {
+					normalTarget = chosen.name
+				} else {
+					activeRow := rows[0]
+					for _, row := range rows {
+						if row.top <= anchorY {
+							activeRow = row
+						} else {
+							break
+						}
+					}
+					if len(activeRow.entries) > 0 && activeRow.entries[0].NavigationModule != "" {
+						normalTarget = browserModuleKey(chosen.name, activeRow.entries[0].NavigationModule)
+					} else {
+						normalTarget = chosen.name
+					}
+				}
+			}
+		}
+	}
+	if maxScroll > 8 && effectiveY >= maxScroll-2 {
+		for i := len(plan.groups) - 1; i >= 0; i-- {
+			g := plan.groups[i]
+			if g.entryCount == 0 {
+				continue
+			}
+			// If the reading anchor is already inside a trailing merged-singles grid
+			// where multiple rows fit in the viewport, keep the viewport's top-row
+			// module rather than jumping abruptly to the last row on the final pixels.
+			if g.endSub > g.firstSub {
+				lastSub := plan.subsections[g.endSub-1]
+				if lastSub.mergedSingles && activeSub != nil && activeSub.key == lastSub.key && normalTarget != "" {
+					return normalTarget
+				}
+			}
+			return catalogGroupLastTarget(plan, g)
+		}
+	}
+	return normalTarget
+}
+
+func catalogGroupLastTarget(plan *catalogLayoutPlan, g catalogLayoutGroup) string {
+	if g.name == pendingGroup || g.endSub <= g.firstSub {
+		return g.name
+	}
+	sub := plan.subsections[g.endSub-1]
+	if !sub.mergedSingles && sub.module != "" {
+		return sub.key
+	}
+	if sub.endRow > sub.firstRow {
+		lastRow := plan.rows[sub.endRow-1]
+		if len(lastRow.entries) > 0 && lastRow.entries[0].NavigationModule != "" {
+			return browserModuleKey(g.name, lastRow.entries[0].NavigationModule)
+		}
+	}
+	return g.name
 }
 
 func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, cardWidth float32) bool {
@@ -368,7 +503,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	clear(b.CatalogMountedRows)
 	b.CatalogMountedRows = b.CatalogMountedRows[:0]
 
-	baseY := float32(24)
+	baseY := catalogScrollTopPad
 	if hasFilterBar {
 		height := b.catalogFilterBar.Bounds(c).H
 		if height <= 0 {
@@ -387,12 +522,21 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	if viewportH <= 0 {
 		viewportH = max(float32(360), fallbackHeight)
 	}
+	b.catalogLastViewportH = viewportH
 	maxScroll := max(float32(0), plan.height-viewportH)
 	effectiveY := b.CatalogScroll.Y
 	if effectiveY < 0 {
 		effectiveY = 0
 	} else if effectiveY > maxScroll {
 		effectiveY = maxScroll
+	}
+	activeTarget := ""
+	if total > 0 {
+		activeTarget = s.catalogScrollTarget(plan, viewportH)
+	}
+	if b.CatalogActiveTarget != activeTarget {
+		b.CatalogActiveTarget = activeTarget
+		c.Invalidate()
 	}
 	const overscan = float32(480)
 	winTop := effectiveY - overscan
@@ -460,7 +604,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 								button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.Options{
 									EndIcon: icons.ArrowRight(),
 									Style:   button.Style{Variant: button.Quiet, Size: button.Small},
-								}).OnClick(func() { s.browserNavigateModule(modKey, true) })
+								}).OnClick(func() { s.browserNavigateModule(modKey) })
 							}
 						})
 					}

@@ -88,6 +88,7 @@ func (s *State) browserPalette(c *ui.Context) {
 			s.Query = strings.TrimSpace(query)
 			s.Mode = "catalog"
 			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogActiveTarget = ""
 			s.browserRemember(true)
 		},
 	})
@@ -199,7 +200,7 @@ func (s *State) runBrowserPaletteCommand(id string) {
 	default:
 		if code, ok := strings.CutPrefix(id, "form:"); ok {
 			if entry, found := LookupCatalogCode(code); found {
-				s.browserNavigate(entry.Index, "~")
+				s.browserNavigateReference(entry)
 			}
 		}
 	}

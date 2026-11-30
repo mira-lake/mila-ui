@@ -205,7 +205,7 @@ func TestCopiedAppearance(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 ` + radioCardCode(6, &radioCardDemo{}, "en") + `
 	}, 680, 300)
-	if err := tt.Click("Bright Side of the Moon"); err != nil {
+	if err := tt.Click("Moon bright"); err != nil {
 		t.Fatal(err)
 	}
 	want.Mode = theme.AppearanceLight
