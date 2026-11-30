@@ -455,6 +455,155 @@ func TestSegmentedLocaleMutationInheritedFontAndRTL(t *testing.T) {
 	})
 }
 
+func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
+	pairs := [][2]string{
+		{"7D", "14D"},
+		{"1D", "14D"},
+		{"7D", "30D"},
+		{"Q1", "Q2"},
+		{"A1", "B12"},
+	}
+	for _, pair := range pairs {
+		selected := "a"
+		options := []segmented.SegmentOption{
+			{ID: "a", Label: pair[0]},
+			{ID: "b", Label: pair[1]},
+		}
+		width := float32(468)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(width).Padding(20).Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Start).Gap(12).Children(func() {
+					ui.Column(c).MinWidth(0).Shrink(1).Children(func() {
+						ui.Text(c, "Title")
+					})
+					ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(func() {
+						c.Key("seg")
+						segmented.Segmented(c, &selected, options, segmented.Options{
+							Label:        "Range",
+							Size:         button.Small,
+							ReduceMotion: true,
+						})
+					})
+				})
+			})
+		}, 600, 240)
+		tt.Frame()
+		first, ok1 := tt.AccessByRole(ui.RoleRadio, pair[0])
+		second, ok2 := tt.AccessByRole(ui.RoleRadio, pair[1])
+		if !ok1 || !ok2 {
+			t.Fatalf("missing radios for %v: %v %v", pair, ok1, ok2)
+		}
+		if absSegmented(first.Bounds.Y-second.Bounds.Y) > 1 {
+			t.Fatalf("auto-width %v wrapped onto two rows: first=%+v second=%+v", pair, first.Bounds, second.Bounds)
+		}
+		if second.Bounds.X <= first.Bounds.X {
+			t.Fatalf("auto-width %v second item not right of first: first=%+v second=%+v", pair, first.Bounds, second.Bounds)
+		}
+	}
+
+	// Verify narrow wrap and clean recovery back to a single row when widened.
+	selected := "a"
+	options := []segmented.SegmentOption{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	}
+	width := float32(60)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(width).Children(func() {
+			c.Key("resize-seg")
+			segmented.Segmented(c, &selected, options, segmented.Options{
+				Label:        "Resize",
+				Size:         button.Small,
+				ReduceMotion: true,
+			})
+		})
+	}, 400, 320)
+	tt.Frame()
+	tt.Frame()
+	aNarrow, okA := tt.AccessByRole(ui.RoleRadio, "Alpha")
+	cNarrow, okC := tt.AccessByRole(ui.RoleRadio, "Gamma")
+	if !okA || !okC {
+		t.Fatalf("missing narrow radios: %v %v", okA, okC)
+	}
+	if cNarrow.Bounds.Y <= aNarrow.Bounds.Y+1 {
+		t.Fatalf("expected narrow segmented track to wrap: alpha=%+v gamma=%+v", aNarrow.Bounds, cNarrow.Bounds)
+	}
+	width = 360
+	tt.Frame()
+	tt.Frame()
+	aWide, _ := tt.AccessByRole(ui.RoleRadio, "Alpha")
+	cWide, _ := tt.AccessByRole(ui.RoleRadio, "Gamma")
+	if absSegmented(cWide.Bounds.Y-aWide.Bounds.Y) > 1 || cWide.Bounds.X <= aWide.Bounds.X {
+		t.Fatalf("widened segmented track did not recover single row: alpha=%+v gamma=%+v", aWide.Bounds, cWide.Bounds)
+	}
+	if tt.FramePending() {
+		t.Fatal("widened segmented track kept invalidating after settling")
+	}
+
+	// Empty-label iconless Small options still consume 12 DIP padding each (26 DIP total with gap).
+	// A 30 DIP container (22 DIP inner track) must wrap instead of overflowing, then settle cleanly.
+	t.Run("empty-labels-and-round-narrow-wrap-and-settle", func(t *testing.T) {
+		sel := "a"
+		opts := []segmented.SegmentOption{
+			{ID: "a", Label: "", Description: "first"},
+			{ID: "b", Label: "", Description: "second"},
+		}
+		boxW := float32(30)
+		ttEmpty := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(boxW).Children(func() {
+				c.Key("empty-seg")
+				segmented.Segmented(c, &sel, opts, segmented.Options{
+					Label:        "Empty",
+					Size:         button.Small,
+					ReduceMotion: true,
+				})
+			})
+		}, 240, 200)
+		ttEmpty.Frame()
+		ttEmpty.Frame()
+		var radios []ui.AccessInfo
+		for _, node := range ttEmpty.AccessAll() {
+			if node.Role == ui.RoleRadio {
+				radios = append(radios, node)
+			}
+		}
+		if len(radios) != 2 {
+			t.Fatalf("expected 2 empty-label radios, got %d", len(radios))
+		}
+		for _, r := range radios {
+			if r.Bounds.X+r.Bounds.W > boxW+0.5 {
+				t.Fatalf("empty-label radio overflowed %v DIP container: %+v", boxW, r.Bounds)
+			}
+		}
+		if absSegmented(radios[0].Bounds.Y-radios[1].Bounds.Y) <= 1 {
+			t.Fatalf("expected empty-label radios to wrap in 30 DIP container: %+v vs %+v", radios[0].Bounds, radios[1].Bounds)
+		}
+		if ttEmpty.FramePending() {
+			t.Fatal("narrow empty-label segmented track failed to settle")
+		}
+
+		boxW = 80
+		ttEmpty.Frame()
+		ttEmpty.Frame()
+		radios = radios[:0]
+		for _, node := range ttEmpty.AccessAll() {
+			if node.Role == ui.RoleRadio {
+				radios = append(radios, node)
+			}
+		}
+		if len(radios) != 2 || absSegmented(radios[0].Bounds.Y-radios[1].Bounds.Y) > 1 {
+			t.Fatalf("widened empty-label radios did not recover single row: %+v", radios)
+		}
+		if ttEmpty.FramePending() {
+			t.Fatal("widened empty-label segmented track failed to settle")
+		}
+	})
+}
+
 func BenchmarkSegmentedRebuild(b *testing.B) {
 	selected := "b"
 	options := []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}, {ID: "c", Label: "Month"}}

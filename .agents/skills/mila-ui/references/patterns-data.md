@@ -16,7 +16,7 @@ Package sources include [list](../../../../ui/list), [reorderlist](../../../../u
 | Counts, dots, online presence | `badge.Badge` / `BadgeBox` / `PresenceAvatar` (`Badge-01`..`06`) | Wrap with `badge.WithCutoutColor` on tinted cards |
 | Status/category/removable pills | `tag.Tag` / `LinkTag` / `CheckableTag` (`Tag-01`..`07`) | `OnClose` shows remove button; host owns slice |
 | Capacity, usage & reading rows | `meter.CapacityBar` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`) | `Unknown: true` renders empty track distinct from `0` |
-| Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; zero background sampling |
+| Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; `BarChart` supports segmented stacks, shares & external highlight; zero background sampling |
 | Duration & event timestamps | `timer.Timer`, `timer.Controls`, `timer.RelativeTime` (`Timer-01`..`07`, `RelativeTime-01`..`02`) | Host supplies `Now` and owns clock ticks |
 | Loading states | `spinner.Spinner`, `progressring.Ring`, `skeleton.Group` (`Spinner-01`, `ProgressRing-01`, `Skeleton-01`..`08`) | Indeterminate orbit vs discrete steps vs layout shell |
 | Scroll reading progress | `scrollprogress.Scroll` / `Bar` / `Ring` (`ScrollProgress-01`) | Four-edge hairline (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact hollow ring, and `HideScrollbar` wrapper |

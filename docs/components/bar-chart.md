@@ -1,8 +1,9 @@
 # Bar charts
 
 `BarChart` compares categories using native MyGo Band, Plot and Rect marks.
-Discover seven forms, `BarChart-01..07`: vertical, horizontal ranking, grouped,
-stacked, normalized, signed changes and per-category target comparison.
+Discover nine forms, `BarChart-01..09`: vertical, horizontal ranking, grouped,
+stacked, normalized, signed changes, per-category target comparison, vertical
+segmented stacked breakdown, and horizontal segmented stacked breakdown.
 
 Example imports for this page:
 
@@ -113,6 +114,36 @@ timer or data job.
 Both orientations sample the bottom axis labels to fit the plot width. These
 are numeric ticks for horizontal bars and category labels for vertical bars.
 Horizontal bars also cap the width of the category labels on the left.
+
+## Segmented blocks, compact chrome and breakdown readouts
+
+`BarChartOptions` also supports compact, card-friendly composition without
+affecting the default forms above:
+
+- `Segmented` draws `BarStacked` and `BarNormalized` categories as individual
+  rounded blocks separated by a 2 DIP gap along the value axis, guarantees a
+  3 DIP minimum visible floor for tiny nonzero segments while preserving total
+  stack proportions when space permits, and renders a single neutral baseline
+  slot for complete all-zero categories (never for missing `NaN` or all-hidden
+  stacks). Both vertical and horizontal (`Horizontal: true`) orientations use
+  the same domain-clipped layout.
+- `HideLabel` omits the visible title and unit header while preserving `Label`
+  and `Unit` for assistive readings; `HideValueAxis` omits numeric value ticks,
+  gridlines and baseline rules while retaining category labels (using tight
+  auto-range headroom when `Range` is nil); `HideHelp` omits the visible footer
+  hint while keeping keyboard instructions in the plot's accessible description.
+- `ShowShares` appends compact percentage shares to complete nonnegative
+  `BarStacked` readouts (`<0.1%` for tiny positive shares; `BarNormalized`
+  keeps fixed one-decimal percentages). `SortReadoutByValue` orders visible
+  series descending by value and omits zero-value series on complete categories
+  while keeping missing (`NaN`) entries and totals. Visual readouts,
+  `area.Value` and keyboard announcements share one readout model; moving the
+  pointer directly over a bar mark emphasizes that series row inside the
+  floating readout.
+- `HighlightSeriesID` accepts an external series highlight from a host-owned
+  series list or legend, `OnVisibilityChange` reports built-in legend
+  visibility toggles after state commits, and `BarChartState.SeriesColor`
+  returns a series' resolved base color under the active theme.
 
 `BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
 

@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 521 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 531 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -41,9 +41,11 @@ The inventory lists all 521 active forms in display order. Sidebar positions cou
 - **侧边栏**: `Sidebar-01`, `Sidebar-02`, `Sidebar-03`, `Sidebar-04`, `Sidebar-05`, `Sidebar-06`, `Sidebar-07`, `Sidebar-08`, `Sidebar-09`.
 - **步骤条**: `Stepper-01`, `Stepper-02`, `Stepper-03`, `Stepper-04`, `Stepper-05`, `Stepper-06`, `Stepper-07`.
 - **页面过渡**: `PageTransition-01`.
+- **视图对比**: `Compare-01`, `Compare-02`, `Compare-03`.
 - **面板滑出揭示**: `PanelReveal-01`.
 - **文本动效**: `TextMotion-01`.
 - **双态变形图标**: `MorphIcon-01`.
+- **液态动作簇**: `ActionCluster-01`, `ActionCluster-02`, `ActionCluster-03`.
 - **任务清单**: `TaskChecklist-01`, `TaskChecklist-02`.
 - **列表与时间线**: `List-01`, `List-02`, `List-03`, `Timeline-01`.
 - **拖拽排序列表**: `ReorderableList-01`, `ReorderableList-02`, `ReorderableList-03`, `ReorderableList-04`, `ReorderableList-05`.
@@ -94,13 +96,14 @@ The inventory lists all 521 active forms in display order. Sidebar positions cou
 - **日期时间滚轮**: `DateReel-01`, `DateReel-02`, `DateReel-03`, `DateReel-04`.
 - **折线图**: `LineChart-01`, `LineChart-02`, `LineChart-03`, `LineChart-04`, `LineChart-05`, `LineChart-06`.
 - **面积图**: `AreaChart-01`, `AreaChart-02`, `AreaChart-03`, `AreaChart-04`, `AreaChart-05`.
-- **柱状图**: `BarChart-01`, `BarChart-02`, `BarChart-03`, `BarChart-04`, `BarChart-05`, `BarChart-06`, `BarChart-07`.
+- **柱状图**: `BarChart-01`, `BarChart-02`, `BarChart-03`, `BarChart-04`, `BarChart-05`, `BarChart-06`, `BarChart-07`, `BarChart-08`, `BarChart-09`.
 - **饼环图**: `PieChart-01`, `PieChart-02`, `PieChart-03`, `PieChart-04`.
 - **迷你趋势图**: `Sparkline-01`, `Sparkline-02`, `Sparkline-03`.
 - **环形仪表**: `Gauge-01`, `Gauge-02`, `Gauge-03`, `Gauge-04`, `Gauge-05`.
 - **活动热力图**: `ActivityHeatmap-01`, `ActivityHeatmap-02`, `ActivityHeatmap-03`, `ActivityHeatmap-04`, `ActivityHeatmap-05`, `ActivityHeatmap-06`.
 - **活动地形**: `ActivityTerrain-01`, `ActivityTerrain-02`, `ActivityTerrain-03`, `ActivityTerrain-04`.
 - **活动指示器**: `ActivityIndicator-01`, `ActivityIndicator-02`.
+- **服务状态条**: `StatusBar-01`.
 
 ### 工作台与场景
 
@@ -136,3 +139,4 @@ The inventory lists all 521 active forms in display order. Sidebar positions cou
   settings come before the usage code.
 - **模型选择器**: `ModelSelector-01`, `ModelSelector-02`, `ModelSelector-03`.
 - **订阅水池**: `QuotaPool-01`, `QuotaPool-02`, `QuotaPool-03`, `QuotaPool-04`.
+- **机器视图**: `MachineView-01`.

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type plotMotion struct {
@@ -33,26 +34,48 @@ func (m *plotMotion) active(c *ui.Context, r, clip ui.Rect) bool {
 	return !m.disabledAtPaint(c) && paintutil.PaintActive(c, r, clip)
 }
 
-type barMarkMotion struct {
-	owner    *BarChartState
-	revision uint64
-	paused   bool
-	stop     bool
+type barMotionKey struct {
+	owner      *BarChartState
+	revision   uint64
+	visibility uint64
+	mode       BarChartMode
+	horizontal bool
+	segmented  bool
+	domLo      float64
+	domHi      float64
 }
 
-func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, state *BarChartState, still bool) {
-	mounted := m.owner != nil
-	if m.owner != state || m.revision != state.revision {
-		m.owner, m.revision = state, state.revision
-		// A new value can arrive in the same build that enables the chart.
-		// The paint watch checks the completed ancestor tree again.
+type barMarkMotion struct {
+	key      barMotionKey
+	paused   bool
+	stop     bool
+	snap     bool
+	settling time.Time
+}
+
+func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, key barMotionKey, still, snapLayout bool) {
+	mounted := m.key.owner != nil
+	geomChanged := m.key != key
+	if geomChanged {
+		m.key = key
+		// A new value or domain can arrive in the same build that enables the
+		// chart. The paint watch checks the completed ancestor tree again.
 		if !still {
 			guard.disabled = false
 		}
+		if mounted && !still && !snapLayout {
+			m.settling = c.Now().Add(theme.DurationSpring)
+		} else {
+			m.settling = time.Time{}
+		}
 	}
 	paused := still || guard.disabled
+	if paused {
+		m.settling = time.Time{}
+	}
 	m.stop = mounted && paused && !m.paused
 	m.paused = paused
+	m.snap = snapLayout && !geomChanged
 	if m.stop {
 		// Removing a native transition cancels its in-flight channels.
 		// Reattach it at rest to retain the origin of the next update.
@@ -60,11 +83,22 @@ func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, state *BarChar
 	}
 }
 
+func (m *barMarkMotion) settlingRemaining(now time.Time) time.Duration {
+	if m.paused || m.settling.IsZero() {
+		return 0
+	}
+	if remain := m.settling.Sub(now); remain > 0 {
+		return remain
+	}
+	m.settling = time.Time{}
+	return 0
+}
+
 func (m *barMarkMotion) apply(mark ui.Element, duration time.Duration) {
 	if m.stop {
 		return
 	}
-	if m.paused {
+	if m.paused || m.snap {
 		duration = -1
 	}
 	mark.Transition(ui.ElementTransition{Duration: duration})

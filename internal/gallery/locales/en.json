@@ -8033,5 +8033,19 @@
   "actionClusterBotBuild": "Build guard",
   "actionClusterBotTest": "Test watcher",
   "actionClusterBotAlert": "Alert guard",
-  "actionClusterBotsRunning": "Active guards"
+  "actionClusterBotsRunning": "Active guards",
+  "barSegmentedContract": "Segmented stacked bars render frameless directly on the host surface while callers own period ranges, totals, and surrounding layout. Clicking a series row toggles active and inactive state, and hovering an active row passes HighlightSeriesID to emphasize that series across bars on the same frame. Hovering a bar inspects the full day total with nonzero sources sorted descending alongside shares; complete zero days show a neutral baseline slot and tiny nonzero segments retain a minimum visible thickness.",
+  "barSegmentedHeading": "Token spend",
+  "barSegmentedHorizontal": "Horizontal bars",
+  "barSegmentedOther": "Other",
+  "barSegmentedPlotLabel": "Daily token spend segmented stacked bars",
+  "barSegmentedPurpose0": "Frameless vertical segmented stacked bars for 7-day and 14-day daily totals with active/inactive series toggles and full-day breakdown readouts.",
+  "barSegmentedPurpose1": "Frameless horizontal segmented stacked bars with upright category labels suited to longer multi-day lists.",
+  "barSegmentedRange14DSubtitle": "Last 14 days · Nov 17 – 30",
+  "barSegmentedRange7DSubtitle": "Last 7 days · Nov 24 – 30",
+  "barSegmentedRangeLabel": "Time range",
+  "barSegmentedSpike": "Simulate peak spike",
+  "barSegmentedTitle0": "Segmented Stacked Bar Chart",
+  "barSegmentedTitle1": "Horizontal Segmented Bar Chart",
+  "barSegmentedZeroDay": "Simulate zero day"
 }

@@ -10763,5 +10763,19 @@
   "actionClusterBotBuild": "构建巡检助手",
   "actionClusterBotTest": "测试守护助手",
   "actionClusterBotAlert": "日志告警助手",
-  "actionClusterBotsRunning": "运行中守护助手"
+  "actionClusterBotsRunning": "运行中守护助手",
+  "barSegmentedContract": "分块堆叠柱状图保持无外框直铺画布，周期切换、聚合统计与宿主布局均由调用方持有；点击下方系列行切换激活与隐藏，悬停系列行通过 HighlightSeriesID 同帧联动高亮跨天柱块；悬停某天柱条展示当日合计与非零来源降序明细及占比，空日保留轻基线槽位，极小非零段保留最小可见厚度。",
+  "barSegmentedHeading": "Token 消耗",
+  "barSegmentedHorizontal": "横向条",
+  "barSegmentedOther": "其他",
+  "barSegmentedPlotLabel": "每日 Token 消耗分块堆叠图",
+  "barSegmentedPurpose0": "以 7 天与 14 天竖向分块圆角堆叠柱展示每日总量与分来源构成，无外框直铺画布，支持图例激活开关与当日明细浮层。",
+  "barSegmentedPurpose1": "以横向分块堆叠条按天竖排展示每日构成，文字保持正向可读，适配更多天数列表。",
+  "barSegmentedRange14DSubtitle": "近 14 天 · 11/17 – 11/30",
+  "barSegmentedRange7DSubtitle": "近 7 天 · 11/24 – 11/30",
+  "barSegmentedRangeLabel": "时间范围",
+  "barSegmentedSpike": "模拟单日峰值",
+  "barSegmentedTitle0": "分块堆叠柱状图",
+  "barSegmentedTitle1": "横向分块堆叠图",
+  "barSegmentedZeroDay": "模拟零消耗日"
 }

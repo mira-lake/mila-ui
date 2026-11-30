@@ -5,7 +5,9 @@ import (
 	"math"
 	"slices"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // BarChartCategory preserves host order and original identity through ranking.
@@ -38,6 +40,7 @@ type BarChartState struct {
 	categoriesRev uint64
 	targets       []BarChartTarget
 	targetIndex   map[string]int
+	seriesIndex   map[string]int
 	geometry      *areaChartGeometry
 	stackEnds     []barStackEnds
 	categories    barCategoryLayout
@@ -113,6 +116,11 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if s.trend.revision != revision {
 		s.geometry = nil
 		s.stackEnds = nil
+		idx := make(map[string]int, len(s.trend.data.Series))
+		for i, series := range s.trend.data.Series {
+			idx[series.ID] = i
+		}
+		s.seriesIndex = idx
 	}
 	return nil
 }
@@ -194,3 +202,16 @@ func (s *BarChartState) SetSeriesVisible(id string, visible bool) bool {
 // SeriesVisible reports whether id names a series in the current snapshot
 // that is enabled for display. New series are visible by default.
 func (s *BarChartState) SeriesVisible(id string) bool { return s.trend.SeriesVisible(id) }
+
+// SeriesColor returns the base display color BarChart resolves for id under t,
+// honoring explicit series colors and stable automatic palette assignments.
+// Hover dimming, selection attenuation and NegativeColor overrides apply on top
+// of this base color during rendering. Returns zero ui.Color if id is absent.
+func (s *BarChartState) SeriesColor(t *ui.Theme, id string) ui.Color {
+	i, ok := s.seriesIndex[id]
+	if !ok || i < 0 || i >= len(s.trend.data.Series) {
+		return ui.Color{}
+	}
+	tok := theme.TokensFor(t)
+	return s.trend.lineColor(tok, s.trend.data.Series[i])
+}
