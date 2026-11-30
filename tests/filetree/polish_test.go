@@ -2,11 +2,13 @@ package filetree_test
 
 import (
 	"bytes"
+	"runtime"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
 func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
@@ -296,7 +298,9 @@ func TestFileTreeCollapsedCompactSplitKeepsVisibleAncestor(t *testing.T) {
 	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Children: s.Nodes[0].Children}
 	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	s.Nodes[0].Expanded = false
-	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.Options{Compact: true}) }, 500, 400)
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.Options{Compact: true, FolderClick: filetree.FileTreeFolderClickSelectOnly})
+	}, 500, 400)
 	tt.Click("src / inner")
 	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetree.FileNode{ID: "new", Name: "new.go", Path: "/src/new.go"})
 	s.Invalidate()
@@ -398,4 +402,329 @@ func TestFileTreeCompactDragHoverReadsOnceAfterSynchronousFailure(t *testing.T) 
 	if len(reads) != 1 || reads[0].Item != s.Item(dest) {
 		t.Fatalf("hover did not issue exactly one read of the original compact target: %v", reads)
 	}
+}
+
+func TestFileTreeFolderClickToggleAndSelectOnly(t *testing.T) {
+	// Default (zero value) toggles expandable directories on plain primary click
+	// and Enter, while protecting modifier multi-select, arrows, trailing buttons,
+	// and keyboard cursor moves.
+	s := outlineTestTree()
+	s.Nodes[0].Expanded = false
+	unread := &filetree.FileNode{ID: "lazy", Name: "lazy", Path: "/lazy", Directory: true}
+	s.Nodes = append(s.Nodes, unread)
+	var reads []filetree.FileTreeRead
+	trailingClicks := 0
+	opts := filetree.Options{
+		Multiple: true,
+		Read:     func(q filetree.FileTreeRead) { reads = append(reads, q) },
+		Trailing: func(c *ui.Context, item filetree.Item) {
+			if item.ID == "src" {
+				ui.Button(c.Key("info"), "Info").OnClick(func() { trailingClicks++ })
+			}
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, opts)
+	}, 520, 420)
+
+	// 1. Plain click on closed folder expands it and selects it.
+	if err := tt.Click("src"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Nodes[0].Expanded || !tt.HasText("one.go") {
+		t.Fatal("default plain click did not expand folder")
+	}
+
+	// 2. Rapid second click (within double-click window) collapses it cleanly once.
+	tt.Advance(20 * time.Millisecond)
+	if err := tt.Click("src"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Nodes[0].Expanded || tt.HasText("one.go") {
+		t.Fatal("rapid second click did not collapse folder cleanly")
+	}
+
+	// 3. Clicking the trailing control does not toggle the folder.
+	if err := tt.Click("Info"); err != nil {
+		t.Fatal(err)
+	}
+	if trailingClicks != 1 || s.Nodes[0].Expanded {
+		t.Fatalf("trailing click=%d expanded=%t, want 1 and false", trailingClicks, s.Nodes[0].Expanded)
+	}
+
+	// 4. Clicking the left disclosure arrow toggles once without double-firing.
+	srcRow, ok := tt.AccessByRole(ui.RoleTreeItem, "src")
+	if !ok {
+		t.Fatal("missing src tree item")
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.ClickAt(srcRow.Bounds.X+14, srcRow.Bounds.Y+srcRow.Bounds.H/2)
+	if !s.Nodes[0].Expanded || !tt.HasText("one.go") {
+		t.Fatal("arrow click failed or double-toggled folder")
+	}
+
+	// 5. Ctrl+click (even rapid double Ctrl+click) does not collapse the folder.
+	tt.Advance(500 * time.Millisecond)
+	if err := tt.ClickWith(ui.Ctrl, "src"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(20 * time.Millisecond)
+	if err := tt.ClickWith(ui.Ctrl, "src"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Nodes[0].Expanded {
+		t.Fatal("Ctrl+click unexpectedly toggled folder expansion")
+	}
+
+	// 6. Plain click on an unread directory expands it and starts exactly one read.
+	if err := tt.Click("lazy"); err != nil {
+		t.Fatal(err)
+	}
+	if !unread.Expanded || len(reads) != 1 || reads[0].Node != "lazy" {
+		t.Fatalf("plain click on unread dir: expanded=%t reads=%v", unread.Expanded, reads)
+	}
+
+	// 7. Complete empty directory does not expand on click.
+	if err := tt.Click("docs"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Nodes[1].Expanded {
+		t.Fatal("complete empty directory should not expand on click")
+	}
+
+	// 8. Arrow navigation over a directory does not expand it; Enter toggles it.
+	s.Nodes[0].Expanded = false
+	s.Invalidate()
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	if s.Nodes[0].Expanded {
+		t.Fatal("keyboard Up over collapsed folder should not auto-expand it")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !s.Nodes[0].Expanded {
+		t.Fatal("Enter on focused folder did not toggle expansion")
+	}
+
+	// 9. SelectOnly mode restores classic click-to-select-only behavior.
+	s.Nodes[0].Expanded = false
+	s.Invalidate()
+	opts.FolderClick = filetree.FileTreeFolderClickSelectOnly
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	if err := tt.Click("src"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Nodes[0].Expanded || tt.HasText("one.go") {
+		t.Fatal("FileTreeFolderClickSelectOnly unexpectedly expanded folder on click")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if s.Nodes[0].Expanded {
+		t.Fatal("FileTreeFolderClickSelectOnly unexpectedly expanded folder on Enter")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !s.Nodes[0].Expanded || !tt.HasText("one.go") {
+		t.Fatal("FileTreeFolderClickSelectOnly broke keyboard Right disclosure")
+	}
+}
+
+func TestFileTreeFolderClickReleaseIndentAndMultiSelectEnter(t *testing.T) {
+	t.Run("RapidSecondPressWaitsForReleaseAndRespectsCancelDragAndCursorShift", func(t *testing.T) {
+		src := &filetree.FileNode{
+			ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{{ID: "one", Name: "one.go", Path: "/src/one.go"}},
+		}
+		docs := &filetree.FileNode{
+			ID: "docs", Name: "docs", Path: "/docs", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{{ID: "guide", Name: "guide.md", Path: "/docs/guide.md"}},
+		}
+		lazy := &filetree.FileNode{ID: "lazy", Name: "lazy", Path: "/lazy", Directory: true, Expanded: true}
+		s := filetree.State{Nodes: []*filetree.FileNode{src, docs, lazy}}
+		var reads []filetree.FileTreeRead
+		var actions []filetree.FileTreeActionRequest
+		tt := ui.NewTester(func(c *ui.Context) {
+			filetree.FileTree(c, &s, filetree.Options{
+				Read:   func(q filetree.FileTreeRead) { reads = append(reads, q) },
+				Action: func(q filetree.FileTreeActionRequest) { actions = append(actions, q) },
+			})
+		}, 520, 420)
+
+		rowCenter := func(label string) (float32, float32) {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("missing row %q", label)
+			}
+			// Stay clearly right of the indent + 18px disclosure arrow.
+			return r.X + 80, r.Y + r.H/2
+		}
+
+		// 1. Expand src, then hold rapid 2nd press: must not collapse before release or after cancel.
+		sx, sy := rowCenter("src")
+		tt.ClickAt(sx, sy)
+		if !src.Expanded {
+			t.Fatal("first click did not expand src")
+		}
+		tt.Advance(20 * time.Millisecond)
+		tt.Press(sx, sy)
+		if !src.Expanded {
+			t.Fatal("rapid second press collapsed src before release")
+		}
+		tt.CancelPress()
+		if !src.Expanded {
+			t.Fatal("canceled rapid second press collapsed src")
+		}
+
+		// 1b. A rapid 3rd click after a canceled 2nd press still collapses src cleanly.
+		tt.Advance(20 * time.Millisecond)
+		tt.ClickAt(sx, sy)
+		if src.Expanded {
+			t.Fatal("rapid third click after cancel did not collapse src")
+		}
+
+		// 2. Rapid second press followed by drag onto docs must move without collapsing src.
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(sx, sy)
+		if !src.Expanded {
+			t.Fatal("slow click did not re-expand src")
+		}
+		dx, dy := rowCenter("docs")
+		tt.Advance(20 * time.Millisecond)
+		tt.Press(sx, sy)
+		if !src.Expanded {
+			t.Fatal("rapid second press before drag collapsed src")
+		}
+		tt.Move(sx+10, sy)
+		tt.Move(dx, dy)
+		tt.Release(dx, dy)
+		if !src.Expanded {
+			t.Fatal("dragging from rapid second press collapsed src")
+		}
+		if len(actions) != 1 || actions[0].Action != filetree.FileTreeMove || actions[0].Target != s.Item(docs) {
+			t.Fatalf("drag from rapid second press did not issue expected move: %+v", actions)
+		}
+		s.ResolveAction(actions[0], "")
+		tt.Frame()
+
+		// 3. Unread directory: collapse, rapid 2nd press + move outside + release must neither expand nor read.
+		lx, ly := rowCenter("lazy")
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(lx, ly)
+		if lazy.Expanded || len(reads) != 0 {
+			t.Fatalf("collapsing unread lazy: expanded=%t reads=%v", lazy.Expanded, reads)
+		}
+		tt.Advance(20 * time.Millisecond)
+		tt.Press(lx, ly)
+		if lazy.Expanded || len(reads) != 0 {
+			t.Fatalf("rapid second press on collapsed unread dir triggered expansion/read before release: expanded=%t reads=%v", lazy.Expanded, reads)
+		}
+		dx, dy = rowCenter("docs")
+		tt.Move(dx, dy)
+		tt.Release(dx, dy)
+		if lazy.Expanded || len(reads) != 0 {
+			t.Fatalf("releasing rapid second press outside unread dir triggered expansion/read: expanded=%t reads=%v", lazy.Expanded, reads)
+		}
+
+		// 4. Cursor shifts to docs between 1st click and rapid 2nd press+release on src: must toggle src, not docs.
+		tt.Advance(600 * time.Millisecond)
+		sx, sy = rowCenter("src")
+		if !src.Expanded {
+			tt.ClickAt(sx, sy)
+			tt.Advance(600 * time.Millisecond)
+		}
+		tt.ClickAt(sx, sy)
+		if src.Expanded {
+			t.Fatal("click did not collapse src before shift check")
+		}
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(sx, sy)
+		if !src.Expanded {
+			t.Fatal("click did not expand src before shift check")
+		}
+		s.Selected = "docs"
+		tt.Frame()
+		tt.Advance(20 * time.Millisecond)
+		tt.Press(sx, sy)
+		if !src.Expanded || docs.Expanded {
+			t.Fatalf("press after cursor shift toggled early: src=%t docs=%t", src.Expanded, docs.Expanded)
+		}
+		tt.Release(sx, sy)
+		if src.Expanded || docs.Expanded {
+			t.Fatalf("release after cursor shift toggled wrong folder: src=%t docs=%t", src.Expanded, docs.Expanded)
+		}
+	})
+
+	t.Run("DeepIndentClickTogglesFolder", func(t *testing.T) {
+		deep := &filetree.FileNode{
+			ID: "deep", Name: "deep", Path: "/root/mid/deep", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{{ID: "leaf", Name: "leaf.go", Path: "/root/mid/deep/leaf.go"}},
+		}
+		mid := &filetree.FileNode{
+			ID: "mid", Name: "mid", Path: "/root/mid", Directory: true, Loaded: true, Expanded: true,
+			Children: []*filetree.FileNode{deep},
+		}
+		root := &filetree.FileNode{
+			ID: "root", Name: "root", Path: "/root", Directory: true, Loaded: true, Expanded: true,
+			Children: []*filetree.FileNode{mid},
+		}
+		s := filetree.State{Nodes: []*filetree.FileNode{root}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			filetree.FileTree(c, &s, filetree.Options{})
+		}, 480, 360)
+
+		deepRow, ok := tt.AccessByRole(ui.RoleTreeItem, "deep")
+		if !ok {
+			t.Fatal("missing deep tree item")
+		}
+		// Depth 2 indent spans [0..30) left of the disclosure arrow at [30..48).
+		indentX := deepRow.Bounds.X + 12
+		indentY := deepRow.Bounds.Y + deepRow.Bounds.H/2
+		tt.ClickAt(indentX, indentY)
+		if !deep.Expanded || !tt.HasText("leaf.go") {
+			t.Fatal("first click on deep folder indent area did not expand it")
+		}
+		tt.Advance(20 * time.Millisecond)
+		tt.ClickAt(indentX, indentY)
+		if deep.Expanded || tt.HasText("leaf.go") {
+			t.Fatal("rapid second click on deep folder indent area did not collapse it")
+		}
+	})
+
+	t.Run("MultipleModeEnterOnUnselectedDirectoryUpdatesSelection", func(t *testing.T) {
+		if runtime.GOOS == "darwin" {
+			t.Skip("Ctrl+Down cursor-only navigation is non-macOS native list behavior")
+		}
+		readme := &filetree.FileNode{ID: "readme", Name: "README.md", Path: "/README.md"}
+		src := &filetree.FileNode{
+			ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: false,
+			Children: []*filetree.FileNode{{ID: "one", Name: "one.go", Path: "/src/one.go"}},
+		}
+		s := filetree.State{Nodes: []*filetree.FileNode{readme, src}}
+		var callbacks [][]filetree.Item
+		tt := ui.NewTester(func(c *ui.Context) {
+			filetree.FileTree(c, &s, filetree.Options{
+				Multiple:    true,
+				OnSelection: func(items []filetree.Item) { callbacks = append(callbacks, items) },
+			})
+		}, 480, 360)
+
+		if err := tt.Click("README.md"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyDown)
+		before := s.Selection()
+		if len(before) != 1 || before[0].ID != "readme" || src.Expanded {
+			t.Fatalf("Ctrl+Down should move cursor without selecting or expanding src: sel=%v expanded=%t", before, src.Expanded)
+		}
+		callbacks = nil
+		tt.Key(0, ui.KeyEnter)
+		after := s.Selection()
+		if !src.Expanded {
+			t.Fatal("Enter on unselected cursor directory did not expand it")
+		}
+		if len(after) != 1 || after[0].ID != "src" {
+			t.Fatalf("Enter on unselected cursor directory did not update Selection(): got %v", after)
+		}
+		if len(callbacks) != 1 || len(callbacks[0]) != 1 || callbacks[0][0].ID != "src" {
+			t.Fatalf("Enter on unselected cursor directory should emit one OnSelection([src]): got %v", callbacks)
+		}
+	})
 }

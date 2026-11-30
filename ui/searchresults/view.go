@@ -37,9 +37,13 @@ type Preview struct {
 type Options struct {
 	Width, Height float32
 	ReduceMotion  bool
-	OnSearch      func(Request)
-	OnOpen        func(Result)
-	Preview       func(*ui.Context, Preview) ui.Element
+	// IconTint scales the semantic color concentration of result and reader
+	// file type icons from 0% neutral monochrome to 100% vivid semantic tint.
+	// The zero value uses theme.DefaultTagTintPercent (40%).
+	IconTint theme.Tint
+	OnSearch func(Request)
+	OnOpen   func(Result)
+	Preview  func(*ui.Context, Preview) ui.Element
 }
 
 const (
@@ -51,12 +55,13 @@ const (
 )
 
 type panelView struct {
-	s       *State
-	options Options
-	tokens  theme.Tokens
-	text    func(string) string
-	narrow  bool
-	divider ui.Color
+	s           *State
+	options     Options
+	tokens      theme.Tokens
+	iconPalette icons.FileTypePalette
+	text        func(string) string
+	narrow      bool
+	divider     ui.Color
 }
 
 // Panel builds a query editor, native virtual list and retained preview slot.
@@ -97,7 +102,15 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		frameBorder, dividerColor = tok.Border.Base, tok.Border.Base
 	}
 
-	panel := panelView{s: s, options: o, tokens: tok, text: text, narrow: narrow, divider: dividerColor}
+	panel := panelView{
+		s:           s,
+		options:     o,
+		tokens:      tok,
+		iconPalette: icons.NewFileTypePalette(tok, t.TextMuted),
+		text:        text,
+		narrow:      narrow,
+		divider:     dividerColor,
+	}
 	root := ui.Column(c).Width(width).MaxWidthPercent(100).Height(height).MinWidth(0).
 		Background(panelBg).Border(panelBorder, frameBorder).Radius(theme.RadiusPanel).Clip()
 	submit := func() {
@@ -265,14 +278,6 @@ func onSelectionClick(b ui.Element, target selectionKey, click func()) {
 			click()
 		}
 	})
-}
-
-func documentIcon(title string) *ui.SVG {
-	lower := strings.ToLower(title)
-	if strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".txt") {
-		return icons.FileText()
-	}
-	return icons.FileCode()
 }
 
 func keyHint(c *ui.Context, muted ui.Color, label string, keys ...string) {

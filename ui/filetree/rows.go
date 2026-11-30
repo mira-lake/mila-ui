@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *treeView) fileRow(c *ui.Context, key Item, docked bool) {
+func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dirRowHook, indentClicked, indentDouble bool) {
 	m, o, tok := v.m, v.o, v.tok
 	n, row := m.index[key], m.Rows[key]
 	missing := n == nil
@@ -32,7 +32,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool) {
 		m.drawGuides(content, row, tok.Border, rtl)
 	}
 	content.Children(func() {
-		fileTreeDrawGlyph(c, n, m.Outline.Open.Has(key), o.MonochromeIcons, tok.Text.Muted)
+		fileTreeDrawGlyph(c, v.iconPalette, n, m.Outline.Open.Has(key), fileTreeIconTint(o, n.Ignored), tok.Text.Muted)
 		if m.Edit == key && m.editAction == FileTreeRename {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				v.nameEditor(c)
@@ -74,11 +74,46 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool) {
 		if o.Trailing != nil {
 			width := positiveSize(o.TrailingWidth, 76)
 			ui.Row(c.Key("host-trailing")).Width(width).MinWidth(0).Shrink(0).AlignItems(ui.Center).Justify(ui.End).
-				Children(func() { o.Trailing(c, key) })
+				ObserveInput(func(ev ui.InputEvent) {
+					if ev.Button == 0 && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp) {
+						m.dirPress, m.dirRelease = nil, nil
+					}
+				}).Children(func() { o.Trailing(c, key) })
 		}
 	})
 	if docked {
 		return
+	}
+	if o.FolderClick != FileTreeFolderClickSelectOnly && n.Directory && row.children != nil &&
+		!(m.Edit == key && m.editAction == FileTreeRename) {
+		if indentHook != nil {
+			indentHook.key = key
+		}
+		contentHook := &dirRowHook{m: m, key: key}
+		content.ObserveInput(contentHook.observe)
+		queueToggle := func() {
+			v.queueInput(func(live *treeView) {
+				if live.o.FolderClick != FileTreeFolderClickSelectOnly {
+					live.toggleDirectory(key)
+				}
+			})
+		}
+		doubleHit := indentDouble || content.RowDoubleClicked()
+		switch {
+		case indentClicked || content.RowClicked():
+			m.dirRelease = nil
+			queueToggle()
+		case doubleHit:
+			if p := m.dirPress; p != nil && p.key == key && p.mods == 0 && !p.dragged {
+				p.armed = true
+			} else if r := m.dirRelease; r != nil && r.key == key && r.released && !r.dragged {
+				m.dirRelease = nil
+				queueToggle()
+			}
+		case m.dirRelease != nil && m.dirRelease.key == key && m.dirRelease.armed && m.dirRelease.released && !m.dirRelease.dragged:
+			m.dirRelease = nil
+			queueToggle()
+		}
 	}
 	var ring ui.Color
 	current := m.current() == key
@@ -152,7 +187,12 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 					})
 				}
 				button.IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !v.m.available}).
-					Size(fileTreeSlot, fileTreeSlot).OnClick(readAgain).OnShortcut(0, ui.KeyEnter, readAgain)
+					Size(fileTreeSlot, fileTreeSlot).OnClick(readAgain).OnShortcut(0, ui.KeyEnter, readAgain).
+					ObserveInput(func(ev ui.InputEvent) {
+						if ev.Button == 0 && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp) {
+							v.m.dirPress, v.m.dirRelease = nil, nil
+						}
+					})
 			})
 		} else if n.Directory && (!n.Loaded || n.Partial) {
 			key := "Partial"

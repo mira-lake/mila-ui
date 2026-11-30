@@ -58,6 +58,7 @@ func (m *fileTreeModel) suspend(keepRename bool) bool {
 	changed := m.available || len(m.afterLayout) != 0 || len(m.readyInput) != 0
 	m.afterLayout, m.readyInput = nil, nil
 	m.drag = nil
+	m.clearPointerInput()
 	m.available = false
 	m.clearHover()
 	if !keepRename && m.Edit != (Item{}) {

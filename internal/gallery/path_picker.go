@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,6 +48,8 @@ type pathPickerBrowserDemo struct {
 	ShowContext   bool
 	Narrow        bool
 	ReduceMotion  bool
+	TintPct       float64
+	TintEdit      settings.SliderEdit
 	Receipt       string
 	pendingLoad   *pathpicker.LoadRequest
 	pendingUntil  time.Time
@@ -70,6 +74,7 @@ func (d *pathPickerBrowserDemo) seed() {
 	d.ScenarioKey = "ready"
 	d.ShowFiles = true
 	d.ShowContext = true
+	d.TintPct = float64(theme.DefaultTagTintPercent)
 	d.resetTree(false)
 }
 
@@ -146,6 +151,7 @@ func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, appearance *theme.Ap
 		Favorites:                d.Tree.favorites,
 		Recent:                   d.Tree.recent,
 		ReduceMotion:             d.ReduceMotion,
+		IconTint:                 theme.TintPercent(float32(d.TintEdit.Preview(d.TintPct))),
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			if d.ScenarioKey == "slow" {
 				reqCopy := req
@@ -300,6 +306,8 @@ type pathPickerInputDemo struct {
 	Disabled     bool
 	HideBrowse   bool
 	ReduceMotion bool
+	TintPct      float64
+	TintEdit     settings.SliderEdit
 	Receipt      string
 }
 
@@ -315,6 +323,7 @@ func (d *pathPickerInputDemo) seed() {
 	d.Seeded = true
 	d.PolicyKey = "auto"
 	d.StyleKey = "posix"
+	d.TintPct = float64(theme.DefaultTagTintPercent)
 	d.resetTree(false)
 }
 
@@ -377,6 +386,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 
 	card := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(580).Padding(16).Gap(16)
 	tok.ApplyPanel(card)
+	iconTint := theme.TintPercent(float32(d.TintEdit.Preview(d.TintPct)))
 	card.Children(func() {
 		// Field 1: Directory PathInput.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
@@ -401,6 +411,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 					Recent:                   d.Tree.recent,
 					Disabled:                 d.Disabled,
 					ReduceMotion:             d.ReduceMotion,
+					IconTint:                 iconTint,
 					OnLoadDirectory: func(req pathpicker.LoadRequest) {
 						d.DirState.ApplyDirectoryResult(d.Tree.resultFor(req))
 					},
@@ -443,6 +454,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 					Recent:            d.Tree.recent,
 					Disabled:          d.Disabled,
 					ReduceMotion:      d.ReduceMotion,
+					IconTint:          iconTint,
 					OnLoadDirectory: func(req pathpicker.LoadRequest) {
 						d.FileState.ApplyDirectoryResult(d.Tree.resultFor(req))
 					},
@@ -474,7 +486,7 @@ func (s *State) pathPickerBrowserSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: pathPickerCopy(s.locale, "BrowserTitle"), Body: func(c *ui.Context, _ float32) {
 			locale := c.Locale()
-			code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker.
+			code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker, ui/theme.
 type WorkspacePicker struct {
     Open   bool
     Picker pathpicker.State
@@ -488,6 +500,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
             Mode:                     pathpicker.%s,
             ShowFilesInDirectoryMode: %t,
             CreatePolicy:             pathpicker.%s,
+            IconTint:                 theme.TintPercent(%d),
             ContextSubtitle:          "Remote · ~/workspaces",
             HomePath:                 "~",
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
@@ -502,7 +515,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
             OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
         },
     })
-}`, modeGoName(d.mode()), d.ShowFiles, policyGoName(d.policy()))
+}`, modeGoName(d.mode()), d.ShowFiles, policyGoName(d.policy()), int(math.Round(d.TintPct)))
 
 			s.documentExample(c, documentExampleOptions{
 				ID:      pathPickerDialogID,
@@ -573,6 +586,8 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 							checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: pathPickerCopy(locale, "Narrow")})
 							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 						})
+
+						renderFileIconTintSetting(c, "path-picker-browser-tint", &d.TintEdit, &d.TintPct)
 					})
 				},
 			})
@@ -592,7 +607,7 @@ func (s *State) pathPickerInputSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: pathPickerCopy(s.locale, "InputTitle"), Body: func(c *ui.Context, _ float32) {
 			locale := c.Locale()
-			code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker.
+			code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker, ui/theme.
 type SettingsForm struct {
     Dir   string
     State pathpicker.State
@@ -607,6 +622,7 @@ func (m *SettingsForm) View(c *ui.Context) {
         HideBrowseButton: %t,
         Options: pathpicker.Options{
             CreatePolicy: pathpicker.%s,
+            IconTint:     theme.TintPercent(%d),
             HomePath:     "~",
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
                 m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
@@ -618,7 +634,7 @@ func (m *SettingsForm) View(c *ui.Context) {
             },
         },
     })
-}`, d.Compact, d.ReadOnly, d.HideBrowse, policyGoName(d.policy()))
+}`, d.Compact, d.ReadOnly, d.HideBrowse, policyGoName(d.policy()), int(math.Round(d.TintPct)))
 
 			s.documentExample(c, documentExampleOptions{
 				ID:      pathPickerInputID,
@@ -659,6 +675,8 @@ func (m *SettingsForm) View(c *ui.Context) {
 							checkbox.Checkbox(c, &d.HideBrowse, checkbox.Options{Label: pathPickerCopy(locale, "HideBrowse")})
 							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 						})
+
+						renderFileIconTintSetting(c, "path-picker-input-tint", &d.TintEdit, &d.TintPct)
 					})
 				},
 			})

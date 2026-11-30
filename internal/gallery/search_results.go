@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,6 +34,8 @@ type searchResultsDemo struct {
 	Due         time.Time
 	Narrow      bool
 	FocusSource bool
+	TintPct     float64
+	TintEdit    settings.SliderEdit
 }
 type searchResultsFamily struct{ Form, Module *searchResultsDemo }
 
@@ -57,7 +60,10 @@ func (f *searchResultsFamily) close() {
 }
 func searchResultsCopy(locale, key string) string { return galleryText(locale, "searchResults"+key) }
 func newSearchResultsDemo() *searchResultsDemo {
-	d := &searchResultsDemo{Readers: map[*searchresults.Document]*searchResultsReader{}}
+	d := &searchResultsDemo{
+		Readers: map[*searchresults.Document]*searchResultsReader{},
+		TintPct: float64(theme.DefaultTagTintPercent),
+	}
 	copyText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// CopyFeedback keeps the clipboard action in place.\nfunc CopyFeedback(c *ui.Context, copied bool) {\n    fade := float32(0)\n    if copied { fade = 1 }\n    ui.Text(c, \"Copy\").AnimatePose(ui.Pose{Fade: fade}, ui.Snappy)\n}\n\n// CopyOffset moves a label to its destination.\nfunc CopyOffset(c *ui.Context, target float32) {\n    offset := ui.AnimateTo(c, \"offset\", target, ui.Snappy)\n    ui.Text(c, \"Copied\").Translate(offset, 0)\n}\n"
 	expandText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// ExpandHeight follows the current content height.\nfunc ExpandHeight(c *ui.Context, height float32) {\n    shown := ui.AnimateTo(c, \"height\", height, ui.Smooth)\n    ui.Box(c).Height(shown).Clip()\n}\n\n// ExpandWidth follows the available parent width.\nfunc ExpandWidth(c *ui.Context, width float32) {\n    shown := ui.AnimateTo(c, \"width\", width, ui.Smooth)\n    ui.Box(c).Width(shown).Clip()\n}\n"
 	unicodeText := "# 文字与动效\r\n\r\n中文与 emoji 🧭 共享真实源位置。\r\n搜索「定位」可以检查高亮、选择与复制。\r\nAnimateTo 保持目标；AnimateTo 不代表只重绘。\r\n大小写检索：animateto / ANIMATETO。\r\n\r\n定位 🧭 到原文，保留阅读位置。\r\n"
@@ -152,7 +158,8 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 		})
 		panel := ui.Column(c.Key("workspace")).FillWidth().MinWidth(0).Hidden(d.Opened != nil)
 		panel.Children(func() {
-			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced,
+			liveTint := d.TintEdit.Preview(d.TintPct)
+			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced, IconTint: theme.TintPercent(float32(liveTint)),
 				OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
 				Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
 					var selectedEditor ui.Element
@@ -221,21 +228,24 @@ func (s *State) searchResultsSections() []documentSection {
 			}
 			renderSearchResults(c, d, max(0, stageWidth), s.Reduced)
 		}, Settings: func() {
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
-				for _, phase := range []string{"Loading", "Partial", "Failed"} {
-					button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
-						d.Pending = nil
-						r := d.Search.Begin(d.Search.Query)
-						switch phase {
-						case "Partial":
-							rows := d.query(r.Query())
-							d.Search.Apply(r, searchresults.Batch{Results: rows[:min(2, len(rows))]})
-						case "Failed":
-							d.Search.Apply(r, searchresults.Batch{Error: searchResultsCopy(c.Locale(), "Failure")})
-						}
-					})
-				}
+			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
+					for _, phase := range []string{"Loading", "Partial", "Failed"} {
+						button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
+							d.Pending = nil
+							r := d.Search.Begin(d.Search.Query)
+							switch phase {
+							case "Partial":
+								rows := d.query(r.Query())
+								d.Search.Apply(r, searchresults.Batch{Results: rows[:min(2, len(rows))]})
+							case "Failed":
+								d.Search.Apply(r, searchresults.Batch{Error: searchResultsCopy(c.Locale(), "Failure")})
+							}
+						})
+					}
+				})
+				renderFileIconTintSetting(c, "search-results-tint-section", &d.TintEdit, &d.TintPct)
 			})
 		}})
 	}}}

@@ -80,12 +80,8 @@ func (v *panelView) matches(c *ui.Context, enter func()) ui.Element {
 			}
 		}
 		content.Children(func() {
-			iconColor := tok.Text.Muted
-			if isSelected {
-				iconColor = tok.Selection.Text
-			}
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(iconColor).AccessHidden(true)
+				v.iconPalette.DrawFile(c, r.document.iconName, 14, v.options.IconTint)
 				rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(theme.FontLabel).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 			})

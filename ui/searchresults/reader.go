@@ -48,7 +48,7 @@ func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight f
 					if path == "" {
 						path = r.document.title
 					}
-					ui.Icon(c, documentIcon(r.document.title)).Size(14, 14).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+					v.iconPalette.DrawFile(c, r.document.iconName, 14, o.IconTint)
 					ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(path)
 				}
 			})

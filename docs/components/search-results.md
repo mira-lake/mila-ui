@@ -109,7 +109,11 @@ Tester/benchmark results establish algorithmic and idle behavior, not device FPS
 
 ## Native implementation
 
-Rows show a title, path and snippet with subdued literal highlights. Preview and open are separate actions.
+Rows show a file-type icon, title, path and snippet with subdued literal
+highlights, and the preview toolbar shares the same file-type icon renderer.
+`Options.IconTint` scales those file-type icons via `theme.Tint` from `0%`
+neutral monochrome to `100%` vivid semantic tint (defaulting to `40%`).
+Preview and open are separate actions.
 
 ## Complete retained workspace
 

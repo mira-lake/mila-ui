@@ -8,6 +8,32 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type dirRowHook struct {
+	m   *fileTreeModel
+	key Item
+}
+
+func (h *dirRowHook) observe(ev ui.InputEvent) {
+	if h.key == (Item{}) || ev.Button != 0 {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		// Native RowClicked covers click 1 and RowDoubleClicked arms click 2.
+		// Rapid click 3+ arrives as quietClick with neither flag set, so arm
+		// it on press and still require a clean same-row release to toggle.
+		h.m.dirPress = &dirClickCandidate{
+			key:   h.key,
+			mods:  ev.Mods,
+			armed: ev.Clicks >= 3 && ev.Mods == 0,
+		}
+	case ui.InputPointerUp:
+		if r := h.m.dirRelease; r != nil && r.key == h.key {
+			r.released = true
+		}
+	}
+}
+
 func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, returnFocus bool) {
 	m, o, tok := v.m, v.o, v.tok
 	t := c.Theme()
@@ -38,8 +64,19 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 	}
 	m.Outline.List.Label = v.rowLabels(c, docked)
 	v.configureDrag()
+	var indentHook *dirRowHook
+	var indentClicked, indentDouble bool
 	m.Outline.Prefix = func(r ui.OutlineRow) {
-		ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).Shrink(0)
+		indent := ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).MinHeight(fileTreeRowHeight(o.Density)).AlignSelf(ui.Stretch).Shrink(0)
+		if o.FolderClick != FileTreeFolderClickSelectOnly && r.Branch {
+			indentClicked = indent.RowClicked()
+			indentDouble = indent.RowDoubleClicked()
+			hook := &dirRowHook{m: m}
+			indentHook = hook
+			indent.ObserveInput(hook.observe)
+		} else {
+			indentHook, indentClicked, indentDouble = nil, false, false
+		}
 		r.Arrow().Size(fileTreeArrow, fileTreeRowHeight(o.Density)).Shrink(0).Children(func() {
 			if r.Branch {
 				glyph := icons.ChevronRight()
@@ -73,11 +110,40 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 			return nil
 		}
 		return m.Rows[key].children
-	}, func(key Item) { v.fileRow(c, key, docked && key == m.Edit) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+	}, func(key Item) {
+		v.fileRow(c, key, docked && key == m.Edit, indentHook, indentClicked, indentDouble)
+	}).Grow(1).MinHeight(0).FillWidth().Label(label)
 	c.SetTheme(t)
-	if m.drag != nil {
-		out.ObserveInput(m.drag.observe)
+	m.dirRelease = nil
+	if !c.WindowActive() || out.PressedOutside() {
+		m.dirPress = nil
 	}
+	out.ObserveInput(func(ev ui.InputEvent) {
+		if m.drag != nil {
+			m.drag.observe(ev)
+		}
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			m.enterSubmitted = ev.Key == ui.KeyEnter && ev.Mods == 0
+			if ev.Key == ui.KeyEscape {
+				m.dirPress, m.dirRelease = nil, nil
+			}
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				m.enterSubmitted = false
+				m.dirPress, m.dirRelease = nil, nil
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				m.enterSubmitted = false
+				prev := m.dirPress
+				m.dirPress, m.dirRelease = nil, nil
+				if !ev.Canceled && ev.Mods == 0 && prev != nil && prev.mods == 0 && !prev.dragged {
+					m.dirRelease = prev
+				}
+			}
+		}
+	})
 	if returnFocus {
 		m.Outline.List.Focus(c)
 	}
@@ -141,9 +207,11 @@ func (v *treeView) outlineCommands(c *ui.Context, out ui.Element, actions *fileT
 		key := m.current()
 		v.queueInput(func(live *treeView) { live.selectRow(key) })
 	}).OnSubmit(func() {
+		enter := m.enterSubmitted
+		m.enterSubmitted = false
 		if m.Outline.List.Focused(c) {
 			key := m.current()
-			v.queueInput(func(live *treeView) { live.activate(key, true) })
+			v.queueInput(func(live *treeView) { live.submitRow(key, enter) })
 		}
 	})
 	out.OnShortcut(0, ui.KeyF2, func() {
@@ -234,6 +302,37 @@ func (m *fileTreeModel) current() Item {
 		return m.Outline.Item(m.cursor)
 	}
 	return Item{}
+}
+
+func (v *treeView) submitRow(key Item, enter bool) {
+	if !v.canAct() {
+		return
+	}
+	m, o, s := v.m, v.o, v.s
+	n := s.prepare(o.Compact).index[key]
+	if n == nil {
+		return
+	}
+	if n.Directory {
+		if !enter || o.FolderClick == FileTreeFolderClickSelectOnly {
+			return
+		}
+		row, ok := m.Rows[key]
+		if !ok || row.children == nil || (m.Edit == key && m.editAction == FileTreeRename) {
+			return
+		}
+		if s.Selected != key.ID || m.selected != key.ID || m.Chosen.Len() != 1 || !m.Chosen.Has(key) {
+			s.Selected, m.selected = key.ID, key.ID
+			m.Chosen.Clear()
+			m.Chosen.Add(key)
+			if o.OnSelection != nil {
+				o.OnSelection(s.Selection())
+			}
+		}
+		v.toggleDirectory(key)
+		return
+	}
+	v.activate(key, true)
 }
 
 func (v *treeView) activate(key Item, permanent bool) {

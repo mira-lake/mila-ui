@@ -25,6 +25,21 @@ const (
 	FileTreeSortName
 )
 
+// FileTreeFolderClick controls whether plain primary clicks on a directory row
+// toggle expansion in addition to selecting the row. The zero value
+// (FileTreeFolderClickToggle) toggles expandable directories on row click.
+type FileTreeFolderClick uint8
+
+const (
+	// FileTreeFolderClickToggle selects the directory row and toggles expansion
+	// on plain primary click (and Enter). Modifier clicks, drags, context menus,
+	// trailing controls, and inline rename keep their own behavior.
+	FileTreeFolderClickToggle FileTreeFolderClick = iota
+	// FileTreeFolderClickSelectOnly selects the directory row on click;
+	// expansion stays on the disclosure arrow and Left/Right keyboard commands.
+	FileTreeFolderClickSelectOnly
+)
+
 const (
 	fileTreeIndent = float32(12)
 	fileTreeArrow  = float32(18)
@@ -39,13 +54,20 @@ func fileTreeRowHeight(d FileTreeDensity) float32 {
 	return 24
 }
 
-func fileTreeDrawGlyph(c *ui.Context, n *FileNode, open, monochrome bool, muted ui.Color) {
+func fileTreeIconTint(o Options, ignored bool) theme.Tint {
+	if o.MonochromeIcons || ignored {
+		return theme.TintPercent(0)
+	}
+	return o.IconTint
+}
+
+func fileTreeDrawGlyph(c *ui.Context, palette icons.FileTypePalette, n *FileNode, open bool, tint theme.Tint, muted ui.Color) {
 	glyph := n.Icon
 	if glyph == nil {
 		if n.Directory {
-			icons.DrawFolder(c, open, 16, monochrome || n.Ignored)
+			palette.DrawFolder(c, open, 16, tint)
 		} else {
-			icons.DrawFileType(c, n.Name, 16, monochrome || n.Ignored)
+			palette.DrawFile(c, n.Name, 16, tint)
 		}
 		return
 	}

@@ -1,10 +1,13 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,28 +40,76 @@ func TestFileTreeIconReferenceOpensFirst(t *testing.T) {
 	}
 }
 
+func cropIconSample(img *image.RGBA, labelBounds ui.Rect) []byte {
+	b := img.Bounds()
+	x0 := max(b.Min.X, int(labelBounds.X)-28)
+	y0 := max(b.Min.Y, int(labelBounds.Y)-4)
+	x1 := min(b.Max.X, int(labelBounds.X)-2)
+	y1 := min(b.Max.Y, int(labelBounds.Y+labelBounds.H)+4)
+	out := make([]byte, 0, max(0, (x1-x0)*(y1-y0)*4))
+	for y := y0; y < y1; y++ {
+		off := img.PixOffset(x0, y)
+		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
+	}
+	return out
+}
+
 func TestFileTreeIconAppearanceToggle(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(dark))
 			renderFileTypeIcons(c)
-		}, 540, 560)
+		}, 560, 680)
 		tt.SetLocale("en")
 		tt.Frame()
 		if !tt.HasText("Folders") || !tt.HasText("File types") {
 			t.Fatal("missing file and folder sections")
 		}
-		if err := tt.Click("Monochrome"); err != nil {
-			t.Fatal(err)
+		sliderCtrl, ok := tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		if !ok {
+			t.Fatal("missing Tint intensity elastic slider")
 		}
-		if selected, ok := tt.AccessByRole(ui.RoleRadio, "Monochrome"); !ok || !selected.Checked {
-			t.Fatalf("monochrome preview not selected: %+v", selected)
+		if sliderCtrl.Now != 40 || !slices.Contains(tt.Texts(), "40%") {
+			t.Fatalf("expected default slider value 40 and exact readout 40%%, got now=%v texts=%v", sliderCtrl.Now, tt.Texts())
 		}
-		if err := tt.Click("Color"); err != nil {
-			t.Fatal(err)
+		srcRect, srcOK := tt.Find("src/")
+		ignoredRect, ignoredOK := tt.Find("node_modules/")
+		goRect, goOK := tt.Find("main.go")
+		if !srcOK || !ignoredOK || !goOK {
+			t.Fatal("missing icon sample labels")
 		}
-		if selected, ok := tt.AccessByRole(ui.RoleRadio, "Color"); !ok || !selected.Checked {
-			t.Fatalf("color preview not selected: %+v", selected)
+		capture := func() (srcPix, ignoredPix, goPix []byte) {
+			img := tt.Image()
+			return cropIconSample(img, srcRect), cropIconSample(img, ignoredRect), cropIconSample(img, goRect)
+		}
+		src40, ignored40, go40 := capture()
+
+		tt.ClickAt(sliderCtrl.Bounds.X+2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
+		tt.Frame()
+		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		if sliderCtrl.Now != 0 || !slices.Contains(tt.Texts(), "0%") {
+			t.Fatalf("clicking slider left edge did not set 0%% tint, now=%v texts=%v", sliderCtrl.Now, tt.Texts())
+		}
+		src0, ignored0, go0 := capture()
+		if bytes.Equal(src40, src0) || bytes.Equal(go40, go0) {
+			t.Fatalf("changing tint from 40%% to 0%% did not update folder/file icon regions (dark=%t)", dark)
+		}
+		if !bytes.Equal(ignored40, ignored0) {
+			t.Fatalf("ignored folder icon changed between 40%% and 0%% (dark=%t)", dark)
+		}
+
+		tt.ClickAt(sliderCtrl.Bounds.X+sliderCtrl.Bounds.W-2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
+		tt.Frame()
+		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		if sliderCtrl.Now != 100 || !slices.Contains(tt.Texts(), "100%") {
+			t.Fatalf("clicking slider right edge did not set 100%% tint, now=%v texts=%v", sliderCtrl.Now, tt.Texts())
+		}
+		src100, ignored100, go100 := capture()
+		if bytes.Equal(src40, src100) || bytes.Equal(src0, src100) || bytes.Equal(go40, go100) || bytes.Equal(go0, go100) {
+			t.Fatalf("changing tint to 100%% did not update folder/file icon regions (dark=%t)", dark)
+		}
+		if !bytes.Equal(ignored40, ignored100) {
+			t.Fatalf("ignored folder icon changed between 40%% and 100%% (dark=%t)", dark)
 		}
 	}
 }
@@ -208,10 +259,11 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d := newFileTreeDemo(8)
 	initial := fileTreeCode(8, d)
-	d.Comfortable, d.NoGuides, d.Mono, d.FollowActive = true, true, true, true
+	d.Comfortable, d.NoGuides, d.FollowActive, d.ClickToggle = true, true, true, false
+	d.TintPct = 0
 	d.SortNames, d.HideIgnored, d.HideDotFiles, d.ReadOnly = false, true, true, true
 	code := fileTreeCode(8, d)
-	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "HideGuides: true", "MonochromeIcons: true", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {
+	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {
 		if !strings.Contains(code, want) {
 			t.Fatalf("usage missing %q", want)
 		}

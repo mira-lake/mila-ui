@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,16 +38,26 @@ type Options struct {
 	// Intra-tree moves still require Action != nil and !ReadOnly.
 	AllowExternalDrag bool
 	// Active is the document shown by the host, independently of selection.
-	Active          Item
-	AutoReveal      bool
-	Refresh         func(FileRef)
-	Refreshing      bool
-	Density         FileTreeDensity
-	Sort            FileTreeSort
+	Active     Item
+	AutoReveal bool
+	Refresh    func(FileRef)
+	Refreshing bool
+	Density    FileTreeDensity
+	Sort       FileTreeSort
+	// FolderClick controls how plain primary clicks on directory rows behave.
+	// The zero value (FileTreeFolderClickToggle) toggles directory expansion on
+	// row click; FileTreeFolderClickSelectOnly restricts disclosure to the arrow
+	// and keyboard arrows.
+	FolderClick     FileTreeFolderClick
 	HideGuides      bool
 	MonochromeIcons bool
-	HideIgnored     bool
-	HideDotFiles    bool
+	// IconTint scales the semantic color concentration of file and folder icons
+	// from 0% neutral monochrome to 100% vivid semantic tint. The zero value
+	// uses theme.DefaultTagTintPercent (40%). MonochromeIcons overrides this to
+	// 0%, and ignored nodes always remain monochrome.
+	IconTint     theme.Tint
+	HideIgnored  bool
+	HideDotFiles bool
 	// Trailing builds caller-owned metadata or independent controls for the
 	// original item, synchronously during row construction. It must not retain
 	// Context or elements. TrailingWidth reserves its slot on every row; zero
@@ -56,13 +67,14 @@ type Options struct {
 }
 
 type treeView struct {
-	s          *State
-	m          *fileTreeModel
-	o          Options
-	tok        theme.Tokens
-	editor     *ui.Handle
-	builtDraft uint64
-	hoverSeen  bool
+	s           *State
+	m           *fileTreeModel
+	o           Options
+	tok         theme.Tokens
+	iconPalette icons.FileTypePalette
+	editor      *ui.Handle
+	builtDraft  uint64
+	hoverSeen   bool
 }
 
 type treePartKey struct {
@@ -78,9 +90,17 @@ func fileTreeText(c *ui.Context, key string) string {
 // Retain State and use Replace/Apply/Invalidate when host snapshots change.
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	m := s.prepareView(o)
-	tok := theme.TokensFor(c.Theme())
+	t := c.Theme()
+	tok := theme.TokensFor(t)
 	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Clip().Gap(0)
-	v := treeView{s: s, m: m, o: o, tok: tok, editor: handlepool.Local(c, root, "editor")}
+	v := treeView{
+		s:           s,
+		m:           m,
+		o:           o,
+		tok:         tok,
+		iconPalette: icons.NewFileTypePalette(tok, t.TextMuted),
+		editor:      handlepool.Local(c, root, "editor"),
+	}
 	v.bind(c, root)
 	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
 	if !m.available || actions.model != m || actions.embedded != o.HideHeader || actions.open && m.index[actions.target] == nil {

@@ -84,6 +84,8 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			theme := themeui.Theme(dark)
+			tok := themeui.TokensFor(theme)
+			wantInk := tok.TintColor(tok.Status.Warning.Mark, theme.TextMuted, themeui.Tint{}, themeui.DefaultTagTintAmount)
 			s := filetree.State{Nodes: []*filetree.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme)
@@ -98,7 +100,7 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 			for y := int(math.Floor(float64(glyph.Y))); y < int(math.Ceil(float64(glyph.Y+glyph.H))); y++ {
 				for x := int(glyph.X); x < int(glyph.X+glyph.W); x++ {
 					p := tt.Image().RGBAAt(x, y)
-					distance := math.Abs(float64(p.R)-float64(theme.Warning.R)) + math.Abs(float64(p.G)-float64(theme.Warning.G)) + math.Abs(float64(p.B)-float64(theme.Warning.B))
+					distance := math.Abs(float64(p.R)-float64(wantInk.R)) + math.Abs(float64(p.G)-float64(wantInk.G)) + math.Abs(float64(p.B)-float64(wantInk.B))
 					if distance < 80 {
 						minY, maxY = min(minY, y), max(maxY, y)
 					}
@@ -109,6 +111,42 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 				t.Fatalf("type letter ink sits off the row center: ink=%d..%d, filename=%v", minY, maxY, name)
 			}
 		})
+	}
+}
+
+func TestFileTreeIconTintAndIgnoredMonochrome(t *testing.T) {
+	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack} {
+		app := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode})
+		renderTree := func(o filetree.Options, ignored bool) []byte {
+			s := filetree.State{Nodes: []*filetree.FileNode{
+				{ID: "dir", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true, Ignored: ignored, Children: []*filetree.FileNode{
+					{ID: "go", Name: "main.go", Path: "/src/main.go", Ignored: ignored},
+				}},
+			}}
+			o.HideHeader = true
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				filetree.FileTree(c, &s, o)
+			}, 300, 120)
+			return bytes.Clone(tt.Image().Pix)
+		}
+
+		mono := renderTree(filetree.Options{IconTint: themeui.TintPercent(0)}, false)
+		def := renderTree(filetree.Options{}, false)
+		vivid := renderTree(filetree.Options{IconTint: themeui.TintPercent(100)}, false)
+		overrideMono := renderTree(filetree.Options{IconTint: themeui.TintPercent(100), MonochromeIcons: true}, false)
+		if bytes.Equal(mono, def) || bytes.Equal(def, vivid) || bytes.Equal(mono, vivid) {
+			t.Errorf("%s: FileTree 0%%/40%%/100%% IconTint should be visually distinct", mode)
+		}
+		if !bytes.Equal(overrideMono, mono) {
+			t.Errorf("%s: MonochromeIcons must override explicit IconTint to 0%%", mode)
+		}
+
+		ignoredMono := renderTree(filetree.Options{IconTint: themeui.TintPercent(0)}, true)
+		ignoredVivid := renderTree(filetree.Options{IconTint: themeui.TintPercent(100)}, true)
+		if !bytes.Equal(ignoredMono, ignoredVivid) {
+			t.Errorf("%s: ignored nodes must stay 0%% monochrome regardless of IconTint", mode)
+		}
 	}
 }
 

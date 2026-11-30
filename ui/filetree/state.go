@@ -81,6 +81,14 @@ type fileTreePosition struct {
 	parent int
 }
 
+type dirClickCandidate struct {
+	key      Item
+	mods     ui.Modifiers
+	armed    bool
+	released bool
+	dragged  bool
+}
+
 type fileTreeModel struct {
 	ref                     FileRef
 	rootsInput              []*FileNode
@@ -128,7 +136,16 @@ type fileTreeModel struct {
 	expansionDirty          bool
 	syncedOpen              map[Item]struct{}
 	drag                    *rowDragSource
+	enterSubmitted          bool
+	dirPress                *dirClickCandidate
+	dirRelease              *dirClickCandidate
 	afterLayout, readyInput []func(*treeView)
+}
+
+func (m *fileTreeModel) clearPointerInput() {
+	m.enterSubmitted = false
+	m.dirPress = nil
+	m.dirRelease = nil
 }
 
 // Item returns a node's original source, stable ID and literal path. A zero node

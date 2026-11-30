@@ -109,11 +109,12 @@ func renderDirectoryViewport(
 			}
 		}
 
+		iconPalette := icons.NewFileTypePalette(tok, c.Theme().TextMuted)
 		var hoveredPath string
 		for i := startIdx; i < endIdx; i++ {
 			item := sess.items[i]
 			isActive := i == sess.activeIdx
-			if renderEntryRow(c, state, o, tok, item, isActive, compact, acts) {
+			if renderEntryRow(c, state, o, tok, iconPalette, item, isActive, compact, acts) {
 				hoveredPath = item.entry.Path
 				if compact && hoveredPath != state.lastHoverPath && !isActive {
 					state.activeRowPath = hoveredPath
