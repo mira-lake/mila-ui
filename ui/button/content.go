@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 // Options selects content for an ordinary action, independently of its face.
@@ -80,7 +81,7 @@ func buttonIcon(c *ui.Context, o Options) {
 		if o.Icon != nil {
 			glyph := ui.Icon(c, o.Icon).Size(size, size).AccessHidden(true)
 			angle := o.IconAngle
-			if !o.Style.ReduceMotion && !c.Preferences().ReduceMotion {
+			if !motion.Reduced(c, o.Style.ReduceMotion) {
 				angle = glyph.AnimateTo("button-icon-angle", angle, ui.Animation{Duration: 200 * time.Millisecond})
 			}
 			glyph.Rotate(angle)

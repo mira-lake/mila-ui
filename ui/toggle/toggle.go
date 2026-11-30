@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ type SwitchOptions struct {
 // accessibility. Key before construction. Observe OnChange; do not toggle again.
 // An immediate value change is an intent, not a receipt of persistence.
 func Switch(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	e, unavailable := switchInput(c, tok, on, o, o.Label)
 	width := switchWidth(c, o)
 	e.Width(width).MinHeight(36).AlignSelf(ui.Start).Center()
@@ -80,7 +81,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 		target = 1
 	}
 	pos := target
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	stopThumb := ui.Local(owner, "stop-thumb", func() bool { return false })
 	if reduced || unavailable || *stopThumb || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
 		owner.Jump("switch-thumb", target)
@@ -133,11 +134,11 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 					ui.Icon(c, glyph).Size(14, 14).TextColor(ink).AccessHidden(true)
 				}
 				if text != "" {
-					ui.Text(c, text).FontSize(theme.FontCaption).TextColor(ink).SingleLine().AccessHidden(true)
+					ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().AccessHidden(true)
 				}
 			})
 		}
-		ui.Box(c).Absolute().Start(2+pos*(width-24)).Top(2).Size(20, 20).Radius(10).
+		ui.Box(c).Absolute().Start(2+pos*(width-24)).Top(2).Size(20, 20).Radius(theme.RadiusPill).
 			Background(thumb).Center().Children(func() {
 			if o.Busy {
 				if reduced {
@@ -155,12 +156,13 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 
 func switchWidth(c *ui.Context, o SwitchOptions) float32 {
 	t := c.Theme()
+	captionSize := theme.TokensOf(c).Typography.Caption
 	textWidth := float32(0)
 	for _, label := range [2]string{o.OnText, o.OffText} {
 		if label == "" {
 			continue
 		}
-		w, _ := c.MeasureText(0, ui.Span{Text: label, Font: t.Font, Size: theme.FontCaption})
+		w, _ := c.MeasureText(0, ui.Span{Text: label, Font: t.Font, Size: captionSize})
 		textWidth = max(textWidth, w)
 	}
 	contentWidth := textWidth

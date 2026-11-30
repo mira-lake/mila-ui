@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,6 +18,7 @@ type placeholderPaint struct {
 	rtl         bool
 	watch       paintutil.DisabledWatch
 	disabled    *bool
+	pace        motion.FramePace
 }
 
 type placeholderFrame struct {
@@ -27,7 +29,7 @@ type placeholderFrame struct {
 }
 
 func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	// Placeholder ink must remain visible on every resting surface,
 	// including OLED surfaces that all share the same black fill.
 	base, shine := tok.Border.Hairline, tok.Border.Subtle
@@ -35,9 +37,10 @@ func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
 		base, shine = shine, base
 	}
 	paint := placeholderPaint{base: base, shine: shine, animation: style.Animation, rtl: c.Direction() == ui.RightToLeft}
-	if !style.ReduceMotion && !c.Preferences().ReduceMotion && (style.Animation == Pulse || style.Animation == Shimmer) {
+	if !motion.Reduced(c, style.ReduceMotion) && (style.Animation == Pulse || style.Animation == Shimmer) {
 		paint.watch = paintutil.BindDisabledWatch(c, box)
 		paint.disabled = ui.Local(box, "skeleton-disabled", func() bool { return false })
+		paint.pace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 	return paint
 }
@@ -68,7 +71,7 @@ func (paint placeholderPaint) frame(c *ui.Context, p *ui.Painter, r ui.Rect) pla
 			{Color: paint.base, At: center + .3},
 		}
 	}
-	p.AnimationFrameRate(30)
+	motion.RequestFrame(p, paint.pace)
 	return frame
 }
 

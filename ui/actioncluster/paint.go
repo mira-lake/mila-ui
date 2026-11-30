@@ -41,7 +41,7 @@ func resolvePalette(c *ui.Context, appearance *theme.Appearance) clusterPalette 
 	if appearance != nil && overlay.MatchTheme(c.Theme(), appearance.Theme) == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(appearance)
 	} else {
-		tok = theme.TokensFor(c.Theme())
+		tok = theme.TokensOf(c)
 	}
 
 	isOLED := tok.Mode == theme.AppearanceBlack

@@ -70,7 +70,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 	satPct := math.Round(state.hsv.S * 100)
 	valPct := math.Round(state.hsv.V * 100)
 
-	const spectrumRadius = theme.RadiusCard
+	spectrumRadius := tok.Radius.Card
 	c.Key("sv-spectrum")
 	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(spectrumRadius).
 		Role(ui.RoleSlider).

@@ -8,14 +8,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
 	tagHeight        float32 = 24
-	tagRadius        float32 = theme.RadiusSmall
 	tagCloseSize     float32 = 18
-	tagCloseRadius   float32 = 3
 	tagIconSize      float32 = 13
 	tagCloseIconSize float32 = 12
 	tagPadX          float32 = 8
@@ -87,14 +86,14 @@ type tagFaceColors struct {
 
 func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Color) theme.Tone {
 	if custom.A != 0 {
-		return theme.ToneFromSeed(custom, tok.Mode, tok.HighContrast)
+		return tok.ToneFromSeed(custom)
 	}
 	switch tone {
 	case TagBrand:
 		return tok.Accent.Brand
 	case TagProcessing:
 		if accent.A != 0 {
-			return theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast)
+			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info
 	case TagSuccess:
@@ -169,7 +168,7 @@ func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) 
 }
 
 func tagPressMotion(c *ui.Context, e ui.Element, reduceMotion bool) {
-	if reduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !e.InView() {
+	if motion.Reduced(c, reduceMotion) || c.WindowHidden() || !c.WindowActive() || !e.InView() {
 		e.Jump("mila-tag-press", 1)
 		return
 	}
@@ -220,7 +219,7 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 // Set c.Key before construction when rendering dynamic lists. Returned elements
 // expire after this build pass.
 func Tag(c *ui.Context, label string, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
 	padStart := tagPadX
@@ -233,7 +232,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 	}
 	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Padding(0, tagPadX).PaddingStart(padStart).PaddingEnd(padEnd).
-		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius).Disabled(o.Disabled).DimDisabled(false)
+		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small).Disabled(o.Disabled).DimDisabled(false)
 	if row.IsDisabled() {
 		colors = disabledTagColors(tok, colors, o.Variant)
 	}
@@ -241,9 +240,9 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 
 	row.Children(func() {
 		renderLabel := func() {
-			spin := o.Spin && !row.IsDisabled() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+			spin := o.Spin && !row.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
 			tagLeadingIcon(c, o.Icon, colors.fg, spin)
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.33).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.33).
 				TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
 		}
 		if o.Icon != nil && o.OnClose != nil {
@@ -267,7 +266,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 				}
 			}
 			c.Key("close")
-			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(tagCloseRadius).
+			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(theme.NestedRadius(tok.Radius.Small, 2)).
 				Label(closeLabel).Tooltip(closeLabel).Disabled(o.Disabled)
 			tok.ConfigureFocusRing(btn, false)
 			if !btn.IsDisabled() {
@@ -294,13 +293,13 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 // Click and Enter activate; Space retains native page scrolling.
 func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	disabled := o.Disabled || url == ""
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
 	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
-		Padding(3, tagPadX).Radius(tagRadius).
-		FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.34).
+		Padding(3, tagPadX).Radius(tok.Radius.Small).
+		FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.34).
 		SingleLine().Ellipsis("…")
 
 	bg, fg, edge := colors.bg, colors.fg, colors.edge
@@ -373,7 +372,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	if activeTone == TagNeutral && o.Color.A == 0 {
 		activeTone = TagProcessing
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	var colors tagFaceColors
 	if on {
 		tone := resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
@@ -392,7 +391,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 
 	cb := choiceinput.Checkbox(c, checked, disabled).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
-		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius)
+		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small)
 
 	padStart := tagPadX
 	if o.Icon != nil {
@@ -421,9 +420,9 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	tagPressMotion(c, cb, o.ReduceMotion)
 
 	cb.Children(func() {
-		spin := o.Spin && on && !cb.IsDisabled() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		spin := o.Spin && on && !cb.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
 		tagLeadingIcon(c, o.Icon, fg, spin)
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.33).
+		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.33).
 			TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
 	})
 	return cb

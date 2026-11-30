@@ -24,7 +24,7 @@ const (
 // It does not disable other controls or clear drafts. Use Saving with
 // button.Style.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback(c *ui.Context, state SaveState, detail string) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	label, color := i18n.Text(c, "saveUnchanged", nil), tok.Text.Muted
 	switch state {
 	case Unsaved:
@@ -39,9 +39,9 @@ func SaveFeedback(c *ui.Context, state SaveState, detail string) ui.Element {
 		label, color = i18n.Text(c, "saveUnknown", nil), tok.Status.Warning.Text
 	}
 	return ui.Column(c).Gap(theme.SpaceMicro).Role(ui.RoleStatus).Label(label).Busy(state == Saving).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(color)
+		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(color)
 		if detail != "" {
-			ui.Text(c, detail).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Text.Muted)
+			ui.Text(c, detail).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
 	})
 }

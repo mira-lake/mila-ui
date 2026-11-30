@@ -9,18 +9,18 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding, state *RecorderState, o RecorderOptions, current Chord, interactive bool, labelBase, placeholder, recordingPrompt string, controlHeight float32, capSize CapSize, commitChange func(Chord, ChangeReason, bool)) {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	small := o.Size == button.Small
 	outer.Children(func() {
 		// Descendant keys inherit the binding, including a press held across builds.
 		bar := ui.Row(c.Key(binding)).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		if !o.Compact {
-			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(t.Radius).Border(1, tok.Border.Control).Disabled(o.Disabled)
+			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(tok.Radius.Control).Border(1, tok.Border.Control).Disabled(o.Disabled)
 		} else {
 			bar.Justify(ui.End)
 		}
@@ -103,7 +103,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 					recMinW = 112
 					emptyMinW = 60
 				}
-				trigger.MinHeight(controlHeight).Radius(t.Radius).Border(1, tok.Border.Control)
+				trigger.MinHeight(controlHeight).Radius(tok.Radius.Control).Border(1, tok.Border.Control)
 				switch {
 				case state.recording:
 					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
@@ -204,7 +204,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 				}
 				trigger.Background(bg).BorderColor(edge)
 				if triggerFocused && !o.Disabled {
-					tok.ApplyFocusRingRadius(trigger, t.Radius, false)
+					tok.ApplyFocusRingRadius(trigger, tok.Radius.Control, false)
 				}
 			}
 			if !o.Disabled {
@@ -238,7 +238,11 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			case activeConflictMsg != "":
 				trigger.Description(activeConflictMsg)
 			}
-			animatePulse := state.recording && !o.ReduceMotion && !c.Preferences().ReduceMotion
+			animatePulse := state.recording && !motion.Reduced(c, o.ReduceMotion)
+			var pulsePace motion.FramePace
+			if animatePulse {
+				pulsePace = motion.PaceOf(c, motion.CadenceAmbient)
+			}
 
 			trigger.Children(func() {
 				if state.recording {
@@ -257,7 +261,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 							if animatePulse && paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
 								wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
 								alpha = 0.42 + 0.58*wave
-								p.AnimationFrameRate(30)
+								motion.RequestFrame(p, pulsePace)
 							}
 							p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
 						})
@@ -268,10 +272,10 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 									c.Key(idx)
 									renderKbd(c, part, KbdOptions{Size: capSize, Pressed: true}, true)
 								}
-								ui.Text(c, "…").FontSize(theme.FontCaption).TextColor(emphasis).SingleLine().AccessHidden(true)
+								ui.Text(c, "…").FontSize(tok.Typography.Caption).TextColor(emphasis).SingleLine().AccessHidden(true)
 							})
 						} else {
-							ui.Text(c, recordingPrompt).FontSize(theme.FontCaption).FontWeight(500).TextColor(emphasis).SingleLine().AccessHidden(true)
+							ui.Text(c, recordingPrompt).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(emphasis).SingleLine().AccessHidden(true)
 						}
 					})
 					return
@@ -279,7 +283,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 				if activeCurrent.IsZero() {
 					c.Key("empty-body")
-					ui.Text(c, placeholder).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+					ui.Text(c, placeholder).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 					return
 				}
 
@@ -330,7 +334,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			}
 			bar.Background(bg).BorderColor(edge)
 			if triggerFocused && !o.Disabled {
-				tok.ApplyFocusRingRadius(bar, t.Radius, false)
+				tok.ApplyFocusRingRadius(bar, tok.Radius.Control, false)
 			}
 		}
 
@@ -368,7 +372,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			if noteText != "" {
 				ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleStatus).Children(func() {
 					ui.Icon(c, icons.CircleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(tone).Shrink(0).AccessHidden(true)
-					ui.Text(c, noteText).FontSize(theme.FontCaption).TextColor(tone).MinWidth(0)
+					ui.Text(c, noteText).FontSize(tok.Typography.Caption).TextColor(tone).MinWidth(0)
 				})
 			}
 		}

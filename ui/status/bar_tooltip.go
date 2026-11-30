@@ -213,14 +213,14 @@ func (s *barTooltipState) render(
 			}
 			panel.Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(theme.RadiusMicro).Background(resolved.tone.Mark).Shrink(0).AccessHidden(true)
-					ui.Text(c, resolved.status.Label).FontSize(theme.FontCaption).FontWeight(600).TextColor(resolved.tone.Text).NoWrap()
+					ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(resolved.tone.Mark).Shrink(0).AccessHidden(true)
+					ui.Text(c, resolved.status.Label).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(resolved.tone.Text).NoWrap()
 					ui.Text(c, periodLabel).Grow(1).MinWidth(0).TextAlign(ui.End).
-						FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+						FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
 				})
 				if seg.Description != "" {
 					ui.Text(c, seg.Description).FillWidth().MinWidth(0).
-						FontSize(theme.FontCaption).LineHeight(1.45).TextColor(tok.Text.Secondary).MaxLines(3)
+						FontSize(tok.Typography.Caption).LineHeight(1.45).TextColor(tok.Text.Secondary).MaxLines(3)
 				}
 			})
 			if panel.OverlayShortcut(0, ui.KeyEscape) {

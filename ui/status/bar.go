@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -88,7 +89,7 @@ type barLocal struct {
 // endpoint labels, and an optional interactive legend. Live updates transition
 // changed segments smoothly in place by stable segment ID.
 func Bar(c *ui.Context, o BarOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	visualH := sanitizeBarHeight(o.Height, o.Compact, o.Style)
 	hitH := max(visualH+8, 26)
 	if o.Compact {
@@ -145,7 +146,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	windowHidden := c.WindowHidden()
 	windowActive := c.WindowActive()
 	available := !disabled && !windowHidden && windowActive && root.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !available
+	reduced := motion.Reduced(c, o.ReduceMotion) || !available
 
 	if len(o.Segments) == 0 {
 		local.colors.adopt(nil, nil, c.Now(), true)
@@ -165,9 +166,9 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		insp.setBarFocus(c, ownerID, "")
 		root.Role(ui.RoleGroup).Label(label).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).MinHeight(hitH).AlignItems(ui.Center).
-				Padding(0, theme.SpaceTight).Radius(theme.RadiusControl).
+				Padding(0, theme.SpaceTight).Radius(tok.Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-				ui.Text(c, i18n.Text(c, "statusBarEmpty", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+				ui.Text(c, i18n.Text(c, "statusBarEmpty", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 			})
 			if o.ShowLegend {
 				BarLegend(c.Key("legend"), BarLegendOptions{
@@ -235,8 +236,8 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		if scale <= 0 {
 			scale = 1
 		}
-		if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, rtl) {
-			local.geom = computeBarGeometry(plotRect, scale, n, visualH, rtl)
+		if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, tok.Radius.Micro, rtl) {
+			local.geom = computeBarGeometry(plotRect, scale, n, visualH, tok.Radius.Micro, rtl)
 		}
 		geom := local.geom
 
@@ -465,6 +466,10 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		disabledColor := tok.Disabled.Border
 		activeOutline := tok.Text.Primary
 		highContrast := tok.HighContrast || tok.Mode == theme.AppearanceBlack
+		var pace motion.FramePace
+		if !reduced {
+			pace = motion.PaceOf(c, motion.CadenceInteractive)
+		}
 
 		plot.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -474,7 +479,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if drawScale > 0 {
 				local.lastScale = drawScale
 			}
-			drawGeom := computeBarGeometry(r, drawScale, n, visualH, rtl)
+			drawGeom := computeBarGeometry(r, drawScale, n, visualH, tok.Radius.Micro, rtl)
 			local.geom = drawGeom
 			if available {
 				hoverMismatch := pointerOver && drawGeom.at(pointerLocalX, pointerLocalY) != hoverIdx
@@ -531,15 +536,15 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 
 			if animating && paintutil.PaintActive(c, r, p.Visible()) && !lateDis {
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, pace)
 			}
 		})
 
 		if o.StartLabel != "" || o.EndLabel != "" {
 			c.Key("endpoints")
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.StartLabel).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
-				ui.Text(c, o.EndLabel).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+				ui.Text(c, o.StartLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+				ui.Text(c, o.EndLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
 			})
 		}
 

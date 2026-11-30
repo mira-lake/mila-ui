@@ -58,7 +58,7 @@ type Options struct {
 // an element valid only for the current build. Use ui.Divider for a plain
 // orientation-adaptive native rule or a vertical toolbar separator.
 func Divider(c *ui.Context, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	edge := tok.Border.Subtle
 	if tok.HighContrast {
 		edge = tok.Border.Base
@@ -85,7 +85,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	case Double:
 		row.BorderWidth(theme.BorderWidthBase, 0).BorderColor(edge)
 	case Filled:
-		row.Background(tok.Surface.Base).Radius(theme.RadiusSmall)
+		row.Background(tok.Surface.Base).Radius(tok.Radius.Small)
 	}
 	if !populated {
 		if variant == Single {
@@ -135,11 +135,11 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		}
 		c.Key("content")
 		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).
-			FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Children(func() {
+			FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
 			if o.Content != nil {
 				o.Content()
 			} else {
-				ui.Text(c, o.Text).MinWidth(0).FontSize(theme.FontCaption).
+				ui.Text(c, o.Text).MinWidth(0).FontSize(tok.Typography.Caption).
 					SingleLine().Ellipsis("…")
 			}
 		})

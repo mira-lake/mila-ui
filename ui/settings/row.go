@@ -152,7 +152,7 @@ func drawModifiedGutter(c *ui.Context, el ui.Element, tok *theme.Tokens, surface
 }
 
 func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	pv, phStart, phEnd := rowPadding(surface, nested)
 	minLabel := o.MinLabelWidth
 	if minLabel <= 0 {
@@ -199,9 +199,9 @@ func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidt
 				if disabled {
 					ink = tok.Disabled.Text
 				}
-				size := theme.FontCaption
+				size := tok.Typography.Caption
 				if nested {
-					size = 11.5
+					size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
 				}
 				ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
 			}
@@ -213,12 +213,20 @@ func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidt
 }
 
 func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-	black := tok.Mode == theme.AppearanceBlack
-	pv, phStart, phEnd := rowPadding(surface, nested)
+	col, disabled, sampleDisabled := buildStackedRowShell(c, surface, nested, o.Disabled)
+	return populateStackedRow(c, col, surface, nested, o, disabled, sampleDisabled, control)
+}
 
+func buildStackedRowShell(c *ui.Context, surface SectionSurface, nested, optDisabled bool) (ui.Element, bool, func(*ui.Painter, ui.Rect)) {
+	pv, phStart, phEnd := rowPadding(surface, nested)
 	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
-	disabled, sampleDisabled := effectiveDisabled(c, col, o.Disabled)
+	disabled, sampleDisabled := effectiveDisabled(c, col, optDisabled)
+	return col, disabled, sampleDisabled
+}
+
+func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, nested bool, o StackedRowOptions, disabled bool, sampleDisabled func(*ui.Painter, ui.Rect), control func()) ui.Element {
+	tok := theme.TokensOf(c)
+	black := tok.Mode == theme.AppearanceBlack
 	if !disabled && surface == SurfaceGrouped && !nested && !black && col.Hovered() {
 		col.Background(tok.Surface.Hover)
 	}
@@ -251,9 +259,9 @@ func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o Stac
 							valBg = ui.Transparent
 							padH = 0
 						}
-						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(theme.RadiusSmall).AlignItems(ui.Center).
+						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(tok.Radius.Small).AlignItems(ui.Center).
 							Background(valBg).Children(func() {
-							ui.Text(c, o.Value).FontSize(theme.FontCaption).FontWeight(600).
+							ui.Text(c, o.Value).FontSize(tok.Typography.Caption).FontWeight(600).
 								FontFeatures("tnum").TextColor(valInk).MinWidth(0).SingleLine().Ellipsis("…")
 						})
 					}
@@ -288,11 +296,11 @@ func renderBlock(c *ui.Context, surface SectionSurface, nested bool, o BlockOpti
 
 func passThroughHitTest(float32, float32, ui.Rect) bool { return false }
 
-func rowTitleSize(nested bool) float32 {
+func rowTitleSize(tok *theme.Tokens, nested bool) float32 {
 	if nested {
-		return theme.FontLabel
+		return tok.Typography.Label
 	}
-	return 13.5
+	return tok.Typography.Label + 0.5
 }
 
 func renderTitleLine(c *ui.Context, tok *theme.Tokens, title, badge string, badgeTone Tone, modified bool, resetLabel string, onReset func(), disabled, rowActive, reserveResetOnly, nested bool) {
@@ -305,7 +313,7 @@ func renderTitleLine(c *ui.Context, tok *theme.Tokens, title, badge string, badg
 	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
 		AlignItems(ui.Center).Children(func() {
 		if title != "" {
-			el := ui.Text(c, title).FontSize(rowTitleSize(nested)).FontWeight(500).TextColor(titleInk).
+			el := ui.Text(c, title).FontSize(rowTitleSize(tok, nested)).FontWeight(500).TextColor(titleInk).
 				MinWidth(0).SingleLine().Ellipsis("…")
 			if !reserveResetOnly {
 				el.Tooltip(title)
@@ -329,13 +337,13 @@ func renderBadge(c *ui.Context, tok *theme.Tokens, badge string, tone Tone, disa
 	chip := ui.Row(c.Key("badge")).Shrink(0).MaxWidth(104).Padding(1, 6)
 	ink := colors.Text
 	if disabled {
-		tok.ApplyDisabled(chip).Radius(theme.RadiusSmall)
+		tok.ApplyDisabled(chip).Radius(tok.Radius.Small)
 		ink = tok.Disabled.Text
 	} else {
-		theme.ApplyToneSurface(chip, colors, false)
+		tok.ApplyToneSurface(chip, colors, false)
 	}
 	chip.Children(func() {
-		ui.Text(c, badge).FontSize(theme.FontMicro).FontWeight(500).TextColor(ink).
+		ui.Text(c, badge).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(ink).
 			MinWidth(0).SingleLine().Ellipsis("…")
 	})
 }
@@ -363,7 +371,7 @@ func renderOverlayResetLine(c *ui.Context, tok *theme.Tokens, title, resetLabel 
 	ui.Row(c.Key("title-line")).FillWidth().MinWidth(0).MinHeight(20).Gap(6).
 		AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(rowTitleSize(nested)).FontWeight(500).
+			ui.Text(c, title).FontSize(rowTitleSize(tok, nested)).FontWeight(500).
 				MinWidth(0).SingleLine().Ellipsis("…").
 				Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
 		}
@@ -377,7 +385,7 @@ func renderInlineResetSpacer(c *ui.Context, onReset func()) {
 		return
 	}
 	shortText := i18nui.Text(c, "settingsResetShort", nil)
-	ui.Row(c).Height(20).Padding(0, 6).Gap(3.5).Shrink(0).AlignItems(ui.Center).
+	ui.Row(c).MinHeight(20).Padding(0, 6).Gap(3.5).Shrink(0).AlignItems(ui.Center).
 		Opacity(0).AccessHidden(true).Children(func() {
 		ui.Box(c).Size(11, 11).Shrink(0)
 		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).SingleLine()
@@ -391,7 +399,7 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 		if disabled {
 			dotInk = tok.Disabled.Icon
 		}
-		dot := ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotInk).
+		dot := ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).Background(dotInk).
 			Tooltip(i18nui.Text(c, "settingsModified", nil))
 		if title != "" {
 			dot.Label(title + " · " + i18nui.Text(c, "settingsModified", nil))
@@ -412,7 +420,8 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	// Quiet tinted ghost micro-action built on ui.ButtonBase: restrained chip
 	// at rest, deepening gently on row hover and brightening crisply on direct
 	// hover/focus/press.
-	btn := ui.ButtonBase(c).Height(20).Padding(0, 6).Gap(3.5).Radius(theme.RadiusControl).
+	radius := tok.Radius.Control
+	btn := ui.ButtonBase(c).MinHeight(20).Padding(0, 6).Gap(3.5).Radius(radius).
 		Shrink(0).AlignItems(ui.Center).
 		Label(ariaLabel).Tooltip(tip).Disabled(disabled).DimDisabled(false)
 	tok.ConfigureFocusRing(btn, false)
@@ -446,7 +455,7 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	btn.Background(bg)
 	if edge.A != 0 {
 		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, theme.RadiusControl, 1)
+			pt.Stroke(r, edge, radius, 1)
 		})
 	}
 	btn.OnClick(onReset).Children(func() {

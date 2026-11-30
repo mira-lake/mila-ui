@@ -7,7 +7,6 @@ import (
 
 const (
 	animatedTagHeight    float32 = theme.ControlHeightSmall
-	animatedTagRadius    float32 = theme.RadiusControl
 	animatedTagPadX      float32 = 10
 	animatedTagIconPad   float32 = 8
 	animatedTagRemovePad float32 = 6

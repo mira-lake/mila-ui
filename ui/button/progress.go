@@ -6,12 +6,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // buttonProgress is paint-only: the original label and icon keep their geometry.
 func buttonProgress(c *ui.Context, button ui.Element, style Style) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	color := tok.Action.InlineText
 	switch style.Variant {
 	case Primary:
@@ -20,8 +21,12 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 		color = tok.Action.DangerText
 	}
 	disabledColor := tok.Disabled.Icon
-	radius := c.Theme().Radius
-	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
+	radius := tok.Radius.Control
+	reduced := motion.Reduced(c, style.ReduceMotion)
+	var pace motion.FramePace
+	if !reduced && !style.Disabled {
+		pace = motion.PaceOf(c, motion.CadenceAmbient)
+	}
 	availability := watchButton(c, button)
 	button.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
 		const stroke = float32(1.5)
@@ -56,7 +61,7 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
 			previous = next
 		}
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -125,7 +126,7 @@ func sampleSlideMotion(
 	}
 }
 
-func sampleSlideNudge(p *ui.Painter, pNow, nudgeStart time.Time, visualProgress float32, rtl, reduced bool) float32 {
+func sampleSlideNudge(p *ui.Painter, pNow, nudgeStart time.Time, visualProgress float32, rtl, reduced bool, pace motion.FramePace) float32 {
 	if reduced || nudgeStart.IsZero() || visualProgress >= 0.05 {
 		return 0
 	}
@@ -138,11 +139,11 @@ func sampleSlideNudge(p *ui.Painter, pNow, nudgeStart time.Time, visualProgress 
 	if rtl {
 		dir = -1
 	}
-	p.AnimationFrame()
+	motion.RequestFrame(p, pace)
 	return dir * 7.5 * float32(math.Sin(float64(t)*math.Pi)) * (1 - t*0.35)
 }
 
-func sampleSlideDetent(p *ui.Painter, pNow, detentStart time.Time, rtl, reduced bool) (kick, pop, ring float32) {
+func sampleSlideDetent(p *ui.Painter, pNow, detentStart time.Time, rtl, reduced bool, pace motion.FramePace) (kick, pop, ring float32) {
 	if reduced || detentStart.IsZero() {
 		return 0, 0, 0
 	}
@@ -155,14 +156,14 @@ func sampleSlideDetent(p *ui.Painter, pNow, detentStart time.Time, rtl, reduced 
 	if rtl {
 		dir = -1
 	}
-	p.AnimationFrame()
+	motion.RequestFrame(p, pace)
 	kick = dir * 2.5 * float32(math.Sin(float64(t)*2.5*math.Pi)*math.Exp(-3.2*float64(t)))
 	pop = 0.055 * float32(math.Sin(float64(t)*math.Pi))
 	ring = t
 	return kick, pop, ring
 }
 
-func sampleSlideConfirmFlash(p *ui.Painter, pNow, confirmStart time.Time, done, reduced bool) float32 {
+func sampleSlideConfirmFlash(p *ui.Painter, pNow, confirmStart time.Time, done, reduced bool, pace motion.FramePace) float32 {
 	if reduced || confirmStart.IsZero() || !done {
 		return 0
 	}
@@ -171,11 +172,11 @@ func sampleSlideConfirmFlash(p *ui.Painter, pNow, confirmStart time.Time, done, 
 		return 0
 	}
 	t := float32(elapsed) / float32(theme.DurationSpring)
-	p.AnimationFrame()
+	motion.RequestFrame(p, pace)
 	return (1 - t) * (1 - t) * 0.24
 }
 
-func sampleSlideSweep(p *ui.Painter, pNow, sweepStart time.Time, visualProgress float32, disabled, reduced bool) (eased, env float32, ok bool) {
+func sampleSlideSweep(p *ui.Painter, pNow, sweepStart time.Time, visualProgress float32, disabled, reduced bool, pace motion.FramePace) (eased, env float32, ok bool) {
 	if reduced || disabled || sweepStart.IsZero() || visualProgress >= 0.05 {
 		return 0, 0, false
 	}
@@ -186,6 +187,6 @@ func sampleSlideSweep(p *ui.Painter, pNow, sweepStart time.Time, visualProgress 
 	t := float32(elapsed) / float32(slideSweepDuration)
 	eased = 1 - (1-t)*(1-t)*(1-t)
 	env = float32(math.Sin(float64(t) * math.Pi))
-	p.AnimationFrame()
+	motion.RequestFrame(p, pace)
 	return eased, env, true
 }

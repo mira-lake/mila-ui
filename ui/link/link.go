@@ -30,7 +30,7 @@ func Link(c *ui.Context, label, url string, o Options) ui.Element {
 // host-owned routing contract. The returned element belongs to this build.
 func Navigation(c *ui.Context, label, url string, o Options, muted bool) ui.Element {
 	link := ui.Link(c, label, url).Label(label).Disabled(o.Disabled || url == "").AlignSelf(ui.Start).MaxWidthPercent(100)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	tok.ConfigureFocusRing(link, false)
 	color, hover := tok.Action.InlineText, tok.Action.InlineHover
 	if muted {

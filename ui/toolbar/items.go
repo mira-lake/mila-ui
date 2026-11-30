@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -93,7 +94,7 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 	isSwitch := item.isSwitch()
 	iconSz := o.Size.IconSize()
 	badges := classifyItemBadges(item)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	elem.Children(func() {
 		if item.Icon != nil {
@@ -195,14 +196,14 @@ func renderInlineMenuTrigger(c *ui.Context, open *bool, item Item, itemW float32
 
 func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	disabled := item.unavailable()
 	pad, gap := toolbarSizeSpacing(t, o.Size)
 	h := o.Size.Height()
 
 	elem := inlineChoice(c, item, o).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
-		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500).
+		Radius(tok.Radius.Control).FontSize(tok.Typography.Body).FontWeight(500).
 		Disabled(disabled).Busy(item.Busy).Center()
 	tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)
 
@@ -244,7 +245,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 }
 
 func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size button.Size, disabled, reduced bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
 	inactive, active := tok.Surface.Inset, tok.Selection.Track
 	inactiveEdge, activeEdge := tok.Border.Control, tok.Selection.Border

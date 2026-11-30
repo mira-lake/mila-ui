@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -106,7 +107,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		local.reveal = true
 	}
 	rtl := c.Direction() == ui.RightToLeft
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
 
 	previousIndex := local.index
@@ -132,7 +133,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	}
 	canReorder := o.OnReorder != nil && !o.Disabled && !windowHidden && len(items) > 1
 	var retainedListFocus bool
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	mark := tabMark(tok, o.Accent)
 	divColor := tok.Border.Subtle
 
@@ -280,7 +281,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 				_ = list.Changed()
 			})
 			if o.Variant == TabsDeck {
-				radius := max(float32(0), c.Theme().Radius+2)
+				radius := theme.OuterRadius(tok.Radius.Control, 2)
 				leftRadius, rightRadius := radius, radius
 				if o.OnAdd != nil {
 					if rtl {
@@ -451,13 +452,13 @@ func enabledTabIndex(items []TabItem, from int) int {
 func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 	if o.Variant == TabsDeck {
-		return tok.ApplyInset(row).Radius(c.Theme().Radius + 3)
+		return tok.ApplyInset(row).Radius(theme.OuterRadius(tok.Radius.Control, 3))
 	}
 	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
 }
 
 func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o Options, tok theme.Tokens, mark ui.Color) {
-	radius := c.Theme().Radius
+	radius := tok.Radius.Control
 	maxWidth := o.MaxTabWidth
 	if maxWidth <= 0 {
 		maxWidth = 260
@@ -468,7 +469,7 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 		tab.Cursor(ui.CursorPointer)
 	}
 	tab.Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
-		FontSize(theme.FontBody).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
+		FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
 	tok.ConfigureFocusRing(tab, false)
 
 	// The shared recipe supplies transient surfaces. This strip owns marker
@@ -561,7 +562,7 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 }
 
 func styleDraggedTab(c *ui.Context, tab ui.Element, o Options, tok theme.Tokens, mark ui.Color) {
-	radius := c.Theme().Radius
+	radius := tok.Radius.Control
 	face, edge := tok.Surface.Raised, selectedTabEdge(tok, o.Accent)
 	switch o.Variant {
 	case TabsCard:
@@ -583,7 +584,7 @@ func tabMark(tok theme.Tokens, accent ui.Color) ui.Color {
 
 func selectedTabEdge(tok theme.Tokens, accent ui.Color) ui.Color {
 	if accent.A != 0 {
-		return theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast).Border
+		return tok.ToneFromSeed(accent).Border
 	}
 	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
 		return tok.Selection.Border
@@ -625,7 +626,7 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on bool, o Opti
 		if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
 			weight = 600
 		}
-		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: weight})
+		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: weight})
 		if width > label.LayoutBounds().W+.5 {
 			tip = item.Label
 		}

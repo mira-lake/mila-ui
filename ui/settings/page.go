@@ -55,7 +55,7 @@ type PageHeaderOptions struct {
 // PageHeader renders the page title, optional inline context summary,
 // description, and trailing actions.
 func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
 	if o.Divider {
 		col.Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline)
@@ -67,7 +67,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				if o.Title != "" {
-					theme.TypeHeading.Apply(ui.Text(c, o.Title)).
+					tok.Typography.Apply(ui.Text(c, o.Title), theme.TextHeading).
 						TextColor(tok.Text.Primary)
 				}
 				if o.Context != "" {
@@ -86,7 +86,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 			}
 		})
 		if o.Description != "" {
-			ui.Text(c.Key("desc"), o.Description).FontSize(theme.FontLabel).TextColor(tok.Text.Tertiary).LineHeight(1.5)
+			ui.Text(c.Key("desc"), o.Description).FontSize(tok.Typography.Label).TextColor(tok.Text.Tertiary).LineHeight(1.5)
 		}
 	})
 }
@@ -126,7 +126,7 @@ type pinnedStageLocal struct {
 // back to scrolling flow automatically so settings controls stay reachable.
 // The caller's pin preference applies again when enough space is available.
 func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func(), body func()) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	isPinned := true
 	if pinned != nil {
 		isPinned = *pinned
@@ -193,11 +193,11 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 					}
 					meta.Children(func() {
 						if o.Title != "" {
-							ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).
+							ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).
 								Shrink(1).MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").Tooltip(o.Title)
 						}
 						if o.Title != "" && o.Status != "" {
-							ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).
+							ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
 								Shrink(0).SingleLine().AccessHidden(true)
 						}
 						if o.Status != "" {
@@ -326,7 +326,7 @@ func renderPinToggle(c *ui.Context, tok *theme.Tokens, handle *ui.Handle, wantsP
 		tip = i18nui.Text(c, "settingsPin", nil)
 	}
 
-	btn := ui.ButtonBase(c).Bind(handle).Height(22).Padding(0, 7).Gap(4).Radius(theme.RadiusControl).
+	btn := ui.ButtonBase(c).Bind(handle).MinHeight(22).Padding(0, 7).Gap(4).Radius(tok.Radius.Control).
 		Shrink(0).AlignItems(ui.Center).
 		Label(tip).Tooltip(tip).Selected(pinned).Cursor(ui.CursorPointer)
 	tok.ConfigureFocusRing(btn, false)

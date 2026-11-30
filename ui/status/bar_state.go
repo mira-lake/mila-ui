@@ -453,7 +453,7 @@ func DefaultBarStatuses(c *ui.Context) []BarStatus {
 // transparent colors map via st.Tone to tok.Status.*.
 func ResolveBarTone(tok theme.Tokens, st BarStatus) theme.Tone {
 	if st.Color.A > 0 {
-		return theme.ToneFromSeed(st.Color, tok.Mode, tok.HighContrast)
+		return tok.ToneFromSeed(st.Color)
 	}
 	switch st.Tone {
 	case BarToneSuccess:

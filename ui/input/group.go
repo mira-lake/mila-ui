@@ -35,7 +35,7 @@ func InputGroup(c *ui.Context, label string, segments []InputSegment) ui.Element
 				if segment.Handle != nil {
 					input.Bind(segment.Handle)
 				}
-				r := c.Theme().Radius
+				r := theme.TokensOf(c).Radius.Control
 				a, b, d, e := float32(0), float32(0), float32(0), float32(0)
 				first, last := i == 0, i == len(segments)-1
 				if c.Direction() == ui.RightToLeft {
@@ -81,16 +81,18 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 	}
 	frame, input := inputControl(c, value, o.Input, nil, func() {
 		c.Key("action")
+		ctrlRadius := theme.TokensOf(c).Radius.Control
+		inner := theme.NestedRadius(ctrlRadius, theme.BorderWidthBase)
 		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
 		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
-			Radius(0, c.Theme().Radius-1, c.Theme().Radius-1, 0).Border(0, ui.Transparent).
+			Radius(0, inner, inner, 0).Border(0, ui.Transparent).
 			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
 		if c.Direction() == ui.RightToLeft {
-			button.Radius(c.Theme().Radius-1, 0, 0, c.Theme().Radius-1)
+			button.Radius(inner, 0, 0, inner)
 		}
 		if o.IconOnly {
 			button.Size(o.Input.Size.Height()-8, o.Input.Size.Height()-8).Margin(3).
-				Radius(max(float32(0), c.Theme().Radius-2))
+				Radius(theme.NestedRadius(ctrlRadius, 2))
 		}
 		button.OnClick(submit)
 	})
@@ -145,7 +147,7 @@ type SelectInputOptions struct {
 func SelectInput(c *ui.Context, selected *string, choices []string, value *string, o SelectInputOptions) ui.Element {
 	_, input := inputControl(c, value, o.Input, func() {
 		c.Key("choice")
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		choice := ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
 			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).BorderEndWidth(1).
 			FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly).DimDisabled(false)
@@ -176,14 +178,14 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 		step = "1"
 	}
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	inner := *t
 	inner.Surface = tok.Surface.Inset
 	inner.Border = ui.Transparent
 	inner.Accent, inner.Focus = tok.Action.Primary, tok.Focus.Ring
 	inner.Text, inner.TextMuted = tok.Text.Primary, tok.Text.Muted
 	inner.Danger = tok.Status.Danger.Text
-	inner.Radius = max(float32(0), t.Radius-4)
+	inner.Radius = theme.NestedRadius(tok.Radius.Control, 4)
 	var field ui.Element
 	// A private form lets the empty label collapse horizontally and keeps it
 	// out of the label alignment of any enclosing host form.
@@ -198,7 +200,7 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 				} else {
 					tok.ApplyControl(field)
 				}
-				field.Radius(t.Radius)
+				field.Radius(tok.Radius.Control)
 			})
 		}).Gap(0).MinWidth(0)
 	}).MinWidth(0).AlignSelf(ui.Start)

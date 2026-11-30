@@ -2,6 +2,7 @@ package pagetransition
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 // Effect selects the motion used when one page replaces another.
@@ -83,7 +84,7 @@ func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
 	if effect > None {
 		effect = Fade
 	}
-	if effect != None && (o.ReduceMotion || c.Preferences().ReduceMotion) {
+	if effect != None && motion.Reduced(c, o.ReduceMotion) {
 		effect = Fade
 	}
 	root := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip()
@@ -94,16 +95,16 @@ func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
 		state.layerKey = !state.layerKey
 	}
 	state.page = page
-	motion := transition(effect, o.Direction, c.Direction())
+	trans := transition(effect, o.Direction, c.Direction())
 	root.Children(func() {
 		layer := ui.Column(c.Key(state.layerKey)).Fill().MinWidth(0).MinHeight(0)
-		if motion.Exit != nil {
+		if trans.Exit != nil {
 			// The current navigation action supplies the outgoing motion.
-			layer.ChildExit(*motion.Exit)
+			layer.ChildExit(*trans.Exit)
 		}
 		layer.Children(func() {
 			view := ui.Column(c.Key(page)).Absolute().Top(0).Left(0).Fill().MinWidth(0).MinHeight(0)
-			view.Transition(motion)
+			view.Transition(trans)
 			view.Children(body)
 		})
 	})

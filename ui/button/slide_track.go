@@ -6,11 +6,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type slidePaintSnapshot struct {
 	pal            slidePalette
+	pace           motion.FramePace
 	isDanger       bool
 	rtl            bool
 	disabled       bool
@@ -55,8 +57,8 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 		innerR := max(0, trackR-pad)
 		pNow := p.Now()
 
-		nudgeOffset := sampleSlideNudge(p, pNow, snap.nudgeStart, snap.visualProgress, snap.rtl, snap.reduced)
-		detentKick, _, detentRing := sampleSlideDetent(p, pNow, snap.detentStart, snap.rtl, snap.reduced)
+		nudgeOffset := sampleSlideNudge(p, pNow, snap.nudgeStart, snap.visualProgress, snap.rtl, snap.reduced, snap.pace)
+		detentKick, _, detentRing := sampleSlideDetent(p, pNow, snap.detentStart, snap.rtl, snap.reduced, snap.pace)
 
 		thumbX := slideThumbX(r.X, r.W, pad, thumbW, span, snap.visualProgress, snap.rtl) + nudgeOffset + detentKick
 		thumbCX := thumbX + thumbW/2
@@ -148,7 +150,7 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 			}
 
 			// One-shot luminous confirmation surge painted behind text so labels stay crisp.
-			if flash := sampleSlideConfirmFlash(p, pNow, snap.confirmStart, snap.done, snap.reduced); flash > 0 {
+			if flash := sampleSlideConfirmFlash(p, pNow, snap.confirmStart, snap.done, snap.reduced, snap.pace); flash > 0 {
 				p.Fill(r, pal.activeText.Alpha(flash), trackR)
 			}
 
@@ -175,7 +177,7 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 
 			// One-shot hover/focus directional specular shimmer sweep guiding drag direction.
 			if pal.sheen.A > 0 {
-				if eased, env, ok := sampleSlideSweep(p, pNow, snap.sweepStart, snap.visualProgress, snap.disabled, snap.reduced); ok {
+				if eased, env, ok := sampleSlideSweep(p, pNow, snap.sweepStart, snap.visualProgress, snap.disabled, snap.reduced, snap.pace); ok {
 					bandW := max(48, r.W*0.32)
 					travel := r.W + bandW
 					sx := r.X - bandW + travel*eased

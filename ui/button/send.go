@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -102,7 +103,7 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 		label = stopLabel
 	}
 
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	style := Style{
 		Variant:      Primary,
 		Size:         o.Size,
@@ -111,12 +112,12 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 		ReduceMotion: o.ReduceMotion || !active,
 	}
 	b := StyleButton(c, ui.ButtonBase(c), style).Label(label).Tooltip(label)
-	radius := c.Theme().Radius
+	tok := theme.TokensOf(c)
+	radius := tok.Radius.Control
 	if o.Shape == SendRound {
 		radius = o.Size.Height() / 2
 	}
 	b.Radius(radius)
-	tok := theme.TokensFor(c.Theme())
 	if idle && o.Empty {
 		b.Description(emptyLabel)
 	}
@@ -304,6 +305,7 @@ func sendGlyphSize(size Size) float32 {
 func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color) {
 	arc := ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true)
 	availability := watchButton(c, arc)
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {
 		// MyGo allows an extra paint margin around element bounds.
 		// The arc has no ink outside its box that needs a frame.
@@ -313,7 +315,7 @@ func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color) {
 		head := -math.Pi / 2
 		if !c.WindowHidden() && c.WindowActive() && !availability.disabledAtPaint(c) {
 			head = spinnerpaint.ArcHead(p.Now(), false)
-			p.AnimationFrameRate(60)
+			motion.RequestFrame(p, pace)
 		}
 		spinnerpaint.PaintArcWithInsetTrack(p, r, ink, trackColor, head)
 	})

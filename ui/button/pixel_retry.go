@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,10 +21,14 @@ func RetryField(c *ui.Context, target ui.Element) {
 func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 	const lap = 4 * time.Second
 	f := ui.Local(target, "retry-field", func() pixelField { return pixelField{} })
-	t := c.Theme()
-	f.base = theme.TokensFor(t).Text.Tertiary
-	f.lit, f.radius = f.base, t.Radius
-	still := reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	tok := theme.TokensOf(c)
+	f.base = tok.Text.Tertiary
+	f.lit, f.radius = f.base, tok.Radius.Control
+	still := motion.Reduced(c, reduceMotion) || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	var pace motion.FramePace
+	if !still {
+		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
+	}
 	availability := watchButton(c, target)
 	target.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -49,7 +54,7 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 		}
 		f.draw(p, r)
 		if moving {
-			p.AnimationFrameRate(24)
+			motion.RequestFrame(p, pace)
 		}
 	})
 }

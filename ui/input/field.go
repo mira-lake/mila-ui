@@ -21,7 +21,7 @@ type FieldOptions struct {
 // before constructing both the row and the control when siblings can change.
 func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Element {
 	const labelWidth, controlBasis = 220, 160
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	row := ui.Row(c).AlignItems(ui.Start).Gap(theme.SpaceControl)
 	stack := o.Stacked || o.FullWidth
 	if stack {
@@ -42,10 +42,10 @@ func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Eleme
 			control := build().LabelledBy(caption)
 			if o.Error != "" {
 				control.BorderColor(tok.Status.Danger.Mark).Invalid(true).FocusRingColor(tok.Focus.InvalidRing).
-					ErrorMessage(ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Status.Danger.Text))
+					ErrorMessage(ui.Text(c, o.Error).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(tok.Status.Danger.Text))
 			}
 			if o.Help != "" {
-				control.DescribedBy(ui.Text(c, o.Help).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Text.Muted))
+				control.DescribedBy(ui.Text(c, o.Help).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(tok.Text.Muted))
 			}
 		})
 	})
@@ -55,16 +55,17 @@ func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Eleme
 // SettingsGroup supplies the common surface and four-sided padding for a local
 // group of settings. It has no navigation, persistence or page ownership.
 func SettingsGroup(c *ui.Context, title, description string, build func()) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
+	cardRadius := tok.Radius.Card
 	return ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontSection).FontWeight(600)
+		ui.Text(c, title).FontSize(tok.Typography.Section).FontWeight(600)
 		if description != "" {
 			ui.Text(c, description).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
-		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(theme.RadiusCard).Background(tok.Surface.Base)
+		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(cardRadius).Background(tok.Surface.Base)
 		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
 			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, tok.Border.Base, theme.RadiusCard, theme.BorderWidthBase)
+				p.Stroke(r, tok.Border.Base, cardRadius, theme.BorderWidthBase)
 			})
 		}
 		panel.Children(build)
@@ -81,15 +82,14 @@ func StyleInput(c *ui.Context, input ui.Element) ui.Element {
 // StyleFace applies shared field width, padding, surface, border and typography
 // without imposing height or changing native editing, focus or read-only policy.
 func StyleFace(c *ui.Context, input ui.Element) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	tok.ApplyControl(input)
 	ink, hint := tok.Text.Primary, tok.Text.Muted
 	if input.IsDisabled() {
 		tok.ApplyDisabled(input).DimDisabled(false)
 		ink, hint = tok.Disabled.Text, tok.Disabled.Text
 	}
-	return input.MinWidth(0).FillWidth().Padding(8, 12).Radius(t.Radius).FontSize(theme.FontBody).
+	return input.MinWidth(0).FillWidth().Padding(8, 12).Radius(tok.Radius.Control).FontSize(tok.Typography.Body).
 		TextColor(ink).PlaceholderColor(hint).FocusRingColor(tok.Focus.Ring).FocusRingOffset(tok.Focus.Offset)
 }
 

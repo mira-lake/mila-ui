@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -120,7 +121,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	watch := paintutil.BindDisabledWatch(c, e)
 	disabled := e.IsDisabled() || cut || wakeState.paintDisabled
 	windowActive := c.WindowActive()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || disabled || cut || c.WindowHidden() || !windowActive
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.Instant() || disabled || cut || c.WindowHidden() || !windowActive
 	focused := e.FocusVisible() && !disabled && windowActive
 	// A captured drag remains held beyond the hit box; Pressed alone stops
 	// at its edge and would lose the rubber-band feedback.
@@ -182,7 +183,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	}
 	pointer := *lastPointer
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	pal := resolveElasticPalette(tok, o.Color, disabled)
 
 	segments := elasticResolveSegments(o.Slim, o.Segments)
@@ -203,6 +204,10 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 
 	userEdited := e.Changed() || pressed
 	wakeState.prepare(c.Now(), value, segments, rtl, userEdited, pressed, e.PressCanceled() || rotated, reduced, at)
+	var pace motion.FramePace
+	if !reduced {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
 
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintDisabled, _ := watch.Sample(c, &wakeState.paintDisabled)
@@ -247,7 +252,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		fullGap := min(float32(.4), max(float32(.15), (pitch-markerW-barW)*.45))
 		hideGap := float32(-.5)
 
-		wakeState.advancePaint(p, drawSegments, trackX, trackW, pitch, markerW, markerX, rtl, drawStill)
+		wakeState.advancePaint(p, drawSegments, trackX, trackW, pitch, markerW, markerX, rtl, drawStill, pace)
 
 		if barW > 0 {
 			for i := range drawSegments {

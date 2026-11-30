@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 // A host can disable an ancestor after its children have built. Sample the
@@ -18,5 +19,5 @@ func effectiveDisabled(c *ui.Context, root ui.Element, local bool) (bool, func(*
 }
 
 func canAnimate(c *ui.Context, root ui.Element) bool {
-	return !c.Preferences().ReduceMotion && !c.WindowHidden() && c.WindowActive() && root.InView()
+	return !motion.Reduced(c, false) && !c.WindowHidden() && c.WindowActive() && root.InView()
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,20 +51,20 @@ type RadioCardsOptions struct {
 // calling. Unknown, removed or newly disabled values are preserved until the
 // host or an explicit user choice changes them. Rendering never selects a default.
 func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption, o RadioCardsOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
 	}
 	descriptionSize := o.DescriptionSize
 	if !(descriptionSize > 0) || math.IsInf(float64(descriptionSize), 1) {
-		descriptionSize = theme.FontCaption
+		descriptionSize = tok.Typography.Caption
 	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
 		Gap(theme.SpaceControl).Disabled(o.Disabled).DimDisabled(false)
 	groupDisabled := o.Disabled || group.IsDisabled()
 	owner := ui.Local(group, "mila-radio-card-motion", func() radioCardMotionOwner { return radioCardMotionOwner{} })
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	group.Children(func() {
 		for _, option := range options {
 			unavailable := groupDisabled || option.Disabled || option.DisabledReason != ""
@@ -72,7 +73,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(unavailable).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusCard)
+				Radius(tok.Radius.Card)
 			tok.ConfigureFocusRing(card, false)
 			if o.Layout == RadioCardsList {
 				card.FillWidth()
@@ -112,7 +113,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			}
 			card.Children(func() {
 				if chosen {
-					radioCardSelectionRing(c, owner, ring, reduced)
+					radioCardSelectionRing(c, owner, ring, tok.Radius.Card, reduced)
 				}
 				if o.Preview != nil {
 					c.Key("preview")
@@ -129,23 +130,23 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(ink)
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label).FontSize(theme.FontBody).FontWeight(600)
+						ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
 						if option.Description != "" {
 							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(tok.Text.Secondary)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(tok.Text.Secondary)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 							})
 						}
 						if option.Meta != "" && o.Layout != RadioCardsList {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == RadioCardsList {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
 					}
 				})
 			})
@@ -164,12 +165,12 @@ type radioCardRingMatch struct{ owner *radioCardMotionOwner }
 
 var radioCardSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: .10}}
 
-func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.Color, reduced bool) {
+func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.Color, radius float32, reduced bool) {
 	c.Key("selection-ring")
 	// Absolute children fill the padding box; include the card's one-DIP
 	// border so the settled ring exactly replaces its accepted static edge.
 	ring := ui.Box(c).Absolute().Top(-1).Right(-1).Bottom(-1).Left(-1).
-		Radius(theme.RadiusCard).Border(1, tone).AccessHidden(true).
+		Radius(radius).Border(1, tone).AccessHidden(true).
 		ZIndex(1).HitTest(radioCardDecorationHitTest)
 	transition := ui.ElementTransition{Match: radioCardRingMatch{owner}, Animation: &radioCardSpring}
 	if reduced {
@@ -189,8 +190,8 @@ func radioCardIndicator(c *ui.Context, edge, mark ui.Color, chosen, reduced bool
 	if chosen {
 		edge, target = mark, 1
 	}
-	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(8).Border(1, edge).Center().Children(func() {
-		dot := ui.Box(c).Size(8, 8).Radius(4).Background(mark)
+	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(theme.RadiusPill).Border(1, edge).Center().Children(func() {
+		dot := ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(mark)
 		scale := target
 		if reduced {
 			dot.Jump("selected", target)

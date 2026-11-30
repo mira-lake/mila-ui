@@ -17,18 +17,19 @@ type barGeometry struct {
 	barY, barH   float32
 	barW, gap    float32
 	step, radius float32
+	microRadius  float32
 	minPaintW    float32
 	count        int
 	rtl          bool
 }
 
-func (g barGeometry) matches(x, w, h, scale float32, count int, visualH float32, rtl bool) bool {
+func (g barGeometry) matches(x, w, h, scale float32, count int, visualH, microRadius float32, rtl bool) bool {
 	return g.count == count && g.rtl == rtl &&
 		g.rawX == x && g.rawW == w && g.rawH == h &&
-		g.visualH == visualH && g.scale == scale
+		g.visualH == visualH && g.microRadius == microRadius && g.scale == scale
 }
 
-func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rtl bool) barGeometry {
+func computeBarGeometry(r ui.Rect, scale float32, count int, visualH, microRadius float32, rtl bool) barGeometry {
 	if count <= 0 || r.W <= 0 || r.H <= 0 {
 		return barGeometry{}
 	}
@@ -67,28 +68,29 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rt
 	paintW := max(barW, minPaintW)
 	var radius float32
 	if totalPx >= float32(count) {
-		radius = min(theme.RadiusMicro, min(paintW/2, effH/2))
+		radius = min(microRadius, min(paintW/2, effH/2))
 	}
 	return barGeometry{
-		x:         left / scale,
-		y:         r.Y,
-		w:         totalW,
-		h:         r.H,
-		rawX:      r.X,
-		rawW:      r.W,
-		rawH:      r.H,
-		visualH:   visualH,
-		scale:     scale,
-		originX:   left/scale - r.X,
-		barY:      barY,
-		barH:      effH,
-		barW:      barW,
-		gap:       gap,
-		step:      step,
-		radius:    radius,
-		minPaintW: minPaintW,
-		count:     count,
-		rtl:       rtl,
+		x:           left / scale,
+		y:           r.Y,
+		w:           totalW,
+		h:           r.H,
+		rawX:        r.X,
+		rawW:        r.W,
+		rawH:        r.H,
+		visualH:     visualH,
+		scale:       scale,
+		originX:     left/scale - r.X,
+		barY:        barY,
+		barH:        effH,
+		barW:        barW,
+		gap:         gap,
+		step:        step,
+		radius:      radius,
+		microRadius: microRadius,
+		minPaintW:   minPaintW,
+		count:       count,
+		rtl:         rtl,
 	}
 }
 

@@ -26,7 +26,7 @@ func MenuButton(c *ui.Context, open *bool, label string, o Options) ui.MenuParts
 func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o Options, face Style) ui.MenuParts {
 	styleContentButton(c, p.Trigger, Options{Style: face, Progress: o.Progress}).Label(label)
 	if p.Open() && !p.Trigger.IsDisabled() {
-		applyActionFace(p.Trigger, theme.TokensFor(c.Theme()), face, false, false, true)
+		applyActionFace(p.Trigger, theme.TokensOf(c), face, false, false, true)
 	}
 	if o.Style.IconOnly && !face.IconOnly {
 		p.Trigger.Width(o.Style.Size.Height()).Padding(0)
@@ -70,7 +70,7 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) 
 		}
 		menuParts = styleMenuButton(c, parts, menuLabel, menu, main.Style)
 		menuParts.Trigger.Scale(1, 1)
-		r := c.Theme().Radius
+		r := theme.TokensOf(c).Radius.Control
 		if c.Direction() == ui.RightToLeft {
 			action.Radius(0, r, r, 0)
 			menuParts.Trigger.Radius(r, 0, 0, r).BorderWidth(1, 0, 1, 1)

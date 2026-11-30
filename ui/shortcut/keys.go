@@ -39,15 +39,11 @@ func (s CapSize) padX() float32 {
 	return 7
 }
 
-func (s CapSize) radius() float32 {
-	return theme.RadiusSmall
-}
-
-func (s CapSize) fontSize() float32 {
+func (s CapSize) fontSize(tok theme.Tokens) float32 {
 	if s == CapSmall {
-		return 10
+		return max(float32(9.5), tok.Typography.Micro-1)
 	}
-	return theme.FontCaption
+	return tok.Typography.Caption
 }
 
 // KbdOptions configures a single rendered keycap.
@@ -67,7 +63,7 @@ func Kbd(c *ui.Context, text string, o KbdOptions) ui.Element {
 }
 
 func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	bg, border, fg := tok.Surface.Inset, tok.Border.Control, tok.Text.Primary
 	bottomBorder := float32(2)
 	weight := 600
@@ -90,7 +86,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 		Height(o.Size.height()).
 		MinWidth(o.Size.minWidth()).
 		Padding(topPad, padX, 0, padX).
-		Radius(o.Size.radius()).
+		Radius(tok.Radius.Small).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Shrink(0).
@@ -118,7 +114,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 
 	capBox.Children(func() {
 		lbl := ui.Text(c, text).
-			FontSize(o.Size.fontSize()).
+			FontSize(o.Size.fontSize(tok)).
 			FontWeight(weight).
 			FontFeatures("tnum").
 			TextColor(fg).
@@ -194,8 +190,9 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 		}
 		row := ui.Row(c).AlignItems(ui.Center).Shrink(0)
 		if empty != "" {
+			tok := theme.TokensOf(c)
 			row.Role(ui.RoleGroup).Label(empty).Children(func() {
-				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().AccessHidden(true)
+				ui.Text(c, empty).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 			})
 		}
 		return row

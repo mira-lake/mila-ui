@@ -3,6 +3,7 @@ package button
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -77,7 +78,7 @@ type SlideConfirmOptions struct {
 // Keep confirmed with the original object and window; a nil pointer renders
 // disabled safely. Set c.Key before construction.
 func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	h := slideHeight(o.Size)
 	threshold := resolveSlideThreshold(o.Threshold)
 	rtl := c.Direction() == ui.RightToLeft
@@ -104,7 +105,7 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 
 	st := ui.Local(track, slideStateKey{}, func() slideState { return slideState{} })
 	now := c.Now()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	hidden := c.WindowHidden() || !track.InView()
 
 	targetSwitched := reconcileSlideIdentity(track, st, confirmed, o.TargetKey, disabled, o.Busy, initiallyDone, hidden)
@@ -116,26 +117,31 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 
 	attachSlideInput(c, track, st, h, threshold, disabled, o.Busy, done, unavailable, rtl, reduced)
 	still := reduced || disabled || !c.WindowActive() || availability != nil && availability.disabled
-	motion := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched, now)
+	frame := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched, now)
 
 	pal := resolveSlidePalette(tok, o.Variant, disabled)
-	configureSlideAccessAndLabels(c, track, pal, label, o, motion, h, rtl, done, reduced, st.keyMode)
+	configureSlideAccessAndLabels(c, track, tok, pal, label, o, frame, h, rtl, done, reduced, st.keyMode)
 
+	var pace motion.FramePace
+	if !still && !hidden && (!st.detentStart.IsZero() || !st.confirmStart.IsZero() || !st.nudgeStart.IsZero() || !st.sweepStart.IsZero()) {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
 	snap := slidePaintSnapshot{
 		pal:            pal,
+		pace:           pace,
 		isDanger:       o.Variant == SlideDanger,
 		rtl:            rtl,
 		disabled:       disabled,
 		busy:           o.Busy,
 		done:           done,
-		armed:          motion.armed,
+		armed:          frame.armed,
 		dragging:       st.dragging,
 		reduced:        still || hidden,
 		focused:        track.FocusVisible() && !disabled && !o.Busy,
 		threshold:      threshold,
-		visualProgress: motion.visualProgress,
-		hoverBlend:     motion.hoverBlend,
-		armedBlend:     motion.armedBlend,
+		visualProgress: frame.visualProgress,
+		hoverBlend:     frame.hoverBlend,
+		armedBlend:     frame.armedBlend,
 		detentStart:    st.detentStart,
 		confirmStart:   st.confirmStart,
 		nudgeStart:     st.nudgeStart,

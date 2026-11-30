@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -12,14 +13,14 @@ type disclosureLocal struct {
 }
 
 func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
 	pv, phStart, phEnd := rowPadding(surface, nested)
 	rtl := c.Direction() == ui.RightToLeft
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	disabled, sampleDisabled := effectiveDisabled(c, root, o.Disabled)
-	snap := disabled || o.ReduceMotion || !canAnimate(c, root)
+	snap := disabled || motion.Reduced(c, o.ReduceMotion) || !canAnimate(c, root)
 	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
 	triggerHandle := handlepool.Local(c, root, "triggerHandle-handle")
 	if expanded == nil {
@@ -49,7 +50,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 					} else if o.Modified {
 						sumInk = tok.Selection.Text
 					}
-					sum := ui.Text(c, o.Summary).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
+					sum := ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
 						TextColor(sumInk).MaxWidth(96).MinWidth(0).SingleLine().Ellipsis("…")
 					if !hidden {
 						sum.Tooltip(o.Summary)
@@ -156,7 +157,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 					if disabled {
 						descInk = tok.Disabled.Text
 					}
-					ui.Text(c, o.Description).FillWidth().FontSize(theme.FontCaption).TextColor(descInk).LineHeight(1.45)
+					ui.Text(c, o.Description).FillWidth().FontSize(tok.Typography.Caption).TextColor(descInk).LineHeight(1.45)
 				}
 			})
 

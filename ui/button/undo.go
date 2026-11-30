@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -246,7 +247,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		icon = icons.TriangleAlert()
 	}
 	b.Label(shown).Tooltip(shown)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if phase == UndoPending {
 		// Keep the whole reservoir legible after the pointer leaves an
 		// otherwise transparent icon action. No extra outline or layout slot.
@@ -283,7 +284,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon, Progress: true})
-	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, style.ReduceMotion)
 	switch phase {
 	case UndoPending:
 		m.drain.TrackActive(state.start, state.duration)
@@ -390,7 +391,7 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 }
 
 func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style, availability *buttonAvailability) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	color := undoFillColor(tok, style, s.phase, b.Pressed())
 	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
 	// and success fills would otherwise paint over the border, so re-stroke the
@@ -403,7 +404,11 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 		strokeBorder = tok.Status.Success.Border
 	}
 	start, duration, phase := s.start, s.duration, s.phase
-	radius, reduced := c.Theme().Radius, style.ReduceMotion || c.Preferences().ReduceMotion
+	radius, reduced := tok.Radius.Control, motion.Reduced(c, style.ReduceMotion)
+	var pace motion.FramePace
+	if phase == UndoPending {
+		pace = motion.PaceOf(c, motion.CadenceAmbient)
+	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return
@@ -420,17 +425,15 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
 		if phase == UndoPending && fraction < 1 && !c.WindowHidden() && c.WindowActive() {
-			// Cap the multi-second rising reservoir at 60 FPS so high-refresh
-			// displays (120/240 Hz) do not waste 2-4x paint work or retained
-			// gradient stops on a ~11 DIP/s rise while keeping 60 Hz fluid.
-			p.AnimationFrameRate(60)
+			motion.RequestFrame(p, pace)
 		}
 	})
 }
 
 func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style, availability *buttonAvailability) {
-	tok := theme.TokensFor(c.Theme())
-	radius := c.Theme().Radius
+	tok := theme.TokensOf(c)
+	radius := tok.Radius.Control
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	drainStart, drainDur, drainFrom := m.drain.RetractTiming()
 	baseColor := m.drainColor
 	hovered := b.Hovered() && !b.IsDisabled()
@@ -476,7 +479,7 @@ func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Styl
 				p.Stroke(bounds, wb, radius, theme.BorderWidthBase)
 			}
 		}
-		p.AnimationFrameRate(60)
+		motion.RequestFrame(p, pace)
 	})
 }
 

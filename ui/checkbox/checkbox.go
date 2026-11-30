@@ -76,10 +76,10 @@ func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
 	// tooltip here repeats the accessible name, so only draw it visually.
 	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		t := c.Theme()
-		tok := theme.TokensFor(t)
+		tok := theme.TokensOf(c)
 		tok.Shadow.Card.Apply(tip)
-		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
-			Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).FontSize(t.FontSize-1).
+		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(tok.Radius.Control).
+			Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).FontSize(tok.Typography.Label).
 			AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, t.Space(1.5), 0).
 			Children(func() { ui.Text(c, label) })
 	})
@@ -89,7 +89,7 @@ func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
 // white foreground. A fully transparent color selects the theme accent.
 func StateColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 	if color.A == 0 {
-		color = theme.TokensFor(c.Theme()).Action.Primary
+		color = theme.TokensOf(c).Action.Primary
 	}
 	return opaqueCheckColors(color)
 }
@@ -106,17 +106,16 @@ func opaqueCheckColors(color ui.Color) (ui.Color, ui.Color) {
 }
 
 func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, glyph *ui.SVG) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	disabled := e.IsDisabled()
 	e.DimDisabled(false)
 	tok.ConfigureFocusRing(e, o.Invalid)
 	if o.HideLabel && glyph == nil {
-		e.Label(o.Label).Size(28, 36).Shrink(0).Radius(t.Radius).Center()
+		e.Label(o.Label).Size(28, 36).Shrink(0).Radius(tok.Radius.Control).Center()
 		e.Children(func() { checkboxSquare(c, e, tok, state, o) })
 		return e
 	}
-	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(t.Radius)
+	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(tok.Radius.Control)
 	e.Children(func() {
 		if glyph != nil {
 			e.Size(36, 36).Center()
@@ -131,7 +130,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 				fill := tok.Selection.Surface
 				ink = tok.Action.InlineText
 				if o.Color.A != 0 {
-					tone := theme.ToneFromSeed(o.Color, tok.Mode, tok.HighContrast)
+					tone := tok.ToneFromSeed(o.Color)
 					fill, ink = tone.Surface, tone.Text
 				}
 				e.Background(fill)
@@ -147,9 +146,9 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 			labelInk, descriptionInk = tok.Disabled.Text, tok.Disabled.Text
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, o.Label).FontSize(theme.FontBody).LineHeight(1.5).TextColor(labelInk).AccessHidden(true)
+			ui.Text(c, o.Label).FontSize(tok.Typography.Body).LineHeight(1.5).TextColor(labelInk).AccessHidden(true)
 			if o.Description != "" {
-				detail := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(descriptionInk)
+				detail := ui.Text(c, o.Description).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(descriptionInk)
 				e.DescribedBy(detail)
 			}
 		})
@@ -177,7 +176,7 @@ func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.Chec
 	if disabled {
 		fill, border, ink = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 	}
-	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(theme.RadiusSmall).Center().
+	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(tok.Radius.Small).Center().
 		Background(fill).AccessHidden(true)
 	if !checked || o.Invalid || disabled {
 		mark.Border(theme.BorderWidthBase, border)

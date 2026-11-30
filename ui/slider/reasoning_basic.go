@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,7 +20,6 @@ type BasicReasoningSliderOptions struct {
 
 const (
 	basicReasoningTrackHeight float32 = ReasoningBarTrackHeight
-	basicReasoningTrackRadius float32 = 7
 	basicReasoningTrackInset  float32 = 10
 	basicReasoningTickSize    float32 = 4
 	basicReasoningHandleWidth float32 = 4
@@ -74,7 +74,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		})
 		watch := paintutil.BindDisabledWatch(c, e)
 		disabled := e.IsDisabled() || pixels.disabled
-		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled
+		reduced := motion.Reduced(c, o.ReduceMotion) || disabled
 		still := reduced || c.WindowHidden() || !c.WindowActive()
 		snap := still || !e.InView()
 		focused := e.FocusVisible() && !disabled
@@ -116,11 +116,15 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			handleH = e.AnimateTo("basic-reasoning-handle-h", targetHandleH, basicReasoningHandleAnim)
 		}
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		nStops := len(levels)
 
 		atMax := hasSelection && len(levels) > 1 && selection.index == len(levels)-1
 		pixels.prepare(c.Now(), e, hasSelection, atMax, still, rtl)
+		var pixelPace motion.FramePace
+		if !still && pixels.shouldPaint() {
+			pixelPace = motion.PaceOf(c, motion.CadenceAmbient)
+		}
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
@@ -145,7 +149,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				W: r.W,
 				H: basicReasoningTrackHeight,
 			}
-			trackRadius := min(basicReasoningTrackRadius, basicReasoningTrackHeight/2)
+			trackRadius := min(tok.Radius.Panel, basicReasoningTrackHeight/2)
 
 			// 1. Neutral rounded track surface.
 			p.Fill(trackRect, trackSurface, trackRadius)
@@ -184,7 +188,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 						p.Fill(fillRect, fillColor, fillRadius)
 						if pixels.shouldPaint() {
 							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(tok, paintDisabled)
-							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive())
+							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
 						}
 					})
 				}

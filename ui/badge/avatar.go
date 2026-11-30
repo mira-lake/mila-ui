@@ -23,7 +23,7 @@ func avatarInitials(name string) string {
 // Invisible hides the presence indicator and its status from the accessible
 // name while keeping the avatar visible.
 func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 
 	size := o.Size
 	if !(size > 0 && size <= math.MaxFloat32) {
@@ -32,7 +32,14 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 	radius := size / 2
 	overlap := BadgeCircular
 	if o.Shape == AvatarTile {
-		radius = max(6, min(10, size*0.24))
+		switch tok.Radius.Style {
+		case theme.RadiusSharp:
+			radius = 0
+		case theme.RadiusSoft:
+			radius = max(tok.Radius.Card, min(tok.Radius.Panel, size*0.24))
+		default:
+			radius = tok.Radius.Card
+		}
 		overlap = BadgeRectangular
 	}
 
@@ -44,11 +51,11 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 		fg = tok.Text.Primary
 		if o.Background.A != 0 {
 			face := theme.Composite(bg, tok.Surface.Canvas)
-			fg = theme.ToneFromSeed(face, tok.Mode, tok.HighContrast).OnFill
+			fg = tok.ToneFromSeed(face).OnFill
 			// The supplied avatar background stays intact even if the recipe
 			// had to darken its solid fill near the contrast crossover.
 			if theme.ContrastRatio(fg, face) < theme.ContrastNormalText {
-				fg = theme.ToneFromSeed(fg, tok.Mode, tok.HighContrast).OnFill
+				fg = tok.ToneFromSeed(fg).OnFill
 			}
 		}
 	}
@@ -92,7 +99,7 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 				if mono == "" {
 					mono = avatarInitials(o.Name)
 				}
-				ui.Text(c, mono).FontSize(max(11, size*0.40)).FontWeight(600).
+				ui.Text(c, mono).FontSize(max(tok.Typography.Micro, size*0.40)).FontWeight(600).
 					TextColor(fg).SingleLine().AccessHidden(true)
 			}
 		})

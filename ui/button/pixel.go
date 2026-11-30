@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,7 +43,7 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 	b := styleMotionButton(c, motionButtonBase(c, o.Style.Busy), o.Style).Label(label)
 	availability := watchButton(c, b)
 	glyphBusy := o.SummaryGlyph && o.Style.Busy
-	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.Style.ReduceMotion)
 	still := reduced || o.Style.Disabled || b.IsDisabled() || c.WindowHidden() || !c.WindowActive()
 	if glyphBusy {
 		b.Children(func() {
@@ -78,29 +79,32 @@ func SummaryField(c *ui.Context, target ui.Element, running bool) {
 
 // SummaryFieldWithMotion paints the same field as SummaryField and also honors an instance-level reduced-motion preference.
 func SummaryFieldWithMotion(c *ui.Context, target ui.Element, running, reduceMotion bool) {
-	still := reduceMotion || c.Preferences().ReduceMotion || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	still := motion.Reduced(c, reduceMotion) || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
 	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running}}, still, watchButton(c, target))
 }
 
 func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bool, availability *buttonAvailability) {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
-	f.base, f.lit = pixelFieldInk(t, o.Style)
+	f.base, f.lit = pixelFieldInk(tok, o.Style)
 	f.summary = o.SummaryGlyph
 	f.motion = o.Motion
-	f.radius = t.Radius
+	f.radius = tok.Radius.Control
 	f.prepare(c.Now(), b, o.Style.Busy, still || availability.disabled)
+	var pace motion.FramePace
+	if !still && !availability.disabled {
+		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
+	}
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		if paintutil.VisibleOverlap(r, p.Visible()) {
-			f.paint(p, r, availability.disabledAtPaint(c))
+			f.paint(p, r, availability.disabledAtPaint(c), pace)
 		}
 	})
 }
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
 // use the accent for lit cells so activity reads as light rather than specks.
-func pixelFieldInk(t *ui.Theme, style Style) (base, lit ui.Color) {
-	tok := theme.TokensFor(t)
+func pixelFieldInk(tok theme.Tokens, style Style) (base, lit ui.Color) {
 	switch style.Variant {
 	case Primary:
 		return tok.Action.OnPrimary, tok.Action.OnPrimary
@@ -116,7 +120,11 @@ func pixelFieldInk(t *ui.Theme, style Style) (base, lit ui.Color) {
 
 func summaryGlyph(c *ui.Context, style Style, still bool, availability *buttonAvailability) {
 	size := style.Size.IconSize()
-	ink, lit := pixelFieldInk(c.Theme(), style)
+	ink, lit := pixelFieldInk(theme.TokensOf(c), style)
+	var pace motion.FramePace
+	if !still {
+		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
+	}
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
@@ -136,7 +144,7 @@ func summaryGlyph(c *ui.Context, style Style, still bool, availability *buttonAv
 			p.Fill(ui.Rect{X: x + (width+gap)*unit, Y: y, W: 2 * unit, H: 2 * unit}, lit, unit/2)
 		}
 		if moving {
-			p.AnimationFrameRate(24)
+			motion.RequestFrame(p, pace)
 		}
 	})
 }

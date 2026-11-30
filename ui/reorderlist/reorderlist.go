@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -194,7 +195,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	})
 
 	available := !root.IsDisabled() && !c.WindowHidden() && root.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !available
+	reduced := motion.Reduced(c, o.ReduceMotion) || !available
 	idsValid := state.syncItems(pool, items)
 	// Collect handles released by syncItems before binding replacement rows.
 	pool = handlepool.For(c)
@@ -207,7 +208,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		state.clearIdleGeometry()
 	}
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if len(items) == 0 {
 		state.drag.resetAll()
 		state.clearIdleGeometry()
@@ -223,11 +224,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 				Padding(14, 16).
 				AlignItems(ui.Center).Justify(ui.Center)
 			if o.Surface != SurfaceFlush {
-				emptyRow.Radius(theme.RadiusPanel).
+				emptyRow.Radius(tok.Radius.Panel).
 					Border(1, tok.Border.Base).Background(tok.Surface.Subtle)
 			}
 			emptyRow.Children(func() {
-				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c, empty).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			})
 		})
 		return root
@@ -279,11 +280,11 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	}
 	switch o.Surface {
 	case SurfaceInset:
-		root.Radius(theme.RadiusPanel).Border(1, rowEdge).Background(trayFill)
+		root.Radius(tok.Radius.Panel).Border(1, rowEdge).Background(trayFill)
 	case SurfaceFlush:
 		// The host section owns framing.
 	default:
-		root.Radius(trayRadius).Border(1, rowEdge).Background(trayFill)
+		root.Radius(tok.Radius.Panel).Border(1, rowEdge).Background(trayFill)
 	}
 	if boundedScroll {
 		root.Clip()

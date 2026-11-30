@@ -103,9 +103,10 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 		s.Cancel()
 		s.focus, s.showFocus = true, true
 	}
+	tok := theme.TokensOf(c)
 	fontSize := o.FontSize
 	if !(fontSize > 0) || math.IsInf(float64(fontSize), 1) {
-		fontSize = theme.FontBody
+		fontSize = tok.Typography.Body
 	}
 	weight := o.FontWeight
 	if weight <= 0 {
@@ -115,11 +116,10 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	if lines <= 0 {
 		lines = 4
 	}
-	tok := theme.TokensFor(c.Theme())
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
 		if !s.editing && row.Hovered() && writable {
-			row.Background(tok.Action.GhostHover).Radius(theme.RadiusControl)
+			row.Background(tok.Action.GhostHover).Radius(tok.Radius.Control)
 		}
 		row.Children(func() {
 			c.Key(struct {
@@ -150,7 +150,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				input = observeEditor(editor)
 			}
 			editor.Grow(1).MinWidth(0).MinHeight(30).Padding(4, 6).FontSize(fontSize).FontWeight(weight).LineHeight(1.5).
-				Label(o.Label).Placeholder(o.Placeholder).ReadOnly(!s.editing).FocusRing(false).Radius(theme.RadiusControl).
+				Label(o.Label).Placeholder(o.Placeholder).ReadOnly(!s.editing).FocusRing(false).Radius(tok.Radius.Control).
 				Border(1, ui.Transparent).Bind(&s.editor).Invalid(s.errorText != "").
 				OnClick(begin).OnChange(func() {
 				if current() {
@@ -186,7 +186,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				editor.BorderColor(tok.Focus.Ring)
 			}
 			if s.editing {
-				tok.ApplyControl(editor).Radius(theme.RadiusControl).BorderColor(tok.Focus.Ring)
+				tok.ApplyControl(editor).Radius(tok.Radius.Control).BorderColor(tok.Focus.Ring)
 			}
 			if s.errorText != "" {
 				editor.BorderColor(tok.Focus.InvalidRing)
@@ -225,7 +225,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			})
 		})
 		if s.errorText != "" {
-			ui.Text(c, s.errorText).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+			ui.Text(c, s.errorText).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 	})
 	return root

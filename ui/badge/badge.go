@@ -236,7 +236,7 @@ func AccessibleSummary(c *ui.Context, o Options) string {
 
 func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	if o.Color.A != 0 {
-		return theme.ToneFromSeed(o.Color, tok.Mode, tok.HighContrast)
+		return tok.ToneFromSeed(o.Color)
 	}
 	if o.Presence != PresenceNone {
 		switch o.Presence {
@@ -259,7 +259,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 		return tok.Accent.Brand
 	case BadgeAccent:
 		if accent.A != 0 {
-			return theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast)
+			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info
 	case BadgeSuccess:
@@ -324,11 +324,11 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		bg, fg = tok.Disabled.Surface, tok.Text.Muted
 	}
 	pillH := float32(18)
-	fontSize := theme.FontMicro
+	fontSize := tok.Typography.Micro
 	padX := float32(5)
 	if o.Size == BadgeSmall {
 		pillH = 15
-		fontSize = 10
+		fontSize = max(9, tok.Typography.Micro-1)
 		padX = 4
 	}
 	if utf8.RuneCountInString(text) <= 1 {
@@ -352,7 +352,7 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		changing := *lastWidth != width || pill.Transitioning()
 		*lastWidth = width
 		pillLate := badgeDisabledState(pill)
-		still := o.ReduceMotion || c.Preferences().ReduceMotion || o.Disabled || *pillLate || c.WindowHidden()
+		still := motion.Reduced(c, o.ReduceMotion) || o.Disabled || *pillLate || c.WindowHidden()
 		watchBadgeMotion(c, pill, pillLate, !still && changing)
 		if !still {
 			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &overlay.NumericPillTransition})
@@ -396,7 +396,7 @@ func Badge(c *ui.Context, o Options) ui.Element {
 	if o.CutoutColor.A != 0 && !o.NoCutout {
 		ring = 1.5
 	}
-	return renderBadgeIndicator(c, theme.TokensFor(c.Theme()), o, BadgeDisplayText(o), o.CutoutColor, ring, false)
+	return renderBadgeIndicator(c, theme.TokensOf(c), o, BadgeDisplayText(o), o.CutoutColor, ring, false)
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
@@ -404,7 +404,7 @@ func Badge(c *ui.Context, o Options) ui.Element {
 // and its inferred status, leaving the row label. Decorative hides the entire
 // row from assistive technology.
 func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	dotOpts := o
 	dotOpts.Decorative = true
 
@@ -435,7 +435,7 @@ func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 			c.Key("dot")
 			renderBadgeIndicator(c, tok, dotOpts, "", ui.Color{}, 0, false)
 		}
-		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, label).FontSize(tok.Typography.Body).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 	return row
 }

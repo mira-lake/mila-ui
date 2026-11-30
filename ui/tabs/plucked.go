@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -398,7 +399,7 @@ func resolvePluckedColors(o Options, tok theme.Tokens, mark ui.Color) pluckedCol
 		c.inactiveWidth = 1.75
 	}
 	if o.Accent.A != 0 {
-		tone := theme.ToneFromSeed(o.Accent, tok.Mode, tok.HighContrast)
+		tone := tok.ToneFromSeed(o.Accent)
 		c.hoverStroke = tone.Border
 		c.pressedStroke = tone.Mark
 	}
@@ -521,7 +522,7 @@ func stepPluckedStrings(
 			st.snapIdle(reveal, el.Hovered(), false, false, on)
 			st.wasDragged = false
 			if on {
-				attachPluckedDraw(el, st, &p.path, true, item.Closable, colors.disabledSelected, colors.selectedWidth, rtl, true, now)
+				attachPluckedDraw(el, st, &p.path, true, item.Closable, colors.disabledSelected, colors.selectedWidth, rtl, true, now, motion.FramePace{})
 			}
 		}
 		p.pruneStrings(len(items))
@@ -599,7 +600,11 @@ func stepPluckedStrings(
 		} else if st.wasPressed {
 			strokeCol = colors.pressedStroke
 		}
-		attachPluckedDraw(el, st, &p.path, on, item.Closable, strokeCol, strokeW, rtl, reduced, now)
+		var pace motion.FramePace
+		if !reduced {
+			pace = motion.PaceOf(c, motion.CadenceInteractive)
+		}
+		attachPluckedDraw(el, st, &p.path, on, item.Closable, strokeCol, strokeW, rtl, reduced, now, pace)
 	}
 
 	p.hasArmedHover = anyArmed
@@ -763,6 +768,7 @@ func attachPluckedDraw(
 	strokeW float32,
 	rtl, reduced bool,
 	now time.Time,
+	pace motion.FramePace,
 ) {
 	revNow, revActive := st.evalReveal(now, on, reduced)
 	if !on && revNow <= 0.001 && !revActive {
@@ -795,7 +801,7 @@ func attachPluckedDraw(
 		// Keep advancing during an opening frame (rev == 0, rActive == true)
 		// or while visible and ringing; stop immediately once fully retracted or settled.
 		if !reduced && (rActive || (rev > 0.001 && bActive)) {
-			painter.AnimationFrame()
+			motion.RequestFrame(painter, pace)
 		}
 	})
 }

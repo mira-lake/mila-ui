@@ -50,7 +50,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 
 	row.Children(func() {
 		anyHeld := false
-		const swatchRadius = theme.RadiusControl
+		swatchRadius := tok.Radius.Control
 
 		ordinals := make(map[ui.Color]int, len(o.Swatches))
 		for i, sw := range o.Swatches {
@@ -120,7 +120,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
 					stylePickerPanel(panel, tok, o.Appearance).
-						Column().MinWidth(164).Padding(4).Gap(2).Radius(theme.RadiusCard)
+						Column().MinWidth(164).Padding(4).Gap(2).Radius(tok.Radius.Card)
 					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, i == 0, false, tok, func() {
 						*menuOpen = false
 						earlier()
@@ -209,7 +209,7 @@ func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, 
 	if danger {
 		fg = tok.Action.DangerText
 	}
-	item.Row().FillWidth().MinHeight(30).Padding(0, 8).Gap(8).Radius(theme.RadiusControl).AlignItems(ui.Center).
+	item.Row().FillWidth().MinHeight(30).Padding(0, 8).Gap(8).Radius(tok.Radius.Control).AlignItems(ui.Center).
 		Label(label).Disabled(disabled).TextColor(fg)
 	if item.Highlighted() && !item.IsDisabled() {
 		if danger {

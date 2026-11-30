@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 type coverStyle struct {
@@ -14,16 +15,21 @@ type coverStyle struct {
 	pointer        ui.Point
 	ink, secondary ui.Color
 	surface        ui.Color
+	clipRadius     float32
 	rtl, animate   bool
 	fromPointer    bool
 	hovered        bool
 	epoch          time.Time
+	idlePace       motion.FramePace
+	revealPace     motion.FramePace
 }
 
 func (s coverStyle) mount(c *ui.Context, body ui.Element, amount float32, reduced bool, lastDisabled *bool) {
 	var watch paintutil.DisabledWatch
 	if !reduced {
 		watch = paintutil.BindDisabledWatch(c, body)
+		s.idlePace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
+		s.revealPace = motion.PaceOf(c, motion.CadenceInteractive)
 	}
 	visibleFrame := func(p *ui.Painter, r ui.Rect) (coverStyle, bool) {
 		clip := p.Visible()
@@ -137,17 +143,16 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 		return
 	}
 	if s.animate {
-		// Ambient covers use 24 fps; a reveal or conceal wave uses 60.
 		if amount > 0 {
-			p.AnimationFrameRate(60)
+			motion.RequestFrame(p, s.revealPace)
 		} else {
-			p.AnimationFrameRate(24)
+			motion.RequestFrame(p, s.idlePace)
 		}
 	}
 	lines := coverLines(r)
 	origin, far := s.wave(r)
 	t := s.seconds(p)
-	p.Clip(r, 4, func() {
+	p.Clip(r, s.clipRadius, func() {
 		if s.variant == Pixel {
 			s.paintPixel(p, r, lines, origin, amount, t)
 			return

@@ -27,8 +27,7 @@ func SwitchRow(c *ui.Context, on *bool, o SwitchRowOptions) ui.Element {
 }
 
 func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	o.Switch.Label = o.Title
 	o.Switch.Invalid = o.Switch.Invalid || o.Error != ""
 	e, unavailable := switchInput(c, tok, on, o.Switch, "")
@@ -38,7 +37,7 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 		titleInk, detailInk = tok.Disabled.Text, tok.Disabled.Text
 	}
 	if o.Card {
-		e.Padding(theme.SpaceControl).Radius(t.Radius).Border(theme.BorderWidthBase, tok.Border.Control)
+		e.Padding(theme.SpaceControl).Radius(tok.Radius.Control).Border(theme.BorderWidthBase, tok.Border.Control)
 		if *on {
 			e.Background(tok.Surface.Base)
 		}
@@ -54,14 +53,14 @@ func switchRow(c *ui.Context, on *bool, o SwitchRowOptions, retainText bool) ui.
 				})
 			}
 			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-				title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5).TextColor(titleInk)
+				title := ui.Text(c, o.Title).FontSize(tok.Typography.Body).FontWeight(500).LineHeight(1.5).TextColor(titleInk)
 				e.LabelledBy(title)
 				if o.Description != "" {
-					help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(detailInk)
+					help := ui.Text(c, o.Description).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(detailInk)
 					e.DescribedBy(help)
 				}
 				if o.Error != "" {
-					err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Status.Danger.Text)
+					err := ui.Text(c, o.Error).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Status.Danger.Text)
 					e.ErrorMessage(err)
 				}
 			})
@@ -103,8 +102,9 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 	}
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Title).Children(func() {
 		if !field.Known {
-			ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500)
-			ui.Text(c, i18n.Text(c, "switchNotLoaded", nil)).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleStatus)
+			tok := theme.TokensOf(c)
+			ui.Text(c, o.Title).FontSize(tok.Typography.Body).FontWeight(500)
+			ui.Text(c, i18n.Text(c, "switchNotLoaded", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 			return
 		}
 		c.Key("switch")
@@ -119,7 +119,7 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 			send()
 		})
 		if unknown && o.Card {
-			row.BorderColor(theme.TokensFor(c.Theme()).Status.Warning.Mark)
+			row.BorderColor(theme.TokensOf(c).Status.Warning.Mark)
 		}
 		if detail := field.ReceiptDetail(c); field.State != status.Unchanged || detail != "" {
 			row.DescribedBy(status.SaveFeedback(c, field.State, detail))

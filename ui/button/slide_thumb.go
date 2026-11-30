@@ -22,8 +22,8 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 		innerR := max(0, trackR-pad)
 		pNow := p.Now()
 
-		nudgeOffset := sampleSlideNudge(p, pNow, snap.nudgeStart, snap.visualProgress, snap.rtl, snap.reduced)
-		detentKick, detentPop, _ := sampleSlideDetent(p, pNow, snap.detentStart, snap.rtl, snap.reduced)
+		nudgeOffset := sampleSlideNudge(p, pNow, snap.nudgeStart, snap.visualProgress, snap.rtl, snap.reduced, snap.pace)
+		detentKick, detentPop, _ := sampleSlideDetent(p, pNow, snap.detentStart, snap.rtl, snap.reduced, snap.pace)
 
 		thumbX := slideThumbX(r.X, r.W, pad, thumbW, span, snap.visualProgress, snap.rtl) + nudgeOffset + detentKick
 		thumbRect := ui.Rect{X: thumbX, Y: r.Y + pad, W: thumbW, H: thumbH}
