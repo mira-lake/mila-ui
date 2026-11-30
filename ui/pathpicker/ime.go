@@ -7,7 +7,7 @@ import (
 
 // bindEditorKeys lets the native single-line editor commit a candidate with
 // Enter, without interpreting its submit notice as a picker action.
-func bindEditorKeys(ed ui.Element, pending *enterBatch, key func(ui.TextKey) bool, submit func()) {
+func bindEditorKeys(ed ui.Element, pending *enterBatch, popupOpen *bool, key func(ui.TextKey) bool, submit func(), edit func(bool)) {
 	suppress := *pending == candidateEnter
 	*pending = noEnter
 	if clipped(ed) {
@@ -19,14 +19,31 @@ func bindEditorKeys(ed ui.Element, pending *enterBatch, key func(ui.TextKey) boo
 		return
 	}
 	marked := ed.Composing()
-	ed.ObserveInput(func(ev ui.InputEvent) {
+	source := ui.Local(ed, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
+	preedit := overlay.TrackPreeditOn(ed, ed, func(ev ui.InputEvent, nextMarked bool) {
 		switch ev.Kind {
-		case ui.InputCompose, ui.InputText:
-			marked = ev.Kind == ui.InputCompose && ev.Text != ""
+		case ui.InputText:
+			source.pasted = false
+			source.typed = !marked && len(ev.Text) == 1 && (popupOpen == nil || *popupOpen)
+		case ui.InputCommand:
+			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
+			source.typed = false
+		case ui.InputKeyDown:
+			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
+		case ui.InputCompose:
+			source.typed = false
 		}
+		marked = nextMarked
 	})
+	if edit != nil {
+		ed.OnChange(func() {
+			allowDrill := source.typed && !source.pasted && !preedit.Marked()
+			*source = pathEditSource{}
+			edit(allowDrill)
+		})
+	}
 	ed.OnTextKey(func(k ui.TextKey) bool {
-		composing := overlay.TextKeyComposing(k, marked)
+		composing := preedit.Composing(k)
 		// Only Enter and Shift+Enter can produce a native submit. A later
 		// candidate chord must leave an earlier queued submit intact.
 		if k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
@@ -48,6 +65,11 @@ func bindEditorKeys(ed ui.Element, pending *enterBatch, key func(ui.TextKey) boo
 			submit()
 		}
 	})
+}
+
+type pathEditSource struct {
+	typed  bool
+	pasted bool
 }
 
 // Native submit notices coalesce within an input batch. Any ordinary Enter

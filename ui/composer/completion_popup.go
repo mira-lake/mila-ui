@@ -133,7 +133,7 @@ func renderCompletionHeader(
 			} else if len(session.matches) > 0 {
 				item := session.matches[state.activeIndex].item
 				hint := ""
-				if isFolderMention(item) {
+				if isFolderMention(session.trigger.Kind, item) {
 					if !o.Completion.DisableFolderDrillDown {
 						hint = "composerCompletionFolderDrillHint"
 					}
@@ -297,6 +297,7 @@ func renderCompletionList(
 		rows := completionRows{
 			state: state, options: o, session: session, palette: palette, tokens: tok,
 			measure: measureCache, font: completionMeasureFont(c), width: popupWidth,
+			pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
 		}
 		var hoveredKey composercore.ItemKey
 		lastGroup := ""

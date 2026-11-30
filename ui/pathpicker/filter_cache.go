@@ -263,36 +263,3 @@ func firstSelectableIndex(items []rankedItem) int {
 	}
 	return -1
 }
-
-func stepSelectableIndex(items []rankedItem, current int, delta int) int {
-	n := len(items)
-	if n == 0 || delta == 0 {
-		return -1
-	}
-	step := 1
-	if delta < 0 {
-		step = -1
-	}
-	var start int
-	if current < 0 || current >= n {
-		if step > 0 {
-			start = 0
-		} else {
-			start = n - 1
-		}
-		for i := 0; i < n; i++ {
-			idx := (start + i*step + n) % n
-			if items[idx].selectable {
-				return idx
-			}
-		}
-		return -1
-	}
-	for i := 1; i <= n; i++ {
-		idx := (current + i*step + n) % n
-		if items[idx].selectable {
-			return idx
-		}
-	}
-	return -1
-}

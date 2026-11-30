@@ -120,14 +120,15 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont 
 }
 
 type completionRows struct {
-	state   *State
-	options Options
-	session completionSession
-	palette composerPalette
-	tokens  theme.Tokens
-	measure *completionMeasureCache
-	font    string
-	width   float32
+	state     *State
+	options   Options
+	session   completionSession
+	palette   composerPalette
+	pathIcons icons.FileTypePalette
+	tokens    theme.Tokens
+	measure   *completionMeasureCache
+	font      string
+	width     float32
 }
 
 func (rows *completionRows) render(c *ui.Context, index int) bool {
@@ -135,7 +136,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	m := &rows.session.matches[index]
 	isActive := index == state.activeIndex
 	item := m.item
-	folder := isFolderMention(item)
+	folder := isFolderMention(rows.session.trigger.Kind, item)
 	selectedVariant := m.variant(state)
 	hasVariants := !folder && len(item.Variants) > 0
 	stackVariants := hasVariants && shouldStackVariants(c, rows.measure, rows.font, rows.width, item)
@@ -154,6 +155,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	if rowHovered && m.rowKey != state.lastHoveredKey && !isActive {
 		state.activeIndex = index
 		state.activeItemKey = m.rowKey
+		state.activeRowManual = true
 		isActive = true
 	}
 
@@ -206,7 +208,17 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 		if isActive {
 			iconColor, _ = semanticSpanStyle(rows.session.trigger.Kind, item.Category, rows.palette)
 		}
-		renderCompletionIcon(c, rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
+		if item.Icon == nil && rows.session.trigger.Kind == composercore.TriggerMention {
+			ui.Box(c).Size(16, 16).Center().Shrink(0).AccessHidden(true).Children(func() {
+				if isFolderMention(rows.session.trigger.Kind, item) {
+					rows.pathIcons.DrawFolder(c, isActive, 15, rows.options.TagTint)
+				} else {
+					rows.pathIcons.DrawFile(c, completionPath(item), 15, rows.options.TagTint)
+				}
+			})
+		} else {
+			renderCompletionIcon(c, rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
+		}
 
 		ui.Text(c, item.Label).
 			FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
@@ -362,7 +374,7 @@ func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category
 	ui.Box(c).Size(slot, slot).Center().Shrink(0).AccessHidden(true).Children(func() {
 		if glyph == nil && kind == composercore.TriggerMention {
 			name := strings.TrimPrefix(strings.TrimSpace(token), "@")
-			if isFolderMention(CompletionItem{Trigger: TriggerMention, Category: category, ShortToken: token, Label: label}) {
+			if isFolderMention(kind, CompletionItem{Category: category, ShortToken: token, Label: label}) {
 				icons.DrawFolder(c, false, size, false)
 				return
 			}

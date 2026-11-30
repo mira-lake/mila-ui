@@ -110,10 +110,13 @@ func renderOmnibar(
 				ed.AutoFocus()
 			}
 			state.applyPendingSelection(ed)
+			sess.applyPendingTab(ed, &state.inputText, state, o)
 			selStart, selEnd := ed.TextSelection()
-			bindEditorKeys(ed, &state.compositionEnter, func(k ui.TextKey) bool {
+			bindEditorKeys(ed, &state.compositionEnter, nil, func(k ui.TextKey) bool {
 				return sess.handleTextKey(k, state, o, selStart, selEnd, false)
-			}, func() { sess.submit(state, o, false) })
+			}, func() { sess.submit(state, o, false) }, func(allowDrill bool) {
+				sess.resolveEditorEdit(ed, state, o, false, allowDrill)
+			})
 
 			// Quick clear filter button when a query tail is active.
 			if sess.parts.Query != "" && !o.Disabled {

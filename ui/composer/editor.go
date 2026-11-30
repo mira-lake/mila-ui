@@ -355,6 +355,12 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		FillHeight:  fillHeight,
 	}).Bind(&state.editorHandle).TrackLines(&state.editorLines).TrackScroll(&state.editorScroll).
 		TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
+	pendingFolder := ui.Local(editor, "pending-folder-edit", func() folderEdit { return folderEdit{} })
+	if pendingFolder.before != "" {
+		edit := *pendingFolder
+		*pendingFolder = folderEdit{}
+		edit.applyTab(editor, state, o)
+	}
 	var trailClearance float32
 	if !o.DisableExpand {
 		trailClearance = composerExpandBadgeSize + draftIndicatorGap
@@ -458,9 +464,28 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 
 	// Observe on the wrapper so OnEditor keeps the field's input hook.
 	now := c.Now()
-	preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, _ bool) {
+	type pathEditSource struct {
+		edit   folderEdit
+		pasted bool
+	}
+	source := ui.Local(editor, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
+	var session completionSession
+	wasMarked := marked
+	preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, nextMarked bool) {
 		switch ev.Kind {
+		case ui.InputText:
+			source.pasted = false
+			source.edit = folderEdit{}
+			if !wasMarked && len(ev.Text) == 1 {
+				source.edit = session.folderEditForTyping(state, o)
+			}
+		case ui.InputCommand:
+			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
+			source.edit = folderEdit{}
+		case ui.InputCompose:
+			source.edit = folderEdit{}
 		case ui.InputKeyDown:
+			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
 			// The field may have been idle since the last build.
 			now = ev.Time
 			if state.inlinePills.suppressHover() {
@@ -471,6 +496,7 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 				svc.Invalidate()
 			}
 		}
+		wasMarked = nextMarked
 	})
 	editorFocused := editor.Focused() && c.WindowActive()
 	chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
@@ -478,12 +504,18 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 	if editorFocused && !marked && !o.Disabled && !o.ReadOnly {
 		armedRefIdx = selectedTrackedRefIndex(state.refs, selStart, selEnd)
 	}
-	session := resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
+	session = resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
 
 	attachInlinePills(c, editor, editorWrap, state, state.pillProj, trailClearance, marked, dispCaret, armedRefIdx, o, tok, palette, session.open)
 
 	editor.OnChange(func() {
 		state.clearDraftPreviewImmediate()
+		edit := source.edit
+		allowDrill := edit.before != "" && !source.pasted && !preedit.Marked()
+		*source = pathEditSource{}
+		if allowDrill && !editor.IsDisabled() {
+			edit.drillOnChange(editor, state, o)
+		}
 	})
 	batchSelectAll := false
 	onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
@@ -501,7 +533,7 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
 			return true
 		}
-		if handleCompletionKey(k, state, o, session) {
+		if handleCompletionKey(k, state, o, session, pendingFolder) {
 			return true
 		}
 		if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {

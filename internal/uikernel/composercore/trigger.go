@@ -258,9 +258,11 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 					case TriggerEntity:
 						categoryFilter, query, variantHint = parseEntityQuery(rawQuery, p.categoryPrefixes)
 					case TriggerMention:
-						head, rest, found := strings.Cut(rawQuery, ":")
-						if category, ok := p.mentionCategoryPrefixes[strings.ToLower(head)]; found && ok {
-							categoryFilter, query = category, rest
+						if len(rawQuery) < 3 || !IsDrivePrefix(rawQuery[:2]) || (rawQuery[2] != '/' && rawQuery[2] != '\\') {
+							head, rest, found := strings.Cut(rawQuery, ":")
+							if category, ok := p.mentionCategoryPrefixes[strings.ToLower(head)]; found && ok {
+								categoryFilter, query = category, rest
+							}
 						}
 					}
 					replaceByteEnd, replaceRuneEnd := scanReplaceEnd(text, caretByte, clampedRune, spec.Kind)
@@ -294,6 +296,12 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 	}
 
 	return ActiveTrigger{}, false
+}
+
+// IsDrivePrefix reports whether raw is a bare Windows drive designator.
+func IsDrivePrefix(raw string) bool {
+	return len(raw) == 2 && raw[1] == ':' &&
+		((raw[0] >= 'A' && raw[0] <= 'Z') || (raw[0] >= 'a' && raw[0] <= 'z'))
 }
 
 // ValidateTrigger reports whether trig still matches text at exact UTF-8 rune

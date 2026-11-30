@@ -2,6 +2,7 @@ package pathpicker
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -28,24 +29,28 @@ type pickerSession struct {
 	buildText   string
 }
 
-func (state *State) resolveEdit(style pathcore.Style, isInlineInput bool, load func(LoadRequest)) {
+func (sess *pickerSession) resolveEditorEdit(ed ui.Element, state *State, o Options, inline, allowDrill bool) {
 	if state.inputText == state.lastInputText {
 		return
 	}
-	// Detect character-level slash drill-down (e.g. typing '/' after filtering a folder).
-	typedSep := strings.HasSuffix(state.inputText, "/") || (style == pathcore.StyleWindows && strings.HasSuffix(state.inputText, `\`))
-	if typedSep && len(state.inputText) == len(state.lastInputText)+1 &&
-		strings.HasPrefix(state.inputText, state.lastInputText) &&
-		state.lastActiveFolderPath != "" &&
-		(state.lastQuery != "" || state.lastHadManualActive) {
-		next := pathcore.WithTrailingSep(state.lastActiveFolderPath, style)
-		state.inputText = next
-		state.lastInputText = next
-		state.setCaretToEnd(next)
-		state.navigateTo(state.lastActiveFolderPath, style, false, false, load)
-	} else {
+	start, end := ed.TextSelection()
+	if allowDrill && start == end &&
+		end == utf8.RuneCountInString(state.inputText) &&
+		(sess.parts.Query != "" || state.activeRowManual) {
+		if _, ok := pathcore.DetectInsertedDrillChar(sess.buildText, state.inputText, len(state.inputText), sess.style, true); ok {
+			if folder := sess.activeFolder(); folder != "" {
+				state.navigateTo(folder, sess.style, true, false, o.OnLoadDirectory)
+				return
+			}
+		}
+	}
+	state.resolveLiteralEdit(inline)
+}
+
+func (state *State) resolveLiteralEdit(inline bool) {
+	if state.inputText != state.lastInputText {
 		state.lastInputText = state.inputText
-		if isInlineInput {
+		if inline {
 			state.popupDismissed = false
 			state.dismissedText = ""
 		}
@@ -55,7 +60,7 @@ func (state *State) resolveEdit(style pathcore.Style, isInlineInput bool, load f
 func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	style := state.ensureInitialized(o, isInlineInput)
 
-	state.resolveEdit(style, isInlineInput, o.OnLoadDirectory)
+	state.resolveLiteralEdit(isInlineInput)
 
 	// Preserve the base directory anchored at the start of a relative path edit so
 	// repeated builds resolve "sub/a" and "sub/" idempotently without drifting.
@@ -77,6 +82,7 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 
 	// Keep state.currentDir aligned with the parsed base directory.
 	if parts.Dir != "" && !pathcore.EqualPath(parts.Dir, state.currentDir, style) {
+		state.pendingReturnPath, state.pendingReturnDir = "", ""
 		state.currentDir = parts.Dir
 		state.activeRowPath = ""
 		state.activeRowManual = false
@@ -108,7 +114,7 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	hiddenCount := 0
 	if state.status == LoadReady && pathcore.EqualPath(state.loadedDir, parts.Dir, style) {
 		items, hiddenCount = state.filterEntries(parts.Query, o, style)
-		if state.pendingReturnPath != "" {
+		if state.pendingReturnPath != "" && pathcore.EqualPath(state.pendingReturnDir, parts.Dir, style) {
 			if parts.Query == "" {
 				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].selectable {
 					state.activeRowPath = items[idx].entry.Path
@@ -116,10 +122,8 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 					state.scrollToActive = true
 				}
 			}
-			state.pendingReturnPath = ""
+			state.pendingReturnPath, state.pendingReturnDir = "", ""
 		}
-	} else if state.status != LoadIdle && state.status != LoadLoading {
-		state.pendingReturnPath = ""
 	}
 
 	// Resolve active highlight index deterministically:
@@ -140,15 +144,6 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 				state.activeRowPath = items[first].entry.Path
 			}
 		}
-	}
-
-	// Snapshot active folder for character-typed '/' drill-down on the next input delta.
-	state.lastQuery = parts.Query
-	state.lastHadManualActive = state.activeRowManual
-	if activeIdx >= 0 && items[activeIdx].entry.IsDir {
-		state.lastActiveFolderPath = items[activeIdx].entry.Path
-	} else {
-		state.lastActiveFolderPath = ""
 	}
 
 	target := resolveTarget(state, o, style, parts, items, activeIdx)

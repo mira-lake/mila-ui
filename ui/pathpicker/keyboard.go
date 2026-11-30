@@ -101,8 +101,10 @@ func (sess *pickerSession) handleTextKey(
 		if k.Key == ui.KeyUp {
 			delta = -1
 		}
-		next := stepSelectableIndex(sess.items, sess.activeIdx, delta)
+		next := pathcore.StepSelectableIndex(len(sess.items), sess.activeIdx, delta, func(i int) bool { return sess.items[i].selectable })
 		if next >= 0 {
+			sess.activeIdx = next
+			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.items, next)
 			state.activeRowPath = sess.items[next].entry.Path
 			state.activeRowManual = true
 			state.scrollToActive = true
@@ -115,43 +117,58 @@ func (sess *pickerSession) handleTextKey(
 		if isInlineInput && !state.popupOpen {
 			return false
 		}
-		if sess.activeIdx >= 0 && sess.activeIdx < len(sess.items) && sess.items[sess.activeIdx].entry.IsDir {
-			applyKeyboardDirJump(k, state, o, sess.style, sess.items[sess.activeIdx].entry.Path, isInlineInput)
+		if folder := sess.activeFolder(); folder != "" && k.Text() == sess.buildText {
+			state.pendingTab = directoryShortcut{before: sess.buildText, folder: folder}
 			return true
 		}
 		return false
 	}
 
-	// Typing '/' (or '\' in Windows mode) at the end of the text drills into the highlighted directory.
-	isSepKey := k.Mods == 0 && (k.Key == ui.KeySlash || (sess.style == pathcore.StyleWindows && k.Key == ui.KeyBackslash))
-	if isSepKey && sess.activeIdx >= 0 && sess.activeIdx < len(sess.items) && sess.items[sess.activeIdx].entry.IsDir {
+	// Backspace steps up only from an empty segment at the end of the field.
+	if k.Key == ui.KeyBackspace && k.Mods == 0 && (!isInlineInput || state.popupOpen) {
 		liveText := k.Text()
-		runeLen := utf8.RuneCountInString(liveText)
-		caretAtEnd := selStart == selEnd && selEnd == runeLen
-		if caretAtEnd && (sess.parts.Query != "" || state.activeRowManual) {
-			applyKeyboardDirJump(k, state, o, sess.style, sess.items[sess.activeIdx].entry.Path, isInlineInput)
-			return true
-		}
-	}
-
-	// Backspace when the filter segment is empty smoothly steps up to the parent directory.
-	if k.Key == ui.KeyBackspace && k.Mods == 0 {
-		liveText := k.Text()
-		runeLen := utf8.RuneCountInString(liveText)
-		caretAtEnd := selStart == selEnd && selEnd == runeLen
-		if caretAtEnd && sess.parts.Query == "" && liveText == sess.buildText {
-			if parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style); canGoUp {
-				fromDir := sess.parts.Dir
-				applyKeyboardDirJump(k, state, o, sess.style, parentPath, isInlineInput)
-				if fromDir != "" {
-					state.pendingReturnPath = pathcore.Normalize(fromDir, sess.style)
+		if selStart == selEnd && selEnd == utf8.RuneCountInString(liveText) &&
+			sess.parts.HasTrailingSep && liveText == sess.buildText {
+			leaf := pathcore.BaseName(liveText, sess.style)
+			if leaf != "." && leaf != ".." {
+				if parent, exited, ok := pathcore.StepUpSegment(pathcore.WithTrailingSep(sess.parts.Dir, sess.style), sess.style, false); ok {
+					applyKeyboardDirJump(k, state, o, sess.style, parent, isInlineInput)
+					state.pendingReturnPath = exited
+					state.pendingReturnDir = state.currentDir
+					return true
 				}
-				return true
 			}
 		}
 	}
 
 	return false
+}
+
+type directoryShortcut struct {
+	before string
+	folder string
+}
+
+func (sess *pickerSession) applyPendingTab(ed ui.Element, text *string, state *State, o Options) {
+	tab := state.pendingTab
+	state.pendingTab = directoryShortcut{}
+	if tab.folder == "" || o.Disabled || ed.IsDisabled() || clipped(ed) || ed.Composing() || *text != tab.before {
+		return
+	}
+	ed.Changed()
+	if *text != tab.before {
+		return
+	}
+	next := pathcore.WithTrailingSep(tab.folder, sess.style)
+	ed.ReplaceText(0, utf8.RuneCountInString(tab.before), next)
+	state.navigateTo(tab.folder, sess.style, true, false, o.OnLoadDirectory)
+}
+
+func (sess *pickerSession) activeFolder() string {
+	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.items[i].entry.IsDir {
+		return sess.items[i].entry.Path
+	}
+	return ""
 }
 
 // A native submit can follow an edit in the same input batch. By the time
