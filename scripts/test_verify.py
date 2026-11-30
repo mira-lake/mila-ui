@@ -9,8 +9,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_worktree import Repository, SCRIPTS
+import verify
 
 
 class CheckOutputTest(unittest.TestCase):
@@ -35,6 +37,43 @@ class CheckOutputTest(unittest.TestCase):
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, status, result.stdout + result.stderr)
                     self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_full_check_shards_only_gallery_and_opts_in_to_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts, commands = root/'scripts', root/'bin'
+            scripts.mkdir()
+            commands.mkdir()
+            script = scripts/'check.sh'
+            shutil.copyfile(SCRIPTS/'check.sh', script)
+            for name in ('python3', 'git', 'gofmt', 'go'):
+                command = commands/name
+                command.write_text("""#!/bin/sh
+case "$1" in
+    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo ;;
+    test)
+        test "${GOOS:-}" != js || exit 0
+        printf '<%s>' "$@" >> "$TRACE"
+        printf '\n' >> "$TRACE"
+        ;;
+esac
+""")
+                command.chmod(0o755)
+            trace = root/'trace'
+            for coverage, flag in (('0', ''), ('1', '<-coverpkg=./ui/...>')):
+                with self.subTest(coverage=coverage):
+                    trace.unlink(missing_ok=True)
+                    result = subprocess.run(['bash', str(script), 'official'],
+                                            env=dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                                                     PATH=str(commands)+os.pathsep+os.environ['PATH'],
+                                                     MILA_COVERAGE=coverage),
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    prefix = '<test><-count=1><-timeout=20m>' + flag
+                    self.assertEqual(trace.read_text().splitlines(), [
+                        prefix + '<example.org/ui/internal/gallery/examples/demo>',
+                        prefix + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
+                    ])
 
 
 class QuickCheckScratchTest(unittest.TestCase):
@@ -436,13 +475,42 @@ fi
         local = r.primary/'scripts'
         shutil.copy2(SCRIPTS/'verify.py', local/'verify.py')
         shutil.copy2(SCRIPTS/'check.sh', local/'check.sh')
+        shutil.copy2(SCRIPTS/'shard_test_exec.py', local/'shard_test_exec.py')
         (local/'build_job.py').write_text(
             "import json, os, sys\nfrom pathlib import Path\n"
             "Path(os.environ['TRACE']).write_text(json.dumps(sys.argv[1:]))\n")
         for args, command in (([], ['go', 'build', '-o', os.devnull, './cmd/gallery']),
-                              (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button'])):
+                              (['quick', './tests/button'], ['go', 'test', '-count=1', './tests/button']),
+                              (['quick', './internal/gallery'],
+                               ['go', 'test', '-count=1', '-exec', verify.GALLERY_EXEC, './internal/gallery']),
+                              (['quick', '-timeout', '3m', 'internal/gallery', '-v'],
+                               ['go', 'test', '-count=1', '-exec', verify.GALLERY_EXEC,
+                                '-timeout', '3m', './internal/gallery', '-v']),
+                              (['quick', '-run', '^TestOne$', './internal/gallery'],
+                               ['go', 'test', '-count=1', '-run', '^TestOne$', './internal/gallery'])):
             checked = subprocess.run([str(local/'check.sh'), *args], cwd=r.primary, env=self.env,
                                      capture_output=True, text=True)
             self.assertEqual(checked.returncode, 0, checked.stderr)
             self.assertEqual(json.loads(self.trace.read_text()), ['--', *command])
         self.assertFalse((r.primary/'.git/mila-checks').exists())
+
+    def test_quick_disallows_shards_with_selection_or_custom_execution(self):
+        for args in (['-test.run=TestOne'], ['-list', '.'], ['-exec', 'other'], ['-json'],
+                     ['-skip=TestOne'], ['-shuffle=on'], ['-coverprofile', 'out'],
+                     ['-args', '-test.run=TestOne'], ['./tests/button']):
+            with self.subTest(args=args):
+                self.assertIsNone(verify.quick_gallery_index(['./internal/gallery', *args]))
+
+    def test_sdk_jobs_split_default_shards_and_keep_explicit_overrides(self):
+        for cpus, env, expected in ((7, {}, '3'), (1, {}, '1'), (None, {}, '1'),
+                                    (8, {'MILA_GALLERY_SHARDS': '5'}, '5')):
+            with self.subTest(cpus=cpus, env=env), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with (patch.object(verify.os, 'cpu_count', return_value=cpus),
+                      patch.object(verify, 'checkout'),
+                      patch.object(verify, 'expected_receipt', return_value={'fixture': True}),
+                      patch.object(verify, 'run_sdk') as run_sdk):
+                    verify.verify_commit(root, self.sha, root/'records', env)
+                self.assertCountEqual([(call.args[0].name, call.args[3]['MILA_GALLERY_SHARDS'])
+                                       for call in run_sdk.call_args_list],
+                                      [('official', expected), ('enhanced', expected)])

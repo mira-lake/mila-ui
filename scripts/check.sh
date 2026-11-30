@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PYTHONDONTWRITEBYTECODE=1
 case "${1:-quick}" in
   quick)
     if (( $# )); then shift; fi
@@ -18,7 +19,7 @@ if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "${1:-official}"
 fi
 export CGO_ENABLED=0
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
+python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/check-locales.py
 go_files=()
 while IFS= read -r f; do
@@ -35,7 +36,28 @@ if [[ "${1:-official}" == official ]]; then
 fi
 python3 scripts/check-doc-examples.py "${1:-official}"
 "${check_go[@]}" vet ./...
-"${check_go[@]}" test -count=1 -timeout=20m -coverpkg=./ui/... ./...
+coverage_flags=()
+if [[ "${MILA_COVERAGE:-0}" == 1 ]]; then
+  coverage_flags=(-coverpkg=./ui/...)
+fi
+other_pkgs=()
+has_gallery=0
+packages="$("${check_go[@]}" list ./...)"
+while IFS= read -r pkg; do
+  case "$pkg" in
+    */internal/gallery) has_gallery=1 ;;
+    '') ;;
+    *) other_pkgs+=("$pkg") ;;
+  esac
+done <<< "$packages"
+if (( ${#other_pkgs[@]} > 0 )); then
+  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" "${other_pkgs[@]}"
+elif (( !has_gallery )); then
+  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" ./...
+fi
+if (( has_gallery )); then
+  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" -exec "python3 ../../scripts/shard_test_exec.py" ./internal/gallery
+fi
 "${check_go[@]}" tool mygo vet .
 check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
 trap 'rm -rf -- "$check_output"' EXIT
