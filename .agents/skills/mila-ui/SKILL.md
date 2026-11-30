@@ -31,6 +31,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Short plain hover label | `ui.Element.Tooltip` | Native hint only; no layout or focus |
 | Read-only rich preview on hover/focus | `hovercard.HoverCard` | Read-only by default. Set `Interactive: true` for an interactive panel |
 | Contextual `?` / `i` help & shortcut bubble | `helptip.HelpTip` | Lightweight Markdown + divider-separated groups |
+| Floating circular quick-action cluster (fan, 90° corner, vertical stack) | `actioncluster.Cluster` (`ActionCluster-01`–`03`) | Host owns `open *bool`; liquid adhesion, optional `1`/`2`/`3` key badges & `HoverOpen` |
 | Anchored interactive controls | `surface.Popover` / `PopoverWith` | Host owns `open *bool` and dismissal |
 | Anchored rename / quick form w/ helpers | `floatingpanel.Panel` / `TextPanel` | Retain `State`; call `State.Close()` |
 | Content-sized modal task or form | `surface.Dialog` | Explicit submit/cancel; host validates |

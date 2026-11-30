@@ -6,6 +6,7 @@
 
 | Import path | Package summary | Selected public API | Package sources |
 | --- | --- | --- | --- |
+| `ui/actioncluster` | Provides a floating circular trigger that expands into a compact cluster of secondary icon actions with continuous liquid metaball adhesion. | `Options`, `Cluster` | [doc.go](../../../../ui/actioncluster/doc.go) |
 | `ui/annotation` | Provides version-bound text annotations, selectable rich paragraphs and a feedback list. | `State`, `NewDocument`, `Reader`, `Review`, `ReaderOptions`, `ReviewOptions` | [doc.go](../../../../ui/annotation/doc.go) |
 | `ui/badge` | Provides numeric count badges, overflow indicators, and status dot overlays. | `Badge`, `Options`, `AccessibleSummary`, `BadgeBox`, `PresenceAvatar`, `PresenceAvatarOptions`, `PresenceText`, `StatusBadge` | [doc.go](../../../../ui/badge/doc.go) |
 | `ui/breadcrumb` | Provides hierarchical path navigation trails with overflow menus and custom separators. | `Breadcrumb`, `Options` | [doc.go](../../../../ui/breadcrumb/doc.go) |
@@ -141,6 +142,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Compare Viewports | `Compare-01..Compare-03` | `compare` | [compare.go](../../../../internal/gallery/compare.go) |
 | Text Motion | `TextMotion-01` | `text-motion` | [text_motion.go](../../../../internal/gallery/text_motion.go) |
 | Morphing Icons | `MorphIcon-01` | `morph-icon` | [morph_icon.go](../../../../internal/gallery/morph_icon.go) |
+| Action Cluster | `ActionCluster-01..ActionCluster-03` | `action-cluster` | [action_cluster.go](../../../../internal/gallery/action_cluster.go) |
 | Task Checklist | `TaskChecklist-01..TaskChecklist-02` | `stepper`, `task-checklist` | [stepper.go](../../../../internal/gallery/stepper.go), [task_checklist.go](../../../../internal/gallery/task_checklist.go) |
 | Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | [information_list.go](../../../../internal/gallery/information_list.go) |
 | Reorderable List | `ReorderableList-01..ReorderableList-05` | `reorderable-list` | [reorderable_list.go](../../../../internal/gallery/reorderable_list.go) |

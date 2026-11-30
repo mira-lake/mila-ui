@@ -116,6 +116,7 @@ var navigationMessageKeys = map[string]string{
 	"面板滑出揭示":       "navPanelReveal",
 	"文本动效":         "navTextMotion",
 	"双态变形图标":       "navMorphIcon",
+	"液态动作簇":        "navActionCluster",
 	"浮动面板":         "navFloatingPanel",
 	"导航":           "navNavigation",
 	"侧边栏":          "navSidebars",
