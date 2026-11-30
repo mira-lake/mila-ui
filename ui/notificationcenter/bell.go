@@ -3,9 +3,9 @@ package notificationcenter
 import (
 	"math"
 	"sync"
-	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,29 +13,16 @@ import (
 const (
 	bellViewBox       = float32(24)
 	bellStrokeWidth   = float32(2)
-	bellOpenAngle     = float32(-12)
 	bellBodyPivotX    = float32(12)
 	bellBodyPivotY    = float32(3)
 	bellClapperPivotX = float32(12)
 	bellClapperPivotY = float32(12)
-
-	bellTiltDuration = theme.DurationNormal
-	bellRingDuration = 5 * theme.DurationFast
-	bellTiltMinStep  = bellTiltDuration / 180
-
-	bellRingOmega       = 2 * math.Pi * 3.75
-	bellRingDamping     = 4.6
-	bellRingBaseVel     = 605.0
-	bellRingOpenScale   = 0.55
-	bellRingBurstGain   = 0.72
-	bellRingMaxAmpScale = 1.20
-	bellTailStart       = 0.80
-
-	bellClapperLagSec   = 0.042
-	bellClapperGain     = 0.58
-	bellClapperMaxDeg   = 14.0
-	bellClapperBlendSec = 0.055
 )
+
+var bellMotionConfig = bellcore.BellConfig{
+	TiltDuration: theme.DurationNormal,
+	RingDuration: 5 * theme.DurationFast,
+}
 
 type bellVecOp uint8
 
@@ -159,244 +146,8 @@ type bellStateKey struct{}
 type bellMotionState struct {
 	owner       *State
 	initialized bool
-	open        bool
 	lastUnread  int
-	lastAt      time.Time
-
-	tiltFrom   float32
-	tiltTo     float32
-	tiltStart  time.Time
-	tiltDur    time.Duration
-	tiltActive bool
-
-	ringActive  bool
-	ringStart   time.Time
-	ringA       float64
-	ringB       float64
-	ringRelFrom float64
-}
-
-func bellTiltTarget(open bool) float32 {
-	if open {
-		return bellOpenAngle
-	}
-	return 0
-}
-
-func (st *bellMotionState) animating() bool {
-	return st.tiltActive || st.ringActive
-}
-
-func (st *bellMotionState) snap(open bool) {
-	target := bellTiltTarget(open)
-	st.open = open
-	st.tiltFrom = target
-	st.tiltTo = target
-	st.tiltStart = time.Time{}
-	st.tiltDur = 0
-	st.tiltActive = false
-	st.ringActive = false
-	st.ringStart = time.Time{}
-	st.ringA = 0
-	st.ringB = 0
-	st.ringRelFrom = 0
-	st.lastAt = time.Time{}
-}
-
-func (st *bellMotionState) sampleTime(now time.Time) time.Time {
-	if !st.lastAt.IsZero() && now.Before(st.lastAt) {
-		return st.lastAt
-	}
-	st.lastAt = now
-	return now
-}
-
-// pruneFinished is the sole deadline cleanup path for both build and paint,
-// retiring finished channels without redundant trigonometric evaluation.
-func (st *bellMotionState) pruneFinished(now time.Time) time.Time {
-	if !st.animating() {
-		return now
-	}
-	at := st.sampleTime(now)
-	if st.tiltActive && (st.tiltDur <= 0 || at.Sub(st.tiltStart) >= st.tiltDur) {
-		st.tiltFrom = st.tiltTo
-		st.tiltActive = false
-		st.tiltStart = time.Time{}
-		st.tiltDur = 0
-	}
-	if st.ringActive && at.Sub(st.ringStart) >= bellRingDuration {
-		st.ringActive = false
-		st.ringStart = time.Time{}
-		st.ringA = 0
-		st.ringB = 0
-		st.ringRelFrom = 0
-	}
-	if !st.animating() {
-		st.lastAt = time.Time{}
-	}
-	return at
-}
-
-func (st *bellMotionState) sampleTilt(at time.Time) float32 {
-	if !st.tiltActive || st.tiltDur <= 0 {
-		return st.tiltTo
-	}
-	elapsed := at.Sub(st.tiltStart)
-	if elapsed <= 0 {
-		return st.tiltFrom
-	}
-	if elapsed >= st.tiltDur {
-		return st.tiltTo
-	}
-	u := float32(float64(elapsed) / float64(st.tiltDur))
-	return st.tiltFrom + (st.tiltTo-st.tiltFrom)*ui.EaseOut(u)
-}
-
-func bellTailEnvelope(u float64) (val, derivPerU float64) {
-	if u <= bellTailStart {
-		return 1, 0
-	}
-	if u >= 1 {
-		return 0, 0
-	}
-	span := 1 - bellTailStart
-	s := (u - bellTailStart) / span
-	// 1 - smoothstep(s) = 1 - (3s^2 - 2s^3)
-	val = 1 - s*s*(3-2*s)
-	derivPerU = (-6 * s * (1 - s)) / span
-	return val, derivPerU
-}
-
-func bellSmoothstep(u float64) float64 {
-	if u <= 0 {
-		return 0
-	}
-	if u >= 1 {
-		return 1
-	}
-	return u * u * (3 - 2*u)
-}
-
-func (st *bellMotionState) evalRawRing(sec float64) (pos, vel float64) {
-	if sec <= 0 {
-		// Hold the retrigger origin continuously across negative lag lookups so
-		// the clapper stays C0 continuous as sec crosses bellClapperLagSec.
-		return st.ringA, 0
-	}
-	env := math.Exp(-bellRingDamping * sec)
-	cosW := math.Cos(bellRingOmega * sec)
-	sinW := math.Sin(bellRingOmega * sec)
-	pos = env * (st.ringA*cosW + st.ringB*sinW)
-	vel = env * ((-bellRingDamping*st.ringA+bellRingOmega*st.ringB)*cosW +
-		(-bellRingOmega*st.ringA-bellRingDamping*st.ringB)*sinW)
-	return pos, vel
-}
-
-func (st *bellMotionState) sampleRing(at time.Time) (bodyDeg, clapperRelDeg float32, velDeg float64, done bool) {
-	if !st.ringActive {
-		return 0, 0, 0, true
-	}
-	elapsed := at.Sub(st.ringStart)
-	if elapsed <= 0 {
-		return float32(st.ringA), float32(st.ringRelFrom), bellRingOmega*st.ringB - bellRingDamping*st.ringA, false
-	}
-	durSec := bellRingDuration.Seconds()
-	sec := elapsed.Seconds()
-	if sec >= durSec {
-		return 0, 0, 0, true
-	}
-	u := sec / durSec
-	tail, tailDU := bellTailEnvelope(u)
-	rawPos, rawVel := st.evalRawRing(sec)
-	pos := tail * rawPos
-	vel := tail*rawVel + (tailDU/durSec)*rawPos
-
-	lagPos, _ := st.evalRawRing(sec - bellClapperLagSec)
-	relRaw := clamp64((lagPos-rawPos)*bellClapperGain, -bellClapperMaxDeg, bellClapperMaxDeg)
-	blend := bellSmoothstep(sec / bellClapperBlendSec)
-	rel := tail * (st.ringRelFrom*(1-blend) + relRaw*blend)
-	return float32(pos), float32(rel), vel, false
-}
-
-func (st *bellMotionState) sample(now time.Time) (bodyDeg, clapperRelDeg float32, done bool) {
-	at := st.pruneFinished(now)
-	tilt := st.sampleTilt(at)
-	ringBody, ringRel, _, _ := st.sampleRing(at)
-	return tilt + ringBody, ringRel, !st.animating()
-}
-
-func (st *bellMotionState) startTilt(now time.Time, open bool) {
-	at := st.pruneFinished(now)
-	cur := st.sampleTilt(at)
-	target := bellTiltTarget(open)
-	st.open = open
-	dist := float32(math.Abs(float64(target - cur)))
-	full := float32(math.Abs(float64(bellOpenAngle)))
-	if dist <= 1e-3 || full <= 0 {
-		st.tiltFrom = target
-		st.tiltTo = target
-		st.tiltStart = time.Time{}
-		st.tiltDur = 0
-		st.tiltActive = false
-		return
-	}
-	ratio := min(1.0, float64(dist)/float64(full))
-	dur := max(bellTiltMinStep, time.Duration(math.Round(float64(bellTiltDuration)*ratio)))
-	st.tiltFrom = cur
-	st.tiltTo = target
-	st.tiltStart = at
-	st.tiltDur = dur
-	st.tiltActive = true
-}
-
-func (st *bellMotionState) triggerRing(now time.Time, open bool) {
-	at := st.pruneFinished(now)
-	baseVel := bellRingBaseVel
-	if open {
-		baseVel *= bellRingOpenScale
-	}
-	maxAmp := (baseVel / bellRingOmega) * bellRingMaxAmpScale
-
-	curPos, curRel, curVel, done := st.sampleRing(at)
-	if done {
-		st.ringA = 0
-		st.ringB = baseVel / bellRingOmega
-		st.ringRelFrom = 0
-		st.ringStart = at
-		st.ringActive = true
-		return
-	}
-
-	dir := 1.0
-	switch {
-	case curVel < -25:
-		dir = -1.0
-	case curVel > 25:
-		dir = 1.0
-	case curPos > 1:
-		dir = -1.0
-	case curPos < -1:
-		dir = 1.0
-	}
-	ringA := float64(curPos)
-	nextVel := curVel + dir*baseVel*bellRingBurstGain
-	ringB := (nextVel + bellRingDamping*ringA) / bellRingOmega
-	// Within a fixed mode, bound sqrt(A^2 + B^2) <= maxAmp so repeated bursts
-	// cannot accumulate unbounded swing. If a cross-mode transition (such as a
-	// closed-state peak switching straight to open mode) leaves |ringA| >= maxAmp,
-	// preserve continuous position in ringA and zero ringB so no extra energy is
-	// injected while the residual swing damps back cleanly.
-	if math.Abs(ringA) >= maxAmp {
-		ringB = 0
-	} else {
-		maxB := math.Sqrt(maxAmp*maxAmp - ringA*ringA)
-		ringB = clamp64(ringB, -maxB, maxB)
-	}
-	st.ringA = ringA
-	st.ringB = ringB
-	st.ringRelFrom = float64(curRel)
-	st.ringStart = at
-	st.ringActive = true
+	motion      bellcore.BellMotion
 }
 
 func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Tokens, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
@@ -415,23 +166,23 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 		st.owner = s
 		st.initialized = true
 		st.lastUnread = unread
-		st.snap(s.Open)
+		st.motion.Snap(s.Open)
 	case hardInstant:
 		st.lastUnread = unread
-		st.snap(s.Open)
+		st.motion.Snap(s.Open)
 	case deferLate:
 		// Keep prior settled pose and unread baseline until the shared wrapper
 		// confirms committed disabled state in paint.
-		st.snap(st.open)
+		st.motion.Snap(st.motion.Open)
 	default:
-		if s.Open != st.open {
-			st.startTilt(now, s.Open)
+		if s.Open != st.motion.Open {
+			st.motion.StartTilt(now, s.Open, bellMotionConfig)
 		}
 		if unread > st.lastUnread {
-			st.triggerRing(now, s.Open)
+			st.motion.TriggerRing(now, s.Open, bellMotionConfig)
 		}
 		st.lastUnread = unread
-		st.pruneFinished(now)
+		st.motion.PruneFinished(now, bellMotionConfig)
 	}
 
 	ink := tok.Action.OnSecondary
@@ -441,14 +192,14 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 
 	pendingUnread, pendingOpen := unread, s.Open
 	syncDisabled = func() bool {
-		changed := st.lastUnread != pendingUnread || st.open != pendingOpen || st.animating()
+		changed := st.lastUnread != pendingUnread || st.motion.Open != pendingOpen || st.motion.Animating()
 		st.lastUnread = pendingUnread
-		st.snap(pendingOpen)
+		st.motion.Snap(pendingOpen)
 		return changed
 	}
 
-	if !st.animating() {
-		settled := st.tiltTo
+	if !st.motion.Animating() {
+		settled := st.motion.SettledTilt()
 		box.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintBell(p, r, settled, 0, ink)
 		})
@@ -459,29 +210,19 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
-			st.snap(st.open)
+			st.motion.Snap(st.motion.Open)
 			return
 		}
 		if watch.Disabled(c) || prefReduced || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
-			st.snap(st.open)
-			paintBell(p, r, st.tiltTo, 0, ink)
+			st.motion.Snap(st.motion.Open)
+			paintBell(p, r, st.motion.SettledTilt(), 0, ink)
 			return
 		}
-		bodyDeg, clapperRelDeg, done := st.sample(p.Now())
+		bodyDeg, clapperRelDeg, done := st.motion.Sample(p.Now(), bellMotionConfig)
 		if !done {
 			p.AnimationFrame()
 		}
 		paintBell(p, r, bodyDeg, clapperRelDeg, ink)
 	})
 	return true, syncDisabled
-}
-
-func clamp64(v, lo, hi float64) float64 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
 }

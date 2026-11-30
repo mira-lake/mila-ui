@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 531 active component forms use named families.
+All 533 active component forms use named families.
 
 ## Current identity index
 
@@ -539,4 +539,5 @@ All 531 active component forms use named families.
 | `ActionCluster-03` | Corner Stack & Guard Cluster | `action-cluster-rail` | 814 | [Usage](../components/action-cluster.md) |
 | `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
-| `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 817 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
+| `Tabs-08` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
+| `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
