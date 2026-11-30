@@ -89,7 +89,7 @@ func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLoca
 		return
 	}
 	oldVer, newVer := s.Old.Version(), s.New.Version()
-	if local.hunkActions != nil && (local.hunkOldVer != oldVer || local.hunkNewVer != newVer || local.hunkLayout != s.Layout) {
+	if local.hunkActions != nil && (local.hunkOldVer != oldVer || local.hunkNewVer != newVer || local.hunkLayout != s.Layout || local.hunkEditable != s.Editable) {
 		local.clearHunkBar()
 	}
 	if observed != nil {
@@ -99,6 +99,7 @@ func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLoca
 		local.hunkOldVer = oldVer
 		local.hunkNewVer = newVer
 		local.hunkLayout = s.Layout
+		local.hunkEditable = s.Editable
 		local.hunkClear = false
 		local.hunkGrace.Reset()
 	}

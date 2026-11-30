@@ -773,3 +773,57 @@ func TestBarLiveReductionSettlesSpatialEntranceAndKeepsFocus(t *testing.T) {
 		t.Fatal("bar kept animating or lost focus after settling")
 	}
 }
+
+func TestBarExitSnapshotIsolatedFromInPlaceHostMutationAndShrink(t *testing.T) {
+	count := 3
+	actions := []selectionbar.Action{
+		{ID: "a1", Label: "Archive", OnClick: func() {}},
+		{ID: "a2", Label: "Move", OnClick: func() {}},
+		{ID: "a3", Label: "Delete", Destructive: true, OnClick: func() {}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		selectionbar.Bar(c, selectionbar.Options{
+			Count:   count,
+			Total:   10,
+			Actions: actions,
+		})
+	}, 640, 160)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+
+	// 1. Mutate the host's actions slice in place while exiting; the frozen exit snapshot must not change.
+	count = 0
+	actions[0].Label = "MutatedInPlace"
+	tt.Frame()
+	if !tt.HasText("Archive") || tt.HasText("MutatedInPlace") {
+		t.Fatalf("exit snapshot aliased host actions slice: texts=%v", tt.Texts())
+	}
+	tt.Advance(time.Second)
+
+	// 2. Re-open with 3 actions, then shrink to 1 action, then clear and exit:
+	//    reused buffer must drop the shrunken tail and render only the surviving action during exit.
+	actions = []selectionbar.Action{
+		{ID: "a1", Label: "Archive", OnClick: func() {}},
+		{ID: "a2", Label: "Move", OnClick: func() {}},
+		{ID: "a3", Label: "Delete", Destructive: true, OnClick: func() {}},
+	}
+	count = 3
+	tt.Advance(time.Second)
+	actions = actions[:1]
+	count = 1
+	tt.Frame()
+	if !tt.HasText("Archive") || tt.HasText("Move") || tt.HasText("Delete") {
+		t.Fatalf("shrunk actions leaked removed items: texts=%v", tt.Texts())
+	}
+	count = 0
+	actions[0].Label = "MutatedAfterShrink"
+	tt.Frame()
+	if !tt.HasText("Archive") || tt.HasText("Move") || tt.HasText("Delete") || tt.HasText("MutatedAfterShrink") {
+		t.Fatalf("exit after shrink leaked stale or mutated actions: texts=%v", tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if tt.HasText("Archive") {
+		t.Fatalf("exited bar did not unmount cleanly: texts=%v", tt.Texts())
+	}
+}

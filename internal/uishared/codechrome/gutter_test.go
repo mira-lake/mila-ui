@@ -40,6 +40,22 @@ func TestGutterGeometryHelpers(t *testing.T) {
 	}
 }
 
+func TestMeasureCharSizeMatchesWidth(t *testing.T) {
+	var charW, charH, onlyW float32
+	ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(120, 40).Draw(func(p *ui.Painter, _ ui.Rect) {
+			charW, charH = codechrome.MeasureCharSize(p, ui.Font{})
+			onlyW = codechrome.MeasureCharWidth(p, ui.Font{})
+		})
+	}, 160, 80)
+	if !(charW > 0) || !(charH > 0) {
+		t.Fatalf("MeasureCharSize returned non-positive size (%v, %v)", charW, charH)
+	}
+	if charW != onlyW {
+		t.Fatalf("MeasureCharSize width %v != MeasureCharWidth %v", charW, onlyW)
+	}
+}
+
 func TestSolveDiffGutterTintMatchesCodeRowFill(t *testing.T) {
 	modes := []struct {
 		name string

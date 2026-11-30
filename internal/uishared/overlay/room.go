@@ -2,6 +2,23 @@ package overlay
 
 import "github.com/egoist/mygo/ui"
 
+// VerticalPreference selects which side of an anchor a floating panel prefers
+// before falling back to the roomier side.
+type VerticalPreference uint8
+
+const (
+	// PreferRoomier chooses whichever side of the anchor has more vertical room.
+	PreferRoomier VerticalPreference = iota
+	// PreferBelow stays below the anchor when at least 80 DIP fit, otherwise
+	// flips to the roomier side.
+	PreferBelow
+	// PreferAbove stays above the anchor when at least 80 DIP fit, otherwise
+	// flips to the roomier side.
+	PreferAbove
+)
+
+const verticalFlipThreshold float32 = 80
+
 // VerticalRoom reports the nonnegative space above and below the visual anchor
 // after reserving a viewport edge inset and an anchor gap on each side. Callers
 // choose a side and apply their height limit or first-layout fallback.
@@ -9,4 +26,33 @@ func VerticalRoom(viewportHeight float32, anchor ui.Rect, edge, gap float32) (ab
 	above = max(0, anchor.Y-edge-gap)
 	below = max(0, viewportHeight-anchor.Y-anchor.H-edge-gap)
 	return above, below
+}
+
+// AnchoredVerticalRoom computes the outer height budget available for a
+// vertically anchored overlay inside a viewport of height viewportHeight. It
+// clamps to edge insets, an optional positive maxHeight, and the preferred side
+// of anchor, flipping to the roomier side when the preferred side has fewer
+// than 80 DIP. Callers keep their own zero-height fallbacks and subtract their
+// own borders or padding.
+func AnchoredVerticalRoom(viewportHeight float32, anchor ui.Rect, pref VerticalPreference, maxHeight, edge, gap float32) float32 {
+	limit := max(float32(0), viewportHeight-2*edge)
+	if maxHeight > 0 {
+		limit = min(limit, maxHeight)
+	}
+	if anchor.W <= 0 && anchor.H <= 0 {
+		return limit
+	}
+	up, down := VerticalRoom(viewportHeight, anchor, edge, gap)
+	room := max(up, down)
+	switch pref {
+	case PreferAbove:
+		if up >= verticalFlipThreshold {
+			room = up
+		}
+	case PreferBelow:
+		if down >= verticalFlipThreshold {
+			room = down
+		}
+	}
+	return min(limit, room)
 }

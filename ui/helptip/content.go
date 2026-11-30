@@ -1,7 +1,6 @@
 package helptip
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 
@@ -12,6 +11,30 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type contentKeyKind uint8
+
+const (
+	keySectionDivider contentKeyKind = iota
+	keySection
+	keySectionMarkdown
+	keyHeaderMarkdown
+	keyFooterDivider
+	keyMarkdownRule
+	keyMarkdownBullet
+	keyMarkdownParagraph
+	keyShortcutCap
+)
+
+type indexedContentKey struct {
+	kind  contentKeyKind
+	index int
+}
+
+type shortcutRowKey struct {
+	index int
+	label string
+}
 
 const (
 	// Pinned footer budget: 1 DIP divider + 10 DIP gap + 26 DIP action row + 12 DIP bottom padding.
@@ -94,7 +117,7 @@ func renderCardBody(
 						TextColor(tok.Text.Primary).LineHeight(theme.LineHeightCompact)
 				}
 				if strings.TrimSpace(o.Markdown) != "" {
-					renderMarkdownBlocks(c, tok, highContrast, o.Markdown, "helptip-header-md")
+					renderMarkdownBlocks(c, tok, highContrast, o.Markdown, indexedContentKey{kind: keyHeaderMarkdown})
 				}
 			})
 		}
@@ -105,17 +128,17 @@ func renderCardBody(
 				continue
 			}
 			if hasContentAbove {
-				renderHairlineDivider(c, tok, highContrast, fmt.Sprintf("sec-div-%d", i))
+				renderHairlineDivider(c, tok, highContrast, indexedContentKey{kind: keySectionDivider, index: i})
 			}
 			hasContentAbove = true
-			c.Key(fmt.Sprintf("helptip-sec-%d", i))
+			c.Key(indexedContentKey{kind: keySection, index: i})
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 				if strings.TrimSpace(sec.Heading) != "" {
 					ui.Text(c, sec.Heading).FontSize(theme.FontMicro).FontWeight(600).
 						TextColor(tok.Text.Muted).SingleLine()
 				}
 				if strings.TrimSpace(sec.Markdown) != "" {
-					renderMarkdownBlocks(c, tok, highContrast, sec.Markdown, fmt.Sprintf("sec-md-%d", i))
+					renderMarkdownBlocks(c, tok, highContrast, sec.Markdown, indexedContentKey{kind: keySectionMarkdown, index: i})
 				}
 				if len(sec.Shortcuts) > 0 {
 					renderShortcutRows(c, tok, highContrast, sec.Shortcuts)
@@ -150,7 +173,7 @@ func renderCardBody(
 			})
 			c.Key("helptip-footer-bar")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(0, 14, 12, 14).Gap(10).Children(func() {
-				renderHairlineDivider(c, tok, highContrast, "footer-div")
+				renderHairlineDivider(c, tok, highContrast, indexedContentKey{kind: keyFooterDivider})
 				renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
 			})
 		})
@@ -166,20 +189,20 @@ func renderCardBody(
 		// 3. Optional footer action or external link below a divider.
 		if hasFooter {
 			if hasUpper {
-				renderHairlineDivider(c, tok, highContrast, "footer-div")
+				renderHairlineDivider(c, tok, highContrast, indexedContentKey{kind: keyFooterDivider})
 			}
 			renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
 		}
 	})
 }
 
-func renderHairlineDivider(c *ui.Context, tok theme.Tokens, highContrast bool, key string) {
+func renderHairlineDivider(c *ui.Context, tok theme.Tokens, highContrast bool, key any) {
 	c.Key(key)
 	ui.Box(c).FillWidth().Height(1).Shrink(0).
 		Background(dividerColor(tok, highContrast)).AccessHidden(true)
 }
 
-func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, raw, key string) {
+func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, raw string, key any) {
 	c.Key(key)
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(5)
 	cache := ui.Local(col, "helptip-md-cache", func() mdBlockCache { return mdBlockCache{} })
@@ -213,9 +236,9 @@ func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, ra
 		for i, b := range cache.blocks {
 			switch b.Kind {
 			case helptipcore.BlockRule:
-				renderHairlineDivider(c, tok, highContrast, fmt.Sprintf("md-rule-%d", i))
+				renderHairlineDivider(c, tok, highContrast, indexedContentKey{kind: keyMarkdownRule, index: i})
 			case helptipcore.BlockBullet:
-				c.Key(fmt.Sprintf("md-bullet-%d", i))
+				c.Key(indexedContentKey{kind: keyMarkdownBullet, index: i})
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(7).Children(func() {
 					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Margin(6, 0, 0, 0).Shrink(0).
 						Background(tok.Text.Tertiary).AccessHidden(true)
@@ -223,7 +246,7 @@ func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, ra
 						LineHeight(theme.LineHeightCaption).Grow(1).MinWidth(0)
 				})
 			default:
-				c.Key(fmt.Sprintf("md-para-%d", i))
+				c.Key(indexedContentKey{kind: keyMarkdownParagraph, index: i})
 				ui.RichText(c, cache.blockSpans[i]...).FontSize(theme.FontCaption).
 					LineHeight(theme.LineHeightCaption).FillWidth().MinWidth(0)
 			}
@@ -275,13 +298,13 @@ func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span 
 func renderShortcutRows(c *ui.Context, tok theme.Tokens, highContrast bool, items []ShortcutItem) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		for i, item := range items {
-			c.Key(fmt.Sprintf("shortcut-%d-%s", i, item.Label))
+			c.Key(shortcutRowKey{index: i, label: item.Label})
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).GapX(10).GapY(4).Children(func() {
 				ui.Text(c, item.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).
 					Grow(1).MinWidth(72).SingleLine().Ellipsis("…")
 				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Shrink(1).Wrap().AlignItems(ui.Center).Gap(3).Children(func() {
 					for j, keyLabel := range item.Keys {
-						c.Key(fmt.Sprintf("key-%d", j))
+						c.Key(indexedContentKey{kind: keyShortcutCap, index: j})
 						shortcut.Kbd(c, keyLabel, shortcut.KbdOptions{
 							Size:  shortcut.CapSmall,
 							Muted: true,

@@ -251,31 +251,16 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 		return maxHeight
 	}
 	edge := min(float32(12), max(float32(0), min(w, h)/4))
-	limit := max(float32(0), h-2*edge)
-	if maxHeight > 0 {
-		limit = min(limit, maxHeight)
+	gap := float32(6)
+	pref := overlay.PreferRoomier
+	switch placement {
+	case PlacementAboveStart, PlacementAboveEnd:
+		gap = 4
+		pref = overlay.PreferAbove
+	case PlacementBelowStart, PlacementBelowEnd:
+		pref = overlay.PreferBelow
 	}
-	room := limit
-	r := anchor.Bounds()
-	if r.W > 0 || r.H > 0 {
-		gap := float32(6)
-		if placement == PlacementAboveStart || placement == PlacementAboveEnd {
-			gap = 4
-		}
-		up, down := overlay.VerticalRoom(h, r, edge, gap)
-		avail := max(up, down)
-		switch placement {
-		case PlacementAboveStart, PlacementAboveEnd:
-			if up >= 80 {
-				avail = up
-			}
-		case PlacementBelowStart, PlacementBelowEnd:
-			if down >= 80 {
-				avail = down
-			}
-		}
-		room = min(limit, avail)
-	}
+	room := overlay.AnchoredVerticalRoom(h, anchor.Bounds(), pref, maxHeight, edge, gap)
 	availW := max(float32(0), w-2*edge)
 	clampedW := min(width, availW)
 	border := min(float32(1), clampedW/2, room/2)

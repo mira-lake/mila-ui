@@ -57,10 +57,16 @@ func GutterNumberRight(paneX, gutterW, charWidth float32) float32 {
 	return paneX + gutterW - 4 - charWidth*0.5
 }
 
+// MeasureCharSize measures the monospace digit advance and single-line height
+// used by native editor gutters with normalized editor font parameters.
+func MeasureCharSize(p *ui.Painter, font ui.Font) (width, height float32) {
+	font = EditorFont(font)
+	return p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
+}
+
 // MeasureCharWidth measures the monospace digit advance used by native editor gutters.
 func MeasureCharWidth(p *ui.Painter, font ui.Font) float32 {
-	font = EditorFont(font)
-	w, _ := p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
+	w, _ := MeasureCharSize(p, font)
 	return w
 }
 

@@ -73,6 +73,7 @@ type workspaceSpotlightFrame struct {
 	badgeMono   bool
 	jumpCount   int
 	jumpTargets [9]workspaceJumpTarget
+	labels      workspaceLabelTemplates
 }
 
 var workspaceJumpKeys = [9]ui.Key{
@@ -101,6 +102,7 @@ func resolveWorkspaceSpotlight(c *ui.Context, motion *workspaceMotionState, o Wo
 		jumpMod:   jumpMod,
 		badgeTint: tint,
 		badgeMono: o.MonochromeBadges,
+		labels:    workspaceLabelTemplates{locale: c.Locale()},
 	}
 	if disabled || c.WindowHidden() {
 		motion.holdMode = workspaceSpotlightNone

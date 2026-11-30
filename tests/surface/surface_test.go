@@ -729,3 +729,39 @@ func TestOpaqueOverlaySurfaceReplacesPriorMaterial(t *testing.T) {
 		}
 	}
 }
+
+func TestPopoverWithPaddingAndFlipThreshold(t *testing.T) {
+	// With viewport height 300, edge 12, gap 6, anchor height 24:
+	// anchorY=200 gives below = 300-200-24-12-6 = 58 (<80), flipping above (above = 182).
+	// anchorY=178 gives below = 300-178-24-12-6 = 80 (>=80), staying below (room = 80).
+	measure := func(anchorY, padding float32) ui.Rect {
+		t.Helper()
+		open := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Children(func() {
+				anchor := ui.Button(c.Key("a"), "Open").Absolute().Top(anchorY).Left(40).Size(80, 24)
+				surface.PopoverWith(c.Key("p"), anchor, &open, surface.PopoverOptions{
+					Placement: surface.PopoverBelowStart,
+					Padding:   padding,
+					MaxHeight: 240,
+				}, func() {
+					ui.Box(c).Height(200).Width(120)
+				}).Label("Bounded")
+			})
+		}, 400, 300)
+		tt.Frame()
+		pop, ok := tt.AccessByRole(ui.RolePopup, "Bounded")
+		if !ok {
+			t.Fatal("popover missing")
+		}
+		return pop.Bounds
+	}
+	atThreshold := measure(178, 12)
+	if atThreshold.H > 80.5 || atThreshold.H < 70 {
+		t.Fatalf("below=80 popover height = %g, want ~80", atThreshold.H)
+	}
+	flipped := measure(200, 12)
+	if flipped.H <= 120 || flipped.H > 182.5 {
+		t.Fatalf("below=58 flipped popover height = %g, want >120 and <=182", flipped.H)
+	}
+}

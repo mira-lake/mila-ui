@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"image"
 	"image/png"
 	"math"
 	"os"
@@ -551,4 +552,205 @@ func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
+	t.Run("stats-and-hunks-on-trailing-newline", func(t *testing.T) {
+		d := editor.DiffState{
+			Old:      editor.NewBuffer("a\n"),
+			New:      editor.NewBuffer("a"),
+			Editable: false,
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 220})
+		}, 600, 320)
+		tt.SetLocale("en")
+
+		oldVer, newVer := d.Old.Version(), d.New.Version()
+		readOnlyHunks := len(d.Hunks())
+		readOnlyAdded, readOnlyDeleted := d.Stats()
+
+		// Toggle Editable without changing buffer versions; stats and toolbar count must refresh.
+		d.Editable = true
+		tt.Frame()
+		tt.Frame()
+		if d.Old.Version() != oldVer || d.New.Version() != newVer {
+			t.Fatal("test precondition: buffer versions changed")
+		}
+		editHunks := len(d.Hunks())
+		editAdded, editDeleted := d.Stats()
+		if editHunks == readOnlyHunks && editAdded == readOnlyAdded && editDeleted == readOnlyDeleted {
+			t.Fatalf("test precondition: toggling Editable on \"a\\n\" vs \"a\" did not change native diff (hunks=%d +%d -%d)",
+				editHunks, editAdded, editDeleted)
+		}
+		if editHunks == 0 {
+			if !tt.HasText("0 / 0") {
+				t.Fatalf("toolbar hunk count did not refresh to 0 / 0 after Editable=true: texts=%v", tt.Texts())
+			}
+			if !tt.HasText("No changes") && !tt.HasText("无差异") {
+				t.Fatalf("status bar did not refresh to equal state after Editable=true: texts=%v", tt.Texts())
+			}
+		}
+
+		// Toggle Editable back to false with unchanged buffer versions; stats and hunks must refresh back.
+		d.Editable = false
+		tt.Frame()
+		tt.Frame()
+		if gotHunks := len(d.Hunks()); gotHunks != readOnlyHunks {
+			t.Fatalf("toggling Editable back gave %d hunks, want %d", gotHunks, readOnlyHunks)
+		}
+		gotAdded, gotDeleted := d.Stats()
+		if gotAdded != readOnlyAdded || gotDeleted != readOnlyDeleted {
+			t.Fatalf("stats mismatch after toggling back: got (+%d,-%d), want (+%d,-%d)", gotAdded, gotDeleted, readOnlyAdded, readOnlyDeleted)
+		}
+		if readOnlyHunks > 0 && !tt.HasText(fmt.Sprintf("0 / %d", readOnlyHunks)) && !tt.HasText(fmt.Sprintf("1 / %d", readOnlyHunks)) {
+			t.Fatalf("toolbar hunk count did not refresh after toggling Editable back to false: texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("sticky-hunk-bar-clears-on-editable-toggle", func(t *testing.T) {
+		d := editor.DiffState{
+			Old:         editor.NewBuffer("alpha\nbeta\ngamma\n"),
+			New:         editor.NewBuffer("alpha\nBETA\ngamma\n"),
+			Editable:    true,
+			HunkActions: true,
+		}
+		d.RenderHunkActions = func(c *ui.Context, bar ui.Element, _ *editor.DiffHunkActions) {
+			bar.Row().Children(func() {
+				ui.Button(c.Key("act"), "HunkAction").Height(20).KeepFocus()
+			})
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 240})
+		}, 640, 340)
+		tt.SetLocale("en")
+
+		oldVer, newVer := d.Old.Version(), d.New.Version()
+		delLine, ok := tt.AccessByRole(ui.RoleDeletion, "beta")
+		if !ok {
+			t.Fatal("missing deleted hunk line")
+		}
+		// Hover the hunk line and verify the floating action bar actually mounts.
+		tt.Move(delLine.Bounds.X+24, delLine.Bounds.Y+delLine.Bounds.H/2)
+		btn, ok := tt.AccessByRole(ui.RoleButton, "HunkAction")
+		if !ok || btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
+			t.Fatalf("precondition: hunk action button did not mount on hover: %+v", btn)
+		}
+		// Move pointer onto the floating sibling bar itself so native diff stops
+		// supplying observed hunk actions while bar.Hovered() keeps the sticky bar alive.
+		tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Frame()
+		if _, stillOpen := tt.AccessByRole(ui.RoleButton, "HunkAction"); !stillOpen {
+			t.Fatal("precondition: sticky hunk bar did not remain open while pointer hovered it")
+		}
+
+		// Toggle Editable with unchanged buffer versions; the cached sticky hunk bar must exit immediately.
+		d.Editable = false
+		tt.Frame()
+		if d.Old.Version() != oldVer || d.New.Version() != newVer {
+			t.Fatal("test precondition: buffer versions changed")
+		}
+		if _, dangling := tt.AccessByRole(ui.RoleButton, "HunkAction"); dangling {
+			t.Fatal("sticky hunk action bar stayed dangling after toggling Editable with unchanged buffer versions")
+		}
+	})
+}
+
+func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
+	longOld := strings.Repeat("oldword ", 30) + "\nunchanged\n"
+	longNew := strings.Repeat("newword ", 30) + "\nunchanged\n"
+	renderAnn := func(c *ui.Context, a editor.DiffAnnotation) {
+		ui.Text(c, fmt.Sprint(a.Key))
+	}
+	renderFresh := func(oldText, newText string, anns []editor.DiffAnnotation) (*image.RGBA, ui.Rect, ui.Rect) {
+		t.Helper()
+		fresh := &editor.DiffState{
+			Old:              editor.NewBuffer(oldText),
+			New:              editor.NewBuffer(newText),
+			Wrap:             true,
+			Annotations:      anns,
+			RenderAnnotation: renderAnn,
+		}
+		ft := ui.NewTester(func(c *ui.Context) {
+			diffviewer.DiffViewer(c, fresh, diffviewer.Options{Height: 260, HideHeader: true, HideStatus: true})
+		}, 520, 320)
+		ft.SetLocale("en")
+		ft.Frame()
+		oldPane, okOld := ft.AccessByRole(ui.RoleTextField, "Old text")
+		newPane, okNew := ft.AccessByRole(ui.RoleTextField, "New text")
+		if !okOld || !okNew {
+			t.Fatalf("missing diff panes in fresh render: old=%v new=%v", okOld, okNew)
+		}
+		return ft.Image(), oldPane.Bounds, newPane.Bounds
+	}
+	assertGuttersMatch := func(stage string, got, want *image.RGBA, oldPane, newPane ui.Rect) {
+		t.Helper()
+		const gutterSampleW = 46
+		for _, pane := range []struct {
+			name string
+			r    ui.Rect
+		}{
+			{"old-gutter", oldPane},
+			{"new-gutter", newPane},
+		} {
+			x0, x1 := int(pane.r.X), min(int(pane.r.X)+gutterSampleW, got.Bounds().Max.X)
+			y0, y1 := int(pane.r.Y), min(int(pane.r.Y+pane.r.H), got.Bounds().Max.Y)
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					gp, wp := got.RGBAAt(x, y), want.RGBAAt(x, y)
+					if gp != wp {
+						t.Fatalf("%s %s pixel mismatch at (%d,%d): got %v, want %v", stage, pane.name, x, y, gp, wp)
+					}
+				}
+			}
+		}
+	}
+
+	twoAnns := []editor.DiffAnnotation{
+		{Side: editor.DiffNew, Line: 0, Height: 48, Key: "n1"},
+		{Side: editor.DiffNew, Line: 0, Height: 24, Key: "n2"},
+	}
+	oneAnn := twoAnns[:1]
+
+	first := &editor.DiffState{
+		Old:              editor.NewBuffer(longOld),
+		New:              editor.NewBuffer(longNew),
+		Wrap:             true,
+		Annotations:      append([]editor.DiffAnnotation(nil), twoAnns...),
+		RenderAnnotation: renderAnn,
+	}
+	secondOld := strings.Repeat("alpha ", 30) + "\nkeep\n"
+	secondNew := strings.Repeat("omega ", 30) + "\nkeep\n"
+	second := &editor.DiffState{
+		Old:  editor.NewBuffer(secondOld),
+		New:  editor.NewBuffer(secondNew),
+		Wrap: true,
+	}
+	active := first
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, active, diffviewer.Options{Height: 260, HideHeader: true, HideStatus: true})
+	}, 520, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 1. Reduce from 2 annotations to 1 on the same owner: wrapped gutter tint must match a fresh mount pixel-for-pixel.
+	first.Annotations = append([]editor.DiffAnnotation(nil), oneAnn...)
+	tt.Frame()
+	wantOne, oldPane, newPane := renderFresh(longOld, longNew, oneAnn)
+	assertGuttersMatch("after-reducing-to-one-annotation", tt.Image(), wantOne, oldPane, newPane)
+
+	// 2. Close all annotations on the same owner: wrapped gutter tint must match a fresh zero-annotation mount pixel-for-pixel.
+	first.Annotations = nil
+	tt.Frame()
+	wantNone, oldPane, newPane := renderFresh(longOld, longNew, nil)
+	assertGuttersMatch("after-closing-all-annotations", tt.Image(), wantNone, oldPane, newPane)
+
+	// 3. Repopulate annotations on first, then swap to a second owner with wrapped changed line 0 and no annotations:
+	//    stale annotation heights from first must not clip second's wrapped gutter tint.
+	first.Annotations = append([]editor.DiffAnnotation(nil), twoAnns...)
+	tt.Frame()
+	active = second
+	tt.Frame()
+	wantSecond, oldPane, newPane := renderFresh(secondOld, secondNew, nil)
+	assertGuttersMatch("after-owner-swap", tt.Image(), wantSecond, oldPane, newPane)
 }

@@ -139,3 +139,37 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestActionMenuOutOfRangeSectionsDoNotInflateCommandLayout(t *testing.T) {
+	measure := func(actions []menu.ActionItem) (panelW, itemX float32) {
+		t.Helper()
+		var state menu.ActionMenuState
+		tt := ui.NewTester(func(c *ui.Context) {
+			menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+				ObjectID:     "obj",
+				TriggerLabel: "Actions",
+				Actions:      actions,
+			}, ui.Element{})
+		}, 900, 320)
+		menuClick(t, tt, "Actions")
+		item := menuAccess(t, tt, ui.RoleMenuItem, "Run")
+		panel := menuAccess(t, tt, ui.RoleMenu, "Actions")
+		return panel.Bounds.W, item.Bounds.X
+	}
+
+	base := []menu.ActionItem{
+		{ID: "run", Label: "Run", Command: "/go", Section: 0, Invoke: func(string) {}},
+	}
+	withOutOfRange := []menu.ActionItem{
+		{ID: "neg", Label: "Hidden negative section item", Command: "/very-long-negative-section-command-prefix", Section: -1, Invoke: func(string) {}},
+		{ID: "run", Label: "Run", Command: "/go", Section: 0, Invoke: func(string) {}},
+		{ID: "high", Label: "Hidden overflow section item", Command: "/very-long-overflow-section-command-prefix", Section: 4, Invoke: func(string) {}},
+	}
+
+	baseW, baseX := measure(base)
+	gotW, gotX := measure(withOutOfRange)
+	if gotW != baseW || gotX != baseX {
+		t.Fatalf("out-of-range section items affected command layout: got (panelW=%.1f, itemX=%.1f), want (%.1f, %.1f)",
+			gotW, gotX, baseW, baseX)
+	}
+}

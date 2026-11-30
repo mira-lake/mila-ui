@@ -82,47 +82,59 @@ func Compare(old, next string, words bool) (Result, error) {
 	add(Equal, old[:prefix])
 	// Bound worst-case work deterministically. Common edges have already been
 	// removed, so long documents with a small local edit still get fine detail.
-	if len(a)+len(b) > 8192 || int64(len(a))*int64(len(b)) > 1<<20 {
+	if exceedsFineBudget(a, b) {
 		result.Coarse = true
 		add(Delete, old[prefix:len(old)-suffix])
 		add(Insert, next[prefix:len(next)-suffix])
 	} else {
-		ids := map[string]rune{}
-		// The 8,192-token bound keeps IDs below the surrogate range.
-		texts := []string{""}
-		encode := func(tokens []string) []rune {
-			out := make([]rune, len(tokens))
-			for i, token := range tokens {
-				id, ok := ids[token]
-				if !ok {
-					id = rune(len(texts))
-					texts = append(texts, token)
-					ids[token] = id
-				}
-				out[i] = id
-			}
-			return out
-		}
-		left, right := encode(a), encode(b)
-		dmp := diffmatchpatch.New()
-		dmp.DiffTimeout = 0 // The work bound above makes output deterministic.
-		for _, op := range dmp.DiffMainRunes(left, right, false) {
-			var text strings.Builder
-			for _, id := range op.Text {
-				text.WriteString(texts[id])
-			}
-			kind := Equal
-			if op.Type == diffmatchpatch.DiffDelete {
-				kind = Delete
-			}
-			if op.Type == diffmatchpatch.DiffInsert {
-				kind = Insert
-			}
-			add(kind, text.String())
-		}
+		diffEncodedTokens(a, b, add)
 	}
 	add(Equal, old[len(old)-suffix:])
 	return result, nil
+}
+
+const (
+	maxFineTokenSum     = 8192
+	maxFineTokenProduct = 1 << 20
+)
+
+func exceedsFineBudget(a, b []string) bool {
+	return len(a)+len(b) > maxFineTokenSum || int64(len(a))*int64(len(b)) > maxFineTokenProduct
+}
+
+func diffEncodedTokens(a, b []string, emit func(Kind, string)) {
+	ids := make(map[string]rune, min(len(a)+len(b), 256))
+	// The 8,192-token bound keeps IDs below the surrogate range.
+	texts := []string{""}
+	encode := func(tokens []string) []rune {
+		out := make([]rune, len(tokens))
+		for i, token := range tokens {
+			id, ok := ids[token]
+			if !ok {
+				id = rune(len(texts))
+				texts = append(texts, token)
+				ids[token] = id
+			}
+			out[i] = id
+		}
+		return out
+	}
+	left, right := encode(a), encode(b)
+	dmp := diffmatchpatch.New()
+	dmp.DiffTimeout = 0 // The work bound above makes output deterministic.
+	for _, op := range dmp.DiffMainRunes(left, right, false) {
+		var text strings.Builder
+		for _, id := range op.Text {
+			text.WriteString(texts[id])
+		}
+		kind := Equal
+		if op.Type == diffmatchpatch.DiffDelete {
+			kind = Delete
+		} else if op.Type == diffmatchpatch.DiffInsert {
+			kind = Insert
+		}
+		emit(kind, text.String())
+	}
 }
 
 // commonLineEdges returns byte lengths of equal text that can be skipped
@@ -158,6 +170,10 @@ func commonLineEdges(old, next string) (prefix, suffix int) {
 }
 
 func tokens(text string, words bool) []string {
+	return tokenize(text, words, words)
+}
+
+func tokenize(text string, words, attachSpace bool) []string {
 	var seg segmenter.Segmenter
 	seg.InitWithString(text)
 	it := seg.GraphemeIterator()
@@ -179,7 +195,7 @@ func tokens(text string, words bool) []string {
 		start, end, inWord = g.OffsetInBytes, g.OffsetInBytes+g.LengthInBytes, word
 		if !word {
 			last := len(out) - 1
-			if words && len(g.Text) == 1 && (r == ' ' || r == '\t') && last >= 0 && !hardBreak(out[last]) {
+			if attachSpace && len(g.Text) == 1 && (r == ' ' || r == '\t') && last >= 0 && !hardBreak(out[last]) {
 				// Extend the original slice, rather than repeatedly copying a
 				// long run of whitespace. Line boundaries stay separate.
 				out[last] = text[start-len(out[last]) : end]

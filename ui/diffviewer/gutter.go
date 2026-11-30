@@ -43,7 +43,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			return
 		}
 		font := codechrome.EditorFont(s.Font)
-		charW := codechrome.MeasureCharWidth(p, font)
+		charW, oneLineH := codechrome.MeasureCharSize(p, font)
 		maxLines := max(s.Old.LineCount(), s.New.LineCount())
 		gutterW := codechrome.DiffGutterWidth(charW, maxLines)
 		if !(gutterW > 0) {
@@ -68,17 +68,20 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			newW = max(float32(0), r.W-leftW-1)
 		}
 		var annHeights map[diffAnnotationKey]float64
-		var oneLineH float32
-		if s.Wrap {
-			_, oneLineH = p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
-			if len(s.Annotations) > 0 {
-				annHeights = make(map[diffAnnotationKey]float64, len(s.Annotations))
-				for _, a := range s.Annotations {
-					if a.Height > 0 {
-						annHeights[diffAnnotationKey{side: a.Side, line: a.Line}] += float64(a.Height)
-					}
+		if s.Wrap && len(s.Annotations) > 0 {
+			if local.annHeights == nil {
+				local.annHeights = make(map[diffAnnotationKey]float64, len(s.Annotations))
+			} else {
+				clear(local.annHeights)
+			}
+			for _, a := range s.Annotations {
+				if a.Height > 0 {
+					local.annHeights[diffAnnotationKey{side: a.Side, line: a.Line}] += float64(a.Height)
 				}
 			}
+			annHeights = local.annHeights
+		} else if len(local.annHeights) > 0 {
+			clear(local.annHeights)
 		}
 		paintLines := func(side editor.DiffSide, paneX, paneW float32, start, end int, stopY float64, tint ui.Color) {
 			if tint.A == 0 || end <= start || paneW <= 0 {

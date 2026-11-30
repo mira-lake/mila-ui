@@ -176,6 +176,9 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			}
 			nested := false
 			for _, a := range o.Actions {
+				if a.Section < 0 || a.Section >= actionSectionCount {
+					continue
+				}
 				nested = nested || len(a.Children) > 0
 			}
 			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
@@ -381,6 +384,9 @@ func actionMenuEstimatedHeight(o ActionMenuOptions, armed bool) float32 {
 
 func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, panelWidth float32) {
 	for _, action := range actions {
+		if action.Section < 0 || action.Section >= actionSectionCount {
+			continue
+		}
 		if action.Command != "" {
 			prefixWidth = max(prefixWidth, menuCommandWidth(c, action.Command))
 		}
@@ -390,6 +396,9 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, 
 	}
 	var childMarker [1]MenuGroup
 	for _, action := range actions {
+		if action.Section < 0 || action.Section >= actionSectionCount {
+			continue
+		}
 		e := Entry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
 		if len(action.Children) > 0 {
 			e.Children = childMarker[:]

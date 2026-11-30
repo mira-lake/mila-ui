@@ -49,17 +49,15 @@ type submenuSearchState struct {
 }
 
 type filteredMenuEntry struct {
-	entry      Entry
-	origGroup  int
-	origItem   int
-	childQuery string
-	category   string
+	entry     Entry
+	origGroup int
+	origItem  int
+	category  string
 }
 
 type filteredMenuGroup struct {
-	group     MenuGroup
-	origGroup int
-	items     []filteredMenuEntry
+	group MenuGroup
+	items []filteredMenuEntry
 }
 
 func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, label, actionLabel string, onAction func()) {
@@ -260,20 +258,6 @@ func menuEntryOwnMatch(e Entry, q string) bool {
 		strings.Contains(strings.ToLower(e.Description), q)
 }
 
-func menuEntryMatchesQuery(e Entry, q string) bool {
-	if menuEntryOwnMatch(e, q) {
-		return true
-	}
-	for _, g := range e.Children {
-		for _, child := range g.Items {
-			if menuEntryMatchesQuery(child, q) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func collectMatchingLeaves(
 	groups []MenuGroup,
 	source overlay.SubmenuSource[MenuGroup],
@@ -313,22 +297,17 @@ func collectMatchingLeaves(
 	}
 }
 
-func filterMenuGroups(groups []MenuGroup, source overlay.SubmenuSource[MenuGroup], query string, drillDown bool) []filteredMenuGroup {
+func filterMenuGroups(groups []MenuGroup, source overlay.SubmenuSource[MenuGroup], query string) []filteredMenuGroup {
 	q := strings.ToLower(strings.TrimSpace(query))
-	out := make([]filteredMenuGroup, 0, len(groups))
+	if q == "" {
+		return nil
+	}
+	var out []filteredMenuGroup
 	for gi, g := range groups {
-		if q == "" {
-			items := make([]filteredMenuEntry, len(g.Items))
-			for ii, e := range g.Items {
-				items[ii] = filteredMenuEntry{entry: e, origGroup: gi, origItem: ii}
-			}
-			out = append(out, filteredMenuGroup{group: g, origGroup: gi, items: items})
-			continue
-		}
 		var matched []filteredMenuEntry
 		for ii, e := range g.Items {
 			own := menuEntryOwnMatch(e, q)
-			if drillDown && len(e.Children) > 0 {
+			if len(e.Children) > 0 {
 				if own {
 					matched = append(matched, filteredMenuEntry{
 						entry:     e,
@@ -344,21 +323,16 @@ func filterMenuGroups(groups []MenuGroup, source overlay.SubmenuSource[MenuGroup
 				collectMatchingLeaves(children, next, q, e.Label, e.Disabled, gi, ii, &matched)
 				continue
 			}
-			if own || menuEntryMatchesQuery(e, q) {
-				childQ := ""
-				if !own {
-					childQ = q
-				}
+			if own {
 				matched = append(matched, filteredMenuEntry{
-					entry:      e,
-					origGroup:  gi,
-					origItem:   ii,
-					childQuery: childQ,
+					entry:     e,
+					origGroup: gi,
+					origItem:  ii,
 				})
 			}
 		}
 		if len(matched) > 0 {
-			out = append(out, filteredMenuGroup{group: g, origGroup: gi, items: matched})
+			out = append(out, filteredMenuGroup{group: g, items: matched})
 		}
 	}
 	return out

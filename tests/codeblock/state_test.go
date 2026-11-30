@@ -122,3 +122,135 @@ func TestCodeBlockIndependentKeyedFindAndHiddenLifetime(t *testing.T) {
 		t.Fatal("first reader changed its sibling's presentation or selection")
 	}
 }
+
+func TestCodeBlockSourceChangeLocateRetentionAndClearing(t *testing.T) {
+	makeDoc := func(prefix string, lines int) string {
+		var b strings.Builder
+		for i := 1; i <= lines; i++ {
+			b.WriteString(prefix)
+			b.WriteString("\n")
+		}
+		return b.String()
+	}
+
+	t.Run("same-source-rebuild-keeps-locate", func(t *testing.T) {
+		doc := makeDoc("alpha line", 200)
+		var s codeblock.State
+		s.SetSource(doc)
+		s.ScrollTo(120)
+		tt := ui.NewTester(func(c *ui.Context) {
+			codeblock.CodeBlock(c, &s, doc, codeblock.Options{Height: 160, HideHeader: true})
+		}, 400, 200)
+		tt.Frame()
+		first, last := s.Editor().VisibleLines()
+		if first > 119 || last < 119 {
+			t.Fatalf("same-source rebuild lost pending scroll: visible=%d..%d", first, last)
+		}
+		if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 119 {
+			t.Fatalf("same-source rebuild lost locate pulse: %+v", s.Editor().LineBackgrounds)
+		}
+	})
+
+	t.Run("streaming-append-keeps-locate", func(t *testing.T) {
+		doc := makeDoc("stream line", 200)
+		var s codeblock.State
+		s.SetSource(doc)
+		s.ScrollTo(120)
+		source := doc + "appended line 201\nappended line 202\n"
+		tt := ui.NewTester(func(c *ui.Context) {
+			codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 160, HideHeader: true})
+		}, 400, 200)
+		tt.Frame()
+		first, last := s.Editor().VisibleLines()
+		if first > 119 || last < 119 {
+			t.Fatalf("streaming append lost pending scroll: visible=%d..%d", first, last)
+		}
+		if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 119 {
+			t.Fatalf("streaming append lost locate pulse: %+v", s.Editor().LineBackgrounds)
+		}
+	})
+
+	t.Run("unrelated-document-clears-locate", func(t *testing.T) {
+		docA := makeDoc("document A line", 200)
+		docB := makeDoc("completely different document B", 250)
+		var s codeblock.State
+		s.SetSource(docA)
+		s.ScrollTo(120)
+		// Switch to an unrelated document before the first frame resolves pendingScrollLine.
+		source := docB
+		tt := ui.NewTester(func(c *ui.Context) {
+			codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 160, HideHeader: true})
+		}, 400, 200)
+		tt.Frame()
+		if len(s.Editor().LineBackgrounds) != 0 {
+			t.Fatalf("switching to unrelated document kept stale locate pulse: %+v", s.Editor().LineBackgrounds)
+		}
+		if got := s.Editor().ScrollY(); got != 0 {
+			t.Fatalf("switching to unrelated document applied stale pending scroll: scrollY=%v", got)
+		}
+		// On a mounted viewer, arm pendingScrollLine and pulse, reset scroll to 0, then swap to an unrelated doc.
+		// Without clearing pendingScrollLine on unrelated replacement, DrawOver would jump back to line 180.
+		s.ScrollTo(180)
+		s.Editor().SetScrollY(0)
+		source = makeDoc("third unrelated document C", 300)
+		tt.Frame()
+		if len(s.Editor().LineBackgrounds) != 0 {
+			t.Fatalf("unrelated swap on mounted viewer kept stale locate pulse: %+v", s.Editor().LineBackgrounds)
+		}
+		if got := s.Editor().ScrollY(); got != 0 {
+			t.Fatalf("unrelated swap applied stale pending scroll: scrollY=%v", got)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		eol  string
+	}{
+		{name: "crlf-prefix-receipt-shifts-locate", eol: "\r\n"},
+		{name: "bare-cr-prefix-receipt-shifts-locate", eol: "\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body strings.Builder
+			for i := 1; i <= 120; i++ {
+				body.WriteString("stream body ")
+				body.WriteString(strings.Repeat("x", i%5+1))
+				body.WriteString(tc.eol)
+			}
+			initial := body.String()
+			prefix := "restored head 1" + tc.eol + "restored head 2" + tc.eol + "restored head 3" + tc.eol
+
+			// Case 1: pendingScrollLine + pulse armed before receipt arrives.
+			var s codeblock.State
+			s.SetSource(initial)
+			s.ScrollTo(60) // 0-based line 59 in initial; becomes 0-based line 62 after 3-line prefix.
+			source := prefix + initial + "tail" + tc.eol
+			tt := ui.NewTester(func(c *ui.Context) {
+				codeblock.CodeBlock(c, &s, source, codeblock.Options{
+					Height:       160,
+					HideHeader:   true,
+					FollowOutput: true,
+				})
+			}, 400, 200)
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 62 {
+				t.Fatalf("prefix receipt did not shift pulseLine to 62: %+v", s.Editor().LineBackgrounds)
+			}
+			first, last := s.Editor().VisibleLines()
+			if first > 62 || last < 62 {
+				t.Fatalf("prefix receipt did not shift pendingScrollLine to reveal line 62: visible=%d..%d", first, last)
+			}
+
+			// Case 2: active pulse on mounted paused viewer shifts when another 2-line prefix receipt arrives.
+			s.ScrollTo(40) // 0-based line 39; becomes 0-based line 41 after 2-line prefix.
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 39 {
+				t.Fatalf("precondition: pulse not on line 39: %+v", s.Editor().LineBackgrounds)
+			}
+			source = "earlier 1" + tc.eol + "earlier 2" + tc.eol + source
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 41 {
+				t.Fatalf("mounted prefix receipt did not shift active pulseLine to 41: %+v", s.Editor().LineBackgrounds)
+			}
+		})
+	}
+}
