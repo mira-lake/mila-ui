@@ -41,7 +41,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 	width := boundedWidth(c, o.Width)
 	rail := min(railWidth, width)
 	workspace := width - rail
-	edge := theme.TokensFor(c.Theme()).Border.Hairline
+	edge := theme.TokensOf(c).Border.Hairline
 	return ui.Row(c).Width(width).MinWidth(0).Direction(ui.LeftToRight).AlignItems(ui.Stretch).Children(func() {
 		c.Key("A1")
 		ui.Column(c).Width(rail).Shrink(0).MinWidth(0).Clip().

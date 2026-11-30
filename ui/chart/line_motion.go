@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -164,7 +165,7 @@ func (v *linePaintSeries) reset(n int, area bool) {
 	v.fill, v.pathSettled = nil, false
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t theme.Tokens) {
+func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t theme.Tokens) {
 	q := m.progress(p.Now())
 	// MyGo snaps path masks to quarter pixels and accepts spans up to
 	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
@@ -275,7 +276,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 		paint()
 	}
 	if q < 1 {
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	}
 }
 

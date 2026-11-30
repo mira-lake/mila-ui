@@ -3,6 +3,7 @@ package compare
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,7 +44,7 @@ func Wipe(c *ui.Context, active Pane, o WipeOptions, before, after func()) ui.El
 		st.paintDisabled = true
 		st.resumed = false
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant()
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.Instant()
 
 	target := float32(1)
 	if active == After {
@@ -106,7 +107,7 @@ func Wipe(c *ui.Context, active Pane, o WipeOptions, before, after func()) ui.El
 	drawSweep := !settled && shown > 0 && shown < 1
 	var pal comparePalette
 	if drawSweep {
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		pal = resolveComparePalette(&tok, false)
 	}
 	root.DrawOver(func(p *ui.Painter, r ui.Rect) {

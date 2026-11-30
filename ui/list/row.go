@@ -8,7 +8,6 @@ import (
 
 const (
 	rowHeight    = float32(28)
-	nameSize     = theme.FontLabel
 	leadingWidth = theme.IconSmall
 )
 
@@ -58,7 +57,7 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 
 func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	detail := item.Context
 	if item.Time != "" {
 		if detail != "" {
@@ -72,9 +71,9 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	}
 	// Explicit intrinsic widths preserve name priority even when a native
 	// button's child text is measured under a narrow flex constraint.
-	titleWidth, _ := c.MeasureText(0, ui.Span{Text: item.Title, Font: t.Font, Size: nameSize, Weight: 500})
+	titleWidth, _ := c.MeasureText(0, ui.Span{Text: item.Title, Font: t.Font, Size: tok.Typography.Label, Weight: 500})
 	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowHeight).Padding(0, 6).
-		Gap(6).Radius(t.Radius).AlignItems(ui.Center).Disabled(o.Disabled)
+		Gap(6).Radius(tok.Radius.Control).AlignItems(ui.Center).Disabled(o.Disabled)
 	if o.Flush {
 		row.Padding(0)
 	}
@@ -92,12 +91,12 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 		case !interactive:
 			edge = tok.Disabled.Border
 		}
-		radius := t.Radius
+		radius := tok.Radius.Control
 		row.Background(fill).DrawOver(func(painter *ui.Painter, r ui.Rect) {
 			painter.Stroke(r, edge, radius, theme.BorderWidthBase)
 		})
 	} else {
-		tok.ApplyInteractive(row, false, hovered, false).Border(0, ui.Transparent).Radius(t.Radius)
+		tok.ApplyInteractive(row, false, hovered, false).Border(0, ui.Transparent).Radius(tok.Radius.Control)
 	}
 	iconColor := tok.Text.Muted
 	switch {
@@ -137,17 +136,17 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			c.Key("title")
 			if o.OnActivate != nil {
 				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Tooltip(tooltip).Height(rowHeight).
-					Width(titleWidth).MinWidth(0).Shrink(1).Radius(t.Radius).FontWeight(500).TextColor(tok.Text.Primary).
+					Width(titleWidth).MinWidth(0).Shrink(1).Radius(tok.Radius.Control).FontWeight(500).TextColor(tok.Text.Primary).
 					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)
 				tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
 				if !name.IsDisabled() && name.Pressed() {
 					name.TextColor(tok.Text.Secondary)
 				}
 				name.Children(func() {
-					ui.Text(c, item.Title).FontSize(nameSize).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
+					ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
 				})
 			} else {
-				ui.Text(c, item.Title).FontSize(nameSize).FontWeight(500).TextColor(tok.Text.Primary).
+				ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).
 					SingleLine().Ellipsis("…").Description(detail).Tooltip(tooltip).Width(titleWidth).MinWidth(0).Shrink(1)
 			}
 			if item.Context != "" {
@@ -156,8 +155,8 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				// name. Weighted shrinking would still shave a fraction from a
 				// short name and trigger an unnecessary native ellipsis.
 				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(5).AlignItems(ui.Center).Clip().Children(func() {
-					ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, item.Context).FontSize(theme.FontCaption).TextColor(contextColor).
+					ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					ui.Text(c, item.Context).FontSize(tok.Typography.Caption).TextColor(contextColor).
 						SingleLine().Ellipsis("…").Tooltip(item.Context).Grow(1).MinWidth(0)
 				})
 			}
@@ -172,7 +171,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				if item.Trailing != nil {
 					item.Trailing(c)
 				} else {
-					ui.Text(c, item.Time).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(timeColor).
+					ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
 						SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.Time)
 				}
 			})

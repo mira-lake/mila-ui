@@ -2,6 +2,7 @@ package recorder
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -112,6 +113,7 @@ func recentInPlaceSamples(samples []float32) (bins [4]float32, energy float32, s
 }
 
 func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetrics, reduced, paused bool) ui.Element {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	active := phase != Idle
 	seconds := int64(max(0, o.Elapsed) / time.Second)
 	reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
@@ -126,7 +128,7 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 		root.Value(reading)
 	}
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root.Children(func() {
 		label, tip := inPlaceLabels(c, o, phase, reading)
 		action := inPlaceNoAction
@@ -256,7 +258,7 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 					elapsed := max(0, p.Now().Sub(started))
 					rad := float64(elapsed%inPlacePulsePeriod) / float64(inPlacePulsePeriod) * 2 * math.Pi
 					pulse = float32(0.5 - 0.5*math.Cos(rad))
-					p.AnimationFrameRate(30)
+					motion.RequestFrame(p, ambientPace)
 				}
 				if snapSupplied {
 					pulse = 0.55*pulse + 0.45*snapEnergy

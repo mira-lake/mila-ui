@@ -34,7 +34,7 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				if title != "" {
 					ui.Text(c, title).
-						FontSize(theme.FontCaption).
+						FontSize(tok.Typography.Caption).
 						FontWeight(600).
 						TextColor(tok.Text.Primary).
 						SingleLine().Ellipsis("…").MinWidth(0)
@@ -42,7 +42,7 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 				if metadata != "" {
 					ui.Text(c, metadata).
 						Shrink(0).
-						FontSize(theme.FontCaption).
+						FontSize(tok.Typography.Caption).
 						FontFeatures("tnum").
 						TextColor(tok.Text.Muted).
 						SingleLine()
@@ -65,7 +65,7 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 				col = tok.Status.Danger.Text
 			}
 			ui.Text(c, sub).
-				FontSize(theme.FontCaption).
+				FontSize(tok.Typography.Caption).
 				TextColor(col).
 				MaxWidthPercent(100).
 				SingleLine().Ellipsis("…").MinWidth(0)

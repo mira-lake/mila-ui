@@ -184,9 +184,9 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		}
 		return key.row.displayLabel()
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
 	motion.SetRowMotion(&outline.List, reduced)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, tok.Surface.Base)
 	subtleCurrent := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
@@ -263,7 +263,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 						if selected && !subtleCurrent {
 							ink = tok.Text.OnAccent
 						}
-						ui.Text(c, n.message).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.message).MaxWidth(180)
+						ui.Text(c, n.message).MinWidth(0).Grow(1).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.message).MaxWidth(180)
 						c.Key("retry")
 						treeTableLoadButton(c, s, n, i18n.Text(c, "treeTableRetry", nil), o)
 					default:

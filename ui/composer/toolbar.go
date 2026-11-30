@@ -125,7 +125,7 @@ func buildToolbar(
 					c.After(remaining)
 					c.Key("escape-stop-armed-hint")
 					ui.Text(c, i18n.Text(c, "composerEscapeStopArmedHint", nil)).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).
+						Role(ui.RoleStatus).FontSize(tok.Typography.Caption).
 						TextColor(tok.Accent.Amber.Text).SingleLine()
 				}
 			}
@@ -190,7 +190,7 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens
 	b.Children(func() {
 		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
 		if !narrow {
-			ui.Text(c, i18n.Text(c, "composerPlanMode", nil)).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Text(c, i18n.Text(c, "composerPlanMode", nil)).FontSize(tok.Typography.Caption).FontWeight(500).
 				TextColor(palette.plan.Text).SingleLine().Shrink(0)
 		}
 	})
@@ -279,7 +279,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 		},
 	})
 	oledControl(tok, trigger, false, state.sendMenuOpen)
-	trigger.FontSize(theme.FontCaption)
+	trigger.FontSize(tok.Typography.Caption)
 	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
 		trigger.TextColor(tok.Text.Muted)
 	}

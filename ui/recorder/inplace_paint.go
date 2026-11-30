@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -166,6 +167,8 @@ func inPlaceGlyphs(
 	samplesSupplied bool,
 	metrics recorderMetrics,
 ) {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	barPrimary, barSecondary := tok.Accent.Blue.Text, tok.Accent.Blue.Mark
 	if disabled {
 		barPrimary, barSecondary = tok.Disabled.Icon, tok.Disabled.Icon
@@ -189,7 +192,7 @@ func inPlaceGlyphs(
 					if reduced {
 						reveal = 1
 					}
-					drawInPlaceEqualizer(p, r, barPrimary, barSecondary, reveal, alpha, reduced, paused, recordingAt, sampleBins, samplesSupplied, metrics.size)
+					drawInPlaceEqualizer(p, interactivePace, r, barPrimary, barSecondary, reveal, alpha, reduced, paused, recordingAt, sampleBins, samplesSupplied, metrics.size)
 				case Processing:
 					ringInk := ink
 					track := ringTrack
@@ -197,7 +200,7 @@ func inPlaceGlyphs(
 						ringInk = ringInk.Alpha(alpha)
 						track = track.Alpha(alpha)
 					}
-					drawProcessingRing(p, r, ringInk, track, reduced, paused, processingAt, metrics)
+					drawProcessingRing(p, ambientPace, r, ringInk, track, reduced, paused, processingAt, metrics)
 				default:
 					micInk := ink
 					if alpha < .999 {
@@ -229,7 +232,7 @@ func inPlaceGlyphs(
 			t := float32(dt) / float32(inPlaceTransition)
 			inv := 1 - t
 			eased := 1 - inv*inv*inv
-			p.AnimationFrameRate(60)
+			motion.RequestFrame(p, interactivePace)
 			drawPhase(fromPhase, 1-eased)
 			drawPhase(phase, eased)
 		})
@@ -248,7 +251,7 @@ func inPlaceEqualizerMetrics(size Size) (barW, gap, minH, maxH float32) {
 }
 
 func drawInPlaceEqualizer(
-	p *ui.Painter,
+	p *ui.Painter, pace motion.FramePace,
 	r ui.Rect,
 	barPrimary, barSecondary ui.Color,
 	reveal, alpha float32,
@@ -282,7 +285,7 @@ func drawInPlaceEqualizer(
 	var elapsed time.Duration
 	if animated {
 		elapsed = max(0, p.Now().Sub(started))
-		p.AnimationFrameRate(60)
+		motion.RequestFrame(p, pace)
 	}
 
 	for i, spec := range inPlaceEqBars {

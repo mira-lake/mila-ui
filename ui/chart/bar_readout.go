@@ -153,7 +153,7 @@ func buildBarReadoutModel(
 	reverseStack bool,
 ) chartReadout {
 	s := &state.trend
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	title := s.data.Points[index].Label
 	sharesEligible := barReadoutSharesEligible(s, g, index, o)
 
@@ -247,7 +247,7 @@ func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutL
 		if width < minWidth {
 			return false
 		}
-		panelH := readout.heightForWidth(width)
+		panelH := readout.heightForWidth(width, theme.TokensOf(c).Typography)
 		if plotH > 0 {
 			const vMargin = float32(.04)
 			spaceAbove := max(0, band.Lo-vMargin) * plotH
@@ -278,7 +278,7 @@ func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutL
 		// adjacent controls or getting clipped by an outer scroll container.
 		if plotH > 0 {
 			const vMargin = float32(.04)
-			panelH := readout.heightForWidth(width)
+			panelH := readout.heightForWidth(width, theme.TokensOf(c).Typography)
 			if panelH > plotH*(1-vMargin) {
 				return false
 			}

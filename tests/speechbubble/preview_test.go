@@ -33,7 +33,7 @@ func TestBubbleAttachmentPreviewOmitsEmptyTailAndKeepsOriginal(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	toggle, ok := tt.Find("Show all")
-	lineHeight := float32(14 * 1.6)
+	lineHeight := theme.TokensFor(theme.Theme(false)).Typography.ReadingSize * theme.LineHeightBody
 	if !ok || math.Abs(float64(toggle.Y-bounds.Y-12-4-5*lineHeight)) > 1 {
 		t.Fatalf("blank preview row still separates text from disclosure: %+v %+v", bounds, toggle)
 	}

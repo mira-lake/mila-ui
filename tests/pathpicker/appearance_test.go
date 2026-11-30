@@ -147,10 +147,17 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			if (tinted == want) != (p.name == "HoverHelp") {
 				t.Errorf("half-opacity face = %v, opaque tint = %v", tinted, want)
 			}
-			app.Options.HighContrast = true
+			options := app.Options
+			options.HighContrast = true
+			hc := theme.NewAppearance(options)
+			hc.Overlay = app.Overlay
+			host.window, host.appearance = hc.Theme, hc
 			tt.Frame()
 			_, edge := p.pixels(t, tt)
-			border := app.Theme.Border
+			border := hc.Tokens().Border.Floating
+			if p.name == "HoverHelp" {
+				border = hc.Tokens().Border.Base
+			}
 			if edge == normalEdge || edge != opaquePixel(border) {
 				t.Errorf("normal edge = %v, high contrast = %v, want %v", normalEdge, edge, border)
 			}

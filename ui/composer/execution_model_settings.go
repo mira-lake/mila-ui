@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -32,14 +33,14 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 	// Lock header height to 19 DIP (matching the effort pill height) so
 	// models with and without an effort badge keep the reasoning and
 	// permission sections at the exact same Y without growing the popover.
-	ui.Row(c).FillWidth().MinWidth(0).Height(19).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(19).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(7).Children(func() {
 			if activeModel.Icon != nil {
 				ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)
 			}
-			ui.Text(c, activeModel.Label).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+			ui.Text(c, activeModel.Label).MinWidth(0).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			if heroMeta != "" {
-				ui.Text(c, heroMeta).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				ui.Text(c, heroMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		})
 		if hasEffort {
@@ -59,7 +60,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 				badge.Padding(2, 8)
 			}
 			badge.Children(func() {
-				ui.Text(c, effortName).FontSize(theme.FontCaption).FontWeight(600).TextColor(tone.Text).SingleLine()
+				ui.Text(c, effortName).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tone.Text).SingleLine()
 			})
 		}
 	})
@@ -83,7 +84,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 		Fast:            activeSpeed.Speed != slider.ReasoningSpeedStandard,
 		SupportsFast:    supportsFast,
 		Disabled:        o.Disabled,
-		ReduceMotion:    o.ReduceMotion || c.Preferences().ReduceMotion,
+		ReduceMotion:    motion.Reduced(c, o.ReduceMotion),
 		OnSelect: func(id string) {
 			if o.OnEffortChange != nil {
 				o.OnEffortChange(id)
@@ -111,7 +112,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 		c.Key("exec-speed-header:" + activeModel.ID)
 		ui.Row(c).FillWidth().Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, levelTitle).
-				FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 			if hasSpeedModes {
 				renderExecutionSpeedToggles(c, speedModes, activeSpeed.ID, isUltra, o)
@@ -187,13 +188,13 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 
 func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
 	c.Key("exec-reasoning-unsupported")
-	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.RadiusCard).
+	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(tok.Radius.Card).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Background(tok.Surface.Base).Border(1, tok.Border.Subtle).
 		Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
-				FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 		})
 }
 
@@ -295,7 +296,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 				if active {
 					weight = 600
 				}
-				ui.Text(c, lbl).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+				ui.Text(c, lbl).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 			})
 		}
 	})
@@ -367,7 +368,7 @@ func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isU
 		if fastVal {
 			weight = 600
 		}
-		ui.Text(c, fastLabel).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+		ui.Text(c, fastLabel).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
 	})
 }
 

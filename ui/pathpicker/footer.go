@@ -39,15 +39,15 @@ func renderFooterBar(
 						ink = tok.Status.Warning.Text
 						ui.Icon(c, icons.TriangleAlert()).Size(12, 12).TextColor(tok.Status.Warning.Mark).Shrink(0).AccessHidden(true)
 					}
-					ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(600).TextColor(ink).SingleLine()
+					ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(ink).SingleLine()
 
 					if sess.target.willCreate {
 						ui.Text(c, "· "+i18n.Text(c, "pathPickerWillCreateHint", nil)).
-							FontSize(theme.FontMicro).TextColor(tok.Status.Info.Text).
+							FontSize(tok.Typography.Micro).TextColor(tok.Status.Info.Text).
 							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 					} else if sess.target.notFound {
 						ui.Text(c, "· "+i18n.Text(c, "pathPickerNotFound", nil)).
-							FontSize(theme.FontMicro).TextColor(tok.Status.Warning.Text).
+							FontSize(tok.Typography.Micro).TextColor(tok.Status.Warning.Text).
 							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 					}
 				})
@@ -60,7 +60,7 @@ func renderFooterBar(
 				if !sess.target.canConfirm {
 					pathInk = tok.Text.Muted
 				}
-				ui.Text(c, targetPath).Font("monospace").FontSize(theme.FontCaption).FontWeight(500).
+				ui.Text(c, targetPath).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
 					TextColor(pathInk).SingleLine().MinWidth(0).Ellipsis("…")
 			})
 
@@ -87,7 +87,7 @@ func renderFooterBar(
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
 				c.Key("footer-confirm")
 				confirmBtn := ui.ButtonBase(c).Height(theme.ControlHeightSmall).Padding(0, 12).
-					Radius(theme.RadiusControl).AlignItems(ui.Center).Justify(ui.Center).Gap(6).
+					Radius(tok.Radius.Control).AlignItems(ui.Center).Justify(ui.Center).Gap(6).
 					Label(confirmLabel).Disabled(o.Disabled || !sess.target.canConfirm).Shrink(0)
 				styleConfirmCTA(tok, confirmBtn, sess.target.willCreate, o.Disabled || !sess.target.canConfirm)
 				confirmBtn.Children(func() {
@@ -111,7 +111,7 @@ func renderFooterBar(
 						ReduceMotion: reduced,
 						AccessHidden: true,
 						Build: func(text string, color ui.Color, _ bool) ui.Element {
-							return ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(600).
+							return ui.Text(c, text).FontSize(tok.Typography.Caption).FontWeight(600).
 								TextColor(color).SingleLine()
 						},
 					})

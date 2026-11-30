@@ -64,7 +64,7 @@ func renderPathCompletionPopover(
 				Children(func() {
 					ui.Icon(c, icons.FolderOpen()).Size(12.5, 12.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					displayDir := pathcore.CompactHome(sess.parts.Dir, inputOpts.HomePath, sess.style)
-					ui.Text(c, displayDir).Font("monospace").FontSize(theme.FontMicro).FontWeight(600).
+					ui.Text(c, displayDir).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).
 						TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Grow(1).Ellipsis("…")
 
 					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
@@ -82,7 +82,7 @@ func renderPathCompletionPopover(
 					// without dismissing the enclosing completion popover.
 					helpBtn := renderPathPickerHelpTip(c, state, inputOpts, reduced, 20, helptip.TriggerHover, helptip.PlacementBelowEnd)
 					if state.keyboardHelpOpen {
-						renderInlineKeyboardHelpCard(c, helpBtn, state, inputOpts, tok, highContrast)
+						renderInlineKeyboardHelpCard(c, helpBtn, state, inputOpts, tok)
 					}
 				})
 
@@ -96,6 +96,7 @@ func renderPathCompletionPopover(
 		})
 	})
 	if panel != (ui.Element{}) {
+		stylePickerFloating(panel, tok, inputOpts.Appearance)
 		panel.Role(ui.RolePopup).Label(i18n.Text(c, "pathPickerPopupLabel", nil)).KeepFocus()
 	}
 }
@@ -108,7 +109,6 @@ func renderInlineKeyboardHelpCard(
 	state *State,
 	o Options,
 	tok theme.Tokens,
-	highContrast bool,
 ) {
 	if !anchor.Valid() || o.Disabled || c.WindowHidden() {
 		state.keyboardHelpOpen = false
@@ -121,10 +121,6 @@ func renderInlineKeyboardHelpCard(
 	if winW > 0 {
 		cardW = min(cardW, max(float32(180), winW-24))
 	}
-	border := tok.Border.Floating
-	if highContrast || tok.Mode == theme.AppearanceBlack {
-		border = tok.Border.Base
-	}
 
 	layer := overlay.Owner(c, inlineHelpLayerKey(anchor.ID()))
 	layer.Children(func() {
@@ -136,10 +132,8 @@ func renderInlineKeyboardHelpCard(
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).
 			AttachEdgeMargin(12).
 			Margin(6, 0, 0, 0).
-			Border(theme.BorderWidthBase, border).
-			Radius(theme.RadiusPanel).
 			Clip()
-		surface.StyleFloating(c, card, []*theme.Appearance{o.Appearance})
+		stylePickerFloating(card, tok, o.Appearance)
 		card.Children(func() {
 			helptip.RenderContent(c, helptip.Options{
 				Trigger:    helptip.TriggerHover,
@@ -207,7 +201,7 @@ func renderPopoverQuickPlaces(
 						label = pathcore.BaseName(place.Path, sess.style)
 					}
 					c.Key(placeKey{"quick", i, place.Path})
-					chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(theme.RadiusSmall).Shrink(0).
+					chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(tok.Radius.Small).Shrink(0).
 						AlignItems(ui.Center).Gap(4).Label(label).Tooltip(place.Path).
 						KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
 					if chip.Hovered() {
@@ -217,7 +211,7 @@ func renderPopoverQuickPlaces(
 						chip.Background(neutralFace(tok, tok.Surface.Base)).
 							Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
 					}
-					oledControl(tok, chip, true, false, theme.RadiusSmall)
+					oledControl(tok, chip, true, false, tok.Radius.Small)
 					chip.Children(func() {
 						glyph := icons.Clock()
 						ink := tok.Text.Muted
@@ -229,7 +223,7 @@ func renderPopoverQuickPlaces(
 							glyph = place.Icon
 						}
 						ui.Icon(c, glyph).Size(11, 11).TextColor(ink).Shrink(0).AccessHidden(true)
-						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).
+						ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(500).
 							TextColor(tok.Text.Secondary).SingleLine().AccessHidden(true)
 					})
 					onVisibleClick(chip, func() {
@@ -246,4 +240,12 @@ func renderPopoverQuickPlaces(
 				}
 			})
 		})
+}
+
+func stylePickerFloating(panel ui.Element, tok theme.Tokens, appearance *theme.Appearance) {
+	if appearance != nil && appearance.Theme == nil {
+		tok.ApplyFloating(panel, appearance)
+		return
+	}
+	tok.ApplyFloating(panel)
 }

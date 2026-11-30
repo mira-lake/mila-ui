@@ -2,6 +2,7 @@ package meter
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -15,7 +16,7 @@ import (
 // of a host's compaction threshold or execution policy.
 func ContextPercentColor(c *ui.Context, v ContextSnapshot) ui.Color {
 	ratio, known := contextPercentRatio(v)
-	return contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text
+	return contextPercentTone(theme.TokensOf(c), ratio, known).Text
 }
 
 func contextPercentRatio(v ContextSnapshot) (float64, bool) {
@@ -52,15 +53,16 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 // neutral dash and overflow remains above 100%. FontSize and FontWeight can be
 // adjusted on the returned native element to express local visual hierarchy.
 func ContextPercent(c *ui.Context, v ContextSnapshot) ui.Element {
-	return contextPercent(c, v, !c.Preferences().ReduceMotion && c.WindowActive())
+	return contextPercent(c, v, !motion.Reduced(c, false) && c.WindowActive())
 }
 
 func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
+	tok := theme.TokensOf(c)
 	ratio, known := contextPercentRatio(v)
 	val := math.NaN()
 	if known {
 		val = ratio
 	}
 	return metricText(c, contextPercentText(c, v, ratio, known), val, !animate).
-		FontSize(theme.FontBody).FontWeight(500).TextColor(contextPercentTone(theme.TokensFor(c.Theme()), ratio, known).Text)
+		FontSize(tok.Typography.Body).FontWeight(500).TextColor(contextPercentTone(theme.TokensOf(c), ratio, known).Text)
 }

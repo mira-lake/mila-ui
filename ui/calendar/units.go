@@ -46,7 +46,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, p
 		}
 	}
 	names := s.labels.months
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	unitReadOnly := o.ReadOnly && !s.zoom
 	for row := 0; row < (count+columns-1)/columns; row++ {
 		c.Key(row)
@@ -100,7 +100,7 @@ func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, p
 					}
 					if b.Focused() && (b.FocusVisible() || s.keyNav) {
 						b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarFocusRing(p, tok, rect, c.Theme().Radius, solid)
+							paintCalendarFocusRing(p, tok, rect, tok.Radius.Control, solid)
 						})
 					}
 				} else if currentUnit {

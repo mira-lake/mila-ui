@@ -155,7 +155,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		if o.Disabled {
 			labelColor = tok.Text.Muted
 		}
-		ui.Text(c, modelText).FontSize(theme.FontLabel).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
+		ui.Text(c, modelText).FontSize(tok.Typography.Label).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
 
 		// Active effort tag (quiet, or soft violet on Ultra).
 		if hasEffort && !o.CompactTrigger {
@@ -165,7 +165,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			}
 			if effortText != "" {
 				c.Key("dot")
-				ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+				ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 				c.Key("effort-label")
 				effortColor := tok.Text.Muted
 				effortWeight := 400
@@ -173,7 +173,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 					effortWeight = 500
 					effortColor = tok.Accent.Purple.Text
 				}
-				ui.Text(c, effortText).FontSize(theme.FontCaption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
+				ui.Text(c, effortText).FontSize(tok.Typography.Caption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
 			}
 		}
 
@@ -207,7 +207,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 					if pt == "" {
 						pt = activePerm.Label
 					}
-					ui.Text(c, pt).FontSize(theme.FontCaption).TextColor(permColor).SingleLine().AccessHidden(true)
+					ui.Text(c, pt).FontSize(tok.Typography.Caption).TextColor(permColor).SingleLine().AccessHidden(true)
 				}
 			})
 		}

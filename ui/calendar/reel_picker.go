@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,6 +55,7 @@ func (s *DateReelFieldState) discardPopup() {
 // hosting DateReel. Opening seeds the draft from *value; Cancel, Escape, and
 // outside clicks close without mutating *value and restore focus to the trigger.
 func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o DateReelPickerOptions) ui.Element {
+	tok := theme.TokensOf(c)
 	var current time.Time
 	if value != nil {
 		current = *value
@@ -87,7 +87,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 	root.Children(func() {
 		var caption ui.Element
 		if o.Label != "" {
-			caption = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
+			caption = ui.Text(c, o.Label).FontSize(tok.Typography.Body).FontWeight(500)
 		}
 		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
@@ -99,7 +99,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				MaxWidth(360).
 				Justify(ui.Start)
 			if current.IsZero() {
-				anchor.TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+				anchor.TextColor(theme.TokensOf(c).Text.Muted)
 			}
 			anchor.Children(func() {
 				triggerIcon := icons.Calendar()
@@ -171,7 +171,9 @@ func (s *DateReelFieldState) popup(c *ui.Context, anchor ui.Element, value *time
 			targetW = 520
 		}
 		panelW := max(260, min(targetW, vw-24))
-		surface.StylePopover(c, panel).Padding(0).Width(panelW).Label(groupLabel)
+		edge := min(float32(12), max(0, min(vw, vh)/4))
+		theme.TokensOf(c).ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).Margin(6, 0, 0, 0).
+			Padding(0).Width(panelW).Label(groupLabel)
 		r := anchor.Bounds()
 		room := max(r.Y, vh-r.Y-r.H) - 24
 		if room < 180 {

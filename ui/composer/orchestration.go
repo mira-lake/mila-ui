@@ -171,9 +171,9 @@ func renderOrchestrationRail(
 			// bottom hairline inside the card border.
 			rail.Padding(4, inCardPadX, 5, inCardPadX).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Border.Subtle)
 		} else if o.TopTray != nil {
-			rail.Padding(0, 8, 0, 8).Radius(theme.RadiusCard)
+			rail.Padding(0, 8, 0, 8).Radius(tok.Radius.Card)
 		} else {
-			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(theme.RadiusCard)
+			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(tok.Radius.Card)
 		}
 
 		awake := inCard || paused || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
@@ -229,7 +229,7 @@ func renderOrchestrationRail(
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Padding(0, labelPadEnd, 0, 0).Children(func() {
 				if showLabelText {
 					ui.Text(c, labelText).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(labelInk).SingleLine().Shrink(0)
+						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(labelInk).SingleLine().Shrink(0)
 				}
 
 				if len(blocks) > 0 {
@@ -264,7 +264,7 @@ func renderOrchestrationRail(
 						pill.Border(1, tok.Status.Warning.Border)
 					}
 					pill.Children(func() {
-						ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(pillInk).
+						ui.Text(c, summary).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(pillInk).
 							MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 					})
 				}
@@ -283,7 +283,7 @@ func renderOrchestrationRail(
 					emptyKey = "composerOrchPausedEmpty"
 				}
 				ui.Text(c, i18n.Text(c, emptyKey, nil)).
-					FontSize(theme.FontCaption).TextColor(labelInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					FontSize(tok.Typography.Caption).TextColor(labelInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				return
 			}
 
@@ -336,7 +336,7 @@ func renderOrchestrationRail(
 						c.Key("orch-removal-tail")
 						ui.Box(c).Absolute().Start(orchTrackInset+float32(len(blocks))*slotPitch).
 							Top((trackH-orchPillHeight)/2).Size(pillW, orchPillHeight).
-							Radius(theme.RadiusControl).Background(neutralFace(tok, tok.Surface.Raised)).Border(orchPillBorder, tok.Border.Subtle).
+							Radius(tok.Radius.Control).Background(neutralFace(tok, tok.Surface.Raised)).Border(orchPillBorder, tok.Border.Subtle).
 							Scale(.94+.06*moving, .92+.08*moving).Opacity(.6 * moving).IgnoreInput(true).AccessHidden(true)
 					}
 				})
@@ -401,7 +401,7 @@ func renderOrchPauseToggle(c *ui.Context, o Options, tok theme.Tokens) {
 	disabled := o.Disabled || o.ReadOnly || o.Orchestration.OnPausedChange == nil
 
 	c.Key("orch-pause-toggle")
-	btn := ui.ButtonBase(c).Size(22, orchPillHeight).Radius(theme.RadiusControl).Shrink(0).
+	btn := ui.ButtonBase(c).Size(22, orchPillHeight).Radius(tok.Radius.Control).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(tip).Tooltip(tip).AccessSelected(paused).Disabled(disabled).KeepFocus()
 	ink := tok.Text.Muted

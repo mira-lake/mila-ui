@@ -2,6 +2,7 @@ package chart
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -32,6 +33,7 @@ type PieChartOptions struct {
 // PieChart composes native pie sectors, focus and legend controls.
 // Reading does not apply a filter; only click/Enter emits OnActivate.
 func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	if !chartFinitePositive(o.Height) {
 		o.Height = 260
 	}
@@ -39,7 +41,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	if format == nil {
 		format = lineFormatValue
 	}
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	before, activated := s.inspected, ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
 		hasData := len(s.legend.data.Series) > 0
@@ -68,17 +70,17 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			status = i18n.Text(c, "pieZero", nil)
 		}
 		area := ui.Box(c.Key("pie-plot")).FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
-		motion := ui.Local(area, "pie-motion", func() pieChartPaint { return pieChartPaint{} })
+		animation := ui.Local(area, "pie-animation", func() pieChartPaint { return pieChartPaint{} })
 		disabled := o.Disabled || area.IsDisabled()
 		guard, still := bindPlotMotion(c, area)
-		reduced := o.ReduceMotion || c.Preferences().ReduceMotion || still
-		motion.prepare(c.Now(), g, reduced)
+		reduced := motion.Reduced(c, o.ReduceMotion) || still
+		animation.prepare(c.Now(), g, reduced)
 		innerRatio := float32(0)
 		if o.Donut {
 			innerRatio = .63
 		}
 		var announce bool
-		activated, announce = pieSelect(c, area, s, g, motion)
+		activated, announce = pieSelect(c, area, s, g, animation)
 		if highlight == "" {
 			highlight = s.inspected
 		}
@@ -92,13 +94,13 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		selected := o.SelectedID
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !guard.active(c, r, p.Visible()) {
-				motion.started = time.Time{}
+				animation.started = time.Time{}
 				if !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
 			}
-			q := motion.progress(p.Now())
-			paths := motion.sectorPaths(q, r, innerRatio)
+			q := animation.progress(p.Now())
+			paths := animation.sectorPaths(q, r, innerRatio)
 			if status != "" {
 				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Chart.Grid)
 				return
@@ -114,7 +116,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 						color = color.Mix(t.Surface.Canvas, .52)
 					}
 				}
-				if motion.enter && q < 1 {
+				if animation.enter && q < 1 {
 					color = color.Alpha(float32(.5 + .5*q))
 				}
 				drawPath := paths[i].paintPath(r, innerRatio, active || isSelected)
@@ -124,7 +126,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				}
 			}
 			if q < 1 {
-				p.AnimationFrame()
+				motion.RequestFrame(p, interactivePace)
 			}
 		})
 		activeID := s.inspected
@@ -154,10 +156,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				}
 				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
 					ui.Column(c).Width(120).AlignItems(ui.Center).Gap(2).Children(func() {
-						ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().Ellipsis("…").MaxWidth(120)
+						ui.Text(c, label).FontSize(t.Typography.Micro).FontWeight(500).TextColor(t.Text.Secondary).SingleLine().Ellipsis("…").MaxWidth(120)
 						ui.Text(c, value).FontSize(26).FontWeight(700).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(120)
 						if meta != "" {
-							ui.Text(c, meta).FontSize(theme.FontMicro).TextColor(t.Text.Tertiary).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(120)
+							ui.Text(c, meta).FontSize(t.Typography.Micro).TextColor(t.Text.Tertiary).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(120)
 						}
 					})
 				}).IgnoreInput(true)
@@ -176,10 +178,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			pieReadoutStrip(c, s, g, activeID, status, format, o.Unit)
 		}
 		if status != "" && activeID != "" {
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
+			ui.Text(c, status).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		}
 		if o.Description != "" {
-			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+			ui.Text(c, o.Description).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 		}
 	})
 	if o.OnInspect != nil && before != s.inspected {
@@ -201,18 +203,18 @@ func pieItem(s *PieChartState, id string) (LineChartSeries, bool) {
 }
 
 func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activeID, status string, format func(float64) string, unit string) {
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).MinHeight(26).Children(func() {
 		if activeID != "" {
 			if item, ok := pieItem(s, activeID); ok {
 				color := s.legend.lineColor(t, item)
 				value, share := formatPieItem(c, g, item.Values[0], format, unit)
-				ui.Box(c).Width(8).Height(8).Radius(4).Background(color)
-				ui.Text(c, item.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Primary)
-				ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
+				ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill).Background(color)
+				ui.Text(c, item.Label).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Primary)
+				ui.Text(c, value).FontSize(t.Typography.Caption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
 				tone := theme.ToneFromSeed(color, t.Mode, t.HighContrast)
 				ui.Text(c, share).
-					FontSize(theme.FontMicro).
+					FontSize(t.Typography.Micro).
 					FontWeight(600).
 					FontFeatures("tnum").
 					TextColor(tone.Text).
@@ -223,15 +225,15 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activ
 			}
 		}
 		if status != "" {
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+			ui.Text(c, status).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 			return
 		}
 		totalText := format(g.total)
 		if unit != "" {
 			totalText += " " + unit
 		}
-		ui.Text(c, i18n.Text(c, "pieTotal", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
-		ui.Text(c, totalText).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
+		ui.Text(c, i18n.Text(c, "pieTotal", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
+		ui.Text(c, totalText).FontSize(t.Typography.Caption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
 	})
 }
 

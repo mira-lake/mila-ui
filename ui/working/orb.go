@@ -3,6 +3,7 @@ package working
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"sync"
@@ -73,22 +74,22 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *wor
 	})
 }
 
-func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl ui.Color, tok theme.Tokens, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
-	motion.Step(p.Now(), phase, active)
-	if motion.Moving || motion.Glow > 0 {
-		p.AnimationFrameRate(30)
+func drawWorkingOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, pearl ui.Color, tok theme.Tokens, phase WorkingOrbPhase, active bool, animation *workingOrbMotion) {
+	animation.Step(p.Now(), phase, active)
+	if animation.Moving || animation.Glow > 0 {
+		motion.RequestFrame(p, pace)
 	}
 	const size float32 = 20
 	scale := size / 12
 	ball := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
 	cx, cy := ball.X+size/2, ball.Y+size/2
-	drawWorkingOrbHalo(p, cx, cy, ink, motion)
+	drawWorkingOrbHalo(p, cx, cy, ink, animation)
 	shade := tok.Surface.Inset
 	if tok.Mode == theme.AppearanceLight {
 		shade = tok.Surface.Inverse
 	}
 	shade = shade.Mix(ink, .18)
-	luster := float32(motion.Profile.Luster)
+	luster := float32(animation.Profile.Luster)
 	// Small markers need broad dark and light surfaces: a bright base and
 	// reflection together would flatten the moving folds into one pale pixel mass.
 	base := ink.Mix(shade, .44).Mix(pearl, .06+.04*luster)
@@ -99,13 +100,13 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl ui.Color, tok theme.Tok
 		shadeStops := [...]ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
 			Stops: shadeStops[:]}, size/2)
-		spread := float32(motion.Profile.Spread)
-		angle := float32(math.Mod(motion.Angle, 360))
+		spread := float32(animation.Profile.Spread)
+		angle := float32(math.Mod(animation.Angle, 360))
 		folds := workingOrbFolds()
 		for i, fold := range folds {
 			rotation := angle
 			if i == 1 {
-				rotation = float32(math.Mod(-motion.Angle*.71+36, 360))
+				rotation = float32(math.Mod(-animation.Angle*.71+36, 360))
 			}
 			t := ui.Scaling(scale*spread, scale*(.85+.15*spread)).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
 			p.Transform(t, 0, 0, func() {

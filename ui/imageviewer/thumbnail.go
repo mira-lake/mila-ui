@@ -1,6 +1,7 @@
 package imageviewer
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -14,6 +15,7 @@ import (
 // ui.Handle for continuous open/close flight and opens state on activation.
 // Key before calling when rendering multiple independent triggers.
 func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
+	styleTokens := theme.TokensOf(c)
 	w, h := o.Width, o.Height
 	if !finitePositive(w) {
 		w = 240
@@ -23,7 +25,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 	}
 	radius := o.Radius
 	if !finitePositive(radius) {
-		radius = theme.RadiusPanel
+		radius = styleTokens.Radius.Panel
 	}
 	label := o.Label
 	if label == "" {
@@ -34,7 +36,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		}
 	}
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	btn := ui.ButtonBase(c).
 		Size(w, h).
 		Padding(0).
@@ -73,7 +75,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		bg = tok.Action.SecondaryHover
 	}
 	tok.ConfigureFocusRing(btn.Background(bg).Border(1, border), false)
-	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+	if !o.ReduceMotion && !motion.Reduced(c, false) {
 		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 
@@ -88,7 +90,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 			}
 		} else {
 			ui.Text(c, i18n.Text(c, "imageViewerUnavailable", nil)).
-				FontSize(theme.FontCaption).
+				FontSize(styleTokens.Typography.Caption).
 				TextColor(tok.Text.Muted)
 		}
 		if !disabled && !isLifted {
@@ -99,7 +101,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 			}
 			ui.Box(c).
 				Absolute().Right(8).Bottom(8).
-				Size(26, 26).Radius(theme.RadiusControl).Center().
+				Size(26, 26).Radius(styleTokens.Radius.Control).Center().
 				Background(badgeBg).
 				Border(1, media.Border.Control).
 				IgnoreInput(true).

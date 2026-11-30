@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,7 +26,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	}
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	state.readInput(*value)
 
@@ -82,7 +83,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		edge = tok.Border.Strong
 	}
 	frame.BorderColor(edge)
-	oledControl(tok, frame, true, frame.FocusWithin(), theme.RadiusControl)
+	oledControl(tok, frame, true, frame.FocusWithin(), tok.Radius.Control)
 
 	var editorFocused bool
 	var composing bool
@@ -126,7 +127,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		ed := ui.TextInputBase(c, &editText).
 			Bind(&state.inputHandle).
 			Grow(1).MinWidth(0).Height(controlH-2).
-			Font("monospace").FontSize(theme.FontLabel).
+			Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
 			TextColor(tok.Text.Primary).
 			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
 			SelectionColor(tok.Selection.TextSurface).
@@ -169,14 +170,14 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 			if sess.target.willCreate {
 				c.Key("create-pill")
 				ui.Row(c).Shrink(0).Height(20).Padding(0, 6).MarginEnd(4).AlignItems(ui.Center).Gap(3).
-					Radius(theme.RadiusSmall).
+					Radius(tok.Radius.Small).
 					Background(neutralFace(tok, tok.Status.Info.Surface)).
 					Border(theme.BorderWidthBase, tok.Status.Info.Border).
 					Tooltip(i18n.Text(c, "pathPickerWillCreateHint", nil)).
 					Children(func() {
 						ui.Icon(c, icons.Plus()).Size(10, 10).TextColor(tok.Status.Info.Mark).AccessHidden(true)
 						ui.Text(c, i18n.Text(c, "pathPickerCreateConfirm", nil)).
-							FontSize(theme.FontMicro).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
+							FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
 					})
 			} else if sess.target.notFound {
 				c.Key("missing-pill")
@@ -195,7 +196,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 			browseLabel := i18n.Text(c, "pathPickerBrowse", nil)
 			btn := ui.ButtonBase(c).Height(controlH-2).Padding(0, 10).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).Gap(5).
-				Radius(theme.NestedRadius(theme.RadiusControl, 1)).
+				Radius(theme.NestedRadius(tok.Radius.Control, 1)).
 				Label(browseLabel).Tooltip(browseLabel).
 				Disabled(o.Disabled)
 			if !o.Disabled {
@@ -212,11 +213,11 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 				btn.Background(neutralFace(tok, tok.Surface.Hover))
 				ink = tok.Text.Primary
 			}
-			oledControl(tok, btn, false, state.dialogOpen, theme.RadiusSmall)
+			oledControl(tok, btn, false, state.dialogOpen, tok.Radius.Small)
 			btn.Children(func() {
 				ui.Icon(c, icons.FolderOpen()).Size(14, 14).TextColor(ink).Shrink(0).AccessHidden(true)
 				if !o.Compact {
-					ui.Text(c, browseLabel).FontSize(theme.FontCaption).FontWeight(500).
+					ui.Text(c, browseLabel).FontSize(tok.Typography.Caption).FontWeight(500).
 						TextColor(ink).SingleLine().AccessHidden(true)
 				}
 			})

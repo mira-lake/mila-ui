@@ -1282,7 +1282,7 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				measured, _ = c.MeasureText(0, ui.Span{
 					Text:     tc.want,
-					Size:     theme.FontMicro,
+					Size:     theme.TokensOf(c).Typography.Micro,
 					Weight:   500,
 					Features: "tnum",
 				})

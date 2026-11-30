@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -23,7 +24,7 @@ type contextWindowCell struct {
 }
 
 func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) (out [contextWindowCells]contextWindowCell) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	unknown := contextWindowCell{usageItemKey{kind: 4}, tok.Border.Hairline}
 	window := v.Window.Amount
 	if !contextWindowAmountValid(v.Window) || window <= 0 {
@@ -120,7 +121,7 @@ func contextWindowTarget(item usageTrackItem, targets []ContextCompactionTarget)
 	return amount
 }
 
-func paintCompactionStrip(p *ui.Painter, box ui.Rect, color, surface, outline ui.Color, epoch time.Time, reduced bool) {
+func paintCompactionStrip(p *ui.Painter, pace motion.FramePace, box ui.Rect, color, surface, outline ui.Color, epoch time.Time, reduced bool) {
 	if !paintutil.VisibleOverlap(box, p.Visible()) {
 		return
 	}
@@ -129,7 +130,7 @@ func paintCompactionStrip(p *ui.Painter, box ui.Rect, color, surface, outline ui
 		return
 	}
 	p.Fill(box, color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
-	p.AnimationFrameRate(30)
+	motion.RequestFrame(p, pace)
 }
 
 func contextWindowPulse(seconds float64) float32 {
@@ -137,7 +138,8 @@ func contextWindowPulse(seconds float64) float32 {
 }
 
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced, disabled bool) {
-	tok := theme.TokensFor(c.Theme())
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+	tok := theme.TokensOf(c)
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
 	used, limit, known := contextUsageTrackReading(v, items)
@@ -233,7 +235,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 			}
 		}
 		if running {
-			p.AnimationFrameRate(30)
+			motion.RequestFrame(p, ambientPace)
 		}
 	})
 }

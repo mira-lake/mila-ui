@@ -134,7 +134,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		state.filter = ""
 		clear(state.temporary)
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	panelVisible := o.Rows != nil && (state.open || progress > 0)
 	frameFill := tok.Surface.Base
 	containerFill := tok.Surface.Subtle
@@ -260,7 +260,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 		})
 	}
 	return root.Children(func() {
-		frame := ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Border(1, containerEdge)
+		frame := ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Border(1, containerEdge)
 		activity.observe(c, root, frame)
 		if o.Style == ToolGroupSeparated {
 			var head ui.Element

@@ -67,7 +67,7 @@ func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOpti
 // body (branch sync, working tree changes, attached sessions and active shells,
 // and host node path). It can be embedded in settings previews or custom overlays.
 func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	stateTone := tok.Status.Warning
 	stateText := i18n.Text(c, "worktreeHoverDirty", nil)
 	if o.Clean {
@@ -80,13 +80,13 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.GitBranch()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
 			ui.Text(c, o.Branch).Grow(1).MinWidth(0).
-				Font("monospace").FontSize(theme.FontLabel).FontWeight(600).
+				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Selectable()
 			ui.Row(c).Height(18).Shrink(0).Padding(0, theme.SpaceInline).
-				Radius(theme.RadiusControl).Background(stateTone.Surface).
+				Radius(tok.Radius.Control).Background(stateTone.Surface).
 				Border(theme.BorderWidthBase, stateTone.Border).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, stateText).FontSize(theme.FontMicro).FontWeight(500).TextColor(stateTone.Text).SingleLine()
+				ui.Text(c, stateText).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(stateTone.Text).SingleLine()
 			})
 		})
 
@@ -98,7 +98,7 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 			if o.SyncSummary != "" {
 				worktreeHoverRow(c, tok, icons.GitCommitHorizontal(), i18n.Text(c, "worktreeHoverSyncLabel", nil), func() {
 					ui.Text(c, o.SyncSummary).Grow(1).MinWidth(0).
-						FontSize(theme.FontCaption).FontFeatures("tnum").
+						FontSize(tok.Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Primary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
 				})
 			}
@@ -115,7 +115,7 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 				}
 				worktreeHoverRow(c, tok, changeIcon, i18n.Text(c, "worktreeHoverChangesLabel", nil), func() {
 					ui.Text(c, changeText).Grow(1).MinWidth(0).
-						FontSize(theme.FontCaption).FontFeatures("tnum").
+						FontSize(tok.Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Primary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
 				})
 			}
@@ -137,7 +137,7 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 			}
 			worktreeHoverRow(c, tok, icons.Layers(), i18n.Text(c, "worktreeHoverSessionsLabel", nil), func() {
 				ui.Row(c).Grow(1).MinWidth(0).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Text(c, sessionText).FontSize(theme.FontCaption).FontFeatures("tnum").
+					ui.Text(c, sessionText).FontSize(tok.Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Primary).SingleLine().Selectable()
 					for i, shell := range o.ActiveShells {
 						profile := strings.TrimSpace(shell)
@@ -158,11 +158,11 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 				worktreeHoverRow(c, tok, icons.Server(), i18n.Text(c, "worktreeHoverPathLabel", nil), func() {
 					ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.End).Gap(theme.SpaceHairline).Children(func() {
 						if o.Node != "" {
-							ui.Text(c, o.Node).FontSize(theme.FontCaption).FontWeight(500).
+							ui.Text(c, o.Node).FontSize(tok.Typography.Caption).FontWeight(500).
 								TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Selectable()
 						}
 						if o.Path != "" {
-							ui.Text(c, o.Path).Font("monospace").FontSize(theme.FontMicro).
+							ui.Text(c, o.Path).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
 								TextColor(tok.Text.Secondary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
 						}
 					})
@@ -178,7 +178,7 @@ func worktreeHoverRow(c *ui.Context, tok theme.Tokens, icon *ui.SVG, label strin
 			if icon != nil {
 				ui.Icon(c, icon).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 			}
-			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 		})
 		value()
 	})

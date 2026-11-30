@@ -1,6 +1,7 @@
 package card
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -40,6 +41,8 @@ func renderToolCallIcon(
 	running, hovered, splitLayer, instant bool,
 	activity toolCallMotion,
 ) {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	st := ui.Local(stateOwner, "tool-call-icon-motion", func() toolCallIconMotion { return toolCallIconMotion{} })
 	if st.initialized && st.icon != icon {
 		st.mode = toolIconIdle
@@ -134,7 +137,7 @@ func renderToolCallIcon(
 					phase = float32(math.Mod(float64(elapsed)/float64(period), 1))
 				}
 				anim.Paint(p, r, ink, phase, false)
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, ambientPace)
 			case toolIconSettling:
 				elapsed := pNow.Sub(st.startAt)
 				if elapsed >= st.settleDur || st.settleDur <= 0 {
@@ -144,7 +147,7 @@ func renderToolCallIcon(
 				}
 				progress := float32(elapsed) / float32(st.settleDur)
 				anim.PaintSettle(p, r, ink, st.settleFrom, progress)
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, interactivePace)
 			case toolIconHovering:
 				dur := anim.HoverDuration()
 				elapsed := pNow.Sub(st.startAt)
@@ -155,7 +158,7 @@ func renderToolCallIcon(
 				}
 				phase := float32(elapsed) / float32(dur)
 				anim.Paint(p, r, ink, phase, true)
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, interactivePace)
 			default:
 				p.Icon(icon, r, ink)
 			}

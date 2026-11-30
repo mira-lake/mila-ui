@@ -1,6 +1,7 @@
 package table
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strconv"
 	"time"
@@ -35,7 +36,7 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 		if s.Count > 0 {
 			key = "collectionErrorRetained"
 		}
-		ui.Text(c, i18n.Text(c, key, map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text)
+		ui.Text(c, i18n.Text(c, key, map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Status.Danger.Text)
 	case s.Loading:
 		key := "collectionLoading"
 		if s.Count > 0 {
@@ -45,7 +46,7 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 	case s.Unknown:
 		ui.Text(c, i18n.Text(c, "collectionUnknown", nil)).Role(ui.RoleStatus)
 	case s.Count == 0:
-		ui.Text(c, i18n.Text(c, "collectionEmpty", nil)).Role(ui.RoleStatus).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+		ui.Text(c, i18n.Text(c, "collectionEmpty", nil)).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Text.Muted)
 	}
 }
 
@@ -62,7 +63,7 @@ type PageOptions struct {
 // Pagination presents explicit previous/next or load-more intentions. It never
 // infers network page size from the viewport or mutates selection/query/scroll.
 func Pagination(c *ui.Context, o PageOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Children(func() {
 		statusKey := "paginationStatusTotal"
 		args := map[string]any{
@@ -75,10 +76,10 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 			statusKey = "paginationStatusUnknown"
 		}
 		ui.Row(c.Key("status")).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, i18n.Text(c, statusKey, args)).FontFeatures("tnum").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			if o.Busy {
 				c.Key("loading")
-				ui.Text(c, i18n.Text(c, "paginationLoading", nil)).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).Role(ui.RoleStatus)
+				ui.Text(c, i18n.Text(c, "paginationLoading", nil)).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Secondary).Role(ui.RoleStatus)
 			}
 		})
 		c.Key("actions")
@@ -183,8 +184,8 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	onChange := o.OnPageChange
 	inView := root.InView()
 	*wasVisible = *wasVisible || inView
-	tok := theme.TokensFor(c.Theme())
-	still := o.ReduceMotion || c.Preferences().ReduceMotion || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
+	tok := theme.TokensOf(c)
+	still := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
 
 	root.Children(func() {
 		// Both springs measure distance from the viewport's logical start.
@@ -370,7 +371,7 @@ func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, 
 	}
 	btn.Children(func() {
 		ui.Text(c, strconv.Itoa(page)).
-			SingleLine().FontSize(pageNavFontSize(page)).FontWeight(weight).
+			SingleLine().FontSize(pageNavFontSize(page, tok.Typography)).FontWeight(weight).
 			FontFeatures("tnum").TextColor(color).AccessHidden(true)
 	})
 }
@@ -385,19 +386,19 @@ func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha
 		Opacity(alpha).AccessHidden(true).HitTest(pageNavNoHitTest).
 		Children(func() {
 			ui.Text(c, strconv.Itoa(page)).
-				SingleLine().FontSize(pageNavFontSize(page)).FontWeight(400).
+				SingleLine().FontSize(pageNavFontSize(page, tok.Typography)).FontWeight(400).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).AccessHidden(true)
 		})
 }
 
-func pageNavFontSize(page int) float32 {
+func pageNavFontSize(page int, typography theme.TypographyTokens) float32 {
 	switch {
 	case page >= 10000:
-		return theme.FontMicro
+		return typography.Micro
 	case page >= 1000:
-		return theme.FontCaption
+		return typography.Caption
 	default:
-		return theme.FontBody
+		return typography.Body
 	}
 }
 
@@ -423,8 +424,8 @@ func pageNavNoHitTest(float32, float32, ui.Rect) bool { return false }
 // StyleTreeRow styles a native TreeBase Item.Row without replacing its focus or
 // keyboard engine. Call before Children; supply native Depth and selected ID match.
 func StyleTreeRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-	row.FillWidth().MinHeight(32).Gap(theme.SpaceInline).Padding(6, 8).PaddingStart(8+16*float32(depth)).Radius(c.Theme().Radius).Selected(selected).Border(1, ui.Transparent)
+	tok := theme.TokensOf(c)
+	row.FillWidth().MinHeight(32).Gap(theme.SpaceInline).Padding(6, 8).PaddingStart(8+16*float32(depth)).Radius(tok.Radius.Control).Selected(selected).Border(1, ui.Transparent)
 	if selected {
 		fill := tok.Selection.Surface
 		switch {

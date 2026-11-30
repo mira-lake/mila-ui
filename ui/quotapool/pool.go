@@ -35,7 +35,7 @@ func (s *indicatorAnimState) settle(primary, secondary float32, hovered bool) {
 	*s = indicatorAnimState{initialized: true, lastPrimary: primary, lastSecondary: secondary, wasHovered: hovered}
 }
 
-func (s *indicatorAnimState) ripple(p *ui.Painter, paint *poolPaintParams, primary, secondary float32) {
+func (s *indicatorAnimState) ripple(p *ui.Painter, pace motion.FramePace, paint *poolPaintParams, primary, secondary float32) {
 	if !s.initialized {
 		s.settle(primary, secondary, paint.hovered)
 		return
@@ -60,7 +60,7 @@ func (s *indicatorAnimState) ripple(p *ui.Painter, paint *poolPaintParams, prima
 	remain := 1 - elapsed.Seconds()/rippleDuration.Seconds()
 	paint.wavePhase += elapsed.Seconds() * 5.2
 	paint.waveEnergy = float32(remain * remain)
-	p.AnimationFrame()
+	motion.RequestFrame(p, pace)
 }
 
 // Indicator renders a standalone compact subscription quota pool widget.
@@ -75,6 +75,7 @@ func (s *indicatorAnimState) ripple(p *ui.Painter, paint *poolPaintParams, prima
 // gently for a bounded duration when the reserve level changes or the pointer
 // enters the control.
 func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	size := clampSize(o.Size)
 	primaryVal, primaryTier := classifyHealth(pool.Primary, pool.PrimaryUnknown, pool.WarnAt, pool.DangerAt)
 	secondaryVal, secondaryTier := classifyHealth(pool.Secondary, pool.SecondaryUnknown || !pool.HasSecondary, pool.WarnAt, pool.DangerAt)
@@ -126,7 +127,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	}
 
 	anim := ui.Local(root, "quotapool-anim", func() indicatorAnimState { return indicatorAnimState{} })
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	disabled := pool.Disabled || root.IsDisabled()
 	var owner *motionOwner
 	if !reduced && !pool.Disabled {
@@ -184,6 +185,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		}
 	}
 
+	tok := theme.TokensOf(c)
 	params := poolPaintParams{
 		icon:           pool.Icon,
 		color:          pool.Color,
@@ -210,12 +212,11 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 			paint.primaryFrac, paint.secondaryFrac = primaryTarget, secondaryTarget
 			anim.settle(primaryTarget, secondaryTarget, hovered)
 		} else if !still {
-			anim.ripple(p, &paint, primaryTarget, secondaryTarget)
+			anim.ripple(p, interactivePace, &paint, primaryTarget, secondaryTarget)
 		}
-		paintPool(p, r, paint)
+		paintPool(p, r, paint, tok)
 	})
 
-	t := c.Theme()
 	badge := shortBadgeText(pool.Badge)
 	hasCenterText := centerText != ""
 	if hasCenterText || badge != "" {
@@ -227,7 +228,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 				} else if len(centerText) == 3 && size <= 42 {
 					fontSize *= 0.88
 				}
-				txtColor := centerNumeralColor(t, primaryTier, primaryFrac)
+				txtColor := centerNumeralColor(tok, primaryTier, primaryFrac)
 				centerVal := math.NaN()
 				if primaryTier != healthUnknown {
 					centerVal = primaryVal
@@ -243,7 +244,6 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 					AccessHidden(true)
 			}
 			if badge != "" {
-				tok := theme.TokensFor(t)
 				badgeFont := clampFloat32(size*0.195, 6.8, 11.5)
 				badgeH := clampFloat32(size*0.30, 10.5, 18.0)
 				padH := clampFloat32(size*0.085, 2.2, 5.0)
@@ -267,8 +267,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	return root
 }
 
-func centerNumeralColor(t *ui.Theme, tier healthTier, primaryFrac float32) ui.Color {
-	tok := theme.TokensFor(t)
+func centerNumeralColor(tok theme.Tokens, tier healthTier, primaryFrac float32) ui.Color {
 	switch tier {
 	case healthUnknown:
 		return tok.Text.Muted
@@ -278,7 +277,7 @@ func centerNumeralColor(t *ui.Theme, tier healthTier, primaryFrac float32) ui.Co
 		}
 		return tok.Text.Primary
 	case healthWarn:
-		if primaryFrac <= 0.45 && t.Dark {
+		if primaryFrac <= 0.45 && tok.Mode != theme.AppearanceLight {
 			return tok.Status.Warning.Text
 		}
 		return tok.Text.Primary

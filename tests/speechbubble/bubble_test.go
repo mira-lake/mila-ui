@@ -262,3 +262,33 @@ func TestBubbleQueuedPresentation(t *testing.T) {
 		})
 	}
 }
+
+func TestUnframedBubbleFillsReadingColumn(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		width, cap float32
+		text       string
+		wantWidth  float32
+	}{
+		{"regular short", theme.ReadingWidthRegular, 0, "Short answer.", theme.ReadingWidthRegular},
+		{"wide long", theme.ReadingWidthWide, 0, strings.Repeat("A longer answer. ", 20), theme.ReadingWidthWide},
+		{"explicit cap", theme.ReadingWidthWide, theme.ReadingWidthRegular, "Short answer.", theme.ReadingWidthRegular},
+		{"nonfinite cap", theme.ReadingWidthWide, float32(math.Inf(1)), "Short answer.", theme.ReadingWidthWide},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(test.width).Margin(16).Children(func() {
+					speechbubble.Bubble(c, speechbubble.Options{
+						Unframed: true, FullWidth: true, MaxWidth: test.cap, Alignment: speechbubble.Start,
+						PreviewLines: -1, Content: func() { ui.Text(c, test.text).FillWidth() },
+					})
+				})
+			}, 1040, 280)
+			tt.Frame()
+			bounds, ok := tt.Find(test.text)
+			if !ok || bounds.X != 16 || bounds.W != test.wantWidth {
+				t.Fatalf("body bounds = %+v, want x=16 and width=%v", bounds, test.wantWidth)
+			}
+		})
+	}
+}

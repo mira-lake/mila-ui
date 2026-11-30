@@ -76,8 +76,7 @@ func trimDefaultTicks(ticks []chart.Tick) []chart.Tick {
 type axisMeasureKey struct {
 	owner      any
 	labelRev   uint64
-	font       string
-	locale     string
+	font       ui.Font
 	horizontal bool
 }
 
@@ -122,11 +121,11 @@ func (f *plotAxisFit) estimatedWidth(c *ui.Context, root ui.Element, horizontal 
 }
 
 func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, ticks []chart.Tick, plotW float32) ([]chart.Tick, []float32) {
+	tok := theme.TokensOf(c)
 	key := axisMeasureKey{
 		owner:      owner,
 		labelRev:   labelRev,
-		font:       c.Theme().Font,
-		locale:     c.Locale(),
+		font:       ui.Font{Family: tok.Typography.UIFont, Size: tok.Typography.Micro, Features: "tnum", Lang: c.Locale()},
 		horizontal: false,
 	}
 	if len(ticks) <= 1 {
@@ -139,7 +138,7 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 		widths := make([]float32, len(ticks))
 		maxW := float32(0)
 		for i, tick := range ticks {
-			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
+			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Font: key.font.Family, Size: key.font.Size, Features: key.font.Features, Lang: key.font.Lang})
 			widths[i] = w
 			maxW = max(maxW, w)
 		}
@@ -158,10 +157,10 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 }
 
 func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.Tick, plotW float32) ([]chart.Tick, []float32) {
+	tok := theme.TokensOf(c)
 	key := axisMeasureKey{
 		owner:      owner,
-		font:       c.Theme().Font,
-		locale:     c.Locale(),
+		font:       ui.Font{Family: tok.Typography.UIFont, Size: tok.Typography.Micro, Features: "tnum", Lang: c.Locale()},
 		horizontal: true,
 	}
 	if len(ticks) <= 1 {
@@ -172,7 +171,7 @@ func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.T
 		widths := make([]float32, len(ticks))
 		maxW := float32(0)
 		for i, tick := range ticks {
-			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Size: theme.FontMicro, Features: "tnum"})
+			w, _ := c.MeasureText(0, ui.Span{Text: tick.Label, Font: key.font.Family, Size: key.font.Size, Features: key.font.Features, Lang: key.font.Lang})
 			widths[i] = w
 			maxW = max(maxW, w)
 		}
@@ -191,6 +190,7 @@ func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chart.T
 }
 
 func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, points []LineChartPoint, xs []float32, regular bool, plotW float32) ([]chart.Tick, []float32, float32) {
+	tok := theme.TokensOf(c)
 	if len(points) == 0 {
 		f.reset()
 		return nil, nil, 0
@@ -198,8 +198,7 @@ func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, point
 	key := axisMeasureKey{
 		owner:    owner,
 		labelRev: labelRev,
-		font:     c.Theme().Font,
-		locale:   c.Locale(),
+		font:     ui.Font{Family: tok.Typography.UIFont, Size: tok.Typography.Micro, Features: "tnum", Lang: c.Locale()},
 	}
 	if len(points) == 1 {
 		out := []chart.Tick{{At: xs[0], Label: points[0].Label}}
@@ -212,7 +211,7 @@ func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, point
 		widths := make([]float32, len(points))
 		maxW := float32(0)
 		for i, p := range points {
-			w, _ := c.MeasureText(0, ui.Span{Text: p.Label, Size: theme.FontMicro, Features: "tnum"})
+			w, _ := c.MeasureText(0, ui.Span{Text: p.Label, Font: key.font.Family, Size: key.font.Size, Features: key.font.Features, Lang: key.font.Lang})
 			widths[i] = w
 			maxW = max(maxW, w)
 		}
@@ -395,14 +394,14 @@ func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit strin
 	if !hasTitle && !hasLegend {
 		return ""
 	}
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	var highlighted string
 	c.Key("header")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).GapX(12).GapY(6).Children(func() {
 		if hasTitle {
 			ui.Row(c).AlignItems(ui.Baseline).Gap(6).Children(func() {
 				if label != "" {
-					ui.Text(c, label).FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text.Primary)
+					ui.Text(c, label).FontSize(t.Typography.Body).FontWeight(600).TextColor(t.Text.Primary)
 				}
 				if unit != "" {
 					ui.Text(c, unit).FontSize(11.5).FontWeight(500).TextColor(t.Text.Tertiary)
@@ -417,7 +416,7 @@ func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit strin
 }
 
 func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, onVisibility func(string, bool)) string {
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	var hoveredID, focusedID string
 	c.Key("legend")
 	ui.Row(c).Wrap().GapX(4).GapY(4).AlignItems(ui.Center).Children(func() {
@@ -449,13 +448,13 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, on
 				}
 			}
 			toggle.Children(func() {
-				dot := ui.Box(c).Width(8).Height(8).Radius(4)
+				dot := ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill)
 				if visible {
 					dot.Background(color)
 				} else {
 					dot.Border(1.5, t.Border.Control)
 				}
-				txt := ui.Text(c, series.Label).FontSize(theme.FontCaption).FontWeight(500).NoWrap()
+				txt := ui.Text(c, series.Label).FontSize(t.Typography.Caption).FontWeight(500).NoWrap()
 				if visible {
 					txt.TextColor(t.Text.Primary)
 				} else {

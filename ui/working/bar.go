@@ -3,7 +3,7 @@ package working
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	themepkg "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type workingBarFitState struct {
@@ -12,17 +12,15 @@ type workingBarFitState struct {
 	compact        bool
 	wantFullDetail bool
 	detailKey      string
-	detailLang     string
-	detailFont     string
+	detailFont     ui.Font
 	detailW        float32
 }
 
 func (f *workingBarFitState) measure(c *ui.Context, detailLabel string) {
-	lang := c.Locale()
-	font := c.Theme().Font
-	if f.detailKey != detailLabel || f.detailLang != lang || f.detailFont != font || f.detailW == 0 {
-		f.detailKey, f.detailLang, f.detailFont = detailLabel, lang, font
-		f.detailW = metricsDetailButtonWidth(c, detailLabel)
+	font := detailButtonFont(c, theme.TokensOf(c).Typography)
+	if f.detailKey != detailLabel || f.detailFont != font || f.detailW == 0 {
+		f.detailKey, f.detailFont = detailLabel, font
+		f.detailW = metricsDetailButtonWidth(c, detailLabel, font)
 	}
 }
 
@@ -68,7 +66,7 @@ func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePale
 	}
 }
 
-func workingFacePaletteFor(tok themepkg.Tokens, kind workingFaceKind) workingFacePalette {
+func workingFacePaletteFor(tok theme.Tokens, kind workingFaceKind) workingFacePalette {
 	face := workingFacePalette{
 		surface: tok.Surface.Subtle, border: tok.Border.Base, codexInk: tok.Text.Muted,
 	}
@@ -178,7 +176,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if o.Disconnected {
 			status = i18n.Text(c, "executionDisconnected", nil)
 		}
-		tok := themepkg.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		secondary := tok.Text.Secondary
 		kind := workingFaceQuiet
 		switch {
@@ -201,10 +199,10 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			root.Padding(0, padX)
 		} else {
 			if o.Docked {
-				root.Padding(0, 10).Radius(themepkg.RadiusCard, themepkg.RadiusCard, 0, 0).Background(displayed.surface).
+				root.Padding(0, 10).Radius(tok.Radius.Card, tok.Radius.Card, 0, 0).Background(displayed.surface).
 					BorderWidth(1, 1, 0, 1).BorderColor(displayed.border)
 			} else {
-				root.Padding(0, 9).Radius(themepkg.RadiusCard).Background(displayed.surface).Border(1, displayed.border)
+				root.Padding(0, 9).Radius(tok.Radius.Card).Background(displayed.surface).Border(1, displayed.border)
 			}
 			face.paint(c, root, tok, displayed.sheen)
 		}
@@ -230,7 +228,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		transitionStatus := statusMotion && !settling
 		hasMetrics := !o.Minimal && len(o.Snapshot.Metrics) > 0
 		workingStatusText(c, status, statusColor, active, thinking, animateStatus, transitionStatus, hasMetrics, clock).
-			Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
+			Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(tok.Typography.Body).FontWeight(500).Role(ui.RoleStatus)
 		if o.Minimal {
 			*open = false
 			return

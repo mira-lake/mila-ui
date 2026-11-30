@@ -2,6 +2,7 @@ package recorder
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -133,7 +134,7 @@ type recorderMetrics struct {
 	minWidth        float32
 }
 
-func metricsFor(size Size) recorderMetrics {
+func metricsFor(size Size, typography theme.TypographyTokens) recorderMetrics {
 	switch size {
 	case SizeMedium:
 		const slot = float32(36)
@@ -152,10 +153,10 @@ func metricsFor(size Size) recorderMetrics {
 			ringStroke:      1.4,
 			waveformHeight:  24,
 			waveformAmp:     21,
-			timeFontSize:    theme.FontCaption,
+			timeFontSize:    typography.Caption,
 			timeMinWidth:    34,
 			timeMaxWidth:    54,
-			busyFontSize:    theme.FontLabel,
+			busyFontSize:    typography.Label,
 			minTwoActions:   slot * 2,
 			hideSignalWidth: slot*2 + 24,
 			hideTimeWidth:   144,
@@ -178,10 +179,10 @@ func metricsFor(size Size) recorderMetrics {
 			ringStroke:      1.3,
 			waveformHeight:  18,
 			waveformAmp:     16,
-			timeFontSize:    theme.FontMicro,
+			timeFontSize:    typography.Micro,
 			timeMinWidth:    30,
 			timeMaxWidth:    48,
-			busyFontSize:    theme.FontCaption,
+			busyFontSize:    typography.Caption,
 			minTwoActions:   slot * 2,
 			hideSignalWidth: slot*2 + 24,
 			hideTimeWidth:   128,
@@ -204,10 +205,10 @@ func metricsFor(size Size) recorderMetrics {
 			ringStroke:      1.4,
 			waveformHeight:  28,
 			waveformAmp:     25,
-			timeFontSize:    theme.FontCaption,
+			timeFontSize:    typography.Caption,
 			timeMinWidth:    36,
 			timeMaxWidth:    56,
-			busyFontSize:    theme.FontLabel,
+			busyFontSize:    typography.Label,
 			minTwoActions:   slot * 2,
 			hideSignalWidth: slot*2 + 24,
 			hideTimeWidth:   160,
@@ -253,8 +254,8 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	if phase > Processing {
 		phase = Idle
 	}
-	metrics := metricsFor(o.Size)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	metrics := metricsFor(o.Size, theme.TokensOf(c).Typography)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	paused := c.WindowHidden() || !c.WindowActive()
 	if o.Expansion == InPlace {
 		return inPlaceRecorder(c, o, phase, metrics, reduced, paused)
@@ -342,7 +343,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 			services.Invalidate()
 		}
 	})
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	fill, edge := tok.Surface.Base, tok.Border.Subtle
 	if o.Appearance == Soft {
 		fill, edge = tok.Surface.Subtle, ui.Transparent

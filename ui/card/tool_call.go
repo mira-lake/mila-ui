@@ -238,9 +238,9 @@ type ToolCallOptions struct {
 // streaming content and result updates preserve the reader's choice. Actions
 // stay visible while folded. The caller owns execution, timing and approvals.
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Role(ui.RoleGroup)
 	activity := watchToolCallMotion(c, root, o.ReduceMotion)
 	var fill, edge ui.Color
 	switch o.Style {
@@ -294,7 +294,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			state = theme.CornerBracketHover
 		}
 		spec := tok.OLEDCornerSpec(false, state)
-		root.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, spec.MidBorder).Radius(theme.RadiusCard).NoShadow()
+		root.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, spec.MidBorder).Radius(tok.Radius.Card).NoShadow()
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
 	trigger := handlepool.Local(c, root, "trigger-handle")
@@ -318,7 +318,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			if showingDetail {
 				detail.BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(tok.Surface.Inset).Padding(10, 12, 12)
 				if o.Actions == nil {
-					inner := max(float32(0), theme.RadiusCard-1)
+					inner := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 					detail.Radius(0, 0, inner, inner)
 				}
 				detail.Children(func() {
@@ -339,7 +339,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		if o.Actions != nil {
 			c.Key("actions")
-			inner := max(float32(0), theme.RadiusCard-1)
+			inner := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6).Radius(0, 0, inner, inner)
 			if showingDetail {
 				actions.BorderWidth(1, 0, 0, 0).BorderColor(divider).Padding(8, 12, 10)

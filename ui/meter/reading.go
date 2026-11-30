@@ -2,6 +2,7 @@ package meter
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -56,10 +57,10 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 }
 
 func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlighted bool) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	geometry := capacityGeometry(o.Size)
 	trackTop := (geometry.lane - geometry.track) / 2
-	radius := capacityTrackRadius(geometry.track)
+	radius := capacityTrackRadius(geometry.track, tok.Radius.Control)
 	ratio, known := capacityRatio(o)
 	label := o.Label
 	if label != "" {
@@ -90,7 +91,7 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 	if known {
 		share = float32(math.Min(1, ratio))
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || motionPaused(c, root)
+	reduced := motion.Reduced(c, o.ReduceMotion) || motionPaused(c, root)
 	root.Children(func() {
 		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
@@ -113,7 +114,7 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 		} else {
 			dashed := tok.Border.Control
 			track.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintUnknownTrack(p, r, dashed)
+				paintUnknownTrack(p, r, dashed, tok.Radius.Control)
 			})
 		}
 	})
@@ -145,7 +146,7 @@ type ReadingRowOptions struct {
 // ReadingRow presents one reading without owning data, formatting or updates.
 // Unknown or invalid observations replace ValueText with a dash, preserving zero.
 func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	lw, vw := o.LabelWidth, o.ValueWidth
 	if !contextFinite(float64(lw)) || lw <= 0 {
 		lw = 96
@@ -157,9 +158,9 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 		}
 	}
 	text := o.ValueText
-	fontSize := theme.FontBody
+	fontSize := tok.Typography.Body
 	if o.Bar.Size == CapacityBarCompact {
-		fontSize = theme.FontCaption
+		fontSize = tok.Typography.Caption
 	}
 	if _, known := capacityRatio(o.Bar); !known {
 		text = "—"
@@ -172,7 +173,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	}
 	disabled, observe := watchDisabled(c, root)
 	defer observe()
-	reduced := o.Bar.ReduceMotion || c.Preferences().ReduceMotion || disabled || motionPaused(c, root)
+	reduced := motion.Reduced(c, o.Bar.ReduceMotion) || disabled || motionPaused(c, root)
 	return root.Children(func() {
 		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(tok.Surface.Hover).IgnoreInput(true).AccessHidden(true)
 		if reduced {
@@ -198,8 +199,8 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(fontSize).LineHeight(theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 		} else {
 			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
-				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.ValueLabel + " " + text).TextAlign(ui.End).FontSize(theme.FontBody).FixedLineHeight(fontSize * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
+				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
+				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.ValueLabel + " " + text).TextAlign(ui.End).FontSize(tok.Typography.Body).FixedLineHeight(fontSize * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 			})
 		}
 	})

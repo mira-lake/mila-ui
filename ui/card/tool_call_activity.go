@@ -1,6 +1,7 @@
 package card
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -20,7 +21,7 @@ type toolCallAvailability struct {
 
 func watchToolCallMotion(c *ui.Context, owner ui.Element, reduced bool) toolCallMotion {
 	state := ui.Local(owner, "tool-call-availability", func() toolCallAvailability { return toolCallAvailability{} })
-	if reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
+	if motion.Reduced(c, reduced) || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
 		state.watching = false
 		return toolCallMotion{}
 	}
@@ -69,8 +70,9 @@ func (m toolCallMotion) paintActive(c *ui.Context, r, clip ui.Rect) bool {
 
 // toolCallActivity paints only the running outline. The fill stays transparent
 // so the reader's attention can return to the adjacent conversation.
-func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool, motion toolCallMotion) {
-	if motion.paused() {
+func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool, animation toolCallMotion) {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+	if animation.paused() {
 		return
 	}
 	ink := tok.Status.Info.Mark
@@ -80,7 +82,7 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 	}
 	path := ui.Local(root, "running-outline", func() ui.Path { return ui.Path{} })
 	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 2 || r.H <= 2 || !motion.paintActive(c, r, p.Visible()) {
+		if r.W <= 2 || r.H <= 2 || !animation.paintActive(c, r, p.Visible()) {
 			return
 		}
 		now := p.Now()
@@ -134,20 +136,21 @@ func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expanded
 			}
 			strokeWrap(segStart, segEnd)
 		}
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, ambientPace)
 	})
 }
 
 // toolCallRecapBeam leaves the reading surface untouched. A short band of
 // light crosses the bottom edge and fades as it clears each rounded corner.
-func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, motion toolCallMotion) {
-	if motion.paused() {
+func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, animation toolCallMotion) {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+	if animation.paused() {
 		return
 	}
 	cool, warm := tok.Accent.Blue.Mark, tok.Accent.Teal.Mark
 	tip := tok.Accent.Blue.Text
 	head.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 2 || r.H <= 2 || !motion.paintActive(c, r, p.Visible()) {
+		if r.W <= 2 || r.H <= 2 || !animation.paintActive(c, r, p.Visible()) {
 			return
 		}
 		const period = 3600 * time.Millisecond
@@ -170,10 +173,10 @@ func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, motion 
 			{At: 1, Color: ui.Transparent},
 		}
 		halo := ui.LinearGradient{Angle: 90, Stops: haloStops[:]}
-		p.Clip(r, 7, func() {
+		p.Clip(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase), func() {
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 3}, halo, 0)
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 1.5, W: w, H: 1.5}, ui.LinearGradient{Angle: 90, Stops: stops[:]}, 0)
 		})
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, ambientPace)
 	})
 }

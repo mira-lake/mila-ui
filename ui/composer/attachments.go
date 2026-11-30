@@ -261,7 +261,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
 		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 		ui.Text(c, errMsg).Grow(1).MinWidth(0).
-			FontSize(theme.FontCaption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
+			FontSize(tok.Typography.Caption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 		c.Key("dismiss-error")
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
 		btn := ui.ButtonBase(c).Size(20, 20).Radius(theme.RadiusPill).Shrink(0).
@@ -291,19 +291,20 @@ func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette comp
 	label := i18n.Text(c, "composerAttachmentPreparing", nil)
 	c.Key("att-preparing")
 	return ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(palette.chipBg).Border(1, palette.chipBorder).
+		Radius(tok.Radius.Control).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
 		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 	})
 }
 
 func renderDockImageGlyph(c *ui.Context, thumb *ui.Bitmap, iconColor ui.Color) {
+	tok := theme.TokensOf(c)
 	if thumb == nil {
 		ui.Icon(c, icons.Image()).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		return
 	}
-	ui.Image(c, thumb).Size(16, 16).Radius(theme.RadiusSmall).Clip().Fit(ui.Cover).Shrink(0).AccessHidden(true)
+	ui.Image(c, thumb).Size(16, 16).Radius(tok.Radius.Small).Clip().Fit(ui.Cover).Shrink(0).AccessHidden(true)
 }
 
 func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, handle *ui.Handle, draftID string) {
@@ -425,7 +426,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 
 	c.Key("card-drop-veil")
 	veil := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-		Radius(composerCardRadius).Background(palette.dropVeilBg).
+		Radius(tok.Radius.Panel).Background(palette.dropVeilBg).
 		Center().IgnoreInput(true).AccessHidden(true)
 	if !reduced {
 		veil.Transition(ui.ElementTransition{
@@ -440,7 +441,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 			return
 		}
 		inset := ui.Rect{X: r.X + 5, Y: r.Y + 5, W: r.W - 10, H: r.H - 10}
-		rad := min(theme.NestedRadius(composerCardRadius, 5), min(inset.W, inset.H)/2)
+		rad := min(theme.NestedRadius(tok.Radius.Panel, 5), min(inset.W, inset.H)/2)
 		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, palette.dropVeilBorder)
 	})
 	veil.Children(func() {
@@ -448,7 +449,7 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
 			Children(func() {
 				ui.Icon(c, dropIcon).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
-				ui.Text(c, dropLabel).FontSize(theme.FontLabel).FontWeight(600).
+				ui.Text(c, dropLabel).FontSize(tok.Typography.Label).FontWeight(600).
 					TextColor(tok.Text.Primary).SingleLine()
 			})
 	})

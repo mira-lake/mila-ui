@@ -11,7 +11,7 @@ import (
 )
 
 func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal, hovered, focused *int, reduced bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if len(v.Categories) == 0 {
 		active := s.inspection.active(items, *hovered, *focused)
 		s.hasActive = active >= 0
@@ -35,7 +35,7 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 		trigger := ui.ButtonBase(c).Bind(s.categoryTrigger).Role(ui.RoleDisclosure).
 			Label(i18n.Text(c, "windowCategories", nil)).Expanded(*expanded).
 			FillWidth().MinWidth(0).MinHeight(24).Padding(3, 0).Gap(theme.SpaceInline).
-			AlignItems(ui.Center).Radius(c.Theme().Radius).Cursor(ui.CursorPointer).
+			AlignItems(ui.Center).Radius(tok.Radius.Control).Cursor(ui.CursorPointer).
 			OnClick(func() { *expanded = !*expanded })
 		target := float32(0)
 		if *expanded {
@@ -84,7 +84,7 @@ func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsa
 }
 
 func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	label := i18n.Text(c, "windowCellUnknown", nil)
 	if contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 		label = i18n.Text(c, "windowCell", map[string]any{"amount": contextUsageAmount(ContextAmount{Known: true, Amount: v.Window.Amount / contextWindowCells})})
@@ -105,15 +105,15 @@ func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []conte
 			break
 		}
 	}
-	ui.Text(c, label).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+	ui.Text(c, label).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 	if contextWindowThreshold(o.Threshold) {
 		ui.Text(c, i18n.Text(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).
-			Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+			Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 	}
 }
 
 func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *contextWindowLocal, hovered, focused *int, reduced bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	var roots, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
@@ -131,7 +131,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 				} else {
 					root = ui.Row(c)
 				}
-				root.FillWidth().MinWidth(0).Padding(0).Radius(c.Theme().Radius).Label(row.label + ", " + contextUsageAmount(row.value) + ", " + row.percent)
+				root.FillWidth().MinWidth(0).Padding(0).Radius(tok.Radius.Control).Label(row.label + ", " + contextUsageAmount(row.value) + ", " + row.percent)
 				if index >= 0 && !root.IsDisabled() {
 					root.Cursor(ui.CursorPointer)
 					if root.Hovered() {
@@ -142,15 +142,15 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 					}
 				}
 				root.Children(func() {
-					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(tok.Surface.Hover).AccessHidden(true)
+					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
 					backgrounds = append(backgrounds, bg)
 					if index < 0 {
 						bg.Opacity(0)
 					}
 					ui.Row(c).FillWidth().MinWidth(0).MinHeight(27).Gap(theme.SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
-						ui.Box(c).Size(7, 7).Radius(2).Background(row.color).Shrink(0)
+						ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(row.color).Shrink(0)
 						ui.Row(c).Grow(1).MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, row.label).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+							ui.Text(c, row.label).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 						})
 						contextUsageNumbers(c, row.value, row.percent)
 					})

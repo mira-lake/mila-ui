@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
@@ -43,26 +44,27 @@ const (
 )
 
 func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigure) ui.Element {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	size := o.Size
 	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
 		size = 144
 	}
 	root := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
-	motion := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
+	animation := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
 	allowed := workingWindowMotion(c, o.ReduceMotion)
-	motion.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
-	tok := theme.TokensFor(c.Theme())
+	animation.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
+	tok := theme.TokensOf(c)
 	ink, accent, light := tok.Text.Primary, tok.Action.Primary, workingSpecular(tok)
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !workingPaintVisible(c, p, r) {
-			motion.Afterglow, motion.Moving = workingAfterglow{}, false
+			animation.Afterglow, animation.Moving = workingAfterglow{}, false
 			return
 		}
 		animate := allowed && workingPaintEnabled(root)
 		if !animate {
-			motion.Afterglow, motion.Moving = workingAfterglow{}, false
+			animation.Afterglow, animation.Moving = workingAfterglow{}, false
 		}
-		drawParticleOrb(p, r, ink, accent, light, o.Phase, o.Active && animate, figure, motion)
+		drawParticleOrb(p, ambientPace, r, ink, accent, light, o.Phase, o.Active && animate, figure, animation)
 	})
 }
 
@@ -92,11 +94,11 @@ type particleOrbMotion struct {
 	projected [256]orbProjection
 }
 
-func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
+func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accent, specular ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, animation *particleOrbMotion) {
 	size := min(r.W, r.H)
-	motion.Step(p.Now(), phase, active, figure)
-	if motion.Moving || motion.Glow > 0 {
-		p.AnimationFrameRate(30)
+	animation.Step(p.Now(), phase, active, figure)
+	if animation.Moving || animation.Glow > 0 {
+		motion.RequestFrame(p, pace)
 	}
 	// Leave room after the 38% projection radius for dots scaled by up to 1.35.
 	maxDotFraction := .085
@@ -110,18 +112,18 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, p
 		set = 0
 	}
 	points := particleOrbPoints()[set]
-	angle, light := motion.Angle, motion.Light
+	angle, light := animation.Angle, animation.Light
 	sin, cos := math.Sincos(angle)
 	focus := max(0, min(1, (light-.45)/.55))
 	radius := float64(size) * .38
 	opacity := 1.0
 	if figure == particleCircle && phase == OrbPaused {
-		opacity = .45 + .55*float64(motion.Glow)
+		opacity = .45 + .55*float64(animation.Glow)
 	}
 	breath := float32(0)
 	if figure == particleSphere {
-		opacity -= .55 * float64(motion.Dim)
-		breath = workingcore.WorkingDotBreath(motion.Breath) * motion.BreathWeight
+		opacity -= .55 * float64(animation.Dim)
+		breath = workingcore.WorkingDotBreath(animation.Breath) * animation.BreathWeight
 		breath *= 1 - .55*min(max((size-28)/116, 0), 1)
 		// Color and brightness breathe together across the entire sphere, so
 		// the active state remains readable at the compact working-bar size.
@@ -160,14 +162,14 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular ui.Color, p
 		if figure == particleSphere {
 			pointColor = pointColor.Mix(specular, float32(.22*focus*beam))
 		}
-		motion.projected[i] = orbProjection{
+		animation.projected[i] = orbProjection{
 			x: r.X + r.W/2 + float32(x*radius),
 			y: r.Y + r.H/2 + float32(y*radius),
 			z: float32(z), radius: float32(dot * (.65 + .7*depth)),
 			color: pointColor.Alpha(alpha), alpha: alpha,
 		}
 	}
-	projected := motion.projected[:len(points)]
+	projected := animation.projected[:len(points)]
 	slices.SortFunc(projected, func(a, b orbProjection) int { return cmp.Compare(a.z, b.z) })
 	for _, point := range projected {
 		dot := ui.Rect{X: point.x - point.radius, Y: point.y - point.radius, W: 2 * point.radius, H: 2 * point.radius}

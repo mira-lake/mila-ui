@@ -2,6 +2,7 @@ package meter
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -111,7 +112,7 @@ func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 // Overage uses a total-sized track and a visible limit marker, preserving amounts
 // above 100%. Invalid breakdowns fall back to the total with an explicit notice.
 func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
 	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
 	return root.Children(func() {
@@ -126,7 +127,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(tok.Text.Tertiary)
 				ink := tok.Border.Control
 				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintUnknownTrack(p, r, ink)
+					paintUnknownTrack(p, r, ink, tok.Radius.Control)
 				})
 			}
 			if o.Layout == nil {
@@ -160,7 +161,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		state.reconcile(items)
 		disabled, observe := watchDisabled(c, root)
 		defer observe()
-		reduced := c.Preferences().ReduceMotion || disabled || motionPaused(c, root)
+		reduced := motion.Reduced(c, false) || disabled || motionPaused(c, root)
 		clearInspection := func() {
 			if o.Layout != nil && !state.hasPinned {
 				return
@@ -189,13 +190,13 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
 					WatchWidth: true, ReduceMotion: reduced,
 				})
-				ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
+				ui.Text(c, status).FontSize(tok.Typography.Caption).TextColor(tone).Role(ui.RoleStatus)
 				if len(o.Segments) > 0 && !comparable {
 					key := "usageMismatch"
 					if aligned {
 						key = "usageUnidentifiedSegments"
 					}
-					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 				}
 			})
 		}
@@ -247,10 +248,10 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 }
 
 func usageLegend(c *ui.Context, label, value string, color ui.Color) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(2).Background(color).Shrink(0)
-		ui.Text(c, label).MinWidth(0).Grow(1).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-		ui.Text(c, value).MinWidth(0).MaxWidth(140).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
+		ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(color).Shrink(0)
+		ui.Text(c, label).MinWidth(0).Grow(1).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, value).MinWidth(0).MaxWidth(140).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
 	})
 }

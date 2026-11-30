@@ -82,9 +82,9 @@ func renderCornerLabels(c *ui.Context, root ui.Element, shown, radius float32, r
 	}
 	w := root.LayoutBounds().W
 	divX := dividerXFor(shown, w, rtl)
-	pillRadius := theme.RadiusControl
+	pillRadius := tok.Radius.Control
 	if radius > 0 {
-		pillRadius = max(theme.RadiusSmall, theme.NestedRadius(radius, labelInsetDIP))
+		pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, labelInsetDIP))
 	}
 
 	c.Key("labels")
@@ -126,7 +126,7 @@ func cornerLabelPill(c *ui.Context, radius float32, tok *theme.Tokens, text stri
 		Border(theme.BorderWidthBase, border).
 		Children(func() {
 			ui.Text(c, text).
-				FontSize(theme.FontCaption).
+				FontSize(tok.Typography.Caption).
 				FontWeight(500).
 				TextColor(tok.Text.Primary).
 				SingleLine()

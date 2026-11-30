@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -115,14 +114,14 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	if !*open {
 		root.Tooltip(description)
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ink := tok.Text.Muted
 	if *open {
 		root.Background(tok.Action.GhostHover)
 		ink = tok.Action.OnGhost
 	}
 	root.Children(func() {
-		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
+		ui.Text(c, value).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
 	})
 	toggle := func() {
 		if !root.IsDisabled() {
@@ -141,12 +140,12 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		panel.OnShortcut(0, ui.KeyEscape, dismiss)
 		w, _ := c.Size()
 
-		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
-			Padding(10, 12).Gap(6).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Floating).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
-		ui.Text(c, detail).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
+		tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
+			Padding(10, 12).Gap(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+		ui.Text(c, detail).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
 		if note != "" {
-			ui.Text(c, note).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, note).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		}
 		copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
 			Margin(2, 0, 0, 0).AlignSelf(ui.Start)

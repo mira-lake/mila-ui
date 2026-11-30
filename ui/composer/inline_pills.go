@@ -14,7 +14,6 @@ import (
 
 const (
 	inlinePillLineHeight  float32 = 1.5
-	inlinePillRadius      float32 = theme.RadiusSmall
 	inlinePillUnpaddedPad float32 = 1.0
 	inlinePillBorderWidth float32 = 1
 	inlinePillTooltipGap  float32 = 4
@@ -24,8 +23,7 @@ type inlinePillCacheKey struct {
 	text        string
 	spansDigest uint64
 	widthQ      int
-	fontFamily  string
-	locale      string
+	font        ui.Font
 	direction   ui.Direction
 }
 
@@ -165,8 +163,7 @@ func (s *inlinePillState) ensureLayout(
 		text:        text,
 		spansDigest: inlinePillSpansDigest(spans),
 		widthQ:      int(math.Round(float64(cw) * 2)),
-		fontFamily:  font.Family,
-		locale:      font.Lang,
+		font:        font,
 		direction:   dir,
 	}
 	if s.key == key {
@@ -306,7 +303,7 @@ func shapeParagraphPills(
 			}
 			x0 := max(0, sr.X-padX)
 			x1 := min(cw, sr.X+sr.W+padX)
-			pillH := min(max(sr.H-3, theme.FontBody*1.32), sr.H)
+			pillH := min(max(sr.H-3, font.Size*1.32), sr.H)
 			pillY := sr.Y + (sr.H-pillH)/2
 			dst = append(dst, inlinePillRect{
 				paraIndex: paraIdx,
@@ -407,7 +404,7 @@ func attachInlinePills(
 	copy(spansCopy, spans)
 	font := ui.Font{
 		Family:     completionMeasureFont(c),
-		Size:       theme.FontBody,
+		Size:       tok.Typography.Body,
 		LineHeight: inlinePillLineHeight,
 		Lang:       c.Locale(),
 	}
@@ -470,10 +467,10 @@ func attachInlinePills(
 					H: local.H,
 				}
 				if fill.A > 0 {
-					p.Fill(drawRect, fill, inlinePillRadius)
+					p.Fill(drawRect, fill, tok.Radius.Small)
 				}
 				if border.A > 0 {
-					p.Stroke(drawRect, border, inlinePillRadius, inlinePillBorderWidth)
+					p.Stroke(drawRect, border, tok.Radius.Small, inlinePillBorderWidth)
 				}
 			}
 		})
@@ -549,12 +546,12 @@ func renderInlineRefHoverTooltip(
 
 	c.Key("inline-ref-tooltip")
 	bubble := ui.Row(c).Absolute().Left(left).Top(top).ZIndex(4).
-		MaxWidth(maxTipW).Padding(3, 8).Radius(theme.RadiusControl).
+		MaxWidth(maxTipW).Padding(3, 8).Radius(tok.Radius.Control).
 		Background(bg).Border(1, border).
 		IgnoreInput(true).Role(ui.RoleTooltip).Label(tip)
 	tok.Shadow.Floating.Apply(bubble)
 	bubble.Children(func() {
-		ui.Text(c, tip).FontSize(theme.FontMicro).FontWeight(500).
+		ui.Text(c, tip).FontSize(tok.Typography.Micro).FontWeight(500).
 			TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 }

@@ -11,7 +11,7 @@ import (
 )
 
 func chartReadoutDivider(c *ui.Context) {
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	ui.Box(c).FillWidth().Height(1).Background(t.Border.Hairline)
 }
 
@@ -52,7 +52,7 @@ type readoutRow struct {
 func (row readoutRow) render(c *ui.Context, t theme.Tokens, st readoutStyle, padRow bool) {
 	container := ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(st.rowGap).AlignItems(ui.Center)
 	if padRow {
-		container.Padding(st.emphPadY, st.emphPadX).Radius(theme.RadiusSmall)
+		container.Padding(st.emphPadY, st.emphPadX).Radius(t.Radius.Small)
 	}
 	if row.emphasized {
 		bg := t.Surface.Hover
@@ -110,7 +110,7 @@ func (r *chartReadout) applyEmphasis(seriesID string) {
 	}
 }
 
-func (r chartReadout) style() readoutStyle {
+func (r chartReadout) style(typography theme.TypographyTokens) readoutStyle {
 	if r.compact {
 		return readoutStyle{
 			padY:      6,
@@ -118,8 +118,8 @@ func (r chartReadout) style() readoutStyle {
 			gap:       3,
 			rowGap:    readoutCompactRowGap,
 			dotSize:   readoutCompactDotSize,
-			titleSize: theme.FontMicro,
-			fontSize:  theme.FontMicro,
+			titleSize: typography.Micro,
+			fontSize:  typography.Micro,
 			emphPadX:  readoutCompactEmphPadX,
 			emphPadY:  1,
 		}
@@ -131,7 +131,7 @@ func (r chartReadout) style() readoutStyle {
 		rowGap:    readoutRowGap,
 		dotSize:   readoutDotSize,
 		titleSize: readoutTitleSize,
-		fontSize:  theme.FontCaption,
+		fontSize:  typography.Caption,
 		emphPadX:  readoutEmphasisPadX,
 		emphPadY:  theme.SpaceHairline,
 	}
@@ -140,7 +140,7 @@ func (r chartReadout) style() readoutStyle {
 // measure populates per-row text widths and line heights using the active
 // readout typography so visual layout and dock-height checks share one source.
 func (r *chartReadout) measure(c *ui.Context, minWidth float32) {
-	st := r.style()
+	st := r.style(theme.TokensOf(c).Typography)
 	family := c.Theme().Font
 	lang := c.Locale()
 	titleFont := ui.Font{Family: family, Size: st.titleSize, Weight: 600, Lang: lang}
@@ -174,8 +174,8 @@ func (r *chartReadout) measure(c *ui.Context, minWidth float32) {
 
 // heightForWidth computes the panel height at width from measured text line
 // heights, accounting for rows whose label and value wrap onto two lines.
-func (r chartReadout) heightForWidth(width float32) float32 {
-	st := r.style()
+func (r chartReadout) heightForWidth(width float32, typography theme.TypographyTokens) float32 {
+	st := r.style(typography)
 	innerW := max(0, width-2*st.padX-2)
 	extraRowW := float32(0)
 	extraRowH := float32(0)
@@ -235,7 +235,7 @@ func appendOrderedSeriesIndices(dst []int, s *LineChartState, index int, reverse
 }
 
 func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeometry, index int, format func(float64) string, reverseStack bool) chartReadout {
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	title := s.data.Points[index].Label
 	orderedIdx := appendOrderedSeriesIndices(make([]int, 0, len(s.data.Series)), s, index, reverseStack)
 	rows := make([]readoutRow, 0, len(orderedIdx)+1)
@@ -253,15 +253,14 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeomet
 }
 
 func (r chartReadout) render(c *ui.Context, panel ui.Element) {
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	t.ApplyFloating(panel)
 	if t.Mode != theme.AppearanceBlack {
 		// Keep the chart's existing shadow around the clipped readout.
 		t.Shadow.Floating.Apply(panel)
 	}
-	st := r.style()
-	panel.
-		Clip().
+	st := r.style(t.Typography)
+	panel.Clip().
 		Padding(st.padY, st.padX).
 		Gap(st.gap).
 		Children(func() {

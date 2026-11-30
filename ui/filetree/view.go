@@ -91,8 +91,8 @@ func fileTreeText(c *ui.Context, key string) string {
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	m := s.prepareView(o)
 	t := c.Theme()
-	tok := theme.TokensFor(t)
-	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Clip().Gap(0)
+	tok := theme.TokensOf(c)
+	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().Gap(0)
 	v := treeView{
 		s:           s,
 		m:           m,
@@ -131,16 +131,16 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		if m.available && m.Edit != (Item{}) && m.editAction != FileTreeRename {
 			ui.Column(c).FillWidth().Padding(4, 10, 8).Gap(4).Children(func() {
-				ui.Text(c, m.Edit.Ref.Path).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+				ui.Text(c, m.Edit.Ref.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
 				if m.index[m.Edit] == nil {
-					ui.Text(c, fileTreeText(c, "Missing")).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text)
+					ui.Text(c, fileTreeText(c, "Missing")).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text)
 				}
 				v.nameEditor(c)
 			})
 		}
 		v.outline(c, label, actions, returnFocus)
 		if len(m.Roots) == 0 {
-			ui.Text(c, fileTreeText(c, "Empty")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Padding(10, 12)
+			ui.Text(c, fileTreeText(c, "Empty")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Padding(10, 12)
 		}
 		if m.errorText != "" || m.pending != nil {
 			message := m.errorText
@@ -148,7 +148,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 			if m.pending != nil {
 				message, color = fileTreeText(c, "Pending"), tok.Text.Muted
 			}
-			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(color).Padding(6, 12).FillWidth()
+			ui.Text(c, message).FontSize(tok.Typography.Caption).TextColor(color).Padding(6, 12).FillWidth()
 		}
 	})
 	v.deliverInput(c)

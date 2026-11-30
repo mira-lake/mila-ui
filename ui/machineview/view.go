@@ -1,6 +1,7 @@
 package machineview
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"hash/fnv"
 	"slices"
 
@@ -119,7 +120,7 @@ func (l *machineCardLocal) getRollup(c *ui.Context, m Machine, custom []status.B
 // Hovering or pinning a status in the shared legend spotlights matching
 // intervals across both collapsed and expanded machines simultaneously.
 func View(c *ui.Context, state *State, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
 	local := ui.Local(root, "machine-view", func() machineViewLocal { return machineViewLocal{} })
@@ -136,7 +137,7 @@ func View(c *ui.Context, state *State, o Options) ui.Element {
 
 	disabled := o.Disabled || root.IsDisabled()
 	available := !disabled && !c.WindowHidden() && c.WindowActive() && root.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !available
+	reduced := motion.Reduced(c, o.ReduceMotion) || !available
 
 	title := o.Title
 	if title == "" {
@@ -173,7 +174,7 @@ func View(c *ui.Context, state *State, o Options) ui.Element {
 			c.Key("empty")
 			empty := ui.Row(c).FillWidth().MinWidth(0).Padding(theme.SpaceControl, theme.SpaceGroup).AlignItems(ui.Center)
 			tok.ApplyInset(empty).Children(func() {
-				ui.Text(c, i18n.Text(c, "machineViewEmpty", nil)).FontSize(theme.FontBody).TextColor(tok.Text.Tertiary)
+				ui.Text(c, i18n.Text(c, "machineViewEmpty", nil)).FontSize(tok.Typography.Body).TextColor(tok.Text.Tertiary)
 			})
 			return
 		}
@@ -195,8 +196,8 @@ func View(c *ui.Context, state *State, o Options) ui.Element {
 			c.Key("range-footer")
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Justify(ui.SpaceBetween).AlignItems(ui.Center).
 				Padding(0, theme.SpaceMicro).Children(func() {
-				ui.Text(c, o.StartLabel).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
-				ui.Text(c, o.EndLabel).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+				ui.Text(c, o.StartLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+				ui.Text(c, o.EndLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
 			})
 		}
 	})
@@ -208,9 +209,9 @@ func renderFleetHeader(c *ui.Context, tok theme.Tokens, title string, o Options,
 	c.Key("header")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceHairline).Children(func() {
-			ui.Text(c, title).FontSize(theme.FontSection).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+			ui.Text(c, title).FontSize(tok.Typography.Section).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			if o.Subtitle != "" {
-				ui.Text(c, o.Subtitle).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+				ui.Text(c, o.Subtitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
 			}
 		})
 		ui.Row(c).Shrink(0).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
@@ -237,11 +238,11 @@ func renderFleetHealthPill(c *ui.Context, tok theme.Tokens, summary Summary, dic
 		})
 	}
 	pill := ui.Row(c).Shrink(0).MinHeight(theme.ControlHeightCompact).Padding(theme.SpaceMicro, theme.SpaceTight).
-		Gap(theme.SpaceInline).AlignItems(ui.Center).Radius(theme.RadiusControl).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).Radius(tok.Radius.Control).
 		Background(tone.Surface).Border(theme.BorderWidthBase, tone.Border).Role(ui.RoleStatus).Label(text)
 	pill.Children(func() {
 		ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tone.Mark).Shrink(0).AccessHidden(true)
-		ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().AccessHidden(true)
+		ui.Text(c, text).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().AccessHidden(true)
 	})
 }
 
@@ -324,7 +325,7 @@ func renderMachineGroup(
 				Role(ui.RoleDisclosure).Expanded(open).Label(disclosureLabel).
 				FillWidth().MinWidth(0).MinHeight(theme.ControlHeightCompact).
 				Padding(theme.SpaceHairline, theme.SpaceMicro).Gap(theme.SpaceTight).
-				AlignItems(ui.Center).Radius(theme.RadiusControl).
+				AlignItems(ui.Center).Radius(tok.Radius.Control).
 				Disabled(disabled).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(trigger, false)
 			trigger.OnClick(func() {
@@ -349,10 +350,10 @@ func renderMachineGroup(
 
 			trigger.Children(func() {
 				ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(healthTone.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, m.Name).FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).
+				ui.Text(c, m.Name).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
 					SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
 				if m.Role != "" {
-					ui.Text(c, m.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
+					ui.Text(c, m.Role).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).
 						SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
 				}
 				countText := i18n.Text(c, "machineViewNoServices", nil)
@@ -360,7 +361,7 @@ func renderMachineGroup(
 					countText = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
 				}
 				ui.Row(c).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					ui.Text(c, countText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).NoWrap()
+					ui.Text(c, countText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).NoWrap()
 					ui.Icon(c, icons.ChevronRight()).Size(12, 12).Shrink(0).
 						TextColor(tok.Text.Tertiary).Rotate(90 * progress)
 				})
@@ -408,7 +409,7 @@ func renderMachineGroup(
 						ui.Row(c).FillWidth().MinWidth(0).
 							BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).
 							Padding(theme.SpaceTight, padH).Children(func() {
-							ui.Text(c, i18n.Text(c, "machineViewNoServices", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+							ui.Text(c, i18n.Text(c, "machineViewNoServices", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 						})
 						return
 					}
@@ -442,14 +443,14 @@ func renderMachineRightMeta(c *ui.Context, tok theme.Tokens, m Machine, tone the
 	ui.Row(c).MinWidth(0).Shrink(2).Gap(theme.SpaceTight).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 		if affected > 0 {
 			label := i18n.Text(c, "machineViewIssueCount", map[string]any{"count": affected})
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().Shrink(0)
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().Shrink(0)
 		}
 		if m.Detail != "" {
 			detailInk := tok.Text.Tertiary
 			if affected > 0 {
 				detailInk = tok.Text.Secondary
 			}
-			ui.Text(c, m.Detail).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(detailInk).
+			ui.Text(c, m.Detail).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(detailInk).
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 		}
 	})
@@ -480,10 +481,10 @@ func renderServiceRow(
 		Padding(theme.SpaceTight, padH).PaddingStart(insetStart).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
-			ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
+			ui.Text(c, name).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).
 				SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
 			if svc.Role != "" {
-				ui.Text(c, svc.Role).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).
+				ui.Text(c, svc.Role).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).
 					SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
 			}
 			ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
@@ -492,7 +493,7 @@ func renderServiceRow(
 				if !dict.isHealthy(curStatus) {
 					uptimeInk = curTone.Text
 				}
-				ui.Text(c, svc.Uptime).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(uptimeInk).
+				ui.Text(c, svc.Uptime).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(uptimeInk).
 					SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 			}
 		})

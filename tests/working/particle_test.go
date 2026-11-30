@@ -60,7 +60,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 									} else {
 										working.ParticleOrb(c, opts)
 									}
-									ui.Text(c, status).FontSize(theme.FontBody).Role(ui.RoleStatus)
+									ui.Text(c, status).FontSize(theme.TokensOf(c).Typography.Body).Role(ui.RoleStatus)
 								}
 							})
 						}, 320, height)

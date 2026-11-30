@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	themepkg "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -85,7 +85,7 @@ func (m Metric) tooltip() string {
 	return tip
 }
 
-func metricTonePalette(tok themepkg.Tokens, tone MetricTone) (themepkg.Tone, bool) {
+func metricTonePalette(tok theme.Tokens, tone MetricTone) (theme.Tone, bool) {
 	switch tone {
 	case MetricToneWarning:
 		return tok.Status.Warning, true
@@ -94,7 +94,7 @@ func metricTonePalette(tok themepkg.Tokens, tone MetricTone) (themepkg.Tone, boo
 	case MetricTonePositive:
 		return tok.Status.Success, true
 	default:
-		return themepkg.Tone{}, false
+		return theme.Tone{}, false
 	}
 }
 
@@ -230,10 +230,11 @@ func metricValueMinWidth(id string) float32 {
 }
 
 func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Color) {
+	tok := theme.TokensOf(c)
 	c.Key(m.ID)
 	// Reserve digit growth after the whole reading. The label and first
 	// digit stay anchored, and the unit sits beside the actual value.
-	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
+	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
 		metricText(c, m.Label).TextColor(c.Theme().TextMuted)
 		v := metricText(c, m.displayValue(true)).FontWeight(400)
 		if m.Known {
@@ -242,15 +243,16 @@ func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Col
 			v.TextColor(c.Theme().TextMuted)
 		}
 		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(c.Theme().TextMuted)
+			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(c.Theme().TextMuted)
 		}
 		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(c.Theme().TextMuted)
+			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
 
 func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
+	tok := theme.TokensOf(c)
 	measure := func(text string, size float32) float32 {
 		if text == "" {
 			return 0
@@ -258,14 +260,14 @@ func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 400, Features: "tnum"})
 		return float32(math.Ceil(float64(w)))
 	}
-	total := measure(m.Label, themepkg.FontCaption)
-	valW := max(measure(m.displayValue(true), themepkg.FontCaption), metricValueMinWidth(m.ID))
-	total += themepkg.SpaceMicro + valW
+	total := measure(m.Label, tok.Typography.Caption)
+	valW := max(measure(m.displayValue(true), tok.Typography.Caption), metricValueMinWidth(m.ID))
+	total += theme.SpaceMicro + valW
 	if m.Known && m.Unit != "" {
-		total += themepkg.SpaceMicro + measure(m.Unit, themepkg.FontMicro)
+		total += theme.SpaceMicro + measure(m.Unit, tok.Typography.Micro)
 	}
 	if m.Quality != "" {
-		total += themepkg.SpaceMicro + measure("· "+m.Quality, themepkg.FontMicro)
+		total += theme.SpaceMicro + measure("· "+m.Quality, tok.Typography.Micro)
 	}
 	return total + 1
 }
@@ -336,7 +338,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	if o.Scroll != nil {
 		row.TrackScroll(o.Scroll)
 	}
-	secondary := themepkg.TokensFor(c.Theme()).Text.Secondary
+	secondary := theme.TokensOf(c).Text.Secondary
 	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
@@ -352,7 +354,8 @@ func abs32(v float32) float32 {
 }
 
 func metricText(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).SingleLine().Shrink(0).FontSize(themepkg.FontCaption).FontFeatures("tnum")
+	tok := theme.TokensOf(c)
+	return ui.Text(c, text).SingleLine().Shrink(0).FontSize(tok.Typography.Caption).FontFeatures("tnum")
 }
 
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots

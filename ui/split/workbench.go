@@ -187,7 +187,7 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		width != st.lastWidth ||
 		o.Pane != st.lastPane ||
 		o.ReduceMotion ||
-		c.Preferences().ReduceMotion
+		motion.Reduced(c, false)
 	navEdited := o.NavigationWidth != st.lastNavPtr || (st.initialized && navFitted != st.lastNavFitted)
 	toolEdited := o.ToolWidth != st.lastToolPtr || (st.initialized && toolFitted != st.lastToolFitted)
 	if navEdited || toolEdited {

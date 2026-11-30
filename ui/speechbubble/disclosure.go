@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,7 +57,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		}
 		// Attachments have no text line count. Use the same typography's line
 		// height as a shared reading-height budget for the complete message.
-		font := ui.Font{Family: c.Theme().Font, Size: theme.FontBody, LineHeight: 1.6, Lang: c.Locale()}
+		font := ui.Font{Family: tok.Typography.ReadingFont, Size: readingSize(o, tok.Typography), LineHeight: theme.LineHeightBody, Lang: c.Locale()}
 		_, lineHeight := ui.ShapeText("M", font, 0).Size()
 		limit := float32(lines) * lineHeight
 		full := bounds.H
@@ -78,7 +79,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		changed := state.width != bounds.W || state.height != full
 		// When a host update removes disclosure, reveal the complete body
 		// immediately so its actions become available with the new geometry.
-		if !overflow || changed || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || !root.InView() {
+		if !overflow || changed || motion.Reduced(c, false) || c.WindowHidden() || !c.WindowActive() || !root.InView() {
 			clip.Jump("height", target)
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut})
@@ -131,13 +132,14 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		}
 		// Keep content-sized messages at the same width across the label swap;
 		// otherwise geometry changes would jump the height transition to its end.
-		font.Size = theme.FontLabel
+		font.Family = tok.Typography.UIFont
+		font.Size = tok.Typography.Label
 		moreWidth, _ := ui.ShapeText(more, font, 0).Size()
 		lessWidth, _ := ui.ShapeText(less, font, 0).Size()
 		c.Key("disclosure")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			c.Key("toggle")
-			radius := c.Theme().Radius
+			radius := tok.Radius.Control
 			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
 				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(toggleHandle).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(b, false)
@@ -178,14 +180,14 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 				})
 			}
 			b.Radius(radius).Children(func() {
-				ui.Text(c, label).FontSize(theme.FontLabel).TextColor(ink)
+				ui.Text(c, label).Font(tok.Typography.UIFont).FontSize(tok.Typography.Label).TextColor(ink)
 				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
 			})
 			b.OnClick(func() { *expanded = !*expanded })
 			if o.AttachmentCount > 0 {
 				c.Key("attachment-count")
 				ui.Text(c, i18n.Text(c, "speechBubbleAttachments", map[string]any{"count": o.AttachmentCount})).
-					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
+					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").Font(tok.Typography.UIFont).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted)
 			}
 		})
 	})

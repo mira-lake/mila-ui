@@ -2,6 +2,7 @@ package gauge
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -54,10 +55,12 @@ type Options struct {
 // Accessible meter metadata always exposes the current supplied fact. Use a
 // stable Context key per measurement/window; animation is native local state.
 func Gauge(c *ui.Context, o Options) ui.Element {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
+	tok := themepkg.TokensOf(c)
 	lo, hi, value, known := gaugeReading(o)
 	rangeSpan := hi - lo
 	target := (value - lo) / rangeSpan
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	text := gaugeText(value, target, o)
 	tone, band := gaugeBand(o, func(start float64) bool { return start <= value })
 	if !known {
@@ -88,8 +91,8 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 		if o.Compact {
 			// Reserve the full range's digit width so changing readings never shifts
 			// neighboring controls. Include all band labels in that same fixed slot.
-			a, _ := c.MeasureText(0, ui.Span{Text: gaugeText(lo, 0, o), Size: themepkg.FontBody, Features: "tnum"})
-			b, _ := c.MeasureText(0, ui.Span{Text: gaugeText(hi, 1, o), Size: themepkg.FontBody, Features: "tnum"})
+			a, _ := c.MeasureText(0, ui.Span{Text: gaugeText(lo, 0, o), Size: tok.Typography.Body, Features: "tnum"})
+			b, _ := c.MeasureText(0, ui.Span{Text: gaugeText(hi, 1, o), Size: tok.Typography.Body, Features: "tnum"})
 			width, height = 28+max(a, b), 24
 			if !known {
 				width = max(width, 100)
@@ -97,27 +100,27 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			if hasBands {
 				var w float32
 				for _, b := range o.Thresholds {
-					n, _ := c.MeasureText(0, ui.Span{Text: b.Label, Size: themepkg.FontCaption})
+					n, _ := c.MeasureText(0, ui.Span{Text: b.Label, Size: tok.Typography.Caption})
 					w = max(w, n)
 				}
 				width += themepkg.SpaceControl + w
 			}
 		}
 		dial := ui.Box(c).Size(width, height).Shrink(0).AccessHidden(true)
-		motion := ui.Local(dial, "reading", func() gaugecore.Motion { return gaugecore.Motion{} })
+		animation := ui.Local(dial, "reading", func() gaugecore.Motion { return gaugecore.Motion{} })
 		if !known {
-			motion.Ready = false
+			animation.Ready = false
 		}
-		motion.Retarget(c.Now(), target, reduced)
+		animation.Retarget(c.Now(), target, reduced)
 		theme := *c.Theme()
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
-			fraction, active := motion.Sample(p.Now())
-			if known && !motion.Ready {
-				motion.Begin(p.Now(), target, reduced)
-				fraction, active = motion.Sample(p.Now())
+			fraction, active := animation.Sample(p.Now())
+			if known && !animation.Ready {
+				animation.Begin(p.Now(), target, reduced)
+				fraction, active = animation.Sample(p.Now())
 			}
 			if active && known {
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, interactivePace)
 			}
 			// At the target, reuse the exact supplied reading and band. A
 			// fraction-to-units round trip can lose an endpoint or fall just
@@ -152,7 +155,7 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			font := min(float32(32), size*.22)
 			weight := 600
 			if o.Compact {
-				font = themepkg.FontBody
+				font = tok.Typography.Body
 				weight = 500
 			}
 			span := ui.Span{Text: readout, Size: font, Weight: weight, Color: theme.Text, Features: "tnum"}
@@ -164,7 +167,7 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			}
 			p.RichText(x, y, 0, span)
 			if label != "" {
-				caption := ui.Span{Text: label, Size: themepkg.FontCaption, Weight: 500, Color: color}
+				caption := ui.Span{Text: label, Size: tok.Typography.Caption, Weight: 500, Color: color}
 				w, h := p.MeasureText(0, caption)
 				x, y = r.X+(r.W-w)/2, r.Y+size+4
 				if o.Compact {
@@ -175,10 +178,10 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			}
 		})
 		if !o.Compact && o.Label != "" {
-			ui.Text(c, o.Label).FontSize(themepkg.FontBody).FontWeight(500).TextAlign(ui.Center).MaxWidth(size).AccessHidden(true)
+			ui.Text(c, o.Label).FontSize(tok.Typography.Body).FontWeight(500).TextAlign(ui.Center).MaxWidth(size).AccessHidden(true)
 		}
 		if !o.Compact && o.Detail != "" {
-			ui.Text(c, o.Detail).FontSize(themepkg.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center).MaxWidth(size).AccessHidden(true)
+			ui.Text(c, o.Detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(ui.Center).MaxWidth(size).AccessHidden(true)
 		}
 	})
 	return root

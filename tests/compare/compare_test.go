@@ -775,7 +775,7 @@ func TestCompareNilAndNonFinitePositionAndThemes(t *testing.T) {
 			compare.Compare(c.Key("theme"), &pos, compare.Options{
 				BeforeLabel: "Before",
 				AfterLabel:  "After",
-				Radius:      theme.RadiusPanel,
+				Radius:      theme.TokensOf(c).Radius.Panel,
 			}, func() {
 				ui.Box(c).Fill().Background(ui.RGB(255, 255, 255))
 			}, func() {

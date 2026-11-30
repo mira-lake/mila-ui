@@ -47,7 +47,8 @@ func (s *ToolGroupState) Includes(id, category string) bool {
 }
 
 func toolGroupNameWidth(c *ui.Context, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: theme.FontLabel, Weight: 600})
+	tok := theme.TokensOf(c)
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: tok.Typography.Label, Weight: 600})
 	return float32(math.Ceil(float64(w))) + 2
 }
 
@@ -105,14 +106,12 @@ func buildGroupFilterItems(filters []ToolGroupFilter, selected string) []toolbar
 }
 
 func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compact bool) {
-	t := c.Theme()
-	quiet := *t
-	quiet.FontSize = theme.FontCaption
+	tok := theme.TokensOf(c)
 	marginStart := float32(6)
 	if compact {
 		marginStart = 2
 	}
-	slot := ui.Themed(c.Key("filters"), &quiet).Column().AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
+	slot := ui.Column(c.Key("filters")).FontSize(tok.Typography.Caption).AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
 		items := buildGroupFilterItems(o.Filters, s.filter)
 		// Bound the strip even in a wide transcript so the categories stay
@@ -129,7 +128,7 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compac
 				}
 				s.open, s.manualOpen = true, true
 			},
-		}).HitTest(filterStripHitTest)
+		}).FontSize(tok.Typography.Caption).HitTest(filterStripHitTest)
 	})
 }
 

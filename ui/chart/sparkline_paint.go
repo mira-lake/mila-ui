@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, t theme.Tokens) {
+func (m *sparklinePaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, t theme.Tokens) {
 	if reduced {
 		m.started, m.cursorStarted = time.Time{}, time.Time{}
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -34,7 +35,7 @@ func (m *sparklinePaint) draw(p *ui.Painter, r ui.Rect, o SparklineOptions, curv
 	})
 
 	if dq < 1 || cq < 1 {
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	}
 }
 

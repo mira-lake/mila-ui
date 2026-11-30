@@ -92,7 +92,7 @@ func hasFocusedDay(c *ui.Context, s *State) bool {
 }
 
 func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	today := calendarToday(c, o.Today)
 	s.sync(o.Value, today, o.Mode)
 	first := calendarFirst(c, o.WeekStartsOn)
@@ -346,7 +346,7 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 							names := s.labels.week
 							ui.Row(c).Children(func() {
 								for j := range 7 {
-									ui.Text(c, names[(int(first)+j)%7]).Width(calendarDayCellWidth).MinWidth(0).Height(theme.ControlHeightCompact).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Role(ui.RoleColumnHeader)
+									ui.Text(c, names[(int(first)+j)%7]).Width(calendarDayCellWidth).MinWidth(0).Height(theme.ControlHeightCompact).TextAlign(ui.Center).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Role(ui.RoleColumnHeader)
 								}
 							})
 						}
@@ -648,6 +648,7 @@ func findCalendarRangeStep(o Options, d time.Time, direction, maxTries int) (tar
 }
 
 func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, months int, pick func(time.Time)) {
+	tok := theme.TokensOf(c)
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 		arrow := func(back bool) {
 			key, label, icon := "next", calendarText(c, "Next"), icons.ChevronRight()
@@ -686,7 +687,7 @@ func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, 
 		}
 		c.Key("heading")
 		if o.Mode >= CalendarMonth {
-			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, title).Grow(1).FontSize(tok.Typography.Body).FontWeight(600)
 		} else {
 			heading := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
 			calendarHeaderText(c, heading).OnClick(func() {
@@ -717,7 +718,7 @@ func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
 	// The title's adjacent spacer owns flexible room, not its hit/hover region.
 	b.Background(ui.Transparent)
 	if !b.IsDisabled() {
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		switch {
 		case b.Pressed():
 			b.TextColor(tok.Action.InlineHover)
@@ -729,6 +730,7 @@ func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
 }
 
 func calendarCurrentAction(c *ui.Context, s *State, o Options, months int, pick func(time.Time)) {
+	tok := theme.TokensOf(c)
 	today := calendarToday(c, o.Today)
 	first := calendarFirst(c, o.WeekStartsOn)
 	key := "Today"
@@ -754,7 +756,7 @@ func calendarCurrentAction(c *ui.Context, s *State, o Options, months int, pick 
 		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
 	}
 	c.Key("today")
-	action := button.Button(c, calendarText(c, key), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+	action := button.Button(c, calendarText(c, key), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(tok.Typography.Caption).Padding(0, theme.SpaceMicro).TextColor(theme.TokensOf(c).Text.Muted)
 	calendarHeaderText(c, action).OnClick(func() {
 		if !navigate {
 			pick(today)

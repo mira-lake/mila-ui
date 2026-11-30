@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -31,15 +32,17 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 }
 
 func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compacting, reduceMotion bool) {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	ratio, known := contextPercentRatio(v)
 	clamped := float64(0)
 	if known {
 		clamped = min(1, max(0, ratio))
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	base, accent := tok.Border.Control, contextPercentTone(tok, ratio, known).Mark
 	box.Size(theme.IconSmall, theme.IconSmall).Shrink(0)
-	reduced := reduceMotion || c.Preferences().ReduceMotion || motionPaused(c, box)
+	reduced := motion.Reduced(c, reduceMotion) || motionPaused(c, box)
 	rl := ui.Local(box, "context-ring", func() contextRingLocal { return contextRingLocal{} })
 
 	if !rl.initialized {
@@ -110,7 +113,7 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			head := -math.Pi / 2
 			if !reduced {
 				now := p.Now()
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, ambientPace)
 				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*paintutil.CyclePhase(now, 1600*time.Millisecond))
 				head = -math.Pi/2 + 2*math.Pi*paintutil.CyclePhase(now, 1450*time.Millisecond)
 			}
@@ -160,7 +163,7 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			elapsed := p.Now().Sub(settleAt).Seconds()
 			const settleDuration = 1.35
 			if elapsed >= 0 && elapsed < settleDuration {
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, interactivePace)
 				u := float32(elapsed / settleDuration)
 				ease := 1 - (1-u)*(1-u)
 				hr := rad + 1.3*ease

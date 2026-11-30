@@ -50,7 +50,6 @@ const (
 	inlineChipHeight   float32 = 19
 	inlineChipAscent   float32 = 14
 	inlineChipDescent  float32 = 5
-	inlineChipRadius   float32 = theme.RadiusSmall
 	inlineChipIconSize float32 = 11
 	inlineChipPadLead  float32 = 5
 	inlineChipPadTrail float32 = 6
@@ -80,8 +79,7 @@ type inlineTagKey struct {
 type inlineChipMeasureKey struct {
 	label     string
 	maxWidthQ int
-	font      string
-	locale    string
+	font      ui.Font
 }
 
 type inlineChipMeasured struct {
@@ -118,8 +116,7 @@ func (cache *inlineChipMeasureCache) shape(label string, maxLabelW float32, font
 	key := inlineChipMeasureKey{
 		label:     label,
 		maxWidthQ: q,
-		font:      font.Family,
-		locale:    font.Lang,
+		font:      font,
 	}
 	if cache != nil {
 		if cache.entries == nil {
@@ -412,7 +409,7 @@ func selectedInlineText(parts []ui.SelectedText, objectTexts map[int]string) str
 	return b.String()
 }
 
-func paintInlineChip(p *ui.Painter, item inlineChipPaint, r ui.Rect, rtl bool) {
+func paintInlineChip(p *ui.Painter, item inlineChipPaint, r ui.Rect, rtl bool, radius float32) {
 	marginX := inlineChipMarginX
 	if r.W <= 2*marginX+4 {
 		marginX = 0
@@ -426,8 +423,8 @@ func paintInlineChip(p *ui.Painter, item inlineChipPaint, r ui.Rect, rtl bool) {
 	if pill.W <= 0 || pill.H <= 0 {
 		return
 	}
-	p.Fill(pill, item.colors.bg, inlineChipRadius)
-	p.Stroke(pill, item.colors.border, inlineChipRadius, theme.BorderWidthBase)
+	p.Fill(pill, item.colors.bg, radius)
+	p.Stroke(pill, item.colors.border, radius, theme.BorderWidthBase)
 
 	var iconX, textX float32
 	if item.showIcon && item.icon != nil {
@@ -467,7 +464,7 @@ func renderInlineTagText(c *ui.Context, o Options, tags []resolvedInlineTag, ava
 	}
 	chipFont := ui.Font{
 		Family:     fontFamily,
-		Size:       theme.FontCaption,
+		Size:       tok.Typography.Caption,
 		Weight:     500,
 		LineHeight: 1,
 		Lang:       c.Locale(),
@@ -604,7 +601,7 @@ func renderInlineTagText(c *ui.Context, o Options, tags []resolvedInlineTag, ava
 			if idx >= len(paints) || paints[idx].runeIndex != at {
 				return
 			}
-			paintInlineChip(p, paints[idx], r, rtl)
+			paintInlineChip(p, paints[idx], r, rtl, tok.Radius.Small)
 		})
 	})
 

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,7 +33,7 @@ func renderBrowserSurface(
 ) ui.Element {
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	winW, _ := c.Size()
 	width := o.Width
@@ -131,17 +132,17 @@ func renderBrowserTitleRow(
 	c.Key("title-row")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(theme.FontSubheading).FontWeight(600).
+			ui.Text(c, title).FontSize(tok.Typography.Subheading).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 		}
 		if o.ContextSubtitle != "" {
 			c.Key("context-subtitle")
-			ui.Row(c).Shrink(1).MinWidth(0).Height(22).Padding(0, 8).AlignItems(ui.Center).
+			ui.Row(c).Shrink(1).MinWidth(0).MinHeight(22).Padding(0, 8).AlignItems(ui.Center).
 				Radius(theme.RadiusPill).
 				Background(neutralFace(tok, tok.Surface.Base)).
 				Border(theme.BorderWidthBase, tok.Border.Subtle).
 				Children(func() {
-					ui.Text(c, o.ContextSubtitle).FontSize(theme.FontMicro).FontWeight(500).
+					ui.Text(c, o.ContextSubtitle).FontSize(tok.Typography.Micro).FontWeight(500).
 						TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 				})
 		}

@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"strings"
@@ -96,7 +97,8 @@ type contextWindowLocal struct {
 // folding. Key it to the original object/window and keep Usage's preferences on
 // that model. No content is read, removed, summarized or persisted by this view.
 func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	s := ui.Local(root, "context-window", func() contextWindowLocal {
 		return contextWindowLocal{
@@ -107,7 +109,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	disabled, observe := watchDisabled(c, root)
 	defer observe()
 	paused := disabled || motionPaused(c, root)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || paused
+	reduced := motion.Reduced(c, o.ReduceMotion) || paused
 	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {
 		for i := range rows {
@@ -176,7 +178,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			tag.Tag(c, o.Model, tag.Options{Icon: o.ModelIcon, Borderless: true}).
 				MinHeight(20).Background(tok.Surface.Subtle).Tooltip(label).Children(func() {
 				if o.Reasoning != "" {
-					ui.Text(c, "· "+o.Reasoning).FontSize(theme.FontCaption).
+					ui.Text(c, "· "+o.Reasoning).FontSize(tok.Typography.Caption).
 						TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 				}
 			})
@@ -200,12 +202,12 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 							return
 						}
 						box.W *= float32(amount / item.value)
-						paintCompactionStrip(p, box, item.color, surface, outline, epoch, still)
+						paintCompactionStrip(p, ambientPace, box, item.color, surface, outline, epoch, still)
 					}
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
-					track.Background(tok.Border.Base).Radius(capacityTrackRadius(4))
+					track.Background(tok.Border.Base).Radius(capacityTrackRadius(4, tok.Radius.Control))
 				}
 			}
 			if v.CategoriesEstimated {
@@ -220,14 +222,14 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(theme.FontCaption).FontFeatures("tnum")
+					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(tok.Typography.Caption).FontFeatures("tnum")
 					s.compaction.describeLastReceipt(c, available)
 					if o.Usage.Buffer != nil {
 						label := o.ReserveLabel
 						if label == "" {
 							label = i18n.Text(c, "usageBuffer", nil)
 						}
-						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 					}
 				})
 				if o.OnCompact != nil {
@@ -241,7 +243,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Selectable()
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
 		}
 	})
 }
@@ -290,7 +292,7 @@ func contextWindowDisplayed(v ContextAmount, m contextWindowMetric, p float32) s
 func contextWindowThreshold(v float64) bool { return contextFinite(v) && v > 0 && v <= 1 }
 
 func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetrics, expanded bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Baseline).Children(func() {
 		// All headline/budget readouts use one native transition progress.
 		used := v.Used
@@ -315,12 +317,12 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 		if !expanded {
 			c.Key("context-percent")
 			// The shared numeric progress already interpolates this reading.
-			contextWindowPercent(c, reading).FontSize(theme.FontSection).FontWeight(600)
-			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
-			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+			contextWindowPercent(c, reading).FontSize(tok.Typography.Section).FontWeight(600)
+			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 		} else {
-			ui.Text(c, contextUsageAmount(used)).FontSize(theme.FontTitle).FontWeight(600).FontFeatures("tnum")
-			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+			ui.Text(c, contextUsageAmount(used)).FontSize(tok.Typography.Title).FontWeight(600).FontFeatures("tnum")
+			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 			c.Key("context-percent")
 			contextWindowPercent(c, reading)
 		}
@@ -329,9 +331,9 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 
 func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
 	ratio, known := contextPercentRatio(v)
-	tok := theme.TokensFor(c.Theme())
-	return contextPercent(c, v, false).FontSize(theme.FontCaption).Shrink(0).
-		Padding(2, 6).Radius(5).Background(contextPercentTone(tok, ratio, known).Surface)
+	tok := theme.TokensOf(c)
+	return contextPercent(c, v, false).FontSize(tok.Typography.Caption).Shrink(0).
+		Padding(2, 6).Radius(tok.Radius.Small).Background(contextPercentTone(tok, ratio, known).Surface)
 }
 
 type contextCompactionStatus struct {

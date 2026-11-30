@@ -37,13 +37,14 @@ func (v *reelCard) footer(c *ui.Context, contentW float32, compact bool, tone th
 }
 
 func (v *reelCard) footerFits(c *ui.Context, width float32, showReset bool) bool {
+	tok := theme.TokensOf(c)
 	measureBtnText := func(txt string, size float32) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: txt, Size: size, Weight: 500})
 		return float32(math.Ceil(float64(w)))
 	}
-	actionsSingleW := max(88, measureBtnText(v.confirmText, theme.FontBody)+28)
+	actionsSingleW := max(88, measureBtnText(v.confirmText, tok.Typography.Body)+28)
 	if showReset {
-		actionsSingleW += 8 + measureBtnText(v.cancelText, theme.FontBody) + 24
+		actionsSingleW += 8 + measureBtnText(v.cancelText, tok.Typography.Body) + 24
 	}
 	presets := v.options.Presets
 	remaining := width - actionsSingleW - 16 - 26*float32(len(presets)) - 6*float32(max(0, len(presets)-1))
@@ -51,7 +52,7 @@ func (v *reelCard) footerFits(c *ui.Context, width float32, showReset bool) bool
 		if remaining < 0 {
 			return false
 		}
-		remaining -= measureBtnText(preset.Label, theme.FontCaption)
+		remaining -= measureBtnText(preset.Label, tok.Typography.Caption)
 	}
 	return remaining >= 0
 }
@@ -67,6 +68,7 @@ func (v *reelCard) presetTarget(preset DateReelPreset) time.Time {
 }
 
 func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok *theme.Tokens) {
+	styleTokens := theme.TokensOf(c)
 	o, s := v.options, v.state
 
 	presetsGroup := ui.Row(c).
@@ -109,7 +111,7 @@ func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok 
 				fg = tone.Text
 			}
 			chip.Children(func() {
-				ui.Text(c, p.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine()
+				ui.Text(c, p.Label).FontSize(styleTokens.Typography.Caption).FontWeight(500).TextColor(fg).SingleLine()
 			})
 
 			chip.OnClick(func() {

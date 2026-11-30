@@ -53,12 +53,13 @@ func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, short
 }
 
 func (d reelDrum) build(c *ui.Context, tok *theme.Tokens) bool {
+	styleTokens := theme.TokensOf(c)
 	s, sp := d.state, d.spec
 	idx := d.indexFor(s.draft, sp.kind)
 	value, _ := d.entry(c, idx)
 	lo, hi := columnBoundsRange(sp, s.draft)
 	e := ui.Box(c).Size(sp.width, d.height).Shrink(0).
-		Radius(theme.RadiusControl).Focusable().FocusRing(true).
+		Radius(styleTokens.Radius.Control).Focusable().FocusRing(true).
 		FocusRingColor(tok.Focus.Ring).FocusRingOffset(-tok.Focus.Width).
 		Role(ui.RoleStepper).Label(sp.label).Value(value).
 		Range(float64(lo), float64(hi), float64(idx)).Step(1).
