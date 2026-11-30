@@ -6,19 +6,16 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
 	trayPad               float32 = 6
-	trayRadius            float32 = theme.RadiusPanel
 	rowGap                float32 = 8
 	rowMinHeight          float32 = 56
 	compactRowMinHeight   float32 = 40
 	groupHeaderMinHeight  float32 = 34
 	gripSize              float32 = 40
 	narrowGripSize        float32 = 36
-	gripRadius            float32 = theme.RadiusControl
 	dragThreshold         float32 = 4
 	edgeScrollZone        float32 = 44
 	edgeScrollOvershoot   float32 = 96

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,7 +48,7 @@ type measurement struct {
 // element is build-scoped, not persistent state.
 func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	size := positive(o.FontSize, t.FontSize)
 	leading := positive(o.LineHeight, 1.6)
 	lines := o.Lines
@@ -68,7 +69,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4)
 	cache := ui.Local(root, "measurement", func() measurement { return measurement{} })
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	return root.Children(func() {
 		c.Key("body")
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
@@ -178,15 +179,15 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			ink = tok.Action.OnGhost
 			b.Background(tok.Action.GhostHover)
 		}
-		b.Radius(t.Radius)
+		b.Radius(tok.Radius.Control)
 
 		b.Children(func() {
-			mw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: more, Size: theme.FontLabel})
-			lw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: less, Size: theme.FontLabel})
+			mw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: more, Size: tok.Typography.Label})
+			lw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: less, Size: tok.Typography.Label})
 			ui.Box(c).Width(max(mw, lw)).Children(func() {
 				// Reserve the wider label; only the button exposes a name.
-				ui.Text(c, more).FontSize(theme.FontLabel).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
-				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(theme.FontLabel).TextColor(ink).Opacity(progress).AccessHidden(true)
+				ui.Text(c, more).FontSize(tok.Typography.Label).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
+				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(tok.Typography.Label).TextColor(ink).Opacity(progress).AccessHidden(true)
 			})
 			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(ink).Rotate(180 * progress)
 		})

@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,7 +56,7 @@ type barLegendLocal struct {
 // Inspection uses component-local state so the legend remains locally
 // interactive without affecting external bars.
 func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		Role(ui.RoleGroup).Label(i18n.Text(c, "statusBarLegendLabel", nil)).Disabled(o.Disabled)
 	local := ui.Local(root, "bar-legend", func() barLegendLocal { return barLegendLocal{} })
@@ -63,7 +64,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 
 	disabled := o.Disabled || root.IsDisabled()
 	available := !disabled && !c.WindowHidden() && c.WindowActive() && root.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !available
+	reduced := motion.Reduced(c, o.ReduceMotion) || !available
 
 	insp := o.Inspection
 	if insp == nil {
@@ -113,7 +114,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 			pill := ui.ToggleBase(c, &pinned).
 				MinHeight(theme.ControlHeightCompact).Padding(theme.SpaceMicro, theme.SpaceTight).
 				Gap(theme.SpaceInline).AlignItems(ui.Center).
-				Radius(theme.RadiusControl).Label(accessible).Disabled(disabled).Cursor(ui.CursorPointer)
+				Radius(tok.Radius.Control).Label(accessible).Disabled(disabled).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(pill, false)
 			pill.OnClick(func() {
 				if disabled {
@@ -188,11 +189,11 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 				swatchColor = tok.Disabled.Icon
 			}
 			if o.Style == BarStyleBlock {
-				ui.Box(c).Size(7, 7).Radius(theme.RadiusMicro).Background(swatchColor).Shrink(0).AccessHidden(true)
+				ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(swatchColor).Shrink(0).AccessHidden(true)
 			} else {
-				ui.Box(c).Size(3, 10).Radius(theme.RadiusMicro).Background(swatchColor).Shrink(0).AccessHidden(true)
+				ui.Box(c).Size(3, 10).Radius(tok.Radius.Micro).Background(swatchColor).Shrink(0).AccessHidden(true)
 			}
-			ui.Text(c, entry.status.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(labelInk).NoWrap().AccessHidden(true)
+			ui.Text(c, entry.status.Label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(labelInk).NoWrap().AccessHidden(true)
 			if hasCount {
 				countInk := tok.Text.Tertiary
 				if pinned || highlighted {
@@ -201,7 +202,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 				if disabled {
 					countInk = tok.Disabled.Text
 				}
-				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(countInk).NoWrap().AccessHidden(true)
+				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(countInk).NoWrap().AccessHidden(true)
 			}
 		})
 

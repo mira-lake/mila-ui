@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,9 +56,9 @@ type ToggleGroupOptions struct {
 // and Home/End move focus without toggling. Space, Enter, or Click toggles.
 // Set c.Key before calling. For exclusive single choice, use segmented.Segmented.
 func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Element {
-	t := c.Theme()
-	innerRadius := t.Radius
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	tok := theme.TokensOf(c)
+	innerRadius := tok.Radius.Control
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 
 	itemHeight := o.Size.Height()
@@ -65,9 +66,8 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 	if !o.IconOnly && iconSize > 18 {
 		iconSize = 18
 	}
-	padX, contentGap, fontSize := toggleGroupMetrics(o.Size)
+	padX, contentGap, fontSize := toggleGroupMetrics(tok, o.Size)
 
-	tok := theme.TokensFor(t)
 	black := tok.Mode == theme.AppearanceBlack
 	trackBg, trackEdge := tok.Surface.Inset, tok.Border.Control
 
@@ -83,7 +83,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 		MaxWidthPercent(100).
 		Padding(toggleGroupPad).
 		Gap(toggleGroupGap).
-		Radius(innerRadius + toggleGroupPad).
+		Radius(theme.OuterRadius(innerRadius, toggleGroupPad)).
 		Disabled(o.Disabled).
 		DimDisabled(false)
 
@@ -215,7 +215,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				if focusWidth <= 0 {
 					focusWidth = theme.BorderWidthStrong
 				}
-				ringRadius := max(innerRadius-1, 2)
+				ringRadius := theme.NestedRadius(innerRadius, 1)
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					if oledHoverBorder {
 						p.Stroke(r, tok.Action.GhostBorderHover, innerRadius, theme.BorderWidthBase)
@@ -252,20 +252,24 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					AccessHidden(true).
 					HitTest(toggleGroupNoHitTest)
 
-				motion := ui.Local(fill, "mila-tg-face", func() toggleFaceMotion {
+				faceMotion := ui.Local(fill, "mila-tg-face", func() toggleFaceMotion {
 					return toggleFaceMotion{}
 				})
-				motion.next = tgt
+				faceMotion.next = tgt
+				var pace motion.FramePace
+				if !settle && (faceMotion.moving || (faceMotion.inited && faceMotion.target != tgt)) {
+					pace = motion.PaceOf(c, motion.CadenceInteractive)
+				}
 
 				fill.Draw(func(p *ui.Painter, r ui.Rect) {
 					now := p.Now()
 					// Only a painted target can start motion. Discarded input
 					// passes and hidden builds do not advance the face.
-					motion.sync(now, motion.next, settle)
-					moving := motion.advance(now)
-					if motion.curOpacity > .001 {
-						box, radii := motion.geometry(r)
-						ink := activeFill.Alpha(motion.curOpacity)
+					faceMotion.sync(now, faceMotion.next, settle)
+					moving := faceMotion.advance(now)
+					if faceMotion.curOpacity > .001 {
+						box, radii := faceMotion.geometry(r)
+						ink := activeFill.Alpha(faceMotion.curOpacity)
 						if black {
 							p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + box.H - 3, W: max(0, box.W-4), H: 2}, ink, 1)
 						} else {
@@ -273,7 +277,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 						}
 					}
 					if moving {
-						p.AnimationFrame()
+						motion.RequestFrame(p, pace)
 					}
 				})
 
@@ -520,14 +524,14 @@ func toggleItemActive(item ToggleItem) bool {
 	return item.On != nil && *item.On
 }
 
-func toggleGroupMetrics(size Size) (padX, gap, fontSize float32) {
+func toggleGroupMetrics(tok theme.Tokens, size Size) (padX, gap, fontSize float32) {
 	switch size {
 	case Small:
-		return 8, 5, theme.FontCaption
+		return 8, 5, tok.Typography.Caption
 	case Large:
-		return 14, 8, theme.FontBody
+		return 14, 8, tok.Typography.Body
 	default:
-		return 10, theme.SpaceInline, theme.FontBody
+		return 10, theme.SpaceInline, tok.Typography.Body
 	}
 }
 

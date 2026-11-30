@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,7 +52,7 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 	default:
 		diameter = float32(Medium)
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ink := o.Color
 	if ink == (ui.Color{}) {
 		ink = tok.Text.Muted
@@ -64,7 +65,11 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 	if label == "" {
 		label = i18n.Text(c, "spinnerLoading", nil)
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
+	var pace motion.FramePace
+	if !reduced {
+		pace = motion.PaceOf(c, motion.CadenceAmbient)
+	}
 	box := ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
 	watch := paintutil.BindDisabledWatch(c, box)
 	lastDisabled := ui.Local(box, "spinner-disabled", func() bool { return false })
@@ -86,7 +91,7 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 				p.After(sample.Add(step).Sub(now))
 				now = sample
 			} else {
-				p.AnimationFrameRate(60)
+				motion.RequestFrame(p, pace)
 			}
 			head = spinnerpaint.ArcHead(now, reduced)
 		}

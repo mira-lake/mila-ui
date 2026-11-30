@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
@@ -124,7 +125,7 @@ func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
 	f.ripples = append(f.ripples, pixelRipple{x: x, y: y, start: now, strength: strength})
 }
 
-func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool) {
+func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool, pace motion.FramePace) {
 	f.ensureSize(r)
 	if len(f.cells) == 0 {
 		return
@@ -161,11 +162,11 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool) {
 			p.After(delay)
 			return
 		}
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 		return
 	}
 	if f.awake() {
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 	}
 }
 

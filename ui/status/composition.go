@@ -11,9 +11,9 @@ import (
 // Kbd draws a static key hint. It registers no command; derive its text from
 // the same binding used by OnShortcut. Supply caller-localized unassigned text.
 func Kbd(c *ui.Context, hint string) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-	return ui.Text(c, hint).Font("monospace").FontSize(theme.FontCaption).
-		Padding(3, 6).Radius(theme.RadiusControl).Border(theme.BorderWidthBase, tok.Border.Base).
+	tok := theme.TokensOf(c)
+	return ui.Text(c, hint).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).
+		Padding(3, 6).Radius(tok.Radius.Control).Border(theme.BorderWidthBase, tok.Border.Base).
 		Background(tok.Surface.Inset)
 }
 
@@ -31,19 +31,19 @@ type ValueOptions struct {
 // StableValue presents a value without clocks, measurement or entrance motion.
 // Use stable keys and the same slot width for ordinary updates.
 func StableValue(c *ui.Context, o ValueOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-		ui.Text(c, o.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+		ui.Text(c, o.Label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		value := o.Missing
 		if o.Known {
 			value = o.Value
 		}
-		ui.Text(c, value).MinWidth(o.MinWidth).FontSize(theme.FontSection).FontWeight(600).FontFeatures("tnum").Selectable()
+		ui.Text(c, value).MinWidth(o.MinWidth).FontSize(tok.Typography.Section).FontWeight(600).FontFeatures("tnum").Selectable()
 		if o.Quality != "" {
-			ui.Text(c, o.Quality).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, o.Quality).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		}
 		if o.Detail != "" {
-			ui.Text(c, o.Detail).FontSize(theme.FontCaption).LineHeight(1.55).Selectable()
+			ui.Text(c, o.Detail).FontSize(tok.Typography.Caption).LineHeight(1.55).Selectable()
 		}
 	})
 }
@@ -85,8 +85,8 @@ func CompositionTrack(c *ui.Context, total float64, parts []CompositionPart, fal
 	if !valid {
 		return ui.Text(c, fallback).Role(ui.RoleStatus)
 	}
-	track := theme.TokensFor(c.Theme()).Border.Subtle
-	return ui.Row(c).FillWidth().Height(8).Radius(min(theme.CapacityTrackRadius, 8.0/2)).Clip().Background(track).Children(func() {
+	tok := theme.TokensOf(c)
+	return ui.Row(c).FillWidth().Height(8).Radius(min(tok.Radius.Control, 8.0/2)).Clip().Background(tok.Border.Subtle).Children(func() {
 		for _, p := range parts {
 			if p.Amount > 0 {
 				ui.Box(c).WidthPercent(float32(p.Amount / total * 100)).Height(8).Background(p.Color)
@@ -106,11 +106,11 @@ type LocalFeedbackOptions struct {
 // LocalFeedback adds inline feedback without owning or replacing adjacent UI.
 // Caller owns visibility and terminal state; hiding it cannot change a receipt.
 func LocalFeedback(c *ui.Context, o LocalFeedbackOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return ui.Column(c).Gap(theme.SpaceInline).Role(ui.RoleStatus).Children(func() {
 		ui.Text(c, o.Message)
 		if o.Detail != "" {
-			ui.Text(c, o.Detail).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(tok.Text.Muted)
+			ui.Text(c, o.Detail).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
 		if o.ActionLabel != "" {
 			c.Key("recovery")

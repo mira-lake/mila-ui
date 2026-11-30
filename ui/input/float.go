@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -144,9 +145,9 @@ func floatNotchOffsetY(size button.Size, appearance InputAppearance) float32 {
 	return targetY - ph*0.5
 }
 
-func buildFloatLabelText(c *ui.Context, label string, color ui.Color, originX, scale, translateX, offsetY float32) ui.Element {
+func buildFloatLabelText(c *ui.Context, label string, fontSize float32, color ui.Color, originX, scale, translateX, offsetY float32) ui.Element {
 	return ui.Text(c, label).MaxWidthPercent(100).MinWidth(0).
-		FontSize(theme.FontBody).FontWeight(500).TextColor(color).
+		FontSize(fontSize).FontWeight(500).TextColor(color).
 		SingleLine().Ellipsis("…").PassThrough().AccessHidden(true).
 		TransformOrigin(originX, 0.5).Scale(scale, scale).Translate(translateX, offsetY)
 }
@@ -187,8 +188,7 @@ type FloatOptions struct {
 // control. Key before calling and control outer width from the parent layout.
 // Never retain the returned Element across builds; the host owns value.
 func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	notched := o.Style != FloatInside
 	invalid := o.Invalid || o.Error != ""
 
@@ -216,7 +216,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 	mount.owner = value
 	disabled := root.IsDisabled() || mount.lateDisabled
 
-	frameRadius := t.Radius
+	frameRadius := tok.Radius.Control
 	borderV := theme.BorderWidthBase * 2
 	borderH := theme.BorderWidthBase
 	edge := tok.Border.Control
@@ -311,7 +311,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			slot.Children(func() {
 				c.Key(floatEditorKey{gen: mount.editorGen})
 				editor = ui.TextInputBase(c, value).FillWidth().MinWidth(0).Height(innerH).
-					FontSize(theme.FontBody).TextColor(ink).Label(o.Label).
+					FontSize(tok.Typography.Body).TextColor(ink).Label(o.Label).
 					ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false).MaxLength(o.MaxLength)
 				if !notched && o.Label != "" {
 					editor.Padding(editorPadTop, 0, editorPadBot, 0)
@@ -337,7 +337,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 					targetFocus = 1
 				}
 
-				instant := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() ||
+				instant := motion.Reduced(c, o.ReduceMotion) || c.Instant() ||
 					c.WindowHidden() || !c.WindowActive() || !frame.InView() ||
 					ownerChanged || disabled
 
@@ -383,7 +383,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 						c.Key("label")
 						ui.Row(c).Absolute().PassThrough().Start(padStart).End(trail.editorPadEnd).Top(0).Bottom(0).
 							AlignItems(ui.Center).AccessHidden(true).Children(func() {
-							buildFloatLabelText(c, o.Label, labelColor, originX, scale, 0, offsetY)
+							buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, originX, scale, 0, offsetY)
 						})
 					}
 				}
@@ -435,7 +435,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 							Size:         o.Size,
 							Disabled:     disabled,
 							ReduceMotion: true,
-						}).Size(trail.revealSide, trail.revealSide).Radius(theme.NestedRadius(t.Radius, 2)).
+						}).Size(trail.revealSide, trail.revealSide).Radius(theme.NestedRadius(tok.Radius.Control, 2)).
 							DimDisabled(false).Border(0, ui.Transparent).
 							OnClick(func() {
 								if !disabled && o.Reveal != nil {
@@ -462,7 +462,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				c.Key("label")
 				ui.Row(c).Absolute().PassThrough().Start(raisedStart).End(currentEnd).Top(0).Bottom(0).
 					AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					buildFloatLabelText(c, o.Label, labelColor, originX, scale, translateX, offsetY).Bind(labelHandle)
+					buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, originX, scale, translateX, offsetY).Bind(labelHandle)
 				})
 			}
 		})
@@ -507,7 +507,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		if o.Error != "" {
 			c.Key("error")
 			errText := ui.Text(c, o.Error).Padding(theme.SpaceMicro, 0, 0, 0).
-				FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).
+				FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).
 				TextColor(tok.Status.Danger.Text)
 			if editor.Valid() {
 				editor.ErrorMessage(errText)
@@ -520,7 +520,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				helpColor = tok.Disabled.Text
 			}
 			helpText := ui.Text(c, o.Help).Padding(theme.SpaceMicro, 0, 0, 0).
-				FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).
+				FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).
 				TextColor(helpColor)
 			if editor.Valid() {
 				editor.DescribedBy(helpText)

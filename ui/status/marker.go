@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,10 +28,10 @@ type TaskMarkerOptions struct {
 // accessible task/state text. A stable Context key preserves the done reveal.
 // Reduced motion slows the shared spinner and skips the completion transition.
 func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ink := tok.Text.Primary
-	marker := ui.Box(c).Size(TaskMarkerSize, TaskMarkerSize).Shrink(0).Radius(8).Center().AccessHidden(true)
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	marker := ui.Box(c).Size(TaskMarkerSize, TaskMarkerSize).Shrink(0).Radius(theme.RadiusPill).Center().AccessHidden(true)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	previous := ui.Local(marker, "previous-status", func() State { return o.State })
 	progress := float32(1)
 	if o.State == StatusDone {
@@ -79,7 +80,7 @@ func TaskMarker(c *ui.Context, o TaskMarkerOptions) ui.Element {
 			if o.Icon != nil && o.State == StatusPending {
 				ui.Icon(c, o.Icon).Size(12, 12).TextColor(tok.Text.Muted)
 			} else if o.Text != "" {
-				ui.Text(c, o.Text).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted)
+				ui.Text(c, o.Text).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted)
 			} else if o.State != StatusPending {
 				ui.Icon(c, icons.Minus()).Size(10, 10).TextColor(tok.Text.Muted)
 			}

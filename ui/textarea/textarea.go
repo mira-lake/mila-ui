@@ -39,14 +39,14 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 		maxLines = 8
 	}
 	maxLines = max(minLines, maxLines)
+	tok := theme.TokensOf(c)
 	var editor ui.Element
 	if o.Borderless {
 		editor = ui.TextAreaBase(c, value).MinWidth(0).FillWidth().
 			Background(ui.Transparent).Border(0, ui.Transparent).Radius(0).Padding(0).MinHeight(0).
-			FocusRing(false).FontSize(theme.FontBody).LineHeight(1.5)
+			FocusRing(false).FontSize(tok.Typography.Body).LineHeight(1.5)
 	} else {
 		const gutter, inlinePadding = 8, 12
-		tok := theme.TokensFor(c.Theme())
 		base := ui.TextAreaBase(c, value).Disabled(o.Disabled)
 		disabled := base.IsDisabled()
 		mask := tok.Surface.Inset

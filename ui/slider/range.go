@@ -295,7 +295,7 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 		a0Level := animatePrecisionLevel(track, "range-active-0", active0Target, bf.still || rotated)
 		a1Level := animatePrecisionLevel(track, "range-active-1", active1Target, bf.still || rotated)
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		pal := resolvePrecisionPalette(tok, disabled)
 		f0 := sliderVisualFraction(*low, minVal, maxVal, rtl)
 		f1 := sliderVisualFraction(*high, minVal, maxVal, rtl)

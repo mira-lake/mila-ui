@@ -95,7 +95,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	completed := min(max(0, o.Completed), total)
 	inProgress := min(max(0, o.InProgress), total-completed)
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	track, active, activeDim, complete := tok.Progress.Track, tok.Progress.Active, tok.Progress.ActiveDim, tok.Progress.Complete
 	if o.Color.A != 0 {
 		complete = o.Color
@@ -116,11 +116,13 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	}
 
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || box.IsDisabled()
+	reduced := motion.Reduced(c, o.ReduceMotion) || box.IsDisabled()
 	breathing := !reduced && inProgress > 0
 	var watch paintutil.DisabledWatch
+	var pace motion.FramePace
 	if breathing {
 		watch = paintutil.BindDisabledWatch(c, box)
+		pace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 
 	gap := segmentGap(total, maxSegments, diameter, stroke)
@@ -190,7 +192,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 				wave := paintutil.CosinePulse(p.Now(), breathPeriod)
 				state.lastWave = wave
 				activePaint = active.Mix(activeDim, wave)
-				p.AnimationFrameRate(30)
+				motion.RequestFrame(p, pace)
 			}
 		} else if !reduced && transitioning && state.lastWave > 0 {
 			// Hold the last painted breathing shade while settling out of

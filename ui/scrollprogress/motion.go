@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -125,7 +126,7 @@ func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explic
 	}
 }
 
-func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool) float32 {
+func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool, pace motion.FramePace) float32 {
 	s.pendingPaint = false
 	goal := float64(clamp01(liveTarget))
 	immediate := snap || !liveScrollable || s.forceSnap || disabledNow || !paintutil.PaintActive(c, r, p.Visible())
@@ -133,7 +134,7 @@ func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveT
 
 	shown, moving := s.scalar.sample(p.Now(), goal, springOmega, immediate)
 	if moving {
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	}
 	return shown
 }

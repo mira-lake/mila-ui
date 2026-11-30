@@ -83,7 +83,7 @@ func Nested(c *ui.Context, body func(s *Scope)) ui.Element {
 // section's surface style and disabled state and get consistent inter-row
 // dividers.
 func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if o.Tone > ToneDanger {
 		o.Tone = ToneNeutral
 	}
@@ -179,7 +179,7 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	s.count++
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
-			edge := theme.TokensFor(c.Theme()).Border.Hairline
+			edge := theme.TokensOf(c).Border.Hairline
 			ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true).Background(edge)
 		}
 		render()
@@ -252,7 +252,8 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 }
 
 func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled bool, onReset func()) {
-	btn := ui.ButtonBase(c).Height(22).Padding(0, 7).Gap(4).Radius(theme.RadiusControl).
+	radius := tok.Radius.Control
+	btn := ui.ButtonBase(c).MinHeight(22).Padding(0, 7).Gap(4).Radius(radius).
 		Shrink(0).AlignItems(ui.Center).
 		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
 	tok.ConfigureFocusRing(btn, false)
@@ -282,12 +283,12 @@ func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled
 	btn.Background(bg)
 	if edge.A != 0 {
 		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, theme.RadiusControl, theme.BorderWidthBase)
+			pt.Stroke(r, edge, radius, theme.BorderWidthBase)
 		})
 	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
+		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -218,7 +219,7 @@ func (f *basicReasoningPixelField) shouldPaint() bool {
 
 // paint advances and renders the neutral pixel field inside trackRect, clipped
 // to fillRect (caller already clips to trackRect with trackRadius).
-func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.Rect, controlTopY float32, paused bool) {
+func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.Rect, controlTopY float32, paused bool, pace motion.FramePace) {
 	if !(trackRect.W > 0 && trackRect.H > 0 && fillRect.W > 0 && fillRect.H > 0) ||
 		math.IsInf(float64(trackRect.W+trackRect.H), 0) {
 		return
@@ -277,15 +278,14 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 	}
 
 	if f.atMax {
-		norm := max(float32(0.5), dt*60)
-		f.animate(now, norm, trackRect.Y-controlTopY)
+		f.animate(now, trackRect.Y-controlTopY)
 	}
 
 	if f.fade > 0.004 {
 		f.draw(p, trackRect, fillRect)
 	}
 	if f.shouldPaint() {
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 	}
 }
 
@@ -354,7 +354,7 @@ func (f *basicReasoningPixelField) applyStillSnapshot() {
 	}
 }
 
-func (f *basicReasoningPixelField) animate(now time.Time, norm, trackOffsetY float32) {
+func (f *basicReasoningPixelField) animate(now time.Time, trackOffsetY float32) {
 	// 1. Overdrive Entry Surge: brisk quadratic acceleration into the maxed handle.
 	if !f.surgeStart.IsZero() {
 		age := now.Sub(f.surgeStart)
@@ -461,7 +461,7 @@ func (f *basicReasoningPixelField) animate(now time.Time, norm, trackOffsetY flo
 			if near <= 0 {
 				continue
 			}
-			spark := near * near * (0.42 + 0.38*cell.jitter) * min(1, norm)
+			spark := near * near * (0.42 + 0.38*cell.jitter)
 			f.light(cell, cell.level*spark)
 		}
 	}

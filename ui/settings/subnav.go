@@ -109,7 +109,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	// OnChange can edit the caller's slice while the selected tab and panel
 	// are being linked. Use the same items for building and resolving tabs.
 	items = slices.Clone(items)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	rtl := c.Direction() == ui.RightToLeft
 
 	bounded := o.ViewportHeight > 0 || o.FillHeight
@@ -358,7 +358,7 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 		face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 	}
 	pill := ui.Box(c.Key("active-pill")).Absolute().Left(target.X).Top(target.Y).Size(target.W, target.H).
-		ZIndex(-1).Radius(theme.RadiusCard).Background(face).
+		ZIndex(-1).Radius(tok.Radius.Card).Background(face).
 		AccessHidden(true).PassThrough()
 
 	// In the OLED rail the leading bar carries selection. The horizontal pill
@@ -399,7 +399,8 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 
 func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
 	black := tok.Mode == theme.AppearanceBlack
-	tab.AlignItems(ui.Center).MinWidth(0).Radius(theme.RadiusCard).
+	cardRadius := tok.Radius.Card
+	tab.AlignItems(ui.Center).MinWidth(0).Radius(cardRadius).
 		Selected(active).DimDisabled(false).Label(item.Label).
 		Background(ui.Transparent)
 	if vertical {
@@ -446,7 +447,7 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 	if perimeter.A != 0 || dot {
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if perimeter.A != 0 {
-				p.Stroke(r, perimeter, theme.RadiusCard, theme.BorderWidthBase)
+				p.Stroke(r, perimeter, cardRadius, theme.BorderWidthBase)
 			}
 			if dot {
 				x := r.X + r.W - 8
@@ -478,13 +479,13 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 	if item.Icon != nil {
 		ui.Icon(c, item.Icon).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
 	}
-	labelEl := ui.Text(c, item.Label).FontSize(theme.FontLabel).FontWeight(weight).TextColor(ink).
+	labelEl := ui.Text(c, item.Label).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(ink).
 		MinWidth(0).SingleLine().Ellipsis("…")
 	if vertical {
 		labelEl.Grow(1)
 	}
 	if item.Modified && vertical {
-		ui.Box(c.Key("mod")).Size(5, 5).Radius(2.5).Shrink(0).
+		ui.Box(c.Key("mod")).Size(5, 5).Radius(theme.RadiusPill).Shrink(0).
 			Background(dotInk).AccessHidden(true)
 	}
 	if item.Badge != "" {

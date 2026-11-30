@@ -54,11 +54,10 @@ func PasswordInput(c *ui.Context, value *string, o Options) ui.Element {
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
 		Disabled(o.Disabled).DimDisabled(false)
-	tok.ApplyControl(frame).Radius(t.Radius)
+	tok.ApplyControl(frame).Radius(tok.Radius.Control)
 
 	edge := tok.Border.Control
 	if o.BorderColor != nil {
@@ -98,13 +97,13 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 					ui.Icon(c, o.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
 				}
 				if o.Prefix != "" {
-					ui.Text(c, o.Prefix).FontSize(theme.FontBody).TextColor(hint).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Prefix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 			})
 		}
 		c.Key("editor")
 		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(o.Size.Height()-2).Padding(0, 12).
-			FontSize(theme.FontBody).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
+			FontSize(tok.Typography.Body).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
 		if leading {
 			editor.PaddingStart(0)
@@ -117,7 +116,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 			c.Key("trailing")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingStart(8).PaddingEnd(12).Children(func() {
 				if o.Suffix != "" {
-					ui.Text(c, o.Suffix).FontSize(theme.FontBody).TextColor(hint).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Suffix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 				if o.EndIcon != nil {
 					ui.Icon(c, o.EndIcon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
@@ -131,7 +130,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 				label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
 			}
 			button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
-				Size(o.Size.Height()-8, o.Size.Height()-8).Margin(3).Radius(max(float32(0), t.Radius-2)).
+				Size(o.Size.Height()-8, o.Size.Height()-8).Margin(3).Radius(theme.NestedRadius(tok.Radius.Control, 2)).
 				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
 		}
 		if after != nil {

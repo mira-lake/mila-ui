@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -66,12 +67,12 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 		row.Description(desc)
 	}
 
-	reduced := m.options.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, m.options.ReduceMotion)
 	row.Children(func() {
 		if (!isSwitch && leadSlot) || (isSwitch && entry.Icon != nil) {
 			entry.leading(c, disabled, reduced, isToggle, mark, cutout)
 		}
-		entry.label(c, secondary, prefixWidth)
+		entry.label(c, &m.tokens, secondary, prefixWidth)
 
 		if entry.Avatar == nil && entry.Icon == nil && entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) {
 			bo := compactBadge(*entry.IconBadge, disabled, reduced, nil)
@@ -94,7 +95,7 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 		}
 		if entry.Shortcut != nil && entry.Shortcut.Hint != "" {
-			ui.Text(c, entry.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
+			ui.Text(c, entry.Shortcut.Hint).FontSize(m.tokens.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
 		if isSwitch {
 			c.Key("menu-switch-track")
@@ -164,7 +165,7 @@ func styleOverflowFace(row ui.Element, entry overflowEntry, disabled bool, tok *
 					dark := theme.ContrastInk(light, tok.Text.Primary, tok.Surface.Inset)
 					fg = theme.ContrastInk(cutout, light, dark)
 					if theme.ContrastRatio(fg, cutout) < theme.ContrastNormalText {
-						fg = theme.ContrastInk(cutout, light, theme.ToneFromSeed(light, tok.Mode, tok.HighContrast).OnFill)
+						fg = theme.ContrastInk(cutout, light, tok.ToneFromSeed(light).OnFill)
 					}
 				}
 				row.Background(fill)
@@ -221,11 +222,11 @@ func (entry overflowEntry) leading(c *ui.Context, disabled, reduced, isToggle bo
 	}
 }
 
-func (entry overflowEntry) label(c *ui.Context, secondary ui.Color, prefixWidth float32) {
+func (entry overflowEntry) label(c *ui.Context, tok *theme.Tokens, secondary ui.Color, prefixWidth float32) {
 	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 			if entry.Prefix != "" {
-				ui.Text(c, entry.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(secondary).
+				ui.Text(c, entry.Prefix).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(secondary).
 					Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 			}
 			if entry.InlineDescription && entry.Description != "" {
@@ -239,7 +240,7 @@ func (entry overflowEntry) label(c *ui.Context, secondary ui.Color, prefixWidth 
 			}
 		})
 		if !entry.InlineDescription && entry.Description != "" {
-			ui.Text(c, entry.Description).FontSize(theme.FontCaption).TextColor(secondary).LineHeight(1.35).AccessHidden(true)
+			ui.Text(c, entry.Description).FontSize(tok.Typography.Caption).TextColor(secondary).LineHeight(1.35).AccessHidden(true)
 		}
 	})
 }

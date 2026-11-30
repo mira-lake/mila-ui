@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -60,7 +61,7 @@ type AnimatedTagsOptions struct {
 // Keep selected as a host-owned slice of item IDs; a nil pointer renders
 // disabled safely. Set c.Key before construction when rendering multiple instances.
 func AnimatedTags(c *ui.Context, selected *[]string, items []AnimatedItem, o AnimatedTagsOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	disabled := o.Disabled || selected == nil
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceGroup).Disabled(disabled).DimDisabled(false)
 	disabled = root.IsDisabled()
@@ -84,7 +85,7 @@ func AnimatedTags(c *ui.Context, selected *[]string, items []AnimatedItem, o Ani
 		st.clearHandle = pool.Take()
 	}
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || disabled || c.WindowHidden()
+	reduced := motion.Reduced(c, o.ReduceMotion) || disabled || c.WindowHidden()
 	trans := buildAnimatedTagTransitions(reduced)
 	labels := resolveAnimatedZoneLabels(c, o)
 

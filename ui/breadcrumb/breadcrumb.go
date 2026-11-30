@@ -166,6 +166,7 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item Item, fold bool) ui.MenuP
 
 func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
 	t := c.Theme()
+	tok := theme.TokensOf(c)
 	color, background := t.TextMuted, ui.Transparent
 	if !e.IsDisabled() {
 		e.Cursor(ui.CursorPointer)
@@ -178,7 +179,7 @@ func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
 	} else {
 		e.Cursor(ui.CursorDefault)
 	}
-	e.Background(background).TextColor(color).FontSize(theme.FontBody).FontWeight(400).Radius(t.Radius)
+	e.Background(background).TextColor(color).FontSize(tok.Typography.Body).FontWeight(400).Radius(tok.Radius.Control)
 }
 
 func breadcrumbLink(c *ui.Context, item Item) {
@@ -202,6 +203,7 @@ func breadcrumbLink(c *ui.Context, item Item) {
 }
 
 func breadcrumbText(c *ui.Context, item Item, current bool) {
+	tok := theme.TokensOf(c)
 	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
 		Gap(theme.SpaceInline).AlignItems(ui.Center).ClipX().Role(ui.RoleGroup).Label(item.Label)
 	color, weight := c.Theme().TextMuted, 400
@@ -213,7 +215,7 @@ func breadcrumbText(c *ui.Context, item Item, current bool) {
 		if item.Icon != nil {
 			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).TextColor(color).AccessHidden(true).Shrink(0)
 		}
-		ui.Text(c, item.Label).MinWidth(0).FontSize(theme.FontBody).FontWeight(weight).TextColor(color)
+		ui.Text(c, item.Label).MinWidth(0).FontSize(tok.Typography.Body).FontWeight(weight).TextColor(color)
 	})
 }
 

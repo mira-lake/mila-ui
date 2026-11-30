@@ -246,8 +246,7 @@ func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o Recorde
 }
 
 func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	p := state.pending
 	msg := conflictText(c, p.conflict)
 	padY, padX := float32(8), float32(12)
@@ -263,7 +262,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		Justify(ui.SpaceBetween).
 		Gap(8).
 		Padding(padY, padX).
-		Radius(t.Radius).
+		Radius(tok.Radius.Control).
 		Background(tok.Status.Warning.Surface).
 		Border(1, tok.Status.Warning.Border).
 		Role(ui.RoleAlert)
@@ -297,7 +296,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				ui.Icon(c, icons.TriangleAlert()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Status.Warning.Text).Shrink(0).AccessHidden(true)
 				Keys(c, p.candidate, KeysOptions{Platform: o.Platform, Size: CapSmall})
 			})
-			ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(tok.Status.Warning.Text).FillWidth().MinWidth(0)
+			ui.Text(c, msg).FontSize(tok.Typography.Caption).TextColor(tok.Status.Warning.Text).FillWidth().MinWidth(0)
 		})
 		actions := ui.Row(c.Key(p)).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		actions.Children(func() {
@@ -398,7 +397,7 @@ func renderActiveConflictBadgeShell(c *ui.Context, tok theme.Tokens, small bool)
 	badge := ui.Row(c).
 		Size(size, size).
 		Shrink(0).
-		Radius(theme.RadiusSmall).
+		Radius(tok.Radius.Small).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Role(ui.RoleStatus)

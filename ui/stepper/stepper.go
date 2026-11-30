@@ -55,7 +55,7 @@ func Stepper(c *ui.Context, items []StepItem, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(label).Disabled(o.Disabled)
 	root.Children(func() {
 		if len(items) == 0 {
-			ui.Text(c, i18n.Text(c, "stepperEmpty", nil)).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+			ui.Text(c, i18n.Text(c, "stepperEmpty", nil)).TextColor(theme.TokensOf(c).Text.Muted)
 			return
 		}
 		if o.Vertical {
@@ -129,7 +129,7 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 	}
 	header.MaxWidth(240).Children(func() {
 		stepMarker(c, item, index, o)
-		text := ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		text := ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
 		if o.OnSelect != nil {
 			text.SingleLine()
 		}
@@ -138,8 +138,8 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 func stepMarker(c *ui.Context, item StepItem, index int, o Options) {
 	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
 		if o.Style == StepperDots && item.State != status.StatusRunning {
-			tok := theme.TokensFor(c.Theme())
-			dot := ui.Box(c).Size(10, 10).Radius(5)
+			tok := theme.TokensOf(c)
+			dot := ui.Box(c).Size(10, 10).Radius(theme.RadiusPill)
 			switch item.State {
 			case status.StatusDone:
 				dot.Background(tok.Status.Success.Mark)
@@ -160,7 +160,7 @@ func stepMarker(c *ui.Context, item StepItem, index int, o Options) {
 	})
 }
 func stepTextColor(c *ui.Context, item StepItem, o Options) ui.Color {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if item.State == status.StatusFailed {
 		return tok.Status.Danger.Text
 	}
@@ -171,7 +171,7 @@ func stepTextColor(c *ui.Context, item StepItem, o Options) ui.Color {
 }
 
 func stepConnectorColor(c *ui.Context, state status.State) ui.Color {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	switch state {
 	case status.StatusDone:
 		return tok.Status.Success.Border
@@ -186,15 +186,16 @@ func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, 
 	if item.Detail == "" && item.Caption == "" && o.Style != StepperDots {
 		return
 	}
+	tok := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).PaddingStart(indent).Gap(theme.SpaceMicro).AlignItems(align).Children(func() {
 		if item.Caption != "" {
-			ui.Text(c, item.Caption).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).TextAlign(align)
+			ui.Text(c, item.Caption).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(align)
 		}
 		if o.Style == StepperDots {
-			ui.Text(c, stateName).FontSize(theme.FontCaption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
+			ui.Text(c, stateName).FontSize(tok.Typography.Caption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 		if item.Detail != "" {
-			ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(stepTextColor(c, item, o)).TextAlign(align)
+			ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 	})
 }
@@ -209,7 +210,7 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Padding(0, 0, theme.SpaceSection, 0).Children(func() {
 			if o.OnSelect == nil {
 				ui.Column(c).FillWidth().MinHeight(button.Medium.Height()).Justify(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
+					ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
 				})
 			} else {
 				b := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0)
@@ -239,7 +240,7 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		ui.Box(c).Grow(1).Height(1).Background(after).AccessHidden(true)
 	})
 	ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o)).MaxWidth(160)
+		ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o)).MaxWidth(160)
 		stepDetail(c, item, stateName, 0, ui.Center, o)
 	})
 }
@@ -247,7 +248,7 @@ func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o Opti
 	if !o.Vertical {
 		// Native focus reveal aligns the button box to the scroll viewport.
 		// Paint the ring inside that box so it survives the viewport clip.
-		width := theme.TokensFor(c.Theme()).Focus.Width
+		width := theme.TokensOf(c).Focus.Width
 		if width <= 0 {
 			width = theme.BorderWidthStrong
 		}

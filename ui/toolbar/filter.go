@@ -8,8 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const filterValueSize = theme.FontMicro
-
 func (item Item) filterValue() string {
 	if item.Variant != VariantFilter || item.Badge == nil || item.isSwitch() {
 		return ""
@@ -26,19 +24,19 @@ func (item Item) accessibleLabel() string {
 
 func measureTrailingBadge(c *ui.Context, item Item, b badge.Options) float32 {
 	if value := item.filterValue(); value != "" {
-		w, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: filterValueSize, Weight: 400, Features: "tnum"})
+		w, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Micro, Weight: 400, Features: "tnum"})
 		return float32(math.Ceil(float64(w)))
 	}
 	return measureSmallBadgeWidth(c, b)
 }
 
 func filterCounter(c *ui.Context, value string, disabled bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ink := tok.Text.Muted
 	if disabled {
 		ink = tok.Disabled.Text
 	}
-	ui.Text(c.Key("filter-value"), value).FontSize(filterValueSize).FontWeight(400).FontFeatures("tnum").
+	ui.Text(c.Key("filter-value"), value).FontSize(tok.Typography.Micro).FontWeight(400).FontFeatures("tnum").
 		TextColor(ink).SingleLine().Shrink(0).AccessHidden(true)
 }
 
@@ -67,7 +65,7 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 			wash = tok.Surface.Pressed
 		}
 		elem.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, 5)
+			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, tok.Radius.Control)
 		})
 	}
 	if selected || open {
@@ -82,7 +80,7 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H - 4, W: w, H: 1.75}, mark, .875)
 			}
 			if paintOLEDFocus {
-				tok.PaintFocusRing(p, r, theme.RadiusControl, false)
+				tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 			}
 		})
 	}

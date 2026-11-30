@@ -96,9 +96,9 @@ func renderReasoningLabels(
 	tok theme.Tokens,
 ) {
 	levels := selection.levels
-	labelFont := theme.FontMicro
+	labelFont := tok.Typography.Micro
 	if len(levels) >= 6 {
-		labelFont = 10.5
+		labelFont = max(float32(9.5), tok.Typography.Micro-0.5)
 	}
 	var inlineWidths [8]float32
 	measured := inlineWidths[:min(len(levels), len(inlineWidths))]
@@ -131,7 +131,7 @@ func renderReasoningLabels(
 					Grow(1).MinWidth(0).FontSize(11.5).FontWeight(600).
 					TextColor(primaryColor).SingleLine().Ellipsis("…")
 				ui.Text(c, stepText).
-					Shrink(0).FontSize(theme.FontMicro).FontWeight(500).
+					Shrink(0).FontSize(tok.Typography.Micro).FontWeight(500).
 					TextColor(mutedColor).SingleLine()
 			})
 		return

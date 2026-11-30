@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -97,7 +98,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		st.glideTaken = false
 	}
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	ink := tok.Text.Primary
 	if o.Color.A != 0 {
@@ -113,7 +114,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	disabledInk := tok.Disabled.Text
 	disabledTrack := tok.Disabled.Border
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	snapBuild := reduced || o.NoSpring || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabled || !builtScrollable || st.scrubbing
 	st.spring.prepareBuild(c.Now(), o.Scroll, explicit, snapBuild)
 	watch := paintutil.BindDisabledWatch(c, box)
@@ -121,6 +122,10 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 	snapDraw := reduced || o.NoSpring || c.Instant()
 	snapHover := reduced || c.Instant()
+	var pace motion.FramePace
+	if !snapDraw || !snapHover {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
 	scrollRef := o.Scroll
 	progressVal := o.Progress
 	hasProgress := o.HasProgress
@@ -170,7 +175,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 		}
 
-		shown := st.spring.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw || st.scrubbing, disabledNow)
+		shown := st.spring.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw || st.scrubbing, disabledNow, pace)
 
 		scrubActive := canScrub && !disabledNow && liveScrollable && paintActive
 		hoveredNow := false
@@ -183,7 +188,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		}
 		hoverFrac, hoverMoving := st.hover.sample(p.Now(), hoverGoal, hoverOmega, snapHover || !scrubActive)
 		if hoverMoving {
-			p.AnimationFrame()
+			motion.RequestFrame(p, pace)
 		}
 
 		if shown <= 0 && hoverFrac <= 0 {

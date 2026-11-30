@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -142,7 +143,7 @@ func (bs *sliderBubbleState) resolveFrame(
 		}
 		bs.armKeyStep(at)
 	}
-	still := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || disabled || !visible || !windowActive
+	still := motion.Reduced(c, o.ReduceMotion) || c.Instant() || disabled || !visible || !windowActive
 	hardCut := rotated || disabled || !visible || !windowActive || o.HideBubble
 	keyActive := bs.keyStepActive(c, c.Now(), hasFocus && !pressed && !disabled && !o.HideBubble && visible && windowActive)
 	bubbleActive := !o.HideBubble && !disabled && visible && windowActive && (pressed || focusVisible || keyActive)
@@ -153,11 +154,11 @@ func (bs *sliderBubbleState) resolveFrame(
 	}
 }
 
-func (bs *sliderBubbleState) measureWidth(c *ui.Context, label string) float32 {
+func (bs *sliderBubbleState) measureWidth(c *ui.Context, label string, fontSize float32) float32 {
 	key := bubbleMeasureKey{
 		text:      label,
 		font:      c.Theme().Font,
-		size:      theme.FontCaption,
+		size:      fontSize,
 		textScale: c.Preferences().TextScale,
 	}
 	if bs.measureValid && bs.measureKey == key {
@@ -165,7 +166,7 @@ func (bs *sliderBubbleState) measureWidth(c *ui.Context, label string) float32 {
 	}
 	textW, _ := c.MeasureText(0, ui.Span{
 		Text:     label,
-		Size:     theme.FontCaption,
+		Size:     fontSize,
 		Weight:   600,
 		Features: "tnum",
 	})
@@ -316,8 +317,9 @@ func renderSliderBubble(c *ui.Context, scope, control ui.Element, bs *sliderBubb
 		return
 	}
 
+	captionSize := theme.TokensOf(c).Typography.Caption
 	winW, winH := c.Size()
-	textW := bs.measureWidth(c, bs.lastLabel)
+	textW := bs.measureWidth(c, bs.lastLabel, captionSize)
 	bubbleW := max(bubbleMinWidth, float32(math.Ceil(float64(textW)))+2*bubblePadX)
 	if winW > 2*bubbleEdgeMargin {
 		bubbleW = min(bubbleW, max(bubbleMinWidth, winW-2*bubbleEdgeMargin))
@@ -392,7 +394,7 @@ func renderSliderBubble(c *ui.Context, scope, control ui.Element, bs *sliderBubb
 			}
 			textBox.Children(func() {
 				ui.Text(c, label).
-					FontSize(theme.FontCaption).
+					FontSize(captionSize).
 					FontWeight(600).
 					FontFeatures("tnum").
 					TextColor(fg).

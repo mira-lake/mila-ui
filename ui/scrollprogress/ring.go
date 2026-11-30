@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,9 +28,9 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 	explicit := o.HasProgress || o.Scroll == nil
 	interactive := o.OnClick != nil
 
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	label := resolveLabel(c, o.Label)
 
 	var root ui.Element
@@ -101,6 +102,10 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 	services := c.Services()
 
 	snapDraw := reduced || o.NoSpring || c.Instant()
+	var pace motion.FramePace
+	if !snapDraw {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
 	scrollRef := o.Scroll
 	progressVal := o.Progress
 	hasProgress := o.HasProgress
@@ -121,7 +126,7 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 			services.Invalidate()
 		}
 
-		shown := st.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw, disabledNow)
+		shown := st.samplePaint(p, c, r, liveTarget, liveScrollable, snapDraw, disabledNow, pace)
 
 		curTrack := trackInk
 		curArc := arcInk

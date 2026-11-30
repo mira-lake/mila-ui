@@ -160,8 +160,7 @@ type toolbarFallbackKey struct {
 // menu. Both inline items and overflow menu entries operate on the same
 // caller-owned state and callbacks without index-based aliasing.
 func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	barLabel := o.Label
 	if barLabel == "" {
 		barLabel = i18n.Text(c, "toolbarLabel", nil)
@@ -183,7 +182,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		root.Justify(ui.End)
 	}
 	if o.Chrome {
-		root.Padding(3).Radius(t.Radius+2).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
+		root.Padding(3).Radius(theme.OuterRadius(tok.Radius.Control, 2)).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
 	}
 
 	mount.Bind(c, root, "toolbar-state", state, (*State).Close)

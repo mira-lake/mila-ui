@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -138,17 +139,17 @@ func SessionStatusText(c *ui.Context, tone SessionTone) string {
 // SessionProgramTag identifies the actual program, independently of its status.
 // Green means unread replies; only a host-confirmed read clears unread.
 func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	tone := tok.Status.Neutral
 	label := program
 	if unread {
 		tone = tok.Accent.Green
 		label = i18n.Text(c, "sessionProgramUnread", map[string]any{"program": program})
 	}
-	return ui.Row(c).Height(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(theme.RadiusControl).
+	return ui.Row(c).MinHeight(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Justify(ui.Center).Background(tone.Surface).Role(ui.RoleGroup).Label(label).Tooltip(label).
 		Children(func() {
-			ui.Text(c, program).FontSize(theme.FontCaption).FontWeight(500).TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
+			ui.Text(c, program).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
 		})
 }
 
@@ -175,11 +176,11 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	if o.QueuePaused {
 		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	color, pauseColor := sessionDotColors(tok, tone, o.Saturation)
 	focusedQuiet := o.Semantics == SessionDotFocused && (tone == SessionIdle || tone == SessionHibernated || tone == SessionOffline)
 	rtl := c.Direction() == ui.RightToLeft
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	slotW := float32(12)
 	if o.QueuePaused || o.ReservePauseSlot {
 		slotW = 28
@@ -187,8 +188,10 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
 	moving := !reduced && !focusedQuiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionInterrupting || tone == SessionUnknown)
 	var watch paintutil.DisabledWatch
+	var pace motion.FramePace
 	if moving {
 		watch = paintutil.BindDisabledWatch(c, dot)
+		pace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W/2
@@ -238,7 +241,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			head := -math.Pi / 4
 			if animate {
 				head = spinnerpaint.ArcHead(p.Now(), false)
-				p.AnimationFrameRate(30)
+				motion.RequestFrame(p, pace)
 			}
 			spinnerpaint.PaintArc(p, ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, color, ui.Color{}, head)
 			return
@@ -252,7 +255,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			ink = tok.Text.Primary
 		}
 		if animate {
-			paintSessionPulse(p, tone, box, animRect, ink)
+			paintSessionPulse(p, tone, box, animRect, ink, pace)
 			return
 		}
 		paintSessionCore(p, tone, box, ink)
@@ -260,11 +263,11 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	return dot
 }
 
-func paintSessionPulse(p *ui.Painter, tone SessionTone, box, halo ui.Rect, color ui.Color) {
+func paintSessionPulse(p *ui.Painter, tone SessionTone, box, halo ui.Rect, color ui.Color, pace motion.FramePace) {
 	wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
 	p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 	paintSessionCore(p, tone, box, color.Alpha(.72+.28*wave))
-	p.AnimationFrameRate(30)
+	motion.RequestFrame(p, pace)
 }
 
 func paintSessionCore(p *ui.Painter, tone SessionTone, box ui.Rect, ink ui.Color) {

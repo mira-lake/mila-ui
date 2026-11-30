@@ -45,7 +45,7 @@ type Options struct {
 // It owns no data, selection model, clock or actions. Text remains selectable;
 // optional Content retains the native behavior of its supplied controls.
 func Descriptions(c *ui.Context, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	divider := tok.Border.Subtle
 	if tok.HighContrast {
 		divider = tok.Border.Base
@@ -95,9 +95,9 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 }
 
 func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool, tok theme.Tokens) {
-	padding, font := float32(10), theme.FontBody
+	padding, font := float32(10), tok.Typography.Body
 	if o.Compact {
-		padding, font = 5, theme.FontLabel
+		padding, font = 5, tok.Typography.Label
 	}
 	compactLine := o.Compact && item.SingleLine && item.Detail == "" && !o.Vertical
 	if compactLine {
@@ -160,7 +160,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 			}
 		}
 		if item.Detail != "" {
-			ui.Text(c, item.Detail).MinWidth(0).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
+			ui.Text(c, item.Detail).MinWidth(0).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
 		}
 	})
 }

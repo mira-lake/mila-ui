@@ -27,7 +27,7 @@ func renderAnimatedSelectedZone(
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 		c.Key("selected-header")
 		ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, labels.selTitle).FontSize(theme.FontCaption).FontWeight(600).
+			ui.Text(c, labels.selTitle).FontSize(tok.Typography.Caption).FontWeight(600).
 				TextColor(tok.Text.Secondary).SingleLine()
 			c.Key("selected-count")
 			animatedCountBadge(c, tok, len(part.selectedItems), len(part.selectedItems) > 0, disabled, reduced)
@@ -47,7 +47,7 @@ func renderAnimatedSelectedZone(
 		c.Key("selected-tray")
 		ui.Column(c).FillWidth().MinWidth(0).MinHeight(animatedTagTrayMinH).
 			Padding(animatedTagTrayPad, animatedTagTrayPad).
-			Radius(theme.RadiusPanel).
+			Radius(tok.Radius.Panel).
 			Background(trayBg).Border(theme.BorderWidthBase, trayEdge).
 			Transition(trans.tray).
 			Children(func() {
@@ -95,7 +95,7 @@ func renderAnimatedAvailableZone(
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Transition(trans.availZone).Children(func() {
 		c.Key("available-header")
 		ui.Row(c).FillWidth().MinWidth(0).MinHeight(20).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, labels.availTitle).FontSize(theme.FontCaption).FontWeight(600).
+			ui.Text(c, labels.availTitle).FontSize(tok.Typography.Caption).FontWeight(600).
 				TextColor(tok.Text.Secondary).SingleLine()
 			c.Key("available-count")
 			animatedCountBadge(c, tok, len(part.availableItems), false, disabled, reduced)
@@ -141,7 +141,7 @@ func renderAnimatedZoneGrid(
 			ui.Row(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).
 				MinHeight(animatedTagHeight).AlignItems(ui.Center).
 				Transition(emptyTrans).Children(func() {
-				ui.Text(c, emptyText).FontSize(theme.FontCaption).
+				ui.Text(c, emptyText).FontSize(tok.Typography.Caption).
 					TextColor(tok.Text.Muted).MinWidth(0)
 			})
 		}
@@ -165,8 +165,8 @@ func renderAnimatedClearButton(
 	c.Key("animated-tags-clear")
 	clearDisabled := disabled || (o.OnClear == nil && !hasRemovableSelected)
 	btn := ui.ButtonBase(c).Bind(&st.clearHandle).
-		Height(22).Padding(0, 8).Gap(4).AlignItems(ui.Center).
-		Radius(theme.RadiusSmall).Label(clearLabel).
+		MinHeight(22).Padding(0, 8).Gap(4).AlignItems(ui.Center).
+		Radius(tok.Radius.Small).Label(clearLabel).
 		Disabled(clearDisabled).DimDisabled(false).
 		Transition(clearTrans)
 	tok.ConfigureFocusRing(btn, false)
@@ -188,7 +188,7 @@ func renderAnimatedClearButton(
 	btn.Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(animatedTagMicroIcon, animatedTagMicroIcon).
 			TextColor(btnFg).Shrink(0).AccessHidden(true)
-		ui.Text(c, clearLabel).FontSize(theme.FontCaption).FontWeight(500).
+		ui.Text(c, clearLabel).FontSize(tok.Typography.Caption).FontWeight(500).
 			TextColor(btnFg).SingleLine().AccessHidden(true)
 	})
 	btn.OnClick(func() {
@@ -237,6 +237,6 @@ func animatedCountBadge(c *ui.Context, tok theme.Tokens, count int, emphasized, 
 			motion.NumericText(c, strconv.Itoa(count), float64(count), motion.NumericOptions{
 				Tempo:        motion.NumericCompact,
 				ReduceMotion: reduced,
-			}).FontSize(theme.FontMicro).FontWeight(600).TextColor(fg).SingleLine()
+			}).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(fg).SingleLine()
 		})
 }

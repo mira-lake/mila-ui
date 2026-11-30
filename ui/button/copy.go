@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"time"
 )
@@ -64,7 +65,7 @@ func copyButtonIcon(c *ui.Context, b ui.Element, result clipboard.Status, style 
 		target = 1
 	}
 	progress := target
-	if !style.ReduceMotion && !c.Preferences().ReduceMotion {
+	if !motion.Reduced(c, style.ReduceMotion) {
 		progress = b.AnimateTo("mila-copy-check", target, ui.Animation{Duration: 150 * time.Millisecond})
 	}
 	c.Key("copy-symbol")

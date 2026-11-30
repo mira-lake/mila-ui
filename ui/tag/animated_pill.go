@@ -37,8 +37,8 @@ func resolveSelectedPillColors(tok theme.Tokens, accent ui.Color, item AnimatedI
 	}
 }
 
-func animatedPillText(c *ui.Context, label string, fg ui.Color) ui.Element {
-	return ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(500).LineHeight(1.33).
+func animatedPillText(c *ui.Context, tok theme.Tokens, label string, fg ui.Color) ui.Element {
+	return ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(500).LineHeight(1.33).
 		TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
 }
 
@@ -62,7 +62,7 @@ func renderAnimatedSelectedPill(
 		MinWidth(0).MaxWidthPercent(100).MinHeight(animatedTagHeight).
 		Padding(0, animatedTagPadX).PaddingStart(padStart).PaddingEnd(animatedTagRemovePad).
 		Gap(animatedTagGap).AlignItems(ui.Center).
-		Radius(animatedTagRadius).
+		Radius(tok.Radius.Control).
 		Label(actionLabel).
 		Disabled(disabled).DimDisabled(false).
 		Transition(trans)
@@ -115,7 +115,7 @@ func renderAnimatedSelectedPill(
 			ui.Icon(c, item.Icon).Size(animatedTagGlyphSize, animatedTagGlyphSize).
 				TextColor(fg).Shrink(0).AccessHidden(true)
 		}
-		animatedPillText(c, item.Label, fg)
+		animatedPillText(c, tok, item.Label, fg)
 		ui.Row(c).Size(animatedTagBadgeSize, animatedTagBadgeSize).Shrink(0).
 			AlignItems(ui.Center).Justify(ui.Center).
 			Radius(theme.RadiusPill).Background(badgeBg).AccessHidden(true).
@@ -140,7 +140,7 @@ func renderAnimatedAvailablePill(
 		MinWidth(0).MaxWidthPercent(100).MinHeight(animatedTagHeight).
 		Padding(0, animatedTagPadX).PaddingStart(animatedTagIconPad).
 		Gap(animatedTagGap).AlignItems(ui.Center).
-		Radius(animatedTagRadius).
+		Radius(tok.Radius.Control).
 		Label(actionLabel).
 		Disabled(disabled).DimDisabled(false).
 		Transition(trans)
@@ -179,13 +179,13 @@ func renderAnimatedAvailablePill(
 		if item.Icon != nil {
 			ui.Icon(c, item.Icon).Size(animatedTagGlyphSize, animatedTagGlyphSize).
 				TextColor(glyphColor).Shrink(0).AccessHidden(true)
-			animatedPillText(c, item.Label, fg)
+			animatedPillText(c, tok, item.Label, fg)
 			ui.Icon(c, icons.Plus()).Size(animatedTagMicroIcon, animatedTagMicroIcon).
 				TextColor(glyphColor).Shrink(0).AccessHidden(true)
 		} else {
 			ui.Icon(c, icons.Plus()).Size(animatedTagMicroIcon, animatedTagMicroIcon).
 				TextColor(glyphColor).Shrink(0).AccessHidden(true)
-			animatedPillText(c, item.Label, fg)
+			animatedPillText(c, tok, item.Label, fg)
 		}
 	})
 	return btn

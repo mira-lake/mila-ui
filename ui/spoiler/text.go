@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -66,12 +67,11 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = 240
 	}
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	const eyeSize, eyeInset = 28, 4
 	// Put the eye's clearance at the focus edge without changing the text box.
 	b := ui.ButtonBase(c).Width(width).MaxWidthPercent(100).MinWidth(0).Shrink(1).
-		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(theme.RadiusControl).MinHeight(eyeSize).
+		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(tok.Radius.Control).MinHeight(eyeSize).
 		ClipX().Label(actionLabel).Expanded(shown).
 		Disabled(o.Disabled || s == nil || value == "")
 	tok.ConfigureFocusRing(b, false)
@@ -110,7 +110,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if rebound || local.shown != shown {
 		local.shown, local.origin = shown, activation{}
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	const revealChannel = "spoiler-reveal"
 	if rebound || reduced || disabled || local.stopReveal || !b.InView() || c.WindowHidden() || !c.WindowActive() {
 		// Discard interrupted motion so remounts and preference changes can
@@ -144,16 +144,17 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 		px -= eyeSize + eyeInset
 	}
 	cover := coverStyle{variant: o.Variant, origin: origin, pointer: ui.Point{X: px, Y: py}, ink: ink,
-		secondary: tok.Text.Secondary, surface: tok.Action.GhostHover, rtl: rtl, fromPointer: local.origin.pointer,
+		secondary: tok.Text.Secondary, surface: tok.Action.GhostHover, clipRadius: tok.Radius.Control, rtl: rtl, fromPointer: local.origin.pointer,
 		epoch: local.epoch, hovered: hovered && over}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
-			Radius(theme.RadiusControl).Clip().Unselectable()
+			Radius(tok.Radius.Control).Clip().Unselectable()
 		body.Children(func() {
 			c.Key("text")
+			const spoilerBodyLineHeight = 20.0 / 14.0
 			text := ui.Text(c, value).FillWidth().MinWidth(0).
-				FontSize(theme.FontBody).LineHeight(20.0 / theme.FontBody).TextColor(tok.Text.Primary).
+				FontSize(tok.Typography.Body).LineHeight(spoilerBodyLineHeight).TextColor(tok.Text.Primary).
 				AccessHidden(true).Unselectable()
 			if shown {
 				// Stagger text sharpening slightly behind the cover's front so
@@ -178,7 +179,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 			cover.mount(c, body, amount, reduced, last)
 		}
 		c.Key("visibility")
-		ui.Box(c).Size(eyeSize, eyeSize).Shrink(0).Radius(t.Radius).Background(eyeBackground).
+		ui.Box(c).Size(eyeSize, eyeSize).Shrink(0).Radius(tok.Radius.Control).Background(eyeBackground).
 			Center().AccessHidden(true).Children(func() {
 			ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).TextColor(ink).AccessHidden(true)
 		})

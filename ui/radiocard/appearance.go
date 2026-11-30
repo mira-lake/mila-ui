@@ -17,13 +17,15 @@ type AppearanceCardsOptions struct {
 // surfaces. It does not infer system appearance, change a window or save settings.
 // The host adopts the chosen mode from OnChange on the original window.
 func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o AppearanceCardsOptions) ui.Element {
-	highContrast := theme.TokensFor(c.Theme()).HighContrast
+	curTok := theme.TokensOf(c)
+	highContrast := curTok.HighContrast
+	rad := curTok.Radius
 	return RadioCards(c, selected, []RadioCardOption{
 		{ID: string(theme.AppearanceLight), Label: o.LightLabel},
 		{ID: string(theme.AppearanceDark), Label: o.DarkLabel},
 		{ID: string(theme.AppearanceBlack), Label: o.BlackLabel},
 	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
-		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast) },
+		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast, rad) },
 		OnChange: func(id string) {
 			if o.OnChange != nil {
 				o.OnChange(theme.AppearanceMode(id))
@@ -47,20 +49,21 @@ var appearanceCardTokens = [2]map[theme.AppearanceMode]theme.Tokens{
 	},
 }
 
-func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContrast bool) {
+func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContrast bool, rad theme.RadiusTokens) {
 	palette := appearanceCardTokens[0]
 	if highContrast {
 		palette = appearanceCardTokens[1]
 	}
 	tok := palette[mode]
-	ui.Row(c).FillWidth().Height(88).Radius(theme.RadiusCard).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
+	miniRad := min(rad.Small, float32(4))
+	ui.Row(c).FillWidth().Height(88).Radius(rad.Card).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
 		sidebar := ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(tok.Surface.Base)
 		if mode == theme.AppearanceBlack {
 			sidebar.Border(1, tok.Border.Subtle).BorderWidth(0, 1, 0, 0)
 		}
 		sidebar.Children(func() {
 			ui.Box(c).WidthPercent(65).Height(4).Radius(2).Background(tok.Text.Muted)
-			choice := ui.Box(c).FillWidth().Height(10).Radius(3)
+			choice := ui.Box(c).FillWidth().Height(10).Radius(miniRad)
 			if mode == theme.AppearanceBlack {
 				choice.Border(1, tok.Selection.Border)
 			} else {
@@ -72,7 +75,7 @@ func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContras
 			ui.Box(c).WidthPercent(55).Height(5).Radius(2).Background(tok.Text.Primary)
 			ui.Box(c).FillWidth().Height(4).Radius(2).Background(tok.Border.Base)
 			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(tok.Border.Base)
-			ui.Box(c).Width(28).Height(12).Radius(3).Background(tok.Action.Primary)
+			ui.Box(c).Width(28).Height(12).Radius(miniRad).Background(tok.Action.Primary)
 		})
 	})
 }

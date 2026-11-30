@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // SliderEdit separates an ElasticSlider's live preview from a setting's
@@ -10,9 +11,12 @@ import (
 // window. Use the committed value for modified markers, reset counts and
 // persistence, and Preview for the numeric readout or live effects.
 type SliderEdit struct {
-	source *float64
-	base   float64
-	draft  *float64
+	source   *float64
+	base     float64
+	draft    *float64
+	tintSrc  *theme.Tint
+	tintBase theme.Tint
+	tintRef  float64
 }
 
 // Preview returns the current preview for value, falling back to value when

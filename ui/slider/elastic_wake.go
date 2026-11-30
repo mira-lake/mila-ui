@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
@@ -300,6 +301,7 @@ func (s *elasticWakeState) advancePaint(
 	drawSegments int,
 	trackX, trackW, pitch, markerW, markerX float32,
 	rtl, still bool,
+	pace motion.FramePace,
 ) {
 	n := min(drawSegments, elasticMaxSegments)
 	if n <= 0 {
@@ -379,7 +381,7 @@ func (s *elasticWakeState) advancePaint(
 
 	s.animating = live
 	if live {
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	}
 }
 

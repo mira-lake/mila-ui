@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -126,16 +127,15 @@ func styleMotionButton(c *ui.Context, b ui.Element, o Style) ui.Element {
 }
 
 func styleActionFace(c *ui.Context, b ui.Element, o Style, unavailable bool) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	// Busy alone keeps the action readable. Preserve native dimming for
 	// callers that disable an otherwise available action after styling.
 	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
-		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
+		Radius(tok.Radius.Control).FontSize(tok.Typography.Body).FontWeight(500)
 	tok.ConfigureFocusRing(b, false)
 	enabled := !unavailable && !o.Busy
 	applyActionFace(b, tok, o, unavailable, enabled && b.Hovered(), enabled && b.Pressed())
-	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+	if !motion.Reduced(c, o.ReduceMotion) {
 		target := float32(1)
 		anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
 		if enabled && b.Pressed() {

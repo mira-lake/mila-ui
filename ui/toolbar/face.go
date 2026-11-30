@@ -21,7 +21,7 @@ func mapButtonVariant(item Item) button.Variant {
 }
 
 func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly, toggled, open bool, o Options) ui.Color {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	disabled := item.unavailable()
 	bStyle := button.Style{
 		Variant:      mapButtonVariant(item),

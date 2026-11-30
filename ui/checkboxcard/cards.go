@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,7 +53,7 @@ type Options struct {
 // stop; Space or a click anywhere on the card toggles only that card. Observe
 // Options.OnChange instead of the returned layout element's Changed notice.
 func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
@@ -63,7 +64,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 	}
 	// Once a hidden layout commits, its box is empty. Settle the feedback
 	// on the next build so the hidden tree stops requesting frames.
-	snap := o.ReduceMotion || c.Preferences().ReduceMotion || group.LayoutBounds().W <= 0
+	snap := motion.Reduced(c, o.ReduceMotion) || group.LayoutBounds().W <= 0
 	groupDisabled := o.Disabled || group.IsDisabled()
 	return group.Children(func() {
 		for _, option := range options {
@@ -75,7 +76,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				Description(strings.Join(details(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(disabled).IgnoreInput(disabled).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
-				Radius(theme.RadiusCard)
+				Radius(tok.Radius.Card)
 			tok.ConfigureFocusRing(card, false)
 			if o.Layout == List {
 				card.FillWidth()
@@ -122,7 +123,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
 					// The mark is decoration inside the one native input. It
 					// never becomes a second checkbox or another click target.
-					ui.Box(c).Size(18, 18).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(4).
+					ui.Box(c).Size(18, 18).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(tok.Radius.Small).
 						Border(1, edge.Mix(selectedEdge, progress)).
 						Background(tok.Surface.Canvas.Mix(boxFill, progress)).Center().Children(func() {
 						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(boxInk).Opacity(progress)
@@ -131,23 +132,23 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(tok.Text.Muted.Mix(mark, progress))
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label).FontSize(theme.FontBody).FontWeight(600)
+						ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
+							ui.Text(c, option.Description).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(tok.Text.Secondary)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary)
 							})
 						}
 						if option.Meta != "" && o.Layout != List {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == List {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
 					}
 				})
 			})

@@ -23,7 +23,7 @@ func applyRowPoses(
 	reduced bool,
 	o Options,
 ) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	selection := reorderSelection(tok, o.Accent)
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 	rtl := c.Direction() == ui.RightToLeft
@@ -87,9 +87,9 @@ func applyRowPoses(
 				W: landW - inset*2,
 				H: landH - inset*2,
 			}
-			radius := max(float32(0), theme.RadiusPanel-inset)
+			radius := theme.NestedRadius(tok.Radius.Panel, inset)
 			if flatSurface {
-				radius = 6
+				radius = tok.Radius.Control
 			}
 			p.Fill(well, fill, radius)
 			p.Stroke(well, rim, radius, 1)
@@ -157,7 +157,7 @@ func applyRowPoses(
 		}
 		if i == dropGlowIdx {
 			if flatSurface {
-				styleRowOverlay(rows[i], selection.Mark, theme.RadiusPanel, selectedMark(i), true, rtl)
+				styleRowOverlay(rows[i], selection.Mark, tok.Radius.Panel, selectedMark(i), true, rtl)
 			} else {
 				rows[i].Border(1, selection.Mark)
 			}
@@ -222,12 +222,12 @@ func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.Sele
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Hover
 	}
-	shadow.Apply(row.Radius(theme.RadiusPanel).Background(fill))
+	shadow.Apply(row.Radius(tok.Radius.Panel).Background(fill))
 	if tok.Mode == theme.AppearanceDark {
 		row.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
 	}
 	if flatSurface {
-		styleRowOverlay(row, border, theme.RadiusPanel, mark, true, rtl)
+		styleRowOverlay(row, border, tok.Radius.Panel, mark, true, rtl)
 	} else {
 		row.Border(1, border)
 	}

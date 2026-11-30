@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 
 		watch := paintutil.BindDisabledWatch(c, e)
 		disabled := e.IsDisabled() || stream.disabled
-		reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+		reduceMotion := motion.Reduced(c, o.ReduceMotion)
 		reduced := reduceMotion || disabled
 		still := reduced || c.WindowHidden() || !c.WindowActive()
 		snap := still || !e.InView()
@@ -158,10 +159,14 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		ultrafastBlend := anim("reasoning-ultrafast", targetUltrafast, reasoningFadeAnim)
 		particleAlpha := anim("reasoning-particles", targetParticles, reasoningFadeAnim)
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		rtl := c.Direction() == ui.RightToLeft
 		if !hasSpeed || !hasSelection || snap {
 			stream.ticking = false
+		}
+		var pace motion.FramePace
+		if !still && hasSelection && (isUltra || hasSpeed) {
+			pace = motion.PaceOf(c, motion.CadenceAmbient)
 		}
 		nStops := len(levels)
 		trackRim := tok.Border.Subtle
@@ -279,7 +284,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 
 							if particleAlpha > 0.01 && effects {
 								if active && (isUltra || hasSpeed) {
-									p.AnimationFrameRate(60)
+									motion.RequestFrame(p, pace)
 								}
 								stream.paintParticles(p, trackRect, fillRect, hasSpeed, rtl, particleAlpha, ultrafastBlend, blue.OnFill)
 							}

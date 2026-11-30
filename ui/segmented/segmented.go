@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -48,19 +49,20 @@ type Options struct {
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
 func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
-	innerRadius := t.Radius
+	tok := theme.TokensOf(c)
+	innerRadius := tok.Radius.Control
 	if o.Round {
 		innerRadius = o.Size.Height() / 2
 	}
+	outerRadius := theme.OuterRadius(innerRadius, theme.SpaceMicro)
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).Column().MinWidth(0).MaxWidthPercent(100).
-		Gap(0).Padding(theme.SpaceMicro).Radius(innerRadius + theme.SpaceMicro).
+		Gap(0).Padding(theme.SpaceMicro).Radius(outerRadius).
 		Background(tok.Surface.Base).Disabled(o.Disabled).DimDisabled(false)
 	groupDisabled := o.Disabled || group.IsDisabled()
 	black := tok.Mode == theme.AppearanceBlack
 	if black || tok.HighContrast {
 		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, tok.Border.Control, innerRadius+theme.SpaceMicro, 1)
+			p.Stroke(r, tok.Border.Control, outerRadius, 1)
 		})
 	}
 	orientation := ui.Horizontal
@@ -76,7 +78,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	group.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		groupWatch.Sample(c, &owner.lateDisabled)
 	})
-	padding, fontSize := segmentedItemMetrics(o.Size)
+	padding, fontSize := segmentedItemMetrics(tok, o.Size)
 	style := segmentedMeasureStyle{
 		font:     ui.Font{Family: t.Font, Size: fontSize, Weight: segmentedFontWeight, Lang: c.Locale()},
 		padding:  padding,
@@ -99,7 +101,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	minWidths := owner.planMinWidths(wordWidths, availW, planOpts)
 	wrap := owner.shouldWrap(availW, planOpts)
 	services := c.Services()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	still := reduced || groupDisabled || owner.lateDisabled || c.WindowHidden() || !c.WindowActive()
 	group.Children(func() {
 		c.Key("choices")
@@ -179,14 +181,14 @@ func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
 	return track
 }
 
-func segmentedItemMetrics(size button.Size) (padding, fontSize float32) {
+func segmentedItemMetrics(tok theme.Tokens, size button.Size) (padding, fontSize float32) {
 	switch size {
 	case button.Small:
-		return 6, theme.FontCaption
+		return 6, tok.Typography.Caption
 	case button.Large:
-		return 16, theme.FontBody
+		return 16, tok.Typography.Body
 	default:
-		return theme.SpaceControl, theme.FontBody
+		return theme.SpaceControl, tok.Typography.Body
 	}
 }
 

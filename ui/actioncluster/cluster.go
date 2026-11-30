@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,7 +83,7 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 		st.resetHover()
 	}
 
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	hoverEnabled := o.HoverOpen && !unavailable && !anchorLost && c.Preferences().Hover()
 
 	trigger := buildHostTrigger(c, host, st, trigHandle, open, trigDiam, openLabel, closeLabel, pal, unavailable, hoverEnabled)
@@ -431,6 +432,10 @@ func paintOverlayCanvas(
 	watch paintutil.DisabledWatch,
 	services ui.Services,
 ) {
+	var pace motion.FramePace
+	if st.motion.Animating() {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
 	canvas := ui.Box(c.Key("liquid-canvas")).
 		Absolute().Fill().
 		IgnoreInput(true).
@@ -448,7 +453,7 @@ func paintOverlayCanvas(
 			}
 		} else if st.motion.Animating() {
 			if st.stepTo(p.Now()) {
-				p.AnimationFrame()
+				motion.RequestFrame(p, pace)
 			} else {
 				services.Invalidate()
 			}
@@ -614,13 +619,17 @@ func buildOverlayItems(
 				hovered := !item.Disabled && btn.Hovered()
 				pressed := !item.Disabled && btn.Pressed()
 				pulseAllowed := item.Pulse && item.Status != StatusNone && !cfg.reduceMotion && !item.Disabled
+				var pulsePace motion.FramePace
+				if pulseAllowed {
+					pulsePace = motion.PaceOf(c, motion.CadenceAmbient)
+				}
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					var phase float32
 					pulsing := false
 					if pulseAllowed && !watch.Disabled(c) && !p.Preferences().ReduceMotion {
 						phase, pulsing = pulsePhaseAt(c, p, r)
 						if pulsing {
-							p.AnimationFrame()
+							motion.RequestFrame(p, pulsePace)
 						}
 					}
 					paintSettledItemForeground(p, r, cfg.pal, item, cfg.iconSize, hovered, pressed, pulsing, phase)
@@ -640,7 +649,7 @@ func buildOverlayItems(
 						IgnoreInput(true).
 						AccessHidden(true)
 					badge.Children(func() {
-						txt := theme.TypeMono.Apply(ui.Text(c, ri.badgeText)).FontWeight(600).SingleLine()
+						txt := cfg.pal.tok.Typography.Apply(ui.Text(c, ri.badgeText), theme.TextMono).FontWeight(600).SingleLine()
 						txt.TextColor(cfg.pal.badgeText)
 					})
 				}

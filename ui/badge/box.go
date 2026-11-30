@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,7 +71,7 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 	wrapLate := badgeDisabledState(wrap)
 	var scale float32
 	const scaleKey = "mila-badge-scale"
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || *wrapLate || c.WindowHidden() ||
+	reduceMotion := motion.Reduced(c, o.ReduceMotion) || *wrapLate || c.WindowHidden() ||
 		!wrap.InView()
 	if reduceMotion {
 		scale = wrap.Jump(scaleKey, targetScale)
@@ -102,7 +103,7 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 		// The outgoing glyph is paint-only while it scales away.
 		renderOpts.Decorative = renderOpts.Decorative || !visible
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		cutout := renderOpts.CutoutColor
 		if !renderOpts.NoCutout && cutout.A == 0 {
 			cutout = *scopedCutoutColor(c)

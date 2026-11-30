@@ -97,7 +97,7 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 		hoverLevel := animatePrecisionLevel(track, "slider-thumb-hover", hoverTarget, bf.still || rotated)
 		activeLevel := animatePrecisionLevel(track, "slider-thumb-active", activeTarget, bf.still || rotated)
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		pal := resolvePrecisionPalette(tok, disabled)
 		visualFrac := sliderVisualFraction(*value, min, max, rtl)
 		cyOffset := c.Theme().Space(2.5)
@@ -141,12 +141,13 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 }
 
 func sliderLayout(c *ui.Context, min, max float64, o Options, build func(ui.Element)) {
+	tok := theme.TokensOf(c)
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 		endpoint := func(key string, icon *ui.SVG) {
 			if icon != nil {
 				c.Key(key)
 				ui.Box(c).Size(theme.IconLarge, 36).Center().Children(func() {
-					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(theme.TokensFor(c.Theme()).Text.Muted).AccessHidden(true)
+					ui.Icon(c, icon).Size(theme.IconLarge, theme.IconLarge).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
 			}
 		}
@@ -309,6 +310,7 @@ func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, 
 }
 
 func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {
+	tok := theme.TokensOf(c)
 	// Match the native thumb's half-width, not the surrounding hit rectangle.
 	ui.Box(c).FillWidth().Height(20).PaddingX(c.Theme().Space(2.5)).AccessHidden(true).Children(func() {
 		ui.Box(c).FillWidth().Height(20).Children(func() {
@@ -316,7 +318,7 @@ func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {
 				c.Key(i)
 				at := float32((mark.Value - min) / (max - min))
 				label := ui.Text(c, mark.Label).Absolute().Top(0).StartPercent(at * 100).
-					Width(48).MarginStart(-24).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).SingleLine().TextAlign(ui.Center)
+					Width(48).MarginStart(-24).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().TextAlign(ui.Center)
 				if at == 0 {
 					label.MarginStart(0).TextAlign(ui.Start)
 				} else if at == 1 {

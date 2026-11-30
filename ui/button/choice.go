@@ -21,7 +21,7 @@ func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
 	unavailable := o.Style.Disabled || b.IsDisabled()
 	styleContentButton(c, b, o).Label(label)
 	if *on {
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		if unavailable {
 			b.BorderColor(tok.Disabled.Text)
 		} else {

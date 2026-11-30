@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,7 +30,7 @@ func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidt
 		target = 1
 	}
 	amount := target
-	if !style.ReduceMotion && !c.Preferences().ReduceMotion {
+	if !motion.Reduced(c, style.ReduceMotion) {
 		amount = b.AnimateTo("mila-expand-label", target, ui.Animation{Duration: theme.DurationNormal})
 	}
 	// The fixed leading slot keeps the glyph still while the trailing label

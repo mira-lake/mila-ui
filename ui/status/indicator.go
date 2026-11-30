@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,21 +44,22 @@ type StatusIndicatorOptions struct {
 // Use a stable Context key per task/window; retain no returned Element past this
 // build. This is a status, not a checkbox, button or numerical progress bar.
 func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
-	tone := o.State.tone(theme.TokensFor(c.Theme()))
+	tok := theme.TokensOf(c)
+	tone := o.State.tone(tok)
 	stateText := o.State.Text(c)
 	text, name := stateText, stateText
 	if o.Label != "" {
 		text = o.Label
 		name = i18n.Text(c, "indicatorAccessible", map[string]any{"label": text, "state": stateText})
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	row := ui.Row(c).MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Role(ui.RoleStatus).Label(name)
 	row.Children(func() {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
 		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(tone.Surface).AccessHidden(true)
 		Symbol(c, marker, o.State, o.State.Glyph(), "", tone.Mark, theme.IconDefault, reduced)
-		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
+		ui.Text(c, text).FontSize(tok.Typography.Body).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
 	return row
 }
@@ -90,7 +92,7 @@ func (s State) Glyph() *ui.SVG { return states[s.normalized()].glyph() }
 
 // Color returns the state's marker color in the current theme.
 func (s State) Color(c *ui.Context) ui.Color {
-	return s.tone(theme.TokensFor(c.Theme())).Mark
+	return s.tone(theme.TokensOf(c)).Mark
 }
 
 func (s State) tone(tok theme.Tokens) theme.Tone {
@@ -109,7 +111,7 @@ func (s State) tone(tok theme.Tokens) theme.Tone {
 }
 
 func skipRevealMotion(c *ui.Context, marker ui.Element, reduced bool) bool {
-	return reduced || c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || marker.IsDisabled() || !marker.InView()
+	return motion.Reduced(c, reduced) || c.WindowHidden() || !c.WindowActive() || marker.IsDisabled() || !marker.InView()
 }
 
 // Symbol builds a decorative status glyph or text inside this build's marker.
@@ -117,7 +119,7 @@ func skipRevealMotion(c *ui.Context, marker ui.Element, reduced bool) bool {
 // unless reduced is true or the system requests reduced motion. No animation
 // changes the supplied status.
 func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text string, color ui.Color, size float32, reduced bool) {
-	reduced = reduced || c.Preferences().ReduceMotion
+	reduced = motion.Reduced(c, reduced)
 	target := float32(0)
 	if state == StatusDone {
 		target = 1
@@ -146,7 +148,7 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 		}
 		var symbol ui.Element
 		if text != "" {
-			symbol = ui.Text(c, text).FontSize(theme.FontBody).FontWeight(600).TextColor(color).AccessHidden(true)
+			symbol = ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(color).AccessHidden(true)
 		} else {
 			symbol = ui.Icon(c, glyph).Size(size, size).TextColor(color).AccessHidden(true)
 		}

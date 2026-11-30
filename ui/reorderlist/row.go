@@ -143,7 +143,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 		prevIsHeader := i > 0 && b.config.grouped && b.config.headers[i-1] != nil
 		showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!b.visActive || (i != b.visFrom && i != b.visTo))
 		if selectedRow {
-			styleSelectedRow(c, row, b.selection, rowHovered && !b.o.Disabled, true, b.tok.Mode == theme.AppearanceBlack)
+			styleSelectedRow(c, row, b.selection, b.tok.Radius.Control, rowHovered && !b.o.Disabled, true, b.tok.Mode == theme.AppearanceBlack)
 		} else if rowHovered && !b.o.Disabled {
 			row.Background(b.tok.Surface.Hover)
 		}
@@ -161,10 +161,10 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 			})
 		}
 	} else {
-		row.Radius(theme.RadiusPanel).Border(1, b.rowEdge).Background(b.tok.Surface.Raised)
+		row.Radius(b.tok.Radius.Panel).Border(1, b.rowEdge).Background(b.tok.Surface.Raised)
 		b.tok.Shadow.Subtle.Apply(row)
 		if selectedRow {
-			styleSelectedRow(c, row, b.selection, rowHovered && !b.o.Disabled, false, false)
+			styleSelectedRow(c, row, b.selection, b.tok.Radius.Control, rowHovered && !b.o.Disabled, false, false)
 		} else if rowHovered && !b.o.Disabled {
 			row.BorderColor(b.tok.Border.Control)
 		}
@@ -218,7 +218,7 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 	grip := ui.ButtonBase(c).
 		Size(b.gripSize, b.gripSize).
 		Shrink(0).
-		Radius(gripRadius).
+		Radius(b.tok.Radius.Control).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Label(handleLabel).
@@ -232,7 +232,7 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 	b.tok.ConfigureFocusRing(grip, false)
 	gripKeyboardFocus := rowReorderable && (grip.FocusVisible() || (grip.Focused() && b.state.keyboardFocusID == item.ID))
 	if rowReorderable && grip.Focused() && !grip.FocusVisible() && b.state.keyboardFocusID == item.ID {
-		b.tok.ApplyFocusRingRadius(grip, gripRadius, false)
+		b.tok.ApplyFocusRingRadius(grip, b.tok.Radius.Control, false)
 	}
 	gripFill, gripInk := ui.Transparent, b.tok.Text.Secondary
 	if b.tok.Mode != theme.AppearanceLight && !b.flatSurface {
@@ -383,7 +383,7 @@ func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, p
 			Animation:    &ordinalSpring,
 			ReduceMotion: b.reduced,
 		}).
-			FontSize(theme.FontCaption).
+			FontSize(b.tok.Typography.Caption).
 			FontWeight(500).
 			TextColor(ordColor).
 			Shrink(0)
@@ -402,7 +402,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 	if !first && b.flatSurface {
 		padTop = 10
 	}
-	wrap.Padding(padTop, 10, 4, 10).Radius(theme.RadiusPanel - 2)
+	wrap.Padding(padTop, 10, 4, 10).Radius(theme.NestedRadius(tok.Radius.Panel, 2))
 	if isTarget {
 		wrap.Background(selection.SurfaceHover)
 	} else if isDisallowed {
@@ -425,7 +425,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 					toggleLabel = i18n.Text(c, "reorderListGroupExpand", map[string]any{"title": hdr.title})
 				}
 				c.Key("collapse")
-				btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Radius(theme.RadiusControl).
+				btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Radius(tok.Radius.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Label(toggleLabel).Expanded(!hdr.collapsed).
 					Cursor(ui.CursorPointer).TextColor(tok.Text.Muted)
@@ -470,7 +470,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 			}
 			headingRow.Children(func() {
 				ui.Text(c, hdr.title).
-					FontSize(theme.FontCaption).
+					FontSize(tok.Typography.Caption).
 					FontWeight(600).
 					TextColor(headingTitleColor).
 					SingleLine().
@@ -483,7 +483,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 				}
 				ui.Row(c).Shrink(0).Padding(1, 6).Radius(theme.RadiusPill).Background(pillBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, strconv.Itoa(hdr.count)).
-						FontSize(theme.FontMicro).
+						FontSize(tok.Typography.Micro).
 						FontWeight(500).
 						FontFeatures("tnum").
 						TextColor(headingTitleColor).
@@ -505,7 +505,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 
 				if hdr.description != "" {
 					ui.Text(c, hdr.description).
-						FontSize(theme.FontMicro).
+						FontSize(tok.Typography.Micro).
 						TextColor(tok.Text.Muted).
 						SingleLine().
 						MinWidth(0).
@@ -530,12 +530,12 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 				dropBorder = tok.Status.Danger.Border
 			}
 			ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).
-				Padding(8, 12).Radius(theme.RadiusPanel-2).
+				Padding(8, 12).Radius(theme.NestedRadius(tok.Radius.Panel, 2)).
 				Border(1, dropBorder).Background(dropBg).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Children(func() {
 					ui.Text(c, hdr.emptyMessage).
-						FontSize(theme.FontCaption).
+						FontSize(tok.Typography.Caption).
 						TextColor(dropText).
 						SingleLine().
 						Tooltip(hdr.emptyMessage)
@@ -572,10 +572,9 @@ func (b *rowBuilder) buildLeading(c *ui.Context, item Item) {
 			return
 		}
 		chipSz := float32(32)
-		chipRad := float32(8)
+		chipRad := b.tok.Radius.Control
 		if b.narrow {
 			chipSz = 28
-			chipRad = 7
 		}
 		iconChip := ui.Row(c).
 			Size(chipSz, chipSz).
@@ -608,7 +607,7 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool) {
 			titleColor = b.tok.Disabled.Text
 		}
 		titleEl := ui.Text(c, item.Title).
-			FontSize(theme.FontBody).
+			FontSize(b.tok.Typography.Body).
 			FontWeight(500).
 			TextColor(titleColor).
 			MinWidth(0).
@@ -628,7 +627,7 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool) {
 			detailColor = b.tok.Disabled.Text
 		}
 		detailEl := ui.Text(c, item.Detail).
-			FontSize(theme.FontCaption).
+			FontSize(b.tok.Typography.Caption).
 			TextColor(detailColor).
 			MinWidth(0).
 			Hidden(item.Detail == "" || b.o.Compact)
@@ -659,7 +658,7 @@ func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {
 	if accent.A == 0 {
 		return selection
 	}
-	tone := theme.ToneFromSeed(accent, tok.Mode, tok.HighContrast)
+	tone := tok.ToneFromSeed(accent)
 	selection.Border, selection.Mark, selection.Text = tone.Border, tone.Mark, tone.Text
 	selection.SurfaceHover, selection.SurfacePressed = tone.SurfaceHover, tone.SurfacePressed
 	if tok.Mode != theme.AppearanceBlack {
@@ -668,7 +667,7 @@ func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {
 	return selection
 }
 
-func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTokens, hovered, flat, outline bool) {
+func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTokens, controlRadius float32, hovered, flat, outline bool) {
 	fill := selection.Surface
 	if hovered {
 		fill = selection.SurfaceHover
@@ -678,10 +677,10 @@ func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTo
 	if !flat {
 		row.BorderColor(selection.Border)
 	} else if outline {
-		row.Radius(theme.RadiusControl)
+		row.Radius(controlRadius)
 		edge = selection.Border
 	}
-	styleRowOverlay(row, edge, theme.RadiusControl, selection.Mark, !flat || outline, c.Direction() == ui.RightToLeft)
+	styleRowOverlay(row, edge, controlRadius, selection.Mark, !flat || outline, c.Direction() == ui.RightToLeft)
 }
 
 func styleRowOverlay(row ui.Element, edge ui.Color, radius float32, mark ui.Color, inset, rtl bool) {

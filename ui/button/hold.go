@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -67,7 +68,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 		hold.Cancel(b)
 		m.retract.Clear()
 	}
-	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, style.ReduceMotion)
 	fired := hold.Input(c, b, b, b.Focused(), duration)
 	if fired {
 		now := c.Now()
@@ -126,8 +127,9 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
 func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style, reduced bool, availability *buttonAvailability) (base, color, edge ui.Color) {
-	tok := theme.TokensFor(c.Theme())
-	radius := c.Theme().Radius
+	tok := theme.TokensOf(c)
+	radius := tok.Radius.Control
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	base, _, _ = resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
 	color = tok.Selection.SurfacePressed
 	edge = ui.Color{}
@@ -164,15 +166,16 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
 		if fraction < 1 && !c.WindowHidden() && c.WindowActive() {
-			p.AnimationFrame()
+			motion.RequestFrame(p, pace)
 		}
 	})
 	return base, color, edge
 }
 
 func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style, availability *buttonAvailability) {
-	tok := theme.TokensFor(c.Theme())
-	radius := c.Theme().Radius
+	tok := theme.TokensOf(c)
+	radius := tok.Radius.Control
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	strokeBorder := ui.Transparent
 	if style.Variant == Danger {
 		b.Border(theme.BorderWidthBase, ui.Transparent)
@@ -224,17 +227,18 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 		if strokeBorder.A > 0 {
 			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
 		}
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	})
 }
 
 func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
-	tok := theme.TokensFor(c.Theme())
-	radius := c.Theme().Radius
+	tok := theme.TokensOf(c)
+	radius := tok.Radius.Control
 	confirmStart, fill := m.confirmStart, m.fill
 	if fill.A == 0 {
 		return
 	}
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	danger := style.Variant == Danger
 	if danger {
 		b.Border(theme.BorderWidthBase, ui.Transparent)
@@ -260,6 +264,6 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 		if danger {
 			p.Stroke(bounds, tok.Action.DangerBorder.Mix(tok.Disabled.Border, t), radius, theme.BorderWidthBase)
 		}
-		p.AnimationFrame()
+		motion.RequestFrame(p, pace)
 	})
 }

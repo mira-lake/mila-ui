@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -88,7 +89,7 @@ func summarizeOverflowBadge(layout toolbarLayout, o Options) (badge.Options, boo
 }
 
 func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width float32, o Options) ui.MenuParts {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
@@ -145,7 +146,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width fl
 			})
 		}
 		if hasSummary {
-			summaryBadge = compactBadge(summaryBadge, trig.IsDisabled(), o.ReduceMotion || c.Preferences().ReduceMotion, &cutout)
+			summaryBadge = compactBadge(summaryBadge, trig.IsDisabled(), motion.Reduced(c, o.ReduceMotion), &cutout)
 			c.Key("more-summary-badge")
 			badge.BadgeBox(c, summaryBadge, renderIcon)
 		} else {
@@ -164,6 +165,7 @@ func measureOverflowPanelWidth(c *ui.Context, layout toolbarLayout, o Options) f
 	}
 
 	t := c.Theme()
+	tok := theme.TokensOf(c)
 	width := float32(180)
 	for g := range layout.groups {
 		leadSlot := groupUsesLeadingSlot(g)
@@ -176,10 +178,10 @@ func measureOverflowPanelWidth(c *ui.Context, layout toolbarLayout, o Options) f
 			} else if leadSlot {
 				rowW += theme.IconDefault + theme.SpaceInline
 			}
-			lw, _ := c.MeasureText(0, ui.Span{Text: it.Label, Font: t.Font, Size: t.FontSize, Weight: 500})
+			lw, _ := c.MeasureText(0, ui.Span{Text: it.Label, Font: t.Font, Size: tok.Typography.Body, Weight: 500})
 			textColW := float32(math.Ceil(float64(lw))) + 4
 			if it.Description != "" {
-				dw, _ := c.MeasureText(0, ui.Span{Text: it.Description, Font: t.Font, Size: theme.FontCaption})
+				dw, _ := c.MeasureText(0, ui.Span{Text: it.Description, Font: t.Font, Size: tok.Typography.Caption})
 				textColW = max(textColW, min(float32(210), float32(math.Ceil(float64(dw)))+4))
 			}
 			rowW += textColW
@@ -191,7 +193,7 @@ func measureOverflowPanelWidth(c *ui.Context, layout toolbarLayout, o Options) f
 				rowW += measureSmallBadgeWidth(c, *it.IconBadge) + theme.SpaceInline
 			}
 			if it.Shortcut != nil && it.Shortcut.Hint != "" {
-				sw, _ := c.MeasureText(0, ui.Span{Text: it.Shortcut.Hint, Font: t.Font, Size: theme.FontCaption})
+				sw, _ := c.MeasureText(0, ui.Span{Text: it.Shortcut.Hint, Font: t.Font, Size: tok.Typography.Caption})
 				rowW += float32(math.Ceil(float64(sw))) + 14
 			}
 			if it.isSwitch() {
@@ -223,7 +225,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 	if a := o.Appearance; a != nil && a.Theme == c.Theme() {
 		m.tokens = theme.TokensForAppearance(a)
 	} else {
-		m.tokens = theme.TokensFor(c.Theme())
+		m.tokens = theme.TokensOf(c)
 	}
 	return parts.Popup(func(panel ui.Element) {
 		panelW := measureOverflowPanelWidth(c, layout, o)
@@ -296,7 +298,7 @@ func (m *overflowMenu) groupHeading(c *ui.Context, label string, separator bool)
 		ui.Box(c).Height(1).Margin(4, 6).Background(m.tokens.Border.Hairline).Role(ui.RoleSeparator)
 	}
 	if label != "" {
-		ui.Text(c, label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(m.tokens.Text.Muted)
+		ui.Text(c, label).Padding(6, 10).FontSize(m.tokens.Typography.Caption).TextColor(m.tokens.Text.Muted)
 	}
 }
 
@@ -327,6 +329,7 @@ func (m *overflowMenu) groups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 // childMenuDimensions measures the panel and its aligned command prefixes.
 func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (width, prefixW float32) {
 	t := c.Theme()
+	tok := theme.TokensOf(c)
 	measure := func(text, font string, size float32) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size})
 		return float32(math.Ceil(float64(w)))
@@ -334,7 +337,7 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (wid
 	for _, g := range groups {
 		for _, e := range g.Items {
 			if e.Prefix != "" {
-				prefixW = max(prefixW, measure(e.Prefix, "monospace", theme.FontCaption))
+				prefixW = max(prefixW, measure(e.Prefix, tok.Typography.MonoFont, tok.Typography.Caption))
 			}
 		}
 	}
@@ -344,17 +347,17 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (wid
 	width = 160
 	for _, g := range groups {
 		if g.Label != "" {
-			width = max(width, 28+measure(g.Label, t.Font, theme.FontCaption))
+			width = max(width, 28+measure(g.Label, t.Font, tok.Typography.Caption))
 		}
 		for _, e := range g.Items {
-			textW := measure(e.Label, t.Font, t.FontSize) + 4
+			textW := measure(e.Label, t.Font, tok.Typography.Body) + 4
 			if e.Prefix != "" {
 				textW += prefixW + theme.SpaceInline
 			}
 			if e.InlineDescription && e.Description != "" {
-				textW += measure("  "+e.Description, t.Font, theme.FontBody)
+				textW += measure("  "+e.Description, t.Font, tok.Typography.Body)
 			} else if e.Description != "" {
-				textW = max(textW, min(210, measure(e.Description, t.Font, theme.FontCaption)))
+				textW = max(textW, min(210, measure(e.Description, t.Font, tok.Typography.Caption)))
 			}
 			leading := theme.IconDefault
 			if e.Avatar != nil {
@@ -362,7 +365,7 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (wid
 			}
 			rowW := 28 + leading + theme.SpaceInline + textW
 			if e.Shortcut != nil && e.Shortcut.Hint != "" {
-				rowW += theme.SpaceInline + measure(e.Shortcut.Hint, t.Font, theme.FontCaption)
+				rowW += theme.SpaceInline + measure(e.Shortcut.Hint, t.Font, tok.Typography.Caption)
 			}
 			if len(e.Children) > 0 || e.TrailingIcon != nil {
 				rowW += theme.SpaceInline + theme.IconSmall

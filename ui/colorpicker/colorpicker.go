@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -54,13 +55,13 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	}
 	state.bind(color)
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	var tok theme.Tokens
 	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
 		tok = theme.TokensForAppearance(o.Appearance)
 	} else {
 		o.Appearance = nil
-		tok = theme.TokensFor(c.Theme())
+		tok = theme.TokensOf(c)
 	}
 	label := o.Label
 	if label == "" {
@@ -76,7 +77,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	trigger := ui.ButtonBase(c).
 		Row().Height(44).MinWidth(184).Shrink(1).
 		Padding(5, 12, 5, 5).Gap(10).AlignItems(ui.Center).
-		Radius(theme.RadiusPanel).
+		Radius(tok.Radius.Panel).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).
 		Role(ui.RoleColorWell).
 		Label(label).
@@ -110,13 +111,13 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 	trigger.Children(func() {
 		c.Key("well")
-		const wellRadius = theme.RadiusControl
+		wellRadius := tok.Radius.Control
 		ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
 		})
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-			ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
+			ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
 			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
 		})
 	})
@@ -183,7 +184,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			hdr := ui.ButtonBase(c).
 				Row().FillWidth().MinWidth(0).Height(42).
 				Padding(5, 9, 5, 5).Gap(10).AlignItems(ui.Center).
-				Radius(theme.RadiusCard).Background(ui.Transparent).
+				Radius(tok.Radius.Card).Background(ui.Transparent).
 				Label(collapseLabel)
 			tok.ConfigureFocusRing(hdr, false)
 			if hdr.Pressed() {
@@ -204,13 +205,13 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 			hdr.Children(func() {
 				c.Key("hdr-well")
-				const wellRadius = theme.RadiusControl
+				wellRadius := tok.Radius.Control
 				ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 					paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
 				})
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-					ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
+					ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
 					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 				})
 				ui.Icon(c, chevron).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
@@ -304,7 +305,7 @@ func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.App
 
 func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canAct, canEdit func() bool) ui.Element {
 	var editor ui.Element
-	radius := c.Theme().Radius
+	radius := tok.Radius.Control
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("input-section")
@@ -340,7 +341,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				})
 			}
 			fmtBtn.Children(func() {
-				txt := ui.Text(c, fmtName).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
+				txt := ui.Text(c, fmtName).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
 				if !reduced {
 					txt.ContentTransition(ui.ContentTransition{Morph: true})
 				}
@@ -355,7 +356,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				frame.Background(ui.Transparent)
 			}
 
-			inputFontSize := theme.FontCaption
+			inputFontSize := tok.Typography.Caption
 			if state.Format == FormatOKLCH {
 				inputFontSize = 11.5
 			}
@@ -460,7 +461,7 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 				if reading.Grade != ContrastUnknown && o.Background != nil {
 					bg := o.Background.SRGB()
 					comp := reading.Composited
-					const wellRadius = theme.RadiusControl
+					wellRadius := tok.Radius.Control
 					ui.Box(c).Size(14, 14).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 						p.Clip(r, wellRadius, func() {
 							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
@@ -470,12 +471,12 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 					})
 				}
 				ui.Text(c, i18n.Text(c, "colorPickerContrastLabel", nil)).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 			})
 
 			if reading.Grade == ContrastUnknown {
 				ui.Text(c, i18n.Text(c, "colorPickerContrastUnknown", nil)).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 				return
 			}
 
@@ -483,10 +484,10 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 			displayRatio := math.Floor(reading.Ratio*100+1e-9) / 100
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%.2f:1", displayRatio)).
-					FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
-				ui.Row(c).Height(20).Padding(0, 6).Radius(theme.RadiusSmall).AlignItems(ui.Center).
+					FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
+				ui.Row(c).MinHeight(20).Padding(0, 6).Radius(tok.Radius.Small).AlignItems(ui.Center).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
-					ui.Text(c, gradeText).FontSize(theme.FontMicro).FontWeight(600).TextColor(tone.Text).SingleLine()
+					ui.Text(c, gradeText).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tone.Text).SingleLine()
 				})
 			})
 		})

@@ -29,9 +29,10 @@ type pathFit struct {
 // compose an existing CopyButton with the original value for explicit copying.
 // Key each instance before construction and retain no returned element.
 func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
-	size := theme.FontBody
+	tok := theme.TokensOf(c)
+	size := tok.Typography.Body
 	if o.Compact {
-		size = theme.FontLabel
+		size = tok.Typography.Label
 	}
 	box := ui.Box(c).FillWidth().MinWidth(0).Height(size * 1.5).Clip().Role(ui.RoleText).Label(value).Tooltip(value)
 	fit := ui.Local(box, "path-fit", func() pathFit { return pathFit{width: -1} })
