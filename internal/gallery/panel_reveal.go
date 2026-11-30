@@ -470,12 +470,12 @@ func panelRevealCode(d *panelRevealDemo) string {
 			return b.String()
 		}
 
-		container := "ui.Row"
-		if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
-			container = "ui.Column"
-		}
 		mainSlot := "    ui.Box(c.Key(\"main\")).Grow(1).MinWidth(0).MinHeight(0).Children(func() { mainWorkspace(c) })\n"
-		fmt.Fprintf(&b, "%s(c).Fill().Gap(0).AlignItems(ui.Stretch).Children(func() {\n", container)
+		if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
+			b.WriteString("ui.Column(c).Fill().Gap(0).AlignItems(ui.Stretch).Children(func() {\n")
+		} else {
+			b.WriteString("ui.Row(c).Fill().Gap(0).AlignItems(ui.Stretch).Direction(ui.LeftToRight).Children(func() {\n")
+		}
 		if edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeTop {
 			b.WriteString(revealBlock)
 			b.WriteString(mainSlot)

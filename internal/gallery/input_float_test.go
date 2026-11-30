@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFloatInputCatalogRegistrationAndBilingualDetail(t *testing.T) {
@@ -86,6 +87,9 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	if !strings.Contains(stylesSrc, ".OnClick(func()") {
 		t.Fatalf("styles snippet missing toggle OnClick handler:\n%s", stylesSrc)
 	}
+	if !strings.Contains(stylesSrc, "Help:        "+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
+		t.Fatalf("styles snippet missing InsideNoteHelp:\n%s", stylesSrc)
+	}
 	snippets := []string{
 		d.basicSource("en"),
 		stylesSrc,
@@ -97,5 +101,69 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view(c *ui.Context) {\n"+src+"\n}", 0); err != nil {
 			t.Fatalf("snippet %d failed to parse: %v\n%s", i, err, src)
 		}
+	}
+}
+
+func TestFloatInputFeedbackColorInOLEDAppearance(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.selectAppearance(theme.AppearanceBlack)
+	s.RestoreBrowserLocation("#components/Input-10")
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, floatInputCopy("en", "FeedbackEmpty"))
+	if !ok {
+		t.Fatal("missing status feedback under AppearanceBlack")
+	}
+
+	want := theme.TokensFor(s.Appearance.Theme).Text.Secondary
+	legacy := theme.Colors(s.Dark).Secondary
+	if want == legacy {
+		t.Fatalf("expected OLED secondary token %v to differ from dark palette secondary %v", want, legacy)
+	}
+
+	img := tt.Image()
+	b := img.Bounds()
+	minX := max(b.Min.X, int(status.Bounds.X))
+	maxX := min(b.Max.X, int(status.Bounds.X+status.Bounds.W))
+	minY := max(b.Min.Y, int(status.Bounds.Y))
+	maxY := min(b.Max.Y, int(status.Bounds.Y+status.Bounds.H))
+	var brightestR, brightestG, brightestB uint8
+	bestLuma := -1
+	for y := minY; y < maxY; y++ {
+		for x := minX; x < maxX; x++ {
+			c := img.RGBAAt(x, y)
+			luma := int(c.R) + int(c.G) + int(c.B)
+			if luma > bestLuma {
+				bestLuma = luma
+				brightestR, brightestG, brightestB = c.R, c.G, c.B
+			}
+		}
+	}
+	if bestLuma <= 0 {
+		t.Fatalf("no foreground glyph pixels rendered inside feedback bounds %+v", status.Bounds)
+	}
+	dist := func(r, g, b uint8, col ui.Color) int {
+		dr := int(r) - int(col.R)
+		if dr < 0 {
+			dr = -dr
+		}
+		dg := int(g) - int(col.G)
+		if dg < 0 {
+			dg = -dg
+		}
+		db := int(b) - int(col.B)
+		if db < 0 {
+			db = -db
+		}
+		return dr + dg + db
+	}
+	distWant := dist(brightestR, brightestG, brightestB, want)
+	distLegacy := dist(brightestR, brightestG, brightestB, legacy)
+	if distWant > 18 || distWant >= distLegacy {
+		t.Fatalf("OLED feedback foreground pixel rgb(%d,%d,%d) did not match OLED token %+v (dist=%d) vs legacy %+v (dist=%d)",
+			brightestR, brightestG, brightestB, want, distWant, legacy, distLegacy)
 	}
 }

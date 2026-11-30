@@ -176,12 +176,14 @@ c.Key("contained-note")
 input.FloatInput(c, &note, input.FloatOptions{
     Label:       %q,
     Placeholder: "mobile-checkout",
+    Help:        %q,
     Style:       input.FloatInside,
 })`,
 		floatInputCopy(locale, "RowAliasLabel"),
 		floatInputCopy(locale, "RowPeerLabel"),
 		floatInputCopy(locale, "RowAction"),
 		floatInputCopy(locale, "InsideNoteLabel"),
+		floatInputCopy(locale, "InsideNoteHelp"),
 	)
 }
 
@@ -358,7 +360,7 @@ func (s *State) floatInputSections() []documentSection {
 						if d.Basic != "" {
 							msg = floatInputCopy(locale, "FeedbackPopulated", map[string]any{"value": d.Basic})
 						}
-						ui.Text(c, msg).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).
+						ui.Text(c, msg).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).
 							LineHeight(1.6).Role(ui.RoleStatus)
 					},
 				})

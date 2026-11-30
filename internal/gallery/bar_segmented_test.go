@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -93,4 +94,39 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBarChartSegmentedCopiedUsage(t *testing.T) {
+	var source strings.Builder
+	source.WriteString(`package input_test
+import (
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedBarSegmentedUsage(t *testing.T) {
+`)
+	for i := range barSegmentedIDs {
+		var d barSegmentedDemo
+		src := d.source(i, "en")
+		if strings.Contains(src, ", }}") {
+			t.Fatalf("%s single-line Values slice kept trailing comma-space:\n%s", barSegmentedIDs[i], src)
+		}
+		setup, view, ok := strings.Cut(src, "\n\n// View (")
+		if !ok {
+			t.Fatalf("%s snippet missing setup/view split:\n%s", barSegmentedIDs[i], src)
+		}
+		fmt.Fprintf(&source, "\tt.Run(%q, func(t *testing.T) {\n", barSegmentedIDs[i])
+		source.WriteString("\t\tvar model struct { Chart chart.BarChartState }\n")
+		source.WriteString("\t\tif err := func() error {\n")
+		source.WriteString(setup + "\n")
+		source.WriteString("\t\t\ttt := ui.NewTester(func(c *ui.Context) {\n")
+		source.WriteString("// View (" + view + "\n")
+		source.WriteString("\t\t\t}, 640, 420)\n\t\t\ttt.Frame()\n")
+		source.WriteString("\t\t\treturn nil\n\t\t}(); err != nil { t.Fatal(err) }\n\t})\n")
+	}
+	source.WriteString("}\n")
+	testCopiedUsage(t, source.String(), "TestCopiedBarSegmentedUsage")
 }

@@ -46,3 +46,21 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 		t.Fatal("expected Expand all to expand Edge Gamma")
 	}
 }
+
+func TestMachineViewUsageCodeCacheAndInvalidation(t *testing.T) {
+	var d machineViewDemo
+	d.init("en")
+
+	first := machineViewUsageCode(&d)
+	if allocs := testing.AllocsPerRun(50, func() { _ = machineViewUsageCode(&d) }); allocs != 0 {
+		t.Fatalf("machineViewUsageCode allocated when unchanged: %g", allocs)
+	}
+
+	d.BlockStyle = true
+	d.Flat = true
+	d.ReduceMotion = true
+	second := machineViewUsageCode(&d)
+	if second == first || !strings.Contains(second, "status.BarStyleBlock") || !strings.Contains(second, "Flat:       true") || !strings.Contains(second, "ReduceMotion: true") {
+		t.Fatalf("machineViewUsageCode did not invalidate on toggles:\n%s", second)
+	}
+}

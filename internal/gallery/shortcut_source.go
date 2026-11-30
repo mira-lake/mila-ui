@@ -60,7 +60,9 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
 })`, currentExpr, shortcutCopy(language, "PrimaryActionTitle"), platExpr, d.AllowSingleKey, d.Disabled)
 		case 2:
 			return fmt.Sprintf(`// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
-bindings := host.CurrentBindings()
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+bindingIndex := host.BindingIndex()
 for i := range rows {
     row := &rows[i]
     c.Key(row.ID)
@@ -77,7 +79,7 @@ for i := range rows {
         HasReset:           true,
         ResetValue:         row.Default,
         Disabled:           %t,
-        Bindings:           bindings,
+        BindingIndex:       bindingIndex,
         OnChange:           host.ResolveScopedChange,
     }
     ui.Column(c).FillWidth().Gap(8).Children(func() {
@@ -94,7 +96,9 @@ for i := range rows {
 }`, platExpr, d.Disabled)
 		default:
 			return fmt.Sprintf(`// Fit against the parent content width. Allow long chords to move to a second line.
-bindings := host.CurrentBindings()
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+bindingIndex := host.BindingIndex()
 showGlobalScope := parentWidth > 330
 for i := range rows {
     row := &rows[i]
@@ -113,7 +117,7 @@ for i := range rows {
         HasReset:           true,
         ResetValue:         row.Default,
         Disabled:           %t,
-        Bindings:           bindings,
+        BindingIndex:       bindingIndex,
         OnChange:           host.ResolveScopedChange,
     }
     ui.Column(c).FillWidth().Gap(6).Padding(5, 12).Children(func() {

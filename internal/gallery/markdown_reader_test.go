@@ -709,3 +709,78 @@ func TestMarkdownStreamUpwardWheelCancelsLatestOutputGlide(t *testing.T) {
 		t.Fatalf("Latest output pill did not reappear after interrupting glide with upward wheel: atEnd=%t hasNew=%t resuming=%t y=%g maxY=%g", d.List.AtEnd(), d.hasNewBelow, d.resumingFollow, d.StreamScroll.Y, d.StreamScroll.MaxY)
 	}
 }
+
+func TestMarkdownReaderFocusRailUsageCacheRoundTrip(t *testing.T) {
+	d := newMarkdownReaderDemo(17)
+	convFirst := markdownReaderUsage(17, d)
+	for _, want := range []string{"markdown.FocusRail(", "sc.Track(", "Enabled:      true", "ReduceMotion: false"} {
+		if !strings.Contains(convFirst, want) {
+			t.Fatalf("conversation mode snippet missing %q:\n%s", want, convFirst)
+		}
+	}
+
+	d.FocusMode = "document"
+	docSrc := markdownReaderUsage(17, d)
+	if strings.Contains(docSrc, "markdown.FocusRail(") || !strings.Contains(docSrc, "FocusRail:true, ReduceMotion:false, TrackHeadings:true") {
+		t.Fatalf("document mode snippet did not switch cleanly:\n%s", docSrc)
+	}
+
+	d.FocusMode = "conversation"
+	convBack := markdownReaderUsage(17, d)
+	if convBack != convFirst {
+		t.Fatalf("conversation -> document -> conversation did not restore conversation snippet:\ngot:\n%s\nwant:\n%s", convBack, convFirst)
+	}
+
+	d.FocusRail = false
+	d.ReduceMotion = true
+	convToggled := markdownReaderUsage(17, d)
+	if !strings.Contains(convToggled, "Enabled:      false") || !strings.Contains(convToggled, "ReduceMotion: true") {
+		t.Fatalf("conversation snippet did not reflect FocusRail/ReduceMotion toggles:\n%s", convToggled)
+	}
+}
+
+func TestMarkdownReaderFocusRailCopiedUsage(t *testing.T) {
+	convDemo := newMarkdownReaderDemo(17)
+	convSetup, convView, ok := strings.Cut(markdownReaderUsage(17, convDemo), "\n\n// In View:")
+	if !ok {
+		t.Fatal("conversation snippet missing setup/view split")
+	}
+
+	docDemo := newMarkdownReaderDemo(17)
+	docDemo.FocusMode = "document"
+	docDemo.ReduceMotion = true
+	docSetup, docView, ok := strings.Cut(markdownReaderUsage(17, docDemo), "\n// In View;")
+	if !ok {
+		t.Fatal("document snippet missing setup/view split")
+	}
+
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedMarkdownFocusRailUsage(t *testing.T) {
+	t.Run("conversation", func(t *testing.T) {
+		active := true
+		replySources := [2]string{"First reply", "Second reply"}
+		renderToolSummary := func(c *ui.Context, text string) { ui.Text(c, text) }
+` + convSetup + `
+		tt := ui.NewTester(func(c *ui.Context) {
+` + "// In View:" + convView + `
+		}, 680, 600)
+		tt.Frame()
+	})
+	t.Run("document", func(t *testing.T) {
+		active := true
+		source := "# Heading\n\nParagraph text.\n"
+		openOriginalDocumentLink := func(string) {}
+` + docSetup + `
+		tt := ui.NewTester(func(c *ui.Context) {
+` + "// In View;" + docView + `
+		}, 680, 560)
+		tt.Frame()
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedMarkdownFocusRailUsage")
+}

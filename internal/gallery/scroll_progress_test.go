@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -114,4 +115,91 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	if s.ScrollProgress.Form.Scroll.Y != 0 {
 		t.Fatalf("ReduceMotion jump did not cancel in-flight smooth glide: Y=%v", s.ScrollProgress.Form.Scroll.Y)
 	}
+}
+
+func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
+	var a, b scrollProgressDemo
+	a.seed()
+	b.seed()
+
+	enLabel := scrollProgressCopy("en", "BackToTop")
+	src := scrollProgressUsageCode(&a, "en")
+	if !strings.Contains(src, fmt.Sprintf("Label: %q", enLabel)) || !strings.Contains(src, fmt.Sprintf("Tooltip: %q", enLabel)) {
+		t.Fatalf("English BackToTop snippet missing localized Label/Tooltip:\n%s", src)
+	}
+	if allocs := testing.AllocsPerRun(50, func() { _ = scrollProgressUsageCode(&a, "en") }); allocs != 0 {
+		t.Fatalf("scrollProgressUsageCode allocated when unchanged: %g", allocs)
+	}
+
+	zhLabel := scrollProgressCopy("zh-Hans", "BackToTop")
+	zhSrc := scrollProgressUsageCode(&a, "zh-Hans")
+	if zhSrc == src || !strings.Contains(zhSrc, fmt.Sprintf("Label: %q", zhLabel)) || !strings.Contains(zhSrc, fmt.Sprintf("Tooltip: %q", zhLabel)) {
+		t.Fatalf("switching locale en -> zh-Hans did not localize BackToTop snippet:\n%s", zhSrc)
+	}
+	if strings.Contains(zhSrc, enLabel) {
+		t.Fatalf("zh-Hans snippet retained English BackToTop copy:\n%s", zhSrc)
+	}
+
+	a.BackToTop = false
+	noTopSrc := scrollProgressUsageCode(&a, "en")
+	if strings.Contains(noTopSrc, `Tooltip:`) || noTopSrc == src {
+		t.Fatalf("disabling BackToTop did not remove Tooltip:\n%s", noTopSrc)
+	}
+
+	// Appearance presets are cached per demo instance and never shared across windows.
+	tt := ui.NewTester(func(c *ui.Context) {
+		renderScrollProgressAppearances(c, &a)
+		renderScrollProgressAppearances(c, &b)
+	}, 900, 500)
+	tt.Frame()
+	first := a.appearances
+	tt.Frame()
+	if a.appearances != first {
+		t.Fatal("renderScrollProgressAppearances reconstructed cached presets on steady frame")
+	}
+	for i := range a.appearances {
+		if a.appearances[i] == nil || b.appearances[i] == nil {
+			t.Fatalf("preset %d was not initialized", i)
+		}
+		if a.appearances[i] == b.appearances[i] || a.appearances[i].Theme == b.appearances[i].Theme {
+			t.Fatalf("preset %d shared mutable Appearance/Theme across demo instances", i)
+		}
+	}
+}
+
+func TestScrollProgressCopiedUsage(t *testing.T) {
+	var defDemo scrollProgressDemo
+	defDemo.seed()
+	var reducedDemo scrollProgressDemo
+	reducedDemo.seed()
+	reducedDemo.ReduceMotion = true
+
+	source := `package input_test
+import (
+	"testing"
+	"time"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/scrollprogress"
+)
+func TestCopiedScrollProgressUsage(t *testing.T) {
+	t.Run("default", func(t *testing.T) {
+		var scroll ui.ScrollState
+		renderArticle := func() {}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + scrollProgressUsageCode(&defDemo, "en") + `
+		}, 600, 400)
+		tt.Frame()
+		_ = time.Second
+	})
+	t.Run("reduced", func(t *testing.T) {
+		var scroll ui.ScrollState
+		renderArticle := func() {}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + scrollProgressUsageCode(&reducedDemo, "en") + `
+		}, 600, 400)
+		tt.Frame()
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedScrollProgressUsage")
 }

@@ -97,3 +97,59 @@ func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 			tt.HasText("ui/split/workbench.go"), tt.FramePending())
 	}
 }
+
+func TestPanelRevealCodeDirectionByAxis(t *testing.T) {
+	for _, edge := range []string{"right", "left"} {
+		d := &panelRevealDemo{Mode: "push", Edge: edge}
+		src := panelRevealCode(d)
+		if !strings.Contains(src, "ui.Row(c).Fill().Gap(0).AlignItems(ui.Stretch).Direction(ui.LeftToRight).Children(") {
+			t.Fatalf("horizontal push edge=%q missing Direction(ui.LeftToRight):\n%s", edge, src)
+		}
+	}
+	for _, edge := range []string{"top", "bottom"} {
+		d := &panelRevealDemo{Mode: "push", Edge: edge}
+		src := panelRevealCode(d)
+		if !strings.Contains(src, "ui.Column(c).Fill().Gap(0).AlignItems(ui.Stretch).Children(") || strings.Contains(src, "Direction(ui.LeftToRight)") {
+			t.Fatalf("vertical push edge=%q should not set Direction(ui.LeftToRight):\n%s", edge, src)
+		}
+	}
+}
+
+func TestPanelRevealCopiedUsage(t *testing.T) {
+	rightPush := &panelRevealDemo{Mode: "push", Edge: "right"}
+	topPush := &panelRevealDemo{Mode: "push", Edge: "top", Reduced: true}
+	overlay := &panelRevealDemo{Mode: "overlay", Edge: "bottom"}
+
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedPanelRevealUsage(t *testing.T) {
+	mainWorkspace := func(c *ui.Context) { ui.Text(c, "Main") }
+	inspectorPanel := func(c *ui.Context) { ui.Text(c, "Inspector") }
+	t.Run("push-right", func(t *testing.T) {
+		model := struct{ Open bool }{Open: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + panelRevealCode(rightPush) + `
+		}, 640, 360)
+		tt.Frame()
+	})
+	t.Run("push-top", func(t *testing.T) {
+		model := struct{ Open bool }{Open: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + panelRevealCode(topPush) + `
+		}, 640, 360)
+		tt.Frame()
+	})
+	t.Run("overlay-bottom", func(t *testing.T) {
+		model := struct{ Open bool }{Open: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + panelRevealCode(overlay) + `
+		}, 640, 360)
+		tt.Frame()
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedPanelRevealUsage")
+}
