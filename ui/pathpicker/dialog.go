@@ -59,7 +59,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	}
 
 	borderColor := tok.Border.Floating
-	if highContrast || tok.Mode == theme.AppearanceDark {
+	if tok.Mode == theme.AppearanceDark && !highContrast {
 		borderColor = tok.Border.Base
 	}
 	var oledSpec theme.CornerBracketSpec
@@ -102,19 +102,19 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		panel.Modal()
 		tok.ApplyFloatingFill(panel, face).
 			Column().Width(dialogW).Height(dialogH).MinWidth(0).MinHeight(0).
-			Label(title).Radius(theme.RadiusPanel).
+			Label(title).Radius(tok.Radius.Panel).
 			Border(theme.BorderWidthBase, borderColor).Clip()
 		if tok.Mode == theme.AppearanceBlack {
 			panel.NoShadow().DrawOver(func(p *ui.Painter, r ui.Rect) {
-				theme.PaintCornerBrackets(p, r, theme.RadiusPanel, oledSpec)
+				theme.PaintCornerBrackets(p, r, tok.Radius.Panel, oledSpec)
 			})
 		} else {
 			tok.Shadow.Modal.Apply(panel)
 			if tok.Mode == theme.AppearanceDark {
 				highlight := tok.Border.Hairline
 				panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W > theme.RadiusPanel*2 {
-						p.Line(r.X+theme.RadiusPanel, r.Y+1.5, r.X+r.W-theme.RadiusPanel, r.Y+1.5, 1, highlight)
+					if r.W > tok.Radius.Panel*2 {
+						p.Line(r.X+tok.Radius.Panel, r.Y+1.5, r.X+r.W-tok.Radius.Panel, r.Y+1.5, 1, highlight)
 					}
 				})
 			}

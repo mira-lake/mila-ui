@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -96,7 +97,7 @@ func (r *sidebarReveal) prepare(c *ui.Context, selectedID string, epoch uint64, 
 	}
 	// If system ReduceMotion turned on while our own smooth glide is running,
 	// retarget to the same destination so MyGo snaps immediately.
-	if r.ownsGlide(scroll) && c.Preferences().ReduceMotion {
+	if r.ownsGlide(scroll) && motion.Reduced(c, false) {
 		scroll.ScrollTo(scroll.X, r.glideTargetY, revealScrollAnimation)
 		r.glideOwner = nil
 	}
@@ -207,12 +208,12 @@ func (r *sidebarReveal) finish(c *ui.Context, selectedID string, rendered bool, 
 	}
 	if nextY, move := revealTargetY(viewport, row, committedScrollY, scroll.MaxY); move {
 		switch {
-		case (r.instant || c.Preferences().ReduceMotion) && !scroll.Scrolling():
+		case (motion.Reduced(c, r.instant)) && !scroll.Scrolling():
 			scroll.Y = nextY
 			if r.glideOwner == scroll {
 				r.glideOwner = nil
 			}
-		case c.Preferences().ReduceMotion:
+		case motion.Reduced(c, false):
 			scroll.ScrollTo(scroll.X, nextY, revealScrollAnimation)
 			if r.glideOwner == scroll {
 				r.glideOwner = nil

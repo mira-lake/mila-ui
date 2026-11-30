@@ -114,7 +114,7 @@ func renderCompletionHeader(
 				}
 			} else {
 				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
-					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 			}
 
 			ui.Spacer(c).MinWidth(4)
@@ -123,11 +123,11 @@ func renderCompletionHeader(
 				renderChooserFilterInput(c, state, o, session, tok)
 			} else if session.trigger.RawQuery != "" {
 				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
-				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(theme.RadiusSmall).
+				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(tok.Radius.Small).
 					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
 					Children(func() {
 						ui.Text(c, queryText).
-							Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
+							Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
 							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 					})
 			} else if len(session.matches) > 0 {
@@ -142,7 +142,7 @@ func renderCompletionHeader(
 				}
 				if hint != "" {
 					ui.Text(c, i18n.Text(c, hint, nil)).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 				}
 			}
 		})
@@ -157,7 +157,7 @@ func renderChooserFilterInput(
 ) {
 	placeholder := i18n.Text(c, "composerCompletionFilterPlaceholder", nil)
 	c.Key("chooser-filter-wrap")
-	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).Height(24).Padding(0, 6).Gap(4).
+	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).MinHeight(24).Padding(0, 6).Gap(4).
 		AlignItems(ui.Center)
 	tok.ApplyControl(box)
 	box.Children(func() {
@@ -165,9 +165,9 @@ func renderChooserFilterInput(
 		c.Key("chooser-filter-input")
 		inp := ui.TextInputBase(c, &state.chooserQuery).
 			Bind(&state.chooserFilterInput).
-			Grow(1).MinWidth(0).Height(22).
+			Grow(1).MinWidth(0).MinHeight(22).
 			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(theme.FontCaption).
+			FontSize(tok.Typography.Caption).
 			TextColor(tok.Text.Primary).
 			Padding(0).
 			FocusRing(false).
@@ -223,7 +223,7 @@ func renderCategoryTab(
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
-	tab := ui.ButtonBase(c).Height(24).Radius(theme.RadiusControl).Shrink(0).
+	tab := ui.ButtonBase(c).Height(24).Radius(tok.Radius.Control).Shrink(0).
 		AlignItems(ui.Center).
 		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
 	if icon != nil {
@@ -247,7 +247,7 @@ func renderCategoryTab(
 		if selected {
 			weight = 600
 		}
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).SingleLine()
+		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(weight).SingleLine()
 	})
 	tab.OnClick(func() {
 		if !session.popupAvailable() {
@@ -279,7 +279,7 @@ func renderCompletionList(
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
 				ui.Text(c, i18n.Text(c, "composerCompletionLoading", nil)).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			})
 			return
 		}
@@ -289,7 +289,7 @@ func renderCompletionList(
 				empty = i18n.Text(c, "composerCompletionEmpty", nil)
 			}
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(10, 8).Children(func() {
-				ui.Text(c, empty).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c, empty).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			})
 			return
 		}
@@ -330,7 +330,7 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	}
 	c.Key("group-" + catKey)
 	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 	})
 }
 

@@ -26,11 +26,12 @@ const (
 )
 
 func resolveTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	t := c.Theme()
-	if appearance != nil && appearance.Theme == t {
-		return theme.TokensForAppearance(appearance)
+	tok := theme.TokensOf(c)
+	if theme.AppearanceOf(c) == nil && appearance != nil && appearance.Theme == c.Theme() {
+		tok = appearance.Tokens()
+		tok.ReduceTransparency = c.Preferences().ReduceTransparency
 	}
-	return theme.TokensFor(t)
+	return tok
 }
 
 func finitePositive(v, fallback float32) float32 {
@@ -93,7 +94,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius flo
 }
 
 func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active, hovered, pressed, disabled bool) {
-	row.Radius(theme.RadiusControl)
+	row.Radius(tok.Radius.Control)
 	if disabled {
 		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
 		return
@@ -101,7 +102,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 	if tok.Mode == theme.AppearanceBlack {
 		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
 		if active {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, tok.Radius.Control)
 			rtl := c.Direction() == ui.RightToLeft
 			row.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
@@ -115,7 +116,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 				p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, tok.Selection.Mark, 1.5)
 			})
 		} else if hovered || pressed {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
 		}
 		return
 	}
@@ -123,7 +124,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 }
 
 func stylePlacesRow(tok theme.Tokens, row ui.Element, active, hovered, pressed, disabled bool) {
-	row.Radius(theme.RadiusControl)
+	row.Radius(tok.Radius.Control)
 	if disabled {
 		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
 		return
@@ -131,9 +132,9 @@ func stylePlacesRow(tok theme.Tokens, row ui.Element, active, hovered, pressed, 
 	if tok.Mode == theme.AppearanceBlack {
 		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
 		if active {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Control, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Control, tok.Radius.Control)
 		} else if hovered || pressed {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, theme.RadiusControl)
+			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
 		}
 		return
 	}

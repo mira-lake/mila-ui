@@ -1,6 +1,7 @@
 package imageviewer
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -72,7 +73,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	hidden := c.WindowHidden()
 	inView := owner.InView()
 	hasLayout := owner.LayoutBounds().W > 0
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion || owner.IsDisabled() || hidden ||
+	reduceMotion := motion.Reduced(c, o.ReduceMotion) || owner.IsDisabled() || hidden ||
 		(state.paintedOpen || hasLayout) && !inView
 	now := c.Now()
 	if state.open || state.paintedOpen || now.Before(state.paintUntil) {
@@ -189,13 +190,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	viewport := stageViewport{state: state, width: stageW, height: stageH, centerX: stageCX, centerY: stageCY}
 
-	var tok theme.Tokens
-	if o.Appearance != nil && overlay.MatchTheme(c.Theme(), o.Appearance.Theme) == overlay.WindowTheme {
-		tok = theme.TokensForAppearance(o.Appearance)
-	} else {
-		o.Appearance = nil
-		tok = theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
+	if theme.AppearanceOf(c) == nil && o.Appearance != nil && overlay.MatchTheme(c.Theme(), o.Appearance.Theme) == overlay.WindowTheme {
+		tok = o.Appearance.Tokens()
+		tok.ReduceTransparency = c.Preferences().ReduceTransparency
 	}
+	o.Appearance = nil
 	media := mediaTokens(&tok)
 	matteBorder := media.Border.Subtle
 	if media.HighContrast {
@@ -255,9 +255,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			imgCX := imgX + shownW*0.5
 			imgCY := imgY + shownH*0.5
 
-			radius := float32(8)
+			radius := theme.OuterRadius(tok.Radius.Panel, 2)
 			if shownW > stageW || shownH > stageH {
-				radius = 3
+				radius = tok.Radius.Small
 			}
 			fitW := iw * fit
 			fitH := ih * fit
@@ -314,7 +314,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			flight.Children(func() {
 				// Round the image primitive itself. A transformed ancestor Clip
 				// rasterizes and uploads a viewport-sized coverage mask each frame.
-				ui.Image(c, item.Image).Fill().Fit(ui.Contain).Radius(max(0, radius-1))
+				ui.Image(c, item.Image).Fill().Fit(ui.Contain).Radius(theme.NestedRadius(radius, theme.BorderWidthBase))
 			})
 		})
 	}
@@ -488,7 +488,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			styleViewerFloating(card, &tok, o.Appearance)
 			card.Children(func() {
 				ui.Icon(c, icons.Must("image")).Size(20, 20).TextColor(tok.Text.Muted)
-				ui.Text(c, emptyMsg).FontSize(theme.FontBody).TextColor(tok.Text.Primary).LineHeight(1.5)
+				ui.Text(c, emptyMsg).FontSize(tok.Typography.Body).TextColor(tok.Text.Primary).LineHeight(1.5)
 			})
 		}
 

@@ -120,7 +120,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 		}
 		bar.DrawOver(func(p *ui.Painter, br ui.Rect) {
 			if blackBar {
-				theme.PaintCornerBrackets(p, br, theme.RadiusPanel, barSpec)
+				theme.PaintCornerBrackets(p, br, tok.Radius.Panel, barSpec)
 			}
 			closeBox := closeRef.Bounds(c)
 			actionsBox := actionsRef.Bounds(c)
@@ -168,7 +168,7 @@ func (t viewerToolbar) zoomControls(c *ui.Context, panel ui.Element, tok *theme.
 	}
 	ui.Box(c).MinWidth(pctMinW).Height(28).Shrink(0).Padding(0, 4).Center().Children(func() {
 		ui.Text(c, pctText).
-			FontSize(theme.FontCaption).
+			FontSize(tok.Typography.Caption).
 			FontWeight(500).
 			FontFeatures("tnum").
 			TextColor(tok.Text.Primary).

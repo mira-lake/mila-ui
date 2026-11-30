@@ -58,7 +58,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 		}
 	}
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	quiet := *t
 	quiet.Accent, quiet.AccentText = ui.Transparent, t.Text
 	quiet.InactiveAccent = ui.Transparent
@@ -85,7 +85,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			if o.Flush {
 				padX = 0
 			}
-			ui.Text(c, o.EmptyMessage).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus).Padding(8, padX)
+			ui.Text(c, o.EmptyMessage).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus).Padding(8, padX)
 		} else {
 			state.updateReveal(c, items, count)
 			if state.revealIssued {
@@ -164,7 +164,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			}
 			c.Key("expansion")
 			control := ui.ButtonBase(c).Label(label).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).Shrink(0).
-				Padding(0).PaddingStart(6).PaddingEnd(8).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
+				Padding(0).PaddingStart(6).PaddingEnd(8).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(tok.Radius.Control).FocusRingOffset(0).
 				TextColor(tok.Text.Muted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
 				if o.OnExpandedChange != nil {
 					o.OnExpandedChange(!o.Expanded)
@@ -179,7 +179,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			tok.ConfigureFocusRing(control, false).FocusRingOffset(0)
 			if !control.IsDisabled() {
 				hovered, pressed := control.Hovered(), control.Pressed()
-				tok.ApplyInteractive(control, false, hovered, pressed).Border(0, ui.Transparent).Radius(t.Radius)
+				tok.ApplyInteractive(control, false, hovered, pressed).Border(0, ui.Transparent).Radius(tok.Radius.Control)
 				if hovered || pressed || control.FocusVisible() {
 					control.TextColor(tok.Text.Primary)
 				}
@@ -190,7 +190,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					glyph = icons.ChevronUp()
 				}
 				ui.Box(c).Size(leadingWidth, 26).Shrink(0).Center().AccessHidden(true).Children(func() { ui.Icon(c, glyph).Size(12, 12).AccessHidden(true) })
-				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
+				ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
 			})
 		}
 	})

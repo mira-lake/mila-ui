@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -247,7 +248,7 @@ func workspaceWorktreeSummary(w *WorkspaceWorktree) (running, workers int) {
 // worktree sessions; setting ShowWorktrees: true renders Git projects as a
 // 3-level tree with flat sibling worktrees above compactly indented sessions.
 func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
 	rtl := c.Direction() == ui.RightToLeft
 
@@ -272,22 +273,22 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 		}
 		scroller.Children(func() {
 			tree := ui.TreeBase(c)
-			motion := ui.Local(tree.Root, "workspace-tree-motion", func() workspaceMotionState {
+			animation := ui.Local(tree.Root, "workspace-tree-animation", func() workspaceMotionState {
 				return workspaceMotionState{
 					openGroups: make(map[string]bool),
 					nextOpen:   make(map[string]bool),
 				}
 			})
-			modeSwitched := motion.initialized && motion.showWorktrees != o.ShowWorktrees
-			reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+			modeSwitched := animation.initialized && animation.showWorktrees != o.ShowWorktrees
+			reduced := motion.Reduced(c, o.ReduceMotion)
 			animate := o.AnimateChanges && !reduced && !modeSwitched
-			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != motion.lastRevealSeq
+			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != animation.lastRevealSeq
 			if shouldReveal {
-				motion.lastRevealSeq = o.RevealSeq
+				animation.lastRevealSeq = o.RevealSeq
 			}
 			spotlightUnavailable := treeDisabled || !root.InView()
-			spotlight := resolveWorkspaceSpotlight(c, motion, o, spotlightUnavailable)
-			clear(motion.nextOpen)
+			spotlight := resolveWorkspaceSpotlight(c, animation, o, spotlightUnavailable)
+			clear(animation.nextOpen)
 
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
 				for pi := range projects {
@@ -295,9 +296,9 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					projDisabled := treeDisabled || proj.Disabled
 					projOpen := workspaceProjectOpen(proj)
 					projKey := "p:" + proj.ID
-					projWasOpen := motion.initialized && motion.openGroups[projKey]
+					projWasOpen := animation.initialized && animation.openGroups[projKey]
 					if *projOpen {
-						motion.nextOpen[projKey] = true
+						animation.nextOpen[projKey] = true
 					}
 
 					c.Key(projKey)
@@ -312,7 +313,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					row.Level(1).Disabled(projDisabled).FillWidth().MinWidth(0).
 						Height(workspaceProjectHeight).Shrink(0).
 						Padding(0, theme.SpaceTight).Gap(theme.SpaceInline).
-						AlignItems(ui.Center).Radius(theme.RadiusControl).Label(proj.Label)
+						AlignItems(ui.Center).Radius(tok.Radius.Control).Label(proj.Label)
 					if pi > 0 {
 						row.Margin(theme.SpaceTight, 0, 0, 0)
 					}
@@ -323,7 +324,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					if !projDisabled {
 						row.OnClick(func() { *projOpen = !*projOpen })
 					}
-					if animate && motion.initialized {
+					if animate && animation.initialized {
 						row.Transition(workspaceRowTransition)
 					} else {
 						row.Transition(workspaceImmediateTransition)
@@ -353,7 +354,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 							textColor = tok.Disabled.Text
 						}
 						ui.Text(c, proj.Label).Grow(1).MinWidth(0).
-							FontSize(theme.FontLabel).FontWeight(600).
+							FontSize(tok.Typography.Label).FontWeight(600).
 							TextColor(textColor).SingleLine().Ellipsis("…")
 
 						if o.OnProjectTail != nil {
@@ -378,7 +379,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						if o.ShowWorktrees && len(proj.Worktrees) > 0 {
 							for wi := range proj.Worktrees {
 								wt := &proj.Worktrees[wi]
-								renderWorkspaceWorktree(c, tree, motion, &spotlight, tok, black, rtl, proj, wt, projDisabled, o, animate, childAnimate, reduced, shouldReveal)
+								renderWorkspaceWorktree(c, tree, animation, &spotlight, tok, black, rtl, proj, wt, projDisabled, o, animate, childAnimate, reduced, shouldReveal)
 							}
 							return
 						}
@@ -424,9 +425,9 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 
 			bindWorkspaceJumpShortcuts(c, &spotlight, o, spotlightUnavailable)
 
-			motion.openGroups, motion.nextOpen = motion.nextOpen, motion.openGroups
-			motion.showWorktrees = o.ShowWorktrees
-			motion.initialized = true
+			animation.openGroups, animation.nextOpen = animation.nextOpen, animation.openGroups
+			animation.showWorktrees = o.ShowWorktrees
+			animation.initialized = true
 		})
 		if o.Footer != nil {
 			c.Key("footer")

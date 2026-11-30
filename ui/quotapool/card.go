@@ -2,6 +2,7 @@ package quotapool
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -39,8 +40,9 @@ type cardWindowKey struct {
 // scrollbars. Set [DetailCardOptions.MaxHeight] only when bounding the card to
 // a constrained container or viewport height.
 func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = defaultCardWidth
@@ -49,7 +51,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	if maxH <= 0 || math.IsNaN(float64(maxH)) || math.IsInf(float64(maxH), 0) {
 		maxH = 0
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	refreshing := pool.Refreshing
 	refreshTone := refreshAccentTone(tok, pool.Color)
 
@@ -76,7 +78,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				return
 			}
 			prog := float32(paintutil.CyclePhase(p.Now(), 950*time.Millisecond))
-			p.Clip(r, theme.RadiusPanel, func() {
+			p.Clip(r, tok.Radius.Panel, func() {
 				segW := r.W * 0.38
 				x0 := r.X - segW + (r.W+segW)*prog
 				bar := ui.Rect{X: x0, Y: r.Y, W: segW, H: 2}
@@ -90,7 +92,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				}
 				p.FillGradient(bar, grad, 1)
 			})
-			p.AnimationFrame()
+			motion.RequestFrame(p, ambientPace)
 		})
 	}
 
@@ -116,11 +118,11 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
 							if grp.Title != "" {
 								ui.Text(c, grp.Title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-									FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text)
+									FontSize(tok.Typography.Caption).FontWeight(600).TextColor(t.Text)
 							}
 							if grp.Subtitle != "" {
 								ui.Text(c, grp.Subtitle).Grow(1).Basis(0).MinWidth(0).SingleLine().Ellipsis("…").
-									TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+									TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(t.TextMuted)
 							}
 						})
 					}
@@ -146,7 +148,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 		// Header: brand icon, subscription title, optional account/status subtitle, refresh & close controls.
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
 			if pool.Icon != nil {
-				ui.Box(c).Size(24, 24).Shrink(0).Radius(6).Center().
+				ui.Box(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Control).Center().
 					Background(tok.Surface.Inset).
 					AccessHidden(true).
 					Children(func() {
@@ -161,12 +163,12 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						title = i18n.Text(c, "quotaPoolLabel", nil)
 					}
 					ui.Text(c, title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-						FontSize(theme.FontBody).FontWeight(600).LineHeight(1.25)
+						FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.25)
 					if badge := shortBadgeText(pool.Badge); badge != "" {
-						ui.Box(c).Height(18).Shrink(0).Padding(0, 5).Radius(4).Center().
+						ui.Box(c).Height(18).Shrink(0).Padding(0, 5).Radius(tok.Radius.Small).Center().
 							Background(tok.Status.Neutral.Surface).
 							Children(func() {
-								ui.Text(c, badge).FontSize(theme.FontMicro).FontWeight(650).LineHeight(1).TextColor(t.TextMuted).SingleLine()
+								ui.Text(c, badge).FontSize(tok.Typography.Micro).FontWeight(650).LineHeight(1).TextColor(t.TextMuted).SingleLine()
 							})
 					}
 				})
@@ -188,7 +190,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						subColor = refreshTone
 					}
 					txt := ui.Text(c, sub).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
-						FontSize(theme.FontCaption).TextColor(subColor).LineHeight(1.25)
+						FontSize(tok.Typography.Caption).TextColor(subColor).LineHeight(1.25)
 					if refreshing {
 						txt.Role(ui.RoleStatus)
 					}
@@ -263,7 +265,7 @@ func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode,
 
 	btn := ui.ButtonBase(c).Height(22).Shrink(0).
 		Padding(0, 7).PaddingStart(6).Gap(5).
-		Radius(theme.RadiusSmall).AlignItems(ui.Center).Justify(ui.Center).
+		Radius(tok.Radius.Small).AlignItems(ui.Center).Justify(ui.Center).
 		Label(actionLabel).Tooltip(actionLabel).KeepFocus().
 		Disabled(disabled || onChange == nil).DimDisabled(false)
 
@@ -297,15 +299,16 @@ func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode,
 		btn.Border(theme.BorderWidthBase, edge)
 	}
 	btn.Children(func() {
-		ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(dotColor).AccessHidden(true)
-		ui.Text(c, shortText).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).
+		ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Shrink(0).Background(dotColor).AccessHidden(true)
+		ui.Text(c, shortText).FontSize(tok.Typography.Micro).FontWeight(600).LineHeight(1).
 			TextColor(fg).SingleLine().AccessHidden(true)
 	})
 }
 
 func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled bool, onRefresh func()) {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
-	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(6).Center().
+	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Control).Center().
 		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(disabled || (onRefresh == nil && !refreshing))
 	if onRefresh != nil && !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onRefresh)
@@ -349,14 +352,14 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 			p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
 				p.Icon(glyph, r, fg)
 			})
-			p.AnimationFrame()
+			motion.RequestFrame(p, ambientPace)
 		})
 	})
 }
 
 func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduced bool) {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	warnAt := w.WarnAt
 	if warnAt <= 0 || !isFinite(warnAt) {
 		warnAt = pool.WarnAt
@@ -464,22 +467,22 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceControl).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Clip().AlignItems(ui.Baseline).Gap(5).Children(func() {
 				ui.Text(c, w.Label).MinWidth(0).Shrink(2).SingleLine().Ellipsis("…").
-					FontSize(theme.FontCaption).FontWeight(500).LineHeight(theme.LineHeightCaption)
+					FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(theme.LineHeightCaption)
 				if inlineNote != "" {
 					ui.Text(c, "·").Shrink(0).SingleLine().
-						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).
+						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).
 						AccessHidden(true)
 					ui.Text(c, inlineNote).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-						FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
+						FontSize(tok.Typography.Caption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
 				}
 			})
 			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
 				if w.ValueLabel != "" {
 					ui.Text(c, w.ValueLabel).SingleLine().
-						FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
+						FontSize(tok.Typography.Caption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
 				}
 				ui.Text(c, valText).SingleLine().
-					FontSize(theme.FontCaption).FontWeight(600).FontFeatures("tnum").LineHeight(theme.LineHeightCaption)
+					FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").LineHeight(theme.LineHeightCaption)
 			})
 		})
 

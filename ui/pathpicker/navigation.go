@@ -67,7 +67,7 @@ func renderOmnibar(
 		} else if highContrast {
 			frame.BorderColor(tok.Border.Strong)
 		}
-		oledControl(tok, frame, true, frame.FocusWithin(), theme.RadiusControl)
+		oledControl(tok, frame, true, frame.FocusWithin(), tok.Radius.Control)
 
 		frame.Children(func() {
 			leadIcon := icons.FolderOpen()
@@ -97,7 +97,7 @@ func renderOmnibar(
 			ed := ui.TextInputBase(c, &state.inputText).
 				Bind(&state.omnibarHandle).
 				Grow(1).MinWidth(0).Height(theme.ControlHeightMedium - 2).
-				Font("monospace").FontSize(theme.FontLabel).
+				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
 				TextColor(tok.Text.Primary).
 				Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
 				SelectionColor(tok.Selection.TextSurface).
@@ -121,7 +121,7 @@ func renderOmnibar(
 			// Quick clear filter button when a query tail is active.
 			if sess.parts.Query != "" && !o.Disabled {
 				c.Key("clear-filter")
-				clearBtn := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusSmall).Shrink(0).
+				clearBtn := ui.ButtonBase(c).Size(22, 22).Radius(tok.Radius.Small).Shrink(0).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Label(i18n.Text(c, "pathPickerClearFilter", nil)).
 					Tooltip(i18n.Text(c, "pathPickerClearFilter", nil)).
@@ -129,7 +129,7 @@ func renderOmnibar(
 				if clearBtn.Hovered() {
 					clearBtn.Background(neutralFace(tok, tok.Surface.Hover))
 				}
-				oledControl(tok, clearBtn, false, false, theme.RadiusSmall)
+				oledControl(tok, clearBtn, false, false, tok.Radius.Small)
 				clearBtn.Children(func() {
 					ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 				})
@@ -190,14 +190,14 @@ func renderBreadcrumbAndTools(
 					if folded && i == 1 {
 						c.Key("crumb-ellipsis")
 						parentTarget := segs[len(segs)-4].Path
-						elBtn := ui.ButtonBase(c).Height(22).Padding(0, 5).Radius(theme.RadiusSmall).
+						elBtn := ui.ButtonBase(c).Height(22).Padding(0, 5).Radius(tok.Radius.Small).
 							AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
 							Label("…").Tooltip(parentTarget).Disabled(o.Disabled).
 							KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
 						if elBtn.Hovered() {
 							elBtn.Background(neutralFace(tok, tok.Surface.Hover))
 						}
-						oledControl(tok, elBtn, false, false, theme.RadiusSmall)
+						oledControl(tok, elBtn, false, false, tok.Radius.Small)
 						elBtn.Children(func() {
 							ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 						})
@@ -210,7 +210,7 @@ func renderBreadcrumbAndTools(
 					}
 
 					c.Key(placeKey{"crumb", i, segCopy.Path})
-					btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(theme.RadiusSmall).
+					btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(tok.Radius.Small).
 						AlignItems(ui.Center).Gap(4).Shrink(0).
 						Label(segCopy.Label).Tooltip(segCopy.Path).
 						Disabled(o.Disabled || isLast).DimDisabled(false).
@@ -226,7 +226,7 @@ func renderBreadcrumbAndTools(
 					if isLast {
 						btn.Current(ui.CurrentPage)
 					}
-					oledControl(tok, btn, false, false, theme.RadiusSmall)
+					oledControl(tok, btn, false, false, tok.Radius.Small)
 					btn.Children(func() {
 						ink := tok.Text.Secondary
 						weight := 400
@@ -239,7 +239,7 @@ func renderBreadcrumbAndTools(
 						if segCopy.IsHome {
 							ui.Icon(c, icons.Home()).Size(11.5, 11.5).TextColor(ink).Shrink(0).AccessHidden(true)
 						}
-						ui.Text(c, segCopy.Label).FontSize(theme.FontCaption).FontWeight(weight).
+						ui.Text(c, segCopy.Label).FontSize(tok.Typography.Caption).FontWeight(weight).
 							TextColor(ink).SingleLine().AccessHidden(true)
 					})
 					if !isLast {
@@ -266,7 +266,7 @@ func renderBreadcrumbAndTools(
 			if o.CreatePolicy != CreateForbidden {
 				canNew := !o.Disabled && state.status == LoadReady && o.OnCreateDirectory != nil
 				c.Key("new-folder")
-				nfBtn := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(theme.RadiusControl).Shrink(0).
+				nfBtn := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(tok.Radius.Control).Shrink(0).
 					AlignItems(ui.Center).Gap(5).
 					Label(i18n.Text(c, "pathPickerNewFolder", nil)).
 					Tooltip(i18n.Text(c, "pathPickerNewFolder", nil)).
@@ -289,11 +289,11 @@ func renderBreadcrumbAndTools(
 				} else {
 					nfBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
 				}
-				oledControl(tok, nfBtn, true, state.creatingOpen, theme.RadiusControl)
+				oledControl(tok, nfBtn, true, state.creatingOpen, tok.Radius.Control)
 				nfBtn.Children(func() {
 					ui.Icon(c, icons.FolderPlus()).Size(12.5, 12.5).TextColor(nfInk).Shrink(0).AccessHidden(true)
 					ui.Text(c, i18n.Text(c, "pathPickerNewFolder", nil)).
-						FontSize(theme.FontCaption).FontWeight(500).TextColor(nfInk).SingleLine().AccessHidden(true)
+						FontSize(tok.Typography.Caption).FontWeight(500).TextColor(nfInk).SingleLine().AccessHidden(true)
 				})
 				onVisibleClick(nfBtn, func() {
 					if state.creatingOpen {
@@ -368,9 +368,9 @@ func renderPathPickerHelpTip(
 }
 
 func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRevealed, highContrast, disabled, compact bool) ui.Element {
-	height, pad, radius, gap, iconSize, fontSize := float32(24), float32(7), theme.RadiusControl, float32(4), float32(12), theme.FontCaption
+	height, pad, radius, gap, iconSize, fontSize := float32(24), float32(7), tok.Radius.Control, float32(4), float32(12), tok.Typography.Caption
 	if compact {
-		height, pad, radius, gap, iconSize, fontSize = 20, 6, theme.RadiusSmall, 3, 11, theme.FontMicro
+		height, pad, radius, gap, iconSize, fontSize = 20, 6, tok.Radius.Small, 3, 11, tok.Typography.Micro
 	}
 	hiddenActive := state.showHidden || autoRevealed
 	hiddenIcon := icons.EyeOff()
@@ -407,7 +407,7 @@ func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRev
 	oledControl(tok, hBtn, true, hiddenActive, radius)
 	hBtn.Children(func() {
 		ui.Icon(c, hiddenIcon).Size(iconSize, iconSize).TextColor(hInk).Shrink(0).AccessHidden(true)
-		ui.Text(c, ".").Font("monospace").FontSize(fontSize).FontWeight(700).
+		ui.Text(c, ".").Font(tok.Typography.MonoFont).FontSize(fontSize).FontWeight(700).
 			TextColor(hInk).SingleLine().AccessHidden(true)
 	})
 	return hBtn

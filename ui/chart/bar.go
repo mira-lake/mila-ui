@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -69,8 +70,8 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	if format == nil {
 		format = lineFormatValue
 	}
-	t := theme.TokensFor(c.Theme())
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	t := theme.TokensOf(c)
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	before := s.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
@@ -97,12 +98,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			return
 		}
 		if !validChartRange(o.Range) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
+			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
 		g := state.barGeometry(o.Mode)
 		if !g.valid || (o.Mode == BarNormalized && len(state.targets) > 0) {
-			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
+			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
 		value, ticks := state.barScale(g, o)
@@ -128,7 +129,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			axis = chart.Axes{Left: leftTicks, Bottom: bottomTicks}
 		}
 		axis.Label = func(side chart.Side, tick chart.Tick) {
-			text := ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			text := ui.Text(c, tick.Label).NoWrap().FontSize(t.Typography.Micro).TextColor(t.Chart.Axis).FontFeatures("tnum")
 			if o.Horizontal && side == chart.Left {
 				text.MaxWidth(88).SingleLine()
 			}
@@ -348,9 +349,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						}
 						c.Key(struct{ Category, Series string }{p.ID, series.ID})
 						mark := chart.Rect(c, x, y).Background(color).Label(p.Label + ", " + series.Label + ": " + format(series.Values[i]))
-						const barRadius = float32(4)
+						barRadius := t.Radius.Control
 						if segmentedStacked && series.Values[i] != 0 {
-							mark.Radius(segmentedRadiusDIP)
+							mark.Radius(barRadius)
 						} else if series.Values[i] != 0 {
 							roundPos := o.Mode == BarGrouped || state.stackEnds[i].positive == k+1
 							roundNeg := o.Mode == BarGrouped || state.stackEnds[i].negative == k+1
@@ -469,11 +470,11 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 		}
 		if !visible {
-			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
+			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		} else if !known {
-			ui.Text(c, i18n.Text(c, "lineAllMissing", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
+			ui.Text(c, i18n.Text(c, "lineAllMissing", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		} else if !o.Disabled && !o.HideHelp {
-			ui.Text(c, i18n.Text(c, helpKey, nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+			ui.Text(c, i18n.Text(c, helpKey, nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {

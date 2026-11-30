@@ -89,12 +89,13 @@ type sparklineInputState struct {
 // readout and point scrubbing. Caller-owned state stays detached and starts no
 // timers or background sampling jobs.
 func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	format := o.FormatValue
 	if format == nil {
 		format = lineFormatValue
 	}
-	t := theme.TokensFor(c.Theme())
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	t := theme.TokensOf(c)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	var before string
 	activated := ""
 
@@ -154,7 +155,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		if invalidRange {
 			s.selected = -1
 			area.Children(func() {
-				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).SingleLine()
+				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).SingleLine()
 			})
 			return
 		}
@@ -201,7 +202,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			active := guard.active(c, r, p.Visible())
-			paint.draw(p, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced || !active, t)
+			paint.draw(p, interactivePace, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced || !active, t)
 		})
 	}
 
@@ -265,7 +266,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 			header.Children(func() {
 				if o.Label != "" {
-					ui.Text(c, o.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text.Secondary).SingleLine()
+					ui.Text(c, o.Label).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Secondary).SingleLine()
 				}
 				if showReadout || o.Label != "" || len(s.points) > 0 {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
@@ -301,9 +302,9 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	primaryText, secondaryText, numericVal, isMissing, inspecting := sparklineReadoutStrings(c, s, o, format)
 
 	valSize := float32(21)
-	subSize := theme.FontCaption
+	subSize := t.Typography.Caption
 	if inline {
-		valSize = theme.FontLabel
+		valSize = t.Typography.Label
 		subSize = 11.5
 	}
 

@@ -18,7 +18,7 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 	c.Key("exec-perm-section")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
 		ui.Text(c, permLabel).
-			FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+			FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if len(o.Permissions) <= 3 && !narrow {
@@ -93,7 +93,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		Height(32).
 		Padding(0, 9).
 		Gap(6).
-		Radius(theme.RadiusControl).
+		Radius(tok.Radius.Control).
 		AlignItems(ui.Center).
 		Justify(ui.Start).
 		Disabled(disabled).
@@ -139,7 +139,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		if p.Icon != nil {
 			ui.Icon(c, p.Icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
 		if active {
 			checkColor := iconColor
 			if p.Tone == PermissionToneMuted {

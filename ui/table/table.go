@@ -41,8 +41,8 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 		state.HeaderCell = o.HeaderCell
 		defer func() { state.HeaderCell = previous }()
 	}
-	motion.SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
-	tok := theme.TokensFor(c.Theme())
+	motion.SetRowMotion(state, motion.Reduced(c, o.ReduceMotion))
+	tok := theme.TokensOf(c)
 	sortedSurface := tok.Surface.Base
 	if o.HideSortColumnSurface {
 		sortedSurface = ui.Transparent
@@ -85,6 +85,7 @@ func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) boo
 // An empty message uses the localized default. Table calls it for zero rows.
 // When composing a native collection directly, check the row count before calling.
 func EmptyState(c *ui.Context, table ui.Element, message string) {
+	tok := theme.TokensOf(c)
 	if message == "" {
 		message = i18n.Text(c, "tableEmpty", nil)
 	}
@@ -92,7 +93,7 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 		c.Key("mila-table-empty")
 		ui.Column(c).Absolute().Top(c.Theme().Space(8)).Left(0).Right(0).Bottom(0).
 			Padding(theme.SpaceControl).Center().Children(func() {
-			ui.Text(c, message).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleStatus)
+			ui.Text(c, message).FontSize(tok.Typography.Body).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleStatus)
 		})
 	})
 }
@@ -100,13 +101,13 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 // ApplyStyle applies shared table width, typography, surface, border and label
 // to this build's table without changing its rows, selection or ordering.
 func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	styled := table.
-		FillWidth().MinWidth(0).FontSize(theme.FontBody).
+		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
 		Background(tok.Surface.Canvas).Border(1, tok.Border.Base).FocusRingColor(tok.Focus.Ring).
-		Radius(c.Theme().Radius).Label(label)
+		Radius(tok.Radius.Card).Label(label)
 	if tok.Mode == theme.AppearanceBlack {
-		r := c.Theme().Radius
+		r := tok.Radius.Card
 		brState := theme.CornerBracketRest
 		if table.FocusVisible() {
 			brState = theme.CornerBracketFocus

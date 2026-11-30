@@ -257,8 +257,8 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(theme.Theme(true))
-				measuredStatus, _ = c.MeasureText(0, ui.Span{Text: "Completed", Size: theme.FontBody, Weight: 500})
-				measuredDetail, _ = c.MeasureText(0, ui.Span{Text: "Details", Size: theme.FontCaption, Weight: 400})
+				measuredStatus, _ = c.MeasureText(0, ui.Span{Text: "Completed", Size: theme.TokensOf(c).Typography.Body, Weight: 500})
+				measuredDetail, _ = c.MeasureText(0, ui.Span{Text: "Details", Size: theme.TokensOf(c).Typography.Caption, Weight: 400})
 				ui.Column(c).Width(width).Children(func() {
 					working.WorkingBar(c, working.WorkingBarOptions{
 						Visible:         true,

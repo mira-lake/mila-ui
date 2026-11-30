@@ -104,7 +104,7 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 			Bind(&state.searchInput).
 			Grow(1).MinWidth(0).Height(28).
 			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(theme.FontLabel).
+			FontSize(tok.Typography.Label).
 			TextColor(tok.Text.Primary).
 			Padding(0).
 			FocusRing(false).
@@ -127,7 +127,7 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 		escape = keys.Shortcut(inp, 0, ui.KeyEscape)
 
 		c.Key("exec-search-clear")
-		clr := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusControl).
+		clr := ui.ButtonBase(c).Size(22, 22).Radius(tok.Radius.Control).
 			AlignItems(ui.Center).Justify(ui.Center).
 			Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
 			Label(i18n.Text(c, "selectClear", nil))
@@ -166,14 +166,14 @@ func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o Executio
 	c.Key("exec-scope-header")
 	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
-			ui.Text(c, title).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+			ui.Text(c, title).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 			if count > 0 {
-				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 		})
 		if !o.Disabled {
 			c.Key("exec-search-trigger")
-			btn := ui.ButtonBase(c).Size(26, 26).Radius(theme.RadiusControl).Shrink(0).
+			btn := ui.ButtonBase(c).Size(26, 26).Radius(tok.Radius.Control).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Cursor(ui.CursorPointer).
 				Label(placeholder)
@@ -238,7 +238,7 @@ func renderExecutionModelList(
 			c.Key("exec-model-empty")
 			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 			})
 			return
 		}
@@ -250,7 +250,7 @@ func renderExecutionModelList(
 			disabled := o.Disabled || model.Disabled
 
 			c.Key(id)
-			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(theme.RadiusControl).AlignItems(ui.Center)
+			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(tok.Radius.Control).AlignItems(ui.Center)
 			if state.revealHighlight && id == state.highlightID {
 				rowWrap.ScrollIntoView()
 				state.revealHighlight = false
@@ -286,7 +286,7 @@ func renderExecutionModelList(
 				row := ui.ButtonBase(c).
 					Grow(1).MinWidth(0).FillHeight().
 					Gap(7).
-					Radius(theme.RadiusControl).
+					Radius(tok.Radius.Control).
 					Background(ui.Transparent).
 					AlignItems(ui.Center).
 					Justify(ui.Start).
@@ -350,13 +350,13 @@ func renderExecutionModelList(
 						txtColor = tok.Text.Muted
 					}
 					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
-						ui.Text(c, model.Label).MinWidth(0).FontSize(theme.FontLabel).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+						ui.Text(c, model.Label).MinWidth(0).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						if showFavDot {
 							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
 						}
 					})
 					if displayMeta != "" {
-						ui.Text(c, displayMeta).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -367,7 +367,7 @@ func renderExecutionModelList(
 					if model.Favorite {
 						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
-					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(theme.RadiusSmall).Shrink(0).
+					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(tok.Radius.Small).Shrink(0).
 						Background(ui.Transparent).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Cursor(ui.CursorPointer).KeepFocus().

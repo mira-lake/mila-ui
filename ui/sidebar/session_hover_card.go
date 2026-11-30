@@ -189,7 +189,7 @@ func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOption
 // background worker digest with an optional family panel link). It can be used
 // directly inside settings previews or custom overlays.
 func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	unread := status.SessionHasUnread(o.Status.Tone, o.Status.Unread)
 
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
@@ -209,7 +209,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 					status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: o.WorktreeBranch})
 				}
 				ui.Text(c, o.Title).Grow(1).MinWidth(0).
-					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.32).
+					FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.32).
 					TextColor(tok.Text.Primary).MaxLines(2).Selectable()
 				if o.Runtime != "" {
 					status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: o.Runtime})
@@ -238,7 +238,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 				status.SessionStatusDot(c, statusOpts)
 				ui.Text(c, summary).Grow(1).MinWidth(0).
-					FontSize(theme.FontCaption).LineHeight(1.4).
+					FontSize(tok.Typography.Caption).LineHeight(1.4).
 					TextColor(tok.Text.Secondary).Selectable()
 			})
 		})
@@ -268,17 +268,17 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 							if f.Icon != nil {
 								ui.Icon(c, f.Icon).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 							}
-							ui.Text(c, f.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+							ui.Text(c, f.Label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 						})
 						valColor := tok.Text.Primary
 						if f.Muted {
 							valColor = tok.Text.Secondary
 						}
 						val := ui.Text(c, f.Value).Grow(1).MinWidth(0).
-							FontSize(theme.FontCaption).FontFeatures("tnum").
+							FontSize(tok.Typography.Caption).FontFeatures("tnum").
 							TextColor(valColor).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
 						if f.Monospace {
-							val.Font("monospace")
+							val.Font(tok.Typography.MonoFont)
 						}
 					})
 				}
@@ -293,7 +293,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 				if hasWorkers {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.Text(c, "sessionHoverWorkersHeading", nil)).
-							Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
+							Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
 						if o.ActiveWorkers > 0 {
 							status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
 								Count: o.ActiveWorkers,
@@ -323,11 +323,11 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 										ReduceMotion: o.ReduceMotion,
 									})
 									ui.Text(c, w.Title).Grow(1).MinWidth(0).
-										FontSize(theme.FontCaption).TextColor(tok.Text.Primary).
+										FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).
 										SingleLine().Ellipsis("…").Selectable()
 									if w.Detail != "" {
 										ui.Text(c, w.Detail).Shrink(0).
-											FontSize(theme.FontMicro).FontFeatures("tnum").
+											FontSize(tok.Typography.Micro).FontFeatures("tnum").
 											TextColor(tok.Text.Muted).SingleLine()
 									}
 									if w.Runtime != "" {
@@ -337,7 +337,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 							}
 							if extra := len(o.Workers) - shown; extra > 0 {
 								ui.Text(c, i18n.Text(c, "sessionHoverWorkersMore", map[string]any{"count": extra})).
-									FontSize(theme.FontMicro).TextColor(tok.Text.Muted)
+									FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 							}
 						})
 					}
@@ -357,7 +357,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 					action.Children(func() {
 						ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 							ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Action.InlineText).AccessHidden(true)
-							ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Action.InlineText).SingleLine().Ellipsis("…").AccessHidden(true)
+							ui.Text(c, actionLabel).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Action.InlineText).SingleLine().Ellipsis("…").AccessHidden(true)
 						})
 						chevron := icons.ChevronRight()
 						if c.Direction() == ui.RightToLeft {

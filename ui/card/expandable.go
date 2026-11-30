@@ -1,6 +1,7 @@
 package card
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -54,8 +55,7 @@ type ExpandableCardOptions struct {
 // state but cannot receive input or accessibility focus. Escape closes from
 // inside the card and returns focus to its header. Key independent instances.
 func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, content func()) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	divider := tok.Border.Subtle
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
 	if o.Flat {
@@ -78,7 +78,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	if expandableCardWidth(width) {
 		root.Width(width).MaxWidthPercent(100)
 	}
-	reduced := c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, false)
 	if !o.Flat && expandableCardWidth(o.Width) && expandableCardWidth(o.ExpandedWidth) && o.ExpandedWidth != o.Width {
 		if reduced {
 			root.Transition(ui.ElementTransition{Width: true, Duration: -1})
@@ -125,7 +125,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				tok.ApplyInteractive(trigger, false, trigger.Hovered(), trigger.Pressed()).BorderWidth(0).Radius(0)
 			}
 			if o.Flat {
-				trigger.Padding(4, 8).Radius(t.Radius)
+				trigger.Padding(4, 8).Radius(tok.Radius.Control)
 				if o.Actions != nil {
 					trigger.PaddingEnd(6)
 				}
@@ -159,14 +159,14 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					if o.Flat {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, o.Title).FontSize(theme.FontLabel).FontWeight(600).MinWidth(0).SingleLine()
+							ui.Text(c, o.Title).FontSize(tok.Typography.Label).FontWeight(600).MinWidth(0).SingleLine()
 							c.Key("summary")
 							expandableCardSummary(c, o, tok.Text.Muted)
 						})
 					} else {
-						ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).SingleLine()
+						ui.Text(c, o.Title).FontSize(tok.Typography.Body).FontWeight(500).MinWidth(0).SingleLine()
 					}
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Hidden(o.Description == "")
+					ui.Text(c, o.Description).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Hidden(o.Description == "")
 				})
 				if !o.Flat {
 					c.Key("summary")
@@ -280,8 +280,9 @@ func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger 
 }
 
 func expandableCardSummary(c *ui.Context, o ExpandableCardOptions, ink ui.Color) {
+	tok := theme.TokensOf(c)
 	row := ui.Row(c).MinWidth(0).MaxWidthPercent(45).Shrink(1).Gap(theme.SpaceMicro).
-		FontSize(theme.FontCaption).TextColor(ink).Hidden(o.Summary == nil)
+		FontSize(tok.Typography.Caption).TextColor(ink).Hidden(o.Summary == nil)
 	if o.Flat {
 		row.MaxWidthPercent(35).Shrink(0)
 	}

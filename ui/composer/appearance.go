@@ -6,7 +6,6 @@ import (
 )
 
 const (
-	composerCardRadius             float32 = theme.RadiusPanel
 	composerCardGap                float32 = 8
 	composerNarrowThreshold        float32 = 420
 	composerDefaultMinLines                = 2
@@ -14,7 +13,6 @@ const (
 	composerDefaultExpanded        float32 = 280
 	composerExpandBadgeSize        float32 = 22
 	composerExpandBadgeIconSize    float32 = 12
-	composerExpandBadgeRadius      float32 = theme.RadiusControl
 	composerExpandBadgeRestOpacity float32 = 0.62
 )
 
@@ -41,10 +39,12 @@ type composerPalette struct {
 }
 
 func composerTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	if appearance != nil && appearance.Theme == c.Theme() {
-		return theme.TokensForAppearance(appearance)
+	if theme.AppearanceOf(c) == nil && appearance != nil && appearance.Theme == c.Theme() {
+		tok := appearance.Tokens()
+		tok.ReduceTransparency = c.Preferences().ReduceTransparency
+		return tok
 	}
-	return theme.TokensFor(c.Theme())
+	return theme.TokensOf(c)
 }
 
 func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint) composerPalette {
@@ -206,4 +206,12 @@ func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color
 // insideStroke paints a perimeter without changing layout or replacing DrawOver.
 func insideStroke(e ui.Element, width float32, color ui.Color) {
 	e.InsetShadow(0, 0, 0, width, color)
+}
+
+func styleComposerFloating(panel ui.Element, tok theme.Tokens, appearance *theme.Appearance) {
+	if appearance != nil && appearance.Theme == nil {
+		tok.ApplyFloating(panel, appearance)
+		return
+	}
+	tok.ApplyFloating(panel)
 }

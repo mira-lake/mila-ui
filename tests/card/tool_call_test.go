@@ -751,13 +751,13 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 				t.Errorf("group badge baseline drifted: summary=%.2f failure=%.2f", mid(grpSummary), mid(grpFail))
 			}
 
-			// Verify summary typography matches theme.FontCaption (12 DIP) and truncates
+			// Verify summary typography matches the caption role and truncates
 			// cleanly with an independent summary click target on narrow widths.
 			summaryClicks := 0
 			narrowTT := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(appearance.Theme)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(6).Children(func() {
-					ui.Text(c, "caption-ref").FontSize(theme.FontCaption).SingleLine()
+					ui.Text(c, "caption-ref").FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()
 					card.ToolCall(c.Key("narrow-edit"), &open, card.ToolCallOptions{
 						Style:            card.ToolCallOutlined,
 						Name:             "Edit",
@@ -856,7 +856,7 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			var wantStatusW float32
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(ui.DarkTheme())
-				wantStatusW = measureLabel(c, statusText, c.Theme().Font, theme.FontMicro, 500, "")
+				wantStatusW = measureLabel(c, statusText, c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
 				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(16).Children(func() {
 					card.ToolGroup(c.Key("grp"), &group, card.ToolGroupOptions{
 						Style:  card.ToolGroupContained,
@@ -902,8 +902,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		var wantCompactW, wantElapsedW float32
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(ui.DarkTheme())
-			wantCompactW = measureLabel(c, "Approve", c.Theme().Font, theme.FontMicro, 500, "")
-			wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
+			wantCompactW = measureLabel(c, "Approve", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
+			wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
 			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
 				card.ToolCall(c.Key("tight"), &open, card.ToolCallOptions{
 					Style:         card.ToolCallOutlined,
@@ -946,8 +946,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		var wantStatusW, wantElapsedW float32
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			c.SetTheme(ui.DarkTheme())
-			wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.FontMicro, 500, "")
-			wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
+			wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
+			wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
 			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
 				card.ToolCall(c.Key("icon-only"), &open, card.ToolCallOptions{
 					Style:     card.ToolCallOutlined,
@@ -993,8 +993,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			var wantStatusW, wantElapsedW float32
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(ui.DarkTheme())
-				wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.FontMicro, 500, "")
-				wantElapsedW = measureLabel(c, "0.7 s", "monospace", theme.FontMicro, 400, "tnum")
+				wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
+				wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
 				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
 					card.ToolCall(c.Key("empty-name"), &open, card.ToolCallOptions{
 						Style:     card.ToolCallOutlined,

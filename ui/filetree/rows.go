@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -10,6 +11,7 @@ import (
 )
 
 func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dirRowHook, indentClicked, indentDouble bool) {
+	styleTokens := theme.TokensOf(c)
 	m, o, tok := v.m, v.o, v.tok
 	n, row := m.index[key], m.Rows[key]
 	missing := n == nil
@@ -37,9 +39,9 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				v.nameEditor(c)
 				if docked {
-					ui.Text(c, key.Ref.Path).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.Text(c, key.Ref.Path).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 					if missing {
-						ui.Text(c, fileTreeText(c, "Missing")).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text)
+						ui.Text(c, fileTreeText(c, "Missing")).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text)
 					}
 				}
 			})
@@ -61,12 +63,12 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				} else {
 					label = ui.RichText(c, fileTreeSpans(row.Label, m.query, tok.Selection.TextSurface)...)
 				}
-				label.FontSize(theme.FontBody).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
+				label.FontSize(styleTokens.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				if m.query != "" && !n.Directory {
-					ui.RichText(c, fileTreeSpans(filepath.Dir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.RichText(c, fileTreeSpans(filepath.Dir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 				}
 				if n.Error != "" {
-					ui.Text(c, n.Error).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).FillWidth()
+					ui.Text(c, n.Error).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()
 				}
 			})
 		}
@@ -139,6 +141,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 }
 
 func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
+	styleTokens := theme.TokensOf(c)
 	o, tok := v.o, v.tok
 	retry := n.Directory && n.Error != "" && o.Read != nil
 	readState := n.Loading || retry || n.Directory && (!n.Loaded || n.Partial)
@@ -156,18 +159,18 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 		}
 		if n.Modified {
 			slot(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(tok.Text.Muted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
+				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tok.Text.Muted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
 			})
 		}
 		if n.Directory && n.ContainsChanges {
 			slot(func() {
-				ui.Box(c).Size(5, 5).Radius(3).Background(tok.Status.Warning.Mark).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
+				ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
 			})
 		}
 		if n.Loading {
 			slot(func() {
 				label := fileTreeText(c, "Loading")
-				if c.Preferences().ReduceMotion {
+				if motion.Reduced(c, false) {
 					ui.Icon(c, icons.LoaderCircle()).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).
 						Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
 				} else {
@@ -199,14 +202,14 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 			if !n.Loaded {
 				key = "Unloaded"
 			}
-			ui.Text(c, fileTreeText(c, key)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Text(c, fileTreeText(c, key)).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 		}
 		if n.ReadOnly {
 			slot(func() { ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly")) })
 		}
 		if n.Status != "" {
 			slot(func() {
-				ui.Text(c, n.Status).Font("monospace").FontSize(theme.FontCaption).FontWeight(500).
+				ui.Text(c, n.Status).Font(styleTokens.Typography.MonoFont).FontSize(styleTokens.Typography.Caption).FontWeight(500).
 					TextColor(fileTreeTone(tok, n.StatusTone)).SingleLine().Tooltip(n.StatusLabel).Label(n.StatusLabel)
 			})
 		}

@@ -99,7 +99,7 @@ func renderOrchBlockPill(
 		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
 	}
 
-	pill := ui.Row(c).Size(pillW, orchPillHeight).Padding(0, orchPillInset).Radius(theme.RadiusControl).
+	pill := ui.Row(c).Size(pillW, orchPillHeight).Padding(0, orchPillInset).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(pillAccLabel)
 	if !o.Disabled {
 		pill.Focusable()
@@ -386,12 +386,12 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 		case access.checkedOut:
 			ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
 			label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(600).TextColor(textCol).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 		case blk.Kind == composercore.TurnBlockBarrier:
 			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			ui.Text(c, blk.ShortLabel(0)).
-				FontSize(theme.FontCaption).FontWeight(600).TextColor(textCol).
+				FontSize(tok.Typography.Caption).FontWeight(600).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 		case blk.Kind == composercore.TurnBlockBatch:
 			bIcon, bTone, silent := batchPillTone(tok, batchProg)
@@ -404,21 +404,21 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			if label == "" {
 				label = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
 			}
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 
 			fracBg, fracInk := neutralFace(tok, tok.Surface.Base), tok.Text.Muted
 			if !silent {
 				fracBg, fracInk = neutralFace(tok, bTone.Surface), bTone.Text
 			}
-			fracPill := ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(fracBg).
+			fracPill := ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(fracBg).
 				AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
 			if tok.Mode == theme.AppearanceBlack && !silent {
 				fracPill.Border(1, bTone.Border)
 			}
 			fracPill.Children(func() {
 				ui.Text(c, formatBatchFraction(batchProg)).
-					FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(fracInk).SingleLine()
+					FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(fracInk).SingleLine()
 			})
 		case access.callback:
 			ui.Icon(c, icons.Bot()).Size(11, 11).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
@@ -426,41 +426,41 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			if label == "" {
 				label = i18n.Text(c, "composerOrchCallbackBadge", nil)
 			}
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			if len(blk.Messages) > 1 {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(neutralFace(tok, tok.Status.Info.Surface)).
+				ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(neutralFace(tok, tok.Status.Info.Surface)).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Status.Info.Text).SingleLine()
+						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Status.Info.Text).SingleLine()
 				})
 			}
 		default:
 			// Neutral turn number badge
-			ui.Row(c).Size(16, 16).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
+			ui.Row(c).Size(16, 16).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).
 				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
+				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
 			})
 
 			label := blk.ShortLabel(0)
 			if label == "" {
 				label = "…"
 			}
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(textCol).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 
 			if attCount := blockAttachmentCount(blk); attCount > 0 {
 				ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
 					ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 
 			if len(blk.Messages) > 1 {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(theme.RadiusSmall).Background(tok.Surface.Subtle).
+				ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		}
@@ -482,7 +482,7 @@ func renderOrchMicroAction(
 	// floating hover preview card above this pill, so a second native tooltip would
 	// overlap underneath it. Instead, hovered/focused micro-action labels surface
 	// cleanly in the preview card's footer while .Label(label) preserves a11y.
-	b := ui.ButtonBase(c).Size(orchMicroBtnSize, orchMicroBtnSize).Radius(theme.RadiusSmall).Shrink(0).
+	b := ui.ButtonBase(c).Size(orchMicroBtnSize, orchMicroBtnSize).Radius(tok.Radius.Small).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).KeepFocus()
 	underPointer := b.Hovered() || b.Pressed()
@@ -525,9 +525,9 @@ func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge 
 	back := ui.Rect{X: r.X + dx, Y: r.Y + offset, W: r.W, H: r.H}
 	paint := func() {
 		if tok.Mode != theme.AppearanceBlack {
-			p.Fill(back, tok.Surface.Base, theme.RadiusControl)
+			p.Fill(back, tok.Surface.Base, tok.Radius.Control)
 		}
-		p.Stroke(back, stackEdge, theme.RadiusControl, orchPillBorder)
+		p.Stroke(back, stackEdge, tok.Radius.Control, orchPillBorder)
 	}
 	p.Clip(trailClip, 0, paint)
 	p.Clip(bottomClip, 0, paint)

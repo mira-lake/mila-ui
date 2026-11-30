@@ -22,7 +22,7 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, theme.TokensFor(c.Theme()), toolCallMotion{})
+	box, _ := toolCallHeaderWithTrailing(c, ui.Element{}, expanded, o, openness, theme.TokensOf(c), toolCallMotion{})
 	return box
 }
 
@@ -64,7 +64,7 @@ func toolCallHeaderWithTrailing(c *ui.Context, stateOwner ui.Element, expanded *
 				tok.ApplyInteractive(act, false, act.Hovered(), act.Pressed()).BorderWidth(0)
 				ink = tok.Action.OnGhost
 			}
-			act.Radius(5)
+			act.Radius(tok.Radius.Control)
 			act.Children(func() { ui.Icon(c, a.Icon).Size(14, 14).TextColor(ink).AccessHidden(true) })
 			act.OnClick(a.OnClick)
 		})
@@ -133,7 +133,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 	}
 	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
-	applyToolHeadRadius(head, face, layout, openness, showingDetail, c.Direction())
+	applyToolHeadRadius(head, face, layout, openness, showingDetail, c.Direction(), tok.Radius.Card)
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
 	if black && disclose {
 		// Mark the active heading, including when its card encloses an open detail.
@@ -146,7 +146,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 			head.Children(func() {
 				ui.Box(c.Key("heading-mark")).Absolute().Start(4).Top(5).Bottom(5).Width(width).
-					Background(ink).Radius(1).PassThrough().AccessHidden(true)
+					Background(ink).Radius(tok.Radius.Micro).PassThrough().AccessHidden(true)
 			})
 		}
 	} else if hovered {
@@ -204,7 +204,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		busyInk = tok.Text.Muted
 	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	iconHovered := !head.IsDisabled() && (head.Hovered() || box.Hovered())
 	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
 	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
@@ -262,7 +262,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 		var name ui.Element
 		if isGroup || filters != nil || !rowPlan.hideName {
-			name = ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(theme.FontLabel).FontWeight(600).TextColor(nameInk).
+			name = ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(tok.Typography.Label).FontWeight(600).TextColor(nameInk).
 				MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 			if !isGroup && filters == nil {
 				switch {
@@ -284,7 +284,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				// phantom inter-item gap while head.Label retains full summary.
 			} else if !interactiveSummary && !hasDiffStats && !showFailure {
 				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).FontSize(theme.FontCaption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+					return ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			} else {
 				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
@@ -304,7 +304,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 							renderSummaryLink(c, o, tok, summary, summaryRoll)
 						} else {
 							renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(theme.FontCaption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 							})
 						}
 					}
@@ -313,9 +313,9 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 					}
 					if showFailure {
 						if summary != "" || hasDiffStats {
-							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0)
+							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
 						}
-						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(theme.FontCaption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
 					}
 				})
 			}
@@ -328,7 +328,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				pillPadX = rowPlan.pillPadX
 			}
 			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, pillPadX).Shrink(0)
-			theme.ApplyToneSurface(pill, tone, false).Radius(4)
+			tok.ApplyToneSurface(pill, tone, false)
 			if black {
 				pill.Background(tok.Surface.Canvas)
 			}
@@ -339,7 +339,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 			pill.AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
 				renderToolCallRollText(c.Key("status-roll"), statusRoll, displayStatus, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).FontSize(theme.FontMicro).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+					return ui.Text(c, text).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 			})
 		}
@@ -350,7 +350,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			if !isGroup && filters == nil {
 				elapsedMin = rowPlan.elapsedMinWidth
 			}
-			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).
+			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).
 				TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			if elapsedMin > 0 {
 				elapsedText.MinWidth(elapsedMin).MaxWidthPercent(35)
@@ -381,8 +381,8 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	return box, head
 }
 
-func applyToolHeadRadius(head, face ui.Element, layout toolHeadLayout, openness float32, showingDetail bool, direction ui.Direction) {
-	r := theme.RadiusCard - 1
+func applyToolHeadRadius(head, face ui.Element, layout toolHeadLayout, openness float32, showingDetail bool, direction ui.Direction, cardRadius float32) {
+	r := theme.NestedRadius(cardRadius, theme.BorderWidthBase)
 	tl, tr, br, bl := r, r, r, r
 	switch {
 	case layout.mode == toolHeadGroupContained:
@@ -413,9 +413,9 @@ func renderToolSettledMark(c *ui.Context, o ToolCallOptions, tok theme.Tokens, t
 	case !success && !o.Failed && !o.Attention && o.SoftAttention && failureText == "":
 		// Subdued amber indicator dot for deferrable/optional questions
 		// without escalating the card surface or status pill to warning.
-		ui.Box(c).Size(7, 7).Radius(3.5).Background(tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32))
+		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32))
 	case !success && !o.Failed && !o.Attention && failureText == "" && o.StatusColor.A != 0:
-		ui.Box(c).Size(7, 7).Radius(3.5).Background(tone.Mark)
+		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tone.Mark)
 	case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":
 		ui.Icon(c, icons.CircleDashed()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 	default:
@@ -436,7 +436,7 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 		summaryLabel = summary
 	}
 	btn := ui.ButtonBase(c.Key("summary-target")).MinWidth(0).Shrink(1).MinHeight(20).Padding(0).
-		AlignItems(ui.Center).Radius(3).Cursor(ui.CursorPointer).
+		AlignItems(ui.Center).Radius(tok.Radius.Small).Cursor(ui.CursorPointer).
 		Label(summaryLabel).Tooltip(summaryLabel).OnClick(o.OnOpenSummary)
 	tok.ConfigureFocusRing(btn, false).FocusRingOffset(1)
 	ink := tok.Action.InlineText
@@ -445,7 +445,7 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 	}
 	btn.Children(func() {
 		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, ink, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-			txt := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+			txt := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
 			if !ghost && (btn.Hovered() || btn.FocusVisible()) {
 				txt.Underline()
 			}
@@ -457,11 +457,11 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 func renderDiffStats(c *ui.Context, stats *ToolCallDiffStats, tok theme.Tokens, splitLayer bool) {
 	ui.Row(c.Key("diff-stats")).IgnoreInput(splitLayer).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
 		if stats.Added > 0 {
-			ui.Text(c, "+"+strconv.Itoa(stats.Added)).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
+			ui.Text(c, "+"+strconv.Itoa(stats.Added)).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
 				TextColor(tok.Diff.AddedText).Shrink(0).SingleLine()
 		}
 		if stats.Deleted > 0 {
-			ui.Text(c, "−"+strconv.Itoa(stats.Deleted)).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
+			ui.Text(c, "−"+strconv.Itoa(stats.Deleted)).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
 				TextColor(tok.Diff.DeletedText).Shrink(0).SingleLine()
 		}
 	})
@@ -496,19 +496,19 @@ func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOpti
 				maxPct = 34
 			}
 		}
-		count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(4).Background(tok.Surface.Inset)
+		count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(tok.Radius.Small).Background(tok.Surface.Inset)
 		if tok.Mode == theme.AppearanceBlack {
 			count.Border(theme.BorderWidthBase, tok.Border.Subtle)
 		}
 		count.MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
 			if summary != "" {
-				ui.Text(c, summary).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, summary).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…")
 			}
 			if showFailure {
 				if summary != "" {
-					ui.Text(c, "·").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Shrink(0)
+					ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0)
 				}
-				ui.Text(c, failureText).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Status.Danger.Text).Shrink(0).SingleLine()
+				ui.Text(c, failureText).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Status.Danger.Text).Shrink(0).SingleLine()
 			}
 		})
 	}

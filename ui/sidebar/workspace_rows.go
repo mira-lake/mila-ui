@@ -242,7 +242,7 @@ func renderWorkspaceWorktree(
 	row.Level(2).Disabled(wtDisabled).Selected(selected).
 		FillWidth().MinWidth(0).Height(workspaceWorktreeHeight).Shrink(0).
 		Padding(0, theme.SpaceTight).PaddingStart(workspaceWorktreeIndent).
-		Gap(theme.SpaceMicro).AlignItems(ui.Center).Radius(theme.RadiusControl).
+		Gap(theme.SpaceMicro).AlignItems(ui.Center).Radius(tok.Radius.Control).
 		Label(wtLabel)
 	styleWorkspaceRowSurface(c, row, tok, black, selected, containsSelected && !wtDisabled, !wtDisabled, workspaceWorktreeIndent)
 	if rowAnimate {
@@ -349,7 +349,7 @@ func renderWorkspaceWorktree(
 				textColor = tok.Disabled.Text
 			}
 			ui.Text(c, wt.Branch).Grow(1).MinWidth(0).
-				Font("monospace").FontSize(theme.FontCaption).FontWeight(fontWeight).
+				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(fontWeight).
 				TextColor(textColor).SingleLine().Ellipsis("…")
 		})
 
@@ -481,7 +481,7 @@ func renderWorkspaceSession(
 	row.Level(level).Disabled(sessDisabled).Selected(selected).
 		FillWidth().MinWidth(0).Height(workspaceSessionHeight).Shrink(0).
 		Padding(0, theme.SpaceTight).PaddingStart(indent).
-		Gap(theme.SpaceInline).AlignItems(ui.Center).Radius(theme.RadiusControl).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).Radius(tok.Radius.Control).
 		Label(rowLabel)
 	if sess.Exiting {
 		row.IgnoreInput(true).AccessDisabled(true)
@@ -547,7 +547,7 @@ func renderWorkspaceSession(
 			textColor = tok.Disabled.Text
 		}
 		ui.Text(c, sess.Title).Grow(1).MinWidth(0).
-			FontSize(theme.FontLabel).FontWeight(fontWeight).
+			FontSize(tok.Typography.Label).FontWeight(fontWeight).
 			TextColor(textColor).SingleLine().Ellipsis("…")
 
 		// Strict 3-slot trailing alignment (left-to-right: Slot 3 runtime tag ->
@@ -651,7 +651,7 @@ func renderWorkspaceSession(
 }
 
 func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, containedSelected, interactive bool, indent float32) {
-	radius := theme.RadiusControl
+	radius := tok.Radius.Control
 	hovered := interactive && row.Hovered()
 	pressed := interactive && row.Pressed()
 	fill := navigationRowFill(tok, selected, hovered, pressed)

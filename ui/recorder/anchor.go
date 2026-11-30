@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 )
 
 func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
 	if phase != Idle {
 		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
@@ -82,7 +84,7 @@ func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visibleP
 			if finishAlpha > 0 {
 				if visiblePhase == Processing {
 					ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawProcessingRing(p, r, tok.Text.OnInverse, tok.Border.Control, reduced, paused, m.processingAt, metrics)
+						drawProcessingRing(p, ambientPace, r, tok.Text.OnInverse, tok.Border.Control, reduced, paused, m.processingAt, metrics)
 					})
 				} else {
 					ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
@@ -109,7 +111,7 @@ var processingArcs = [3][25][2]float32{
 	SizeSmall:   makeProcessingArc(5.5),
 }
 
-func drawProcessingRing(p *ui.Painter, r ui.Rect, ink, track ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
+func drawProcessingRing(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, track ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
 	if !rectVisible(p, r) {
 		return
 	}
@@ -124,6 +126,6 @@ func drawProcessingRing(p *ui.Painter, r ui.Rect, ink, track ui.Color, reduced, 
 		p.StrokePolyline(processingArcs[metrics.size][:], metrics.ringStroke, ink)
 	})
 	if !reduced && !paused {
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 	}
 }

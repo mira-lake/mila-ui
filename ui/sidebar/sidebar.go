@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -164,7 +165,7 @@ func selectedAncestors(branch *SidebarNode, target string, depth int, scratch []
 // single Tab stop.
 func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
 
 	pad := o.ContentPadding
@@ -348,7 +349,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 									target = 1
 									parent.target = guideTarget{childID: n.ID, stop: float32(len(parent.children))}
 								}
-								if c.Preferences().ReduceMotion {
+								if motion.Reduced(c, false) {
 									row.Jump("guide-elbow", target)
 								}
 								guide.elbow = row.AnimateTo("guide-elbow", target, guideAnimation)
@@ -358,7 +359,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						if command {
 							row.Height(32)
 						}
-						if !c.Preferences().ReduceMotion && o.AnimateChanges {
+						if !motion.Reduced(c, false) && o.AnimateChanges {
 							row.Transition(sidebarChangeTransition)
 						}
 
@@ -476,7 +477,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 							}
 
-							fontSize := float32(theme.FontBody)
+							fontSize := float32(tok.Typography.Body)
 							fontWeight := 400
 							textColor := tok.Text.Muted
 							if o.TreeGuides {
@@ -527,7 +528,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								textColor = tok.Disabled.Text
 							}
 							if command {
-								fontSize = theme.FontCaption
+								fontSize = tok.Typography.Caption
 							}
 
 							title := ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
@@ -551,7 +552,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								if *open {
 									target = 1
 								}
-								if c.Preferences().ReduceMotion {
+								if motion.Reduced(c, false) {
 									row.Jump("sidebar-disclosure", target)
 								}
 								progress := row.AnimateTo("sidebar-disclosure", target, ui.Smooth)
@@ -568,7 +569,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								}
 								if selectable {
 									c.Key("disclosure")
-									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
+									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(tok.Radius.Control).AccessHidden(true).OnClick(func() {
 										chevronToggledRow = n
 										setSidebarOpen(siblings, i, !*open, o.Accordion, o.OnToggle)
 									}).Children(func() {
@@ -605,7 +606,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							if o.TreeGuides {
 								group.Margin(6, 0, 6, 0)
 							}
-							if !c.Preferences().ReduceMotion && o.AnimateChanges && collapsible {
+							if !motion.Reduced(c, false) && o.AnimateChanges && collapsible {
 								group.Transition(sidebarChangeTransition)
 							}
 						}
@@ -619,7 +620,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								if (selected && depth == 0) || (activeBranch && collapsible && !*open) {
 									target = 1
 								}
-								if c.Preferences().ReduceMotion {
+								if motion.Reduced(c, false) {
 									row.Jump("guide-marker", target)
 								}
 								guide.marker = row.AnimateTo("guide-marker", target, guideAnimation)

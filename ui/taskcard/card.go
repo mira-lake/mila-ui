@@ -66,7 +66,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	if o.Side == Sent && o.ToolName != "" {
 		return sentCall(c, state, o)
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	l := defaults(o.Labels)
 	open := state == nil || state.Expanded
 	width := o.MaxWidth
@@ -113,7 +113,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			trigger = ui.ButtonBase(c).Expanded(open).Cursor(ui.CursorPointer)
 		}
 		trigger.FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).
-			Gap(9).AlignItems(ui.Center).Radius(theme.NestedRadius(theme.RadiusCard, theme.BorderWidthBase)).
+			Gap(9).AlignItems(ui.Center).Radius(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)).
 			Label(o.Attempt.Title).Description(description)
 		if state != nil {
 			tok.ConfigureFocusRing(trigger, false).Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
@@ -131,11 +131,11 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 				}
 			})
 			c.Key("title")
-			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(500).AccessHidden(true)
+			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(tok.Typography.Body).FontWeight(500).AccessHidden(true)
 			if o.Observation.Unread {
 				c.Key("unread")
 				ui.Box(c).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(c.Theme())).AccessHidden(true)
+					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColor(c.Theme())).AccessHidden(true)
 				})
 			}
 			arrow := icons.ChevronDown()
@@ -207,11 +207,11 @@ func renderAttentionChip(c *ui.Context, label string, tok theme.Tokens) ui.Eleme
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
-	return ui.Row(c).Height(18).Padding(0, 6).Gap(4).Shrink(0).Radius(theme.RadiusControl).
+	return ui.Row(c).MinHeight(18).Padding(0, 6).Gap(4).Shrink(0).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Background(fill).Border(theme.BorderWidthBase, tok.Status.Warning.Border).
 		Role(ui.RoleStatus).Label(label).Tooltip(label).Children(func() {
-		ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(tok.Status.Warning.Mark).AccessHidden(true)
-		ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Status.Warning.Text).
+		ui.Box(c).Size(6, 6).Shrink(0).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).AccessHidden(true)
+		ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Status.Warning.Text).
 			SingleLine().AccessHidden(true)
 	})
 }
@@ -221,15 +221,16 @@ func renderFailedChip(c *ui.Context, label string, tok theme.Tokens) {
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
-	ui.Row(c).Height(18).Padding(0, 6).Shrink(0).Radius(theme.RadiusControl).
+	ui.Row(c).MinHeight(18).Padding(0, 6).Shrink(0).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Background(fill).Border(theme.BorderWidthBase, tok.Status.Danger.Border).
 		AccessHidden(true).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Status.Danger.Text).
+		ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Status.Danger.Text).
 			SingleLine().AccessHidden(true)
 	})
 }
 
 func sessionAction(c *ui.Context, o Options, l Labels, ink ui.Color) {
+	tok := theme.TokensOf(c)
 	c.Key("session")
 	if o.Actions.Session == "" || o.Actions.OnIntent == nil {
 		ui.Box(c).Grow(1)
@@ -243,7 +244,7 @@ func sessionAction(c *ui.Context, o Options, l Labels, ink ui.Color) {
 		Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Label(o.Actions.Session).Description(relation + " " + name).Tooltip(relation + " " + name)
 	b.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).TextColor(ink).AccessHidden(true)
+		ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(tok.Typography.Body).TextColor(ink).AccessHidden(true)
 	})
 	b.OnClick(func() {
 		o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
@@ -301,6 +302,7 @@ func defaults(l Labels) Labels {
 }
 
 func dispatchBody(c *ui.Context, state *State, o Options, l Labels, muted ui.Color) {
+	tok := theme.TokensOf(c)
 
 	parts := make([]string, 0, 4)
 	for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
@@ -310,7 +312,7 @@ func dispatchBody(c *ui.Context, state *State, o Options, l Labels, muted ui.Col
 	}
 
 	c.Key("metadata")
-	ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(muted).Hidden(len(parts) == 0)
+	ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(tok.Typography.Caption).TextColor(muted).Hidden(len(parts) == 0)
 	h := o.BodyHeight
 	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
 		h = 224
@@ -322,7 +324,7 @@ func dispatchBody(c *ui.Context, state *State, o Options, l Labels, muted ui.Col
 	}
 	scroll.Children(func() {
 		c.Key("instruction")
-		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).FontSize(theme.FontBody).LineHeight(1.6).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).FontSize(tok.Typography.Body).LineHeight(1.6).Children(func() {
 			if o.Content != nil {
 				o.Content()
 			} else {

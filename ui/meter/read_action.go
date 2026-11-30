@@ -46,8 +46,9 @@ func (s *ContextCapacityState) canRead(target ContextRead) bool {
 }
 
 func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextRef, row contextCapacityCatRow, read func(ContextRead)) (ui.Element, bool) {
+	tok := theme.TokensOf(c)
 	if !row.addressable || !row.cat.Readable || read == nil {
-		return ui.Row(c.Key(row.key)).FillWidth().MinWidth(0).MinHeight(24).Radius(6), false
+		return ui.Row(c.Key(row.key)).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
 	}
 	label := row.cat.Name + ", " + row.amount
 	if quality := row.cat.Value.Quality; quality != "" && !strings.Contains(row.amount, quality) {
@@ -57,12 +58,12 @@ func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextR
 		label += ", " + row.share
 	}
 	return s.readButton(c, ContextRead{Ref: ref, Category: row.cat.ID}, read).
-		FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(6).Label(label).Cursor(ui.CursorPointer), true
+		FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(tok.Radius.Control).Label(label).Cursor(ui.CursorPointer), true
 }
 
 func contextFullReadButton(c *ui.Context, s *ContextCapacityState, ref ContextRef, read func(ContextRead), tok *theme.Tokens) {
 	label := i18n.Text(c, "capacityRead", nil)
-	b := s.readButton(c, ContextRead{Ref: ref}, read).Size(28, 28).Radius(c.Theme().Radius).
+	b := s.readButton(c, ContextRead{Ref: ref}, read).Size(28, 28).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(label).Tooltip(label)
 	fg := tok.Text.Tertiary
 	if b.Pressed() {

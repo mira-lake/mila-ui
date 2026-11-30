@@ -227,10 +227,12 @@ func TestReadingRowQualifiedValueAlignment(t *testing.T) {
 
 func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
 	const name = "图片与影音资料库 Archive and media"
+	bodySize := float32(0)
 	views := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		views++
 		c.SetTheme(theme.Theme(true))
+		bodySize = theme.TokensOf(c).Typography.Body
 		ui.Column(c).Padding(24).Children(func() {
 			meter.ReadingRow(c, meter.ReadingRowOptions{Label: name, ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100}})
 		})
@@ -239,7 +241,7 @@ func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
 	tt.Advance(time.Second)
 	label, _ := tt.Find(name)
 	value, _ := tt.Find("112 / 100 GB")
-	if label.H != value.H || label.H > theme.FontBody*theme.LineHeightCaption {
+	if label.H != value.H || label.H > bodySize*theme.LineHeightCaption {
 		t.Fatal("long label wrapped instead of staying on one line")
 	}
 	tt.Move(label.X+4, label.Y+label.H/2)

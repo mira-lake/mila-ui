@@ -20,7 +20,7 @@ func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 			W: r.W,
 			H: rowH,
 		}
-		const lensRadius = theme.RadiusControl
+		lensRadius := tok.Radius.Control
 		if shadow.Color.A > 0 {
 			painter.Shadow(lens, lensRadius, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
 		}

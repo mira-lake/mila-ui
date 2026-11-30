@@ -142,7 +142,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 						}
 						c.Key(fmt.Sprintf("plus-group-%d", i))
 						ui.Text(c, group).
-							FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).
+							FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).
 							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
@@ -159,7 +159,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(theme.RadiusControl).Padding(2, 5, 2, 4).
+	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(tok.Radius.Control).Padding(2, 5, 2, 4).
 		AlignItems(ui.Center).Gap(4)
 	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
 	secondary, accent := popupRowInk(tok, rowHovered)
@@ -179,7 +179,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	var mainFocus, pinTarget bool
 	row.Children(func() {
 		c.Key("action")
-		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(theme.RadiusSmall).
+		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(tok.Radius.Small).
 			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
 		tok.ConfigureFocusRing(mainBtn, false)
@@ -214,15 +214,15 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					if active {
 						labelWeight = 500
 					}
-					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(theme.FontLabel).FontWeight(labelWeight).
+					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(tok.Typography.Label).FontWeight(labelWeight).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
 					if a.Shortcut != "" {
-						ui.Text(c, a.Shortcut).FontSize(theme.FontMicro).TextColor(secondary).
+						ui.Text(c, a.Shortcut).FontSize(tok.Typography.Micro).TextColor(secondary).
 							SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 				if a.Description != "" {
-					ui.Text(c, a.Description).FontSize(theme.FontCaption).TextColor(secondary).
+					ui.Text(c, a.Description).FontSize(tok.Typography.Caption).TextColor(secondary).
 						SingleLine().Ellipsis("…").AccessHidden(true)
 				}
 			})
@@ -251,7 +251,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				pinLabel = i18n.Text(c, "composerUnpinAction", map[string]any{"label": a.Label})
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
-			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(theme.RadiusSmall).
+			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Small).
 				Background(ui.Transparent).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Label(pinLabel).Tooltip(pinLabel).AccessSelected(pinned).Disabled(pinDisabled)
@@ -358,7 +358,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	}
 	iconOnly := narrow && a.Icon != nil
 
-	radius := theme.RadiusControl
+	radius := tok.Radius.Control
 	if active {
 		radius = theme.RadiusPill
 	}
@@ -436,7 +436,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 			if active {
 				weight = 500
 			}
-			ui.Text(c, short).FontSize(theme.FontCaption).FontWeight(weight).
+			ui.Text(c, short).FontSize(tok.Typography.Caption).FontWeight(weight).
 				TextColor(fg).SingleLine().Shrink(0).AccessHidden(true)
 		}
 	})

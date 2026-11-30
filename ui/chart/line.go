@@ -2,6 +2,7 @@ package chart
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -51,6 +52,7 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 const trendReadoutInset = 4
 
 func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	if !s.ready {
 		s.selected, s.ready = -1, true
 	}
@@ -61,7 +63,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	if format == nil {
 		format = lineFormatValue
 	}
-	t := theme.TokensFor(c.Theme())
+	t := theme.TokensOf(c)
 	before := s.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
@@ -76,7 +78,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		}
 		chartStatus(c, t, o.Loading, o.Error)
 		if !validChartRange(o.Range) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text)
+			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text)
 			return
 		}
 		if !hasData {
@@ -92,7 +94,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		} else {
 			areaGeometry = s.areaGeometry(areaOptions.Mode)
 			if !areaGeometry.valid {
-				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Height(o.Height)
+				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
 				return
 			}
 			y, ticks = areaGeometry.scale(*areaOptions)
@@ -103,7 +105,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		xTicks, xWidths, xMaxW := axisFit.fitTrendX(c, s, s.pointsRev, points, xs, xRegular, plotW)
 		footer, hasMarks := trendFooter(s, areaOptions)
 		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(theme.FontMicro).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			ui.Text(c, tick.Label).NoWrap().FontSize(t.Typography.Micro).TextColor(t.Chart.Axis).FontFeatures("tnum")
 		}
 		if o.Description == "" && !o.Disabled {
 			o.Description = i18n.Text(c, "lineInspectHelp", nil)
@@ -124,7 +126,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			showKeys = !area.IsDisabled() && area.FocusVisible()
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
 			guard, still := bindPlotMotion(c, area)
-			reduced := o.ReduceMotion || c.Preferences().ReduceMotion || still || !hasMarks
+			reduced := motion.Reduced(c, o.ReduceMotion) || still || !hasMarks
 			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
 				v := paint.series[k]
@@ -155,7 +157,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						yy := chart.Y(r, y.At(threshold.value))
 						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
-					paint.draw(p, r, o, areaOptions, highlighted, selected, t)
+					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, t)
 				})
 				paint.drawMarkers(p, r, o, highlighted, selected, t)
 			})
@@ -204,7 +206,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			if showKeys && footer != "lineInspectHelp" {
 				message += " " + i18n.Text(c, "lineInspectHelp", nil)
 			}
-			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
+			ui.Text(c, message).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		}
 	})
 	if before != s.SelectedID() && o.OnInspect != nil {

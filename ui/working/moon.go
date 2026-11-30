@@ -1,6 +1,7 @@
 package working
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"image"
 	"image/color"
 	"math"
@@ -40,11 +41,16 @@ var (
 	workingMoonLight   = sync.OnceValue(func() *ui.Bitmap { return buildWorkingMoonSheet(false) })
 )
 
-func drawWorkingMoon(p *ui.Painter, mark ui.Rect, dark, active bool) {
+// The sprite sheet advances every 50 ms.
+func workingMoonPace(c *ui.Context) motion.FramePace {
+	return motion.PaceOf(c, motion.CadenceAmbient).Cap(20)
+}
+
+func drawWorkingMoon(p *ui.Painter, pace motion.FramePace, mark ui.Rect, dark, active bool) {
 	frame := workingMoonFullFrame
 	if active {
 		frame = int(paintutil.CyclePhase(p.Now(), workingMoonPeriod)*workingMoonFrames) % workingMoonFrames
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, pace)
 	}
 	var sheet *ui.Bitmap
 	if dark {

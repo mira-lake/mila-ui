@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -114,8 +115,7 @@ func (s *RailState) Dismiss() {
 // hover over another pool to switch immediately. [RailOptions.OpenOnHover]
 // also allows opening the first card by hovering.
 func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = DefaultRailWidth
@@ -186,7 +186,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 
 	now := c.Now()
 	prefs := c.Preferences()
-	reduced := o.ReduceMotion || prefs.ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	live := !railDisabled && motionInView(c, root)
 	still := reduced || !live
 	if still {
@@ -528,7 +528,7 @@ func railFadeMask(tok theme.Tokens, hasAbove, hasBelow bool) (ui.LinearGradient,
 func renderRailNudge(c *ui.Context, tok theme.Tokens, up bool, railWidth float32, label string, onClick func()) {
 	const btnW float32 = 26
 	start := max(float32(0), (railWidth-btnW)/2)
-	btn := ui.ButtonBase(c).Absolute().Start(start).Size(btnW, 14).Radius(7).
+	btn := ui.ButtonBase(c).Absolute().Start(start).Size(btnW, 14).Radius(theme.RadiusPill).
 		Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Base).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Cursor(ui.CursorPointer).TabStop(false).KeepFocus().

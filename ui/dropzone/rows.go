@@ -145,7 +145,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 		c.Key("card")
 		card := ui.Row(c).FillWidth().MinWidth(0).MinHeight(58).
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
-			Radius(theme.RadiusCard).Background(rowFill).Border(1, rowEdge)
+			Radius(tok.Radius.Card).Background(rowFill).Border(1, rowEdge)
 
 		applyRefusalNudge(card, item.shakeSeq, &rh.skippedShake, reduced, rtl)
 
@@ -153,12 +153,12 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 			if !hideLeading {
 				c.Key("leading")
 				if item.Thumbnail != nil {
-					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(theme.RadiusCard).Clip().Background(tok.Surface.Inset)
+					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(tok.Radius.Card).Clip().Background(tok.Surface.Inset)
 					thumbBox.Children(func() {
 						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, theme.NestedRadius(theme.RadiusCard, 0.5), 1)
+						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, theme.NestedRadius(tok.Radius.Card, 0.5), 1)
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {
@@ -184,26 +184,26 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 			}
 
 			fileCopy.Children(func() {
-				ui.Text(c, itemName).FontSize(theme.FontBody).FontWeight(500).
+				ui.Text(c, itemName).FontSize(tok.Typography.Body).FontWeight(500).
 					TextColor(tok.Text.Primary).SingleLine().Ellipsis("\u2026").Tooltip(itemName)
 
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, FormatFileSize(item.Size)).FontSize(theme.FontCaption).
+					ui.Text(c, FormatFileSize(item.Size)).FontSize(tok.Typography.Caption).
 						FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0).SingleLine()
 
 					if phase != StatusNone {
-						ui.Text(c, "\u00b7").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+						ui.Text(c, "\u00b7").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						switch phase {
 						case StatusUploading:
 							pctInt := int(math.Round(float64(clampPercent(shownPct))))
 							ui.Text(c, i18n.Text(c, "dropzoneUploading", map[string]any{"percent": pctInt})).
-								FontSize(theme.FontCaption).FontFeatures("tnum").
+								FontSize(tok.Typography.Caption).FontFeatures("tnum").
 								TextColor(tok.Text.Muted).SingleLine().Ellipsis("\u2026")
 						case StatusUploaded:
 							ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 								ui.Icon(c, icons.CircleCheck()).Size(14, 14).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
 								ui.Text(c, i18n.Text(c, "dropzoneUploaded", nil)).
-									FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("\u2026")
+									FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("\u2026")
 							})
 						case StatusFailed:
 							reason := item.Error
@@ -216,7 +216,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 							ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Label(failedText).Children(func() {
 								ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
 								ui.Text(c, reason).Grow(1).MinWidth(0).
-									FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).
+									FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).
 									SingleLine().Ellipsis("\u2026").Tooltip(reason).AccessHidden(true)
 							})
 						}
@@ -228,13 +228,13 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					barLabel := i18n.Text(c, "dropzoneUploadingFile", map[string]any{"name": itemName})
 					c.Key("progress-bar")
 					ui.Box(c).FillWidth().Padding(5, 0, 2, 0).Children(func() {
-						ui.Row(c).FillWidth().Height(4).Radius(999).Clip().
+						ui.Row(c).FillWidth().Height(4).Radius(theme.RadiusPill).Clip().
 							Background(tok.Border.Control).
 							Role(ui.RoleProgress).Label(barLabel).
 							Range(0, 100, float64(pctInt)).Value(fmt.Sprintf("%d%%", pctInt)).
 							Children(func() {
 								if shownPct > 0 {
-									ui.Box(c).WidthPercent(clampPercent(shownPct)).Height(4).Radius(999).Background(accent)
+									ui.Box(c).WidthPercent(clampPercent(shownPct)).Height(4).Radius(theme.RadiusPill).Background(accent)
 								}
 							})
 					})
@@ -247,7 +247,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					retryLabel := i18n.Text(c, "dropzoneRetry", nil)
 					retryAria := i18n.Text(c, "dropzoneRetryFile", map[string]any{"name": itemName})
 					c.Key("retry")
-					rb := ui.ButtonBase(c).Row().Height(30).Radius(15).
+					rb := ui.ButtonBase(c).Row().Height(30).Radius(theme.RadiusPill).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Border(1, tok.Border.Control).Background(tok.Surface.Base).
 						Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
@@ -277,7 +277,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					rb.Children(func() {
 						ui.Icon(c, icons.RotateCw()).Size(14, 14).TextColor(retryInk).Shrink(0).AccessHidden(true)
 						if !narrowRetry {
-							ui.Text(c, retryLabel).FontSize(theme.FontCaption).FontWeight(500).
+							ui.Text(c, retryLabel).FontSize(tok.Typography.Caption).FontWeight(500).
 								TextColor(retryInk).SingleLine().AccessHidden(true)
 						}
 					})
@@ -286,7 +286,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 				removeTip := i18n.Text(c, "dropzoneRemove", nil)
 				removeAria := i18n.Text(c, "dropzoneRemoveFile", map[string]any{"name": itemName})
 				c.Key("remove")
-				xb := ui.ButtonBase(c).Row().Size(32, 32).Radius(16).
+				xb := ui.ButtonBase(c).Row().Size(32, 32).Radius(theme.RadiusPill).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Background(ui.Transparent).Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
 					Label(removeAria).Tooltip(removeTip)

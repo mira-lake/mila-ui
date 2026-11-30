@@ -1,6 +1,7 @@
 package table
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -109,7 +110,6 @@ type ValueBarOptions struct {
 
 const (
 	valueBarDefaultMinHeight float32 = 26
-	valueBarRadius           float32 = 4
 	valueBarInsetY           float32 = 1
 	valueBarMinPositiveW     float32 = 3
 	valueBarZeroHairlineW    float32 = 1.5
@@ -138,7 +138,7 @@ type valueBarVisibility struct {
 
 func valueBarMotionFor(c *ui.Context, host ui.Element, reduced bool) valueBarMotion {
 	m := valueBarMotion{
-		windowInstant: c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() || c.Instant(),
+		windowInstant: motion.Reduced(c, false) || c.WindowHidden() || !c.WindowActive() || c.Instant(),
 		cellInstant:   reduced,
 	}
 	if m.windowInstant || reduced || !host.Valid() {
@@ -211,7 +211,7 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // target length and exact readout. Disabled and fully clipped cells request
 // no animation frames.
 func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	isUnknown := o.Unknown || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value < 0
 	isZero := !isUnknown && o.Value == 0
 	hasValidScale := !math.IsNaN(o.Scale) && !math.IsInf(o.Scale, 0) && o.Scale > 0
@@ -319,7 +319,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 			x = r.X + r.W - barW
 		}
 		barRect := ui.Rect{X: x, Y: r.Y + valueBarInsetY, W: barW, H: barH}
-		radius := min(valueBarRadius, min(barW, barH)/2)
+		radius := min(tok.Radius.Control, min(barW, barH)/2)
 		p.Fill(barRect, fill, radius)
 		if edge != ui.Transparent && edge != (ui.Color{}) {
 			p.Stroke(barRect, edge, radius, 1)
@@ -333,7 +333,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 			if unknownText == "" {
 				unknownText = "—"
 			}
-			ui.Text(c, unknownText).FontSize(theme.FontBody).FontWeight(400).
+			ui.Text(c, unknownText).FontSize(tok.Typography.Body).FontWeight(400).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 			return
 		}
@@ -354,14 +354,14 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 				requestValueBarFrame(c, delay)
 			}
 		}
-		valEl := ui.Text(c, displayText).FontSize(theme.FontBody).FontWeight(valueWeight).
+		valEl := ui.Text(c, displayText).FontSize(tok.Typography.Body).FontWeight(valueWeight).
 			FontFeatures("tnum").TextColor(valueColor).SingleLine().Ellipsis("…")
 		if o.Text != "" && displayText != o.Text {
 			// Expose the exact settled reading to assistive technology from frame 0.
 			valEl.Label(o.Text)
 		}
 		if o.Unit != "" {
-			ui.Text(c, o.Unit).FontSize(theme.FontBody).FontWeight(400).
+			ui.Text(c, o.Unit).FontSize(tok.Typography.Body).FontWeight(400).
 				FontFeatures("tnum").TextColor(unitColor).SingleLine().Shrink(0)
 		}
 	})

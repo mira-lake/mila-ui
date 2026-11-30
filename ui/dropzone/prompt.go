@@ -3,7 +3,6 @@ package dropzone
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type promptText struct{ heading, description, drop, note string }
@@ -94,13 +93,13 @@ func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsIns
 			headingInk, descriptionInk, noteInk = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Text
 		}
 		c.Key("heading")
-		ui.Text(c, heading).FontSize(theme.FontBody).FontWeight(500).
+		ui.Text(c, heading).FontSize(tok.Typography.Body).FontWeight(500).
 			TextColor(headingInk).TextAlign(ui.Center).
 			MaxWidthPercent(100).SingleLine().Ellipsis("\u2026")
 
 		c.Key("description")
 		ui.Column(c).Padding(6, 0, 0, 0).AlignItems(ui.Center).MaxWidthPercent(100).Children(func() {
-			descElem = ui.Text(c, v.prompt.description).FontSize(theme.FontBody).LineHeight(1.45).
+			descElem = ui.Text(c, v.prompt.description).FontSize(tok.Typography.Body).LineHeight(1.45).
 				TextColor(descriptionInk).TextAlign(ui.Center)
 		})
 
@@ -115,7 +114,7 @@ func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsIns
 			noteSlot.Height(22 * noteOpen).Opacity(clamp01(noteOpen * 1.25)).AccessHidden(v.compact)
 			noteSlot.Children(func() {
 				ui.Box(c).Height(6)
-				noteElem = ui.Text(c, v.prompt.note).FontSize(theme.FontCaption).LineHeight(1.35).
+				noteElem = ui.Text(c, v.prompt.note).FontSize(tok.Typography.Caption).LineHeight(1.35).
 					TextColor(noteInk).TextAlign(ui.Center).SingleLine().Ellipsis("\u2026")
 			})
 		}

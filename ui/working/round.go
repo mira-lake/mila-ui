@@ -8,12 +8,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	themepkg "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, reduceMotion bool) ui.Element {
 	label := i18n.Text(c, "metricsDetails", nil)
-	tok := themepkg.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	palette, hasAlert := metricTonePalette(tok, alertTone)
 	c.Key("metrics-detail")
 	b := button.StyleButton(c, ui.Button(c, ""), button.Style{
@@ -30,7 +30,7 @@ func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, r
 		fg = tok.Text.Primary
 	}
 	b.Children(func() {
-		ui.Icon(c, icons.ChartNoAxesColumn()).Size(themepkg.IconSmall, themepkg.IconSmall).TextColor(fg).AccessHidden(true)
+		ui.Icon(c, icons.ChartNoAxesColumn()).Size(theme.IconSmall, theme.IconSmall).TextColor(fg).AccessHidden(true)
 	})
 	if hasAlert {
 		dotColor := palette.Mark
@@ -56,23 +56,24 @@ func measureRoundText(c *ui.Context, text string, size float32, weight int) floa
 }
 
 func measureRoundMetricWidth(c *ui.Context, m Metric) float32 {
+	tok := theme.TokensOf(c)
 	tone := m.effectiveTone()
 	hasPill := tone != MetricToneDefault
 	valWeight := 400
 	if hasPill {
 		valWeight = 500
 	}
-	total := measureRoundText(c, m.Label, themepkg.FontCaption, 400)
-	total += themepkg.SpaceMicro + measureRoundText(c, m.displayValue(true), themepkg.FontCaption, valWeight)
+	total := measureRoundText(c, m.Label, tok.Typography.Caption, 400)
+	total += theme.SpaceMicro + measureRoundText(c, m.displayValue(true), tok.Typography.Caption, valWeight)
 	if m.Known && m.Unit != "" {
-		total += themepkg.SpaceMicro + measureRoundText(c, m.Unit, themepkg.FontMicro, 400)
+		total += theme.SpaceMicro + measureRoundText(c, m.Unit, tok.Typography.Micro, 400)
 	}
 	if m.Quality != "" {
-		total += themepkg.SpaceMicro + measureRoundText(c, "· "+m.Quality, themepkg.FontMicro, 400)
+		total += theme.SpaceMicro + measureRoundText(c, "· "+m.Quality, tok.Typography.Micro, 400)
 	}
 	if hasPill {
 		if metricToneIcon(tone) != nil {
-			total += 12 + themepkg.SpaceMicro
+			total += 12 + theme.SpaceMicro
 		}
 		// 7 DIP horizontal padding on each side + 1 DIP border on each side.
 		total += 16
@@ -87,14 +88,14 @@ type roundMetricKey struct {
 }
 type roundSepKey struct{ index int }
 
-func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok themepkg.Tokens) {
+func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok theme.Tokens) {
 	c.Key(roundMetricKey{id: m.ID, occurrence: occurrence})
 	tone := m.effectiveTone()
 	palette, hasTone := metricTonePalette(tok, tone)
 	if hasTone {
-		ui.Row(c).Height(22).Shrink(0).Padding(0, 7).Radius(themepkg.RadiusPill).
+		ui.Row(c).Height(22).Shrink(0).Padding(0, 7).Radius(theme.RadiusPill).
 			Background(palette.Surface).Border(1, palette.Border).
-			AlignItems(ui.Center).Gap(themepkg.SpaceMicro).
+			AlignItems(ui.Center).Gap(theme.SpaceMicro).
 			Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
 			if icon := metricToneIcon(tone); icon != nil {
 				ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
@@ -104,15 +105,15 @@ func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok themepkg
 			}
 			metricText(c, m.displayValue(true)).FontWeight(500).TextColor(palette.Text)
 			if m.Known && m.Unit != "" {
-				metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(palette.Text)
+				metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(palette.Text)
 			}
 			if m.Quality != "" {
-				metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(palette.Text)
+				metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(palette.Text)
 			}
 		})
 		return
 	}
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
 		if m.Label != "" {
 			metricText(c, m.Label).TextColor(tok.Text.Muted)
@@ -124,22 +125,22 @@ func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok themepkg
 			v.TextColor(tok.Text.Muted)
 		}
 		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted)
+			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 		}
 		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(themepkg.FontMicro).TextColor(tok.Text.Muted)
+			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 		}
 	})
 }
 
-func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids []string, tok themepkg.Tokens) {
+func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids []string, tok theme.Tokens) {
 	slotBudget := ui.Local(root, "round-slot-width", func() float32 { return 0 })
 	items := selectedMetrics(s.Metrics, ids)
 	slot := ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(roundReadingSepGap).AlignItems(ui.Center).Justify(ui.End).Clip()
 
 	budget := *slotBudget
 	if budget > 0 && (s.Outcome != "" || len(items) > 0) {
-		sepW := measureRoundText(c, "·", themepkg.FontCaption, 400)
+		sepW := measureRoundText(c, "·", tok.Typography.Caption, 400)
 		normalJoin := roundReadingSepGap + sepW + roundReadingSepGap
 		widths := make([]float32, len(items))
 		keep := make([]bool, len(items))
@@ -148,7 +149,7 @@ func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids 
 		}
 		outcomeW := float32(0)
 		if s.Outcome != "" {
-			outcomeW = measureRoundText(c, s.Outcome, themepkg.FontCaption, 500) + 1
+			outcomeW = measureRoundText(c, s.Outcome, tok.Typography.Caption, 500) + 1
 		}
 
 		// Pass 1 (O(k)): reserve fitting danger then warning pills. Pills never
@@ -280,7 +281,7 @@ func (w *roundActionWidth) expanded() bool { return w.rest > 0 && w.current > w.
 func (w *roundActionWidth) measure(p *ui.Painter, width float32, interacting bool) bool {
 	if w.interacting && !interacting {
 		// Let a hover or focus label finish retracting before measuring its resting width.
-		w.settle = p.Now().Add(themepkg.DurationNormal)
+		w.settle = p.Now().Add(theme.DurationNormal)
 	}
 	w.interacting = interacting
 	wasExpanded, oldRest := w.expanded(), w.rest
@@ -309,7 +310,7 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 	if !o.Snapshot.Terminal || o.Slot != o.Snapshot.Ref {
 		return ui.Element{}
 	}
-	tok := themepkg.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	key := struct {
 		Kind string
 		Ref  MetricsRef
@@ -326,11 +327,11 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 			// Built first so keyboard Tab order matches visual order (actions ->
 			// details), elevated via ZIndex(2) so hover-expanding labels cover
 			// readings cleanly, and clipped before the trailing Details trigger.
-			endReserve := compactDetailButtonSize + themepkg.SpaceInline
+			endReserve := compactDetailButtonSize + theme.SpaceInline
 			ui.Row(c).Absolute().Top(0).Bottom(0).Start(0).End(endReserve).ClipX().ZIndex(2).AlignItems(ui.Center).Children(func() {
-				actionsRow := ui.Row(c).AlignItems(ui.Center).Gap(themepkg.SpaceHairline)
+				actionsRow := ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceHairline)
 				if actions.expanded() {
-					actionsRow.Background(tok.Surface.Canvas).Radius(themepkg.RadiusControl)
+					actionsRow.Background(tok.Surface.Canvas).Radius(tok.Radius.Control)
 				}
 				actionsRow.Children(o.Actions)
 				_, _, over := actionsRow.PointerPosition()
@@ -345,7 +346,7 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 		}
 		// Base row owns stable readings and detail geometry so expanding
 		// hover actions on the leading edge never shift or drop readings.
-		base := ui.Row(c).Fill().MinWidth(0).Gap(themepkg.SpaceInline).AlignItems(ui.Center)
+		base := ui.Row(c).Fill().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
 		base.Children(func() {
 			if o.Actions != nil && actions.rest > 0 {
 				ui.Box(c).Width(actions.rest).Height(1).Shrink(0).AccessHidden(true)

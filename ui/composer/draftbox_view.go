@@ -35,6 +35,7 @@ func draftSlotIndicatorVisible(state *State, o Options) bool {
 }
 
 func draftSlotIndicatorReserveWidth(c *ui.Context, state *State, o Options) float32 {
+	tok := theme.TokensOf(c)
 	if !draftSlotIndicatorVisible(state, o) {
 		return 0
 	}
@@ -45,7 +46,7 @@ func draftSlotIndicatorReserveWidth(c *ui.Context, state *State, o Options) floa
 	}
 	// 4 DIP padding each side + 16 DIP progress ring + 3 DIP gap + "slots/slots" readout.
 	label := fmt.Sprintf("%d/%d", slots, slots)
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Size: theme.FontMicro, Weight: 600, Features: "tnum"})
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Size: tok.Typography.Micro, Weight: 600, Features: "tnum"})
 	return 8 + 16 + 3 + float32(math.Ceil(float64(w))) + 1
 }
 
@@ -78,7 +79,7 @@ func renderDraftSlotIndicator(
 	c.Key("draft-slot-indicator")
 	ind := ui.Row(c).
 		Absolute().Top(2).ZIndex(1).
-		Height(draftIndicatorHeight).Padding(0, 4).Radius(theme.RadiusSmall).
+		Height(draftIndicatorHeight).Padding(0, 4).Radius(tok.Radius.Small).
 		AlignItems(ui.Center).Gap(3).
 		Background(palette.surface).
 		IgnoreInput(true).
@@ -143,7 +144,7 @@ func renderDraftSlotIndicator(
 			Label:        label,
 		})
 		ui.Text(c, fmt.Sprintf("%d/%d", active+1, slots)).
-			FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+			FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 			TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 	})
 }
@@ -215,7 +216,7 @@ func renderDraftSlotPreview(
 		c.Key("draft-slot-preview")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleStatus).
 			Width(panelW).Padding(8, 10).Gap(6).Clip()
-		theme.ApplyFloating(panel, c.Theme(), o.Appearance)
+		styleComposerFloating(panel, tok, o.Appearance)
 
 		alpha := targetAlpha
 		if reduced {
@@ -246,18 +247,18 @@ func renderDraftSlotPreview(
 				ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(5).Children(func() {
 					ui.Icon(c, icons.Layers()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ui.Text(c, i18n.Text(c, "composerDraftBoxTitle", nil)).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
+						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
 					ui.Text(c, fmt.Sprintf("%d/%d", active+1, slots)).
-						FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 				})
 				ui.Text(c, shortcutHint).
-					FontSize(theme.FontMicro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			})
 
 			// Horizontal strip of compact slot previews
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 				if clippedStart {
-					ui.Text(c, "…").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					ui.Text(c, "…").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				}
 				for _, slot := range window {
 					c.Key(fmt.Sprintf("draft-pv-slot-%d", slot.Index))
@@ -274,17 +275,17 @@ func renderDraftSlotPreview(
 						numBg = tok.Surface.Canvas
 					}
 
-					cell := ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 7).Radius(theme.RadiusControl).
+					cell := ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 7).Radius(tok.Radius.Control).
 						AlignItems(ui.Center).Gap(5).Background(bg).Border(1, border)
 					cell.Children(func() {
-						numBadge := ui.Row(c).Size(15, 15).Radius(theme.RadiusSmall).
+						numBadge := ui.Row(c).Size(15, 15).Radius(tok.Radius.Small).
 							Background(numBg).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
 						if tok.Mode == theme.AppearanceBlack && slot.Active {
 							numBadge.Border(1, tok.Selection.Border)
 						}
 						numBadge.Children(func() {
 							ui.Text(c, fmt.Sprintf("%d", slot.Index+1)).
-								FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+								FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 								TextColor(numInk).SingleLine()
 						})
 
@@ -303,7 +304,7 @@ func renderDraftSlotPreview(
 						if slot.Active {
 							weight = 600
 						}
-						ui.Text(c, summary).FontSize(theme.FontCaption).
+						ui.Text(c, summary).FontSize(tok.Typography.Caption).
 							FontWeight(weight).
 							TextColor(textInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
@@ -311,13 +312,13 @@ func renderDraftSlotPreview(
 							ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
 								ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 								ui.Text(c, fmt.Sprintf("%d", slot.AttachmentCount)).
-									FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+									FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 							})
 						}
 					})
 				}
 				if clippedEnd {
-					ui.Text(c, "…").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					ui.Text(c, "…").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				}
 			})
 		})

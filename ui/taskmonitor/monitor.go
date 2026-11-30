@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,7 +30,15 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		state.Open = false
 		return ui.Element{}
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
+	appearance := opts.Appearance
+	if appearance != nil && appearance.Theme != nil {
+		if theme.AppearanceOf(c) == nil && appearance.Theme == c.Theme() {
+			tok = appearance.Tokens()
+			tok.ReduceTransparency = c.Preferences().ReduceTransparency
+		}
+		appearance = nil
+	}
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
@@ -65,7 +72,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 			motion.NumericText(c, fmt.Sprint(counts.total), float64(counts.total), motion.NumericOptions{
 				Tempo:        motion.NumericCompact,
 				ReduceMotion: opts.ReduceMotion,
-			}).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+			}).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 		default:
 			c.Key("trigger-empty")
 			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
@@ -95,9 +102,9 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 
 	panel := ui.PopoverBase(c.Key(&state.Open), trigger, &state.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
+			Padding(0).Gap(0).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
 			AttachTo(trigger, at, self).Label(title)
-		surface.StyleFloating(c, panel, []*theme.Appearance{opts.Appearance}).Border(1, tok.Border.Floating)
+		tok.ApplyFloating(panel, appearance)
 		services := c.Services()
 		panel.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			// Rebudget when native layout moves the trigger after this build.
@@ -110,9 +117,9 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		// Popover header
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			if counts.total > 0 {
-				ui.Text(c, triggerDescription(c, counts)).FontSize(theme.FontCaption).FontFeatures("tnum").
+				ui.Text(c, triggerDescription(c, counts)).FontSize(tok.Typography.Caption).FontFeatures("tnum").
 					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 			}
 			if opts.OnExpandAll != nil {
@@ -142,10 +149,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		})
 
 		// Scrollable task list
-		backdrop := tok.Surface.Overlay
-		if opts.Appearance != nil && opts.Appearance.Theme == c.Theme() {
-			backdrop = theme.TokensForAppearance(opts.Appearance).Surface.Overlay
-		}
+		backdrop := theme.OverlayColor(tok.Surface.Overlay, []*theme.Appearance{appearance})
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
 			renderTaskList(c, opts, title, tok, backdrop, available).Padding(6, 8, 8, 8)
@@ -162,13 +166,13 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 }
 
 func statusDot(c *ui.Context, color ui.Color) ui.Element {
-	return ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(color).AccessHidden(true)
+	return ui.Box(c).Size(6, 6).Shrink(0).Radius(theme.RadiusPill).Background(color).AccessHidden(true)
 }
 
 func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(2).Role(ui.RoleList).Label(listLabel).Children(func() {
 		if len(opts.Tasks) == 0 {
-			ui.Text(c, i18n.Text(c, "taskMonitorEmpty", nil)).FontSize(theme.FontCaption).
+			ui.Text(c, i18n.Text(c, "taskMonitorEmpty", nil)).FontSize(tok.Typography.Caption).
 				TextColor(tok.Text.Muted).Padding(12, 6)
 			return
 		}
@@ -209,7 +213,7 @@ func (a taskAction) invoke(key taskRowKey, opts Options) {
 }
 
 func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) {
-	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, opts.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 	rowLabel := i18n.Text(c, "taskMonitorRowAccessible", map[string]any{
 		"title":  task.Title,
@@ -240,7 +244,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 		renderKindIcon(c, task.Kind, tok)
 
 		c.Key("title")
-		titleText := ui.Text(c, task.Title).FontSize(theme.FontLabel).SingleLine().Ellipsis("…").
+		titleText := ui.Text(c, task.Title).FontSize(tok.Typography.Label).SingleLine().Ellipsis("…").
 			Grow(1).MinWidth(0).AccessHidden(true)
 		switch task.Status {
 		case TaskFailed:
@@ -253,7 +257,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 
 		if task.Elapsed != "" {
 			c.Key("elapsed")
-			ui.Text(c, task.Elapsed).FontSize(theme.FontCaption).FontFeatures("tnum").
+			ui.Text(c, task.Elapsed).FontSize(tok.Typography.Caption).FontFeatures("tnum").
 				TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 		}
 
@@ -264,9 +268,9 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 			hoverFill := theme.Composite(tok.Surface.Hover, rowBackdrop)
 			actions := ui.Row(c.Key(target)).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Gap(2)
 			if rtl {
-				actions.Left(0).Padding(0, fadeW, 0, 4).Radius(6, 0, 0, 6)
+				actions.Left(0).Padding(0, fadeW, 0, 4).Radius(tok.Radius.Control, 0, 0, tok.Radius.Control)
 			} else {
-				actions.Right(0).Padding(0, 4, 0, fadeW).Radius(0, 6, 6, 0)
+				actions.Right(0).Padding(0, 4, 0, fadeW).Radius(0, tok.Radius.Control, tok.Radius.Control, 0)
 			}
 			actions.Draw(func(p *ui.Painter, r ui.Rect) {
 				paintRowActionFade(p, r, fadeW, hoverFill, rtl)
@@ -300,7 +304,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 }
 
 func renderStatusMark(c *ui.Context, status TaskStatus, reduced bool, tok theme.Tokens) ui.Element {
-	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(8).Center().AccessHidden(true)
+	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(theme.RadiusPill).Center().AccessHidden(true)
 	switch status {
 	case TaskRunning:
 		return box.Children(func() {
@@ -312,7 +316,7 @@ func renderStatusMark(c *ui.Context, status TaskStatus, reduced bool, tok theme.
 		})
 	case TaskWaiting:
 		return box.Background(tok.Status.Warning.Surface).Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(tok.Status.Warning.Mark)
+			ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark)
 		})
 	case TaskFailed:
 		return box.Background(tok.Status.Danger.Surface).Children(func() {
@@ -357,12 +361,13 @@ func renderTaskFooter(c *ui.Context, opts Options, counts taskCounts, bordered b
 }
 
 func renderCountBadge(c *ui.Context, count int, bg, fg ui.Color, reduced bool) {
-	ui.Row(c).MinWidth(16).Height(16).Padding(0, 4).Radius(999).Clip().
+	tok := theme.TokensOf(c)
+	ui.Row(c).MinWidth(16).Height(16).Padding(0, 4).Radius(theme.RadiusPill).Clip().
 		AlignItems(ui.Center).Justify(ui.Center).Background(bg).Shrink(0).Children(func() {
 		motion.NumericText(c, fmt.Sprint(count), float64(count), motion.NumericOptions{
 			Tempo:        motion.NumericCompact,
 			ReduceMotion: reduced,
-		}).FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).TextColor(fg).SingleLine()
+		}).FontSize(tok.Typography.Micro).FontWeight(600).LineHeight(1).TextColor(fg).SingleLine()
 	})
 }
 

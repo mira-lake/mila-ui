@@ -441,7 +441,7 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 				summary := "Running build..."
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(true))
-					tok := theme.TokensFor(c.Theme())
+					tok := theme.TokensOf(c)
 					ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
 						o := card.ToolCallOptions{
 							Style:              card.ToolCallOutlined,
@@ -886,7 +886,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		var slotRect, refRect ui.Rect
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
-			tok := theme.TokensFor(c.Theme())
+			tok := theme.TokensOf(c)
 			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(12).Children(func() {
 				card.ToolCall(c.Key("arc-card"), nil, card.ToolCallOptions{
 					Style:              card.ToolCallQuiet,

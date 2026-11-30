@@ -32,13 +32,8 @@ var composerRecipeNames = map[string]bool{
 	"ApplyToneSurface":     true,
 }
 
-var allowedComposerThemeRadii = map[string]bool{
-	"RadiusMicro":   true,
-	"RadiusSmall":   true,
-	"RadiusControl": true,
-	"RadiusCard":    true,
-	"RadiusPanel":   true,
-	"RadiusPill":    true,
+var allowedComposerRadiusRoles = map[string]bool{
+	"Micro": true, "Small": true, "Control": true, "Card": true, "Panel": true, "Pill": true,
 }
 
 var (
@@ -92,7 +87,6 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 			t.Fatalf("parse %s: %v", path, err)
 		}
 		baseName := filepath.Base(path)
-		floatingThemeArgs := map[ast.Expr]bool{}
 
 		var checkBlock func(stmts []ast.Stmt, funcName string)
 		checkExpr := func(expr ast.Expr, funcName string) {
@@ -109,10 +103,8 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 
 				switch sel.Sel.Name {
 				case "ApplyFloating":
-					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "theme" && len(call.Args) >= 2 {
-						floatingThemeArgs[call.Args[1]] = true
-					} else if len(call.Args) > 1 {
-						t.Errorf("%s:%d: use the theme-resolved floating recipe with an Appearance", baseName, pos.Line)
+					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "theme" {
+						t.Errorf("%s:%d: use the resolved tokens to apply the floating recipe", baseName, pos.Line)
 					}
 				case "Radius":
 					// 1. Forbid chained post-recipe .Radius(...) overrides.
@@ -122,7 +114,7 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 						}
 					}
 					// 2. Every .Radius(...) argument must come from the theme radius
-					// scale (theme.Radius*, theme.NestedRadius, or named radius vars/consts).
+					// scale or a named geometry value.
 					for _, arg := range call.Args {
 						if !isAllowedThemeRadiusArg(arg) {
 							t.Errorf("%s:%d: non-theme radius argument in .Radius(...)", baseName, pos.Line)
@@ -135,10 +127,7 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 						t.Errorf("%s:%d: direct %s(...) in %s bypasses adopted Appearance tokens", baseName, pos.Line, sel.Sel.Name, funcName)
 					}
 				case "Theme":
-					// Floating recipes validate the theme themselves. Row measurement
-					// reads the window font to key its text-width cache.
-					fontRead := baseName == "completion_row.go" && funcName == "completionMeasureFont"
-					if !floatingThemeArgs[call] && !fontRead && !(baseName == "appearance.go" && funcName == "composerTokens") {
+					if !(baseName == "appearance.go" && funcName == "composerTokens") {
 						t.Errorf("%s:%d: direct Theme() access in %s bypasses adopted Appearance tokens", baseName, pos.Line, funcName)
 					}
 				}
@@ -216,15 +205,21 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 func isAllowedThemeRadiusArg(expr ast.Expr) bool {
 	switch e := expr.(type) {
 	case *ast.SelectorExpr:
-		id, ok := e.X.(*ast.Ident)
-		return ok && id.Name == "theme" && allowedComposerThemeRadii[e.Sel.Name]
+		switch x := e.X.(type) {
+		case *ast.Ident:
+			return x.Name == "theme" && e.Sel.Name == "RadiusPill"
+		case *ast.SelectorExpr:
+			return x.Sel.Name == "Radius" && allowedComposerRadiusRoles[e.Sel.Name]
+		default:
+			return false
+		}
 	case *ast.CallExpr:
 		sel, ok := e.Fun.(*ast.SelectorExpr)
 		if !ok {
 			return false
 		}
 		id, ok := sel.X.(*ast.Ident)
-		return ok && id.Name == "theme" && sel.Sel.Name == "NestedRadius"
+		return ok && id.Name == "theme" && (sel.Sel.Name == "NestedRadius" || sel.Sel.Name == "OuterRadius")
 	case *ast.Ident:
 		return true
 	default:

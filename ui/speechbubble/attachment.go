@@ -1,6 +1,7 @@
 package speechbubble
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"path"
 	"strings"
 	"time"
@@ -32,7 +33,7 @@ type AttachmentOptions struct {
 // an image viewer needs an activation origin. Loading, retries and file I/O
 // remain host-owned; they may update Metadata and OnOpen without changing keys.
 func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	var card ui.Element
 	if o.OnOpen != nil {
 		card = ui.ButtonBase(c).Disabled(o.Disabled).DimDisabled(false).OnClick(o.OnOpen)
@@ -40,7 +41,7 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 		card = ui.Row(c).Role(ui.RoleGroup)
 	}
 	card.FillWidth().MinWidth(0).Height(66).Shrink(0).Padding(12).
-		Gap(12).AlignItems(ui.Center).Radius(theme.RadiusCard).Label(o.Name).Description(o.Metadata)
+		Gap(12).AlignItems(ui.Center).Radius(tok.Radius.Card).Label(o.Name).Description(o.Metadata)
 	bg, border := tok.Surface.Subtle, tok.Border.Subtle
 	if o.OnOpen != nil {
 		tok.ConfigureFocusRing(card, false)
@@ -64,12 +65,12 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 	if tok.Mode == theme.AppearanceLight {
 		tok.Shadow.Subtle.Apply(card)
 	}
-	if !c.Preferences().ReduceMotion {
+	if !motion.Reduced(c, false) {
 		card.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 	return card.Children(func() {
 		if o.Image != nil {
-			ui.Image(c, o.Image).Size(40, 40).Shrink(0).Fit(ui.Cover).Radius(6).AccessHidden(true)
+			ui.Image(c, o.Image).Size(40, 40).Shrink(0).Fit(ui.Cover).Radius(tok.Radius.Control).AccessHidden(true)
 		} else {
 			glyph, tone, format := icons.File(), tok.Accent.Amber, ""
 			switch strings.ToLower(path.Ext(o.Name)) {
@@ -88,7 +89,7 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			if card.IsDisabled() {
 				ink = tok.Disabled.Icon
 			}
-			ui.Column(c).Size(40, 40).Shrink(0).Radius(6).Center().Gap(2).
+			ui.Column(c).Size(40, 40).Shrink(0).Radius(tok.Radius.Control).Center().Gap(2).
 				Background(tone.Surface).TextColor(ink).AccessHidden(true).Children(func() {
 				ui.Icon(c, glyph).Size(16, 16)
 				if format != "" {
@@ -104,11 +105,11 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			if card.IsDisabled() {
 				nameInk, metadataInk = tok.Disabled.Text, tok.Disabled.Text
 			}
-			ui.Text(c, o.Name).FillWidth().MinWidth(0).SingleLine().FontSize(theme.FontBody).
+			ui.Text(c, o.Name).FillWidth().MinWidth(0).SingleLine().FontSize(tok.Typography.Body).
 				FontWeight(500).LineHeight(1.4).TextColor(nameInk)
 			if o.Metadata != "" {
 				ui.Text(c, o.Metadata).FillWidth().MinWidth(0).SingleLine().
-					FontSize(theme.FontCaption).LineHeight(1.5).TextColor(metadataInk)
+					FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(metadataInk)
 			}
 		})
 	})

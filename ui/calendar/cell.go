@@ -133,7 +133,7 @@ func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor ui.Color) {
 
 func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calendarCellConfig) ui.Element {
 	accessSelected := cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd || cfg.role == cellRangeMiddle
-	baseRadius := c.Theme().Radius
+	baseRadius := tok.Radius.Control
 	radii := calendarCellRadii(baseRadius, cfg.role, cfg.previewStart, cfg.col, cfg.rtl)
 	b := ui.ButtonBase(c).Size(calendarDayCellWidth, calendarDayCellHeight).MinWidth(0).Shrink(1).Padding(0).Center().
 		Radius(radii[0], radii[1], radii[2], radii[3]).
@@ -235,7 +235,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		})
 	}
 	b.Children(func() {
-		ui.Text(c, text).FontSize(theme.FontBody).FontWeight(weight).FontFeatures("tnum").TextColor(fg)
+		ui.Text(c, text).FontSize(tok.Typography.Body).FontWeight(weight).FontFeatures("tnum").TextColor(fg)
 	})
 	return b
 }

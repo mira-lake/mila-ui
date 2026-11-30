@@ -8,10 +8,10 @@ import (
 
 func chartStatus(c *ui.Context, t theme.Tokens, loading bool, message string) {
 	if loading {
-		ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+		ui.Text(c, i18n.Text(c, "lineLoading", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 	}
 	if message != "" {
-		ui.Text(c, message).FontSize(theme.FontCaption).TextColor(t.Status.Danger.Text).Selectable()
+		ui.Text(c, message).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Selectable()
 	}
 }
 
@@ -20,6 +20,6 @@ func chartEmpty(c *ui.Context, t theme.Tokens, height float32, loading bool, mes
 		return
 	}
 	ui.Box(c).FillWidth().Height(height).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(theme.FontCaption).TextColor(t.Text.Secondary)
+		ui.Text(c, i18n.Text(c, "lineEmpty", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 	})
 }

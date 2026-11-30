@@ -1,6 +1,7 @@
 package dropzone
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -201,7 +202,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	}
 	o.Disabled = disabledAtBuild || local.lateDisabled
 	available := targetAvailable(c, root, o.Disabled)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	accent := o.Accent
 	if accent.A == 0 {
 		accent = tok.Action.Primary
@@ -212,7 +213,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	v := view{
 		state: s, local: local, options: o, tokens: &tok, accent: accent,
 		available: available,
-		reduced:   o.ReduceMotion || c.Preferences().ReduceMotion || !available,
+		reduced:   motion.Reduced(c, o.ReduceMotion) || !available,
 		rtl:       c.Direction() == ui.RightToLeft,
 		inside:    o.ListPlacement == ListInside,
 		compact:   o.CompactAt > 0 && s.Len() >= o.CompactAt,
@@ -238,7 +239,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(tok.Status.Danger.Text).AccessHidden(true)
 				})
 				ui.Text(c, errMsg).Grow(1).MinWidth(0).
-					FontSize(theme.FontBody).LineHeight(1.45).TextColor(tok.Status.Danger.Text)
+					FontSize(tok.Typography.Body).LineHeight(1.45).TextColor(tok.Status.Danger.Text)
 			})
 		}
 
@@ -261,6 +262,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 }
 
 func (v *view) renderZone(c *ui.Context, disabledAtBuild bool) bool {
+	tok := theme.TokensOf(c)
 	zone := ui.Column(c.Key("zone")).FillWidth().MinWidth(0)
 	if !disabledAtBuild {
 		v.watchInheritedDisable(c, zone)
@@ -275,9 +277,9 @@ func (v *view) renderZone(c *ui.Context, disabledAtBuild bool) bool {
 		}
 		v.trackPointer(zone)
 	}
-	targetRadius := float32(18)
+	targetRadius := theme.OuterRadius(tok.Radius.Panel, 12)
 	if v.compact {
-		targetRadius = theme.RadiusPanel
+		targetRadius = tok.Radius.Panel
 	}
 	radius := dropzoneMotion(zone, "zone-radius", targetRadius, smoothSpring, v.reduced)
 	zone.Radius(radius)

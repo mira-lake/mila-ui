@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"time"
@@ -81,7 +82,7 @@ func (s *usageInspection) active(items []usageTrackItem, hovered, focused int) i
 }
 
 func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usageTrackItem {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	count := 2
 	if len(o.Segments) > 0 && comparable {
 		count = len(o.Segments) + 1
@@ -116,7 +117,7 @@ type usageTrackOptions struct {
 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root := ui.Box(c).FillWidth().MinWidth(0).Height(o.Height).FocusGroup(ui.Horizontal | ui.Vertical)
 	railHasWidth := !o.WatchWidth || root.LayoutBounds().W > 0
 	services := c.Services()
@@ -138,7 +139,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || motionPaused(c, root)
+	reduced := motion.Reduced(c, o.ReduceMotion) || motionPaused(c, root)
 	root.Children(func() {
 		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
@@ -253,14 +254,14 @@ func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface ui.Color, radius f
 }
 
 func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterOptions, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	var elements, backgrounds []ui.Element
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 		for i, item := range items {
 			c.Key(item.key)
 			chosen := s.hasPinned && s.pinned == item.key
 			quantity := usageQuantity(item.value, o.Unit)
-			b := ui.ToggleBase(c, &chosen).Column().AlignItems(ui.Stretch).Justify(ui.Start).MinWidth(0).Basis(100).Grow(1).Shrink(1).Padding(0).Radius(c.Theme().Radius).
+			b := ui.ToggleBase(c, &chosen).Column().AlignItems(ui.Stretch).Justify(ui.Start).MinWidth(0).Basis(100).Grow(1).Shrink(1).Padding(0).Radius(tok.Radius.Control).
 				Label(item.label + ", " + quantity).Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
 			if b.Hovered() {
 				*hovered = i
@@ -269,14 +270,14 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 				*focused = i
 			}
 			b.Children(func() {
-				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(tok.Surface.Hover).AccessHidden(true)
+				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
 				backgrounds = append(backgrounds, bg)
 				ui.Column(c).FillWidth().Padding(6, 8).Gap(theme.SpaceMicro).MinWidth(0).ZIndex(1).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-						ui.Box(c).Size(7, 7).Radius(2).Background(item.color).Shrink(0)
-						ui.Text(c, item.label).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+						ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(item.color).Shrink(0)
+						ui.Text(c, item.label).MinWidth(0).Grow(1).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 					})
-					ui.Text(c, quantity).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
+					ui.Text(c, quantity).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").FontWeight(500)
 				})
 			})
 			elements = append(elements, b)
@@ -302,7 +303,7 @@ func usageHighlight(e ui.Element, dim, reduced bool) {
 }
 
 func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, reduced bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	reduced = reduced || motionPaused(c, slot)
 	value := o.Used
 	caption := i18n.Text(c, "usageTotalCaption", map[string]any{"limit": usageQuantity(o.Limit, o.Unit), "percent": fmt.Sprintf("%.1f%%", o.Used/o.Limit*100)})
@@ -312,11 +313,11 @@ func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions
 		caption = i18n.Text(c, "usageCategoryCaption", map[string]any{"label": item.label, "percent": fmt.Sprintf("%.1f%%", value/o.Limit*100)})
 	}
 	slot.Children(func() {
-		metricText(c, usageNumber(value), value, reduced).FontSize(theme.FontSection).FontWeight(600).Shrink(0).SingleLine()
+		metricText(c, usageNumber(value), value, reduced).FontSize(tok.Typography.Section).FontWeight(600).Shrink(0).SingleLine()
 		if o.Unit != "" {
-			ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Shrink(0)
+			ui.Text(c, o.Unit).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Shrink(0)
 		}
-		capText := ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		capText := ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 		if !reduced && capText.InView() {
 			capText.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
 		}

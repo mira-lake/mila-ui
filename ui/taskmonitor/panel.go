@@ -2,6 +2,7 @@ package taskmonitor
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -40,11 +41,10 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 	}
 	state.ensureExpanded()
 
-	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	title := resolveTitle(c, opts)
 	counts := countTasks(opts.Tasks)
-	reduced := opts.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, opts.ReduceMotion)
 	divider := tok.Border.Subtle
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
 	if opts.Flat {
@@ -83,7 +83,7 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 				tok.ApplyInteractive(trigger, false, trigger.Hovered(), trigger.Pressed()).BorderWidth(0).Radius(0)
 			}
 			if opts.Flat {
-				trigger.Padding(4, 8).Radius(t.Radius)
+				trigger.Padding(4, 8).Radius(tok.Radius.Control)
 				if state.Expanded {
 					trigger.PaddingEnd(6)
 				}
@@ -112,20 +112,20 @@ func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					if opts.Flat {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, title).FontSize(theme.FontLabel).FontWeight(600).MinWidth(0).SingleLine().Ellipsis("…")
+							ui.Text(c, title).FontSize(tok.Typography.Label).FontWeight(600).MinWidth(0).SingleLine().Ellipsis("…")
 							ui.Row(c.Key("summary")).MinWidth(0).MaxWidthPercent(35).Shrink(0).Gap(theme.SpaceMicro).
-								FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Children(func() {
+								FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
 								renderPanelSummary(c, counts, reduced, true, tok)
 							})
 						})
 					} else {
-						ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).SingleLine().Ellipsis("…")
+						ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(500).MinWidth(0).SingleLine().Ellipsis("…")
 					}
 				})
 
 				if !opts.Flat {
 					ui.Row(c.Key("summary")).MinWidth(0).MaxWidthPercent(45).Shrink(1).Gap(theme.SpaceMicro).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Children(func() {
+						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
 						renderPanelSummary(c, counts, reduced, false, tok)
 					})
 					renderPanelArrow(c.Key("arrow"), progress, trigger, false, tok.Text)
@@ -284,18 +284,18 @@ func renderPanelSummary(c *ui.Context, counts taskCounts, reduced, showSpinner b
 			if counts.running < counts.total {
 				label = fmt.Sprintf("%d/%d", counts.running, counts.total)
 			}
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).
 				FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 		case counts.failed > 0:
 			statusDot(c, tok.Status.Danger.Mark)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(theme.FontCaption).
+			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
 				FontFeatures("tnum").TextColor(tok.Status.Danger.Text).SingleLine()
 		case counts.waiting > 0:
 			statusDot(c, tok.Status.Warning.Mark)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(theme.FontCaption).
+			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
 				FontFeatures("tnum").TextColor(tok.Status.Warning.Text).SingleLine()
 		default:
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(theme.FontCaption).
+			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 		}
 	})

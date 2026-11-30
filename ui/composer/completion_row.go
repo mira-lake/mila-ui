@@ -14,10 +14,7 @@ import (
 const completionMeasureCacheCap = 256
 
 func completionMeasureFont(c *ui.Context) string {
-	if t := c.Theme(); t != nil {
-		return t.Font
-	}
-	return ""
+	return theme.TokensOf(c).Typography.UIFont
 }
 
 type completionMeasureKey struct {
@@ -58,6 +55,7 @@ func (cache *completionMeasureCache) measure(c *ui.Context, key completionMeasur
 }
 
 func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont string, popupWidth float32, item CompletionItem) bool {
+	tok := theme.TokensOf(c)
 	variants := item.Variants
 	if len(variants) == 0 {
 		return false
@@ -79,7 +77,7 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont 
 		w := cache.measure(c, completionMeasureKey{
 			text:   v,
 			font:   baseFont,
-			size:   theme.FontMicro,
+			size:   tok.Typography.Micro,
 			weight: 600,
 			locale: locale,
 		})
@@ -91,7 +89,7 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont 
 		w := cache.measure(c, completionMeasureKey{
 			text:     item.Badge,
 			font:     baseFont,
-			size:     theme.FontMicro,
+			size:     tok.Typography.Micro,
 			weight:   500,
 			features: "tnum",
 			locale:   locale,
@@ -103,8 +101,8 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont 
 		// Monospace ArgHint + Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
 		w := cache.measure(c, completionMeasureKey{
 			text:   item.ArgHint,
-			font:   "monospace",
-			size:   theme.FontMicro,
+			font:   tok.Typography.MonoFont,
+			size:   tok.Typography.Micro,
 			locale: locale,
 		})
 		argHintW = w + 20
@@ -160,7 +158,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	}
 
 	if tok.Mode == theme.AppearanceBlack {
-		row.Radius(theme.RadiusControl)
+		row.Radius(tok.Radius.Control)
 		oledControl(tok, row, false, isActive)
 	} else {
 		tok.ApplyInteractiveIn(c, row, isActive, rowHovered, row.Pressed())
@@ -179,7 +177,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 			} else if selectedVariant != "" {
 				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
 					ui.Text(c, selectedVariant).
-						FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
 		}
@@ -221,26 +219,26 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 		}
 
 		ui.Text(c, item.Label).
-			FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+			FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 
 		if item.ArgHint != "" {
 			argBg := tok.Surface.Hover
 			if isActive {
 				argBg = tok.Surface.Base
 			}
-			ui.Row(c).MinWidth(0).Shrink(1).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
+			ui.Row(c).MinWidth(0).Shrink(1).Padding(1, 5).Radius(tok.Radius.Small).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
 				ui.Text(c, item.ArgHint).
-					Font("monospace").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).
+					Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).
 					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			})
 		}
 
 		if item.Subtitle != "" {
 			ui.Text(c, "· "+item.Subtitle).
-				FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+				FontSize(tok.Typography.Caption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 		} else if item.Description != "" {
 			ui.Text(c, item.Description).
-				FontSize(theme.FontCaption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+				FontSize(tok.Typography.Caption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 		}
 
 		if item.Badge != "" {
@@ -248,8 +246,8 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 			if isActive {
 				badgeBg = tok.Surface.Base
 			}
-			ui.Row(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
-				ui.Text(c, item.Badge).FontSize(theme.FontMicro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+			ui.Row(c).Shrink(0).Padding(1, 5).Radius(tok.Radius.Small).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
+				ui.Text(c, item.Badge).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
 	})
@@ -308,7 +306,7 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 				if selected {
 					weight = 600
 				}
-				label := ui.Text(c, variant).FontSize(theme.FontMicro).FontWeight(weight).SingleLine()
+				label := ui.Text(c, variant).FontSize(tok.Typography.Micro).FontWeight(weight).SingleLine()
 				if stackVariants {
 					label.MinWidth(0).Shrink(1).Ellipsis("…")
 				}
@@ -328,7 +326,7 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 	state, session, tok := rows.state, rows.session, rows.tokens
 	c.Key("open-folder")
 	label := i18n.Text(c, "composerCompletionOpenFolder", nil)
-	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(theme.RadiusSmall).
+	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(tok.Radius.Small).
 		AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
 		Label(label).KeepFocus().TabStop(false)
 	if isActive {
@@ -350,7 +348,7 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 	oledControl(tok, drill, isActive, false)
 	drill.Children(func() {
 		if isActive {
-			ui.Text(c, "Tab").FontSize(theme.FontMicro).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
+			ui.Text(c, "Tab").FontSize(tok.Typography.Micro).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
 		}
 		ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
 	})

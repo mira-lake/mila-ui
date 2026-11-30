@@ -85,17 +85,17 @@ func renderLeadingCommandHint(
 
 	c.Key("command-hint")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(3, 8).Radius(theme.RadiusControl).Background(neutralFace(tok, tok.Surface.Hover)).
+		Padding(3, 8).Radius(tok.Radius.Control).Background(neutralFace(tok, tok.Surface.Hover)).
 		Children(func() {
 			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.command.Text).Shrink(0).AccessHidden(true)
-			ui.Text(c, cmd.Token).FontSize(theme.FontCaption).FontWeight(600).
+			ui.Text(c, cmd.Token).FontSize(tok.Typography.Caption).FontWeight(600).
 				TextColor(palette.command.Text).SingleLine().Shrink(0)
 			if matched.ArgHint != "" {
-				ui.Text(c, matched.ArgHint).FontSize(theme.FontCaption).
+				ui.Text(c, matched.ArgHint).FontSize(tok.Typography.Caption).
 					TextColor(tok.Text.Primary).SingleLine().Shrink(0)
 			}
 			if matched.Description != "" {
-				ui.Text(c, "· "+matched.Description).FontSize(theme.FontCaption).
+				ui.Text(c, "· "+matched.Description).FontSize(tok.Typography.Caption).
 					TextColor(tok.Text.Muted).SingleLine().Shrink(1)
 			}
 		})

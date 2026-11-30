@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -97,7 +98,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || o.Disabled
+	reduced := motion.Reduced(c, o.ReduceMotion) || !c.WindowActive() || o.Disabled
 
 	files, viewer := syncAttachments(c, state, o)
 	state.activeFiles = files
@@ -334,7 +335,7 @@ func renderExpandButton(
 	b := ui.ButtonBase(c).
 		Absolute().Top(0).End(0).ZIndex(2).
 		Size(composerExpandBadgeSize, composerExpandBadgeSize).
-		Radius(composerExpandBadgeRadius).
+		Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(tip).Tooltip(tip).
 		Disabled(o.Disabled).KeepFocus()
@@ -569,14 +570,14 @@ func styleComposerCard(card ui.Element, tok theme.Tokens, palette composerPalett
 			brState = theme.CornerBracketHover
 		}
 		spec := tok.OLEDCornerSpec(true, brState)
-		theme.ApplyCornerBrackets(card, composerCardRadius, spec)
+		theme.ApplyCornerBrackets(card, tok.Radius.Panel, spec)
 		if focused && !disabled && tok.HighContrast {
 			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
 				insideStroke(card, width, tok.Focus.Ring)
 			}
 		}
 	} else {
-		card.Radius(composerCardRadius).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
+		card.Radius(tok.Radius.Panel).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
 		tok.Shadow.Card.Apply(card)
 		if focused && !disabled {
 			card.BorderColor(tok.Focus.Ring)

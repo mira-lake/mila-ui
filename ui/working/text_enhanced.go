@@ -3,6 +3,7 @@
 package working
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -190,10 +191,13 @@ type workingStatusMotion struct {
 }
 
 func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinking, animate, transition, hasMetrics bool, clock *workingBarClock) ui.Element {
+	tok := theme.TokensOf(c)
+	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+	enterPace := motion.PaceOf(c, motion.CadenceInteractive)
 	frame := &ui.TextMotionFrame{}
 	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
 	m := ui.Local(root, "status-motion", func() workingStatusMotion { return workingStatusMotion{} })
-	font := ui.Font{Family: c.Theme().Font, Size: theme.FontBody, Weight: 500, Lang: c.Locale()}
+	font := ui.Font{Family: c.Theme().Font, Size: tok.Typography.Body, Weight: 500, Lang: c.Locale()}
 	direction := c.Direction()
 	sameStyle := m.current != nil && m.current.font == font && m.current.direction == direction
 	if !transition {
@@ -237,7 +241,12 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 		}
 		frame.Active = m.paint(p, r, active, thinking, animate && workingPaintEnabled(root), clock)
 		if frame.Active {
-			p.AnimationFrameRate(30)
+			pace := ambientPace
+			if m.entering || m.previous != nil {
+				pace = enterPace
+			}
+			frame.FrameRate = pace.EffectiveFPS(p.Accelerated())
+			motion.RequestFrame(p, pace)
 		}
 	})
 }

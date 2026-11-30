@@ -73,14 +73,14 @@ type Options struct {
 	Disabled  bool
 }
 
-func metrics(size Size) (height, font, icon float32) {
+func metrics(size Size, typography theme.TypographyTokens) (height, font, icon float32) {
 	switch size {
 	case Small:
-		return theme.ControlHeightSmall, theme.FontBody, theme.IconSmall
+		return theme.ControlHeightSmall, typography.Body, theme.IconSmall
 	case Large:
-		return theme.ControlHeightLarge, theme.FontHeading, 18
+		return theme.ControlHeightLarge, typography.Heading, 18
 	default:
-		return theme.ControlHeightMedium, theme.FontSubheading, theme.IconDefault
+		return theme.ControlHeightMedium, typography.Subheading, theme.IconDefault
 	}
 }
 
@@ -135,8 +135,8 @@ type widthCache struct {
 // each instance and retain no returned element beyond the current build.
 func Timer(c *ui.Context, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
-	height, font, iconSize := metrics(o.Size)
+	tok := theme.TokensOf(c)
+	height, font, iconSize := metrics(o.Size, tok.Typography)
 	stateKey, glyph, tone := presentation(tok, o.Status)
 	ink := tone.Text
 	text := reading(o)
@@ -185,7 +185,7 @@ func Timer(c *ui.Context, o Options) ui.Element {
 			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(ink).Shrink(0).AccessHidden(true)
 		}
 		if o.Caption != "" {
-			ui.Text(c, o.Caption).FontSize(theme.FontCaption).TextColor(ink).SingleLine().AccessHidden(true)
+			ui.Text(c, o.Caption).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().AccessHidden(true)
 		}
 		ui.Text(c, text).Font(t.Font).FontSize(font).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 			MinWidth(cache.width).TextColor(foreground).SingleLine().Shrink(0).AccessHidden(true)

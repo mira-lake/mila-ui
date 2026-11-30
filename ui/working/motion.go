@@ -1,6 +1,7 @@
 package working
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -17,7 +18,7 @@ const (
 type workingAfterglow = workingcore.WorkingAfterglow
 
 func workingWindowMotion(c *ui.Context, reduced bool) bool {
-	return !reduced && !c.Preferences().ReduceMotion && c.WindowActive()
+	return !reduced && !motion.Reduced(c, false) && c.WindowActive()
 }
 
 // Check the completed tree during paint. A caller can disable the returned

@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -91,7 +92,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, binding *time.Time, o DateRee
 		options:     o,
 		now:         now,
 		popupAction: popupAction,
-		reduced:     o.ReduceMotion || c.Preferences().ReduceMotion || unavailable,
+		reduced:     motion.Reduced(c, o.ReduceMotion) || unavailable,
 	}
 	valid := s.update(c, value, now, card.reelDomain, unavailable, o.ReadOnly, card.reduced)
 	if o.Disabled || inactive {
@@ -105,7 +106,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, binding *time.Time, o DateRee
 
 func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth float32, unavailable bool) {
 	o := v.options
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 
 	vw, vh := c.Size()
 	cardMaxW := float32(520)
@@ -156,7 +157,7 @@ func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth floa
 		root.Gap(10)
 	}
 	if v.popupAction == nil {
-		root.Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
+		root.Radius(tok.Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
 	}
 
 	root.Children(func() {
@@ -259,10 +260,11 @@ func (v *reelCard) announce(c *ui.Context) {
 }
 
 func (v *reelCard) header(c *ui.Context, compact bool, tok *theme.Tokens) {
+	styleTokens := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(3).Children(func() {
 		if v.options.Title != "" {
 			ui.Text(c, v.options.Title).
-				FontSize(theme.FontLabel).
+				FontSize(styleTokens.Typography.Label).
 				FontWeight(400).
 				TextColor(tok.Text.Secondary).
 				SingleLine()
@@ -281,7 +283,7 @@ func (v *reelCard) header(c *ui.Context, compact bool, tok *theme.Tokens) {
 				SingleLine()
 			if v.detail != "" {
 				ui.Text(c, v.detail).
-					FontSize(theme.FontLabel).
+					FontSize(styleTokens.Typography.Label).
 					FontWeight(400).
 					TextColor(tok.Text.Secondary).
 					SingleLine()

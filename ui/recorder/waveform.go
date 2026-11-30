@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -103,6 +104,7 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 }
 
 func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, metrics recorderMetrics, tok *theme.Tokens) {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	root := ui.Box(c).Grow(1).MinWidth(0).Height(metrics.waveformHeight).ClipX().AccessHidden(true)
 	muted, ink := tok.Chart.Grid, tok.Text.Primary
 	if tok.HighContrast || c.Preferences().HighContrast {
@@ -166,7 +168,7 @@ func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, met
 			}
 		})
 		if !reduced && !paused && m.progress(now) < 1 {
-			p.AnimationFrameRate(60)
+			motion.RequestFrame(p, interactivePace)
 		}
 	})
 }

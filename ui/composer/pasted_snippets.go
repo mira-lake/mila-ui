@@ -190,12 +190,12 @@ func renderPastedSnippetChip(
 				Children(func() {
 					ui.Icon(c, icons.ClipboardList()).Size(14, 14).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
 					ui.Text(c, i18n.Text(c, "composerPastedTitle", nil)).
-						FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Shrink(0)
+						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Shrink(0)
 					ui.Spacer(c).MinWidth(4)
 					ui.Text(c, i18n.Text(c, "composerPastedDetails", map[string]any{
 						"lines": lineStr,
 						"chars": charStr,
-					})).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					})).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 				})
 
 			c.Key("paste-popover-body")
@@ -205,11 +205,11 @@ func renderPastedSnippetChip(
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
 				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
-					Padding(10, 12).Radius(theme.RadiusCard).
+					Padding(10, 12).Radius(tok.Radius.Card).
 					Background(neutralFace(tok, codeBg)).
 					Border(1, tok.Border.Subtle).
 					Children(func() {
-						ui.Text(c, sn.Text).Font("monospace").FontSize(theme.FontCaption).LineHeight(1.5).
+						ui.Text(c, sn.Text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).LineHeight(1.5).
 							TextColor(tok.Text.Primary).Selectable()
 					})
 			})

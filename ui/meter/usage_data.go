@@ -36,7 +36,7 @@ func contextUsageData(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) (
 }
 
 func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions, mismatchKey, overKey string) ([]contextUsageRow, []usageTrackItem, contextUsageNotices) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	rows := make([]contextUsageRow, 0, len(v.Categories)+2)
 	var parts []usageTrackItem
 	sum := 0.0
@@ -140,7 +140,7 @@ func contextUsageBudget(v ContextSnapshot, reserve *ContextAmount) (reserveValid
 }
 
 func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v ContextSnapshot, o ContextUsageOptions) []contextUsageRow {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	rows = append(rows, contextUsageRow{
 		key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: v.Remaining,
 		color: tok.Border.Base, percent: contextUsagePercent(v.Remaining, v.Window), trackIndex: -1,

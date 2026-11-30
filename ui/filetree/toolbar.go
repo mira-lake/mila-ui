@@ -32,13 +32,14 @@ type fileTreeMenu struct {
 }
 
 func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
+	tok := theme.TokensOf(c)
 	m, s, o := v.m, v.s, v.o
 	t := c.Theme()
 	services := c.Services()
 	ref := s.fileRefreshRef()
 	ui.Row(c).FillWidth().MinWidth(0).Height(34).Padding(0, fileTreeEdge).Gap(2).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.FolderTree()).Size(16, 16).TextColor(t.TextMuted).AccessHidden(true).Margin(0, 5, 0, 0)
-		ui.Text(c, label).FontSize(theme.FontBody).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		ui.Text(c, label).FontSize(tok.Typography.Body).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		button := func(key, name string, glyph *ui.SVG, style buttonpkg.Style, action func(*treeView)) {
 			c.Key(key)
 			style.Variant, style.Size = buttonpkg.Quiet, buttonpkg.Small

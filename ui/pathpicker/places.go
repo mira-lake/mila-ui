@@ -68,7 +68,7 @@ func renderPlacesSection(
 ) {
 	c.Key("places-sec-" + sectionID)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontMicro).FontWeight(600).
+		ui.Text(c, title).FontSize(tok.Typography.Micro).FontWeight(600).
 			TextColor(tok.Text.Muted).Padding(2, 8, 2, 8).SingleLine()
 		for i, p := range places {
 			place := p
@@ -105,7 +105,7 @@ func renderPlacesSection(
 				} else if btn.Hovered() {
 					textInk = tok.Text.Primary
 				}
-				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).
+				ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(weight).
 					TextColor(textInk).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 			})
 			onVisibleClick(btn, func() {
@@ -157,7 +157,7 @@ func renderPlacesStrip(
 				}
 				active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
 				c.Key(placeKey{item.section, i, place.Path})
-				chip := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(theme.RadiusControl).Shrink(0).
+				chip := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(tok.Radius.Control).Shrink(0).
 					AlignItems(ui.Center).Gap(5).Label(label).Tooltip(place.Path).
 					AccessSelected(active).Disabled(o.Disabled).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
 				if active {
@@ -169,7 +169,7 @@ func renderPlacesStrip(
 				} else {
 					chip.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
 				}
-				oledControl(tok, chip, true, active, theme.RadiusControl)
+				oledControl(tok, chip, true, active, tok.Radius.Control)
 				chip.Children(func() {
 					glyph := place.Icon
 					if glyph == nil {
@@ -180,7 +180,7 @@ func renderPlacesStrip(
 					if active {
 						txtInk = tok.Selection.Text
 					}
-					ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).
+					ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).
 						TextColor(txtInk).SingleLine().AccessHidden(true)
 				})
 				onVisibleClick(chip, func() {

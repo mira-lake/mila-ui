@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -299,7 +300,7 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 	}
 	disabledNow := o.Disabled || ancestorDisabled || st.paintDisabled
 	cut := hidden || disabledNow
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || cut
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.Instant() || cut
 
 	if cut && !st.wasCut {
 		if st.uncommitted && sameFloat(*posPtr, st.lastValue) {
@@ -476,7 +477,7 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 			pressLevel = rail.AnimateTo("compare-press", pressTarget, comparePressAnim)
 		}
 
-		tok := theme.TokensFor(c.Theme())
+		tok := theme.TokensOf(c)
 		pal := resolveComparePalette(&tok, cut || disabledNow)
 		watch := paintutil.BindDisabledWatch(c, root)
 		rail.Draw(func(p *ui.Painter, r ui.Rect) {

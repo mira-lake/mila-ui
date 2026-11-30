@@ -1,6 +1,7 @@
 package taskcard
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -20,7 +21,7 @@ type dispatchSignal struct {
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	t, l := c.Theme(), defaults(o.Labels)
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	var expanded *bool
 	if state != nil {
 		expanded = &state.Expanded
@@ -29,7 +30,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	phase := o.Observation.Phase
 	failed := phase == Failed
 	attention := o.Observation.Attention
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	busy := phase == Running && !reduced
 	var fill, edge ui.Color
 	switch o.Style {
@@ -61,7 +62,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(theme.RadiusCard).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(tok.Radius.Card).Role(ui.RoleGroup)
 	if !open && !failed && !attention && !busy && expanded != nil && root.Hovered() {
 		switch o.Style {
 		case card.ToolCallQuiet:
@@ -130,13 +131,13 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			if o.Observation.Unread {
 				ui.Box(c.Key("unread")).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t))
+					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColor(t))
 				})
 			}
 			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
 				ui.Box(c.Key("divider")).Width(1).Height(12).Background(tok.Border.Hairline)
 				ui.Row(c.Key("dest-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
-					jump := ui.ButtonBase(c.Key("destination")).Size(26, 26).Shrink(0).Center().Radius(5).Cursor(ui.CursorPointer).
+					jump := ui.ButtonBase(c.Key("destination")).Size(26, 26).Shrink(0).Center().Radius(tok.Radius.Control).Cursor(ui.CursorPointer).
 						Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
 					tok.ConfigureFocusRing(jump, false).FocusRingOffset(-2)
 					ink := tok.Text.Secondary
@@ -151,15 +152,15 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 		})
-		innerRadius := theme.NestedRadius(theme.RadiusCard, theme.BorderWidthBase)
+		innerRadius := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(tok.Surface.Inset).Radius(0, 0, innerRadius, innerRadius).
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Padding(10, 12, 10).Gap(8).Children(func() {
 			if o.Attempt.Title != "" {
-				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
+				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(tok.Typography.Body).FontWeight(500)
 			}
 			dispatchBody(c, state, o, l, tok.Text.Muted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{ReduceMotion: o.ReduceMotion, Size: button.Small, Variant: button.Quiet, IconOnly: true}})
 				action(c, o, OpenDetails, o.Actions.Details)
 			})
@@ -173,6 +174,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 // A single short trace travels away from the dispatch icon when delivery is
 // observed. Reading, opening a session and unrelated updates do not restart it.
 func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.Color) {
+	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	phase := o.Observation.Phase
 	if !s.seen || s.phase != phase {
 		s.seen, s.phase, s.start = true, phase, time.Time{}
@@ -181,7 +183,7 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.
 		}
 	}
 	const duration = 740 * time.Millisecond
-	if s.start.IsZero() || c.Now().Sub(s.start) >= duration || o.ReduceMotion || c.Preferences().ReduceMotion || !c.WindowActive() || c.WindowHidden() {
+	if s.start.IsZero() || c.Now().Sub(s.start) >= duration || motion.Reduced(c, o.ReduceMotion) || !c.WindowActive() || c.WindowHidden() {
 		return
 	}
 	rtl := c.Direction() == ui.RightToLeft
@@ -208,6 +210,6 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.
 				p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: 3, H: 1}, ink.Alpha(float32(math.Sin(math.Pi*f))*.42*(1-float32(i)/4)), .5)
 			}
 		}
-		p.AnimationFrameRate(30)
+		motion.RequestFrame(p, interactivePace)
 	})
 }

@@ -51,8 +51,6 @@ func cropRGBA(img *image.RGBA, x0, y0, w, h int) []byte {
 }
 
 func TestTaskCardConcentricInnerCorners(t *testing.T) {
-	innerRadius := theme.NestedRadius(theme.RadiusCard, theme.BorderWidthBase)
-
 	t.Run("sent card lower body corner", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := theme.TokensForAppearance(app)
@@ -131,10 +129,10 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 			return cropRGBA(refTT.Image(), int(b.X)-2, int(b.Y)-2, 16, 16)
 		}
 
-		wantCorner := renderRef(innerRadius)
-		wrongCorner := renderRef(theme.RadiusPanel)
+		wantCorner := renderRef(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
+		wrongCorner := renderRef(tok.Radius.Panel)
 		if !bytes.Equal(actualCorner, wantCorner) {
-			t.Fatal("ordinary TaskCard header trigger corner did not match NestedRadius(RadiusCard, BorderWidthBase)")
+			t.Fatal("ordinary TaskCard header trigger corner did not match the card radius inset by its border width")
 		}
 		if bytes.Equal(actualCorner, wrongCorner) {
 			t.Fatal("reference radii were indistinguishable")

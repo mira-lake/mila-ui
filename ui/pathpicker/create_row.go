@@ -60,7 +60,7 @@ func renderInlineCreateRow(
 	}
 	cardBg := neutralFace(tok, tok.Surface.Base)
 	ui.Column(c).FillWidth().MinWidth(0).Padding(6, 8).Gap(4).
-		Radius(theme.RadiusControl).Background(cardBg).Border(theme.BorderWidthBase, edge).
+		Radius(tok.Radius.Control).Background(cardBg).Border(theme.BorderWidthBase, edge).
 		Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
 				if state.createPending {
@@ -74,10 +74,10 @@ func renderInlineCreateRow(
 				ed := ui.TextInputBase(c, &state.createDraft).
 					Bind(&state.createHandle).
 					Grow(1).MinWidth(0).Height(26).
-					FontSize(theme.FontLabel).TextColor(tok.Text.Primary).
+					FontSize(tok.Typography.Label).TextColor(tok.Text.Primary).
 					Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
 					SelectionColor(tok.Selection.TextSurface).
-					Padding(0, 6).Radius(theme.RadiusSmall).
+					Padding(0, 6).Radius(tok.Radius.Small).
 					Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Control).
 					Disabled(state.createPending).
 					Invalid(hasErr).
@@ -119,7 +119,7 @@ func renderInlineCreateRow(
 
 			if liveError != "" {
 				ui.Text(c, liveError).Role(ui.RoleAlert).
-					FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).
+					FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).
 					PaddingStart(23).LineHeight(theme.LineHeightCompact)
 			}
 		})

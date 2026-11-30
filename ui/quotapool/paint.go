@@ -106,9 +106,7 @@ type poolPaintParams struct {
 	hasCenterText  bool
 }
 
-func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams) {
-	t := p.Theme()
-	tok := theme.TokensFor(t)
+func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Tokens) {
 	side := min(r.W, r.H)
 	if side < 16 {
 		return

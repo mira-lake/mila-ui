@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -44,7 +45,7 @@ func renderExecutionProviderRail(
 		selectProvider(next)
 	}
 
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := scope.providerID == id
@@ -54,7 +55,7 @@ func renderExecutionProviderRail(
 		btn := ui.ButtonBase(c).
 			Size(execProviderButtonSize, execProviderButtonSize).
 			Shrink(0).
-			Radius(theme.RadiusControl).
+			Radius(tok.Radius.Control).
 			AlignItems(ui.Center).
 			Justify(ui.Center).
 			Disabled(effDisabled).
@@ -75,7 +76,7 @@ func renderExecutionProviderRail(
 			tipText := label
 			ui.TooltipBase(c, btn, func(tip ui.Element) {
 				tok.ApplyFloating(tip).MaxWidth(220).Padding(4, 9).Children(func() {
-					ui.Text(c, tipText).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
+					ui.Text(c, tipText).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
 				})
 				if narrow {
 					tip.AttachTo(btn, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 6, 0)
@@ -129,7 +130,7 @@ func renderExecutionProviderRail(
 			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
 			if badge != "" {
 				badgeBg := tok.Surface.Canvas
-				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(theme.RadiusSmall).
+				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(tok.Radius.Small).
 					Background(badgeBg).Border(1, tok.Border.Subtle).
 					AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
 					Children(func() {
@@ -140,10 +141,10 @@ func renderExecutionProviderRail(
 			// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
 			if active {
 				if narrow {
-					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(theme.RadiusMicro).
+					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(tok.Radius.Micro).
 						Background(tok.Selection.Mark).AccessHidden(true)
 				} else {
-					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(theme.RadiusMicro).
+					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(tok.Radius.Micro).
 						Background(tok.Selection.Mark).AccessHidden(true)
 				}
 			}

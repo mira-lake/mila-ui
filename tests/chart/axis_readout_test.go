@@ -127,7 +127,7 @@ func TestLineChartReadoutFitsLocalizedSeries(t *testing.T) {
 			}
 			var textWidth float32
 			tt := ui.NewTester(func(c *ui.Context) {
-				textWidth, _ = c.MeasureText(0, ui.Span{Text: tc.label, Size: theme.FontCaption})
+				textWidth, _ = c.MeasureText(0, ui.Span{Text: tc.label, Size: theme.TokensOf(c).Typography.Caption})
 				chart.LineChart(c, &s, chart.LineChartOptions{
 					Label: "Trend", HideLegend: true, ReduceMotion: true,
 					FormatValue: func(float64) string { return reading },

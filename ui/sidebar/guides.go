@@ -130,7 +130,7 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 		ring := tok.Focus
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-				p.Stroke(pr, ring.Ring, theme.RadiusControl, ring.Width)
+				p.Stroke(pr, ring.Ring, tok.Radius.Control, ring.Width)
 			}
 		})
 	}

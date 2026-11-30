@@ -67,7 +67,8 @@ type sectionKey struct {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusCard).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	styleTokens := theme.TokensOf(c)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(styleTokens.Radius.Card).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
 	mount.Bind(c, root, "env-owner", s, (*State).retire)
 	source := s.sync(c, values)
 	lateDisabled := ui.Local(root, "env-disabled", func() bool { return false })
@@ -107,7 +108,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			o.OnChange(next)
 		}
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	export := ui.Local(root, "env-export", func() draftExport { return draftExport{} })
 	if o.Environment && idsOK {
 		export.prepare(source, values)
@@ -120,10 +121,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		header.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) }).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(600)
+					ui.Text(c, o.Title).FontSize(styleTokens.Typography.Body).FontWeight(600)
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, o.Description).FontSize(styleTokens.Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			})
 			if o.Environment {
@@ -149,7 +150,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				ui.Row(c.Key("copy-actions")).AlignItems(ui.Center).Gap(8).Wrap().Shrink(0).Children(func() {
 					if blockedHint != "" {
 						c.Key("copy-hint")
-						ui.Text(c, blockedHint).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+						ui.Text(c, blockedHint).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 					}
 					copySlot := ui.Box(c.Key("copy-slot")).Shrink(0)
 					if blockedHint != "" {
@@ -219,7 +220,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("value")
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
-							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
+							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(styleTokens.Typography.Body).LineHeight(1.4).
 								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
 								OnChange(edit)
 							if valueInvalid && !valueEditor.IsDisabled() {
@@ -242,7 +243,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					})
 					if code != "" {
 						c.Key("problem")
-						message := ui.Text(c, text(problemLabel(code))).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+						message := ui.Text(c, text(problemLabel(code))).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 						target := r.keyHandle
 						if valueInvalid {
 							target = r.valueHandle
@@ -321,8 +322,8 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 	}
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border)
 	panel.Children(func() {
-		ui.Text(c, text("PasteTitle")).FontSize(theme.FontBody).FontWeight(500)
-		ui.Text(c, text("PasteHelp")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, text("PasteTitle")).FontSize(tok.Typography.Body).FontWeight(500)
+		ui.Text(c, text("PasteHelp")).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted)
 		c.Key("paste-text")
 		editor := textarea.TextArea(c, &s.pasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
 			OnChange(func() { s.importError = "" })
@@ -332,7 +333,7 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 		}
 		if s.importError != "" {
 			c.Key("import-error")
-			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+			ui.Text(c, s.importError).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		c.Key("import-actions")
 		ui.Row(c).Wrap().Gap(8).Justify(ui.End).Children(func() {

@@ -110,7 +110,7 @@ func renderEntryRow(
 
 			if item.contextRow {
 				ui.Text(c, i18n.Text(c, "pathPickerContextFileHint", nil)).
-					FontSize(theme.FontMicro).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0).AccessHidden(true)
+					FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0).AccessHidden(true)
 			}
 		})
 
@@ -129,7 +129,7 @@ func renderEntryRow(
 		// Compact tabular file size in file-selection mode.
 		if !entry.IsDir && o.Mode == ModeFile && (entry.Size > 0 || entry.SizeKnown) {
 			if sz := pathcore.FormatCompactSize(entry.Size); sz != "" {
-				ui.Text(c, sz).FontSize(theme.FontMicro).FontFeatures("tnum").
+				ui.Text(c, sz).FontSize(tok.Typography.Micro).FontFeatures("tnum").
 					TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
 			}
 		}
@@ -182,7 +182,7 @@ func renderHighlightedName(
 	}
 
 	if len(spans) == 0 {
-		ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(baseWeight).
+		ui.Text(c, name).FontSize(tok.Typography.Label).FontWeight(baseWeight).
 			TextColor(baseColor).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 		return
 	}
@@ -235,7 +235,7 @@ func renderHighlightedName(
 			Weight: baseWeight,
 		})
 	}
-	ui.RichText(c, rich...).FontSize(theme.FontLabel).
+	ui.RichText(c, rich...).FontSize(tok.Typography.Label).
 		SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 }
 
@@ -262,10 +262,10 @@ func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized b
 	}
 	c.Key("git-badge")
 	ui.Row(c).Shrink(0).MaxWidth(120).Height(20).Padding(0, 6).Gap(3).
-		AlignItems(ui.Center).Radius(theme.RadiusSmall).
+		AlignItems(ui.Center).Radius(tok.Radius.Small).
 		Background(bg).Border(theme.BorderWidthBase, edge).AccessHidden(true).Children(func() {
 		ui.Icon(c, icons.GitBranch()).Size(10.5, 10.5).TextColor(iconInk).Shrink(0)
-		ui.Text(c, label).Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
+		ui.Text(c, label).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
 			TextColor(ink).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 	})
 }
@@ -277,7 +277,7 @@ func renderFavoriteButton(c *ui.Context, tok theme.Tokens, name string, favorite
 		labelKey = "pathPickerRemoveFavorite"
 	}
 	label := i18n.Text(c, labelKey, nil)
-	btn := ui.ButtonBase(c).Size(24, 24).Radius(theme.RadiusSmall).Shrink(0).
+	btn := ui.ButtonBase(c).Size(24, 24).Radius(tok.Radius.Small).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Label(label + " " + name).Tooltip(label).
 		AccessSelected(favorited).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
@@ -293,7 +293,7 @@ func renderFavoriteButton(c *ui.Context, tok theme.Tokens, name string, favorite
 	} else if favorited {
 		btn.Background(ui.Transparent)
 	}
-	oledControl(tok, btn, false, false, theme.RadiusSmall)
+	oledControl(tok, btn, false, false, tok.Radius.Small)
 	btn.Children(func() {
 		ui.Icon(c, icons.Star()).Size(13, 13).TextColor(ink).AccessHidden(true)
 	})
@@ -303,7 +303,7 @@ func renderFavoriteButton(c *ui.Context, tok theme.Tokens, name string, favorite
 func renderDrillButton(c *ui.Context, tok theme.Tokens, isActive, rowHovered bool, onClick func()) {
 	c.Key("open-folder")
 	label := i18n.Text(c, "pathPickerOpenFolder", nil)
-	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(theme.RadiusSmall).
+	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(tok.Radius.Small).
 		AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
 		Label(label).Tooltip(label).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
 	if isActive {
@@ -325,10 +325,10 @@ func renderDrillButton(c *ui.Context, tok theme.Tokens, isActive, rowHovered boo
 	default:
 		ink = tok.Text.Tertiary
 	}
-	oledControl(tok, drill, isActive, false, theme.RadiusSmall)
+	oledControl(tok, drill, isActive, false, tok.Radius.Small)
 	drill.Children(func() {
 		if isActive {
-			ui.Text(c, "Tab").FontSize(theme.FontMicro).FontWeight(500).
+			ui.Text(c, "Tab").FontSize(tok.Typography.Micro).FontWeight(500).
 				TextColor(ink).SingleLine().AccessHidden(true)
 		}
 		ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(ink).AccessHidden(true)
@@ -347,7 +347,7 @@ func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compac
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(2, 4, 6, 4).Children(func() {
 			spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
 			ui.Text(c, i18n.Text(c, "pathPickerLoading", nil)).
-				FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 		})
 		widths := []float32{168, 220, 144, 196, 158}
 		skelStyle := skeleton.Style{Animation: skeleton.Shimmer, ReduceMotion: reduced}
@@ -358,13 +358,13 @@ func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compac
 					Style:  skelStyle,
 					Width:  16,
 					Height: 16,
-					Radius: theme.RadiusSmall,
+					Radius: tok.Radius.Small,
 				}).Shrink(0)
 				skeleton.Block(c, skeleton.BlockOptions{
 					Style:  skelStyle,
 					Width:  widths[i%len(widths)],
 					Height: 12,
-					Radius: theme.RadiusSmall,
+					Radius: tok.Radius.Small,
 				})
 			})
 		}
@@ -401,7 +401,7 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 				wellSize = 30
 				iconSize = 15
 			}
-			well := ui.Box(c).Size(wellSize, wellSize).Center().Radius(theme.RadiusCard).AccessHidden(true)
+			well := ui.Box(c).Size(wellSize, wellSize).Center().Radius(tok.Radius.Card).AccessHidden(true)
 			tok.ApplyIconWell(well, spec.tone.Mark)
 			well.Children(func() {
 				ui.Icon(c, spec.icon).Size(iconSize, iconSize).TextColor(tok.IconWellGlyph(spec.tone.Mark))
@@ -409,22 +409,22 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 		}
 
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, spec.title).FontSize(theme.FontLabel).FontWeight(600).
+			ui.Text(c, spec.title).FontSize(tok.Typography.Label).FontWeight(600).
 				TextColor(tok.Text.Primary).TextAlign(ui.Center)
 			if spec.detail != "" {
-				ui.Text(c, spec.detail).FontSize(theme.FontCaption).
+				ui.Text(c, spec.detail).FontSize(tok.Typography.Caption).
 					TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
 			}
 			if spec.pathPreview != "" {
-				ui.Row(c).MaxWidthPercent(96).Padding(3, 8).Radius(theme.RadiusSmall).
+				ui.Row(c).MaxWidthPercent(96).Padding(3, 8).Radius(tok.Radius.Small).
 					Background(neutralFace(tok, spec.tone.Surface)).Border(theme.BorderWidthBase, spec.tone.Border).
 					Children(func() {
-						ui.Text(c, spec.pathPreview).Font("monospace").FontSize(theme.FontMicro).FontWeight(500).
+						ui.Text(c, spec.pathPreview).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
 							TextColor(spec.tone.Text).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 					})
 			}
 			if spec.errorText != "" {
-				ui.Text(c, spec.errorText).Role(ui.RoleAlert).FontSize(theme.FontCaption).
+				ui.Text(c, spec.errorText).Role(ui.RoleAlert).FontSize(tok.Typography.Caption).
 					TextColor(tok.Status.Danger.Text).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
 			}
 		})

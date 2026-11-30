@@ -1,6 +1,7 @@
 package tableofcontents
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -60,7 +61,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	if s == nil {
 		s = ui.Local(root, "navigation-state", func() State { return State{} })
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() || root.IsDisabled() ||
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.Instant() || root.IsDisabled() ||
 		c.WindowHidden() || !c.WindowActive() || !root.InView()
 	s.advanceMarker(c, target, reduced)
 	pool := handlepool.For(c)
@@ -73,9 +74,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	})
 	rtl := c.Direction() == ui.RightToLeft
 	s.rows.sync(items, pool)
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root.Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
+		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).Margin(0, 0, 10)
 		if s.scroll.Handle == (ui.Handle{}) {
 			s.scroll.Handle = pool.Take()
 		}
@@ -163,7 +164,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 						b.Current(ui.CurrentLocation)
 					}
 					b.Children(func() {
-						t := ui.Text(c, h.Label).FontSize(theme.FontCaption).FillWidth().MinWidth(0)
+						t := ui.Text(c, h.Label).FontSize(tok.Typography.Caption).FillWidth().MinWidth(0)
 						if index == active {
 							t.FontWeight(600)
 						}

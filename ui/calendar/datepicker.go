@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -113,6 +112,7 @@ func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateR
 }
 
 func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePickerOptions, presets []DateRangePreset, months int, adopt func(CalendarValue)) ui.Element {
+	styleTokens := theme.TokensOf(c)
 	today := calendarToday(c, o.Today)
 	var text string
 	if (o.Mode == CalendarWeek || o.Mode == CalendarRange) && !value.Start.IsZero() {
@@ -132,7 +132,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 	root.Children(func() {
 		var caption ui.Element
 		if o.Label != "" {
-			caption = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
+			caption = ui.Text(c, o.Label).FontSize(styleTokens.Typography.Body).FontWeight(500)
 		}
 		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
@@ -198,13 +198,14 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			naturalH := datePopoverNaturalHeight(o, presetsH, wideFooter, s.calendar.zoom)
 			openAbove, room := chooseDatePopoverPlacement(h, anchorRect, edge, gap, naturalH)
 			padV := min(theme.SpaceControl, max(0, (room-2-32)/2))
-			surface.StylePopover(c, panel).Width(panelW).MaxHeight(room).Padding(padV, padH).Gap(theme.SpaceTight).Label(o.Label)
+			tok := theme.TokensOf(c)
+			tok.ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).
+				Width(panelW).MaxHeight(room).Padding(padV, padH).Gap(theme.SpaceTight).Label(o.Label)
 			if openAbove {
 				panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, gap, 0)
 			} else {
 				panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(gap, 0, 0, 0)
 			}
-			tok := theme.TokensFor(c.Theme())
 			stickyBg := tok.Surface.Overlay
 			stickyBg.A = 255
 			services := c.Services()
@@ -286,7 +287,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					if wideFooter {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
 							if summary != "" {
-								ui.Text(c, summary).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+								ui.Text(c, summary).Grow(1).MinWidth(0).SingleLine().FontSize(styleTokens.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
 							} else {
 								ui.Box(c).Grow(1).MinWidth(0)
 							}
@@ -294,7 +295,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 						})
 					} else {
 						if summary != "" {
-							ui.Text(c, summary).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+							ui.Text(c, summary).FontSize(styleTokens.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
 						}
 						ui.Row(c).FillWidth().Justify(ui.End).Children(actions)
 					}

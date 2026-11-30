@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -32,13 +33,13 @@ const (
 	WorkingParticleRing
 )
 
-// WorkingActivityOptions supplies motion permission, phase and visual choice.
-// Inactive, unfocused and reduced-motion instances retain a static marker.
+// WorkingActivityOptions supplies animation permission, phase and visual choice.
+// Inactive, unfocused and reduced-animation instances retain a static marker.
 type WorkingActivityOptions struct {
 	Variant      WorkingActivityVariant
 	Active       bool
 	ReduceMotion bool
-	// OrbPhase affects the orb and particle variants; Active independently gates motion.
+	// OrbPhase affects the orb and particle variants; Active independently gates animation.
 	OrbPhase WorkingOrbPhase
 }
 
@@ -46,7 +47,7 @@ type WorkingActivityOptions struct {
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return workingActivityInBar(c, o, workingActiveInk(tok), nil, workingWavePeriod, tok)
 }
 
@@ -62,54 +63,58 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 		}
 		return ParticleOrb(c, opts)
 	}
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
+	if o.Variant == WorkingKimi {
+		pace = workingMoonPace(c)
+	}
 	allowed := workingWindowMotion(c, o.ReduceMotion)
 	light := workingSpecular(tok)
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
 		root.Height(28)
-		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
+		animation := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !workingPaintVisible(c, p, r) {
-				motion.Afterglow, motion.Moving = workingAfterglow{}, false
+				animation.Afterglow, animation.Moving = workingAfterglow{}, false
 				return
 			}
 			animate := allowed && workingPaintEnabled(root)
 			if !animate {
-				motion.Afterglow, motion.Moving = workingAfterglow{}, false
+				animation.Afterglow, animation.Moving = workingAfterglow{}, false
 			}
-			drawWorkingOrb(p, r, ink, light, tok, o.OrbPhase, o.Active && animate, motion)
+			drawWorkingOrb(p, pace, r, ink, light, tok, o.OrbPhase, o.Active && animate, animation)
 		})
 	}
 	if o.Variant == WorkingCodex {
-		motion := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
+		animation := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !workingPaintVisible(c, p, r) {
-				motion.fade = workingAfterglow{}
+				animation.fade = workingAfterglow{}
 				return
 			}
 			now := p.Now()
-			if now.Sub(motion.last) > 250*time.Millisecond {
-				motion.fade = workingAfterglow{}
+			if now.Sub(animation.last) > 250*time.Millisecond {
+				animation.fade = workingAfterglow{}
 			}
-			motion.last = now
+			animation.last = now
 			animate := allowed && workingPaintEnabled(root)
 			active := o.Active && animate
 			if clock != nil {
-				motion.phase = clock.step(now, period, active, animate)
+				animation.phase = clock.step(now, period, active, animate)
 			} else if active {
-				motion.phase = paintutil.CyclePhase(now, 2*time.Second)
+				animation.phase = paintutil.CyclePhase(now, 2*time.Second)
 			}
-			glow := motion.fade.Step(now, active, animate)
+			glow := animation.fade.Step(now, active, animate)
 			if active || glow > 0 {
-				p.AnimationFrameRate(30)
+				motion.RequestFrame(p, pace)
 			}
-			drawWorkingDotFrame(p, r, codexInk, light, tok.Border.Hairline, workingcore.WorkingDotBreath(motion.phase)*glow)
+			drawWorkingDotFrame(p, r, codexInk, light, tok.Border.Hairline, workingcore.WorkingDotBreath(animation.phase)*glow)
 		})
 	}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if workingPaintVisible(c, p, r) {
-			drawWorkingActivity(p, r, o.Variant, tok, o.Active && allowed && workingPaintEnabled(root))
+			drawWorkingActivity(p, pace, r, o.Variant, tok, o.Active && allowed && workingPaintEnabled(root))
 		}
 	})
 }
@@ -144,12 +149,12 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
+func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
 	case WorkingKimi:
-		drawWorkingMoon(p, mark, tok.Mode != theme.AppearanceLight, active)
+		drawWorkingMoon(p, pace, mark, tok.Mode != theme.AppearanceLight, active)
 	case WorkingClaude:
 		frame := 5
 		if active {
@@ -167,7 +172,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 			phase := paintutil.CyclePhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
-			p.AnimationFrameRate(30)
+			motion.RequestFrame(p, pace)
 		}
 		// All 10 frames use the 6-dot (2x3) Braille spinner grid (bits 0..5):
 		// width = 5 + 2.5 = 7.5 DIP, height = 2*4 + 2.5 = 10.5 DIP.
@@ -187,7 +192,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 		var cycle float64
 		if active {
 			cycle = paintutil.CyclePhase(now, 4800*time.Millisecond)
-			p.AnimationFrameRate(30)
+			motion.RequestFrame(p, pace)
 		}
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
 			alpha, scale := float32(.65), float32(1)

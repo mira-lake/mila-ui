@@ -10,7 +10,6 @@ const (
 	segmentedGapDIP      float32 = 2
 	segmentedMinBlockDIP float32 = 3
 	segmentedZeroSlotDIP float32 = 3
-	segmentedRadiusDIP   float32 = 4
 )
 
 type segmentedCacheKey struct {

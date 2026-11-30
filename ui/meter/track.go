@@ -21,21 +21,22 @@ func capacityGeometry(size CapacityBarSize) capacityBarGeometry {
 	return capacityBarGeometry{track: theme.CapacityTrackHeight, lane: 28, mark: capacityMarkHeight(theme.CapacityTrackHeight)}
 }
 
-func capacityTrackRadius(height float32) float32 {
-	return min(theme.CapacityTrackRadius, height/2)
+func capacityTrackRadius(height, radius float32) float32 {
+	return min(radius, height/2)
 }
 
 func capacityMarkHeight(height float32) float32 {
-	return height + 2*capacityTrackRadius(height)
+	const overhang float32 = 4
+	return height + 2*min(overhang, height/2)
 }
 
 func capacityTrack(c *ui.Context, height float32) ui.Element {
-	return ui.Row(c).FillWidth().MinWidth(0).Height(height).Radius(capacityTrackRadius(height)).Clip()
+	return ui.Row(c).FillWidth().MinWidth(0).Height(height).Radius(capacityTrackRadius(height, theme.TokensOf(c).Radius.Control)).Clip()
 }
 
-func paintUnknownTrack(p *ui.Painter, r ui.Rect, ink ui.Color) {
+func paintUnknownTrack(p *ui.Painter, r ui.Rect, ink ui.Color, radius float32) {
 	if paintutil.VisibleOverlap(r, p.Visible()) {
-		p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
+		p.StrokeDashed(r, ink, capacityTrackRadius(r.H, radius), 1)
 	}
 }
 

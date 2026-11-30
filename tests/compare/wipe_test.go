@@ -18,7 +18,7 @@ func TestWipeInitialMountSweepReversalAndStateRetention(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		compare.Wipe(c.Key("wipe"), active, compare.WipeOptions{
-			Radius: theme.RadiusPanel,
+			Radius: theme.TokensOf(c).Radius.Panel,
 		}, func() {
 			box := ui.Box(c).Fill().Background(ui.RGB(24, 110, 210))
 			localCount := ui.Local(box, "counter", func() int { return 0 })

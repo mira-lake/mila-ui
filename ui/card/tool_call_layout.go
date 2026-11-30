@@ -50,19 +50,20 @@ func measureToolCallSpanWidth(c *ui.Context, text string, font string, size floa
 }
 
 func measureToolCallDiffStatsWidth(c *ui.Context, stats *ToolCallDiffStats) float32 {
+	tok := theme.TokensOf(c)
 	if stats == nil || (stats.Added <= 0 && stats.Deleted <= 0) {
 		return 0
 	}
 	font := c.Theme().Font
 	var w float32
 	if stats.Added > 0 {
-		w += measureToolCallSpanWidth(c, "+"+strconv.Itoa(stats.Added), font, theme.FontCaption, 500, "tnum")
+		w += measureToolCallSpanWidth(c, "+"+strconv.Itoa(stats.Added), font, tok.Typography.Caption, 500, "tnum")
 	}
 	if stats.Deleted > 0 {
 		if w > 0 {
 			w += 4
 		}
-		w += measureToolCallSpanWidth(c, "−"+strconv.Itoa(stats.Deleted), font, theme.FontCaption, 500, "tnum")
+		w += measureToolCallSpanWidth(c, "−"+strconv.Itoa(stats.Deleted), font, tok.Typography.Caption, 500, "tnum")
 	}
 	return w
 }
@@ -83,6 +84,7 @@ func planToolCallRowLayout(
 	failureText string,
 	hasTrailing bool,
 ) toolCallRowPlan {
+	tok := theme.TokensOf(c)
 	compact := availW > 0 && availW < toolCallNarrowCardWidth
 	plan := toolCallRowPlan{
 		padTop:          4,
@@ -136,15 +138,15 @@ func planToolCallRowLayout(
 	pillChromeW := 2*plan.pillPadX + 2 // horizontal padding + 1px border on each side
 	if showStatusPill {
 		siblings++
-		fullPillW = measureToolCallSpanWidth(c, o.Status, font, theme.FontMicro, 500, "") + pillChromeW
+		fullPillW = measureToolCallSpanWidth(c, o.Status, font, tok.Typography.Micro, 500, "") + pillChromeW
 		if o.CompactStatus != "" && o.CompactStatus != o.Status {
-			compactPillW = measureToolCallSpanWidth(c, o.CompactStatus, font, theme.FontMicro, 500, "") + pillChromeW
+			compactPillW = measureToolCallSpanWidth(c, o.CompactStatus, font, tok.Typography.Micro, 500, "") + pillChromeW
 		}
 	}
 	var elapsedW float32
 	if o.Elapsed != "" {
 		siblings++
-		elapsedW = max(plan.elapsedMinWidth, measureToolCallSpanWidth(c, o.Elapsed, "monospace", theme.FontMicro, 400, "tnum")+2)
+		elapsedW = max(plan.elapsedMinWidth, measureToolCallSpanWidth(c, o.Elapsed, tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")+2)
 	}
 	gapsW := float32(max(0, siblings-1)) * plan.gap
 
@@ -156,7 +158,7 @@ func planToolCallRowLayout(
 		}
 	}
 	if showFailure {
-		inlineMetaW += measureToolCallSpanWidth(c, failureText, font, theme.FontCaption, 500, "")
+		inlineMetaW += measureToolCallSpanWidth(c, failureText, font, tok.Typography.Caption, 500, "")
 		if summary != "" || hasDiffStats {
 			inlineMetaW += 16
 		}
@@ -219,7 +221,7 @@ func planToolCallRowLayout(
 	// Measure Name text lazily only when the row enters narrow compression.
 	var measuredNameW float32
 	if o.Name != "" {
-		measuredNameW = measureToolCallSpanWidth(c, o.Name, font, theme.FontLabel, 600, "") + 2
+		measuredNameW = measureToolCallSpanWidth(c, o.Name, font, tok.Typography.Label, 600, "") + 2
 	}
 
 	// An empty Name with an explicit NameWidth spacer yields completely once the

@@ -114,7 +114,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}
 
 	if o.Status == GoalActive {
-		theme.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed())
+		tok.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed())
 	} else if o.Status == GoalPaused {
 		// Calm neutral gray for paused goals (avoid dark/muddy amber).
 		trigger.Border(1, tok.Border.Control).Background(tok.Surface.Subtle)
@@ -187,10 +187,10 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
 				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).Children(func() {
 				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
-				ui.Text(c, goalLabel).FontSize(theme.FontBody).FontWeight(600).SingleLine().Shrink(0)
+				ui.Text(c, goalLabel).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().Shrink(0)
 				ui.Row(c).Height(20).Padding(0, 7).Radius(theme.RadiusPill).AlignItems(ui.Center).Shrink(0).
 					Background(tone.Surface).Border(1, tone.Border).Children(func() {
-					ui.Text(c, statusText).FontSize(theme.FontMicro).FontWeight(500).TextColor(accentCol).SingleLine()
+					ui.Text(c, statusText).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(accentCol).SingleLine()
 				})
 				ui.Spacer(c).MinWidth(4)
 				c.Key("goal-close")
@@ -210,11 +210,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 			// Body: goal text + optional summary + optional metrics & budget bar
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).Children(func() {
 				if title != "" {
-					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).
+					ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(500).
 						TextColor(tok.Text.Primary).Selectable()
 				}
 				if summary := strings.TrimSpace(o.Summary); summary != "" {
-					ui.Text(c, summary).FontSize(theme.FontCaption).
+					ui.Text(c, summary).FontSize(tok.Typography.Caption).
 						TextColor(tok.Text.Muted).Selectable()
 				}
 
@@ -244,12 +244,12 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
-								FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+								FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
-								FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+								FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 						})
-						ui.Box(c).FillWidth().Height(4).Radius(theme.RadiusMicro).Background(tok.Border.Subtle).Children(func() {
-							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(theme.RadiusMicro).Background(barCol)
+						ui.Box(c).FillWidth().Height(4).Radius(tok.Radius.Micro).Background(tok.Border.Subtle).Children(func() {
+							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(tok.Radius.Micro).Background(barCol)
 						})
 					})
 				}
@@ -366,8 +366,8 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 
 func renderGoalMetric(c *ui.Context, tok theme.Tokens, label, value string) {
 	ui.Column(c).Gap(2).Shrink(0).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
-		ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).
+		ui.Text(c, label).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(c, value).FontSize(tok.Typography.Caption).FontWeight(500).
 			FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
 	})
 }
