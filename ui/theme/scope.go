@@ -18,24 +18,25 @@ type appearanceBinding struct {
 }
 
 type appearanceScope struct {
-	passRoot     ui.Element
+	pass         ui.Handle
 	root, active appearanceBinding
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
 }
 
-func windowScope(root ui.Element) *appearanceScope {
+func windowScope(c *ui.Context) *appearanceScope {
+	root := c.Root()
 	s := ui.Local(root, scopeKey{}, func() appearanceScope { return appearanceScope{} })
-	s.syncPass(root)
+	s.syncPass(c, root)
 	return s
 }
 
-func (s *appearanceScope) syncPass(root ui.Element) {
-	if s.passRoot == root {
+func (s *appearanceScope) syncPass(c *ui.Context, root ui.Element) {
+	if c.Resolve(s.pass) == root {
 		return
 	}
-	s.passRoot = root
+	root.Bind(&s.pass)
 	s.active, s.root = appearanceBinding{}, appearanceBinding{}
 	clear(s.slots[:s.count])
 	s.count = 0
@@ -87,7 +88,7 @@ func Adopt(c *ui.Context, app *Appearance) {
 	if c == nil || !c.Root().Valid() {
 		return
 	}
-	s := windowScope(c.Root())
+	s := windowScope(c)
 	if app == nil || app.Theme == nil {
 		if s.root.app != nil {
 			if slot := s.slot(s.root.index); slot.app == s.root.app {
@@ -115,7 +116,7 @@ func WithAppearance(c *ui.Context, app *Appearance, build func()) ui.Element {
 		return el
 	}
 	el := ui.Themed(c, app.Theme)
-	s := windowScope(c.Root())
+	s := windowScope(c)
 	prev := s.active
 	s.active = s.recordSlot(app)
 	defer func() { s.active = prev }()
@@ -143,7 +144,7 @@ func AppearanceOf(c *ui.Context) *Appearance {
 	if c == nil || !c.Root().Valid() {
 		return nil
 	}
-	return windowScope(c.Root()).matching(c.Theme()).app
+	return windowScope(c).matching(c.Theme()).app
 }
 
 // TokensOf resolves the current theme and caches adopted tokens for this pass.
@@ -151,7 +152,7 @@ func TokensOf(c *ui.Context) Tokens {
 	if c == nil || !c.Root().Valid() {
 		return TokensFor(nil)
 	}
-	s := windowScope(c.Root())
+	s := windowScope(c)
 	t := c.Theme()
 	binding := s.matching(t)
 	if a := binding.app; a != nil {
