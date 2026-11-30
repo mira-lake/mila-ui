@@ -150,13 +150,19 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	previewTester.Type("@scripts")
 	// Fuzzy search offers the folder for direct selection before a slash is typed.
 	previewTester.Key(0, ui.KeyEnter)
-	if previewState.Text != "@tests/composer/attachments_test.go @scripts/ " {
+	if previewState.Text != "@attachments_test.go @scripts/ " {
 		t.Fatalf("Composer-02 preview completion text = %q", previewState.Text)
 	}
 	refs := previewState.References()
-	if len(refs) != 2 || refs[0].Category != "file" || refs[1].Category != "folder" {
+	if len(refs) != 2 || refs[0].Category != "file" || refs[0].FullToken != "@tests/composer/attachments_test.go" ||
+		refs[1].Category != "folder" || refs[1].FullToken != "@scripts/" {
 		t.Fatalf("Composer-02 preview references = %+v", refs)
 	}
+	if _, ok := previewTester.Find("Remove scripts/"); ok {
+		t.Fatal("reference chips should be hidden from the bottom dock by default")
+	}
+	s.Composers.CompletionPreview.ShowDockRefs = true
+	previewTester.Frame()
 	refChip, ok := previewTester.Find("Remove scripts/")
 	send, hasSend := previewTester.Find("Send")
 	if !ok || !hasSend || refChip.Y < send.Y || refChip.Y+refChip.H > send.Y+send.H {
@@ -165,7 +171,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if err := previewTester.Click("Remove scripts/"); err != nil {
 		t.Fatalf("remove reference from Composer-02 toolbar: %v", err)
 	}
-	if previewState.Text != "@tests/composer/attachments_test.go " || len(previewState.References()) != 1 {
+	if previewState.Text != "@attachments_test.go " || len(previewState.References()) != 1 {
 		t.Fatalf("Composer-02 chip removal left draft %q, refs=%+v", previewState.Text, previewState.References())
 	}
 	if s.Composers.CompletionForm.Composer.Text != "" {
@@ -689,7 +695,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 4600)
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 5200)
 	tt.SetLocale("en")
 
 	s.RestoreBrowserLocation("#components/Composer-08")

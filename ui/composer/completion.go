@@ -71,12 +71,13 @@ type CompletionItem struct {
 
 // Reference describes one reconciled structured reference present in a composer
 // draft, linking a compact human-readable token back to its candidate ID,
-// selected variant, metadata, and rune range.
+// canonical unshortened FullToken, selected variant, metadata, and rune range.
 type Reference struct {
 	ID        string
 	Trigger   TriggerKind
 	Category  string
 	Token     string
+	FullToken string
 	Label     string
 	Subtitle  string
 	Variant   string
@@ -133,12 +134,17 @@ type CompletionOptions struct {
 	// browsing at @<folder>/ without a trailing space or a reference. Enter
 	// selects the folder, inserts a trailing space, and records its reference.
 	DisableFolderDrillDown bool
-	Loading                bool
-	EmptyText              string
-	MaxVisible             int
-	VariantCycleKey        VariantCycleKey
-	OnCommand              func(item CompletionItem, args string)
-	OnSelect               func(ref Reference)
+	// DisableShortRefs inserts full reference tokens (such as full workspace
+	// paths) in editor text instead of compact leaf names. By default (false),
+	// path-like '@' mentions and '$' skills show their shortest unambiguous name
+	// inline while Reference.FullToken and Reference.Meta keep the full target.
+	DisableShortRefs bool
+	Loading          bool
+	EmptyText        string
+	MaxVisible       int
+	VariantCycleKey  VariantCycleKey
+	OnCommand        func(item CompletionItem, args string)
+	OnSelect         func(ref Reference)
 }
 
 type completionSession struct {

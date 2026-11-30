@@ -280,15 +280,43 @@ func (m *Model) View(c *ui.Context) {
   caret movement and `Shift+Tab` free for Plan mode). `Ctrl+Tab` and
   `Ctrl+Shift+Tab` move between category tabs. A custom variant shortcut on
   the highlighted row takes precedence when it can cycle a variant.
-- **Compact tokens and structured reconciliation**: Inserted tokens stay
-  editable plain text highlighted through MyGo native `TextRanges`, paired with
-  reference chips in the bottom toolbar and reconciled `SubmitEvent.References`
-  (or `State.References()`). The chip’s × removes its matching token. Pressing `Backspace` at a token's end (or right
-  after its single trailing space) or `Delete` at its start first highlights the
-  full token and its matching chip; a second press removes the whole token and
-  adjacent space cleanly, while `Escape` cancels the selection. Moving the caret
-  inside a token still allows direct editing and drops stale metadata
-  automatically.
+- **Compact inline short tags and structured reconciliation**: By default,
+  path-like `@` file/folder mentions (including dragged FileTree references) and
+  path-prefixed `$` skills insert their shortest unambiguous leaf name inline
+  (such as `@searchresults_test.go` or `@searchresults/`), automatically adding
+  the minimum distinguishing parent segments when distinct paths share a leaf
+  name in the same draft and shrinking back when a colliding reference is
+  removed. Set `CompletionOptions.DisableShortRefs = true` to display full
+  paths inline; toggling the option rewrites tracked references in the active
+  draft immediately. `Reference.FullToken` and `Reference.Meta` always preserve
+  the full canonical target losslessly in `SubmitEvent.References` and
+  `State.References()`. Every inline semantic span (`@`, `#`, `$`, leading `/`,
+  and `[Image 1]` / `[Paste 1]` attachment anchors) renders as a rounded
+  underlay pill behind native text, selection, and caret (tinted surface with a
+  subtle border on Light/Dark and a black face with a semantic border on
+  OLED), scaling smoothly with `Options.TagTint` (default `40%`).
+  Hovering a shortened or metadata-rich inline tag shows its full path and
+  metadata in a non-interactive tooltip without interrupting typing. Pressing
+  `Backspace` at a token's end (or right after its single trailing space) or
+  `Delete` at its start first highlights the full token (and matching dock chip
+  when visible); a second press removes the whole token and adjacent space
+  cleanly, while `Escape` cancels the selection. Moving the caret inside a token
+  still allows direct editing and drops stale metadata automatically.
+- **Bottom toolbar dock and inline collapse**: Configure `Options.Dock`
+  (`DockOptions`) to control the compact bottom-toolbar dock. By default
+  (`ShowReferences: false`), image, file, collapsed long-paste, and lightweight
+  draft attachments remain in the dock while duplicated completion reference
+  chips (`@`, `#`, `$`, `/`) are omitted so inline pills stay deduplicated; set
+  `ShowReferences: true` to restore completion reference chips in the dock. When
+  the dock holds visible items (unless `DisableCollapse: true`), a leading
+  toggle button anchored beside the `+` menu folds the dock inline into a
+  compact icon-and-count button (`State.DockCollapsed`) and expands it back in
+  place without shifting focus or adding floating badges. Use
+  `DockOptions.DefaultCollapsed` and `DockOptions.OnCollapsedChange` to connect
+  host preferences, `State.EditorScroll()` to inspect the native editor's
+  vertical scroll state without replacing its `TrackScroll` binding, and
+  `State.TextSelection()` to read canonical rune selection offsets into
+  `State.Text`.
 
 For popup matches, `CompletionOptions.Query(kind, query)` replaces `Items`.
 The query omits the trigger symbol, a recognized entity or mention category prefix,

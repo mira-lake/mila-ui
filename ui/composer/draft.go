@@ -83,6 +83,9 @@ func (s *State) setEditorDraft(text string, refs []composercore.TrackedRef) {
 	s.Text = text
 	s.lastText = text
 	s.refs = refs
+	s.refArchive = nil
+	s.invalidateDisplaySync()
+	s.shortRefSyncNeeded = hasCanonicalFullTokens(refs)
 	s.setPendingCaret(utf8.RuneCountInString(text))
 }
 

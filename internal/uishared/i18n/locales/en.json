@@ -1696,6 +1696,19 @@
     }
   },
   "composerDockScrollMore": "Scroll attachments",
+  "composerDockCollapse": "Collapse dock",
+  "composerMenuCut": "Cut",
+  "composerMenuCopy": "Copy",
+  "composerMenuPaste": "Paste",
+  "composerMenuSelectAll": "Select All",
+  "composerDockExpand": "Expand dock ({count})",
+  "@composerDockExpand": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "numberInputDecrease": "Decrease",
   "numberInputIncrease": "Increase",
   "numberInputInvalid": "Enter a number",

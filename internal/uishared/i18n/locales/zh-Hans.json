@@ -1837,6 +1837,19 @@
       }
     }
   },
+  "composerDockCollapse": "收起附件栏",
+  "composerMenuCut": "剪切",
+  "composerMenuCopy": "复制",
+  "composerMenuPaste": "粘贴",
+  "composerMenuSelectAll": "全选",
+  "composerDockExpand": "展开附件栏（{count} 项）",
+  "@composerDockExpand": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "composerDockScrollMore": "滚动查看附件",
   "numberInputDecrease": "减少",
   "numberInputIncrease": "增加",

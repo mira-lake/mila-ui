@@ -1,0 +1,157 @@
+package composercore
+
+import "testing"
+
+func TestProjectInlinePillsAdjacentAndForcedOuterGaps(t *testing.T) {
+	// Case 1: Space-separated pills + CJK prose get inner NBSP padding only (no duplicate spaces).
+	canon := "#claude-opus-4.6(high) @toolbar_test.go $go-engineering 你打"
+	refs := ValidateRefs(canon, []TrackedRef{
+		{ID: "m", Trigger: TriggerEntity, Token: "#claude-opus-4.6(high)", ByteStart: 0, ByteEnd: len("#claude-opus-4.6(high)")},
+		{ID: "f", Trigger: TriggerMention, Token: "@toolbar_test.go", ByteStart: 23, ByteEnd: 23 + len("@toolbar_test.go")},
+		{ID: "s", Trigger: TriggerSkill, Token: "$go-engineering", ByteStart: 40, ByteEnd: 40 + len("$go-engineering")},
+	})
+	spans := ComputeHighlights(canon, refs, nil)
+	proj := ProjectInlinePills(canon, spans)
+
+	wantDisplay := "\u00A0#claude-opus-4.6(high)\u00A0 \u00A0@toolbar_test.go\u00A0 \u00A0$go-engineering\u00A0 你打"
+	if !proj.HasPads || proj.Display != wantDisplay {
+		t.Fatalf("Display = %q, want %q", proj.Display, wantDisplay)
+	}
+	if len(proj.Spans) != 3 {
+		t.Fatalf("Spans len = %d, want 3", len(proj.Spans))
+	}
+	if got := proj.Display[proj.Spans[0].PillDisplayByteStart:proj.Spans[0].PillDisplayByteEnd]; got != "\u00A0#claude-opus-4.6(high)\u00A0" {
+		t.Fatalf("pill 0 slice = %q", got)
+	}
+	if got := proj.Display[proj.Spans[0].TokenDisplayByteStart:proj.Spans[0].TokenDisplayByteEnd]; got != "#claude-opus-4.6(high)" {
+		t.Fatalf("token 0 slice = %q", got)
+	}
+
+	// Caret mapping places pill boundaries outside borders and maps interior runes 1:1.
+	for c := 0; c <= len([]rune(canon)); c++ {
+		d := proj.CanonToDisplay(c)
+		if back := proj.DisplayToCanon(d); back != c {
+			t.Fatalf("round-trip canon=%d -> disp=%d -> canon=%d", c, d, back)
+		}
+		if proj.IsSyntheticStop(d) {
+			t.Fatalf("CanonToDisplay(%d)=%d unexpectedly flagged as synthetic stop", c, d)
+		}
+	}
+	if !proj.IsSyntheticStop(1) {
+		t.Fatal("display index 1 (between leading NBSP and '#') must be a synthetic stop")
+	}
+
+	// SliceCanonical omits all synthetic pads for clean Cmd+C copy.
+	if got := proj.SliceCanonical(0, len([]rune(proj.Display))); got != canon {
+		t.Fatalf("SliceCanonical(all) = %q, want %q", got, canon)
+	}
+
+	// Case 2: Non-space prose and touching anchors get forced outer gaps without doubling between touching pills.
+	tight := "看看[Paste 1][Image 2]再说"
+	tightRefs := ValidateRefs(tight, []TrackedRef{
+		{ID: "p1", Trigger: TriggerAttachment, Token: "[Paste 1]", ByteStart: len("看看"), ByteEnd: len("看看[Paste 1]")},
+		{ID: "i2", Trigger: TriggerAttachment, Token: "[Image 2]", ByteStart: len("看看[Paste 1]"), ByteEnd: len("看看[Paste 1][Image 2]")},
+	})
+	tightSpans := ComputeHighlights(tight, tightRefs, nil)
+	tightProj := ProjectInlinePills(tight, tightSpans)
+	wantTight := "看看 \u00A0[Paste 1]\u00A0 \u00A0[Image 2]\u00A0 再说"
+	if tightProj.Display != wantTight {
+		t.Fatalf("tight Display = %q, want %q", tightProj.Display, wantTight)
+	}
+	if got := tightProj.SliceCanonical(0, len([]rune(tightProj.Display))); got != tight {
+		t.Fatalf("tight SliceCanonical = %q, want %q", got, tight)
+	}
+}
+
+func TestProjectInlinePillsSkipsActiveManualTypingSpan(t *testing.T) {
+	// Uncommitted manual mention stays unpadded so live typing and arrowing never jitter.
+	canon := "@tool"
+	spans := ComputeHighlights(canon, nil, nil)
+	active := ProjectInlinePills(canon, spans)
+	if active.HasPads || active.Display != canon {
+		t.Fatalf("manual mention unexpectedly padded: %q", active.Display)
+	}
+	// Leading slash command stays unpadded while typing, then pads once followed by whitespace.
+	known := func(name string) bool { return name == "compact" }
+	typingCmd := "/compact"
+	if p := ProjectInlinePills(typingCmd, ComputeHighlights(typingCmd, nil, known)); p.HasPads || p.Display != typingCmd {
+		t.Fatalf("active /compact unexpectedly padded: %q", p.Display)
+	}
+	settledCmd := "/compact focus"
+	if p := ProjectInlinePills(settledCmd, ComputeHighlights(settledCmd, nil, known)); !p.HasPads || p.Display != "\u00A0/compact\u00A0 focus" {
+		t.Fatalf("settled /compact = %q, want %q", p.Display, "\u00A0/compact\u00A0 focus")
+	}
+}
+
+func TestDecodeDisplayEditScenarios(t *testing.T) {
+	canon := "#gpt-5.4(high) "
+	refs := ValidateRefs(canon, []TrackedRef{
+		{ID: "m1", Trigger: TriggerEntity, Token: "#gpt-5.4(high)", ByteStart: 0, ByteEnd: len("#gpt-5.4(high)")},
+	})
+	spans := ComputeHighlights(canon, refs, nil)
+	proj := ProjectInlinePills(canon, spans)
+	// Display: "\u00A0#gpt-5.4(high)\u00A0 " (17 runes)
+
+	// 1. Appending CJK text preserves canonical text cleanly.
+	next, cStart, cEnd := proj.DecodeDisplayEdit(proj.Display+"你打", 19, 19)
+	if next != "#gpt-5.4(high) 你打" || cStart != 17 || cEnd != 17 {
+		t.Fatalf("append CJK: next=%q sel=(%d,%d)", next, cStart, cEnd)
+	}
+
+	// 2. Deleting 'h' inside the token strips untouched inner NBSPs and yields canonical caret before ')'.
+	broken := "\u00A0#gpt-5.4(hig)\u00A0 "
+	next, cStart, cEnd = proj.DecodeDisplayEdit(broken, 13, 13)
+	if next != "#gpt-5.4(hig) " || cStart != 12 || cEnd != 12 {
+		t.Fatalf("edit inside token: next=%q sel=(%d,%d)", next, cStart, cEnd)
+	}
+
+	// 3. Typing "hello" over an armed full-pill selection [0, 16) replaces the whole pill cleanly.
+	dStart, dEnd := proj.CanonSelectionToDisplay(0, len("#gpt-5.4(high)"), refs)
+	if dStart != 0 || dEnd != 16 {
+		t.Fatalf("CanonSelectionToDisplay(ref) = (%d,%d), want (0,16)", dStart, dEnd)
+	}
+	next, cStart, cEnd = proj.DecodeDisplayEdit("hello ", 5, 5)
+	if next != "hello " || cStart != 5 || cEnd != 5 {
+		t.Fatalf("type over armed pill: next=%q sel=(%d,%d)", next, cStart, cEnd)
+	}
+
+	// 4. User-typed literal NBSP outside pill is preserved verbatim.
+	next, _, _ = proj.DecodeDisplayEdit(proj.Display+"\u00A0x", -1, -1)
+	if next != "#gpt-5.4(high) \u00A0x" {
+		t.Fatalf("user-typed NBSP was stripped: %q", next)
+	}
+
+	// 5. Two-ended batch edit around a surviving pill + user literal NBSP strips
+	// only the pill's synthetic pads and preserves the user's literal NBSP.
+	midCanon := "甲[Paste 1]乙"
+	midRefs := ValidateRefs(midCanon, []TrackedRef{
+		{ID: "p1", Trigger: TriggerAttachment, Token: "[Paste 1]", ByteStart: len("甲"), ByteEnd: len("甲[Paste 1]")},
+	})
+	midProj := ProjectInlinePills(midCanon, ComputeHighlights(midCanon, midRefs, nil))
+	// midProj.Display == "甲 \u00A0[Paste 1]\u00A0 乙"
+	batched := "前\u00A0" + midProj.Display + "后"
+	next, _, _ = midProj.DecodeDisplayEdit(batched, -1, -1)
+	if next != "前\u00A0甲[Paste 1]乙后" {
+		t.Fatalf("two-ended batch edit leaked or stripped wrong NBSP: got %q, want %q", next, "前\u00A0甲[Paste 1]乙后")
+	}
+
+	// 6. Directional StepOverSyntheticStop jumps cleanly across inner padding.
+	// In proj.Display ("\u00A0#gpt-5.4(high)\u00A0 "):
+	// index 0 is valid (outside left), 1 is synthetic, 2 is valid (between '#' and 'g'),
+	// 15 is synthetic, 16 is valid (outside right).
+	if got := proj.StepOverSyntheticStop(1, 1); got != 2 {
+		t.Fatalf("StepOverSyntheticStop(1, +1) = %d, want 2", got)
+	}
+	if got := proj.StepOverSyntheticStop(1, -1); got != 0 {
+		t.Fatalf("StepOverSyntheticStop(1, -1) = %d, want 0", got)
+	}
+	if got := proj.StepOverSyntheticStop(15, -1); got != 14 {
+		t.Fatalf("StepOverSyntheticStop(15, -1) = %d, want 14", got)
+	}
+	if got := proj.StepOverSyntheticStop(15, 1); got != 16 {
+		t.Fatalf("StepOverSyntheticStop(15, +1) = %d, want 16", got)
+	}
+	if got := proj.StepOverSyntheticStop(15, 0); got != 16 {
+		t.Fatalf("StepOverSyntheticStop(15, 0) = %d, want 16", got)
+	}
+}

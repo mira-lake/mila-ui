@@ -39,6 +39,7 @@ type attachmentFixture struct {
 	viewer              *imageviewer.State
 	status              composer.Status
 	dzOpts              dropzone.Options
+	dock                composer.DockOptions
 	longChars           int
 	longLines           int
 	dark                bool
@@ -81,6 +82,7 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 		composer.Composer(c, f.state, composer.Options{
 			Status:      f.status,
 			Attachments: attOpts,
+			Dock:        f.dock,
 			OnSubmit: func(ev composer.SubmitEvent) {
 				f.submits = append(f.submits, ev)
 				if f.onSubmit != nil {

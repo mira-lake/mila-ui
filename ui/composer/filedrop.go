@@ -168,6 +168,7 @@ func (s *State) insertDraggedFileReferences(
 			Trigger:   composercore.TriggerMention,
 			Category:  sp.category,
 			Token:     sp.token,
+			FullToken: sp.token,
 			Label:     sp.label,
 			Subtitle:  sp.subtitle,
 			Meta:      sp.meta,
@@ -204,33 +205,45 @@ func (s *State) insertDraggedFileReferences(
 	s.Text = newText
 	s.lastText = newText
 	s.refs = composercore.ValidateRefs(newText, nextRefs)
+	insertedIndices := make([]int, 0, len(newTracked))
+	if needResult {
+		for _, want := range newTracked {
+			for idx, got := range s.refs {
+				if got.ByteStart == want.ByteStart && got.ByteEnd == want.ByteEnd && got.ID == want.ID {
+					insertedIndices = append(insertedIndices, idx)
+					break
+				}
+			}
+		}
+	}
+	newCaret := start + utf8.RuneCountInString(insertedStr)
+	if !o.Completion.DisableShortRefs && len(s.refs) > 0 {
+		if rewritten, rewrittenRefs, cStart, _, changed := composercore.RewriteRefTokens(
+			s.Text, s.refs, true, newCaret, newCaret,
+		); changed {
+			s.Text = rewritten
+			s.lastText = rewritten
+			s.refs = rewrittenRefs
+			newCaret = cStart
+		}
+	}
+	s.invalidateDisplaySync()
 	if len(beforeRefs) > 0 {
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, s.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(s, files, o, dropped)
 		}
 	}
 	s.resetCompletionPopup()
-	newCaret := start + utf8.RuneCountInString(insertedStr)
 	s.setPendingCaret(newCaret)
 
 	if !needResult {
 		return nil, true
 	}
 
-	// Both newTracked and s.refs are sorted by ByteStart: single linear pass.
-	inserted := make([]Reference, 0, len(newTracked))
-	j := 0
-	for _, want := range newTracked {
-		for j < len(s.refs) && s.refs[j].ByteStart < want.ByteStart {
-			j++
-		}
-		for k := j; k < len(s.refs) && s.refs[k].ByteStart == want.ByteStart; k++ {
-			got := s.refs[k]
-			if got.ByteEnd == want.ByteEnd && got.Token == want.Token {
-				inserted = append(inserted, toPublicReference(got))
-				j = k + 1
-				break
-			}
+	inserted := make([]Reference, 0, len(insertedIndices))
+	for _, idx := range insertedIndices {
+		if idx >= 0 && idx < len(s.refs) {
+			inserted = append(inserted, toPublicReference(s.refs[idx]))
 		}
 	}
 	return inserted, true

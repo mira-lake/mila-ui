@@ -236,6 +236,7 @@ func ApplyCompletion(text string, trig ActiveTrigger, cand Candidate, variant st
 		Trigger:   kind,
 		Category:  cand.Category,
 		Token:     token,
+		FullToken: token,
 		Label:     cand.Label,
 		Subtitle:  cand.Subtitle,
 		Variant:   strings.TrimSpace(variant),

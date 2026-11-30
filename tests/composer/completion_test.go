@@ -22,6 +22,8 @@ type completionFixture struct {
 	queryFn                func(composer.TriggerKind, string) []composer.CompletionItem
 	variantCycleKey        composer.VariantCycleKey
 	disableFolderDrillDown bool
+	disableShortRefs       bool
+	showDockRefs           bool
 	maxVisible             int
 	width                  int
 	height                 int
@@ -203,6 +205,7 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 					MaxVisible:             f.maxVisible,
 					VariantCycleKey:        f.variantCycleKey,
 					DisableFolderDrillDown: f.disableFolderDrillDown,
+					DisableShortRefs:       f.disableShortRefs,
 					OnSelect: func(ref composer.Reference) {
 						f.selectedRefs = append(f.selectedRefs, ref)
 					},
@@ -215,6 +218,9 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 							f.state.PlanMode = !f.state.PlanMode
 						}
 					},
+				},
+				Dock: composer.DockOptions{
+					ShowReferences: f.showDockRefs,
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
 					f.submits = append(f.submits, ev)
@@ -243,19 +249,19 @@ func TestMentionTriggerFilterAcceptAndSubmitReferences(t *testing.T) {
 	}
 
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "inspect @ui/composer/toolbar.go " {
-		t.Fatalf("state.Text = %q, want %q", f.state.Text, "inspect @ui/composer/toolbar.go ")
+	if f.state.Text != "inspect @toolbar.go " {
+		t.Fatalf("state.Text = %q, want %q", f.state.Text, "inspect @toolbar.go ")
 	}
-	if len(f.selectedRefs) != 1 || f.selectedRefs[0].ID != "file-toolbar" {
+	if len(f.selectedRefs) != 1 || f.selectedRefs[0].ID != "file-toolbar" || f.selectedRefs[0].FullToken != "@ui/composer/toolbar.go" {
 		t.Fatalf("OnSelect refs = %+v", f.selectedRefs)
 	}
 	refs := f.state.References()
-	if len(refs) != 1 || refs[0].Trigger != composer.TriggerMention || refs[0].Token != "@ui/composer/toolbar.go" {
+	if len(refs) != 1 || refs[0].Trigger != composer.TriggerMention || refs[0].Token != "@toolbar.go" || refs[0].FullToken != "@ui/composer/toolbar.go" {
 		t.Fatalf("State.References() = %+v", refs)
 	}
 
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "file-toolbar" {
+	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "file-toolbar" || f.submits[0].References[0].FullToken != "@ui/composer/toolbar.go" {
 		t.Fatalf("SubmitEvent.References = %+v", f.submits)
 	}
 }
@@ -294,11 +300,11 @@ func TestMentionCategoryTabsGroupingAndAtomicFolderDeletion(t *testing.T) {
 		t.Fatal("Folders tab still shows the file")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "@ui/pkg_src/ " || len(f.state.References()) != 1 {
-		t.Fatalf("accepted folder: %q, refs = %+v", f.state.Text, f.state.References())
+	if refs := f.state.References(); f.state.Text != "@pkg_src/ " || len(refs) != 1 || refs[0].FullToken != "@ui/pkg_src/" {
+		t.Fatalf("accepted folder: %q, refs = %+v", f.state.Text, refs)
 	}
 	tt.Key(0, ui.KeyBackspace)
-	if f.state.Text != "@ui/pkg_src/ " || len(f.state.References()) != 1 {
+	if f.state.Text != "@pkg_src/ " || len(f.state.References()) != 1 {
 		t.Fatalf("first Backspace changed folder: %q, refs = %+v", f.state.Text, f.state.References())
 	}
 	tt.Key(0, ui.KeyBackspace)
@@ -400,8 +406,8 @@ func TestMentionFolderDrillDownAndSelect(t *testing.T) {
 	click(t, tt, "Folders")
 	tt.Key(0, ui.KeyEnter)
 	refs := f.state.References()
-	if f.state.Text != "@docs/research/ " || len(refs) != 1 || refs[0].ID != "research" ||
-		refs[0].Category != "folder" || refs[0].Token != "@docs/research/" ||
+	if f.state.Text != "@research/ " || len(refs) != 1 || refs[0].ID != "research" ||
+		refs[0].Category != "folder" || refs[0].Token != "@research/" || refs[0].FullToken != "@docs/research/" ||
 		len(f.selectedRefs) != 1 || f.selectedRefs[0].ID != "research" {
 		t.Fatalf("nested folder commit = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
 	}
@@ -419,7 +425,7 @@ func TestMentionFolderMouseDrillAndFileTabCommit(t *testing.T) {
 
 	tt.Key(0, ui.KeyTab)
 	refs := f.state.References()
-	if f.state.Text != "@docs/research/composer-ux.md " || len(refs) != 1 || refs[0].ID != "ux" || len(f.selectedRefs) != 1 {
+	if f.state.Text != "@composer-ux.md " || len(refs) != 1 || refs[0].ID != "ux" || refs[0].FullToken != "@docs/research/composer-ux.md" || len(f.selectedRefs) != 1 {
 		t.Fatalf("file Tab commit = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
 	}
 }
@@ -461,8 +467,8 @@ func TestMentionFolderDrillPreservesAdjacentReferences(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	refs = f.state.References()
-	if f.state.Text != before+"@docs/research/ @same " || len(refs) != 3 ||
-		refs[1].ID != "research" || refs[1].Token != "@docs/research/" {
+	if f.state.Text != before+"@research/ @same " || len(refs) != 3 ||
+		refs[1].ID != "research" || refs[1].Token != "@research/" || refs[1].FullToken != "@docs/research/" {
 		t.Fatalf("Enter on child folder = %q, refs = %+v", f.state.Text, refs)
 	}
 }
@@ -540,7 +546,7 @@ func TestMentionFolderDrillWithDynamicQuery(t *testing.T) {
 		t.Fatalf("Query received %q instead of the drilled path", lastQuery)
 	}
 	tt.Key(0, ui.KeyTab)
-	if refs := f.state.References(); f.state.Text != "@~/notes/index.md " || len(refs) != 1 || refs[0].ID != "index" {
+	if refs := f.state.References(); f.state.Text != "@index.md " || len(refs) != 1 || refs[0].ID != "index" || refs[0].FullToken != "@~/notes/index.md" {
 		t.Fatalf("provider-order file Tab commit = %q, refs = %+v", f.state.Text, refs)
 	}
 }
@@ -809,7 +815,9 @@ func TestCustomVariantCycleKey(t *testing.T) {
 }
 
 func TestBrokenReferenceDroppedAndChipRemoveAndDynamicQuery(t *testing.T) {
-	f, tt := setupCompletion(t, nil)
+	f, tt := setupCompletion(t, func(f *completionFixture) {
+		f.showDockRefs = true
+	})
 	click(t, tt, "Message composer")
 	tt.Type("#codex")
 	tt.Key(0, ui.KeyEnter)
@@ -835,7 +843,7 @@ func TestBrokenReferenceDroppedAndChipRemoveAndDynamicQuery(t *testing.T) {
 	click(t, tt, "Message composer")
 	tt.Type("@tool")
 	tt.Key(0, ui.KeyEnter)
-	click(t, tt, "Remove ui/composer/toolbar.go")
+	click(t, tt, "Remove toolbar.go")
 	if strings.Contains(f.state.Text, "toolbar.go") || len(f.state.References()) != 0 {
 		t.Fatalf("chip remove left token or ref: text=%q refs=%+v", f.state.Text, f.state.References())
 	}
@@ -962,6 +970,7 @@ func TestDuplicateShortTokenReconciliationAndChipRemoval(t *testing.T) {
 	// Case 3: Chip-removing first "#same" removes Account A and preserves Account B (#1).
 	f3, tt3 := setupCompletion(t, func(f *completionFixture) {
 		f.items = items
+		f.showDockRefs = true
 	})
 	click(t, tt3, "Message composer")
 	tt3.Type("#alpha")
@@ -1122,8 +1131,11 @@ func TestMidTokenCompletionOverwritesTrailingSuffix(t *testing.T) {
 	tt.Key(0, ui.KeyLeft)
 	tt.Key(0, ui.KeyLeft)
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "@ui/composer/toolbar.go " {
-		t.Fatalf("mid-token completion left suffix behind: got %q, want %q", f.state.Text, "@ui/composer/toolbar.go ")
+	if f.state.Text != "@toolbar.go " {
+		t.Fatalf("mid-token completion left suffix behind: got %q, want %q", f.state.Text, "@toolbar.go ")
+	}
+	if refs := f.state.References(); len(refs) != 1 || refs[0].FullToken != "@ui/composer/toolbar.go" {
+		t.Fatalf("mid-token completion lost full token: refs=%+v", refs)
 	}
 }
 
@@ -1601,7 +1613,7 @@ func TestCustomVariantCycleKeyFallsThroughOnNonVariantRows(t *testing.T) {
 func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	state := &composer.State{}
 	items := defaultCompletionItems()
-	var selStart, selEnd int
+	var dispSelStart, dispSelEnd int
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
@@ -1612,7 +1624,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 					Items: items,
 				},
 				OnEditor: func(ed ui.Element) {
-					selStart, selEnd = ed.TextSelection()
+					dispSelStart, dispSelEnd = ed.TextSelection()
 				},
 			})
 		})
@@ -1620,7 +1632,8 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	tt.Frame()
 
 	// 1. Insert "#gpt-5.4(high) " via completion: first Backspace highlights the
-	// entire token (0..14) without deleting; Escape cancels selection back to end.
+	// entire token (0..14 canonical, plus visual pill padding in editor) without
+	// deleting; Escape cancels selection back to end.
 	click(t, tt, "Message composer")
 	tt.Type("#codex")
 	tt.Key(0, ui.KeyEnter)
@@ -1632,14 +1645,16 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("first Backspace mutated draft: text=%q refs=%+v", state.Text, state.References())
 	}
-	if selStart != 0 || selEnd != len("#gpt-5.4(high)") {
-		t.Fatalf("first Backspace selection = (%d,%d), want (0,%d)", selStart, selEnd, len("#gpt-5.4(high)"))
+	selStart, selEnd := state.TextSelection()
+	if selStart != 0 || selEnd != len("#gpt-5.4(high)") || dispSelStart != 0 || dispSelEnd != len("#gpt-5.4(high)")+2 {
+		t.Fatalf("first Backspace selection = canon(%d,%d) disp(%d,%d)", selStart, selEnd, dispSelStart, dispSelEnd)
 	}
 
 	tt.Key(0, ui.KeyEscape)
 	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("Escape after pre-select mutated draft: text=%q refs=%+v", state.Text, state.References())
 	}
+	selStart, selEnd = state.TextSelection()
 	if selStart != len(state.Text) || selEnd != len(state.Text) {
 		t.Fatalf("Escape caret = (%d,%d), want (%d,%d)", selStart, selEnd, len(state.Text), len(state.Text))
 	}
@@ -1669,11 +1684,11 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("@tool")
 	tt.Key(0, ui.KeyEnter)
-	if state.Text != "#gpt-5.4(high) @ui/composer/toolbar.go " || len(state.References()) != 2 {
+	if state.Text != "#gpt-5.4(high) @toolbar.go " || len(state.References()) != 2 {
 		t.Fatalf("unexpected adjacent refs: text=%q refs=%+v", state.Text, state.References())
 	}
-	tt.Key(0, ui.KeyBackspace) // select @ui/composer/toolbar.go
-	tt.Key(0, ui.KeyBackspace) // delete @ui/composer/toolbar.go + trailing space
+	tt.Key(0, ui.KeyBackspace) // select @toolbar.go
+	tt.Key(0, ui.KeyBackspace) // delete @toolbar.go + trailing space
 	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("after deleting second adjacent ref: text=%q refs=%+v", state.Text, state.References())
 	}
@@ -1692,10 +1707,12 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 		t.Fatalf("expected double trailing space, got %q", state.Text)
 	}
 	tt.Key(0, ui.KeyBackspace)
+	selStart, selEnd = state.TextSelection()
 	if state.Text != "#gpt-5.4(high) " || selStart != selEnd {
 		t.Fatalf("Backspace on 2nd space should delete space without selecting ref: text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
 	}
 	tt.Key(0, ui.KeyBackspace)
+	selStart, selEnd = state.TextSelection()
 	if selStart != 0 || selEnd != len("#gpt-5.4(high)") {
 		t.Fatalf("next Backspace should highlight ref: sel=(%d,%d)", selStart, selEnd)
 	}
@@ -1709,6 +1726,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDelete)
+	selStart, selEnd = state.TextSelection()
 	if state.Text != "#gpt-5.4(high) " || selStart != 0 || selEnd != len("#gpt-5.4(high)") {
 		t.Fatalf("first Delete at ref start = text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
 	}

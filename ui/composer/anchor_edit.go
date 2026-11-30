@@ -81,6 +81,7 @@ func editAttachmentAnchors(s *State, match func(string) bool, replacement string
 	s.Text = draft.String()
 	s.lastText = s.Text
 	s.refs = composercore.ValidateRefs(s.Text, kept)
+	s.invalidateDisplaySync()
 	s.setPendingCaret(caret)
 	return true
 }

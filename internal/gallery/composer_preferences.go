@@ -1,13 +1,16 @@
 package gallery
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type composerQueuePreferences struct {
@@ -95,6 +98,11 @@ type composerInputPreferences struct {
 	DraftNextRec     shortcut.RecorderState
 
 	// Card 3: Command palette & completion preferences
+	ShortRefs               bool
+	ShowDockRefs            bool
+	DockCollapsed           bool
+	TagTintPct              float64
+	TagTintEdit             settings.SliderEdit
 	MentionOrder            string // "file" or "folder"
 	EntityOrder             string // "model" or "session"
 	PrioritizeRecent        bool
@@ -170,6 +178,10 @@ func (d *composerInputPreferences) resetAttachmentsDefaults() {
 }
 
 func (d *composerInputPreferences) resetCompletionDefaults() {
+	d.ShortRefs = true
+	d.ShowDockRefs = false
+	d.DockCollapsed = false
+	d.TagTintPct = float64(theme.DefaultTagTintPercent)
 	d.MentionOrder = "file"
 	d.EntityOrder = "model"
 	d.PrioritizeRecent = true
@@ -288,6 +300,18 @@ func (d *composerInputPreferences) draftBoxOptions() composer.DraftBoxOptions {
 
 func (d *composerInputPreferences) completionModifiedCount() int {
 	n := 0
+	if !d.ShortRefs {
+		n++
+	}
+	if d.ShowDockRefs {
+		n++
+	}
+	if d.DockCollapsed {
+		n++
+	}
+	if math.Round(d.TagTintEdit.Preview(d.TagTintPct)) != math.Round(float64(theme.DefaultTagTintPercent)) {
+		n++
+	}
 	if d.MentionOrder != "file" {
 		n++
 	}
@@ -435,6 +459,7 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 		Items:                  d.items(locale, items),
 		Categories:             d.categories(locale),
 		DisableFolderDrillDown: !d.FolderDrillDown,
+		DisableShortRefs:       !d.ShortRefs,
 		OnSelect: func(ref composer.Reference) {
 			if ref.ID != "" {
 				if d.RecentRanks == nil {
@@ -446,6 +471,17 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 			}
 		},
 	}
+}
+
+func (d *composerInputPreferences) dockOptions() composer.DockOptions {
+	return composer.DockOptions{
+		ShowReferences:   d.ShowDockRefs,
+		DefaultCollapsed: d.DockCollapsed,
+	}
+}
+
+func (d *composerInputPreferences) tagTint() theme.Tint {
+	return theme.TintPercent(float32(d.TagTintEdit.Preview(d.TagTintPct)))
 }
 
 func (d *composerInputPreferences) overviewSummaryLine(locale string) string {

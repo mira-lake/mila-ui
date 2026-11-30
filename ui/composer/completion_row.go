@@ -401,3 +401,10 @@ func forwardChevron(direction ui.Direction) *ui.SVG {
 	}
 	return icons.ChevronRight()
 }
+
+func backwardChevron(direction ui.Direction) *ui.SVG {
+	if direction == ui.RightToLeft {
+		return icons.ChevronRight()
+	}
+	return icons.ChevronLeft()
+}
