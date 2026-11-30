@@ -436,8 +436,11 @@ func (d *barSegmentedDemo) source(index int, language string) string {
 		b.WriteString("    },\n    Series: []chart.BarChartSeries{\n")
 		for _, s := range d.snapshot.Series {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", s.ID, s.Label)
-			for _, v := range s.Values {
-				fmt.Fprintf(&b, "%g, ", v)
+			for j, v := range s.Values {
+				if j > 0 {
+					b.WriteString(", ")
+				}
+				fmt.Fprintf(&b, "%g", v)
 			}
 			b.WriteString("}},\n")
 		}

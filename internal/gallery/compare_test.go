@@ -119,3 +119,18 @@ func TestCompareGalleryVisualEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareConsoleEntriesPackageArray(t *testing.T) {
+	if len(compareConsoleEntries) != 8 {
+		t.Fatalf("expected 8 console entries, got %d", len(compareConsoleEntries))
+	}
+	var scroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		renderCompareConsolePane(c, &scroll, false)
+	}, 640, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText(compareConsoleEntries[0].line) {
+		t.Fatal("compare console pane did not render package-level entry")
+	}
+}

@@ -17,19 +17,38 @@ const (
 	statusBarID   = "status-bar"
 )
 
-type statusBarDemo struct {
-	initialized  bool
+type statusBarCodeKey struct {
 	locale       string
-	segments     []status.BarSegment
-	inspection   status.BarInspection
-	BlockStyle   bool
-	ShowLegend   bool
-	ShowCounts   bool
-	Compact      bool
-	ReduceMotion bool
-	Disabled     bool
-	incidentStep int
-	code         exampleCodeCache[string]
+	blockStyle   bool
+	showLegend   bool
+	showCounts   bool
+	compact      bool
+	reduceMotion bool
+	disabled     bool
+}
+
+type statusBarCustomCacheKey struct {
+	locale      string
+	canaryColor ui.Color
+}
+
+type statusBarDemo struct {
+	initialized    bool
+	locale         string
+	segments       []status.BarSegment
+	inspection     status.BarInspection
+	BlockStyle     bool
+	ShowLegend     bool
+	ShowCounts     bool
+	Compact        bool
+	ReduceMotion   bool
+	Disabled       bool
+	incidentStep   int
+	code           exampleCodeCache[statusBarCodeKey]
+	customKey      statusBarCustomCacheKey
+	customReady    bool
+	customSegs     []status.BarSegment
+	customStatuses []status.BarStatus
 }
 
 type statusBarFamily struct {
@@ -102,35 +121,46 @@ func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment 
 }
 
 func statusBarUsageCode(d *statusBarDemo) string {
-	var b strings.Builder
-	b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
-	b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
-	b.WriteString("    Label:      \"API Gateway\",\n")
-	b.WriteString("    Segments:   segments,\n")
-	b.WriteString("    StartLabel: \"90d ago\",\n")
-	b.WriteString("    EndLabel:   \"Today\",\n")
-	if d.BlockStyle {
-		b.WriteString("    Style:      status.BarStyleBlock,\n")
+	key := statusBarCodeKey{
+		locale:       d.locale,
+		blockStyle:   d.BlockStyle,
+		showLegend:   d.ShowLegend,
+		showCounts:   d.ShowCounts,
+		compact:      d.Compact,
+		reduceMotion: d.ReduceMotion,
+		disabled:     d.Disabled,
 	}
-	if d.Compact {
-		b.WriteString("    Compact:    true,\n")
-	}
-	if d.ShowLegend {
-		b.WriteString("    ShowLegend: true,\n")
-	}
-	if d.ShowCounts {
-		b.WriteString("    ShowCounts: true,\n")
-	}
-	if d.Disabled {
-		b.WriteString("    Disabled:   true,\n")
-	}
-	if d.ReduceMotion {
-		b.WriteString("    ReduceMotion: true,\n")
-	}
-	b.WriteString("    Inspection: &inspection,\n")
-	b.WriteString("    Appearance: appearance,\n")
-	b.WriteString("})")
-	return b.String()
+	return d.code.get(key, func() string {
+		var b strings.Builder
+		b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
+		b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
+		b.WriteString("    Label:      \"API Gateway\",\n")
+		b.WriteString("    Segments:   segments,\n")
+		b.WriteString("    StartLabel: \"90d ago\",\n")
+		b.WriteString("    EndLabel:   \"Today\",\n")
+		if d.BlockStyle {
+			b.WriteString("    Style:      status.BarStyleBlock,\n")
+		}
+		if d.Compact {
+			b.WriteString("    Compact:    true,\n")
+		}
+		if d.ShowLegend {
+			b.WriteString("    ShowLegend: true,\n")
+		}
+		if d.ShowCounts {
+			b.WriteString("    ShowCounts: true,\n")
+		}
+		if d.Disabled {
+			b.WriteString("    Disabled:   true,\n")
+		}
+		if d.ReduceMotion {
+			b.WriteString("    ReduceMotion: true,\n")
+		}
+		b.WriteString("    Inspection: &inspection,\n")
+		b.WriteString("    Appearance: appearance,\n")
+		b.WriteString("})")
+		return b.String()
+	})
 }
 
 func renderStatusBarPreviewCard(c *ui.Context, d *statusBarDemo) {
@@ -196,33 +226,49 @@ func renderStatusBarShowcase(c *ui.Context, d *statusBarDemo, app *theme.Appeara
 	})
 }
 
-func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
+func (d *statusBarDemo) customFixture(locale string, canaryColor ui.Color) ([]status.BarSegment, []status.BarStatus) {
+	key := statusBarCustomCacheKey{locale: locale, canaryColor: canaryColor}
+	if d.customReady && d.customKey == key {
+		return d.customSegs, d.customStatuses
+	}
 	customStatuses := []status.BarStatus{
 		{ID: "stable", Label: statusBarCopy(locale, "CustomStable"), Tone: status.BarToneSuccess, Severity: 0},
-		{ID: "canary", Label: statusBarCopy(locale, "CustomCanary"), Color: tok.Accent.Purple.Mark, Severity: 15},
+		{ID: "canary", Label: statusBarCopy(locale, "CustomCanary"), Color: canaryColor, Severity: 15},
 		{ID: "rollback", Label: statusBarCopy(locale, "CustomRollback"), Tone: status.BarToneDanger, Severity: 35},
 	}
-	customSegs := make([]status.BarSegment, 48)
-	for i := range customSegs {
-		st := status.BarStatusID("stable")
-		desc := ""
-		switch i {
-		case 22, 23, 24:
-			st = "canary"
-			desc = statusBarCopy(locale, "CustomCanaryDesc")
-		case 25:
-			st = "rollback"
-			desc = statusBarCopy(locale, "CustomRollbackDesc")
-		}
-		customSegs[i] = status.BarSegment{
-			ID:          fmt.Sprintf("rel-%02d", i),
-			Label:       fmt.Sprintf("v2.%d", i+1),
-			Status:      st,
-			Description: desc,
+	customSegs := d.customSegs
+	if !d.customReady || d.customKey.locale != locale {
+		customSegs = make([]status.BarSegment, 48)
+		for i := range customSegs {
+			st := status.BarStatusID("stable")
+			desc := ""
+			switch i {
+			case 22, 23, 24:
+				st = "canary"
+				desc = statusBarCopy(locale, "CustomCanaryDesc")
+			case 25:
+				st = "rollback"
+				desc = statusBarCopy(locale, "CustomRollbackDesc")
+			}
+			customSegs[i] = status.BarSegment{
+				ID:          fmt.Sprintf("rel-%02d", i),
+				Label:       fmt.Sprintf("v2.%d", i+1),
+				Status:      st,
+				Description: desc,
+			}
 		}
 	}
+	d.customKey = key
+	d.customReady = true
+	d.customSegs = customSegs
+	d.customStatuses = customStatuses
+	return d.customSegs, d.customStatuses
+}
+
+func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo, app *theme.Appearance) {
+	locale := c.Locale()
+	tok := theme.TokensFor(c.Theme())
+	customSegs, customStatuses := d.customFixture(locale, tok.Accent.Purple.Mark)
 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 		stylePanel := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceControl)
@@ -236,6 +282,7 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 					StartLabel:   statusBarCopy(locale, "StartLabel"),
 					EndLabel:     statusBarCopy(locale, "EndLabel"),
 					Style:        status.BarStyleStrip,
+					Appearance:   app,
 					ReduceMotion: d.ReduceMotion,
 				})
 			})
@@ -247,6 +294,7 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 					StartLabel:   statusBarCopy(locale, "StartLabel"),
 					EndLabel:     statusBarCopy(locale, "EndLabel"),
 					Style:        status.BarStyleBlock,
+					Appearance:   app,
 					ReduceMotion: d.ReduceMotion,
 				})
 			})
@@ -263,6 +311,7 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 				EndLabel:     "v2.48",
 				ShowLegend:   true,
 				ShowCounts:   true,
+				Appearance:   app,
 				ReduceMotion: d.ReduceMotion,
 			})
 		})
@@ -327,7 +376,7 @@ func (s *State) statusBarSections() []documentSection {
 			Title: statusBarCopy(s.locale, "SectionCustom"),
 			Body: func(c *ui.Context, _ float32) {
 				d.init(c.Locale())
-				renderStatusBarCustomAndModes(c, d)
+				renderStatusBarCustomAndModes(c, d, s.Appearance)
 			},
 		},
 		{

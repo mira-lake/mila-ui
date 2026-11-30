@@ -175,3 +175,58 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 		})
 	}
 }
+
+func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
+	d := newMorphIconFamily().Forms[0]
+	normal := d.source()
+	if strings.Contains(normal, "reduceMotion") {
+		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", normal)
+	}
+	if !strings.Contains(normal, "ReduceMotion: false") || !strings.Contains(normal, "button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: false}") {
+		t.Fatalf("MorphIcon-01 default snippet missing literal ReduceMotion: false:\n%s", normal)
+	}
+	if allocs := testing.AllocsPerRun(50, func() { _ = d.source() }); allocs != 0 {
+		t.Fatalf("morphIconDemo.source allocated when unchanged: %g", allocs)
+	}
+
+	d.Reduced = true
+	reduced := d.source()
+	if reduced == normal || !strings.Contains(reduced, "ReduceMotion: true") || !strings.Contains(reduced, "button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: true}") {
+		t.Fatalf("MorphIcon-01 snippet did not invalidate on Reduced toggle:\n%s", reduced)
+	}
+}
+
+func TestMorphIconCopiedUsage(t *testing.T) {
+	normal := newMorphIconFamily().Forms[0]
+	reduced := newMorphIconFamily().Forms[0]
+	reduced.Size = "20"
+	reduced.Reduced = true
+
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedMorphIconUsage(t *testing.T) {
+	t.Run("normal", func(t *testing.T) {
+		open, playing := false, false
+		label := "Play"
+		tt := ui.NewTester(func(c *ui.Context) {
+			tok := theme.TokensFor(c.Theme())
+` + normal.source() + `
+		}, 400, 200)
+		tt.Frame()
+	})
+	t.Run("reduced", func(t *testing.T) {
+		open, playing := true, true
+		label := "Stop"
+		tt := ui.NewTester(func(c *ui.Context) {
+			tok := theme.TokensFor(c.Theme())
+` + reduced.source() + `
+		}, 400, 200)
+		tt.Frame()
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedMorphIconUsage")
+}

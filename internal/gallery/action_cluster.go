@@ -52,11 +52,20 @@ type actionClusterDemo struct {
 	BotTestOn  bool
 	BotAlertOn bool
 	BotLast    string
-	code       exampleCodeCache[string]
+	code       exampleCodeCache[actionClusterCodeKey]
+}
+
+type actionClusterCodeKey struct {
+	index        int
+	layoutKey    string
+	sizeKey      string
+	showShortcut bool
+	hoverOpen    bool
+	reduceMotion bool
 }
 
 type actionClusterFamily struct {
-	Forms, Modules, Previews [len(actionClusterIDs)]actionClusterDemo
+	Forms, Modules [len(actionClusterIDs)]actionClusterDemo
 }
 
 func newActionClusterFamily() actionClusterFamily {
@@ -75,7 +84,6 @@ func newActionClusterFamily() actionClusterFamily {
 	for i := range actionClusterIDs {
 		fam.Forms[i] = makeBase()
 		fam.Modules[i] = makeBase()
-		fam.Previews[i] = makeBase()
 	}
 	return fam
 }
@@ -514,15 +522,22 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 }
 
 func (d *actionClusterDemo) source(index int) string {
-	key := fmt.Sprintf("%d|%s|%s|%t|%t|%t", index, d.LayoutKey, d.SizeKey, d.ShowShortcut, d.HoverOpen, d.ReduceMotion)
+	key := actionClusterCodeKey{
+		index:        index,
+		layoutKey:    d.LayoutKey,
+		sizeKey:      d.SizeKey,
+		showShortcut: d.ShowShortcut,
+		hoverOpen:    d.HoverOpen,
+		reduceMotion: d.ReduceMotion,
+	}
 	return d.code.get(key, func() string {
 		switch index {
 		case 1:
 			return `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.
 c.Key("corner-actions")
 actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
-    {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1"},
-    {ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2"},
+    {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible},
+    {ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2", Active: model.TermVisible},
     {ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
 }, actioncluster.Options{
     Label:    "Quick tools",
@@ -530,19 +545,42 @@ actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
     OnSelect: handleQuickTool,
 })`
 		case 2:
-			return `// Fixed top-right compact vertical drop stack for infrequent toggles.
+			return fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
 c.Key("session-maintenance")
-actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
+actioncluster.Cluster(c, &model.HeaderOpen, []actioncluster.Item{
     {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact, KeepOpen: true},
     {ID: "refresh", Label: "Refresh cache", Icon: icons.RefreshCw(), Active: model.Refresh, KeepOpen: true},
     {ID: "keepalive", Label: "Auto keep-alive", Icon: icons.Sparkles(), Active: model.KeepAlive, KeepOpen: true},
 }, actioncluster.Options{
-    Label:  "Session tools",
-    Icon:   icons.SlidersHorizontal(),
-    Layout: actioncluster.LayoutLineDown,
-    Size:   actioncluster.SizeSmall,
-    OnSelect: toggleOption,
-})`
+    Label:        "Session tools",
+    Icon:         icons.SlidersHorizontal(),
+    Layout:       actioncluster.LayoutLineDown,
+    Size:         actioncluster.SizeSmall,
+    ReduceMotion: %t,
+    OnSelect:     toggleSessionTool,
+})
+
+// Guard bot stack: upward rail with live status indicators, pulse, and independent open state.
+botStatus := func(on bool, tone actioncluster.StatusTone) actioncluster.StatusTone {
+    if on {
+        return tone
+    }
+    return actioncluster.StatusNone
+}
+c.Key("guard-bots")
+actioncluster.Cluster(c, &model.BotOpen, []actioncluster.Item{
+    {ID: "build-guard", Label: "Build guard", Icon: icons.ShieldCheck(), Active: model.BotBuildOn, Status: botStatus(model.BotBuildOn, actioncluster.StatusSuccess), Pulse: model.BotBuildOn, KeepOpen: true},
+    {ID: "test-watcher", Label: "Test watcher", Icon: icons.Activity(), Active: model.BotTestOn, Status: botStatus(model.BotTestOn, actioncluster.StatusInfo), Pulse: model.BotTestOn, KeepOpen: true},
+    {ID: "alert-guard", Label: "Alert guard", Icon: icons.Bell(), Active: model.BotAlertOn, Status: botStatus(model.BotAlertOn, actioncluster.StatusWarning), Pulse: model.BotAlertOn, KeepOpen: true},
+}, actioncluster.Options{
+    Label:        "Guard bots",
+    Icon:         icons.Bot(),
+    Layout:       actioncluster.LayoutLineUp,
+    Size:         actioncluster.SizeSmall,
+    HoverOpen:    %t,
+    ReduceMotion: %t,
+    OnSelect:     toggleGuardBot,
+})`, d.ReduceMotion, d.HoverOpen, d.ReduceMotion)
 		default:
 			return fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
 c.Key("quick-actions")

@@ -17,6 +17,11 @@ const (
 	morphIconCount = len(morphIconItems)
 )
 
+type morphIconCodeKey struct {
+	Size    string
+	Reduced bool
+}
+
 type morphIconDemo struct {
 	Active     [morphIconCount]bool
 	BtnSidebar bool
@@ -27,7 +32,7 @@ type morphIconDemo struct {
 	BtnPrimary bool
 	Size       string
 	Reduced    bool
-	code       exampleCodeCache[string]
+	code       exampleCodeCache[morphIconCodeKey]
 }
 
 type morphIconFamily struct {
@@ -335,12 +340,13 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 }
 
 func (d *morphIconDemo) source() string {
-	return d.code.get(d.Size, func() string {
+	key := morphIconCodeKey{Size: d.Size, Reduced: d.Reduced}
+	return d.code.get(key, func() string {
 		size := morphIconSizeDIP(d.Size)
 		return fmt.Sprintf(`// Standalone decorative morphing icon driven by caller-owned state.
 icons.Morph(c.Key("menu-glyph"), icons.MorphMenu, open, icons.MorphOptions{
     Size:         %g,
-    ReduceMotion: reduceMotion,
+    ReduceMotion: %t,
 })
 
 // Composed inside a host button that owns focus, actions, and accessible labels.
@@ -352,10 +358,10 @@ button.StyleButton(c, ui.ButtonBase(c.Key("play-toggle")).Row().Center().
         icons.Morph(c.Key("play-icon"), icons.MorphPlay, playing, icons.MorphOptions{
             Size:         theme.IconDefault,
             Color:        tok.Action.OnPrimary,
-            ReduceMotion: reduceMotion,
+            ReduceMotion: %t,
         })
         ui.Text(c, label).FontSize(theme.FontBody).FontWeight(500)
-    }), button.Style{Variant: button.Primary, Size: button.Medium})`, size)
+    }), button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: %t})`, size, d.Reduced, d.Reduced, d.Reduced)
 	})
 }
 

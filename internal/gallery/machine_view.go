@@ -18,6 +18,15 @@ const (
 	machineViewID   = "machine-view"
 )
 
+type machineViewCodeKey struct {
+	locale       string
+	blockStyle   bool
+	flat         bool
+	hideHeader   bool
+	hideLegend   bool
+	reduceMotion bool
+}
+
 type machineViewDemo struct {
 	initialized   bool
 	locale        string
@@ -30,6 +39,7 @@ type machineViewDemo struct {
 	HideLegend    bool
 	ReduceMotion  bool
 	edgeIncident  bool
+	code          exampleCodeCache[machineViewCodeKey]
 }
 
 type machineViewFamily struct {
@@ -152,32 +162,42 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 }
 
 func machineViewUsageCode(d *machineViewDemo) string {
-	var b strings.Builder
-	b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
-	b.WriteString("machineview.View(c.Key(\"fleet\"), &fleetState, machineview.Options{\n")
-	b.WriteString("    Title:      \"Compute Fleet\",\n")
-	b.WriteString("    Subtitle:   \"Last 90 days\",\n")
-	b.WriteString("    Machines:   machines,\n")
-	b.WriteString("    StartLabel: \"90d ago\",\n")
-	b.WriteString("    EndLabel:   \"Today\",\n")
-	if d.BlockStyle {
-		b.WriteString("    BarStyle:   status.BarStyleBlock,\n")
+	key := machineViewCodeKey{
+		locale:       d.locale,
+		blockStyle:   d.BlockStyle,
+		flat:         d.Flat,
+		hideHeader:   d.HideHeader,
+		hideLegend:   d.HideLegend,
+		reduceMotion: d.ReduceMotion,
 	}
-	if d.Flat {
-		b.WriteString("    Flat:       true,\n")
-	}
-	if d.HideHeader {
-		b.WriteString("    HideHeader: true,\n")
-	}
-	if d.HideLegend {
-		b.WriteString("    HideLegend: true,\n")
-	}
-	if d.ReduceMotion {
-		b.WriteString("    ReduceMotion: true,\n")
-	}
-	b.WriteString("    Appearance: appearance,\n")
-	b.WriteString("})")
-	return b.String()
+	return d.code.get(key, func() string {
+		var b strings.Builder
+		b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
+		b.WriteString("machineview.View(c.Key(\"fleet\"), &fleetState, machineview.Options{\n")
+		b.WriteString("    Title:      \"Compute Fleet\",\n")
+		b.WriteString("    Subtitle:   \"Last 90 days\",\n")
+		b.WriteString("    Machines:   machines,\n")
+		b.WriteString("    StartLabel: \"90d ago\",\n")
+		b.WriteString("    EndLabel:   \"Today\",\n")
+		if d.BlockStyle {
+			b.WriteString("    BarStyle:   status.BarStyleBlock,\n")
+		}
+		if d.Flat {
+			b.WriteString("    Flat:       true,\n")
+		}
+		if d.HideHeader {
+			b.WriteString("    HideHeader: true,\n")
+		}
+		if d.HideLegend {
+			b.WriteString("    HideLegend: true,\n")
+		}
+		if d.ReduceMotion {
+			b.WriteString("    ReduceMotion: true,\n")
+		}
+		b.WriteString("    Appearance: appearance,\n")
+		b.WriteString("})")
+		return b.String()
+	})
 }
 
 func renderMachineViewPreviewCard(c *ui.Context, d *machineViewDemo) {

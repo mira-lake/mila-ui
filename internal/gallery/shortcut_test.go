@@ -319,3 +319,85 @@ func TestShortcutCompactNarrow390WrapsScopeWithoutCrushingToEllipsis(t *testing.
 		t.Fatalf("expected !terminalFocus to wrap beneath title at 390px: title=%+v scope=%+v", titleBounds, scopeBounds)
 	}
 }
+
+func TestShortcutUsageSourceUsesPrecomputedBindingIndex(t *testing.T) {
+	d := newShortcutDemo()
+	for _, index := range []int{2, 3} {
+		src := shortcutCode(index, &d, "en")
+		if count := strings.Count(src, "shortcut.IndexBindings("); count != 1 {
+			t.Fatalf("index=%d expected 1 IndexBindings call outside loop, got %d:\n%s", index, count, src)
+		}
+		if !strings.Contains(src, "BindingIndex:       bindingIndex") || strings.Contains(src, "Bindings:           bindings") {
+			t.Fatalf("index=%d snippet should pass BindingIndex instead of Bindings:\n%s", index, src)
+		}
+		indexPos := strings.Index(src, "shortcut.IndexBindings(")
+		loopPos := strings.Index(src, "for i := range rows")
+		if indexPos < 0 || loopPos < 0 || indexPos > loopPos {
+			t.Fatalf("index=%d IndexBindings must precede row loop:\n%s", index, src)
+		}
+	}
+}
+
+func TestShortcutCopiedUsage(t *testing.T) {
+	d := newShortcutDemo()
+	src2 := shortcutCode(2, &d, "en")
+	src3 := shortcutCode(3, &d, "en")
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
+)
+type copiedShortcutRow struct {
+	ID, Title, Scope string
+	Default, Chord   shortcut.Chord
+}
+type copiedShortcutHost struct {
+	rows   []copiedShortcutRow
+	states map[string]*shortcut.RecorderState
+}
+func (h *copiedShortcutHost) CurrentBindings() []shortcut.Binding {
+	out := make([]shortcut.Binding, len(h.rows))
+	for i, r := range h.rows {
+		out[i] = shortcut.Binding{ID: r.ID, Label: r.Title, Scope: r.Scope, Chord: r.Chord}
+	}
+	return out
+}
+func (h *copiedShortcutHost) RecorderState(id string) *shortcut.RecorderState {
+	if h.states[id] == nil {
+		h.states[id] = &shortcut.RecorderState{}
+	}
+	return h.states[id]
+}
+func (h *copiedShortcutHost) ResolveScopedChange(shortcut.ChangeDetail) {}
+
+func TestCopiedShortcutUsage(t *testing.T) {
+	makeRows := func() []copiedShortcutRow {
+		k := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+		f := shortcut.NewChord(ui.Ctrl, ui.KeyF)
+		return []copiedShortcutRow{
+			{ID: "nav.palette", Title: "Command Palette", Scope: "Always", Default: k, Chord: k},
+			{ID: "editor.find", Title: "Editor Find", Scope: "editorFocus", Default: f, Chord: f},
+		}
+	}
+	t.Run("scoped", func(t *testing.T) {
+		rows := makeRows()
+		host := &copiedShortcutHost{rows: rows, states: map[string]*shortcut.RecorderState{}}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + src2 + `
+		}, 600, 320)
+		tt.Frame()
+	})
+	t.Run("compact", func(t *testing.T) {
+		rows := makeRows()
+		host := &copiedShortcutHost{rows: rows, states: map[string]*shortcut.RecorderState{}}
+		parentWidth := float32(480)
+		tt := ui.NewTester(func(c *ui.Context) {
+` + src3 + `
+		}, 600, 320)
+		tt.Frame()
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedShortcutUsage")
+}
