@@ -1,25 +1,11 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+	"strings"
+	"unicode"
 
-// FontReading is the comfortable 16 DIP body for continuous reading surfaces.
-// FontBody remains the compact UI and default reader body.
-const FontReading float32 = 16
-
-// Supplemental font size stops complete the interface and metric ramp alongside
-// FontCaption (12), FontBody (14), FontReading (16), FontSection (18) and FontTitle (28).
-const (
-	// FontMicro is an 11 DIP technical floor reserved for monospace token codes,
-	// keycaps and dense tabular metadata—never ordinary body prose.
-	FontMicro float32 = 11
-	// FontLabel is a 13 DIP dense interface label for compact rows and card summaries.
-	FontLabel float32 = 13
-	// FontSubheading is a 16 DIP card and subsection heading size.
-	FontSubheading float32 = 16
-	// FontHeading is a 20 DIP intermediate heading size for settings pages and prominent cards.
-	FontHeading float32 = 20
-	// FontDisplay is a 32 DIP display size for hero headings and primary KPI readouts.
-	FontDisplay float32 = 32
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -37,18 +23,176 @@ const (
 	LineHeightCaption float32 = 1.5
 )
 
-// TextStyle pairs font size, line-height multiplier, weight and monospace flag
-// into one reusable typographic role.
+// TextStyle specifies literal font size, line-height multiplier, weight and family.
 type TextStyle struct {
 	Size       float32
 	LineHeight float32
 	Weight     int
+	Font       string
 	Mono       bool
 }
 
-// Apply configures el with this typographic role's size, line height, weight and
-// monospace family when requested.
-func (s TextStyle) Apply(el ui.Element) ui.Element {
+// DefaultMonoFont selects the platform monospace family.
+const DefaultMonoFont = "monospace"
+const (
+	// BaseSizeMin is the smallest interface body size.
+	BaseSizeMin float32 = 12
+	// BaseSizeMax is the largest interface body size.
+	BaseSizeMax float32 = 16
+	// ReadingSizeMin is the smallest reading body size.
+	ReadingSizeMin float32 = 12
+	// ReadingSizeMax is the largest reading body size.
+	ReadingSizeMax float32 = 24
+)
+
+// TypographyOptions configures interface, monospace and reading families and sizes.
+type TypographyOptions struct {
+	UIFont, MonoFont, ReadingFont string
+	BaseSize, ReadingSize         float32
+}
+
+// TypographyTokens contains resolved font stacks and device-independent sizes.
+type TypographyTokens struct {
+	UIFont, MonoFont, ReadingFont                                                          string
+	ReadingSize, Micro, Caption, Label, Body, Subheading, Section, Heading, Title, Display float32
+}
+
+// TextRole identifies an interface or reading text role.
+type TextRole uint8
+
+const (
+	// TextBody selects the body role.
+	TextBody TextRole = iota
+	// TextDisplay selects the display role.
+	TextDisplay
+	// TextTitle selects the title role.
+	TextTitle
+	// TextHeading selects the heading role.
+	TextHeading
+	// TextSection selects the section role.
+	TextSection
+	// TextSubheading selects the subheading role.
+	TextSubheading
+	// TextReading selects the reading role.
+	TextReading
+	// TextLabel selects the label role.
+	TextLabel
+	// TextCaption selects the caption role.
+	TextCaption
+	// TextCode selects the code role.
+	TextCode
+	// TextMono selects the mono role.
+	TextMono
+)
+
+func normalizeFontStack(raw string, mono bool) string {
+	var items []string
+	generic := false
+	for item := range strings.SplitSeq(raw, ",") {
+		name := strings.TrimSpace(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || r == ';' || r == '\'' || r == '"' {
+				return -1
+			}
+			return r
+		}, item))
+		if name == "" {
+			continue
+		}
+		switch strings.ToLower(name) {
+		case "system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont", "sans-serif", "serif", "ui-serif":
+			if mono {
+				continue
+			}
+			generic = true
+		case "monospace", "ui-monospace":
+			if mono {
+				continue
+			}
+			generic = true
+		}
+		items = append(items, name)
+	}
+	if mono {
+		items = append(items, DefaultMonoFont)
+	} else if len(items) > 0 && !generic {
+		items = append(items, "system-ui")
+	}
+	return strings.Join(items, ", ")
+}
+
+func clampSize(v, d, lo, hi float32) float32 {
+	if v <= 0 || !finiteFloat32(v) {
+		return d
+	}
+	return max(lo, min(hi, v))
+}
+
+func (o TypographyOptions) normalized() TypographyOptions {
+	o.UIFont = normalizeFontStack(o.UIFont, false)
+	if o.MonoFont != "" {
+		o.MonoFont = normalizeFontStack(o.MonoFont, true)
+	}
+	o.ReadingFont = normalizeFontStack(o.ReadingFont, false)
+
+	return o
+}
+
+func (o TypographyOptions) tokens() TypographyTokens {
+	base := clampSize(o.BaseSize, 14, BaseSizeMin, BaseSizeMax)
+	delta := base - 14
+	mono := o.MonoFont
+	if mono == "" {
+		mono = DefaultMonoFont
+	}
+	reading := o.ReadingFont
+	if reading == "" {
+		reading = o.UIFont
+	}
+	return TypographyTokens{
+		UIFont: o.UIFont, MonoFont: mono, ReadingFont: reading,
+		ReadingSize: clampSize(o.ReadingSize, base+2, ReadingSizeMin, ReadingSizeMax),
+		Body:        base, Micro: 11 + delta*.5,
+		Caption: float32(math.Round(float64(max(11, 12+delta*.75)*2))) / 2,
+		Label:   13 + delta, Subheading: 16 + delta, Section: 18 + delta,
+		Heading: 20 + delta, Title: 28 + delta, Display: 32 + delta,
+	}
+}
+
+// Style resolves a semantic role into a literal style.
+func (t TypographyTokens) Style(r TextRole) TextStyle {
+	switch r {
+	default:
+		return TextStyle{Size: t.Body, LineHeight: LineHeightBody, Weight: 400, Font: t.UIFont}
+	case TextDisplay:
+		return TextStyle{Size: t.Display, LineHeight: LineHeightDisplay, Weight: 600, Font: t.UIFont}
+	case TextTitle:
+		return TextStyle{Size: t.Title, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+	case TextHeading:
+		return TextStyle{Size: t.Heading, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+	case TextSection:
+		return TextStyle{Size: t.Section, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+	case TextSubheading:
+		return TextStyle{Size: t.Subheading, LineHeight: LineHeightCompact, Weight: 600, Font: t.UIFont}
+	case TextReading:
+		return TextStyle{Size: t.ReadingSize, LineHeight: LineHeightReading, Weight: 400, Font: t.ReadingFont}
+	case TextLabel:
+		return TextStyle{Size: t.Label, LineHeight: LineHeightCaption, Weight: 500, Font: t.UIFont}
+	case TextCaption:
+		return TextStyle{Size: t.Caption, LineHeight: LineHeightCaption, Weight: 400, Font: t.UIFont}
+	case TextCode:
+		return TextStyle{Size: t.Caption, LineHeight: LineHeightCompact, Weight: 400, Mono: true, Font: t.MonoFont}
+	case TextMono:
+		return TextStyle{Size: t.Micro, LineHeight: LineHeightCompact, Weight: 400, Mono: true, Font: t.MonoFont}
+	}
+}
+
+// Apply sets the resolved style for a semantic role on el.
+func (t TypographyTokens) Apply(el ui.Element, r TextRole) ui.Element {
+	return t.ApplyStyle(el, t.Style(r))
+}
+
+// ApplyStyle applies the literal style to el.
+func (t TypographyTokens) ApplyStyle(el ui.Element, s TextStyle) ui.Element {
 	if s.Size > 0 {
 		el.FontSize(s.Size)
 	}
@@ -58,36 +202,8 @@ func (s TextStyle) Apply(el ui.Element) ui.Element {
 	if s.Weight > 0 {
 		el.FontWeight(s.Weight)
 	}
-	if s.Mono {
-		el.Font("monospace")
+	if s.Font != "" {
+		el.Font(s.Font)
 	}
 	return el
 }
-
-// Named typographic roles forming the complete Mila UI type ramp. Treat these
-// package-level presets as read-only values; copy to a local TextStyle before
-// modifying fields for a window-specific override.
-var (
-	// TypeDisplay styles prominent numeric metrics and top-level hero headings (32 / 1.2 / 600).
-	TypeDisplay = TextStyle{Size: FontDisplay, LineHeight: LineHeightDisplay, Weight: 600}
-	// TypeTitle styles primary page headings (28 / 1.3 / 600).
-	TypeTitle = TextStyle{Size: FontTitle, LineHeight: LineHeightHeading, Weight: 600}
-	// TypeHeading styles intermediate page/settings headings bridging Title and Section (20 / 1.3 / 600).
-	TypeHeading = TextStyle{Size: FontHeading, LineHeight: LineHeightHeading, Weight: 600}
-	// TypeSection styles major section headings inside a page or workbench (18 / 1.3 / 600).
-	TypeSection = TextStyle{Size: FontSection, LineHeight: LineHeightHeading, Weight: 600}
-	// TypeSubheading styles card titles and subsection headers (16 / 1.4 / 600).
-	TypeSubheading = TextStyle{Size: FontSubheading, LineHeight: LineHeightCompact, Weight: 600}
-	// TypeReading styles continuous long-form prose (16 / 1.7 / 400).
-	TypeReading = TextStyle{Size: FontReading, LineHeight: LineHeightReading, Weight: 400}
-	// TypeBody styles standard interface copy and explanations (14 / 1.6 / 400).
-	TypeBody = TextStyle{Size: FontBody, LineHeight: LineHeightBody, Weight: 400}
-	// TypeLabel styles compact control labels, dense rows and summaries (13 / 1.5 / 500).
-	TypeLabel = TextStyle{Size: FontLabel, LineHeight: LineHeightCaption, Weight: 500}
-	// TypeCaption styles metadata, timestamps and helper descriptions (12 / 1.5 / 400).
-	TypeCaption = TextStyle{Size: FontCaption, LineHeight: LineHeightCaption, Weight: 400}
-	// TypeCode styles inline technical identifiers and code readouts (12 / 1.4 / 400 / mono).
-	TypeCode = TextStyle{Size: FontCaption, LineHeight: LineHeightCompact, Weight: 400, Mono: true}
-	// TypeMono styles compact token names, hex values and keyboard legends (11 / 1.4 / 400 / mono).
-	TypeMono = TextStyle{Size: FontMicro, LineHeight: LineHeightCompact, Weight: 400, Mono: true}
-)

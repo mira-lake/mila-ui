@@ -5,19 +5,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// ToneFromSeed derives a WCAG-verified 10-role Tone from an arbitrary seed color
-// for the given appearance mode and High Contrast setting. Use this helper when
-// a host supplies custom tag, badge or status colors instead of hardcoding
-// ad-hoc .Alpha(...) values.
-func ToneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool) Tone {
-	white := rgbFFFFFF
-	black := rgb000000
-	baseRef := rgbEEEDE8
-	if mode == AppearanceDark {
-		baseRef = rgb272725
-	} else if mode == AppearanceBlack {
-		baseRef = black
-	}
+// ToneFromSeed derives a coordinated tone for the resolved appearance.
+func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
+	return toneFromSeed(seed, tok.Mode, tok.HighContrast, tok.Surface.contrastReference(tok.Mode != AppearanceLight))
+}
+
+func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef ui.Color) Tone {
+	white, black := rgbFFFFFF, rgb000000
 	opaque := ui.Color{R: seed.R, G: seed.G, B: seed.B, A: 255}
 	mark := adjustContrast(opaque, baseRef, ContrastNonText, mode != AppearanceLight)
 
@@ -56,11 +50,6 @@ func ToneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool) Tone {
 		worstBg = surfPress
 	}
 	textCol := adjustContrast(mark, worstBg, ContrastNormalText+0.25, mode != AppearanceLight)
-	if mode == AppearanceLight {
-		// Also guarantee >= 4.5 on Inset (#eeece6) and Canvas (#f7f6f2).
-		insetBg := Composite(surfPress, rgbEEECE6)
-		textCol = adjustContrast(textCol, insetBg, ContrastNormalText+0.25, false)
-	}
 
 	// Derive accessible solid Fill + Hover + Pressed with crisp OnFill ink.
 	fill := opaque
@@ -124,6 +113,18 @@ func adjustContrast(col, backdrop ui.Color, minRatio float64, lighten bool) ui.C
 // appearance's verified defaults (matching MyGo editor.Theme resolution) so
 // partial custom editor themes never produce zero-alpha diff text.
 func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
+	spec := resolveSpec(mode, PresetMoon)
+	for i := range builtinSpecs {
+		p := &builtinSpecs[i]
+		if p.Mode == mode && p.canvas == backdrop {
+			spec = p
+			break
+		}
+	}
+	return diffTokensFor(backdrop, spec.base, mode, ed)
+}
+
+func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
 	// Default verified diff markers (matching MyGo editor defaults, tuned for >= 4.5:1
 	// across both Canvas and Base surfaces).
 	var added, deleted, modified ui.Color
@@ -156,13 +157,7 @@ func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) Dif
 		}
 	}
 	if backdrop == (ui.Color{}) {
-		if mode == AppearanceBlack {
-			backdrop = rgb000000
-		} else if mode == AppearanceDark {
-			backdrop = rgb1E1E1C
-		} else {
-			backdrop = rgbF7F6F2
-		}
+		backdrop = base
 	}
 
 	washAlpha := float32(.11)
@@ -180,15 +175,9 @@ func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) Dif
 
 	lighten := mode != AppearanceLight
 	// Guarantee >= 4.5:1 on both the composited diff wash and standard Base surface.
-	baseCheck := backdrop
-	if mode == AppearanceDark && backdrop == rgb1E1E1C {
-		baseCheck = rgb272725
-	} else if mode == AppearanceLight && backdrop == rgbF7F6F2 {
-		baseCheck = rgbEEEDE8
-	}
 	ensure := func(c, surf ui.Color) ui.Color {
 		c = adjustContrast(c, Composite(surf, backdrop), ContrastNormalText+0.1, lighten)
-		c = adjustContrast(c, Composite(surf, baseCheck), ContrastNormalText+0.1, lighten)
+		c = adjustContrast(c, Composite(surf, base), ContrastNormalText+0.1, lighten)
 		return c
 	}
 	return DiffTokens{
@@ -201,10 +190,9 @@ func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) Dif
 	}
 }
 
-func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool, white ui.Color) AccentTokens {
+func buildMoonAccents(p Palette, mode AppearanceMode, highContrast bool, white ui.Color) AccentTokens {
 	switch mode {
-	case AppearanceBlack, AppearanceDark:
-
+	case AppearanceDark:
 		bAlpha := float32(.38)
 		if highContrast {
 			bAlpha = .74
@@ -223,7 +211,7 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 				OnFill:         white,
 			}
 		}
-		tones := AccentTokens{
+		return AccentTokens{
 			Brand:  mkTone(rgbEF9C80, p.Brand, rgbA64B2E, rgb913F25, rgb7D341D),
 			Blue:   mkTone(rgb8FC0F5, rgb6BA6EB, rgb2F68A8, rgb275A94, rgb204C80),
 			Indigo: mkTone(rgbA6B0FF, rgb8895F7, rgb4B54B5, rgb3F48A1, rgb353D8C),
@@ -244,24 +232,6 @@ func buildAccentTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast
 			Amber: mkTone(rgbF0CC86, rgbDFAE54, rgb8C5800, rgb7A4C00, rgb694100),
 			Rose:  mkTone(rgbFAA4B7, rgbEB7891, rgbA83150, rgb942845, rgb80203A),
 		}
-		if mode == AppearanceBlack {
-			tones.Brand.Mark = rgbD97757
-			apply := func(tone *Tone, hover, pressed, border ui.Color) {
-				tone.Surface = t.Background
-				tone.SurfaceHover = hover
-				tone.SurfacePressed = pressed
-				tone.Border = border
-			}
-			apply(&tones.Brand, rgb241510, rgb331D16, rgbC4694B)
-			apply(&tones.Blue, rgb121C29, rgb1A293D, rgb5892D6)
-			apply(&tones.Indigo, rgb17192E, rgb212442, rgb717EE0)
-			apply(&tones.Purple, rgb1D162C, rgb291F40, rgb9378DE)
-			apply(&tones.Teal, rgb0D2221, rgb143331, rgb3DA9A1)
-			apply(&tones.Green, rgb0F1A14, rgb16261D, rgb5C8C72)
-			apply(&tones.Amber, rgb241C0D, rgb332712, rgbC49642)
-			apply(&tones.Rose, rgb281219, rgb381923, rgbCF617A)
-		}
-		return tones
 	default:
 		bAlpha := float32(.36)
 		if highContrast {
@@ -436,20 +406,5 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 		}
 	}
 
-	// Honor live host overrides of t.Danger, t.Success, and t.Warning when they
-	// diverge from the active preset defaults.
-	defDanger, defSuccess, defWarning := rgbA6303C, rgb367653, rgb946000
-	if t.Dark {
-		defDanger, defSuccess, defWarning = rgbEE9DA2, rgb86B99C, rgbE0B773
-	}
-	if t.Danger != (ui.Color{}) && t.Danger != defDanger {
-		status.Danger = ToneFromSeed(t.Danger, mode, highContrast)
-	}
-	if t.Success != (ui.Color{}) && t.Success != defSuccess {
-		status.Success = ToneFromSeed(t.Success, mode, highContrast)
-	}
-	if t.Warning != (ui.Color{}) && t.Warning != defWarning {
-		status.Warning = ToneFromSeed(t.Warning, mode, highContrast)
-	}
 	return status
 }

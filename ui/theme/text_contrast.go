@@ -29,8 +29,8 @@ func (t *Tokens) adjustNeutralText() {
 	t.Action.OnSecondary = fitTextInk(t.Action.OnSecondary, secondary, lightInk)
 	t.Action.OnGhost = fitTextInk(t.Action.OnGhost, interactive, lightInk)
 
-	var layered [9]textBackdrop
-	bases := [3]ui.Color{s.Canvas, s.Base, s.Inset}
+	var layered [18]textBackdrop
+	bases := s.resting()
 	neutral := t.Status.Neutral
 	neutralFaces := appendTextWashes(layered[:0], s.Canvas, bases, [3]ui.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
 	t.Status.Neutral.Text = fitTextInk(neutral.Text, neutralFaces, lightInk)
@@ -78,7 +78,7 @@ func appendTextBackdrops(dst []textBackdrop, underlay ui.Color, fills ...ui.Colo
 	return dst
 }
 
-func appendTextWashes(dst []textBackdrop, canvas ui.Color, bases, washes [3]ui.Color) []textBackdrop {
+func appendTextWashes(dst []textBackdrop, canvas ui.Color, bases [6]ui.Color, washes [3]ui.Color) []textBackdrop {
 	for i, base := range bases {
 		if canvas.A == 255 {
 			bases[i] = Composite(base, canvas)

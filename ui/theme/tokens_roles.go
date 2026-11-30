@@ -164,19 +164,8 @@ func buildChartTokens(mode AppearanceMode, highContrast bool, status StatusToken
 	}
 }
 
-func buildSurfaceTokens(t *ui.Theme, p Palette, mode AppearanceMode, overlay ui.Color) SurfaceTokens {
+func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p Palette, mode AppearanceMode, overlay ui.Color) SurfaceTokens {
 	white := rgbFFFFFF
-	black := rgb000000
-	scrim := black.Alpha(.48)
-	scrimSubtle := black.Alpha(.18)
-	if mode == AppearanceBlack {
-		scrim = black.Alpha(.72)
-		scrimSubtle = black.Alpha(.16)
-	} else if mode == AppearanceDark {
-		scrim = black.Alpha(.58)
-		scrimSubtle = black.Alpha(.22)
-	}
-
 	// MyGo resolves exact ui.Transparent (zero value) Inverse/InverseText to
 	// Text/Background at paint time.
 	inverseBg := t.Inverse
@@ -191,9 +180,9 @@ func buildSurfaceTokens(t *ui.Theme, p Palette, mode AppearanceMode, overlay ui.
 		Hover:       t.SurfaceHover,
 		Pressed:     t.SurfacePressed,
 		Overlay:     overlay,
-		Scrim:       scrim,
+		Scrim:       spec.scrim,
 		Inverse:     inverseBg,
-		ScrimSubtle: scrimSubtle,
+		ScrimSubtle: spec.scrimSubtle,
 	}
 	switch mode {
 	case AppearanceBlack:
@@ -204,25 +193,21 @@ func buildSurfaceTokens(t *ui.Theme, p Palette, mode AppearanceMode, overlay ui.
 		surface.Subtle = t.Background
 		surface.Inset = t.Background
 		surface.Raised = t.Background
-		if overlay.R != 0 || overlay.G != 0 || overlay.B != 0 {
-			surface.Overlay = t.Background.Alpha(float32(overlay.A) / 255)
-		}
+		surface.Overlay = t.Background
 	case AppearanceDark:
 		// Monotonic upward elevation: Inset (#191918) < Canvas (#1e1e1c) <
 		// Subtle (#232320) < Base (#272725) < Raised (#2a2a27) <= Overlay (#2a2a27).
-		if t.Background == rgb1E1E1C && t.Surface == rgb272725 {
-			surface.Subtle = rgb232320
-			surface.Raised = rgb2A2A27
+		if t.Background == spec.canvas && t.Surface == spec.base {
+			surface.Subtle, surface.Raised = spec.subtle, spec.raised
 		} else {
 			surface.Subtle = t.Background.Mix(t.Surface, .50)
-			surface.Raised = t.Surface.Mix(OverlaySurfaceColor(t), .60)
+			surface.Raised = t.Surface.Mix(spec.overlay, .60)
 		}
 	default:
 		// Monotonic brightness toward viewer: Inset (#eeece6) <= Base (#eeede8) <
 		// Subtle (#f3f2ed) < Canvas (#f7f6f2) < Raised (#fcfbf9) < Overlay (#ffffff).
-		if t.Background == rgbF7F6F2 && t.Surface == rgbEEEDE8 {
-			surface.Subtle = rgbF3F2ED
-			surface.Raised = rgbFCFBF9
+		if t.Background == spec.canvas && t.Surface == spec.base {
+			surface.Subtle, surface.Raised = spec.subtle, spec.raised
 		} else {
 			surface.Subtle = t.Background.Mix(t.Surface, .45)
 			surface.Raised = t.Background.Mix(white, .62)
@@ -231,11 +216,11 @@ func buildSurfaceTokens(t *ui.Theme, p Palette, mode AppearanceMode, overlay ui.
 	return surface
 }
 
-func buildBorderTokens(t *ui.Theme, mode AppearanceMode, highContrast bool) BorderTokens {
+func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool) BorderTokens {
 	white := rgbFFFFFF
 	border := BorderTokens{
 		Base:     t.Border,
-		Floating: FloatingBorderColor(t),
+		Floating: t.Border,
 	}
 	switch mode {
 	case AppearanceBlack:
@@ -252,7 +237,7 @@ func buildBorderTokens(t *ui.Theme, mode AppearanceMode, highContrast bool) Bord
 	case AppearanceDark:
 		border.Hairline = t.Border.Alpha(.45)
 		border.Subtle = t.Border.Alpha(.65)
-		border.Control = rgb727068
+		border.Control = spec.control
 		border.Strong = rgb85837A
 		border.Floating = t.Border.Mix(white, .08)
 		if highContrast {
@@ -264,7 +249,7 @@ func buildBorderTokens(t *ui.Theme, mode AppearanceMode, highContrast bool) Bord
 	default:
 		border.Hairline = t.Border.Alpha(.50)
 		border.Subtle = t.Border.Alpha(.72)
-		border.Control = rgb8C877C
+		border.Control = spec.control
 		border.Strong = rgb736F65
 		border.Floating = t.Border.Alpha(.82)
 		if highContrast {
@@ -325,30 +310,22 @@ func buildTextTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast b
 	return text
 }
 
-func buildActionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
+func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, override bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
 	white := rgbFFFFFF
 	black := rgb000000
 	// Primary action tokens honor live host overrides of t.Accent while
 	// protecting OnPrimary contrast and deriving coherent hover/pressed stops.
-	defaultAccent := rgb2867A8
-	if t.Dark {
-		defaultAccent = rgb3875B8
-	}
+	defaultAccent := spec.action
 	primaryFill := t.Accent
 	primaryHover := t.AccentHover
 	primaryPressed := t.AccentPressed
 	onPrimary := t.AccentText
-	if primaryFill != defaultAccent {
+	if primaryFill != defaultAccent && !override {
 		if ContrastRatio(onPrimary, primaryFill) < ContrastNormalText {
 			onPrimary = ContrastInk(primaryFill, white, black)
 		}
 		// If caller changed t.Accent without updating hover/pressed presets, derive them.
-		defaultHover := rgb20598F
-		defaultPressed := rgb194B7B
-		if t.Dark {
-			defaultHover = rgb326CAA
-			defaultPressed = rgb2C639D
-		}
+		defaultHover, defaultPressed := spec.native.AccentHover, spec.native.AccentPressed
 		if primaryHover == defaultHover {
 			mixTarget := black
 			if onPrimary == black {
@@ -371,17 +348,9 @@ func buildActionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surf
 		}
 	}
 
-	inlineText := rgb1F5A99
-	inlineHover := rgb174678
-	if mode == AppearanceDark {
-		inlineText = rgb82B6F0
-		inlineHover = rgbA3CAF5
-	} else if mode == AppearanceBlack {
-		inlineText = rgb88B9F0
-		inlineHover = rgbABD0F8
-	}
+	inlineText, inlineHover := spec.inlineText, spec.inlineHover
 	if primaryFill != defaultAccent {
-		inlineText = adjustContrast(primaryFill, surface.Base, ContrastNormalText+0.2, mode != AppearanceLight)
+		inlineText = adjustContrast(primaryFill, surface.contrastReference(t.Dark), ContrastNormalText+0.2, mode != AppearanceLight)
 		if mode == AppearanceLight {
 			inlineHover = inlineText.Mix(black, .20)
 		} else {
@@ -439,19 +408,16 @@ func buildActionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surf
 	return action
 }
 
-func buildFocusTokens(t *ui.Theme, mode AppearanceMode, highContrast bool) FocusTokens {
+func buildFocusTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool) FocusTokens {
 	white := rgbFFFFFF
 	focusRing := t.Focus
-	invalidRing := rgbB83542
+	invalidRing := spec.invalidRing
 	switch mode {
 	case AppearanceBlack:
 		if highContrast {
 			// Keep >= 3.0:1 separation above the raised #888888 High Contrast border.
 			focusRing = white
 		}
-		invalidRing = rgbF28A92
-	case AppearanceDark:
-		invalidRing = rgbEB7A82
 	}
 	focus := FocusTokens{
 		Ring:        focusRing,
@@ -498,6 +464,11 @@ func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, s
 		selHover = primaryFill.Alpha(.19)
 		selPress = primaryFill.Alpha(.26)
 		selBorder = adjustContrast(primaryFill, surface.Base, ContrastNonText+0.2, false)
+		if highContrast {
+			// The border also meets the selected face. Apply the same floor when
+			// an explicit accent reproduces the preset's native action colors.
+			selBorder = adjustContrast(selBorder, Composite(selRow, surface.Base), ContrastNormalText, false)
+		}
 		selMark = selBorder
 		selText = text.Primary
 		selTrack = primaryFill

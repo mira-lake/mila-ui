@@ -48,9 +48,12 @@ var (
 // or high-contrast appearances with zero per-call allocations or hex parsing.
 func (tok Tokens) OLEDCornerSpec(panel bool, state CornerBracketState) CornerBracketSpec {
 	arm := oledCardBracketArm
+	radius := tok.Radius.Card
 	if panel {
+		radius = tok.Radius.Panel
 		arm = oledPanelBracketArm
 	}
+	arm = cornerArm(arm, radius)
 	if tok.HighContrast {
 		mid := tok.Border.Base
 		switch state {
@@ -83,6 +86,10 @@ func (tok Tokens) OLEDCornerSpec(panel bool, state CornerBracketState) CornerBra
 	return spec
 }
 
+func cornerArm(base, radius float32) float32 {
+	return max(base, float32(math.Ceil(1.528665*float64(radius)+6.3)))
+}
+
 func finiteFloat32(v float32) bool {
 	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }
@@ -105,8 +112,9 @@ func PaintCornerBrackets(p *ui.Painter, r ui.Rect, radius float32, spec CornerBr
 	}
 	halfW := r.W * 0.5
 	halfH := r.H * 0.5
-	armX := min(spec.Arm, halfW)
-	armY := min(spec.Arm, halfH)
+	arm := cornerArm(spec.Arm, radius)
+	armX := min(arm, halfW)
+	armY := min(arm, halfH)
 	// Fast path: when all four arms meet along both axes, one continuous stroke
 	// paints the exact perimeter without four clip passes.
 	if armX >= halfW && armY >= halfH {
@@ -122,7 +130,19 @@ func PaintCornerBrackets(p *ui.Painter, r ui.Rect, radius float32, spec CornerBr
 		{X: r.X - pad, Y: r.Y + r.H - armY, W: armX + pad, H: armY + pad},
 		{X: r.X + r.W - armX, Y: r.Y + r.H - armY, W: armX + pad, H: armY + pad},
 	}
-	for _, clip := range corners {
+	clips := corners[:]
+	switch {
+	case armX == halfW:
+		corners[1] = corners[2]
+		corners[0].W = r.W + 2*pad
+		corners[1].W = r.W + 2*pad
+		clips = corners[:2]
+	case armY == halfH:
+		corners[0].H = r.H + 2*pad
+		corners[1].H = r.H + 2*pad
+		clips = corners[:2]
+	}
+	for _, clip := range clips {
 		p.Clip(clip, 0, func() {
 			p.Stroke(r, spec.Bracket, radius, w)
 		})

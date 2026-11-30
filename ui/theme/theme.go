@@ -23,65 +23,18 @@ func Colors(dark bool) Palette {
 
 // PaletteFor returns the supplemental roles for the adopted window theme.
 func PaletteFor(t *ui.Theme) Palette {
-	p := Colors(t != nil && t.Dark)
-	if ModeOf(t) == AppearanceBlack {
-		p.Secondary = rgbC6C6C6
-		p.Tertiary = rgbA8A8A8
-		p.Muted = rgb808080
-		p.Inset = t.Background
-	}
-	return p
+	return specForTheme(t).palette(t)
 }
 
 // Theme returns an independent MyGo theme. Font remains the system family,
 // letting MyGo resolve platform and CJK fallback fonts.
 func Theme(dark bool) *ui.Theme {
-	t := ui.LightTheme()
+	mode := AppearanceLight
 	if dark {
-		t = ui.DarkTheme()
+		mode = AppearanceDark
 	}
-	p := Colors(dark)
-	if dark {
-		t.Background = rgb1E1E1C
-		t.Surface = rgb272725
-		t.SurfaceHover = rgb32322F
-		t.SurfacePressed = rgb3B3B37
-		t.Border = rgb41413B
-		t.Text = rgbE8E6E0
-		t.Accent = rgb3875B8
-		t.AccentHover = rgb326CAA
-		t.AccentPressed = rgb2C639D
-		t.Focus = rgb88B9F0
-		t.Danger = rgbEE9DA2
-		t.Success = rgb86B99C
-		t.Warning = rgbE0B773
-	} else {
-		t.Background = rgbF7F6F2
-		t.Surface = rgbEEEDE8
-		t.SurfaceHover = rgbE5E3DC
-		t.SurfacePressed = rgbDAD7CE
-		t.Border = rgbD2CEC3
-		t.Text = rgb292822
-		t.Accent = rgb2867A8
-		t.AccentHover = rgb20598F
-		t.AccentPressed = rgb194B7B
-		t.Focus = rgb2867A8
-		t.Danger = rgbA6303C
-		t.Success = rgb367653
-		t.Warning = rgb946000
-	}
-	t.TextMuted = p.Tertiary
-	t.AccentText = rgbFFFFFF
-	t.InactiveAccent = t.Accent
-	t.FocusRingWidth = 2
-	t.FocusRingOffset = 2
-	t.Selection = t.Focus.Alpha(.25)
-	t.Spacing = 4
-	t.Radius = RadiusControl
-	t.FontSize = 14
-	t.Scrollbar = t.Text.Alpha(.16)
-	t.ScrollbarWidth = 4
-	return t
+	t := resolveSpec(mode, PresetMoon).native
+	return &t
 }
 
 // Shared sizes are in MyGo device independent pixels.
@@ -121,6 +74,13 @@ const (
 	AppearanceBlack AppearanceMode = "black"
 )
 
+func (mode AppearanceMode) normalized() AppearanceMode {
+	if mode == AppearanceDark || mode == AppearanceBlack {
+		return mode
+	}
+	return AppearanceLight
+}
+
 // ModeOf classifies a window's adopted theme. A dark theme with an opaque
 // black background uses the black appearance roles.
 func ModeOf(t *ui.Theme) AppearanceMode {
@@ -135,17 +95,29 @@ func ModeOf(t *ui.Theme) AppearanceMode {
 
 // AppearanceOptions are visual roles, separate from saved preference receipts.
 // A zero Mode selects AppearanceLight.
-// OverlayOpacity zero selects opaque; explicit values clamp to 0.5–1.
 type AppearanceOptions struct {
-	Mode             AppearanceMode
-	HighContrast     bool
+	Mode AppearanceMode
+	// LightPreset and DarkPreset select palettes independently by polarity.
+	LightPreset, DarkPreset PresetID
+	// Accent overrides the primary action using opaque RGB when alpha is nonzero.
+	Accent ui.Color
+	// Radius selects the control, card and panel corner ladder.
+	Radius RadiusStyle
+	// Tint sets the default semantic tint. An unset tint uses DefaultTagTintPercent.
+	Tint Tint
+	// PanelMaterial selects the overlay finish, subject to window preferences.
+	PanelMaterial PanelMaterial
+	// Typography sets the three font families and their sizing.
+	Typography   TypographyOptions
+	HighContrast bool
+	// OverlayOpacity sets a floating alpha for solid panels in light and dark modes. Zero selects opaque.
 	OverlayOpacity   float32
 	HighContrastDiff bool
 }
 
 // Appearance owns one coherent native UI, overlay face and native editor theme.
-// Keep it per window, rebuild on actual adoption, set Theme on Context and pass
-// this same value to overlay/menu/diff consumers. No global registry is used.
+// Adopt it at the start of a window build. Construct another appearance to
+// change Options. Theme, Overlay and Editor may be updated between passes.
 type Appearance struct {
 	Options AppearanceOptions
 	Theme   *ui.Theme
@@ -155,29 +127,18 @@ type Appearance struct {
 
 // NewAppearance constructs an initialized Appearance, resolving an empty Mode to AppearanceLight.
 func NewAppearance(o AppearanceOptions) *Appearance {
-	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
-	if o.Mode == AppearanceBlack {
-		t.Background = rgb000000
-		t.Surface = t.Background
-		t.SurfaceHover = rgb232323
-		t.SurfacePressed = rgb303030
-		t.Border = rgb6B6B6B
-		t.Text = rgbEDEDED
-		t.TextMuted = PaletteFor(t).Tertiary
-		t.Focus = rgbDEDEDE
-		t.Selection = t.Focus.Alpha(.32)
-		t.Scrollbar = t.Text.Alpha(.16)
-	}
+	mode := o.Mode.normalized()
+	spec := o.preset(mode)
+	native := spec.native
+	t := &native
+	rad := RadiusTokensFor(o.Radius)
+	t.Radius = rad.Control
+	o.Radius = rad.Style
+	o.Typography = o.Typography.normalized()
+	typography := o.Typography.tokens()
+	t.Font, t.FontSize = typography.UIFont, typography.Body
 	if o.HighContrast {
-		if t.Dark {
-			t.Text = rgbFFFFFF
-			t.TextMuted = rgbCACACA
-			t.Border = rgb888888
-		} else {
-			t.Text = rgb000000
-			t.TextMuted = rgb444444
-			t.Border = rgb666666
-		}
+		t.Text, t.TextMuted, t.Border = spec.hcText, spec.hcMuted, spec.hcBorder
 		t.Scrollbar = t.TextMuted
 		t.FocusRingWidth = 3
 	}
@@ -190,6 +151,16 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		alpha = 1
 	}
 	alpha = max(.5, min(1, alpha))
+	o.OverlayOpacity = alpha
+	switch {
+	case o.Mode == AppearanceBlack:
+		alpha = 1
+	case o.PanelMaterial == PanelTranslucent:
+		alpha = spec.translucentAlpha
+	}
+	if o.Accent.A != 0 {
+		applyAccent(t, o.Accent, spec, o.HighContrast)
+	}
 	ed := editor.DefaultTheme(t)
 	if o.HighContrastDiff {
 		if t.Dark {
@@ -204,7 +175,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	}
 	opts := o
 	opts.Mode = ModeOf(t)
-	opts.OverlayOpacity = alpha
+
 	return &Appearance{Options: opts, Theme: t, Overlay: OverlaySurfaceColor(t).Alpha(alpha), Editor: ed}
 }
 
@@ -232,19 +203,15 @@ func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
 // OverlaySurfaceColor returns the adopted theme's opaque floating surface.
 // Black panels use the canvas color and a visible perimeter.
 func OverlaySurfaceColor(t *ui.Theme) ui.Color {
-	switch ModeOf(t) {
-	case AppearanceBlack:
+	if ModeOf(t) == AppearanceBlack {
 		return t.Background
-	case AppearanceDark:
-		return rgb2A2A27
-	default:
-		return rgbFFFFFF
 	}
+	return specForTheme(t).overlay
 }
 
 // FloatingBorderColor returns the legacy theme-only perimeter color for
 // floating panels (full Border in OLED Black, 65% alpha otherwise). Prefer
-// Tokens.Border.Floating for V3 floating surfaces, which calibrates Light (.82
+// Tokens.Border.Floating for semantic floating surfaces, which calibrates Light (.82
 // alpha), Dark (white-mixed rim), and HighContrast borders.
 func FloatingBorderColor(t *ui.Theme) ui.Color {
 	if t == nil {

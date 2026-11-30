@@ -2,7 +2,6 @@ package theme
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
 // SurfaceTokens define the neutral elevation and backing hierarchy across Moon
@@ -62,7 +61,7 @@ type DisabledTokens struct {
 	Border  ui.Color
 }
 
-// BrandTokens define the restrained Mila clay product-identity family. Brand
+// BrandTokens define the restrained editorial identity family. Brand
 // identifies product craft and never competes with primary action emphasis.
 type BrandTokens struct {
 	Primary ui.Color
@@ -133,7 +132,7 @@ type StatusTokens struct {
 	Danger  Tone
 }
 
-// AccentTokens hold eight non-status categorical/role families (Brand clay,
+// AccentTokens hold eight non-status categorical/role families (editorial accent,
 // Blue, Indigo, Purple for AI/reasoning, Teal for streaming/tools, Green for
 // planning/execution, Amber for highlights/pending markers, and Rose for special
 // callouts) so tags, badges, tool cards, session indicators and composers share
@@ -213,35 +212,40 @@ type DiffTokens struct {
 	ModifiedSurface ui.Color
 }
 
-// Tokens is the complete, live semantic token set resolved for an adopted
-// window appearance (Moon Light, Moon Dark, or OLED Pure Black, with optional
-// High Contrast and High Contrast Diff). Resolve once per frame or on
-// appearance adoption via TokensForAppearance for zero-allocation hot paths.
+// Tokens contains the semantic colors, sizes and material settings for an appearance.
+// Use TokensOf to share a resolved set throughout a window build pass.
 type Tokens struct {
-	Mode         AppearanceMode
-	HighContrast bool
-	Surface      SurfaceTokens
-	Border       BorderTokens
-	Text         TextTokens
-	Disabled     DisabledTokens
-	Brand        BrandTokens
-	Action       ActionTokens
-	Status       StatusTokens
-	Accent       AccentTokens
-	Focus        FocusTokens
-	Selection    SelectionTokens
-	Shadow       ShadowTokens
-	Chart        ChartTokens
-	Diff         DiffTokens
-	Progress     ProgressTokens
+	Mode               AppearanceMode
+	Preset             PresetID
+	Radius             RadiusTokens
+	Typography         TypographyTokens
+	DefaultTint        Tint
+	PanelMaterial      PanelMaterial
+	ReduceTransparency bool
+	HighContrast       bool
+	Surface            SurfaceTokens
+	Border             BorderTokens
+	Text               TextTokens
+	Disabled           DisabledTokens
+	Brand              BrandTokens
+	Action             ActionTokens
+	Status             StatusTokens
+	Accent             AccentTokens
+	Focus              FocusTokens
+	Selection          SelectionTokens
+	Shadow             ShadowTokens
+	Chart              ChartTokens
+	Diff               DiffTokens
+	Progress           ProgressTokens
 }
 
 var fallbackLightTheme = Theme(false)
 
-// TokensFor resolves the semantic token set from a window *ui.Theme without heap
-// allocation. Prefer TokensForAppearance when an adopted *Appearance is
-// available because a bare *ui.Theme cannot carry explicit HighContrast,
-// HighContrastDiff, or OverlayOpacity settings.
+// TokensFor resolves roles derivable from a native theme, including its UI font,
+// base size, corner radius and recognizable preset colors. It infers high contrast
+// from native styling. Use Adopt or WithAppearance with TokensOf, or call
+// app.Tokens(), to retain PanelMaterial, Tint, custom MonoFont and ReadingFont,
+// and explicit HighContrast and HighContrastDiff settings.
 func TokensFor(t *ui.Theme) Tokens {
 	if t == nil {
 		t = fallbackLightTheme
@@ -251,71 +255,23 @@ func TokensFor(t *ui.Theme) Tokens {
 	// NewAppearance(HighContrast: true) pairs FocusRingWidth >= 3 with matching
 	// high-contrast Scrollbar == TextMuted.
 	highContrast := t.FocusRingWidth >= 3 && t.Scrollbar == t.TextMuted
-	p := PaletteFor(t)
-	return buildTokens(t, p, mode, highContrast, OverlaySurfaceColor(t), nil)
+	spec := specForTheme(t)
+	return buildTokens(t, spec, mode, highContrast, spec.overlay, nil, AppearanceOptions{})
 }
 
-// TokensForAppearance resolves the complete semantic token set from an adopted
-// Appearance with zero heap allocations, honoring its explicit Options
-// (HighContrast, HighContrastDiff, OverlayOpacity) and Editor theme.
-func TokensForAppearance(a *Appearance) Tokens {
+// Tokens resolves live appearance roles without heap allocation.
+func (a *Appearance) Tokens() Tokens {
 	if a == nil || a.Theme == nil {
 		return TokensFor(nil)
 	}
 	t := a.Theme
 	mode := ModeOf(t)
 	highContrast := a.Options.HighContrast
-	p := PaletteFor(t)
-	return buildTokens(t, p, mode, highContrast, a.Overlay, a.Editor)
+	return buildTokens(t, a.Options.preset(mode), mode, highContrast, a.Overlay, a.Editor, a.Options)
 }
 
 // TokensForOptions constructs an Appearance from o and returns its resolved Tokens.
 // Reuse an adopted Appearance or a window theme to resolve tokens without allocation.
 func TokensForOptions(o AppearanceOptions) Tokens {
-	return TokensForAppearance(NewAppearance(o))
-}
-
-func buildTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool, overlay ui.Color, ed *editor.Theme) Tokens {
-	white := rgbFFFFFF
-	black := rgb000000
-	surface := buildSurfaceTokens(t, p, mode, overlay)
-	border := buildBorderTokens(t, mode, highContrast)
-	text := buildTextTokens(t, p, mode, highContrast)
-	disabled := buildDisabledTokens(t, surface, mode, highContrast)
-	shadow := buildShadowTokens(mode, black)
-	accent := buildAccentTokens(t, p, mode, highContrast, white)
-	status := buildStatusTokens(t, p, accent, mode, highContrast, white)
-
-	brand := BrandTokens{
-		Primary: p.Brand,
-		Surface: accent.Brand.Surface,
-		Border:  accent.Brand.Border,
-		Text:    accent.Brand.Text,
-	}
-	action := buildActionTokens(t, mode, highContrast, surface, border, text, status)
-	text.OnAccent = action.OnPrimary
-	focus := buildFocusTokens(t, mode, highContrast)
-	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)
-	diff := DiffTokensFor(surface.Canvas, mode, ed)
-
-	tokens := Tokens{
-		Mode:         mode,
-		HighContrast: highContrast,
-		Surface:      surface,
-		Border:       border,
-		Text:         text,
-		Disabled:     disabled,
-		Brand:        brand,
-		Action:       action,
-		Status:       status,
-		Accent:       accent,
-		Focus:        focus,
-		Selection:    selection,
-		Shadow:       shadow,
-		Diff:         diff,
-		Progress:     buildProgressTokens(mode, highContrast),
-	}
-	tokens.adjustNeutralText()
-	tokens.Chart = buildChartTokens(mode, highContrast, status, tokens.Text)
-	return tokens
+	return NewAppearance(o).Tokens()
 }
