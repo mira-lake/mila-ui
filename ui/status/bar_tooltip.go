@@ -17,6 +17,7 @@ type barTooltipOwnerKey struct {
 type barTooltipState struct {
 	hasGrace   bool
 	graceIndex int
+	graceKey   barSegmentKey
 	leaveGrace overlay.LeaveGrace
 	showing    bool
 	exitUntil  time.Time
@@ -29,6 +30,7 @@ type barTooltipState struct {
 func (s *barTooltipState) reset() {
 	s.hasGrace = false
 	s.graceIndex = -1
+	s.graceKey = barSegmentKey{}
 	s.leaveGrace.Reset()
 	s.showing = false
 	s.exitUntil = time.Time{}
@@ -72,27 +74,35 @@ func (s *barTooltipState) render(
 	}
 
 	active := hoverIdx
-	if active >= 0 && active < len(segments) {
+	if active >= 0 && active < len(segments) && active < len(keys) {
 		s.hasGrace = true
 		s.graceIndex = active
+		s.graceKey = keys[active]
 		s.leaveGrace.Reset()
 	}
 	if focusIdx >= 0 && focusIdx < len(segments) && (keyboardMode || active < 0) {
 		active = focusIdx
 		s.hasGrace = false
 		s.graceIndex = -1
+		s.graceKey = barSegmentKey{}
 		s.leaveGrace.Reset()
-	} else if active < 0 && s.hasGrace && s.graceIndex >= 0 && s.graceIndex < len(segments) {
-		if s.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
-			active = s.graceIndex
+	} else if active < 0 && s.hasGrace {
+		if s.graceIndex >= 0 && s.graceIndex < len(segments) && s.graceIndex < len(keys) && keys[s.graceIndex] == s.graceKey {
+			if s.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
+				active = s.graceIndex
+			} else {
+				s.hasGrace = false
+				s.graceIndex = -1
+				s.graceKey = barSegmentKey{}
+				s.leaveGrace.Reset()
+			}
 		} else {
-			s.hasGrace = false
-			s.graceIndex = -1
-			s.leaveGrace.Reset()
+			s.reset()
 		}
 	} else if active < 0 {
 		s.hasGrace = false
 		s.graceIndex = -1
+		s.graceKey = barSegmentKey{}
 		s.leaveGrace.Reset()
 	}
 
@@ -130,7 +140,7 @@ func (s *barTooltipState) render(
 		periodLabel := barSegmentLabel(c, seg, active)
 
 		anchorX := geom.centerX(active)
-		if geom.count == 0 {
+		if geom.count != len(segments) {
 			b := plot.LayoutBounds()
 			anchorX = b.W * (float32(active) + .5) / float32(max(1, len(segments)))
 		}

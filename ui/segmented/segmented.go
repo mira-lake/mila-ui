@@ -84,7 +84,6 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		availW = max(0, gw-2*theme.SpaceMicro)
 	}
 	wordWidths := owner.itemWordWidths(style, options)
-	minWidths := owner.planMinWidths(wordWidths, availW, o)
 	planOpts := segmentedPlanOptions{
 		size:     o.Size,
 		block:    o.Block,
@@ -92,9 +91,11 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		round:    o.Round,
 		iconOnly: o.IconOnly,
 	}
+	minWidths := owner.planMinWidths(wordWidths, availW, planOpts)
 	wrap := owner.shouldWrap(availW, planOpts)
 	services := c.Services()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	still := reduced || groupDisabled || c.WindowHidden() || !c.WindowActive()
 	group.Children(func() {
 		c.Key("choices")
 		choices := segmentedTrack(c, o, wrap)
@@ -113,7 +114,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 			for i, option := range options {
 				c.Key(option.ID)
 				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, style, innerRadius, minWidths[i]).
-					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled).FocusRingOffset(-3)
+					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled)
 				if o.IconOnly {
 					item.Tooltip(option.Label)
 				}
@@ -151,7 +152,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				slot := segmentedItemGeometry(ui.Box(c), o, style, innerRadius, minWidths[i]).Disabled(groupDisabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
-						segmentedThumb(c, owner, innerRadius, reduced, tok)
+						segmentedThumb(c, owner, innerRadius, still, tok)
 					}
 					segmentedContent(c, option, o, style).Opacity(0)
 				})
@@ -232,7 +233,6 @@ type segmentedPlanOptions struct {
 }
 
 type segmentedMotionOwner struct {
-	marker           byte
 	hasStyle         bool
 	style            segmentedMeasureStyle
 	items            []segmentedMinWidthItem
@@ -318,7 +318,7 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 			owner.wordWidths[i] = 0
 			natW := 2 * pad
 			if hasIcon {
-				natW += style.iconSize
+				natW += style.iconSize + theme.SpaceInline
 			}
 			owner.naturalWidths[i] = natW
 			continue
@@ -392,7 +392,7 @@ func (owner *segmentedMotionOwner) shouldWrap(availW float32, o segmentedPlanOpt
 	return availW+0.5 < owner.naturalTrackWidth(o)
 }
 
-func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW float32, o Options) []float32 {
+func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW float32, opts segmentedPlanOptions) []float32 {
 	n := len(wordWidths)
 	if n == 0 {
 		return nil
@@ -404,13 +404,6 @@ func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW fl
 		owner.planned = make([]float32, n)
 	} else {
 		owner.planned = owner.planned[:n]
-	}
-	opts := segmentedPlanOptions{
-		size:     o.Size,
-		block:    o.Block,
-		vertical: o.Vertical,
-		round:    o.Round,
-		iconOnly: o.IconOnly,
 	}
 	for i := range n {
 		owner.planned[i] = segmentedPlannedWidthAt(wordWidths, owner.maxWordWidth, owner.items, i, availW, opts)
@@ -524,7 +517,7 @@ type segmentedThumbMatch struct{ owner *segmentedMotionOwner }
 
 var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
 
-func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, reduced bool, tok theme.Tokens) {
+func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, still bool, tok theme.Tokens) {
 	// The moving thumb is opaque so its face stays legible over the track.
 	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
 	c.Key("selected-face")
@@ -535,7 +528,7 @@ func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, 
 		tok.Shadow.Subtle.Apply(thumb)
 	}
 	transition := ui.ElementTransition{Match: segmentedThumbMatch{owner}, Animation: &segmentedSpring}
-	if reduced {
+	if still {
 		transition.Animation = nil
 		transition.Duration = -1
 	}

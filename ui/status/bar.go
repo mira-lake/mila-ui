@@ -48,7 +48,7 @@ type barLocal struct {
 	pointerX          float32
 	pointerY          float32
 	lateDisabled      bool
-	boundInsp         *BarInspection
+	counts            map[BarStatusID]int
 	localInsp         BarInspection
 }
 
@@ -99,14 +99,12 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	winTip := ui.Local(c.Root(), barWindowTooltipKey{}, func() barWindowTooltipState {
 		return barWindowTooltipState{}
 	})
-	if local.boundInsp != nil && local.boundInsp != insp {
-		if local.boundInsp.releaseOwner(ownerID) {
-			c.Invalidate()
+	mount.Bind(c, root, "status-bar-insp-mount", barInspectionMountKey{insp: insp, ownerID: ownerID}, func(k barInspectionMountKey) {
+		if k.insp.releaseOwner(k.ownerID) {
+			services.Invalidate()
 		}
-	}
-	local.boundInsp = insp
-	mount.Bind(c, root, "status-bar-mount", barInspectionMountKey{insp: insp, winTip: winTip, ownerID: ownerID}, func(k barInspectionMountKey) {
-		k.insp.releaseOwner(k.ownerID)
+	})
+	mount.Bind(c, root, "status-bar-wintip-mount", barWindowTooltipMountKey{winTip: winTip, ownerID: ownerID}, func(k barWindowTooltipMountKey) {
 		if k.winTip.removeBar(k.ownerID) {
 			services.Invalidate()
 		}
@@ -120,6 +118,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 	if len(o.Segments) == 0 {
 		local.colors.adopt(nil, nil, c.Now(), true)
+		local.geom = barGeometry{}
 		local.tooltip.reset()
 		local.keyboardIndex = -1
 		local.keyboardDismissed = false
@@ -192,6 +191,12 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			tok.ConfigureFocusRing(plot, false)
 		}
 
+		pb := plot.LayoutBounds()
+		if !local.geom.matches(pb.W, pb.H, n, visualH, rtl) {
+			local.geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: pb.W, H: pb.H}, 1, n, visualH, rtl)
+		}
+		geom := local.geom
+
 		plot.ObserveInput(func(ev ui.InputEvent) {
 			if !available {
 				return
@@ -252,7 +257,6 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 		})
 
-		pb := plot.LayoutBounds()
 		if pb.W > 0 && pb.H > 0 {
 			pwx, pwy := plot.LocalToWindow(0, 0)
 			winTip.setBar(ownerID, ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}, available)
@@ -263,10 +267,6 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		hoverIdx := -1
 		if available {
 			if px, py, over := plot.PointerPosition(); over {
-				geom := local.geom
-				if geom.count != n {
-					geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: pb.W, H: pb.H}, 1, n, visualH, rtl)
-				}
 				hoverIdx = geom.at(px, py)
 			}
 		}
@@ -354,7 +354,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		}
 
 		activeTooltipIdx := local.tooltip.render(
-			c, tok, o.Appearance, ownerID, plot, local.geom,
+			c, tok, o.Appearance, ownerID, plot, geom,
 			o.Segments, local.colors.keys, table,
 			tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
 		)
@@ -437,7 +437,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			paintNow := p.Now()
 			colorProg := local.colors.progress(paintNow, effReduced)
 			filterAmt := local.filter.value(paintNow, effReduced)
-			animating := !effReduced && (colorProg < 1 || (filterAmt > 0 && filterAmt < 1))
+			animating := !effReduced && (colorProg < 1 || local.filter.animating(paintNow, effReduced))
 
 			for i := 0; i < n; i++ {
 				box := geom.rect(i)
@@ -491,7 +491,15 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		if o.ShowLegend {
 			var counts map[BarStatusID]int
 			if o.ShowCounts {
-				counts = CountBarSegments(o.Segments, o.Statuses)
+				if local.counts == nil {
+					local.counts = make(map[BarStatusID]int, len(table.list))
+				} else {
+					clear(local.counts)
+				}
+				for _, id := range local.statuses {
+					local.counts[id]++
+				}
+				counts = local.counts
 			}
 			BarLegend(c.Key("legend"), BarLegendOptions{
 				Statuses:     o.Statuses,

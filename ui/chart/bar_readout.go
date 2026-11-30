@@ -117,28 +117,8 @@ func (cache *barReadoutOrderCache) seriesIndices(
 			}
 			return 0
 		})
-	} else if reverseStack {
-		for k := len(s.data.Series) - 1; k >= 0; k-- {
-			series := s.data.Series[k]
-			if !s.hidden[series.ID] {
-				if v := series.Values[index]; !math.IsNaN(v) && v > 0 {
-					out = append(out, k)
-				}
-			}
-		}
-		for k, series := range s.data.Series {
-			if !s.hidden[series.ID] {
-				if v := series.Values[index]; math.IsNaN(v) || v <= 0 {
-					out = append(out, k)
-				}
-			}
-		}
 	} else {
-		for k, series := range s.data.Series {
-			if !s.hidden[series.ID] {
-				out = append(out, k)
-			}
-		}
+		out = appendOrderedSeriesIndices(out, s, index, reverseStack)
 	}
 	cache.valid = true
 	cache.key = key

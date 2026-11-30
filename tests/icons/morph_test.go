@@ -618,6 +618,64 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 			t.Fatalf("transparent-background theme dropped MorphCheck checkmark (changed=%d maxDelta=%d)", changed, maxDelta)
 		}
 	})
+
+	// Theme with all three candidate colors transparent (Background, Text, Surface
+	// all zero alpha): PaintMorph(MorphCheck) must fall back to white/black by
+	// fill luminance so the checkmark stays clearly visible for both dark and light ink.
+	t.Run("all_transparent_theme_candidates_fallback", func(t *testing.T) {
+		emptyTheme := &ui.Theme{}
+		for _, tc := range []struct {
+			name    string
+			ink     ui.Color
+			wantMax bool // true expects bright/white checkmark, false expects dark/black
+		}{
+			{"dark_ink_gets_white_mark", ui.RGB(20, 24, 30), true},
+			{"light_ink_gets_black_mark", ui.RGB(235, 240, 248), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				checkOn := renderThemeIconScaled(t, emptyTheme, 24, 1, func(c *ui.Context) {
+					ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+						icons.PaintMorph(p, r, icons.MorphCheck, 1, tc.ink)
+					})
+				})
+				solidBox := renderThemeIconScaled(t, emptyTheme, 24, 1, func(c *ui.Context) {
+					ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, tc.ink, 4)
+						p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, tc.ink, 4, 2)
+					})
+				})
+				changed, maxDelta, _ := pixelDiffStats(solidBox, checkOn)
+				if changed < 10 || maxDelta < 180 {
+					t.Fatalf("%s: checkmark not clearly visible (changed=%d maxDelta=%d)", tc.name, changed, maxDelta)
+				}
+				// Verify fallback picked the higher-contrast pole (white for dark ink, black for light ink).
+				var extreme uint8
+				if tc.wantMax {
+					extreme = 0
+					for y := 6; y < 18; y++ {
+						for x := 6; x < 18; x++ {
+							p := checkOn.RGBAAt(x, y)
+							extreme = max(extreme, p.R)
+						}
+					}
+					if extreme < 220 {
+						t.Fatalf("%s: expected white fallback checkmark (R>=220), got max R=%d", tc.name, extreme)
+					}
+				} else {
+					extreme = 255
+					for y := 6; y < 18; y++ {
+						for x := 6; x < 18; x++ {
+							p := checkOn.RGBAAt(x, y)
+							extreme = min(extreme, p.R)
+						}
+					}
+					if extreme > 35 {
+						t.Fatalf("%s: expected black fallback checkmark (R<=35), got min R=%d", tc.name, extreme)
+					}
+				}
+			})
+		}
+	})
 }
 
 func TestMorphHostButtonCompositionAndVariantChange(t *testing.T) {

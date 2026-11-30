@@ -21,10 +21,7 @@ const (
 	popoverExitDuration = overlay.ExitDuration
 )
 
-var (
-	popoverEnterEase = ui.CubicBezier(0.22, 1, 0.36, 1)
-	nextRailToken    atomic.Uint64
-)
+var nextRailToken atomic.Uint64
 
 type railOverlayKey uint64
 type railMountKey struct{}

@@ -26,7 +26,6 @@ type BarLegendOptions struct {
 type barLegendLocal struct {
 	statusCache barStatusCache
 	visible     []resolvedBarStatus
-	boundInsp   *BarInspection
 	localInsp   BarInspection
 }
 
@@ -53,14 +52,11 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 	// subscribing bars with narrower dictionaries never wipe a valid pin.
 	insp.reconcile(table.index)
 	ownerID := root.ID()
-	if local.boundInsp != nil && local.boundInsp != insp {
-		if local.boundInsp.releaseOwner(ownerID) {
-			c.Invalidate()
-		}
-	}
-	local.boundInsp = insp
+	services := c.Services()
 	mount.Bind(c, root, "bar-legend-mount", barInspectionMountKey{insp: insp, ownerID: ownerID}, func(k barInspectionMountKey) {
-		k.insp.releaseOwner(k.ownerID)
+		if k.insp.releaseOwner(k.ownerID) {
+			services.Invalidate()
+		}
 	})
 	if !available {
 		insp.setLegendHover(c, ownerID, "")

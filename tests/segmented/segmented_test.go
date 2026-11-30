@@ -602,6 +602,52 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 			t.Fatal("widened empty-label segmented track failed to settle")
 		}
 	})
+
+	// Non-IconOnly options with an icon and empty Label still render an icon-to-text gap
+	// (SpaceInline), so naturalTrackWidth must include SpaceInline and wrap before overflowing.
+	t.Run("empty-label-with-icon-wrap-alignment", func(t *testing.T) {
+		sel := "a"
+		opts := []segmented.SegmentOption{
+			{ID: "a", Label: "", Icon: icons.Check()},
+			{ID: "b", Label: "", Icon: icons.Check()},
+		}
+		// Small: pad=6, icon=14, SpaceInline=6 -> 32 DIP each; 2 items + 2 gap = 66 inner (74 outer).
+		// At boxW=68 (60 inner), items must wrap instead of overflowing 68 DIP.
+		boxW := float32(68)
+		ttIconEmpty := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(boxW).Children(func() {
+				c.Key("icon-empty-seg")
+				segmented.Segmented(c, &sel, opts, segmented.Options{
+					Label:        "IconEmpty",
+					Size:         button.Small,
+					ReduceMotion: true,
+				})
+			})
+		}, 240, 200)
+		ttIconEmpty.Frame()
+		ttIconEmpty.Frame()
+		var radios []ui.AccessInfo
+		for _, node := range ttIconEmpty.AccessAll() {
+			if node.Role == ui.RoleRadio {
+				radios = append(radios, node)
+			}
+		}
+		if len(radios) != 2 {
+			t.Fatalf("expected 2 icon empty-label radios, got %d", len(radios))
+		}
+		for _, r := range radios {
+			if r.Bounds.X+r.Bounds.W > boxW+0.5 {
+				t.Fatalf("icon empty-label radio overflowed %v DIP container: %+v", boxW, r.Bounds)
+			}
+		}
+		if absSegmented(radios[0].Bounds.Y-radios[1].Bounds.Y) <= 1 {
+			t.Fatalf("expected icon empty-label radios to wrap in %v DIP container: %+v vs %+v", boxW, radios[0].Bounds, radios[1].Bounds)
+		}
+		if ttIconEmpty.FramePending() {
+			t.Fatal("icon empty-label segmented track failed to settle")
+		}
+	})
 }
 
 func BenchmarkSegmentedRebuild(b *testing.B) {

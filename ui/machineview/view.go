@@ -2,6 +2,7 @@ package machineview
 
 import (
 	"hash/fnv"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -21,7 +22,7 @@ type machineViewLocal struct {
 
 func (l *machineViewLocal) getDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 	locale := c.Locale()
-	if l.dictReady && l.dictLocale == locale && equalBarStatuses(l.dictCustom, custom) {
+	if l.dictReady && l.dictLocale == locale && slices.Equal(l.dictCustom, custom) {
 		return l.dict
 	}
 	l.dictReady = true
@@ -33,18 +34,6 @@ func (l *machineViewLocal) getDict(c *ui.Context, custom []status.BarStatus) rol
 	}
 	l.dict = buildRollupDict(c, custom)
 	return l.dict
-}
-
-func equalBarStatuses(a, b []status.BarStatus) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 type machineCardLocal struct {
@@ -319,12 +308,7 @@ func renderMachineGroup(
 		compactRollup := !open && rollup.Aligned
 
 		c.Key("header")
-		headerCol := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
-		if compactRollup {
-			headerCol.Padding(theme.SpaceTight, padH, theme.SpaceTight, padH)
-		} else {
-			headerCol.Padding(theme.SpaceTight, padH)
-		}
+		headerCol := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Padding(theme.SpaceTight, padH)
 		headerCol.Children(func() {
 			c.Key("trigger")
 			disclosureLabel := i18n.Text(c, "machineViewExpand", map[string]any{"name": m.Name})
@@ -488,7 +472,7 @@ func renderServiceRow(
 	insetStart := padH + theme.SpaceControl
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).
-		Padding(theme.SpaceTight, padH, theme.SpaceTight, insetStart).Children(func() {
+		Padding(theme.SpaceTight, padH).PaddingStart(insetStart).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(curTone.Mark).Shrink(0).AccessHidden(true)
 			ui.Text(c, name).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Primary).
