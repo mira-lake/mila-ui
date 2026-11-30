@@ -5,12 +5,13 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // EditorFont applies the native editor font defaults when unset.
 func EditorFont(font ui.Font) ui.Font {
 	if font.Family == "" {
-		font.Family = "monospace"
+		font.Family = theme.DefaultMonoFont
 	}
 	if !(font.Size > 0) {
 		font.Size = 13

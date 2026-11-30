@@ -111,7 +111,10 @@ func TestPreviewOverlayTint(t *testing.T) {
 				if face != want {
 					t.Errorf("face = %v, want %v", face, want)
 				}
-				edge := window.Theme.Border
+				edge := window.Tokens().Border.Floating
+				if mode == theme.AppearanceBlack {
+					edge = window.Tokens().OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+				}
 				if border != (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) {
 					t.Errorf("high-contrast border = %v, want %v", border, edge)
 				}

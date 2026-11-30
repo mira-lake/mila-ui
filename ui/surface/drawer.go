@@ -119,9 +119,9 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 			ui.Row(c).Padding(min(18, headerPad), gutter, min(14, headerPad), gutter).
 				Gap(min(12, room)).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, o.Title).FontSize(tok.Typography.Section).FontWeight(600)
 					if o.Description != "" {
-						ui.Text(c, o.Description).FontSize(theme.FontBody).TextColor(tok.Text.Muted)
+						ui.Text(c, o.Description).FontSize(tok.Typography.Body).TextColor(tok.Text.Muted)
 					}
 				})
 				c.Key("drawer-close")

@@ -136,6 +136,7 @@ type findBarLocal struct {
 
 // FindBar builds the shared find controls with the editor's native bindings.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	tok := theme.TokensOf(c)
 	local := ui.Local(bar, "find-bar-focus", func() findBarLocal { return findBarLocal{} })
 	if local.wasOpen && !local.wasReplacing && f.Replacing() {
 		local.focusReplace = true
@@ -172,13 +173,13 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 				if *on {
 					StyleActiveTool(c, b, .12)
 				}
-				b.Children(func() { ui.Text(c, mark).FontSize(theme.FontMicro).FontWeight(500) }).Center()
+				b.Children(func() { ui.Text(c, mark).FontSize(tok.Typography.Micro).FontWeight(500) }).Center()
 			}
 			toggle("case", i18n.Text(c, "codeBlockMatchCase", nil), "Aa", f.CaseSensitive())
 			toggle("word", i18n.Text(c, "codeBlockWholeWord", nil), "ab", f.WholeWord())
 			toggle("regex", i18n.Text(c, "codeBlockRegex", nil), ".*", f.Regexp())
 			toggle("selection", i18n.Text(c, "codeBlockInSelection", nil), "[ ]", f.InSelection())
-			ui.Text(c, f.Status()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(f.Status()).Role(ui.RoleStatus)
+			ui.Text(c, f.Status()).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(f.Status()).Role(ui.RoleStatus)
 			QuietTool(c.Key("previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp()).OnClick(f.Previous)
 			QuietTool(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown()).OnClick(f.Next)
 		})

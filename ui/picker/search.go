@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/surface"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,11 +56,11 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	submit := composition.prepare(cb, *query)
 	watchNativePopup(c, in, cb.Open(), cb.SetOpen)
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	width, height := c.Size()
 	candidate := ""
 	cb.Popup(func(panel ui.Element) {
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Width(min(480, max(0, width-40))).Padding(4).Radius(t.Radius).Border(1, tok.Border.Floating)
+		theme.TokensOf(c).ApplyFloating(panel).Width(min(480, max(0, width-40))).Padding(4)
 		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
 			if o.Loading {
 				ui.Text(c, copyOr(o.LoadingText, "searchSelectLoading")).Padding(8, 12).TextColor(tok.Text.Muted)
@@ -91,7 +91,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 				if option.Group != group {
 					group = option.Group
 					if group != "" {
-						ui.Text(c, group).Padding(6, 12).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+						ui.Text(c, group).Padding(6, 12).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 					}
 				}
 				c.Key(option.ID)
@@ -99,9 +99,9 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					ui.Column(c).Padding(8, 12).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).TextColor(tok.Text.Muted)
 						if detail := o.Detail[option.ID]; detail != "" {
-							ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+							ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 						}
-						ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+						ui.Text(c, reason).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 					})
 					count++
 					continue
@@ -116,7 +116,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label)
 						if detail := o.Detail[option.ID]; detail != "" {
-							ui.Text(c, detail).FontSize(theme.FontCaption)
+							ui.Text(c, detail).FontSize(tok.Typography.Caption)
 						}
 					})
 					if selected {

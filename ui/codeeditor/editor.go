@@ -48,6 +48,8 @@ type codeEditorLocal struct {
 // current-build configuration. The frame fills its parent; Height sizes the body.
 // Native options and callbacks remain available directly on s. Library find and
 // go-to-line faces are installed only when the caller has supplied none.
+// A buffer replacement followed by LineTop or SetScrollY outside a build can
+// use the native default family until the next build applies the window font.
 func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if s.Buffer == nil {
 		s.Buffer = editor.NewBuffer("")
@@ -74,7 +76,13 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if local.numbersOwner != s {
 		local.numbersOwner, local.numbersMode = s, editor.LineNumbersOn
 	}
-	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
+	app, syntax := local.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
+	face := app.Theme
+	previousFont := s.Font
+	if s.Font.Family == "" {
+		s.Font.Family = theme.TokensOf(c).Typography.MonoFont
+	}
+	defer func() { s.Font = previousFont }()
 	s.Theme = syntax
 	modified := false
 	if !s.ReadOnly && (!o.HideStatus || (o.Save != nil && !o.SaveDisabled)) {
@@ -93,7 +101,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	}
 	canSave := o.Save != nil && !o.SaveDisabled && !s.ReadOnly && modified
 	root.Children(func() {
-		frame := ui.Themed(c.Key("frame"), face).FillWidth().MinWidth(0).Border(1, face.Border).Radius(theme.RadiusCard).Clip()
+		frame := theme.WithAppearance(c.Key("frame"), app, nil).FillWidth().MinWidth(0).Border(1, face.Border).Radius(theme.TokensOf(c).Radius.Card).Clip()
 		if o.Save != nil {
 			save := func() {
 				if canSave {
@@ -134,12 +142,12 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
 		if title == "" {
 			title = i18n.Text(c, "codeEditorContent", nil)
 		}
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(title)
+		ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(title)
 		language := i18n.Text(c, "codeBlockPlain", nil)
 		if l := s.Buffer.Language(); l != nil {
 			language = l.Name
 		}
-		ui.Text(c, language).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinWidth(0).MaxWidth(90).SingleLine().Ellipsis("…").Clip().Tooltip(language)
+		ui.Text(c, language).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).MinWidth(0).MaxWidth(90).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		if o.Actions != nil {
 			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions(c) })
 		}
@@ -203,8 +211,8 @@ func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, mo
 		if s.ReadOnly {
 			label = i18n.Text(c, "codeEditorReadOnly", nil)
 		}
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		ui.Spacer(c)
-		ui.Text(c, local.positionLabel).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, local.positionLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
 	})
 }

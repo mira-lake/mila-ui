@@ -17,8 +17,8 @@ func (s *State) configureFind(enabled bool) {
 	s.Native.Find = nil
 	if enabled && s.find.session != nil {
 		s.find.native.Query = s.find.query
-		if s.face != nil {
-			tok := theme.TokensFor(s.face)
+		if s.local.Theme != nil {
+			tok := s.local.Tokens()
 			matchColor := tok.Accent.Blue.Surface
 			active := tok.Accent.Brand.Border
 			if tok.Mode == theme.AppearanceBlack {

@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
@@ -62,7 +63,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 1.7
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	available := current && !o.ReadOnly && !root.IsDisabled() && !c.WindowHidden()
 	root.Children(func() {
 		if !current {
@@ -186,12 +187,12 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		bar := func() { selectionInput(c, s, o, editorAvailable) }
 		if o.Embedded {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
-				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(theme.RadiusCard).Children(bar)
+				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Children(bar)
 		} else {
 			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
 				width := readerWidth(c, root, 24)
 				surface.StylePopover(c, panel).Width(min(360, width)).Padding(12).Gap(8)
-				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+				if !motion.Reduced(c, o.ReduceMotion) {
 					panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
 				}
 				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
@@ -262,6 +263,6 @@ func (s *State) revealNote(c *ui.Context, target ui.Element, id uint64, source b
 func sourceChangedNotice(c *ui.Context) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
-		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(theme.FontLabel).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 	})
 }

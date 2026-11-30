@@ -355,3 +355,19 @@ func TestApplyActionRevealHoverFocusDisabledAndReducedMotion(t *testing.T) {
 		t.Fatal("WindowHidden left reveal fade pending")
 	}
 }
+
+func TestHoverDelayScalesAndClampsTheNativeWait(t *testing.T) {
+	for _, test := range []struct{ native, want time.Duration }{
+		{0, 160 * time.Millisecond}, {-1, 80 * time.Millisecond}, {time.Millisecond, 80 * time.Millisecond},
+		{300 * time.Millisecond, 80 * time.Millisecond}, {900 * time.Millisecond, 240 * time.Millisecond}, {time.Hour, 320 * time.Millisecond},
+	} {
+		ui.NewTester(func(c *ui.Context) {
+			th := *c.Theme()
+			th.TooltipDelay = test.native
+			c.SetTheme(&th)
+			if got := HoverDelay(c, HoverOpenDelay, 80*time.Millisecond); got != test.want {
+				t.Errorf("native delay %s: got %s, want %s", test.native, got, test.want)
+			}
+		}, 4, 4)
+	}
+}

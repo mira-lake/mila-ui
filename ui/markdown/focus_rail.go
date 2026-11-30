@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -318,7 +319,7 @@ func normalizeRailScroll(c *ui.Context, scroll *ui.ScrollState, boundedHeight fl
 	return scrollY, maxY, vpH
 }
 
-func (f *focusRailState) renderOverlay(c *ui.Context, rootHandle *ui.Handle, scroll *ui.ScrollState, boundedHeight float32, active, visible, windowHidden, reduced, paused bool, face *ui.Theme) {
+func (f *focusRailState) renderOverlay(c *ui.Context, rootHandle *ui.Handle, scroll *ui.ScrollState, boundedHeight float32, active, visible, windowHidden, reduced, paused bool) {
 	f.finishMarkers()
 	scrollY, maxY, vpH := normalizeRailScroll(c, scroll, boundedHeight)
 	instantRail := reduced || c.Instant() || windowHidden || !active || !visible || paused
@@ -326,7 +327,7 @@ func (f *focusRailState) renderOverlay(c *ui.Context, rootHandle *ui.Handle, scr
 	if !f.tracking || !f.hasActive || !f.initialized {
 		return
 	}
-	tok := theme.TokensFor(face)
+	tok := theme.TokensOf(c)
 	activeColor := tok.Text.Primary
 	if !active {
 		activeColor = tok.Disabled.Icon
@@ -465,7 +466,7 @@ func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content fun
 	}
 	o.Height = finiteNonNegative(o.Height)
 	windowHidden := c.WindowHidden()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	frame := ui.Column(c).FillWidth().MinWidth(0)
 	mount.Bind(c, frame, "focus-rail-state", s, (*FocusRailState).retire)
 	active := !windowHidden && !frame.IsDisabled()
@@ -506,7 +507,7 @@ func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content fun
 			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(buildBody)
 		}
 		if o.Enabled {
-			s.rail.renderOverlay(c, &s.root, &s.Scroll, o.Height, active, visible, windowHidden, reduced, false, c.Theme())
+			s.rail.renderOverlay(c, &s.root, &s.Scroll, o.Height, active, visible, windowHidden, reduced, false)
 		}
 	})
 	if o.Enabled {

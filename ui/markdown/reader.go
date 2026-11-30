@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -22,7 +23,7 @@ type State struct {
 	Native    markdown.Options
 	Scroll    ui.ScrollState
 	key       markdownStyleKey
-	face      *ui.Theme
+	local     theme.Appearance
 	theme     *markdown.Theme
 	code      codeblock.AppearanceState
 	outline   outlineState
@@ -57,9 +58,7 @@ type MarkdownReaderOptions struct {
 }
 
 type markdownStyleKey struct {
-	window    ui.Theme
-	style     codeblock.CodeStyle
-	mode      codeblock.CodeColorMode
+	codeFace  *ui.Theme
 	body      float32
 	custom    markdown.Theme
 	hasCustom bool
@@ -80,9 +79,9 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		o.Height = 0
 	}
 	windowHidden := c.WindowHidden()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	s.presentation(c.Theme(), o)
-	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
+	reduced := motion.Reduced(c, o.ReduceMotion)
+	s.presentation(c, o)
+	root := theme.WithAppearance(c, &s.local, nil).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
 	mount.Bind(c, root, "reader", s, (*State).retire)
 	active := !windowHidden && !root.IsDisabled()
 	visible := root.Bounds().H > 0
@@ -137,14 +136,14 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	}
 	// Reveal is a caller-owned configuration, never copied with the Options map.
 	reveal := s.Native.Reveal
-	soft := readerReveal(reveal, s.face.Dark)
+	soft := readerReveal(reveal, s.local.Theme.Dark)
 	s.Native.Reveal = &soft
 	if o.Paused || windowHidden || reduced {
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()
 	if o.ColorMode == codeblock.CodeColorLight || o.ColorMode == codeblock.CodeColorDark {
-		root.Background(theme.TokensFor(s.face).Surface.Canvas).Radius(theme.RadiusCard)
+		root.Background(s.local.Tokens().Surface.Canvas).Radius(theme.TokensOf(c).Radius.Card)
 	}
 	var view ui.Element
 	root.Children(func() {
@@ -193,7 +192,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
 			}
 			if o.FocusRail {
-				s.focusRail.renderOverlay(c, &s.outline.root, &s.Scroll, o.Height, active, visible, windowHidden, reduced, o.Paused, s.face)
+				s.focusRail.renderOverlay(c, &s.outline.root, &s.Scroll, o.Height, active, visible, windowHidden, reduced, o.Paused)
 			}
 		})
 		if findSlot.Valid() {
@@ -221,11 +220,11 @@ func (s *State) retire() {
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
 func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownReaderOptions, enabledFind bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
 			ui.Icon(c, icons.FileText()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
+			ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		} else {
 			ui.Spacer(c)
 		}
@@ -258,25 +257,40 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 	})
 }
 
-func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
+func (s *State) presentation(c *ui.Context, o MarkdownReaderOptions) {
+	parent := c.Theme()
+	app, syntax := s.code.Resolve(c, o.Style, o.ColorMode, nil)
+	codeFace := app.Theme
+	s.local.Overlay = app.Overlay
+	typ := app.Tokens().Typography
 	body := o.BodySize
 	if !(body > 0 && body <= math.MaxFloat32) {
-		body = theme.FontBody
+		body = typ.ReadingSize
 	}
-	key := markdownStyleKey{window: *parent, style: codeblock.ResolveStyle(o.Style), mode: o.ColorMode, body: body}
+	key := markdownStyleKey{codeFace: codeFace, body: body}
 	if o.Theme != nil {
 		key.custom, key.hasCustom = finiteMarkdownTheme(*o.Theme), true
 	}
 	if s.theme != nil && key == s.key {
 		return
 	}
-	codeFace, syntax := s.code.Resolve(parent, o.Style, o.ColorMode, nil)
-	face := codeFaceForMarkdown(parent, codeFace.Dark)
-	tok := theme.TokensFor(face)
+
+	canvas := parent
+	if parent.Dark != codeFace.Dark {
+		canvas = theme.NewAppearance(app.Options).Theme
+	}
+	face := codeblock.ApplyFace(canvas, codeblock.CodeStyleMila, codeFace.Dark)
+	face.Background = canvas.Background
+	face.Font, face.FontSize, face.Radius, face.Spacing = codeFace.Font, codeFace.FontSize, codeFace.Radius, codeFace.Spacing
+	face.TooltipDelay, face.ScrollbarWidth, face.ScrollbarStyle = codeFace.TooltipDelay, codeFace.ScrollbarWidth, codeFace.ScrollbarStyle
+	s.local = *app
+	s.local.Theme = face
+	tok := s.local.Tokens()
 	th := markdown.DefaultTheme(face)
+	th.Font, th.CodeFont = typ.ReadingFont, typ.MonoFont
 	applyReadingTypography(th, body)
-	codeEdge := theme.TokensFor(codeFace).Border.Base
-	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeEdge, theme.RadiusCard, 12/theme.FontBody
+	codeEdge := app.Tokens().Border.Base
+	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeEdge, tok.Radius.Card, 12.0/14
 	th.CodeColors = syntax
 	th.CodeBackground = tok.Surface.Inset
 	th.TableHeader = tok.Surface.Base
@@ -297,10 +311,10 @@ func (s *State) presentation(parent *ui.Theme, o MarkdownReaderOptions) {
 			th.CodeBlockBorder = codeEdge
 		}
 		if th.CodeBlockRadius <= 0 {
-			th.CodeBlockRadius = theme.RadiusCard
+			th.CodeBlockRadius = tok.Radius.Card
 		}
 	}
-	s.key, s.face, s.theme = key, face, th
+	s.key, s.theme = key, th
 }
 
 // finiteMarkdownTheme keeps invalid overrides out of both native typography
@@ -326,15 +340,6 @@ func finiteMarkdownTheme(th markdown.Theme) markdown.Theme {
 	return th
 }
 
-func codeFaceForMarkdown(parent *ui.Theme, dark bool) *ui.Theme {
-	face := codeblock.ApplyFace(parent, codeblock.CodeStyleMila, dark)
-	canvas := parent
-	if parent.Dark != dark {
-		canvas = theme.Theme(dark)
-	}
-	face.Background = theme.TokensFor(canvas).Surface.Canvas
-	return face
-}
 func (s *State) fence(c *ui.Context, b *markdown.CodeBlockView) {
 	th := s.theme
 	ui.Column(c).Role(ui.RoleGroup).Label("Code, "+b.Language).FillWidth().MinWidth(0).Background(th.CodeBlockBackground).Border(1, th.CodeBlockBorder).Radius(th.CodeBlockRadius).Clip().Children(func() {
@@ -344,7 +349,7 @@ func (s *State) fence(c *ui.Context, b *markdown.CodeBlockView) {
 				if label == "" {
 					label = i18n.Text(c, "codeBlockPlain", nil)
 				}
-				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Unselectable().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensOf(c).Text.Muted).Unselectable().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				if s.copyCode {
 					b.CopyButton(c).KeepFocus()
 				}

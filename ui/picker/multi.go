@@ -42,10 +42,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			ids = []string{*single}
 		}
 		summary, tags := selectSummary(frame, ids, choices, o.MissingLabels, removable)
-		font := theme.FontBody
+		font := theme.TokensOf(c).Typography.Body
 		inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
 		if o.Variant == SelectMinimal {
-			font = theme.FontLabel
+			font = theme.TokensOf(c).Typography.Label
 			inputHeight, chipHeight, iconSize = 24, 24, 14
 		}
 		compactSingle := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == ""
@@ -263,7 +263,7 @@ func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, f
 	for i, id := range ids {
 		c.Key("tag:" + id)
 		label, glyph := tags[i].text, tags[i].icon
-		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).Padding(0, 8).Radius(4).AlignItems(ui.Center)
+		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).Padding(0, 8).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
 		if onClick != nil {
 			chip.OnClick(onClick)
 		}
@@ -366,7 +366,7 @@ func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]str
 	if len(tags) == 0 {
 		return
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	c.Key(multiple)
 	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		c.Key("unavailable-selected-tags")
@@ -374,9 +374,9 @@ func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]str
 			for _, item := range tags {
 				c.Key("unavailable:" + item.id)
 				id, label := item.id, item.label
-				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(4).AlignItems(ui.Center)
+				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(tok.Radius.Small).AlignItems(ui.Center)
 				styleSelectChip(c, chip).Children(func() {
-					ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
+					ui.Text(c, label).FontSize(tok.Typography.Caption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
 					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).KeepFocus().OnClick(func() {
 						if canAct == nil || !canAct() {
 							return

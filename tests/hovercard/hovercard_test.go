@@ -1203,7 +1203,10 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 				t.Fatalf("opaque face = %v, want %v", face, want)
 			}
 			if options.HighContrast {
-				edge := tok.Border.Base
+				edge := tok.Border.Floating
+				if tok.Mode == theme.AppearanceBlack {
+					edge = tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+				}
 				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}
 				if got := img.RGBAAt(int(panel.Bounds.X), y); got != want {
 					t.Errorf("high-contrast perimeter = %v, want %v", got, want)
@@ -1276,7 +1279,8 @@ func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
 					t.Errorf("dark icon well lost warm brand tint: #%02x%02x%02x", wellFill.R, wellFill.G, wellFill.B)
 				}
 			case theme.AppearanceBlack:
-				wantEdge := color.RGBA{R: 0x6b, G: 0x6b, B: 0x6b, A: 255}
+				edge := app.Tokens().OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+				wantEdge := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}
 				if topEdge != wantEdge {
 					t.Errorf("OLED top border = #%02x%02x%02x, want #%02x%02x%02x", topEdge.R, topEdge.G, topEdge.B, wantEdge.R, wantEdge.G, wantEdge.B)
 				}

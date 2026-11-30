@@ -59,9 +59,10 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 		bar.Hidden(true)
 		return ui.Element{}
 	}
+	tok := theme.TokensOf(c)
 	bar.FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
-		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
+		Padding(3).Radius(tok.Radius.Control).Border(1, tok.Border.Base)
 	wasVisible := ui.Local(bar, "visible", func() bool { return false })
 	visible := bar.InView()
 	*wasVisible = *wasVisible || visible

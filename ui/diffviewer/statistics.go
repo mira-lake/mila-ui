@@ -124,7 +124,7 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff the
 // No DiffState, document, clock or business action is created. Key each instance
 // before construction; retain no returned element beyond the current build.
 func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return diffStats(c, o, tok, tok.Diff)
 }
 
@@ -245,14 +245,14 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 					text = "—"
 				}
 			}
-			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
-				e.FontSize(theme.FontMicro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(3)
+				e.FontSize(tok.Typography.Micro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Small)
 			}
 			return
 		}
 		if o.Status == StatsPartial {
-			ui.Text(c, "≥").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, "≥").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).AccessHidden(true)
 		}
 		if o.Variant == StatsBar {
 			statisticsBar(c, o, tok, diff)
@@ -268,8 +268,8 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Deleted > 0 {
 				deleteInk = diff.DeletedText
 			}
-			addLabel := ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
 			if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
 				addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
 				deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
@@ -302,13 +302,13 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			}
 			w, _ := c.Size()
 			tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
-				Padding(10, 12).Gap(6).Radius(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
-			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				Padding(10, 12).Gap(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			display := detail
 			if counted {
 				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(added), "deleted": groupedCount(deleted)})
 			}
-			ui.Text(c, display).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
+			ui.Text(c, display).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
 			copied := summary.prefixedValue
 			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start)

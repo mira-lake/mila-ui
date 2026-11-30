@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -69,7 +70,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if coarse {
 		gap = 4
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
 	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
 	dismiss := func() {
@@ -86,7 +87,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		if coarse {
 			triggerSize = 44
 		}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(theme.RadiusControl).HasPopup(ui.PopupDialog)
+		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(tok.Radius.Control).HasPopup(ui.PopupDialog)
 		available = overlay.WatchAnchor(c, anchor, &s.Open, s.retire)
 		anchor.Expanded(s.Open)
 		anchor.TextColor(tok.Text.Muted)
@@ -179,20 +180,20 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			Enter:        &ui.Motion{Opacity: 0, Scale: .96, X: -8, Flip: true},
 			Exit:         &ui.Motion{Opacity: 0, Scale: .98, X: -4, Flip: true},
 		}
-		if o.ReduceMotion || c.Preferences().ReduceMotion {
+		if motion.Reduced(c, o.ReduceMotion) {
 			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
 		}
 		panel.Transition(transition)
 		panel.Children(func() {
 			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
 				if o.OnRefresh != nil {
-					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(6).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
+					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(tok.Radius.Control).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
 				}
 				pinned := s.Pinned
-				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(6).OnClick(guard(func() { s.Pinned = pinned }))
-				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(6).OnClick(closePanel)
+				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(tok.Radius.Control).OnClick(guard(func() { s.Pinned = pinned }))
+				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(tok.Radius.Control).OnClick(closePanel)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
 			if o.TotalTurns < 0 || o.SavedTurns < 0 {
@@ -237,7 +238,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 						}
 					}))
 				})
-				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(theme.RadiusControl).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
+				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(tok.Radius.Control).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
 				arrowColor := tok.Text.Muted
 				if latest.IsDisabled() {
 					arrowColor = tok.Disabled.Icon
@@ -246,7 +247,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				}
 				latest.Children(func() {
 					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
-					ui.Text(c, text("Latest")).FontSize(theme.FontLabel).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, text("Latest")).FontSize(tok.Typography.Label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					arrow := icons.ArrowRight()
 					if c.Direction() == ui.RightToLeft {
 						arrow = icons.ArrowLeft()

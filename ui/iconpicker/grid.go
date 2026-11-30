@@ -56,7 +56,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 		r := s.rows[i]
 		if r.header {
 			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(theme.FontCaption).FontWeight(600).
+				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(tok.Typography.Caption).FontWeight(600).
 				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return
 		}

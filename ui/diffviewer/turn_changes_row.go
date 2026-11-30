@@ -319,7 +319,7 @@ func renderTurnChangesRow(
 						}
 						ui.Icon(c, arrow).Size(12, 12).TextColor(ink).Rotate(rot).AccessHidden(true)
 					} else {
-						ui.Box(c).Size(4, 4).Radius(2).Background(tok.Border.Strong).AccessHidden(true)
+						ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(tok.Border.Strong).AccessHidden(true)
 					}
 				})
 
@@ -334,11 +334,11 @@ func renderTurnChangesRow(
 					dirInk = tok.Text.Secondary
 				}
 				ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-					nameEl = ui.Text(c.Key("name"), name).FontSize(theme.FontLabel).FontWeight(600).
+					nameEl = ui.Text(c.Key("name"), name).FontSize(tok.Typography.Label).FontWeight(600).
 						TextColor(tok.Text.Primary).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 					if displayDir != "" {
 						nameEl.Shrink(0).MaxWidthPercent(70)
-						dirEl = ui.Text(c.Key("dir"), displayDir).FontSize(theme.FontCaption).
+						dirEl = ui.Text(c.Key("dir"), displayDir).FontSize(tok.Typography.Caption).
 							TextColor(dirInk).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 					} else {
 						nameEl.Grow(1).Shrink(1)
@@ -361,7 +361,7 @@ func renderTurnChangesRow(
 					slot := ui.Box(c.Key("kind")).Size(turnChangesKindSlotWidth, 18).Shrink(0).Center().AccessHidden(true)
 					if showKind {
 						slot.Tooltip(kindTip).Children(func() {
-							ui.Text(c, kindGlyph).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").
+							ui.Text(c, kindGlyph).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").
 								TextColor(kindInk).SingleLine().AccessHidden(true)
 						})
 					}
@@ -453,7 +453,7 @@ func renderTurnChangesRow(
 
 func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, icon *ui.SVG, tok theme.Tokens, rowHovered, reduced bool, onClick func()) bool {
 	b := ui.ButtonBase(c).Size(turnChangesRowActionSize, turnChangesRowActionSize).MinHeight(turnChangesRowActionSize).
-		Shrink(0).Padding(0).Center().Radius(theme.RadiusControl).Cursor(ui.CursorPointer).
+		Shrink(0).Padding(0).Center().Radius(tok.Radius.Control).Cursor(ui.CursorPointer).
 		Label(accessLabel).Description(detail).Tooltip(tooltip)
 	tok.ConfigureFocusRing(b, false).FocusRingOffset(-1)
 	if reduced {
@@ -517,7 +517,7 @@ func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChang
 	ui.Row(c.Key("preview-footer")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).
 		Padding(theme.SpaceMicro, 0, 0).AlignItems(ui.Center).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Text(c.Key("full-path"), caption).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).
+		ui.Text(c.Key("full-path"), caption).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).
 			Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(caption)
 		if hasFooterActions {
 			ui.Row(c.Key("preview-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
@@ -527,7 +527,7 @@ func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChang
 					button.Button(c.Key("preview-open-file"), i18n.Text(c, "turnChangesOpenFile", nil), button.Options{
 						Icon:  icons.ArrowUpRight(),
 						Style: style,
-					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(theme.FontCaption).OnClick(func() {
+					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
 						o.OnOpenFile(fileCopy)
 					})
 				}
@@ -536,7 +536,7 @@ func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChang
 					button.Button(c.Key("preview-open-diff"), i18n.Text(c, "turnChangesOpenDiff", nil), button.Options{
 						Icon:  icons.FileDiff(),
 						Style: style,
-					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(theme.FontCaption).OnClick(func() {
+					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
 						o.OnOpenDiff(fileCopy)
 					})
 				}

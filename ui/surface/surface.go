@@ -25,7 +25,7 @@ var panelRestore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/sv
 // opens the full text for pointer and keyboard users. Actions precede expand/close.
 // Actions are built now; do not retain Elements or Parts in a callback.
 func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 		c.Key("panel-title")
@@ -37,7 +37,7 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 			OnClick(func() { *show = !*show })
 		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() }).Role(ui.RoleDialog).Label(o.Title)
 		if o.Status != "" {
-			ui.Text(c, o.Status).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).SingleLine().MaxWidth(90)
+			ui.Text(c, o.Status).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).SingleLine().MaxWidth(90)
 		}
 		if o.Actions != nil {
 			o.Actions()
@@ -85,19 +85,9 @@ func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearan
 
 func stylePopover(c *ui.Context, panel ui.Element, edge, border float32, appearances ...*theme.Appearance) ui.Element {
 	tok, appearance := resolveOverlay(c, appearances...)
-	styled := tok.ApplyFloatingMaterial(panel, appearance...).Column().MinWidth(0).
-		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0).Radius(theme.RadiusPanel)
-	if tok.Mode == theme.AppearanceBlack {
-		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		return styled.Border(border, spec.MidBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			theme.PaintCornerBrackets(p, r, theme.RadiusPanel, spec)
-		})
-	}
-	borderColor := tok.Border.Floating
-	if tok.HighContrast {
-		borderColor = tok.Border.Base
-	}
-	return styled.Border(border, borderColor)
+	styled := tok.ApplyFloating(panel, appearance...).Column().MinWidth(0).
+		AttachEdgeMargin(edge).Margin(popoverGap, 0, 0, 0)
+	return styled.BorderWidth(border)
 }
 
 func popoverMargin(w, h float32) float32 {
@@ -175,7 +165,7 @@ func Surface(c *ui.Context, open *bool, o Options, header, body, footer func(), 
 		}
 		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Canvas, appearance)).
 			Column().Size(pw, ph).MinWidth(0).Label(o.Label).
-			Border(min(theme.BorderWidthBase, pw/2, ph/2), tok.Border.Base).Radius(theme.RadiusPanel)
+			Border(min(theme.BorderWidthBase, pw/2, ph/2), tok.Border.Base).Radius(tok.Radius.Panel)
 		tok.Shadow.None.Apply(panel)
 		if o.Drawer || full {
 			panel.Radius(0)
@@ -226,12 +216,12 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	case CardRequest, CardQuestion:
 		padding = 20
 	}
-	tok := theme.TokensFor(c.Theme())
-	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(theme.RadiusCard).Background(tok.Surface.Base)
+	tok := theme.TokensOf(c)
+	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(tok.Radius.Card).Background(tok.Surface.Base)
 	if kind != CardQuestion {
 		if tok.Mode == theme.AppearanceBlack {
 			spec := tok.OLEDCornerSpec(false, theme.CornerBracketRest)
-			return theme.ApplyCornerBrackets(e, theme.RadiusCard, spec)
+			return theme.ApplyCornerBrackets(e, tok.Radius.Card, spec)
 		}
 		edge := tok.Border.Subtle
 		if tok.HighContrast {
@@ -370,12 +360,12 @@ func resolveOverlay(c *ui.Context, appearances ...*theme.Appearance) (theme.Toke
 	if len(appearances) > 0 && appearances[0] != nil {
 		switch app := appearances[0]; overlay.MatchTheme(t, app.Theme) {
 		case overlay.MaterialOnly:
-			return theme.TokensFor(t), appearances[:1]
+			return theme.TokensOf(c), appearances[:1]
 		case overlay.WindowTheme:
 			return theme.TokensForAppearance(app), appearances[:1]
 		}
 	}
-	return theme.TokensFor(t), nil
+	return theme.TokensOf(c), nil
 }
 
 // StyleFloating applies shared floating material and elevation to this build's

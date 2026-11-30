@@ -31,7 +31,7 @@ func TestCodeAppearanceUsesCompositedCustomBackground(t *testing.T) {
 			var appearance codeblock.AppearanceState
 			parent := theme.Theme(tc.parentDark)
 			custom := &editor.Theme{Background: ui.Hex(tc.background)}
-			face, syntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
 			if face.Dark != tc.wantDark || face.Background != custom.Background || syntax != custom || parent.Dark != tc.parentDark {
 				t.Fatal("custom background resolved the wrong chrome mode or changed the supplied theme")
 			}

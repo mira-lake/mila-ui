@@ -2,6 +2,7 @@ package searchresults
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -71,7 +72,7 @@ type panelView struct {
 // Shortcuts are scoped to their region and do not capture other editors' keys.
 func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
 	height := o.Height
 	if !(height > 0 && height <= math.MaxFloat32) {
@@ -112,7 +113,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		divider:     dividerColor,
 	}
 	root := ui.Column(c).Width(width).MaxWidthPercent(100).Height(height).MinWidth(0).
-		Background(panelBg).Border(panelBorder, frameBorder).Radius(theme.RadiusPanel).Clip()
+		Background(panelBg).Border(panelBorder, frameBorder).Radius(tok.Radius.Panel).Clip()
 	submit := func() {
 		if o.OnSearch != nil {
 			o.OnSearch(s.Begin(s.Query))
@@ -135,7 +136,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(searchBarHeight).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).
 			Background(panelBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
 			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(theme.FontBody).Label(text("Query")).Placeholder(text("Placeholder"))
+			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(tok.Typography.Body).Label(text("Query")).Placeholder(text("Placeholder"))
 			submitVariant := button.Quiet
 			if s.Query != s.ran && o.OnSearch != nil {
 				submitVariant = button.Primary
@@ -185,7 +186,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				if s.loading {
 					spinner.Spinner(c.Key("loading-spinner"), spinner.Options{Size: spinner.XSmall, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
 				}
-				ui.Text(c.Key("status"), status).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
+				ui.Text(c.Key("status"), status).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
 			})
 		}
 		if narrow {
@@ -215,7 +216,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				if len(s.results) == 0 {
 					panel.empty(c, submit)
 				}
-				list = panel.matches(c, enter)
+				list = panel.matches(c, t, enter)
 			})
 			panel.reader(c, root, list, previewHeight, enter, back)
 		})
@@ -286,7 +287,7 @@ func keyHint(c *ui.Context, muted ui.Color, label string, keys ...string) {
 		for i, key := range keys {
 			shortcut.Kbd(c.Key(i), key, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 		}
-		ui.Text(c, label).MinWidth(0).FontSize(theme.FontMicro).TextColor(muted).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(c, label).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(muted).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 }
 
@@ -315,7 +316,7 @@ func rich(c *ui.Context, text string, ranges []Range, bg, fg ui.Color) ui.Elemen
 // The instance option and system preference both suppress the fade.
 func FadePreview(c *ui.Context, e ui.Element, reveal uint64, reduceMotion bool) {
 	local := ui.Local(e, "search-fade", func() uint64 { return 0 })
-	if reduceMotion || c.Preferences().ReduceMotion {
+	if motion.Reduced(c, reduceMotion) {
 		*local = reveal
 		return
 	}

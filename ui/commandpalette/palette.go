@@ -102,7 +102,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	if match == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(app)
 	} else {
-		tok = theme.TokensFor(t)
+		tok = theme.TokensOf(c)
 	}
 	if match != overlay.ForeignTheme {
 		appearances = []*theme.Appearance{app}
@@ -140,7 +140,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(tok.Text.Muted).AccessHidden(true)
 			c.Key("query")
-			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(theme.FontBody).
+			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(tok.Typography.Body).
 				Label(title).Placeholder(text(o.Placeholder, "palettePlaceholder")).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
 				OnSubmit(func() { choose(s.active) })
@@ -194,7 +194,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			bodyHeight := min(float32(160), max(0, panelMaxH-94))
 			ui.Scroll(c).Height(bodyHeight).MinHeight(0).Shrink(1).Padding(16).Children(func() {
 				ui.Column(c).FillWidth().MinWidth(0).MinHeight(max(0, bodyHeight-32)).Justify(ui.Center).Children(func() {
-					ui.Text(c, message).Role(ui.RoleStatus).TextColor(tok.Text.Muted).FontSize(theme.FontBody).LineHeight(1.5)
+					ui.Text(c, message).Role(ui.RoleStatus).TextColor(tok.Text.Muted).FontSize(tok.Typography.Body).LineHeight(1.5)
 				})
 			})
 		} else {
@@ -218,7 +218,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			list.Rows(func(r ui.ListRow) {
 				entry := rows[r.Index]
 				if entry.heading != "" {
-					ui.Text(c, entry.heading).Height(30).Padding(8, 10, 4, 10).FontSize(theme.FontCaption).FontWeight(500).
+					ui.Text(c, entry.heading).Height(30).Padding(8, 10, 4, 10).FontSize(tok.Typography.Caption).FontWeight(500).
 						TextColor(tok.Text.Muted)
 					return
 				}
@@ -227,7 +227,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				c.Key(item.ID)
 				row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
 					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
-					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(6).Border(1, ui.Transparent).
+					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(tok.Radius.Control).Border(1, ui.Transparent).
 					OnClick(func() { choose(item.ID) })
 				if selected {
 					fill := tok.Selection.Surface
@@ -274,13 +274,13 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 						}
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, item.Label).SingleLine().FontSize(theme.FontBody)
+						ui.Text(c, item.Label).SingleLine().FontSize(tok.Typography.Body)
 						if item.Detail != "" {
-							ui.Text(c, item.Detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.4)
+							ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.4)
 						}
 					})
 					if item.Meta != "" {
-						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 					}
 					if len(item.Shortcut) > 0 {
 						ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
@@ -297,16 +297,16 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
 				keycap(c, "↑")
 				keycap(c, "↓")
-				ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			})
 			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
 				keycap(c, "↵")
-				ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			})
 			if o.OnSearch != nil {
 				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
 					keycap(c, "Tab")
-					ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+					ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				})
 			}
 		})

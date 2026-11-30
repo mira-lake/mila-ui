@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight float32, enter, back func()) {
@@ -49,11 +48,11 @@ func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight f
 						path = r.document.title
 					}
 					v.iconPalette.DrawFile(c, r.document.iconName, 14, o.IconTint)
-					ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(path)
+					ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(path)
 				}
 			})
 			if ok {
-				ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font("monospace").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
+				ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
 			}
 			for _, step := range []int{-1, 1} {
 				label, glyph := text("Next"), icons.ChevronDown()

@@ -47,7 +47,7 @@ func measureCaptionText(c *ui.Context, text string, weight int, features string)
 	}
 	w, _ := c.MeasureText(0, ui.Span{
 		Text:     text,
-		Size:     theme.FontCaption,
+		Size:     theme.TokensOf(c).Typography.Caption,
 		Weight:   weight,
 		Features: features,
 	})
@@ -61,7 +61,7 @@ func measureLabelText(c *ui.Context, text string, weight int) float32 {
 	}
 	w, _ := c.MeasureText(0, ui.Span{
 		Text:   text,
-		Size:   theme.FontLabel,
+		Size:   theme.TokensOf(c).Typography.Label,
 		Weight: weight,
 	})
 	return float32(math.Ceil(float64(w)))

@@ -170,7 +170,7 @@ var fileRequestID atomic.Uint64
 // options for ref. Retain the returned owner for this file/window; do not
 // recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
-	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown()}
+	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown(nil)}
 	d.modeMessage.set(&d.Mode, docReading, "")
 	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true}
 	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true}

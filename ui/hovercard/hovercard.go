@@ -2,6 +2,7 @@ package hovercard
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -248,7 +249,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	})
 
 	now := c.Now()
-	openDelay := resolveDuration(o.OpenDelay, DefaultOpenDelay)
+	openDelay := resolveDuration(o.OpenDelay, overlay.HoverDelay(c, DefaultOpenDelay, 80*time.Millisecond))
 	closeDelay := resolveDuration(o.CloseDelay, DefaultCloseDelay)
 	warmWindow := resolveDuration(o.WarmWindow, DefaultWarmWindow)
 	warmDelay := resolveDuration(o.WarmDelay, DefaultWarmDelay)
@@ -281,7 +282,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	st.onOpenChange = o.OnOpenChange
 
 	prefs := c.Preferences()
-	reduced := o.ReduceMotion || prefs.ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	setOpen := func(next, clearWarm bool) { st.setOpen(c, o, now, warmWindow, reduced, next, clearWarm) }
 
 	hidden := c.WindowHidden()
@@ -553,7 +554,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if match == overlay.WindowTheme {
 			tok = theme.TokensForAppearance(appearance)
 		} else {
-			tok = theme.TokensFor(t)
+			tok = theme.TokensOf(c)
 			if match == overlay.MaterialOnly {
 				tok.Surface.Overlay = appearance.Overlay
 			} else {
@@ -562,14 +563,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		}
 		// Keep the reading surface opaque over the page behind it.
 		tok.Surface.Overlay.A = 255
-		border := tok.Border.Floating
-		if tok.HighContrast {
-			border = tok.Border.Base
-		}
-		tok.ApplyFloatingMaterial(panel).
-			Border(theme.BorderWidthBase, border).
-			Radius(theme.RadiusPanel).
-			Clip()
+		tok.ApplyFloating(panel).Clip()
 
 		exitDur := exitFadeDuration
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {

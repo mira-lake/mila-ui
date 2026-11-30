@@ -170,7 +170,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					value.TextColor(c.Theme().TextMuted)
 				}
 				if multiple != nil && len(*multiple) > 1 {
-					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Shrink(0).AccessHidden(true)
+					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensOf(c).Text.Secondary).Shrink(0).AccessHidden(true)
 				}
 			})
 		}
@@ -178,7 +178,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			buildValue()
 		} else {
 			c.Key("value-chip")
-			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(4)
+			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Small)
 			if len(*multiple) > 0 {
 				styleSelectChip(c, chip)
 			}

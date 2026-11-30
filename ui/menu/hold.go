@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,7 +58,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 	active := item.Highlighted() && panel.Focused()
 	fired := hold.Input(c, item, panel, active, a.HoldDuration)
 	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
-	reduced := c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, false)
 	radius := c.Theme().Radius
 	start := hold.Start(item)
 	if start.IsZero() {

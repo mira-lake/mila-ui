@@ -92,7 +92,7 @@ func (s *State) setSource(source string, prefixBytes int) {
 		s.view = editor.State{Buffer: editor.NewBuffer(source), ReadOnly: true,
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
-			Font: ui.Font{Family: "monospace", Size: 13}, LineHeight: 1.5,
+			Font: ui.Font{Size: 13}, LineHeight: 1.5,
 			RenderFindBar: codechrome.FindBar, RenderGoToLine: codechrome.ReaderGoToLine}
 	} else {
 		s.view.Buffer.Reset(source)
@@ -248,4 +248,4 @@ func (s *State) Editor() *editor.State {
 }
 
 // ResolvedTheme returns the last resolved element theme applied to the code block chrome.
-func (s *State) ResolvedTheme() *ui.Theme { return s.appearance.face }
+func (s *State) ResolvedTheme() *ui.Theme { return s.appearance.local.Theme }

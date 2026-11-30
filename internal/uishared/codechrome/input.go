@@ -24,7 +24,7 @@ func bindVisiblePanelFocus(c *ui.Context, bar ui.Element, close func()) {
 }
 
 func panelField(c *ui.Context, value *string, label string) ui.Element {
-	return input.StyleInput(c, ui.TextInputBase(c, value)).Height(28).FontSize(theme.FontLabel).
+	return input.StyleInput(c, ui.TextInputBase(c, value)).Height(28).FontSize(theme.TokensOf(c).Typography.Label).
 		Padding(0, 6).MinWidth(0).Background(c.Theme().Background).Label(i18n.Text(c, label, nil))
 }
 

@@ -193,7 +193,7 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 	col.Children(func() {
 		if count > 0 {
 			treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
-			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensFor(c.Theme()).Border.Hairline).AccessHidden(true)
+			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensOf(c).Border.Hairline).AccessHidden(true)
 		}
 		// Keep room for a complete tree row. In very short windows the outer
 		// viewport can scroll the tag strip and tree viewport together.
@@ -231,9 +231,9 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 				if i > 0 {
 					label = otherLabels[id]
 				}
-				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(4).AlignItems(ui.Center)
+				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
 				styleSelectChip(c, tag).Children(func() {
-					ui.Text(c, label).FontSize(theme.FontCaption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
+					ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
 					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).OnClick(func() {
 						if available() {
 							treeMultiRemove(selected, id, o.OnChange)
@@ -258,7 +258,7 @@ func treeMultiCollapsedCountText(c *ui.Context, count int) string {
 }
 
 func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, counts map[string]treeTargetCounts, disabled bool, depth int, confirm func(string)) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	for _, n := range nodes {
 		ns := s.node(n.ID)
 		blocked := disabled || n.Disabled
@@ -284,7 +284,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		var suffix func()
 		if foldedCount > 0 {
 			suffix = func() {
-				badge := ui.Row(c).Height(18).MinWidth(18).Padding(0, 6).Gap(4).Radius(9).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
+				badge := ui.Row(c).Height(18).MinWidth(18).Padding(0, 6).Gap(4).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
 					Background(tok.Selection.Surface).AccessHidden(true)
 				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
 					badge.Border(theme.BorderWidthBase, tok.Selection.Border)
@@ -296,8 +296,8 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 						dotColor = tok.Disabled.Icon
 						textColor = tok.Disabled.Text
 					}
-					ui.Box(c).Size(4, 4).Radius(2).Background(dotColor).Shrink(0).AccessHidden(true)
-					ui.Text(c, strconv.Itoa(foldedCount)).FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").TextColor(textColor).SingleLine().AccessHidden(true)
+					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(dotColor).Shrink(0).AccessHidden(true)
+					ui.Text(c, strconv.Itoa(foldedCount)).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(textColor).SingleLine().AccessHidden(true)
 				})
 			}
 		}
@@ -306,7 +306,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
 				if !blocked && arrow.Hovered() {
-					arrow.Background(tok.Surface.Hover).Radius(4)
+					arrow.Background(tok.Surface.Hover).Radius(tok.Radius.Small)
 				}
 				glyph := icons.ChevronRight()
 				if c.Direction() == ui.RightToLeft {

@@ -44,13 +44,13 @@ type SummaryOptions struct {
 // All rendered elements are non-focusable read-only text and visuals; text is
 // selectable for copying paths or summaries without moving keyboard focus.
 func Summary(c *ui.Context, o SummaryOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
 	root.Children(func() {
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
 				if o.Icon != nil {
-					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(theme.RadiusCard).
+					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(tok.Radius.Card).
 						AlignItems(ui.Center).Justify(ui.Center)
 					tok.ApplyIconWell(well, o.IconColor).Children(func() {
 						ui.Icon(c, o.Icon).Size(18, 18).TextColor(tok.IconWellGlyph(o.IconColor))
@@ -65,7 +65,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 								ui.Text(c, o.Title).
 									Grow(1).
 									MinWidth(0).
-									FontSize(theme.FontBody).
+									FontSize(tok.Typography.Body).
 									FontWeight(600).
 									LineHeight(1.32).
 									TextColor(tok.Text.Primary).
@@ -82,13 +82,13 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 								sub := ui.Text(c, o.Subtitle).
 									Grow(1).
 									MinWidth(0).
-									FontSize(theme.FontCaption).
+									FontSize(tok.Typography.Caption).
 									TextColor(tok.Text.Secondary).
 									SingleLine().
 									Ellipsis("…").
 									Selectable()
 								if o.Monospace {
-									sub.Font("monospace")
+									sub.Font(tok.Typography.MonoFont)
 								}
 								if o.Status != nil {
 									ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
@@ -104,7 +104,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 
 		if o.Body != "" {
 			ui.Text(c, o.Body).
-				FontSize(theme.FontLabel).
+				FontSize(tok.Typography.Label).
 				LineHeight(1.52).
 				TextColor(tok.Text.Secondary).
 				Selectable()
@@ -121,13 +121,13 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 					c.Key(i)
 					ui.Column(c).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, m.Value).
-							FontSize(theme.FontBody).
+							FontSize(tok.Typography.Body).
 							FontWeight(600).
 							FontFeatures("tnum").
 							TextColor(tok.Text.Primary).
 							Selectable()
 						ui.Text(c, m.Label).
-							FontSize(theme.FontCaption).
+							FontSize(tok.Typography.Caption).
 							TextColor(tok.Text.Muted)
 					})
 				}
@@ -146,7 +146,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 				ui.Text(c, o.Footer).
 					Grow(1).
 					MinWidth(0).
-					FontSize(theme.FontCaption).
+					FontSize(tok.Typography.Caption).
 					FontFeatures("tnum").
 					TextColor(tok.Text.Muted).
 					SingleLine().

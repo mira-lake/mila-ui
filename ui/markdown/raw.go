@@ -22,19 +22,20 @@ func FormatJSON(source string) (string, error) {
 }
 
 // ReadingMarkdown returns native Markdown options with Mila typography and no
-// per-fence copy button. It shares MarkdownReader's compact 14 DIP reading scale.
+// per-fence copy button. It shares MarkdownReader's reading scale.
 // Keep the options per reading object; set OnLink and
 // LoadImage only to caller-authorized actions. Nil LoadImage does not load media.
 // View, not Stream, renders completed/local updates without reveal animation.
-func ReadingMarkdown() markdown.Options {
-	th := &markdown.Theme{}
-	applyReadingTypography(th, theme.FontBody)
+func ReadingMarkdown(c *ui.Context) markdown.Options {
+	typ := theme.TokensOf(c).Typography
+	th := &markdown.Theme{Font: typ.ReadingFont, CodeFont: typ.MonoFont}
+	applyReadingTypography(th, typ.ReadingSize)
 	return markdown.Options{
 		Theme: th,
 		CodeBlock: func(c *ui.Context, b *markdown.CodeBlockView) {
 			ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 				if b.Language != "" {
-					ui.Text(c, b.Language).Unselectable().FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+					ui.Text(c, b.Language).Unselectable().FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 				b.Body(c)
 			})
@@ -50,9 +51,9 @@ func RawBlock(c *ui.Context, source string, scroll *ui.ScrollState, height float
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 0
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	well := ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height)
 	return tok.ApplyInset(well).Padding(12).KeepScrollbars(true).Children(func() {
-		ui.Text(c, source).Font("monospace").FontSize(theme.FontLabel).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
+		ui.Text(c, source).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
 	})
 }

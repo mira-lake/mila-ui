@@ -1,6 +1,7 @@
 package notificationcenter
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -18,7 +19,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		r.root = s.rowPool.Take()
 	}
 	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).
-		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(theme.RadiusCard).
+		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(tok.Radius.Card).
 		Border(1, ui.Transparent)
 
 	transition := ui.ElementTransition{
@@ -28,7 +29,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 		Exit:         &ui.Motion{Opacity: 0},
 		ExitDuration: 100 * time.Millisecond,
 	}
-	if o.ReduceMotion || c.Preferences().ReduceMotion || s.detailChanging {
+	if motion.Reduced(c, o.ReduceMotion) || s.detailChanging {
 		// Keep the transition registered while detail layout moves. Removing it
 		// would make the previous transition snapshot appear to leave the tree.
 		transition.Duration = -1
@@ -86,12 +87,12 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 							weight = 600
 							titleColor = tok.Text.Primary
 						}
-						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(theme.FontLabel).FontWeight(weight).TextColor(titleColor)
+						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(titleColor)
 						if !r.expanded {
 							title.SingleLine()
 						}
 						if !item.Read {
-							ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(tok.Selection.Mark).AccessHidden(true)
+							ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).Background(tok.Selection.Mark).AccessHidden(true)
 						}
 					})
 					if item.Preview != "" {
@@ -99,7 +100,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 						if !item.Read {
 							previewColor = tok.Text.Secondary
 						}
-						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(theme.FontCaption).TextColor(previewColor)
+						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(tok.Typography.Caption).TextColor(previewColor)
 					}
 				})
 				if r.expanded {
@@ -107,7 +108,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 					ui.Box(c).Size(84, 24).Shrink(0).AccessHidden(true)
 				}
 				if item.Time != "" {
-					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(theme.FontMicro).TextAlign(ui.End).TextColor(tok.Text.Muted)
+					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(tok.Typography.Micro).TextAlign(ui.End).TextColor(tok.Text.Muted)
 				}
 			})
 
@@ -118,7 +119,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				endOffset = 56
 			}
 			toolbar := ui.Row(c).Absolute().End(endOffset).TopPercent(50).TranslatePercent(0, -50).
-				Gap(2).Padding(2).Radius(theme.RadiusControl).AlignItems(ui.Center).
+				Gap(2).Padding(2).Radius(tok.Radius.Control).AlignItems(ui.Center).
 				DimDisabled(false)
 			visible := overlay.ApplyActionReveal(c, root, toolbar, overlay.ActionRevealOptions{IgnoreInputWhenHidden: true, ReduceMotion: true})
 			toolbar.Disabled(!visible).AccessHidden(!visible)
@@ -136,7 +137,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 			target = 1
 		}
 		var progress float32
-		if o.ReduceMotion || c.Preferences().ReduceMotion {
+		if motion.Reduced(c, o.ReduceMotion) {
 			progress = b.Jump("detail-open", target)
 		} else {
 			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: theme.DurationNormal})
@@ -151,7 +152,7 @@ func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Lab
 				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 0, 2, 0).PaddingStart(44).PaddingEnd(4).Children(func() {
 					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0).PaddingStart(10).
 						BorderStartWidth(2).BorderColor(tone.Border).Children(func() {
-						ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
+						ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
 					})
 				})
 			})
@@ -175,9 +176,9 @@ func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item
 	well := ui.Box(c).Size(32, 32).Shrink(0).Center().AccessHidden(true)
 	if item.Read {
 		// Read rows keep the status glyph but use a quieter well.
-		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(theme.RadiusControl)
+		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(tok.Radius.Control)
 	} else {
-		theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusControl)
+		theme.ApplyToneSurface(well, tone, false).Radius(tok.Radius.Control)
 	}
 	well.Children(func() {
 		ui.Icon(c, glyph).Size(16, 16).TextColor(tone.Mark)
@@ -236,7 +237,7 @@ func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG,
 		Size:         button.Small,
 		Disabled:     disabled,
 		ReduceMotion: reduced,
-	}).Size(24, 24).Radius(theme.RadiusControl).Padding(0)
+	}).Size(24, 24).Radius(tok.Radius.Control).Padding(0)
 	if !b.IsDisabled() && !b.Hovered() && !b.Focused() {
 		b.TextColor(tok.Text.Muted)
 	}

@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -225,7 +226,7 @@ func ApplyActionReveal(c *ui.Context, host, actions ui.Element, opts ActionRevea
 	if visible {
 		target = 1
 	}
-	reduced := opts.ReduceMotion || disabled || (c != nil && (c.Preferences().ReduceMotion || c.WindowHidden()))
+	reduced := motion.Reduced(c, opts.ReduceMotion) || disabled || c != nil && c.WindowHidden()
 	opacity := target
 	if reduced {
 		actions.Jump(actionRevealKey{}, target)
@@ -302,4 +303,17 @@ func (g *LeaveGrace) Expired(now time.Time, delay time.Duration) bool {
 		return true
 	}
 	return now.Sub(g.since) >= delay
+}
+
+// HoverDelay scales a default pointer dwell against the native tooltip wait.
+func HoverDelay(c *ui.Context, base, floor time.Duration) time.Duration {
+	if c == nil || c.Theme().TooltipDelay == 0 {
+		return base
+	}
+	d := c.Theme().TooltipDelay
+	if d < 0 {
+		return floor
+	}
+	scale := min(2, max(.4, float64(d)/float64(600*time.Millisecond)))
+	return max(floor, time.Duration(float64(base)*scale))
 }

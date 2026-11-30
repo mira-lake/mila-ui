@@ -37,7 +37,7 @@ type Options struct {
 func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	size, lineHeight := o.FontSize, o.LineHeight
 	if !(size > 0 && size <= math.MaxFloat32) {
-		size = theme.FontBody
+		size = theme.TokensOf(c).Typography.Body
 	}
 	if !(lineHeight > 0 && lineHeight <= math.MaxFloat32) {
 		lineHeight = 1.7
@@ -61,7 +61,7 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	if len(segments) == 0 {
 		return root
 	}
-	diff := theme.TokensFor(c.Theme()).Diff
+	diff := theme.TokensOf(c).Diff
 	root.Children(func() {
 		for i, s := range segments {
 			if s.Kind == Unchanged {

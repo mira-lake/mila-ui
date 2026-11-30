@@ -1,6 +1,7 @@
 package helptip
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -60,7 +61,7 @@ func (s *clickState) retire() {
 func HelpTip(c *ui.Context, o Options) ui.Element {
 	tok := resolveTokens(c, o.Appearance)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	size := finitePositive(o.TriggerSize, defaultTriggerSize)
 	iconSize := min(float32(15), max(float32(12), size-10))
@@ -83,7 +84,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 
 	btnRadius := theme.RadiusPill
 	if tok.Mode == theme.AppearanceBlack {
-		btnRadius = theme.RadiusSmall
+		btnRadius = tok.Radius.Small
 	}
 	// Do not call c.Key before creating the root trigger button so the caller's
 	// key directly identifies this instance among siblings under one parent.
@@ -272,7 +273,7 @@ func resolveTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	if appearance != nil && appearance.Theme == t {
 		return theme.TokensForAppearance(appearance)
 	}
-	return theme.TokensFor(t)
+	return theme.TokensOf(c)
 }
 
 func finitePositive(v, fallback float32) float32 {
@@ -335,7 +336,7 @@ func styleTrigger(tok theme.Tokens, btn ui.Element, active, disabled, highContra
 		return
 	}
 	if tok.Mode == theme.AppearanceBlack {
-		oledControl(tok, btn, false, active, theme.RadiusSmall)
+		oledControl(tok, btn, false, active, tok.Radius.Small)
 		return
 	}
 	switch {

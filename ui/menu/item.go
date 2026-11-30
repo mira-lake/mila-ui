@@ -20,7 +20,7 @@ const (
 func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, tok *theme.Tokens) {
 	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
 	cutout := styleMenuItem(c, item, *tok, selected)
-	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
+	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
 	highlighted := item.Highlighted() && !item.IsDisabled()
@@ -152,7 +152,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			}
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(rowGap).Children(func() {
 				if e.Prefix != "" {
-					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(secondary).MinWidth(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
+					ui.Text(c, e.Prefix).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(secondary).MinWidth(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 				}
 				if e.InlineDescription && e.Description != "" {
 					description := e.Description
@@ -173,7 +173,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 				if badgeDesc != "" {
 					item.Description(descText + " · " + badgeDesc)
 				}
-				descNode := ui.Text(c, descText).FontSize(theme.FontCaption).FontWeight(400).TextColor(secondary).LineHeight(1.5)
+				descNode := ui.Text(c, descText).FontSize(tok.Typography.Caption).FontWeight(400).TextColor(secondary).LineHeight(1.5)
 				if badgeDesc == "" {
 					item.DescribedBy(descNode)
 				} else {
@@ -211,11 +211,11 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			badge.Badge(c, bo)
 		}
 		if e.Value != "" {
-			ui.Text(c, e.Value).FontSize(theme.FontCaption).FontFeatures("tnum").
+			ui.Text(c, e.Value).FontSize(tok.Typography.Caption).FontFeatures("tnum").
 				TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
 		if e.Shortcut != nil && e.Shortcut.Hint != "" {
-			ui.Text(c, e.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
+			ui.Text(c, e.Shortcut.Hint).FontSize(tok.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
 		if e.Checked != nil && e.Control == MenuControlSwitch {
 			renderMenuInlineSwitch(c, item, *tok, *e.Checked, disabled)
@@ -249,7 +249,8 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 }
 
 func menuCommandWidth(c *ui.Context, command string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: "monospace", Size: theme.FontCaption})
+	tok := theme.TokensOf(c)
+	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: tok.Typography.MonoFont, Size: tok.Typography.Caption})
 	return float32(math.Ceil(float64(w))) + 2
 }
 
@@ -287,7 +288,8 @@ func menuCommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
 }
 
 func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool) float32 {
-	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
+	tok := theme.TokensOf(c)
+	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: 600})
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
 	w := float32(20) + float32(math.Ceil(float64(label))) + 24
 	if leadingSlot || e.Avatar != nil {
@@ -301,18 +303,18 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 		w += prefixWidth + menuCommandGap
 	}
 	if e.InlineDescription && e.Description != "" {
-		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: c.Theme().Font, Size: theme.FontBody, Weight: 400})
+		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: 400})
 		w += min(float32(math.Ceil(float64(desc))), 180)
 	}
 	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
 		w += bw + menuItemGap
 	}
 	if e.Value != "" {
-		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: c.Theme().Font, Size: theme.FontCaption})
+		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: c.Theme().Font, Size: tok.Typography.Caption})
 		w += float32(math.Ceil(float64(valW))) + menuItemGap
 	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
-		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: theme.FontCaption})
+		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: tok.Typography.Caption})
 		w += float32(math.Ceil(float64(hint))) + menuItemGap
 	}
 	if e.Checked != nil && e.Control == MenuControlSwitch {

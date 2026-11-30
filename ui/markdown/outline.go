@@ -3,6 +3,7 @@ package markdown
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strconv"
 
@@ -125,7 +126,7 @@ func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 		if h.ID == id {
 			s.outline.pinned = id
 			s.outline.target = max(0, min(s.Scroll.MaxY, h.Position-offset))
-			if s.outline.reduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+			if motion.Reduced(c, s.outline.reduceMotion) || c.Instant() {
 				s.setScrollPosition(0, s.outline.target)
 			} else {
 				s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)

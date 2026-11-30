@@ -1,6 +1,7 @@
 package floatingpanel
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -183,7 +184,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		}
 	}
 
-	reduceMotion := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	if state.returnFocus {
 		beginClose(c, state, o, reduceMotion, now)
 	}
@@ -475,14 +476,14 @@ func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
 	if appearance != nil {
 		switch overlay.MatchTheme(t, appearance.Theme) {
 		case overlay.MaterialOnly:
-			tok := theme.TokensFor(t)
+			tok := theme.TokensOf(c)
 			tok.Surface.Overlay = appearance.Overlay
 			return tok
 		case overlay.WindowTheme:
 			return theme.TokensForAppearance(appearance)
 		}
 	}
-	return theme.TokensFor(t)
+	return theme.TokensOf(c)
 }
 
 func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, closeKey any, dismiss func()) {
@@ -499,9 +500,9 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 	}
 	row.Children(func() {
 		if o.Icon != nil {
-			boxSize, boxRadius, iconSize := float32(28), float32(8), float32(14)
+			boxSize, boxRadius, iconSize := float32(28), tok.Radius.Control, float32(14)
 			if hasSubtitle {
-				boxSize, boxRadius, iconSize = 32, 9, 15
+				boxSize, boxRadius, iconSize = 32, tok.Radius.Card, 15
 			}
 			badge := ui.Box(c).Size(boxSize, boxSize).Shrink(0).Center().Radius(boxRadius).AccessHidden(true)
 			if hasSubtitle {
@@ -517,7 +518,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 				ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(1.3).SingleLine().MinWidth(0)
 			}
 			if hasSubtitle {
-				ui.Text(c, o.Subtitle).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.35).SingleLine().MinWidth(0)
+				ui.Text(c, o.Subtitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.35).SingleLine().MinWidth(0)
 			}
 		})
 		if o.ShowCloseButton {
@@ -526,7 +527,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 				Variant:      button.Quiet,
 				Size:         button.Small,
 				ReduceMotion: o.ReduceMotion,
-			}).Size(28, 28).Radius(theme.RadiusControl).OnClick(dismiss)
+			}).Size(28, 28).Radius(tok.Radius.Control).OnClick(dismiss)
 		}
 	})
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/surface"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -85,17 +85,13 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 		query := strings.TrimSpace(draft)
 		matches, create := suggestionValues(directory, selected, query)
 		t := c.Theme()
-		tok := theme.TokensFor(t)
-		border := tok.Border.Floating
-		if tok.HighContrast {
-			border = tok.Border.Base
-		}
+		tok := theme.TokensOf(c)
 		width, height := c.Size()
 		// Native anchoring keeps a four-DIP edge gutter; bound explicit width
 		// too, since a horizontally oversized host field can exceed the window.
 		panelWidth := min(field.Bounds().W, max(float32(0), width-8))
-		surface.StyleFloating(c, panel, nil).MinWidth(0).Width(panelWidth).
-			AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(t.Radius).Border(1, border).
+		theme.TokensOf(c).ApplyFloating(panel).MinWidth(0).Width(panelWidth).
+			AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).
 			Role(ui.RoleListBox)
 		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {
 			row := func(choice, label string) {
@@ -106,7 +102,7 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 					active = choice
 					item.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).BorderColor(tok.Selection.Border)
 				}
-				item.Children(func() { ui.Text(c, label).FontSize(theme.FontBody).MinWidth(0).LineHeight(1.5).AccessHidden(true) })
+				item.Children(func() { ui.Text(c, label).FontSize(tok.Typography.Body).MinWidth(0).LineHeight(1.5).AccessHidden(true) })
 			}
 			for _, value := range matches {
 				row(candidatePrefix+value, value)
@@ -115,7 +111,7 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 				row(createPrefix+query, i18n.Text(c, "tagInputCreate", map[string]any{"label": query}))
 			}
 			if len(matches) == 0 && !create {
-				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).FontSize(theme.FontBody).Padding(8, 12).TextColor(tok.Text.Muted)
+				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).FontSize(tok.Typography.Body).Padding(8, 12).TextColor(tok.Text.Muted)
 			}
 		})
 	})

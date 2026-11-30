@@ -482,3 +482,25 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 		t.Fatal("replacement read-only editor still enables replace")
 	}
 }
+
+func TestEditorScopedFontLeavesCallerFontIntact(t *testing.T) {
+	state := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: "Courier Prime"}})
+	var during ui.Font
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		codeeditor.CodeEditor(c, &state, codeeditor.Options{})
+		during = state.Font
+	}, 400, 260)
+	if during != (ui.Font{}) {
+		t.Fatalf("font after build = %+v", during)
+	}
+	state.Buffer = editor.NewBuffer("new\nbuffer")
+	state.LineTop(1)
+	state.SetScrollY(0)
+	state.Font = ui.Font{Family: "Courier", Size: 15}
+	tt.Frame()
+	if during != state.Font || during.Family != "Courier" || during.Size != 15 {
+		t.Fatalf("explicit font after buffer replacement = %+v", during)
+	}
+}

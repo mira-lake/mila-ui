@@ -6,7 +6,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/motion"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"strings"
@@ -200,7 +201,7 @@ func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) u
 }
 
 func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Radius(c.Theme().Radius).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
@@ -293,7 +294,7 @@ func selectDiscloseIcon(open bool) *ui.SVG {
 }
 
 func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions, open bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	disabled := frame.IsDisabled()
 	focused := frame.FocusWithin() && !disabled
 	invalid := o.Invalid || o.Error != ""
@@ -351,9 +352,9 @@ func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, var
 	action := button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
 		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
 	if variant == SelectMinimal {
-		action.Size(20, 20).Radius(4)
+		action.Size(20, 20).Radius(theme.TokensOf(c).Radius.Small)
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	switch {
 	case action.IsDisabled():
 		action.TextColor(tok.Disabled.Icon)
@@ -368,7 +369,7 @@ func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, var
 }
 
 func styleSelectChip(c *ui.Context, chip ui.Element) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	chip.Background(tok.Selection.Surface)
 	if tok.Mode == theme.AppearanceBlack {
 		selectOutline(chip, tok.Selection.Border, 4, theme.BorderWidthBase)
@@ -469,13 +470,9 @@ func selectPopupStyle(c *ui.Context, panel, frame ui.Element, o SelectOptions, w
 	}
 	at, self, mTop, mBottom := selectPopupAnchors(o.Placement)
 	pad := selectPopupPaddingFor(o)
-	radius := c.Theme().Radius
-	if o.Variant == SelectMinimal {
-		radius = theme.RadiusPanel
-	}
-	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(panelWidth).
+	theme.TokensOf(c).ApplyFloating(panel).MinWidth(0).Width(panelWidth).
 		AttachTo(frame, at, self).AttachEdgeMargin(selectPopupEdge).Margin(mTop, 0, mBottom, 0).
-		Padding(pad).Radius(radius).Border(selectPopupBorder, theme.TokensFor(c.Theme()).Border.Floating)
+		Padding(pad)
 }
 
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
@@ -497,17 +494,17 @@ func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions
 func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
 		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
-			if c.Preferences().ReduceMotion {
+			if motion.Reduced(c, false) {
 				ui.Icon(c, icons.LoaderCircle()).Size(16, 16).AccessHidden(true)
 			} else {
 				ui.Spinner(c).Size(16, 16).AccessHidden(true)
 			}
-			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Muted)
 		})
 		return true
 	}
 	if o.Error != "" {
-		ui.Text(c, o.Error).Padding(8, 12).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Status.Danger.Text).Role(ui.RoleStatus)
+		ui.Text(c, o.Error).Padding(8, 12).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Status.Danger.Text).Role(ui.RoleStatus)
 		return true
 	}
 	return false
@@ -528,17 +525,17 @@ func MatchOption(choice SelectOption, needle string) bool {
 	return strings.Contains(strings.ToLower(text), needle)
 }
 func selectHeading(c *ui.Context, group string) {
-	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.FontCaption).FontWeight(500).TextColor(theme.TokensFor(c.Theme()).Text.Muted).Role(ui.RoleHeading)
+	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleHeading)
 }
 func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal bool) {
 	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), nil, nil)
 }
 
 func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix, suffix func()) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	padX, radius := float32(12), c.Theme().Radius
 	if minimal {
-		padX, radius = 10, 6
+		padX, radius = 10, tok.Radius.Control
 	}
 	desc := choice.Description
 	if choice.Meta != "" {
@@ -562,7 +559,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			} else if highlighted && !choice.Disabled {
 				border = tok.Border.Strong
 			}
-			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, border).Center().AccessHidden(true)
+			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Border(1, border).Center().AccessHidden(true)
 			if selected {
 				mark.Background(tok.Action.Primary).Children(func() {
 					ui.Icon(c, icons.Check()).Size(12, 12).TextColor(tok.Action.OnPrimary).AccessHidden(true)
@@ -573,13 +570,13 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			ui.Icon(c, choice.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, choice.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
+			ui.Text(c, choice.Label).FontSize(tok.Typography.Body).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
-				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Secondary).AccessHidden(true)
+				ui.Text(c, choice.Description).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary).AccessHidden(true)
 			}
 		})
 		if choice.Meta != "" {
-			ui.Text(c, choice.Meta).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
+			ui.Text(c, choice.Meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
 		}
 		if suffix != nil {
 			suffix()

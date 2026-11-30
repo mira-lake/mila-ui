@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"strings"
@@ -60,7 +61,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		previous, next = next, previous
 	}
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	disabled := o.Disabled || state == nil || values == nil
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
 	disabled = root.IsDisabled()
@@ -223,7 +224,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	root.Children(func() {
 		var label ui.Element
 		if o.Label != "" {
-			label = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
+			label = ui.Text(c, o.Label).FontSize(tok.Typography.Body).FontWeight(500)
 		}
 		c.Key("field")
 		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
@@ -245,7 +246,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				chip := ui.ButtonBase(c).Bind(h).Label(name).
 					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
-					Radius(theme.RadiusSmall).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
+					Radius(tok.Radius.Small).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
 				edge := tok.Border.Control
 				if state.duplicate == value {
 					edge = tok.Text.Muted
@@ -254,7 +255,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				if h.Focused(c) {
 					edge = tok.Focus.Ring
 				}
-				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+				if !motion.Reduced(c, o.ReduceMotion) {
 					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: theme.DurationFast})
 				}
 				chip.BorderColor(edge)
@@ -274,7 +275,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				var text ui.Element
 				chip.Children(func() {
-					text = ui.Text(c, value).Font(t.Font).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
+					text = ui.Text(c, value).Font(t.Font).FontSize(tok.Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
 					if !o.ReadOnly {
 						ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(closeColor).AccessHidden(true)
 					}
@@ -282,7 +283,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				// Compare native shaping with the committed text box, so only
 				// ellipsized values describe themselves on hover/keyboard focus.
 				if available := text.Bounds().W; available > 0 {
-					width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
+					width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: tok.Typography.Caption, Weight: 500})
 					if width > available+.5 {
 						chip.Tooltip(value)
 					}
@@ -384,7 +385,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				editor = ui.TextInputBase(c, &state.Draft)
 			}
 			editor.Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
-				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
+				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(tok.Typography.Body)
 			if armedText != "" {
 				end := utf8.RuneCountInString(state.Draft)
 				editor.SetTextSelection(end, end)
@@ -439,9 +440,9 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			frame.BorderColor(tok.Focus.InvalidRing)
 		}
 		if state.duplicate != "" {
-			ui.Text(c, i18n.Text(c, "tagInputDuplicate", map[string]any{"label": state.duplicate})).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, i18n.Text(c, "tagInputDuplicate", map[string]any{"label": state.duplicate})).Role(ui.RoleStatus).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		} else if o.Description != "" {
-			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, o.Description).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		}
 	})
 	if completion {

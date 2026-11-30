@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -131,7 +132,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 			if bottom {
 				scroll.Reverse()
 			}
-			reduced := c.Preferences().ReduceMotion
+			reduced := motion.Reduced(c, false)
 			enterY, exitY := float32(-8), float32(-6)
 			if bottom {
 				enterY, exitY = 8, 6
@@ -187,12 +188,12 @@ func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Token
 		case overlay.WindowTheme:
 			return theme.TokensForAppearance(appearance)
 		case overlay.MaterialOnly:
-			tok := theme.TokensFor(host)
+			tok := theme.TokensOf(c)
 			tok.Surface.Overlay = appearance.Overlay
 			return tok
 		}
 	}
-	return theme.TokensFor(host)
+	return theme.TokensOf(c)
 }
 
 type stackMaterialPalette struct {
@@ -244,7 +245,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 		} else {
 			scroll.Padding(scrollShadowPadding)
 		}
-		reduced := c.Preferences().ReduceMotion
+		reduced := motion.Reduced(c, false)
 		if bottom {
 			if reduced {
 				scroll.Transition(ui.ElementTransition{Position: true, Duration: -1})

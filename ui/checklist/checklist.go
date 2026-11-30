@@ -32,6 +32,7 @@ type TaskChecklistOptions struct {
 // key. Every supplied item is constructed; large histories need a separately
 // designed virtualized view.
 func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
+	tok := theme.TokensOf(c)
 	title := o.Title
 	if title == "" {
 		title = i18n.Text(c, "checklistLabel", nil)
@@ -45,7 +46,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 		c.Key("header")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, title).FontSize(theme.FontSection).FontWeight(600).MinWidth(0).Grow(1)
+				ui.Text(c, title).FontSize(tok.Typography.Section).FontWeight(600).MinWidth(0).Grow(1)
 				if o.ShowSummary && len(o.Items) > 0 {
 					done := 0
 					for _, item := range o.Items {
@@ -54,11 +55,11 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 						}
 					}
 					ui.Text(c, i18n.Text(c, "checklistSummary", map[string]any{"done": done, "total": len(o.Items)})).
-						FontSize(theme.FontCaption).LineHeight(1.6).TextColor(c.Theme().TextMuted).MinWidth(0)
+						FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(c.Theme().TextMuted).MinWidth(0)
 				}
 			})
 			if o.Description != "" {
-				ui.Text(c, o.Description).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, o.Description).FontSize(tok.Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 		})
 		c.Key("items")
@@ -78,7 +79,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 							Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": item.Title, "state": item.State.Text(c)})).Children(func() {
 							c.Key("marker")
 							statuspkg.TaskMarker(c, statuspkg.TaskMarkerOptions{State: item.State, ReduceMotion: o.ReduceMotion}).Margin(3, 0, 0, 0)
-							label := ui.Text(c, item.Title).FontSize(theme.FontBody).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)
+							label := ui.Text(c, item.Title).FontSize(tok.Typography.Body).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)
 							switch item.State {
 							case statuspkg.StatusDone:
 								label.TextColor(c.Theme().TextMuted).Strikethrough()
@@ -103,7 +104,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 					})
 					if item.Detail != "" {
 						c.Key("detail")
-						status.DescribedBy(ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).
+						status.DescribedBy(ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).
 							TextColor(c.Theme().TextMuted).PaddingStart(statuspkg.TaskMarkerSize + theme.SpaceControl))
 					}
 				})
