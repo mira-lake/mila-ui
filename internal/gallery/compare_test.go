@@ -49,7 +49,11 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 				if !strings.Contains(code, "model.Pane") {
 					t.Fatalf("Compare-03 code should bind model.Pane, got:\n%s", code)
 				}
-				mustClick(t, tt, compareCopy("zh-Hans", "ToggleSweep"))
+				btn, ok := tt.AccessByRole(ui.RoleButton, compareCopy("zh-Hans", "ToggleSweep"))
+				if !ok {
+					t.Fatalf("missing Compare-03 sweep toggle button")
+				}
+				tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
 				tt.Advance(700 * time.Millisecond)
 				if s.Compare.Wipe.Pane != "after" || s.Compare.Wipe.Switches != 1 {
 					t.Fatalf("Compare-03 toggle did not switch pane: pane=%q switches=%d", s.Compare.Wipe.Pane, s.Compare.Wipe.Switches)

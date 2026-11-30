@@ -22,8 +22,15 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 			tt := ui.NewTester(s.View, 1440, 1000)
 			entry, _ := LookupCatalogID(id)
 			for range 2 {
-				if err := tt.Click(navigationText("zh-Hans", entry.NavigationModule)); err != nil {
-					t.Fatal(err)
+				moduleLabel := navigationText("zh-Hans", entry.NavigationModule)
+				if err := tt.Click(moduleLabel); err != nil {
+					// Deep variants inside a large module may have been revealed below the
+					// module header; scroll back to the top of the sidebar before clicking it.
+					s.NavScroll.Y = 0
+					tt.Frame()
+					if err := tt.Click(moduleLabel); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if s.Mode != "module" {
 					t.Fatal("module row did not navigate")

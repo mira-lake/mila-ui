@@ -18,12 +18,15 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	tt := ui.NewTesterWith(s.View, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
-	if len(s.Browser.Expanded) == 0 || len(s.Browser.SearchExpanded) == 0 {
-		t.Fatal("expected Browser.Expanded and Browser.SearchExpanded to be populated")
+	if len(s.Browser.SearchExpanded) == 0 {
+		t.Fatal("expected Browser.SearchExpanded to be populated")
 	}
 
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
+	if len(s.Browser.Expanded) == 0 {
+		t.Fatal("expected Browser.Expanded to be populated after rendering normal detail view")
+	}
 	if len(s.Browser.Documents) == 0 {
 		t.Fatal("expected Browser.Documents to be populated after rendering detail view")
 	}
