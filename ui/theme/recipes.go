@@ -33,13 +33,13 @@ func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4
 func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
 	if tok.Mode == AppearanceBlack {
 		spec := tok.OLEDCornerSpec(false, CornerBracketRest)
-		return ApplyCornerBrackets(el, RadiusCard, spec)
+		return ApplyCornerBrackets(el, tok.Radius.Card, spec)
 	}
 	border := tok.Border.Subtle
 	if tok.HighContrast {
 		border = tok.Border.Base
 	}
-	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(RadiusCard)
+	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(tok.Radius.Card)
 }
 
 // ApplyPanel is the theme-resolved shorthand for TokensFor(t).ApplyPanel(el).
@@ -55,7 +55,7 @@ func (tok Tokens) ApplyInset(el ui.Element) ui.Element {
 	if tok.Mode == AppearanceBlack || tok.HighContrast {
 		border = tok.Border.Base
 	}
-	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, border).Radius(RadiusControl)
+	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, border).Radius(tok.Radius.Control)
 }
 
 // ApplyInset is the theme-resolved shorthand for TokensFor(t).ApplyInset(el).
@@ -67,7 +67,7 @@ func ApplyInset(el ui.Element, t *ui.Theme) ui.Element {
 // whose border serves as its primary visual boundary. It uses Border.Control
 // (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across all appearances).
 func (tok Tokens) ApplyControl(el ui.Element) ui.Element {
-	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.Border.Control).Radius(RadiusControl)
+	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.Border.Control).Radius(tok.Radius.Control)
 }
 
 // ApplyControl is the theme-resolved shorthand for TokensFor(t).ApplyControl(el).
@@ -92,9 +92,9 @@ func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.El
 	styled := tok.ApplyFloatingMaterial(el, appearances...)
 	if tok.Mode == AppearanceBlack {
 		spec := tok.OLEDCornerSpec(true, CornerBracketRest)
-		return ApplyCornerBrackets(styled, RadiusPanel, spec)
+		return ApplyCornerBrackets(styled, tok.Radius.Panel, spec)
 	}
-	return styled.Border(BorderWidthBase, tok.Border.Floating).Radius(RadiusPanel)
+	return styled.Border(BorderWidthBase, tok.Border.Floating).Radius(tok.Radius.Panel)
 }
 
 // ApplyFloatingMaterial applies the floating surface fill and shadow using
@@ -112,6 +112,9 @@ func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearanc
 func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
 	if tok.Mode == AppearanceBlack {
 		bg = rgb000000
+	}
+	if tok.ReduceTransparency {
+		bg.A = 255
 	}
 	if bg.A < 255 {
 		return el.Material(floatingBlurMaterial{radius: 12, tint: bg})
@@ -164,7 +167,7 @@ func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef
 		bg = black.Mix(opaque, fillMix)
 		border = black.Mix(opaque, edgeMix)
 	case AppearanceDark:
-		overlayRef = rgb2A2A27
+		overlayRef = Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .12, .48
@@ -172,7 +175,7 @@ func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	default:
-		overlayRef = rgbFFFFFF
+		overlayRef = Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 		fillAlpha, edgeAlpha := float32(.10), float32(.14)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .08, .38
@@ -258,6 +261,21 @@ func ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
 // hovered, and pressed states for both quiet (Surface/SurfaceHover/SurfacePressed)
 // and solid (Fill/FillHover/FillPressed) emphasis levels.
 func ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool) ui.Element {
+	return (Tokens{Radius: RadiusTokensFor(RadiusCompact)}).ApplyToneInteractive(el, tone, solid, hovered, pressed)
+}
+
+// ApplyToneSurface applies a resting semantic face with the current small radius.
+func (tok Tokens) ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
+	return tok.ApplyToneInteractive(el, tone, solid, false, false)
+}
+
+// ApplyToneBorder applies the semantic perimeter and current small radius.
+func (tok Tokens) ApplyToneBorder(el ui.Element, tone Tone) ui.Element {
+	return el.Border(BorderWidthBase, tone.Border).Radius(tok.Radius.Small)
+}
+
+// ApplyToneInteractive styles a semantic control for its current interaction state.
+func (tok Tokens) ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool) ui.Element {
 	if solid {
 		fill := tone.Fill
 		switch {
@@ -266,7 +284,7 @@ func ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool
 		case hovered:
 			fill = tone.FillHover
 		}
-		return el.Background(fill).Border(BorderWidthBase, fill).Radius(RadiusSmall)
+		return el.Background(fill).Border(BorderWidthBase, fill).Radius(tok.Radius.Small)
 	}
 	bg := tone.Surface
 	switch {
@@ -275,7 +293,7 @@ func ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool
 	case hovered:
 		bg = tone.SurfaceHover
 	}
-	return el.Background(bg).Border(BorderWidthBase, tone.Border).Radius(RadiusSmall)
+	return el.Background(bg).Border(BorderWidthBase, tone.Border).Radius(tok.Radius.Small)
 }
 
 // ConfigureFocusRing configures MyGo's native keyboard focus ring color and
@@ -300,7 +318,7 @@ func ConfigureFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
 // overwriting borders or leading selection marks. It replaces an existing
 // DrawOver painter, including OLED corner brackets installed by ApplyPanel.
 func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
-	return tok.ApplyFocusRingRadius(el, RadiusControl, invalid)
+	return tok.ApplyFocusRingRadius(el, tok.Radius.Control, invalid)
 }
 
 // ApplyFocusRingRadius paints the outer focus or invalid ring around el via
@@ -408,7 +426,7 @@ func (tok Tokens) applyInteractive(el ui.Element, selected, hovered, pressed boo
 	if selected {
 		boundary = tok.Selection.Border
 	}
-	el.Radius(RadiusControl).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, boundary)
+	el.Radius(tok.Radius.Control).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, boundary)
 	if selected {
 		mark := tok.Selection.Mark
 		el.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -437,7 +455,7 @@ func ApplyInteractive(el ui.Element, t *ui.Theme, selected, hovered, pressed boo
 // ApplyDisabled styles an unavailable control container using the dedicated
 // Disabled surface and border tokens across all three appearances.
 func (tok Tokens) ApplyDisabled(el ui.Element) ui.Element {
-	return el.Background(tok.Disabled.Surface).Border(BorderWidthBase, tok.Disabled.Border).Radius(RadiusControl)
+	return el.Background(tok.Disabled.Surface).Border(BorderWidthBase, tok.Disabled.Border).Radius(tok.Radius.Control)
 }
 
 // ApplyDisabled is the theme-resolved shorthand for TokensFor(t).ApplyDisabled.

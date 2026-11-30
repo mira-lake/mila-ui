@@ -76,13 +76,6 @@ func Catalog(t *ui.Theme) []TokenSpec {
 	return catalogFromTokens(TokensFor(t))
 }
 
-// CatalogForAppearance enumerates every semantic color token resolved from an
-// adopted Appearance, including overlay opacity, HighContrast, and
-// HighContrastDiff settings.
-func CatalogForAppearance(a *Appearance) []TokenSpec {
-	return catalogFromTokens(TokensForAppearance(a))
-}
-
 func catalogFromTokens(tok Tokens) []TokenSpec {
 	canvas := tok.Surface.Canvas
 	base := tok.Surface.Base
@@ -129,10 +122,10 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupDisabled, Name: "Disabled.Border", GoExpr: "tok.Disabled.Border", Role: "Unavailable control outline", Color: tok.Disabled.Border, Against: base, AgainstName: "Surface.Base", IsStroke: true},
 
 		// Brand (4)
-		TokenSpec{Group: GroupBrand, Name: "Brand.Primary", GoExpr: "tok.Brand.Primary", Role: "Mila clay product accent", Color: tok.Brand.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
-		TokenSpec{Group: GroupBrand, Name: "Brand.Surface", GoExpr: "tok.Brand.Surface", Role: "Restrained clay tint fill", Color: tok.Brand.Surface},
-		TokenSpec{Group: GroupBrand, Name: "Brand.Border", GoExpr: "tok.Brand.Border", Role: "Restrained clay outline", Color: tok.Brand.Border, IsStroke: true},
-		TokenSpec{Group: GroupBrand, Name: "Brand.Text", GoExpr: "tok.Brand.Text", Role: "Legible clay label ink", Color: tok.Brand.Text, Against: Composite(tok.Brand.Surface, base), AgainstName: "Brand.Surface/Base", Contrast: ContrastRequireText},
+		TokenSpec{Group: GroupBrand, Name: "Brand.Primary", GoExpr: "tok.Brand.Primary", Role: "Editorial accent", Color: tok.Brand.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
+		TokenSpec{Group: GroupBrand, Name: "Brand.Surface", GoExpr: "tok.Brand.Surface", Role: "Restrained editorial tint fill", Color: tok.Brand.Surface},
+		TokenSpec{Group: GroupBrand, Name: "Brand.Border", GoExpr: "tok.Brand.Border", Role: "Restrained editorial outline", Color: tok.Brand.Border, IsStroke: true},
+		TokenSpec{Group: GroupBrand, Name: "Brand.Text", GoExpr: "tok.Brand.Text", Role: "Legible editorial label ink", Color: tok.Brand.Text, Against: Composite(tok.Brand.Surface, base), AgainstName: "Brand.Surface/Base", Contrast: ContrastRequireText},
 
 		// Actions (25)
 		TokenSpec{Group: GroupAction, Name: "Action.Primary", GoExpr: "tok.Action.Primary", Role: "Primary task action fill", Color: tok.Action.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
@@ -236,13 +229,12 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupChart, Name: "Chart.Live", GoExpr: "tok.Chart.Live", Role: "Primary live data series", Color: tok.Chart.Live, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
 		TokenSpec{Group: GroupChart, Name: "Chart.Threshold", GoExpr: "tok.Chart.Threshold", Role: "Limit or warning line", Color: tok.Chart.Threshold, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
 	)
-	seriesNames := [8]string{"Sky", "Mint", "Clay", "Amber", "Lavender", "Coral", "Teal", "Lime"}
 	for i, col := range tok.Chart.Series {
 		specs = append(specs, TokenSpec{
 			Group:       GroupChart,
 			Name:        fmt.Sprintf("Chart.Series[%d]", i),
 			GoExpr:      fmt.Sprintf("tok.Chart.Series[%d]", i),
-			Role:        fmt.Sprintf("Categorical series %d (%s)", i+1, seriesNames[i]),
+			Role:        fmt.Sprintf("Categorical series %d", i+1),
 			Color:       col,
 			Against:     base,
 			AgainstName: "Surface.Base",

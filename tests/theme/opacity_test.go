@@ -9,7 +9,7 @@ import (
 )
 
 func TestOverlayOpacityOnlyChangesOverlayAlpha(t *testing.T) {
-	options := theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true, HighContrastDiff: true}
+	options := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true}
 	base := theme.NewAppearance(options)
 	for _, tc := range []struct {
 		name string
@@ -83,5 +83,19 @@ func TestScaleAlphaPreservesExistingTransparency(t *testing.T) {
 		if got.A != tc.want || got.R != color.R || got.G != color.G || got.B != color.B {
 			t.Errorf("ScaleAlpha(%v, %v) = %v, want original RGB and alpha %d", color, tc.scale, got, tc.want)
 		}
+	}
+}
+
+func TestOpacityPreferenceSurvivesBlackMode(t *testing.T) {
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true, HighContrastDiff: true, OverlayOpacity: .85}
+	black := theme.NewAppearance(opts)
+	if black.Options != opts || black.Overlay != ui.RGB(0, 0, 0) {
+		t.Fatal("black material or retained preference changed")
+	}
+	opts = black.Options
+	opts.Mode = theme.AppearanceLight
+	light := theme.NewAppearance(opts)
+	if light.Options != opts || light.Overlay.A != ui.RGB(255, 255, 255).Alpha(.85).A {
+		t.Fatal("returning to light lost the overlay preference")
 	}
 }

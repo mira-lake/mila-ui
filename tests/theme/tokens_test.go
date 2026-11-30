@@ -37,8 +37,27 @@ func allAppearanceCombos() []theme.AppearanceOptions {
 	return out
 }
 
+func allPresetCombos() []theme.AppearanceOptions {
+	var out []theme.AppearanceOptions
+	for _, o := range allAppearanceCombos() {
+		if o.Mode == theme.AppearanceBlack {
+			out = append(out, o)
+			continue
+		}
+		for _, p := range theme.PresetsFor(o.Mode) {
+			if o.Mode == theme.AppearanceDark {
+				o.DarkPreset = p.ID
+			} else {
+				o.LightPreset = p.ID
+			}
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 func comboName(o theme.AppearanceOptions) string {
-	return fmt.Sprintf("%s/hc=%t/hcd=%t", o.Mode, o.HighContrast, o.HighContrastDiff)
+	return fmt.Sprintf("%s/%s%s/hc=%t/hcd=%t", o.Mode, o.LightPreset, o.DarkPreset, o.HighContrast, o.HighContrastDiff)
 }
 
 // collectTokenColorPaths recursively walks theme.Tokens via reflection,
@@ -110,7 +129,7 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 }
 
 func TestCatalogPassesWCAGAcrossAllAppearances(t *testing.T) {
-	for _, opts := range allAppearanceCombos() {
+	for _, opts := range allPresetCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			specs := theme.CatalogForAppearance(app)
@@ -152,8 +171,13 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 		}
 	}
 
-	for _, opts := range allAppearanceCombos() {
-		t.Run(comboName(opts), func(t *testing.T) {
+	combos := allPresetCombos()
+	for _, opts := range combos {
+		opts.PanelMaterial = theme.PanelTranslucent
+		combos = append(combos, opts)
+	}
+	for _, opts := range combos {
+		t.Run(fmt.Sprintf("%s/material=%d", comboName(opts), opts.PanelMaterial), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			tok := theme.TokensForAppearance(app)
 
@@ -164,6 +188,7 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 				{"Canvas", tok.Surface.Canvas},
 				{"Base", tok.Surface.Base},
 				{"Inset", tok.Surface.Inset},
+				{"Subtle", tok.Surface.Subtle}, {"Raised", tok.Surface.Raised}, {"Overlay", theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)},
 			}
 
 			// Neutral text ladder (Primary..Muted all >= 4.5:1 on Canvas, Base, Inset).
@@ -243,7 +268,7 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 			}
 
 			// Selection roles on Canvas & Base.
-			for _, bd := range backdrops[:2] {
+			for _, bd := range backdrops {
 				check(t, "Selection.Border/"+bd.name, tok.Selection.Border, bd.col, theme.ContrastNonText)
 				check(t, "Selection.Mark/"+bd.name, tok.Selection.Mark, bd.col, theme.ContrastNonText)
 				check(t, "Selection.Track/"+bd.name, tok.Selection.Track, bd.col, theme.ContrastNonText)
@@ -253,7 +278,7 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 			}
 
 			// Chart roles on Canvas & Base.
-			for _, bd := range backdrops[:2] {
+			for _, bd := range backdrops {
 				check(t, "Chart.Axis/"+bd.name, tok.Chart.Axis, bd.col, theme.ContrastNormalText)
 				check(t, "Chart.Cursor/"+bd.name, tok.Chart.Cursor, bd.col, theme.ContrastNonText)
 				check(t, "Chart.Live/"+bd.name, tok.Chart.Live, bd.col, theme.ContrastNonText)
@@ -264,7 +289,7 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 			}
 
 			// Diff roles on Canvas & Base.
-			for _, bd := range backdrops[:2] {
+			for _, bd := range backdrops {
 				check(t, "Diff.AddedText/"+bd.name, tok.Diff.AddedText, theme.Composite(tok.Diff.AddedSurface, bd.col), theme.ContrastNormalText)
 				check(t, "Diff.DeletedText/"+bd.name, tok.Diff.DeletedText, theme.Composite(tok.Diff.DeletedSurface, bd.col), theme.ContrastNormalText)
 				check(t, "Diff.ModifiedText/"+bd.name, tok.Diff.ModifiedText, theme.Composite(tok.Diff.ModifiedSurface, bd.col), theme.ContrastNormalText)
@@ -303,7 +328,7 @@ func TestSubtleScrimPreservesMoreBackdrop(t *testing.T) {
 }
 
 func TestProgressContrastAcrossAllAppearances(t *testing.T) {
-	for _, opts := range allAppearanceCombos() {
+	for _, opts := range allPresetCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
 			tok := theme.TokensForOptions(opts)
 			arcs := []struct {
@@ -523,7 +548,7 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 }
 
 func TestTokensForZeroAlloc(t *testing.T) {
-	for _, opts := range allAppearanceCombos() {
+	for _, opts := range allPresetCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			if allocs := testing.AllocsPerRun(100, func() {
