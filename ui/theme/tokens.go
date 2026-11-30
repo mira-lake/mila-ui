@@ -241,10 +241,11 @@ type Tokens struct {
 
 var fallbackLightTheme = Theme(false)
 
-// TokensFor resolves the semantic token set from a window *ui.Theme without heap
-// allocation. Prefer TokensForAppearance when an adopted *Appearance is
-// available because a bare *ui.Theme cannot carry explicit HighContrast,
-// HighContrastDiff, or OverlayOpacity settings.
+// TokensFor resolves roles derivable from a native theme, including its UI font,
+// base size, corner radius and recognizable preset colors. It infers high contrast
+// from native styling. Use Adopt or WithAppearance with TokensOf, or call
+// app.Tokens(), to retain PanelMaterial, Tint, custom MonoFont and ReadingFont,
+// and explicit HighContrast and HighContrastDiff settings.
 func TokensFor(t *ui.Theme) Tokens {
 	if t == nil {
 		t = fallbackLightTheme

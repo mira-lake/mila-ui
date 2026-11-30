@@ -141,8 +141,10 @@ var oledSpec = func() paletteSpec {
 	return p
 }()
 
-// PresetsFor lists selectable palettes in display order. Black has no variants.
+// PresetsFor lists selectable palettes in display order. Empty or unknown modes
+// use the light palettes. Black has no variants.
 func PresetsFor(mode AppearanceMode) []PresetInfo {
+	mode = mode.normalized()
 	var out []PresetInfo
 	for i := range builtinSpecs {
 		p := &builtinSpecs[i]
@@ -154,6 +156,7 @@ func PresetsFor(mode AppearanceMode) []PresetInfo {
 }
 
 func resolveSpec(mode AppearanceMode, id PresetID) *paletteSpec {
+	mode = mode.normalized()
 	if mode == AppearanceBlack {
 		return &oledSpec
 	}

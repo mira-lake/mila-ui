@@ -1,6 +1,7 @@
 package theme_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -12,6 +13,12 @@ var _ = map[theme.AppearanceOptions]struct{}{}
 func TestPresetFamilies(t *testing.T) {
 	if theme.PresetsFor(theme.AppearanceBlack) != nil {
 		t.Fatal("black has no selectable palettes")
+	}
+	light := theme.PresetsFor(theme.AppearanceLight)
+	for _, mode := range []theme.AppearanceMode{"", "unknown"} {
+		if got := theme.PresetsFor(mode); !slices.Equal(got, light) {
+			t.Errorf("PresetsFor(%q) = %v, want %v", mode, got, light)
+		}
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		seen := map[[2]ui.Color]bool{}
@@ -40,6 +47,23 @@ func TestPresetFamilies(t *testing.T) {
 	green := ember.Accent.Green
 	if green.Text != ui.Hex("#74C385") || green.FillHover != ui.Hex("#30633C") || theme.ContrastRatio(green.Text, theme.Composite(green.SurfacePressed, ember.Surface.Overlay)) < 4.54 {
 		t.Fatal("green ink on floating surface")
+	}
+}
+
+func TestBareThemeSelectionMatchesAppearance(t *testing.T) {
+	for _, opts := range allPresetCombos() {
+		if opts.HighContrastDiff {
+			continue
+		}
+		presetAccent := theme.NewAppearance(opts).Theme.Accent
+		for _, accent := range []ui.Color{{}, ui.RGB(153, 59, 122), presetAccent} {
+			opts.Accent = accent
+			app := theme.NewAppearance(opts)
+			want, got := app.Tokens(), theme.TokensFor(app.Theme)
+			if got.Selection != want.Selection {
+				t.Errorf("%s/%q high contrast %v accent %v: bare selection %+v, want %+v", got.Mode, got.Preset, opts.HighContrast, accent, got.Selection, want.Selection)
+			}
+		}
 	}
 }
 

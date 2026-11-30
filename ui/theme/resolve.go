@@ -60,20 +60,24 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	text.OnAccent = action.OnPrimary
 	focus := buildFocusTokens(t, spec, mode, highContrast)
 	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)
-	if spec.ID == PresetQuietNoir && o.Accent.A == 0 {
+	// The native accent and focus baselines are shared by both contrast modes.
+	// A seed matching the preset fill can still move an independent focus color
+	// onto that fill, as on palettes with a distinct default selection.
+	customAccent := o.Accent.A != 0 || t.Accent != spec.action || (t.Focus == t.Accent && t.Focus != spec.focus)
+	if spec.ID == PresetQuietNoir && !customAccent {
 		selection.Surface, selection.SurfaceHover, selection.SurfacePressed = white.Alpha(.10), white.Alpha(.14), white.Alpha(.18)
 		selection.Border, selection.Mark, selection.Text = white.Alpha(.36), t.Focus, quietSelectionText
 		if highContrast {
 			selection.Border = white
 		}
 	}
-	if spec.ID == PresetMistSlate && o.Accent.A == 0 {
+	if spec.ID == PresetMistSlate && !customAccent {
 		selection.Surface = mistSelection
 		selection.SurfaceHover = mistSelection.Mix(t.Focus, .08)
 		selection.SurfacePressed = mistSelection.Mix(t.Focus, .16)
 		selection.Border, selection.Mark = t.Focus, t.Focus
 	}
-	if o.Accent.A != 0 {
+	if customAccent {
 		resolveAccentInks(t, surface, &action, &selection, highContrast)
 	}
 	diff := diffTokensFor(surface.Canvas, surface.Base, mode, ed)

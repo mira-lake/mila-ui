@@ -1,9 +1,10 @@
 package theme_test
 
 import (
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 func TestAppearancePassScope(t *testing.T) {
@@ -32,6 +33,52 @@ func TestAppearancePassScope(t *testing.T) {
 	tt.Frame()
 	adopt = false
 	tt.Frame()
+}
+
+func TestReducedTransparencyOverlayFallback(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		native := theme.Theme(dark)
+		for _, overlay := range []ui.Color{{}, ui.RGBA(92, 77, 61, 0)} {
+			app := &theme.Appearance{Theme: native, Overlay: overlay}
+			want := overlay
+			if overlay == (ui.Color{}) {
+				want = theme.OverlaySurfaceColor(native)
+			}
+			want.A = 255
+			ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				if got := theme.TokensOf(c).Surface.Overlay; got != want || app.Overlay != overlay {
+					t.Errorf("dark=%v source=%v: resolved %v, want %v, retained %v", dark, overlay, got, want, app.Overlay)
+				}
+			}, 80, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
+		}
+	}
+}
+
+func TestSharedThemeBindings(t *testing.T) {
+	root := theme.NewAppearance(theme.AppearanceOptions{})
+	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	child := *parent
+	child.Overlay = ui.RGB(30, 40, 50)
+	ui.NewTester(func(c *ui.Context) {
+		check := func(want *theme.Appearance) {
+			t.Helper()
+			if got := theme.TokensOf(c); got.Surface.Overlay != want.Overlay || theme.AppearanceOf(c) != want {
+				t.Fatalf("overlay %v, want %v", got.Surface.Overlay, want.Overlay)
+			}
+		}
+		theme.Adopt(c, root)
+		theme.WithAppearance(c, parent, func() {
+			check(parent)
+			theme.WithAppearance(c, &child, func() { check(&child) })
+			check(parent)
+		})
+		ui.Themed(c, parent.Theme).Children(func() { check(&child) })
+		check(root)
+		theme.Adopt(c, parent)
+		theme.WithAppearance(c, &child, func() { check(&child) })
+		check(parent)
+	}, 80, 60)
 }
 
 func TestAppearanceKeyAndOverflow(t *testing.T) {

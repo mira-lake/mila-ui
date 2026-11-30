@@ -11,9 +11,15 @@ type appearanceSlot struct {
 	ok    bool
 }
 
+// A slot index stays valid for the pass even when the overflow slice grows.
+type appearanceBinding struct {
+	app   *Appearance
+	index int
+}
+
 type appearanceScope struct {
 	passRoot     ui.Element
-	root, active *Appearance
+	root, active appearanceBinding
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
@@ -30,42 +36,50 @@ func (s *appearanceScope) syncPass(root ui.Element) {
 		return
 	}
 	s.passRoot = root
-	s.active, s.root = nil, nil
+	s.active, s.root = appearanceBinding{}, appearanceBinding{}
 	clear(s.slots[:s.count])
 	s.count = 0
 	clear(s.overflow)
 	s.overflow = s.overflow[:0]
 }
 
-func (s *appearanceScope) slot(t *ui.Theme) *appearanceSlot {
+func (s *appearanceScope) slot(index int) *appearanceSlot {
+	if index < len(s.slots) {
+		return &s.slots[index]
+	}
+	return &s.overflow[index-len(s.slots)]
+}
+
+func (s *appearanceScope) findSlot(t *ui.Theme) int {
 	for i := 0; i < s.count; i++ {
 		if s.slots[i].theme == t {
-			return &s.slots[i]
+			return i
 		}
 	}
 	for i := range s.overflow {
 		if s.overflow[i].theme == t {
-			return &s.overflow[i]
+			return len(s.slots) + i
 		}
 	}
-	return nil
+	return -1
 }
 
-func (s *appearanceScope) recordSlot(a *Appearance) *appearanceSlot {
-	if slot := s.slot(a.Theme); slot != nil {
-		if slot.app != a {
-			slot.app, slot.ok = a, false
+func (s *appearanceScope) recordSlot(a *Appearance) appearanceBinding {
+	index := s.findSlot(a.Theme)
+	if index < 0 {
+		if s.count < len(s.slots) {
+			index = s.count
+			s.count++
+		} else {
+			index = len(s.slots) + len(s.overflow)
+			s.overflow = append(s.overflow, appearanceSlot{})
 		}
-		return slot
 	}
-	slot := appearanceSlot{theme: a.Theme, app: a}
-	if s.count < len(s.slots) {
-		s.slots[s.count] = slot
-		s.count++
-		return &s.slots[s.count-1]
+	slot := s.slot(index)
+	if slot.app != a {
+		slot.theme, slot.app, slot.ok = a.Theme, a, false
 	}
-	s.overflow = append(s.overflow, slot)
-	return &s.overflow[len(s.overflow)-1]
+	return appearanceBinding{app: a, index: index}
 }
 
 // Adopt binds app to the window for this build pass. A nil appearance clears the binding.
@@ -75,17 +89,16 @@ func Adopt(c *ui.Context, app *Appearance) {
 	}
 	s := windowScope(c.Root())
 	if app == nil || app.Theme == nil {
-		if s.root != nil {
-			if slot := s.slot(s.root.Theme); slot != nil && slot.app == s.root {
+		if s.root.app != nil {
+			if slot := s.slot(s.root.index); slot.app == s.root.app {
 				slot.app, slot.ok = nil, false
 			}
 		}
-		s.root = nil
+		s.root = appearanceBinding{}
 		return
 	}
 	c.SetTheme(app.Theme)
-	s.root = app
-	s.recordSlot(app)
+	s.root = s.recordSlot(app)
 }
 
 // WithAppearance builds a themed column. Give each distinct deferred subtree
@@ -104,26 +117,25 @@ func WithAppearance(c *ui.Context, app *Appearance, build func()) ui.Element {
 	el := ui.Themed(c, app.Theme)
 	s := windowScope(c.Root())
 	prev := s.active
-	s.active = app
+	s.active = s.recordSlot(app)
 	defer func() { s.active = prev }()
-	s.recordSlot(app)
 	if build != nil {
 		el.Children(build)
 	}
 	return el
 }
 
-func (s *appearanceScope) matching(t *ui.Theme) *Appearance {
-	if s.active != nil && s.active.Theme == t {
+func (s *appearanceScope) matching(t *ui.Theme) appearanceBinding {
+	if s.active.app != nil && s.active.app.Theme == t {
 		return s.active
 	}
-	if s.root != nil && s.root.Theme == t {
+	if s.root.app != nil && s.root.app.Theme == t {
 		return s.root
 	}
-	if slot := s.slot(t); slot != nil {
-		return slot.app
+	if index := s.findSlot(t); index >= 0 {
+		return appearanceBinding{app: s.slot(index).app, index: index}
 	}
-	return nil
+	return appearanceBinding{}
 }
 
 // AppearanceOf returns the appearance matching the current theme during this pass.
@@ -131,7 +143,7 @@ func AppearanceOf(c *ui.Context) *Appearance {
 	if c == nil || !c.Root().Valid() {
 		return nil
 	}
-	return windowScope(c.Root()).matching(c.Theme())
+	return windowScope(c.Root()).matching(c.Theme()).app
 }
 
 // TokensOf resolves the current theme and caches adopted tokens for this pass.
@@ -141,17 +153,12 @@ func TokensOf(c *ui.Context) Tokens {
 	}
 	s := windowScope(c.Root())
 	t := c.Theme()
-	slot := s.slot(t)
-	if slot != nil && slot.app != nil {
-		// A synchronous ancestor may resume after a child registered a different
-		// appearance for its theme pointer. Keep the child's deferred binding intact.
-		a := slot.app
-		if s.active != nil && s.active.Theme == t {
-			a = s.active
-		} else if s.root != nil && s.root.Theme == t {
-			a = s.root
-		}
-		if a != slot.app {
+	binding := s.matching(t)
+	if a := binding.app; a != nil {
+		slot := s.slot(binding.index)
+		// A child sharing its parent's theme owns the deferred binding even
+		// after the synchronous parent resumes.
+		if slot.app != a {
 			return a.contextTokens(c)
 		}
 		if !slot.ok {
@@ -170,6 +177,9 @@ func (a *Appearance) contextTokens(c *ui.Context) Tokens {
 	// Resolve contrasts against the actual floating material in this window.
 	view := *a
 	if reduce {
+		if view.Overlay == (ui.Color{}) {
+			view.Overlay = OverlaySurfaceColor(view.Theme)
+		}
 		view.Overlay.A = 255
 	}
 	tok := view.Tokens()

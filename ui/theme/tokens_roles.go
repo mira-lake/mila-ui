@@ -464,6 +464,11 @@ func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, s
 		selHover = primaryFill.Alpha(.19)
 		selPress = primaryFill.Alpha(.26)
 		selBorder = adjustContrast(primaryFill, surface.Base, ContrastNonText+0.2, false)
+		if highContrast {
+			// The border also meets the selected face. Apply the same floor when
+			// an explicit accent reproduces the preset's native action colors.
+			selBorder = adjustContrast(selBorder, Composite(selRow, surface.Base), ContrastNormalText, false)
+		}
 		selMark = selBorder
 		selText = text.Primary
 		selTrack = primaryFill

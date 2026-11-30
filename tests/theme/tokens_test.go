@@ -124,7 +124,7 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 		}
 	}
 	if len(want) < 200 {
-		t.Fatalf("expected full V3 color token inventory (>=200 fields), got %d", len(want))
+		t.Fatalf("expected full semantic color token inventory (>=200 fields), got %d", len(want))
 	}
 }
 

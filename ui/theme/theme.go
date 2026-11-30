@@ -74,6 +74,13 @@ const (
 	AppearanceBlack AppearanceMode = "black"
 )
 
+func (mode AppearanceMode) normalized() AppearanceMode {
+	if mode == AppearanceDark || mode == AppearanceBlack {
+		return mode
+	}
+	return AppearanceLight
+}
+
 // ModeOf classifies a window's adopted theme. A dark theme with an opaque
 // black background uses the black appearance roles.
 func ModeOf(t *ui.Theme) AppearanceMode {
@@ -120,10 +127,7 @@ type Appearance struct {
 
 // NewAppearance constructs an initialized Appearance, resolving an empty Mode to AppearanceLight.
 func NewAppearance(o AppearanceOptions) *Appearance {
-	mode := o.Mode
-	if mode != AppearanceDark && mode != AppearanceBlack {
-		mode = AppearanceLight
-	}
+	mode := o.Mode.normalized()
 	spec := o.preset(mode)
 	native := spec.native
 	t := &native
@@ -207,7 +211,7 @@ func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 
 // FloatingBorderColor returns the legacy theme-only perimeter color for
 // floating panels (full Border in OLED Black, 65% alpha otherwise). Prefer
-// Tokens.Border.Floating for V3 floating surfaces, which calibrates Light (.82
+// Tokens.Border.Floating for semantic floating surfaces, which calibrates Light (.82
 // alpha), Dark (white-mixed rim), and HighContrast borders.
 func FloatingBorderColor(t *ui.Theme) ui.Color {
 	if t == nil {
