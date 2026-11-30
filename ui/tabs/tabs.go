@@ -9,13 +9,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Variant selects an underlined strip, individually outlined cards, or an inset deck rail.
+// Variant selects an underlined strip, individually outlined cards, an inset
+// deck rail, or a clean underline strip with elastic string-like hover indicators.
 type Variant uint8
 
 const (
+	// TabsLine renders an underlined strip with hover surface feedback and a static selection bar.
 	TabsLine Variant = iota
+	// TabsCard renders individually outlined top-rounded cards over the strip baseline.
 	TabsCard
+	// TabsDeck renders floating cards inside an inset rail with subtle inactive dividers.
 	TabsDeck
+	// TabsPlucked renders a transparent underline strip with width-tuned elastic string hover indicators.
+	TabsPlucked
 )
 
 // TabItem is a local content page with a nonempty, unique, stable ID. Attention
@@ -63,6 +69,7 @@ type tabsLocal struct {
 	closeFocusID       string
 	drag               tabDragState
 	overflow           tabOverflow
+	plucked            tabsPluckedState
 }
 
 // Tabs composes native TabsBase, scrolling, buttons and keyed content regions.
@@ -132,6 +139,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	root.Children(func() {
 		c.Key("strip")
 		stripRow := styleTabStrip(c, o, tok)
+		dragFrom := -1
 		showNavigation := false
 		if o.Variant != TabsDeck {
 			stripRow.Bind(local.overflow.rail)
@@ -240,7 +248,8 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						})
 					}
 
-					dragFrom, dragTo := stepTabDrag(c, local, list, scrollView, elements, items, *selectedID, o, canReorder, rtl, reduced)
+					var dragTo int
+					dragFrom, dragTo = stepTabDrag(c, local, list, scrollView, elements, items, *selectedID, o, canReorder, rtl, reduced)
 					if o.Variant == TabsDeck {
 						for k := 0; k+1 < len(items); k++ {
 							leftIdx, rightIdx := tabAtSlot(k, dragFrom, dragTo), tabAtSlot(k+1, dragFrom, dragTo)
@@ -335,6 +344,8 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		} else {
 			*selectedID = ""
 		}
+
+		stepPluckedStrings(c, local, stripRow, elements, items, selected, dragFrom, o, tok, mark, rtl, reduced, windowHidden)
 
 		c.Key("panels")
 		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
@@ -463,9 +474,13 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	// The shared recipe supplies transient surfaces. This strip owns marker
 	// placement and borders, including the open-bottom card outline.
 	if !on {
-		tok.ApplyInteractive(tab, false, hovered, pressed).BorderWidth(0)
 		if hovered || pressed {
 			tab.TextColor(tok.Text.Primary)
+		}
+		if o.Variant == TabsPlucked {
+			tab.Background(ui.Transparent).BorderWidth(0)
+		} else {
+			tok.ApplyInteractive(tab, false, hovered, pressed).BorderWidth(0)
 		}
 	} else {
 		ink := tok.Selection.Text
@@ -473,27 +488,35 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 			ink = o.Accent
 		}
 		tab.TextColor(ink).FontWeight(600)
-		switch {
-		case pressed:
-			tab.Background(tok.Selection.SurfacePressed)
-		case hovered:
-			tab.Background(tok.Selection.SurfaceHover)
-		case tok.Mode == theme.AppearanceBlack:
-			tab.Background(tok.Selection.Surface)
-		case o.Variant != TabsLine:
-			tab.Background(tok.Surface.Raised)
+		if o.Variant == TabsPlucked {
+			tab.Background(ui.Transparent).BorderWidth(0)
+		} else {
+			switch {
+			case pressed:
+				tab.Background(tok.Selection.SurfacePressed)
+			case hovered:
+				tab.Background(tok.Selection.SurfaceHover)
+			case tok.Mode == theme.AppearanceBlack:
+				tab.Background(tok.Selection.Surface)
+			case o.Variant != TabsLine:
+				tab.Background(tok.Surface.Raised)
+			}
 		}
 	}
 	if disabled {
 		tab.TextColor(tok.Disabled.Text)
 		mark = tok.Disabled.Icon
 	}
+	bottomPad := float32(0)
+	if o.Variant == TabsPlucked {
+		bottomPad = 4
+	}
 	if closable && c.Direction() == ui.RightToLeft {
-		tab.Padding(0, theme.SpaceControl, 0, 4)
+		tab.Padding(0, theme.SpaceControl, bottomPad, 4)
 	} else if closable {
-		tab.Padding(0, 4, 0, theme.SpaceControl)
+		tab.Padding(0, 4, bottomPad, theme.SpaceControl)
 	} else {
-		tab.Padding(0, theme.SpaceControl)
+		tab.Padding(0, theme.SpaceControl, bottomPad, theme.SpaceControl)
 	}
 
 	switch o.Variant {
@@ -509,6 +532,11 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 			edge = tok.Action.GhostBorderHover
 		}
 		tab.Height(34).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
+		return
+	case TabsPlucked:
+		// Reserve clear separation between the inset focus ring and the resting
+		// string while keeping full pluck amplitude inside the scroll viewport.
+		tab.Height(pluckedTabHeight).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 1)
 		return
 	case TabsCard:
 		edge := tok.Border.Control
@@ -538,7 +566,7 @@ func styleDraggedTab(c *ui.Context, tab ui.Element, o Options, tok theme.Tokens,
 	switch o.Variant {
 	case TabsCard:
 		tab.Radius(radius, radius, 0, 0).Background(face).Border(1, mark).BorderWidth(1, 1, 2, 1)
-	case TabsLine:
+	case TabsLine, TabsPlucked:
 		tab.Radius(radius).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1)
 	default:
 		tab.Radius(radius).Background(face).Border(1, edge)

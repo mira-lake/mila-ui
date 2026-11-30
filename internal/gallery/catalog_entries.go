@@ -207,6 +207,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Tabs-05", "Scrollable Tabs", tabsCatalogEntry(4, "tabs-scrollable")),
 	catalogIdentity("Tabs-06", "Controlled Tabs", tabsCatalogEntry(5, "tabs-controlled")),
 	catalogIdentity("Tabs-07", "Draggable Tabs", tabsCatalogEntry(6, "tabs-draggable")),
+	catalogIdentity("Tabs-08", "Plucked Underline Tabs", tabsCatalogEntry(7, "tabs-plucked")),
 	catalogIdentity("Breadcrumb-01", "Basic Breadcrumb", breadcrumbCatalogEntry(0, "breadcrumb-basic")),
 	catalogIdentity("Breadcrumb-02", "Custom Separator Breadcrumb", breadcrumbCatalogEntry(1, "breadcrumb-separator")),
 	catalogIdentity("Breadcrumb-03", "Icon Breadcrumb", breadcrumbCatalogEntry(2, "breadcrumb-icons")),

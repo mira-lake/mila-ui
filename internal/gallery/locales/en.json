@@ -165,6 +165,12 @@
   "@catalog_tabs_icons_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@catalog_tabs_plucked_name": {
+    "description": "Tabs gallery and plucked-underline demonstration. IDs and user drafts are not translated."
+  },
+  "@catalog_tabs_plucked_purpose": {
+    "description": "Tabs gallery and plucked-underline demonstration. IDs and user drafts are not translated."
+  },
   "@catalog_tabs_scrollable_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -995,6 +1001,9 @@
   "@tabsClearNotice": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@tabsCompareLine": {
+    "description": "Toggle between plucked underline and standard TabsLine in the plucked tabs demo."
+  },
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
   },
@@ -1003,6 +1012,9 @@
   },
   "@tabsContractTitle": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@tabsCustomAccent": {
+    "description": "Toggle a custom brand accent color in the plucked tabs demo."
   },
   "@tabsDisableLast": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
@@ -1076,6 +1088,15 @@
   },
   "@tabsPlanNotice": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@tabsPluckedHint": {
+    "description": "Interaction hint for width-tuned plucked underline tabs."
+  },
+  "@tabsPluckedIntegrations": {
+    "description": "Medium-length sample tab label for width-tuned underline comparison."
+  },
+  "@tabsPluckedReleaseNotes": {
+    "description": "Long sample tab label for width-tuned underline comparison."
   },
   "@tabsPreviewBody": {
     "description": "Compact live card preview of the selected tab; editing is in the full example.",
@@ -2888,6 +2909,8 @@
   "catalog_tabs_draggable_purpose": "Drag tabs to reorder while preserving drafts and undo history.",
   "catalog_tabs_icons_name": "Icon Tabs",
   "catalog_tabs_icons_purpose": "Add leading tab icons while preserving labels and keyboard nav.",
+  "catalog_tabs_plucked_name": "Plucked Underline Tabs",
+  "catalog_tabs_plucked_purpose": "Transparent underline tabs with width-tuned elastic string indicators on hover and focus.",
   "catalog_tabs_scrollable_name": "Scrollable Tabs",
   "catalog_tabs_scrollable_purpose": "Scroll overflowing tabs via Shift+wheel, swipe, or arrow keys.",
   "catalog_tag_animated_name": "Animated Transfer Tags",
@@ -7076,9 +7099,11 @@
   "tabsBranches": "Branches",
   "tabsChanges": "Changes",
   "tabsClearNotice": "Clear notice",
+  "tabsCompareLine": "Compare standard underline (TabsLine)",
   "tabsConsole": "Console",
   "tabsContract": "Arrows, Home, and End switch tabs, skipping disabled items. With OnReorder, drag or press Alt+Shift+Left/Right to reorder (Esc cancels). Close buttons or Delete request closing; plus asks to add a tab.",
   "tabsContractTitle": "Interaction contract",
+  "tabsCustomAccent": "Use custom accent",
   "tabsDisableLast": "Disable the last page",
   "tabsDisabled": "Disable tabs",
   "tabsDraft": "Page notes",
@@ -7100,6 +7125,9 @@
   "tabsPermissions": "Permissions",
   "tabsPlan": "Plan",
   "tabsPlanNotice": "Plan updated",
+  "tabsPluckedHint": "Sweep across short and long tabs to feel width-tuned decay, or switch to TabsLine to compare.",
+  "tabsPluckedIntegrations": "Integrations",
+  "tabsPluckedReleaseNotes": "Architecture & release notes",
   "tabsPreviewBody": "Current page: {label}",
   "tabsReduceMotion": "Reduce motion",
   "tabsReorderHint": "Drag tabs or press Alt+Shift+Left/Right to reorder; Esc cancels.",

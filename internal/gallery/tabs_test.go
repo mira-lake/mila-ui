@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
@@ -163,6 +164,8 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				func() { d.DisableLast = !d.DisableLast },
 				func() { d.Notice = !d.Notice },
 				func() { d.ReduceMotion = !d.ReduceMotion },
+				func() { d.CompareLine = !d.CompareLine },
+				func() { d.CustomAccent = !d.CustomAccent },
 			} {
 				change()
 				code := tabsCode(index, &d, language)
@@ -174,6 +177,18 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				}
 				if index == 6 && (!strings.Contains(code, "options.Variant = tabs.TabsDeck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
 					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
+				}
+				if index == 7 {
+					wantVariant := "options.Variant = tabs.TabsPlucked"
+					if d.CompareLine {
+						wantVariant = "options.Variant = tabs.TabsLine"
+					}
+					if !strings.Contains(code, wantVariant) || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion)) {
+						t.Fatal("plucked source omitted variant or reduce-motion wiring")
+					}
+					if strings.Contains(code, "options.Accent =") != d.CustomAccent {
+						t.Fatal("plucked source accent did not match setting")
+					}
 				}
 				if index == 5 && strings.Contains(code, "items[i].Attention =") != d.Notice {
 					t.Fatal("source has stale notice")
@@ -197,7 +212,8 @@ func TestTabsMessagesHaveBothLanguages(t *testing.T) {
 		"tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation",
 		"tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty",
 		"tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan",
-		"tabsClearNotice", "tabsOrderSummary", "tabsReorderHint", "tabsReduceMotion",
+		"tabsClearNotice", "tabsCompareLine", "tabsCustomAccent", "tabsOrderSummary", "tabsPluckedHint",
+		"tabsPluckedIntegrations", "tabsPluckedReleaseNotes", "tabsReorderHint", "tabsReduceMotion",
 		"tabsResetOrder", "tabsContractTitle", "tabsContract",
 	} {
 		for _, lang := range []string{"zh-Hans", "en"} {
@@ -286,5 +302,85 @@ func TestTabsGalleryRouteChangeClearsPreviousTabFocus(t *testing.T) {
 	tt.Frame()
 	if s.Tabs.Forms[0].Selected != "plan" || s.Tabs.Forms[0].Pages[1].Draft != "plan draft" {
 		t.Fatal("route change discarded the original form's host state")
+	}
+}
+
+func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
+	for _, route := range []string{"#components/Tabs-08", "#components/tabs-plucked", "#components/817"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation(route)
+		tt := ui.NewTester(s.View, 1440, 844)
+		if !tt.HasText("拨弦下划线标签页") || !tt.HasText("架构设计与发布说明") {
+			s.Close()
+			t.Fatalf("route %s did not open Tabs-08 cleanly", route)
+		}
+		s.Close()
+	}
+
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tabs-08")
+	tt := ui.NewTester(s.View, 1440, 844)
+	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Variant = tabs.TabsPlucked") {
+		t.Fatal("Tabs-08 default code did not use TabsPlucked")
+	}
+	planPlucked, ok := tt.AccessByRole(ui.RoleTab, "计划")
+	if !ok {
+		t.Fatal("missing 计划 tab on Tabs-08")
+	}
+	if planPlucked.Bounds.H != 42 {
+		t.Fatalf("TabsPlucked tab height = %v, want 42", planPlucked.Bounds.H)
+	}
+	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
+	if !s.Tabs.Forms[7].CompareLine {
+		t.Fatal("compare TabsLine checkbox did not toggle")
+	}
+	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Variant = tabs.TabsLine") {
+		t.Fatal("CompareLine toggle did not switch generated code to TabsLine")
+	}
+	planLine, ok := tt.AccessByRole(ui.RoleTab, "计划")
+	if !ok || planLine.Bounds.H != 38 {
+		t.Fatalf("CompareLine did not switch live tabs to TabsLine height 38: %+v", planLine.Bounds)
+	}
+	mustClick(t, tt, tabsCopy("zh-Hans", "CustomAccent"))
+	if !s.Tabs.Forms[7].CustomAccent {
+		t.Fatal("custom accent checkbox did not toggle")
+	}
+	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Accent = theme.Colors(c.Theme().Dark).Brand") {
+		t.Fatal("CustomAccent toggle did not enable accent in generated code")
+	}
+	// Switch back to TabsPlucked and verify live CustomAccent + ReduceMotion pixels and idle stop.
+	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
+	mustClick(t, tt, tabsCopy("zh-Hans", "ReduceMotion"))
+	if !s.Tabs.Forms[7].ReduceMotion {
+		t.Fatal("ReduceMotion checkbox did not toggle on Tabs-08")
+	}
+	ov, ok := tt.AccessByRole(ui.RoleTab, "概览")
+	if !ok {
+		t.Fatal("missing 概览 tab on Tabs-08")
+	}
+	tt.Advance(20 * time.Millisecond)
+	img := tt.Image()
+	brand := theme.Colors(s.Dark).Brand
+	restY := int(ov.Bounds.Y + ov.Bounds.H - 5.5)
+	foundBrand := false
+	for py := restY - 2; py <= restY+2; py++ {
+		c := img.RGBAAt(int(ov.Bounds.X+ov.Bounds.W/2), py)
+		if c.R == brand.R && c.G == brand.G && c.B == brand.B {
+			foundBrand = true
+			break
+		}
+	}
+	if !foundBrand {
+		t.Fatalf("CustomAccent did not paint brand accent color on live Tabs-08 selected string: dark=%v brand=%v bounds=%+v sample=%v",
+			s.Dark, brand, ov.Bounds, img.RGBAAt(int(ov.Bounds.X+ov.Bounds.W/2), restY))
+	}
+	planTab, _ := tt.AccessByRole(ui.RoleTab, "计划")
+	tt.Move(planTab.Bounds.X+planTab.Bounds.W/2, planTab.Bounds.Y+planTab.Bounds.H*0.4)
+	_ = tt.Image()
+	if tt.FramePending() {
+		t.Fatal("ReduceMotion on Tabs-08 still scheduled animation frames on hover")
 	}
 }

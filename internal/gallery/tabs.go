@@ -24,15 +24,20 @@ var tabsIDs = []string{
 	"tabs-scrollable",
 	"tabs-controlled",
 	"tabs-draggable",
+	"tabs-plucked",
 }
 
 func tabsIndex(id string) int { return slices.Index(tabsIDs, id) }
 
 func tabsCatalogIndex(index int) int {
-	if index == 6 {
+	switch index {
+	case 6:
 		return 452
+	case 7:
+		return 817
+	default:
+		return 168 + index
 	}
-	return 168 + index
 }
 
 func tabsCopy(language, key string, args ...map[string]any) string {
@@ -49,19 +54,22 @@ type tabsCodeKey struct {
 	language               string
 	disabled, last, notice bool
 	reduceMotion           bool
+	compareLine            bool
+	customAccent           bool
 }
 
 type tabsDemo struct {
 	Pages                                       []*tabsPage
 	Selected                                    string
 	Disabled, DisableLast, Notice, ReduceMotion bool
+	CompareLine, CustomAccent                   bool
 	next                                        int
 	code                                        exampleCodeCache[tabsCodeKey]
 }
 
 type tabsFamily struct {
-	Forms, Previews [7]tabsDemo
-	Modules         [7]*tabsDemo
+	Forms, Previews [8]tabsDemo
+	Modules         [8]*tabsDemo
 }
 
 func defaultTabsKeys(index int) []string {
@@ -71,6 +79,8 @@ func defaultTabsKeys(index int) []string {
 		keys = append(keys, "Files", "Activity", "Settings", "History", "Search", "Resources", "Models", "Members", "Permissions", "Integrations", "Reports", "Notifications", "Audit", "Versions", "Branches", "Changes", "Console")
 	case 6:
 		keys = append(keys, "Files", "History")
+	case 7:
+		keys = append(keys, "PluckedIntegrations", "PluckedReleaseNotes", "History")
 	}
 	return keys
 }
@@ -180,6 +190,16 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 		o.OnClose = d.close
 		o.OnAdd = d.add
 		o.OnReorder = d.reorder
+	case 7:
+		if d.CompareLine {
+			o.Variant = tabs.TabsLine
+		} else {
+			o.Variant = tabs.TabsPlucked
+		}
+		o.ReduceMotion = d.ReduceMotion
+		if d.CustomAccent {
+			o.Accent = theme.Colors(c.Theme().Dark).Brand
+		}
 	}
 	return o
 }
@@ -229,10 +249,13 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 			ui.Text(c, tabsCopy(c.Locale(), "ReorderHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
 	}
+	if !preview && index == 7 && len(d.Pages) > 0 {
+		ui.Text(c, tabsCopy(c.Locale(), "PluckedHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Margin(8, 0, 0, 0)
+	}
 }
 
 func tabsCode(index int, d *tabsDemo, language string) string {
-	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion}
+	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion, d.CompareLine, d.CustomAccent}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		if index == 4 {
@@ -264,6 +287,15 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		case 6:
 			fmt.Fprintf(&b, "options.Variant = tabs.TabsDeck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
+		case 7:
+			variantName := "tabs.TabsPlucked"
+			if d.CompareLine {
+				variantName = "tabs.TabsLine"
+			}
+			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion)
+			if d.CustomAccent {
+				b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
+			}
 		}
 		b.WriteString("c.Key(\"tabs\")\ntabs.Tabs(c, &model.SelectedID, items, options)")
 		if index == 5 {
@@ -291,8 +323,12 @@ func (s *State) tabsSections(index int) []documentSection {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
 					checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
-					if index == 6 {
+					if index == 6 || index == 7 {
 						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+					}
+					if index == 7 {
+						checkbox.Checkbox(c, &d.CompareLine, checkbox.Options{Label: tabsCopy(c.Locale(), "CompareLine")})
+						checkbox.Checkbox(c, &d.CustomAccent, checkbox.Options{Label: tabsCopy(c.Locale(), "CustomAccent")})
 					}
 				})
 				if index == 5 {
@@ -317,8 +353,11 @@ func (s *State) tabsSections(index int) []documentSection {
 func tabsCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	navOrder := 0
-	if index == 6 {
+	switch index {
+	case 6:
 		navOrder = 174
+	case 7:
+		navOrder = 175
 	}
 	return CatalogEntry{
 		Index:            tabsCatalogIndex(index),
