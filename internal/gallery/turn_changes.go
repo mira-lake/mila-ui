@@ -695,7 +695,7 @@ func (s *State) turnChangesSections() []documentSection {
 
 func turnChangesCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            817,
+		Index:            818,
 		NavigationOrder:  1,
 		ID:               turnChangesID,
 		Name:             turnChangesCopy("zh-Hans", "Title"),

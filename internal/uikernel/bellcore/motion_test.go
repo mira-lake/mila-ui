@@ -1,4 +1,4 @@
-package notificationcenter
+package bellcore
 
 import (
 	"math"
@@ -6,14 +6,26 @@ import (
 	"time"
 )
 
+var (
+	testBellCfg = BellConfig{
+		TiltDuration: 180 * time.Millisecond,
+		RingDuration: 600 * time.Millisecond,
+	}
+	testBadgeCfg = BadgeConfig{
+		EnterDuration: 320 * time.Millisecond,
+		PopDuration:   300 * time.Millisecond,
+		ExitDuration:  120 * time.Millisecond,
+	}
+)
+
 func TestBellRingPhysicsContinuityAndClapperLag(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	stepDur := bellRingDuration / 120 // 5ms
-	var st bellMotionState
-	st.snap(false)
-	st.triggerRing(t0, false)
+	stepDur := testBellCfg.RingDuration / 120 // 5ms
+	var st BellMotion
+	st.Snap(false)
+	st.TriggerRing(t0, false, testBellCfg)
 
-	body0, rel0, done0 := st.sample(t0)
+	body0, rel0, done0 := st.Sample(t0, testBellCfg)
 	if done0 || body0 != 0 || rel0 != 0 {
 		t.Fatalf("t=0 expected active zero pose, got body=%v rel=%v done=%v", body0, rel0, done0)
 	}
@@ -23,7 +35,7 @@ func TestBellRingPhysicsContinuityAndClapperLag(t *testing.T) {
 	var prevBody float32
 	for step := 1; step <= 120; step++ {
 		at := t0.Add(time.Duration(step) * stepDur)
-		body, rel, done := st.sample(at)
+		body, rel, done := st.Sample(at, testBellCfg)
 		if math.IsNaN(float64(body)) || math.IsNaN(float64(rel)) {
 			t.Fatalf("non-finite angle at step %d", step)
 		}
@@ -62,8 +74,8 @@ func TestBellRingPhysicsContinuityAndClapperLag(t *testing.T) {
 
 func TestBellRingBurstCoalescingStaysContinuousAndBounded(t *testing.T) {
 	t0 := time.Unix(2000, 0)
-	tick1ms := bellRingDuration / 600
-	tick5ms := bellRingDuration / 120
+	tick1ms := testBellCfg.RingDuration / 600
+	tick5ms := testBellCfg.RingDuration / 120
 
 	for _, tc := range []struct {
 		name     string
@@ -75,18 +87,18 @@ func TestBellRingBurstCoalescingStaysContinuousAndBounded(t *testing.T) {
 		{"5ms_100x", 5 * tick1ms, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var st bellMotionState
-			st.snap(false)
-			st.triggerRing(t0, false)
+			var st BellMotion
+			st.Snap(false)
+			st.TriggerRing(t0, false, testBellCfg)
 
 			now := t0
 			var peakAbs float64
 			for burst := 1; burst <= tc.bursts; burst++ {
 				now = now.Add(tc.interval)
-				beforeBody, beforeRel, _ := st.sample(now)
+				beforeBody, beforeRel, _ := st.Sample(now, testBellCfg)
 				peakAbs = max(peakAbs, math.Abs(float64(beforeBody)))
-				st.triggerRing(now, false)
-				afterBody, afterRel, done := st.sample(now)
+				st.TriggerRing(now, false, testBellCfg)
+				afterBody, afterRel, done := st.Sample(now, testBellCfg)
 				if done {
 					t.Fatalf("burst %d ended ring unexpectedly", burst)
 				}
@@ -100,10 +112,10 @@ func TestBellRingBurstCoalescingStaysContinuousAndBounded(t *testing.T) {
 
 			// Fine-step across the 42ms lag boundary after the final retrigger to
 			// prove C0 continuity for both body and clapper.
-			_, prevRel, _ := st.sample(now)
+			_, prevRel, _ := st.Sample(now, testBellCfg)
 			for step := 1; step <= 100; step++ {
 				at := now.Add(time.Duration(step) * tick1ms)
-				b, rel, _ := st.sample(at)
+				b, rel, _ := st.Sample(at, testBellCfg)
 				peakAbs = max(peakAbs, math.Abs(float64(b)))
 				if math.Abs(float64(rel-prevRel)) > 1.5 {
 					t.Fatalf("clapper discontinuity at +%dms after retrigger: prev=%v cur=%v", step, prevRel, rel)
@@ -113,7 +125,7 @@ func TestBellRingBurstCoalescingStaysContinuousAndBounded(t *testing.T) {
 
 			for step := 1; step <= 125; step++ {
 				at := now.Add(time.Duration(step) * tick5ms)
-				b, _, done := st.sample(at)
+				b, _, done := st.Sample(at, testBellCfg)
 				peakAbs = max(peakAbs, math.Abs(float64(b)))
 				if step == 120 && (!done || b != 0) {
 					t.Fatalf("burst ring did not settle at end: body=%v done=%v", b, done)
@@ -128,22 +140,22 @@ func TestBellRingBurstCoalescingStaysContinuousAndBounded(t *testing.T) {
 
 func TestBellRingOpenModeAmplitudeAndTiltComposition(t *testing.T) {
 	t0 := time.Unix(3000, 0)
-	tick5ms := bellRingDuration / 120
-	var closed, opened bellMotionState
-	closed.snap(false)
-	opened.snap(true)
-	closed.triggerRing(t0, false)
-	opened.triggerRing(t0, true)
+	tick5ms := testBellCfg.RingDuration / 120
+	var closed, opened BellMotion
+	closed.Snap(false)
+	opened.Snap(true)
+	closed.TriggerRing(t0, false, testBellCfg)
+	opened.TriggerRing(t0, true, testBellCfg)
 
 	var maxClosed, maxOpenDelta float64
 	for step := 1; step <= 120; step++ {
 		at := t0.Add(time.Duration(step) * tick5ms)
-		bc, _, _ := closed.sample(at)
-		bo, _, done := opened.sample(at)
+		bc, _, _ := closed.Sample(at, testBellCfg)
+		bo, _, done := opened.Sample(at, testBellCfg)
 		maxClosed = max(maxClosed, math.Abs(float64(bc)))
-		maxOpenDelta = max(maxOpenDelta, math.Abs(float64(bo-bellOpenAngle)))
-		if step == 120 && (!done || bo != bellOpenAngle) {
-			t.Fatalf("open ring did not settle back to %v, got %v done=%v", bellOpenAngle, bo, done)
+		maxOpenDelta = max(maxOpenDelta, math.Abs(float64(bo-BellOpenAngle)))
+		if step == 120 && (!done || bo != BellOpenAngle) {
+			t.Fatalf("open ring did not settle back to %v, got %v done=%v", BellOpenAngle, bo, done)
 		}
 	}
 	if maxOpenDelta >= maxClosed*0.75 || maxOpenDelta < 6 {
@@ -151,61 +163,61 @@ func TestBellRingOpenModeAmplitudeAndTiltComposition(t *testing.T) {
 	}
 
 	// Opening mid-flight composes smoothly onto the ringing angle.
-	var mid bellMotionState
-	mid.snap(false)
-	mid.triggerRing(t0, false)
+	var mid BellMotion
+	mid.Snap(false)
+	mid.TriggerRing(t0, false, testBellCfg)
 	tSwitch := t0.Add(18 * tick5ms)
-	before, _, _ := mid.sample(tSwitch)
-	mid.startTilt(tSwitch, true)
-	after, _, _ := mid.sample(tSwitch)
+	before, _, _ := mid.Sample(tSwitch, testBellCfg)
+	mid.StartTilt(tSwitch, true, testBellCfg)
+	after, _, _ := mid.Sample(tSwitch, testBellCfg)
 	if math.Abs(float64(after-before)) > 1e-3 {
 		t.Fatalf("mid-flight tilt start jumped: before=%v after=%v", before, after)
 	}
-	finalBody, finalRel, done := mid.sample(t0.Add(bellRingDuration + bellTiltDuration))
-	if !done || finalBody != bellOpenAngle || finalRel != 0 {
+	finalBody, finalRel, done := mid.Sample(t0.Add(testBellCfg.RingDuration+testBellCfg.TiltDuration), testBellCfg)
+	if !done || finalBody != BellOpenAngle || finalRel != 0 {
 		t.Fatalf("mid-flight tilt+ring did not settle cleanly: body=%v rel=%v done=%v", finalBody, finalRel, done)
 	}
 
 	// Cross-mode burst: switching straight from a large closed-state peak into
 	// open mode preserves continuous position in ringA without injecting energy
-	// (ringB == 0) and settles back to bellOpenAngle.
-	var cross bellMotionState
-	cross.snap(false)
-	cross.triggerRing(t0, false)
+	// (ringB == 0) and settles back to BellOpenAngle.
+	var cross BellMotion
+	cross.Snap(false)
+	cross.TriggerRing(t0, false, testBellCfg)
 	tPeak := t0.Add(12 * tick5ms) // ~60ms near the +19 deg closed-mode peak
-	beforeCross, beforeRel, _ := cross.sample(tPeak)
+	beforeCross, beforeRel, _ := cross.Sample(tPeak, testBellCfg)
 	if beforeCross <= 15 {
 		t.Fatalf("expected large closed peak before cross-mode retrigger, got %v", beforeCross)
 	}
-	cross.startTilt(tPeak, true)
-	cross.triggerRing(tPeak, true)
+	cross.StartTilt(tPeak, true, testBellCfg)
+	cross.TriggerRing(tPeak, true, testBellCfg)
 	if cross.ringB != 0 {
 		t.Fatalf("cross-mode retrigger above open envelope injected energy: ringA=%v ringB=%v", cross.ringA, cross.ringB)
 	}
-	afterCross, afterRel, _ := cross.sample(tPeak)
+	afterCross, afterRel, _ := cross.Sample(tPeak, testBellCfg)
 	if math.Abs(float64(afterCross-beforeCross)) > 1e-3 || math.Abs(float64(afterRel-beforeRel)) > 1e-3 {
 		t.Fatalf("cross-mode retrigger jumped: body %v->%v rel %v->%v", beforeCross, afterCross, beforeRel, afterRel)
 	}
-	settledBody, settledRel, settledDone := cross.sample(tPeak.Add(bellRingDuration + bellTiltDuration))
-	if !settledDone || settledBody != bellOpenAngle || settledRel != 0 {
-		t.Fatalf("cross-mode retrigger did not settle to %v: body=%v rel=%v done=%v", bellOpenAngle, settledBody, settledRel, settledDone)
+	settledBody, settledRel, settledDone := cross.Sample(tPeak.Add(testBellCfg.RingDuration+testBellCfg.TiltDuration), testBellCfg)
+	if !settledDone || settledBody != BellOpenAngle || settledRel != 0 {
+		t.Fatalf("cross-mode retrigger did not settle to %v: body=%v rel=%v done=%v", BellOpenAngle, settledBody, settledRel, settledDone)
 	}
 }
 
 func TestBadgeMotionCurvesAndInterruptions(t *testing.T) {
 	t0 := time.Unix(4000, 0)
-	tick5ms := bellRingDuration / 120
+	tick5ms := testBellCfg.RingDuration / 120
 
 	// Enter: 0 -> N starts visible (no blank frame), overshoots, and settles at (1, 1).
-	st := badgeMotionState{mode: badgeEnter, startAt: t0, lastAt: t0, fromScale: badgeEnterStartScale, fromOpacity: badgeEnterStartOpacity}
-	s0, o0, done := st.sample(t0)
-	if done || s0 != badgeEnterStartScale || o0 != badgeEnterStartOpacity {
+	st := BadgeMotion{Mode: BadgeEnter, StartAt: t0, LastAt: t0, FromScale: BadgeEnterStartScale, FromOpacity: BadgeEnterStartOpacity}
+	s0, o0, done := st.Sample(t0, testBadgeCfg)
+	if done || s0 != BadgeEnterStartScale || o0 != BadgeEnterStartOpacity {
 		t.Fatalf("enter start = (%v, %v, %v)", s0, o0, done)
 	}
 	var peak float32
 	for step := 1; step <= 64; step++ {
-		s, o, d := st.sample(t0.Add(time.Duration(step) * tick5ms))
-		if o < badgeEnterStartOpacity || o > 1 {
+		s, o, d := st.Sample(t0.Add(time.Duration(step)*tick5ms), testBadgeCfg)
+		if o < BadgeEnterStartOpacity || o > 1 {
 			t.Fatalf("enter opacity out of range at step %d: %v", step, o)
 		}
 		if s > peak {
@@ -220,10 +232,10 @@ func TestBadgeMotionCurvesAndInterruptions(t *testing.T) {
 	}
 
 	// Pop: M -> N stays fully opaque, peaks near 1.18, settles at 1.
-	st = badgeMotionState{mode: badgePop, startAt: t0, lastAt: t0, fromScale: 1, fromOpacity: 1}
+	st = BadgeMotion{Mode: BadgePop, StartAt: t0, LastAt: t0, FromScale: 1, FromOpacity: 1}
 	peak = 0
 	for step := 1; step <= 60; step++ {
-		s, o, d := st.sample(t0.Add(time.Duration(step) * tick5ms))
+		s, o, d := st.Sample(t0.Add(time.Duration(step)*tick5ms), testBadgeCfg)
 		if o != 1 {
 			t.Fatalf("pop changed opacity to %v", o)
 		}
@@ -238,14 +250,14 @@ func TestBadgeMotionCurvesAndInterruptions(t *testing.T) {
 		t.Fatalf("pop peak too small: %v", peak)
 	}
 
-	// Exit: N -> 0 fades monotonically to 0 and finishes within badgeExitDuration.
-	st = badgeMotionState{mode: badgeExit, startAt: t0, lastAt: t0, fromScale: 1, fromOpacity: 1}
-	sMid, oMid, dMid := st.sample(t0.Add(badgeExitDuration / 2))
+	// Exit: N -> 0 fades monotonically to 0 and finishes within ExitDuration.
+	st = BadgeMotion{Mode: BadgeExit, StartAt: t0, LastAt: t0, FromScale: 1, FromOpacity: 1}
+	sMid, oMid, dMid := st.Sample(t0.Add(testBadgeCfg.ExitDuration/2), testBadgeCfg)
 	if dMid || sMid >= 1 || oMid <= 0 || oMid >= 1 {
 		t.Fatalf("exit midpoint unexpected: scale=%v opacity=%v done=%v", sMid, oMid, dMid)
 	}
-	sEnd, oEnd, dEnd := st.sample(t0.Add(badgeExitDuration))
-	if !dEnd || oEnd != 0 || sEnd != badgeExitEndScale {
+	sEnd, oEnd, dEnd := st.Sample(t0.Add(testBadgeCfg.ExitDuration), testBadgeCfg)
+	if !dEnd || oEnd != 0 || sEnd != BadgeExitEndScale {
 		t.Fatalf("exit end unexpected: scale=%v opacity=%v done=%v", sEnd, oEnd, dEnd)
 	}
 }

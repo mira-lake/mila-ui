@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 531 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 533 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -37,7 +37,7 @@ The inventory lists all 531 active forms in display order. Sidebar positions cou
 - **颜色选择器**: `ColorPicker-01`.
 - **滑块**: `Slider-01`, `Slider-02`, `Slider-03`, `Slider-04`, `Slider-05`, `Slider-06`, `Slider-07`, `Slider-08`.
 - **面包屑**: `Breadcrumb-01`, `Breadcrumb-02`, `Breadcrumb-03`, `Breadcrumb-04`, `Breadcrumb-05`.
-- **标签页**: `Tabs-01`, `Tabs-02`, `Tabs-03`, `Tabs-04`, `Tabs-05`, `Tabs-06`, `Tabs-07`.
+- **标签页**: `Tabs-01`, `Tabs-02`, `Tabs-03`, `Tabs-04`, `Tabs-05`, `Tabs-06`, `Tabs-07`, `Tabs-08`.
 - **侧边栏**: `Sidebar-01`, `Sidebar-02`, `Sidebar-03`, `Sidebar-04`, `Sidebar-05`, `Sidebar-06`, `Sidebar-07`, `Sidebar-08`, `Sidebar-09`.
 - **步骤条**: `Stepper-01`, `Stepper-02`, `Stepper-03`, `Stepper-04`, `Stepper-05`, `Stepper-06`, `Stepper-07`.
 - **页面过渡**: `PageTransition-01`.

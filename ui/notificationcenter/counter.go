@@ -1,9 +1,8 @@
 package notificationcenter
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -11,36 +10,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	badgeEnterDuration = theme.DurationSpring
-	badgePopDuration   = theme.DurationSlow
-	badgeExitDuration  = theme.DurationFast
-
-	badgeEnterStartScale   = float32(0.68)
-	badgeEnterStartOpacity = float32(0.85)
-	badgeEnterPeakScale    = float32(1.14)
-	badgeEnterPeakAt       = float32(0.46)
-	badgeEnterFadeAt       = float32(0.30)
-
-	badgePopPeakScale = float32(1.18)
-	badgePopPeakAt    = float32(0.34)
-
-	badgeExitEndScale = float32(0.62)
-)
+var badgeMotionConfig = bellcore.BadgeConfig{
+	EnterDuration: theme.DurationSpring,
+	PopDuration:   theme.DurationSlow,
+	ExitDuration:  theme.DurationFast,
+}
 
 // badgeInstantAnim synchronizes MyGo's native ContentTransition record
 // immediately without animating so a subsequent positive arrival can still roll
 // smoothly from the displayed numeral.
 var badgeInstantAnim = ui.Animation{Duration: -1}
-
-type badgeAnimMode uint8
-
-const (
-	badgeIdle badgeAnimMode = iota
-	badgeEnter
-	badgePop
-	badgeExit
-)
 
 type badgeStateKey struct{}
 
@@ -54,117 +33,15 @@ type badgeMotionState struct {
 	exitCount   int
 	exitDisplay string
 	exitWidth   float32
-	mode        badgeAnimMode
-	startAt     time.Time
-	lastAt      time.Time
-	fromScale   float32
-	fromOpacity float32
+	motion      bellcore.BadgeMotion
 }
 
 func (st *badgeMotionState) snap(count int) {
-	st.mode = badgeIdle
-	st.startAt = time.Time{}
-	st.lastAt = time.Time{}
-	st.fromScale = 1
-	st.fromOpacity = 1
+	st.motion.Reset()
 	st.exitCount = 0
 	st.exitDisplay = ""
 	st.exitWidth = 0
 	st.lastCount = count
-}
-
-func (st *badgeMotionState) sampleTime(now time.Time) time.Time {
-	if !st.lastAt.IsZero() && now.Before(st.lastAt) {
-		return st.lastAt
-	}
-	st.lastAt = now
-	return now
-}
-
-func (st *badgeMotionState) duration() time.Duration {
-	switch st.mode {
-	case badgeEnter:
-		return badgeEnterDuration
-	case badgePop:
-		return badgePopDuration
-	case badgeExit:
-		return badgeExitDuration
-	default:
-		return 0
-	}
-}
-
-func (st *badgeMotionState) sample(now time.Time) (scale, opacity float32, done bool) {
-	if st.mode == badgeIdle {
-		return 1, 1, true
-	}
-	dur := st.duration()
-	if dur <= 0 {
-		return 1, 1, true
-	}
-	at := st.sampleTime(now)
-	elapsed := at.Sub(st.startAt)
-	if elapsed <= 0 {
-		return st.fromScale, st.fromOpacity, false
-	}
-	if elapsed >= dur {
-		if st.mode == badgeExit {
-			return badgeExitEndScale, 0, true
-		}
-		return 1, 1, true
-	}
-	u := float32(float64(elapsed) / float64(dur))
-	switch st.mode {
-	case badgeEnter:
-		scale = badgeTwoPhasePeak(st.fromScale, badgeEnterPeakScale, 1, badgeEnterPeakAt, u)
-		fade := min(float32(1), u/badgeEnterFadeAt)
-		opacity = st.fromOpacity + (1-st.fromOpacity)*fade
-		return scale, opacity, false
-	case badgePop:
-		scale = badgeTwoPhasePeak(st.fromScale, badgePopPeakScale, 1, badgePopPeakAt, u)
-		return scale, 1, false
-	case badgeExit:
-		scale = st.fromScale + (badgeExitEndScale-st.fromScale)*badgeEaseInOutQuad(u)
-		opacity = st.fromOpacity * (1 - badgeEaseOutQuad(u))
-		return scale, opacity, false
-	default:
-		return 1, 1, true
-	}
-}
-
-func badgeTwoPhasePeak(from, peak, to, peakAt, u float32) float32 {
-	if u <= peakAt {
-		t := u / peakAt
-		return from + (peak-from)*badgeEaseOutCubic(t)
-	}
-	t := (u - peakAt) / (1 - peakAt)
-	return peak + (to-peak)*badgeEaseInOutCubic(t)
-}
-
-func badgeEaseOutCubic(t float32) float32 {
-	inv := 1 - t
-	return 1 - inv*inv*inv
-}
-
-func badgeEaseInOutCubic(t float32) float32 {
-	if t < 0.5 {
-		return 4 * t * t * t
-	}
-	inv := -2*t + 2
-	return 1 - inv*inv*inv/2
-}
-
-func badgeEaseOutQuad(t float32) float32 {
-	inv := 1 - t
-	return 1 - inv*inv
-}
-
-func badgeEaseInOutQuad(t float32) float32 {
-	if t < 0.5 {
-		return 2 * t * t
-	}
-	inv := -2*t + 2
-	return 1 - inv*inv/2
 }
 
 func measureBadgePill(c *ui.Context, count int) (string, float32) {
@@ -215,31 +92,31 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 		st.snap(saved)
 	default:
 		if effectiveCount != st.lastCount {
-			curScale, curOpacity, done := st.sample(now)
+			curScale, curOpacity, done := st.motion.Sample(now, badgeMotionConfig)
 			if done {
 				curScale, curOpacity = 1, 1
 			}
 			switch {
 			case st.lastCount == 0 && effectiveCount > 0:
-				st.mode = badgeEnter
-				st.startAt = now
-				st.lastAt = now
-				st.fromScale = max(badgeEnterStartScale, min(curScale, 1))
+				st.motion.Mode = bellcore.BadgeEnter
+				st.motion.StartAt = now
+				st.motion.LastAt = now
+				st.motion.FromScale = max(bellcore.BadgeEnterStartScale, min(curScale, 1))
 				if done {
-					st.fromScale = badgeEnterStartScale
-					st.fromOpacity = badgeEnterStartOpacity
+					st.motion.FromScale = bellcore.BadgeEnterStartScale
+					st.motion.FromOpacity = bellcore.BadgeEnterStartOpacity
 				} else {
-					st.fromOpacity = max(badgeEnterStartOpacity, curOpacity)
+					st.motion.FromOpacity = max(bellcore.BadgeEnterStartOpacity, curOpacity)
 				}
 				st.exitCount = 0
 				st.exitDisplay = ""
 				st.exitWidth = 0
 			case st.lastCount > 0 && effectiveCount == 0:
-				st.mode = badgeExit
-				st.startAt = now
-				st.lastAt = now
-				st.fromScale = curScale
-				st.fromOpacity = curOpacity
+				st.motion.Mode = bellcore.BadgeExit
+				st.motion.StartAt = now
+				st.motion.LastAt = now
+				st.motion.FromScale = curScale
+				st.motion.FromOpacity = curOpacity
 				st.exitCount = st.lastCount
 				if st.lastDisplay != "" {
 					st.exitDisplay = st.lastDisplay
@@ -248,17 +125,17 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 					st.exitDisplay, st.exitWidth = measureBadgePill(c, st.lastCount)
 				}
 			case effectiveCount > st.lastCount:
-				st.mode = badgePop
-				st.startAt = now
-				st.lastAt = now
-				st.fromScale = curScale
-				st.fromOpacity = 1
+				st.motion.Mode = bellcore.BadgePop
+				st.motion.StartAt = now
+				st.motion.LastAt = now
+				st.motion.FromScale = curScale
+				st.motion.FromOpacity = 1
 				st.exitCount = 0
 				st.exitDisplay = ""
 				st.exitWidth = 0
 			default:
 				// Decreases to a positive count let NumericText roll downward cleanly without pop.
-				if st.mode == badgeExit {
+				if st.motion.Mode == bellcore.BadgeExit {
 					st.snap(effectiveCount)
 				}
 			}
@@ -271,14 +148,14 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 		st.lastWidth = pillWidth
 	}
 
-	scale, opacity, done := st.sample(now)
-	if done && st.mode != badgeIdle {
+	scale, opacity, done := st.motion.Sample(now, badgeMotionConfig)
+	if done && st.motion.Mode != bellcore.BadgeIdle {
 		st.snap(effectiveCount)
 		scale, opacity = 1, 1
 	}
 
-	exiting := st.mode == badgeExit
-	entering := st.mode == badgeEnter
+	exiting := st.motion.Mode == bellcore.BadgeExit
+	entering := st.motion.Mode == bellcore.BadgeEnter
 	visible := effectiveCount > 0 || exiting
 	st.wasVisible = visible
 
@@ -303,7 +180,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 		}
 	}
 
-	animating := st.mode != badgeIdle && !hardSuppressed && !deferLate
+	animating := st.motion.Mode != bellcore.BadgeIdle && !hardSuppressed && !deferLate
 	if animating {
 		c.AnimationFrame()
 		watch := paintutil.WatchDisabledHandle(c, &s.trigger)
@@ -340,7 +217,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 
 	pendingCount := count
 	syncDisabled = func() bool {
-		changed := st.lastCount != pendingCount || st.mode != badgeIdle
+		changed := st.lastCount != pendingCount || st.motion.Mode != bellcore.BadgeIdle
 		st.snap(pendingCount)
 		return changed
 	}
