@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,7 +19,7 @@ type facetMotionKey struct{ Owner *State }
 
 func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions []Condition, fields []Field, l Labels, narrow, effectiveDisabled, canChange bool, available func() bool, chooseValue func(Field, facetRow)) {
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	if available != nil {
 		s.keepLayer = true
 	}
@@ -35,7 +36,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 	buildPanel := func(panel ui.Element) {
 		w, h := c.Size()
 		width := min(float32(248), max(0, w-24))
-		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(effectiveDisabled)
+		surface.StylePopover(c, panel).Width(width).Padding(filterPopoverPad).Gap(2).Radius(tok.Radius.Panel).Clip().AttachedOrigin().Role(ui.RoleDialog).Label(l.Add).Disabled(effectiveDisabled)
 		if narrow {
 			panel.AttachTo(root, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		} else {
@@ -48,7 +49,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 				panel.AttachTo(add, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 			}
 		}
-		if !c.Preferences().ReduceMotion {
+		if !motion.Reduced(c, false) {
 			panel.Transition(ui.ElementTransition{Duration: theme.DurationNormal, ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
 		} else {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
@@ -79,7 +80,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 			title = f.Label
 			active = &s.valueIndex
 			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(filterRowRadius).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
+				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(tok.Radius.Control).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
 					backIcon := icons.ChevronLeft()
 					if c.Direction() == ui.RightToLeft {
 						backIcon = icons.ChevronRight()
@@ -88,7 +89,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 					if f.Icon != nil {
 						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
 					}
-					ui.Text(c, f.Label).FontSize(theme.FontLabel).FontWeight(500)
+					ui.Text(c, f.Label).FontSize(tok.Typography.Label).FontWeight(500)
 				}).OnClick(func() {
 					if available() {
 						s.back()
@@ -122,7 +123,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 			s.lastItem = false
 		}
 		if len(rows) == 0 {
-			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Padding(8)
+			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Padding(8)
 			// Keep the list in place as the keyboard target even when empty.
 		}
 		x, y, inside := c.Root().PointerPosition()
@@ -209,28 +210,31 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
 			list.Rows(func(r ui.ListRow) {
-				data := rows[r.Index]
-				c.Key(data.id)
-				role := ui.RoleMenuItem
-				if s.field != "" {
-					role = ui.RoleMenuItemRadio
-				}
-				row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(filterRowRadius).AlignItems(ui.Center).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
-				if s.field != "" {
-					row.Checked(data.selected)
-				}
-				if !s.keyboard && moved && row.Hovered() && !data.disabled && *active != r.Index {
-					*active = r.Index
-					c.Invalidate()
-				}
-				highlighted := *active == r.Index && !data.disabled
-				styleFilterRow(tok, row, data.selected, highlighted, data.disabled)
-				if highlighted {
-					list.ActiveDescendant(row)
-				}
-				row.Children(func() {
-					facetRowChildren(c, tok, data.label, data.hint, data.icon, s.field == "", data.selected, data.disabled)
-				}).OnClick(func() { *active = r.Index; choose(r.Index) })
+				c := r.Context
+				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+					data := rows[r.Index]
+					c.Key(data.id)
+					role := ui.RoleMenuItem
+					if s.field != "" {
+						role = ui.RoleMenuItemRadio
+					}
+					row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(tok.Radius.Control).AlignItems(ui.Center).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
+					if s.field != "" {
+						row.Checked(data.selected)
+					}
+					if !s.keyboard && moved && row.Hovered() && !data.disabled && *active != r.Index {
+						*active = r.Index
+						c.Invalidate()
+					}
+					highlighted := *active == r.Index && !data.disabled
+					styleFilterRow(tok, row, data.selected, highlighted, data.disabled)
+					if highlighted {
+						list.ActiveDescendant(row)
+					}
+					row.Children(func() {
+						facetRowChildren(c, tok, data.label, data.hint, data.icon, s.field == "", data.selected, data.disabled)
+					}).OnClick(func() { *active = r.Index; choose(r.Index) })
+				})
 			})
 			if s.focusList {
 				list.Focus()
@@ -251,7 +255,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 
 func facetMenuHeader(c *ui.Context, tok theme.Tokens, text string) {
 	ui.Row(c).FillWidth().Padding(4, 8, 6, 8).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine()
+		ui.Text(c, text).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine()
 	})
 }
 

@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"strconv"
 	"strings"
 	"time"
@@ -47,9 +48,9 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		height = 320
 	}
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	chapterInk := tok.Action.InlineText
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	var visible []Entry
 	mount.Bind(c, root, "directory-mount", s, func(s *State) {
@@ -85,10 +86,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		}
 		if o.Summary != "" {
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.Summary).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
+				ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
-					ui.Box(c).Padding(1, 6).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
+					ui.Box(c).Padding(1, 6).Radius(tok.Radius.Control).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
+						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
 					})
 				}
 			})
@@ -97,7 +98,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if o.Incomplete {
 				key = "messageNavPartial"
 			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
 		}
 		if len(visible) == 0 {
 			key := "messageNavEmpty"
@@ -105,7 +106,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				key = "messageNavNoMatches"
 			}
 			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 				if query != "" {
 					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
 						s.Query = ""
@@ -171,92 +172,95 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				})
 			}
 			list.Rows(func(row ui.ListRow) {
-				e := visible[row.Index]
-				current := e.ID == o.ActiveID
-				description := e.Meta + " · " + e.Detail
-				if e.Reverted {
-					description += " · " + i18n.Text(c, "messageNavReverted", nil)
-				}
-				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(theme.RadiusControl).TabStop(false).KeepFocus().Label(e.Label).Description(description)
-				if o.Numbered {
-					minHeight := float32(38)
-					if c.Preferences().Pointer == ui.PointerCoarse {
-						minHeight = 44
+				c := row.Context
+				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+					e := visible[row.Index]
+					current := e.ID == o.ActiveID
+					description := e.Meta + " · " + e.Detail
+					if e.Reverted {
+						description += " · " + i18n.Text(c, "messageNavReverted", nil)
 					}
-					b.MinHeight(minHeight).Padding(8, 10, 8, 9)
-				} else {
-					b.Height(76).Padding(8, 10)
-				}
-				hovered := b.Hovered()
-				pressed := b.Pressed()
-				previewTarget := query != "" && row.Index == 0 && searchFocused
-				selected := (row.Selected() && row.ListFocused()) || previewTarget
-				if selected {
-					b.AccessSelected(true)
-				}
-
-				rowBg, rowBorder := ui.Transparent, ui.Transparent
-				switch {
-				case current || selected:
-					rowBg, rowBorder = tok.Selection.Surface, tok.Selection.Border
-					if pressed {
-						rowBg = tok.Selection.SurfacePressed
-					} else if hovered {
-						rowBg = tok.Selection.SurfaceHover
-					}
-				case pressed:
-					rowBg = tok.Action.GhostPressed
-				case hovered:
-					rowBg = tok.Action.GhostHover
-				}
-				if tok.Mode == theme.AppearanceBlack && !(current || selected) {
-					rowBg = tok.Surface.Base
-					switch {
-					case pressed:
-						rowBorder = tok.Action.GhostBorderPressed
-					case hovered:
-						rowBorder = tok.Action.GhostBorderHover
-					}
-				}
-				if !reduced {
-					rowBg = b.AnimateColor("row-bg", rowBg, rowHoverAnim)
-				}
-				b.Background(rowBg)
-				if rowBorder.A > 0 {
-					b.Border(1, rowBorder)
-				}
-				if current {
-					b.Current(ui.CurrentLocation)
-					marker := tok.Selection.Mark
-					rtl := c.Direction() == ui.RightToLeft
-					b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						h := min(float32(16), max(float32(12), r.H-20))
-						x := r.X + 3
-						if rtl {
-							x = r.X + r.W - 3 - 2.5
-						}
-						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
-					})
-				}
-				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {
-					s.cursor = row.Index
-					s.list.Focus(c)
-					choose()
-				})
-				b.Children(func() {
+					b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(tok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 					if o.Numbered {
-						sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &tok)
-						return
+						minHeight := float32(38)
+						if c.Preferences().Pointer == ui.PointerCoarse {
+							minHeight = 44
+						}
+						b.MinHeight(minHeight).Padding(8, 10, 8, 9)
+					} else {
+						b.Height(76).Padding(8, 10)
 					}
-					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
-						ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-							if e.Kind == Chapter {
-								ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
+					hovered := b.Hovered()
+					pressed := b.Pressed()
+					previewTarget := query != "" && row.Index == 0 && searchFocused
+					selected := (row.Selected() && row.ListFocused()) || previewTarget
+					if selected {
+						b.AccessSelected(true)
+					}
+
+					rowBg, rowBorder := ui.Transparent, ui.Transparent
+					switch {
+					case current || selected:
+						rowBg, rowBorder = tok.Selection.Surface, tok.Selection.Border
+						if pressed {
+							rowBg = tok.Selection.SurfacePressed
+						} else if hovered {
+							rowBg = tok.Selection.SurfaceHover
+						}
+					case pressed:
+						rowBg = tok.Action.GhostPressed
+					case hovered:
+						rowBg = tok.Action.GhostHover
+					}
+					if tok.Mode == theme.AppearanceBlack && !(current || selected) {
+						rowBg = tok.Surface.Base
+						switch {
+						case pressed:
+							rowBorder = tok.Action.GhostBorderPressed
+						case hovered:
+							rowBorder = tok.Action.GhostBorderHover
+						}
+					}
+					if !reduced {
+						rowBg = b.AnimateColor("row-bg", rowBg, rowHoverAnim)
+					}
+					b.Background(rowBg)
+					if rowBorder.A > 0 {
+						b.Border(1, rowBorder)
+					}
+					if current {
+						b.Current(ui.CurrentLocation)
+						marker := tok.Selection.Mark
+						rtl := c.Direction() == ui.RightToLeft
+						b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+							h := min(float32(16), max(float32(12), r.H-20))
+							x := r.X + 3
+							if rtl {
+								x = r.X + r.W - 3 - 2.5
 							}
-							highlight(row.Context, e.Meta, query, &tok).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
 						})
-						highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(theme.FontLabel).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-						highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+					}
+					b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {
+						s.cursor = row.Index
+						s.list.Focus(c)
+						choose()
+					})
+					b.Children(func() {
+						if o.Numbered {
+							sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &tok)
+							return
+						}
+						ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
+							ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+								if e.Kind == Chapter {
+									ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
+								}
+								highlight(row.Context, e.Meta, query, &tok).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+							})
+							highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(tok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+							highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+						})
 					})
 				})
 			})
@@ -291,7 +295,7 @@ func turnNumberWidth(c *ui.Context, maxRound int) float32 {
 		return 16
 	}
 	digits := len(strconv.Itoa(maxRound))
-	sample := ui.Span{Text: strings.Repeat("8", digits), Font: "monospace", Size: theme.FontMicro}
+	sample := ui.Span{Text: strings.Repeat("8", digits), Font: theme.TokensOf(c).Typography.MonoFont, Size: theme.TokensOf(c).Typography.Micro}
 	regular, _ := c.MeasureText(0, sample)
 	sample.Weight = 600
 	bold, _ := c.MeasureText(0, sample)
@@ -313,7 +317,7 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 				numColor = chapterInk
 			}
 		}
-		ui.Text(c, number).Font("monospace").FontSize(theme.FontMicro).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
+		ui.Text(c, number).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
 		ink := tok.Text.Primary
 		weight := 400
 		if current {
@@ -334,10 +338,10 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
 			source = e.Detail
 		}
-		highlight(c, excerpt(source, query), query, tok).FontSize(theme.FontLabel).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		highlight(c, excerpt(source, query), query, tok).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 		if e.Reverted {
-			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(4).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(tok.Radius.Control).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
+				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
 	})

@@ -345,3 +345,29 @@ func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffScopedFontLeavesCallerFontIntact(t *testing.T) {
+	state := editor.DiffState{Old: editor.NewBuffer("one"), New: editor.NewBuffer("two")}
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: "Courier Prime"}})
+	var builtFamily string
+	state.Annotations = []editor.DiffAnnotation{{Side: editor.DiffNew, Line: 0, Height: 20, Key: "note"}}
+	state.RenderAnnotation = func(c *ui.Context, _ editor.DiffAnnotation) { builtFamily = state.Font.Family; ui.Text(c, "note") }
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		diffviewer.DiffViewer(c, &state, diffviewer.Options{})
+	}, 400, 260)
+	if builtFamily != app.Tokens().Typography.MonoFont {
+		t.Fatalf("native build used family %q", builtFamily)
+	}
+	if state.Font != (ui.Font{}) {
+		t.Fatalf("font after build = %+v", state.Font)
+	}
+	state.New = editor.NewBuffer("new\nbuffer")
+	state.LineTop(editor.DiffNew, 1)
+	state.SetScrollY(0)
+	state.Font = ui.Font{Family: "Courier", Size: 15}
+	tt.Frame()
+	if state.Font.Family != "Courier" || state.Font.Size != 15 {
+		t.Fatalf("explicit font after buffer replacement = %+v", state.Font)
+	}
+}

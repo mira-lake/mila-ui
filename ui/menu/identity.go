@@ -40,9 +40,9 @@ func menuIdentityContent(c *ui.Context, tok *theme.Tokens, identity MenuIdentity
 	}
 	menuAvatar(c, avatar, size, false, tok.Surface.Overlay)
 	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, identity.Name).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+		ui.Text(c, identity.Name).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().MinWidth(0)
 		if identity.Detail != "" {
-			ui.Text(c, identity.Detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
+			ui.Text(c, identity.Detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 		}
 	})
 }
@@ -52,7 +52,7 @@ func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdenti
 	face := o.Trigger.Style
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).
-		Height(56).MaxWidth(280).MinWidth(0).Padding(8, 10).Gap(10).Radius(theme.RadiusPanel)
+		Height(56).MaxWidth(280).MinWidth(0).Padding(8, 10).Gap(10).Radius(tok.Radius.Panel)
 	if open && !trigger.IsDisabled() {
 		trigger.Background(tok.Surface.Hover)
 	}
@@ -76,7 +76,7 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 				item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
 				styleMenuItem(c, item, *tok, false)
 				item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
-					Border(1, tok.Border.Control).FontSize(theme.FontCaption).FontWeight(500)
+					Border(1, tok.Border.Control).FontSize(tok.Typography.Caption).FontWeight(500)
 				item.Children(func() {
 					if action.Icon != nil {
 						highlighted := item.Highlighted() && !item.IsDisabled()

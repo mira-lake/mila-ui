@@ -67,7 +67,7 @@ func TestRawSelectionCopyAndScroll(t *testing.T) {
 	}
 }
 func TestMarkdownRealCopy(t *testing.T) {
-	opts := markdownui.ReadingMarkdown()
+	opts := markdownui.ReadingMarkdown(nil)
 	source := "# 标题\n\n**结论。**后文\n\n- 甲\n- 乙\n\n| 列 | 值 |\n|---|---|\n| a | b |"
 	tt := ui.NewTester(func(c *ui.Context) { markdown.View(c, source, &opts) }, 600, 600)
 	r, ok := tt.Find("结论。后文")
@@ -119,8 +119,8 @@ func TestRawBlockDimensionsAndRadiusIgnoreInvalidHostMeasurements(t *testing.T) 
 	before := slices.Clone(tt.Image().Pix)
 	parent.Radius = 28
 	tt.Frame()
-	if !bytes.Equal(before, tt.Image().Pix) {
-		t.Error("custom host radius changed the raw inset geometry")
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Error("raw inset did not follow the host radius")
 	}
 	height = 0
 	tt.Frame()

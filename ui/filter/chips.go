@@ -1,6 +1,7 @@
 package filter
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 	"strings"
 
@@ -26,7 +27,7 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 		if len(conditions) == 0 {
 			ui.Row(c).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
 				ui.Icon(c, icons.ListFilter()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-				ui.Text(c, l.Empty).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
+				ui.Text(c, l.Empty).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted)
 			})
 		}
 		seen := map[string]int{}
@@ -53,11 +54,11 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 			if hasLeadingGlyph {
 				padStart = 8
 			}
-			chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(5).Padding(2, 4).PaddingStart(padStart).Radius(filterChipRadius).Border(1, tok.Border.Subtle).Background(tok.Surface.Raised).Tooltip(description)
+			chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(filterControlHeight).AlignItems(ui.Center).Gap(5).Padding(2, 4).PaddingStart(padStart).Radius(tok.Radius.Small).Border(1, tok.Border.Subtle).Background(tok.Surface.Raised).Tooltip(description)
 			if !invalid {
 				tok.Shadow.Subtle.Apply(chip)
 			}
-			if !c.Preferences().ReduceMotion {
+			if !motion.Reduced(c, false) {
 				chip.Transition(ui.ElementTransition{Duration: theme.DurationNormal, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 			}
 			if invalid {
@@ -71,8 +72,8 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 				} else if f.Icon != nil {
 					ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				}
-				ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(theme.FontLabel).MinWidth(0).Shrink(1).LineHeight(1.3)
-				removeBtn := ui.ButtonBase(c.Key(mutation)).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(filterRemoveRadius).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || !canChange)
+				ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(tok.Typography.Label).MinWidth(0).Shrink(1).LineHeight(1.3)
+				removeBtn := ui.ButtonBase(c.Key(mutation)).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(tok.Radius.Small).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || !canChange)
 				if key == s.focusRemove || (keepActionFocus && chip.FocusWithin()) {
 					focusAction = removeBtn
 				}

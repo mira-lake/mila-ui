@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -69,14 +70,14 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 	ui.Row(c.Key("group-header")).FillWidth().MinWidth(0).MinHeight(30).Padding(6, 10, 4).Gap(8).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		if label != "" {
-			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(400).
+			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(400).
 				TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		} else {
 			ui.Box(c).Grow(1)
 		}
 		if actionLabel != "" && onAction != nil {
 			c.Key("group-action")
-			btn := m.Item().KeepOpen().Height(20).Padding(0, 4).Radius(theme.RadiusSmall).
+			btn := m.Item().KeepOpen().Height(20).Padding(0, 4).Radius(tok.Radius.Small).
 				Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(actionLabel)
 			ink := tok.Status.Info.Text
 			if btn.Highlighted() || btn.Hovered() || btn.Pressed() {
@@ -88,7 +89,7 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 				ink = tok.Selection.Text
 			}
 			btn.OnClick(onAction).Children(func() {
-				ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(500).
+				ui.Text(c, actionLabel).FontSize(tok.Typography.Caption).FontWeight(500).
 					TextColor(ink).SingleLine().AccessHidden(true)
 			})
 		}
@@ -96,7 +97,7 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 }
 
 func renderMenuInlineCheckbox(c *ui.Context, tok theme.Tokens, checked, disabled bool) {
-	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(theme.RadiusSmall).Center().AccessHidden(true)
+	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Center().AccessHidden(true)
 	switch {
 	case disabled:
 		box.Background(tok.Disabled.Surface).Border(theme.BorderWidthBase, tok.Disabled.Border)
@@ -121,7 +122,7 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 		target = 1
 	}
 	pos := target
-	if c.Preferences().ReduceMotion {
+	if motion.Reduced(c, false) {
 		item.Jump("menu-switch-thumb", target)
 	} else {
 		pos = item.AnimateTo("menu-switch-thumb", target, ui.Animation{Duration: theme.DurationFast})
@@ -188,7 +189,7 @@ func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.
 		Sticky().Top(0).
 		Background(menuStickySurface(tok)).
 		Padding(8, 4, 6, 4).
-		Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+		Radius(theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase), theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase), 0, 0).
 		Gap(4).AlignItems(ui.Center)
 	row.Children(func() {
 		c.Key("submenu-search-input")
@@ -382,11 +383,11 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 		if g.Label != "" || g.ActionLabel != "" {
 			hw := float32(28)
 			if g.Label != "" {
-				lw, _ := c.MeasureText(0, ui.Span{Text: g.Label, Font: c.Theme().Font, Size: theme.FontCaption})
+				lw, _ := c.MeasureText(0, ui.Span{Text: g.Label, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Caption})
 				hw += lw
 			}
 			if g.ActionLabel != "" {
-				aw, _ := c.MeasureText(0, ui.Span{Text: g.ActionLabel, Font: c.Theme().Font, Size: theme.FontCaption, Weight: 500})
+				aw, _ := c.MeasureText(0, ui.Span{Text: g.ActionLabel, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Caption, Weight: 500})
 				hw += aw + 20
 			}
 			w = max(w, hw)

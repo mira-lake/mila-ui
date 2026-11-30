@@ -1,6 +1,7 @@
 package inlineedit
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -99,16 +100,16 @@ func (s *State) watchFloatingBar(c *ui.Context, anchor ui.Element) func() bool {
 // once. Use one retained State per document/window and key before calling.
 // The returned Element is valid only in this build. A nil State is read-only.
 func View(c *ui.Context, s *State, o Options) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	size, height := o.FontSize, o.LineHeight
 	if !(size > 0) || math.IsInf(float64(size), 1) {
-		size = theme.FontReading
+		size = tok.Typography.ReadingSize
 	}
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 1.7
 	}
 	if s == nil {
-		reader := ui.Text(c, o.Text).FontSize(size).LineHeight(height).FillWidth().Selectable().Description(o.Description)
+		reader := ui.Text(c, o.Text).Font(tok.Typography.ReadingFont).FontSize(size).LineHeight(height).FillWidth().Selectable().Description(o.Description)
 		mount.Bind(c, reader, "inline-edit-state", s, nil)
 		return reader
 	}
@@ -177,7 +178,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}
 		}
 		scope.Children(func() {
-			body = ui.Text(c.Key("body"), "").FillWidth().MinWidth(0).FontSize(size).LineHeight(height).
+			body = ui.Text(c.Key("body"), "").FillWidth().MinWidth(0).Font(tok.Typography.ReadingFont).FontSize(size).LineHeight(height).
 				Selectable().Description(o.Description).Bind(&s.body).Children(func() {
 				if s.phase == Idle || !matched {
 					ui.Text(c, o.Text)
@@ -241,7 +242,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			if s.conflict {
 				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 			} else if !o.ReadOnly {
-				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			}
 			return
 		}
@@ -328,7 +329,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 }
 
 func barTransition(c *ui.Context, panel ui.Element, reduced, floating, above bool) {
-	if reduced || c.Preferences().ReduceMotion {
+	if motion.Reduced(c, reduced) {
 		return
 	}
 	transition := ui.ElementTransition{Duration: 160 * time.Millisecond, Height: true}
@@ -350,7 +351,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 	quiet := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
 	if s.phase == Generating {
 		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			if o.ReduceMotion || c.Preferences().ReduceMotion {
+			if motion.Reduced(c, o.ReduceMotion) {
 				ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Text.Muted)
 			} else {
 				ui.Spinner(c).Size(16, 16)
@@ -368,9 +369,9 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		// Incomplete prefixes are new text, not deletions of the unseen tail.
 		ui.Scroll(c.Key("stream")).FillWidth().Height(64).Children(func() {
 			if s.preview != nil {
-				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: theme.FontLabel, LineHeight: 1.6})
+				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: tok.Typography.Label, LineHeight: 1.6})
 			} else {
-				ui.Text(c, s.pending.Instruction).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).LineHeight(1.6)
+				ui.Text(c, s.pending.Instruction).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).LineHeight(1.6)
 			}
 		})
 		return editor
@@ -387,7 +388,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			if message == "" {
 				message = label(o.Labels.Failure, "Failure")
 			}
-			ui.Text(c.Key("error"), message).FontSize(theme.FontLabel).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+			ui.Text(c.Key("error"), message).FontSize(tok.Typography.Label).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		var submit func(string)
 		if o.OnRequest != nil && strings.TrimSpace(s.Instruction) != "" {
@@ -416,7 +417,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		})
 	} else {
 		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(theme.FontLabel).TextColor(tok.Text.Muted)
+			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted)
 			edit := button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.Options{Style: quiet, Icon: icons.Pencil()}).OnClick(actions.click(editInstruction))
 			if s.focusBar && o.OnAccept == nil && (!unchanged || o.OnRequest == nil) {
 				edit.Focus()
@@ -426,7 +427,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 	}
 	if s.proposal != nil && s.phase != Prompt {
 		if unchanged {
-			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
 			acceptVariant, retryVariant := button.Primary, button.Quiet

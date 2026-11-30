@@ -89,7 +89,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if match == overlay.WindowTheme {
 		tok = theme.TokensForAppearance(app)
 	} else {
-		tok = theme.TokensFor(t)
+		tok = theme.TokensOf(c)
 	}
 	if match != overlay.ForeignTheme {
 		appearances = []*theme.Appearance{app}
@@ -103,7 +103,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	wrap.Children(func() {
 		label := fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread)
 		style := button.Style{IconOnly: true, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
-		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(theme.RadiusControl)
+		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(tok.Radius.Control)
 		available = overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
 		anchor.Expanded(s.Open).Tooltip(label)
 		disabledNow := anchor.IsDisabled()
@@ -188,7 +188,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 
 	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(min(428, max(1, w-24))).MaxHeight(min(596, max(80, room))).
-			MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).
+			MinWidth(0).Padding(0).Gap(0).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		tok.ApplyFloating(panel, appearances...)
@@ -200,18 +200,18 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, l.Title).FontSize(theme.FontSubheading).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+					ui.Text(c, l.Title).FontSize(tok.Typography.Subheading).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 					summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
 					if s.UnreadCount() == 0 {
 						summary = l.CaughtUp
 					}
-					ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(c, summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 				})
 				button.IconButton(c, l.Close, icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
 					ReduceMotion: o.ReduceMotion,
-				}).Size(26, 26).Radius(theme.RadiusControl).TextColor(tok.Text.Muted).OnClick(func() {
+				}).Size(26, 26).Radius(tok.Radius.Control).TextColor(tok.Text.Muted).OnClick(func() {
 					s.Open = false
 					s.trigger.Focus(c)
 				})
@@ -233,7 +233,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						Disabled:     markDisabled,
 						ReduceMotion: o.ReduceMotion,
 					},
-				}).Bind(&s.markAll).FontSize(theme.FontCaption).Radius(theme.RadiusControl).OnClick(func() {
+				}).Bind(&s.markAll).FontSize(tok.Typography.Caption).Radius(tok.Radius.Control).OnClick(func() {
 					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
 				})
 				if !markAll.IsDisabled() {
@@ -260,7 +260,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 							topPad = 4
 						}
 						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, item.Group).FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
+							ui.Text(c, item.Group).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
 							ui.Box(c).Grow(1).Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 						})
 					}
@@ -288,7 +288,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
-				FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Grow(1)
+				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Grow(1)
 			clear := button.Button(c, l.Clear, button.Options{
 				Style: button.Style{
 					Variant:      button.Quiet,
@@ -296,7 +296,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					Disabled:     clearDisabled,
 					ReduceMotion: o.ReduceMotion,
 				},
-			}).Bind(&s.clear).FontSize(theme.FontCaption).Radius(theme.RadiusControl).OnClick(func() {
+			}).Bind(&s.clear).FontSize(tok.Typography.Caption).Radius(tok.Radius.Control).OnClick(func() {
 				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
 			})
 			if !clear.IsDisabled() {
@@ -326,7 +326,7 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: reduced,
-	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(theme.RadiusControl).
+	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(tok.Radius.Control).
 		AlignItems(ui.Center).Justify(ui.Center).Label(name).AccessSelected(selected)
 
 	weight := 500
@@ -352,14 +352,14 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 		b.Bind(&s.filter)
 	}
 	b.Children(func() {
-		ui.Text(c, name).FontSize(theme.FontCaption).FontWeight(weight).TextColor(fg).SingleLine()
+		ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine()
 		if unread && s.UnreadCount() > 0 {
 			tone := tok.Status.Neutral
 			if selected {
 				tone = tok.Status.Info
 			}
 			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
-				FontSize(theme.FontMicro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 				Padding(2, 5).Radius(theme.RadiusPill).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
 		}
 	})
@@ -383,9 +383,9 @@ func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
 	}
 	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
 		well := ui.Box(c).Size(36, 36).Center().AccessHidden(true)
-		theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusCard).Children(func() {
+		theme.ApplyToneSurface(well, tone, false).Radius(tok.Radius.Card).Children(func() {
 			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
 		})
-		ui.Text(c, text).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
+		ui.Text(c, text).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
 	})
 }

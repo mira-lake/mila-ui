@@ -109,6 +109,8 @@ func (l *diffViewerLocal) updateStats(s *editor.DiffState, stats bool) {
 // native owner per mounted surface. It does not reset buffers, export a patch,
 // save files or stage Git changes. Set native options/callbacks on s directly.
 // The returned element is the native diff container, not a focusable text field.
+// A buffer replacement followed by LineTop or SetScrollY outside a build can
+// use the native default family until the next build applies the window font.
 func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	if s.Old == nil {
 		s.Old = editor.NewBuffer("")
@@ -127,13 +129,26 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{hunkIndex: -1} })
-	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
-	tok := theme.TokensFor(face)
-	style := codeblock.ResolveStyle(o.Style)
+	app, syntax := local.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
+	face := app.Theme
+	previousFont := s.Font
+	if s.Font.Family == "" {
+		s.Font.Family = theme.TokensOf(c).Typography.MonoFont
+	}
+	defer func() { s.Font = previousFont }()
+	tok := app.Tokens()
+	style := codeblock.ResolveStyleFor(o.Style, tok.Preset)
 	if o.Theme != nil || style != codeblock.CodeStyleMila {
 		tok.Text.Muted = face.TextMuted
 	}
 	diff := tok.Diff
+	if o.Theme == nil && !app.Options.HighContrastDiff {
+		diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, nil)
+	} else if o.Theme == nil {
+		if outer := theme.AppearanceOf(c); outer != nil && outer.Theme.Dark == face.Dark {
+			diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, outer.Editor)
+		}
+	}
 	if o.Theme != nil {
 		// The explicit editor palette carries appearance-specific diff
 		// colors, including High Contrast Diff. Keep it caller-owned.
@@ -157,7 +172,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	}
 	var input ui.Element
 	root.Children(func() {
-		ui.Themed(c.Key("frame"), face).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusCard).Clip().Children(func() {
+		theme.WithAppearance(c.Key("frame"), app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip().Children(func() {
 			if !o.HideHeader {
 				diffViewerHeader(c, o, tok.Text.Muted)
 			}
@@ -210,11 +225,11 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 					if s.Editable {
 						key = "diffEditable"
 					}
-					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if local.comparing {
 						diffStats(c.Key("statistics"), DiffStatsOptions{Status: StatsPending}, tok, diff)
 					} else if local.count == 0 {
-						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 					} else {
 						diffStats(c.Key("statistics"), DiffStatsOptions{Added: uint64(local.added), Deleted: uint64(local.deleted), Status: StatsComplete}, tok, diff)
 					}
@@ -229,10 +244,10 @@ func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens) {
 	title := i18n.Text(c, "diffEmptyTitle", nil)
 	detail := i18n.Text(c, "diffEmptyDetail", nil)
 	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).PassThrough().Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
 			ui.Icon(c, icons.FileText()).Size(16, 16).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, title).FontSize(theme.FontLabel).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
-			ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).TextAlign(ui.Center)
+			ui.Text(c, title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
+			ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(ui.Center)
 		})
 	})
 }
@@ -244,14 +259,14 @@ func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {
 	}
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.FileDiff()).Size(14, 14).TextColor(muted).Shrink(0).AccessHidden(true)
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(title)
+		ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(title)
 		if o.Actions != nil {
 			ui.Row(c.Key("host")).Gap(2).Children(func() { o.Actions(c) })
 		}
 	})
 	if o.OldTitle != "" || o.NewTitle != "" {
 		caption := o.OldTitle + " → " + o.NewTitle
-		ui.Text(c.Key("versions"), caption).FillWidth().MinWidth(0).Padding(2, 8).FontSize(theme.FontCaption).TextColor(muted).SingleLine().Ellipsis("…").Tooltip(caption)
+		ui.Text(c.Key("versions"), caption).FillWidth().MinWidth(0).Padding(2, 8).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).SingleLine().Ellipsis("…").Tooltip(caption)
 	}
 }
 
@@ -275,7 +290,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			}
 			button("previous", "diffPrevious", icons.ArrowUp(), false, l.comparing || previous < 0, func() { s.GoToHunk(previous) })
 			button("next", "diffNext", icons.ArrowDown(), false, l.comparing || next >= l.count, func() { s.GoToHunk(next) })
-			ui.Text(c, fmt.Sprintf("%d / %d", min(max(current+1, 0), l.count), l.count)).FontSize(theme.FontCaption).TextColor(muted).MinWidth(42).SingleLine()
+			ui.Text(c, fmt.Sprintf("%d / %d", min(max(current+1, 0), l.count), l.count)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).MinWidth(42).SingleLine()
 		})
 		ui.Row(c.Key("view-options")).Gap(2).Children(func() {
 			button("layout", "diffUnified", icons.Columns2(), s.Layout == editor.DiffUnified, false, func() {

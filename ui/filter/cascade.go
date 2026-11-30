@@ -3,6 +3,7 @@ package filter
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,8 +15,8 @@ type cascadeChoiceKey struct{ Field, Option string }
 func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable bool, l Labels, selectValue func(Field, facetRow)) {
 	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
-		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(theme.RadiusPanel).Clip().AttachEdgeMargin(12).FocusRing(false).Disabled(disabled)
-		if !c.Preferences().ReduceMotion {
+		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(tok.Radius.Panel).Clip().AttachEdgeMargin(12).FocusRing(false).Disabled(disabled)
+		if !motion.Reduced(c, false) {
 			// Native menu panels own their keyboard and pointer hierarchy at
 			// the overlay root. Keep the entrance without an unowned exit copy.
 			panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()
@@ -45,7 +46,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 				// two floating cards separate cleanly without breaking horizontal entry.
 				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-7, 0, 0, 0).MarginStart(11)
 				if len(f.Options) == 0 {
-					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).Padding(8)
+					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Padding(8)
 				}
 				current, _ := fieldCondition(conditions, f.ID)
 				for _, v := range f.Options {
@@ -61,7 +62,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 }
 
 func cascadeRow(c *ui.Context, tok theme.Tokens, row ui.Element, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
-	row.Label(label).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(filterRowRadius).AlignItems(ui.Center)
+	row.Label(label).FillWidth().MinWidth(0).Height(filterRowHeight).Padding(0, 8).Gap(8).Radius(tok.Radius.Control).AlignItems(ui.Center)
 	styleFilterRow(tok, row, checked, row.Highlighted() && !row.IsDisabled(), row.IsDisabled())
 	row.Children(func() {
 		facetRowChildren(c, tok, label, hint, icon, branch, checked, disabled)

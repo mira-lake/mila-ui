@@ -152,7 +152,7 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 		ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 		c.Key(query)
 		searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
-			MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.FontLabel).
+			MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.TokensOf(c).Typography.Label).
 			Placeholder(placeholder).Label(placeholder).FocusRing(false)
 		if *query != "" {
 			c.Key("clear-query")
@@ -167,6 +167,6 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 			})
 		}
 	})
-	ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(theme.TokensFor(c.Theme()).Border.Hairline)
+	ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(theme.TokensOf(c).Border.Hairline)
 	return searchInput
 }

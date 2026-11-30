@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/surface"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -179,14 +179,10 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	panelWidth := min(float32(388), max(float32(1), w-24))
 	panel := ui.PopoverBase(c.Key(&s.Open), trigger, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
-			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
+			Padding(0).Gap(0).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
-		tok := theme.TokensFor(c.Theme())
-		borderCol := tok.Border.Floating
-		if tok.HighContrast {
-			borderCol = tok.Border.Base
-		}
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, borderCol)
+		tok := theme.TokensOf(c)
+		theme.TokensOf(c).ApplyFloating(panel)
 		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
@@ -201,11 +197,11 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 						ReduceMotion: o.ReduceMotion,
 					}).AccessHidden(true)
 				}
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).Grow(1).MinWidth(0)
+				ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(600).Grow(1).MinWidth(0)
 				motion.NumericText(c, count, countVal, motion.NumericOptions{
 					Tempo:        motion.NumericDefault,
 					ReduceMotion: o.ReduceMotion,
-				}).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Description(summary)
+				}).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Description(summary)
 				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
 					OnClick(func() {
 						if available() {
@@ -240,14 +236,14 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 		}
 	}
 	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
-	tok := theme.TokensFor(c.Theme())
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	tok := theme.TokensOf(c)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	breathing := !reduced && !o.Disabled
 	const breathPeriod = 1500 * time.Millisecond
 	return row.Children(func() {
 		for _, item := range o.Items {
 			c.Key(item.ID)
-			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
+			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(theme.RadiusPill)
 			st := ui.Local(segment, "rail-state", func() todoRailSegState { return todoRailSegState{} })
 			target := tok.Progress.Track
 			switch item.Status {
@@ -281,12 +277,13 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 			if item.Status == TodoInProgress && breathing {
 				from, active, activeDim := st.from, tok.Progress.Active, tok.Progress.ActiveDim
 				watch := paintutil.BindDisabledWatch(c, segment)
+				pace := motion.PaceOf(c, motion.CadenceAmbient)
 				segment.Draw(func(p *ui.Painter, r ui.Rect) {
 					activePaint := active
 					if paintutil.PaintActive(c, r, p.Visible()) && !watch.Disabled(c) {
 						wave := paintutil.CosinePulse(p.Now(), breathPeriod)
 						activePaint = active.Mix(activeDim, wave)
-						p.AnimationFrameRate(30)
+						motion.RequestFrame(p, pace)
 					}
 					paint := from.Mix(activePaint, progress)
 					st.lastPaint = paint
@@ -302,13 +299,14 @@ func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
 }
 
 func todoList(c *ui.Context, o TodoOptions, title string, rowPad float32) ui.Element {
+	tok := theme.TokensOf(c)
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
+			ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
 		}
 		ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(title).Children(func() {
 			if len(o.Items) == 0 && !o.Loading {
-				ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Padding(12, 0)
+				ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(tok.Typography.Body).TextColor(c.Theme().TextMuted).Padding(12, 0)
 			}
 			for _, item := range o.Items {
 				c.Key(item.ID)
@@ -319,6 +317,7 @@ func todoList(c *ui.Context, o TodoOptions, title string, rowPad float32) ui.Ele
 }
 
 func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
+	tok := theme.TokensOf(c)
 	text, key := item.Title, "todoUnknown"
 	switch item.Status {
 	case TodoPending:
@@ -346,7 +345,7 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 		}
 		status.TaskMarker(c, status.TaskMarkerOptions{State: state, ReduceMotion: reduced}).Margin(3, 0, 0, 0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).AccessHidden(true).Children(func() {
-			label := ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.55).MinWidth(0)
+			label := ui.Text(c, text).FontSize(tok.Typography.Body).LineHeight(1.55).MinWidth(0)
 			switch item.Status {
 			case TodoCompleted:
 				label.TextColor(c.Theme().TextMuted).Strikethrough()
@@ -356,7 +355,7 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 				label.TextColor(c.Theme().TextMuted)
 			}
 			if item.Detail != "" {
-				ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted)
+				ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(c.Theme().TextMuted)
 			}
 		})
 	})

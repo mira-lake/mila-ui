@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/surface"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -60,7 +60,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	label := text(o.Label, "Icon")
 	display := s.displayName(*value)
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	b := ui.ButtonBase(c.Key(s)).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
@@ -159,16 +159,11 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				panelMaxHeight = 380
 				searchHeight   = 32
 				footerHeight   = 28
-				noticeSize     = theme.FontMicro
 				emptyHeight    = 112
 			)
-			border := tok.Border.Floating
-			if tok.HighContrast {
-				border = tok.Border.Base
-			}
-			surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().
-				Padding(panelPadding).Gap(panelGap).Radius(theme.RadiusPanel).
-				Border(panelBorder, border).AttachEdgeMargin(edgeMargin).Label(label)
+			theme.TokensOf(c).ApplyFloating(panel).Bind(&s.panel).Column().
+				Padding(panelPadding).Gap(panelGap).
+				AttachEdgeMargin(edgeMargin).Label(label)
 			edit := searchHeader(c, s, searchHeight, text(o.SearchLabel, "Search icons"), text(o.ClearSearchLabel, "Clear search"), act)
 			keys := overlay.TrackPreedit(edit)
 			down := keys.Shortcut(edit, 0, ui.KeyDown)
@@ -187,7 +182,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			var noticeHeight float32
 			if _, ok := cat.index[*value]; *value != "" && !ok {
 				notice = text(o.UnavailableText, "Current icon is outside this set")
-				_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: noticeSize})
+				_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: tok.Typography.Micro})
 				chromeHeight += panelGap
 			}
 			bounds := s.trigger.Bounds(c)
@@ -209,7 +204,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			if notice != "" {
 				c.Key("unavailable")
 				renderNotice := func() {
-					ui.Text(c, notice).FillWidth().FontSize(noticeSize).TextColor(tok.Text.Muted)
+					ui.Text(c, notice).FillWidth().FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 				}
 				// Keep a row reachable even when the notice is taller than the available space.
 				available := max(0, height-chromeHeight-minBody)
@@ -225,7 +220,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				}
 				c.Key("empty")
 				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
-					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				})
 			} else {
 				groupedGrid(c, s, display, innerWidth, label, tok, confirm)
@@ -239,10 +234,10 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
 					reading = cat.entries[s.results[s.cursor]].Name
 				}
-				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(theme.FontMicro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
+				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(tok.Typography.Micro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
 				if o.Clearable && *value != "" {
 					clear := text(o.ClearLabel, "Clear icon")
-					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(theme.FontMicro).SingleLine() })
+					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(tok.Typography.Micro).SingleLine() })
 				}
 			})
 		})

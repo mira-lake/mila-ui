@@ -37,12 +37,12 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 	if addTint.A == 0 && delTint.A == 0 {
 		return
 	}
+	font := codechrome.EditorFont(s.Font)
 	hunks := local.hunks
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || s.NoBackground || s.NoLineNumbers || len(hunks) == 0 {
 			return
 		}
-		font := codechrome.EditorFont(s.Font)
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
 		maxLines := max(s.Old.LineCount(), s.New.LineCount())
 		gutterW := codechrome.DiffGutterWidth(charW, maxLines)

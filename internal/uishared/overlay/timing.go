@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -8,6 +9,15 @@ import (
 )
 
 const (
+	// defaultTooltipDelay is the native 600 ms cold dwell when TooltipDelay is unset.
+	defaultTooltipDelay = 3 * time.Second / 5
+
+	// HoverOpenFloor keeps scaled pointer-enterable overlays above half their default dwell.
+	HoverOpenFloor = HoverOpenDelay / 2
+
+	// HoverPreviewFloor allows lightweight previews to open twice as fast as pointer-enterable overlays.
+	HoverPreviewFloor = HoverOpenFloor / 2
+
 	// HoverOpenDelay is the cold-hover dwell before opening a pointer-enterable
 	// hover overlay (HoverCard, QuotaPool rail popover, hover-triggered Menu).
 	HoverOpenDelay = 160 * time.Millisecond
@@ -225,7 +235,7 @@ func ApplyActionReveal(c *ui.Context, host, actions ui.Element, opts ActionRevea
 	if visible {
 		target = 1
 	}
-	reduced := opts.ReduceMotion || disabled || (c != nil && (c.Preferences().ReduceMotion || c.WindowHidden()))
+	reduced := motion.Reduced(c, opts.ReduceMotion) || disabled || c != nil && c.WindowHidden()
 	opacity := target
 	if reduced {
 		actions.Jump(actionRevealKey{}, target)
@@ -302,4 +312,17 @@ func (g *LeaveGrace) Expired(now time.Time, delay time.Duration) bool {
 		return true
 	}
 	return now.Sub(g.since) >= delay
+}
+
+// HoverDelay scales a default pointer dwell against the native tooltip wait.
+func HoverDelay(c *ui.Context, base, floor time.Duration) time.Duration {
+	if c == nil || c.Theme().TooltipDelay == 0 {
+		return base
+	}
+	d := c.Theme().TooltipDelay
+	if d < 0 {
+		return floor
+	}
+	scale := min(2, max(.4, float64(d)/float64(defaultTooltipDelay)))
+	return max(floor, time.Duration(float64(base)*scale))
 }

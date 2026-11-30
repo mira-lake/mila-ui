@@ -224,7 +224,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				Sticky().Top(0).
 				Background(menuStickySurface(&appearance.tokens)).
 				Padding(6, 0, 0, 0).
-				Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+				Radius(theme.NestedRadius(theme.TokensOf(c).Radius.Panel, theme.BorderWidthBase), theme.NestedRadius(theme.TokensOf(c).Radius.Panel, theme.BorderWidthBase), 0, 0).
 				Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
 						menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
@@ -273,7 +273,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				filtered = filterMenuGroups(groups, source, searchQuery)
 				if len(filtered) == 0 {
 					ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
-						Padding(8, 10).FontSize(theme.FontCaption).TextColor(appearance.tokens.Text.Muted)
+						Padding(8, 10).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(appearance.tokens.Text.Muted)
 					return
 				}
 				leadingSlot = menuHasFilteredLeadingSlot(filtered)
@@ -527,7 +527,7 @@ func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detai
 		Sticky().Top(0).
 		Background(menuStickySurface(tok)).
 		Padding(6, 0, 0, 0).
-		Radius(theme.RadiusPanel-1, theme.RadiusPanel-1, 0, 0).
+		Radius(theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase), theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase), 0, 0).
 		Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
 				if icon != nil {
@@ -535,10 +535,10 @@ func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detai
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					if title != "" {
-						ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+						ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().MinWidth(0)
 					}
 					if detail != "" {
-						ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
+						ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.5)
 					}
 				})
 			})
@@ -598,7 +598,7 @@ func (s *menuHoverState) before(c *ui.Context, anchor ui.Element, open *bool, en
 	if !entered && !s.dwell.Active() {
 		return false
 	}
-	if s.dwell.ReadyOn(c, anchor, overlay.HoverOpenDelay) {
+	if s.dwell.ReadyOn(c, anchor, overlay.HoverDelay(c, overlay.HoverOpenDelay, overlay.HoverOpenFloor)) {
 		*open = true
 		s.session = true
 		return true

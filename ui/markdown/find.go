@@ -66,16 +66,16 @@ func (s *State) findBar(c *ui.Context, source, indexedQuery string) {
 			s.find.input.Focus(c)
 		}
 	}
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	codechrome.FindSurface(c, ui.Column(c.Key("find-bar"))).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			field := input.StyleInput(c, ui.TextInputBase(c.Key("find-query"), &s.find.query)).Bind(&s.find.input).AutoFocus().Height(28).FontSize(theme.FontLabel).Padding(0, 6).Grow(1).MinWidth(0).Label(i18n.Text(c, "codeBlockQuery", nil))
+			field := input.StyleInput(c, ui.TextInputBase(c.Key("find-query"), &s.find.query)).Bind(&s.find.input).AutoFocus().Height(28).FontSize(tok.Typography.Label).Padding(0, 6).Grow(1).MinWidth(0).Label(i18n.Text(c, "codeBlockQuery", nil))
 			s.find.bindQueryKeys(c, field, indexedQuery)
 			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.close(true) })
 		})
 		ui.Row(c.Key(keys.resultsRevision)).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
 			status := fmt.Sprintf("%d/%d", s.find.native.current(), s.find.native.count())
-			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).Role(ui.RoleStatus).Label(status)
+			ui.Text(c, status).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).Role(ui.RoleStatus).Label(status)
 			button.IconButton(c.Key("find-previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { move(-1) })
 			button.IconButton(c.Key("find-next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(s.find.native.count() == 0).OnClick(func() { move(1) })
 		})

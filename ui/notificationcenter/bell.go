@@ -1,6 +1,7 @@
 package notificationcenter
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"sync"
 
@@ -157,7 +158,7 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 
 	unread := s.UnreadCount()
 	inView := anchor.InView()
-	prefReduced := reduced || c.Preferences().ReduceMotion
+	prefReduced := motion.Reduced(c, reduced)
 	hardInstant := !inView || prefReduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabledNow
 	now := c.Now()
 

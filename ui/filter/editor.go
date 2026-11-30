@@ -85,9 +85,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	cascade := menuStyle == CascadingMenu
 	l := labels(c, o.Labels)
-	t := c.Theme()
-	tok := theme.TokensFor(t)
-	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
+	tok := theme.TokensOf(c)
+	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(tok.Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "filter-mount", s, func(s *State) {
 		pool.Put(s.addHandle)
@@ -191,7 +190,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Bind(&s.addHandle).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(theme.RadiusControl)
+			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Bind(&s.addHandle).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(tok.Radius.Control)
 			if !addDisabled {
 				bg, edge := ui.Transparent, tok.Border.Control
 				if len(conditions) == 0 {
@@ -216,7 +215,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					plusInk = tok.Text.Primary
 				}
 				ui.Icon(c, icons.Plus()).Size(13, 13).TextColor(plusInk).AccessHidden(true)
-				ui.Text(c, l.Add).FontSize(theme.FontLabel).FontWeight(500)
+				ui.Text(c, l.Add).FontSize(tok.Typography.Label).FontWeight(500)
 			})
 			if !cascade {
 				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
@@ -228,7 +227,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c.Key(mutation), l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(theme.RadiusControl).FontSize(theme.FontCaption)
+				clearBtn := button.StyleButton(c, ui.Button(c.Key(mutation), l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(tok.Radius.Control).FontSize(tok.Typography.Caption)
 				if keepActionFocus && actions.FocusWithin() && !add.Focused() {
 					focusAction = clearBtn
 				}

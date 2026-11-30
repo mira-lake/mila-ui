@@ -1,6 +1,7 @@
 package codeblock
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -23,7 +24,7 @@ func advanceLocatePulse(c *ui.Context, s *State, hidden bool) float32 {
 		s.pulseStarted = now
 	}
 	elapsed := max(time.Duration(0), now.Sub(s.pulseStarted))
-	reduced := c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, false)
 	hold := theme.DurationSlow
 	fade := 2 * theme.DurationRelease
 	peak := float32(1.0)

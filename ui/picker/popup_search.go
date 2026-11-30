@@ -29,6 +29,7 @@ type popupSearchState struct {
 }
 
 func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
+	tok := theme.TokensOf(c)
 	return selectField(c, o, func(frame ui.Element) {
 		unavailable := selectUnavailable(c, frame)
 		query := o.Query
@@ -94,10 +95,10 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 		var trigger ui.Element
 		frame.Children(func() {
 			height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(6), float32(16)
-			font, chipHeight := theme.FontBody, float32(28)
+			font, chipHeight := tok.Typography.Body, float32(28)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
-				font, chipHeight = theme.FontLabel, 24
+				font, chipHeight = tok.Typography.Label, 24
 			}
 			if removable && multiple != nil {
 				vertical := float32(4)
@@ -121,7 +122,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary.text).Tooltip(summary.text).
 						Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
 					if o.Variant == SelectMinimal {
-						trigger.FontSize(theme.FontLabel)
+						trigger.FontSize(tok.Typography.Label)
 					}
 					trigger.OnClick(togglePopup)
 					trigger.OnShortcut(0, ui.KeyDown, openPopup)
@@ -136,7 +137,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				c.Key("trigger")
 				trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open)
 				if o.Variant == SelectMinimal {
-					trigger.FontSize(theme.FontLabel)
+					trigger.FontSize(tok.Typography.Label)
 				}
 				var glyph *ui.SVG
 				if single != nil {

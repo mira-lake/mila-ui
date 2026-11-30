@@ -37,7 +37,7 @@ func resolveMenuAppearance(c *ui.Context, appearances ...*theme.Appearance) menu
 			return menuAppearance{adopted: a, tokens: theme.TokensForAppearance(a)}
 		}
 	}
-	return menuAppearance{tokens: theme.TokensFor(c.Theme())}
+	return menuAppearance{tokens: theme.TokensOf(c)}
 }
 
 // StyleMenuPanel styles a native MenuBase or ContextMenuBase panel. In narrow
@@ -74,12 +74,12 @@ func (a *menuAppearance) stylePanel(c *ui.Context, panel ui.Element) ui.Element 
 	}
 	menuPanelGap(panel, at, self)
 	tok := &a.tokens
-	menuRadius := theme.RadiusPanel
-	tok.ApplyFloatingMaterial(panel, a.adopted)
-	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6).Radius(menuRadius)
+	menuRadius := tok.Radius.Panel
+	tok.ApplyFloating(panel, a.adopted)
+	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6)
 	if tok.Mode == theme.AppearanceBlack {
 		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		panel.Border(theme.BorderWidthBase, spec.MidBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if panel.Valid() {
 				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
 				mem.hasPlaced = true
@@ -87,7 +87,7 @@ func (a *menuAppearance) stylePanel(c *ui.Context, panel ui.Element) ui.Element 
 			theme.PaintCornerBrackets(p, r, menuRadius, spec)
 		})
 	} else {
-		panel.Border(theme.BorderWidthBase, tok.Border.Floating).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 			if panel.Valid() {
 				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
 				mem.hasPlaced = true
@@ -114,7 +114,7 @@ func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
 // StyleMenuItem styles an item created by native menu parts. Label supplies its
 // accessible name and typeahead text even when visible content is truncated.
 func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	styleMenuItem(c, item, tok, false)
 	return item
 }
@@ -150,7 +150,7 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 }
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	if tok.Mode != theme.AppearanceBlack || (variant != button.Neutral && variant != button.Quiet) {
 		return
 	}

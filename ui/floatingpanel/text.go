@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TextPanelOptions configures a focused text-editing floating panel suitable
@@ -110,10 +109,10 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			}
 
 			editor.FillWidth().MinWidth(0).
-				FontSize(theme.FontBody).LineHeight(1.5).
+				FontSize(tok.Typography.Body).LineHeight(1.5).
 				Label(label).Placeholder(o.Placeholder).
 				ReadOnly(o.Busy).FocusRing(false).
-				Radius(theme.RadiusControl).
+				Radius(tok.Radius.Control).
 				Background(tok.Surface.Inset).
 				Border(1, borderColor).
 				Invalid(state.errorText != "").
@@ -156,7 +155,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 					ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(tok.Status.Danger.Text).AccessHidden(true)
 					errMsg = ui.Text(c, state.errorText).
 						Grow(1).MinWidth(0).
-						FontSize(theme.FontCaption).
+						FontSize(tok.Typography.Caption).
 						TextColor(tok.Status.Danger.Text).
 						LineHeight(1.4).
 						Role(ui.RoleAlert)
@@ -173,7 +172,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 					ReduceMotion: o.ReduceMotion,
 				}).AccessHidden(true)
 				ui.Text(c, o.BusyText).
-					FontSize(theme.FontCaption).
+					FontSize(tok.Typography.Caption).
 					TextColor(tok.Text.Muted).
 					SingleLine().MinWidth(0)
 			})

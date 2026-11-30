@@ -15,7 +15,7 @@ func TestReadingEntrypointsShareProseTypography(t *testing.T) {
 	const source = "# 阅读节奏 Reading rhythm\n\n正文与 **重点** 保持连续。\n\n## 第二层\n\n- 第一项\n- 第二项\n\n### 第三层\n\n#### 第四层\n\n##### 第五层\n\n###### 第六层\n"
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			legacy := markdownui.ReadingMarkdown()
+
 			var reader markdownui.State
 			view := func(modern bool) func(*ui.Context) {
 				return func(c *ui.Context) {
@@ -24,6 +24,7 @@ func TestReadingEntrypointsShareProseTypography(t *testing.T) {
 						if modern {
 							markdownui.MarkdownReader(c, &reader, source, markdownui.MarkdownReaderOptions{HideHeader: true})
 						} else {
+							legacy := markdownui.ReadingMarkdown(c)
 							nativemd.View(c, source, &legacy).FillWidth().MinWidth(0)
 						}
 					})

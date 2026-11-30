@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 	"weak"
@@ -70,13 +71,13 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	railWidth, pitch, inset := railDimensions(c)
 	height = min(height, max(pitch, float32(len(entries))*pitch))
 	t := c.Theme()
-	tok := theme.TokensFor(t)
+	tok := theme.TokensOf(c)
 	chapterInk := tok.Action.InlineText
 	quietInk := quietTickColor(&tok)
 	neighborInk := quietInk.Mix(tok.Text.Primary, .36)
 	farNeighborInk := quietInk.Mix(tok.Text.Primary, .16)
 	prefs := c.Preferences()
-	reduced := o.ReduceMotion || prefs.ReduceMotion
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 	hidden := c.WindowHidden()
 	if hidden {
@@ -130,151 +131,154 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 			s.dismissedHover = ""
 		}
 		list.Rows(func(row ui.ListRow) {
-			keyboard := s.preview && row.ListFocused()
-			if keyboard {
-				keyboardActive = true
-			}
-			entry := entries[row.Index]
-			b := ui.ButtonBase(row.Context.Key(entry.ID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
-			current := entry.ID == o.ActiveID
-			pending := entry.ID == o.PendingID && o.PendingID != ""
-			if current {
-				b.Current(ui.CurrentLocation)
-			}
-			b.Busy(pending)
-			b.OnClick(func() {
-				s.preview = false
-				s.dismissedHover = entry.ID
-				s.previewEntry = Entry{}
-				s.leaveGrace.Reset()
-				s.cursor = row.Index
-				choose()
-				s.list.Focus(c)
-			})
-			var y float32
-			if over {
-				var hovered bool
-				_, y, hovered = b.PointerPosition()
-				if hovered {
-					hoveredEntry, hoveredAnchor = entry, b
-					if entry.ID != s.dismissedHover {
-						s.dismissedHover = ""
+			c := row.Context
+			ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+				keyboard := s.preview && row.ListFocused()
+				if keyboard {
+					keyboardActive = true
+				}
+				entry := entries[row.Index]
+				b := ui.ButtonBase(row.Context.Key(entry.ID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
+				current := entry.ID == o.ActiveID
+				pending := entry.ID == o.PendingID && o.PendingID != ""
+				if current {
+					b.Current(ui.CurrentLocation)
+				}
+				b.Busy(pending)
+				b.OnClick(func() {
+					s.preview = false
+					s.dismissedHover = entry.ID
+					s.previewEntry = Entry{}
+					s.leaveGrace.Reset()
+					s.cursor = row.Index
+					choose()
+					s.list.Focus(c)
+				})
+				var y float32
+				if over {
+					var hovered bool
+					_, y, hovered = b.PointerPosition()
+					if hovered {
+						hoveredEntry, hoveredAnchor = entry, b
+						if entry.ID != s.dismissedHover {
+							s.dismissedHover = ""
+						}
 					}
 				}
-			}
-			if keyboard && row.Selected() {
-				kbEntry = entry
-				kbAnchor = b
-			}
-			if s.previewShowing && s.previewEntry.ID != "" && entry.ID == s.previewEntry.ID {
-				graceEntry = entry
-				graceAnchor = b
-			}
-
-			distance := math.Abs(float64((y - pitch/2) / pitch))
-			activeWave := over
-			if keyboard {
-				distance = math.Abs(float64(row.Index - s.cursor))
-				activeWave = true
-			}
-			influence := float32(0)
-			if activeWave && !reduced {
-				influence = float32(math.Exp(-distance * distance / waveSigma2))
-			}
-
-			restDist := -1
-			if activeIndex >= 0 {
-				restDist = row.Index - activeIndex
-				if restDist < 0 {
-					restDist = -restDist
+				if keyboard && row.Selected() {
+					kbEntry = entry
+					kbAnchor = b
 				}
-			}
-			if current {
-				restDist = 0
-			}
+				if s.previewShowing && s.previewEntry.ID != "" && entry.ID == s.previewEntry.ID {
+					graceEntry = entry
+					graceAnchor = b
+				}
 
-			restInk, peakInk := quietInk, tok.Text.Primary
-			baseW, peakW := float32(4), float32(25)
-			baseH, peakH := float32(1), float32(2.4)
-			switch restDist {
-			case 0:
-				restInk = tok.Text.Primary
-				baseW, peakW = 16, 26
-				baseH, peakH = 1.5, 2.6
-			case 1:
-				restInk = neighborInk
-				baseW = 11
-			case 2:
-				restInk = farNeighborInk
-				baseW = 7
-			}
-			if entry.Kind == Chapter {
-				peakInk = tok.Action.InlineHover
-				peakW, peakH = 26, 2.6
+				distance := math.Abs(float64((y - pitch/2) / pitch))
+				activeWave := over
+				if keyboard {
+					distance = math.Abs(float64(row.Index - s.cursor))
+					activeWave = true
+				}
+				influence := float32(0)
+				if activeWave && !reduced {
+					influence = float32(math.Exp(-distance * distance / waveSigma2))
+				}
+
+				restDist := -1
+				if activeIndex >= 0 {
+					restDist = row.Index - activeIndex
+					if restDist < 0 {
+						restDist = -restDist
+					}
+				}
+				if current {
+					restDist = 0
+				}
+
+				restInk, peakInk := quietInk, tok.Text.Primary
+				baseW, peakW := float32(4), float32(25)
+				baseH, peakH := float32(1), float32(2.4)
 				switch restDist {
 				case 0:
-					restInk = chapterInk
-					baseW, baseH = 17, 1.6
+					restInk = tok.Text.Primary
+					baseW, peakW = 16, 26
+					baseH, peakH = 1.5, 2.6
 				case 1:
-					restInk = quietInk.Mix(chapterInk, .88)
-					baseW, baseH = 13, 1.25
+					restInk = neighborInk
+					baseW = 11
 				case 2:
-					restInk = quietInk.Mix(chapterInk, .78)
-					baseW, baseH = 10, 1.25
-				default:
-					restInk = quietInk.Mix(chapterInk, .72)
-					baseW, baseH = 8, 1.25
+					restInk = farNeighborInk
+					baseW = 7
 				}
-			}
-			if pending {
-				restInk, peakInk = tok.Selection.Mark, tok.Action.InlineHover
-				baseW, peakW = 17, 26
-				baseH, peakH = 1.6, 2.6
-			}
-			targetW := baseW + (peakW-baseW)*influence
-			targetH := baseH + (peakH-baseH)*influence*influence
-			glow := float32(math.Pow(float64(influence), 1.35))
-			if reduced && activeWave && distance < .55 {
-				glow = 1
-			}
+				if entry.Kind == Chapter {
+					peakInk = tok.Action.InlineHover
+					peakW, peakH = 26, 2.6
+					switch restDist {
+					case 0:
+						restInk = chapterInk
+						baseW, baseH = 17, 1.6
+					case 1:
+						restInk = quietInk.Mix(chapterInk, .88)
+						baseW, baseH = 13, 1.25
+					case 2:
+						restInk = quietInk.Mix(chapterInk, .78)
+						baseW, baseH = 10, 1.25
+					default:
+						restInk = quietInk.Mix(chapterInk, .72)
+						baseW, baseH = 8, 1.25
+					}
+				}
+				if pending {
+					restInk, peakInk = tok.Selection.Mark, tok.Action.InlineHover
+					baseW, peakW = 17, 26
+					baseH, peakH = 1.6, 2.6
+				}
+				targetW := baseW + (peakW-baseW)*influence
+				targetH := baseH + (peakH-baseH)*influence*influence
+				glow := float32(math.Pow(float64(influence), 1.35))
+				if reduced && activeWave && distance < .55 {
+					glow = 1
+				}
 
-			var w, h float32
-			var ink ui.Color
-			if reduced {
-				w = b.Jump("wave-w", baseW)
-				h = b.Jump("wave-h", baseH)
-				mix := b.Jump("wave-a", glow)
-				ink = restInk.Mix(peakInk, mix)
-			} else {
-				wAnim, hAnim, aAnim := waveRest, thickRest, alphaRest
-				if activeWave {
-					wAnim, hAnim, aAnim = waveFollow, thickFollow, alphaFollow
+				var w, h float32
+				var ink ui.Color
+				if reduced {
+					w = b.Jump("wave-w", baseW)
+					h = b.Jump("wave-h", baseH)
+					mix := b.Jump("wave-a", glow)
+					ink = restInk.Mix(peakInk, mix)
+				} else {
+					wAnim, hAnim, aAnim := waveRest, thickRest, alphaRest
+					if activeWave {
+						wAnim, hAnim, aAnim = waveFollow, thickFollow, alphaFollow
+					}
+					if b.Pressed() {
+						targetW *= .92
+						wAnim = pressAnim
+					}
+					w = b.AnimateTo("wave-w", targetW, wAnim)
+					h = b.AnimateTo("wave-h", targetH, hAnim)
+					mix := b.AnimateTo("wave-a", glow, aAnim)
+					base := b.AnimateColor("wave-hue", restInk, inkAnim)
+					ink = base.Mix(peakInk, min(1, max(0, mix)))
 				}
-				if b.Pressed() {
-					targetW *= .92
-					wAnim = pressAnim
-				}
-				w = b.AnimateTo("wave-w", targetW, wAnim)
-				h = b.AnimateTo("wave-h", targetH, hAnim)
-				mix := b.AnimateTo("wave-a", glow, aAnim)
-				base := b.AnimateColor("wave-hue", restInk, inkAnim)
-				ink = base.Mix(peakInk, min(1, max(0, mix)))
-			}
 
-			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				maxW := min(float32(28), max(baseW, r.W-inset-1))
-				drawW := min(maxW, max(float32(4), w))
-				x := r.X + inset
-				if rtl {
-					x = r.X + r.W - inset - drawW
-				}
-				// Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
-				// uniform under fractional DPI and half-DIP parent offsets.
-				y := r.Y + (r.H-h)/2
-				if h <= 1.05 {
-					y = float32(math.Floor(float64(r.Y + r.H/2)))
-				}
-				p.Fill(ui.Rect{X: x, Y: y, W: drawW, H: h}, ink, h/2)
+				b.Draw(func(p *ui.Painter, r ui.Rect) {
+					maxW := min(float32(28), max(baseW, r.W-inset-1))
+					drawW := min(maxW, max(float32(4), w))
+					x := r.X + inset
+					if rtl {
+						x = r.X + r.W - inset - drawW
+					}
+					// Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
+					// uniform under fractional DPI and half-DIP parent offsets.
+					y := r.Y + (r.H-h)/2
+					if h <= 1.05 {
+						y = float32(math.Floor(float64(r.Y + r.H/2)))
+					}
+					p.Fill(ui.Rect{X: x, Y: y, W: drawW, H: h}, ink, h/2)
+				})
 			})
 		})
 	})
@@ -309,7 +313,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		if s.hoverSince.IsZero() {
 			s.hoverSince = now
 		}
-		if wait := previewOpenDelay - now.Sub(s.hoverSince); !warm && wait > 0 {
+		if wait := overlay.HoverDelay(c, previewOpenDelay, overlay.HoverPreviewFloor) - now.Sub(s.hoverSince); !warm && wait > 0 {
 			c.After(wait)
 		} else {
 			previewAnchor, previewEntry = hoveredAnchor, hoveredEntry
@@ -369,7 +373,7 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 	}
 	tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
 		Padding(10, 13).Gap(5).Clip()
-	tok := theme.TokensFor(c.Theme())
+	tok := theme.TokensOf(c)
 	styleFloatingCard(tip, &tok, true)
 	transition := ui.ElementTransition{
 		Position:     true,
@@ -394,14 +398,14 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 					ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
 					metaWeight = 500
 				} else if entry.ID == activeID {
-					ui.Box(c).Size(4, 4).Radius(2).Background(tok.Selection.Mark).Shrink(0)
+					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(tok.Selection.Mark).Shrink(0)
 				}
-				ui.Text(c, entry.Meta).FontSize(theme.FontMicro).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(c, entry.Meta).FontSize(tok.Typography.Micro).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		}
-		ui.Text(c, entry.Label).FontSize(theme.FontLabel).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
+		ui.Text(c, entry.Label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.38).TextColor(tok.Text.Primary).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
 		if entry.Detail != "" {
-			ui.Text(c, entry.Detail).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
+			ui.Text(c, entry.Detail).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
 		}
 	})
 	return tip.OverlayShortcut(0, ui.KeyEscape)

@@ -69,7 +69,8 @@ func mediaStatus(c *ui.Context, item MediaItem) string {
 // order. Key the card by occurrence before construction; never deduplicate by
 // asset or name. Each callback captures this build's original reference.
 func MediaCard(c *ui.Context, item MediaItem) ui.Element {
-	muted := theme.TokensFor(c.Theme()).Text.Muted
+	tok := theme.TokensOf(c)
+	muted := tok.Text.Muted
 	return surfacepkg.Card(c, surfacepkg.CardMedia).MinWidth(0).Children(func() {
 		ui.Row(c).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
@@ -82,7 +83,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 						}
 					})
 			} else {
-				ui.Text(c, i18n.Text(c, "mediaFile", nil)).FontSize(theme.FontCaption).TextColor(muted).Width(48)
+				ui.Text(c, i18n.Text(c, "mediaFile", nil)).FontSize(tok.Typography.Caption).TextColor(muted).Width(48)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				c.Key("name")
@@ -91,11 +92,11 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
 				overlay.WatchAnchor(c, b, full, nil)
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
-				ui.Text(c, item.Metadata).FontSize(theme.FontCaption).TextColor(muted)
+				ui.Text(c, item.Metadata).FontSize(tok.Typography.Caption).TextColor(muted)
 			})
 		})
-		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
-		ui.Text(c, mediaStatus(c, item)).FontSize(theme.FontCaption).TextColor(muted)
+		ui.Text(c, item.Source).FontSize(tok.Typography.Caption).Selectable()
+		ui.Text(c, mediaStatus(c, item)).FontSize(tok.Typography.Caption).TextColor(muted)
 		button.ActionGroup(c).Children(func() {
 			c.Key("preview")
 			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaPreview", nil)), button.Style{Disabled: item.Preview == nil}).OnClick(func() {
@@ -233,6 +234,7 @@ func ImagePreviewSurface(c *ui.Context, p *ImagePreview, actions ...func()) ui.E
 }
 
 func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Element {
+	tok := theme.TokensOf(c)
 	item, request := p.item, p.request
 	// OnClick runs after construction. An earlier host action may have
 	// reopened the preview or applied updated content to this request.
@@ -248,9 +250,9 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: i18n.Text(c, "mediaImagePreview", nil)}, func() {
 		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: action(p.Close)})
 	}, func() {
-		ui.Text(c, item.Source).FontSize(theme.FontCaption).Selectable()
-		ui.Text(c, item.Metadata).FontSize(theme.FontCaption)
-		ui.Text(c, mediaStatus(c, item)).FontSize(theme.FontCaption)
+		ui.Text(c, item.Source).FontSize(tok.Typography.Caption).Selectable()
+		ui.Text(c, item.Metadata).FontSize(tok.Typography.Caption)
+		ui.Text(c, mediaStatus(c, item)).FontSize(tok.Typography.Caption)
 		for _, build := range actions {
 			if build != nil {
 				button.ActionGroup(c).Children(build)
@@ -289,7 +291,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 			zoom("in", "mediaZoomIn", func(s float32) float32 { return max(s, min(8, s*1.5)) })
 			control("origin", "mediaResetScroll", false, func(float32) { p.resetScroll() })
 		})
-		ui.Text(c, i18n.Text(c, "mediaScale", map[string]any{"scale": fmt.Sprintf("%.0f%%", scale*100)})).FontSize(theme.FontCaption).FontFeatures("tnum")
+		ui.Text(c, i18n.Text(c, "mediaScale", map[string]any{"scale": fmt.Sprintf("%.0f%%", scale*100)})).FontSize(tok.Typography.Caption).FontFeatures("tnum")
 		if p.viewport == nil {
 			p.viewport = &previewViewport{}
 		}

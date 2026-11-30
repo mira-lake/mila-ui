@@ -1,6 +1,7 @@
 package diffviewer
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strconv"
 
@@ -322,8 +323,8 @@ func turnChangesTitle(c *ui.Context, count int, override string) string {
 // retain state outside View. A nil state renders all files open without a
 // card-level collapse or overflow toggle.
 func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element {
-	tok := theme.TokensFor(c.Theme())
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	tok := theme.TokensOf(c)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	disclosable := state != nil && len(files) > 0
 	expanded := len(files) > 0 && (state == nil || state.Expanded)
 
@@ -336,7 +337,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		} else if root.Hovered() && !root.IsDisabled() {
 			bracketState = theme.CornerBracketHover
 		}
-		theme.ApplyCornerBrackets(root, theme.RadiusCard, tok.OLEDCornerSpec(false, bracketState))
+		theme.ApplyCornerBrackets(root, tok.Radius.Card, tok.OLEDCornerSpec(false, bracketState))
 	} else {
 		tok.Shadow.Subtle.Apply(root)
 	}
@@ -424,7 +425,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 			if len(files) == 0 {
 				titleInk = tok.Text.Muted
 			}
-			ui.Text(c.Key("card-title"), title).FontSize(theme.FontBody).FontWeight(500).
+			ui.Text(c.Key("card-title"), title).FontSize(tok.Typography.Body).FontWeight(500).
 				TextColor(titleInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 
 			if hasTotal {
@@ -575,7 +576,7 @@ func renderTurnChangesFooter(
 			toggle := button.Button(c.Key("toggle-more"), label, button.Options{
 				Icon:  icon,
 				Style: style,
-			}).Bind(toggleMoreHandle).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(theme.FontCaption)
+			}).Bind(toggleMoreHandle).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
 			tok.ConfigureFocusRing(toggle, false).FocusRingOffset(-1)
 			toggle.OnClick(func() {
 				state.ShowAll = !state.ShowAll
@@ -586,7 +587,7 @@ func renderTurnChangesFooter(
 			openAll := button.Button(c.Key("open-all"), i18n.Text(c, "turnChangesOpenAll", nil), button.Options{
 				Icon:  icons.FileDiff(),
 				Style: style,
-			}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(theme.FontCaption)
+			}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
 			tok.ConfigureFocusRing(openAll, false).FocusRingOffset(-1)
 			openAll.OnClick(onOpenAll)
 		}

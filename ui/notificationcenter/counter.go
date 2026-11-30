@@ -46,7 +46,7 @@ func (st *badgeMotionState) snap(count int) {
 
 func measureBadgePill(c *ui.Context, count int) (string, float32) {
 	display := badge.FormatBadgeCount(count, 0)
-	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: theme.FontMicro, Weight: 600, Features: "tnum"})
+	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Micro, Weight: 600, Features: "tnum"})
 	return display, max(float32(18), width+6)
 }
 
@@ -65,7 +65,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 	if !rebound && st.wasVisible {
 		inView = pill.InView()
 	}
-	hardSuppressed := reduced || c.Preferences().ReduceMotion || c.Instant() || disabled || c.WindowHidden() || !c.WindowActive() || !inView
+	hardSuppressed := motion.Reduced(c, reduced) || c.Instant() || disabled || c.WindowHidden() || !c.WindowActive() || !inView
 	now := c.Now()
 
 	// When a late-disabled ancestor may have re-enabled on this exact frame,
@@ -168,7 +168,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 		shownWidth = max(float32(18), st.exitWidth)
 	}
 
-	pill.Absolute().End(-5).Top(-5).Size(shownWidth, 18).Radius(9).
+	pill.Absolute().End(-5).Top(-5).Size(shownWidth, 18).Radius(theme.RadiusPill).
 		Background(tok.Text.Primary).Clip().Center().TransformOrigin(.5, .5).Hidden(!visible)
 
 	if visible {
@@ -212,7 +212,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 			opts.Animation = &badgeInstantAnim
 		}
 		motion.NumericText(c, shownText, shownValue, opts).
-			FontSize(theme.FontMicro).FontWeight(600).LineHeight(1).TextColor(tok.Surface.Canvas).SingleLine().AccessHidden(true)
+			FontSize(tok.Typography.Micro).FontWeight(600).LineHeight(1).TextColor(tok.Surface.Canvas).SingleLine().AccessHidden(true)
 	})
 
 	pendingCount := count

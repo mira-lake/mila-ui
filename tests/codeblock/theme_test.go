@@ -131,7 +131,7 @@ func TestCodeBlockPresetTokenContrast(t *testing.T) {
 					var appearance codeblock.AppearanceState
 					for _, style := range codeblock.CodeStyles() {
 						t.Run(string(style), func(t *testing.T) {
-							face, code := appearance.Resolve(parent, style, colorMode, nil)
+							face, code := resolveFace(&appearance, parent, style, colorMode, nil)
 							if face.Dark != dark || face.Background != code.Background || face.Text != code.Text || face.TextMuted != code.LineNumber {
 								t.Fatal("native palette and local face disagree")
 							}
@@ -215,7 +215,7 @@ func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
 	}
 	custom := &editor.Theme{LineNumber: ui.Hex("#b3c1d2")}
 	var appearance codeblock.AppearanceState
-	face, syntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorDark, custom)
+	face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorDark, custom)
 	if !themeui.TokensFor(face).HighContrast || face.TextMuted != custom.LineNumber || syntax != custom {
 		t.Fatal("custom metadata ink lost the high-contrast chrome or replaced the native palette")
 	}
@@ -315,15 +315,15 @@ func TestCodeAppearanceCustomPresenceInvalidatesCache(t *testing.T) {
 		var warm codeblock.AppearanceState
 		for _, custom := range themes {
 			var fresh codeblock.AppearanceState
-			wantFace, _ := fresh.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
-			gotFace, gotSyntax := warm.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			wantFace, _ := resolveFace(&fresh, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			gotFace, gotSyntax := resolveFace(&warm, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
 			if *gotFace != *wantFace {
 				t.Errorf("custom=%t: cached focus=%v, fresh focus=%v", custom != nil, gotFace.Focus, wantFace.Focus)
 			}
 			if custom != nil && gotSyntax != custom {
 				t.Fatal("custom syntax theme was copied or replaced")
 			}
-			nextFace, nextSyntax := warm.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			nextFace, nextSyntax := resolveFace(&warm, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
 			if nextFace != gotFace || nextSyntax != gotSyntax {
 				t.Fatal("unchanged appearance was reconstructed")
 			}
@@ -342,9 +342,9 @@ func TestCodeThemeOwnershipAndParentMutation(t *testing.T) {
 		t.Fatal("caller-owned theme mutation escaped into another palette or parent")
 	}
 	var appearance codeblock.AppearanceState
-	face, syntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
+	face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 	parent.Text = ui.Hex("#123456")
-	updatedFace, updatedSyntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
+	updatedFace, updatedSyntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 	if face == updatedFace || syntax == updatedSyntax || updatedFace.Text != parent.Text || updatedSyntax.Text != parent.Text {
 		t.Fatal("in-place parent theme update did not invalidate the cached appearance")
 	}
@@ -369,7 +369,7 @@ func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
 		{codeblock.CodeStyleCatppuccin, codeblock.CodeColorAuto, ui.Hex("#1e1e2e")},
 		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
 	} {
-		face, syntax := state.Resolve(parent, test.style, test.mode, nil)
+		face, syntax := resolveFace(&state, parent, test.style, test.mode, nil)
 		if face.Background != test.want || syntax.Background != test.want {
 			t.Errorf("%s/%q chrome %v and syntax %v, want %v", test.style, test.mode, face.Background, syntax.Background, test.want)
 		}
@@ -412,5 +412,45 @@ func TestCodeAppearanceConsumersSwitchCustomTheme(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func resolveFace(state *codeblock.AppearanceState, parent *ui.Theme, style codeblock.CodeStyle, mode codeblock.CodeColorMode, custom *editor.Theme) (*ui.Theme, *editor.Theme) {
+	var face *ui.Theme
+	var syntax *editor.Theme
+	ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(parent)
+		app, ed := state.Resolve(c, style, mode, custom)
+		face, syntax = app.Theme, ed
+	}, 4, 4)
+	return face, syntax
+}
+
+func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
+	o := themeui.AppearanceOptions{LightPreset: themeui.PresetMistSlate, DarkPreset: themeui.PresetMidnightSlate, PanelMaterial: themeui.PanelTranslucent}
+	app := themeui.NewAppearance(o)
+	o.Mode = themeui.AppearanceDark
+	dark := themeui.NewAppearance(o)
+	var lightState, darkState codeblock.AppearanceState
+	var lightOverlay, darkOverlay ui.Color
+	var first, next *editor.Theme
+	tt := ui.NewTester(func(c *ui.Context) {
+		themeui.Adopt(c, app)
+		local, syntax := lightState.Resolve(c, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+		lightOverlay, next = local.Overlay, syntax
+		other, _ := darkState.Resolve(c, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+		darkOverlay = other.Overlay
+		if local.Tokens().Preset != o.LightPreset || other.Tokens().Preset != o.DarkPreset {
+			t.Fatal("local code appearance lost its target preset")
+		}
+	}, 40, 40)
+	first = next
+	app.Overlay = ui.RGB(1, 2, 3)
+	tt.Frame()
+	if lightOverlay != app.Overlay || darkOverlay != dark.Overlay || next != first {
+		t.Fatal("overlay update replaced cached syntax or crossed polarity")
+	}
+	if codeblock.ResolveStyleFor("", o.LightPreset) != codeblock.CodeStyleGitHub || codeblock.ResolveStyleFor("", o.DarkPreset) != codeblock.CodeStyleTokyoNight {
+		t.Fatal("automatic style did not follow preset")
 	}
 }

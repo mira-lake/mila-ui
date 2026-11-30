@@ -46,7 +46,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	if open == nil || !*open || !modalAvailable(c, owner) {
 		return ui.Element{}
 	}
-	const dialogRadius float32 = theme.RadiusPanel
+
 	w, h := c.Size()
 	width := o.Width
 	if !(width > 0) {
@@ -59,6 +59,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	border := min(1, width/2, height/2)
 	innerWidth, innerHeight := width-2*border, height-2*border
 	tok, appearance := resolveOverlay(c, o.Appearance)
+	dialogRadius := tok.Radius.Panel
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	borderColor := tok.Border.Floating
 	if highContrast || tok.Mode == theme.AppearanceDark {
@@ -154,7 +155,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			}
 			ui.Row(c).Padding(min(20, max(0, headerHeight-closeSize)), headerGutter, 12, headerGutter).Gap(headerGap).AlignItems(align).Children(func() {
 				if showIcon {
-					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(theme.RadiusCard).AccessHidden(true)
+					tile := ui.Box(c).Size(36, 36).Shrink(0).Center().Radius(tok.Radius.Card).AccessHidden(true)
 					if o.Description != "" {
 						tile.Margin(1, 0, 0, 0)
 					}
@@ -180,14 +181,14 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 						ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
 						if o.Description != "" {
-							ui.Text(c, o.Description).FontSize(theme.FontLabel).TextColor(tok.Text.Muted).LineHeight(1.5)
+							ui.Text(c, o.Description).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).LineHeight(1.5)
 						}
 					})
 				}
 				if !alert {
 					c.Key("dialog-close")
 					button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(theme.RadiusControl).
+						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(tok.Radius.Control).
 						Label(i18n.Text(c, "dialogClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(15, 15) }).
 						OnClick(func() { *open = false })
 				}

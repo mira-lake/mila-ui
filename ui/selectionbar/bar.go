@@ -1,6 +1,7 @@
 package selectionbar
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"strconv"
 	"strings"
 	"time"
@@ -8,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/surface"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -151,12 +152,10 @@ func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool
 	if o.Floating {
 		// Reuse the shared floating material and shadow. The caller still owns
 		// the bounded container and the bar's position inside it.
-		surface.StyleFloating(c, bar, nil)
-		bar.Radius(theme.RadiusPanel)
+		theme.TokensOf(c).ApplyFloating(bar)
 	} else {
-		bar.Background(t.Surface).Radius(t.Radius)
+		bar.Background(t.Surface).Radius(t.Radius).Border(1, t.Border)
 	}
-	bar.Border(1, t.Border)
 	if st.exiting {
 		// The bar stays in layout while it fades so the surrounding content does
 		// not jump under a half-visible surface. It is neither focusable nor
@@ -200,6 +199,7 @@ func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool
 }
 
 func countBlock(c *ui.Context, o Options, down bool) {
+	tok := theme.TokensOf(c)
 	t := c.Theme()
 	block := ui.Row(c).Shrink(1).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		PaddingEnd(10).BorderColor(t.Border).BorderEndWidth(1)
@@ -211,13 +211,13 @@ func countBlock(c *ui.Context, o Options, down bool) {
 		ui.Text(c, strconv.Itoa(o.Count)).
 			Width(countSlotWidth(c, o)).Shrink(0).
 			TextAlign(ui.End).
-			FontSize(theme.FontBody).FontWeight(600).FontFeatures("tnum").
+			FontSize(tok.Typography.Body).FontWeight(600).FontFeatures("tnum").
 			SingleLine().
 			ContentTransition(numeric)
 		c.Key("noun")
 		ui.Text(c, nounFor(c, o, o.Count)).
 			Width(nounSlotWidth(c, o)).MinWidth(0).Shrink(1).
-			FontSize(theme.FontBody).FontWeight(500).TextColor(t.TextMuted).
+			FontSize(tok.Typography.Body).FontWeight(500).TextColor(t.TextMuted).
 			SingleLine().Ellipsis("…").
 			ContentTransition(ui.ContentTransition{})
 	})
@@ -231,7 +231,7 @@ func countSlotWidth(c *ui.Context, o Options) float32 {
 	}
 	w, _ := c.MeasureText(0, ui.Span{
 		Text: strings.Repeat("0", digits), Font: c.Theme().Font,
-		Size: theme.FontBody, Weight: 600, Features: "tnum",
+		Size: theme.TokensOf(c).Typography.Body, Weight: 600, Features: "tnum",
 	})
 	return w + 2
 }
@@ -239,7 +239,7 @@ func countSlotWidth(c *ui.Context, o Options) float32 {
 func nounSlotWidth(c *ui.Context, o Options) float32 {
 	measure := func(text string) float32 {
 		w, _ := c.MeasureText(0, ui.Span{
-			Text: text, Font: c.Theme().Font, Size: theme.FontBody, Weight: 500,
+			Text: text, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Body, Weight: 500,
 		})
 		return w
 	}
@@ -278,7 +278,7 @@ func exitAnimationDuration(c *ui.Context, o Options) time.Duration {
 }
 
 func reduced(c *ui.Context, o Options) bool {
-	return o.ReduceMotion || c.Preferences().ReduceMotion
+	return motion.Reduced(c, o.ReduceMotion)
 }
 
 func cloneOptions(o Options, dst []Action) Options {

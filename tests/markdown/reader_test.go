@@ -223,7 +223,7 @@ func TestMarkdownReaderNormalizesInvalidMeasurementsBeforeCaching(t *testing.T) 
 		tt.Frame()
 		bounds, ok := tt.Find("Body text.")
 		if !ok || !(bounds.H > 0 && bounds.H < 100) || state.Native.Theme != resolved ||
-			resolved.FontSize != theme.FontBody || resolved.LineHeight != 0 ||
+			resolved.FontSize != theme.TokensFor(nil).Typography.ReadingSize || resolved.LineHeight != 0 ||
 			resolved.CodeLineHeight != 0 || resolved.CodeBlockPadding != 0 || resolved.Headings[0].Size != 0 {
 			t.Fatalf("input %v produced invalid or uncached typography: bounds=%+v theme=%+v", invalid, bounds, resolved)
 		}

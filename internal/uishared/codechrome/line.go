@@ -19,7 +19,7 @@ func GoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 			bindPanelInput(c, field, g.Input, g.Close)
 			QuietTool(c, i18n.Text(c, "codeBlockCloseFind", nil), icons.X()).OnClick(g.Close)
 		})
-		ui.Text(c, i18n.Text(c, "codeEditorLineCount", map[string]any{"count": g.LineCount()})).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+		ui.Text(c, i18n.Text(c, "codeEditorLineCount", map[string]any{"count": g.LineCount()})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 	})
 }
 

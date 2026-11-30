@@ -61,9 +61,11 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 		}
 	}
 	s.setSource(source, len(prefix))
-	t, syntax := s.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
-	tok := theme.TokensFor(t)
-	style := ResolveStyle(o.Style)
+	app, syntax := s.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
+	t := app.Theme
+	tok := app.Tokens()
+	s.view.Font.Family, s.view.Font.Size = tok.Typography.MonoFont, tok.Typography.Label
+	style := ResolveStyleFor(o.Style, tok.Preset)
 	if o.Theme != nil || style != CodeStyleMila {
 		// Preserve the local palette's metadata ink alongside the syntax.
 		tok.Text.Muted = t.TextMuted
@@ -154,21 +156,21 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	}
 	autoHeight := !(height > 0 && height <= math.MaxFloat32)
 	if autoHeight {
-		height = min(max(float32(s.lines)*19.5+12, 84), max(limit, 84))
+		height = min(max(float32(s.lines)*s.view.Font.Size*s.view.LineHeight+12, 84), max(limit, 84))
 		if o.Compact || o.Embedded {
-			body := float32(s.lines) * 19.5
+			body := float32(s.lines) * s.view.Font.Size * s.view.LineHeight
 			if s.Wrap {
 				body = max(body, float32(s.view.LineTop(s.lines)))
 			}
 			height = min(body+12, limit)
 		}
 	}
-	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusCard).Clip()
+	root := theme.WithAppearance(c, app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip()
 	if o.Compact {
 		root.BorderColor(tok.Border.Subtle)
 	}
 	if o.Embedded {
-		root.Radius(theme.RadiusPanel).BorderColor(tok.Border.Hairline)
+		root.Radius(tok.Radius.Panel).BorderColor(tok.Border.Hairline)
 	}
 	focused := root.FocusWithin()
 	effectiveSyntax := syntax
@@ -270,14 +272,14 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 			compactBlockTitle(c, s, o, tok)
 		} else if o.Embedded {
 			if o.Title != "" {
-				ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+				ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
 			} else {
 				ui.Spacer(c)
 			}
 		} else {
 			ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 			if o.Title != "" {
-				ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
+				ui.Text(c, o.Title).FontSize(tok.Typography.Body).FontWeight(500).MinWidth(0).Grow(1).SingleLine().Ellipsis("…").Clip().Tooltip(o.Title)
 			} else {
 				ui.Spacer(c)
 			}
@@ -290,9 +292,9 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 			if language == "" {
 				language = i18n.Text(c, "codeBlockPlain", nil)
 			}
-			langSize := theme.FontCaption
+			langSize := tok.Typography.Caption
 			if o.Embedded {
-				langSize = theme.FontMicro
+				langSize = tok.Typography.Micro
 			}
 			ui.Text(c, language).FontSize(langSize).TextColor(tok.Text.Muted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		}
@@ -367,11 +369,11 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 
 func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 	if !o.Collapsible {
-		ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
+		ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		return
 	}
 	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
-		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(theme.RadiusSmall).
+		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(tok.Radius.Small).
 		Cursor(ui.CursorPointer).OnClick(func() { s.Collapsed = !s.Collapsed })
 	tok.ConfigureFocusRing(trigger, false)
 	if !trigger.IsDisabled() {
@@ -387,6 +389,6 @@ func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 			glyph = icons.ChevronRight()
 		}
 		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, o.Title).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
 	})
 }

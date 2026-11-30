@@ -44,10 +44,12 @@ const (
 )
 
 type spanThemeKey struct {
-	mode      theme.AppearanceMode
-	primary   ui.Color
-	secondary ui.Color
-	hover     ui.Color
+	monoFont      string
+	micro, radius float32
+	mode          theme.AppearanceMode
+	primary       ui.Color
+	secondary     ui.Color
+	hover         ui.Color
 }
 
 type mdBlockCache struct {
@@ -67,7 +69,7 @@ type mdInlineCache struct {
 }
 
 func makeSpanThemeKey(tok theme.Tokens) spanThemeKey {
-	return spanThemeKey{
+	return spanThemeKey{monoFont: tok.Typography.MonoFont, micro: tok.Typography.Micro, radius: tok.Radius.Small,
 		mode:      tok.Mode,
 		primary:   tok.Text.Primary,
 		secondary: tok.Text.Secondary,
@@ -113,7 +115,7 @@ func renderCardBody(
 			c.Key("helptip-header")
 			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 				if strings.TrimSpace(o.Title) != "" {
-					ui.Text(c, o.Title).FontSize(theme.FontLabel).FontWeight(600).
+					ui.Text(c, o.Title).FontSize(tok.Typography.Label).FontWeight(600).
 						TextColor(tok.Text.Primary).LineHeight(theme.LineHeightCompact)
 				}
 				if strings.TrimSpace(o.Markdown) != "" {
@@ -134,7 +136,7 @@ func renderCardBody(
 			c.Key(indexedContentKey{kind: keySection, index: i})
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 				if strings.TrimSpace(sec.Heading) != "" {
-					ui.Text(c, sec.Heading).FontSize(theme.FontMicro).FontWeight(600).
+					ui.Text(c, sec.Heading).FontSize(tok.Typography.Micro).FontWeight(600).
 						TextColor(tok.Text.Muted).SingleLine()
 				}
 				if strings.TrimSpace(sec.Markdown) != "" {
@@ -242,12 +244,12 @@ func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, ra
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(7).Children(func() {
 					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Margin(6, 0, 0, 0).Shrink(0).
 						Background(tok.Text.Tertiary).AccessHidden(true)
-					ui.RichText(c, cache.blockSpans[i]...).FontSize(theme.FontCaption).
+					ui.RichText(c, cache.blockSpans[i]...).FontSize(tok.Typography.Caption).
 						LineHeight(theme.LineHeightCaption).Grow(1).MinWidth(0)
 				})
 			default:
 				c.Key(indexedContentKey{kind: keyMarkdownParagraph, index: i})
-				ui.RichText(c, cache.blockSpans[i]...).FontSize(theme.FontCaption).
+				ui.RichText(c, cache.blockSpans[i]...).FontSize(tok.Typography.Caption).
 					LineHeight(theme.LineHeightCaption).FillWidth().MinWidth(0)
 			}
 		}
@@ -273,14 +275,14 @@ func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span 
 		case helptipcore.RunCode:
 			sp := ui.Span{
 				Text:   r.Text,
-				Font:   "monospace",
-				Size:   theme.FontMicro,
+				Font:   tok.Typography.MonoFont,
+				Size:   tok.Typography.Micro,
 				Weight: 500,
 				Color:  tok.Text.Primary,
 			}
 			if tok.Mode != theme.AppearanceBlack {
 				sp.Background = tok.Surface.Hover
-				sp.Radius = theme.RadiusSmall
+				sp.Radius = tok.Radius.Small
 				sp.PaddingX = 4
 				sp.PaddingY = 1
 			}
@@ -300,7 +302,7 @@ func renderShortcutRows(c *ui.Context, tok theme.Tokens, highContrast bool, item
 		for i, item := range items {
 			c.Key(shortcutRowKey{index: i, label: item.Label})
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).GapX(10).GapY(4).Children(func() {
-				ui.Text(c, item.Label).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).
+				ui.Text(c, item.Label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).
 					Grow(1).MinWidth(72).SingleLine().Ellipsis("…")
 				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Shrink(1).Wrap().AlignItems(ui.Center).Gap(3).Children(func() {
 					for j, keyLabel := range item.Keys {
@@ -330,10 +332,10 @@ func renderShortcutNote(c *ui.Context, tok theme.Tokens, highContrast bool, note
 	}
 	runs := cache.runs
 	if len(runs) == 1 && runs[0].Kind == helptipcore.RunCode {
-		host.Height(20).Padding(0, 6).Radius(theme.RadiusSmall).
+		host.Height(20).Padding(0, 6).Radius(tok.Radius.Small).
 			Background(neutralFace(tok, tok.Surface.Hover)).
 			Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast)).Children(func() {
-			ui.Text(c, runs[0].Text).Font("monospace").FontSize(theme.FontMicro).FontWeight(600).
+			ui.Text(c, runs[0].Text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).
 				TextColor(tok.Text.Primary).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 		})
 		return
@@ -345,7 +347,7 @@ func renderShortcutNote(c *ui.Context, tok theme.Tokens, highContrast bool, note
 		cache.spansReady = true
 	}
 	host.Children(func() {
-		ui.RichText(c, cache.spans...).FontSize(theme.FontCaption).
+		ui.RichText(c, cache.spans...).FontSize(tok.Typography.Caption).
 			LineHeight(theme.LineHeightCaption).MinWidth(0).Shrink(1)
 	})
 }
@@ -363,7 +365,7 @@ func renderFooterAction(
 		// HoverCard contract forbids interactive buttons/links inside hover cards;
 		// present footer text calmly as a read-only note in TriggerHover mode.
 		c.Key("helptip-footer")
-		ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Muted).Shrink(0).SingleLine()
+		ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Muted).Shrink(0).SingleLine()
 		return
 	}
 
@@ -377,7 +379,7 @@ func renderFooterAction(
 			Description(i18n.Text(c, "linkExternal", nil)).
 			Focusable().Disabled(disabled).DimDisabled(false).
 			AlignSelf(ui.Start).MaxWidthPercent(100).MinWidth(0).MinHeight(20).Shrink(0).
-			AlignItems(ui.Center).Gap(4).Radius(theme.RadiusSmall)
+			AlignItems(ui.Center).Gap(4).Radius(tok.Radius.Small)
 		tok.ConfigureFocusRing(linkEl, false)
 		color := tok.Action.InlineText
 		underline := false
@@ -392,9 +394,9 @@ func renderFooterAction(
 		default:
 			linkEl.Cursor(ui.CursorPointer)
 		}
-		oledControl(tok, linkEl, false, false, theme.RadiusSmall)
+		oledControl(tok, linkEl, false, false, tok.Radius.Small)
 		linkEl.Children(func() {
-			lbl := ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(color).
+			lbl := ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(color).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").AccessHidden(true)
 			if underline {
 				lbl.Underline()
@@ -415,7 +417,7 @@ func renderFooterAction(
 	}
 
 	c.Key("helptip-footer")
-	btn := ui.ButtonBase(c).FillWidth().Height(26).Shrink(0).Padding(0, 6).Radius(theme.RadiusSmall).
+	btn := ui.ButtonBase(c).FillWidth().Height(26).Shrink(0).Padding(0, 6).Radius(tok.Radius.Small).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).
 		Label(act.Label).Disabled(disabled).DimDisabled(false)
 	ink := tok.Selection.Mark
@@ -430,9 +432,9 @@ func renderFooterAction(
 	default:
 		btn.Cursor(ui.CursorPointer)
 	}
-	oledControl(tok, btn, false, false, theme.RadiusSmall)
+	oledControl(tok, btn, false, false, tok.Radius.Small)
 	btn.Children(func() {
-		ui.Text(c, act.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontWeight(500).
+		ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).FontWeight(500).
 			TextColor(ink).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
 		ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(ink).Shrink(0).AccessHidden(true)
 	})

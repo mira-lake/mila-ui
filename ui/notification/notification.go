@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -289,7 +290,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 				fade = 1
 				duration = theme.DurationPress
 			}
-			if c.Preferences().ReduceMotion {
+			if motion.Reduced(c, false) {
 				row.Opacity(1 - fade)
 			} else {
 				row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
@@ -321,15 +322,15 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 					heading.MinHeight(titleMinH).MarginEnd(closeSize + closeGap)
 				}
 				heading.Children(func() {
-					ui.Text(c, toast.Title).MinWidth(0).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.35).TextColor(tok.Text.Primary)
+					ui.Text(c, toast.Title).MinWidth(0).FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.35).TextColor(tok.Text.Primary)
 				})
 				if toast.Description != "" {
-					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(theme.FontLabel).LineHeight(1.5).TextColor(tok.Text.Secondary)
+					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(tok.Typography.Label).LineHeight(1.5).TextColor(tok.Text.Secondary)
 				}
 				if toast.Action != "" {
 					c.Key("action")
 					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(theme.RadiusControl).FontSize(theme.FontLabel).FontWeight(500).Label(toast.Action)
+						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(tok.Radius.Control).FontSize(tok.Typography.Label).FontWeight(500).Label(toast.Action)
 					tok.ConfigureFocusRing(b, false)
 					if utf8.RuneCountInString(toast.Action) > 20 {
 						b.Tooltip(toast.Action)
@@ -345,7 +346,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 			})
 			c.Key("close")
 			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-				Size(closeSize, closeSize).Radius(theme.RadiusControl).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
+				Size(closeSize, closeSize).Radius(tok.Radius.Control).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
 			tok.ConfigureFocusRing(b, false)
 			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
 				b.TextColor(tok.Text.Muted)
@@ -395,7 +396,7 @@ func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificati
 
 func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 	well := ui.Box(c).Size(26, 26).Shrink(0).Center().AccessHidden(true)
-	theme.ApplyToneSurface(well, tone, false).Radius(theme.RadiusControl).Children(func() {
+	theme.ApplyToneSurface(well, tone, false).Radius(theme.TokensOf(c).Radius.Control).Children(func() {
 		ui.Icon(c, icon).Size(15, 15).TextColor(tone.Mark)
 	})
 }
@@ -403,7 +404,7 @@ func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, trackColor, fillColor ui.Color) {
 	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
 	interval := time.Second / 30
-	if c.Preferences().ReduceMotion {
+	if motion.Reduced(c, false) {
 		interval = time.Second
 	}
 	rtl := c.Direction() == ui.RightToLeft
